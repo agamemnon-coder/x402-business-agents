@@ -65,7 +65,7 @@ export function changelog(merged: Merged[], since: string, repo: string): string
 /** A shields.io static badge, flat-square on the README's label colour; its text is escaped the way shields reads it. */
 function badge(alt: string, label: string, message: string, colour: string, to: string): string {
   const enc = (t: string) => encodeURIComponent(t.replace(/-/g, "--").replace(/_/g, "__")).replace(/%20/g, "_");
-  return `[![${alt}](https://img.shields.io/badge/${enc(label)}-${enc(message)}-${colour}?style=flat-square&labelColor=1f2937)](${to})`;
+  return `[![${alt}](https://img.shields.io/badge/${enc(label)}-${enc(message)}-${colour}?style=flat-square&labelColor=0b1730)](${to})`;
 }
 
 /** GitHub's anchor for a heading: lower case, punctuation dropped, spaces as hyphens. */
@@ -82,11 +82,11 @@ export function header(merged: Merged[], since: string, repo: string, order: str
     "# Changelog", "",
     `**Every pull request merged into main since \`${since}\`, generated from git, not edited by hand.**`, "",
     [
-      badge(`Merged since ${since}: ${merged.length} pull request${merged.length === 1 ? "" : "s"}`, `merged since ${since}`, `${merged.length} pull request${merged.length === 1 ? "" : "s"}`, "7c3aed", "#changelog"),
-      ...(last ? [badge(`Latest merge: ${DAY(last)}`, "latest merge", DAY(last), "475569", latestAnchor)] : []),
+      badge(`Merged since ${since}: ${merged.length} pull request${merged.length === 1 ? "" : "s"}`, `merged since ${since}`, `${merged.length} pull request${merged.length === 1 ? "" : "s"}`, "2563eb", "#changelog"),
+      ...(last ? [badge(`Latest merge: ${DAY(last)}`, "latest merge", DAY(last), "1e40af", latestAnchor)] : []),
       badge("Generated: npm run changelog", "generated", "npm run changelog", "2563eb", "scripts/changelog.ts"),
       `[![CI](${repo}/actions/workflows/ci.yml/badge.svg?branch=main)](${repo}/actions/workflows/ci.yml?query=branch%3Amain)`,
-      badge("Test money only", "money", "test only", "ca8a04", "README.md#built-with"),
+      badge("Test money only", "money", "test only", "d97706", "README.md#built-with"),
     ].join("&nbsp;"), "",
     [latestAnchor ? `[Latest day](${latestAnchor})` : "", ...order.map((g) => `[${g.replace(/:.*$/, "")}](#${slug(g)})`), "[Releases](docs/releases/)", "[Roadmap](ROADMAP.md)"].filter(Boolean).join(" · "), "",
     "</div>", "",

@@ -34,7 +34,7 @@ describe("README badges", () => {
     // Review, 21 Nov: the Claude badge says its scope (the long run of 20 Nov, not the main run's 24) and links its record.
     const day = `${Number(claude.recordedAt.slice(8, 10))} Nov`;
     expect(names(qualityLine).slice(0, 3)).toEqual(["Tests: from docs/assets/test-summary.json", "Coverage: from docs/badges/coverage.json", `Claude: ${claude.byClaude} decisions, ${day} long run`]);
-    expect(qualityLine).toContain(`(https://img.shields.io/badge/Claude-${claude.byClaude}_decisions%2C_${day.replace(" ", "_")}_long_run-d97757?style=flat-square&labelColor=1f2937)](${claude.log})`);
+    expect(qualityLine).toContain(`(https://img.shields.io/badge/Claude-${claude.byClaude}_decisions%2C_${day.replace(" ", "_")}_long_run-2563eb?style=flat-square&labelColor=0b1730)](${claude.log})`);
     expect(readme).not.toMatch(/Claude: 24 decisions|Claude-24_decisions/);
     // Sandbox or testnet for a partner: at least one live run of that partner in the run records (the tiles on /proof count them).
     const live = Object.fromEntries(partnerTiles().map((t) => [t.name, t.runs]));
@@ -46,9 +46,9 @@ describe("README badges", () => {
     const summary = JSON.parse(readFileSync(new URL("../docs/assets/test-summary.json", import.meta.url), "utf8")) as { passed: number };
     const covBadge = JSON.parse(readFileSync(new URL("../docs/badges/coverage.json", import.meta.url), "utf8")) as { label: string; message: string };
     const dafnyBadge = JSON.parse(readFileSync(new URL("../docs/badges/dafny.json", import.meta.url), "utf8")) as { label: string; message: string };
-    expect(qualityLine).toContain(`(https://img.shields.io/badge/${enc("tests, last full run")}-${enc(`${summary.passed} passing`)}-059669?style=flat-square&labelColor=1f2937)](docs/assets/test-summary.json)`);
-    expect(qualityLine).toContain(`(https://img.shields.io/badge/${enc(covBadge.label)}-${enc(covBadge.message)}-0284c7?style=flat-square&labelColor=1f2937)](docs/evidence/coverage.md)`);
-    expect(readme).toContain(`(https://img.shields.io/badge/${enc(dafnyBadge.label)}-${enc(dafnyBadge.message)}-059669?style=flat-square&labelColor=1f2937)`);
+    expect(qualityLine).toContain(`(https://img.shields.io/badge/${enc("tests, last full run")}-${enc(`${summary.passed} passing`)}-2563eb?style=flat-square&labelColor=0b1730)](docs/assets/test-summary.json)`);
+    expect(qualityLine).toContain(`(https://img.shields.io/badge/${enc(covBadge.label)}-${enc(covBadge.message)}-2563eb?style=flat-square&labelColor=0b1730)](docs/evidence/coverage.md)`);
+    expect(readme).toContain(`(https://img.shields.io/badge/${enc(dafnyBadge.label)}-${enc(dafnyBadge.message)}-2563eb?style=flat-square&labelColor=0b1730)`);
     // No badge asks shields.io to fetch a file from the repository at view time.
     expect(readme).not.toMatch(/img\.shields\.io\/(endpoint|badge\/dynamic)/);
     expect(existsSync(new URL("../docs/badges/coverage.json", import.meta.url))).toBe(true);
@@ -95,7 +95,7 @@ describe("README badges", () => {
     {
       const enc = (t: string) => encodeURIComponent(t.replace(/-/g, "--").replace(/_/g, "__"));
       const d = JSON.parse(readFileSync(new URL("../docs/badges/dafny.json", import.meta.url), "utf8")) as { label: string; message: string };
-      expect(qualityLine).toContain(`[![Dafny: verified](https://img.shields.io/badge/${enc(d.label)}-${enc(d.message)}-059669?style=flat-square&labelColor=1f2937)](docs/evidence/formal-proofs.md)`);
+      expect(qualityLine).toContain(`[![Dafny: verified](https://img.shields.io/badge/${enc(d.label)}-${enc(d.message)}-2563eb?style=flat-square&labelColor=0b1730)](docs/evidence/formal-proofs.md)`);
     }
     // The proof strip heads "The proof", under the centred top.
     const stripAt = lines.findIndex((l) => l.startsWith('<a href="https://kit11.max-31b.workers.dev/proof"><picture>'));
