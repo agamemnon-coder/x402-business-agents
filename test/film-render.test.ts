@@ -86,8 +86,9 @@ describe("the capture", () => {
       const shot: Shot = { id: "X1", what: "fixture", urls: [], viewport: "desktop", actions: [{ hold: 0.3 }, { scroll: "Scroll here", s: 0.4 }, { highlight: ["Scroll here"] }, { hold: 0.3 }], must: ["A fixture page"], gate: { stream: "test", menuWithout: "Watch" } };
       const r = await captureShot(browser, shot, join(dir, "X1.mp4"), { root: process.cwd(), urls: [`http://127.0.0.1:${(srv.address() as AddressInfo).port}/`], draft: true });
       expect(r).toMatchObject({ id: "X1", frames: FPS, seconds: 1 });
-      const probe = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate,nb_frames", "-of", "csv=p=0", join(dir, "X1.mp4")], { encoding: "utf8" }).trim();
-      expect(probe).toBe("1920,1080,60/1,60");
+      // As JSON, not CSV: some ffprobe builds end the CSV line with an extra comma (29 Nov, the owner's Ubuntu).
+      const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate,nb_frames", "-of", "json", join(dir, "X1.mp4")], { encoding: "utf8" })) as { streams: Record<string, unknown>[] };
+      expect(probe.streams.map((v) => [v.width, v.height, v.r_frame_rate, v.nb_frames])).toEqual([[1920, 1080, "60/1", "60"]]);
       expect(readdirSync(dir)).toEqual(["X1.mp4"]);
       // A page that lacks a line it must show is refused, and nothing is written.
       const bad = await captureShot(browser, { ...shot, id: "X2", must: ["Not on the page"] }, join(dir, "X2.mp4"), { root: process.cwd(), urls: [`http://127.0.0.1:${(srv.address() as AddressInfo).port}/`], draft: true });
