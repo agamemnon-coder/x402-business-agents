@@ -139,7 +139,8 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(lines.some((l) => l.startsWith("**Run live on test money** (Alta testnet, Airwallex sandbox, Visa via Airwallex Airi (sandbox), Claude): the main run of 3 November"))).toBe(true);
     expect(README.split("npm run judge -- --check").length - 1).toBe(1);
     // 20 Nov (owner): the demo is the video; the film and the trailer only as one quiet line, in "More".
-    expect(README).toContain("\nEarlier videos: [the film, under the hood (3:29)](https://youtu.be/PNLuqhRzVfE) · [the trailer (1:30)](https://youtu.be/n3HLVGROJc4) · test money only\n");
+    // 29 Nov (owner): the Purser Cloud 1.5 film replaces the trailer.
+    expect(README).toContain("\nMore videos: [the Purser Cloud 1.5 film (1:54)](https://youtu.be/RXZt1NoXEG4) · [the film, under the hood (3:29)](https://youtu.be/PNLuqhRzVfE) · test money only\n");
     expect(README.split("youtu.be/PNLuqhRzVfE").length - 1).toBe(1);
     expect(README).toContain("**[The demo (3:15)](https://youtu.be/gEUm8RlhZac)**");
     expect(README).not.toMatch(/5-minute walkthrough/);
@@ -159,7 +160,8 @@ describe("the first screen (section D, 6 Nov)", () => {
     // The owner's concept (21 Nov): three figures from the records under the idea, then Try (primary), Watch the demo and
     // Start a pilot; the judge tour's button is under its map (test/home-story.test.ts).
     expect(t.startsWith(`${CLOUD_EYEBROW} ${HERO} ${HOME_SUB} ${heroStats().map((s) => `${s.value} ${s.words}${s.day ? ` ${s.day}` : ""}`).join(" ")} ${START} ${WATCH_BUTTON} ${PILOT_CTA} ${WORKFLOW_HEAD}`)).toBe(true);
-    // Max, 21 Nov: no line under the buttons; the Workflow card beside them says sandbox and test money.
+    // Max, 21 Nov: no line under the buttons; the Workflow card beside them says sandbox and test money. The Purser
+    // Cloud 1.5 film (29 Nov) is linked from /proof and the README, not under these buttons.
     expect(hero(HOME)).not.toContain(REASSURE.sign);
     expect(heroStats()).toHaveLength(3);
     expect(hero(HOME).match(/class="btn[^"]*"/g)).toEqual(['class="btn primary big start"', 'class="btn big ghost film"', 'class="btn big ghost pilot"']);

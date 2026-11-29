@@ -26,7 +26,7 @@ import { trailLinkHtml } from "./awxTrailLink.js";
 import { whyCompanyHtml } from "./home.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { CI_CSS, ciChecksHtml } from "./ciChecks.js";
-import { AWX_LIVE_LINE, LIVE_FX_RECORD, CFO_VIEW_LINK, CFO_VIEW_URL, CHAIN_TEST, FILM_LINK, FILM_URL, SECOND_APPROVER, SPLIT_LINE } from "../config/brand.js";
+import { AWX_LIVE_LINE, LIVE_FX_RECORD, CFO_VIEW_LINK, CFO_VIEW_URL, CHAIN_TEST, FILM_LINK, FILM_URL, PROMO_LINK, PROMO_URL, SECOND_APPROVER, SPLIT_LINE } from "../config/brand.js";
 import { agentRun, faceIdDecisions, faceIdLine, family, letThroughOf, ownTap, payments, sandboxRails, runName, split, metalDetail, stopFigure, stopStory, stopSub, stops, stopsLine, tapRun, type AgentRun, type Ev, type RunRecord, type StopStory, type Tile } from "./run.js";
 import { centHtml, centRecord } from "./cardCent.js";
 import { AWX_CONTROLS_ID, READBACK_CSS, cardControlRows, cardsReadback, controlsShortHtml, hashBlockHtml, hashTravel, transferReadback } from "./airwallexProof.js";
@@ -749,7 +749,7 @@ export function proofPage(run: AgentRun = agentRun()): string {
   // and its links; how it fits together; then the evidence by category, every figure a drawing; the business, the
   // archive and the utility links last.
   const body = `<main class="proofp">
-  ${proofHeroHtml(PROOF_LEAD, wall, `<p class="pwatch"><a class="film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(FILM_LINK)}&nbsp;↗</a></p>`)}
+  ${proofHeroHtml(PROOF_LEAD, wall, `<p class="pwatch"><a class="film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(FILM_LINK)}&nbsp;↗</a><a class="promo" href="${esc(PROMO_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(PROMO_LINK)}&nbsp;↗</a></p>`)}
   <div class="wrap">
   ${flowHtml(wall)}
   ${archHtml(wall)}

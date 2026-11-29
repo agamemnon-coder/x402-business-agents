@@ -152,8 +152,8 @@ For the long form text and the jury: the Starter Kit 11 brief's flow ("x402 Busi
 ## Links
 
 - The demo (3:15), this entry's video: <https://youtu.be/gEUm8RlhZac>
-- Earlier videos: the film, "Purser, under the hood" (3:29): <https://youtu.be/PNLuqhRzVfE>; the trailer (90 s; an
-  AI-generated voice over AI-generated music, ElevenLabs): <https://youtu.be/n3HLVGROJc4>
+- More videos: the Purser Cloud 1.5 film (1:54; an AI-generated voice, ElevenLabs; some scenes animated): <https://youtu.be/RXZt1NoXEG4>;
+  the film, "Purser, under the hood" (3:29): <https://youtu.be/PNLuqhRzVfE>
 - Live: <https://kit11.max-31b.workers.dev/>
 - Try it yourself: <https://kit11.max-31b.workers.dev/try>: a test company of your own, a sample invoice read by
   Claude, your passkey on the exact terms, paid on a simulated bank and booked; change what you signed: refused.

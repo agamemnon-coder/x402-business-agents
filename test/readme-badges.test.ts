@@ -130,7 +130,8 @@ describe("README badges", () => {
     expect(lines[18]).toBe("| Sponsor track | What ran live (test money) | Record |");
     expect(readme).not.toContain("4. [Verify a payment (3 commands)]");
     expect(readme).toContain("\n## Verify it yourself in 3 commands\n");
-    expect(readme.split("youtu.be/n3HLVGROJc4").length - 1).toBe(1); // 20 Nov (owner): one quiet line under the demo
+    expect(readme.split("youtu.be/RXZt1NoXEG4").length - 1).toBe(1); // 29 Nov (owner): the 1.5 film, in the one quiet line under the demo
+    expect(readme).not.toContain("youtu.be/n3HLVGROJc4");
     expect(readme).toContain("(https://kit11.max-31b.workers.dev/proof)");
     expect(readme).not.toContain("kCUsFHrxE-o");
   });
