@@ -41,7 +41,7 @@ function written(c: number, style: number): string | null {
 const cents = fc.oneof(fc.integer({ min: 0, max: 99_999_999 }), fc.integer({ min: 0, max: 100 }), fc.integer({ min: 1, max: 9_999 }).map((w) => w * 100));
 const words = fc.stringMatching(/^[A-Za-z€$ ]{0,12}$/).map((s) => s.replace(/^\s*|\s*$/g, " "));
 
-describe("reading amounts from words (amountsIn)", { timeout: 120_000 }, () => {
+describe("reading amounts from words (amountsIn)", () => {
   // Breaks if amountsIn reads "." always as a decimal point ("2.000" as 2.00), or a comma before three digits as
   // decimals ("1,250" as 1.25): both would let a 1,000x smaller or larger amount through the quote check.
   it("reads one amount written in any common style, inside words, as exactly its cents", () => {
@@ -163,9 +163,9 @@ async function run(s: { text: string; draft: unknown; start: [string, number, nu
 }
 
 const RUNS = { numRuns: 200 };
-const SLOW = 30_000;
+const SLOW = 120_000; // 200 async runs each: past 30 s on a Windows laptop running the whole suite (29 Nov)
 
-describe("policy from plain words, whatever the model returns (draftPolicyFromText)", { timeout: 120_000 }, () => {
+describe("policy from plain words, whatever the model returns (draftPolicyFromText)", () => {
   // Breaks if any of the code checks is dropped or weakened: the quote check (said.includes), the amount-in-quote
   // check, the unknown-key check, or validateChange.
   it("keeps a rule only if its quote is in the CFO's words and its amount is written in that quote", async () => {
