@@ -9,7 +9,7 @@ import { packFacts } from "../src/submission/facts.js";
 import { homePage } from "../src/redesign/home.js";
 import { watchPage } from "../src/redesign/watch.js";
 import { proofPage } from "../src/redesign/proof.js";
-import { CHAIN_TEST, DEFENSE_IN_DEPTH, HOME_BADGE, KIT_LINE, PRICE_LINE, SECOND_APPROVER, VISA_CLAIM, VISA_TAP_STATUS, VISA_VIC_BUILT_ON } from "../src/config/brand.js";
+import { CHAIN_TEST, DEFENSE_IN_DEPTH, HOME_BADGE, KIT_LINE, PRICE_LINE, PROMO_LINK, SECOND_APPROVER, VISA_CLAIM, VISA_TAP_STATUS, VISA_VIC_BUILT_ON } from "../src/config/brand.js";
 import { buildPages } from "../src/relay/assets.js";
 import { hostileClaimText } from "../src/redesign/partners.js";
 import { claudeEvidence } from "../src/redesign/claudeEvidence.js";
@@ -77,6 +77,8 @@ const visibleText = (html: string) => html
   // docs/runs/2026-11-21-phone-try (src/redesign/heroWave.ts workflowFacts), its line in "What's real?" the same; both
   // held to their records in test/home-story.test.ts.
   .replace(/<div class="wf"[\s\S]*?<p class="wf-note">/g, " ")
+  // 29 Nov (owner): /proof links the Purser Cloud 1.5 film; its version and length are the film's title, not a figure.
+  .replace(new RegExp(PROMO_LINK.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"), " ")
   .replace(/The Workflow card's hold, signature, payment and refusal:[\s\S]*?Test money\./g, " ")
   .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ")
   .replace(/&#39;|&quot;/g, "'").replace(/&amp;/g, "&").replace(KIT_LINE, " ").replace(/\bx402\b/g, " ").replace(/Kit 11/g, " ").replace(VISA_CLAIM, " ").replace(/agent run 1/g, " ").replace(HOME_BADGE, " ").replace(/\b404\b/g, " ").replace(/\breq_[A-Za-z0-9]+/g, " ")
