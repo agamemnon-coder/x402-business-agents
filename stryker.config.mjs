@@ -18,6 +18,24 @@ export function importers(...modules) {
   return walk("test").filter((f) => pats.some((p) => p.test(readFileSync(f, "utf8")))).sort();
 }
 
+/**
+ * A file cut into parts at named lines: `markers` are the starts of the second, third, ... part (each the first line that
+ * begins with it), so the parts cover every line once, in order, however the file grows. 29 Nov: the parts were fixed
+ * line numbers, and code added since 20 November fell outside every group (test/mutation-groups.test.ts).
+ */
+function parts(file, ...markers) {
+  const text = readFileSync(file, "utf8"), lines = text.split("\n"), last = lines.length - (text.endsWith("\n") ? 1 : 0);
+  const at = markers.map((m) => {
+    const i = lines.findIndex((l) => l.startsWith(m));
+    if (i < 0) throw new Error(`${file}: no line starts with ${m}`);
+    return i + 1;
+  });
+  const starts = [1, ...at], ends = [...at.map((n) => n - 1), last];
+  return starts.map((a, i) => `${file}:${a}-${ends[i]}`);
+}
+const [AP_DECIDE, AP_ALONE, AP_GUARD] = parts("src/policy/approvals.ts", "export function approveWithinLimit(", "export const resuming = ");
+const [EX_CHECKS, EX_PAYOUT, EX_FEE] = parts("src/executors/invoicePayment.ts", "async function submitTransfer(", "async function createWithFeeRetry(");
+
 /** The mutation-kills files written for the groups below: each counts for its own group only, so a group's run before
  *  its new tests is not changed by another group's (they import each other's modules to set a payment up). */
 const KILLS = new Set();
@@ -38,24 +56,25 @@ export const GROUPS = {
   // The canonical terms (RFC 8785) and their SHA-256, the rejection hash and the typed prefix.
   terms: group(["src/lib/terms.ts"], ["test/mutation-kills-terms.test.ts"]),
   // The proposal's lifecycle (src/policy/approvals.ts), in three parts, each against every test file that imports it
-  // (about 100; one run of the whole file takes hours on a shared machine): the proposal and the person's decision;
-  // the payment approved by code within the limit to pay alone, and a batch's lines; the execution guard
-  // (beginExecution), the close, the signed terms and expiry.
-  "approval-decide": group(["src/policy/approvals.ts:1-234"], ["test/mutation-kills-approval.test.ts"]),
-  "approval-alone": group(["src/policy/approvals.ts:235-322"], ["test/mutation-kills-approval.test.ts"]),
-  "approval-guard": group(["src/policy/approvals.ts:323-476"], ["test/mutation-kills-approval.test.ts"]),
+  // (about 100; one run of the whole file takes hours on a shared machine): the proposal and the person's decision (up
+  // to approveWithinLimit); the payment approved by code within the limit to pay alone, the split window and a batch's
+  // lines (up to resuming); the execution guard (beginExecution), the close, the signed terms and expiry (to the end).
+  "approval-decide": group([AP_DECIDE], ["test/mutation-kills-approval.test.ts"]),
+  "approval-alone": group([AP_ALONE], ["test/mutation-kills-approval.test.ts"]),
+  "approval-guard": group([AP_GUARD], ["test/mutation-kills-approval.test.ts"]),
   // Passkey verification: the stored signatures re-checked at execution, and the runner's own WebAuthn checks.
   passkey: group(["src/policy/signedApproval.ts", "src/passkey/storedSignature.ts", "src/passkey/webauthn.ts"], ["test/mutation-kills-passkey.test.ts"]),
   // Hash first: a proposal whose terms no longer hash to what was signed reaches nothing outside Purser.
   hashfirst: group(["src/policy/hashFirst.ts"], ["test/mutation-kills-hashfirst.test.ts"]),
   // The invoice payment executor, the whole file: its checks before money moves, the payout's create, adoption and
   // recovery by request_id, the fee retry and the fee ceiling.
-  // The file holds 657 mutants, so it runs in three parts: the checks before any money moves and the run's steps (up to
-  // holdReason, payeeReason and the floor); the payout's create and its recovery by request_id (look-up, adoption,
-  // recordTransfer, sameTransfer, the refusals that close a row); the fee retry, the fee ceiling and the sandbox settle.
-  "executor-checks": group(["src/executors/invoicePayment.ts:1-218"], ["test/mutation-kills-executor.test.ts"]),
-  "executor-payout": group(["src/executors/invoicePayment.ts:219-406"], ["test/mutation-kills-executor.test.ts"]),
-  "executor-fee": group(["src/executors/invoicePayment.ts:407-509"], ["test/mutation-kills-executor.test.ts"]),
+  // The file holds 657 mutants, so it runs in three parts: the checks before any money moves and the run's steps (the
+  // hold, the payee and the floor, up to submitTransfer); the payout's create and its recovery by request_id (look-up,
+  // adoption, recordTransfer, sameTransfer, the refusals that close a row, up to createWithFeeRetry); the fee retry,
+  // create or adopt, the fee ceiling and the sandbox settle (to the end).
+  "executor-checks": group([EX_CHECKS], ["test/mutation-kills-executor.test.ts"]),
+  "executor-payout": group([EX_PAYOUT], ["test/mutation-kills-executor.test.ts"]),
+  "executor-fee": group([EX_FEE], ["test/mutation-kills-executor.test.ts"]),
   // The money-action state machine: the step log and the resume after a crash.
   saga: group(["src/policy/saga.ts"], ["test/mutation-kills-saga.test.ts"]),
   // What a payment may use: limit or balance minus held minus pending.
