@@ -2106,5 +2106,781 @@
   "src/executors/invoicePayment.ts:458:3|StringLiteral|\"\"": {
     "class": "uncovered",
     "why": "as above"
+  },
+  "src/lib/invoiceKey.ts:162:27|ArrayDeclaration|[]": {
+    "class": "uncovered",
+    "why": "sameBill was never run on an agreed invoice (one with an original number) against the bill as issued; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:163:27|ArrayDeclaration|[]": {
+    "class": "uncovered",
+    "why": "as above, with the agreed invoice second; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:31:17|MethodExpression|reference.normalize(\"NFKC\").replace(/\\p{Cf}/gu, \"\").toUpperCase().replace(DASH, \"-\").split(/[^\\p{L}\\p{N}/-]+/u).map(t => t.replace(/^[-/]+|[-/]+$/g, \"\"))": {
+    "class": "uncovered",
+    "why": "no test read a reference's words exactly, so an empty word from a leading or trailing space went unnoticed; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:31:65|StringLiteral|\"Stryker was here!\"": {
+    "class": "uncovered",
+    "why": "no reference with an invisible format character (zero-width space) in a number was read word by word; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:32:12|Regex|/[^\\p{L}\\p{N}/-]/u": {
+    "class": "equivalent",
+    "why": "splitting at each separator instead of each run of them only adds empty pieces, which filter(Boolean) drops, so the words are the same"
+  },
+  "src/lib/invoiceKey.ts:32:54|Regex|/^[-/]|[-/]+$/g": {
+    "class": "uncovered",
+    "why": "no word started with more than one dash or slash ('//INV/NW-R-101'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:32:54|Regex|/^[-/]+|[-/]$/g": {
+    "class": "uncovered",
+    "why": "no word ended with more than one dash ('NW-10--'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:34:33|ArrayDeclaration|[]": {
+    "class": "uncovered",
+    "why": "no test checked that a word is one of its own tokens, first ('A//B' is no run of its parts; the order for 'NW/7/2'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:11:103|Regex|/\\s/g": {
+    "class": "equivalent",
+    "why": "replacing each whitespace character with \"\" globally removes the same characters as replacing each run of them"
+  },
+  "src/lib/invoiceKey.ts:35:19|MethodExpression|w.split(\"/\").map(t => t.replace(/^-+|-+$/g, \"\"))": {
+    "class": "uncovered",
+    "why": "no word had an empty '/'-part ('A//B'), which then names 'A/', '/B' and ''; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:35:53|Regex|/^-|-+$/g": {
+    "class": "uncovered",
+    "why": "no '/'-part started with more than one dash ('NW/--7'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:35:53|Regex|/^-+|-$/g": {
+    "class": "uncovered",
+    "why": "no '/'-part ended with more than one dash ('NW--/7'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:35:65|StringLiteral|\"Stryker was here!\"": {
+    "class": "uncovered",
+    "why": "no '/'-part had a dash at its ends at all; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:36:21|EqualityOperator|i <= parts.length": {
+    "class": "equivalent",
+    "why": "the extra pass with i = parts.length starts j at parts.length + 1, past the inner loop's bound, so it adds nothing"
+  },
+  "src/lib/invoiceKey.ts:36:57|ArithmeticOperator|i - 1": {
+    "class": "uncovered",
+    "why": "no test read a reference's tokens exactly; j from i - 1 adds the empty token, which names the empty invoice number; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:50:17|MethodExpression|invoiceNos": {
+    "class": "equivalent",
+    "why": "a number no word names is dropped anyway (partOnly's every() over no words is true), and partOnly only counts numbers some word names, which the filter keeps"
+  },
+  "src/lib/invoiceKey.ts:52:35|MethodExpression|perWord.filter(w => w.includes(k)).some(w => found.some(o => within(k, invoiceKey(o)) && w.includes(invoiceKey(o))))": {
+    "class": "uncovered",
+    "why": "no reference named a number by a word of its own beside a longer one ('NW/7, NW/7/2'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:52:35|MethodExpression|perWord": {
+    "class": "uncovered",
+    "why": "no reference had a word beside the longer number that names neither ('NW/7/2 thanks'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:65:28|MethodExpression|[...keys].map(k => /^[\\p{L}]+[-/]/u.exec(k)?.[0])": {
+    "class": "equivalent",
+    "why": "an undefined prefix is tested as startsWith(\"undefined\"), which no token can satisfy: tokens are upper case"
+  },
+  "src/lib/invoiceKey.ts:65:49|OptionalChaining|/^[\\p{L}]+[-/]/u.exec(k)[0]": {
+    "class": "uncovered",
+    "why": "unknownInvoiceWord was never given a number on file without a letter prefix ('12345'): the mutant throws; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:65:49|Regex|/[\\p{L}]+[-/]/u": {
+    "class": "uncovered",
+    "why": "no number on file had its letters after a digit ('2026-NW-10'), which then gives the prefix 'NW-'; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:65:49|Regex|/^[\\p{L}]+[^-/]/u": {
+    "class": "uncovered",
+    "why": "no word started with a number's letters but not its '-' ('NWX5' against NW-10); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:66:49|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "unknownInvoiceWord was never given a reference naming only a number on file, nor a word without a digit; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:66:49|LogicalOperator|!keys.has(t) || /\\p{N}/u.test(t)": {
+    "class": "uncovered",
+    "why": "as above; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:66:65|Regex|/\\P{N}/u": {
+    "class": "uncovered",
+    "why": "no word shaped like a number but with no digit ('NW-ABC') was tested; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:71:8|Regex|/\\p{Nd}$/u": {
+    "class": "equivalent",
+    "why": "digitValue is only given one code point (seen takes [...string]), so the anchors make no difference"
+  },
+  "src/lib/invoiceKey.ts:71:8|Regex|/^\\p{Nd}/u": {
+    "class": "equivalent",
+    "why": "as above"
+  },
+  "src/lib/invoiceKey.ts:74:10|Regex|/\\p{Nd}$/u": {
+    "class": "equivalent",
+    "why": "String.fromCodePoint of one value is one code point, so the anchors make no difference"
+  },
+  "src/lib/invoiceKey.ts:74:10|Regex|/^\\p{Nd}/u": {
+    "class": "equivalent",
+    "why": "as above"
+  },
+  "src/lib/invoiceKey.ts:100:30|Regex|/[\\p{L}]|\\d+/gu": {
+    "class": "equivalent",
+    "why": "letter runs are split into single letters, but the groups are joined back with \"\" and letters pass through the map unchanged"
+  },
+  "src/lib/invoiceKey.ts:101:29|Regex|/\\d+$/": {
+    "class": "equivalent",
+    "why": "each group is all letters or all ASCII digits, so a digit at its end means it is a digit group, as ^\\d+$ does"
+  },
+  "src/lib/invoiceKey.ts:101:29|Regex|/^\\d+/": {
+    "class": "equivalent",
+    "why": "as above, a digit at its start"
+  },
+  "src/lib/invoiceKey.ts:101:85|StringLiteral|\"Stryker was here!\"": {
+    "class": "uncovered",
+    "why": "no test read the loose key of a number with a leading zero in a group ('BTX-2026-021'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:147:88|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "negotiatedOriginal was never run against a ledger: emptied, it answers undefined instead of null or the original; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:151:10|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test read an agreed invoice's original number back from its proposal's terms; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:164:10|MethodExpression|xs.every(x => ys.some(y => sameLedgerInvoice(x, a.party, y, b.party)))": {
+    "class": "uncovered",
+    "why": "sameBill was never run on an agreed invoice: every() asks its own and its original number to both match; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:151:26|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:164:25|MethodExpression|ys.every(y => sameLedgerInvoice(x, a.party, y, b.party))": {
+    "class": "uncovered",
+    "why": "as above, with the agreed invoice second; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/policy/fraudCore.ts:486:67|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked the lookalike detail for the same name in another alphabet; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:540:34|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked the detail for another IBAN with the same last digits; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:574:96|BooleanLiteral|transliterable(expectedHolder)": {
+    "class": "uncovered",
+    "why": "no test checked the person's-name rule only at a company's account or one in an alphabet code cannot read; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:64:127|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked skeleton's final sigma folded to \u03c3; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:198:85|StringLiteral|\"Stryker was here!\"": {
+    "class": "equivalent",
+    "why": "the ?? fallback is used only for a name with no words, and neither \"\" nor \"Stryker was here!\" is a romanised form, so has() is false either way."
+  },
+  "src/policy/fraudCore.ts:203:7|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked abbreviates' minimum length and first letter; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:119:42|StringLiteral|\"\"": {
+    "class": "equivalent",
+    "why": "legalName joins the words with \"\" instead of \" \" and then skeleton drops spaces anyway, so the result is the same string."
+  },
+  "src/policy/fraudCore.ts:203:7|LogicalOperator|(short.length < Math.min(3, full.length) || short.length >= full.length) && short[0] !== full[0]": {
+    "class": "uncovered",
+    "why": "no test checked abbreviates' minimum length and first letter; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:203:7|LogicalOperator|short.length < Math.min(3, full.length) && short.length >= full.length": {
+    "class": "uncovered",
+    "why": "no test checked abbreviates' minimum length and first letter; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:203:50|ConditionalExpression|false": {
+    "class": "equivalent",
+    "why": "a word as long as or longer than the full word is never a subsequence of it unless equal, and the loop then returns false, or equal, which abbreviates accepts before calling shortened()."
+  },
+  "src/policy/fraudCore.ts:203:50|EqualityOperator|short.length > full.length": {
+    "class": "equivalent",
+    "why": "a short word as long as the full one can only be a subsequence of it by being equal, and equal words are accepted before shortened() is asked (x === b[i]), so >= and > give the same answer."
+  },
+  "src/policy/fraudCore.ts:203:81|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked abbreviates' minimum length and first letter; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:206:10|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked abbreviates' letters in order; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:218:63|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked abbreviates needing one word the same; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:218:63|EqualityOperator|x !== b[i]": {
+    "class": "uncovered",
+    "why": "no test checked abbreviates needing one word the same; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:223:120|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked sameName with capital umlauts written out; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:223:140|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked sameName with capital umlauts written out; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:223:160|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked sameName with capital umlauts written out; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:229:40|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked nameKey dropping and-words only between words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:229:40|LogicalOperator|i > 0 || i < t.length - 1": {
+    "class": "uncovered",
+    "why": "no test checked nameKey dropping and-words only between words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:229:40|EqualityOperator|i >= 0": {
+    "class": "uncovered",
+    "why": "no test checked nameKey dropping and-words only between words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:229:49|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked nameKey dropping and-words only between words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:229:49|EqualityOperator|i <= t.length - 1": {
+    "class": "uncovered",
+    "why": "no test checked nameKey dropping and-words only between words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:229:53|ArithmeticOperator|t.length + 1": {
+    "class": "uncovered",
+    "why": "no test checked nameKey dropping and-words only between words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:229:93|StringLiteral|\"\"": {
+    "class": "equivalent",
+    "why": "nameKey joins the words with \"\" instead of \" \" and skeleton drops spaces anyway."
+  },
+  "src/policy/fraudCore.ts:240:10|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked sameName by legalName alone or by nameKey alone; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:240:10|LogicalOperator|legalName(a) === legalName(b) && nameKey(a) === nameKey(b)": {
+    "class": "uncovered",
+    "why": "no test checked sameName by legalName alone or by nameKey alone; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:240:43|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked sameName by legalName alone or by nameKey alone; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:258:39|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "no test checked sameName with a legal form before the name, and a lone form word; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:258:75|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked sameName with a legal form before the name, and a lone form word; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:258:75|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked sameName with a legal form before the name, and a lone form word; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:258:75|EqualityOperator|t.length >= 1": {
+    "class": "uncovered",
+    "why": "no test checked sameName with a legal form before the name, and a lone form word; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:261:7|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked withoutLeadingForm leaving the other name, without a leading form, alone; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:263:10|MethodExpression|plain.replace(/^[\\s\\p{P}]*[\\p{L}]+[.\\s\\p{P}]*/u, \"\")": {
+    "class": "equivalent",
+    "why": "the regex already eats the spaces after the form, so trim() only removes trailing spaces, which every comparison sameName then makes (legalName, nameKey, romanKeys, rawTokens) ignores."
+  },
+  "src/policy/fraudCore.ts:263:24|Regex|/^[^\\s\\p{P}]*[\\p{L}]+[.\\s\\p{P}]*/u": {
+    "class": "uncovered",
+    "why": "no test checked withoutLeadingForm on a form set off by punctuation, a leading space or a symbol; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:263:24|Regex|/^[\\S\\p{P}]*[\\p{L}]+[.\\s\\p{P}]*/u": {
+    "class": "uncovered",
+    "why": "no test checked withoutLeadingForm on a form set off by punctuation, a leading space or a symbol; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:263:24|Regex|/^[\\s\\p{P}]*[\\p{L}][.\\s\\p{P}]*/u": {
+    "class": "uncovered",
+    "why": "no test checked withoutLeadingForm on a form set off by punctuation, a leading space or a symbol; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:263:24|Regex|/^[\\s\\p{P}]*[\\p{L}]+[.\\s\\p{P}]/u": {
+    "class": "uncovered",
+    "why": "no test checked withoutLeadingForm on a form set off by punctuation, a leading space or a symbol; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:263:24|Regex|/^[\\s\\p{P}]*[\\p{L}]+[^.\\s\\p{P}]*/u": {
+    "class": "uncovered",
+    "why": "no test checked withoutLeadingForm on a form set off by punctuation, a leading space or a symbol; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:263:24|Regex|/^[\\s\\p{P}]*[\\p{L}]+[.\\S\\p{P}]*/u": {
+    "class": "uncovered",
+    "why": "no test checked withoutLeadingForm on a form set off by punctuation, a leading space or a symbol; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:263:59|StringLiteral|\"Stryker was here!\"": {
+    "class": "uncovered",
+    "why": "no test checked withoutLeadingForm on a form set off by punctuation, a leading space or a symbol; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:258:75|EqualityOperator|t.length <= 1": {
+    "class": "uncovered",
+    "why": "no test checked sameName with a legal form before the name, and a lone form word; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:275:48|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "no test checked romanKey's value; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:280:10|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping a trailing form only while a word is left; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:280:10|EqualityOperator|t.length >= 1": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping a trailing form only while a word is left; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:282:10|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping a leading form (romanised, or written only before names) while a word is left; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:282:10|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping a leading form (romanised, or written only before names) while a word is left; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:282:10|EqualityOperator|t.length >= 1": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping a leading form (romanised, or written only before names) while a word is left; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:282:10|EqualityOperator|t.length <= 1": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping a leading form (romanised, or written only before names) while a word is left; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:282:27|LogicalOperator|ROMANISED_FORMS.has(t[0]!) && LEADING_FORMS.has(t[0]!)": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping a leading form (romanised, or written only before names) while a word is left; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:20|MethodExpression|t": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:41|LogicalOperator|i > 0 && i < t.length - 1 || AND_WORDS.has(x)": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:41|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:41|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:41|LogicalOperator|i > 0 || i < t.length - 1": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:41|EqualityOperator|i >= 0": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:41|EqualityOperator|i <= 0": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:50|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:50|EqualityOperator|i <= t.length - 1": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:50|EqualityOperator|i >= t.length - 1": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:54|ArithmeticOperator|t.length + 1": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:94|StringLiteral|\"Stryker was here!\"": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:283:121|StringLiteral|\"Stryker was here!\"": {
+    "class": "uncovered",
+    "why": "no test checked romanKey dropping and-words only between words, and how it joins words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:295:7|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked sameName by romanisation only with Greek or Cyrillic and names toLatin can write; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:295:7|LogicalOperator|(!transliterable(a) || !transliterable(b)) && !(greekOrCyrillic(a) || greekOrCyrillic(b))": {
+    "class": "uncovered",
+    "why": "no test checked sameName by romanisation only with Greek or Cyrillic and names toLatin can write; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:295:7|LogicalOperator|!transliterable(a) && !transliterable(b)": {
+    "class": "uncovered",
+    "why": "no test checked sameName by romanisation only with Greek or Cyrillic and names toLatin can write; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:297:40|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked sameName by romanisation needing three letters; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:297:40|EqualityOperator|k.length > 3": {
+    "class": "uncovered",
+    "why": "no test checked sameName by romanisation needing three letters; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:295:53|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked sameName by romanisation only with Greek or Cyrillic and names toLatin can write; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:299:73|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked sameName by romanisation only with Greek or Cyrillic; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:303:31|MethodExpression|[...x].some(s => y.has(s))": {
+    "class": "uncovered",
+    "why": "no test checked sameScripts needing every alphabet the same (the holder shown, not blocked, in other alphabets); test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:316:27|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked truncates on a holder longer than the name; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:318:7|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked truncates needing every word before the form whole; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:318:8|MethodExpression|s.slice(0, last).some((x, i) => x === f[i])": {
+    "class": "uncovered",
+    "why": "no test checked truncates needing every word before the form whole; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:318:41|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked truncates needing every word before the form whole; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:319:69|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked truncates with a whole form and the rest cut off; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:319:69|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked truncates with a whole form and the rest cut off; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:319:69|EqualityOperator|s[last] !== f[last]": {
+    "class": "uncovered",
+    "why": "no test checked truncates with a whole form and the rest cut off; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:332:10|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked asciiSpellingOf only from plain ASCII to a name on file that is not; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:332:10|LogicalOperator|plainAscii(written) || !plainAscii(onFile)": {
+    "class": "uncovered",
+    "why": "no test checked asciiSpellingOf only from plain ASCII to a name on file that is not; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:343:10|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked tradeNameOf on a holder with no trade name; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:343:10|LogicalOperator|!!trade || !!legal": {
+    "class": "uncovered",
+    "why": "no test checked tradeNameOf on a holder with no trade name; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:363:26|StringLiteral|\"Stryker was here!\"": {
+    "class": "uncovered",
+    "why": "no test checked accountWords with no country given; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:371:134|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "editDistance's first row is set by i === 0; every other cell with j > 0 is overwritten in the loop before it is read, so starting them at i instead of 0 changes nothing."
+  },
+  "src/policy/fraudCore.ts:353:10|OptionalChaining|HOLDER.exec(text)?.[1].trim": {
+    "class": "equivalent",
+    "why": "when HOLDER matches, its group 1 is (\\S[^\\n]*), which always takes part, so [1] is never undefined."
+  },
+  "src/policy/fraudCore.ts:376:11|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "editDistance's swap rule reads a[i - 2] and b[j - 2]; at i = 1 or j = 1 one of them is a[-1] or b[-1], undefined, which equals no character of the other string, so the swap test is false without the i > 1 && j > 1 guard (and short-circuits before d[-1] is read)."
+  },
+  "src/policy/fraudCore.ts:376:11|LogicalOperator|i > 1 || j > 1": {
+    "class": "uncovered",
+    "why": "no test checked editDistance's swap rule only from the second letter of both strings; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:376:11|EqualityOperator|i >= 1": {
+    "class": "equivalent",
+    "why": "editDistance's swap rule reads a[i - 2] and b[j - 2]; at i = 1 or j = 1 one of them is a[-1] or b[-1], undefined, which equals no character of the other string, so the swap test is false without the i > 1 && j > 1 guard (and short-circuits before d[-1] is read)."
+  },
+  "src/policy/fraudCore.ts:376:20|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "editDistance's swap rule reads a[i - 2] and b[j - 2]; at i = 1 or j = 1 one of them is a[-1] or b[-1], undefined, which equals no character of the other string, so the swap test is false without the i > 1 && j > 1 guard (and short-circuits before d[-1] is read)."
+  },
+  "src/policy/fraudCore.ts:376:20|EqualityOperator|j >= 1": {
+    "class": "equivalent",
+    "why": "editDistance's swap rule reads a[i - 2] and b[j - 2]; at i = 1 or j = 1 one of them is a[-1] or b[-1], undefined, which equals no character of the other string, so the swap test is false without the i > 1 && j > 1 guard (and short-circuits before d[-1] is read)."
+  },
+  "src/policy/fraudCore.ts:426:115|StringLiteral|\"\"": {
+    "class": "equivalent",
+    "why": "the web address runs to the next whitespace (\\S+), so what follows it is whitespace or the end; replacing it by \"\" instead of \" \" only changes how many spaces stand there, and PAY_WORD (\\b, \\s* lookahead) and PAY_ANY (anyOf writes spaces as \\s+) read one space and several alike."
+  },
+  "src/policy/fraudCore.ts:426:168|StringLiteral|\"\"": {
+    "class": "equivalent",
+    "why": "as for the PAY_WORD replace: the address is followed by whitespace or the end, so \"\" or \" \" only changes the count of spaces, which PAY_ANY (spaces as \\s+, word checks by lookaround) does not see."
+  },
+  "src/policy/fraudCore.ts:426:35|Regex|/\\bhttps:\\/\\/|\\bwww\\./i": {
+    "class": "uncovered",
+    "why": "no test checked a pay link with http, not only https; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:482:9|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked lookalikes compared in Latin letters only across alphabets; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:482:9|LogicalOperator|!sameScripts(vendor, b.name) && transliterable(vendor) || transliterable(b.name)": {
+    "class": "uncovered",
+    "why": "no test checked lookalikes compared in Latin letters only across alphabets; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:482:9|LogicalOperator|!sameScripts(vendor, b.name) || transliterable(vendor)": {
+    "class": "uncovered",
+    "why": "no test checked lookalikes compared in Latin letters only across alphabets; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:486:57|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked the lookalike detail for the same name in another alphabet; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:508:51|LogicalOperator|b.name === n && canonicalName(b.name) === canonicalName(n)": {
+    "class": "uncovered",
+    "why": "no test checked the name on file found by its canonical form for the mixed-alphabet check; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:508:51|ConditionalExpression|false": {
+    "class": "equivalent",
+    "why": "a name equal to the one on file has the same canonicalName too, so dropping the exact test leaves the canonical one to find the same beneficiary first."
+  },
+  "src/policy/fraudCore.ts:508:67|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked the name on file found by its canonical form for the mixed-alphabet check; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:516:118|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "canonicalName equal implies the same letters after NFKC, so the same scripts: the conjunct !sameScripts(...) is then already false and the canonical test never decides."
+  },
+  "src/policy/fraudCore.ts:516:21|MethodExpression|all.every(b => !sameScripts(b.name, inv.vendor) && skeleton(b.name) === skeleton(inv.vendor) && canonicalName(b.name) !== canon)": {
+    "class": "uncovered",
+    "why": "no test checked homoglyph turning matching by letters off when any supplier on file is spelled the same in another alphabet; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:517:19|LogicalOperator|all.find(b => b.name === inv.vendor) && all.find(b => canonicalName(b.name) === canon)": {
+    "class": "uncovered",
+    "why": "no test checked which supplier is matched: exact name first, then canonical name; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:517:28|ArrowFunction|() => undefined": {
+    "class": "uncovered",
+    "why": "no test checked which supplier is matched: exact name first, then canonical name; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:517:70|ArrowFunction|() => undefined": {
+    "class": "uncovered",
+    "why": "no test checked which supplier is matched: exact name first, then canonical name; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:517:35|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked which supplier is matched: exact name first, then canonical name; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:517:77|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked which supplier is matched: exact name first, then canonical name; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:518:51|ArrowFunction|() => undefined": {
+    "class": "uncovered",
+    "why": "no test checked matching by the same letters split into other words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:518:58|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked matching by the same letters split into other words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:522:19|ArrowFunction|() => undefined": {
+    "class": "uncovered",
+    "why": "no test checked matching the name on file as an ASCII system writes it; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:537:35|Regex|/\\s/g": {
+    "class": "equivalent",
+    "why": "replace with the g flag removes every whitespace character whether they are matched one at a time or in runs."
+  },
+  "src/policy/fraudCore.ts:540:18|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked the detail for another IBAN with the same last digits; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:546:61|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked the holder checks at the account on file when a signal other than a bank change was raised; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:552:51|BooleanLiteral|false": {
+    "class": "uncovered",
+    "why": "no test checked the mixed-alphabet holder signal's blocks and detail; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:552:65|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test checked the mixed-alphabet holder signal's blocks and detail; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:560:87|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked a holder in Latin letters at a Cyrillic supplier compared letter by letter; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:574:63|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked the person's-name rule only at a company's account or one in an alphabet code cannot read; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:574:63|LogicalOperator|namesACompany(expectedHolder) && !transliterable(expectedHolder)": {
+    "class": "uncovered",
+    "why": "no test checked the person's-name rule only at a company's account or one in an alphabet code cannot read; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:576:64|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test checked the person's-name holder detail; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:578:65|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test checked the incomparable holder detail; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:584:49|MethodExpression|text.split(\"\\n\").find(l => {\n  const f = fold(l);\n  return re.test(f) && !(not && not.test(f));\n})": {
+    "class": "uncovered",
+    "why": "no test checked the quoted line of a bank change in another language, trimmed; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:592:18|MethodExpression|text.split(\"\\n\").find(payLink)": {
+    "class": "uncovered",
+    "why": "no test checked the quoted pay-link line, trimmed; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:595:96|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test checked the pay-link detail; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:596:75|BooleanLiteral|true": {
+    "class": "uncovered",
+    "why": "no test checked the wallet signal's blocks and detail; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:596:103|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test checked the wallet signal's blocks and detail; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:596:150|MethodExpression|wallet": {
+    "class": "uncovered",
+    "why": "no test checked the wallet signal's blocks and detail; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:596:172|MethodExpression|wallet": {
+    "class": "uncovered",
+    "why": "no test checked the wallet signal's blocks and detail; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:596:185|UnaryOperator|+4": {
+    "class": "uncovered",
+    "why": "no test checked the wallet signal's blocks and detail; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:600:34|MethodExpression|text.split(\"\\n\").find(l => AUTHORITY.test(l) && PRESSURE.test(l))": {
+    "class": "uncovered",
+    "why": "no test checked the authority-with-speed line held and quoted trimmed; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:600:45|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked the authority-with-speed line held and quoted trimmed; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:600:56|ArrowFunction|() => undefined": {
+    "class": "uncovered",
+    "why": "no test checked the authority-with-speed line held and quoted trimmed; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:600:63|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked the authority-with-speed line held and quoted trimmed; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:603:8|MethodExpression|text.split(\"\\n\").find(bypassInAnyLanguage)": {
+    "class": "uncovered",
+    "why": "no test checked a bypass in another language or paying by messenger quoted trimmed; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:603:62|MethodExpression|text.split(\"\\n\").find(l => MESSENGER.test(l) && PAY_OR_DETAILS_ANY.test(fold(l)))": {
+    "class": "uncovered",
+    "why": "no test checked a bypass in another language or paying by messenger quoted trimmed; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:605:93|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test checked the bypass detail; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:127:18|MethodExpression|withoutTypography(name).normalize(\"NFKD\").replace(/\\p{M}/gu, \"\").toLowerCase().replace(/\\./g, \"\").replace(/&/g, \" & \").split(/[^\\p{L}\\p{N}&]+/u)": {
+    "class": "uncovered",
+    "why": "no test checked legalTokens' words: & as its own word, no empty words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:127:130|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked legalTokens' words: & as its own word, no empty words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:127:143|Regex|/[^\\p{L}\\p{N}&]/u": {
+    "class": "equivalent",
+    "why": "split() splits at every match whether the separator class has + or not; the empty strings a run of separators leaves are removed by filter(Boolean)."
+  },
+  "src/policy/fraudCore.ts:131:42|MethodExpression|form.some((t, i) => tokens[tokens.length - form.length + i] === t)": {
+    "class": "uncovered",
+    "why": "no test checked a legal form of two words at the end needing both words; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:141:44|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked the legal form at the start: all its words, and & or and never taken as one; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:141:44|LogicalOperator|form[0] !== \"&\" || form[0] !== \"and\"": {
+    "class": "uncovered",
+    "why": "no test checked the legal form at the start: all its words, and & or and never taken as one; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:141:56|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked the legal form at the start: all its words, and & or and never taken as one; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:141:63|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked the legal form at the start: all its words, and & or and never taken as one; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:141:75|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked the legal form at the start: all its words, and & or and never taken as one; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:141:115|MethodExpression|form.some((t, i) => tokens[i] === t)": {
+    "class": "uncovered",
+    "why": "no test checked the legal form at the start: all its words, and & or and never taken as one; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:145:7|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked the leading word for company dropped only when two words are left; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:145:7|EqualityOperator|tokens.length >= 2": {
+    "class": "uncovered",
+    "why": "no test checked the leading word for company dropped only when two words are left; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:195:7|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked namesACompany on a one-word name with a dot; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:195:15|Regex|/\\s/": {
+    "class": "equivalent",
+    "why": "namesACompany only asks whether the canonical name (spacing collapsed, trimmed) splits into two words or more; /\\s/ and /\\s+/ give 1 for no space and 2 or more for any."
+  },
+  "src/policy/fraudCore.ts:198:10|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked namesACompany by a dropped legal form or a romanised form as the last word; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:198:10|LogicalOperator|legalTokens(name).length < raw.length && ROMANISED_FORMS.has(raw.at(-1) ?? \"\")": {
+    "class": "uncovered",
+    "why": "no test checked namesACompany by a dropped legal form or a romanised form as the last word; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:195:15|Regex|/\\S+/": {
+    "class": "uncovered",
+    "why": "no test checked namesACompany on a one-word name with a dot; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:198:71|LogicalOperator|raw.at(-1) && \"\"": {
+    "class": "uncovered",
+    "why": "no test checked namesACompany by a dropped legal form or a romanised form as the last word; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:198:78|UnaryOperator|+1": {
+    "class": "uncovered",
+    "why": "no test checked namesACompany by a dropped legal form or a romanised form as the last word; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:307:131|StringLiteral|\"Stryker was here!\"": {
+    "class": "uncovered",
+    "why": "no test checked rawTokens on names with accents or dots (namesACompany); test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:307:162|Regex|/[^\\p{L}\\p{N}&]/u": {
+    "class": "equivalent",
+    "why": "rawTokens: split() splits at every match whether the separator class has + or not; the empty strings a run of separators leaves are removed by filter(Boolean)."
   }
 }
