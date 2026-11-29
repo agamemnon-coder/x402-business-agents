@@ -142,3 +142,11 @@ describe("the treasury's floors", () => {
     expect(proposalExpiry(1_000, 600_000, 200_000, 10_000)).toBe(190_000);
   });
 });
+
+// Second run, 29 November: a quote that would leave USD at exactly nothing. Breaks if the refusal writes zero as -0.00.
+describe("the floor refusal's words at zero", () => {
+  it("a quote that sells every USD cent says it would drop to 0.00", () => {
+    const s = { eurAvailableCents: 500_000, eurFloorCents: 100_000, eurObligationsCents: 50_000, usdAvailableCents: 300_000, usdFloorCents: 200_000 };
+    expect(checkQuoteAgainstFloor(300_000, s)).toEqual({ ok: false, usdAfterCents: 0, reason: "USD would drop to 0.00, under its floor of 2000.00" });
+  });
+});

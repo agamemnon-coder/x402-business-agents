@@ -171,3 +171,42 @@ describe("euros under way", () => {
     expect(eurInFlightCents(db)).toBe(0);
   });
 });
+
+// Second run, 29 November: an agent with no mandate route that a buyer's sales could land under, a settlement id whose
+// last part only contains a nonce, a hash held as bytes, and a charge with no detail recorded. Breaks if another agent
+// is counted as the buyer, a nonce is read out of a longer value, a non-text hash crashes the list, or a missing detail
+// reads as null.
+describe("the buyer's mandate is the customer's only", () => {
+  it("an agent with no mandate route counts none of the buyer's sales or settlements", () => {
+    const db = ledger();
+    bind(db, "other", "10.00");
+    sale(db, 1, 100);
+    settlement(db, "0xpayer:a", NONCE, 30, "CHARGED");
+    settlement(db, "0xpayer:b", `0x${"ef".repeat(32)}`, 20, "SETTLING");
+    expect(mandateAvailability(db, "other")).toEqual({ budgetCents: 1_000, paidCents: 0, pendingCents: 0, heldCents: 0, availableCents: 1_000 });
+    expect(mandateAvailability(db, "customer")).toMatchObject({ paidCents: 130, pendingCents: 20 });
+  });
+});
+
+describe("what the payments list reads from the ledger", () => {
+  it("takes a sale's nonce only when the settlement id's last part is exactly one", () => {
+    const db = ledger();
+    sale(db, 1, 10, "DELIVERED", "exact", `0xpayer:zz${NONCE}`);
+    sale(db, 2, 20, "DELIVERED", "exact", `0xpayer:${NONCE}ff`);
+    sale(db, 3, 30, "DELIVERED", "exact", `0xpayer:${NONCE.toUpperCase().replace("0X", "0x")}`);
+    expect(mandatePayments(db, "customer").map((p) => p.nonce)).toEqual([null, null, NONCE]);
+  });
+
+  it("reads a hash held as bytes, not text, as none instead of failing", () => {
+    const db = ledger();
+    db.prepare("INSERT INTO upstream_purchases (id, price_cents, nonce, tx_hash, outcome, created_at) VALUES (1, 300, ?, ?, 'PAID', 'x')").run(Buffer.from("ab", "utf8"), Buffer.from("0xAA", "utf8"));
+    expect(mandatePayments(db, "sourcing")).toEqual([{ what: "purchase 1", cents: 300, tx: null, nonce: null, state: "paid" }]);
+  });
+
+  it("a charge with no sale and no detail recorded has no detail, not a null one", () => {
+    const db = ledger();
+    settlement(db, "0xpayer:a", NONCE, 30, "CHARGED");
+    const [p] = mandatePayments(db, "customer");
+    expect(p).toStrictEqual({ what: "a payment by 0xpayer… charged with no delivery recorded", cents: 30, tx: null, nonce: NONCE, state: "paid", detail: undefined });
+  });
+});

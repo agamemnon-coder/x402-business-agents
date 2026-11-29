@@ -1,6 +1,6 @@
 // Mutation testing of the money-critical modules (docs/evidence/mutation-testing.md; run with npm run mutation).
 // One group at a time (MUTATION_GROUP): the files a group mutates, and the test files that run against its mutants.
-// Since 20 November every group but the two older ones (verifier, payee) runs ALL test files that import one of its
+// Since 20 November every group but the older one (verifier; payee since 29 November) runs ALL test files that import one of its
 // modules (found here, by their import lines, at the start of each run), not a chosen few, plus its own mutation-kills
 // file; each mutant still runs only the tests that reach its code (coverage per test). MUTATION_INCREMENTAL=1 re-tests
 // only what changed since the group's last report.
@@ -72,9 +72,9 @@ export const GROUPS = {
   // hold, the payee and the floor, up to submitTransfer); the payout's create and its recovery by request_id (look-up,
   // adoption, recordTransfer, sameTransfer, the refusals that close a row, up to createWithFeeRetry); the fee retry,
   // create or adopt, the fee ceiling and the sandbox settle (to the end).
-  "executor-checks": group([EX_CHECKS], ["test/mutation-kills-executor.test.ts"]),
-  "executor-payout": group([EX_PAYOUT], ["test/mutation-kills-executor.test.ts"]),
-  "executor-fee": group([EX_FEE], ["test/mutation-kills-executor.test.ts"]),
+  "executor-checks": group([EX_CHECKS], ["test/mutation-kills-executor.test.ts", "test/mutation-kills-executor-checks.test.ts"]),
+  "executor-payout": group([EX_PAYOUT], ["test/mutation-kills-executor.test.ts", "test/mutation-kills-executor-payout.test.ts"]),
+  "executor-fee": group([EX_FEE], ["test/mutation-kills-executor.test.ts", "test/mutation-kills-executor-payout.test.ts"]),
   // The money-action state machine: the step log and the resume after a crash.
   saga: group(["src/policy/saga.ts"], ["test/mutation-kills-saga.test.ts"]),
   // What a payment may use: limit or balance minus held minus pending.
@@ -91,13 +91,15 @@ export const GROUPS = {
     tests: ["test/try-receipt.test.ts", "test/try-verify.test.ts", "test/try-chain.test.ts", "test/try-fx.test.ts", "test/tamper-matrix.test.ts",
       "test/agent-data.test.ts", "test/e2e-platform.test.ts", "test/hero-demo.test.ts", "test/mutation-kills-verifier.test.ts"],
   },
-  // Changed bank details, lookalike payees, duplicate invoices; every test file that imports them (13 November's list).
-  payee: {
-    mutate: ["src/policy/fraudCore.ts", "src/lib/invoiceKey.ts"],
-    tests: ["test/fraud.test.ts", "test/fraud-bank-change-language.test.ts", "test/try-trick.test.ts", "test/invoice-duplicate-key.test.ts",
-      "test/ap-redteam2.test.ts", "test/ap-checker-core.test.ts", "test/platform-final.test.ts", "test/platform-in-main.test.ts", "test/rt4-money.test.ts",
-      "test/try-agents.test.ts", "test/try-why.test.ts", "test/mutation-kills-payee.test.ts"],
-  },
+  // Changed bank details, lookalike payees, duplicate invoices. 29 Nov: like the other groups, every test file that
+  // imports them (13 November's list named 12 of the 26), less try-why.test.ts, which reads fraudCore.ts as text and so
+  // fails against the instrumented source of an in-place run.
+  payee: (() => {
+    const g = group(["src/policy/fraudCore.ts", "src/lib/invoiceKey.ts"], ["test/mutation-kills-payee.test.ts"]);
+    // Three of 13 November's files reach the modules through another module (src/agents/euroBill.ts, the checker).
+    const through = ["test/ap-checker-core.test.ts", "test/invoice-duplicate-key.test.ts", "test/platform-in-main.test.ts"];
+    return { mutate: g.mutate, get tests() { return [...new Set([...g.tests, ...through])].filter((f) => f !== "test/try-why.test.ts"); } };
+  })(),
 };
 
 const name = process.env.MUTATION_GROUP ?? "terms";
