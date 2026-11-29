@@ -1,17 +1,16 @@
 // The Python client (sdk/python, standard library only): its own tests against a local mock, the README's quickstart
 // against Purser Cloud in this process (behind a listener on 127.0.0.1), and its operations against openapi/purser.yaml.
-import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import type { Server } from "node:http";
-import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { yamlOperations } from "../cloud/src/apiSpec.js";
+import { bareEnv, PYTHON, runText } from "./support/commands.js";
 import { integrationsWorld, listen, type IntegrationsWorld } from "./support/integrationsWorld.js";
 
-const run = promisify(execFile);
+const run = runText;
 // -B: no __pycache__ in the tree. The client's directory is put on the path by each script.
 const python = (code: string, env: Record<string, string> = {}) =>
-  run("python3", ["-B", "-c", `import sys; sys.path.insert(0, "sdk/python")\n${code}`], { env: { PATH: process.env.PATH ?? "", ...env }, timeout: 60_000 });
+  run(PYTHON, ["-B", "-c", `import sys; sys.path.insert(0, "sdk/python")\n${code}`], { env: bareEnv(env), timeout: 60_000 });
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
 afterAll(() => { vi.useRealTimers(); });
@@ -24,12 +23,12 @@ beforeAll(async () => {
 afterAll(() => { server.close(); w.c.close(); });
 
 describe("the Python client", () => {
-  it("passes its own tests (a local mock, standard library only)", async () => {
-    const out = await run("python3", ["-B", "sdk/python/tests/test_client.py"], { timeout: 60_000 });
+  it("passes its own tests (a local mock, standard library only)", { timeout: 120_000 }, async () => {
+    const out = await run(PYTHON, ["-B", "sdk/python/tests/test_client.py"], { timeout: 60_000 });
     expect(out.stderr).toMatch(/Ran \d+ tests[\s\S]*\nOK\n?$/);
   });
 
-  it("runs the README's quickstart against Purser Cloud: list invoices, propose a payment, read the proposal's status", async () => {
+  it("runs the README's quickstart against Purser Cloud: list invoices, propose a payment, read the proposal's status", { timeout: 120_000 }, async () => {
     const out = await python(`
 import json
 from purser import Purser, PurserError
@@ -48,7 +47,7 @@ print(json.dumps({"ids": ids, "payable": payable, "proposal": proposal["id"], "s
     expect(JSON.parse(out.stdout)).toEqual({ ids: ["AP-0001"], payable: ["AP-0001"], proposal: "P-0001", status: "PENDING_APPROVAL", again: [409, "conflict"] });
   });
 
-  it("a read key cannot propose; nothing in the client approves", async () => {
+  it("a read key cannot propose; nothing in the client approves", { timeout: 120_000 }, async () => {
     const out = await python(`
 from purser import Purser, PurserError
 try:
@@ -61,7 +60,7 @@ print([n for n in dir(Purser) if "approv" in n.lower()])
     expect(out.stdout.trim().split("\n")).toEqual(["403 forbidden", "[]"]);
   });
 
-  it("calls only operations of openapi/purser.yaml, under their operationIds", async () => {
+  it("calls only operations of openapi/purser.yaml, under their operationIds", { timeout: 120_000 }, async () => {
     const out = await python("import json, purser; print(json.dumps(purser.OPERATIONS))");
     const ops = JSON.parse(out.stdout) as Record<string, [string, string]>;
     const yaml = readFileSync("openapi/purser.yaml", "utf8");

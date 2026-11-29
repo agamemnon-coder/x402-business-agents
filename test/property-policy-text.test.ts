@@ -163,7 +163,7 @@ async function run(s: { text: string; draft: unknown; start: [string, number, nu
 }
 
 const RUNS = { numRuns: 200 };
-const SLOW = 30_000;
+const SLOW = 120_000; // 200 async runs each: past 30 s on a Windows laptop running the whole suite (29 Nov)
 
 describe("policy from plain words, whatever the model returns (draftPolicyFromText)", () => {
   // Breaks if any of the code checks is dropped or weakened: the quote check (said.includes), the amount-in-quote

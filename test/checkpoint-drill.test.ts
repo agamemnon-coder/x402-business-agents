@@ -2,6 +2,7 @@
 // runner's ledger file and run through the runner's code, then each attack on copies of it. Run here whole (no network:
 // a dev key in a temporary directory, the in-memory Issuing double), and its committed record checked against itself.
 import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { checkpointDrillRecord, renderCheckpointDrill, runCheckpointDrill, timing, type CheckpointDrillRecord } from "../src/e2e/checkpointDrill.js";
 
@@ -30,7 +31,7 @@ describe("the drill, run whole", () => {
 });
 
 describe("the committed record (docs/runs/2026-11-20-checkpoint-drill)", () => {
-  const base = new URL("../docs/runs/2026-11-20-checkpoint-drill", import.meta.url).pathname;
+  const base = fileURLToPath(new URL("../docs/runs/2026-11-20-checkpoint-drill", import.meta.url));
   it("exists, its counts are its own steps', and its page is rendered from it", () => {
     expect(existsSync(`${base}.json`)).toBe(true);
     const rec = JSON.parse(readFileSync(`${base}.json`, "utf8")) as CheckpointDrillRecord;

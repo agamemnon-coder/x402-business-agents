@@ -710,5 +710,7 @@ describe("stopped between any two steps", () => {
       expect.soft(r.killed, `${stop.point} #${stop.nth}`).toBe(true);
       expect.soft(r.state, `stopped at ${stop.point} #${stop.nth}`).toEqual(clean.state);
     }
-  }, 600_000);
+    // Some 40 runs, each in a world of its own on disk: 109 s alone on Linux, 159 s alone on the owner's Windows laptop,
+    // and past 600 s there inside the whole suite, every worker busy (29 Nov). Windows gets 30 minutes.
+  }, process.platform === "win32" ? 1_800_000 : 600_000);
 });

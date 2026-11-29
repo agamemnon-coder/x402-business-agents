@@ -94,8 +94,8 @@ export async function runCheckpointDrill(o: { log?: (l: string) => void; keep?: 
     // 1. The key, made the way the runbook says (npm run verify-audit -- keygen), and the runner switched on.
     const keyFile = join(dir, "audit-checkpoint.pem");
     const key = keygen(keyFile);
-    const mode = statSync(keyFile).mode & 0o777;
-    step("key.made", "an Ed25519 key made by npm run verify-audit -- keygen, outside the repository", mode === 0o600, `key id ${key.id}, file mode ${mode.toString(8)}`);
+    const mode = statSync(keyFile).mode & 0o777, posixModes = process.platform !== "win32";
+    step("key.made", "an Ed25519 key made by npm run verify-audit -- keygen, outside the repository", !posixModes || mode === 0o600, `key id ${key.id}, ${posixModes ? `file mode ${mode.toString(8)}` : "file mode not checked (Windows has no POSIX modes)"}`);
     for (const k of Object.values(CHECKPOINT_ENV)) delete process.env[k];
     const ledgerFile = join(dir, "ledger.sqlite");
     const cpFile = join(dir, "ledger.checkpoints.jsonl");
@@ -224,7 +224,7 @@ export async function runCheckpointDrill(o: { log?: (l: string) => void; keep?: 
   } finally {
     for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
     resetCheckpointMemory();
-    if (!o.keep) rmSync(dir, { recursive: true, force: true });
+    if (!o.keep) rmSync(dir, { recursive: true, force: true, maxRetries: process.platform === "win32" ? 5 : 0, retryDelay: 100 });
   }
 }
 

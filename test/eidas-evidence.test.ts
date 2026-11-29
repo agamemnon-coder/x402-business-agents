@@ -26,6 +26,7 @@ import { createProposal } from "../src/policy/approvals.js";
 import type { ProofBundle } from "../src/proof/bundle.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { mockCert, MockCsc, MockTsa, ecKey } from "./support/eidasMocks.js";
+import { TSX } from "./support/commands.js";
 
 const ON = { PURSER_EIDAS: "on" } as NodeJS.ProcessEnv;
 const RP = "kit11.example.workers.dev";
@@ -132,16 +133,16 @@ describe("one changed byte fails", () => {
     writeFileSync(good, text);
     const i = text.indexOf('"signature"') - 40;
     writeFileSync(bad, text.slice(0, i) + String.fromCharCode(text.charCodeAt(i) ^ 1) + text.slice(i + 1));
-    const ok = execFileSync("npx", ["tsx", "src/cli/verifyEidas.ts", good], { encoding: "utf8" });
+    const ok = execFileSync(process.execPath, [TSX, "src/cli/verifyEidas.ts", good], { encoding: "utf8" });
     expect(ok).toContain("VALID:");
     for (const l of EIDAS_MEANS) expect(ok).toContain(l);
     let code = 0, out = "";
-    try { execFileSync("npx", ["tsx", "src/cli/verifyEidas.ts", bad], { encoding: "utf8" }); } catch (e) { code = (e as { status: number }).status; out = (e as { stdout: string }).stdout; }
+    try { execFileSync(process.execPath, [TSX, "src/cli/verifyEidas.ts", bad], { encoding: "utf8" }); } catch (e) { code = (e as { status: number }).status; out = (e as { stdout: string }).stdout; }
     expect(code).toBe(1);
     expect(out).toContain("NOT VALID");
     // The export refuses with the flag off.
     let off = 0;
-    try { execFileSync("npx", ["tsx", "src/cli/eidasExport.ts", "docs/proof/try-paid.json"], { encoding: "utf8", env: { ...process.env, PURSER_EIDAS: "" }, stdio: "pipe" }); } catch (e) { off = (e as { status: number }).status; }
+    try { execFileSync(process.execPath, [TSX, "src/cli/eidasExport.ts", "docs/proof/try-paid.json"], { encoding: "utf8", env: { ...process.env, PURSER_EIDAS: "" }, stdio: "pipe" }); } catch (e) { off = (e as { status: number }).status; }
     expect(off).toBe(2);
   }, 60_000);
 });

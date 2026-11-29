@@ -146,7 +146,8 @@ describe("checkpoints are written after every money action and on the schedule, 
     const db = openDb(dbFile);
     audit(db, "support", MONEY, "R-0", { amount: "1.00", origin: null });
     const kid = spawnSync(process.execPath, ["--import", "tsx", resolve(import.meta.dirname, "support/checkpointExitWorker.ts"), dbFile, "kill"], { encoding: "utf8", env: process.env, timeout: 60_000 });
-    expect(kid.signal).toBe("SIGKILL");
+    // Killed, not ended: POSIX reports the signal; Windows has no signals and ends the process with exit code 1.
+    expect(process.platform === "win32" ? { status: kid.status, signal: kid.signal } : { signal: kid.signal }).toEqual(process.platform === "win32" ? { status: 1, signal: null } : { signal: "SIGKILL" });
     expect(cpAt(fx.file!, -1).entries).toBe(1); // no checkpoint covers row 2
     expect(checkpointRefusal(db, "payment")).toBeNull(); // its intent does, and the gate's checkpoint now covers it
     expect(cpAt(fx.file!, -1).entries).toBe(2);
@@ -165,10 +166,15 @@ describe("checkpoints are written after every money action and on the schedule, 
     expect(cps(fx.file!)).toHaveLength(7);
   });
 
-  it("refuses a key file others can read, and says so on /health", () => {
+  it("refuses a key file others can read, and says so on /health (POSIX; Windows has no file modes and is not refused)", () => {
     const db = ledger();
     chmodSync(fx.key.file, 0o644);
     resetCheckpointMemory();
+    if (process.platform === "win32") {
+      expect(checkpointRefusal(db, "payment")).toBeNull();
+      expect(health(db).alerts.find((a) => a.code === "audit_checkpoint_config")).toBeUndefined();
+      return;
+    }
     expect(checkpointRefusal(db, "payment")).toMatch(/^audit_checkpoint_mismatch: .*can be read by others/);
     expect(health(db).alerts.find((a) => a.code === "audit_checkpoint_config")).toMatchObject({ severity: "critical" });
   });

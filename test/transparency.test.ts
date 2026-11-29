@@ -225,9 +225,10 @@ describe("the transparency key", () => {
     expect(msg(() => loadSigner(ROOT, { [KEY_ENV]: "-----BEGIN PRIVATE KEY-----\nnonsense\n-----END PRIVATE KEY-----" }))).toBe(`${KEY_ENV} holds no private key`);
     const ed = generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();
     expect(msg(() => loadSigner(ROOT, { [KEY_ENV]: ed }))).toMatch(/not an ECDSA P-256 key/);
-    // A key file: outside the repo, 0600; inside the repo or readable by others, refused.
+    // A key file: outside the repo, 0600; inside the repo or readable by others, refused. Windows has no file modes: the
+    // loose file is read there, and refused as the wrong key.
     const loose = join(tmp, "loose.pem"); writeFileSync(loose, pem); chmodSync(loose, 0o644);
-    expect(msg(() => loadSigner(ROOT, { [KEY_FILE_ENV]: loose }))).toMatch(/readable by others/);
+    expect(msg(() => loadSigner(ROOT, { [KEY_FILE_ENV]: loose }))).toMatch(process.platform === "win32" ? /is not the key whose public half/ : /readable by others/);
     expect(msg(() => loadSigner(ROOT, { [KEY_FILE_ENV]: join(ROOT, "package.json") }))).toMatch(/inside the repository/);
     expect(msg(() => loadSigner(ROOT, { [KEY_FILE_ENV]: join(tmp, "none.pem") }))).toMatch(/no key file/);
     // The happy path, in a root of its own whose committed public key is this key's.
@@ -244,7 +245,7 @@ describe("the transparency key", () => {
     const id = generateKeyFile(root, out);
     expect(id).toBe(keyId(readFileSync(join(root, PURSER_PUB), "utf8")));
     expect(readFileSync(out, "utf8")).toMatch(/BEGIN PRIVATE KEY/);
-    expect(statMode(out)).toBe(0o600);
+    if (process.platform !== "win32") expect(statMode(out)).toBe(0o600); // Windows has no POSIX modes
     expect(() => generateKeyFile(root, out)).toThrow(/not overwritten/);
     expect(() => generateKeyFile(root, join(tmp, "keys", "u.key.pem"))).toThrow(/--replace/);
     expect(() => generateKeyFile(root, join(root, "in-repo.key.pem"), { replace: true })).toThrow(/inside the repository/);

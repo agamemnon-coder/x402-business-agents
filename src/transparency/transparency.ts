@@ -104,7 +104,7 @@ function inside(dir: string, p: string): boolean {
 
 /**
  * The signing key, from PURSER_TRANSPARENCY_KEY or the file PURSER_TRANSPARENCY_KEY_FILE names: an ECDSA P-256 private
- * key whose public half is the committed one. A file must sit outside the repo and be readable by its owner only (0600).
+ * key whose public half is the committed one. A file must sit outside the repo and be readable by its owner only (0600; on POSIX, since Windows has no file modes).
  * Every error names the variable or the path; none quotes the key.
  */
 export function loadSigner(root: string, env: Record<string, string | undefined> = process.env): KeyObject {
@@ -115,7 +115,7 @@ export function loadSigner(root: string, env: Record<string, string | undefined>
     from = file;
     if (!existsSync(file)) throw new TransparencyError(`no key file at ${file}`);
     if (inside(root, file)) throw new TransparencyError(`${file} is inside the repository: keep the key file outside it`);
-    if ((statSync(file).mode & 0o077) !== 0) throw new TransparencyError(`${file} is readable by others: chmod 600 it`);
+    if (process.platform !== "win32" && (statSync(file).mode & 0o077) !== 0) /* Windows has no POSIX modes (ACLs are not read here), as for the other key files */ throw new TransparencyError(`${file} is readable by others: chmod 600 it`);
     pem = readFileSync(file, "utf8");
   } else throw new TransparencyError(`no key: set ${KEY_ENV} or ${KEY_FILE_ENV} (docs/security/key-management.md)`);
   let key: KeyObject;
