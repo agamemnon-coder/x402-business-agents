@@ -50,5 +50,101 @@
   "src/policy/hashFirst.ts:41:73|ConditionalExpression|true": {
     "class": "unreachable",
     "why": "would let a proposal in the resuming set run in any status; resumeInterrupted (src/policy/saga.ts) only ever adds EXECUTING actions to that set, and beginExecution checks the status again"
+  },
+  "src/policy/approvals.ts:380:52|StringLiteral|``": {
+    "class": "unreachable",
+    "why": "a batch is approved only after verifyBatch has refused any line that no longer waits, so decideBatchLines never meets one on an approval; mutation-kills-approval covers the rejection"
+  },
+  "src/policy/approvals.ts:438:72|StringLiteral|\"Stryker was here!\"": {
+    "class": "unreachable",
+    "why": "each change of a policy change is an object with key, from and to (proposePolicyChange)"
+  },
+  "src/policy/approvals.ts:438:101|StringLiteral|\"Stryker was here!\"": {
+    "class": "unreachable",
+    "why": "each change of a policy change is an object with key, from and to (proposePolicyChange)"
+  },
+  "src/policy/approvals.ts:438:126|StringLiteral|\"Stryker was here!\"": {
+    "class": "unreachable",
+    "why": "each change of a policy change is an object with key, from and to (proposePolicyChange)"
+  },
+  "src/policy/approvals.ts:380:11|ConditionalExpression|false": {
+    "class": "unreachable",
+    "why": "a batch is approved only after verifyBatch has refused any line that no longer waits, so decideBatchLines never meets one on an approval; mutation-kills-approval covers the rejection"
+  },
+  "src/policy/approvals.ts:380:24|StringLiteral|\"\"": {
+    "class": "unreachable",
+    "why": "a batch is approved only after verifyBatch has refused any line that no longer waits, so decideBatchLines never meets one on an approval; mutation-kills-approval covers the rejection"
+  },
+  "src/policy/approvals.ts:437:115|ArrayDeclaration|[\"Stryker was here\"]": {
+    "class": "unreachable",
+    "why": "a policy change's signed terms always carry its changes as a list of key, from and to (proposePolicyChange)"
+  },
+  "src/policy/approvals.ts:447:9|ConditionalExpression|false": {
+    "class": "equivalent",
+    "why": "the next line already lets an EXECUTING proposal through without the gate, and resuming holds only EXECUTING actions"
+  },
+  "src/policy/approvals.ts:447:9|LogicalOperator|p.status === \"EXECUTING\" || resuming.has(proposalId)": {
+    "class": "equivalent",
+    "why": "the next line already lets an EXECUTING proposal through without the gate, and resuming holds only EXECUTING actions"
+  },
+  "src/policy/approvals.ts:447:9|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "the next line already lets an EXECUTING proposal through without the gate, and resuming holds only EXECUTING actions"
+  },
+  "src/policy/approvals.ts:447:9|EqualityOperator|p.status !== \"EXECUTING\"": {
+    "class": "equivalent",
+    "why": "the next line already lets an EXECUTING proposal through without the gate, and resuming holds only EXECUTING actions"
+  },
+  "src/policy/approvals.ts:447:22|StringLiteral|\"\"": {
+    "class": "equivalent",
+    "why": "the next line already lets an EXECUTING proposal through without the gate, and resuming holds only EXECUTING actions"
+  },
+  "src/policy/approvals.ts:453:19|CallExpression|;": {
+    "class": "equivalent",
+    "why": "guard() checks the hub gate again inside the write lock and throws the same refusal"
+  },
+  "src/policy/approvals.ts:462:9|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "a hub refusal is thrown before guard() runs; one inside guard() needs the hub's answer to change between two checks in one process"
+  },
+  "src/policy/approvals.ts:462:10|MethodExpression|(e as Error).message.endsWith(\"hub gate:\")": {
+    "class": "equivalent",
+    "why": "a hub refusal is thrown before guard() runs; one inside guard() needs the hub's answer to change between two checks in one process"
+  },
+  "src/policy/approvals.ts:419:38|LogicalOperator|p.status === \"EXECUTING\" || resuming.has(proposalId)": {
+    "class": "equivalent",
+    "why": "an EXECUTING proposal outside a resume skips the chain check but guard() refuses it as not approved; a proposal in resuming is always EXECUTING (saga resumeInterrupted)"
+  },
+  "src/policy/approvals.ts:419:38|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "an EXECUTING proposal outside a resume skips the chain check but guard() refuses it as not approved; a proposal in resuming is always EXECUTING (saga resumeInterrupted)"
+  },
+  "src/policy/approvals.ts:434:9|LogicalOperator|p.status === \"EXECUTING\" || resuming.has(proposalId)": {
+    "class": "equivalent",
+    "why": "as at the chain check: an EXECUTING proposal outside a resume is refused by guard(); resuming holds only EXECUTING actions"
+  },
+  "src/policy/approvals.ts:434:9|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "as at the chain check: an EXECUTING proposal outside a resume is refused by guard(); resuming holds only EXECUTING actions"
+  },
+  "src/policy/approvals.ts:438:62|OptionalChaining|c.key": {
+    "class": "unreachable",
+    "why": "each change of a policy change is an object with key, from and to (proposePolicyChange)"
+  },
+  "src/policy/approvals.ts:438:90|OptionalChaining|c.from": {
+    "class": "unreachable",
+    "why": "each change of a policy change is an object with key, from and to (proposePolicyChange)"
+  },
+  "src/policy/approvals.ts:438:117|OptionalChaining|c.to": {
+    "class": "unreachable",
+    "why": "each change of a policy change is an object with key, from and to (proposePolicyChange)"
+  },
+  "src/policy/approvals.ts:453:7|ConditionalExpression|false": {
+    "class": "equivalent",
+    "why": "guard() checks the hub gate again inside the write lock and throws the same refusal"
+  },
+  "src/policy/approvals.ts:475:22|ConditionalExpression|true": {
+    "class": "unreachable",
+    "why": "resuming holds only EXECUTING actions (saga resumeInterrupted), so the status test cannot change the result"
   }
 }
