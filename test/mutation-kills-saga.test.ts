@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { createProposal, resuming } from "../src/policy/approvals.js";
+import { recordBlocked } from "../src/policy/blocked.js";
 import { chaos, checkpoint, finishStep, moneyActionState, resumeInterrupted, startStep, step, stepDone } from "../src/policy/saga.js";
 
 const NOW = new Date("2026-11-20T10:00:00Z");
@@ -154,5 +155,32 @@ describe("the resume after a restart", () => {
     proposal(db, "P-0001", "EXECUTED");
     expect(await resumeInterrupted(db, async () => { throw new Error("must not run"); }, NOW)).toEqual([]);
     expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'proposal.resumed'").get()).toEqual({ n: 0 });
+  });
+});
+
+// Second run, 29 November: one approved action blocked beside another that is not, a step left open before a finished
+// one, and three finished steps. Breaks if one blocked action makes every approved one read as blocked, or if the step
+// named while executing is not the open one (or, with none open, not the last).
+describe("where a money action stands, more cases", () => {
+  it("only the approved action that was blocked reads as blocked", () => {
+    const db = openDb(":memory:");
+    proposal(db, "P-0001", "APPROVED");
+    proposal(db, "P-0002", "APPROVED");
+    recordBlocked(db, "P-0001", "EUR would now drop under its floor", NOW);
+    expect(moneyActionState(db, "P-0001", NOW).state).toBe("blocked");
+    expect(moneyActionState(db, "P-0002", NOW).state).toBe("approved");
+  });
+
+  it("names the open step even when a later one is finished, and the last of three finished ones", () => {
+    const db = openDb(":memory:");
+    proposal(db, "P-0001", "EXECUTING");
+    startStep(db, "P-0001", 1, "refund", "pay-1", NOW); // not final: left open
+    startStep(db, "P-0001", 2, "notify", "n-1", NOW);
+    finishStep(db, "P-0001", "notify", {}, NOW);
+    expect(moneyActionState(db, "P-0001").step).toEqual({ n: 1, name: "refund", status: "STARTED" });
+    finishStep(db, "P-0001", "refund", {}, NOW);
+    startStep(db, "P-0001", 3, "settle", "s-1", NOW);
+    finishStep(db, "P-0001", "settle", {}, NOW);
+    expect(moneyActionState(db, "P-0001").step).toEqual({ n: 3, name: "settle", status: "DONE" });
   });
 });

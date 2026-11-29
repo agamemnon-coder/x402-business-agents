@@ -6,11 +6,13 @@
 // for the books or the expiry sweep change what they accept or record.
 import { afterEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
-import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
+import { rejectionSha256, TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { AUDIT_GUARDS } from "../src/audit/intact.js";
 import { writeCheckpoint } from "../src/audit/checkpointer.js";
 import { audit } from "../src/audit/log.js";
-import { approveWithinLimit, beginExecution, closeAsStale, createProposal, decide, expireDue, finishExecution, resuming, signedTerms, WITHIN_LIMIT } from "../src/policy/approvals.js";
+import { proposePolicyChange } from "../src/executors/policyChange.js";
+import { ANOMALY_HELD } from "../src/policy/anomaly.js";
+import { approveWithinLimit, beginExecution, closeAsStale, createProposal, decide, expireDue, finishExecution, ProposalRefused, resuming, signedTerms, WITHIN_LIMIT } from "../src/policy/approvals.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { createBatch } from "../src/policy/batch.js";
 import { blockedApprovals } from "../src/policy/blocked.js";
@@ -387,5 +389,216 @@ describe("the checkpoint gate in the execution guard", () => {
     cut(db);
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, T0))).toMatch(/^P-0001: audit_checkpoint_mismatch: .*policy change/);
     expect(thrown(() => beginExecution(db, "P-0002", () => {}, T0))).toBeNull();
+  });
+});
+
+// Mutation testing, 29 November (groups approval-decide and approval-alone, measured before the blocks above were added).
+// Breaks if: a guard's refusal stops being a ProposalRefused by name; a decision at the expiry stops recording the expiry
+// (code's) and who tried (the person's); a typed prefix is stored other than trimmed and in lower case; another option
+// sharing any one replaced mandate is no longer refused; a high-risk payment takes a typed approval, loses either key's
+// record, or refuses a rejection; a security key may not reject; segregation of duties drops its record, its words or its
+// unknown-proposer refusal, refuses the proposer's own rejection, or reaches beyond policy changes; four eyes takes a typed
+// approval or changes its words; approving alone changes a refusal's words, ignores the limit's currency, refuses a total
+// exactly at the limit, or changes the anomaly hold's record. The rest are equivalent or unreachable:
+// scripts/mutation-survivors.json gives each its reason.
+const setting = (db: DB, key: string, value: string) =>
+  db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value, ALONE_AT.toISOString());
+const payload = (db: DB, event: string, subject: string) =>
+  events(db, event).filter((e) => e.subject === subject).map((e) => [e.actor, JSON.parse(e.payload_json) as unknown]);
+/** A passkey decision as src/passkey/process.ts makes it once it has verified the signature (decide() takes the verified hash). */
+const byPasskey = (db: DB, id: string, hash: string, approver: string, credentialId: string, o: { decision?: "APPROVED" | "REJECTED"; factor?: "passkey" | "security_key" } = {}) =>
+  decide(db, {
+    proposalId: id, decision: o.decision ?? "APPROVED", typedPrefix: hash.slice(0, 8), approver, method: "passkey",
+    signedSha256: o.decision === "REJECTED" ? rejectionSha256(hash) : hash,
+    passkey: { credentialId, assertionSha256: `assert-${credentialId}`, ...(o.factor ? { factor: o.factor } : {}) },
+  }, ALONE_AT);
+const byCli = (db: DB, id: string, hash: string, approver = "max", decision: "APPROVED" | "REJECTED" = "APPROVED", extra: { passkey?: { credentialId: string; assertionSha256: string } } = {}) =>
+  decide(db, { proposalId: id, decision, typedPrefix: hash.slice(0, 8), approver, method: "cli", ...extra }, ALONE_AT);
+
+describe("filing and deciding: the refusal, the expiry, the typed prefix", () => {
+  it("a guard's refusal is a ProposalRefused, by class and by name, and files nothing", () => {
+    const db = openDb(":memory:");
+    const terms = { schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: "P-0001", expires_at: EXPIRES, total: "0.60" } as Terms;
+    let e: unknown = null;
+    try { createProposal(db, { terms, createdBy: "support", guard: () => "a refund is already waiting" }, T0); } catch (x) { e = x; }
+    expect(e).toBeInstanceOf(ProposalRefused);
+    expect([(e as ProposalRefused).name, (e as ProposalRefused).reason, (e as Error).message]).toEqual(["ProposalRefused", "a refund is already waiting", "proposal refused: a refund is already waiting"]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM proposals").get()).toEqual({ n: 0 });
+  });
+
+  it("a decision at the expiry records the expiry as code's and the attempt as the person's, and approves nothing", () => {
+    const db = openDb(":memory:");
+    const p = filed(db);
+    expect(decide(db, { proposalId: p.id, decision: "APPROVED", typedPrefix: p.hash.slice(0, 8), approver: "max", method: "cli" }, new Date(EXPIRES))).toBe("EXPIRED");
+    expect(payload(db, "proposal.expired", p.id)).toEqual([["system", { expires_at: EXPIRES }]]);
+    expect(payload(db, "approval.too_late", p.id)).toEqual([["human", { terms_sha256: p.hash, approver: "max", method: "cli", expires_at: EXPIRES }]]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM approvals").get()).toEqual({ n: 0 });
+  });
+
+  it("stores the typed prefix trimmed and in lower case, however it was typed", () => {
+    const db = openDb(":memory:");
+    const p = filed(db);
+    expect(decide(db, { proposalId: p.id, decision: "APPROVED", typedPrefix: `  ${p.hash.slice(0, 8).toUpperCase()} `, approver: "max", method: "cli" }, T0)).toBe("APPROVED");
+    expect(db.prepare("SELECT typed_prefix FROM approvals WHERE proposal_id = ?").get(p.id)).toEqual({ typed_prefix: p.hash.slice(0, 8) });
+  });
+
+  it("outside a policy change no proposer check is made below four eyes: an approver named like the filing role approves", () => {
+    const db = openDb(":memory:");
+    const p = filed(db); // filed by support
+    expect(byCli(db, p.id, p.hash, "support")).toBe("APPROVED");
+  });
+});
+
+describe("price options: another option that shares a replaced mandate", () => {
+  it("is refused once one sharing any one mandate is approved; one sharing none is approved", () => {
+    const db = openDb(":memory:");
+    const option = (id: string, hashes: string[]) => {
+      const terms = { schema: TERMS_SCHEMA, kind: "mandate_replace", proposal_id: id, expires_at: EXPIRES, steps: hashes.map((h) => ({ agent: "sourcing", replaces_credential_hash: h })) } as Terms;
+      createProposal(db, { terms, createdBy: "treasury" }, ALONE_AT);
+      return termsHash(terms);
+    };
+    const h1 = option("P-0001", ["0xaa", "0xbb"]);
+    expect(byCli(db, "P-0001", h1)).toBe("APPROVED");
+    const h2 = option("P-0002", ["0xaa", "0xcc"]);
+    expect(thrown(() => byCli(db, "P-0002", h2))).toBe("another option, P-0001, was already approved");
+    expect(status(db, "P-0002")).toBe("PENDING_APPROVAL");
+    const h3 = option("P-0003", ["0xdd"]);
+    expect(byCli(db, "P-0003", h3)).toBe("APPROVED");
+  });
+});
+
+describe("a high-risk payment (the second key) in decide()", () => {
+  const highRiskWorld = () => {
+    const db = openDb(":memory:");
+    setting(db, "approval.second_key_eur", "100.00");
+    setting(db, "approval.second_key_new_payee", "on");
+    return db;
+  };
+  const RISK = ["amount at or above EUR 100.00", "new payee (never paid before)"];
+
+  it("refuses a typed approval even with a credential handed in, naming every reason", () => {
+    const db = highRiskWorld();
+    const p = payment(db, "P-0001");
+    expect(thrown(() => byCli(db, p.id, p.hash, "max", "APPROVED", { passkey: { credentialId: "cred-max", assertionSha256: "a" } })))
+      .toBe(`P-0001 is high-risk (${RISK.join("; ")}): it needs your Face ID and your security key`);
+    expect(status(db, p.id)).toBe("PENDING_APPROVAL");
+  });
+
+  it("records the passkey (the default factor) as one of two keys, and approves with the security key", () => {
+    const db = highRiskWorld();
+    const p = payment(db, "P-0001");
+    expect(byPasskey(db, p.id, p.hash, "max", "cred-face")).toBe("PENDING_APPROVAL");
+    expect(payload(db, "proposal.factor_signed", p.id)).toEqual([["human", {
+      terms_sha256: p.hash, approver: "max", person: "max", factor: "passkey", high_risk: RISK, of: "1 of 2 keys",
+      passkey: { credential_id: "cred-face", assertion_sha256: "assert-cred-face" },
+    }]]);
+    expect(byPasskey(db, p.id, p.hash, "max", "cred-yubi", { factor: "security_key" })).toBe("APPROVED");
+    expect(db.prepare("SELECT approver FROM approvals WHERE proposal_id = ?").get(p.id)).toEqual({ approver: "max (passkey and security key)" });
+  });
+
+  it("is rejected with a typed prefix; and any payment may be rejected with a security key alone", () => {
+    const db = highRiskWorld();
+    const p = payment(db, "P-0001");
+    expect(byCli(db, p.id, p.hash, "max", "REJECTED")).toBe("REJECTED");
+    const plain = openDb(":memory:");
+    const q = payment(plain, "P-0001");
+    expect(byPasskey(plain, q.id, q.hash, "max", "cred-yubi", { decision: "REJECTED", factor: "security_key" })).toBe("REJECTED");
+  });
+});
+
+describe("segregation of duties and four eyes in decide()", () => {
+  const SOD = "segregation of duties: this loosens the CFO policy above the threshold";
+  const sodWorld = () => { const db = openDb(":memory:"); setting(db, "approval.policy_sod_eur", "1000.00"); return db; };
+  const loosening = (db: DB, proposedBy?: string) => {
+    const p = proposePolicyChange(db, { changes: [{ key: "ap.alone_eur", to: "2500.00" }], reason: "test", ...(proposedBy ? { proposedBy } : {}) }, "human", ALONE_AT);
+    return { id: p.proposal_id, hash: p.terms_sha256, from: (JSON.parse(p.terms_json) as { changes: { from: string }[] }).changes[0]!.from };
+  };
+
+  it("lets the proposer reject their own change, and records no segregation of duties on a rejection", () => {
+    const db = sodWorld();
+    const p = loosening(db, "lena");
+    expect(byCli(db, p.id, p.hash, "lena", "REJECTED")).toBe("REJECTED");
+    expect(payload(db, "proposal.rejected", p.id)).toEqual([["human", { terms_sha256: p.hash, approver: "lena", method: "cli", note: null, policy_version: expect.any(Number) }]]);
+  });
+
+  it("records why on the first signature and on the approval, and names the rule when one person signs twice", () => {
+    const db = sodWorld();
+    const p = loosening(db, "lena");
+    const why = { threshold_eur: "1000.00", loosens: [{ key: "ap.alone_eur", from: p.from, to: "2500.00", why: "raised to 2500.00 EUR, above 1000.00 EUR" }] };
+    expect(byPasskey(db, p.id, p.hash, "max", "cred-max")).toBe("PENDING_APPROVAL");
+    expect(payload(db, "proposal.cosigned", p.id)).toEqual([["human", {
+      terms_sha256: p.hash, approver: "max", person: "max", of: "1 of 2", method: "passkey",
+      passkey: { credential_id: "cred-max", assertion_sha256: "assert-cred-max" }, segregation_of_duties: why,
+    }]]);
+    expect(thrown(() => byPasskey(db, p.id, p.hash, "max", "cred-max-2"))).toBe(`max already approved ${p.id}; a second person must approve it with their own passkey (${SOD})`);
+    expect(thrown(() => byPasskey(db, p.id, p.hash, "lena", "cred-lena"))).toBe(`lena proposed ${p.id}, so lena cannot approve it (segregation of duties)`);
+    expect(byPasskey(db, p.id, p.hash, "anna", "cred-anna")).toBe("APPROVED");
+    const rows = payload(db, "proposal.approved", p.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]![1]).toMatchObject({ approver: "max + anna", segregation_of_duties: why });
+  });
+
+  it("refuses a loosening above the threshold whose proposer is not known", () => {
+    const db = openDb(":memory:");
+    const p = loosening(db); // filed before the threshold was set: nobody named
+    setting(db, "approval.policy_sod_eur", "1000.00");
+    expect(thrown(() => byPasskey(db, p.id, p.hash, "max", "cred-max"))).toBe(`${p.id} has no proven proposer, so nobody can tell its proposer from its approver (${SOD}); propose it again naming who proposes it (--by <person>, or signed in to Purser Cloud)`);
+    expect(events(db, "proposal.cosigned")).toEqual([]);
+  });
+
+  it("four eyes on a payment: a typed approval is refused even with a credential handed in; one person twice is named", () => {
+    const db = openDb(":memory:");
+    setting(db, "approval.four_eyes_eur", "100.00");
+    const p = payment(db, "P-0001");
+    expect(thrown(() => byCli(db, p.id, p.hash, "max", "APPROVED", { passkey: { credentialId: "cred-max", assertionSha256: "a" } }))).toBe("P-0001 needs the passkeys of two different people (four eyes)");
+    expect(events(db, "proposal.cosigned")).toEqual([]);
+    expect(byPasskey(db, p.id, p.hash, "max", "cred-max")).toBe("PENDING_APPROVAL");
+    expect(thrown(() => byPasskey(db, p.id, p.hash, "max", "cred-max-2"))).toBe("max already approved P-0001; a second person must approve it with their own passkey");
+  });
+});
+
+describe("approved alone by code: each refusal's words, the limit's currency, the total at the limit, the anomaly hold", () => {
+  it("says why it leaves a payment to the CFO", () => {
+    const db = aloneWorld();
+    const r = payment(db, "P-0001");
+    byCli(db, r.id, r.hash, "max", "REJECTED");
+    expect(alone(db, r.id)).toEqual({ ok: false, reason: "P-0001 is REJECTED, not waiting for approval" });
+    const big = payment(db, "P-0002", { amount: "600.00" });
+    expect(alone(db, big.id)).toEqual({ ok: false, reason: "EUR 600.00 is not within the EUR 500.00 the agent may pay alone" });
+    const p = payment(db, "P-0003");
+    expect(approveWithinLimit(db, { proposalId: p.id, limit: { currency: "USD", amount: "500.00" }, rule: "r", agent: "payables" }, ALONE_AT))
+      .toEqual({ ok: false, reason: "the limit given (USD 500.00) is not the one in force (EUR 500.00)" });
+    setting(db, "approval.second_key_eur", "100.00");
+    setting(db, "approval.second_key_new_payee", "on");
+    expect(alone(db, p.id)).toEqual({ ok: false, reason: "P-0003 is high-risk (amount at or above EUR 100.00; new payee (never paid before)): the CFO signs it with two keys" });
+  });
+
+  it("refuses stored terms of another kind even when their hash was recomputed beside them", () => {
+    const db = aloneWorld();
+    const p = payment(db, "P-0001");
+    const stored = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(p.id) as { terms_json: string }).terms_json) as Record<string, unknown>;
+    const other = { ...stored, kind: "supplier_payment" } as Terms;
+    db.prepare("UPDATE proposals SET terms_json = ?, terms_sha256 = ? WHERE proposal_id = ?").run(JSON.stringify(other), termsHash(other), p.id);
+    expect(alone(db, p.id)).toEqual({ ok: false, reason: "P-0001's stored terms are not the ones filed" });
+  });
+
+  it("approves parts to one payee that reach the limit exactly, and gives the count and the total once above it", () => {
+    const db = aloneWorld();
+    payment(db, "P-0001", { vendor: "Acme GmbH", amount: "300.00" }, daysBefore(2));
+    expect(alone(db, "P-0001", undefined, daysBefore(2))).toEqual({ ok: true });
+    payment(db, "P-0002", { vendor: "Acme GmbH", amount: "200.00" }, daysBefore(1));
+    expect(alone(db, "P-0002", undefined, daysBefore(1))).toEqual({ ok: true }); // 300.00 + 200.00: the limit exactly
+    payment(db, "P-0003", { vendor: "Acme GmbH", amount: "50.00" });
+    expect(alone(db, "P-0003")).toEqual({ ok: false, reason: "P-0003: with 2 payments approved alone to the same payee within 27 days (EUR 500.00), together EUR 550.00, above the EUR 500.00 the agent may pay alone: the CFO signs it" });
+  });
+
+  it("records the anomaly hold as code's, with the agent and each reason cut to 300 characters", () => {
+    const db = aloneWorld();
+    setting(db, "approval.anomaly_first_eur", "50.00");
+    const vendor = `Long Name ${"x".repeat(400)} GmbH`;
+    const p = payment(db, "P-0001", { vendor });
+    const reason = `first payment to ${vendor} above EUR 50.00`;
+    expect(alone(db, p.id)).toEqual({ ok: false, reason: `P-0001: ${reason}`, code: "anomaly" });
+    expect(payload(db, ANOMALY_HELD, p.id)).toEqual([["system", { proposal_id: p.id, agent: "payables", reasons: [reason.slice(0, 300)] }]]);
   });
 });
