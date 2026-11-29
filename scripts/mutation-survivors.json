@@ -774,5 +774,409 @@
   "src/policy/holds.ts:255:71|ObjectLiteral|{}": {
     "class": "uncovered",
     "why": "no test read the holds.recovered audit row; test/mutation-kills-holds.test.ts"
+  },
+  "src/finance/closeUnsent.ts:51:28|ArrowFunction|() => undefined": {
+    "class": "uncovered",
+    "why": "closeUnsent was never called without a clock handed in; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:62:37|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test had two proposals carry one request_id, or read that refusal; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:65:42|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test refused an EXECUTED proposal, or read its reason; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:87:41|StringLiteral|\"\"": {
+    "class": "unreachable",
+    "why": "the UPDATE runs in the same immediate transaction right after the fingerprint (transfer_id, status, updated_at) was found unchanged, so the row is still SUBMITTING with no transfer id, and request_id is the primary key: changes is always exactly 1"
+  },
+  "src/finance/closeUnsent.ts:62:7|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test had two proposals carry one request_id, or read that refusal; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:64:7|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test refused an APPROVED proposal (only EXECUTING), or read its reason; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:64:20|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test refused an APPROVED proposal (only EXECUTING), or read its reason; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:65:7|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test refused an EXECUTED proposal, or read its reason; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:65:20|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test refused an EXECUTED proposal, or read its reason; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:66:7|EqualityOperator|Date.parse(p.expires_at) >= now().getTime()": {
+    "class": "uncovered",
+    "why": "no test closed at the very moment the proposal expires; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:69:18|MethodExpression|Math.min(Date.parse(row.updated_at), lastAudit ? Date.parse(lastAudit) : 0)": {
+    "class": "uncovered",
+    "why": "no test had the proposal's last audit row later than the row's own change; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:71:9|EqualityOperator|quietMs > minAge * 60_000": {
+    "class": "uncovered",
+    "why": "no test pinned exactly N quiet minutes, or the minutes and time in the refusal; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:71:90|MethodExpression|Math.min(0, Math.floor(quietMs / 60_000))": {
+    "class": "uncovered",
+    "why": "no test pinned exactly N quiet minutes, or the minutes and time in the refusal; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:71:113|ArithmeticOperator|quietMs * 60_000": {
+    "class": "uncovered",
+    "why": "no test pinned exactly N quiet minutes, or the minutes and time in the refusal; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:86:12|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the failure_reason the close writes on the row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/finance/closeUnsent.ts:87:9|ConditionalExpression|false": {
+    "class": "unreachable",
+    "why": "the UPDATE runs in the same immediate transaction right after the fingerprint (transfer_id, status, updated_at) was found unchanged, so the row is still SUBMITTING with no transfer id, and request_id is the primary key: changes is always exactly 1"
+  },
+  "src/finance/closeUnsent.ts:88:15|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the actor of the transfer.closed_unsent audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:91:19|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "no test had the read at Airwallex fail; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:92:9|CallExpression|;": {
+    "class": "uncovered",
+    "why": "no test read the transfer.follow_failed audit row, or a long error cut to 200 characters; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:92:19|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.follow_failed audit row, or a long error cut to 200 characters; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:92:35|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.follow_failed audit row, or a long error cut to 200 characters; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:92:76|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the transfer.follow_failed audit row, or a long error cut to 200 characters; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:92:85|MethodExpression|(e as Error).message": {
+    "class": "uncovered",
+    "why": "no test read the transfer.follow_failed audit row, or a long error cut to 200 characters; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:104:18|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test had a payout come back after its fee was SETTLED (refund due), or followed a failed payout with its fee VOID or missing; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:104:18|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test had a payout come back after its fee was SETTLED (refund due), or followed a failed payout with its fee VOID or missing; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:104:18|LogicalOperator|row?.status === \"SETTLED\" || !db.prepare(\"SELECT 1 FROM audit_log WHERE event = 'platform_fee.refund_due' AND subject = ?\").get(fee.request_id)": {
+    "class": "uncovered",
+    "why": "no test had a payout come back after its fee was SETTLED (refund due), or followed a failed payout with its fee VOID or missing; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:104:18|EqualityOperator|row?.status !== \"SETTLED\"": {
+    "class": "uncovered",
+    "why": "no test had a payout come back after its fee was SETTLED (refund due), or followed a failed payout with its fee VOID or missing; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:104:18|OptionalChaining|row.status": {
+    "class": "uncovered",
+    "why": "no test had a payout come back after its fee was SETTLED (refund due), or followed a failed payout with its fee VOID or missing; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:104:34|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test had a payout come back after its fee was SETTLED (refund due), or followed a failed payout with its fee VOID or missing; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:104:47|BooleanLiteral|db.prepare(\"SELECT 1 FROM audit_log WHERE event = 'platform_fee.refund_due' AND subject = ?\").get(fee.request_id)": {
+    "class": "uncovered",
+    "why": "no test had a payout come back after its fee was SETTLED (refund due), or followed a failed payout with its fee VOID or missing; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:104:59|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test had a payout come back after its fee was SETTLED (refund due), or followed a failed payout with its fee VOID or missing; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:104:163|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "no test had a payout come back after its fee was SETTLED (refund due), or followed a failed payout with its fee VOID or missing; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:106:19|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the platform_fee.refund_due audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:106:35|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the platform_fee.refund_due audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:106:78|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the platform_fee.refund_due audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:106:85|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the platform_fee.refund_due audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:31:10|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "two mutants share this key: the whole condition set to true is killed by test/mutation-kills-recovery.test.ts; the one left, `asked > 0` set to true, gives `asked > last(...)`, which is false when asked is 0 because last is never negative"
+  },
+  "src/payouts/follow.ts:31:10|LogicalOperator|asked > 0 || asked > last(\"transfer.rechecked\")": {
+    "class": "uncovered",
+    "why": "recheckDue was never asked after a request had been read (rechecked); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:31:10|EqualityOperator|asked >= 0": {
+    "class": "equivalent",
+    "why": "when asked is 0 the second operand `0 > last(...)` is false anyway (last is never negative), so `>= 0` lets nothing new through"
+  },
+  "src/payouts/follow.ts:31:23|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "recheckDue was never asked after a request had been read (rechecked); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:31:23|EqualityOperator|asked >= last(\"transfer.rechecked\")": {
+    "class": "equivalent",
+    "why": "asked and last are MAX(seq) of different events, so they are equal only when both are 0, which `asked > 0` already excludes"
+  },
+  "src/payouts/follow.ts:31:36|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "recheckDue was never asked after a request had been read (rechecked); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:60:27|ArrayDeclaration|[\"Stryker was here\"]": {
+    "class": "uncovered",
+    "why": "no test checked that nothing is handed to the replacement hook when nothing failed; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:72:21|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test followed a payout under way, or a PAID one with no webhook asking, and checked what was read and written; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:72:21|LogicalOperator|status === \"PAID\" || recheckDue(db, r.transfer_id)": {
+    "class": "uncovered",
+    "why": "no test followed a payout under way, or a PAID one with no webhook asking, and checked what was read and written; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:73:9|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked which payouts are read again (PAID with no fee, failed with its fee due, PAID with its fee DUE or its fee row missing); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:73:43|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked which payouts are read again (PAID with no fee, failed with its fee due, PAID with its fee DUE or its fee row missing); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:73:43|LogicalOperator|status === \"PAID\" && fee || [\"DUE\", undefined].includes(feeRow()?.status)": {
+    "class": "uncovered",
+    "why": "no test checked which payouts are read again (PAID with no fee, failed with its fee due, PAID with its fee DUE or its fee row missing); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:73:43|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked which payouts are read again (PAID with no fee, failed with its fee due, PAID with its fee DUE or its fee row missing); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:73:43|LogicalOperator|status === \"PAID\" || fee": {
+    "class": "uncovered",
+    "why": "no test checked which payouts are read again (PAID with no fee, failed with its fee due, PAID with its fee DUE or its fee row missing); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:73:43|EqualityOperator|status !== \"PAID\"": {
+    "class": "uncovered",
+    "why": "no test checked which payouts are read again (PAID with no fee, failed with its fee due, PAID with its fee DUE or its fee row missing); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:73:71|ArrayDeclaration|[]": {
+    "class": "uncovered",
+    "why": "no test checked which payouts are read again (PAID with no fee, failed with its fee due, PAID with its fee DUE or its fee row missing); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:73:72|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked which payouts are read again (PAID with no fee, failed with its fee due, PAID with its fee DUE or its fee row missing); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:73:54|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked which payouts are read again (PAID with no fee, failed with its fee due, PAID with its fee DUE or its fee row missing); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:73:99|OptionalChaining|feeRow().status": {
+    "class": "uncovered",
+    "why": "no test checked which payouts are read again (PAID with no fee, failed with its fee due, PAID with its fee DUE or its fee row missing); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:76:13|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test read the transfer.rechecked audit row or recheckDue after a recheck; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:76:13|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test read the transfer.rechecked audit row or recheckDue after a recheck; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:76:32|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.rechecked audit row or recheckDue after a recheck; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:76:48|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.rechecked audit row or recheckDue after a recheck; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:76:85|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the transfer.rechecked audit row or recheckDue after a recheck; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:76:115|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.rechecked audit row or recheckDue after a recheck; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:77:13|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked that an unchanged payout writes nothing; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:79:32|LogicalOperator|fresh.failureType && null": {
+    "class": "uncovered",
+    "why": "no test read the failure type and reason written on the row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:79:59|LogicalOperator|fresh.failureReason && null": {
+    "class": "uncovered",
+    "why": "no test read the failure type and reason written on the row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:80:21|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.status audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:80:37|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.status audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:80:71|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the transfer.status audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:80:101|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.status audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:81:37|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test had a paid payout come back FAILED (not CANCELLED), or move to a status that is not a failure; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:81:37|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test had a paid payout come back FAILED (not CANCELLED), or move to a status that is not a failure; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:81:37|EqualityOperator|fresh.status !== \"FAILED\"": {
+    "class": "uncovered",
+    "why": "no test had a paid payout come back FAILED (not CANCELLED), or move to a status that is not a failure; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:81:54|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test had a paid payout come back FAILED (not CANCELLED), or move to a status that is not a failure; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:83:23|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.returned_after_paid audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:83:70|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the transfer.returned_after_paid audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:84:79|LogicalOperator|fresh.failureType && null": {
+    "class": "uncovered",
+    "why": "as above: its failure_type; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:85:21|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above: its note; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:89:11|CallExpression|;": {
+    "class": "uncovered",
+    "why": "no test checked that a status change renews the payment's rationale; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:97:49|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test handed a FAILED (not CANCELLED) payout to the replacement hook, or checked that a PAID one is not; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:97:49|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test handed a FAILED (not CANCELLED) payout to the replacement hook, or checked that a PAID one is not; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:97:49|EqualityOperator|status !== \"FAILED\"": {
+    "class": "uncovered",
+    "why": "no test handed a FAILED (not CANCELLED) payout to the replacement hook, or checked that a PAID one is not; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:97:60|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test handed a FAILED (not CANCELLED) payout to the replacement hook, or checked that a PAID one is not; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:98:9|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked that a no-fee payout that turned PAID lists nothing; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:100:9|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test voided the fee of a payout FAILED (not CANCELLED); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:100:20|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test voided the fee of a payout FAILED (not CANCELLED); test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:101:11|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test voided an OPEN fee, or kept a SETTLED one, on a failed payout; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:101:11|LogicalOperator|row || [\"DUE\", \"OPEN\"].includes(row.status)": {
+    "class": "uncovered",
+    "why": "no test voided an OPEN fee, or kept a SETTLED one, on a failed payout; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:101:26|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test voided an OPEN fee, or kept a SETTLED one, on a failed payout; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:103:19|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the platform_fee.void audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:103:35|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the platform_fee.void audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:103:72|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the platform_fee.void audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:103:79|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the platform_fee.void audit row; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:110:9|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked that a payout under way, or a rechecked PAID one with its fee SETTLED, NOT_TAKEN, VOID or OPEN, lists nothing and leaves the fee; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:110:9|LogicalOperator|(status !== \"PAID\" || !fresh) && row && [\"SETTLED\", \"NOT_TAKEN\", \"VOID\", \"OPEN\"].includes(row.status)": {
+    "class": "uncovered",
+    "why": "no test checked that a payout under way, or a rechecked PAID one with its fee SETTLED, NOT_TAKEN, VOID or OPEN, lists nothing and leaves the fee; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:110:9|LogicalOperator|status !== \"PAID\" && !fresh": {
+    "class": "uncovered",
+    "why": "no test checked that a payout under way, or a rechecked PAID one with its fee SETTLED, NOT_TAKEN, VOID or OPEN, lists nothing and leaves the fee; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:110:41|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test checked that a payout under way, or a rechecked PAID one with its fee SETTLED, NOT_TAKEN, VOID or OPEN, lists nothing and leaves the fee; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:110:48|ArrayDeclaration|[]": {
+    "class": "uncovered",
+    "why": "no test checked that a payout under way, or a rechecked PAID one with its fee SETTLED, NOT_TAKEN, VOID or OPEN, lists nothing and leaves the fee; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:110:49|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked that a payout under way, or a rechecked PAID one with its fee SETTLED, NOT_TAKEN, VOID or OPEN, lists nothing and leaves the fee; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:110:60|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked that a payout under way, or a rechecked PAID one with its fee SETTLED, NOT_TAKEN, VOID or OPEN, lists nothing and leaves the fee; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:110:73|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked that a payout under way, or a rechecked PAID one with its fee SETTLED, NOT_TAKEN, VOID or OPEN, lists nothing and leaves the fee; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:110:81|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked that a payout under way, or a rechecked PAID one with its fee SETTLED, NOT_TAKEN, VOID or OPEN, lists nothing and leaves the fee; test/mutation-kills-recovery.test.ts"
+  },
+  "src/payouts/follow.ts:116:27|CallExpression|;": {
+    "class": "uncovered",
+    "why": "no test checked that a status change renews the payment's rationale; test/mutation-kills-recovery.test.ts"
   }
 }
