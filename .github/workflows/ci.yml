@@ -17,7 +17,10 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40 # 20 Nov: the full suite (8,574 tests, 784 files) ran up to the 25-minute cap and was cancelled at it
+    # 20 Nov: the full suite (8,574 tests, 784 files) ran up to the 25-minute cap and was cancelled at it; 40 then.
+    # 29 Nov: main's run after #506 was cancelled at 40 on a slow runner (coverage 25.8 min, D1 cut off), where the run
+    # before took 27.5 min in all. The cap stops a hung job; it is not a test, so it keeps room for a slow runner.
+    timeout-minutes: 60
     steps:
       - name: Harden the runner (audit outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
