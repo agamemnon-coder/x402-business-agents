@@ -17,25 +17,33 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const STRYKER_VERSION = "10.1.1";
 const REPORTS = "reports/mutation";
 const PROOF_REPORT = "reports/mutation/proof-verifier.json";
 const SUMMARY = "reports/mutation/summary.json";
 
-function run(cmd: string, args: string[], env: Record<string, string> = {}): void {
-  const r = spawnSync(cmd, args, { stdio: "inherit", env: { ...process.env, ...env } });
+// Every child runs through this Node, never through a command shim: on Windows npm, npx and node_modules/.bin/stryker
+// are .cmd files, which spawnSync cannot start without a shell (29 Nov, the owner's laptop: "npm install ... exited null").
+const NODE = process.execPath;
+/** npm's own script when run through npm (npm run mutation sets npm_execpath), else npm on the PATH through a shell. */
+const npm = (args: string[]): [string, string[], boolean] =>
+  process.env.npm_execpath ? [NODE, [process.env.npm_execpath, ...args], false] : ["npm", args, process.platform === "win32"];
+
+function run(cmd: string, args: string[], env: Record<string, string> = {}, shell = false): void {
+  const r = spawnSync(cmd, args, { stdio: "inherit", env: { ...process.env, ...env }, shell });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} exited ${String(r.status ?? r.signal)}`);
 }
 
-/** Stryker in its own folder, with the repository's vitest. Returns the stryker binary. */
+/** Stryker in its own folder, with the repository's vitest. Returns Stryker's own entry script, run with this Node. */
 function stryker(): string {
   const prefix = resolve(process.env.STRYKER_PREFIX ?? join(tmpdir(), `purser-stryker-${STRYKER_VERSION}`));
-  const bin = join(prefix, "node_modules", ".bin", "stryker");
+  const bin = join(prefix, "node_modules", "@stryker-mutator", "core", "bin", "stryker.js");
   if (!existsSync(bin)) {
     mkdirSync(prefix, { recursive: true });
-    run("npm", ["install", "--prefix", prefix, "--no-audit", "--no-fund", `@stryker-mutator/core@${STRYKER_VERSION}`, `@stryker-mutator/vitest-runner@${STRYKER_VERSION}`]);
+    const [cmd, args, shell] = npm(["install", "--prefix", prefix, "--no-audit", "--no-fund", `@stryker-mutator/core@${STRYKER_VERSION}`, `@stryker-mutator/vitest-runner@${STRYKER_VERSION}`]);
+    run(cmd, args, {}, shell);
   }
   // npm installs vitest as the runner's peer; the runner must load the repository's own, or the tests would register
   // with another copy of vitest than the one running them.
@@ -45,7 +53,7 @@ function stryker(): string {
   try { linked = realpathSync(theirs) === ours; } catch { linked = false; }
   if (!linked) {
     rmSync(theirs, { recursive: true, force: true });
-    symlinkSync(ours, theirs, "dir");
+    symlinkSync(ours, theirs, process.platform === "win32" ? "junction" : "dir"); // a junction needs no admin rights on Windows
   }
   return bin;
 }
@@ -70,19 +78,21 @@ function count(statuses: string[]): Counts {
   };
 }
 
-export function summarise(groups: string[]): Record<string, unknown> {
+export function summarise(groups: string[], dir = REPORTS): Record<string, unknown> {
   const files: Record<string, string[]> = {};
   for (const g of groups) {
-    const at = join(REPORTS, `${g}.json`);
-    if (!existsSync(at)) continue;
+    // The JSON reporter's file (stryker.config.mjs); the incremental file only where a run wrote no report.
+    const at = [join(dir, `${g}.report.json`), join(dir, `${g}.json`)].find((f) => existsSync(f));
+    if (!at) continue;
     const report = JSON.parse(readFileSync(at, "utf8")) as { files: Record<string, { mutants: StrykerMutant[] }> };
     // A file split over several groups by line range (the approval groups) adds up over them.
     for (const [f, v] of Object.entries(report.files)) files[f] = [...(files[f] ?? []), ...v.mutants.map((m) => m.status)];
   }
   const all = count(Object.values(files).flat());
-  const proof = existsSync(PROOF_REPORT) ? JSON.parse(readFileSync(PROOF_REPORT, "utf8")) as { total: number; killed: number; timeout: number; survived: number; score: number } : null;
+  const proofAt = join(dir, "proof-verifier.json");
+  const proof = existsSync(proofAt) ? JSON.parse(readFileSync(proofAt, "utf8")) as { total: number; killed: number; timeout: number; survived: number; score: number } : null;
   const summary = { stryker: { version: STRYKER_VERSION, all, files: Object.fromEntries(Object.entries(files).map(([f, st]) => [f, count(st)])) }, proof_verifier: proof && { total: proof.total, killed: proof.killed, timeout: proof.timeout, survived: proof.survived, score: proof.score } };
-  writeFileSync(SUMMARY, `${JSON.stringify(summary, null, 2)}\n`);
+  writeFileSync(join(dir, "summary.json"), `${JSON.stringify(summary, null, 2)}\n`);
   return summary;
 }
 
@@ -176,9 +186,9 @@ async function main(): Promise<void> {
   if (!flags.has("--summary-only")) {
     if (!flags.has("--no-stryker")) {
       const bin = stryker();
-      for (const g of groups) run(bin, ["run", "stryker.config.mjs"], { MUTATION_GROUP: g });
+      for (const g of groups) run(NODE, [bin, "run", "stryker.config.mjs"], { MUTATION_GROUP: g });
     }
-    if (!flags.has("--no-proof")) run("npx", ["tsx", "scripts/mutation-proof-verifier.ts", "--out", PROOF_REPORT]);
+    if (!flags.has("--no-proof")) run(NODE, [fileURLToPath(import.meta.resolve("tsx/cli")), "scripts/mutation-proof-verifier.ts", "--out", PROOF_REPORT]);
   }
   const s = summarise(Object.keys(GROUPS)) as { stryker: { all: Counts }; proof_verifier: { total: number; killed: number; survived: number; score: number } | null };
   const a = s.stryker.all;
@@ -187,4 +197,5 @@ async function main(): Promise<void> {
   console.log(`Summary: ${SUMMARY}`);
 }
 
-await main();
+// Only when run, not when a test imports summarise.
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await main();

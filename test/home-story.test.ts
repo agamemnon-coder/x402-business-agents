@@ -373,6 +373,8 @@ describe("Works where your AI already works, on Home", () => {
     expect(AI_HEAD).toBe("Works where your AI already works.");
     expect(AI_STEPS.map((s) => s.title)).toEqual(["Your AI", "Purser", "The money", "The books"]);
     expect(AI_STEPS[1]!.tags).toEqual(["Limits in code", "Your passkey above"]);
+    // The site's images, built once: built per mark and per page, this test ran past CI's 5 s under coverage (28 Nov).
+    const served = Object.keys(buildPages({} as NodeJS.ProcessEnv).images);
     for (const html of [ON, OFF]) {
       const s = section(html, "e-ai");
       // No jargon in its heading or line: no MCP, x402, SHA-256 or hash.
@@ -385,7 +387,7 @@ describe("Works where your AI already works, on Home", () => {
       // The Airwallex reader is said as the hub says it: built, not yet run live.
       expect(text(s)).toContain("Airwallex sandbox reader: built, not yet run live.");
       // Each mark is a file the site serves.
-      for (const m of s.matchAll(/<img src="assets\/([\w.-]+)"/g)) expect(Object.keys(buildPages({} as NodeJS.ProcessEnv).images)).toContain(m[1]);
+      for (const m of s.matchAll(/<img src="assets\/([\w.-]+)"/g)) expect(served).toContain(m[1]);
     }
     expect(read("cloud/src/claude/routes.ts")).toContain('path: "/connect-ai"');
     const hub = read("cloud/src/connections.ts");
