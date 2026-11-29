@@ -238,7 +238,14 @@ const nameKey = (name: string) => {
  */
 export function sameName(a: string, b: string): boolean {
   return legalName(a) === legalName(b) || nameKey(a) === nameKey(b) || nameKey(transliterate(a)) === nameKey(transliterate(b)) || sameRomanised(a, b)
-    || (leadingForm(a) || leadingForm(b) ? sameName(withoutLeadingForm(a), withoutLeadingForm(b)) : false);
+    || withoutForms(a, b);
+}
+
+/** The names again without a legal form at their start; false when neither got shorter (29 Nov: "+TOV X" recursed forever). */
+function withoutForms(a: string, b: string): boolean {
+  if (!leadingForm(a) && !leadingForm(b)) return false;
+  const [a2, b2] = [withoutLeadingForm(a), withoutLeadingForm(b)];
+  return (a2 !== a || b2 !== b) && sameName(a2, b2);
 }
 
 /**
@@ -253,7 +260,7 @@ const leadingForm = (name: string) => { const t = rawTokens(name); return t.leng
 const withoutLeadingForm = (name: string) => {
   if (!leadingForm(name)) return name;
   const plain = withoutTypography(name).normalize("NFKC");
-  return plain.replace(/^[\s\p{P}]*[\p{L}]+[.\s\p{P}]*/u, "").trim() || name;
+  return plain.replace(/^[\s\p{P}\p{S}\p{M}]*[\p{L}]+[.\s\p{P}]*/u, "").trim() || name;
 };
 
 /** Legal forms of Greek, Bulgarian, Russian, Ukrainian and Serbian companies, as they read in Latin letters (Α.Ε., ЕООД, ООО, ТОВ, Д.О.О.). */
