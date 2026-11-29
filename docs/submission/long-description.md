@@ -180,7 +180,7 @@ month; a small fee per payout. Not validated with customers yet.
 
 ## How to judge it in 5 minutes
 
-1. Watch the [trailer](https://youtu.be/n3HLVGROJc4) (90 s).
+1. Watch the [Purser Cloud 1.5 film](https://youtu.be/RXZt1NoXEG4) (1:54).
 2. [Try it](https://kit11.max-31b.workers.dev/try): approve a payment with your own passkey, then change one cent and see it refused.
 3. Open [/proof](https://kit11.max-31b.workers.dev/proof): every id of the main run, the Alta ones checkable on Alta's testnet explorer.
 4. Offline, no keys: `npm ci`, `npm test`, `npm run judge -- --check`.

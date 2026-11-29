@@ -205,7 +205,8 @@ export const WHY_COMPANY: readonly { label: string; text: string; page: string }
  * animation.
  */
 /** 20 Nov (owner): the demo (3:15, the video in the submission, shown to a full room in San Francisco) is the one video
- * the site links; the film below and the trailer stay on YouTube but are no longer linked from the pages. */
+ * the site links; the film below stays on YouTube but is no longer linked from the pages. 29 Nov (owner): the Purser
+ * Cloud 1.5 film (PROMO_URL) takes the trailer's place, linked beside the demo on Home, /proof and the README. */
 export const DEMO_URL = "https://youtu.be/gEUm8RlhZac";
 export const FILM_URL = DEMO_URL;
 export const FILM_LINK = "Watch the demo (3:15)";
@@ -213,9 +214,10 @@ export const FILM_LINK = "Watch the demo (3:15)";
 export const UNDER_THE_HOOD_URL = "https://youtu.be/PNLuqhRzVfE";
 /** The walkthrough (film v10, YouTube, 13 Nov; AI voice and music: ElevenLabs): kept as the longer tour. */
 export const WALKTHROUGH_URL = "https://youtu.be/mp9fmOYfBWc";
-/** The trailer (14 Nov, Max: 1:30, 4K; AI voice and music: ElevenLabs): a second, shorter option beside the walkthrough. */
-export const TRAILER_URL = "https://youtu.be/n3HLVGROJc4";
-export const TRAILER_LINK = "Watch the trailer (1:30)";
+/** The Purser Cloud 1.5 film (29 Nov, 1:54; a synthetic voice, some scenes animated, test money): it replaces the trailer
+ * of 14 Nov (youtu.be/n3HLVGROJc4, 1:30), which stays on YouTube unlinked. The demo stays the main video. */
+export const PROMO_URL = "https://youtu.be/RXZt1NoXEG4";
+export const PROMO_LINK = "The Purser Cloud 1.5 film (1:54)";
 /** Where /try's quiet video link goes since 20 Nov: the demo. */
 export const TRY_VIDEO = { url: DEMO_URL, label: "Watch the demo (3:15)" } as const;
 /** The Kit 11 moments, in one line, after the three sentences. */

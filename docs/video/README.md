@@ -14,11 +14,11 @@
 
 | At a glance | Record |
 |---|---|
-| **The film the README links:** Purser, under the hood (3:29); the trailer (1:30); test money only | [YouTube](https://youtu.be/PNLuqhRzVfE) · [trailer](https://youtu.be/n3HLVGROJc4) · [script](../film/under-the-hood/script.md) |
+| **The films the README links:** the Purser Cloud 1.5 film (1:54, 29 Nov); Purser, under the hood (3:29); test money only | [1.5 film](https://youtu.be/RXZt1NoXEG4) · [under the hood](https://youtu.be/PNLuqhRzVfE) · [script](../film/under-the-hood/script.md) |
 | **Film v10** (13 Nov, 4:58), the enterprise hand-in | [its section below](#film-v10-13-nov-enterprise-hand-in) |
 | Every on-screen figure read from its run's record by code; the render stops when one is missing | [main run log](../runs/2026-11-03-main-run.md) · `src/film/premiere.ts` |
 
-**The submission form links “Purser, under the hood” (3:29) and the trailer, as the README does. Film v10 (13 November), the enterprise hand-in: [its section below](#film-v10-13-nov-enterprise-hand-in).**
+**The submission form links “Purser, under the hood” (3:29) and the Purser Cloud 1.5 film (1:54), which replaced the trailer on 29 November, as the README does. Film v10 (13 November), the enterprise hand-in: [its section below](#film-v10-13-nov-enterprise-hand-in).**
 **Purser in 3:58**, film v8 (7 November), the earlier submission video: the premiere-style film made
 from the main run of 3 November 2026 (world `main-1`, [run log](../runs/2026-11-03-main-run.md)), with the two live runs
 of 7 November (awx-1 on Airwallex alone, [run log](../runs/2026-11-07-awx-1.md); the Airi run, Visa Intelligent

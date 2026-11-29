@@ -695,7 +695,7 @@ describe("docs/video/ holds what the code writes", () => {
     expect(guide).toContain("`scenes-v6.json`");
     // The form links "Purser, under the hood" (docs/submission/README.md), as the README does; v10 keeps its section,
     // v8 stays described as the earlier submission video.
-    expect(guide).toContain("**The submission form links “Purser, under the hood” (3:29) and the trailer, as the README does.");
+    expect(guide).toContain("**The submission form links “Purser, under the hood” (3:29) and the Purser Cloud 1.5 film (1:54), which replaced the trailer on 29 November, as the README does.");
     expect(guide).not.toContain("is the hand-in video now");
     expect(guide).toContain("the earlier submission video");
     expect(guide).toContain(RECORDED_LABEL);

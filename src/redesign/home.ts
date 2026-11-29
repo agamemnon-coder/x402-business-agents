@@ -19,7 +19,7 @@
 import { HOME_PREMIUM_CSS } from "../ui/premium.js";
 import { readFileSync } from "node:fs";
 import { VISA_REUSE_ID } from "./visaStory.js";
-import { FILM_URL, CAVEAT_LINE, CHAIN_TEST, CORE_SENTENCE, DESIGN_PARTNER_URL, designPartnerHtml, BUSINESS_CASE_LINK, BUSINESS_DOCS, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
+import { FILM_URL, PROMO_LINK, PROMO_URL, CAVEAT_LINE, CHAIN_TEST, CORE_SENTENCE, DESIGN_PARTNER_URL, designPartnerHtml, BUSINESS_CASE_LINK, BUSINESS_DOCS, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
 import type { Awx1Record } from "../awx/scenario.js";
 import { agentRun, type AgentRun } from "./run.js";
 import { AWX_RUN_FILE, AWX_RUN_STEPS_ID, awxRun } from "./awxRun.js";
@@ -74,6 +74,9 @@ main.ent section.e-hero { position: relative; padding: 88px 0 80px; overflow: hi
 .ctas .btn.pilot:hover { color: var(--text); border-color: transparent; transform: none; }
 .ctas .btn.pilot .i { transition: transform .2s ease; } .ctas .btn.pilot:hover .i { transform: translateX(3px); }
 .ctas { margin: 32px 0 0; display: flex; flex-wrap: wrap; gap: 12px; }
+.e-hero .promo { margin: 10px 0 0; }
+.e-hero .promo a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; color: inherit; opacity: .82; text-decoration: none; }
+.e-hero .promo a:hover, .e-hero .promo a:focus-visible { opacity: 1; text-decoration: underline; }
 .reassure { margin: 16px 0 0; display: flex; align-items: center; gap: 8px; font-size: 14.5px; color: var(--muted); }
 .reassure .i { color: var(--ok); }
 @media (prefers-reduced-motion: no-preference) {
@@ -537,6 +540,7 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
     <p class="what">${esc(HOME_SUB)}</p>
     ${heroStatsHtml()}
     <div class="ctas"><a class="btn primary big start" href="${TRY_URL}">${esc(START)}${icon("arrow-right", 18)}</a><a class="btn big ghost film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(WATCH_BUTTON)}</a><a class="btn big ghost pilot" href="${BUSINESS_HREF}">${esc(PILOT_CTA)}${icon("arrow-right", 16)}</a></div>
+    <p class="promo"><a href="${esc(PROMO_URL)}" target="_blank" rel="noopener">${icon("play", 14)}${esc(PROMO_LINK)}&nbsp;↗</a></p>
   </div>
   ${workflowHtml()}
 </div></section>
