@@ -2106,5 +2106,157 @@
   "src/executors/invoicePayment.ts:458:3|StringLiteral|\"\"": {
     "class": "uncovered",
     "why": "as above"
+  },
+  "src/lib/invoiceKey.ts:162:27|ArrayDeclaration|[]": {
+    "class": "uncovered",
+    "why": "sameBill was never run on an agreed invoice (one with an original number) against the bill as issued; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:163:27|ArrayDeclaration|[]": {
+    "class": "uncovered",
+    "why": "as above, with the agreed invoice second; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:31:17|MethodExpression|reference.normalize(\"NFKC\").replace(/\\p{Cf}/gu, \"\").toUpperCase().replace(DASH, \"-\").split(/[^\\p{L}\\p{N}/-]+/u).map(t => t.replace(/^[-/]+|[-/]+$/g, \"\"))": {
+    "class": "uncovered",
+    "why": "no test read a reference's words exactly, so an empty word from a leading or trailing space went unnoticed; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:31:65|StringLiteral|\"Stryker was here!\"": {
+    "class": "uncovered",
+    "why": "no reference with an invisible format character (zero-width space) in a number was read word by word; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:32:12|Regex|/[^\\p{L}\\p{N}/-]/u": {
+    "class": "equivalent",
+    "why": "splitting at each separator instead of each run of them only adds empty pieces, which filter(Boolean) drops, so the words are the same"
+  },
+  "src/lib/invoiceKey.ts:32:54|Regex|/^[-/]|[-/]+$/g": {
+    "class": "uncovered",
+    "why": "no word started with more than one dash or slash ('//INV/NW-R-101'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:32:54|Regex|/^[-/]+|[-/]$/g": {
+    "class": "uncovered",
+    "why": "no word ended with more than one dash ('NW-10--'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:34:33|ArrayDeclaration|[]": {
+    "class": "uncovered",
+    "why": "no test checked that a word is one of its own tokens, first ('A//B' is no run of its parts; the order for 'NW/7/2'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:11:103|Regex|/\\s/g": {
+    "class": "equivalent",
+    "why": "replacing each whitespace character with \"\" globally removes the same characters as replacing each run of them"
+  },
+  "src/lib/invoiceKey.ts:35:19|MethodExpression|w.split(\"/\").map(t => t.replace(/^-+|-+$/g, \"\"))": {
+    "class": "uncovered",
+    "why": "no word had an empty '/'-part ('A//B'), which then names 'A/', '/B' and ''; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:35:53|Regex|/^-|-+$/g": {
+    "class": "uncovered",
+    "why": "no '/'-part started with more than one dash ('NW/--7'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:35:53|Regex|/^-+|-$/g": {
+    "class": "uncovered",
+    "why": "no '/'-part ended with more than one dash ('NW--/7'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:35:65|StringLiteral|\"Stryker was here!\"": {
+    "class": "uncovered",
+    "why": "no '/'-part had a dash at its ends at all; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:36:21|EqualityOperator|i <= parts.length": {
+    "class": "equivalent",
+    "why": "the extra pass with i = parts.length starts j at parts.length + 1, past the inner loop's bound, so it adds nothing"
+  },
+  "src/lib/invoiceKey.ts:36:57|ArithmeticOperator|i - 1": {
+    "class": "uncovered",
+    "why": "no test read a reference's tokens exactly; j from i - 1 adds the empty token, which names the empty invoice number; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:50:17|MethodExpression|invoiceNos": {
+    "class": "equivalent",
+    "why": "a number no word names is dropped anyway (partOnly's every() over no words is true), and partOnly only counts numbers some word names, which the filter keeps"
+  },
+  "src/lib/invoiceKey.ts:52:35|MethodExpression|perWord.filter(w => w.includes(k)).some(w => found.some(o => within(k, invoiceKey(o)) && w.includes(invoiceKey(o))))": {
+    "class": "uncovered",
+    "why": "no reference named a number by a word of its own beside a longer one ('NW/7, NW/7/2'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:52:35|MethodExpression|perWord": {
+    "class": "uncovered",
+    "why": "no reference had a word beside the longer number that names neither ('NW/7/2 thanks'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:65:28|MethodExpression|[...keys].map(k => /^[\\p{L}]+[-/]/u.exec(k)?.[0])": {
+    "class": "equivalent",
+    "why": "an undefined prefix is tested as startsWith(\"undefined\"), which no token can satisfy: tokens are upper case"
+  },
+  "src/lib/invoiceKey.ts:65:49|OptionalChaining|/^[\\p{L}]+[-/]/u.exec(k)[0]": {
+    "class": "uncovered",
+    "why": "unknownInvoiceWord was never given a number on file without a letter prefix ('12345'): the mutant throws; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:65:49|Regex|/[\\p{L}]+[-/]/u": {
+    "class": "uncovered",
+    "why": "no number on file had its letters after a digit ('2026-NW-10'), which then gives the prefix 'NW-'; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:65:49|Regex|/^[\\p{L}]+[^-/]/u": {
+    "class": "uncovered",
+    "why": "no word started with a number's letters but not its '-' ('NWX5' against NW-10); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:66:49|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "unknownInvoiceWord was never given a reference naming only a number on file, nor a word without a digit; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:66:49|LogicalOperator|!keys.has(t) || /\\p{N}/u.test(t)": {
+    "class": "uncovered",
+    "why": "as above; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:66:65|Regex|/\\P{N}/u": {
+    "class": "uncovered",
+    "why": "no word shaped like a number but with no digit ('NW-ABC') was tested; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:71:8|Regex|/\\p{Nd}$/u": {
+    "class": "equivalent",
+    "why": "digitValue is only given one code point (seen takes [...string]), so the anchors make no difference"
+  },
+  "src/lib/invoiceKey.ts:71:8|Regex|/^\\p{Nd}/u": {
+    "class": "equivalent",
+    "why": "as above"
+  },
+  "src/lib/invoiceKey.ts:74:10|Regex|/\\p{Nd}$/u": {
+    "class": "equivalent",
+    "why": "String.fromCodePoint of one value is one code point, so the anchors make no difference"
+  },
+  "src/lib/invoiceKey.ts:74:10|Regex|/^\\p{Nd}/u": {
+    "class": "equivalent",
+    "why": "as above"
+  },
+  "src/lib/invoiceKey.ts:100:30|Regex|/[\\p{L}]|\\d+/gu": {
+    "class": "equivalent",
+    "why": "letter runs are split into single letters, but the groups are joined back with \"\" and letters pass through the map unchanged"
+  },
+  "src/lib/invoiceKey.ts:101:29|Regex|/\\d+$/": {
+    "class": "equivalent",
+    "why": "each group is all letters or all ASCII digits, so a digit at its end means it is a digit group, as ^\\d+$ does"
+  },
+  "src/lib/invoiceKey.ts:101:29|Regex|/^\\d+/": {
+    "class": "equivalent",
+    "why": "as above, a digit at its start"
+  },
+  "src/lib/invoiceKey.ts:101:85|StringLiteral|\"Stryker was here!\"": {
+    "class": "uncovered",
+    "why": "no test read the loose key of a number with a leading zero in a group ('BTX-2026-021'); test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:147:88|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "negotiatedOriginal was never run against a ledger: emptied, it answers undefined instead of null or the original; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:151:10|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test read an agreed invoice's original number back from its proposal's terms; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:164:10|MethodExpression|xs.every(x => ys.some(y => sameLedgerInvoice(x, a.party, y, b.party)))": {
+    "class": "uncovered",
+    "why": "sameBill was never run on an agreed invoice: every() asks its own and its original number to both match; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:151:26|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above; test/mutation-kills-payee-key.test.ts"
+  },
+  "src/lib/invoiceKey.ts:164:25|MethodExpression|ys.every(y => sameLedgerInvoice(x, a.party, y, b.party))": {
+    "class": "uncovered",
+    "why": "as above, with the agreed invoice second; test/mutation-kills-payee-key.test.ts"
   }
 }

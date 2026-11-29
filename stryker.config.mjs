@@ -95,7 +95,7 @@ export const GROUPS = {
   // imports them (13 November's list named 12 of the 26), less try-why.test.ts, which reads fraudCore.ts as text and so
   // fails against the instrumented source of an in-place run.
   payee: (() => {
-    const g = group(["src/policy/fraudCore.ts", "src/lib/invoiceKey.ts"], ["test/mutation-kills-payee.test.ts"]);
+    const g = group(["src/policy/fraudCore.ts", "src/lib/invoiceKey.ts"], ["test/mutation-kills-payee.test.ts", "test/mutation-kills-payee-key.test.ts"]);
     // Three of 13 November's files reach the modules through another module (src/agents/euroBill.ts, the checker).
     const through = ["test/ap-checker-core.test.ts", "test/invoice-duplicate-key.test.ts", "test/platform-in-main.test.ts"];
     return { mutate: g.mutate, get tests() { return [...new Set([...g.tests, ...through])].filter((f) => f !== "test/try-why.test.ts"); } };
