@@ -1,6 +1,6 @@
 // Mutation testing of the money-critical modules (docs/evidence/mutation-testing.md; run with npm run mutation).
 // One group at a time (MUTATION_GROUP): the files a group mutates, and the test files that run against its mutants.
-// Since 20 November every group but the two older ones (verifier, payee) runs ALL test files that import one of its
+// Since 20 November every group but the older one (verifier; payee since 29 November) runs ALL test files that import one of its
 // modules (found here, by their import lines, at the start of each run), not a chosen few, plus its own mutation-kills
 // file; each mutant still runs only the tests that reach its code (coverage per test). MUTATION_INCREMENTAL=1 re-tests
 // only what changed since the group's last report.
@@ -91,14 +91,15 @@ export const GROUPS = {
     tests: ["test/try-receipt.test.ts", "test/try-verify.test.ts", "test/try-chain.test.ts", "test/try-fx.test.ts", "test/tamper-matrix.test.ts",
       "test/agent-data.test.ts", "test/e2e-platform.test.ts", "test/hero-demo.test.ts", "test/mutation-kills-verifier.test.ts"],
   },
-  // Changed bank details, lookalike payees, duplicate invoices; every test file that imports them (13 November's list).
-  payee: {
-    mutate: ["src/policy/fraudCore.ts", "src/lib/invoiceKey.ts"],
-    tests: ["test/fraud.test.ts", "test/fraud-bank-change-language.test.ts", "test/try-trick.test.ts", "test/invoice-duplicate-key.test.ts",
-      "test/ap-redteam2.test.ts", "test/ap-checker-core.test.ts", "test/platform-final.test.ts", "test/platform-in-main.test.ts", "test/rt4-money.test.ts",
-      // try-why.test.ts reads fraudCore.ts as text, which in-place mode instruments, so it cannot run against mutants.
-      "test/try-agents.test.ts", "test/mutation-kills-payee.test.ts"],
-  },
+  // Changed bank details, lookalike payees, duplicate invoices. 29 Nov: like the other groups, every test file that
+  // imports them (13 November's list named 12 of the 26), less try-why.test.ts, which reads fraudCore.ts as text and so
+  // fails against the instrumented source of an in-place run.
+  payee: (() => {
+    const g = group(["src/policy/fraudCore.ts", "src/lib/invoiceKey.ts"], ["test/mutation-kills-payee.test.ts"]);
+    // Three of 13 November's files reach the modules through another module (src/agents/euroBill.ts, the checker).
+    const through = ["test/ap-checker-core.test.ts", "test/invoice-duplicate-key.test.ts", "test/platform-in-main.test.ts"];
+    return { mutate: g.mutate, get tests() { return [...new Set([...g.tests, ...through])].filter((f) => f !== "test/try-why.test.ts"); } };
+  })(),
 };
 
 const name = process.env.MUTATION_GROUP ?? "terms";
