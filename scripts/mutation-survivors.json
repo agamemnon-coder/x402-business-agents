@@ -1178,5 +1178,317 @@
   "src/payouts/follow.ts:116:27|CallExpression|;": {
     "class": "uncovered",
     "why": "no test checked that a status change renews the payment's rationale; test/mutation-kills-recovery.test.ts"
+  },
+  "src/passkey/storedSignature.ts:87:64|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked the reason when the thrown error has an empty message; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/storedSignature.ts:47:7|LogicalOperator|kty === 3 || alg === -257": {
+    "class": "uncovered",
+    "why": "no test enrolled an RSA key under another algorithm, or RS256 under another key type; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/storedSignature.ts:47:7|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test enrolled an RSA key under another algorithm, or RS256 under another key type; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/storedSignature.ts:47:20|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test enrolled an RSA key under another algorithm, or RS256 under another key type; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/storedSignature.ts:67:51|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test checked the reason given for a registration's client data; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/storedSignature.ts:69:48|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked the reason given for a cross-origin frame; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/storedSignature.ts:74:11|ConditionalExpression|false": {
+    "class": "equivalent",
+    "why": "client data is parsed JSON, and no non-object JSON value (string, number, boolean) has a status property, so String(status) is \"undefined\" and the includes() check refuses it either way."
+  },
+  "src/passkey/storedSignature.ts:77:37|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked the reason given for authenticator data cut short; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/storedSignature.ts:87:15|MethodExpression|(e instanceof Error ? e.message : String(e)) || \"the stored signature cannot be checked\"": {
+    "class": "uncovered",
+    "why": "no test checked that a long error message is cut to 240 characters; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:79:29|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test enrolled a packed attestation whose signature does not verify (verified: false); test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:79:35|BooleanLiteral|true": {
+    "class": "uncovered",
+    "why": "no test enrolled a packed attestation whose signature does not verify (verified: false); test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:79:50|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test enrolled a packed attestation whose signature does not verify (verified: false); test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:124:19|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "no test reached verify with terms whose signed hash cannot be derived; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:37:12|BooleanLiteral|true": {
+    "class": "uncovered",
+    "why": "no test checked that non-JSON client data is refused by the verifier, not as a cross-origin frame; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:36:11|BlockStatement|{}": {
+    "class": "equivalent",
+    "why": "an empty catch makes framed() return undefined, which the only caller's if treats exactly like false."
+  },
+  "src/passkey/webauthn.ts:108:19|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked that a passkey rejection needs one signature whatever the approver column names; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:115:49|MethodExpression|s.credential_id": {
+    "class": "uncovered",
+    "why": "no test checked verify's detail for an unsealed passkey (credential id cut to 8); test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:119:68|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test changed a stored signature's recorded assertion_sha256 and checked verify fails it; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:119:11|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test changed a stored signature's recorded assertion_sha256 and checked verify fails it; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:132:21|MethodExpression|stored": {
+    "class": "uncovered",
+    "why": "no test checked that verify reads only the signatures an approval needs, not later rows; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:137:153|ArrowFunction|() => undefined": {
+    "class": "uncovered",
+    "why": "no test checked the count of different people in verify's detail (three named, two signed); test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:139:89|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test checked verify's exact detail for a passkey rejection; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:139:102|MethodExpression|a.approved_sha256": {
+    "class": "uncovered",
+    "why": "no test checked verify's exact detail for a passkey rejection; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:139:18|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked verify's exact detail for a passkey rejection; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:156:54|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test had approvalMethodChecks re-verify a signed limit whose own signature is gone; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:156:67|BooleanLiteral|false": {
+    "class": "uncovered",
+    "why": "no test had approvalMethodChecks re-verify a signed limit whose own signature is gone; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:140:99|MethodExpression|x.id": {
+    "class": "uncovered",
+    "why": "no test checked verify's detail names the credential by 8 characters; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:162:15|MethodExpression|db.prepare(\"SELECT proposal_id, method, created_at FROM approvals WHERE decision = 'APPROVED' AND method NOT IN ('passkey', ?) ORDER BY approval_id\").all(POLICY_METHOD) as {\n  proposal_id: string;\n  method: string;\n  created_at: string;\n}[]": {
+    "class": "uncovered",
+    "why": "no test had a typed approval made before the first passkey was enrolled; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:163:82|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test had typed approvals made before, or at the same instant as, the first enrolment; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:163:82|EqualityOperator|Date.parse(a.created_at) > Date.parse(first)": {
+    "class": "uncovered",
+    "why": "no test had typed approvals made before, or at the same instant as, the first enrolment; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:165:164|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test checked the approval-methods detail when code also paid alone; test/mutation-kills-passkey.test.ts"
+  },
+  "src/passkey/webauthn.ts:79:9|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test enrolled a packed attestation whose signature does not verify (verified: false); test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:50:11|BlockStatement|{}": {
+    "class": "equivalent",
+    "why": "an empty catch makes intact() return undefined, and both callers only test !intact(...), which is true for undefined as for false."
+  },
+  "src/policy/signedApproval.ts:51:12|BooleanLiteral|true": {
+    "class": "uncovered",
+    "why": "no test gave a passkey approval terms that cannot be parsed; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:67:11|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "no test claimed a security key in a ledger without the security key tables; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:68:14|ArrayDeclaration|[\"Stryker was here\"]": {
+    "class": "uncovered",
+    "why": "no test claimed a security key in a ledger without the security key tables; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:102:15|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "no test gave the guard intact terms whose signed hash cannot be derived (owners_execute); test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:103:12|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test gave the guard intact terms whose signed hash cannot be derived (owners_execute); test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:108:66|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "no test made the four-eyes threshold unreadable; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:108:76|MethodExpression|Math.min(needs, 2)": {
+    "class": "uncovered",
+    "why": "no test made the four-eyes threshold unreadable; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:121:168|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test had an approval naming three people with two verifying signatures; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:124:182|BlockStatement|{}": {
+    "class": "equivalent",
+    "why": "without the return the key lookup yields undefined instead of null, and verifiedSigners treats both alike (!key: not enrolled; key && ...: no label)."
+  },
+  "src/policy/signedApproval.ts:126:243|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test checked the reason a stored security key signature fails; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:169:120|BlockStatement|{}": {
+    "class": "equivalent",
+    "why": "recorded is declared without a value, so an empty catch leaves it undefined, the same value the catch assigns."
+  },
+  "src/policy/signedApproval.ts:177:71|BlockStatement|{}": {
+    "class": "unreachable",
+    "why": "the same payload_json was parsed at line 169, and an unparseable one already returned at line 170 (recorded undefined), so this JSON.parse cannot throw."
+  },
+  "src/policy/signedApproval.ts:178:100|StringLiteral|\"Stryker was here!\"": {
+    "class": "equivalent",
+    "why": "the fallback agent only reaches mandateRecordRefusal/underMandates, which compares principalOfActor(agent) with a parsed mandate's agent; parseMandate admits only MANDATE_AGENTS (or undefined on a failed parse), never \"\" nor \"Stryker was here!\", so both fallbacks match nothing."
+  },
+  "src/policy/signedApproval.ts:183:57|StringLiteral|``": {
+    "class": "unreachable",
+    "why": "the 'has no approval' branch needs lp or la missing, which a signed source excludes (passkeySignedChange requires both rows)."
+  },
+  "src/policy/signedApproval.ts:184:24|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test had a policy approval whose signed limit's own signature is gone; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:75:53|MethodExpression|s.credential_id": {
+    "class": "uncovered",
+    "why": "no test checked the guard's reason for an unsealed passkey (credential id cut to 8); test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:114:50|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test nested a batch, without its own signatures, inside another signed batch; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:114:32|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test gave a line of a signed batch its own failing signature; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:117:9|ConditionalExpression|false": {
+    "class": "equivalent",
+    "why": "when viaBatch is null the next line (viaBatch !== \"not in a batch\") returns viaBatch, i.e. null, anyway."
+  },
+  "src/policy/signedApproval.ts:121:136|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test had an approval naming three people with two verifying signatures; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:135:14|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test had a line in a batch approved by typed prefix or not at all; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:139:9|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test had a line in a batch approved by typed prefix, not approved, or of another kind; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:139:9|LogicalOperator|(!b || b.kind !== BATCH_KIND) && !ba": {
+    "class": "uncovered",
+    "why": "no test had a line in a batch approved by typed prefix, not approved, or of another kind; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:139:15|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test had a line in a batch approved by typed prefix, not approved, or of another kind; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:139:47|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test had a line in a batch approved by typed prefix, not approved, or of another kind; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:142:120|ArrayDeclaration|[\"Stryker was here\"]": {
+    "class": "equivalent",
+    "why": "a string element has no proposal_id, so .some() never matches it and listed stays false, as with the empty array."
+  },
+  "src/policy/signedApproval.ts:143:22|LogicalOperator|l.proposal_id === line.proposal_id || l.terms_sha256 === line.terms_sha256": {
+    "class": "uncovered",
+    "why": "no test changed a signed batch's terms to list the line with another hash or its hash under another id; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:143:22|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test changed a signed batch's terms to list the line with another hash or its hash under another id; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:144:13|BlockStatement|{}": {
+    "class": "equivalent",
+    "why": "listed is declared without a value, so an empty catch leaves it undefined and !listed is true, as with false."
+  },
+  "src/policy/signedApproval.ts:143:60|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test changed a signed batch's terms to list the line with another hash or its hash under another id; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:163:7|LogicalOperator|!p && !a": {
+    "class": "uncovered",
+    "why": "no test asked policyApprovalCheck about a filed proposal with no approval; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:178:52|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test had a within_limit record naming no agent beside an unreadable task-mandate row; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:180:7|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test had a policy approval whose signed limit's own signature is gone; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:180:57|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "no test had a policy approval whose signed limit's own signature is gone; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:183:17|ConditionalExpression|true": {
+    "class": "unreachable",
+    "why": "limit.source.kind is \"signed\" only when passkeySignedChange (src/policy/aloneLimit.ts) found that proposal row and its APPROVED passkey approval in the same synchronous call, so lp and la are always both present here."
+  },
+  "src/policy/signedApproval.ts:180:47|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test had a policy approval whose signed limit's own signature is gone; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:183:17|LogicalOperator|lp || la": {
+    "class": "unreachable",
+    "why": "a signed source means aloneLimitRecord found both the policy_change proposal and its APPROVED approval in the same synchronous call, so lp and la are never one without the other."
+  },
+  "src/policy/signedApproval.ts:184:9|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test had a policy approval whose signed limit's own signature is gone; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:199:51|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test had approvalSignatureRefusal re-verify a signed limit whose own signature is gone; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:199:64|BooleanLiteral|false": {
+    "class": "uncovered",
+    "why": "no test had approvalSignatureRefusal re-verify a signed limit whose own signature is gone; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:204:37|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test had a typed approval with a passkey enrolled after it, revoked, or enrolled at that instant; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:204:37|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test had a typed approval with a passkey enrolled after it, revoked, or enrolled at that instant; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:204:37|EqualityOperator|k.status !== \"ACTIVE\"": {
+    "class": "uncovered",
+    "why": "no test had a typed approval with a passkey enrolled after it, revoked, or enrolled at that instant; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:204:50|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test had a typed approval with a passkey enrolled after it, revoked, or enrolled at that instant; test/mutation-kills-passkey.test.ts"
+  },
+  "src/policy/signedApproval.ts:204:62|EqualityOperator|Date.parse(k.enrolled_at) < Date.parse(a.created_at)": {
+    "class": "uncovered",
+    "why": "no test had a typed approval with a passkey enrolled after it, revoked, or enrolled at that instant; test/mutation-kills-passkey.test.ts"
   }
 }
