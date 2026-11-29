@@ -1490,5 +1490,621 @@
   "src/policy/signedApproval.ts:204:62|EqualityOperator|Date.parse(k.enrolled_at) < Date.parse(a.created_at)": {
     "class": "uncovered",
     "why": "no test had a typed approval with a passkey enrolled after it, revoked, or enrolled at that instant; test/mutation-kills-passkey.test.ts"
+  },
+  "src/executors/invoicePayment.ts:60:118|ArrowFunction|() => undefined": {
+    "class": "uncovered",
+    "why": "no test ran the live FEE_RETRY sleep (a sleep that never resolves); test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:60:36|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the live fee retry's delays; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:60:48|ArrayDeclaration|[]": {
+    "class": "uncovered",
+    "why": "no test read the live fee retry's delays (15, 30, 60, 90, 120 s); test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:60:98|ArrowFunction|() => undefined": {
+    "class": "uncovered",
+    "why": "no test checked that the live sleep returns a promise that waits; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:96:107|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test refused a payment whose invoice has another payout under way (SENT); test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:96:61|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test told 'is already paid' apart from 'already has a payout (SENT)'; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:99:11|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test resumed a payment without conversion after its payout was sent; the EUR check then ran again on the balance the payout had lowered; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:99:17|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:100:34|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test resumed after the conversion with USD at its floor; the USD check then ran again on the USD the conversion had sold; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:107:11|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test resumed after the conversion step began with a cent less EUR; the payout must be refused after the conversion is finished, not before; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:107:17|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:116:64|ArithmeticOperator|outCents(t) + (t.conversion ? toCents(t.conversion.buy_amount) : 0)": {
+    "class": "uncovered",
+    "why": "no test read the EUR hold while the conversion runs (the payout's euros less what the conversion buys); test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:128:13|ConditionalExpression|false": {
+    "class": "equivalent",
+    "why": "done is never set when step 1 runs: fx_conversions gets this request_id only at line 143, after step() has marked step 1 DONE, and a DONE step returns its record without calling run; no other writer uses this request_id"
+  },
+  "src/executors/invoicePayment.ts:128:26|ObjectLiteral|{}": {
+    "class": "unreachable",
+    "why": "inside the done branch, which a single runner never enters: the conversion is recorded in fx_conversions only after step 1 is DONE, and a DONE step never calls run again"
+  },
+  "src/executors/invoicePayment.ts:128:178|BooleanLiteral|true": {
+    "class": "unreachable",
+    "why": "as above (the done branch); there the INSERT OR IGNORE would also change nothing, so adopted is never audited"
+  },
+  "src/executors/invoicePayment.ts:133:13|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test set a hold between a crash and the re-run's conversion step; a conversion Airwallex already made must be adopted, the hold stopping the payout; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:133:64|BooleanLiteral|true": {
+    "class": "equivalent",
+    "why": "closeRow only closes a SUBMITTING transfers row under this transfer_request_id, and that row is written in step 2, which begins only after step 1 is DONE, so during the conversion the UPDATE matches nothing"
+  },
+  "src/executors/invoicePayment.ts:136:219|StringLiteral|\"Stryker was here!\"": {
+    "class": "equivalent",
+    "why": "no createConversion reads quote.validFrom: the adapter sends request_id, quote_id, the currencies, buy_amount and metadata; the routed rail and the fake ignore it too"
+  },
+  "src/executors/invoicePayment.ts:139:157|BooleanLiteral|!found": {
+    "class": "uncovered",
+    "why": "no test read fx.adopted for a conversion found by its request_id on a re-run (nor fx.converted for a new one); test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:139:158|BooleanLiteral|found": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:145:13|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test re-ran a payment after its conversion was recorded; fx.converted must not be written twice; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:145:13|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test read the fx.converted audit row; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:145:13|EqualityOperator|added.changes !== 1": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:145:34|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:146:21|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the fx.converted row's actor; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:146:52|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test adopted a conversion on a re-run and read fx.adopted; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:146:67|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the fx.converted event; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:146:102|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the fx.converted payload; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:146:157|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the fx.converted payload's EUR bought; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:146:204|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the fx.converted payload's USD sold; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:157:66|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the resume's balance snapshot label (resume:<proposal>); test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:158:57|ArithmeticOperator|fresh.eurFloorCents + fresh.eurObligationsCents - eurInFlightCents(db, terms.transfer_request_id, proposalId)": {
+    "class": "uncovered",
+    "why": "no test put another payout under way between a crash after the conversion and the resume's EUR check; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:161:13|BooleanLiteral|db.prepare(\"SELECT 1 FROM transfers WHERE request_id = ?\").get(terms.transfer_request_id)": {
+    "class": "equivalent",
+    "why": "line 149 of the same run has already set this very hold (EUR, outCents) under the same condition, so skipping it here leaves the same hold"
+  },
+  "src/executors/invoicePayment.ts:161:13|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "on a resume after the conversion step 2 has not begun, so no transfers row exists for this request_id and the condition is always true"
+  },
+  "src/executors/invoicePayment.ts:161:13|ConditionalExpression|false": {
+    "class": "equivalent",
+    "why": "as the negation above: line 149 of the same run already holds the same EUR amount under this key, and nothing releases it in between"
+  },
+  "src/executors/invoicePayment.ts:161:159|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the payout's hold currency on a resume after the conversion (the upsert would move it out of EUR); test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:166:5|CallExpression|;": {
+    "class": "uncovered",
+    "why": "no test ran an invoice payment with Purser's fee reported only at create; without the note the fee stays OPEN once paid; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:171:17|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.awaiting_airwallex_approval row's actor; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:171:86|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the transfer.awaiting_airwallex_approval payload; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:172:32|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the post-exec snapshot label of a payout waiting for Airwallex's approval; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:173:51|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read proposal.executed for a payout waiting for Airwallex's approval; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:173:146|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read waiting_for: Airwallex approval; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:176:55|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the settle step's name in money_steps; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:179:9|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "takePlatformFee returns before any write or audit when the payout is not PAID (src/executors/supplierPayment.ts: if (paid.status !== \"PAID\") return ...), and its answer is not used here"
+  },
+  "src/executors/invoicePayment.ts:180:30|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the post-exec snapshot label; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:183:20|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test ran a sandbox payout that ends FAILED or CANCELLED; the payment must end FAILED (key holds two mutants: the whole condition, and its FAILED operand; both killed); test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:183:20|LogicalOperator|final.status === \"FAILED\" && final.status === \"CANCELLED\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:183:37|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:183:49|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:183:66|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:184:46|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:184:69|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the proposal.executed or proposal.failed payload (conversion, payout, status); test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:47:46|ArithmeticOperator|toCents(t.amount) + toCents(t.fee_max) - toCents((t as PlatformFields).platform_fee?.amount ?? \"0.00\")": {
+    "class": "uncovered",
+    "why": "no test put an invoice payment with Purser's fee at the EUR boundary; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:47:18|ArrowFunction|() => undefined": {
+    "class": "uncovered",
+    "why": "no test ran the floor checks on this file with outCents giving nothing (every EUR check and hold then works on undefined); test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:81:60|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the pre-exec snapshot label; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:204:52|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test took invoice_payment out of the treasury agent's tools; test/mutation-kills-executor-checks.test.ts"
+  },
+  "src/executors/invoicePayment.ts:315:123|StringLiteral|\"Stryker was here!\"": {
+    "class": "equivalent",
+    "why": "a 400 without a code looks up \"\" or \"Stryker was here!\" in REFUSED_AT_CREATE; neither is in it, so such a refusal never closes the row either way"
+  },
+  "src/executors/invoicePayment.ts:343:112|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no lost answer with nothing under the request_id was resent; its transfer.ambiguous row was never read; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:222:9|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test set a hold after the payout row was written, then a resend's hold; the row closed as never sent (only by the run that wrote it) was not checked; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:222:9|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test set a hold after the payout row was written, then a resend's hold; the row closed as never sent (only by the run that wrote it) was not checked; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:222:19|BlockStatement|{}": {
+    "class": "uncovered",
+    "why": "no test set a hold after the payout row was written, then a resend's hold; the row closed as never sent (only by the run that wrote it) was not checked; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:224:14|MethodExpression|`not sent: ${held}`": {
+    "class": "uncovered",
+    "why": "no test read the closed row's failure_reason, nor one over 300 characters (a 250-character revocation reason); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:224:14|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the closed row's failure_reason, nor one over 300 characters (a 250-character revocation reason); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:226:17|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test read whose request_id the transfer.held_before_create row names (the conversion's or the payout's); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:226:17|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test read whose request_id the transfer.held_before_create row names (the conversion's or the payout's); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:226:17|EqualityOperator|before !== \"transfer\"": {
+    "class": "uncovered",
+    "why": "no test read whose request_id the transfer.held_before_create row names (the conversion's or the payout's); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:226:28|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read whose request_id the transfer.held_before_create row names (the conversion's or the payout's); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:226:65|LogicalOperator|t.conversion?.request_id && t.transfer_request_id": {
+    "class": "uncovered",
+    "why": "no test read whose request_id the transfer.held_before_create row names (the conversion's or the payout's); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:226:65|OptionalChaining|t.conversion.request_id": {
+    "class": "equivalent",
+    "why": "the right of the ternary runs only for before = \"conversion\", which only the conversion step passes, inside `if (terms.conversion)`, so t.conversion is always set there"
+  },
+  "src/executors/invoicePayment.ts:227:15|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.held_before_create row's actor and amount; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:227:144|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the transfer.held_before_create row's actor and amount; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:248:52|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test checked the balance read a later run's resend takes (balance_snapshots label retry:<proposal>); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:252:46|ArithmeticOperator|s.eurFloorCents + s.eurObligationsCents - eurInFlightCents(db, t.transfer_request_id, t.proposal_id)": {
+    "class": "uncovered",
+    "why": "a later run's resend with another payout under way was never checked against the EUR floor (a cent of SUBMITTING payout); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:258:7|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no re-run after the payout was recorded (crash at transfer:after-call) checked that the transfer is read back, not adopted again; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:275:7|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "no test checked that the first send takes no second balance read (no retry: snapshot); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:284:44|BooleanLiteral|true": {
+    "class": "equivalent",
+    "why": "this call runs only when no transfers row has this request_id (existing undefined) and before this run inserts one in the same exclusive section, so the UPDATE that closeRow allows matches no row"
+  },
+  "src/executors/invoicePayment.ts:315:67|ConditionalExpression|true": {
+    "class": "uncovered",
+    "why": "a documented refusal code with a status other than 400 was never sent; the row must stay SUBMITTING; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:328:26|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the closed row's failure_reason (refused by Airwallex at create: <code>); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:330:19|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.refused row's actor; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:340:188|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the cause of the 'not this payout' error after a lost answer; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:343:17|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no lost answer with nothing under the request_id was resent; its transfer.ambiguous row was never read; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:361:13|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.adopted row's actor; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:350:18|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.created row's actor; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:365:15|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no adoption without a stated payee had its transfer.payee_unconfirmed row read; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:365:68|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no adoption without a stated payee had its transfer.payee_unconfirmed row read; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:366:50|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "as above: its amount"
+  },
+  "src/executors/invoicePayment.ts:367:15|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above: its reason"
+  },
+  "src/executors/invoicePayment.ts:382:15|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no fee retry whose strict look-up failed had its transfer.left_open row read (actor); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:383:60|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "as above: its amount"
+  },
+  "src/executors/invoicePayment.ts:389:172|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no test read the cause of the 'not this payout' error after the fee retry's resends; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:395:51|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no lost answer that wraps Airwallex's own error had its code and trace read on proposal.failed; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:362:48|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the transfer.adopted row's amount; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:413:149|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no payout row gone at recordTransfer; the error naming it missing was never read; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:486:102|StringLiteral|\"Stryker was here!\"": {
+    "class": "equivalent",
+    "why": "a 400 without a code looks up \"\" or \"Stryker was here!\" in FEE_RETRY_CODES; neither is a fee code, so it is thrown at once either way"
+  },
+  "src/executors/invoicePayment.ts:409:7|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no payout row missing, or already holding this very transfer, at recordTransfer; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:409:7|OptionalChaining|row.transfer_id": {
+    "class": "uncovered",
+    "why": "no payout row missing, or already holding this very transfer, at recordTransfer; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:410:13|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.row_conflict row's actor; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:411:52|OptionalChaining|row.status": {
+    "class": "uncovered",
+    "why": "no test read the row_conflict payload for a missing row, or a row holding another transfer; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:411:90|LogicalOperator|row?.transfer_id && null": {
+    "class": "uncovered",
+    "why": "no test read the row_conflict payload for a missing row, or a row holding another transfer; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:411:90|OptionalChaining|row.transfer_id": {
+    "class": "uncovered",
+    "why": "no test read the row_conflict payload for a missing row, or a row holding another transfer; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:411:143|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the row_conflict payload for a missing row, or a row holding another transfer; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:413:134|OptionalChaining|row.status": {
+    "class": "uncovered",
+    "why": "no payout row gone at recordTransfer; the error naming it missing was never read; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:407:7|ConditionalExpression|false": {
+    "class": "equivalent",
+    "why": "after an UPDATE that changed the row, the row read back holds transfer_id = tr.id, so the next line returns as well (only an extra read)"
+  },
+  "src/executors/invoicePayment.ts:419:26|ObjectLiteral|{}": {
+    "class": "uncovered",
+    "why": "no negotiated payment checked that its agreement hash goes with the create; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:417:135|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read what the create sends (sourceCurrency EUR); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:440:7|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no listed transfer that states another payee under a UUID id; it must be judged as listed, not read back for another answer; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:440:7|LogicalOperator|found.beneficiaryId != null && !UUID.test(found.id)": {
+    "class": "uncovered",
+    "why": "no listed transfer that states another payee under a UUID id; it must be judged as listed, not read back for another answer; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:486:11|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "a fee code with a status other than 400 was never sent; it must not be retried; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:486:11|LogicalOperator|!(err instanceof AirwallexError) && err.status !== 400": {
+    "class": "uncovered",
+    "why": "a fee code with a status other than 400 was never sent; it must not be retried; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:486:47|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "a fee code with a status other than 400 was never sent; it must not be retried; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:489:11|EqualityOperator|now().getTime() + wait > expires": {
+    "class": "uncovered",
+    "why": "no fee retry whose next attempt falls exactly at the terms' expiry; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:491:102|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.retry row's actor; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:493:52|StringLiteral|``": {
+    "class": "uncovered",
+    "why": "no test read the transfer.retry row's amount; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:495:31|ConditionalExpression|false": {
+    "class": "equivalent",
+    "why": "wait is undefined only when stopped is already \"no attempts left\", so `stopped !== null` holds and the condition is true either way"
+  },
+  "src/executors/invoicePayment.ts:500:20|EqualityOperator|now().getTime() > expires": {
+    "class": "uncovered",
+    "why": "no fee retry whose wait ended exactly at the terms' expiry; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:503:19|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "no test read the transfer.retry_stopped row's actor; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:416:13|ArrowFunction|() => undefined": {
+    "class": "uncovered",
+    "why": "a module-level constant (Stryker's static mutant); applied by hand, every payout fails; test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/^[0-9a-f]-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/^[^0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/^[0-9a-f]{8}-[0-9a-f]-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/^[0-9a-f]{8}-[^0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]-[0-9a-f]{4}-[0-9a-f]{12}$/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/^[0-9a-f]{8}-[0-9a-f]{4}-[^0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]-[0-9a-f]{12}$/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[^0-9a-f]{4}-[0-9a-f]{12}$/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[^0-9a-f]{12}$/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:444:14|Regex|/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]$/i": {
+    "class": "uncovered",
+    "why": "no duplicate_request_id naming a UUID with the list lagging behind, nor an id with anything before or after a UUID (a module-level regex, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:452:3|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above: each code must close the row CANCELLED"
+  },
+  "src/executors/invoicePayment.ts:451:42|ArrayDeclaration|[]": {
+    "class": "uncovered",
+    "why": "no test refused a create with each documented code (a module-level set, Stryker's static mutant); test/mutation-kills-executor.test.ts (executor-payout/executor-fee gaps, 29 Nov)"
+  },
+  "src/executors/invoicePayment.ts:452:24|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above: each code must close the row CANCELLED"
+  },
+  "src/executors/invoicePayment.ts:452:62|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above: each code must close the row CANCELLED"
+  },
+  "src/executors/invoicePayment.ts:452:100|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above: each code must close the row CANCELLED"
+  },
+  "src/executors/invoicePayment.ts:453:3|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:453:81|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:453:57|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:453:113|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:453:138|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:454:3|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:454:35|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:454:68|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:454:107|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:455:3|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:455:34|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:455:71|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:455:108|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:456:3|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:456:20|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:456:40|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:456:61|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:456:81|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:456:106|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
+  },
+  "src/executors/invoicePayment.ts:458:3|StringLiteral|\"\"": {
+    "class": "uncovered",
+    "why": "as above"
   }
 }
