@@ -102,7 +102,7 @@ export function summarise(groups: string[], dir = REPORTS): Record<string, unkno
 // file:line:column|mutator|replacement). A group with no completed run is listed as not run; nothing is carried over.
 export const RECORD = "docs/evidence/mutation-testing.json";
 export const CLASSES = "scripts/mutation-survivors.json";
-export const MEASURED = "2026-11-20";
+export const MEASURED = "2026-11-29";
 
 interface FullMutant extends StrykerMutant { id: string; location: { start: { line: number; column: number }; end: { line: number; column: number } } }
 interface FullReport { files: Record<string, { source: string; mutants: FullMutant[] }>; testFiles?: Record<string, unknown> }
@@ -164,7 +164,7 @@ function writeRecord(groups: Record<string, { mutate: string[] }>, names: string
     },
     unclassified_left: unclassified,
     groups: made,
-    earlier: { note: "19 November, narrow test lists, before the new tests; not re-run on 20 November", verifier: (old.earlier as Record<string, unknown> | undefined)?.verifier ?? (old.groups as Record<string, unknown> | undefined)?.verifier, payee: (old.earlier as Record<string, unknown> | undefined)?.payee ?? (old.groups as Record<string, unknown> | undefined)?.payee },
+    earlier: { note: "19 November, narrow test lists, before the new tests (verifier and payee measured again on 29 November)", verifier: (old.earlier as Record<string, unknown> | undefined)?.verifier ?? (old.groups as Record<string, unknown> | undefined)?.verifier, payee: (old.earlier as Record<string, unknown> | undefined)?.payee ?? (old.groups as Record<string, unknown> | undefined)?.payee },
     proof_verifier: old.proof_verifier,
   };
   writeFileSync(RECORD, `${JSON.stringify(record, null, 2)}\n`);
@@ -176,8 +176,8 @@ async function main(): Promise<void> {
   const flags = new Set(argv);
   const { GROUPS } = (await import(pathToFileURL(resolve("stryker.config.mjs")).href)) as { GROUPS: Record<string, { mutate: string[] }> };
   if (flags.has("--record")) {
-    // The groups of 20 November's run: all but the two measured on 19 November (verifier, payee), kept under "earlier".
-    writeRecord(GROUPS, Object.keys(GROUPS).filter((g) => g !== "verifier" && g !== "payee"));
+    // 29 Nov: every group, verifier and payee too (measured again that day); 19 November's runs stay under "earlier".
+    writeRecord(GROUPS, Object.keys(GROUPS));
     return;
   }
   const at = argv.indexOf("--group");
