@@ -6,12 +6,13 @@ import type { Server } from "node:http";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { yamlOperations } from "../cloud/src/apiSpec.js";
+import { bareEnv, PYTHON } from "./support/commands.js";
 import { integrationsWorld, listen, type IntegrationsWorld } from "./support/integrationsWorld.js";
 
 const run = promisify(execFile);
 // -B: no __pycache__ in the tree. The client's directory is put on the path by each script.
 const python = (code: string, env: Record<string, string> = {}) =>
-  run("python3", ["-B", "-c", `import sys; sys.path.insert(0, "sdk/python")\n${code}`], { env: { PATH: process.env.PATH ?? "", ...env }, timeout: 60_000 });
+  run(PYTHON, ["-B", "-c", `import sys; sys.path.insert(0, "sdk/python")\n${code}`], { env: bareEnv(env), timeout: 60_000 });
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
 afterAll(() => { vi.useRealTimers(); });
@@ -23,9 +24,9 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => { server.close(); w.c.close(); });
 
-describe("the Python client", () => {
+describe("the Python client", { timeout: 120_000 }, () => {
   it("passes its own tests (a local mock, standard library only)", async () => {
-    const out = await run("python3", ["-B", "sdk/python/tests/test_client.py"], { timeout: 60_000 });
+    const out = await run(PYTHON, ["-B", "sdk/python/tests/test_client.py"], { timeout: 60_000 });
     expect(out.stderr).toMatch(/Ran \d+ tests[\s\S]*\nOK\n?$/);
   });
 

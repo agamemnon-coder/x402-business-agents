@@ -2,10 +2,11 @@
 // committed record gives, follows the endpoint schema, and no badge exists without its record (no mutation record is
 // committed, so no mutation badge). The figures are read here from the records a second way, not through the module.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { BADGE_RECORDS, BUILD, badgeFile, badgeJson, badges } from "../src/proof/badges.js";
 
-const ROOT = new URL("../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../", import.meta.url)); // not URL.pathname: on Windows that is "/C:/...", no path
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const json = <T>(p: string) => JSON.parse(read(p)) as T;
 const exists = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));

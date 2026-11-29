@@ -7,9 +7,10 @@
 // root pages included (test/data-consistency.test.ts covers README.md and docs/ only for Markdown links, not HTML).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const ROOT = new URL("../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../", import.meta.url)); // not URL.pathname: on Windows that is "/C:/...", no path
 const read = (p: string) => readFileSync(`${ROOT}${p}`, "utf8");
 const exists = (p: string) => existsSync(`${ROOT}${p}`);
 

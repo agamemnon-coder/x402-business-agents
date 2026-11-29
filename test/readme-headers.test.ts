@@ -3,11 +3,13 @@
 // 26 Nov 2026 (Max: "lets do also more with the MD's"): the family moves to the README's centred header (CENTRED below).
 // The figures docs/README.md states are read here from their records, so they cannot go stale.
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { liveRunCount } from "../src/redesign/runs.js";
 import { stripFigures } from "../scripts/readme-proof-strip.js";
 
+/** Repository paths, written with "/" on every platform (node:path's own join gives "\\" on Windows). */
+const { dirname, join } = posix;
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const exists = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
 

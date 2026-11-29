@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sdkQuickstart, sdkQuickstartMarkdown } from "../cloud/src/claude/sdkQuickstart.js";
 import { connectPage } from "../cloud/src/claude/connectPage.js";
 import { Purser } from "../sdk/typescript/src/index.js";
+import { bareEnv, PYTHON, TSX } from "./support/commands.js";
 import { integrationsWorld, listen, type IntegrationsWorld } from "./support/integrationsWorld.js";
 
 const run = promisify(execFile);
@@ -28,14 +29,14 @@ afterAll(() => { server.close(); w.c.close(); });
 const q = sdkQuickstart();
 const WAITS = "AP-0001 Bergtex Textil GmbH EUR 1850.00 waits for the CFO";
 
-describe("the SDK quickstart", () => {
+describe("the SDK quickstart", { timeout: 120_000 }, () => {
   it("Python: with a read key, prints the invoice that waits for the CFO", async () => {
-    const out = await run("python3", ["-B", "-c", q.py], { env: { PATH: process.env.PATH ?? "", PURSER_URL: base, PURSER_API_KEY: w.readKey }, timeout: 60_000 });
+    const out = await run(PYTHON, ["-B", "-c", q.py], { env: bareEnv({ PURSER_URL: base, PURSER_API_KEY: w.readKey }), timeout: 60_000 });
     expect(out.stdout.trim()).toBe(WAITS);
   });
 
   it("TypeScript: with a read key, prints the invoice that waits for the CFO", async () => {
-    const out = await run("npx", ["tsx", "--input-type=module", "-e", q.ts], { env: { PATH: process.env.PATH ?? "", PURSER_URL: base, PURSER_API_KEY: w.readKey }, timeout: 90_000 });
+    const out = await run(process.execPath, [TSX, "--input-type=module", "-e", q.ts], { env: bareEnv({ PURSER_URL: base, PURSER_API_KEY: w.readKey }), timeout: 90_000 });
     expect(out.stdout.trim()).toBe(WAITS);
   }, 120_000);
 

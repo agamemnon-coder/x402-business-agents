@@ -2,11 +2,12 @@
 // and never in the repository. useCheckpointKey() switches checkpoints on for this test file's process the way the
 // runner is switched on (PURSER_CHECKPOINT_KEY_FILE), and puts the environment back afterwards.
 import { generateKeyPairSync, type KeyObject } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rawPublicKey } from "../../src/audit/checkpoint.js";
 import { CHECKPOINT_ENV, resetCheckpointMemory } from "../../src/audit/checkpointer.js";
+import { rmTemp } from "./rmTemp.js";
 
 export interface DevKey { file: string; key: KeyObject; publicKey: string }
 
@@ -44,7 +45,7 @@ export function useCheckpointKey(o: { file?: boolean } = {}): CheckpointFixture 
     restore: () => {
       for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
       resetCheckpointMemory();
-      rmSync(dir, { recursive: true, force: true });
+      rmTemp(dir); // on Windows a ledger a test left open cannot be deleted yet (EBUSY): not a test result
     },
   };
 }

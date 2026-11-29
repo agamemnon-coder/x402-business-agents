@@ -5,7 +5,7 @@
 // a rebalance that changes nothing is refused; and the reviewer's context says what code checked, in its own words.
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const CENT = 10n ** 16n;
@@ -95,7 +95,7 @@ describe("a price rise", () => {
     const [p] = await proposePriceRise(db, ADDR, 5, evidence(), t0);
     const terms = JSON.parse(p!.terms_json) as { evidence: unknown[] };
     expect(terms.evidence).toEqual([
-      { type: "supplier_notice", ref: `${h.dir.split("/").at(-1)}/stockline-notice.txt`, sha256: sha256Hex("From 1 December the stock check costs 0.04.") },
+      { type: "supplier_notice", ref: `${basename(h.dir)}/stockline-notice.txt`, sha256: sha256Hex("From 1 December the stock check costs 0.04.") },
       { type: "live_offer", ref: "upstream price 0.04", sha256: sha256Hex("0.04") },
       { type: "refusal", ref: "upstream_purchase:77:mandate_cap_exceeded", sha256: sha256Hex("mandate_cap_exceeded") },
     ]);
