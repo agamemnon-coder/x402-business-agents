@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { createProposal, REFUSED_UNSIGNED, resuming } from "../src/policy/approvals.js";
+import { blockedApprovals } from "../src/policy/blocked.js";
 import { hashFirst, signedHashRefusal } from "../src/policy/hashFirst.js";
 
 const NOW = new Date("2026-11-20T10:00:00Z");
@@ -117,5 +118,29 @@ describe("hashFirst: which statuses may run", () => {
     resuming.add(id);
     expect(thrown(() => hashFirst(db, id))).toBeNull();
     expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ?").get(REFUSED_UNSIGNED)).toEqual({ n: 1 });
+  });
+});
+
+// Mutation testing, 29 November (the owner's run, group hashfirst): both calls to recordBlocked survived. A refusal of an
+// approved proposal is what the CFO's dashboard shows as BLOCKED_NEEDS_REVIEW (src/policy/blocked.ts); without the
+// record, the payment is still refused but nobody is told. Breaks if either refusal stops being recorded.
+describe("hashFirst: a refusal of an approved proposal is recorded as blocked at execution", () => {
+  it("records a changed hash, in the refusal's own words", () => {
+    const db = openDb(":memory:");
+    const p = proposal(db);
+    approve(db, p.id, p.hash);
+    db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = ?").run(JSON.stringify({ ...p.terms, amount: "9999.00" }), p.id);
+    const why = thrown(() => hashFirst(db, p.id));
+    expect(why).toBe(`${p.id}: terms do not match the approved hash ${p.hash}`);
+    expect(blockedApprovals(db, NOW).map((b) => [b.proposal_id, b.reason])).toEqual([[p.id, why]]);
+  });
+
+  it("records an approval nobody signed, in the refusal's own words", () => {
+    const db = openDb(":memory:");
+    const p = proposal(db);
+    approve(db, p.id, p.hash, { method: "passkey" });
+    const why = thrown(() => hashFirst(db, p.id))!;
+    expect(why).toMatch(/^execution_refused_unsigned: /);
+    expect(blockedApprovals(db, NOW).map((b) => [b.proposal_id, b.reason])).toEqual([[p.id, why.slice(0, 400)]]);
   });
 });
