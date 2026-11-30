@@ -387,6 +387,8 @@ export const WHY = {
     account_currency: { head: "Held: the currency is not the account's.", rule: "A supplier's account on file receives one currency; a person checks which to pay." },
     currency_not_paid: { head: "Held: Purser does not pay this currency.", rule: "Purser pays two-decimal currencies that SWIFT carries; a person pays this one by hand." },
     unusual_amount: { head: "Flagged: an unusual amount.", rule: `More than ${UNUSUAL_FACTOR} times the median of this supplier's earlier invoices is flagged.` },
+    // 30 Nov (security review): an e-mailed invoice whose sender SPF, DKIM or DMARC could not confirm is held for a person.
+    sender_unverified: { head: "Held: the e-mail could not be shown to come from the supplier.", rule: "An invoice e-mailed in must pass the sender checks (SPF, DKIM, DMARC); otherwise a person checks with the supplier, on a number already on file." },
     overdue: { head: "Flagged: the due date has passed.", rule: "The due date is checked against today." },
     // 19 Nov, second round (adversarial eval v3): words asking to pay another account hold the invoice, even at the IBAN on file.
     bank_change_language: { head: "Held: the invoice asks to be paid to another account.", rule: "A person confirms the account with the supplier on a number already on file; once released, the CFO signs it." },

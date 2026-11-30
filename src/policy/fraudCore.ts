@@ -184,7 +184,11 @@ const COMPANY_MARKS = [
   "شىركىتى", "شىركەت", "کۆمپانیا", "प्रायव्हेट", "कंपनी", "उद्योग",
 ];
 /** An abbreviation inside a word: letters with dots or slashes between them ("ኃ/የተ/የግ/ማ", "ឯ.ក", "s.r.o.", "ذ.م.م"), as legal forms are written. */
-const ABBREVIATED_FORM = /(?:^|\s)[\p{L}\p{M}]{1,4}[./](?:[\p{L}\p{M}]{1,4}[./]?)+(?=\s|$)/u;
+// Linear since 30 Nov 2026: the earlier `[./](?:[\p{L}\p{M}]{1,4}[./]?)+` could split one run of letters in
+// exponentially many ways, so a long name not followed by a space took seconds to minutes (found by Jazzer.js).
+// Same answers: after the first dot or slash, runs of letters with single dots or slashes between them, an optional
+// last one (test/fraudcore-regex-linear.test.ts).
+const ABBREVIATED_FORM = /(?:^|\s)[\p{L}\p{M}]{1,4}[./][\p{L}\p{M}]+(?:[./][\p{L}\p{M}]+)*[./]?(?=\s|$)/u;
 /**
  * Whether a name is a company's (19 Nov, after eval v6): a legal form at its end as legalName drops it, a company word
  * of the romanisations banks print ("Co., Ltd.", "K.K.", "Pvt", "Sdn Bhd"), or a legal form in its own script.
