@@ -15,6 +15,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { measuredSwiftFeesCents, seedTreasury, treasuryState } from "../agents/euroBill.js";
 import { cashCheck, type CashView } from "../ap/cashCheck.js";
 import { feeReserveCents } from "../policy/treasury.js";
+import { feeReserveFor } from "../payouts/plan.js";
 import { toCents } from "../lib/money.js";
 import { limitRule, payableAccount } from "../ap/checkerCore.js";
 import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
@@ -574,8 +575,17 @@ export class EngineHost {
     return cashCheck({
       invoice: { id: inv.id, invoiceNo: inv.invoice_no, payee: inv.vendor, iban: "", amount: inv.total, currency: inv.currency, dueDate: inv.due_date ?? "" },
       position: { currency: "EUR", balance: signedCents(s.eurAvailableCents), committed: signedCents(s.eurObligationsCents), inFlight: signedCents(s.eurInFlightCents ?? 0), floor: signedCents(s.eurFloorCents) },
-      feeReserve: fromCents(feeReserveCents(measuredSwiftFeesCents(db))), aloneLimit: limit, today: this.now().toISOString().slice(0, 10),
+      // The rail of the payee on file (30 Nov, src/payouts/sepa.ts): SEPA's fee for a local beneficiary in EUR, else SWIFT's reserve.
+      ...this.railOnFile(inv.vendor), aloneLimit: limit, today: this.now().toISOString().slice(0, 10),
     });
+  }
+
+  /** The rail and fee reserve the cash check reads for a supplier on file: its beneficiary's method (SWIFT when none). */
+  private railOnFile(vendor: string): { rail: "bank_local" | "bank_swift"; feeReserve: string } {
+    const { db } = this.deps;
+    const b = db.prepare("SELECT method FROM beneficiaries WHERE name = ? AND status = 'ACTIVE' ORDER BY rowid DESC").get(vendor.trim()) as { method: string } | undefined;
+    if (b?.method === "LOCAL") return { rail: "bank_local", feeReserve: fromCents(feeReserveFor(db, "LOCAL", "EUR")) };
+    return { rail: "bank_swift", feeReserve: fromCents(feeReserveCents(measuredSwiftFeesCents(db))) };
   }
 
   /**

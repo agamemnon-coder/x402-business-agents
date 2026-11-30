@@ -1,5 +1,6 @@
-// Executes an approved invoice_payment: the conversion (if any) on the approved quote, then the SWIFT
-// transfer, both carrying the approval hash in metadata and built only from the approved terms.
+// Executes an approved invoice_payment: the conversion (if any) on the approved quote, then the transfer on the signed
+// rail (SWIFT, or SEPA for a payee on file with a local beneficiary: src/payouts/sepa.ts), both carrying the approval
+// hash in metadata and built only from the approved terms.
 // Transfer lifecycle: SUBMITTING (row written before the call) -> SENT -> PAID, or FAILED -> CANCELLED; or
 // SUBMITTING -> CANCELLED when Airwallex refuses the first create outright (a documented 400: no transfer exists).
 // A resend under the same request_id never closes the row on Airwallex's answer alone: Airwallex may hold an earlier
@@ -90,6 +91,10 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
       // The CFO may block a payee after the approval: checked again here, before Airwallex is called (review L2).
       const held = holdReason(db, t, now());
       if (held) throw new Error(held);
+      // The payee and its rail as signed (30 Nov, src/payouts/sepa.ts): a payee whose account on file is now for another
+      // rail (a SWIFT payee given a local beneficiary since) is a change of terms; nothing is converted or paid.
+      const payee = payeeReason(db, t);
+      if (payee) throw new Error(payee);
       // Another payout for the same invoice (an older proposal approved elsewhere): stop before any conversion.
       // The bill as issued and a negotiation's agreed invoice of it are one bill (red team, runner finding 2).
       const other = otherPayoutForBill(db, t, sha);
@@ -231,8 +236,11 @@ function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conv
 
 /** The approved payee must still be the supplier's active account (a bank-detail change applied meanwhile replaces it). */
 export function payeeReason(db: DB, t: InvoicePaymentTerms): string | null {
-  const b = db.prepare("SELECT status FROM beneficiaries WHERE beneficiary_id = ?").get(t.beneficiary_id) as { status: string } | undefined;
-  return b?.status === "ACTIVE" ? null : `the approved payee ${t.beneficiary_id} is no longer the active account of ${t.beneficiary_name} (${b?.status ?? "missing"}); nothing is paid, a new proposal is needed`;
+  const b = db.prepare("SELECT status, method FROM beneficiaries WHERE beneficiary_id = ?").get(t.beneficiary_id) as { status: string; method: string } | undefined;
+  if (b?.status !== "ACTIVE") return `the approved payee ${t.beneficiary_id} is no longer the active account of ${t.beneficiary_name} (${b?.status ?? "missing"}); nothing is paid, a new proposal is needed`;
+  // The rail is signed (src/payouts/sepa.ts): the payee's beneficiary on file must still be one for that rail.
+  const signed = t.method ?? "SWIFT";
+  return b.method === signed ? null : `the approved rail ${signed} is not the rail of ${t.beneficiary_name}'s account on file (${b.method}); a change of rail is a change of terms, so nothing is paid and a new proposal is needed`;
 }
 
 /** The EUR floor, commitments and other payouts under way, on a fresh balance (as on a resume after the conversion). */
@@ -283,8 +291,8 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
     await exclusive(() => {
       refuseIfHeld(db, t, sha, "transfer", false, now());
       db.transaction(() => {
-        db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at, origin_json) VALUES (?, ?, ?, 'EUR', 'SWIFT', ?, 'SUBMITTING', ?, ?, ?)")
-          .run(t.transfer_request_id, t.invoice_no, t.amount, t.fee_max, sha, new Date().toISOString(), originJson());
+        db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at, origin_json) VALUES (?, ?, ?, 'EUR', ?, ?, 'SUBMITTING', ?, ?, ?)")
+          .run(t.transfer_request_id, t.invoice_no, t.amount, t.method ?? "SWIFT", t.fee_max, sha, new Date().toISOString(), originJson());
         // Purser's fee stays spoken for from here until it is settled, in the write that ends the hold (as a supplier payment's).
         const fee = (t as PlatformFields).platform_fee;
         if (fee) {
@@ -425,6 +433,8 @@ function recordTransfer(db: DB, t: InvoicePaymentTerms, tr: Transfer, sha: strin
 
 const req = (t: InvoicePaymentTerms, sha: string): NewTransfer => ({
   requestId: t.transfer_request_id, beneficiaryId: t.beneficiary_id, amountCents: toCents(t.amount), currency: "EUR", sourceCurrency: "EUR",
+  // The signed rail (SEPA terms say LOCAL); SWIFT terms send what they always sent.
+  ...(t.method === "LOCAL" ? { method: "LOCAL" as const } : {}),
   reference: t.reference, reason: t.reason, approvalSha256: sha, ...applicationFeeOf(t as unknown as PlatformFields),
   ...(negotiationOf(t) ? { agreementSha256: negotiationOf(t)!.agreement_sha256 } : {}),
 });

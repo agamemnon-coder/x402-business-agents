@@ -78,6 +78,21 @@ export function accountOnFile(db: DB, accountSha256: string): string | null {
 
 const onFile = (db: DB) => db.prepare("SELECT beneficiary_id, name, iban_last4, iban_sha256, bic FROM beneficiaries WHERE status = 'ACTIVE'").all() as Beneficiary[];
 
+/** A supplier's SWIFT beneficiary that a local (SEPA) one for the same account replaces, as signed in payee_add terms. */
+export type RailChange = { beneficiary_id: string; method: "SWIFT" };
+
+/**
+ * 30 Nov (SEPA by default, src/payouts/sepa.ts): the supplier on file under this name is paid by SWIFT to this very
+ * account, and its route is now LOCAL. Such a request adds the local beneficiary for it, through this flow (a person's
+ * verification, then the CFO's passkey), and the SWIFT one is REPLACED when it is applied; until then nothing is
+ * re-routed. Null for anything else: another account, another name, or a supplier already paid locally.
+ */
+export function railChangeOf(db: DB, vendor: string, accountSha256: string, method: Method): RailChange | null {
+  if (method !== "LOCAL") return null;
+  const b = db.prepare("SELECT beneficiary_id, method FROM beneficiaries WHERE status = 'ACTIVE' AND name = ? AND iban_sha256 = ?").all(vendor.trim(), accountSha256) as { beneficiary_id: string; method: string }[];
+  return b.length === 1 && b[0]!.method === "SWIFT" ? { beneficiary_id: b[0]!.beneficiary_id, method: "SWIFT" } : null;
+}
+
 /** The bank details as given: a full set, or (as before) an IBAN and BIC, with the country taken from the IBAN. */
 function bankOf(a: { vendor: string; iban?: string; bic?: string; currency?: string; bank?: Partial<BankDetails> }): BankDetails {
   const iban = (a.bank?.iban ?? a.iban ?? "").replace(/\s+/g, "").toUpperCase();
@@ -118,12 +133,16 @@ export function requestPayeeAdd(db: DB, a: { vendor: string; iban?: string; bic?
   const bic = bank.swiftCode ?? "";
   const key = accountKey(bank);
   const all = suppliersOnFile(db);
-  if (all.some((b) => b.name.trim() === vendor)) throw new Error(`${vendor} is already a supplier on file; new bank details for it are a bank-detail change (npm run payee)`);
-  const finding = assessAgainst(all, { vendor, iban: key, bic: "" }, "", ibanSha(key));
-  const odd = finding.signals.filter((s) => s.blocks && s.code !== "unknown_vendor");
-  if (odd.length) throw new Error(`${odd.map((s) => s.detail).join("; ")}: a name that looks like a supplier on file is not added as a new one`);
-  const sameAccount = accountOnFile(db, ibanSha(key));
-  if (sameAccount) throw new Error(`this account is already on file for ${sameAccount}; one account is never added under a second name (its invoices would be paid twice), so a person checks who ${vendor} is`);
+  // A SWIFT supplier's own account on the local route (SEPA): its rail change, signed like a new supplier.
+  const railChange = railChangeOf(db, vendor, ibanSha(key), payee.method);
+  if (!railChange) {
+    if (all.some((b) => b.name.trim() === vendor)) throw new Error(`${vendor} is already a supplier on file; new bank details for it are a bank-detail change (npm run payee)`);
+    const finding = assessAgainst(all, { vendor, iban: key, bic: "" }, "", ibanSha(key));
+    const odd = finding.signals.filter((s) => s.blocks && s.code !== "unknown_vendor");
+    if (odd.length) throw new Error(`${odd.map((s) => s.detail).join("; ")}: a name that looks like a supplier on file is not added as a new one`);
+    const sameAccount = accountOnFile(db, ibanSha(key));
+    if (sameAccount) throw new Error(`this account is already on file for ${sameAccount}; one account is never added under a second name (its invoices would be paid twice), so a person checks who ${vendor} is`);
+  }
   closeDeadAdds(db, now);
   const open = db.prepare("SELECT add_id FROM payee_adds WHERE vendor = ? AND status NOT IN ('APPLIED', 'CLOSED')").get(vendor) as { add_id: string } | undefined;
   if (open) throw new Error(`${vendor} is already requested as ${open.add_id}`);
@@ -244,10 +263,13 @@ export function proposePayeeAdd(db: DB, id: string, by: Actor, now = new Date())
   closeDeadAdds(db, now);
   const r = row(db, id);
   if (r.status !== "VERIFIED" || !r.verification_json) throw new Error(`${id} is not verified by a person yet; nothing to propose`);
-  if (onFile(db).some((b) => b.name.trim() === r.vendor)) throw new Error(`${r.vendor} is on file already`);
   const proposedBank: PayeeBank = r.details_json ? JSON.parse(r.details_json) as PayeeBank : legacyPayeeBank(r.vendor, r.iban, r.bic);
-  const taken = accountOnFile(db, ibanSha(accountKey(proposedBank)));
-  if (taken) throw new Error(`this account is already on file for ${taken}; one account is never added under a second name`);
+  const railChange = railChangeOf(db, r.vendor, ibanSha(accountKey(proposedBank)), proposedBank.method);
+  if (!railChange) {
+    if (onFile(db).some((b) => b.name.trim() === r.vendor)) throw new Error(`${r.vendor} is on file already`);
+    const taken = accountOnFile(db, ibanSha(accountKey(proposedBank)));
+    if (taken) throw new Error(`this account is already on file for ${taken}; one account is never added under a second name`);
+  }
   const v = JSON.parse(r.verification_json) as { by: string; how: string; at: string; address: Address };
   const bank: PayeeBank = r.details_json ? JSON.parse(r.details_json) as PayeeBank : legacyPayeeBank(r.vendor, r.iban, r.bic);
   // The payee's bank must have confirmed this exact account and name first (src/airwallex/payeeName.ts; on by default);
@@ -258,10 +280,18 @@ export function proposePayeeAdd(db: DB, id: string, by: Actor, now = new Date())
     expires_at: new Date(now.getTime() + PAYEE_ADD_TTL_MS).toISOString().replace(/\.\d{3}Z$/, "Z"),
     add_id: id, vendor: r.vendor, iban: r.iban, bic: r.bic, bank, account: maskAccount(bank), address: v.address, verification: { by: v.by, how: v.how, at: v.at },
     ...(nameCheck ? { name_check: nameCheck } : {}),
+    // A rail change: the SWIFT beneficiary the local one replaces, on the CFO's screen and in what is signed.
+    ...(railChange ? { replaces: railChange } : {}),
   };
   const p = createProposal(db, { terms, createdBy: by }, now);
   db.prepare("UPDATE payee_adds SET status = 'PROPOSED', proposal_id = ? WHERE add_id = ?").run(p.proposal_id, id);
   return p;
+}
+
+/** The rail change payee_add terms were signed with, or null. */
+function railChangeIn(t: PayeeAddTerms): RailChange | null {
+  const r = (t as unknown as { replaces?: RailChange }).replaces;
+  return r && typeof r.beneficiary_id === "string" && r.method === "SWIFT" ? r : null;
 }
 
 /**
@@ -271,8 +301,15 @@ export function proposePayeeAdd(db: DB, id: string, by: Actor, now = new Date())
 export async function executePayeeAdd(db: DB, rail: PayoutRail, proposalId: string, inbox: Pick<InboxDeps, "now" | "sink" | "claude"> & { reader?: InboxDeps["reader"] } = {}, now = new Date()): Promise<void> {
   const t = beginExecution<PayeeAddTerms>(db, proposalId, (terms) => {
     if (terms.kind !== "payee_add") throw new Error(`${proposalId} is not a new supplier`);
-    if (onFile(db).some((b) => b.name.trim() === terms.vendor)) throw new Error(`${terms.vendor} is on file already; nothing was added`);
     const bank = terms.bank ?? legacyPayeeBank(terms.vendor, terms.iban, terms.bic);
+    // A rail change runs only while the SWIFT beneficiary it signed for is still the one on file.
+    const signed = railChangeIn(terms);
+    const onFileNow = railChangeOf(db, terms.vendor, ibanSha(accountKey(bank)), bank.method);
+    if (signed || onFileNow) {
+      if (!signed || !onFileNow || signed.beneficiary_id !== onFileNow.beneficiary_id) throw new Error(`${terms.vendor}'s account on file is no longer the one this rail change was signed for; nothing was added`);
+      return;
+    }
+    if (onFile(db).some((b) => b.name.trim() === terms.vendor)) throw new Error(`${terms.vendor} is on file already; nothing was added`);
     const taken = accountOnFile(db, ibanSha(accountKey(bank)));
     if (taken) throw new Error(`this account is already on file for ${taken}; nothing was added under a second name`);
   }, now);
@@ -317,7 +354,13 @@ export async function executePayeeAdd(db: DB, rail: PayoutRail, proposalId: stri
   // another routing number is not taken for this account (src/ap/checks.ts, checkerCore comparedWith).
   const aba = abaOf(bank);
   const details = { country: bank.country, method: bank.method, clearing: bank.clearing, account: maskAccount(bank), account_key_sha256: ibanSha(key), ...(aba ? { aba } : {}) };
+  const replaces = railChangeIn(t);
   db.transaction(() => {
+    // A rail change: the SWIFT beneficiary is kept for the history, REPLACED; payments signed for it are refused from now.
+    if (replaces) {
+      db.prepare("UPDATE beneficiaries SET status = 'REPLACED' WHERE beneficiary_id = ? AND status = 'ACTIVE'").run(replaces.beneficiary_id);
+      audit(db, "awx-executor", "payee.rail_changed", t.add_id, { vendor: t.vendor, from: replaces.method, from_beneficiary_id: replaces.beneficiary_id, to: bank.method, beneficiary_id: ben.id, proposal_id: proposalId }, now);
+    }
     db.prepare("INSERT OR REPLACE INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method, status, details_json) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)")
       .run(ben.id, t.vendor, key.replace(/[^A-Z0-9]/gi, "").slice(-4), ibanSha(key), bank.swiftCode ?? "", bank.currency, bank.method, JSON.stringify(details));
     db.prepare("UPDATE payee_adds SET status = 'APPLIED' WHERE add_id = ?").run(t.add_id);

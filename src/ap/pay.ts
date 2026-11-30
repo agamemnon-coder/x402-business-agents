@@ -21,6 +21,7 @@ import { approveWithinLimit, expireDue, signedTerms } from "../policy/approvals.
 import { eurInFlightCents } from "../policy/available.js";
 import { fromCents } from "../lib/money.js";
 import { cashCheck } from "./cashCheck.js";
+import { cashRailOf } from "../payouts/sepa.js";
 import { aloneLimit } from "../world/settings.js";
 import { frozen } from "../policy/rules.js";
 import { invoiceCase } from "./checks.js";
@@ -194,7 +195,7 @@ const isPaidAlone = (x: PaidAlone | AloneDeclined | null): x is PaidAlone => !!x
 function cashHoldsFiled(db: DB, proposalId: string, inv: ApInvoiceRow, now: Date): boolean {
   const row = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string } | undefined;
   if (!row || (row.kind !== "invoice_payment" && row.kind !== "supplier_payment")) return true;
-  let t: { amount?: unknown; currency?: unknown; fee_max?: unknown; fee_reserve?: unknown; transfer_request_id?: unknown; conversion?: unknown; balances_before?: Record<string, unknown>; floors?: Record<string, unknown> };
+  let t: { amount?: unknown; currency?: unknown; method?: unknown; fee_max?: unknown; fee_reserve?: unknown; transfer_request_id?: unknown; conversion?: unknown; balances_before?: Record<string, unknown>; floors?: Record<string, unknown> };
   try { t = JSON.parse(row.terms_json) as typeof t; } catch { return true; }
   if (t.conversion) return true;
   const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -204,7 +205,7 @@ function cashHoldsFiled(db: DB, proposalId: string, inv: ApInvoiceRow, now: Date
     : { currency: cur, balance: str(t.balances_before?.[cur]), committed: fromCents(commitmentsCents(db, cur)), inFlight: fromCents(inFlightCents(db, cur, str(t.transfer_request_id), proposalId)), floor: str(t.floors?.[cur]) };
   const view = cashCheck({
     invoice: { id: inv.id, invoiceNo: inv.invoice_no, payee: inv.vendor, iban: "", amount: str(t.amount), currency: cur, dueDate: inv.due_date ?? "" },
-    position, feeReserve: str(row.kind === "invoice_payment" ? t.fee_max : t.fee_reserve), aloneLimit: aloneLimit(db), today: now.toISOString().slice(0, 10),
+    position, feeReserve: str(row.kind === "invoice_payment" ? t.fee_max : t.fee_reserve), rail: cashRailOf(t.method), aloneLimit: aloneLimit(db), today: now.toISOString().slice(0, 10),
   });
   return view.outcome === "hold";
 }

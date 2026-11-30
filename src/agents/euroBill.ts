@@ -14,7 +14,7 @@ import { fromCents, toCents } from "../lib/money.js";
 import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
 import { planRequestId } from "../payouts/requestId.js";
-import { checkQuoteAgainstFloor, feeReserveCents, feeReserveOverCap, planInvoice, SWIFT_FEE_RESERVE_CAP_CENTS, proposalExpiry, type TreasuryState } from "../policy/treasury.js";
+import { checkQuoteAgainstFloor, feeReserveCents, feeReserveOverCap, SWIFT_FEE_RESERVE_CAP_CENTS, proposalExpiry, type TreasuryState } from "../policy/treasury.js";
 import { fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { freeEurTargetCents } from "../world/options.js";
 import type { FraudFinding } from "../policy/fraud.js";
@@ -22,6 +22,7 @@ import { checkInvoice, ibanSha, type Invoice } from "./invoice.js";
 import { eurInFlightCents } from "../policy/available.js";
 import { checkpoint } from "../policy/saga.js";
 import { referenceProblem } from "../payouts/routes.js";
+import { invoiceFeeReserveCents, invoiceRail, planInvoiceOnRail } from "../payouts/sepa.js";
 import type { PlanGate } from "../payouts/planGate.js";
 import { withOrigin, type Origin } from "../provenance/origin.js";
 import { planEntity, refusalCode } from "../policy/entities.js";
@@ -109,13 +110,18 @@ export interface InvoicePaymentTerms extends Terms {
   vendor: string;
   amount: string;
   currency: "EUR";
-  /** The most the SWIFT fee may be; the real fee is read from the transfer and recorded. */
+  /** The most the payout's fee may be (SWIFT's reserve, or SEPA's); the real fee is read from the transfer and recorded. */
   fee_max: string;
   beneficiary_id: string;
   beneficiary_name: string;
   iban_last4: string;
   bic: string;
-  method: "SWIFT";
+  /**
+   * The rail, as the payee on file gives it (src/payouts/sepa.ts invoiceRail): SWIFT, or LOCAL (SEPA) for a payee whose
+   * account on file is a local beneficiary. Signed: a change of rail is a change of terms.
+   */
+  method: "SWIFT" | "LOCAL";
+  // LOCAL terms add clearing ("SEPA"), the clearing system the route names; SWIFT terms carry no such field (hash unchanged).
   reference: string;
   reason: string;
   transfer_request_id: string;
@@ -288,6 +294,15 @@ export async function proposeInvoicePayment(
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason }, now);
     return { kind: "escalated", reason };
   }
+  // The rail (30 Nov, src/payouts/sepa.ts): the payee on file decides it. A SWIFT beneficiary stays SWIFT until a local
+  // one is added for it through the payee-add flow (the CFO's passkey); a local beneficiary in EUR is paid by SEPA.
+  // Before any call to Airwallex.
+  const onFile = db.prepare("SELECT method FROM beneficiaries WHERE beneficiary_id = ?").get(check.beneficiaryId) as { method: string } | undefined;
+  const route = invoiceRail(onFile?.method, inv.iban, inv.currency);
+  if (!route.ok) {
+    audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: route.reason }, now);
+    return { kind: "escalated", reason: route.reason };
+  }
   // Which legal entity pays, and from which account (src/policy/entities.ts): named, open to this agent by the CFO's
   // signed policy, and funded from its own account, the one this rail acts for. Checked before any call to Airwallex; a
   // company without entities passes untouched and its terms carry neither field.
@@ -340,18 +355,19 @@ export async function proposeInvoicePayment(
   const b = await snapshot(db, rail, `plan:${inv.invoice_no}`);
   const s = treasuryState(db, b);
   // Max, 2 November: the fee reserve follows what Airwallex really charged, plus a buffer, never under the ceiling.
+  // SEPA holds back its own measured fee (src/payouts/sepa.ts); SWIFT's reserve and its alarm are SWIFT's alone.
   const fees = measuredSwiftFeesCents(db);
-  if (feeReserveOverCap(fees)) {
+  if (route.method === "SWIFT" && feeReserveOverCap(fees)) {
     const reason = `a SWIFT fee of EUR ${fromCents(Math.max(...fees))} is on record, far above the usual; a person checks it before the reserve for the next fee is set (it would be over EUR ${fromCents(SWIFT_FEE_RESERVE_CAP_CENTS)})`;
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason }, now);
     return { kind: "escalated", reason };
   }
-  const feeReserve = feeReserveCents(fees);
+  const feeReserve = invoiceFeeReserveCents(db, route.method, feeReserveCents(fees));
   // Purser's fee on this route as on a supplier payment's (screenshot pass, 9 November: a batch line of a supplier on
   // file had none): CFO policy within the cap, in EUR, to Purser's account in the binding. It counts toward what must
   // be free, or be bought, like the fee reserve.
   const platformFee = pp.feeBps > 0 ? platformFeeCents(check.amountCents, pp.feeBps) : 0;
-  const plan = planInvoice(check.amountCents + platformFee, s, feeReserve);
+  const plan = planInvoiceOnRail(check.amountCents + platformFee, s, feeReserve, route.method);
   if (plan.kind === "underfunded") {
     const reason = `EUR is already ${fromCents(-plan.freeEurCents)} below its floor plus commitments (available ${fromCents(s.eurAvailableCents)}, floor ${fromCents(s.eurFloorCents)}, committed ${fromCents(s.eurObligationsCents)}); options: restore the EUR reserve first, review the commitments, or pay later`;
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason }, now);
@@ -402,7 +418,7 @@ export async function proposeInvoicePayment(
   if (gate) {
     const answer = await gate({
       invoice_no: inv.invoice_no, vendor: inv.vendor, payee: check.name, account: `IBAN ending ${check.ibanLast4}`, amount: fromCents(check.amountCents), currency: "EUR", due_date: inv.due_date,
-      method: "SWIFT", clearing: null, fee_reserve: fromCents(feeReserve),
+      method: route.method, clearing: route.clearing, fee_reserve: fromCents(feeReserve),
       balances: { ...(quote ? { USD: fromCents(s.usdAvailableCents) } : {}), EUR: fromCents(s.eurAvailableCents) },
       spoken_for: { EUR: fromCents(s.eurObligationsCents + (s.eurInFlightCents ?? 0) + platformFee) },
       floors: { ...(quote ? { USD: fromCents(s.usdFloorCents) } : {}), EUR: fromCents(s.eurFloorCents) },
@@ -423,7 +439,9 @@ export async function proposeInvoicePayment(
   const terms: InvoicePaymentTerms = {
     schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: iso(expires),
     invoice_no: inv.invoice_no, vendor: inv.vendor, amount: inv.amount, currency: "EUR", fee_max: fromCents(feeReserve),
-    beneficiary_id: check.beneficiaryId, beneficiary_name: check.name, iban_last4: check.ibanLast4, bic: check.bic, method: "SWIFT",
+    beneficiary_id: check.beneficiaryId, beneficiary_name: check.name, iban_last4: check.ibanLast4, bic: check.bic, method: route.method,
+    // SEPA terms name their clearing; SWIFT terms carry no field more (their hash as before).
+    ...(route.method === "LOCAL" ? { clearing: route.clearing ?? "SEPA" } : {}),
     reference: inv.reference, reason: document?.reason ?? "professional_business_services", transfer_request_id: rid.requestId,
     // A conversion's request id stays one per plan (why: src/payouts/requestId.ts).
     conversion: quote && {
