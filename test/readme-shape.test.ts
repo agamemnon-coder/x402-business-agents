@@ -26,7 +26,9 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
     // 17 Nov (owner: "one calm, branded set"): one row, the live CI and CodeQL badges; the rest is the proof strip.
     // 17 Nov, later (owner: keep all the badges, grouped): three rows (build, partners, proof), then the strip.
     // 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far fewer headings": two rows: one compact row of the key badges under the title, and "Quality & security" under the quick start.
-    expect(lines.filter((l) => /\[!\[[^\]]*\]\(https:\/\/(img\.shields\.io|github\.com\/[^)]*badge)/.test(l))).toHaveLength(2);
+    // 30 Nov, the owner asked for the awesome-github-badges and shieldcn badges: a third row, "Project health", under
+    // More, below the first screen (test/readme-badges.test.ts); the full set is docs/badges.md.
+    expect(lines.filter((l) => /\[!\[[^\]]*\]\(https:\/\/(img\.shields\.io|github\.com\/[^)]*badge)/.test(l))).toHaveLength(3);
     // Far fewer headings: seven sections (fifteen, with two subsections, until 21 Nov), no subsection.
     expect(lines.filter((l) => /^## /.test(l))).toEqual(["## The proof", "## How it works", "## Built with", "## Verify it yourself in 3 commands", "## Try it in 2 minutes", "## The business hypothesis", "## More"]);
     expect(lines.filter((l) => /^#{3,} /.test(l))).toEqual([]);
