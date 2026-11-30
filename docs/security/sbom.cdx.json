@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:65a64003-48e7-4d8e-9083-30289fe42fa7",
+  "serialNumber": "urn:uuid:ae1a5d7f-4dd8-49c7-8adb-076d1a89c72b",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-19T09:17:02.643Z",
+    "timestamp": "2026-11-30T11:56:51.629Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -15,17 +15,17 @@
       {
         "vendor": "npm",
         "name": "cli",
-        "version": "10.9.4"
+        "version": "10.9.9"
       }
     ],
     "component": {
-      "bom-ref": "x402-business-agents@1.1.0",
+      "bom-ref": "x402-business-agents@1.6.0",
       "type": "library",
       "name": "x402-business-agents",
-      "version": "1.1.0",
+      "version": "1.6.0",
       "scope": "required",
-      "description": "AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey, and one changed cent breaks the signature.",
-      "purl": "pkg:npm/x402-business-agents@1.1.0",
+      "description": "AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.",
+      "purl": "pkg:npm/x402-business-agents@1.6.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -9047,7 +9047,7 @@
   ],
   "dependencies": [
     {
-      "ref": "x402-business-agents@1.1.0",
+      "ref": "x402-business-agents@1.6.0",
       "dependsOn": [
         "@anthropic-ai/sdk@1.3.0",
         "@metalntwx/metal-agent@0.3.3",
