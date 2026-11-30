@@ -108,6 +108,35 @@ below. Click **Save** per section.
   provenance comes only from the next release on, and the SLSA badge in the README only once that release exists and
   `slsa-verifier` accepts it.
 
+## What blocks gold (30 November 2026)
+
+Read again on 30 November 2026, with the repository's settings read through GitHub's read-only API (the ruleset
+*main protection*, id 27665711: active, no bypass actors, a pull request required with **0 approving reviews**, 11
+required checks). The blockers have not changed since 19 November, and none of them can be closed by a commit:
+
+| Blocker | Gold criteria it keeps Unmet | Today | What closes it |
+|---|---|---|---|
+| **One maintainer** (bus factor 1) | `bus_factor` (MUST) | One person holds merge, release and every key (GOVERNANCE.md). GitHub's contributor list shows the owner, the AI coding sessions' commits (`claude`) and Dependabot: neither of the last two is a maintainer. | A second maintainer with merge rights, who could carry on alone ([GOVERNANCE.md](../../GOVERNANCE.md#how-a-second-maintainer-joins)). |
+| **No unassociated contributor** | `contributors_unassociated` (MUST) | One significant contributor. | Two significant contributors from different organisations. |
+| **No two-person review** | `two_person_review` (MUST) | The ruleset on `main` requires 0 approvals; the maintainer merges his own pull requests after CI. | That second person reviews at least half of the changes, and the ruleset requires an approving review from a code owner other than the author (`required_approving_review_count: 1`, `require_code_owner_review: true`). |
+
+The same three keep OpenSSF Scorecard's Code-Review check low and the OSPS Baseline's
+`OSPS-QA-07.01` (a non-author approval before merge) unmet: [osps-baseline.md](osps-baseline.md#owner-actions).
+
+What changed since 19 November and is no longer in the way:
+
+- **SLSA Build Level 3** is no longer "from the next release on": every release since v1.5.0, and v1.4.0, passes
+  `slsa-verifier` v2.7.1 with this repository and its tag pinned, and the source tarball rebuilds from the tag byte for
+  byte; both are checked again nightly ([release-verification.md](release-verification.md)). The README now has the
+  SLSA 3 badge. (v1.3.2's provenance names the branch it was built from, not its tag; see that page.)
+- **`build_reproducible`** is now checked every night against the latest release, not only once by hand
+  ([release-verify.yml](../../.github/workflows/release-verify.yml)).
+- **`dynamic_analysis`** has coverage-guided fuzzing beside fast-check: Jazzer.js on the passkey, invoice, PDF and
+  approval-terms parsers ([fuzzing-coverage-guided.md](../evidence/fuzzing-coverage-guided.md)).
+- **`hardened_site`**: Mozilla HTTP Observatory grades both sites A+ (135), 0 tests failed, re-checked nightly
+  ([observatory.md](../evidence/observatory.md)).
+- A machine-readable [SECURITY-INSIGHTS.yml](../../SECURITY-INSIGHTS.yml) (OpenSSF Security Insights v2.2.0).
+
 ## Still Unmet, and why
 
 | Criterion | Level | Why | What turns it into Met |
@@ -137,9 +166,10 @@ What this gives, and from when:
   ([security/README.md](README.md#verify-a-release), step 6).
 - **Not retroactively.** `v1.2.0` was released before this change: it has the Sigstore-signed provenance of
   `actions/attest`, not SLSA Build L3 provenance, and no SLSA Build level is claimed for it.
-- **The badge waits.** The README gets an SLSA 3 badge, linked to the workflow and to the verify steps, only after the
-  first release with L3 provenance exists and `slsa-verifier` passes on its files. Until then the README has no SLSA
-  badge (`test/readme-badges.test.ts` checks that there is none).
+- **The badge waited** until a release with L3 provenance existed and `slsa-verifier` passed on its files. On 30
+  November 2026 it passed for v1.4.0 and v1.5.0 to v1.5.4 with the tag pinned, so the README has the SLSA 3 badge,
+  linked to [release-verification.md](release-verification.md), and `test/readme-badges.test.ts` checks that the
+  nightly verification workflow exists beside it.
 
 ## Every criterion
 

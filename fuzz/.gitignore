@@ -1,0 +1,4 @@
+# The bundles fuzz/build.mjs writes, the fuzzer's working corpus and its crash files, and the fuzzer's install.
+.out/
+node_modules/
+work/

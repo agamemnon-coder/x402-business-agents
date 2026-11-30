@@ -1,0 +1,60 @@
+# Accessibility (30 November): axe-core on the site's main pages, served locally as the guest-pages check serves them
+# (scripts/a11y-axe.ts: the judge's server and a local relay with /try), in Chromium at 390 px light and 1440 px dark.
+# The job fails on any violation axe rates serious or critical (WCAG 2.0 to 2.2, A and AA, and axe's best practices);
+# moderate and minor ones are in the report. axe-core arrives pinned by version and SHA-512 (scripts/a11y-axe-fetch.sh);
+# it is not a dependency of the repository. Nightly, on demand, and on a pull request that changes the pages.
+# What it checks and the latest run: docs/evidence/accessibility-axe.md.
+name: accessibility
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  pull_request:
+    paths:
+      - "src/redesign/**"
+      - "src/ui/**"
+      - "scripts/a11y-axe.ts"
+      - "scripts/a11y-axe-fetch.sh"
+      - ".github/workflows/accessibility.yml"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  axe:
+    name: axe-core (serious and critical fail)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Playwright's Chromium
+        timeout-minutes: 5
+        run: npx playwright install chromium
+      - name: axe-core, pinned by version and SHA-512
+        run: scripts/a11y-axe-fetch.sh "$RUNNER_TEMP/axe"
+      - name: axe on the main pages
+        run: npx tsx scripts/a11y-axe.ts --axe "$RUNNER_TEMP/axe/axe.min.js" --out "$RUNNER_TEMP/axe-report"
+      - name: Report into the job summary
+        if: always()
+        run: if [ -f "$RUNNER_TEMP/axe-report/axe.md" ]; then cat "$RUNNER_TEMP/axe-report/axe.md" >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: axe-report
+          path: ${{ runner.temp }}/axe-report/
+          if-no-files-found: warn
+          retention-days: 30

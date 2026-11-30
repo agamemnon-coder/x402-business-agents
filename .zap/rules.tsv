@@ -1,0 +1,21 @@
+# ZAP baseline rules for our own public test sites (kit11.max-31b.workers.dev, purser-try.max-31b.workers.dev), read by
+# .github/workflows/dast-zap-nightly.yml (zaproxy/action-baseline, rules_file_name). Format: rule id, TAB, level, TAB,
+# (description) or, for OUTOFSCOPE, a URL regex. Every rule not listed here keeps the baseline default (WARN), so any
+# alert that is not one of the accepted findings below fails the nightly scan. Each accepted finding, and why, is in
+# docs/evidence/dast-zap-2026-11-19.md (the first scan, 0 High and 0 Medium); a new acceptance is added there first.
+#
+# Low 90004: Cross-Origin-Embedder-Policy / Cross-Origin-Resource-Policy missing. Accepted: no page uses cross-origin
+# isolation; COOP same-origin and a CSP that loads nothing cross-origin are sent; the responses are public.
+90004	IGNORE	(Insufficient Site Isolation Against Spectre Vulnerability: COEP and CORP)
+# Low 10063: Permissions-Policy not set, on a script file only. Not applicable: the policy governs documents, and every
+# HTML page sends it.
+10063	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/assets/[^?#]*\.js$
+# Informational 10027: suspicious comments. Accepted: every match was read; explanatory comments, no secret.
+10027	IGNORE	(Information Disclosure - Suspicious Comments)
+# Informational 10031: user-controllable attribute on /lab?run=. False positive: the parameter is not reflected.
+10031	OUTOFSCOPE	^https://kit11\.max-31b\.workers\.dev/lab\?run=
+# Informational 10049 and 10015: cache-control. By design: pages are no-store, static assets cacheable for a day.
+10049	IGNORE	(Storable and Cacheable Content)
+10015	IGNORE	(Re-examine Cache-control Directives)
+# Informational 10109: modern web application (the pages run JavaScript). Informational only.
+10109	IGNORE	(Modern Web Application)
