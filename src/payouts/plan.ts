@@ -301,5 +301,6 @@ export async function proposeSupplierPayment(
     if (!(e instanceof ProposalRefused)) throw e;
     return escalate(`${e.reason}; a second copy is not paid again (another plan was filed while this one was being prepared)`);
   }
-  return { kind: "proposed", proposal, terms: { ...terms, proposal_id: proposal.proposal_id } };
+  // The terms as filed: with their number, and a second person's requirement when createProposal added one (30 Nov).
+  return { kind: "proposed", proposal, terms: JSON.parse(proposal.terms_json) as SupplierPaymentTerms };
 }

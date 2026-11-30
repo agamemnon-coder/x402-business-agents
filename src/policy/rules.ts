@@ -19,7 +19,8 @@ import { aloneGate } from "./aloneGate.js";
 export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | `airi.merchant.${string}` | "freeze" | `stop.${string}` | `pause.${string}` | "approval.four_eyes_eur" | "approval.second_key_eur" | "approval.second_key_new_payee" | "approval.second_key_bank_changed" | "approval.second_key_new_country" | `cap.${Agent}` | `card.${string}.per_tx` | `card.${string}.monthly` | `card.${string}.hours` | `card.${string}.mccs` | `card.${string}.currencies` | "eur_floor" | "usd_floor" | "approval.refund_each" | "approval.refund_per_dispute" | "approval.task_card_eur" | `counterparty:${string}`
   | "payout.funding_currency" | `floor.${string}` | `fee_reserve.${"LOCAL" | "SWIFT"}.${string}` | "platform.fee_bps" | "ap.alone_eur" | `pay_from.${string}`
   | "approval.policy_sod_eur" | "treasury.fx_threshold_eur"
-  | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | `task_mandate.${string}`;
+  | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | `task_mandate.${string}`
+  | "approval.two_people_multiple";
 
 export interface Rule {
   key: PolicyKey;
@@ -61,6 +62,9 @@ const STATIC: Rule[] = [
   // Ask Purser (G): a task card the CFO asks for up to this amount is issued at once; above it, with Face ID.
   { key: "approval.task_card_eur", label: "Task cards up to this are issued without Face ID", unit: "EUR", kind: "money", min: 0, max: 150_000, fallback: TASK_CARD_EUR_FALLBACK, agent: "treasury" },
   { key: "approval.four_eyes_eur", label: "Payments above this need two people (four eyes)", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
+  // 30 Nov (src/policy/usualAmount.ts): a supplier payment far above what its payee is usually paid needs two people,
+  // whatever the threshold above; on by default.
+  { key: "approval.two_people_multiple", label: "Two people sign a supplier payment over this many times what the payee is usually paid (the median of its last 6 paid, from 4)", unit: "", kind: "choice", choices: ["off", "2", "3", "4", "5", "10"], fallback: "3" },
   // High-risk payments need Face ID and a security key (src/policy/secondKey.ts); every trigger is off until set.
   { key: "approval.second_key_eur", label: "High-risk payments need Face ID and a security key: at or above this amount", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
   { key: "approval.second_key_new_payee", label: "High-risk payments need Face ID and a security key: a payee first paid less than 30 days ago", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },

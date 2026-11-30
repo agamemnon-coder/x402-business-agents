@@ -20,8 +20,11 @@ export interface PhoneProposal {
   review: { model: string | null; recommendation: string; text: string } | null;
   /** Planted instructions code found in the proposal's documents (signed by the runner). */
   warnings?: string[];
-  /** E1: this one needs two different people; who has approved it so far (signed by the runner). */
-  four_eyes?: { approved_by: string[] };
+  /**
+   * E1: this one needs two different people; who has approved it so far (signed by the runner); and, when it is for an
+   * amount far above what the payee is usually paid and its terms do not say so themselves, why (30 Nov).
+   */
+  four_eyes?: { approved_by: string[]; why?: string };
   /** With the agents on: the Treasury agent's recommendation for this price option, advisory (signed by the runner). */
   agent_advice?: { agent: string; model: string | null; recommends: boolean; text: string; verdict?: string };
   /**
@@ -237,6 +240,8 @@ export function policyLoosens(c: { key: string; from: string; to: string }): boo
   // A second key for high-risk payments (src/policy/secondKey.ts): off, or a higher amount, loosens.
   if (c.key === "approval.second_key_eur") return from !== null && (to === null || to > from);
   if (c.key.startsWith("approval.second_key_")) return c.from === "on" && c.to !== "on";
+  // A second person for an unusual amount (src/policy/usualAmount.ts): off, or a higher multiple, loosens.
+  if (c.key === "approval.two_people_multiple") return /^\d+$/.test(c.from) && (!/^\d+$/.test(c.to) || Number(c.to) > Number(c.from));
   if (c.key.startsWith("approval.")) return from !== null && to !== null && to > from;
   if (c.key.endsWith("_floor")) return from !== null && (to === null || to < from);
   if (c.key.startsWith("counterparty:")) return c.from === "blocked" && c.to === "allowed";
@@ -715,7 +720,7 @@ export function agentOf(createdBy: string, t: Obj): string {
  * Why this waits for the CFO, in one line: the rule that sends it here, from the hashed terms and the runner-signed
  * policy; and when two people must approve it, that too.
  */
-export function whyYou(t: Obj, policy: { key: string; value: string }[] = [], fourEyes?: { approved_by: string[] }): string {
+export function whyYou(t: Obj, policy: { key: string; value: string }[] = [], fourEyes?: { approved_by: string[]; why?: string }): string {
   const val = (k: string) => policy.find((e) => e.key === k)?.value ?? "";
   const kind = str(t.kind);
   const [each, perDispute, cardEur] = [val("approval.refund_each"), val("approval.refund_per_dispute"), val("approval.task_card_eur")];
@@ -736,7 +741,23 @@ export function whyYou(t: Obj, policy: { key: string; value: string }[] = [], fo
   if (!fourEyes) return why;
   const so = fourEyes.approved_by.length ? ` Approved so far: ${fourEyes.approved_by.join(", ")}.` : "";
   // An owners_execute needs the account's two owners, which its own line says; the second may be a labelled virtual test passkey.
-  return kind === "owners_execute" ? `${why}${so}` : `${why} It needs two people (four eyes).${so}`;
+  if (kind === "owners_execute") return `${why}${so}`;
+  // 30 Nov: an amount far above what the payee is usually paid says so, from the signed terms (else the runner's signed line).
+  const unusual = twoPeopleWords(t) ?? (fourEyes.why ? str(fourEyes.why) : null);
+  return unusual ? `${why} It needs two people: ${unusual}.${so}` : `${why} It needs two people (four eyes).${so}`;
+}
+
+/**
+ * Why a supplier payment needs a second person, from its signed terms (two_people, which the runner's
+ * src/policy/usualAmount.ts writes: more than the CFO's multiple of the median of what its payee was last paid); null
+ * when the terms carry no such requirement.
+ */
+export function twoPeopleWords(t: Obj): string | null {
+  if (t.two_people === undefined || t.two_people === null) return null;
+  const tp = isObj(t.two_people) ? t.two_people : {};
+  if (!str(tp.usual) || !str(tp.multiple)) return "its signed terms ask for two people";
+  const cur = str(tp.currency) || str(t.currency);
+  return `${cur} ${money(t.amount)} is more than ${str(tp.multiple)} times ${str(t.beneficiary_name) || str(t.vendor)}'s usual ${cur} ${money(tp.usual)} (the median of its last ${str(tp.median_of)} paid invoices)`;
 }
 
 /** The first line of the approval view: whose approval it needs. An owners_execute names the second owner, not a person. */
@@ -823,6 +844,13 @@ export function payablesFacts(t: Obj, lang: PhoneLang): PayablesFacts {
   if (t.document_total_line !== undefined && str(t.document_currency) !== cur) warnings.push(ph(lang, "ph.w_line_currency", { found: str(t.document_currency) || ph(lang, "ph.w_no_currency"), cur }));
   if (amountNotInLine(t, cur).length) warnings.push(ph(lang, "ph.w_amount_not_in_line", { amount: mon(cur, t.amount) }));
   if (platformWarnings(t).length) warnings.push(ph(lang, "ph.w_fee_cap", { bps: str(isObj(t.platform_fee) ? t.platform_fee.bps : "") }));
+  // 30 Nov: far above what this payee is usually paid, so two people sign it (the signed terms' two_people).
+  if (twoPeopleWords(t)) {
+    const tp = isObj(t.two_people) ? t.two_people : {};
+    warnings.push(str(tp.usual) && str(tp.multiple)
+      ? ph(lang, "ph.w_two_people", { amount: mon(cur, t.amount), multiple: str(tp.multiple), payee: str(t.beneficiary_name) || str(t.vendor), usual: mon(str(tp.currency) || cur, tp.usual), n: str(tp.median_of) })
+      : ph(lang, "ph.w_two_people_plain"));
+  }
   return { title: ph(lang, "ph.pay_invoice", { no: str(t.invoice_no) }), amount: mon(cur, t.amount), first, details, warnings };
 }
 

@@ -24,6 +24,7 @@ import { fromCents } from "../lib/money.js";
 import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, anomalyReasons } from "./anomaly.js";
+import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { personName, samePerson } from "../lib/personName.js";
@@ -97,7 +98,10 @@ export function createProposal(
     if (refused) throw new ProposalRefused(refused);
     // assignId: the number is taken inside the same lock, so two runs filing at once (two connections) never pick the
     // same one (Opus re-review, 2 November); the terms, and so their hash, carry the number taken here.
-    const terms: Terms = args.assignId ? { ...args.terms, proposal_id: nextProposalId(db) } : args.terms;
+    const numbered: Terms = args.assignId ? { ...args.terms, proposal_id: nextProposalId(db) } : args.terms;
+    // 30 Nov: a supplier payment far above what its payee is usually paid carries the requirement of a second person
+    // in the terms the passkeys sign (src/policy/usualAmount.ts), read inside this lock, whichever path filed it.
+    const terms: Terms = withTwoPeople(db, numbered);
     const sha = termsHash(terms);
     const policy = policyVersion(db, now);
     db.prepare(
@@ -108,7 +112,7 @@ export function createProposal(
       args.evidence === undefined ? null : JSON.stringify(args.evidence), args.explanation ?? null,
       terms.expires_at, now.toISOString(), policy.version,
     );
-    audit(db, args.createdBy, "proposal.created", terms.proposal_id, { kind: terms.kind, terms_sha256: sha, policy_version: policy.version, origin: (origin as Json | null) ?? null }, now);
+    audit(db, args.createdBy, "proposal.created", terms.proposal_id, { kind: terms.kind, terms_sha256: sha, policy_version: policy.version, origin: (origin as Json | null) ?? null, ...(terms.two_people !== undefined && terms.two_people !== args.terms.two_people ? { two_people: terms.two_people } : {}) }, now);
     return get(db, terms.proposal_id);
   }).immediate();
 }
@@ -217,7 +221,9 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
     // person or two; loosening above the CFO's threshold for it needs two people (four eyes, below).
     const sod = args.decision === "APPROVED" && p.kind === "policy_change" ? sodChanges(db, p.terms_json, now) : [];
     const sodWhy = sod.length ? { threshold_eur: sodThreshold(db), loosens: sod.map((c) => ({ key: c.key, from: c.from, to: c.to, why: c.why })) } : null;
-    const rule = sodWhy ? "segregation of duties: this loosens the CFO policy above the threshold" : "four eyes";
+    // 30 Nov: an amount far above what the payee is usually paid (src/policy/usualAmount.ts) says why two people.
+    const unusual = args.decision === "APPROVED" ? twoPeopleWhy(db, p) : null;
+    const rule = sodWhy ? "segregation of duties: this loosens the CFO policy above the threshold" : unusual ? `four eyes: ${unusual}` : "four eyes";
     if (args.decision === "APPROVED" && p.kind === "policy_change") {
       // One reading of a name on both sides (src/lib/personName.ts; red team round 2, finding B: "Carla CFO " signed
       // the loosening "Carla CFO" proposed).
@@ -239,7 +245,7 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
       db.prepare("INSERT INTO cosignatures (proposal_id, credential_id, person, approver, terms_sha256, assertion_sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(p.proposal_id, passkey.credential_id, person, approver, p.terms_sha256, passkey.assertion_sha256, now.toISOString());
       if (signed.length === 0) {
-        audit(db, "human", "proposal.cosigned", p.proposal_id, { terms_sha256: p.terms_sha256, approver, person, of: "1 of 2", method: args.method, passkey, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}) }, now);
+        audit(db, "human", "proposal.cosigned", p.proposal_id, { terms_sha256: p.terms_sha256, approver, person, of: "1 of 2", method: args.method, passkey, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(unusual ? { unusual_amount: unusual } : {}) }, now);
         return "PENDING_APPROVAL";
       }
       approver = [...signed.map((x) => x.approver), approver].join(" + ");
@@ -300,7 +306,10 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     if (decision === "not_within") {
       return no(`${String(currency)} ${String(amount)} is not within the ${args.limit.currency} ${args.limit.amount} the agent may pay alone`);
     }
-    if (fourEyes(db, p)) return no(`${p.proposal_id} needs two people's approval (four eyes)`);
+    if (fourEyes(db, p)) {
+      const unusual = twoPeopleWhy(db, p);
+      return no(`${p.proposal_id} needs two people's approval (four eyes${unusual ? `: ${unusual}` : ""})`);
+    }
     const highRisk = secondKeyReasons(db, p, now);
     if (highRisk.length) return no(`${p.proposal_id} is high-risk (${highRisk.join("; ")}): the CFO signs it with two keys`);
     // The task token (agent and task from the token) and the agent's task mandates; each refusal is recorded there.

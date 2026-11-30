@@ -442,7 +442,8 @@ export async function proposeInvoicePayment(
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason, ...(quote ? { quote_id: quote.quoteId } : {}) }, now);
     return { kind: "escalated", reason };
   }
-  return { kind: "proposed", proposal, terms: { ...terms, proposal_id: proposal.proposal_id } };
+  // The terms as filed: with their number, and a second person's requirement when createProposal added one (30 Nov).
+  return { kind: "proposed", proposal, terms: JSON.parse(proposal.terms_json) as InvoicePaymentTerms };
 }
 
 /** The SWIFT fees Airwallex really charged, from the ledger (EUR only; a transfer without a recorded fee is skipped). */

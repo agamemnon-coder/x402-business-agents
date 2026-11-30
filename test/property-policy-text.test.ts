@@ -142,6 +142,8 @@ function looser(key: string, from: string, to: string): boolean {
   // The anomaly hold's multiple: "off" or a higher multiple loosens; any other history length is the CFO's to sign.
   if (key === "approval.anomaly_multiple") return /^\d+$/.test(from) && (!/^\d+$/.test(to) || Number(to) > Number(from));
   if (key === "approval.anomaly_history") return from !== to;
+  // A second person for an unusual amount (30 Nov): "off" or a higher multiple loosens, as the anomaly hold's.
+  if (key === "approval.two_people_multiple") return /^\d+$/.test(from) && (!/^\d+$/.test(to) || Number(to) > Number(from));
   // The second key's other triggers: switching one off loosens.
   if (key.startsWith("approval.second_key_")) return from === "on" && to !== "on";
   if (key.startsWith("approval.")) return c(to)! > c(from)!;
