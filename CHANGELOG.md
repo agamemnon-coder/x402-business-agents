@@ -18,6 +18,18 @@ releases and their notes are in [docs/releases/](docs/releases/). Test money onl
 Alta (formerly Metal) testnet. Titles are kept as merged: a title that says "green" names what that pull request set out to fix when it
 merged, not the state of CI now; the CI badge in the [README](README.md) shows the latest run on main.
 
+### Unreleased: security review of 30 November (not merged yet; written by hand until `npm run changelog` lists its pull request)
+
+What changes by default, in full in [docs/security.md](docs/security.md#security-review-30-november-domain-separation-secure-defaults-company-wide-caps):
+
+- Passkey challenges are domain-separated (scheme v1): an approval signs `SHA-256("purser/approve/v1" ‖ hash)`, a sign-in `SHA-256("purser/signin/v1" ‖ nonce)` derived by the page; approvals stored before 1 December 2026 (v0) still verify, a v0 one dated after does not. New receipts and proof bundles carry `challenge_scheme: "v1"`.
+- Default changed: a first payment to a payee above EUR 250.00 goes to a person (was off); new rule, on: a payment above EUR 1,000.00 to a payee first paid less than 30 days ago goes to a person.
+- Default changed: a supplier payment for a person to approve is not filed without a confirmation channel (the runner's Slack or Teams webhook) unless the company opted out (`approval.confirmation`, signed, shown in the policy).
+- Default changed: Purser Cloud starts a real company with a 10-minute cancel window, recorded as its default; the `/try` demo company sets its own values, labelled.
+- New, on: what code pays alone is capped across all payees at 2x the limit an hour, 3x a day and 5 bank payouts an hour.
+- New, off by default and recommended: device-bound approval keys (`approval.device_bound`) and an allowlist of key models (`approval.aaguids`).
+- "Usual amount" is measured against the median before the current 30 days when lower, so a run of just-under-3x payments cannot drift it.
+
 ### Merged on 30 November 2026, the latest day (2)
 
 - [#513](https://github.com/agamemnon-coder/x402-business-agents/pull/513) Mutation testing page: every mutant that can change behaviour is caught (4,502 of 4,502); no-customer-voice gets 60 s

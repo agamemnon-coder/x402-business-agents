@@ -458,6 +458,62 @@ message is outside Purser's trust boundary, so:
   `notify.failed`, and the proposal waits for the passkey as before. Tested with a fake fetch only
   (`test/approval-notify.test.ts`); not yet posted to a live channel.
 
+### Security review, 30 November: domain separation, secure defaults, company-wide caps
+
+A security review found five weaknesses. Each is fixed with tests that failed before the change.
+
+- **Finding 1 (high): a sign-in could be an approval.** Sign-in and approval use the same passkey, and both signed 32
+  bytes chosen elsewhere: the relay's sign-in challenge as is, an approval the raw terms hash. A modified relay could
+  hand the phone a waiting terms hash as its "sign-in" challenge and forward the CFO's Face ID sign-in as that payment's
+  approval. Now every ceremony signs a hash under its own tag (`src/lib/challengeDomain.ts`, scheme v1): an approval
+  (and a rejection, a batch line taken out, an endorsement, a card action) signs
+  `SHA-256("purser/approve/v1" ‖ hash)`; a sign-in, step-up or new key's enrolment proof signs
+  `SHA-256("purser/signin/v1" ‖ the server's nonce)`, which the page derives itself (`src/approve/client.ts`,
+  `cloud/src/console.ts`) and every server verifies that way (`worker/src/core.ts`, `cloud/src/auth.ts`,
+  `cloud/src/stepUp.ts`). Neither can be the other. The one exception is an `owners_execute`, whose challenge is the
+  account's on-chain Execute digest as the contract demands (an EIP-712 digest, separated by its own construction).
+  Approvals made before the switch (v0, the raw hash) stay verifiable where the record dates them before
+  `2026-12-01T00:00:00Z`: the ledger's `verified_at` (`npm run verify`, the execution guard, eIDAS evidence), a
+  receipt's `verified_by_server_at` (`npm run verify-approval`, `/try/verify`), a proof bundle's `made_at` (`/verify`).
+  New receipts and proof bundles say `challenge_scheme: "v1"`; a v0 signature in a record that says v1, or that is
+  dated after the switch, is refused, and a live approval is v1 only. Proof: `test/challenge-domain.test.ts` (both
+  directions, every party), the zero-trust attack `sign-in-challenge-is-a-terms-hash`.
+- **Finding 2 (high): unsafe defaults.** Changed for a real company:
+  - The first-payment rule is on: a first payment to a payee above **EUR 250.00** goes to a person even within the
+    limit to pay alone (was off). A new-payee rule is added and on: a payment above **EUR 1,000.00** to a payee first
+    paid less than 30 days ago goes to a person (`approval.anomaly_first_eur`, `approval.anomaly_new_payee_eur`,
+    `src/policy/anomaly.ts`). Switching either off loosens the policy (Face ID).
+  - A confirmation channel is required (`approval.confirmation`, default `required`): while the runner has no Slack or
+    Teams webhook (recorded in the ledger when the relay starts, `confirmation.channels` in the audit log), a supplier
+    payment that needs a person is not filed, unless the company opted out, which is a loosening the CFO signs and the
+    policy shows (`src/policy/confirmationGate.ts`). A payment code may pay alone within the limit is not held.
+  - Purser Cloud starts a real company with a **10-minute cancel window** (`approval.cooldown_minutes`), written by the
+    engine's seed only where the company has no value, and recorded as `policy.system_default` with the label
+    "Purser Cloud's secure default" (`src/policy/companyDefaults.ts`). The runner's own default stays off.
+  - Still off by default, and recommended where the company can: four eyes above an amount (needs a second approver)
+    and a second key for high-risk payments (needs a security key); switching them on by default would stop a company
+    without a second person or a security key from paying at all.
+  - The hands-on demo's `/try` test company sets its own values (the cancel window none, the first-payment and new-payee
+    rules off, generous caps), each recorded with the label "the hands-on demo's own value"; tests that test another
+    rule set theirs explicitly (`test/support/testDefaults.ts`, `TEST_CLOUD_DEFAULTS`). Proof: `test/secure-defaults.test.ts`,
+    `test/cloud-cancel-window.test.ts`.
+- **Finding 3 (medium): no company-wide cap on what code pays alone.** The split check counted per payee and velocity
+  limits watched metal and cards only. Now every payment code would approve alone also counts against totals across
+  all payees, on Purser's clock: `ap.alone_hour_eur` (default 2x the limit an hour), `ap.alone_day_eur` (default 3x a
+  day) and `ap.alone_hour_count` (at most 5 bank payouts an hour). Over any of them the CFO signs it
+  (`payment.alone_cap_held`; `src/policy/aloneCap.ts`). Proof: `test/alone-company-cap.test.ts`.
+- **Finding 4 (medium): a short or drifting history.** The two-people rule says nothing under 4 paid payments; the
+  first-payment and new-payee rules (finding 2) now cover that gap. And "usual" is now the lower of the recent median and
+  the median of what was paid before the current 30 days, so payments each just under 3x cannot raise the median
+  without anyone told (`usualBaseline`, `src/policy/usualAmount.ts`, also for the anomaly hold). Proof:
+  `test/usual-amount-drift.test.ts` (an inflated first invoice of a payee just added through `payee_add`; a rising run).
+- **Finding 5 (medium): synced approval keys.** A company may require device-bound approval keys
+  (`approval.device_bound`, off by default, **recommended**): a credential whose authenticator data says it is backup
+  eligible (WebAuthn's BE flag, a synced passkey) is refused at enrolment and at every approval, in the runner and in
+  Purser Cloud's engine (`src/passkey/process.ts`), and at the relay's sign-in (`worker/src/webauthn.ts`). An optional
+  allowlist of authenticator models (`approval.aaguids`) is checked at enrolment; with attestation "none" an AAGUID is
+  the authenticator's own word. Proof: `test/device-bound-keys.test.ts`.
+
 ## Security headers and rate limits (checked 2 November)
 
 Read from the code that serves each answer and asserted in `test/security-headers.test.ts`.
