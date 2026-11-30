@@ -6,7 +6,7 @@
 
 **Who decides in Purser, how a change and a release get in, and how the project goes on without its one maintainer.**
 
-[![Maintainers: 1](https://img.shields.io/badge/maintainers-1-ca8a04?style=flat-square&labelColor=1f2937)](#the-model-a-single-maintainer)&nbsp;[![Second maintainer: vacant](https://img.shields.io/badge/second_maintainer-vacant-475569?style=flat-square&labelColor=1f2937)](#how-a-second-maintainer-joins)&nbsp;[![Continuity plan: in place since 19 Nov 2026](https://img.shields.io/badge/continuity_plan-in_place_since_19_Nov_2026-16a34a?style=flat-square&labelColor=1f2937)](#continuity-if-the-maintainer-is-gone)&nbsp;[![Sign-off: DCO 1.1](https://img.shields.io/badge/sign--off-DCO_1.1-2563eb?style=flat-square&labelColor=1f2937)](#legal-the-developer-certificate-of-origin)&nbsp;[![License: MIT](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square&labelColor=1f2937)](LICENSE)
+[![Maintainers: 1](https://img.shields.io/badge/maintainers-1-ca8a04?style=flat-square&labelColor=1f2937)](#the-model-a-single-maintainer)&nbsp;[![Second maintainer: vacant](https://img.shields.io/badge/second_maintainer-vacant-475569?style=flat-square&labelColor=1f2937)](#how-a-second-maintainer-joins)&nbsp;[![Continuity plan: in place since 19 Nov 2026](https://img.shields.io/badge/continuity_plan-in_place_since_19_Nov_2026-16a34a?style=flat-square&labelColor=1f2937)](#continuity-if-the-maintainer-is-gone)&nbsp;[![Sign-off: DCO 1.1, advisory](https://img.shields.io/badge/sign--off-DCO_1.1%2C_advisory-475569?style=flat-square&labelColor=1f2937)](#legal-the-developer-certificate-of-origin)&nbsp;[![License: MIT](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square&labelColor=1f2937)](LICENSE)
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![dco](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/dco.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/dco.yml)&nbsp;[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)
 
@@ -67,8 +67,11 @@ flowchart LR
    an issue, so the design is agreed before the code is written.
 2. **Check.** CI ([ci.yml](.github/workflows/ci.yml)) runs on every pull request: type checks, lint, the full test suite
    with coverage per area, the browser checks, `npm audit`, Semgrep and gitleaks. The rule: a pull request is merged
-   only with its checks green. Today the maintainer keeps it by hand; the ruleset that makes GitHub enforce it is an
-   owner action ([docs/security/owner-actions.md](docs/security/owner-actions.md), step 3).
+   only with its checks green, and GitHub enforces it: since 19 November 2026 the ruleset on `main` (*main protection*,
+   active, no bypass) refuses deletion and force pushes, takes changes only through a pull request and requires 11
+   checks to pass: `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`, `formal-dafny`, `reuse`,
+   `sign-off` and `threat-model` ([docs/security/owner-actions.md](docs/security/owner-actions.md#3-a-ruleset-on-main-done-19-november)).
+   It asks for no approving review while there is one maintainer.
 3. **Review.** The maintainer reads every pull request against the rules in [CONTRIBUTING.md](CONTRIBUTING.md): nothing
    claimed that did not run, no secrets, no real money, tests for new behaviour, and nothing that lets a model approve or
    weakens the passkey signature over the exact terms. While there is one maintainer, the maintainer's own pull requests
@@ -112,8 +115,8 @@ The project wants a second maintainer: today its bus factor is 1. Someone become
 3. **Access:** two-factor authentication on their GitHub account; the *Maintain* role on the repository; a line in
    [CODEOWNERS](.github/CODEOWNERS); a place in the continuity plan below. Live keys stay with whoever runs the live
    runs; a maintainer does not need them to review, merge or release.
-4. **Then the rules change:** the ruleset on `main` requires one approving review from a code owner other than the
-   author ([docs/security/owner-actions.md](docs/security/owner-actions.md), step 3), this document lists both names,
+4. **Then the rules change:** the ruleset on `main` is raised to one approving review from a code owner other than the
+   author ([docs/security/owner-actions.md](docs/security/owner-actions.md#3-a-ruleset-on-main-done-19-november)), this document lists both names,
    and the OpenSSF answer on the bus factor is updated.
 
 A maintainer who stops can say so in an issue; the remaining maintainer removes their access within a week. A
@@ -152,8 +155,12 @@ fallback. The steps for the owner, click by click, are in [docs/security/openssf
 Every contributor asserts that they may contribute their change under the project's licence by signing off each commit
 with the [Developer Certificate of Origin 1.1](https://developercertificate.org/) (`git commit -s`). What that means and
 how: [CONTRIBUTING.md](CONTRIBUTING.md#sign-off-developer-certificate-of-origin). The check
-([dco.yml](.github/workflows/dco.yml)) warns on a pull request with an unsigned commit; it does not fail it yet, because
-the history before 19 November has no sign-offs. It becomes blocking once the ruleset on `main` is in place.
+([dco.yml](.github/workflows/dco.yml)) warns on a pull request with an unsigned commit and never fails it: the sign-off
+is **advisory, not enforced**. The ruleset on `main` lists the check (`sign-off`) among its required checks, so it runs on
+every pull request, but it passes either way (`BLOCKING: "false"`). Why: the history before 19 November has no
+sign-offs, and most commits since, the maintainer's own and those drafted with AI assistants for him, carry none either;
+a failing check would hold every one of those pull requests while the only contributor is the maintainer. It becomes
+blocking (`BLOCKING: "true"`) when a contributor other than the maintainer opens pull requests.
 
 ## Governing the product: AI, money and compliance
 

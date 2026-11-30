@@ -1,8 +1,9 @@
 # Developer Certificate of Origin (19 November): on every pull request, list each commit whose message has no
-# "Signed-off-by:" line with the commit author's e-mail address (CONTRIBUTING.md, "Sign-off"). Advisory for now: it
-# warns (an annotation on the run and a line in its summary) and never fails, because the history before 19 November
-# has no sign-offs and the ruleset on main is not in place yet (GOVERNANCE.md). To make it blocking, set BLOCKING to
-# "true" below and add the job to the ruleset's required checks.
+# "Signed-off-by:" line with the commit author's e-mail address (CONTRIBUTING.md, "Sign-off"). Advisory: it warns (an
+# annotation on the run and a line in its summary) and never fails, because the history before 19 November has no
+# sign-offs and most of the maintainer's own commits carry none (GOVERNANCE.md). The ruleset on main (since 19 Nov)
+# lists this job, sign-off, among its required checks, so it must run, but it passes either way. To make it blocking,
+# set BLOCKING to "true" below.
 #
 # It reads the pull request's commits through GitHub's API (no checkout, no code from the branch runs). Commit
 # messages and e-mail addresses are untrusted: they reach the shell only through environment variables and files,

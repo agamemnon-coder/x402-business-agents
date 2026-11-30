@@ -44,7 +44,7 @@ describe("the SDK quickstart", () => {
       expect(s.split("\n").length).toBeLessThanOrEqual(8);
     }
     expect(q.shell).toContain("PURSER_API_KEY=pck_...");
-    expect(q.shell).toContain("git clone https://github.com/agamemnon-coder/x402-business-agents");
+    expect(q.shell).toContain("git clone --filter=blob:none https://github.com/agamemnon-coder/x402-business-agents");
     expect(`${q.shell}${q.ts}${q.py}`).not.toMatch(/pck_[A-Za-z0-9]{4,}|npm install|pip install/);
   });
 

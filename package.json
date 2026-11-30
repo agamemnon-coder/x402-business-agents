@@ -1,6 +1,6 @@
 {
   "name": "x402-business-agents",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.",
   "license": "MIT",
   "homepage": "https://kit11.max-31b.workers.dev",
@@ -42,7 +42,7 @@
     "mcp:local": "tsx scripts/mcp-local.ts",
     "test:d1": "CLOUD_DB=d1 vitest run --config vitest.d1.config.ts",
     "links:external": "tsx scripts/linkcheck-external.ts",
-    "changelog": "tsx scripts/changelog.ts --since v1.4.0 --ref v1.5.0",
+    "changelog": "tsx scripts/changelog.ts --since v1.5.0",
     "charts": "tsx scripts/repo-charts.ts",
     "docs:anim": "tsx scripts/docs-anim.ts",
     "finance:svg": "tsx scripts/finance-svg.ts",

@@ -13,7 +13,8 @@ export interface SdkQuickstart { shell: string; ts: string; py: string }
 export function sdkQuickstart(origin = "https://purser.example.com"): SdkQuickstart {
   return {
     shell: [
-      `git clone ${REPO_URL} purser && cd purser`,
+      // Blobless (--filter=blob:none): the history holds old film files, fetched only if a command reads them.
+      `git clone --filter=blob:none ${REPO_URL} purser && cd purser   # the history holds old films: fetch only what you check out`,
       `export PURSER_URL=${origin}`,
       "export PURSER_API_KEY=pck_...   # a key with the read scope; never in code",
     ].join("\n"),

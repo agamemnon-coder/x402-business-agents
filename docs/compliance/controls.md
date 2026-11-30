@@ -144,7 +144,7 @@ Each row below maps one requirement of a framework to the Purser controls that a
 | CC7.4 | Respond to identified security incidents with a defined incident response programme. | PC-06, PC-20 | evidence in ledger |  |
 | CC7.5 | Recover from identified security incidents. | PC-20 | documented | no recorded restore test |
 | CC8.1 (configuration: the CFO policy) | Changes are authorised, documented, tested and approved before they are implemented. | PC-04, PC-03, PC-05 | evidence in ledger |  |
-| CC8.1 (software) | Changes are authorised, documented, tested and approved before they are implemented. | PC-21, PC-19 | documented | one maintainer: most changes have no second human reviewer; no branch ruleset or signed commits yet |
+| CC8.1 (software) | Changes are authorised, documented, tested and approved before they are implemented. | PC-21, PC-19 | documented | one maintainer: most changes have no second human reviewer (the ruleset on main requires a pull request and 11 checks, no review); no signed commits yet |
 
 ## DORA, Regulation (EU) 2022/2554
 
@@ -293,7 +293,7 @@ And the parts still open in rows that are mapped:
 - ISO/IEC 42001:2023 A.10.3: the register and the AI policy's supplier rules rest on the suppliers' public documents; no supplier was assessed beyond them.
 - SOC 2 CC7.3: the classification is a person's decision and is not yet recorded in the ledger.
 - SOC 2 CC7.5: no recorded restore test.
-- SOC 2 CC8.1 (software): one maintainer: most changes have no second human reviewer; no branch ruleset or signed commits yet.
+- SOC 2 CC8.1 (software): one maintainer: most changes have no second human reviewer (the ruleset on main requires a pull request and 11 checks, no review); no signed commits yet.
 - DORA Art. 6(1): no management body; the review the AI policy sets has not run yet.
 - DORA Art. 9(4)(e): for the CFO policy; software changes are documented only (see SOC 2 CC8.1).
 - DORA Art. 17(1): the roles are named, but one person holds them today.

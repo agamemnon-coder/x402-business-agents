@@ -78,12 +78,11 @@ het plan staat in [GOVERNANCE.md](../../GOVERNANCE.md#continuity-if-the-maintain
 
 ### 4. Wat al kan zonder eigen werk, maar wel een klik vraagt
 
-- **Dependabot-meldingen en privé melden van kwetsbaarheden** aanzetten, als dat nog niet gebeurd is:
-  [owner-actions.md](owner-actions.md), stap 1. SECURITY.md vraagt melders om een privé-advisory; die knop bestaat pas
-  als dit aan staat.
-- **De ruleset op `main`** na de jurering: [owner-actions.md](owner-actions.md), stap 3. Zet daarbij de check `dco` er
-  nog niet als verplichte check in; maak eerst in `.github/workflows/dco.yml` `BLOCKING: "true"` als je de
-  DCO-controle wilt laten blokkeren.
+- **Dependabot-meldingen** aanzetten, als dat nog niet gebeurd is: [owner-actions.md](owner-actions.md), stap 1. Privé
+  melden van kwetsbaarheden staat al aan (30 november nagekeken).
+- **De ruleset op `main`**: gedaan op 19 november ([owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)),
+  met 11 verplichte checks. De check `sign-off` (`.github/workflows/dco.yml`) staat erbij maar blijft adviserend zolang
+  `BLOCKING: "false"` is ([GOVERNANCE.md](../../GOVERNANCE.md#legal-the-developer-certificate-of-origin)).
 
 ### 5. Het formulier invullen
 

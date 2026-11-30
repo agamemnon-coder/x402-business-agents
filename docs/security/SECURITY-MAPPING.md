@@ -72,8 +72,8 @@ pie showData
 | PO.2 Implement roles and responsibilities | Named roles for security | `.github/CODEOWNERS`, [runbook.md](../runbook.md#who-and-what) | partial: one maintainer; **gap**: no separate security role or training record |
 | PO.3 Implement supporting toolchains | Tools that check security, configured and kept | C11, C12, C13, C15, C16, C19 | mapped |
 | PO.4 Define and use criteria for software security checks | Checks that block on failure | C11, C12 (Semgrep blocks), C15 (product scan blocks), C19 (formal job blocks) | mapped |
-| PO.5 Implement and maintain secure environments | Separated, hardened build environments | GitHub-hosted runners, least token permissions per workflow, C16 | partial: **gap**: Harden-Runner only audits egress; no branch ruleset on `main` yet ([owner-actions.md](owner-actions.md)) |
-| PS.1 Protect all forms of code from unauthorized access and tampering | Code under access control | GitHub, C11, C13 (pinned Actions) | partial: **gap**: no signed commits, no branch ruleset yet |
+| PO.5 Implement and maintain secure environments | Separated, hardened build environments | GitHub-hosted runners, least token permissions per workflow, C16 | partial: **gap**: Harden-Runner only audits egress (the ruleset on `main`, since 19 Nov, requires a pull request and 11 checks: [owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)) |
+| PS.1 Protect all forms of code from unauthorized access and tampering | Code under access control | GitHub, C11, C13 (pinned Actions) | partial: **gap**: no signed commits; the ruleset on `main` (since 19 Nov) requires a pull request and 11 checks, but no review |
 | PS.2 Provide a mechanism for verifying software release integrity | Hashes and signatures for releases | C14 ([README.md, Verify a release](README.md#verify-a-release)) | mapped; ran for v1.2.0 |
 | PS.3 Archive and protect each software release | Kept releases and provenance | C14, C13 (SBOM per release) | mapped; not run yet |
 | PW.1 Design software to meet security requirements and mitigate security risks | Threat modelling | C21, C19 | mapped |
@@ -125,7 +125,7 @@ pie showData
 
 1. No independent audit, certification or threat-led penetration test.
 2. One maintainer: no separate security role, and most changes have no second human reviewer.
-3. No branch ruleset on `main` and no signed commits yet ([owner-actions.md](owner-actions.md)).
+3. No signed commits yet, and the ruleset on `main` (since 19 Nov: a pull request and 11 required checks) asks for no review while there is one maintainer ([owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)).
 4. Harden-Runner audits egress only; it blocks nothing yet.
 5. Closed on 19 Nov 2026: the release workflow attested v1.2.0 ([record](../evidence/release-v1.2.0.json)) and Harden-Runner runs in CI (audit mode).
 6. Fuzzing found 4 open property failures ([fuzzing.md](../evidence/fuzzing.md)).
