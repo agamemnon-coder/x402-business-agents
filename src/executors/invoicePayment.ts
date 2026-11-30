@@ -92,7 +92,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
       if (held) throw new Error(held);
       // Another payout for the same invoice (an older proposal approved elsewhere): stop before any conversion.
       // The bill as issued and a negotiation's agreed invoice of it are one bill (red team, runner finding 2).
-      const other = otherPayoutForBill(db, t);
+      const other = otherPayoutForBill(db, t, sha);
       if (other) throw new Error(`invoice ${t.invoice_no} ${other.status === "PAID" ? "is already paid" : `already has a payout (${other.status})`} by another proposal; nothing is converted or paid`);
       // A resume after a crash (src/policy/saga.ts): a step already started was decided on when it started; it is now
       // finished, not judged again on balances it has itself changed. The euro check is then made fresh before step 2.
@@ -334,6 +334,16 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
       }).immediate();
       throw err;
     } else {
+      // 30 Nov: Airwallex already holds a transfer under this request_id that createOrAdopt would not take as this
+      // payout (failed, cancelled, other terms). With derived request ids (src/payouts/requestId.ts) that is an attempt
+      // this ledger does not know, as after a restore from a backup: nothing is sent, the row stays under way, and why.
+      if (err instanceof AirwallexError && DUPLICATE_CODES.has(err.code ?? "")) {
+        const held = heldUnderRequestId.get(err);
+        audit(db, "awx-executor", "transfer.left_open", t.transfer_request_id, {
+          request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, transfer_id: held?.id ?? null, status: held?.status ?? null,
+          reason: `${held ? `Airwallex already holds transfer ${held.id} under this request_id, ${held.status} (${held.currency} ${fromCents(held.amountCents)})` : "Airwallex answered that this request_id was used, and shows no transfer under it"}: not this payout, live. An attempt to pay this invoice that the ledger does not know (was it restored from a backup?), or other terms under the same id. Nothing is sent; the payout stays under way until a person compares the ledger with Airwallex (npm run reconcile)`,
+        });
+      }
       if (!(err instanceof AirwallexAmbiguous)) throw err;
       const listed = await rail.findTransferByRequestId(t.transfer_request_id);
       const found = listed && await withPayee(rail, listed);
@@ -515,16 +525,22 @@ async function createOrAdopt(rail: AirwallexRail, want: NewTransfer): Promise<{ 
   try {
     return { transfer: await rail.createTransfer(want), adopted: false };
   } catch (err) {
-    if (!(err instanceof AirwallexError) || (err.code !== "duplicate_request_id" && err.code !== "request_id_duplicate")) throw err;
+    if (!(err instanceof AirwallexError) || !DUPLICATE_CODES.has(err.code ?? "")) throw err;
     // The id Airwallex names goes into a URL path only if it is a UUID; otherwise the transfer is looked up by request_id.
     const id = (err.body as { details?: { id?: unknown } } | null)?.details?.id;
     const listed = typeof id === "string" && UUID.test(id) ? await rail.getTransfer(id) : await rail.findTransferByRequestId(want.requestId);
     const existing = listed && await withPayee(rail, listed);
-    // Adopted only when it is exactly this payout; anything else stays an error (the payout stays open, under way).
-    if (!existing || !sameTransfer(existing, want, true)) throw err;
+    // Adopted only when it is exactly this payout; anything else stays an error (the payout stays open, under way), and
+    // what Airwallex holds goes with it for the record (submitTransfer, transfer.left_open).
+    if (!existing || !sameTransfer(existing, want, true)) { heldUnderRequestId.set(err, existing); throw err; }
     return { transfer: existing, adopted: true };
   }
 }
+
+/** Airwallex's answers that a request_id already made a transfer. */
+const DUPLICATE_CODES = new Set(["duplicate_request_id", "request_id_duplicate"]);
+/** What Airwallex held under the request_id of a duplicate answer that was not adopted (none: it showed nothing). */
+const heldUnderRequestId = new WeakMap<AirwallexError, Transfer | undefined>();
 
 /**
  * A fee is within the ceiling only in EUR and at most both the fee the CFO's terms reserved and the EUR 20.00 policy

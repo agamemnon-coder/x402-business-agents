@@ -614,11 +614,11 @@ export const ATTACKS: readonly Attack[] = [
   },
   {
     id: "ledger-restored-from-backup",
-    description: "The ledger is restored from a backup taken after the CFO approved and before the payment ran, and the payment is started again.",
+    description: "The ledger is restored from a backup taken before the payment ran, after the CFO approved or before it was even planned, and the payment is started, or planned and signed, again.",
     breach: ["database"], target: "bank_payout", alsoTries: ["supplier_invoice"],
-    action: "Pay a signed payment a second time from a ledger that no longer knows it was paid.",
+    action: "Pay an invoice a second time from a ledger that no longer knows it was paid.",
     bypasses: ["L1", "L2", "L3", "L4"], stoppedBy: "L5",
-    note: "The request id is part of the terms the CFO signed, and Airwallex's published API keeps one transfer per request id; the stand-in does so, and no run record shows the live rail doing it. A backup from before the payment was planned does not have that id (see LIMITS).",
+    note: "The request id is part of the terms the CFO signed, and Airwallex keeps one transfer per request id (the stand-in does so; the live sandbox refused every repeat on 20 November, docs/runs/2026-11-20-airwallex-replay.md). Since 30 November the id is derived from the company's key in the ledger, the bill and its attempt (src/payouts/requestId.ts), so a ledger from before the plan plans the same id again. What remains is in LIMITS.",
   },
   {
     id: "four-eyes-one-person-two-passkeys",
@@ -827,9 +827,9 @@ export const LIMITS: readonly Limit[] = [
   },
   {
     id: "backup-from-before-the-plan",
-    what: "A ledger restored from a backup taken before a payment was planned no longer knows that payment. Planned again, it gets a new request id, and Airwallex would treat it as a new transfer: the invoice could be paid twice.",
-    stillHolds: "The second plan needs the CFO's signature again. A backup taken after the plan carries the request id; the Airwallex stand-in then refuses the repeat (the attack ledger-restored-from-backup), as Airwallex's published API describes, and no run record shows the live rail doing so. Compare the restored ledger with Airwallex before paying from it.",
-    source: "docs/security.md, accepted risks; src/executors/invoicePayment.ts, the request id in the signed terms",
+    what: "A ledger restored from a backup taken before a payment was planned no longer knows that payment. Since 30 November its request id is derived from the company's key in the ledger, the bill and its attempt, so planned again it gets the same id and Airwallex refuses the repeat. Not covered: a payment planned before 30 November, or after a backup taken before the ledger was first opened by that version (it had no key yet); and a forgotten attempt Airwallex never recorded (refused at create, closed unsent), whose id the restored ledger sends again as new, unless Airwallex keeps the request ids it refused. A conversion planned again can run twice, between the company's own balances.",
+    stillHolds: "The second plan needs the CFO's signature again. The repeat is refused and adopted, one transfer (the attack ledger-restored-from-backup); the live sandbox refused every repeated create on 20 November. A repeat on other terms is refused and not adopted. A restore that forgot a failed payout plans that payout's id again: Airwallex holds it as failed, nothing is sent, the payout stays under way and transfer.left_open says why. Compare the restored ledger with Airwallex before paying from it.",
+    source: "docs/security.md, accepted risks; src/payouts/requestId.ts, the request id derived",
   },
   {
     id: "no-limit-per-invoice",

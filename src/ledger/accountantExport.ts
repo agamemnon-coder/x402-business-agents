@@ -65,7 +65,10 @@ function provenance(db: DB) {
   const byKey = new Map(invoices.map((i) => [i.key, i]));
   const transfer = db.prepare("SELECT request_id, transfer_id, invoice_no FROM transfers WHERE request_id = ?");
   const paidFor = db.prepare("SELECT request_id, transfer_id FROM transfers WHERE invoice_no = ? AND status = 'PAID' ORDER BY updated_at DESC LIMIT 1");
-  const proposalOf = db.prepare("SELECT proposal_id FROM proposals WHERE json_extract(terms_json, '$.transfer_request_id') = ? LIMIT 1");
+  // 30 Nov: plans of one bill's attempt share a request id (src/payouts/requestId.ts); the payout's own proposal is the
+  // one whose signed terms hash the payout row carries, else the latest.
+  const proposalOf = db.prepare(`SELECT p.proposal_id FROM proposals p LEFT JOIN transfers t ON t.request_id = json_extract(p.terms_json, '$.transfer_request_id')
+    WHERE json_extract(p.terms_json, '$.transfer_request_id') = ? ORDER BY p.terms_sha256 = t.approval_sha256 DESC, p.created_at DESC LIMIT 1`);
   const approved = db.prepare("SELECT approved_sha256 FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'");
   const approvedHash = (proposalId: string | null | undefined) => (proposalId ? (approved.get(proposalId) as { approved_sha256: string } | undefined)?.approved_sha256 ?? "" : "");
 
