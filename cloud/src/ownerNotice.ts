@@ -34,6 +34,19 @@ export const NOTICE_WORDS: Record<string, string> = {
   "key.created": "An API key was created",
   "key.revoked": "An API key was revoked",
   "payment.cancelled": "An approved payment was cancelled before it was paid",
+  "confirmation.undelivered": "The confirmation of an approval reached no one: the payment is held",
+  "confirmation.partly_undelivered": "The confirmation of an approval did not reach every alert target",
+  "payment.hold_released": "A payment held for its confirmation was released",
+  "alert.target_added": "An approval alert target was added",
+  "alert.target_removed": "An approval alert target was removed",
+  "alert.target_confirmed": "A new alert target was confirmed by a second owner",
+  "webhook.set": "The company's signed webhook was set or changed",
+  "webhook.removed": "The company's signed webhook was removed",
+  "chat_hook.set": "A Slack or Teams webhook was set or changed",
+  "chat_hook.removed": "A Slack or Teams webhook was removed",
+  "security.step_up_on": "Ask again before sensitive changes was switched on",
+  "security.step_up_off": "Ask again before sensitive changes was switched off",
+  "audit.checkpoint_reset": "The audit checkpoints of the company's engine started afresh",
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; emails: { owner: string; to: string; status: "sent" | "failed" }[] }

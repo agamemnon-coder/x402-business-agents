@@ -4,7 +4,7 @@
 // sent to the company's webhook; a second recovery cannot be issued while one is open.
 import { describe, expect, it } from "vitest";
 import { softPasskey } from "../src/metal/softPasskey.js";
-import { issueRecovery, ORIGIN, RP, testCloud, twoRecoveryAdmins, type TestCloud } from "./support/cloud.js";
+import { issueRecovery, ORIGIN, RP, testCloud, twoRecoveryAdmins, type TestCloud, stepUpHeaders } from "./support/cloud.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 type Pk = { pk: ReturnType<typeof softPasskey>; credential_id: string };
@@ -42,7 +42,7 @@ describe("owner recovery", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      const set = await c.req("POST", "/v1/webhook", { key: t.session, body: { url: "https://hooks.example.com/purser" } });
+      const set = await c.req("POST", "/v1/webhook", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: "https://hooks.example.com/purser" } });
       expect(set.status).toBe(200);
       const sent = hooks(c);
       const r = await issue(c, t.id, t.owner);

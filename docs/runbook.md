@@ -406,6 +406,34 @@ Who acts:
 What the cloud records for an owner to see afterwards: `GET /v1/security/events` (owner recoveries, staged exports and
 their downloads), `GET /v1/status` (last runner push, mail queue, quota use, alerts, webhook state).
 
+### Integrity alarms (added 30 November, security review)
+
+`integrity.alarm` in the platform's security log (`GET /v1/admin/security-log?kind=integrity.alarm`; one raises the
+`integrity` alarm) means a protection could not do its job. Its `what` says which:
+
+- **`confirmation_undelivered`**: the confirmation of an approval reached no alert target, or one failed or was capped.
+  With a cancel window the payment is held (`GET /v1/engine`, `cancel_window.held`); every owner was told
+  (`confirmation.undelivered`). Find out why (the company's `alert.delivery` events: provider down, no provider set,
+  capped), then the CFO either releases it signed in (`POST /v1/engine/proposals/{id}/release`) after checking the terms
+  another way, or cancels it. Tested (`test/cloud-confirm-hold.test.ts`); not yet exercised on a deployment.
+- **`audit_checkpoint_reset`**: a company engine's checkpoints started afresh (`first_use` for a new company or a newly
+  set secret; `owner_reset` after an anchor set to 0; `anchor_missing` when the D1 anchor was gone while checkpoints were
+  stored). Every owner was told (`audit.checkpoint_reset`). A `first_use` right after a company was made is expected; any
+  other is treated as "The audit log does not match its checkpoint" above: compare with the copies the company's
+  webhook received (`audit.checkpoint`), and find who changed D1. Tested (`test/cloud-checkpoint-witness.test.ts`).
+- A **`sealed.unopenable`** security event of a company (and the error line `sealed_value_unopenable`): a stored secret
+  opens with no sealing key this cloud has. Restore `OAUTH_TOKEN_KEY_PREVIOUS` if a rotation dropped it too early
+  ("A leaked key, session or admin token", the sealing key); otherwise an owner sets the target, webhook or connection
+  again.
+
+New alert targets, webhooks and chat hooks wait 24 hours before they hear anything (`ALERT_TARGET_DELAY_HOURS`); a
+second owner confirms one sooner (`POST /v1/alerts/pending/{id}/confirm`). A company with one owner waits the full day.
+
+New companies' engines are created in the EU (`ENGINE_JURISDICTION`, `eu` unless set to `global`; recorded in D1
+`engine_placements`). An existing company keeps its object outside a jurisdiction: moving it is an export into a new EU
+object and a placement row changed by hand, a procedure not written or exercised yet. Do not insert an `eu` row for an
+existing company: its engine would then be a new, empty object.
+
 ### D1 or R2 down
 
 - **What you see:** `GET /v1/health` answers 503 when the database does not (tested: `test/cloud-golive.test.ts`), or
@@ -447,6 +475,22 @@ their downloads), `GET /v1/status` (last runner push, mail queue, quota use, ale
      Revoke any recovery you did not issue: `UPDATE api_keys SET revoked_at = <now> WHERE purpose = 'recovery' AND revoked_at IS NULL AND tenant_id = '<id>'`
      (an unredeemed recovery changes nothing until it is redeemed; a redeemed one has replaced the owner's passkeys:
      treat that company as compromised, below). Not yet exercised.
+- **The sealing key** (`OAUTH_TOKEN_KEY`: partner OAuth tokens, webhook signing secrets, alert targets and chat hooks
+  at rest; rotation since 30 November, `cloud/src/sealed.ts`). Never only replace it: a value it sealed would no longer
+  open (each such value is then a `sealed.unopenable` security event of its company and an `error` line
+  `sealed_value_unopenable`, and is not used).
+  1. Make a new key: `openssl rand -base64 32`.
+  2. Set the old value as `OAUTH_TOKEN_KEY_PREVIOUS` and the new one as `OAUTH_TOKEN_KEY`, one after the other:
+     `npx wrangler secret put OAUTH_TOKEN_KEY_PREVIOUS -c <config>` (paste the old key), then
+     `npx wrangler secret put OAUTH_TOKEN_KEY -c <config>` (paste the new one). From then on every value is sealed
+     under the new key (`v2.<key id>.…`); what the old one sealed still opens.
+  3. Let the daily job run (or trigger the scheduled handler): it seals every value again under the new key and logs
+     `sealed_values_resealed` with `left` (values still under the old key) and `unopenable`.
+  4. When `left` is 0 and `unopenable` is 0, delete the old key: `npx wrangler secret delete OAUTH_TOKEN_KEY_PREVIOUS -c <config>`.
+     A value that changed while the job ran is left for its next run; wait a day rather than delete early.
+  5. A leaked key: do the same, then reconnect the partner accounts (their tokens were readable to whoever had the
+     key) and have the owners set their webhooks again (new signing secrets). Tested end to end with made-up keys
+     (`test/cloud-seal-rotation.test.ts`); not yet exercised on a deployment.
 - **The session secret** (`SESSION_SECRET`, it signs every session and every staged-export link): set a new one with
   `npx wrangler secret put SESSION_SECRET`. Every session of every company ends and every export link stops working;
   owners sign in again with their passkeys and ask for fresh export links. API keys are not affected. Not yet

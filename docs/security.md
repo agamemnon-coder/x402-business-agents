@@ -458,6 +458,60 @@ message is outside Purser's trust boundary, so:
   `notify.failed`, and the proposal waits for the passkey as before. Tested with a fake fetch only
   (`test/approval-notify.test.ts`); not yet posted to a live channel.
 
+### Security review of 30 November: who hears, confirmations, sealing, checkpoints, placement, mail, MCP
+
+Seven findings of a security review of Purser Cloud, each fixed with a test that failed before the fix. Test money only.
+
+- **Who hears about payments is told, delayed and needs a passkey assertion** (`cloud/src/activation.ts`,
+  `cloud/src/stepUp.ts` `ASSERTION_ROUTES`; `test/cloud-who-hears.test.ts`). Adding or removing an alert target, setting
+  or removing the signed webhook or a Slack or Teams hook, switching "Ask again before sensitive changes" on or off, and
+  confirming a waiting target need a fresh passkey assertion (a step-up token); the five minutes after sign-in no longer
+  count there, since a stolen session is itself a fresh sign-in. Each change is told to every owner (an e-mail to each,
+  the security event, the webhook event `security.<kind>`). A removed target is told on its own channel; a webhook or
+  chat hook that is replaced or removed gets one last message (`webhook.replaced`, `webhook.removed`). A new or changed
+  target, webhook or chat hook hears nothing for 24 hours (`ALERT_TARGET_DELAY_HOURS`) unless a second owner confirms it
+  with their own passkey (`POST /v1/alerts/pending/{id}/confirm`); the owner who made the change cannot.
+- **The second-channel confirmation fails closed** (`cloud/src/app.ts` `confirmApproval`, `src/engine/host.ts`;
+  `test/cloud-confirm-hold.test.ts`). Confirmations count in a bucket of their own (60 an hour), never the ordinary
+  alerts' 30. With the CFO's cancel window set, the engine holds an approved payment until the cloud says its
+  confirmation reached at least one alert target; reaching none (failed, capped, no target, or the dispatch never
+  finishing) leaves it held past its window, shown in `GET /v1/engine` (`cancel_window.held`). A confirmation that
+  reached no one, or any that failed or was capped, is an `integrity.alarm` (one raises an alarm) and is told to every
+  owner. A signed-in approver releases a held payment (`POST /v1/engine/proposals/{id}/release`) or cancels it.
+- **The sealing key rotates** (`cloud/src/sealed.ts`, `cloud/src/sealedFields.ts`; `test/cloud-seal-rotation.test.ts`).
+  Values are sealed as `v2.<key id>.<iv>.<ciphertext>` under an HKDF-SHA256 subkey per purpose (OAuth tokens, the
+  company's fields); `v1` values still open. `OAUTH_TOKEN_KEY_PREVIOUS` opens and never seals; the daily job seals every
+  field and token again under the current key and logs what is left. A value that opens with no key is a
+  `sealed.unopenable` security event of its company and an error line, never a target skipped in silence. The rotation
+  is in `docs/security/key-management.md` and `docs/runbook.md`.
+- **Checkpoint resets are loud, and each checkpoint has an outside witness** (`cloud/src/engine/checkpoints.ts`;
+  `test/cloud-checkpoint-witness.test.ts`). Every start afresh of a company's checkpoints (the first use, an anchor an
+  owner set to 0, an anchor missing while checkpoints are stored) is a critical `integrity.alarm`, an
+  `audit.checkpoint_reset` event told to every owner, and listed in `GET /v1/engine` (`audit_checkpoints.resets`). Each
+  new checkpoint goes to the company's signed webhook as `audit.checkpoint` (number, hash, previous, signature, public
+  key), a copy the customer keeps outside Purser; `GET /v1/audit/checkpoint-keys` lists the public keys.
+- **Company engines made from now on live in the EU** (`cloud/src/engine/placement.ts`, `cloud/src/engine/client.ts`;
+  `test/cloud-engine-placement.test.ts`). A company made now is recorded in D1 (`engine_placements`) and its Durable
+  Object made through `ENGINE.jurisdiction("eu")` (`ENGINE_JURISDICTION`, `eu` unless set to `global`). A company made
+  before has no row and keeps the object it has: an object in another jurisdiction is another object, so moving it is an
+  export into a new one, not done here. A company recorded in the EU is never reached outside it.
+- **Inbound invoice e-mail is checked for its sender** (`cloud/src/mailAuth.ts`, `src/ap/inbox.ts` `senderFinding`;
+  `test/cloud-mail-auth.test.ts`). The Worker reads Cloudflare Email Routing's own SPF, DKIM and DMARC result (the
+  newest ARC instance or the topmost Authentication-Results, authserv-id `mx.cloudflare.net`), never one the sender wrote
+  lower down. Anything but a pass holds the invoice for a person with the finding `sender_unverified`, which the CFO
+  sees; it survives a re-check.
+- **MCP marks supplier-written text as untrusted** (`cloud/src/claude/mcp.ts`; `test/cloud-mcp-untrusted.test.ts`). A tool
+  result with a supplier's name, invoice number, invoice text or memo says so in the text the model reads and names the
+  fields in `_meta` (`purser/untrusted`); the server's instructions say it once.
+
+What stays open, honestly: an admin key may still set or replace the signed webhook (it waits and is told; a key
+cannot confirm it); a removal takes effect at once; a one-owner company waits the full delay; "delivered" means a
+provider accepted the confirmation, not that a person read it, and without a cancel window a payment runs at once; the
+sealing key and checkpoint secret live in the Worker's environment, and the rotation is not yet exercised on a
+deployment; engines made before 30 November stay outside a jurisdiction, as do the site relay's Durable Objects; the
+e-mail check does not catch a supplier's own mailbox taken over and is not yet seen on live Cloudflare mail; an MCP
+label is advice to the model. Each is in `docs/zero-trust.md` (open risks).
+
 ## Security headers and rate limits (checked 2 November)
 
 Read from the code that serves each answer and asserted in `test/security-headers.test.ts`.

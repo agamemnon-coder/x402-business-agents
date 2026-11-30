@@ -21,6 +21,7 @@ import { logEvent, redact } from "../log.js";
 import type { Blobs, Sql } from "../store.js";
 import type { EngineApi } from "../engine/api.js";
 import { slugOf } from "../mail.js";
+import { senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { TenantDb } from "../tenant.js";
 
 export interface MailJob { tenant_id: string; mail_id: string }
@@ -74,7 +75,8 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       await mark("refused", "the stored e-mail is gone; nothing was filed");
       return { outcome: "refused", note: "the stored e-mail is gone" };
     }
-    const out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822" });
+    // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
+    const out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(senderAuthOf(bytes)) });
     const note = `filed by the cloud's engine (${out.kind})`;
     await mark("done", note);
     return { outcome: "filed", note };

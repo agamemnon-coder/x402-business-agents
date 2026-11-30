@@ -4,6 +4,7 @@
 // signing secret is sealed at rest (30 Nov; ./sealedFields.ts): D1 holds it encrypted, bound to the company.
 
 import { z } from "zod";
+import { dropActivation, pendingUntil, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { withinRate } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { egressAllowed, egressProblem } from "./egress.js";
@@ -94,21 +95,32 @@ export function hookUrl(raw: string): string {
   return u.toString();
 }
 
-export async function setWebhook(sql: Sql, tenantId: string, url: string, by: string, now: Date): Promise<{ url: string; secret: string }> {
+/**
+ * Sets (or replaces) the company's signed webhook. Security review item 1 (30 Nov): the one it replaces is told first
+ * (webhook.replaced, signed with its own secret), and the new one hears nothing until its activation ends
+ * (./activation.ts), unless a second owner confirms it.
+ */
+export async function setWebhook(sql: Sql, tenantId: string, url: string, by: string, now: Date, o: { delayHours?: number; out?: Outbound | undefined; retryDelayMs?: number } = {}): Promise<{ url: string; secret: string; active_from: string | null }> {
   const db = new TenantDb(sql, tenantId);
   const clean = hookUrl(url);
   const secret = `whsec_${randomToken(32).replace(/[^A-Za-z0-9_-]/g, "x")}`;
   // Sealed before anything is written: without the sealing key nothing is stored (./sealedFields.ts).
   const row = { url: clean, secret: await sealField("webhooks", tenantId, "main", secret), created_at: now.toISOString(), created_by: by, consecutive_failures: 0, last_attempt_at: null, last_status: null, disabled_at: null };
   const had = await db.one("webhooks", { id: "main" });
+  if (had) await notify(sql, tenantId, "webhook.replaced", { by, at: now.toISOString(), new_host: new URL(clean).hostname, note: "this webhook no longer hears from Purser; if you did not expect this, tell the company's owners" }, now, o.out, o.retryDelayMs);
+  const activeFrom = await startActivation(sql, tenantId, "webhook.main", by, now, o.delayHours ?? TARGET_ACTIVATION_HOURS);
   await db.apply([had ? db.update("webhooks", { id: "main" }, row) : db.insert("webhooks", { id: "main", ...row })]);
   logEvent("info", "webhook.set", { tenant: tenantId, host: new URL(clean).hostname });
-  return { url: clean, secret };
+  return { url: clean, secret, active_from: activeFrom };
 }
 
-export async function removeWebhook(sql: Sql, tenantId: string): Promise<boolean> {
+/** Removes the webhook; it is told first (webhook.removed, signed with its own secret). */
+export async function removeWebhook(sql: Sql, tenantId: string, o: { by?: string; now?: Date; out?: Outbound | undefined; retryDelayMs?: number } = {}): Promise<boolean> {
   const db = new TenantDb(sql, tenantId);
   if (!(await db.one("webhooks", { id: "main" }))) return false;
+  const now = o.now ?? new Date();
+  await notify(sql, tenantId, "webhook.removed", { by: o.by ?? "", at: now.toISOString(), note: "this webhook no longer hears from Purser; if you did not expect this, tell the company's owners" }, now, o.out, o.retryDelayMs);
+  await dropActivation(sql, tenantId, "webhook.main");
   await db.apply([db.delete("webhooks", { id: "main" })]);
   return true;
 }
@@ -134,6 +146,9 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
   const db = new TenantDb(sql, tenantId);
   const h = await db.one<{ url: string; secret: string; consecutive_failures: number; disabled_at: string | null }>("webhooks", { id: "main" });
   if (!h || h.disabled_at || !out) return false;
+  // A new or changed webhook hears nothing until its activation ends (./activation.ts); the farewell to the one being
+  // replaced or removed goes out before its row changes.
+  if (event.type !== "webhook.replaced" && event.type !== "webhook.removed" && (await pendingUntil(sql, tenantId, "webhook.main", now))) return false;
   // Checked again before each call: an address stored before the rule, or written past it, is never called (./egress.ts).
   if (!egressAllowed(h.url)) {
     logEvent("warn", "webhook.refused_address", { tenant: tenantId, type: event.type });
@@ -141,7 +156,7 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
   }
   // The secret as sealed for this company's row (or a plain one written before 30 Nov). One that does not open here
   // (another company's, another key's) signs nothing, and nothing is sent.
-  const secret = await openFieldOrNull("webhooks", tenantId, "main", h.secret);
+  const secret = await openFieldOrNull("webhooks", tenantId, "main", h.secret, sql);
   if (secret === null) {
     logEvent("warn", "webhook.secret_unreadable", { tenant: tenantId, type: event.type });
     return false;

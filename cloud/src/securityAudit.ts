@@ -60,6 +60,8 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "POST /v1/security/settings": "policy.change",
   "POST /v1/alerts/targets": "policy.change",
   "DELETE /v1/alerts/targets/{id}": "policy.change",
+  "POST /v1/alerts/pending/{id}/confirm": "policy.change",
+  "POST /v1/engine/proposals/{id}/release": "policy.change",
   "POST /v1/engine/policy/second-key": "policy.change",
   "POST /v1/engine/emergency-stop": "policy.change",
   "POST /v1/company": "policy.change",

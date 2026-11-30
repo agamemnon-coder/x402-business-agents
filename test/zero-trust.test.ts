@@ -191,7 +191,7 @@ const { buildRelayState } = await import("../src/relay/state.js");
 const { signBinding } = await import("../cloud/src/awxPlatform.js");
 const { EN, NL } = await import("./fakes/apInvoices.js");
 const { emlWith, pdfOf } = await import("./fakes/pdf.js");
-const { testCloud } = await import("./support/cloud.js");
+const { testCloud, stepUpHeaders } = await import("./support/cloud.js");
 const { PLATFORM_PRIVATE_KEY, PLATFORM_PUBLIC_KEY, binding: platformBinding } = await import("./support/platformBinding.js");
 const { runAgent } = await import("../src/agents/loop.js");
 const { audit } = await import("../src/audit/log.js");
@@ -1356,7 +1356,7 @@ SCENARIOS["stolen-session-settings"] = async () => {
   try {
     const a = await c.tenant("alpha");
     // The owner switched "Ask again before sensitive changes" on (off by default), with their fresh sign-in.
-    expect((await c.req("POST", "/v1/security/settings", { key: a.session, body: { step_up: true } })).status).toBe(200);
+    expect((await c.req("POST", "/v1/security/settings", { key: a.session, headers: await stepUpHeaders(c, a.session, a.ownerPasskey), body: { step_up: true } })).status).toBe(200);
     c.clock.now = new Date(c.clock.now.getTime() + 6 * 60_000);
     const tries: [string, string, unknown][] = [
       ["POST", "/v1/alerts/targets", { channel: "whatsapp", target: "+31600000000" }],

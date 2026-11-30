@@ -24,6 +24,7 @@
 // (learn.microsoft.com, "Create Incoming Webhooks"): such a URL would accept nothing.
 
 import { z } from "zod";
+import { dropActivation, pendingUntil, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { withinRate } from "./auth.js";
 import { chatMessage, type BusinessEvent } from "./connections.js";
 import { randomToken } from "./crypto.js";
@@ -76,7 +77,7 @@ interface Row { id: ChatProduct; url: string; created_at: string; created_by: st
 /** A hook as stored, its URL opened (./sealedFields.ts); null for a sealed URL that does not open here: never posted to. */
 type Opened = Omit<Row, "url"> & { url: string | null };
 async function opened(sql: Sql, tenantId: string, rows: Row[]): Promise<Opened[]> {
-  return Promise.all(rows.map(async (r) => ({ ...r, url: await openFieldOrNull("chat_hooks", tenantId, r.id, r.url) })));
+  return Promise.all(rows.map(async (r) => ({ ...r, url: await openFieldOrNull("chat_hooks", tenantId, r.id, r.url, sql) })));
 }
 
 /** What an owner sees: per product, whether a hook is set (its host only), its delivery state; never the URL itself. */
@@ -94,25 +95,35 @@ export async function chatHooks(sql: Sql, tenantId: string): Promise<{ rule: str
   };
 }
 
-export async function setChatHook(sql: Sql, tenantId: string, product: ChatProduct, raw: string, by: string, now: Date): Promise<Record<string, unknown>> {
+/**
+ * Sets (or replaces) a hook. It waits out its activation before it hears anything (./activation.ts; security review item
+ * 1); `was` is the URL it replaced, opened, for the caller to tell it (null: none, or one that does not open).
+ */
+export async function setChatHook(sql: Sql, tenantId: string, product: ChatProduct, raw: string, by: string, now: Date, delayHours: number = TARGET_ACTIVATION_HOURS): Promise<Record<string, unknown> & { was: string | null }> {
   const url = chatHookUrl(product, raw);
   const db = new TenantDb(sql, tenantId);
   const iso = now.toISOString();
+  const before = (await opened(sql, tenantId, (await db.select<Row>("chat_hooks", {})).filter((r) => r.id === product)))[0];
   // Sealed before anything is written: without the sealing key nothing is stored (./sealedFields.ts).
   const row = { url: await sealField("chat_hooks", tenantId, product, url), created_at: iso, created_by: by, consecutive_failures: 0, last_attempt_at: null, last_status: null, disabled_at: null };
   const had = await db.one("chat_hooks", { id: product });
+  const activeFrom = await startActivation(sql, tenantId, `chat.${product}`, by, now, delayHours);
   await db.apply([had ? db.update("chat_hooks", { id: product }, row) : db.insert("chat_hooks", { id: product, ...row }),
-    db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "chat_hook.set", actor: by, detail_json: JSON.stringify({ product, host: new URL(url).hostname }) })]);
+    db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "chat_hook.set", actor: by, detail_json: JSON.stringify({ product, host: new URL(url).hostname, active_from: activeFrom }) })]);
   logEvent("info", "chat_hook.set", { tenant: tenantId, product, host: new URL(url).hostname });
-  return { product, host: new URL(url).hostname, status: "on" };
+  return { product, host: new URL(url).hostname, status: activeFrom ? "waiting" : "on", active_from: activeFrom, was: before?.url && before.url !== url ? before.url : null };
 }
 
-export async function removeChatHook(sql: Sql, tenantId: string, product: ChatProduct, by: string, now: Date): Promise<{ removed: boolean }> {
+/** Removes a hook; `was` is its URL, opened, for the caller to tell it (null: none, or one that does not open). */
+export async function removeChatHook(sql: Sql, tenantId: string, product: ChatProduct, by: string, now: Date): Promise<{ removed: boolean; was: string | null }> {
   const db = new TenantDb(sql, tenantId);
-  if (!(await db.one("chat_hooks", { id: product }))) return { removed: false };
+  const row = (await db.select<Row>("chat_hooks", {})).find((r) => r.id === product);
+  if (!row) return { removed: false, was: null };
+  const was = (await opened(sql, tenantId, [row]))[0]!.url;
+  await dropActivation(sql, tenantId, `chat.${product}`);
   await db.apply([db.delete("chat_hooks", { id: product }),
     db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: now.toISOString(), kind: "chat_hook.removed", actor: by, detail_json: JSON.stringify({ product }) })]);
-  return { removed: true };
+  return { removed: true, was };
 }
 
 /** The keys an event's data may carry into a chat message: ids, amounts, days and Purser Cloud's own links. */
@@ -165,6 +176,8 @@ export async function postEvent(env: ChatEnv, e: BusinessEvent): Promise<{ produ
   const rows = await opened(env.sql, env.tenantId, (await db.select<Row>("chat_hooks", {})).filter((r) => !r.disabled_at));
   const done: { product: ChatProduct; status: number }[] = [];
   for (const r of rows) {
+    // A new or changed hook hears nothing until its activation ends (./activation.ts).
+    if (await pendingUntil(env.sql, env.tenantId, `chat.${r.id}`, env.now)) continue;
     if (r.url === null) {
       logEvent("warn", "chat_hook.unreadable", { tenant: env.tenantId, product: r.id, type: e.type });
       continue;

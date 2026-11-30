@@ -36,6 +36,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | never |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | never |
+| Release a payment held because its confirmation reached no one (security review, 30 Nov) | `POST /v1/engine/proposals/{id}/release` | no | yes | yes | no | no | never |
 | Pay with one's signature (/try) | `POST /v1/engine/proposals/{id}/pay` | no | yes | yes | no | no | never |
 | Reject a held invoice (/try) | `POST /v1/engine/invoices/{id}/reject` | no | yes | yes | no | no | never |
 | Start one's own approval passkey | `POST /v1/engine/passkey/start` | no | yes | yes | no | no | never |

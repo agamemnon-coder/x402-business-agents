@@ -17,13 +17,13 @@ import { openDb, type DB } from "../src/db/open.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
-import { testCloud, type TestCloud } from "./support/cloud.js";
+import { testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const DOMAIN = "in.purser.test";
 
 let c: TestCloud;
-let t: { id: string; key: string; owner: string; session: string };
+let t: { id: string; key: string; owner: string; session: string; ownerPasskey: TestTenant["ownerPasskey"] };
 let dir: string;
 let db: DB;
 beforeEach(async () => {
@@ -121,7 +121,7 @@ describe("privacy and retention", () => {
   it("erasure deletes the person's session rows and the e-mail alert targets that are their address, and records it", async () => {
     const u = (await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Some Accountant", email: "Acc@Example.test", role: "accountant" } })).json.id as string;
     await recordSession(c.env.sql, { tenantId: t.id, userId: u, userAgent: "Mozilla/5.0 (test)", ip: "198.51.100.7", now: c.clock.now, expiresAt: new Date(c.clock.now.getTime() + 3_600_000) });
-    for (const target of ["acc@example.test", "someone.else@example.test"]) expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, body: { channel: "email", target } })).status).toBe(201);
+    for (const target of ["acc@example.test", "someone.else@example.test"]) expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { channel: "email", target } })).status).toBe(201);
     const sessionsOf = async (id: string) => (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ? AND user_id = ?", [t.id, id]))!.n;
     const ownerSessions = await sessionsOf(t.owner);
     expect(ownerSessions).toBeGreaterThan(0);

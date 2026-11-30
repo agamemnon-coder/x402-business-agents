@@ -16,6 +16,7 @@ import { randomInt } from "node:crypto";
 import { randomToken, sameString, sha256Hex } from "../crypto.js";
 import type { EngineApi } from "../engine/api.js";
 import { bump } from "../auth.js";
+import { DEFAULT_PLACEMENT, type Placement } from "../engine/placement.js";
 import type { Sql } from "../store.js";
 import { num, on, readSwitches, tokensOf, type Pool, type Switches } from "./switches.js";
 
@@ -131,7 +132,7 @@ async function switchesOrPaused(sql: Sql): Promise<Switches> {
   try { return await readSwitches(sql); } catch { throw new TryRefused(503, "paused", "The hands-on demo is paused right now. Please try again later."); }
 }
 
-export async function startCompany(a: { sql: Sql; engine: (tenantId: string) => EngineApi; config: TryConfig; secret: string; ip: string; token?: string; now: Date }): Promise<StartAnswer> {
+export async function startCompany(a: { sql: Sql; engine: (tenantId: string) => EngineApi; config: TryConfig; secret: string; ip: string; token?: string; now: Date; placement?: Placement }): Promise<StartAnswer> {
   const { sql, now } = a;
   const s = await switchesOrPaused(sql);
   if (!on(s, "starts")) throw new TryRefused(503, "paused", "The hands-on demo is paused right now. Please try again later.");
@@ -173,6 +174,8 @@ export async function startCompany(a: { sql: Sql; engine: (tenantId: string) => 
     { sql: "INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, ?, ?, 'en', ?)", params: [tenant, tenant, name, iso] },
     { sql: "INSERT INTO users (tenant_id, id, display_name, email, role, created_at) VALUES (?, ?, ?, NULL, 'owner', ?)", params: [tenant, user, VISITOR_NAME, iso] },
     { sql: "INSERT INTO try_companies (tenant_id, created_at, expires_at, pool, addr, visitor_sha256) VALUES (?, ?, ?, ?, ?, ?)", params: [tenant, iso, expiresAt, pool, addr, await sha256Hex(visitorToken)] },
+    // Where its engine lives (../engine/placement.ts; security review item 5): the deployment's setting, the EU by default.
+    { sql: "INSERT OR IGNORE INTO engine_placements (tenant_id, jurisdiction, at) VALUES (?, ?, ?)", params: [tenant, a.placement ?? DEFAULT_PLACEMENT, iso] },
   ]);
   // The engine's treasury of test money and its suppliers on file (safe to repeat; the engine also seeds itself once).
   await a.engine(tenant).seed();

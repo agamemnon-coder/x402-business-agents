@@ -12,7 +12,7 @@ import { notify } from "../cloud/src/monitor.js";
 import { SECRET_COLUMNS } from "../cloud/src/privacy.js";
 import { isSealed, openField, resealPlaintext, SEALED_FIELDS, useFieldKey } from "../cloud/src/sealedFields.js";
 import { SealError } from "../cloud/src/sealed.js";
-import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { ORIGIN, testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
 
 // Made-up targets: example.com addresses, a Slack URL of placeholders in its documented shape.
 const EMAIL = "cfo@example.com";
@@ -36,7 +36,7 @@ const chat = () => ({ sql: c.env.sql, tenantId: t.id, now: c.clock.now, out: c.e
 
 describe("each secret is sealed in the database", () => {
   it("the webhook's signing secret: shown once, sealed in D1, and every event is signed with the real one", async () => {
-    const set = await c.req("POST", "/v1/webhook", { key: t.session, body: { url: "https://hooks.example/purser" } });
+    const set = await c.req("POST", "/v1/webhook", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: "https://hooks.example/purser" } });
     expect(set.status).toBe(200);
     const secret = set.json.secret as string;
     expect(secret).toMatch(/^whsec_/);
@@ -49,7 +49,7 @@ describe("each secret is sealed in the database", () => {
   });
 
   it("an alert target: sealed in D1, masked by the API", async () => {
-    expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, body: { channel: "email", target: EMAIL } })).status).toBe(201);
+    expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { channel: "email", target: EMAIL } })).status).toBe(201);
     const stored = (await row<{ id: string; target: string }>("SELECT id, target FROM alert_targets WHERE tenant_id = ?", [t.id]))!;
     expect(stored.target).not.toContain("example.com");
     expect(isSealed(stored.target)).toBe(true);
@@ -58,11 +58,11 @@ describe("each secret is sealed in the database", () => {
     expect(shown).toContain("c***@example.com");
     expect(shown).not.toContain(EMAIL);
     // The same address again is still recognised as already on the list.
-    expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, body: { channel: "email", target: EMAIL.toUpperCase() } })).status).toBe(409);
+    expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { channel: "email", target: EMAIL.toUpperCase() } })).status).toBe(409);
   });
 
   it("a Slack URL: sealed in D1, its host only in the API, and events go to the real URL", async () => {
-    expect((await c.req("POST", "/v1/chat-hooks/slack", { key: t.session, body: { url: SLACK } })).status).toBe(200);
+    expect((await c.req("POST", "/v1/chat-hooks/slack", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: SLACK } })).status).toBe(200);
     const stored = (await row<{ url: string }>("SELECT url FROM chat_hooks WHERE tenant_id = ?", [t.id]))!.url;
     expect(stored).not.toContain("hooks.slack.com");
     expect(isSealed(stored)).toBe(true);
@@ -74,15 +74,16 @@ describe("each secret is sealed in the database", () => {
   });
 
   it("a sealed value moved to another company's row, or to another row, does not open: nothing is sent with it", async () => {
-    await c.req("POST", "/v1/webhook", { key: t.session, body: { url: "https://hooks.example/purser" } });
-    await c.req("POST", "/v1/webhook", { key: other.session, body: { url: "https://hooks.example/southwind" } });
+    await c.req("POST", "/v1/webhook", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: "https://hooks.example/purser" } });
+    await c.req("POST", "/v1/webhook", { key: other.session, headers: await stepUpHeaders(c, other.session, other.ownerPasskey), body: { url: "https://hooks.example/southwind" } });
+    sent.length = 0; // setting each was told to its company's owners, on its own webhook (security review item 1)
     const mine = (await row<{ secret: string }>("SELECT secret FROM webhooks WHERE tenant_id = ?", [t.id]))!.secret;
     await c.env.sql.run("UPDATE webhooks SET secret = ? WHERE tenant_id = ?", [mine, other.id]);
     expect(await notify(c.env.sql, other.id, "security.test", { id: "1" }, c.clock.now, c.env.outbound, 0)).toBe(false);
     expect(sent).toEqual([]);
     await expect(openField("webhooks", other.id, "main", mine)).rejects.toBeInstanceOf(SealError);
     // Within one company too: a target's sealed value under another target's id does not open.
-    await c.req("POST", "/v1/alerts/targets", { key: t.session, body: { channel: "email", target: EMAIL } });
+    await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { channel: "email", target: EMAIL } });
     const a = (await row<{ id: string; target: string }>("SELECT id, target FROM alert_targets WHERE tenant_id = ?", [t.id]))!;
     await expect(openField("alert_targets", t.id, `${a.id}x`, a.target)).rejects.toBeInstanceOf(SealError);
   });
@@ -134,7 +135,7 @@ describe("without the sealing key (OAUTH_TOKEN_KEY)", () => {
   it("stores nothing new, says which secret to set, and still reads the rows written before", async () => {
     useFieldKey(null);
     for (const [path, body] of [["/v1/webhook", { url: "https://hooks.example/purser" }], ["/v1/alerts/targets", { channel: "email", target: EMAIL }], ["/v1/chat-hooks/slack", { url: SLACK }]] as const) {
-      const r = await c.req("POST", path, { key: t.session, body });
+      const r = await c.req("POST", path, { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body });
       expect(r.status, path).toBe(409);
       expect(r.json.error, path).toMatch(/OAUTH_TOKEN_KEY/);
     }
@@ -147,7 +148,7 @@ describe("without the sealing key (OAUTH_TOKEN_KEY)", () => {
 
   it("refuses a key that is not 32 bytes of base64, as the tokens' sealing does", async () => {
     useFieldKey("not-a-key");
-    const r = await c.req("POST", "/v1/chat-hooks/slack", { key: t.session, body: { url: SLACK } });
+    const r = await c.req("POST", "/v1/chat-hooks/slack", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: SLACK } });
     expect(r.status).toBe(409);
     expect(r.json.error).toMatch(/OAUTH_TOKEN_KEY/);
   });
@@ -160,12 +161,12 @@ describe("what leaves the cloud", () => {
   });
 
   it("an export carries no sealed value and no target", async () => {
-    await c.req("POST", "/v1/webhook", { key: t.session, body: { url: "https://hooks.example/purser" } });
-    await c.req("POST", "/v1/alerts/targets", { key: t.session, body: { channel: "email", target: EMAIL } });
-    await c.req("POST", "/v1/chat-hooks/slack", { key: t.session, body: { url: SLACK } });
+    await c.req("POST", "/v1/webhook", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: "https://hooks.example/purser" } });
+    await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { channel: "email", target: EMAIL } });
+    await c.req("POST", "/v1/chat-hooks/slack", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: SLACK } });
     const out = JSON.stringify((await c.req("GET", "/v1/export", { key: t.key })).json);
     expect(out).not.toContain(EMAIL);
     expect(out).not.toContain("abcdefghijklmnop");
-    expect(out).not.toMatch(/"v1\.[A-Za-z0-9_-]{16}\./);
+    expect(out).not.toMatch(/"v1\.[A-Za-z0-9_-]{16}\.|"v2\.[A-Za-z0-9_-]{8}\./);
   });
 });

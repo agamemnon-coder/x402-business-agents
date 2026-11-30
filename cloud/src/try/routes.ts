@@ -6,6 +6,7 @@
 // Every refusal has the cloud's error shape plus `message`: { error, code, message }, with a sentence a person can read.
 import { z } from "zod";
 import type { EngineApi } from "../engine/api.js";
+import { DEFAULT_PLACEMENT, type Placement } from "../engine/placement.js";
 import type { Sql } from "../store.js";
 import { adminOp, AdminOp } from "./admin.js";
 import { challengeAnswer, gateStart } from "./botCheck.js";
@@ -17,7 +18,7 @@ import { on, readSwitches } from "./switches.js";
 import { renewSession, startCompany, TryRefused, type TryConfig } from "./start.js";
 
 export interface TryCtx {
-  env: { sql: Sql; sessionSecret: string; engine?: (tenantId: string) => EngineApi; tryIt?: TryConfig; rate?: { failedAuthPerMinute?: number } };
+  env: { sql: Sql; sessionSecret: string; engine?: (tenantId: string) => EngineApi; tryIt?: TryConfig; rate?: { failedAuthPerMinute?: number }; engineJurisdiction?: Placement };
   req: Request;
   now: Date;
 }
@@ -48,7 +49,7 @@ export function tryRoutes<C extends TryCtx>(kit: TryKit<C>): TryRoute<C>[] {
       const ip = c.req.headers.get("cf-connecting-ip") ?? "unknown";
       // Cloudflare Turnstile (./turnstile.ts, 19 November), also before any company exists; nothing while its switch is off.
       await gateTurnstile({ switchOn: await switchOn(c.env.sql, "turnstile"), secret: config.turnstileSecret, fetch: config.siteverify, token: b.turnstile, ip });
-      return json(201, await startCompany({ sql: c.env.sql, engine, config, secret: c.env.sessionSecret, ip, ...(b.token ? { token: b.token } : {}), now: c.now }));
+      return json(201, await startCompany({ sql: c.env.sql, engine, config, secret: c.env.sessionSecret, ip, ...(b.token ? { token: b.token } : {}), now: c.now, placement: c.env.engineJurisdiction ?? DEFAULT_PLACEMENT }));
     }) },
     { method: "POST", path: "/v1/try/challenge", summary: "The bot check before a start: { required: false } while it is off; else { required: true, challenge, difficulty (leading zero bits of SHA-256), expires_at }. The browser finds a nonce so that SHA-256(challenge + \":\" + nonce) has that many leading zero bits, and sends { proof: { challenge, nonce } } with POST /v1/try/start.", need: "public", run: live(async (c, _engine, config) => {
       return json(200, await challengeAnswer({ sql: c.env.sql, secret: config.botSecret, switchOn: await switchOn(c.env.sql, "bot_check"), now: c.now }));

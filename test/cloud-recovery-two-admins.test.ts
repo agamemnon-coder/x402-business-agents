@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
 import { RECOVERY_REQUESTS_SCHEMA } from "../cloud/src/recovery.js";
-import { ADMIN_TOKEN, testCloud, twoRecoveryAdmins, type TestCloud } from "./support/cloud.js";
+import { ADMIN_TOKEN, testCloud, twoRecoveryAdmins, type TestCloud, stepUpHeaders } from "./support/cloud.js";
 
 function hooks(c: TestCloud): string[] {
   const types: string[] = [];
@@ -20,7 +20,7 @@ describe("owner recovery by two platform admins", () => {
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      await c.req("POST", "/v1/webhook", { key: t.session, body: { url: "https://hooks.example.com/purser" } });
+      await c.req("POST", "/v1/webhook", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: "https://hooks.example.com/purser" } });
       const sent = hooks(c);
       const admins = await twoRecoveryAdmins(c);
       // Free text is gone: the check is one of a fixed list.

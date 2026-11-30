@@ -18,7 +18,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { ORIGIN, testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const NOW = new Date("2026-11-08T12:00:00Z");
@@ -50,7 +50,9 @@ beforeEach(async () => {
 });
 afterEach(() => { c.close(); rmSync(dir, { recursive: true, force: true }); });
 
-const set = (product: string, url: string, key = t.session) => c.req("POST", `/v1/chat-hooks/${product}`, { key, body: { url } });
+/** Who hears about payments takes a fresh passkey assertion (cloud/src/stepUp.ts ASSERTION_ROUTES). */
+const up = () => stepUpHeaders(c, t.session, t.ownerPasskey);
+const set = async (product: string, url: string, key = t.session) => c.req("POST", `/v1/chat-hooks/${product}`, { key, headers: key === t.session ? await up() : {}, body: { url } });
 const target = () => ({ url: ORIGIN, key: t.key, fetch: c.fetch });
 const to = (host: string) => sent.filter((s) => new URL(s.url).host === host);
 const TEAMS_HOST = new URL(TEAMS).host;
@@ -107,7 +109,10 @@ describe("setting a hook", () => {
 
   it("can be removed by the owner, and then hears nothing", async () => {
     await set("slack", SLACK);
-    expect((await c.req("DELETE", "/v1/chat-hooks/slack", { key: t.session })).json).toEqual({ removed: true });
+    expect((await c.req("DELETE", "/v1/chat-hooks/slack", { key: t.session, headers: await up() })).json).toEqual({ removed: true });
+    // The hook was told it was removed (security review item 1); after that it hears nothing.
+    expect(sent.map((s) => s.url)).toEqual([SLACK]);
+    sent.length = 0;
     await postEvent({ sql: c.env.sql, tenantId: t.id, now: NOW, out: c.env.outbound, retryDelayMs: 0, origin: ORIGIN }, { type: "payment.paid", data: { invoice_id: "AP-1", amount: "1.00", currency: "EUR", paid_at: "2026-11-08", link: `${ORIGIN}/#/invoices` } });
     expect(sent).toEqual([]);
   });
