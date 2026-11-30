@@ -36,6 +36,8 @@ describe("the test job's summary", () => {
     expect(md).toContain("- `test/broken.test.ts`");
     expect(md).toContain("No coverage summary was written");
     expect(testSummaryMarkdown(null, coverage)).toContain("No vitest report was written");
+    const empty = { ...coverage, total: { ...coverage.total, functions: { total: 0, covered: 0, pct: "Unknown" } } };
+    expect(testSummaryMarkdown(report, empty)).toContain("| Functions | not measured |");
   });
 
   it("runs in ci.yml's test job, after the tests and even when they fail", () => {

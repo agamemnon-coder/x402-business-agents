@@ -12,13 +12,14 @@ export interface VitestReport {
   numTotalTestSuites: number; numFailedTestSuites: number; startTime: number; success: boolean;
   testResults?: { name: string; status: string; endTime?: number }[];
 }
-interface Pct { total: number; covered: number; pct: number }
+/** One measure of the json-summary; its pct is the string "Unknown" when nothing was measured. */
+interface Pct { total: number; covered: number; pct: number | string }
 /** coverage/coverage-summary.json: the total and one entry per file. */
 export type CoverageSummary = { total: { statements: Pct; branches: Pct; functions: Pct; lines: Pct } } & Record<string, unknown>;
 export interface Meta { node?: string; commit?: string }
 
 const n = (x: number) => x.toLocaleString("en-GB");
-const pct = (p: Pct) => `${p.pct.toFixed(1)}% (${n(p.covered)} of ${n(p.total)})`;
+const pct = (p: Pct) => (typeof p.pct === "number" ? `${p.pct.toFixed(1)}% (${n(p.covered)} of ${n(p.total)})` : "not measured");
 
 /** The summary's Markdown, from whichever reports there are. */
 export function testSummaryMarkdown(report: VitestReport | null, coverage: CoverageSummary | null, meta: Meta = {}): string {
