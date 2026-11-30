@@ -1,7 +1,7 @@
 # Purser TypeScript client
 
 A small, typed client for Purser Cloud's API. It lists invoices, proposes an invoice's payment for the CFO's approval
-and reads a proposal's status. It has no dependencies (the platform's `fetch`, Node 20 or later) and calls only the
+and reads a proposal's status. It has no dependencies (the platform's `fetch`, Node 22.13 or later) and calls only the
 operations of [`openapi/purser.yaml`](../../openapi/purser.yaml), under their `operationId`s
 (`test/sdk-typescript.test.ts` checks every one).
 
@@ -23,8 +23,17 @@ sequenceDiagram
   P-->>Y: APPROVED, then EXECUTED (or REJECTED, EXPIRED)
 ```
 
-Status: built and tested locally against Purser Cloud in-process. Not published to npm. Use it from this repository
-(`sdk/typescript/src/index.ts`), or copy the one file.
+Status: tested locally against Purser Cloud in-process. Packaged as `purser-client` (ESM with type declarations):
+`test/sdk-packages.test.ts` packs it with `npm pack`, installs the tarball into an empty project and imports it with
+plain `node`. **Not yet published to npm**; publishing is the owner's step ([docs/releasing.md](../../docs/releasing.md),
+"Packages"). Until then, install it from a clone:
+
+```sh
+cd sdk/typescript && npm pack            # builds dist/ and writes purser-client-<version>.tgz (needs the repo's npm ci)
+cd your-project && npm install /path/to/purser-client-<version>.tgz
+```
+
+Once it is published: `npm install purser-client`. Or use it from this repository (`sdk/typescript/src/index.ts`).
 
 ## Quickstart
 
@@ -34,7 +43,7 @@ export PURSER_API_KEY=pck_...                    # an owner makes it: scopes rea
 ```
 
 ```ts
-import { Purser, PurserError } from "./sdk/typescript/src/index.js";
+import { Purser, PurserError } from "purser-client";   // or "./sdk/typescript/src/index.js" in a clone
 
 const purser = Purser.fromEnv();
 
@@ -64,6 +73,9 @@ console.log(p.status);   // PENDING_APPROVAL, then APPROVED and EXECUTED, or REJ
 - `baseUrl` must be https (http only for localhost). The key is sent as `Authorization: Bearer` and never logged.
 - Errors are `PurserError` with `status` and `code`: `forbidden` for a scope the key lacks, `conflict` when Purser
   will not file (held, waiting or paid; the message says why), and `not_found`.
+- `invoices()` follows `next_cursor` page by page. If the server sends a cursor it already gave, or the same page
+  again, it throws `PurserError` (`repeated_cursor`, `repeated_page`) before yielding that page, instead of reading
+  the same invoices for ever.
 - If the CFO set a pay-alone limit (off unless set), a proposal within it is paid under the CFO's own policy, and the
   answer says so in `alone`.
 - Pass `fetch` to use your own (a proxy, a test).

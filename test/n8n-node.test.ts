@@ -55,4 +55,28 @@ describe("the n8n node", () => {
     expect(readFileSync("integrations/n8n/credentials/PurserApi.credentials.ts", "utf8")).toContain("purserCredential.authenticate");
     expect(existsSync("integrations/n8n/nodes/Purser/purser.svg")).toBe(true);
   });
+
+  it("pins its build's dependencies to real versions (nothing on \"*\"), locked, and builds with tsc", () => {
+    const pkg = JSON.parse(readFileSync("integrations/n8n/package.json", "utf8")) as { devDependencies: Record<string, string>; peerDependencies: Record<string, string>; scripts: Record<string, string>; files: string[]; main: string };
+    for (const [name, v] of Object.entries(pkg.devDependencies)) expect({ name, v, exact: /^\d+\.\d+\.\d+$/.test(v) }).toEqual({ name, v, exact: true });
+    for (const [name, v] of Object.entries(pkg.peerDependencies)) expect({ name, v }).not.toEqual({ name, v: "*" });
+    const lock = JSON.parse(readFileSync("integrations/n8n/package-lock.json", "utf8")) as { packages: Record<string, { version: string }> };
+    expect(lock.packages["node_modules/n8n-workflow"]!.version).toBe(pkg.devDependencies["n8n-workflow"]);
+    expect(pkg.scripts.prepack).toBe("npm run build");
+    expect(readFileSync("integrations/n8n/scripts/build.mjs", "utf8")).toContain("typescript/bin/tsc");
+    expect(pkg.files).toEqual(["dist", "README.md", "LICENSE"]);
+    expect(pkg.main).toBe(JSON.parse(readFileSync("integrations/n8n/package.json", "utf8")).n8n.nodes[0]);
+  });
+
+  // The real build and pack need the package's own devDependencies (n8n-workflow's types): `npm ci` in integrations/n8n.
+  // The publish workflow runs the same check before it publishes; here it runs where they are installed.
+  const built = existsSync("integrations/n8n/node_modules/n8n-workflow/package.json");
+  const PACK = "packs with npm pack: the tarball's node and credential load in an empty folder, as n8n loads them";
+  it.skipIf(!built)(built ? PACK : `${PACK} (skipped: run npm ci in integrations/n8n first)`, { timeout: 240_000 }, async () => {
+    const { execFile } = await import("node:child_process");
+    const out = await new Promise<string>((res, rej) => execFile(process.execPath, ["scripts/check-pack.mjs"], { cwd: "integrations/n8n", encoding: "utf8", timeout: 200_000 }, (e, stdout) => (e ? rej(e) : res(stdout))));
+    const r = JSON.parse(out.trim().split("\n").pop()!) as { node: string; credential: string; operations: number; files: string[]; problems: string[] };
+    expect(r).toMatchObject({ node: "purser", credential: "purserApi", operations: 5, problems: [] });
+    expect(r.files).toContain("dist/nodes/Purser/purser.svg");
+  });
 });

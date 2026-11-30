@@ -8,8 +8,11 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "types": ["node"],
+    "rootDir": "src",
     "outDir": "dist",
-    "declaration": true
+    "declaration": true,
+    "declarationMap": false,
+    "sourceMap": false
   },
   "include": ["src"]
 }
