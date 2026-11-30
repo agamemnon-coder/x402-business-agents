@@ -177,7 +177,11 @@ async function sane(page: Page, what: string): Promise<void> {
   const agreedSha = /[0-9a-f]{64}/.exec(deal)![0];
   const terms = proof.terms as Record<string, unknown>;
   const sorted = (o: unknown) => JSON.stringify(Object.fromEntries(Object.entries((o ?? {}) as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))));
-  ok(sorted(proof.negotiation) === sorted({ original_invoice_id: null, original_invoice_no: "BTX-2026-25", original_amount: "1850.00", agreed_amount: "1813.00", discount: "37.00", currency: "EUR", agreement_sha256: agreedSha, turns: 4, superseded: false }),
+  // These fields as they were; since the check was written the proof file also carries the agreement itself, the
+  // agents' keys and the offers' hashes (30 Nov: the check had gone stale on those additions, not on these values).
+  const said = { original_invoice_id: null, original_invoice_no: "BTX-2026-25", original_amount: "1850.00", agreed_amount: "1813.00", discount: "37.00", currency: "EUR", agreement_sha256: agreedSha, turns: 4, superseded: false };
+  const negotiation = (proof.negotiation ?? {}) as Record<string, unknown>;
+  ok(sorted(Object.fromEntries(Object.keys(said).map((k) => [k, negotiation[k]]))) === sorted(said),
     `the proof file says what was negotiated, beside the signed terms (${JSON.stringify(proof.negotiation)})`);
   ok(terms.amount === "1813.00" && terms.currency === "EUR" && terms.reference === `BTX-2026-25-${agreedSha.slice(0, 8)}`,
     `the signed terms carry the agreed amount, EUR 1813.00, and the agreement's hash in their reference (${String(terms.amount)}, ${String(terms.reference)})`);
