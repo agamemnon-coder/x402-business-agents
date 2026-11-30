@@ -72,6 +72,18 @@ npx playwright install chromium   # only for the browser checks in test/browser/
 The relay Worker has its own lockfile: `cd worker && npm ci`. What a pull request must pass:
 [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+### In a dev container or Codespaces
+
+[`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json) describes the same environment as a container:
+Microsoft's TypeScript image with Node 22, pinned by digest, and no extra features. Creating it runs `npm ci`; each time
+an editor attaches, it runs `npm run judge -- --check` (every page of the offline demo built once). Then
+`npm run judge` serves the demo on port 4311, which the editor forwards. No key or secret is needed or used.
+
+Open it with VS Code's Dev Containers extension (Reopen in Container) or on GitHub (Code, Codespaces, Create
+codespace). Written on 30 November 2026 and not yet opened in Codespaces on record. One limit to expect there: the
+passkey step at `/try` belongs to `http://localhost:4311`; on a codespace's forwarded `https://…app.github.dev` address
+the browser may refuse it, so use VS Code's forwarding to localhost for that step.
+
 ## Running it live (sandbox and testnet keys)
 
 [run-it.md](run-it.md): copy `.env.example` to `.env` (never committed), fill in the Airwallex sandbox and Alta testnet
