@@ -205,7 +205,7 @@ const firstScreen = (page: Page) => page.evaluate(`(() => {
   const out = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const e = n.parentElement, t = (n.textContent || "").trim();
-    if (!e || !t) continue;
+    if (!e || !t || e.closest("a.skip")) continue; // the skip link shows only with keyboard focus (30 Nov)
     const r = e.getBoundingClientRect();
     if (e.checkVisibility() && r.width > 0 && r.height > 0 && r.top < innerHeight && r.bottom > 0 && getComputedStyle(e).visibility !== "hidden") out.push(t);
   }

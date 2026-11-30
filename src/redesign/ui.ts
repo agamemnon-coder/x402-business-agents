@@ -84,7 +84,7 @@ ${PREMIUM_TOKENS}`;
  */
 export const HEADER_CSS = `/* Header: brand, four tabs and "More" (a <details>, no script), nothing else. */
 /* "Skip to content" (30 Nov audit): the first focusable element, out of sight until the keyboard reaches it. */
-a.skip { position: absolute; left: 12px; top: 10px; z-index: 50; padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); font-weight: 650; font-size: 15px; text-decoration: none; }
+a.skip { position: absolute; left: 12px; top: 10px; z-index: 50; display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); font-weight: 650; font-size: 15px; text-decoration: none; }
 a.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 header.top { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 header.top .wrap { display: flex; align-items: center; gap: 12px; height: 64px; }

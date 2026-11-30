@@ -20,7 +20,11 @@ export async function smallTaps(page: Page, scopes: string[]): Promise<SmallTap[
       seen.add(e);
       if (e.tagName === "INPUT" && e.type === "hidden") continue;
       if (e.tagName === "LABEL") { const c = document.getElementById(e.htmlFor); if (!c || c.type !== "checkbox") continue; }
+      // The skip link (30 Nov) is hidden until it has keyboard focus: measured as it shows then.
+      const skip = e.matches("a.skip");
+      if (skip) e.focus();
       const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+      if (skip) e.blur();
       if (!r.width || !r.height || s.visibility === "hidden" || !(e.offsetParent || s.position === "fixed")) continue;
       if (r.height < min - 0.01) out.push({ what: e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + " “" + (e.getAttribute("aria-label") || e.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 40) + "”", height: Math.round(r.height * 10) / 10 });
     }
