@@ -81,13 +81,13 @@ describe("a full rotation in Purser Cloud", () => {
     expect(await targetsShown()).toEqual(["c***@example.com", "l***@example.com"]);
     const ringB = await sealKeyring(KEY_B, KEY_A);
     const report = await resealAll(c.env.sql, c.clock.now);
-    expect(report).toEqual({ fields: { webhooks: 1, alert_targets: 2, chat_hooks: 0 }, tokens: 1, unopenable: 0, left: 0 });
+    expect(report).toEqual({ fields: { webhooks: 1, alert_targets: 2, chat_hooks: 0, evidence_sinks: 0 }, tokens: 1, unopenable: 0, left: 0 });
     const after = await stored();
     for (const v of [after.webhook, after.target.target, after.legacy, after.token]) expect(sealedKeyId(v)).toBe(ringB.current.id);
     expect(after.webhook).not.toBe(before.webhook);
     expect(await unsealWith(ringB, "oauth", after.token, aadOf(t.id, "moneybird", "access"))).toBe("access-token-test");
     // A second run finds nothing left.
-    expect(await resealAll(c.env.sql, c.clock.now)).toEqual({ fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0 }, tokens: 0, unopenable: 0, left: 0 });
+    expect(await resealAll(c.env.sql, c.clock.now)).toEqual({ fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0 }, tokens: 0, unopenable: 0, left: 0 });
 
     // The previous key deleted: everything opens with B alone, and the signed webhook still signs.
     useFieldKey(KEY_B);

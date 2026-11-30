@@ -16,7 +16,7 @@ export class ActivationRefused extends Error {
 /** The deployed default: a new or changed target hears nothing for a day. */
 export const TARGET_ACTIVATION_HOURS = 24;
 
-export type ActivationId = `alert.${string}` | `chat.${"slack" | "teams"}` | "webhook.main";
+export type ActivationId = `alert.${string}` | `chat.${"slack" | "teams"}` | "webhook.main" | "evidence.main";
 export interface Pending { id: string; active_from: string; created_by: string; created_at: string }
 
 /**

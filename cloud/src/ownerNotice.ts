@@ -47,6 +47,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "security.step_up_on": "Ask again before sensitive changes was switched on",
   "security.step_up_off": "Ask again before sensitive changes was switched off",
   "audit.checkpoint_reset": "The audit checkpoints of the company's engine started afresh",
+  "evidence_sink.set": "The company's evidence sink was set or changed",
+  "evidence_sink.removed": "The company's evidence sink was removed",
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; emails: { owner: string; to: string; status: "sent" | "failed" }[] }

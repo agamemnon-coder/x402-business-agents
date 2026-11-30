@@ -8,6 +8,7 @@ import { sweepExports } from "./exports.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
 import { resealAll, useFieldKey } from "./sealedFields.js";
+import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests } from "./recovery.js";
 import { pruneSecurityLog } from "./securityLog.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like } from "./store.js";
@@ -273,7 +274,7 @@ export default {
     // company and an error here. `left` 0 after a rotation: OAUTH_TOKEN_KEY_PREVIOUS may be deleted.
     await edge("fields_reseal_failed", async () => {
       const r = await resealAll(env.sql, new Date());
-      logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: r.fields.webhooks + r.fields.alert_targets + r.fields.chat_hooks, tokens: r.tokens, unopenable: r.unopenable, left: r.left, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
+      logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: r.fields.webhooks + r.fields.alert_targets + r.fields.chat_hooks + r.fields.evidence_sinks, tokens: r.tokens, unopenable: r.unopenable, left: r.left, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
     });
     // The nightly autopilot (cloud/src/edge/autopilot.ts): each company's engine synced and its digest written, once a day.
     if (env.engine && b.AUTOPILOT !== "off") await edge("autopilot_failed", () => runAutopilot(env.sql, env.engine!, { now: new Date() }));
@@ -290,6 +291,12 @@ export default {
     // docs/privacy/retention.md). Spent export links go with the export sweep above.
     await edge("recovery_prune_failed", () => pruneRecoveryRequests(env.sql, new Date()));
     await edge("key_expiry_warn_failed", () => warnExpiringKeys(env.sql, new Date(), env.outbound, env.retryDelayMs));
+    // Each company's security events and engine checkpoints not yet with its outside copies (the signed webhook, the
+    // evidence sink), and the sink's daily heartbeat (./evidenceSink.ts). After each request too, where it can wait.
+    await edge("evidence_forward_failed", async () => {
+      const r = await forwardAllEvidence({ sql: env.sql, out: env.outbound, now: new Date(), retryDelayMs: env.retryDelayMs });
+      logEvent(r.failed ? "warn" : "info", "evidence_forwarded", r);
+    });
     if (env.engine && b.INBOX_QUEUE) await edge("inbox_requeue_failed", () => requeueWaitingMail(env.sql, b.INBOX_QUEUE!, new Date()));
     if (env.edge?.stats) {
       await edge("stats_write_failed", () => writeCounts(env.sql, new Date(), b.DB));

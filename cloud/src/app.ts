@@ -38,6 +38,7 @@ import { accountOf, bindingOf, onboardingLink, openAccount, PlatformRefused, rec
 import { accessToken, ConnectRefused, connections, disconnect, finishConnect, receivePartnerEvent, startConnect, type ConnectEnv } from "./connect.js";
 import { isProvider, type OAuthProviderName } from "../../src/lib/oauth.js";
 import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type AwxReadBinding } from "./awxLive.js";
+import { NewSink, removeSink, setSink, SinkRefused, sinkOf, forwardEvidence } from "./evidenceSink.js";
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
 import type { EngineApi } from "./engine/api.js";
 import { ENGINE_BODIES, engineRoutes } from "./engine/routes.js";
@@ -479,6 +480,19 @@ export const ROUTES: Route[] = [
     if (removed) await tellWhoHears(c, "webhook.removed", {}, true);
     return json(200, { removed });
   } },
+  { method: "GET", path: "/v1/evidence-sink", summary: "The company's evidence sink (Settings, Security): the S3-compatible bucket outside Purser's account that receives every new audit checkpoint and every security event, one signed JSON object each under a content-addressed key, never overwritten. Where it writes, how many objects, the last status; never a secret. { sink: null } when none is set.", need: "admin", run: async (c) =>
+    json(200, { sink: await sinkOf(c.env.sql, c.caller!.tenantId, c.now) }) },
+  { method: "POST", path: "/v1/evidence-sink", summary: "Set the company's evidence sink: { endpoint (https origin), bucket, region, prefix, access_key_id, secret_access_key }, credentials that may only PUT under the prefix, ideally to an Object Lock bucket in an account Purser has no part in. Answers the objects' signing secret once (HMAC-SHA256 over each object; the bucket's secret is never answered). A signed-in owner after a fresh passkey assertion, never a key; every owner is told; it writes nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/evidence.main/confirm).", need: "admin", run: async (c) => {
+    const b = await body(c, NewSink, 4_000);
+    const set = await setSink(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now, activationHours(c.env));
+    await tellWhoHears(c, "evidence_sink.set", { host: new URL(set.endpoint).host, bucket: set.bucket, prefix: set.prefix, active_from: set.active_from }, true);
+    return json(200, { ...set, note: "the signing secret is shown once" });
+  } },
+  { method: "DELETE", path: "/v1/evidence-sink", summary: "Remove the company's evidence sink (what it holds stays in the bucket). A signed-in owner after a fresh passkey assertion; every owner is told.", need: "admin", run: async (c) => {
+    const removed = await removeSink(c.env.sql, c.caller!.tenantId);
+    if (removed) await tellWhoHears(c, "evidence_sink.removed", {}, true);
+    return json(200, { removed });
+  } },
   { method: "GET", path: "/v1/security/settings", summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; off by default).", need: "admin", run: async (c) =>
     json(200, { step_up: await stepUpOn(c.env.sql, c.caller!.tenantId) }) },
   { method: "POST", path: "/v1/security/settings", summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner.", need: "admin", run: async (c) => {
@@ -500,7 +514,7 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, "alert.target_removed", { target: c.params[0]!, channel: out.was.channel, to: out.was.to }, false);
     return json(200, { removed: true });
   } },
-  { method: "POST", path: "/v1/alerts/pending/{id}/confirm", summary: "A second owner confirms a new or changed alert target (alert.<id>), chat hook (chat.slack, chat.teams) or the signed webhook (webhook.main) before its wait ends: it hears from now on. A signed-in owner after a fresh passkey assertion, never the owner who made the change (409) and never a key. Every owner is told. GET /v1/alerts lists what waits (pending).", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/alerts/pending/{id}/confirm", summary: "A second owner confirms a new or changed alert target (alert.<id>), chat hook (chat.slack, chat.teams), the signed webhook (webhook.main) or the evidence sink (evidence.main) before its wait ends: it hears from now on. A signed-in owner after a fresh passkey assertion, never the owner who made the change (409) and never a key. Every owner is told. GET /v1/alerts lists what waits (pending).", need: "admin", run: async (c) => {
     if (c.caller!.kind !== "session" || c.caller!.role !== "owner") throw new AuthError(403, "only a signed-in owner confirms who hears about payments, with their own passkey");
     const out = await confirmActivation(c.env.sql, c.caller!.tenantId, c.params[0]!, c.caller!.principal, c.now);
     await tellWhoHears(c, "alert.target_confirmed", { pending: c.params[0]! }, true);
@@ -1190,6 +1204,13 @@ export async function handle(req: Request, env: CloudEnv): Promise<Response> {
     caller: audit.admin ? `platform:${audit.admin}` : audit.actor ?? null, ip: truncatedIp(req.headers.get("cf-connecting-ip")) });
   // Sign-ins, refusals, limits, the admin's actions and access changes (./securityAudit.ts); the console's pages are not.
   if (pattern !== "console") await auditRequest(env, req, res, pattern, audit, (env.now ?? (() => new Date()))());
+  // What the request added to the company's history (security events, checkpoints its engine signed) to its outside
+  // copies, after the answer (./evidenceSink.ts): the signed webhook and the evidence sink. Where the Worker cannot wait
+  // after the answer, the daily job sends it.
+  if (audit.tenant && env.waitUntil) {
+    const tenant = audit.tenant;
+    env.waitUntil(forwardEvidence({ sql: env.sql, out: env.outbound, now: (env.now ?? (() => new Date()))(), retryDelayMs: env.retryDelayMs }, tenant).then(() => undefined));
+  }
   return res;
 }
 
@@ -1325,6 +1346,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit): Promise<Respons
     if (e instanceof StepUpRequired) return json(403, { error: e.message, code: e.code });
     if (e instanceof AlertRefused) return err(e.status, e.message);
     if (e instanceof ActivationRefused) return err(e.status, e.message);
+    if (e instanceof SinkRefused) return err(e.status, e.message);
     if (e instanceof ChatHookRefused) return err(e.status, e.message);
     if (e instanceof OidcRefused) return err(e.status, e.message);
     if (e instanceof SyncRefused) {

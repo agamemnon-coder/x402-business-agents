@@ -394,6 +394,49 @@ between two checkpoints is signed by the next one, as on the runner; rows forged
 into the first checkpoint; and the secret, a Worker secret, is readable by the Worker's own code, so whoever can deploy
 code to the Worker can sign.
 
+#### External evidence sink (30 November)
+
+Everything above lives in one Cloudflare account: the engine's ledger and checkpoints, the anchors in D1, the security
+events, and the secret that signs. Whoever holds that account can rewrite a company's history and sign it again, and
+nothing inside the account would tell. So a company can give Purser a place outside it (`cloud/src/evidenceSink.ts`,
+`test/cloud-evidence-sink.test.ts`, on SQLite and on local D1):
+
+- **The sink** is an S3-compatible bucket (Amazon S3, R2 in another Cloudflare account, B2, MinIO): its https endpoint,
+  bucket, region, a key prefix, and credentials the company makes for Purser that may only `PutObject` under that prefix
+  (no read, list or delete). Meant for a bucket with **Object Lock in compliance mode**, in an account Purser has no part
+  in. The secret access key is kept sealed (`cloud/src/sealedFields.ts`, table `evidence_sinks`, column `credential`),
+  never answered, never in an export or a restore. Presigned PUT URLs are not a mode: each one names a single key, and
+  Purser's keys are the hash of an object it has not written yet.
+- **What it receives**: every new audit checkpoint of the company's engine (queued in D1 by the engine,
+  `evidence_outbox`; written by the Worker) and every security event of the company (the same rows owners read at
+  `GET /v1/security/events`), one JSON object each, after each request of the company (`waitUntil`) and in the daily job.
+  Each object is `{v: "purser.evidence/v1", tenant, seq, prev, kind, at, data, sig}`: `prev` is the SHA-256 of the object
+  before it, so a missing object shows; `sig` is HMAC-SHA256 over the rest with the sink's signing secret (answered once
+  to the owner who sets the sink); a checkpoint also carries its own Ed25519 signature.
+- **Never overwritten**: the key is `<prefix><company>/<kind>/<day>/<SHA-256 of the object>.json`, and every PUT carries
+  `If-None-Match: *` (S3's conditional write; R2 too). 412 means the object is already there, and by its key it is these
+  bytes: an answer lost the first time. A PUT that fails is tried again with the same bytes; nothing is skipped and the
+  chain does not move until the bucket took the object. Signed with AWS Signature V4 (checked against AWS's own published
+  example), with `x-amz-checksum-sha256`, which an Object Lock bucket asks for.
+- **Silence shows**: the daily job writes `sink.heartbeat` (the company's latest checkpoint anchor and its count of
+  security events) on any day nothing else was written. A day without an object is a day to ask why.
+- **Setting it** is like an alert target: `POST /v1/evidence-sink` and `DELETE /v1/evidence-sink`, a signed-in owner
+  with a fresh passkey assertion, never a key; every owner is told (`evidence_sink.set`, `evidence_sink.removed`, e-mail
+  and webhook); a new sink writes nothing before its activation ends (24 hours by default) unless a second owner confirms
+  it (`POST /v1/alerts/pending/evidence.main/confirm`). Removing it deletes nothing in the bucket.
+- **The signed webhook** gets the same security events, in batches (`security.events`, at most one every five minutes,
+  in an hourly cap of its own so they never use up the approval alerts'), next to the `audit.checkpoint` events it
+  already got.
+
+What it defeats: an attacker in the Cloudflare account who rewrites a company's history **after** the fact. The objects
+written before they arrived are in another account, cannot be changed or removed (Object Lock), and the checkpoints among
+them no longer match a rewritten ledger (`npm run verify-audit` with the bucket's checkpoints as `--known`).
+
+What it does not: the attacker from the moment they arrive. They hold what Purser holds, so they can stop the writes
+(only the missing heartbeat says so), write objects of their own with the same credentials and signing secret, or
+change what happens next. Nor a bucket the company set up without Object Lock, or with credentials that may delete or
+overwrite; nor anything before the sink was set; nor a company that sets none (its webhook's copy is what it has).
+
 ### Purser Cloud's emergency stop, and the proof bundles fuzzed again (26 November)
 
 Row 19's emergency stop held on the runner only. A company's engine in Purser Cloud (one Durable Object per company,
