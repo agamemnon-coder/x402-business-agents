@@ -56,107 +56,113 @@ from the page.
 
 ---
 
-# Wat alleen de eigenaar kan aanklikken
+# What only the owner can click
 
-Drie instellingen die geen workflow of commit kan zetten: ze staan in de instellingen van de repository op GitHub of op
-bestpractices.dev en vragen een eigenaar met admin-rechten. Geschreven op 19 november 2026. De knoppen staan hieronder
-met hun Engelse naam, zoals GitHub ze toont. Zie ook [repo-settings.md](../repo-settings.md) (About, social preview,
-releases).
+Settings that no workflow or commit can change: they are in the repository's settings on GitHub or on
+bestpractices.dev, and need an owner with admin rights. Written on 19 November 2026 (in Dutch; translated and brought up
+to date on 30 November 2026). The buttons are named as GitHub shows them. See also
+[repo-settings.md](../repo-settings.md) (About, social preview, releases).
 
-## 1. Dependabot-beveiligingsupdates en privé melden van kwetsbaarheden (kan nu)
-
-Raakt geen CI-job en geen site: het zet alleen meldingen en pull requests aan.
-
-1. Ga naar de repository → **Settings** → in de linkerkolom onder *Security*: **Code security** (heet op sommige
-   accounts nog *Code security and analysis*).
-2. **Dependabot alerts**: klik **Enable**.
-3. **Dependabot security updates**: klik **Enable**. Dependabot opent dan zelf een pull request zodra een afhankelijkheid
-   een bekende kwetsbaarheid met een oplossing heeft, los van de wekelijkse updates in
-   [`.github/dependabot.yml`](../../.github/dependabot.yml).
-4. **Grouped security updates** (als die regel er staat): **Enable**, dan komt er één pull request per ecosysteem in
-   plaats van één per pakket.
-5. **Private vulnerability reporting**: klik **Enable**. [SECURITY.md](../../SECURITY.md) vraagt melders om
-   *Security → Advisories → Report a vulnerability*; die knop bestaat pas als dit aan staat.
-6. Controle: het tabblad **Security** toont *Dependabot alerts* en *Private vulnerability reporting: enabled*.
-
-## 2. De OpenSSF Best Practices-badge aanvragen (kan nu)
-
-De aanvraag zelf verandert niets aan de repository; de badge komt pas in de README als de eigenaar dat wil (de README
-wordt nu niet aangepast).
-
-1. Ga naar <https://www.bestpractices.dev> en klik **Get Your Badge Now!**, log in met GitHub (**Log in with GitHub**).
-2. Kies **Add new project**, vul de URL `https://github.com/agamemnon-coder/x402-business-agents` in en klik **Submit
-   GitHub Repository**. De site vult een deel zelf in.
-3. Loop het formulier *Passing* door. Bij elk criterium **Met**, **Unmet** of **N/A** kiezen en een URL als
-   onderbouwing plakken. Hieronder wat er al staat, met het bewijs (paden in deze repository; plak op de site de volledige
-   GitHub-URL, `https://github.com/agamemnon-coder/x402-business-agents/blob/main/<pad>`).
-4. **Save** (de site bewaart tussendoor; na het laatste criterium verschijnt de badge-code).
-
-### Criteria die al gehaald zijn (passing-niveau)
-
-| Criterium | Bewijs |
+| Step | Status (30 November 2026) |
 |---|---|
-| `description_good`, `interact` | [README.md](../../README.md): wat het is, hoe het te proberen en te verifiëren |
-| `contribution`, `contribution_requirements` | [CONTRIBUTING.md](../../CONTRIBUTING.md) (proces, regels, de checks vóór een pull request), [pull request-template](../../.github/pull_request_template.md) |
+| 1. Dependabot security updates and private vulnerability reporting | **Partly done.** Private vulnerability reporting is on (GitHub's API answers `enabled: true`). Dependabot alerts and security updates: **open**, to check (this session could not read that setting) |
+| 2. The OpenSSF Best Practices badge | **Done**: silver, project 16923, 19 November 2026 ([openssf-silver.md](openssf-silver.md)) |
+| 3. A ruleset on `main` | **Done** on 19 November 2026 (ruleset id 27665711). Open: a required review once there is a second maintainer |
+
+## 1. Dependabot security updates and private vulnerability reporting
+
+Touches no CI job and no site: it only turns on alerts and pull requests.
+
+1. Go to the repository → **Settings** → in the left column under *Security*: **Code security** (on some accounts still
+   called *Code security and analysis*).
+2. **Dependabot alerts**: click **Enable**.
+3. **Dependabot security updates**: click **Enable**. Dependabot then opens a pull request by itself as soon as a
+   dependency has a known vulnerability with a fix, apart from the weekly updates in
+   [`.github/dependabot.yml`](../../.github/dependabot.yml).
+4. **Grouped security updates** (if that line is there): **Enable**, for one pull request per ecosystem instead of one
+   per package.
+5. **Private vulnerability reporting**: click **Enable**. **Done**: it is on. [SECURITY.md](../../SECURITY.md) asks
+   reporters for *Security → Advisories → Report a vulnerability*; that button exists only while this is on.
+6. Check: the **Security** tab shows *Dependabot alerts* and *Private vulnerability reporting: enabled*.
+
+## 2. The OpenSSF Best Practices badge (done, 19 November)
+
+**Done**: the project has the silver badge (project 16923, passing earlier the same day), from its own answers on
+bestpractices.dev; the README shows it. The answers and evidence for silver are in [openssf-silver.md](openssf-silver.md),
+for gold in [openssf-gold.md](openssf-gold.md). How it was requested, kept for the record:
+
+1. Go to <https://www.bestpractices.dev>, click **Get Your Badge Now!** and log in with GitHub (**Log in with GitHub**).
+2. Choose **Add new project**, enter the URL `https://github.com/agamemnon-coder/x402-business-agents` and click
+   **Submit GitHub Repository**. The site fills part of it in by itself.
+3. Go through the *Passing* form. For each criterion choose **Met**, **Unmet** or **N/A** and paste a URL as evidence
+   (paths in this repository; on the site paste the full GitHub URL,
+   `https://github.com/agamemnon-coder/x402-business-agents/blob/main/<path>`).
+4. **Save** (the site saves along the way; after the last criterion the badge code appears).
+
+### The passing criteria and their evidence
+
+| Criterion | Evidence |
+|---|---|
+| `description_good`, `interact` | [README.md](../../README.md): what it is, how to try it and verify it |
+| `contribution`, `contribution_requirements` | [CONTRIBUTING.md](../../CONTRIBUTING.md) (the process, the rules, the checks before a pull request), the [pull request template](../../.github/pull_request_template.md) |
 | `floss_license`, `floss_license_osi`, `license_location` | [LICENSE](../../LICENSE) (MIT), [NOTICE](../../NOTICE) |
 | `documentation_basics` | [docs/README.md](../README.md), [docs/run-it.md](../run-it.md) |
 | `documentation_interface` | [docs/agent-api.md](../agent-api.md), [docs/connect-claude.md](../connect-claude.md) |
-| `sites_https`, `repo_public`, `repo_track`, `repo_interim`, `repo_distributed` | GitHub (https, publiek, git, elke commit zichtbaar) |
-| `discussion`, `report_process`, `report_tracker`, `report_archive` | GitHub Issues, met [sjablonen](../../.github/ISSUE_TEMPLATE/bug_report.md) |
-| `english` | alle documentatie is Engels (dit bestand uitgezonderd) |
-| `maintained` | commits en pull requests in november 2026 ([CHANGELOG.md](../../CHANGELOG.md)) |
-| `version_unique`, `version_tags` | git-tags (`v1.0-submission`); vanaf nu ook releases via [release.yml](../../.github/workflows/release.yml) |
-| `release_notes` | [CHANGELOG.md](../../CHANGELOG.md), [docs/releases/v1.1-submission.md](../releases/v1.1-submission.md) |
-| `vulnerability_report_process`, `vulnerability_report_private`, `vulnerability_report_response` | [SECURITY.md](../../SECURITY.md): privé melden via een security advisory (zet stap 1.5 eerst aan), antwoord binnen 3 werkdagen |
-| `build`, `build_common_tools`, `build_floss_tools` | npm-scripts en TypeScript ([package.json](../../package.json)) |
-| `test`, `test_invocation`, `test_most`, `test_continuous_integration` | `npm test` (vitest), CI op elke push en pull request ([ci.yml](../../.github/workflows/ci.yml)), dekking per gebied met een ondergrens van 90% ([test/coverage-areas.ts](../../test/coverage-areas.ts)) |
-| `test_policy`, `tests_are_added`, `tests_documented_added` | [CONTRIBUTING.md](../../CONTRIBUTING.md) ("a test checks it"), de pull request-template vraagt welke tests draaiden |
-| `warnings`, `warnings_fixed`, `warnings_strict` | `tsc` met `strict` ([tsconfig.json](../../tsconfig.json)) en eslint ([eslint.config.js](../../eslint.config.js)), beide blokkerend in CI |
-| `know_secure_design`, `know_common_errors` | het dreigingsmodel [docs/security.md](../security.md), [docs/zero-trust.md](../zero-trust.md), [docs/assurance.md](../assurance.md) |
-| `delivery_mitm`, `delivery_unsigned` | alles via https (GitHub, npm met integriteitshashes in de lockfile); releases met SHA256SUMS en attestaties ([README.md](README.md#verify-a-release)) |
-| `vulnerabilities_fixed_60_days`, `vulnerabilities_critical_fixed` | `npm audit`: 0 in root en `worker/` (19 november), CI faalt op elke niet-geaccepteerde melding ([README.md](README.md)) |
-| `no_leaked_credentials` | gitleaks op elke push en over de hele geschiedenis (CI-job `secrets`, [SECURITY.md](../../SECURITY.md)) |
-| `static_analysis`, `static_analysis_common_vulnerabilities`, `static_analysis_fixed`, `static_analysis_often` | Semgrep (OWASP Top Ten, blokkerend, CI-job `security`) en CodeQL (GitHub code scanning) |
-| `dynamic_analysis`, `dynamic_analysis_fixed` | property-tests (`test/property-*.test.ts`), het red team ([docs/redteam/report.json](../redteam/report.json)) en de zero-trust-matrix |
+| `sites_https`, `repo_public`, `repo_track`, `repo_interim`, `repo_distributed` | GitHub (https, public, git, every commit visible) |
+| `discussion`, `report_process`, `report_tracker`, `report_archive` | GitHub Issues, with [templates](../../.github/ISSUE_TEMPLATE/bug_report.md) |
+| `english` | all documentation is in English |
+| `maintained` | commits and pull requests in November 2026 ([CHANGELOG.md](../../CHANGELOG.md)) |
+| `version_unique`, `version_tags` | git tags (`v1.0-submission`, then SemVer from `v1.2.0`), releases through [release.yml](../../.github/workflows/release.yml) |
+| `release_notes` | [CHANGELOG.md](../../CHANGELOG.md), [docs/releases/](../releases/) |
+| `vulnerability_report_process`, `vulnerability_report_private`, `vulnerability_report_response` | [SECURITY.md](../../SECURITY.md): report privately through a security advisory (step 1.5), an answer within 3 working days |
+| `build`, `build_common_tools`, `build_floss_tools` | npm scripts and TypeScript ([package.json](../../package.json)) |
+| `test`, `test_invocation`, `test_most`, `test_continuous_integration` | `npm test` (vitest), CI on every push and pull request ([ci.yml](../../.github/workflows/ci.yml)), coverage per area with a floor of 90% ([test/coverage-areas.ts](../../test/coverage-areas.ts)) |
+| `test_policy`, `tests_are_added`, `tests_documented_added` | [CONTRIBUTING.md](../../CONTRIBUTING.md) ("a test checks it"); the pull request template asks which tests ran |
+| `warnings`, `warnings_fixed`, `warnings_strict` | `tsc` with `strict` ([tsconfig.json](../../tsconfig.json)) and eslint ([eslint.config.js](../../eslint.config.js)), both blocking in CI |
+| `know_secure_design`, `know_common_errors` | the threat model [docs/security.md](../security.md), [docs/zero-trust.md](../zero-trust.md), [docs/assurance.md](../assurance.md) |
+| `delivery_mitm`, `delivery_unsigned` | everything over https (GitHub, npm with integrity hashes in the lockfile); releases with SHA256SUMS and attestations ([README.md](README.md#verify-a-release)) |
+| `vulnerabilities_fixed_60_days`, `vulnerabilities_critical_fixed` | `npm audit`: 0 in the root and `worker/` (19 November); CI fails on any advisory that is not accepted ([README.md](README.md)) |
+| `no_leaked_credentials` | gitleaks on every push and over the whole history (CI job `secrets`, [SECURITY.md](../../SECURITY.md)) |
+| `static_analysis`, `static_analysis_common_vulnerabilities`, `static_analysis_fixed`, `static_analysis_often` | Semgrep (OWASP Top Ten, blocking, CI job `security`) and CodeQL (GitHub code scanning) |
+| `dynamic_analysis`, `dynamic_analysis_fixed` | the property tests (`test/property-*.test.ts`), the red team ([docs/redteam/report.json](../redteam/report.json)) and the zero-trust matrix |
 
-### Zelf nakijken vóór je **Met** kiest
+### What was checked by hand before choosing **Met**
 
-- `crypto_*`: de code gebruikt SHA-256, ES256/P-256 (WebAuthn, via `@simplewebauthn/server`) en AES-256-GCM, allemaal
-  uit Node's `crypto` of gepubliceerde bibliotheken; een zoektocht op 19 november vond geen MD5 of SHA-1 via
-  `createHash`. `Math.random` komt alleen voor in stand-ins en in de wachttijd van een databaseslot, niet voor sleutels
-  of nonces. `crypto_password_storage`: Purser slaat geen wachtwoorden op (passkeys), dus waarschijnlijk **N/A**.
-- `release_notes_vulns`: de release notes noemen geen opgeloste kwetsbaarheden met een CVE; als er geen waren: **N/A**.
-- `version_semver`: de tags zijn `v1.0-submission` en `v1.1-submission`, geen strikte SemVer. Een volgende release als
-  `v1.2.0` haalt dit criterium (en start [release.yml](../../.github/workflows/release.yml)).
-- `report_responses`, `enhancement_responses`: gaat over hoe snel issues de afgelopen 2 tot 12 maanden beantwoord zijn;
-  kijk het lijstje issues na.
+- `crypto_*`: the code uses SHA-256, ES256/P-256 (WebAuthn, through `@simplewebauthn/server`) and AES-256-GCM, all from
+  Node's `crypto` or published libraries; a search on 19 November found no MD5 or SHA-1 through `createHash`.
+  `Math.random` appears only in stand-ins and in a database lock's wait, never for keys or nonces.
+  `crypto_password_storage`: Purser stores no passwords (passkeys), so **N/A**.
+- `release_notes_vulns`: release notes name each vulnerability fixed, with its advisory or CVE where one was filed; when
+  none was, **N/A**.
+- `version_semver`: the tags `v1.0-submission` and `v1.1-submission` are not strict SemVer; from `v1.2.0` every release
+  is ([releasing.md](../releasing.md)).
+- `report_responses`, `enhancement_responses`: how quickly issues were answered over the last 2 to 12 months; check the
+  list of issues when the answers are renewed.
 
-## 3. Een ruleset op `main` (na de jurering)
+## 3. A ruleset on `main` (done, 19 November)
 
-Niet nu: tijdens de jurering wordt er nog op `main` gemerged, en een verplichte check die nog niet bestaat blokkeert
-elke merge. Daarna:
+**Done.** The ruleset *main protection* (id 27665711) has been active since 19 November 2026 (last changed 20 November),
+read back from GitHub's API on 30 November:
 
-1. **Settings** → **Rules** → **Rulesets** → **New ruleset** → **New branch ruleset**.
-2. **Ruleset name**: `main`. **Enforcement status**: **Active**.
-3. **Bypass list**: leeg laten (of alleen *Repository admin* voor noodgevallen; dan geldt de regel niet voor jou).
-4. **Target branches** → **Add target** → **Include default branch**.
-5. Vink aan onder *Branch rules*:
-   - **Restrict deletions**.
-   - **Block force pushes**.
-   - **Require a pull request before merging**; **Required approvals**: `0` zolang je alleen bent (een review van
-     jezelf telt niet), `1` zodra er een tweede maintainer is, met **Require review from Code Owners**
-     ([CODEOWNERS](../../.github/CODEOWNERS)). Zet **Require conversation resolution before merging** aan.
-   - **Require status checks to pass** → **Add checks**, en kies de jobs van de workflow `ci` (zoals GitHub ze na een
-     run toont): `test`, `judge`, `secrets`, `security`. Desgewenst ook `webkit` en `firefox`. Zet **Require branches
-     to be up to date before merging** aan als je elke pull request eerst met `main` wilt laten bijwerken.
-   - Optioneel: **Require code scanning results** met *CodeQL* (en *Scorecard* zodra
-     [scorecard.yml](../../.github/workflows/scorecard.yml) gedraaid heeft).
-6. **Create**.
-7. Controle: een `git push --force` naar `main` wordt geweigerd, en een pull request kan pas mergen als de vier checks
-   groen zijn.
+- **Target**: the default branch. **Enforcement**: active. **Bypass list**: empty (nobody, the owner included, can
+  bypass it).
+- **Restrict deletions** and **Block force pushes**.
+- **Require a pull request before merging**, with **Required approvals** `0` while the maintainer is alone (a review of
+  your own pull request does not count).
+- **Require status checks to pass**, 11 checks: `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`,
+  `formal-dafny`, `reuse`, `sign-off` and `threat-model`. `sign-off` ([dco.yml](../../.github/workflows/dco.yml)) is
+  advisory: it must run, but it never fails while `BLOCKING` is `"false"` ([GOVERNANCE.md](../../GOVERNANCE.md#legal-the-developer-certificate-of-origin)
+  says why).
+- Not set: *Require branches to be up to date before merging*, *Require conversation resolution before merging*, and
+  code scanning results as a requirement.
 
-Laat `tap-interop` buiten de verplichte checks: die draait alleen als bepaalde paden veranderen, en een verplichte check
-die niet draait houdt de pull request vast.
+`tap-interop` stays outside the required checks: it runs only when certain paths change, and a required check that does
+not run holds the pull request.
+
+**Still open**, when a second maintainer joins ([GOVERNANCE.md](../../GOVERNANCE.md#how-a-second-maintainer-joins)):
+Settings → **Rules** → **Rulesets** → *main protection* → **Required approvals** `1` with **Require review from Code
+Owners** ([CODEOWNERS](../../.github/CODEOWNERS)), and **Require conversation resolution before merging** on.
+Check: a `git push --force` to `main` is refused, and a pull request merges only once the required checks are green.
 
 ## The audit checkpoint secret for Purser Cloud's engine (30 November)
 

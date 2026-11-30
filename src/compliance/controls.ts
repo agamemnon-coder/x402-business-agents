@@ -436,7 +436,7 @@ export const REQUIREMENTS: readonly Requirement[] = [
   { framework: "soc2", clause: "CC7.4", requirement: "Respond to identified security incidents with a defined incident response programme.", controls: ["PC-06", "PC-20"], status: "evidence-in-ledger" },
   { framework: "soc2", clause: "CC7.5", requirement: "Recover from identified security incidents.", controls: ["PC-20"], status: "documented", gap: "no recorded restore test" },
   { framework: "soc2", clause: "CC8.1", scope: "configuration: the CFO policy", requirement: "Changes are authorised, documented, tested and approved before they are implemented.", controls: ["PC-04", "PC-03", "PC-05"], status: "evidence-in-ledger" },
-  { framework: "soc2", clause: "CC8.1", scope: "software", requirement: "Changes are authorised, documented, tested and approved before they are implemented.", controls: ["PC-21", "PC-19"], status: "documented", gap: "one maintainer: most changes have no second human reviewer; no branch ruleset or signed commits yet" },
+  { framework: "soc2", clause: "CC8.1", scope: "software", requirement: "Changes are authorised, documented, tested and approved before they are implemented.", controls: ["PC-21", "PC-19"], status: "documented", gap: "one maintainer: most changes have no second human reviewer (the ruleset on main requires a pull request and 11 checks, no review); no signed commits yet" },
 
   // DORA
   { framework: "dora", clause: "Art. 6(1)", requirement: "A sound, comprehensive and well-documented ICT risk management framework.", controls: ["PC-23", "PC-20", "PC-27"], status: "documented", gap: "no management body; the review the AI policy sets has not run yet" },
