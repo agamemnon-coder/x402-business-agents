@@ -1064,8 +1064,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         // Three cards since 19 Nov: the hourly checks of the public addresses (#checks, src/ops/syntheticChecks.ts) joined the two.
         if (cards !== 3 || (await page.locator("main article#checks").count()) !== 1 || (await page.locator("#runs ul.pl > li > a.pf").count()) !== 5 || (await page.locator('#runs a.pf[href="runs"]').count()) !== 1) fail(`/status ${tag}: not three cards (now, the hourly checks, and the five latest live runs with the link to every run)`);
         if (liveAt < 0) {
-          // The judge's copy: no script, no request for /health (it would be a 404 here), and it says so.
-          if (healthAsked.length || (await page.locator("script").count()) || !/No live status in this copy/.test(body) || (await page.locator('main a[href$="health"]').count())) fail(`/status ${tag}: the offline copy asks for /health, carries a script or does not say it has no live status`);
+          // The judge's copy: no script, no request for /health (it would be a 404 here), and it says so. (The page's JSON-LD, a data block, is not a script: 30 Nov.)
+          if (healthAsked.length || (await page.locator('script:not([type="application/ld+json"])').count()) || !/No live status in this copy/.test(body) || (await page.locator('main a[href$="health"]').count())) fail(`/status ${tag}: the offline copy asks for /health, carries a script or does not say it has no live status`);
         } else {
           const tone = await page.locator("#now").getAttribute("data-tone");
           if (!["quiet", "ok", "alarm"].includes(tone ?? "") || (await page.locator("#st-site").innerText()) !== "Up" || healthAsked.length !== 1) fail(`/status ${tag}: the hosted page did not read its own /health (${tone}, ${healthAsked.length} request(s))`);
