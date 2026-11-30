@@ -13,9 +13,12 @@ import { TenantDb, WriteConflict, type Stmt } from "./tenant.js";
  * more, for an agent or an integration that should not hold "admin"; "admin" covers it. "approve" (20 Nov, review
  * finding 5): approve or reject payments with one's own approval passkey, enrol that passkey, and use the signing
  * views; a signed-in person's only, never a key's (SCOPES below is what a key may hold). "admin" does not cover it:
- * the role matrix is docs/security/roles.md.
+ * the role matrix is docs/security/roles.md. "ap" (30 Nov, the AP clerk): upload supplier invoices and work the held ones
+ * (notes, a supplier call-back asked for, a call-back on a number on file recorded); never approve, sign, pay, or change
+ * policy, payees or alert targets. A signed-in person's only (a clerk's session); "admin" covers it, as it covers
+ * "propose", so an owner and an admin key upload as before.
  */
-export type Scope = "read" | "sync" | "admin" | "propose" | "approve";
+export type Scope = "read" | "sync" | "admin" | "propose" | "approve" | "ap";
 /**
  * A Claude connector token (cloud/src/claude/): an API key with the read scope that works at /mcp only. 'claude' reads;
  * 'claude-propose' also files an invoice's payment for the CFO's approval, which only the CFO's passkey (Face ID) can
@@ -26,12 +29,15 @@ export const isConnector = (purpose: string | null | undefined): boolean => purp
 /** The demo company's connector token: public on purpose (read only, made-up data); kept apart from guest.ts so auth needs no seed. */
 export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
 export const DEMO_CONNECTOR_TENANT = "t_demo_company";
-export type Role = "owner" | "cfo" | "accountant" | "viewer";
-export const ROLES: Role[] = ["owner", "cfo", "accountant", "viewer"];
-/** The scopes an API key may hold: never "approve" (no key approves; a person's passkey does). */
+export type Role = "owner" | "cfo" | "accountant" | "viewer" | "clerk";
+export const ROLES: Role[] = ["owner", "cfo", "accountant", "viewer", "clerk"];
+/** The scopes an API key may hold: never "approve" (no key approves; a person's passkey does), never "ap" (a clerk's). */
 export const SCOPES: Scope[] = ["read", "sync", "admin", "propose"];
-/** Whether a caller's scopes cover one: "admin" covers "propose" (an owner may file what an integration may). */
-export const hasScope = (scopes: Set<Scope>, s: Scope): boolean => scopes.has(s) || (s === "propose" && scopes.has("admin"));
+/**
+ * Whether a caller's scopes cover one: "admin" covers "propose" (an owner may file what an integration may) and "ap"
+ * (an owner may do what the AP clerk does).
+ */
+export const hasScope = (scopes: Set<Scope>, s: Scope): boolean => scopes.has(s) || ((s === "propose" || s === "ap") && scopes.has("admin"));
 
 export interface Caller {
   tenantId: string;
@@ -180,13 +186,15 @@ export async function liveKey(sql: Sql, keyId: string, secret: string | null, no
 
 /**
  * A role's scopes (docs/security/roles.md, held to the code by test/cloud-roles.test.ts). The owner manages the company
- * (admin); the CFO reads and approves (approve); an accountant and a viewer read. Separation of duties: an owner does
+ * (admin); the CFO reads and approves (approve); an accountant and a viewer read; the AP clerk reads and works the
+ * payables (ap: upload, notes, call-backs), never approving, paying or managing. Separation of duties: an owner does
  * not approve, except in a company with no CFO who can sign in (a non-erased cfo with a passkey), so a company of one
  * owner keeps working; the console shows that note.
  */
 export function scopesOf(role: Role, o: { companyHasCfo: boolean }): Set<Scope> {
   if (role === "owner") return new Set<Scope>(o.companyHasCfo ? ["read", "admin"] : ["read", "admin", "approve"]);
   if (role === "cfo") return new Set<Scope>(["read", "approve"]);
+  if (role === "clerk") return new Set<Scope>(["read", "ap"]);
   return new Set<Scope>(["read"]);
 }
 
@@ -276,7 +284,7 @@ export function need(c: Caller, scope: Scope): void {
       : c.role === "owner" ? "this company has a CFO: the CFO approves payments, not an owner (separation of duties; docs/security/roles.md)"
         : "only the CFO approves payments (or an owner, in a company with no CFO)");
   }
-  if (!hasScope(c.scopes, scope)) throw new AuthError(403, `this ${c.kind === "key" ? "key" : "sign-in"} may not ${scope === "read" ? "read" : scope === "sync" ? "push data" : scope === "propose" ? "propose payments" : "manage this company"}`);
+  if (!hasScope(c.scopes, scope)) throw new AuthError(403, `this ${c.kind === "key" ? "key" : "sign-in"} may not ${scope === "read" ? "read" : scope === "sync" ? "push data" : scope === "propose" ? "propose payments" : scope === "ap" ? "work the payables (an owner or the AP clerk does)" : "manage this company"}`);
 }
 
 /** The platform admin's token: only its SHA-256 is configured (a Worker secret). */

@@ -35,6 +35,7 @@ const COLUMNS = {
   books_pushes: ["provider", "invoice_id", "remote_id", "pushed_at", "pushed_by"],
   identity_links: ["provider", "issuer", "subject", "user_id", "email", "linked_at"],
   awx_accounts: ["id", "account_id", "status", "business_name", "country_code", "created_at", "created_by", "updated_at", "event_at", "request_id", "attempt", "consent_by", "consent_at", "consent_terms"],
+  invoice_work: ["id", "invoice_id", "kind", "by_user", "at", "text"],
 } as const;
 
 export type Table = keyof typeof COLUMNS;
