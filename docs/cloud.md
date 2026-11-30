@@ -54,10 +54,22 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
   `read` and `approve`, an accountant or viewer `read`. An owner also holds `approve` only in a company with no CFO who
   can sign in (since 20 November; the matrix is [security/roles.md](security/roles.md)). "Needs" below is the scope a
   route asks for.
+- **The demo company's public key:** `purser-demo-api-read-only` is published on purpose, so the SDK quickstart runs as
+  pasted against purser-try, the test-money deployment. It reads the demo company (made-up data) through the read API only: `GET`, the
+  routes `/v1/openapi.read.json` lists, at most 30 requests a minute per address. Anything else answers 403: it never
+  writes, proposes, pays, reaches the engine, the platform's routes or `/mcp` (that takes `purser-demo-read-only`).
+- **Idempotency-Key:** `POST /v1/engine/invoices/{id}/pay`, `/v1/engine/batch` and `/v1/engine/deposit` take an
+  optional `Idempotency-Key` header (1 to 255 printable characters, such as a UUID; the SDKs send one on every POST).
+  Per company and key, for 24 hours, kept in D1 with the request's fingerprint (SHA-256 of method, path and body): the
+  same key and body answers the first answer's status and body again (`Idempotent-Replayed: true`) and nothing runs
+  twice; another body or route, 422; while the first still runs, 409. A 5xx or 429 is not kept: send the same key again.
 - **Lists** answer `{ "items": [...], "next_cursor": "…" | null }`. Ask for the next page with `?cursor=<next_cursor>`;
   `limit` is 1 to 200 (default 50). Every list pages this way, except the engine's (`/v1/engine`): its invoices and
   archive files come whole, and its events page with `?after=<seq>` and `next`.
-- **Errors** always have one shape, `{ "error": "<a sentence for a person>", "code": "<stable, for a program>" }`:
+- **Errors** always have one shape, `{ "error": "<a sentence for a person>", "code": "<stable, for a program>", "request_id": "…" }`.
+  Every answer carries `X-Request-Id` (Cloudflare's `cf-ray` when the edge sent one, else a random id), the same as the
+  error's `request_id` and the request's log line. A 401 on `/v1/*` says `WWW-Authenticate: Bearer realm="purser"`; a
+  405 says `Allow`:
 
 | Status | `code` | When |
 |---|---|---|

@@ -14,4 +14,6 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none" }],
     },
   },
+  // 30 Nov: no `any` in the cloud Worker and the scripts either, said here, not only by the recommended set (0 found).
+  { files: ["cloud/**/*.ts", "scripts/**/*.ts"], rules: { "@typescript-eslint/no-explicit-any": "error" } },
 );

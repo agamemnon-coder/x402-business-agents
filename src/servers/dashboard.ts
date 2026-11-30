@@ -6,6 +6,7 @@ import { OG_FILE, withMeta } from "../ui/meta.js";
 import { T0_READBACK_FILE, T0_READBACK_PATH } from "../accounting/t0Readback.js";
 import { airwallexPage, booksPage, claudePage, metalPage, notFoundPage, visaPage } from "../redesign/partners.js";
 import { awxCallsPage } from "../redesign/awxTrailPage.js";
+import { partnersAirwallexPage } from "../redesign/partnersAirwallex.js";
 import { inspectorRecord } from "../redesign/metalMandates.js";
 import { METAL_INSPECTOR_PATH, localInspector } from "../../worker/src/metalInspector.js";
 import { ALTA_TX_PATH, localAltaTx } from "../../worker/src/altaTx.js";
@@ -318,6 +319,9 @@ export const CLAUDE_CSP = styleOnlyCsp(CLAUDE_PAGE);
 /** /airwallex/calls (15 Nov): every Airwallex sandbox API call in the run records (src/redesign/awxTrailPage.ts); no script, a style-only policy. */
 export const AWX_CALLS_PAGE = awxCallsPage();
 export const AWX_CALLS_CSP = styleOnlyCsp(AWX_CALLS_PAGE);
+/** /partners/airwallex (30 Nov): for Airwallex's partnerships team (src/redesign/partnersAirwallex.ts); no script. */
+export const PARTNERS_AWX_PAGE = partnersAirwallexPage();
+export const PARTNERS_AWX_CSP = styleOnlyCsp(PARTNERS_AWX_PAGE);
 /**
  * /security (12 Nov), the product page under "More" (src/ui/more.ts). Since 21 Nov (Max: "security page is still not
  * upgraded") one inline script, the wave behind its heading (src/ui/wave.ts), so its hash and the style's; nothing
@@ -519,6 +523,10 @@ export function dashboardApp(db: DB, opts: DashboardOptions) {
   app.get("/airwallex/calls", (_req, res) => {
     res.setHeader("Content-Security-Policy", AWX_CALLS_CSP);
     res.type("html").send(AWX_CALLS_PAGE);
+  });
+  app.get("/partners/airwallex", (_req, res) => {
+    res.setHeader("Content-Security-Policy", PARTNERS_AWX_CSP);
+    res.type("html").send(PARTNERS_AWX_PAGE);
   });
   app.get("/trace", (_req, res) => {
     res.setHeader("Content-Security-Policy", TRACE_CSP);

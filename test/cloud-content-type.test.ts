@@ -19,7 +19,7 @@ describe("a JSON body needs Content-Type: application/json", () => {
     for (const type of ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", "application/jsonp", "text/json"]) {
       const r = await post("/v1/keys", { "content-type": type }, key);
       expect(r.status, type).toBe(415);
-      expect(await r.json(), type).toEqual({ error: expect.stringContaining("application/json"), code: "unsupported_media_type" });
+      expect(await r.json(), type).toEqual({ error: expect.stringContaining("application/json"), code: "unsupported_media_type", request_id: expect.any(String) });
     }
   });
 

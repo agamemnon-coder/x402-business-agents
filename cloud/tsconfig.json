@@ -1,0 +1,8 @@
+{
+  "//": "The cloud Worker's own check (npm run cloud:typecheck): the root tsconfig's settings, with Cloudflare's runtime types (@cloudflare/workers-types, pinned in worker/) imported as a module by cloud/types/workers.check.ts, which holds the hand-written binding types to them. The global form of those types is not used: it clashes with the DOM's Element in the page code the console bundles.",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@cloudflare/workers-types": ["../worker/node_modules/@cloudflare/workers-types/index.ts"] }
+  },
+  "include": ["src", "types"]
+}

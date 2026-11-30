@@ -27,6 +27,15 @@ export const isConnector = (purpose: string | null | undefined): boolean => purp
 /** The demo company's connector token: public on purpose (read only, made-up data); kept apart from guest.ts so auth needs no seed. */
 export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
 export const DEMO_CONNECTOR_TENANT = "t_demo_company";
+/**
+ * The demo company's public read-only API key (30 Nov): public on purpose, so the SDK quickstart runs as pasted against
+ * the public demo. Made-up data, no key row. It reads through the /v1 read API only, GET, under its own limit per
+ * address (DEMO_API_PER_MINUTE; cloud/src/app.ts); never a write, a payment, the engine, the platform's routes or /mcp.
+ */
+export const DEMO_API_KEY = "purser-demo-api-read-only";
+export const DEMO_API_PURPOSE = "demo-api";
+/** Requests per minute the public demo key may make from one address. */
+export const DEMO_API_PER_MINUTE = 30;
 export type Role = "owner" | "cfo" | "accountant" | "viewer";
 export const ROLES: Role[] = ["owner", "cfo", "accountant", "viewer"];
 /** The scopes an API key may hold: never "approve" (no key approves; a person's passkey does). */
@@ -268,6 +277,7 @@ export async function callerOf(sql: Sql, sessionSecret: string, authorization: s
   if (token.startsWith("pca.")) return fromAccessToken(sql, sessionSecret, token, now);
   // The demo company's public connector token: read only, demo data, the same for everyone (docs/connect-claude.md).
   if (token === DEMO_CONNECTOR_TOKEN) return { tenantId: DEMO_CONNECTOR_TENANT, kind: "key", principal: "demo-connector", scopes: new Set<Scope>(["read"]), user: null, purpose: "claude-demo" };
+  if (token === DEMO_API_KEY) return { tenantId: DEMO_CONNECTOR_TENANT, kind: "key", principal: "demo-api", scopes: new Set<Scope>(["read"]), user: null, purpose: DEMO_API_PURPOSE };
   throw new AuthError(401, "unknown token type");
 }
 

@@ -22,6 +22,10 @@ out
 
 # The Worker's copy of pdf.js (npm run cloud:pdfjs)
 cloud/public/assets/
+# The icons served at the edge (npm run cloud:pdfjs writes them; cloud/src/edgeAssets.ts)
+cloud/public/*.ico
+cloud/public/*.png
+cloud/public/*.svg
 
 # Mutation testing (npm run mutation): Stryker's working files and full report.
 .stryker-tmp/

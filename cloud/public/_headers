@@ -1,0 +1,10 @@
+# The static files Cloudflare serves at the edge without the Worker (cloud/src/edgeAssets.ts EDGE_ASSETS: the icons and
+# logos; npm run cloud:pdfjs writes them here before a deploy). Every other path is the Worker's (run_worker_first in
+# cloud/wrangler.jsonc and cloud/wrangler.try.jsonc), with its own headers. test/cloud-worker-first.test.ts reads this.
+/*
+  X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cache-Control: public, max-age=86400
+  Cross-Origin-Resource-Policy: same-site
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'

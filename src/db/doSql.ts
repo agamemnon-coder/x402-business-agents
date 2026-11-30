@@ -29,7 +29,8 @@ export interface DoStorage {
 
 export interface DoCursor extends Iterable<Record<string, unknown>> {
   toArray(): Record<string, unknown>[];
-  raw(): Iterable<unknown[]> & { toArray(): unknown[][] };
+  /** Cloudflare types it an IterableIterator (no toArray): read it with Array.from or for...of (cloud/types/workers.check.ts). */
+  raw(): Iterable<unknown[]>;
   readonly columnNames: string[];
   readonly rowsRead: number;
   readonly rowsWritten: number;
@@ -241,7 +242,7 @@ export class DoStatement {
   all(...args: unknown[]): unknown[] {
     if (!this.reader) throw new TypeError("This statement does not return data. Use run() instead");
     const cursor = this.db.execute(this.sql, layout(this.scanned.slots, args));
-    const rows = this.mode === "object" ? cursor.toArray().map(toBuffers) : cursor.raw().toArray().map((r) => (this.mode === "pluck" ? r[0] : r));
+    const rows = this.mode === "object" ? cursor.toArray().map(toBuffers) : Array.from(cursor.raw()).map((r) => (this.mode === "pluck" ? r[0] : r));
     this.db.count(cursor, this.source);
     this.db.afterRead(this.scanned.head);
     return rows;

@@ -166,14 +166,14 @@ describe("the new read tools, on the demo company", () => {
     // books hold (owner's equity) plus net cash, money in minus money out since the first movement.
     expect(s).toMatchObject({ currency: "EUR", as_of: "2026-11-12", cash: "49881.33", opening_balance: "35072.99", net_cash: "14808.34" });
     expect(s.projection).toHaveLength(4);
-    // The open payables: Zeeland's (EUR 484.00, due 17 Nov, accrued while its new supplier waits) in the first week, and
-    // Bergtex's (EUR 1,309.00, due 23 Nov) in the second.
-    expect(s.open.payables).toBe("1793.00");
+    // The open payables (30 Nov: /try's own invoices where they share a number): Zeeland's (EUR 484.00, due 8 Jan,
+    // accrued while its new supplier waits) and Bergtex's (EUR 480.00, due 15 Jan), both after these four weeks.
+    expect(s.open.payables).toBe("964.00");
     // The open receivables, the Receivables page's EUR: NW-2026-137 (overdue) and the rest of NW-2026-135 (partly paid)
     // in the first week, NW-2026-140 (due 25 Nov) in the second, NW-2026-141 (due 10 Dec) after these two.
     expect(s.open.receivables).toBe("7702.41");
-    expect(s.projection[0]).toMatchObject({ expected_in: "2940.01", due_out: "484.00" });
-    expect(s.projection[1]).toMatchObject({ expected_in: "1550.00", due_out: "1309.00", projected_net_cash: (49881.33 + 2940.01 + 1550 - 1793).toFixed(2) });
+    expect(s.projection[0]).toMatchObject({ expected_in: "2940.01", due_out: "0.00" });
+    expect(s.projection[1]).toMatchObject({ expected_in: "1550.00", due_out: "0.00", projected_net_cash: (49881.33 + 2940.01 + 1550).toFixed(2) });
     expect(text(r)).toMatch(/^Northwind Outdoor \(demo company\): cash EUR 49,881\.33 as of 12 Nov 2026/);
     expect(text(r)).toMatch(/Opening balance EUR 35,072\.99 plus net cash EUR 14,808\.34/);
     expect(text(r)).toMatch(/not a model/);

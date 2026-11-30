@@ -7,6 +7,7 @@ import { purgeExpired } from "./privacy.js";
 import { sweepExports } from "./exports.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
+import { pruneIdempotency } from "./idempotency.js";
 import { resealAll, useFieldKey } from "./sealedFields.js";
 import { pruneRecoveryRequests } from "./recovery.js";
 import { pruneSecurityLog } from "./securityLog.js";
@@ -283,6 +284,8 @@ export default {
     // Keys 14 and 3 days from expiry: their company's owners are told, once each (./keyExpiry.ts; ASVS V2.3.3).
     // Session rows a day past their expiry (./sessions.ts).
     await edge("sessions_prune_failed", () => pruneSessions(env.sql, new Date()));
+    // Idempotency keys past their 24 hours (./idempotency.ts).
+    await edge("idempotency_prune_failed", () => pruneIdempotency(env.sql, new Date()));
     // Ask Purser keys an address with the day's salt (./ask/limits.ts) on every deployment: where no /try sweep runs,
     // salts older than 48 hours are dropped here (./try/start.ts dropOldSalts), so an old key cannot be redone.
     if (!env.tryIt) await edge("salts_prune_failed", () => dropOldSalts(env.sql, new Date()));

@@ -49,7 +49,7 @@ describe("GET /try", () => {
     // The same headers as the console's page, the policy's nonce aside, and /try's canonical address (20 Nov: the
     // public pages are indexable; src/lib/siteIndex.ts).
     const cons = await c.fetch(`${ORIGIN}/`);
-    const rest = (r: Response) => Object.fromEntries([...r.headers].filter(([k]) => k !== "content-security-policy" && k !== "link"));
+    const rest = (r: Response) => Object.fromEntries([...r.headers].filter(([k]) => k !== "content-security-policy" && k !== "link" && k !== "x-request-id"));
     expect(rest(a)).toEqual(rest(cons));
     expect(a.headers.get("link")).toBe('<https://kit11.max-31b.workers.dev/try>; rel="canonical"');
     expect(cons.headers.get("link")).toBeNull();

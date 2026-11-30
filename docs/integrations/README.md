@@ -292,22 +292,22 @@ Safety boundary: each operation names the scope it needs (`x-purser-needs`). Pro
 
 ## SDK quickstart: which invoices wait for the CFO
 
-Both clients run from a clone of the repository: not published to npm or PyPI. They take an API key with the read
-scope (an owner makes it in Purser Cloud); the demo token works at `/mcp` only. Both snippets run against Purser Cloud
+Both clients run from a clone of the repository: not published to npm or PyPI. As pasted they read purser-try's demo
+company with its public read-only key (GET only, made-up data); yours take a key with the read scope. Both snippets run against Purser Cloud
 in-process in `test/sdk-quickstart.test.ts`, and `/connect-ai` shows the same.
 
 ```sh
 git clone --filter=blob:none https://github.com/agamemnon-coder/x402-business-agents purser && cd purser   # the history holds old films: fetch only what you check out
-export PURSER_URL=https://purser.example.com
-export PURSER_API_KEY=pck_...   # a key with the read scope; never in code
+export PURSER_BASE_URL=https://purser-try.max-31b.workers.dev
+export PURSER_API_KEY=purser-demo-api-read-only   # the demo's public read-only key; yours: pck_..., never in code
 ```
 
 ```ts
 // quickstart.ts, in the clone: npx tsx quickstart.ts
 import { Purser } from "./sdk/typescript/src/index.js";
 const purser = Purser.fromEnv();
-for (const i of await purser.listPayableInvoices())
-  if (i.proposal?.status === "PENDING_APPROVAL") console.log(i.id, i.vendor, i.currency, i.total, "waits for the CFO");
+for await (const i of purser.invoices({ status: "waiting_cfo" }))
+  console.log(i.id, i.vendor, i.currency, i.total, "waits for the CFO");
 ```
 
 ```python
@@ -315,9 +315,8 @@ for (const i of await purser.listPayableInvoices())
 import sys; sys.path.insert(0, "sdk/python")
 from purser_client import Purser
 purser = Purser.from_env()
-for i in purser.list_payable_invoices():
-    if (i.get("proposal") or {}).get("status") == "PENDING_APPROVAL":
-        print(i["id"], i["vendor"], i["currency"], i["total"], "waits for the CFO")
+for i in purser.invoices(status="waiting_cfo"):
+    print(i["id"], i["vendor"], i["currency"], i["total"], "waits for the CFO")
 ```
 
 ## TypeScript SDK
