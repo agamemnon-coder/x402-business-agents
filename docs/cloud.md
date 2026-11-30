@@ -453,15 +453,16 @@ at once all read the final total and every one was refused; it now counts and re
   target that is their own address, and its record counts both. A staged export still open holds the person's data as it was, so the erasure ends it in the same
   write (its links stop working, its parts leave the store, and the owners see `export.ended_by_erasure`); an export
   being built at that moment is not kept. Every part fetched through a signed link is recorded (`export.part_downloaded`). The bookkeeping records stay: Dutch law keeps them for seven years (Article 52 AWR).
-- **Closing:** `POST /v1/close` ends access at once and sets the purge day to seven full years after the year of the
-  last record. The daily job (`scheduled`) removes a closed company's rows and documents after that day, leaving a
-  tombstone.
-- **Offboarding:** `POST /v1/offboarding` `{ confirm, export_id }` is the complete way out: a signed-in owner whose
+- **Closing:** `POST /v1/close` ends access at once and sets the purge day to the end of a 30-day grace period (30
+  November, compliance review; it was seven full years after the year of the last record, on Purser's own authority).
+  The daily job (`scheduled`) removes a closed company's rows and documents after that day, leaving a tombstone.
+- **Offboarding:** `POST /v1/offboarding` `{ confirm, export_id, archive_years? }` is the complete way out: a signed-in owner whose
   passkey was checked in the last five minutes (always, whatever the step-up setting; never a key), after downloading a
   staged export. It closes the company as above and, in the same write, replaces every person's name with a pseudonym
   and removes their e-mail, passkeys, linked sign-in accounts, sessions, invites and recovery requests, and the webhook,
   alert targets and chat hooks. The bookkeeping and its documents are kept unchanged until the purge day, so both hash
-  chains still verify. Recorded in the company's security events (`company.offboarded`) and the platform's security
+  chains still verify: 30 days, or, with `archive_years: 7` (the company's instruction, recorded with who and when), 31
+  December of the seventh year after the last record. Recorded in the company's security events (`company.offboarded`) and the platform's security
   log. The rules: [privacy/retention.md](privacy/retention.md); what is stored where: [privacy/data-inventory.md](privacy/data-inventory.md).
   Tests: `test/cloud-offboarding.test.ts`.
 
