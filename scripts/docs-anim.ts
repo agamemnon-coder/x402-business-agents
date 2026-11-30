@@ -3,10 +3,12 @@
 // CSS keyframes only (GitHub strips scripts), and every animation stops for a reader who asks for reduced motion: the
 // still picture is then the whole story. Every value drawn comes from a committed record or a document, named below.
 //   npm run docs:anim        writes docs/assets/anim/*.svg
+//   npm run visuals          writes them too, with the rest of the visual system (src/cli/visuals.ts; --check compares)
 // test/docs-anim.test.ts draws them again and compares them with the committed files.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { DEMO_RECORD, demoFigures } from "./readme-demo-svg.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 export const ANIM_DIR = join(ROOT, "docs/assets/anim");
@@ -22,10 +24,10 @@ const INK: Record<Theme, { bg: string; card: string; ink: string; muted: string;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const short = (h: string) => `${h.slice(0, 8)}…${h.slice(-4)}`;
 
-function frame(theme: Theme, w: number, h: number, label: string, css: string, body: string): string {
+function frame(theme: Theme, w: number, h: number, label: string, css: string, body: string, desc?: string): string {
   const c = INK[theme];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">
-<title>${esc(label)}</title>
+<title>${esc(label)}</title>${desc ? `\n<desc>${esc(desc)}</desc>` : ""}
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .bg{fill:${c.bg}}.card{fill:${c.card};stroke:${c.line}}.ink{fill:${c.ink}}.muted{fill:${c.muted}}.line{stroke:${c.line};fill:none}.rose{fill:${theme === "light" ? "#be123c" : "#fb7185"}}
@@ -165,10 +167,78 @@ ${cards}
   return frame(theme, w, h, "The emergency stop: one Face ID sets freeze; every agent payment is refused and every agent card is set INACTIVE at Airwallex, so a charge declines CARD_INACTIVE. Tested against stand-ins; CARD_INACTIVE checked live on a single card; the full stop has not been pulled live end to end.", css, body);
 }
 
+/** One payment's life (30 Nov 2026, the owner asked for "visuals, architecture, animations" on the community and
+ * architecture docs): the recorded /try walk the README's demo shows (DEMO_RECORD), stage by stage: proposed (Claude
+ * reads the invoice), checked (Purser's code; above the agent's limit it waits), signed (the CFO's passkey over the
+ * terms' SHA-256), the execution guard (the hash sent must be the hash signed), executed (the Airwallex sandbox payout);
+ * then the same signature sent with one cent more, refused at the guard, no transfer. Every word and figure is
+ * demoFigures()'s, read from the walk's record. Readable as a still: the cards and the refusal are always drawn; only
+ * the glows and the travelling dots move, and they stop under prefers-reduced-motion. A <title> and a <desc>. */
+export function paymentLife(theme: Theme): string {
+  const f = demoFigures();
+  const shortHash = (h: string) => `${h.slice(0, 8)}…${h.slice(-4)}`;
+  const amount = `${f.invoice.currency} ${f.invoice.amount}`, cent = `${f.invoice.currency} ${f.refused.amount}`;
+  const stages = [
+    { t: "1 · Proposed", a: "Claude reads the invoice", b: f.claude.line, c: PALETTE.indigo },
+    { t: "2 · Checked", a: `${f.checks.length} checks pass, in code`, b: `over ${f.limit}: CFO signs`, c: PALETTE.violet },
+    { t: "3 · Signed", a: "CFO's passkey signs", b: `SHA-256 ${shortHash(f.signed)}`, c: PALETTE.violet, mono: true },
+    { t: "4 · Execution guard", a: "checks the hash sent", b: "is the hash signed: yes", c: PALETTE.violet },
+    { t: "5 · Executed", a: "Airwallex sandbox payout", b: `${amount} · ${f.paid.status}`, c: PALETTE.emerald },
+  ];
+  const w = 960, h = 300, bw = 168, gap = 19, y = 78, ch = 74, cycle = 10, y2 = 194;
+  const x = (i: number) => 18 + i * (bw + gap);
+  const travel = x(4) - x(0);
+  const delays = stages.map((_, i) => `.d${i}{animation-delay:${((cycle * 0.5 * i) / 4).toFixed(2)}s}`).join("");
+  const css = `.glow{opacity:.16;animation:glow ${cycle}s linear infinite}${delays}
+@keyframes glow{0%{opacity:.16}3%{opacity:.9}14%{opacity:.16}100%{opacity:.16}}
+.pk{opacity:0;animation:pk ${cycle}s linear infinite}
+@keyframes pk{0%{opacity:1;transform:translateX(0)}50%{opacity:1;transform:translateX(${travel}px)}55%,100%{opacity:0;transform:translateX(${travel}px)}}
+.pr{opacity:0;animation:pr ${cycle}s linear infinite}
+@keyframes pr{0%,56%{opacity:0;transform:translateX(0)}58%{opacity:1;transform:translateX(0)}74%{opacity:1;transform:translateX(${x(3) - 18 - 330}px)}80%,100%{opacity:0;transform:translateX(${x(3) - 18 - 330}px)}}
+.no{animation:no ${cycle}s linear infinite}
+@keyframes no{0%,72%{opacity:.55}76%,94%{opacity:1}100%{opacity:.55}}`;
+  const cards = stages.map((s, i) => {
+    const bx = x(i);
+    return `<rect class="glow d${i}" x="${bx - 4}" y="${y - 4}" width="${bw + 8}" height="${ch + 8}" rx="12" fill="${s.c}"/>
+<rect class="card" x="${bx}" y="${y}" width="${bw}" height="${ch}" rx="9" stroke-width="1.5"/>
+<rect x="${bx}" y="${y}" width="6" height="${ch}" rx="3" fill="${s.c}"/>
+<text class="ink l" x="${bx + 16}" y="${y + 24}">${esc(s.t)}</text>
+<text class="muted s" x="${bx + 16}" y="${y + 43}">${esc(s.a)}</text>
+<text class="${s.mono ? "ink m" : "ink s"}" x="${bx + 16}" y="${y + 61}">${esc(s.b)}</text>`;
+  }).join("\n");
+  const arrows = stages.slice(1).map((_, i) => {
+    const ax = x(i) + bw + 2;
+    return `<path class="line" d="M${ax} ${y + ch / 2}h${gap - 9}" stroke-width="2"/><path d="M${ax + gap - 9} ${y + ch / 2 - 4}l5 4-5 4z" fill="${INK[theme].line}"/>`;
+  }).join("\n");
+  const gx = x(3), rw = x(4) + bw - gx;
+  const refusal = `<rect class="card" x="18" y="${y2}" width="330" height="64" rx="9" stroke-width="1.5"/>
+<rect x="18" y="${y2}" width="6" height="64" rx="3" fill="${PALETTE.amber}"/>
+<text class="ink l" x="34" y="${y2 + 24}">The same signature, one cent more</text>
+<text class="ink s" x="34" y="${y2 + 43}">${esc(cent)} instead of ${esc(amount)}</text>
+<text class="muted m" x="34" y="${y2 + 58}">SHA-256 ${esc(shortHash(f.refused.sent))}</text>
+<path class="line" d="M352 ${y2 + 32}H${gx - 8}" stroke-width="2" stroke-dasharray="5 4"/><path d="M${gx - 8} ${y2 + 28}l5 4-5 4z" fill="${INK[theme].line}"/>
+<path class="line" d="M${gx + bw / 2} ${y + ch + 2}V${y2 - 2}" stroke-width="2" stroke-dasharray="3 4"/>
+<g class="no"><rect x="${gx}" y="${y2}" width="${rw}" height="64" rx="9" fill="${PALETTE.rose}" opacity=".14"/>
+<rect x="${gx}" y="${y2}" width="${rw}" height="64" rx="9" fill="none" stroke="${PALETTE.rose}" stroke-width="2"/></g>
+<text class="l rose" x="${gx + 16}" y="${y2 + 24}">Refused at the execution guard: not the signed hash</text>
+<text class="ink s" x="${gx + 16}" y="${y2 + 44}">Nothing paid: ${f.refused.transfersBefore} transfers before, ${f.refused.transfersAfter} after.</text>
+<circle class="pr" cx="${18 + 330}" cy="${y2 + 32}" r="5" fill="${PALETTE.rose}"/>`;
+  const body = `<text class="ink t" x="18" y="30">One payment's life</text>
+<text class="muted s" x="18" y="50">Invoice ${esc(f.invoice.no)} from ${esc(f.invoice.vendor)}, ${esc(amount)}: one recorded walk through /try, ${esc(f.day)} 2026</text>
+${arrows}
+${cards}
+<circle class="pk" cx="${x(0) + bw / 2}" cy="${y + ch + 10}" r="5" fill="${PALETTE.violet}"/>
+${refusal}
+<text class="muted s" x="18" y="${h - 14}">From the walk's record (${DEMO_RECORD}). Test money only: the Airwallex sandbox; settlement simulated.</text>`;
+  const title = `One payment's life, from the /try walk of ${f.day} 2026: proposed, checked, signed, executed; one cent more is refused. Test money only.`;
+  const desc = `Invoice ${f.invoice.no} from ${f.invoice.vendor}, ${amount}. 1, proposed: Claude reads "${f.claude.line}". 2, checked: Purser's code passes ${f.checks.length} checks (${f.checks.join(", ")}); above the agent's ${f.limit} limit it waits for the CFO. 3, signed: the CFO's passkey signs the SHA-256 of the exact terms, ${shortHash(f.signed)}. 4, the execution guard checks that the hash sent is the hash signed. 5, executed: the Airwallex sandbox payout, ${f.paid.status}. Then the same signature sent with ${cent}: its terms hash to ${shortHash(f.refused.sent)}, not the signed hash, so the execution guard refuses it; nothing is paid (${f.refused.transfersBefore} transfers before, ${f.refused.transfersAfter} after). Test money only.`;
+  return frame(theme, w, h, title, css, body, desc);
+}
+
 /** Every animation, by file name. */
 export function animations(): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [name, draw] of Object.entries({ "money-path": moneyPath, "one-cent": oneCent, "hash-chain": hashChain, "emergency-stop": emergencyStop }))
+  for (const [name, draw] of Object.entries({ "money-path": moneyPath, "one-cent": oneCent, "hash-chain": hashChain, "emergency-stop": emergencyStop, "payment-life": paymentLife }))
     for (const theme of ["light", "dark"] as const) out[`${name}-${theme}.svg`] = draw(theme);
   return out;
 }

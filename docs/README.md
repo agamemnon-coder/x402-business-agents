@@ -6,7 +6,7 @@
 
 **Every Purser document, grouped by what you need it for; test money only throughout.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Tests: from assets/test-summary.json](https://img.shields.io/badge/tests%2C%20last%20full%20run-10239%20passing-16a34a?style=flat-square&labelColor=1f2937)](assets/test-summary.json)&nbsp;[![Coverage: from badges/coverage.json](https://img.shields.io/badge/coverage%2C%20run%20on%207d42f9209-95.1%25%20statements%20%C2%B7%2086.0%25%20branches-16a34a?style=flat-square&labelColor=1f2937)](evidence/coverage.md)&nbsp;[![Dafny: from badges/dafny.json](https://img.shields.io/badge/Dafny-172%20verified%2C%200%20errors-16a34a?style=flat-square&labelColor=1f2937)](evidence/formal-proofs.md)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper%20matrix-894%2F894%20refused-16a34a?style=flat-square&labelColor=1f2937)](evidence/tamper-matrix.md)&nbsp;[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-ff6b35?style=flat-square&labelColor=1f2937)](airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-0d9488?style=flat-square&labelColor=1f2937)](metal-award.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-ca8a04?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Tests: from assets/test-summary.json](https://img.shields.io/badge/tests%2C%20last%20full%20run-10239%20passing-15803d?style=flat-square&labelColor=0b1730)](assets/test-summary.json)&nbsp;[![Coverage: from badges/coverage.json](https://img.shields.io/badge/coverage%2C%20run%20on%207d42f9209-95.1%25%20statements%20%C2%B7%2086.0%25%20branches-15803d?style=flat-square&labelColor=0b1730)](evidence/coverage.md)&nbsp;[![Dafny: from badges/dafny.json](https://img.shields.io/badge/Dafny-172%20verified%2C%200%20errors-15803d?style=flat-square&labelColor=0b1730)](evidence/formal-proofs.md)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper%20matrix-894%2F894%20refused-15803d?style=flat-square&labelColor=0b1730)](evidence/tamper-matrix.md)&nbsp;[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-475569?style=flat-square&labelColor=0b1730)](airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-475569?style=flat-square&labelColor=0b1730)](metal-award.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](../README.md#built-with)
 
 [Start here](#start-here) · [Contents](#contents) · [Product](#product) · [Security & compliance](#security--compliance) · [Evidence & runs](#evidence--runs) · [Operations](#operations) · [Contributing](#contributing) · [History](#history)
 
@@ -21,7 +21,7 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/architecture-wide-dark.svg"><img src="assets/architecture-wide-light.svg" alt="AI agents propose; three layers that do not trust each other can each stop a payment: Purser's checks in code, the CFO's Face ID over the exact terms above a limit, the rail's own controls; then the ledger. Sandbox and testnet runs, test money." width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/anim/money-path-dark.svg"><img src="assets/anim/money-path-light.svg" alt="Animated: one payment's path. An AI agent proposes; Purser's checks in code; above the limit the CFO's passkey (Face ID) signs the exact terms; the rail's own control (Airwallex, Alta); then the books. Each step can stop the payment. Test money only." width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/anim/payment-life-dark.svg"><img src="assets/anim/payment-life-light.svg" alt="One payment's life, from the recorded /try walk of 21 Nov 2026: invoice BTX-2026-21 from Bergtex Textil GmbH, EUR 1,850.00. Proposed: Claude reads the invoice. Checked: three checks pass in Purser's code; above the agent's EUR 500.00 limit the CFO signs. Signed: the CFO's passkey signs the SHA-256 of the exact terms. The execution guard checks that the hash sent is the hash signed. Executed: the Airwallex sandbox payout, PAID. The same signature sent with EUR 1,850.01 is refused at the execution guard: nothing paid. Test money only." width="100%"></picture>
 
 ## Start here
 
@@ -87,7 +87,7 @@ flowchart LR
     E3["The submission<br/>submission, requirements"]
   end
   OPS["Operations<br/>install, run-it,<br/>runbook, releasing"]
-  CON["Contributing<br/>CONTRIBUTING, GOVERNANCE,<br/>SECURITY, decisions"]
+  CON["Contributing<br/>CONTRIBUTING, GOVERNANCE,<br/>SECURITY, CODE_OF_CONDUCT,<br/>SUPPORT, decisions"]
   START["Start here<br/>the five files above"] --> PROD & SEC & EV & OPS & CON
   classDef purser fill:#5996f9,stroke:#246bdd,color:#ffffff
   classDef rails fill:#0ea5e9,stroke:#0369a1,color:#111827
@@ -105,7 +105,7 @@ flowchart LR
 | 🛡️ | [Security & compliance](#security--compliance) | The threat model, the controls, the assurance case, compliance. |
 | 📊 | [Evidence & runs](#evidence--runs) | Every live run, the evaluations, the hackathon submission. |
 | ⚙️ | [Operations](#operations) | Install, run, release, recover. |
-| 🤝 | [Contributing](#contributing) | How changes are made, decided and recorded. |
+| 🤝 | [Contributing](#contributing) | How to contribute, who decides, how to report, where to ask. |
 | 🗂️ | [History](#history) | Superseded documents, kept as they were. |
 
 ## Product
@@ -114,7 +114,7 @@ flowchart LR
 
 - [how-it-works.md](how-it-works.md): the code in five files, one payment end to end, and the worst case the policy allows.
 - [in-depth.md](in-depth.md): the README's sections in full: what ran live with one id per rail, where each judging criterion is proven, Try step by step, what is real and what is mock; what is live and what is simulated, run by run: [in-depth.md](in-depth.md#whats-live-whats-simulated-run-by-run).
-- [architecture.md](architecture.md): architecture, tooling and credits; where it runs: [architecture.md](architecture.md#where-it-runs).
+- [architecture.md](architecture.md): the architecture at a glance (agents, policy and terms, the passkey, the execution guard, the rails), one payment's life animated, [where it runs](architecture.md#where-it-runs), where the data lives, the road to production and the code map.
 - [diagrams.md](diagrams.md): Purser in five diagrams (who holds which limit, one payment end to end, the mandate on Alta, where it runs), drawn by GitHub from Mermaid.
 - [finance-value.md](finance-value.md): for a CFO or finance reader: the invoice job step by step, measured cost and time per invoice, the controls mapped, the books, and what is not proven yet.
 - [enterprise.md](enterprise.md): what a finance team gets beyond the demo, each with where to check it.
@@ -233,11 +233,15 @@ the longer list.
 
 ## Contributing
 
-- [CONTRIBUTING.md](../CONTRIBUTING.md): before you open a pull request, the rules this repository keeps, coding style, tests with every change, and the sign-off (DCO).
-- [GOVERNANCE.md](../GOVERNANCE.md): who decides, the roles, how changes and releases are made, how a second maintainer joins, continuity.
-- [decisions.md](decisions.md): decisions taken during the build, each with its reason and its cost if wrong; [adr/README.md](adr/README.md): the same decisions as an index of architecture decision records (date, status, superseded by which), and the template for new ones.
-- [SECURITY.md](../SECURITY.md): how to report a vulnerability, and how a report is handled.
-- [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md): the code of conduct.
+| Document | What it is for |
+|---|---|
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | Your first five minutes, where the code lives, the rules, coding style, tests with every change, the sign-off (DCO), code review, first tasks. |
+| [GOVERNANCE.md](../GOVERNANCE.md) | Who decides, the roles (one maintainer today), how changes and releases are made, how a second maintainer joins, continuity. |
+| [SECURITY.md](../SECURITY.md) | How to report a vulnerability privately, and how a report is handled. |
+| [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | The Contributor Covenant 3.0, and how a conduct report is made and handled, in private. |
+| [SUPPORT.md](../SUPPORT.md) | Where to ask, and what to expect back. |
+| [ROADMAP.md](../ROADMAP.md) and [CHANGELOG.md](../CHANGELOG.md) | What shipped and what is intended; every merged pull request. |
+| [decisions.md](decisions.md) and [adr/README.md](adr/README.md) | Decisions taken during the build, each with its reason and its cost if wrong, and the same as architecture decision records. |
 
 ## History
 
