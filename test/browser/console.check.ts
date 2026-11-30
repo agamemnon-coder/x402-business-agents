@@ -9,6 +9,7 @@ import { TRY_DEMO_DEFAULTS } from "../../src/policy/companyDefaults.js";
 import { t as tr } from "../../src/ui/i18n.js";
 import { createHash } from "node:crypto";
 import { approvalChallengeOf } from "../../src/lib/challengeDomain.js";
+import { SIGNIN_DEMO_INVOICE } from "../../cloud/src/signInLook.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
@@ -162,7 +163,7 @@ for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], 
   ok(await p.locator(".auth .btn.primary").count() === 1 && await p.isVisible("#guest") && await p.isVisible(".auth .alt a[href='#/start']") && await p.locator(".auth p.what, .auth .pk-note").count() === 0, `${tag}: one primary action (the passkey), set it up, the guest way, no paragraph`);
   ok(await p.isVisible(".hero .side-mk") && (await p.textContent(".hero .side h2"))?.trim() === tr("en", "cs.side.title") && await p.isVisible(".hero canvas.si-globe") && await p.locator("canvas.si-wave").count() === 0, `${tag}: the panel: the mark, Purser Cloud, the Earth's horizon`);
   // On a laptop, a card floats near the arc: the demo company's own invoice that waits for the CFO's Face ID, labelled demo.
-  if (width >= 1024) { const fl = (await p.textContent(".hero .si-float")) ?? ""; ok(await p.isVisible(".hero .si-float") && fl.includes("EUR 1,309.00") && fl.includes(tr("en", "cs.side.demo")), `${tag}: the demo invoice floats near the arc, labelled demo`); }
+  if (width >= 1024) { const fl = (await p.textContent(".hero .si-float")) ?? ""; ok(await p.isVisible(".hero .si-float") && fl.includes(SIGNIN_DEMO_INVOICE.amount) && fl.includes(SIGNIN_DEMO_INVOICE.vendor) && fl.includes(tr("en", "cs.side.demo")), `${tag}: the demo invoice floats near the arc, labelled demo`); }
   const drawn = await p.evaluate(() => { const c = document.querySelector("canvas.si-globe") as HTMLCanvasElement | null; if (!c || !c.width) return 0; const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i]! > 0) n++; return n; });
   ok(drawn > 50, `${tag}: the globe is drawn (${drawn} samples)`);
   if (width >= 1024) ok(await p.locator(".hero .side li").count() === 3 && await p.isVisible(".hero .side ul"), `${tag}: the panel's three small points`);
