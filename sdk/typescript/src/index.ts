@@ -142,9 +142,9 @@ export class Purser {
     this.#signal = o.signal;
   }
 
-  /** A client from PURSER_URL and PURSER_API_KEY (the platform's environment, where it has one). */
+  /** A client from PURSER_BASE_URL (or PURSER_URL) and PURSER_API_KEY (the platform's environment, where it has one). */
   static fromEnv(env: Record<string, string | undefined> = platformEnv()): Purser {
-    return new Purser({ baseUrl: env.PURSER_URL ?? "", apiKey: env.PURSER_API_KEY ?? "" });
+    return new Purser({ baseUrl: env.PURSER_BASE_URL || env.PURSER_URL || "", apiKey: env.PURSER_API_KEY ?? "" });
   }
 
   async #call<T>(op: OperationId, id?: string, query?: Record<string, string | number | undefined>): Promise<T> {

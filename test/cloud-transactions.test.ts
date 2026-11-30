@@ -76,7 +76,7 @@ describe("the transactions register in the cloud", () => {
     expect(((await get("/v1/transactions", other.key)).json as { items: unknown[] }).items).toEqual([]);
     const theirs = await get(`/v1/transactions/${encodeURIComponent("transfer:req-1")}`, other.key);
     expect(theirs.status).toBe(404);
-    expect(theirs.json).toEqual({ error: "no transaction", code: "not_found" });
+    expect(theirs.json).toEqual({ error: "no transaction", code: "not_found", request_id: theirs.res.headers.get("x-request-id") });
     expect(((await get("/v1/transactions/summary", other.key)).json as { totals: unknown[] }).totals).toEqual([]);
   });
 
@@ -86,7 +86,7 @@ describe("the transactions register in the cloud", () => {
       expect([q, r.status, r.json.code]).toEqual([q, 400, "bad_request"]);
       expect(typeof r.json.error).toBe("string");
     }
-    expect((await c.req("GET", "/v1/no-such-thing", { key: tenant.key })).json).toEqual({ error: "no such route", code: "not_found" });
+    expect((await c.req("GET", "/v1/no-such-thing", { key: tenant.key })).json).toEqual({ error: "no such route", code: "not_found", request_id: expect.any(String) });
     expect((await c.req("GET", "/v1/transactions")).json).toMatchObject({ code: "unauthorized" });
   });
 });

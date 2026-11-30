@@ -38,7 +38,7 @@ Once it is published: `npm install purser-client`. Or use it from this repositor
 ## Quickstart
 
 ```sh
-export PURSER_URL=https://purser.example.com     # your Purser Cloud
+export PURSER_BASE_URL=https://purser.example.com     # your Purser Cloud (PURSER_URL works too)
 export PURSER_API_KEY=pck_...                    # an owner makes it: scopes read and propose; never in code
 ```
 
@@ -86,4 +86,4 @@ console.log(p.status);   // PENDING_APPROVAL, then APPROVED and EXECUTED, or REJ
   client: check `getProposal` or `listPayableInvoices` first.
 - Requests carry `User-Agent: purser-client/<version>`. A proposal's `status` is a `ProposalStatus`
   (`PENDING_APPROVAL`, `APPROVED`, `EXECUTED`, `FAILED`, `REJECTED` or `EXPIRED`). `Purser.fromEnv()` reads
-  `PURSER_URL` and `PURSER_API_KEY` where the platform has `process.env`; elsewhere pass the values.
+  `PURSER_BASE_URL` (or `PURSER_URL`) and `PURSER_API_KEY` where the platform has `process.env`; elsewhere pass the values.

@@ -67,9 +67,9 @@ class Purser:
 
     @classmethod
     def from_env(cls, env: Optional[Dict[str, str]] = None) -> "Purser":
-        """A client from PURSER_URL and PURSER_API_KEY."""
+        """A client from PURSER_BASE_URL (or PURSER_URL) and PURSER_API_KEY."""
         e = os.environ if env is None else env
-        return cls(e.get("PURSER_URL", ""), e.get("PURSER_API_KEY", ""))
+        return cls(e.get("PURSER_BASE_URL") or e.get("PURSER_URL") or "", e.get("PURSER_API_KEY", ""))
 
     def _call(self, op: str, id: Optional[str] = None, query: Optional[Dict[str, Any]] = None) -> Any:
         method, path = OPERATIONS[op]

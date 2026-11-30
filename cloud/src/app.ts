@@ -7,7 +7,7 @@ import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { approveRecovery, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
-import { AuthError, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { tellEveryOwner } from "./ownerNotice.js";
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
@@ -59,7 +59,7 @@ import { DEAD_SESSIONS_PER_MINUTE, isTryTenant, noteTryFail, TryRefused, type Tr
 import { SwitchRefused } from "./try/switches.js";
 import { noteRequest } from "./try/metrics.js";
 import { stageApproved } from "./try/stage.js";
-import { DEMO_END, DEMO_SLUG, guestSession, isDemoTenant } from "./guest/guest.js";
+import { DEMO_END, DEMO_SLUG, ensureDemoCompany, guestSession, isDemoTenant } from "./guest/guest.js";
 import { dashboard } from "./dashboard.js";
 import { claudeRoutes, isClaudePath, isMcpPath, mcpChallenge } from "./claude/routes.js";
 import type { AwxReadPort } from "./claude/awxCodemode.js";
@@ -1175,8 +1175,11 @@ export function ensureSchema(sql: Sql): Promise<void> {
 export async function handle(req: Request, env: CloudEnv): Promise<Response> {
   const started = Date.now();
   const audit: Audit = {};
+  // One id per request (HTTP basics, 30 Nov): Cloudflare's cf-ray when the edge sent one, else a random id. On every
+  // answer (X-Request-Id), in every JSON error body (request_id) and in the request's log lines.
+  const requestId = requestIdOf(req);
   // The baseline security headers each answer lacks (./baseHeaders.ts): one place for the API, redirects and files.
-  const res = withBaseline(await route(req, env, audit));
+  const res = await withRequestId(withBaseline(await route(req, env, audit, requestId)), requestId, new URL(req.url).pathname);
   // A key in its last 14 days says so on each answer, with what to do (./keyExpiry.ts; ASVS V2.3.3).
   const renewal = renewalNotice(audit.keyExpiresAt, (env.now ?? (() => new Date()))());
   if (renewal) res.headers.set(KEY_RENEWAL_HEADER, renewal);
@@ -1186,17 +1189,50 @@ export async function handle(req: Request, env: CloudEnv): Promise<Response> {
   if (env.tryIt && path.startsWith("/v1/")) await noteRequest(env.sql, pattern, res.status, Date.now() - started, new Date());
   // Who and from where (ASVS V7.1.4): the key or person's id, the platform admin key's id, the address cut to its network.
   logEvent(res.status >= 500 ? "error" : res.status === 401 || res.status === 403 || res.status === 429 ? "warn" : "info", "request", {
-    method: req.method, route: pattern, status: res.status, ms: Date.now() - started, tenant: audit.tenant ?? null,
+    request_id: requestId, method: req.method, route: pattern, status: res.status, ms: Date.now() - started, tenant: audit.tenant ?? null,
     caller: audit.admin ? `platform:${audit.admin}` : audit.actor ?? null, ip: truncatedIp(req.headers.get("cf-connecting-ip")) });
   // Sign-ins, refusals, limits, the admin's actions and access changes (./securityAudit.ts); the console's pages are not.
   if (pattern !== "console") await auditRequest(env, req, res, pattern, audit, (env.now ?? (() => new Date()))());
   return res;
 }
 
+/** The request's id: Cloudflare's cf-ray when it looks like one (the edge sets it; a client cannot), else 16 random characters. */
+export function requestIdOf(req: Request): string {
+  const ray = req.headers.get("cf-ray") ?? "";
+  return /^[A-Za-z0-9-]{8,64}$/.test(ray) ? ray : randomToken(12);
+}
+
+/** The bearer scheme a 401 on the API names (RFC 6750 section 3); /mcp names its own, with the resource metadata. */
+export const API_CHALLENGE = 'Bearer realm="purser"';
+
+/**
+ * The answer with its request id: the X-Request-Id header on every answer, request_id in a JSON error's body, and a
+ * 401 on /v1/* that names no scheme yet says Bearer realm="purser". The status and every other header are kept.
+ */
+async function withRequestId(res: Response, requestId: string, path: string): Promise<Response> {
+  if (res.status === 101) return res;
+  const headers = new Headers(res.headers);
+  headers.set("x-request-id", requestId);
+  if (res.status === 401 && path.startsWith("/v1/") && !headers.has("www-authenticate")) headers.set("www-authenticate", API_CHALLENGE);
+  let body: BodyInit | null = res.body;
+  if (res.status >= 400 && /^application\/(?:[\w.+-]+\+)?json\b/i.test(headers.get("content-type") ?? "")) {
+    const text = await res.text();
+    body = text;
+    try {
+      const parsed = JSON.parse(text) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && "error" in parsed && !("request_id" in parsed)) {
+        body = JSON.stringify({ ...(parsed as Record<string, unknown>), request_id: requestId });
+        headers.delete("content-length");
+      }
+    } catch { /* not JSON after all: kept as it was */ }
+  }
+  return new Response(body, { status: res.status, statusText: res.statusText, headers });
+}
+
 /** Claude's web origins, which may call /mcp from a browser (cloud/src/claude/routes.ts). */
 const CLAUDE_ORIGINS = new Set(["https://claude.ai", "https://claude.com"]);
 
-async function route(req: Request, env: CloudEnv, audit: Audit): Promise<Response> {
+async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""): Promise<Response> {
   const now = (env.now ?? (() => new Date()))();
   const url = new URL(req.url);
   try {
@@ -1231,7 +1267,13 @@ async function route(req: Request, env: CloudEnv, audit: Audit): Promise<Respons
     const candidates = ROUTES.map((r) => ({ r, p: match(url.pathname, r.path) })).filter((x) => x.p);
     if (!candidates.length) return err(404, "no such route");
     const hit = candidates.find((x) => x.r.method === req.method);
-    if (!hit) return err(405, `use ${candidates.map((x) => x.r.method).join(" or ")}`);
+    if (!hit) {
+      // Allow (RFC 9110 section 15.5.6): the methods this path takes.
+      const methods = [...new Set(candidates.map((x) => x.r.method))];
+      const refused = err(405, `use ${methods.join(" or ")}`);
+      refused.headers.set("allow", methods.join(", "));
+      return refused;
+    }
     const ctx: Ctx = { env, req, url, now, params: hit.p!, caller: null, db: null, audit };
     audit.platform = hit.r.need === "platform";
     const rate = env.rate ?? { perMinute: 600, signInPerMinute: 30 };
@@ -1279,6 +1321,13 @@ async function route(req: Request, env: CloudEnv, audit: Audit): Promise<Respons
         await tryGate(env.sql, caller.tenantId, req.method, hit.r.path, now);
         // A test company's writes come from the demo's page only, which always says where it is.
         if (req.method !== "GET" && req.headers.get("origin") === null) return tryError(json, 403, "forbidden", "this request must come from the hands-on demo's own page");
+      }
+      // The demo company's public read-only key (./auth.ts DEMO_API_KEY): the read API's GETs only, under its own limit
+      // per address, on the demo company as seeded. Refused before anything else of the route is asked.
+      if (caller.purpose === DEMO_API_PURPOSE) {
+        if (req.method !== "GET" || !isReadRoute(hit.r)) return err(403, "the demo company's public, read-only key reads the /v1 read API only (GET): it never writes, proposes or pays; make your own key in Purser Cloud");
+        if (!(await withinRate(env.sql, `demo-api:${ip}`, now, { windowSec: 60, max: DEMO_API_PER_MINUTE }))) return err(429, "the demo company's public key: too many requests from this address; wait a minute");
+        await ensureDemoCompany(env.sql, env.blobs, now);
       }
       need(caller, hit.r.need);
       // The starter key makes the first owner's passkey and nothing else (red team round 5): who it is, the company's
@@ -1348,7 +1397,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit): Promise<Respons
     if (e instanceof WriteConflict) return err(409, "another change for this company landed at the same time; nothing of this request was written: send it again");
     // Nothing internal leaks: the caller gets a reference, the log gets the error.
     const ref = randomToken(6);
-    logEvent("error", "internal_error", { ref, error: e instanceof Error ? e.message : String(e) }, now);
+    logEvent("error", "internal_error", { ref, request_id: requestId, error:e instanceof Error ? e.message : String(e) }, now);
     return err(500, `internal error (reference ${ref})`);
   }
 }

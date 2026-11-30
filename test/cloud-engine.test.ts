@@ -538,7 +538,7 @@ describe("the engine's limit on reading the events, through the route", () => {
       c.env.engine = (tenantId) => ({ ...wired(tenantId), events: async () => { throw new SlowDown(600, "slow down: at most 2 reads of the events a second"); } });
       const r = await c.req("GET", "/v1/engine/events?after=0", { key: t.session });
       expect(r.status).toBe(429);
-      expect(r.json).toEqual({ error: "slow down: at most 2 reads of the events a second", code: "slow_down", retry_ms: 600 });
+      expect(r.json).toEqual({ error: "slow down: at most 2 reads of the events a second", code: "slow_down", retry_ms: 600, request_id: expect.any(String) });
     } finally { c.close(); }
   });
 });

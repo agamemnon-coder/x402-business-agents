@@ -24,7 +24,7 @@ own top-level `purser` package, and two packages of one name in one environment 
 ## Quickstart
 
 ```sh
-export PURSER_URL=https://purser.example.com     # your Purser Cloud
+export PURSER_BASE_URL=https://purser.example.com     # your Purser Cloud (PURSER_URL works too)
 export PURSER_API_KEY=pck_...                    # an owner makes it: scopes read and propose; never in code
 ```
 
