@@ -406,6 +406,34 @@ Who acts:
 What the cloud records for an owner to see afterwards: `GET /v1/security/events` (owner recoveries, staged exports and
 their downloads), `GET /v1/status` (last runner push, mail queue, quota use, alerts, webhook state).
 
+### Integrity alarms (added 30 November, security review)
+
+`integrity.alarm` in the platform's security log (`GET /v1/admin/security-log?kind=integrity.alarm`; one raises the
+`integrity` alarm) means a protection could not do its job. Its `what` says which:
+
+- **`confirmation_undelivered`**: the confirmation of an approval reached no alert target, or one failed or was capped.
+  With a cancel window the payment is held (`GET /v1/engine`, `cancel_window.held`); every owner was told
+  (`confirmation.undelivered`). Find out why (the company's `alert.delivery` events: provider down, no provider set,
+  capped), then the CFO either releases it signed in (`POST /v1/engine/proposals/{id}/release`) after checking the terms
+  another way, or cancels it. Tested (`test/cloud-confirm-hold.test.ts`); not yet exercised on a deployment.
+- **`audit_checkpoint_reset`**: a company engine's checkpoints started afresh (`first_use` for a new company or a newly
+  set secret; `owner_reset` after an anchor set to 0; `anchor_missing` when the D1 anchor was gone while checkpoints were
+  stored). Every owner was told (`audit.checkpoint_reset`). A `first_use` right after a company was made is expected; any
+  other is treated as "The audit log does not match its checkpoint" above: compare with the copies the company's
+  webhook received (`audit.checkpoint`), and find who changed D1. Tested (`test/cloud-checkpoint-witness.test.ts`).
+- A **`sealed.unopenable`** security event of a company (and the error line `sealed_value_unopenable`): a stored secret
+  opens with no sealing key this cloud has. Restore `OAUTH_TOKEN_KEY_PREVIOUS` if a rotation dropped it too early
+  ("A leaked key, session or admin token", the sealing key); otherwise an owner sets the target, webhook or connection
+  again.
+
+New alert targets, webhooks and chat hooks wait 24 hours before they hear anything (`ALERT_TARGET_DELAY_HOURS`); a
+second owner confirms one sooner (`POST /v1/alerts/pending/{id}/confirm`). A company with one owner waits the full day.
+
+New companies' engines are created in the EU (`ENGINE_JURISDICTION`, `eu` unless set to `global`; recorded in D1
+`engine_placements`). An existing company keeps its object outside a jurisdiction: moving it is an export into a new EU
+object and a placement row changed by hand, a procedure not written or exercised yet. Do not insert an `eu` row for an
+existing company: its engine would then be a new, empty object.
+
 ### D1 or R2 down
 
 - **What you see:** `GET /v1/health` answers 503 when the database does not (tested: `test/cloud-golive.test.ts`), or

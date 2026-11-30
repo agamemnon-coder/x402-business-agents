@@ -110,6 +110,8 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PURSER_CLOUD_CHECKPOINT_KEY` | Signed audit checkpoints in the hosted engine (30 Nov): at least 32 random bytes (`openssl rand -base64 32`); each company's Ed25519 checkpoint key is derived from it with HKDF-SHA256 and the company's id (`cloud/src/engine/checkpoints.ts`), so one company's key signs nothing for another. Unset: checkpoints off, as before. Only in the Worker's env: never in D1, the object's storage or a log | Worker secret | maintainer | 1 year, or at once on suspicion, by `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` (Rotation) |
 | `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` | The checkpoint secret before a rotation, set only during one: each company's old key hands its chain to its new key at the engine's next start | Worker secret | maintainer | removed once every company's engine has started after the rotation |
 | `APPROVAL_KEY_COOLING_HOURS` | Not a secret: the cooling-off before a new approval key may approve (72 h by default) | Worker var | maintainer | not applicable |
+| `ALERT_TARGET_DELAY_HOURS` | Not a secret: how long a new or changed alert target, webhook or chat hook hears nothing unless a second owner confirms it (24 h by default; security review, 30 Nov) | Worker var | maintainer | not applicable |
+| `ENGINE_JURISDICTION` | Not a secret: where a company made from now on gets its engine object (`eu` by default, or `global`) | Worker var | maintainer | not applicable |
 
 ### The site and relay (`kit11`; Worker secrets)
 
