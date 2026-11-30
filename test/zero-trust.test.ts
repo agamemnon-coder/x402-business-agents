@@ -244,7 +244,9 @@ const stable = (text: string): string => temps.reduce((t, dir) => t.replaceAll(d
   .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "<id>")
   .replace(/"[A-Za-z0-9_-]{43}"/g, '"<challenge>"')
   .replace(/\b(0x)?[0-9a-f]{64}\b/g, "<hash>")
-  .replace(/\bu_[A-Za-z0-9]{12}\b/g, "<user id>");
+  .replace(/\bu_[A-Za-z0-9]{12}\b/g, "<user id>")
+  // 30 Nov (the merge): quantum-forged-checkpoint names the ML-DSA-65 key, derived from the run's fresh dev key.
+  .replace(/\b(ML-DSA-65 key) [0-9a-f]{3,64}\b/g, "$1 <key id>");
 
 // ---------------------------------------------------------------------------------------------------------------------
 // What a test reports, and how a stop is attributed to a layer.

@@ -17,7 +17,6 @@
 | **Entered for the Metal Award and the Visa Award** since 7 Nov; the Visa Award on the Airi run, never on TAP | [decisions.md](../decisions.md) (D27, D28) |
 | **189 checks passed**, 3 could not run here, 0 failed (15 Nov, `npm run verify-all`) | [verification-2026-11-15.md](verification-2026-11-15.md) · [.json](verification-2026-11-15.json) |
 | **Airwallex API coverage**: 56 endpoints the code calls; 45 in a committed sandbox run record, 3 named only by tests, 8 in the code only (19 Nov, `npm run airwallex:coverage`, offline) | [airwallex-api-coverage.md](airwallex-api-coverage.md) · [.json](airwallex-api-coverage.json) |
-| **Restore drill**: a demo company's runner backed up, destroyed and restored; hash chain and signed checkpoints verified, no invoice paid twice, recovery time measured (30 Nov, `npm run drill:restore`, offline) | [restore-drill.md](restore-drill.md) · [.json](restore-drill.json) |
 | **Tamper matrix**: every signed field of the 6 receipts and proof bundles committed here changed by one step (a cent, a digit, a letter, a second); 894 changed copies, 894 refused, 0 accepted; all 6 originals verify (19 Nov, `npm run tamper-matrix`, offline) | [tamper-matrix.md](tamper-matrix.md) · [.json](tamper-matrix.json) |
 
 ## Red team v2, chaos for money, fuzzing (local)
@@ -33,6 +32,12 @@ Three evidence sets run on this computer only: no request reaches the live site,
 Since 19 November all three also run every night in CI with more runs and a new seed each night ([nightly-evidence.yml](../../.github/workflows/nightly-evidence.yml)): any broken invariant, failed property or failed attack fails the run, the reports are kept as artifacts, and nothing is committed; the reports here stay the dated, committed runs. The OWASP ZAP baseline scan of our two test sites (passive, weekly in CI): [dast-zap-2026-11-19.md](dast-zap-2026-11-19.md).
 
 Also here: [approval-page.json](approval-page.json), the SHA-256 and CSP of each approval page as this commit serves it (`npm run approval-page-record`); `npm run verify-approval-page -- <url>` checks a live page against it. And [mutation testing](mutation-testing.md) ([.json](mutation-testing.json)), partial. These are bugs planted in the money-critical code to see whether the tests catch them. The proof-bundle verifier caught 15 of 51 before and 50 of 51 after the new tests. On 20 November the Stryker groups were redefined to run every test file that imports each module; one group (hash first) was measured before and after its new tests, the rest are not finished (`npm run mutation`, offline).
+
+## Restore drill (local)
+
+A demo company's runner backed up, destroyed and restored on this computer: the hash chain and the signed checkpoints
+verified, no invoice paid twice, the recovery time measured (30 Nov, `npm run drill:restore`, offline):
+[restore-drill.md](restore-drill.md) · [.json](restore-drill.json).
 
 ## What the organisers answered
 

@@ -13,7 +13,7 @@
 import { DEMO_URL, PROMO_LINK, PROMO_URL } from "../config/brand.js";
 import { filmId } from "../config/film.js";
 import { WALKTHROUGH, chapters, narration, resolveCut, total, type Placed } from "../film/cuts.js";
-import { LABELS, runsSeen, type RunShown } from "../film/key.js";
+import { ALTA, LABELS, runsSeen, type RunShown } from "../film/key.js";
 import { filmStills, stillAsset } from "../film/stills.js";
 import { esc, icon, page, TRY_URL } from "./ui.js";
 
@@ -97,7 +97,9 @@ export function filmFacts(placed: Placed[] = resolveCut(WALKTHROUGH), stills: Re
 export function filmWatchPage(o: { id?: string | null; runs?: RunShown[] } = {}): string {
   const id = o.id === undefined ? WATCH_VIDEO.id : o.id === null ? null : filmId(o.id);
   const f = filmFacts();
-  const runs = o.runs ?? runsSeen();
+  // "Alta (formerly Metal)" on the first Alta card only, "Alta" after it: the former name once per page, the first time
+  // (test/formerly.test.ts; 30 Nov, the merge of the buyer-review fixes).
+  const runs = (o.runs ?? runsSeen()).map((r, i, all) => (r.rail === ALTA && all.findIndex((x) => x.rail === ALTA) < i ? { ...r, rail: "Alta" } : r));
   const len = WATCH_VIDEO.length;
   const img = f.poster ? `<img src="assets/${f.poster}" alt="" width="1600" height="900" fetchpriority="high">` : "";
   const over = (right: string) => `<span class="over">${right}</span>`;

@@ -40,7 +40,7 @@ export const RISK_ROWS: readonly RiskRow[] = [
   {
     risk: "Separation of duties", ids: "PC-05",
     control: "Above set amounts two different people's passkeys are needed, and whoever proposed a change never approves it.",
-    records: [{ href: "docs/runs/2026-11-12-faceid-onchain.md", label: "Approval 2 of 2, 12 Nov (second approver: a test passkey)" }],
+    records: [{ href: "docs/runs/2026-11-12-faceid-onchain.md", label: "Both approvals, 12 Nov (the second approver: a test passkey)" }],
   },
   {
     risk: "Audit trail", ids: "PC-10",

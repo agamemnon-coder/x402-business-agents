@@ -66,7 +66,8 @@ export const ACTIVITIES: readonly Activity[] = [
     id: "R3", controller: "customer", name: "Accounts payable and bookkeeping", purpose: "Read supplier invoices, check them, pay them and keep the books",
     basis: "Art. 6(1)(b) contracts with suppliers; (c) bookkeeping (Art. 2:10 BW, Art. 52 AWR)", subjects: "Suppliers who are natural persons (sole traders), the suppliers' contacts",
     data: "Names, addresses, bank details (IBAN, BIC; on the runner the last four and a hash where the full number is not needed; in the audit log, which goes to Purser Cloud, an account's last four only), invoices, documents and the e-mails they came in (an inbox sender named in the audit log by the domain only)",
-    rows: ["invoices", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections"],
+    // 30 Nov (the merge): the AP clerk's work on held invoices, the ERP's approved bills, the money routes' replays.
+    rows: ["invoices", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -81,7 +82,8 @@ export const ACTIVITIES: readonly Activity[] = [
     id: "R5", controller: "customer", name: "Disputes and the agents' work", purpose: "Handle customer disputes and keep what the agents said and did",
     basis: "Art. 6(1)(b) contract; (f) investigating a disputed payment", interests: "The company's interest in resolving a disputed payment and in being able to show what its agents did and why", subjects: "Customers in a dispute, suppliers quoted in a message",
     data: "Claims and evidence, agents' messages (may quote invoice data), the relay's inbox and webhook bodies",
-    rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries"], recipients: ["anthropic", "cloudflare", "airwallex"],
+    // 30 Nov (the merge): the company's own evidence sink, where the record of what its agents did is copied.
+    rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries", "evidence_sinks"], recipients: ["anthropic", "cloudflare", "airwallex"],
     retention: "disputes with the books; the agents' messages a year ([retention](retention.md))",
   },
   {
