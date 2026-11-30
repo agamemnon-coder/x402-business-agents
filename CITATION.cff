@@ -1,0 +1,24 @@
+# Citation metadata (Citation File Format 1.2.0, https://citation-file-format.github.io). GitHub shows it as
+# "Cite this repository". The version is package.json's; the release date is left out until the tag exists.
+cff-version: 1.2.0
+message: "If you use or refer to Purser, please cite it as below."
+type: software
+title: "Purser: a control layer between AI agents and a company's money"
+abstract: >-
+  AI agents pay supplier invoices within the limits a CFO sets; above a limit, the CFO signs the exact terms with a
+  passkey, and one changed cent no longer matches the signature. Built for Starter Kit 11 ("x402 Business Agents") of
+  the Airwallex Agentic Banking Hackathon. Test money only: the Airwallex sandbox and the Alta (formerly Metal) testnet.
+authors:
+  - alias: agamemnon-coder
+repository-code: "https://github.com/agamemnon-coder/x402-business-agents"
+url: "https://kit11.max-31b.workers.dev"
+license: MIT
+version: 1.6.0
+keywords:
+  - ai-agents
+  - agentic-payments
+  - passkeys
+  - webauthn
+  - airwallex
+  - x402
+  - mcp
