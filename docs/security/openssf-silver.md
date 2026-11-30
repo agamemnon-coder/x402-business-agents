@@ -133,7 +133,7 @@ https://github.com/agamemnon-coder/x402-business-agents/blob/main/GOVERNANCE.md:
 
 #### `code_of_conduct` (MUST): **Met**
 
-Contributor Covenant 2.1 in the standard location: https://github.com/agamemnon-coder/x402-business-agents/blob/main/CODE_OF_CONDUCT.md, linked from CONTRIBUTING.md.
+Contributor Covenant 3.0 (since 30 November 2026; 2.1 before) in the standard location: https://github.com/agamemnon-coder/x402-business-agents/blob/main/CODE_OF_CONDUCT.md, linked from CONTRIBUTING.md. Reports go privately, through GitHub's Report content or a private message to the maintainer.
 
 #### `roles_responsibilities` (MUST): **Met**
 
