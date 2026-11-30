@@ -1,0 +1,61 @@
+# SECURITY-INSIGHTS.yml against the OpenSSF Security Insights specification's own schema (30 November): spec/schema.cue
+# at tag v2.2.0 (commit 701ac2a, checked against its SHA-256) with CUE's `cue vet`, CUE built from source at v0.18.0
+# through the Go module proxy (its checksums checked against sum.golang.org by `go install`). The repository's test
+# (test/security-insights.test.ts) checks the same file's shape and links on every CI run; this checks it against the
+# schema itself, on a change to the file and weekly.
+name: security-insights
+on:
+  pull_request:
+    paths:
+      - "SECURITY-INSIGHTS.yml"
+      - ".github/workflows/security-insights.yml"
+  push:
+    branches: [main]
+    paths:
+      - "SECURITY-INSIGHTS.yml"
+  schedule:
+    - cron: "11 6 * * 2"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  SPEC_COMMIT: 701ac2a02ef17fc8b316f5df685428773c51372a # ossf/security-insights-spec tag v2.2.0
+  SCHEMA_SHA256: 4e4b61470b5484fc8969f2a8a77ffbe0712a7c8a870c2079188f246c14cd58b1
+  CUE_VERSION: v0.18.0
+jobs:
+  cue-vet:
+    name: cue vet against the v2.2.0 schema
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: "1.24"
+          cache: false
+      - name: CUE, from source
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install "cuelang.org/go/cmd/cue@$CUE_VERSION"
+          "$RUNNER_TEMP/bin/cue" version
+      - name: The specification's schema, pinned by commit and SHA-256
+        run: |
+          mkdir -p "$RUNNER_TEMP/spec"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/spec/schema.cue" \
+            "https://raw.githubusercontent.com/ossf/security-insights-spec/$SPEC_COMMIT/spec/schema.cue"
+          echo "$SCHEMA_SHA256  $RUNNER_TEMP/spec/schema.cue" | sha256sum -c -
+      - name: cue vet
+        run: |
+          cp SECURITY-INSIGHTS.yml "$RUNNER_TEMP/spec/"
+          cd "$RUNNER_TEMP/spec"
+          "$RUNNER_TEMP/bin/cue" vet -d '#SecurityInsights' schema.cue SECURITY-INSIGHTS.yml
+          echo "SECURITY-INSIGHTS.yml: valid against Security Insights v2.2.0 (cue $CUE_VERSION)" | tee -a "$GITHUB_STEP_SUMMARY"

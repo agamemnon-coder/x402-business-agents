@@ -1,0 +1,172 @@
+# OpenSSF Security Insights (specification v2.2.0, https://github.com/ossf/security-insights-spec): how Purser is
+# secured, in a form tools can read. Valid against the specification's schema (spec/schema.cue at tag v2.2.0, checked
+# with `cue vet -d '#SecurityInsights'` in .github/workflows/security-insights.yml) and checked by
+# test/security-insights.test.ts (it parses, every link into this repository exists). Contact is through GitHub's
+# private vulnerability reporting only: no personal e-mail address is published here.
+header:
+  schema-version: 2.2.0
+  last-updated: "2026-11-30"
+  last-reviewed: "2026-11-30"
+  url: https://raw.githubusercontent.com/agamemnon-coder/x402-business-agents/main/SECURITY-INSIGHTS.yml
+  comment: Purser is a hackathon project that runs on test money only (the Airwallex sandbox, the Alta testnet); no real money moves.
+project:
+  name: Purser
+  homepage: https://kit11.max-31b.workers.dev
+  roadmap: https://github.com/agamemnon-coder/x402-business-agents/blob/main/ROADMAP.md
+  administrators:
+    - name: Max Geurtsen (@agamemnon-coder)
+      primary: true
+      social: https://github.com/agamemnon-coder
+  repositories:
+    - name: x402-business-agents
+      url: https://github.com/agamemnon-coder/x402-business-agents
+      comment: The whole project in one repository - the engine, the relay Worker (worker/), Purser Cloud (cloud/), the client SDKs (sdk/) and this file.
+  vulnerability-reporting:
+    reports-accepted: true
+    bug-bounty-available: false
+    policy: https://github.com/agamemnon-coder/x402-business-agents/blob/main/SECURITY.md
+    contact:
+      name: The maintainer, through GitHub private vulnerability reporting
+      primary: true
+      social: https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new
+    comment: Report privately at https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new, never in a public issue. Acknowledged within 3 working days, assessed within 10, disclosed within 90 days at the latest (SECURITY.md). The same contact is in /.well-known/security.txt on the relay.
+    in-scope:
+      - The relay Worker (worker/) - the site, /try/sign and the relay's Durable Object
+      - Purser Cloud (cloud/) - the console, its API, its engine and the MCP server at /mcp
+      - The passkey approval flow, the policy and money executors (src/policy, src/executors) and the hash-chained audit log with its on-chain anchor (src/audit, src/anchor)
+      - The TAP merchant layer (src/visa)
+    out-of-scope:
+      - The partners' own systems (the Airwallex sandbox, Alta testnet, Airi, T:0, Moneybird) - report those to them
+      - Denial of service against the hosted test preview
+      - Anything that needs a real person's device or account
+  documentation:
+    quickstart-guide: https://github.com/agamemnon-coder/x402-business-agents/blob/main/README.md#try-it-in-2-minutes
+    detailed-guide: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/README.md
+    code-of-conduct: https://github.com/agamemnon-coder/x402-business-agents/blob/main/CODE_OF_CONDUCT.md
+    release-process: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/releasing.md
+    support-policy: https://github.com/agamemnon-coder/x402-business-agents/blob/main/SECURITY.md#supported-versions
+    signature-verification: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/README.md#verify-a-release
+repository:
+  url: https://github.com/agamemnon-coder/x402-business-agents
+  status: active
+  accepts-change-request: true
+  accepts-automated-change-request: true
+  bug-fixes-only: false
+  no-third-party-packages: false
+  core-team:
+    - name: Max Geurtsen (@agamemnon-coder)
+      primary: true
+      social: https://github.com/agamemnon-coder
+  license:
+    url: https://github.com/agamemnon-coder/x402-business-agents/blob/main/LICENSE
+    expression: MIT
+  documentation:
+    contributing-guide: https://github.com/agamemnon-coder/x402-business-agents/blob/main/CONTRIBUTING.md
+    review-policy: https://github.com/agamemnon-coder/x402-business-agents/blob/main/CONTRIBUTING.md#code-review
+    security-policy: https://github.com/agamemnon-coder/x402-business-agents/blob/main/SECURITY.md
+    governance: https://github.com/agamemnon-coder/x402-business-agents/blob/main/GOVERNANCE.md
+    dependency-management-policy: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/README.md#the-supply-chain-details
+  release:
+    automated-pipeline: true
+    distribution-points:
+      - uri: https://github.com/agamemnon-coder/x402-business-agents/releases
+        comment: GitHub releases - the source tarball, its CycloneDX bill of materials, SHA256SUMS and the attestations below, built by .github/workflows/release.yml.
+      - uri: https://registry.modelcontextprotocol.io/v0/servers?search=io.github.agamemnon-coder/purser
+        comment: The MCP Registry entry io.github.agamemnon-coder/purser (server.json), published from the release tag.
+    changelog: https://github.com/agamemnon-coder/x402-business-agents/blob/main/CHANGELOG.md
+    attestations:
+      - name: SLSA Build Level 3 provenance
+        location: https://github.com/agamemnon-coder/x402-business-agents/releases/download/{version}/x402-business-agents-{version}.slsa3.intoto.jsonl
+        predicate-uri: https://slsa.dev/provenance/v0.2
+        comment: From slsa-github-generator's generic generator, for the tarball and the bill of materials, on every release since v1.3.2; slsa-verifier with the tag pinned passes for v1.4.0 and v1.5.0 to v1.5.4 (v1.3.2's names the branch it was built from). Replace {version} with the tag (for example v1.5.4). The latest release is verified nightly (docs/security/release-verification.md).
+      - name: GitHub build provenance
+        location: https://github.com/agamemnon-coder/x402-business-agents/releases/download/{version}/x402-business-agents-{version}.provenance.intoto.jsonl
+        predicate-uri: https://slsa.dev/provenance/v1
+        comment: GitHub artifact attestation (Sigstore) for the tarball, the bill of materials and SHA256SUMS; gh attestation verify checks it.
+      - name: Bill of materials attestation
+        location: https://github.com/agamemnon-coder/x402-business-agents/releases/download/{version}/x402-business-agents-{version}.sbom.intoto.jsonl
+        predicate-uri: https://cyclonedx.org/bom
+        comment: The CycloneDX bill of materials of the runtime dependencies, attested for the tarball.
+  security:
+    assessments:
+      self:
+        comment: The maintainer's own threat model (STRIDE, per trust boundary), controls matrix, OWASP ASVS Level 2 mapping, red-team runs, mutation testing and formal models. No third-party audit or penetration test has been done.
+        name: Threat model and security evidence
+        evidence: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/README.md
+        date: "2026-11-30"
+    champions:
+      - name: Max Geurtsen (@agamemnon-coder)
+        primary: true
+        social: https://github.com/agamemnon-coder
+    tools:
+      - name: CodeQL
+        type: SAST
+        rulesets: [default]
+        comment: GitHub code scanning, default setup.
+        integration: { adhoc: false, ci: true, release: false }
+        results: {}
+      - name: Semgrep
+        type: SAST
+        version: 1.180.0
+        rulesets: [public sets, .semgrep/purser.yml]
+        comment: Blocking in CI (job security in .github/workflows/ci.yml); results in code scanning.
+        integration: { adhoc: false, ci: true, release: false }
+        results: {}
+      - name: gitleaks
+        type: secret
+        version: 8.24.3
+        rulesets: [default]
+        comment: On every push to main and every pull request, and over the whole history of the commit under check (job secrets in .github/workflows/ci.yml; .gitleaksignore lists accepted false positives by fingerprint).
+        integration: { adhoc: false, ci: true, release: false }
+        results: {}
+      - name: OSV-Scanner
+        type: SCA
+        rulesets: [default]
+        comment: Every lockfile, daily (.github/workflows/osv-scanner.yml); findings in code scanning, each with an OpenVEX statement (docs/security/vex/).
+        integration: { adhoc: true, ci: false, release: false }
+        results: {}
+      - name: Dependabot
+        type: SCA
+        rulesets: [default]
+        comment: Weekly update pull requests for npm, GitHub Actions and the CI tooling's Python (.github/dependabot.yml).
+        integration: { adhoc: true, ci: false, release: false }
+        results: {}
+      - name: GitHub dependency review
+        type: SCA
+        rulesets: [default]
+        comment: On every pull request (.github/workflows/dependency-review.yml).
+        integration: { adhoc: false, ci: true, release: false }
+        results: {}
+      - name: fast-check property fuzzing
+        type: fuzzing
+        rulesets: [default]
+        comment: npm run fuzz (src/fuzz/properties.ts) - the invoice readers, canonical terms, the proof and receipt verifiers, webhook signatures and the MCP inputs; nightly at five times the runs (.github/workflows/nightly-evidence.yml).
+        integration: { adhoc: true, ci: false, release: false }
+        results: {}
+      - name: Jazzer.js
+        type: fuzzing
+        version: 4.0.0
+        rulesets: [default]
+        comment: Coverage-guided fuzzing of the passkey (WebAuthn, CBOR, DER), invoice-text, PDF pre-check and approval-terms parsers (fuzz/, .github/workflows/fuzz.yml).
+        integration: { adhoc: true, ci: true, release: false }
+        results: {}
+      - name: OWASP ZAP baseline
+        type: other
+        version: 2.17.0
+        rulesets: [default, .zap/rules.tsv]
+        comment: Passive DAST of the two public test sites, nightly with the accepted findings listed (.github/workflows/dast-zap-nightly.yml) and weekly (.github/workflows/dast-zap.yml).
+        integration: { adhoc: true, ci: false, release: false }
+        results: {}
+      - name: OpenSSF Scorecard
+        type: other
+        rulesets: [default]
+        comment: Weekly and on every push to main (.github/workflows/scorecard.yml), results published to scorecard.dev.
+        integration: { adhoc: true, ci: false, release: false }
+        results: {}
+      - name: slsa-verifier
+        type: other
+        version: 2.7.1
+        rulesets: [default]
+        comment: Verifies the latest release's SLSA Level 3 provenance nightly and after every release, and the release is rebuilt and compared byte for byte (.github/workflows/release-verify.yml).
+        integration: { adhoc: true, ci: false, release: true }
+        results: {}
