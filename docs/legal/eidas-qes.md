@@ -4,29 +4,28 @@
 primary texts listed at the end. It is written by the people who build Purser, not by lawyers. Before relying on any
 of it, ask a lawyer qualified in the Member State concerned.
 
-## Voor Max
+## For Max, in short
 
-- **Wat de passkey nu is.** Een goedkeuring met de passkey (Face ID) is juridisch een *elektronische handtekening*
-  (eIDAS art. 3 lid 10) over de SHA-256 van de exacte betaalvoorwaarden. Ze *kan* voldoen aan de eisen voor een
-  *geavanceerde* handtekening (art. 26), vooral als de passkey aantoonbaar aan de CFO gekoppeld is. Ze is **geen
-  gekwalificeerde elektronische handtekening (QES)**: daarvoor zijn een gekwalificeerd certificaat van een
-  gekwalificeerde verlener (QTSP) en een gekwalificeerd middel (QSCD) nodig.
-- **Wat er nu gebouwd is (achter een vlag, standaard uit: `PURSER_EIDAS=on`).** (1) Een export van elke goedkeuring
-  als bewijsbestand in JAdES-opmaak (ETSI TS 119 182-1), met een offline verifier: `npm run eidas:export` en
-  `npm run verify-eidas`. (2) Een optionele RFC 3161-tijdstempel. (3) Een QES-adapter voor de CSC API v2 (de API
-  van de meeste QTSP's voor handtekeningen op afstand).
-- **Wat echt draait en wat niet.** De export en de verifier: gebouwd en getest. De tijdstempel: getest met een
-  nep-TSA; daarnaast op 19 november twee echte tokens van openbare TSA's (freetsa.org, DigiCert) opgehaald en offline
-  gecontroleerd. De QES-adapter: **alleen getest tegen een nep-CSC-server; er is nooit een echte QES gezet.** Daarvoor
-  is een QTSP-account nodig.
-- **Wat een QES zou betekenen.** In de hele EU dezelfde rechtskracht als een handgeschreven handtekening (art. 25 lid 2
-  en 3). Voor een interne betaalgoedkeuring is dat zelden wettelijk verplicht; het verandert het bewijsgewicht, niet de
-  betaling. De passkey blijft de poort voor het geld; de QES komt er alleen naast.
-- **Wat jij nog moet doen voor een echte QES.** Een QTSP kiezen die op de EU Trusted List staat en remote QES via
-  CSC API v2 biedt, een contract (inclusief verwerkersovereenkomst), de identiteit van de CFO laten vaststellen door die
-  QTSP, en de kosten per handtekening of per jaar opvragen. Voor Peppol is geen QES nodig: Peppol-facturen worden niet
-  per document ondertekend.
-- **Geen juridisch advies.** Laat dit toetsen door een jurist voordat je er iets mee claimt.
+- **What the passkey is now.** An approval with the passkey (Face ID) is legally an *electronic signature* (eIDAS
+  Art. 3(10)) over the SHA-256 of the exact payment terms. It *can* meet the requirements for an *advanced* signature
+  (Art. 26), especially if the passkey is demonstrably linked to the CFO. It is **not a qualified electronic signature
+  (QES)**: that needs a qualified certificate from a qualified trust service provider (QTSP) and a qualified signature
+  creation device (QSCD).
+- **What is built now (behind a flag, off by default: `PURSER_EIDAS=on`).** (1) An export of every approval as an
+  evidence file in JAdES layout (ETSI TS 119 182-1), with an offline verifier: `npm run eidas:export` and
+  `npm run verify-eidas`. (2) An optional RFC 3161 timestamp. (3) A QES adapter for the CSC API v2 (the API most
+  QTSPs offer for remote signatures).
+- **What really runs and what does not.** The export and the verifier: built and tested. The timestamp: tested with a
+  fake TSA; besides that, on 19 November two real tokens from public TSAs (freetsa.org, DigiCert) were fetched and
+  checked offline. The QES adapter: **tested only against a fake CSC server; no real QES has ever been made.** That
+  needs a QTSP account.
+- **What a QES would mean.** Throughout the EU the same legal effect as a handwritten signature (Art. 25(2) and (3)).
+  For an internal payment approval that is rarely required by law; it changes the weight of the evidence, not the
+  payment. The passkey stays the gate for the money; the QES only comes beside it.
+- **What you still have to do for a real QES.** Choose a QTSP that is on the EU Trusted List and offers remote QES
+  through CSC API v2, a contract (including a data processing agreement), have that QTSP establish the CFO's identity,
+  and ask for the cost per signature or per year. Peppol needs no QES: Peppol invoices are not signed per document.
+- **Not legal advice.** Have a lawyer review this before you claim anything with it.
 
 ## What is built, mocked, live, or only written here
 

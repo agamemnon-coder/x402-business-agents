@@ -8,99 +8,98 @@ edit links are in [openssf-silver-links.md](openssf-silver-links.md). The criter
 
 **Today (19 November 2026): 47 Met, 2 Unmet, 6 N/A.** Every MUST is Met (or N/A where allowed). Unmet: `bus_factor` (SHOULD) and `version_tags_signed` (SUGGESTED), which silver allows. A SHOULD may stay Unmet with a justification, a SUGGESTED criterion may stay Unmet.
 
-## Voor de eigenaar (Nederlands): wat jij moet doen
+## For the owner: what you need to do
 
-Geschreven op 19 november 2026. Alles hieronder kan alleen de eigenaar van de repository (@agamemnon-coder) doen; geen
-commit of workflow kan het. Doe het in deze volgorde. De knoppen staan met hun Engelse naam, zoals GitHub en
-bestpractices.dev ze tonen.
+Written on 19 November 2026 (in Dutch; in English since 30 November). Everything below can only be done by the owner of
+the repository (@agamemnon-coder); no commit or workflow can do it. Do it in this order. The buttons are named in
+English, as GitHub and bestpractices.dev show them.
 
-### 0. Eerst: deze branch in `main`
+### 0. First: this branch into `main`
 
-De onderbouwingen hieronder verwijzen naar bestanden op `main` (`GOVERNANCE.md`, `ROADMAP.md`,
-`docs/security/requirements.md` enzovoort). Merge deze branch dus eerst, anders wijzen de links op bestpractices.dev
-naar niets.
+The justifications below point to files on `main` (`GOVERNANCE.md`, `ROADMAP.md`, `docs/security/requirements.md` and
+so on). So merge this branch first; otherwise the links on bestpractices.dev point to nothing.
 
-### 1. De badge in de README (`documentation_achievements`, MUST): klaar, staat in de README
+### 1. The badge in the README (`documentation_achievements`, MUST): done, it is in the README
 
-Het silver-niveau eist dat de voorpagina de badge toont en ernaar linkt. Deze branch verandert de README niet. Zet
-deze regel bovenaan in `README.md`, bij de andere badges:
+The silver level requires the front page to show the badge and link to it. This branch does not change the README. Put
+this line at the top of `README.md`, with the other badges:
 
 ```markdown
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)
 ```
 
-De badge toont vanzelf het niveau dat het project heeft (nu *passing*, later *silver*). Daarna mag
-`documentation_achievements` op **Met** (de tekst staat onder "After the owner action" bij dat criterium).
+The badge shows the level the project has by itself (now *passing*, later *silver*). After that,
+`documentation_achievements` may be set to **Met** (the text is under "After the owner action" at that criterion).
 
-### 2. Continuïteit als jij wegvalt (`access_continuity`, MUST): klaar sinds 19 november (optie A)
+### 2. Continuity if you drop out (`access_continuity`, MUST): done since 19 November (option A)
 
-Silver eist dat het project binnen een week verder kan als de enige maintainer wegvalt. Dat kan alleen jij regelen;
-het plan staat in [GOVERNANCE.md](../../GOVERNANCE.md#continuity-if-the-maintainer-is-gone).
+Silver requires that the project can continue within a week if the only maintainer drops out. Only you can arrange
+that; the plan is in [GOVERNANCE.md](../../GOVERNANCE.md#continuity-if-the-maintainer-is-gone).
 
-1. **GitHub-opvolger:** GitHub → je profielfoto → **Settings** → **Account** → onder *Successor settings* een
-   GitHub-gebruiker zoeken en **Add successor** klikken. Die persoon moet de uitnodiging accepteren (hij krijgt een
-   mail). Kies iemand die je vertrouwt en die met GitHub overweg kan.
-2. **Verzegelde herstelnotitie:** maak een notitie in je wachtwoordbeheerder met een noodtoegang (bijvoorbeeld
-   Bitwarden *Emergency access*), of leg haar in een verzegelde envelop bij een notaris, met: de herstelcodes van je GitHub-account
-   (GitHub → Settings → **Password and authentication** → *Recovery codes* → **View** → **Download**), de inlog van het
-   Cloudflare-account dat `*.max-31b.workers.dev` serveert, en waar de README en deze checklist staan. Zet bij een
-   noodtoegang een wachttijd (bijvoorbeeld 48 uur) waarin jij nog kunt weigeren. Geef dezelfde persoon als bij 1
-   toegang.
-3. **Schriftelijk recht om door te gaan:** één alinea, gedateerd en ondertekend, bij je testament of in de verzegelde
-   notitie: dat de opvolger het project, de naam *Purser* en de bijbehorende accounts mag voortzetten. Live-sleutels
-   hoeven niet mee: alle runs gebruiken sandbox en testnet; een opvolger maakt eigen sandbox-sleutels.
-4. Pas als 1 tot en met 3 klaar zijn: zet `access_continuity` op **Met** (de tekst onder "After the owner action").
-   Zet in GOVERNANCE.md in de tabel *Continuity* de status van "Owner action" op "In place since <datum>" (een kleine
+1. **GitHub successor:** GitHub → your profile picture → **Settings** → **Account** → under *Successor settings*,
+   search for a GitHub user and click **Add successor**. That person must accept the invitation (they get an e-mail).
+   Choose someone you trust who knows their way around GitHub.
+2. **Sealed recovery note:** make a note in your password manager with emergency access (for example Bitwarden
+   *Emergency access*), or put it in a sealed envelope with a notary, holding: your GitHub account's recovery codes
+   (GitHub → Settings → **Password and authentication** → *Recovery codes* → **View** → **Download**), the login of the
+   Cloudflare account that serves `*.max-31b.workers.dev`, and where the README and this checklist are. With emergency
+   access, set a waiting period (for example 48 hours) during which you can still refuse. Give the same person as in 1
+   access.
+3. **Written right to continue:** one paragraph, dated and signed, with your will or in the sealed note: that the
+   successor may continue the project, the name *Purser* and the accounts that go with it. Live keys need not be
+   included: every run uses sandbox and testnet; a successor makes their own sandbox keys.
+4. Only when 1 to 3 are done: set `access_continuity` to **Met** (the text under "After the owner action"). In
+   GOVERNANCE.md, in the *Continuity* table, change the status of "Owner action" to "In place since <date>" (a small
    pull request).
 
-### 3. De eerste ondertekende release, `v1.2.0` (`signed_releases` MUST, `version_tags_signed`)
+### 3. The first signed release, `v1.2.0` (`signed_releases` MUST, `version_tags_signed`)
 
-[docs/releasing.md](../releasing.md) beschrijft het hele proces. In het kort:
+[docs/releasing.md](../releasing.md) describes the whole process. In short:
 
-1. **Eenmalig een ondertekensleutel:** de eenvoudigste is je SSH-sleutel.
-   `git config --global gpg.format ssh` en `git config --global user.signingkey ~/.ssh/id_ed25519.pub`. Voeg dezelfde
-   publieke sleutel toe op GitHub → Settings → **SSH and GPG keys** → **New SSH key** → *Key type*: **Signing Key**.
-2. **Versie zetten:** in een pull request `version` in `package.json` en in `server.json` op `1.2.0`, `npm run changelog`,
-   en release notes in `docs/releases/v1.2.0.md`. Mergen met groene CI.
-3. **Tag ondertekenen en pushen:** `git switch main && git pull --ff-only`, dan `git tag -s v1.2.0 -m "v1.2.0"`,
-   `git tag -v v1.2.0` (moet *Good signature* zeggen), `git push origin v1.2.0`.
-4. **Controleren:** tabblad **Actions** → workflow *release* moet groen zijn; de release `v1.2.0` heeft de tarball,
-   de SBOM, `SHA256SUMS` en twee `*.intoto.jsonl`-bestanden. Test één download:
-   `gh release download v1.2.0 -R agamemnon-coder/x402-business-agents` en
-   `gh attestation verify x402-business-agents-v1.2.0.tar.gz -R agamemnon-coder/x402-business-agents`. Op GitHub staat bij
-   de tag **Verified**.
-5. Daarna: `signed_releases` en `version_tags_signed` op **Met**, en op het passing-formulier `version_semver` ook.
-6. **SLSA Build L3, vanaf de volgende release:** sinds 19 november (jouw keuze) heeft `release.yml` een tweede job,
-   `slsa-provenance`, met de generieke SLSA-generator (`@v2.1.0`, met een tag zoals zijn README eist). Elke release
-   ná `v1.2.0` krijgt daardoor ook `x402-business-agents-<tag>.slsa3.intoto.jsonl`, te controleren met
-   `slsa-verifier verify-artifact` ([security/README.md](README.md#verify-a-release), stap 5). `v1.2.0` is zonder
-   gemaakt: claim voor `v1.2.0` geen SLSA Build-niveau. Het antwoord bij `signed_releases` hieronder blijft zoals het is.
+1. **A signing key, once:** the simplest is your SSH key. `git config --global gpg.format ssh` and
+   `git config --global user.signingkey ~/.ssh/id_ed25519.pub`. Add the same public key on GitHub → Settings →
+   **SSH and GPG keys** → **New SSH key** → *Key type*: **Signing Key**.
+2. **Set the version:** in a pull request, `version` in `package.json` and in `server.json` to `1.2.0`,
+   `npm run changelog`, and release notes in `docs/releases/v1.2.0.md`. Merge with green CI.
+3. **Sign and push the tag:** `git switch main && git pull --ff-only`, then `git tag -s v1.2.0 -m "v1.2.0"`,
+   `git tag -v v1.2.0` (must say *Good signature*), `git push origin v1.2.0`.
+4. **Check:** the **Actions** tab → the *release* workflow must be green; the release `v1.2.0` has the tarball, the
+   SBOM, `SHA256SUMS` and two `*.intoto.jsonl` files. Test one download:
+   `gh release download v1.2.0 -R agamemnon-coder/x402-business-agents` and
+   `gh attestation verify x402-business-agents-v1.2.0.tar.gz -R agamemnon-coder/x402-business-agents`. On GitHub the
+   tag shows **Verified**.
+5. Then: `signed_releases` and `version_tags_signed` to **Met**, and on the passing form `version_semver` too.
+6. **SLSA Build L3, from the next release on:** since 19 November (your choice) `release.yml` has a second job,
+   `slsa-provenance`, with the generic SLSA generator (`@v2.1.0`, by a tag as its README requires). Every release
+   after `v1.2.0` therefore also gets `x402-business-agents-<tag>.slsa3.intoto.jsonl`, to be checked with
+   `slsa-verifier verify-artifact` ([security/README.md](README.md#verify-a-release), step 6). `v1.2.0` was made
+   without it: claim no SLSA Build level for `v1.2.0`. The answer at `signed_releases` below stays as it is.
 
-### 4. Wat al kan zonder eigen werk, maar wel een klik vraagt
+### 4. What needs no work of your own, only a click
 
-- **Dependabot-meldingen** aanzetten, als dat nog niet gebeurd is: [owner-actions.md](owner-actions.md), stap 1. Privé
-  melden van kwetsbaarheden staat al aan (30 november nagekeken).
-- **De ruleset op `main`**: gedaan op 19 november ([owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)),
-  met 11 verplichte checks. De check `sign-off` (`.github/workflows/dco.yml`) staat erbij maar blijft adviserend zolang
-  `BLOCKING: "false"` is ([GOVERNANCE.md](../../GOVERNANCE.md#legal-the-developer-certificate-of-origin)).
+- Turn on **Dependabot alerts**, if that has not happened yet: [owner-actions.md](owner-actions.md), step 1. Private
+  vulnerability reporting is already on (checked again on 30 November).
+- **The ruleset on `main`**: done on 19 November ([owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)),
+  with 11 required checks. The check `sign-off` (`.github/workflows/dco.yml`) is among them but stays advisory as long
+  as `BLOCKING: "false"` ([GOVERNANCE.md](../../GOVERNANCE.md#legal-the-developer-certificate-of-origin)).
 
-### 5. Het formulier invullen
+### 5. Filling in the form
 
-1. Log in op <https://www.bestpractices.dev> (**Log in with GitHub**) en open je project
+1. Log in at <https://www.bestpractices.dev> (**Log in with GitHub**) and open your project
    <https://www.bestpractices.dev/projects/16923>.
-2. Open de links in [openssf-silver-links.md](openssf-silver-links.md), één per sectie van het silver-formulier. Elke
-   link vult status en onderbouwing in voor die sectie. Lees elk antwoord na en klik **Save** (of **Submit**) onderaan.
-   Neemt het formulier de waarden niet over, plak ze dan uit de lijst hieronder.
-3. Zijn stap 1 tot en met 3 gedaan, open dan ook de laatste link ("After the owner actions") en sla op.
-4. Wat dan nog **Unmet** blijft is `bus_factor` (SHOULD: mag Unmet blijven met de onderbouwing; eerlijk is: er is één
-   maintainer). Silver wordt toegekend zodra alle MUST-criteria Met of N/A zijn.
+2. Open the links in [openssf-silver-links.md](openssf-silver-links.md), one per section of the silver form. Each link
+   fills in the status and justification for that section. Read each answer and click **Save** (or **Submit**) at the
+   bottom. If the form does not take the values, paste them from the list below.
+3. Once steps 1 to 3 are done, also open the last link ("After the owner actions") and save.
+4. What then stays **Unmet** is `bus_factor` (SHOULD: it may stay Unmet with the justification; honestly, there is one
+   maintainer). Silver is awarded as soon as every MUST criterion is Met or N/A.
 
-### Wat je níet moet aanvinken
+### What you must not tick
 
-- **`bus_factor` niet op Met** zolang er geen tweede maintainer is met eigen merge-rechten. Claude-sessies tellen niet:
-  zij hebben geen rechten en geen sleutels.
-- **`access_continuity` niet op Met** voordat stap 2 echt klaar is (de opvolger heeft geaccepteerd).
-- **`signed_releases` niet op Met** voordat `v1.2.0` er staat en `gh attestation verify` slaagt.
+- **`bus_factor` not to Met** as long as there is no second maintainer with merge rights of their own. Claude sessions
+  do not count: they have no rights and no keys.
+- **`access_continuity` not to Met** before step 2 is really done (the successor has accepted).
+- **`signed_releases` not to Met** before `v1.2.0` exists and `gh attestation verify` succeeds.
 
 ## Still Unmet, and why
 
