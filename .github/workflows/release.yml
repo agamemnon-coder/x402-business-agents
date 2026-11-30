@@ -145,7 +145,8 @@ jobs:
           fi
           {
             echo "Release $TAG (commit $TAG_COMMIT). Verify a download:"
-            echo "  gh attestation verify x402-business-agents-$TAG.tar.gz -R $GITHUB_REPOSITORY"
+            echo "  gh attestation verify x402-business-agents-$TAG.tar.gz -R $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/release.yml --source-ref $GITHUB_REF --deny-self-hosted-runners"
+            echo "  gh release verify $TAG -R $GITHUB_REPOSITORY && gh release verify-asset $TAG x402-business-agents-$TAG.tar.gz -R $GITHUB_REPOSITORY (once the release is published)"
             echo "  sha256sum -c SHA256SUMS"
             echo "  slsa-verifier verify-artifact x402-business-agents-$TAG.tar.gz --provenance-path x402-business-agents-$TAG.slsa3.intoto.jsonl --source-uri github.com/$GITHUB_REPOSITORY --source-tag $TAG"
           } | tee -a "$GITHUB_STEP_SUMMARY"

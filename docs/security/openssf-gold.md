@@ -132,7 +132,7 @@ What this gives, and from when:
   in the tagged commit), the release also carries
   `x402-business-agents-<tag>.slsa3.intoto.jsonl`: SLSA Build L3 provenance for the source tarball and the bill of
   materials, signed by the generator's own isolated workflow. It is checked with `slsa-verifier verify-artifact`
-  ([security/README.md](README.md#verify-a-release), step 5).
+  ([security/README.md](README.md#verify-a-release), step 6).
 - **Not retroactively.** `v1.2.0` was released before this change: it has the Sigstore-signed provenance of
   `actions/attest`, not SLSA Build L3 provenance, and no SLSA Build level is claimed for it.
 - **The badge waits.** The README gets an SLSA 3 badge, linked to the workflow and to the verify steps, only after the

@@ -128,27 +128,51 @@ folder:
    sha256sum -c SHA256SUMS
    ```
 
-2. The tarball and the bill of materials were built by this repository's release workflow, from the tag's commit, on
-   GitHub's runners (this checks the Sigstore signature, the certificate's workflow identity and the SLSA provenance):
+2. The tarball and the bill of materials were built by this repository's release workflow, from the tag, on
+   GitHub's own runners (this checks the Sigstore signature, the certificate's workflow identity and the SLSA
+   provenance). `-R` alone accepts any workflow of the repository; the three flags pin the signer to `release.yml`,
+   the build to the tag's ref and the runner to a GitHub-hosted one:
 
    ```sh
-   gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents
-   gh attestation verify x402-business-agents-<tag>.sbom.cdx.json -R agamemnon-coder/x402-business-agents
+   gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents \
+     --signer-workflow agamemnon-coder/x402-business-agents/.github/workflows/release.yml \
+     --source-ref refs/tags/<tag> --deny-self-hosted-runners
+   gh attestation verify x402-business-agents-<tag>.sbom.cdx.json -R agamemnon-coder/x402-business-agents \
+     --signer-workflow agamemnon-coder/x402-business-agents/.github/workflows/release.yml \
+     --source-ref refs/tags/<tag> --deny-self-hosted-runners
    ```
 
-3. The bill of materials is attested for the tarball (CycloneDX):
+   `--source-ref` is the ref the workflow ran on: `refs/tags/<tag>` for a release made the documented way, by pushing
+   the tag ([releasing.md](../releasing.md#making-a-release)). A release the workflow built again by hand
+   (`workflow_dispatch` with the tag as input) ran on the branch it was started from, usually `refs/heads/main`; use
+   that ref for it.
+
+3. The release itself has not changed since it was published (immutable releases: GitHub signs a release attestation
+   when the release is published, over its tag and its files). The first command checks the release, the second that a
+   file you downloaded is one of that release's files, byte for byte:
+
+   ```sh
+   gh release verify <tag> -R agamemnon-coder/x402-business-agents
+   gh release verify-asset <tag> x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents
+   ```
+
+   This needs a GitHub CLI that has `gh release verify` (2.89.0 has it, checked on 30 November) and a release
+   published while immutable releases were on; a release published before that has no release attestation, and the
+   other steps still apply.
+
+4. The bill of materials is attested for the tarball (CycloneDX):
 
    ```sh
    gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents --predicate-type https://cyclonedx.org/bom
    ```
 
-4. The same with the bundle from the release, instead of fetching it from GitHub's attestation API:
+5. The same with the bundle from the release, instead of fetching it from GitHub's attestation API:
 
    ```sh
    gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents --bundle x402-business-agents-<tag>.provenance.intoto.jsonl
    ```
 
-5. SLSA Build Level 3 provenance, for releases after `v1.2.0` only (`v1.2.0` was released before the SLSA generator was
+6. SLSA Build Level 3 provenance, for releases after `v1.2.0` only (`v1.2.0` was released before the SLSA generator was
    added and has no `*.slsa3.intoto.jsonl`). The release workflow's job `slsa-provenance` runs the SLSA project's
    generic generator, which signs provenance for the tarball and the bill of materials in its own isolated workflow.
    Check each file with [slsa-verifier](https://github.com/slsa-framework/slsa-verifier) (`go install
@@ -192,7 +216,7 @@ The bill of materials is not reproduced this way: `npm sbom` writes a serial num
 | Our own rules | No shell command built from a template or concatenation (`exec`/`execSync`), no `spawn` with `shell: true`. Added because the canary below showed the public sets miss that case. | `.semgrep/purser.yml` |
 | Canary (2 November) | On branch `semgrep-canary`, one file with `eval` on request input and an `exec` with an interpolated template (removed afterwards, a79176040). The public sets caught the `eval` (2 findings, CI job red, run 41420187579) but not the `exec`; with our rules all three are caught ("Ran 121 rules on 280 files: 3 findings", job red, run 41421349282). Locally the rules also catch `cp.execSync("ls " + dir)`, `` cp.exec(`…${x}`) `` and `spawn(…, { shell: true })`, and leave SQL `db.exec(…)` alone. | CI runs 41420187579, 41421349282 |
 | Secrets | gitleaks on the pushed commits and on the whole history. | CI |
-| Signed releases | Since 19 November, `.github/workflows/release.yml` turns a pushed version tag (`v…`; never `v1.0-submission` or `v1.1-submission`, which stay as submitted) into a GitHub release with the source tarball (`git archive` of the tag), its bill of materials, `SHA256SUMS`, and GitHub artifact attestations (SLSA build provenance and an SBOM attestation, signed through Sigstore with the workflow's identity), whose bundles are on the release as `*.intoto.jsonl`. It never creates or moves a tag. The first release made with it is `v1.2.0` (19 November 2026; [notes](../releases/v1.2.0.md)). From the next release on, its job `slsa-provenance` also adds SLSA Build Level 3 provenance from the SLSA generic generator (`*.slsa3.intoto.jsonl`; [Verify a release](#verify-a-release), step 5); `v1.2.0` has none, and no SLSA Build level is claimed for it. | `.github/workflows/release.yml`, below |
+| Signed releases | Since 19 November, `.github/workflows/release.yml` turns a pushed version tag (`v…`; never `v1.0-submission` or `v1.1-submission`, which stay as submitted) into a GitHub release with the source tarball (`git archive` of the tag), its bill of materials, `SHA256SUMS`, and GitHub artifact attestations (SLSA build provenance and an SBOM attestation, signed through Sigstore with the workflow's identity), whose bundles are on the release as `*.intoto.jsonl`. It never creates or moves a tag. The first release made with it is `v1.2.0` (19 November 2026; [notes](../releases/v1.2.0.md)). From the next release on, its job `slsa-provenance` also adds SLSA Build Level 3 provenance from the SLSA generic generator (`*.slsa3.intoto.jsonl`; [Verify a release](#verify-a-release), step 6); `v1.2.0` has none, and no SLSA Build level is claimed for it. | `.github/workflows/release.yml`, below |
 
 What only the owner can switch on, click by click, and what is done (private vulnerability reporting, the OpenSSF Best
 Practices badge, and since 19 November the ruleset on `main` with 11 required checks) or still open (Dependabot alerts
