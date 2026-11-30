@@ -16,7 +16,7 @@ import { sqliteDoStorage } from "./support/doStorage.js";
 vi.mock("cloudflare:workers", () => ({ DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} } }));
 
 /** The engine's host as the object loads it: a stand-in that records how it was opened and answers a few actions. */
-const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, gate: null as Promise<void> | null }));
+const host = vi.hoisted(() => ({ loads: 0, opened: [] as string[], failNextOpen: false, gate: null as Promise<void> | null, windows: {} as Record<string, string>, retried: [] as string[] }));
 vi.mock("../cloud/src/engine/hostWorker.js", () => {
   host.loads++;
   return {
@@ -31,6 +31,9 @@ vi.mock("../cloud/src/engine/hostWorker.js", () => {
           return { kind: "invoice", sha256: createHash("sha256").update(doc.bytes).digest("hex"), invoice: null };
         },
         sync: async () => { await host.gate; return { fed: true }; },
+        // 30 Nov: an approval in the CFO's cancel window answers when it ends; retry pays it once it has.
+        approve: async (a: { proposal_id: string }) => ({ status: "approved", message: "ok", settled: null, ...(host.windows[a.proposal_id] ? { cooldown_until: host.windows[a.proposal_id] } : {}) }),
+        retry: async (id: string) => { host.retried.push(id); return { status: "retried", message: id, settled: null }; },
         events: async (after: number) => ({ items: [], next: after }),
       } };
     },
@@ -159,6 +162,28 @@ describe("a company's engine object", () => {
     expect(await (await object(s2, { DB: d1(new Database(":memory:")) })).call(A, "wipe", [])).toEqual({ ok: true, value: undefined });
     expect(s2.wiped).toBe(1);
   });
+
+  it("an approval in the CFO's cancel window sets the object's alarm; the alarm pays what is due, once, and waits for the rest", async () => {
+    const { storage: s, db } = storage();
+    const alarms: number[] = [];
+    Object.assign(s, { setAlarm: async (t: number) => { alarms.push(t); } });
+    const o = await object(s) as TestObject & { alarm(): Promise<void> };
+    const later = new Date(Date.now() + 3_600_000).toISOString(), past = new Date(Date.now() - 1_000).toISOString();
+    host.windows = { "P-0001": later, "P-0002": past };
+    host.retried = [];
+    expect((await o.call(A, "approve", [{ proposal_id: "P-0001" }])).ok).toBe(true);
+    expect(alarms).toEqual([Date.parse(later)]);
+    expect((await o.call(A, "approve", [{ proposal_id: "P-0003" }])).ok).toBe(true); // no window: nothing kept
+    expect((await o.call(A, "approve", [{ proposal_id: "P-0002" }])).ok).toBe(true);
+    expect(alarms.at(-1)).toBe(Date.parse(past));
+    expect(db.prepare("SELECT key, value FROM do_state WHERE key LIKE 'window:%' ORDER BY key").all()).toEqual([{ key: "window:P-0001", value: later }, { key: "window:P-0002", value: past }]);
+    await o.alarm();
+    expect(host.retried).toEqual(["P-0002"]);
+    expect(db.prepare("SELECT key FROM do_state WHERE key LIKE 'window:%'").all()).toEqual([{ key: "window:P-0001" }]);
+    expect(alarms.at(-1)).toBe(Date.parse(later));
+    await o.alarm();
+    expect(host.retried).toEqual(["P-0002"]);
+  });
 });
 
 describe("the object's limit on reading the events", () => {
@@ -202,7 +227,7 @@ describe("the Worker's stub of a company's engine", () => {
   it("has every action of the interface, each one call across the stub with the company's id", async () => {
     const engine = engineStubs(ns)(A);
     expect(Object.keys(engine).sort()).toEqual([...ENGINE_METHODS].sort());
-    expect(ENGINE_METHODS).toHaveLength(38); // 26 Nov: agreed, a negotiation filed and recorded in one action (review); emergencyStop, the CFO's emergency stop. 15 Nov: negotiated, a negotiation's agreed invoice replacing the original. 14 Nov: exportPdf, the records as a PDF; clearHold and rejectHold, /try's sandbox override; payoutSimulate, Sandbox: move to PAID; then the Airwallex actions (addSupplier, proposeBatch, depositIn, airwallex)
+    expect(ENGINE_METHODS).toHaveLength(40); // 30 Nov: proposeCooldown and cancel, the CFO's cancel window (layer 4). 26 Nov: agreed, a negotiation filed and recorded in one action (review); emergencyStop, the CFO's emergency stop. 15 Nov: negotiated, a negotiation's agreed invoice replacing the original. 14 Nov: exportPdf, the records as a PDF; clearHold and rejectHold, /try's sandbox override; payoutSimulate, Sandbox: move to PAID; then the Airwallex actions (addSupplier, proposeBatch, depositIn, airwallex)
     expect(ENGINE_METHODS).toContain("retry");
     answer = { ok: true, value: { items: [], next: 7 } };
     expect(await engine.events(7, 50)).toEqual({ items: [], next: 7 });

@@ -18,6 +18,7 @@ import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
 import { SlowDown, type EngineApi } from "./api.js";
+import type { ConfirmationMessage } from "../alerts.js";
 
 /** What a handler needs of the request's context (cloud/src/app.ts Ctx is one). */
 export interface EngineCtx {
@@ -38,6 +39,11 @@ export interface EngineKit<C extends EngineCtx> {
   body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T>;
   /** Told of each approval's answer (stage mode's wall, cloud/src/try/stage.ts); never fails the request. */
   approved?(c: C, answer: { status: string }): Promise<void>;
+  /**
+   * 30 Nov (layer 4): what a person just signed, as the engine holds it, sent to the company's alert targets (a channel
+   * the approval page's script does not control) with how to cancel; never fails the request.
+   */
+  confirmed?(c: C, confirmation: ConfirmationMessage): Promise<void>;
   /**
    * A change to the approval keys or a refusal, told to every owner: a security event they read in the console (GET
    * /v1/security/events, actor the caller) and an event to the company's alert webhook (security.<kind, dots as _>).
@@ -96,11 +102,14 @@ const DepositIn = z.object({ amount: z.string().regex(/^\d{1,3}\.\d{2}$/, "an am
 /** The emergency stop: on (pull it) or off (lift it); either is a policy change the CFO approves with the passkey. */
 const EmergencyStop = z.object({ on: z.boolean() }).strict();
 
+/** The CFO's cancel window (src/policy/cooldown.ts): minutes an approved payment waits; 0 is off. */
+const Cooldown = z.object({ minutes: z.union([z.literal(0), z.literal(5), z.literal(10), z.literal(15), z.literal(30)]) }).strict();
+
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
-  "POST /v1/engine/emergency-stop": EmergencyStop,
+  "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown,
 };
 
 /** Standard base64 into bytes, refused before it is decoded when it is not base64 or holds more than the limit. */
@@ -301,13 +310,29 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
         return json(403, { error: out.message, code: "cooling_off", status: "refused", message: out.message, cooling_until: out.cooling_until ?? null });
       }
       if (kit.approved && c.caller!.tenantId.startsWith("t_try_")) await kit.approved(c, out).catch(() => undefined);
+      // 30 Nov (layer 4): the confirmation of what was signed goes to the company's alert targets, not in the answer only.
+      if (out.confirmation && kit.confirmed) await kit.confirmed(c, out.confirmation).catch(() => undefined);
       if (stopBefore !== null) {
         const now = (await e.status()).emergency_stop ?? null;
         if (now && now.on !== stopBefore) await kit.tellOwners?.(c, now.on ? "emergency_stop.on" : "emergency_stop.lifted", { person: c.caller!.user, proposal: c.params[0]!, since: now.since });
       }
       return json(200, out);
     }) },
-    { method: "POST", path: "/v1/engine/proposals/{id}/retry", summary: "Try again: an approved payment whose execution failed (the bank was away, say), or that the executor refused before it began (approved while the emergency stop was on, say), is run once more by the executor's own resume path, every check asked again, which never pays twice. Answers { status: retried, message, settled } with where things stand; 409 with the engine's reason when there is nothing to retry (paid, never approved, refused).", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/proposals/{id}/cancel", summary: "Cancel an approved payment before it is paid (a session only; the approve scope: the CFO, or an owner of a company with no CFO), typically in the CFO's cancel window after the confirmation on another channel showed terms you did not mean. A batch is cancelled with its lines. Answers { cancelled }; the proposal is closed for good (NEEDS_REAPPROVAL), proposal.cancelled is in the audit log, and every owner is told. 409 with the reason when it is not an approved payment that waits (paid, running, never approved, already cancelled). A key cannot cancel.", need: "approve", run: on(async (c, e) => {
+      const user = signedIn(c);
+      if (!(await e.proposal(c.params[0]!))) return err(404, "no proposal");
+      const out = await e.cancel(c.params[0]!, await displayName(c, user));
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "payment.cancelled", { person: user, proposal: c.params[0]!, cancelled: out.cancelled.join(" ") });
+      return json(200, { cancelled: out.cancelled });
+    }) },
+    { method: "POST", path: "/v1/engine/policy/cooldown", summary: "Propose the CFO's cancel window (off by default): { minutes } of 0, 5, 10, 15 or 30. With it set, an approved payment waits that long before it is paid, so the CFO can read the confirmation sent to the company's alert targets and cancel it (POST /v1/engine/proposals/{id}/cancel). Answers { proposal }, a policy change the CFO approves with the passkey; nothing changes before that. A session only.", need: "admin", run: on(async (c, e) => {
+      const user = signedIn(c);
+      const b = await kit.body(c, Cooldown, 1_000);
+      const out = await e.proposeCooldown(b.minutes, await displayName(c, user), user);
+      return out.ok ? json(200, { proposal: out.proposal }) : err(409, out.reason);
+    }) },
+    { method: "POST", path: "/v1/engine/proposals/{id}/retry", summary: "Try again: an approved payment whose execution failed (the bank was away, say), or that the executor refused before it began (approved while the emergency stop was on, say), is run once more by the executor's own resume path, every check asked again, which never pays twice; so is an approved payment whose cancel window is over (one still in it answers 409 with until when). Answers { status: retried, message, settled } with where things stand; 409 with the engine's reason when there is nothing to retry (paid, never approved, refused).", need: "admin", run: on(async (c, e) => {
       if (!(await e.proposal(c.params[0]!))) return err(404, "no proposal");
       const out = await e.retry(c.params[0]!);
       return out.status === "retried" ? json(200, out) : err(409, out.message);

@@ -207,6 +207,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     proposeSecondKey: async (changes, by, byId) => host.proposeSecondKey(changes, by, byId),
     emergencyStop: async (stop, by, byId) => host.emergencyStop(stop, by, byId),
     approve: async (a) => kept(acts.approve(a)),
+    proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
+    cancel: async (proposalId, by) => host.cancel(proposalId, by),
     retry: async (proposalId) => kept(acts.retry(proposalId)),
     sync: async () => kept(host.sync()),
     events: async (after, limit) => host.events(after, limit),

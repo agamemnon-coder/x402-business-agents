@@ -98,7 +98,9 @@ describe("two companies", () => {
     const withId = ROUTES.filter((r) => r.path.includes("{id}") && r.need !== "platform");
     expect(withId.length).toBeGreaterThanOrEqual(6);
     // The engine's routes that name an invoice or a proposal are in the walk.
-    expect(withId.filter((r) => r.path.startsWith("/v1/engine/")).map((r) => `${r.method} ${r.path}`)).toEqual(["POST /v1/engine/invoices/{id}/pay", "GET /v1/engine/proposals/{id}", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/proposals/{id}/retry",
+    expect(withId.filter((r) => r.path.startsWith("/v1/engine/")).map((r) => `${r.method} ${r.path}`)).toEqual(["POST /v1/engine/invoices/{id}/pay", "GET /v1/engine/proposals/{id}", "POST /v1/engine/proposals/{id}/approve",
+      // 30 Nov (layer 4): cancelling an approved payment in the CFO's cancel window.
+      "POST /v1/engine/proposals/{id}/cancel", "POST /v1/engine/proposals/{id}/retry",
       // 14 Nov: a new supplier from an invoice (Purser Cloud's Airwallex actions).
       "POST /v1/engine/invoices/{id}/supplier",
       // The hands-on demo's (cloud/src/try/engineRoutes.ts): the signed terms, and the one pay route (a test company's only).

@@ -51,6 +51,7 @@ import { osProcesses } from "../ops/processes.js";
 import { asWorldGroup, holdRunnerLock } from "../ops/runnerLock.js";
 import { openDecisions } from "../agents/disputeDecision.js";
 import { HubLoop } from "../hub/consult.js";
+import { cooldownMinutes } from "../policy/cooldown.js";
 import { t0Enabled, t0SinkFor } from "../accounting/t0Sink.js";
 import { hubDecisionsEnabled, hubPushEnabled } from "../hub/config.js";
 
@@ -356,6 +357,18 @@ async function hubTick(): Promise<void> {
   }
 }
 
+// 30 Nov (layer 4): the CFO's cancel window (approval.cooldown_minutes, src/policy/cooldown.ts). An approved payment in
+// it waits; once it is over, this tick hands it to the executor, whose guard checks the window and everything else again.
+const windowMinutes = cooldownMinutes(db);
+console.log(`window   ${windowMinutes ? `${windowMinutes} minutes: an approved payment waits this long before it runs; cancel it with npm run cancel` : "off (approval.cooldown_minutes): an approved payment runs at once"}${notify ? "; each approval is confirmed on Slack or Teams" : "; no Slack or Teams webhook, so no confirmation on a second channel"}`);
+async function windowTick(): Promise<void> {
+  try {
+    await runner.runDueAfterWindow();
+  } catch (e) {
+    console.error(`${stamp()} window   tick failed: ${redactSecrets((e as Error).message).slice(0, 200)}`);
+  }
+}
+
 // Phase E (T0_ENABLED): after money moved (a new money event in the audit log), the books go to T:0 in the background.
 // Idempotent per journal entry; a failure is logged and dropped, and the next movement tries again.
 const moneyEvents = [...MONEY_EVENTS];
@@ -390,6 +403,7 @@ while (!stopping) {
   await settlementsTick();
   await finalityTick();
   await hubTick();
+  await windowTick();
   t0Tick();
   try {
     await runner.syncOnce();

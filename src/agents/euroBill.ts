@@ -36,6 +36,7 @@ export const USD_HEADROOM_CENTS = 500_000;
 // The payees as data (src/config/payees.ts), so the cloud Worker's pages can show the try sample without the engine.
 export { ALLOWLISTED_PAYEES, LICENSOR, MANUFACTURER } from "../config/payees.js";
 import { ALLOWLISTED_PAYEES } from "../config/payees.js";
+import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 
 /** A payee on the allowlist as code compares an invoice with it: the name, the IBAN's hash, the BIC. */
 export interface AllowlistedPayee { name: string; ibanSha256: string; bic: string }
@@ -256,6 +257,9 @@ export async function proposeInvoicePayment(
   /** The negotiated terms this invoice pays (src/negotiate), checked against it before any Airwallex call and signed. */
   negotiated?: NegotiatedPayment,
 ): Promise<InvoiceOutcome> {
+  // 30 Nov: with the CFO's cancel window set (src/policy/cooldown.ts), the terms live that much longer and an FX quote is
+  // asked for that long, so the approved payment can still run when its window ends. Off: as before.
+  const windowPlan = planningFor(cooldownMinutes(db), INVOICE_PROPOSAL_TTL_MS);
   const refWrong = referenceProblem(inv.reference) ?? (negotiated ? negotiationProblem(inv, negotiated) : null);
   if (refWrong) {
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: refWrong }, now);
@@ -362,7 +366,7 @@ export async function proposeInvoicePayment(
     let market: MarketRate;
     try {
       market = await rail.currentRate({ buyCurrency: "EUR", sellCurrency: "USD", buyAmountCents: plan.buyEurCents });
-      quote = await rail.createQuote({ buyCurrency: "EUR", sellCurrency: "USD", buyAmountCents: plan.buyEurCents, validity: quoteValidity });
+      quote = await rail.createQuote({ buyCurrency: "EUR", sellCurrency: "USD", buyAmountCents: plan.buyEurCents, validity: quoteValidity === "MIN_1" ? quoteValidity : windowPlan.quoteValidity ?? quoteValidity });
     } catch (e) {
       if (!(e instanceof AirwallexError) && !(e instanceof AirwallexAmbiguous)) throw e;
       const what = e instanceof AirwallexError ? `${e.status} ${e.code ?? "no code"}` : "no answer";
@@ -414,7 +418,7 @@ export async function proposeInvoicePayment(
   // No number yet: createProposal takes the real one inside its write lock (assignId), and the terms stored, hashed
   // and returned carry it (re-review: a count taken here could be stale; a placeholder can never be filed).
   const id = PROPOSAL_ID_PENDING;
-  const expires = proposalExpiry(now.getTime(), INVOICE_PROPOSAL_TTL_MS, quote ? Date.parse(quote.validTo) : undefined, QUOTE_SAFETY_MS);
+  const expires = proposalExpiry(now.getTime(), windowPlan.ttlMs, quote ? Date.parse(quote.validTo) : undefined, QUOTE_SAFETY_MS);
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
   const terms: InvoicePaymentTerms = {
     schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: iso(expires),
