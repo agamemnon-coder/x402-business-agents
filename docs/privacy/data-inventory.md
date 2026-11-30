@@ -22,6 +22,9 @@ The rules per category, and how offboarding a company applies them, are in [rete
   details, its invoices and payments, and the people it adds.
 - **Purser (the operator of Purser Cloud)** processes that data for the company, so it is the company's processor. For
   its own security and abuse controls (the security log, rate limits, the sign-in records), Purser may be a controller.
+  Since 30 November the record of processing says per activity who decides: Purser is controller of the public website,
+  the demo, Ask Purser, pilot requests, privacy requests and the platform's security log (R6, R8, R10 to R13 in
+  [gdpr.md](../compliance/gdpr.md#purser-as-controller-art-301-and-art-13)), and /privacy gives the Art. 13 notice for them.
   The owner must confirm this split with the adviser and sign a data processing agreement (a *verwerkersovereenkomst*)
   with each company before any real data comes in.
 - **The runner** (`src/`) is software a company runs itself. Its ledger file stays with the company, which is the
