@@ -2882,5 +2882,33 @@
   "src/policy/fraudCore.ts:307:162|Regex|/[^\\p{L}\\p{N}&]/u": {
     "class": "equivalent",
     "why": "rawTokens: split() splits at every match whether the separator class has + or not; the empty strings a run of separators leaves are removed by filter(Boolean)."
+  },
+  "src/policy/fraudCore.ts:246:7|ConditionalExpression|false": {
+    "class": "equivalent",
+    "why": "when neither name starts with a legal form, withoutLeadingForm returns both unchanged, so the next line's guard returns false anyway; the early return only saves the work"
+  },
+  "src/policy/fraudCore.ts:246:26|BooleanLiteral|leadingForm(b)": {
+    "class": "uncovered",
+    "why": "no test put the legal form on the second name only (sameName(\"Lvivska\", \"TOV Lvivska\")); test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:248:11|ConditionalExpression|true": {
+    "class": "equivalent",
+    "why": "kept as the guard against the 29 Nov recursion: since the strip skips whitespace, punctuation, symbols and marks (and withoutTypography removes invisible characters), a name whose first word is a legal form always loses at least that form, so a2 !== a or b2 !== b holds wherever the line is reached; no input found where the guard decides"
+  },
+  "src/policy/fraudCore.ts:248:23|ConditionalExpression|false": {
+    "class": "uncovered",
+    "why": "no test stripped a form from the second name only; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:248:23|EqualityOperator|b2 === b": {
+    "class": "uncovered",
+    "why": "no test stripped a form from the second name only; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:263:10|MethodExpression|plain.replace(/^[\\s\\p{P}\\p{S}\\p{M}]*[\\p{L}]+[.\\s\\p{P}]*/u, \"\")": {
+    "class": "uncovered",
+    "why": "killed by the 29 Nov regression test (sameName(\"+TOV Lvivska\", \"Lvivska\")), proven by hand; Stryker 10.1.1 reported it Survived, its per-test coverage not attributing that test; test/mutation-kills-payee.test.ts"
+  },
+  "src/policy/fraudCore.ts:263:24|Regex|/[\\s\\p{P}\\p{S}\\p{M}]*[\\p{L}]+[.\\s\\p{P}]*/u": {
+    "class": "equivalent",
+    "why": "withoutLeadingForm runs only when the first word is a legal form; after withoutTypography and NFKC the name starts with skippable characters and then that form's letters, so the first match of the unanchored regex is at the start too (checked with zero-width space, word joiner, a digit and a numero sign before the form)"
   }
 }

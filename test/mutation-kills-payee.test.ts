@@ -400,6 +400,11 @@ describe("a leading legal form behind a symbol (29 Nov)", () => {
     expect(sameName("+TOV Lvivska", "Odeska")).toBe(false);
   });
 
+  it("sameName strips the form from either side: the second name alone may carry it", () => {
+    expect(sameName("Lvivska", "+TOV Lvivska")).toBe(true);
+    expect(sameName("Lvivska", "TOV Lvivska")).toBe(true);
+  });
+
   it("assessAgainst gives a finding, not a stack overflow, for such a vendor or account name", () => {
     expect(() => assess("+TOV Lvivska")).not.toThrow();
     expect(() => assess(LIZ, { text: "Account name: +TOV Lvivska" })).not.toThrow();
