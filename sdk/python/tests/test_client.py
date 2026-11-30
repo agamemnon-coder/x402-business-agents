@@ -12,7 +12,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from purser import OPERATIONS, Purser, PurserError  # noqa: E402
+from purser_client import OPERATIONS, Purser, PurserError  # noqa: E402
 
 KEY = "pck_test_not-a-real-key"
 PROPOSAL = {"id": "P-0001", "kind": "invoice_payment", "status": "PENDING_APPROVAL", "terms_sha256": "a" * 64, "facts": [["Amount", "EUR 1309.00"]], "warnings": []}

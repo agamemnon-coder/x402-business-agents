@@ -8,8 +8,18 @@ one).
 **It cannot approve.** Approving a payment is the CFO's passkey over the exact terms, in Purser Cloud. The API refuses
 every key there, and this client has no method for it. Test money only until a company goes live.
 
-Status: built and tested locally, against a local mock (`tests/test_client.py`) and against Purser Cloud in-process.
-Not published to PyPI. Put `sdk/python` on your path, or copy the `purser` folder.
+Status: tested locally, against a local mock (`tests/test_client.py`) and against Purser Cloud in-process. Packaged as
+the distribution `purser-client` ([pyproject.toml](pyproject.toml), no runtime dependencies): `test/sdk-packages.test.ts`
+builds the wheel, installs it into a fresh virtual environment and imports it. **Not yet published to PyPI**;
+publishing is the owner's step ([docs/releasing.md](../../docs/releasing.md), "Packages"). Until then, install it from a
+clone, or put `sdk/python` on your path:
+
+```sh
+python3 -m pip install ./sdk/python       # from a clone; once published: pip install purser-client
+```
+
+The import name is `purser_client`, not `purser`: the name `purser` on PyPI is an unrelated project that installs its
+own top-level `purser` package, and two packages of one name in one environment overwrite each other.
 
 ## Quickstart
 
@@ -19,8 +29,7 @@ export PURSER_API_KEY=pck_...                    # an owner makes it: scopes rea
 ```
 
 ```python
-import sys; sys.path.insert(0, "sdk/python")
-from purser import Purser, PurserError
+from purser_client import Purser, PurserError   # or, in a clone: import sys; sys.path.insert(0, "sdk/python") first
 
 purser = Purser.from_env()
 

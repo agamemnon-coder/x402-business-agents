@@ -1,7 +1,8 @@
 """Purser's Python client: read the books, propose an invoice's payment, read a proposal's status.
 
 Standard library only (urllib). Its operations are those of openapi/purser.yaml; test/sdk-python.test.ts checks each
-one against the document.
+one against the document. Installed as the distribution purser-client (sdk/python/pyproject.toml), imported as
+purser_client: the name "purser" on PyPI is an unrelated project that installs its own top-level "purser" package.
 
 What it cannot do, on purpose: approve. Approving a payment is a signed-in person's passkey over the exact terms, in
 Purser Cloud; the API refuses every key there, and this client has no method for it.
@@ -18,7 +19,7 @@ import urllib.request
 from typing import Any, Dict, Iterator, List, Optional
 
 __all__ = ["Purser", "PurserError", "OPERATIONS"]
-__version__ = "0.1.0"
+__version__ = "1.6.0"
 
 #: The operations this client calls, by OpenAPI operationId: (method, path).
 OPERATIONS: Dict[str, tuple] = {

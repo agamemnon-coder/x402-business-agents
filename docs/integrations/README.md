@@ -313,7 +313,7 @@ for (const i of await purser.listPayableInvoices())
 ```python
 # quickstart.py, in the clone: python3 quickstart.py
 import sys; sys.path.insert(0, "sdk/python")
-from purser import Purser
+from purser_client import Purser
 purser = Purser.from_env()
 for i in purser.list_payable_invoices():
     if (i.get("proposal") or {}).get("status") == "PENDING_APPROVAL":
@@ -334,7 +334,7 @@ operations are checked against the OpenAPI document by `test/sdk-typescript.test
 ## Python SDK
 
 ```python
-from purser import Purser                       # sdk/python, standard library only (urllib)
+from purser_client import Purser                # sdk/python, standard library only (urllib)
 purser = Purser.from_env()                      # PURSER_URL, PURSER_API_KEY
 print(purser.propose_payment("AP-0004")["proposal"]["status"])   # PENDING_APPROVAL
 ```
