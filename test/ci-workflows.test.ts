@@ -120,7 +120,7 @@ describe("dependency review", () => {
     // An SPDX expression without parentheses inside (all the lockfiles hold): OR needs one allowed licence, AND all.
     const ok = (expr: string) => expr.replace(/^\((.*)\)$/, "$1").split(/\s+OR\s+/).some((alt) => alt.split(/\s+AND\s+/).every((id) => allowed.has(id.trim())));
     let checked = 0;
-    for (const lock of ["package-lock.json", "worker/package-lock.json", "integrations/n8n/package-lock.json", "test/interop/tap-ref-cdn-proxy.package-lock.json"]) {
+    for (const lock of ["package-lock.json", "worker/package-lock.json", "integrations/n8n/package-lock.json", "test/interop/tap-ref-cdn-proxy.package-lock.json", "fuzz/package-lock.json"]) {
       const packages = (JSON.parse(read(lock)) as { packages: Record<string, { license?: string }> }).packages;
       for (const [path, p] of Object.entries(packages)) {
         if (!path || !p.license) continue; // our own package, or one that states no licence (dependency review lists those as unknown)
