@@ -30,6 +30,7 @@ import { apInvoice, apInvoices, setStatus, type ApInvoiceRow } from "../ap/store
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { firstScreenFacts, isPayablesPayment, payablesFacts } from "../approve/client.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
+import { checkpointHealth, type CheckpointHealth } from "../audit/checkpointer.js";
 import type { DB } from "../db/open.js";
 import { execute, type Rails } from "../executors/index.js";
 import { verifyLedger } from "../ledger/core.js";
@@ -382,6 +383,8 @@ export class EngineHost {
     cap_micros: number | null;
     /** The CFO's emergency stop (src/policy/emergencyStop.ts): on, nothing is paid; since when, by which approved proposal. */
     emergency_stop: StopState;
+    /** 30 Nov: the audit log against its latest signed checkpoint (src/audit/checkpointer.ts): off, ok, mismatch or broken. */
+    audit_checkpoints: CheckpointHealth;
   }> {
     const { db, rails } = this.deps;
     const pk = activePasskey(db);
@@ -402,6 +405,7 @@ export class EngineHost {
       chains: { audit: verifyAuditChain(db).ok, ledger: verifyLedger(db).ok },
       reader: claude.on ? "claude" : "parser", agents: claude.on && this.deps.claude?.agents ? "live" : "code", spent_micros: claude.spent_micros ?? claudeCost(db, 0), cap_micros: claude.cap_micros,
       emergency_stop: stopState(db),
+      audit_checkpoints: checkpointHealth(db, now),
     };
   }
 

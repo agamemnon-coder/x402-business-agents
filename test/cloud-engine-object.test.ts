@@ -51,9 +51,18 @@ function storage(): { storage: TestStorage; db: Database.Database } {
   return { storage: s, db };
 }
 
-async function object(s: TestStorage): Promise<TestObject> {
+async function object(s: TestStorage, env: unknown = {}): Promise<TestObject> {
   const { CompanyEngine } = await import("../cloud/src/engine/object.js");
-  return new (CompanyEngine as unknown as new (ctx: unknown, env: unknown) => TestObject)({ storage: s }, {});
+  return new (CompanyEngine as unknown as new (ctx: unknown, env: unknown) => TestObject)({ storage: s }, env);
+}
+
+/** The cloud's D1, as far as the object uses it, over better-sqlite3. */
+function d1(db: Database.Database) {
+  const stmt = (sql: string, params: unknown[] = []) => ({
+    bind: (...v: unknown[]) => stmt(sql, v),
+    run: async () => ({ meta: { changes: db.prepare(sql).run(...params).changes } }),
+  });
+  return { prepare: (sql: string) => stmt(sql) };
 }
 
 const A = "t_alphaalpha01", B = "t_bravobravo02";
@@ -134,6 +143,21 @@ describe("a company's engine object", () => {
     expect(await o.call(A, "status", [])).toEqual({ ok: true, value: { mode: "test_money", for: A } });
     expect(host.opened).toEqual([A, A]);
     expect(db.prepare("SELECT value FROM do_state WHERE key = 'tenant'").get()).toEqual({ value: A });
+  });
+
+  it("a wipe forgets the company's latest audit checkpoint in D1 too, first, so its next ledger starts its checkpoints afresh (30 Nov)", async () => {
+    const cloud = new Database(":memory:");
+    cloud.exec("CREATE TABLE engine_checkpoint_anchors (tenant_id TEXT PRIMARY KEY, n INTEGER NOT NULL, checkpoint_id TEXT NOT NULL, key_id TEXT NOT NULL, at TEXT NOT NULL)");
+    for (const t of [A, B]) cloud.prepare("INSERT INTO engine_checkpoint_anchors VALUES (?, 7, 'id', 'k', '2026-11-30')").run(t);
+    const { storage: s } = storage();
+    const o = await object(s, { DB: d1(cloud) });
+    expect(await o.call(A, "wipe", [])).toEqual({ ok: true, value: undefined });
+    expect(cloud.prepare("SELECT tenant_id FROM engine_checkpoint_anchors").all()).toEqual([{ tenant_id: B }]);
+    expect(s.wiped).toBe(1);
+    // Without the table (checkpoints never switched on) a wipe is as before.
+    const { storage: s2 } = storage();
+    expect(await (await object(s2, { DB: d1(new Database(":memory:")) })).call(A, "wipe", [])).toEqual({ ok: true, value: undefined });
+    expect(s2.wiped).toBe(1);
   });
 });
 

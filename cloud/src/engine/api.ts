@@ -11,6 +11,7 @@ import type { ComposeInput, ComposeRefusal, SupplierOnFile } from "../../../src/
 import type { NameCheckView, PasskeyFinished } from "../../../src/engine/host.js";
 import type { AloneDeclined, PaidAlone } from "../../../src/ap/pay.js";
 import type { AwxView } from "../../../src/engine/awxActions.js";
+import type { CheckpointHealth } from "../../../src/audit/checkpointer.js";
 
 export type { AwxView, NameCheckView, PasskeyFinished };
 import type { FxQuoteNote } from "./liveFx.js";
@@ -28,6 +29,12 @@ export interface EngineStatus {
   chains: { audit: boolean; ledger: boolean };
   /** The CFO's emergency stop (src/policy/emergencyStop.ts): on, nothing of this company is paid; since when, by which proposal. */
   emergency_stop?: { on: boolean; since: string | null; proposal_id: string | null };
+  /**
+   * 30 Nov: the audit log against its latest signed checkpoint (./checkpoints.ts): state off (PURSER_CLOUD_CHECKPOINT_KEY
+   * not set, as before), ok, mismatch (payments, loosening policy changes and key enrolments are refused) or broken; the
+   * company's checkpoint key's id and public key (what npm run verify-audit trusts), the latest checkpoint, the alarms.
+   */
+  audit_checkpoints?: CheckpointHealth;
 }
 
 export interface EngineApi {

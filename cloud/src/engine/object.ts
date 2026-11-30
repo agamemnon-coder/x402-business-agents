@@ -56,9 +56,22 @@ export class CompanyEngine extends DurableObject<HostEnv> {
   /** Forgets everything this company's engine holds: its ledger, its documents, its stand-in bank and whose it was. */
   async wipe(): Promise<void> {
     await Promise.allSettled([...this.running]);
+    // 30 Nov: the company's latest audit checkpoint as the cloud's D1 keeps it (./checkpoints.ts) goes first, with the
+    // ledger it vouches for; a wipe that fails here leaves the object as it was, so the sweep tries it again.
+    if (this.pinned) await this.forgetCheckpointAnchor(this.pinned);
     this.host = null;
     this.pinned = null;
     await this.ctx.storage.deleteAll();
+  }
+
+  /** Nothing to forget where checkpoints were never switched on (no table). Plain SQL: the engine is not loaded for it. */
+  private async forgetCheckpointAnchor(tenantId: string): Promise<void> {
+    if (!this.env?.DB) return;
+    try {
+      await this.env.DB.prepare("DELETE FROM engine_checkpoint_anchors WHERE tenant_id = ?").bind(tenantId).run();
+    } catch (e) {
+      if (!/no such table/.test(e instanceof Error ? e.message : String(e))) throw e;
+    }
   }
 
   /** The company this object is for: the first one that calls it; anyone else is refused. */

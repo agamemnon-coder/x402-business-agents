@@ -285,8 +285,9 @@ SQLite file can append rows after the last published anchor, or rewrite the chai
 own check (`npm run verify`, the gate before a payment) cannot see either: what is left verifies. **Exercised on 20
 November on a runner's ledger file, through the runner's own code ([checkpoint drill](runs/2026-11-20-checkpoint-drill.md):
 56 of 56 steps; six attacks each refused before a payment, a loosening policy change and a key enrolment, and found by
-`npm run verify-audit`). No standing runner has it switched on yet, and Purser Cloud's hosted engine (Durable Objects)
-does not run it. The key is a file on the runner, not in a KMS or an HSM.**
+`npm run verify-audit`). No standing runner has it switched on yet. Since 30 November Purser Cloud's hosted engine
+(Durable Objects) runs it too, once the Worker secret `PURSER_CLOUD_CHECKPOINT_KEY` is set (below); no deployment has it
+set yet. On the runner the key is a file, in the Cloud a Worker secret; neither is in a KMS or an HSM.**
 
 - **A checkpoint** is one JSON line: its own number `n`, the rows it covers (`entries`), the head hash (`row_hash` of
   the last of them), the time, the key id and public key, and the id of the checkpoint before (`prev`), signed with
@@ -352,6 +353,46 @@ What it does not cover, said plainly:
 - **Rows recorded while the checkpoint file cannot be written** (a full disk) have no intent. The process that wrote
   them covers them with its next checkpoint; if it dies first, the next gate refuses until a person accepts them
   (runbook).
+
+#### In Purser Cloud's hosted engine (30 November)
+
+The same checkpointer runs on each company's ledger in its Durable Object (`cloud/src/engine/checkpoints.ts`), set up
+by the engine for that ledger instead of from the process's environment (`useHostedCheckpoints`). Tested in
+`test/cloud-engine-checkpoints.test.ts` (the engine in its object, in Node) and `test/audit-checkpoints-hosted.test.ts`.
+
+- **Switched on by one Worker secret**, `PURSER_CLOUD_CHECKPOINT_KEY` (`openssl rand -base64 32`). Without it the
+  engine runs exactly as before and `GET /v1/engine` says `audit_checkpoints.state: "off"`. A value shorter than 43
+  characters, or not base64 or hex, is a broken setting: payments, loosening changes and enrolments are refused and the
+  state is `broken`. The cloud's secret has its own name because a Worker's bindings are copied into `process.env`
+  (nodejs_compat), where the runner reads `PURSER_CHECKPOINT_KEY` as a PEM; the engine's ledger ignores those
+  variables either way.
+- **One key per company.** Its Ed25519 seed is HKDF-SHA256 over the secret, salt `purser.cloud-checkpoint/v1`, info
+  the company's id. The engine trusts that key's public half only, derived from the secret, never read from storage, so
+  checkpoints signed for another company (or a whole copy of another company's object) are refused (`untrusted`).
+  `GET /v1/engine` shows the company's `key_id` and `public_key`, which `npm run verify-audit` can pin
+  (`PURSER_CHECKPOINT_TRUST`) on an export of the ledger.
+- **Where they are kept.** The checkpoints and the money rows' signed intents are lines in the table
+  `engine_audit_checkpoints` of the object's SQLite, written in the same transaction as the row they cover. Whoever can
+  write that SQLite can change the ledger and the checkpoints both, but cannot sign; what is left to them is cutting
+  both back to an earlier signed state, or deleting the checkpoints. Against that the number and id of the latest
+  checkpoint are kept in the cloud's D1 (`engine_checkpoint_anchors`), read when the engine starts and written after
+  each action that moved it; a store that no longer reaches it is refused (`replay`), and an emptied store is not signed
+  again from scratch.
+- **The checks** are the runner's, on the engine's own paths: before every payment (an agent's spend and every approved
+  action), every policy change that loosens anything and every key enrolment; a mismatch refuses with
+  `audit_checkpoint_mismatch`, and `GET /v1/engine` returns `audit_checkpoints` (`state` off, ok, mismatch or broken,
+  the latest checkpoint, the alarms) for the console.
+- **The first checkpoint** of a company with neither checkpoints nor an anchor (a new company, or switching the secret
+  on) is signed over the ledger as it stands once its hash chain verifies: trust on first use, without a person
+  looking, unlike the runner's `init`.
+- **Rotation**: `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` set to the old secret; at each company engine's next start the
+  old key signs a checkpoint that hands the chain to the new key (`rotate_to`). A new secret without it is refused.
+- **A wipe** (a /try company's sweep) deletes the company's anchor first, then the object's storage.
+
+What it leaves open: a writer of both the object's storage and D1 can cut both back together; a non-money row forged
+between two checkpoints is signed by the next one, as on the runner; rows forged before the secret was set are signed
+into the first checkpoint; and the secret, a Worker secret, is readable by the Worker's own code, so whoever can deploy
+code to the Worker can sign.
 
 ### Purser Cloud's emergency stop, and the proof bundles fuzzed again (26 November)
 
@@ -566,8 +607,11 @@ Rate limits, where the docs say them (each asserted in the same test or the test
   checkpoint key configured signs a checkpoint after every money action and on a schedule, and refuses a payment, a
   loosening policy change or a key enrolment on a ledger that does not match the latest one (above). That is tested and
   exercised in a drill on a runner's ledger file ([record](runs/2026-11-20-checkpoint-drill.md)), not switched on on a
-  standing runner, and not run by Purser Cloud's hosted engine; the key is a file on the runner (no KMS or HSM); a non-money row forged between
-  two checkpoints is still signed by the next one; and the published anchors themselves are still unsigned.
+  standing runner. Since 30 November Purser Cloud's hosted engine runs the same checks once the Worker secret
+  `PURSER_CLOUD_CHECKPOINT_KEY` is set, with a key per company and the latest checkpoint kept in D1; no deployment has
+  it set yet. The key is a file on the runner and a Worker secret in the Cloud (no KMS or HSM); a non-money row forged
+  between two checkpoints is still signed by the next one; a writer of both the object's storage and D1 can cut both
+  back together; and the published anchors themselves are still unsigned.
 - **Whoever can write the ledger file gets past Purser's own layers.** Until 20 November the executor trusted its
   own database: an approval written straight into it, with terms and hashes that agree, was run. Now the executor
   re-verifies the stored passkey signatures behind every approval before money moves, so an approval row alone is
