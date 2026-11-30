@@ -2,7 +2,7 @@
 // the workflows really run, the test count from the last full run's summary, text links only.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CI_RUNS_URL, CI_TITLE, CODEQL_URL, ciChecksHtml, ciJobs, otherChecks } from "../src/redesign/ciChecks.js";
+import { CI_NOTE, CI_RUNS_URL, CI_TITLE, CODEQL_URL, DOCS_SKIP, ciChecksHtml, ciJobs, otherChecks } from "../src/redesign/ciChecks.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { securityPage } from "../src/redesign/security.js";
 
@@ -30,6 +30,12 @@ describe("Checked on every change", () => {
     const conditions = [...ci.matchAll(/^ {2}([a-z][a-z0-9-]*):\n(?: {4}[^\n]*\n)*? {4}if: ([^\n]+)$/gm)].map((m) => [m[1], m[2]]);
     const skip = "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs-only != 'true') }}";
     expect(conditions).toEqual([["test", "${{ !cancelled() }}"], ["judge", skip], ["try-walk", skip], ["webkit", skip], ["firefox", skip]]);
+    // 30 Nov (buyer review): the page says which jobs a documentation-only pull request skips: exactly those of ci.yml.
+    expect(ciJobs().filter((j) => j.docsSkip).map((j) => j.job)).toEqual(conditions.filter(([, c]) => c === skip).map(([j]) => j));
+    for (const j of ciJobs()) expect(ciChecksHtml().includes(`<code>${j.job}</code> <span>${j.what} <small>${DOCS_SKIP}</small>`)).toBe(!!j.docsSkip);
+    expect(ciChecksHtml()).toContain(`<p class="cinote">${CI_NOTE}</p>`);
+    expect(CI_NOTE).toContain("documentation only skips the four browser jobs (judge, try-walk, webkit, firefox)");
+    expect(ciChecksHtml()).not.toMatch(/every one (of them )?runs? on every change/i);
     expect(ci.slice(0, ci.indexOf("\njobs:\n"))).not.toMatch(/paths/);
     expect(otherChecks().map((j) => j.job)).toEqual(["interop", "CodeQL"]);
     expect(tap).toMatch(/^ {2}interop:$/m);

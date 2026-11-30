@@ -142,7 +142,7 @@ async function hmacHex(secret: string, message: string): Promise<string> {
  * One event to the company's webhook, if it has a live one and the hourly cap allows: up to three attempts, a 2xx ends
  * it. The receiver checks x-purser-signature "t=<unix seconds>,v1=<HMAC-SHA256 hex of `${t}.${body}`>" under its secret.
  */
-async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?: Alert; data?: Record<string, string> }, now: Date, out: Outbound | undefined, retryDelayMs: number): Promise<boolean> {
+async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?: Alert; data?: Record<string, string> }, now: Date, out: Outbound | undefined, retryDelayMs: number, cap: HookCap = {}): Promise<boolean> {
   const db = new TenantDb(sql, tenantId);
   const h = await db.one<{ url: string; secret: string; consecutive_failures: number; disabled_at: string | null }>("webhooks", { id: "main" });
   if (!h || h.disabled_at || !out) return false;
@@ -161,7 +161,7 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
     logEvent("warn", "webhook.secret_unreadable", { tenant: tenantId, type: event.type });
     return false;
   }
-  if (!(await withinRate(sql, `hook:${tenantId}`, now, { windowSec: 3600, max: HOOK_EVENTS_PER_HOUR }))) {
+  if (!(await withinRate(sql, `${cap.bucket ?? "hook"}:${tenantId}`, now, { windowSec: 3600, max: cap.max ?? HOOK_EVENTS_PER_HOUR }))) {
     logEvent("warn", "webhook.capped", { tenant: tenantId, type: event.type });
     return false;
   }
@@ -188,6 +188,12 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
  * A security event the company's owners must know about (an owner recovery issued or completed, a staged export made or
  * fetched), sent to their webhook like an alert. Its data are ids and times only; never a secret or a person's name.
  */
-export async function notify(sql: Sql, tenantId: string, type: string, data: Record<string, string>, now: Date, out: Outbound | undefined, retryDelayMs = 500): Promise<boolean> {
-  return deliver(sql, tenantId, { type, data }, now, out, retryDelayMs);
+export async function notify(sql: Sql, tenantId: string, type: string, data: Record<string, string>, now: Date, out: Outbound | undefined, retryDelayMs = 500, cap: HookCap = {}): Promise<boolean> {
+  return deliver(sql, tenantId, { type, data }, now, out, retryDelayMs, cap);
 }
+
+/**
+ * The hourly cap an event counts against: the webhook's own (HOOK_EVENTS_PER_HOUR) by default; the forwarded security
+ * events (./evidenceSink.ts, security.events) count in a bucket of their own, so they never use up the approval alerts' hour.
+ */
+export interface HookCap { bucket?: string; max?: number }

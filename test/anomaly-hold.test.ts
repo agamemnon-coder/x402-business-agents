@@ -4,6 +4,7 @@
 // Breaks if an unusual payment is approved alone, if a usual one is held, if the thresholds stop following the policy,
 // or if switching the hold off stops counting as a loosening (Face ID).
 import { describe, expect, it } from "vitest";
+import { testCompanyDefaults } from "./support/testDefaults.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { approveWithinLimit, createProposal, nextProposalId } from "../src/policy/approvals.js";
@@ -14,9 +15,16 @@ import { currentPolicy, loosens, validateChange } from "../src/policy/rules.js";
 const NOW = new Date("2026-11-20T10:00:00Z");
 const LIMIT = { currency: "EUR", amount: "5000.00" };
 
-function db0(): DB {
+/** The product's defaults (30 Nov: first payments above EUR 250.00 and new payees above EUR 1,000.00 go to the CFO). */
+function product(): DB {
   const db = openDb(":memory:");
   setSystemDefaultAloneLimit(db, LIMIT.amount, NOW);
+  return db;
+}
+/** A test company that sets its own values: the first-payment and new-payee rules off, so the multiple alone speaks. */
+function db0(): DB {
+  const db = product();
+  testCompanyDefaults(db);
   return db;
 }
 const set = (db: DB, key: string, value: string) =>
@@ -36,13 +44,13 @@ const alone = (db: DB, id: string) => approveWithinLimit(db, { proposalId: id, l
 const termsOf = (db: DB, id: string) => db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string };
 
 describe("the anomaly hold", () => {
-  it("is CFO policy: on by default at 3 times the median of the last 5 paid invoices; first payments off", () => {
-    const db = db0();
-    expect(anomalyThresholds(db)).toEqual({ multiple: 3, history: 5, firstEurCents: null });
+  it("is CFO policy: on by default at 3 times the median of the last 5 paid invoices; first payments above EUR 250.00 and new payees above EUR 1,000.00 (since 30 Nov)", () => {
+    const db = product();
+    expect(anomalyThresholds(db)).toEqual({ multiple: 3, history: 5, firstEurCents: 25_000, newPayeeEurCents: 100_000 });
     const keys = currentPolicy(db).filter((e) => e.key.startsWith("approval.anomaly_"));
-    expect(keys.map((e) => [e.key, e.value, e.agent])).toEqual([["approval.anomaly_multiple", "3", "treasury"], ["approval.anomaly_history", "5", "treasury"], ["approval.anomaly_first_eur", "", "treasury"]]);
+    expect(keys.map((e) => [e.key, e.value, e.agent])).toEqual([["approval.anomaly_multiple", "3", "treasury"], ["approval.anomaly_history", "5", "treasury"], ["approval.anomaly_first_eur", "250.00", "treasury"], ["approval.anomaly_new_payee_eur", "1000.00", "treasury"]]);
     expect(validateChange(db, { key: "approval.anomaly_multiple", from: "3", to: "7" })).toMatch(/must be one of off, 2, 3, 4, 5, 10/);
-    expect(validateChange(db, { key: "approval.anomaly_first_eur", from: "", to: "250.00" })).toBeNull();
+    expect(validateChange(db, { key: "approval.anomaly_first_eur", from: "250.00", to: "100.00" })).toBeNull();
   });
 
   it("switching it off or raising a threshold loosens (Face ID); switching on or lowering tightens", () => {
@@ -92,7 +100,7 @@ describe("the anomaly hold", () => {
 
   it("a first payment to a payee above the CFO's amount goes to the CFO; at or below it, or with history, it does not", () => {
     const db = db0();
-    expect(alone(db, proposal(db, "900.00", "New Supplier GmbH"))).toEqual({ ok: true }); // off by default
+    expect(alone(db, proposal(db, "900.00", "New Supplier GmbH"))).toEqual({ ok: true }); // off in this test company
     set(db, "approval.anomaly_first_eur", "250.00");
     expect(alone(db, proposal(db, "250.00", "Second New GmbH"))).toEqual({ ok: true });
     expect(alone(db, proposal(db, "250.01", "Third New GmbH"))).toMatchObject({ ok: false, code: "anomaly", reason: expect.stringMatching(/first payment to Third New GmbH above EUR 250\.00/) });

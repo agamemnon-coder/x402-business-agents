@@ -394,6 +394,49 @@ between two checkpoints is signed by the next one, as on the runner; rows forged
 into the first checkpoint; and the secret, a Worker secret, is readable by the Worker's own code, so whoever can deploy
 code to the Worker can sign.
 
+#### External evidence sink (30 November)
+
+Everything above lives in one Cloudflare account: the engine's ledger and checkpoints, the anchors in D1, the security
+events, and the secret that signs. Whoever holds that account can rewrite a company's history and sign it again, and
+nothing inside the account would tell. So a company can give Purser a place outside it (`cloud/src/evidenceSink.ts`,
+`test/cloud-evidence-sink.test.ts`, on SQLite and on local D1):
+
+- **The sink** is an S3-compatible bucket (Amazon S3, R2 in another Cloudflare account, B2, MinIO): its https endpoint,
+  bucket, region, a key prefix, and credentials the company makes for Purser that may only `PutObject` under that prefix
+  (no read, list or delete). Meant for a bucket with **Object Lock in compliance mode**, in an account Purser has no part
+  in. The secret access key is kept sealed (`cloud/src/sealedFields.ts`, table `evidence_sinks`, column `credential`),
+  never answered, never in an export or a restore. Presigned PUT URLs are not a mode: each one names a single key, and
+  Purser's keys are the hash of an object it has not written yet.
+- **What it receives**: every new audit checkpoint of the company's engine (queued in D1 by the engine,
+  `evidence_outbox`; written by the Worker) and every security event of the company (the same rows owners read at
+  `GET /v1/security/events`), one JSON object each, after each request of the company (`waitUntil`) and in the daily job.
+  Each object is `{v: "purser.evidence/v1", tenant, seq, prev, kind, at, data, sig}`: `prev` is the SHA-256 of the object
+  before it, so a missing object shows; `sig` is HMAC-SHA256 over the rest with the sink's signing secret (answered once
+  to the owner who sets the sink); a checkpoint also carries its own Ed25519 signature.
+- **Never overwritten**: the key is `<prefix><company>/<kind>/<day>/<SHA-256 of the object>.json`, and every PUT carries
+  `If-None-Match: *` (S3's conditional write; R2 too). 412 means the object is already there, and by its key it is these
+  bytes: an answer lost the first time. A PUT that fails is tried again with the same bytes; nothing is skipped and the
+  chain does not move until the bucket took the object. Signed with AWS Signature V4 (checked against AWS's own published
+  example), with `x-amz-checksum-sha256`, which an Object Lock bucket asks for.
+- **Silence shows**: the daily job writes `sink.heartbeat` (the company's latest checkpoint anchor and its count of
+  security events) on any day nothing else was written. A day without an object is a day to ask why.
+- **Setting it** is like an alert target: `POST /v1/evidence-sink` and `DELETE /v1/evidence-sink`, a signed-in owner
+  with a fresh passkey assertion, never a key; every owner is told (`evidence_sink.set`, `evidence_sink.removed`, e-mail
+  and webhook); a new sink writes nothing before its activation ends (24 hours by default) unless a second owner confirms
+  it (`POST /v1/alerts/pending/evidence.main/confirm`). Removing it deletes nothing in the bucket.
+- **The signed webhook** gets the same security events, in batches (`security.events`, at most one every five minutes,
+  in an hourly cap of its own so they never use up the approval alerts'), next to the `audit.checkpoint` events it
+  already got.
+
+What it defeats: an attacker in the Cloudflare account who rewrites a company's history **after** the fact. The objects
+written before they arrived are in another account, cannot be changed or removed (Object Lock), and the checkpoints among
+them no longer match a rewritten ledger (`npm run verify-audit` with the bucket's checkpoints as `--known`).
+
+What it does not: the attacker from the moment they arrive. They hold what Purser holds, so they can stop the writes
+(only the missing heartbeat says so), write objects of their own with the same credentials and signing secret, or
+change what happens next. Nor a bucket the company set up without Object Lock, or with credentials that may delete or
+overwrite; nor anything before the sink was set; nor a company that sets none (its webhook's copy is what it has).
+
 ### Purser Cloud's emergency stop, and the proof bundles fuzzed again (26 November)
 
 Row 19's emergency stop held on the runner only. A company's engine in Purser Cloud (one Durable Object per company,
@@ -511,6 +554,63 @@ sealing key and checkpoint secret live in the Worker's environment, and the rota
 deployment; engines made before 30 November stay outside a jurisdiction, as do the site relay's Durable Objects; the
 e-mail check does not catch a supplier's own mailbox taken over and is not yet seen on live Cloudflare mail; an MCP
 label is advice to the model. Each is in `docs/zero-trust.md` (open risks).
+
+### Security review, 30 November: domain separation, secure defaults, company-wide caps
+
+A second security review the same day, of the approval cryptography and the defaults, found five weaknesses. Each is
+fixed with tests that failed before the change.
+
+- **Finding 1 (high): a sign-in could be an approval.** Sign-in and approval use the same passkey, and both signed 32
+  bytes chosen elsewhere: the relay's sign-in challenge as is, an approval the raw terms hash. A modified relay could
+  hand the phone a waiting terms hash as its "sign-in" challenge and forward the CFO's Face ID sign-in as that payment's
+  approval. Now every ceremony signs a hash under its own tag (`src/lib/challengeDomain.ts`, scheme v1): an approval
+  (and a rejection, a batch line taken out, an endorsement, a card action) signs
+  `SHA-256("purser/approve/v1" ‖ hash)`; a sign-in, step-up or new key's enrolment proof signs
+  `SHA-256("purser/signin/v1" ‖ the server's nonce)`, which the page derives itself (`src/approve/client.ts`,
+  `cloud/src/console.ts`) and every server verifies that way (`worker/src/core.ts`, `cloud/src/auth.ts`,
+  `cloud/src/stepUp.ts`). Neither can be the other. The one exception is an `owners_execute`, whose challenge is the
+  account's on-chain Execute digest as the contract demands (an EIP-712 digest, separated by its own construction).
+  Approvals made before the switch (v0, the raw hash) stay verifiable where the record dates them before
+  `2026-12-01T00:00:00Z`: the ledger's `verified_at` (`npm run verify`, the execution guard, eIDAS evidence), a
+  receipt's `verified_by_server_at` (`npm run verify-approval`, `/try/verify`), a proof bundle's `made_at` (`/verify`).
+  New receipts and proof bundles say `challenge_scheme: "v1"`; a v0 signature in a record that says v1, or that is
+  dated after the switch, is refused, and a live approval is v1 only. Proof: `test/challenge-domain.test.ts` (both
+  directions, every party), the zero-trust attack `sign-in-challenge-is-a-terms-hash`.
+- **Finding 2 (high): unsafe defaults.** Changed for a real company:
+  - The first-payment rule is on: a first payment to a payee above **EUR 250.00** goes to a person even within the
+    limit to pay alone (was off). A new-payee rule is added and on: a payment above **EUR 1,000.00** to a payee first
+    paid less than 30 days ago goes to a person (`approval.anomaly_first_eur`, `approval.anomaly_new_payee_eur`,
+    `src/policy/anomaly.ts`). Switching either off loosens the policy (Face ID).
+  - A confirmation channel is required (`approval.confirmation`, default `required`): while the runner has no Slack or
+    Teams webhook (recorded in the ledger when the relay starts, `confirmation.channels` in the audit log), a supplier
+    payment that needs a person is not filed, unless the company opted out, which is a loosening the CFO signs and the
+    policy shows (`src/policy/confirmationGate.ts`). A payment code may pay alone within the limit is not held.
+  - Purser Cloud starts a real company with a **10-minute cancel window** (`approval.cooldown_minutes`), written by the
+    engine's seed only where the company has no value, and recorded as `policy.system_default` with the label
+    "Purser Cloud's secure default" (`src/policy/companyDefaults.ts`). The runner's own default stays off.
+  - Still off by default, and recommended where the company can: four eyes above an amount (needs a second approver)
+    and a second key for high-risk payments (needs a security key); switching them on by default would stop a company
+    without a second person or a security key from paying at all.
+  - The hands-on demo's `/try` test company sets its own values (the cancel window none, the first-payment and new-payee
+    rules off, generous caps), each recorded with the label "the hands-on demo's own value"; tests that test another
+    rule set theirs explicitly (`test/support/testDefaults.ts`, `TEST_CLOUD_DEFAULTS`). Proof: `test/secure-defaults.test.ts`,
+    `test/cloud-cancel-window.test.ts`.
+- **Finding 3 (medium): no company-wide cap on what code pays alone.** The split check counted per payee and velocity
+  limits watched metal and cards only. Now every payment code would approve alone also counts against totals across
+  all payees, on Purser's clock: `ap.alone_hour_eur` (default 2x the limit an hour), `ap.alone_day_eur` (default 3x a
+  day) and `ap.alone_hour_count` (at most 5 bank payouts an hour). Over any of them the CFO signs it
+  (`payment.alone_cap_held`; `src/policy/aloneCap.ts`). Proof: `test/alone-company-cap.test.ts`.
+- **Finding 4 (medium): a short or drifting history.** The two-people rule says nothing under 4 paid payments; the
+  first-payment and new-payee rules (finding 2) now cover that gap. And "usual" is now the lower of the recent median and
+  the median of what was paid before the current 30 days, so payments each just under 3x cannot raise the median
+  without anyone told (`usualBaseline`, `src/policy/usualAmount.ts`, also for the anomaly hold). Proof:
+  `test/usual-amount-drift.test.ts` (an inflated first invoice of a payee just added through `payee_add`; a rising run).
+- **Finding 5 (medium): synced approval keys.** A company may require device-bound approval keys
+  (`approval.device_bound`, off by default, **recommended**): a credential whose authenticator data says it is backup
+  eligible (WebAuthn's BE flag, a synced passkey) is refused at enrolment and at every approval, in the runner and in
+  Purser Cloud's engine (`src/passkey/process.ts`), and at the relay's sign-in (`worker/src/webauthn.ts`). An optional
+  allowlist of authenticator models (`approval.aaguids`) is checked at enrolment; with attestation "none" an AAGUID is
+  the authenticator's own word. Proof: `test/device-bound-keys.test.ts`.
 
 ## Security headers and rate limits (checked 2 November)
 

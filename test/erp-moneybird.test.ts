@@ -364,6 +364,8 @@ describe("Moneybird guard: one administration, a fixed list of endpoints", () =>
     await c.pullVendors();
     await c.pullTaxRates();
     await c.openSalesInvoices();
+    // ERP-is-the-master mode (src/erp/master.ts): a bill with its supplier's bank account.
+    await c.purchaseBill(refs.invoice());
     const used = new Set(fake.transport.sent.map((r) => moneybirdEndpoint(r.method, r.url, cfgOf(fake.admin))));
     expect([...used].sort()).toEqual([...MONEYBIRD_ENDPOINTS].sort());
   });
@@ -565,8 +567,9 @@ describe("Moneybird, the sandbox administration's real answers", () => {
     expect(notes).toContain(`\`RateLimit-RequestsRemaining\`: ${h.map((x) => x["ratelimit-requestsremaining"]).join(", ")})`);
     for (const x of h) expect(Math.abs(Number(x["ratelimit-reset"]) - Date.parse(x.date!) / 1000 - Number(x["ratelimit-remaining"]))).toBeLessThanOrEqual(1);
     expect(notes).toContain(`${SANDBOX.answers.length} of the 6 approved`);
-    // The run used the list as it was then: every endpoint but the sales-invoice read added afterwards (12 November).
-    expect(notes).toContain(`list of ${MONEYBIRD_ENDPOINTS.filter((e) => !e.includes("/sales_invoices")).length} endpoints`);
+    // The run used the list as it was then: every endpoint but the sales-invoice read and the contact read (ERP-is-the-master
+    // mode, 30 November) added afterwards.
+    expect(notes).toContain(`list of ${MONEYBIRD_ENDPOINTS.filter((e) => !e.includes("/sales_invoices") && e !== "GET /{administration_id}/contacts/{id}{format}").length} endpoints`);
     expect(notes).toContain(`\`${ADMIN}\``);
 
     // The tax rate map names purchase rates that the administration has, each exactly once.

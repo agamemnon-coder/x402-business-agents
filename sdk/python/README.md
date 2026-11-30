@@ -24,7 +24,7 @@ own top-level `purser` package, and two packages of one name in one environment 
 ## Quickstart
 
 ```sh
-export PURSER_URL=https://purser.example.com     # your Purser Cloud
+export PURSER_BASE_URL=https://purser.example.com     # your Purser Cloud (PURSER_URL works too)
 export PURSER_API_KEY=pck_...                    # an owner makes it: scopes read and propose; never in code
 ```
 
@@ -62,4 +62,8 @@ print(purser.get_proposal("P-0009")["status"])   # PENDING_APPROVAL, then APPROV
 - `invoices()` follows `next_cursor` page by page. If the server sends a cursor it already gave, or the same page
   again, it raises `PurserError` (`repeated_cursor`, `repeated_page`) before yielding that page, instead of reading
   the same invoices for ever.
+- Every POST carries an `Idempotency-Key`: a new UUID, or yours (`propose_payment(id, idempotency_key=...)`); Purser
+  Cloud answers the same key and request within 24 hours with the first answer. A read, or a POST with its key, answered
+  429 or 5xx is tried again up to `retries` times (2 by default), as `Retry-After` says; with `idempotency_keys=False`
+  a POST carries no key and is never tried again.
 - Tests: `python3 sdk/python/tests/test_client.py`.

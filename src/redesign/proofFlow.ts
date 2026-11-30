@@ -14,6 +14,7 @@ import { tileDay } from "./proofQuestions.js";
 import { REPO_BLOB } from "./metalStory.js";
 import { latestVerificationReport } from "./proofRuns.js";
 import { picon } from "./proofIcons.js";
+import { opensSaid } from "./linkNames.js";
 import { esc } from "./ui.js";
 import { existsSync } from "node:fs";
 
@@ -107,7 +108,8 @@ export const FLOW_STEPS: readonly FlowStep[] = [
     limits: ["T:0's shared sandbox entity, with test data."],
   },
   {
-    id: "pf-verify", title: "Independent verification", who: "Anyone", line: "Re-checks the records without trusting Purser.",
+    // 30 Nov (buyer review): "Check it yourself", not "Independent verification": nobody independent has reviewed it (/security).
+    id: "pf-verify", title: "Check it yourself", who: "Anyone", line: "Re-checks the records without trusting Purser.",
     does: "The records are in the repository: a proof file checks offline, the audit log's head is sealed on Alta, and verify-all re-checks the figures against their records.",
     keys: ["verify-all", "anchor", "alta-merkle", "try-proofs", "try-verify"], href: "#q-verify", hrefLabel: "Verify it yourself", tone: "ok", icon: "badge-check", code: "src/cli/verifyAll.ts",
     limits: ["It re-checks what is recorded in the repository; what was never recorded is outside it."],
@@ -174,9 +176,11 @@ const SHOWN = 4;
 
 function panelHtml(p: PlacedStep): string {
   const s = p.step, l = stageLinks(p);
-  const btn = (k: keyof StageLinks, ic: string) => `<a class="pp-b" href="${esc(l[k])}"${target(l[k])}>${picon(ic, 18)}<span>${esc(FLOW_LINKS[k])}</span><span class="pp-r" aria-hidden="true">${isExternal(l[k]) ? "↗" : "→"}</span></a>`;
+  // 30 Nov (buyer review, screen readers): "Open run", "View logs"... say which stage, and where they open, in visually
+  // hidden words inside the link (its name then starts with what is seen: label-in-name).
+  const btn = (k: keyof StageLinks, ic: string) => `<a class="pp-b" href="${esc(l[k])}"${target(l[k])}>${picon(ic, 18)}<span>${esc(FLOW_LINKS[k])}</span><span class="vh">${esc(`: ${s.title}${opensSaid(l[k], isExternal(l[k]))}`)}</span><span class="pp-r" aria-hidden="true">${isExternal(l[k]) ? "↗" : "→"}</span></a>`;
   const first = p.tiles.slice(0, SHOWN), rest = p.tiles.slice(SHOWN);
-  return `<article class="ps-panel ${s.tone}${s.tryIt ? " key" : ""}" id="${esc(s.id)}" role="tabpanel" aria-labelledby="pt-${esc(s.id)}">
+  return `<section class="ps-panel ${s.tone}${s.tryIt ? " key" : ""}" id="${esc(s.id)}" role="tabpanel" aria-labelledby="pt-${esc(s.id)}">
 <div class="pp-h"><span class="pp-ic" aria-hidden="true">${picon(s.icon, 26)}</span><div><h3>${esc(s.title)}</h3><p class="pp-n">${esc(s.who)}</p></div></div>
 <p class="pp-does">${esc(s.does)}</p>
 ${s.refusal ? `<p class="pf-ref">${picon("ban", 14)}${esc(s.refusal)}</p>` : ""}
@@ -190,7 +194,7 @@ ${s.proves ? `<div class="pf-lim pf-pro"><h4>${esc(FLOW_PROVES_HEAD)}</h4><ul>${
 <div class="pf-lim"><h4>${esc(s.proves ? FLOW_NOT_PROVED_HEAD : FLOW_LIMITS_HEAD)}</h4><ul>${s.limits.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
 </details>
 <a class="pf-more" href="${esc(s.href)}">${esc(s.hrefLabel)} <span aria-hidden="true">→</span></a>
-</article>`;
+</section>`;
 }
 
 /** The stages: the strip, the list, the panels; or "" without the wall's file. */

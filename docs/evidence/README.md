@@ -33,6 +33,12 @@ Since 19 November all three also run every night in CI with more runs and a new 
 
 Also here: [approval-page.json](approval-page.json), the SHA-256 and CSP of each approval page as this commit serves it (`npm run approval-page-record`); `npm run verify-approval-page -- <url>` checks a live page against it. And [mutation testing](mutation-testing.md) ([.json](mutation-testing.json)), partial. These are bugs planted in the money-critical code to see whether the tests catch them. The proof-bundle verifier caught 15 of 51 before and 50 of 51 after the new tests. On 20 November the Stryker groups were redefined to run every test file that imports each module; one group (hash first) was measured before and after its new tests, the rest are not finished (`npm run mutation`, offline).
 
+## Restore drill (local)
+
+A demo company's runner backed up, destroyed and restored on this computer: the hash chain and the signed checkpoints
+verified, no invoice paid twice, the recovery time measured (30 Nov, `npm run drill:restore`, offline):
+[restore-drill.md](restore-drill.md) · [.json](restore-drill.json).
+
 ## What the organisers answered
 
 The screenshots that were here were removed on 4 November 2026: they showed people's names and messages.

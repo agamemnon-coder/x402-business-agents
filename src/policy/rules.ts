@@ -12,16 +12,23 @@ import { agentCardControls, cardLimitsFrom } from "./cardRules.js";
 import { cardControlOf, cardHoursProblem, cardHoursWords, currencyListProblem, mccListProblem } from "./cardHours.js";
 import { airiRailOn, airiRuleDefs } from "../airi/policy.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
+import { SEPA_FEE_ESTIMATE_EUR_CENTS } from "../payouts/sepa.js";
 import { FEE_BPS_CAP, platformFeeOn } from "../airwallex/platform.js";
 import { payFromRule, payFromRules } from "./entities.js";
 import { aloneGate } from "./aloneGate.js";
 import { COOLDOWN_CHOICES, COOLDOWN_KEY } from "./cooldownRule.js";
+import { aaguidListProblem } from "./deviceBoundWords.js";
+
+/** The secure defaults of the first-payment and new-payee rules (30 Nov, security review finding 2). */
+export const FIRST_PAYMENT_EUR = "250.00";
+export const NEW_PAYEE_EUR = "1000.00";
 
 export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | `airi.merchant.${string}` | "freeze" | `stop.${string}` | `pause.${string}` | "approval.four_eyes_eur" | "approval.second_key_eur" | "approval.second_key_new_payee" | "approval.second_key_bank_changed" | "approval.second_key_new_country" | `cap.${Agent}` | `card.${string}.per_tx` | `card.${string}.monthly` | `card.${string}.hours` | `card.${string}.mccs` | `card.${string}.currencies` | "eur_floor" | "usd_floor" | "approval.refund_each" | "approval.refund_per_dispute" | "approval.task_card_eur" | `counterparty:${string}`
   | "payout.funding_currency" | `floor.${string}` | `fee_reserve.${"LOCAL" | "SWIFT"}.${string}` | "platform.fee_bps" | "ap.alone_eur" | `pay_from.${string}`
   | "approval.policy_sod_eur" | "treasury.fx_threshold_eur"
-  | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | `task_mandate.${string}`
-  | "approval.two_people_multiple" | typeof COOLDOWN_KEY;
+  | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | "approval.anomaly_new_payee_eur" | `task_mandate.${string}`
+  | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids"
+  | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count";
 
 export interface Rule {
   key: PolicyKey;
@@ -75,10 +82,21 @@ const STATIC: Rule[] = [
   { key: "approval.second_key_bank_changed", label: "High-risk payments need Face ID and a security key: bank details changed since the last payment", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
   { key: "approval.second_key_new_country", label: "High-risk payments need Face ID and a security key: a new country", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
   // The anomaly hold (src/policy/anomaly.ts, 26 Nov): a supplier payment far outside what its payee normally receives
-  // goes to the CFO, even within the limit to pay alone. The multiple is on by default; the first-payment amount is off.
+  // goes to the CFO, even within the limit to pay alone. Secure defaults (30 Nov, security review finding 2): the
+  // multiple, a first payment to a payee above EUR 250.00, and a payment above EUR 1,000.00 to a payee first paid less
+  // than 30 days ago are all on by default; a test company sets its own values, labelled.
   { key: "approval.anomaly_multiple", label: "To the CFO: over this many times the payee's median paid invoice", unit: "", kind: "choice", choices: ["off", "2", "3", "4", "5", "10"], fallback: "3", agent: "treasury" },
   { key: "approval.anomaly_history", label: "To the CFO: the median of the payee's last this many paid invoices", unit: "", kind: "choice", choices: ["3", "5", "10", "20"], fallback: "5", agent: "treasury" },
-  { key: "approval.anomaly_first_eur", label: "To the CFO: a first payment to a payee above this", unit: "EUR", kind: "optional_money", min: 1, max: MAX_FLOOR, fallback: "", agent: "treasury" },
+  { key: "approval.anomaly_first_eur", label: "To the CFO: a first payment to a payee above this", unit: "EUR", kind: "optional_money", min: 1, max: MAX_FLOOR, fallback: FIRST_PAYMENT_EUR, agent: "treasury" },
+  { key: "approval.anomaly_new_payee_eur", label: "To the CFO: a payment above this to a payee first paid less than 30 days ago", unit: "EUR", kind: "optional_money", min: 1, max: MAX_FLOOR, fallback: NEW_PAYEE_EUR, agent: "treasury" },
+  // The confirmation channel (30 Nov, security review finding 2): a payment for a person to approve is filed only when
+  // the confirmation of what was signed can reach a second channel (the runner's Slack or Teams webhook, Purser Cloud's
+  // alert targets), or when the company opted out, which is a loosening the CFO signs and is shown here
+  // (src/policy/confirmationGate.ts).
+  { key: "approval.confirmation", label: "A payment for a person to approve is filed only with a confirmation channel (second channel for what was signed)", unit: "", kind: "choice", choices: ["required", "opted_out"], fallback: "required" },
+  // Device-bound approval keys (30 Nov, finding 5, src/policy/deviceBound.ts): off by default, recommended.
+  { key: "approval.device_bound", label: "Approval keys must be device-bound (a synced passkey is refused)", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
+  { key: "approval.aaguids", label: "Approval keys: only these authenticator models (AAGUIDs, comma-separated)", unit: "", kind: "text", fallback: "" },
   { key: "eur_floor", label: "EUR reserve floor", unit: "EUR", kind: "money", min: 0, max: MAX_FLOOR, fallback: "", agent: "treasury" },
   { key: "usd_floor", label: "USD reserve floor", unit: "USD", kind: "money", min: 0, max: MAX_FLOOR, fallback: "", agent: "treasury" },
   // Each agent's company card at Airwallex (K2). The card itself is synced to these, so Airwallex declines the rest.
@@ -98,6 +116,7 @@ const STATIC: Rule[] = [
 
 /** Why `to` cannot be the value of a text setting (a card's hours, merchant categories, currencies), or null. */
 function textProblem(r: Rule, to: string): string | null {
+  if (r.key === "approval.aaguids") { const p = aaguidListProblem(to); return p ? `${r.label}: ${p}` : null; }
   const c = cardControlOf(r.key);
   if (!c) return `${r.label}: no rule reads this setting`;
   const problem = c.control === "hours" ? cardHoursProblem(to) : c.control === "mccs" ? mccListProblem(to) : currencyListProblem(to);
@@ -110,10 +129,13 @@ function textProblem(r: Rule, to: string): string | null {
  * like the rest: changed only through an approved policy_change (Face ID), within these bounds.
  */
 const PAYABLE: string[] = SWIFT_CURRENCIES.filter(payableCurrency);
-/** The fee reserve's default: SWIFT as the Kit 11 EUR ceiling and an equivalent elsewhere, LOCAL none (safety margins, not Airwallex's prices). */
+/**
+ * The fee reserve's default: SWIFT as the Kit 11 EUR ceiling and an equivalent elsewhere (safety margins, not Airwallex's
+ * prices); LOCAL in EUR (SEPA) what the sandbox charged (src/payouts/sepa.ts, 30 Nov), LOCAL elsewhere none.
+ */
 const SWIFT_RESERVE_DEFAULT: Record<string, number> = { EUR: SWIFT_FEE_MAX_EUR_CENTS, USD: 2500, GBP: 2000, CHF: 2500, CNY: 20_000, TRY: 100_000 };
 export function feeReserveDefaultCents(method: "LOCAL" | "SWIFT", currency: string): number {
-  return method === "SWIFT" ? SWIFT_RESERVE_DEFAULT[currency] ?? 2500 : 0;
+  return method === "SWIFT" ? SWIFT_RESERVE_DEFAULT[currency] ?? 2500 : currency === "EUR" ? SEPA_FEE_ESTIMATE_EUR_CENTS : 0;
 }
 /** At most ten times the SWIFT default in that currency: a reserve is a margin, not a second payment. */
 const feeReserveMaxCents = (currency: string) => 10 * (SWIFT_RESERVE_DEFAULT[currency] ?? 2500);
@@ -165,6 +187,17 @@ export const PLATFORM_FEE_RULE: Rule = {
 export const ALONE_RULE: Rule = {
   key: "ap.alone_eur", label: "An agent may pay a supplier invoice alone up to this", unit: "EUR", kind: "optional_money", min: 1, max: MAX_FLOOR, fallback: "", agent: "treasury",
 };
+
+/**
+ * The company-wide caps on what code pays alone (30 Nov, security review finding 3, src/policy/aloneCap.ts): across all
+ * payees, an hour and a day, and a number of bank payouts an hour. Empty amounts: 2x and 3x the limit to pay alone.
+ * Shown with the limit to pay alone, once that is set.
+ */
+export const ALONE_CAP_RULES: Rule[] = [
+  { key: "ap.alone_hour_eur", label: "Paid alone by code across all payees: at most this an hour", unit: "EUR", kind: "optional_money", min: 1, max: MAX_FLOOR, fallback: "", agent: "treasury" },
+  { key: "ap.alone_day_eur", label: "Paid alone by code across all payees: at most this in 24 hours", unit: "EUR", kind: "optional_money", min: 1, max: MAX_FLOOR, fallback: "", agent: "treasury" },
+  { key: "ap.alone_hour_count", label: "Paid alone by code: at most this many bank payouts an hour", unit: "", kind: "choice", choices: ["3", "5", "10", "20", "50"], fallback: "5", agent: "treasury" },
+];
 
 /**
  * Segregation of duties for the policy itself (src/policy/policySod.ts): loosening the CFO policy above this needs a
@@ -229,7 +262,7 @@ export function rules(db: DB): Rule[] {
   // Purser's fee (platform.fee_bps): only with AIRWALLEX_PLATFORM_FEE=on, or once the CFO has set it.
   const platform = platformFeeOn() || db.prepare("SELECT 1 FROM settings WHERE key = 'platform.fee_bps'").get() ? [PLATFORM_FEE_RULE] : [];
   // The limit to pay alone (ap.alone_eur): shown once it is set (a test company's default, or one the CFO signed).
-  const alone = db.prepare("SELECT 1 FROM settings WHERE key = 'ap.alone_eur'").get() ? [ALONE_RULE] : [];
+  const alone = db.prepare("SELECT 1 FROM settings WHERE key = 'ap.alone_eur'").get() ? [ALONE_RULE, ...ALONE_CAP_RULES] : [];
   // Which legal entity each agent may pay from: one rule per entity and agent, once the company holds entities.
   const sod = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(SOD_RULE.key) ? [SOD_RULE] : [];
   const fx = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(FX_THRESHOLD_RULE.key) ? [FX_THRESHOLD_RULE] : [];
@@ -258,7 +291,11 @@ export function policyValue(db: DB, key: string): string {
 }
 
 function display(r: Rule, value: string): string {
-  if (r.key === "approval.anomaly_first_eur" && value === "") return "off";
+  if ((r.key === "approval.anomaly_first_eur" || r.key === "approval.anomaly_new_payee_eur") && value === "") return "off";
+  if (r.key === "ap.alone_hour_eur" && value === "") return "2x the limit to pay alone (the default)";
+  if (r.key === "ap.alone_day_eur" && value === "") return "3x the limit to pay alone (the default)";
+  if (r.key === "approval.confirmation") return value === "opted_out" ? "opted out: a payment is filed for a person without a confirmation channel (the company chose this)" : "required: no confirmation channel, no payment filed for a person";
+  if (r.key === "approval.aaguids") return value === "" ? "any model" : value;
   if (r.key === "approval.four_eyes_eur" && value === "") return "off (one person approves)";
   if (r.key === SOD_RULE.key && value === "") return "off (one person approves a policy change)";
   if (r.key === "approval.second_key_eur" && value === "") return "off (Face ID alone)";

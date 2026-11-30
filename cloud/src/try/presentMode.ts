@@ -299,6 +299,9 @@ body.present { font-size: 18px; }
   /* The transfer card, compact for 1080p: its heading, the transfer id and the status; the rest stays in normal mode. */
   body.present .slot.payout .awx { padding: 10px 14px; margin: 0; }
   body.present .slot.payout .awx dl > :nth-child(n+5), body.present .slot.payout .awx > p { display: none; }
+  /* The invoice step, compact for 1080p (30 Nov: with seven sample rows it scrolled to 1,135 px): tighter rows. */
+  body.present .samples.inbox .btn.row { min-height: 0; padding-top: 7px; padding-bottom: 7px; }
+  body.present .samples.inbox .igroup { padding-top: 8px; padding-bottom: 4px; }
   /* "Try to change it" (15 Nov), recorded: the amount and the payee only; the attacks are for visitors. */
   body.present .screen.pay .tryform > .two, body.present .screen.pay .attacks, body.present .screen.pay > p:has(> .link), body.present .screen.pay .why p:has(> .proofdl) { display: none; }
 }
@@ -651,6 +654,10 @@ body.pv-shell #main p.band { display: none !important; }
 .pv-hood-h span { color: #8b90a8; }
 .pv-hood-h::before { content: ""; flex: none; width: 34px; height: 8px; background: radial-gradient(circle, #ff5f57 3.5px, transparent 4px) 0 0/12px 8px repeat-x; opacity: .9; }
 .pv-hood-h b, .pv-hood-t { white-space: nowrap; }
+/* 30 Nov (try-meter at 360 px): "Show the code" was squeezed to 1 px from its border; the button keeps its width, the
+   title wraps instead on a narrow phone. */
+.pv-hood-t { flex: none; }
+@media (max-width: 400px) { .pv-hood-h b { white-space: normal; min-width: 0; } }
 .pv-hood-t { margin-left: auto; border: 0; background: #ffffff14; color: #e6e8f2; border-radius: 999px; padding: 3px 10px; font: 600 12px/1.3 Inter, system-ui, sans-serif; cursor: pointer; }
 .pv-hood ol { display: none; list-style: none; margin: 0; padding: 10px 12px 12px; counter-reset: ln; }
 .pv-hood.open ol { display: grid; gap: 5px; }

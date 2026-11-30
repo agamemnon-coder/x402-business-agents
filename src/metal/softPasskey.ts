@@ -6,7 +6,7 @@ import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:cryp
 import type { Hex } from "viem";
 import { challengeOf, type Assertion, type P256Key } from "./passkeyOwner.js";
 
-export interface SoftPasskey { key: P256Key; privateKey: KeyObject; assert(digest: Hex, o?: { rpId?: string; origin?: string; uv?: boolean; challenge?: string }): Assertion }
+export interface SoftPasskey { key: P256Key; privateKey: KeyObject; assert(digest: Hex, o?: { rpId?: string; origin?: string; uv?: boolean; challenge?: string; backupEligible?: boolean }): Assertion }
 
 export function softPasskey(privateKey?: KeyObject): SoftPasskey {
   const pk = privateKey ?? generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
@@ -17,7 +17,7 @@ export function softPasskey(privateKey?: KeyObject): SoftPasskey {
     key: { qx: hex(jwk.x), qy: hex(jwk.y) }, privateKey: pk,
     assert(digest, o = {}) {
       const rpIdHash = createHash("sha256").update(o.rpId ?? "purser.test").digest();
-      const flags = 0x01 | (o.uv === false ? 0 : 0x04);
+      const flags = 0x01 | (o.uv === false ? 0 : 0x04) | (o.backupEligible ? 0x08 : 0);
       const authenticatorData = Buffer.concat([rpIdHash, Buffer.from([flags]), Buffer.from([0, 0, 0, ++counter])]);
       const clientDataJSON = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: o.challenge ?? challengeOf(digest), origin: o.origin ?? "https://purser.test", crossOrigin: false }));
       const signature = sign("sha256", Buffer.concat([authenticatorData, createHash("sha256").update(clientDataJSON).digest()]), pk);

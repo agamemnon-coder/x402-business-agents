@@ -135,11 +135,11 @@ describe("the TypeScript client's paging (invoices())", () => {
 // tried again), a User-Agent naming the client and its version, the proposal's status as a union, and fromEnv where
 // there is no process (a browser, a Worker).
 describe("the TypeScript client's transport", () => {
-  type Seen = { method: string; ua: string | null };
+  type Seen = { method: string; ua: string | null; key: string | null };
   const fake = (answers: (() => Response)[]) => {
     const seen: Seen[] = [];
     const fetch = async (_: string, init?: RequestInit) => {
-      seen.push({ method: init?.method ?? "GET", ua: new Headers(init?.headers).get("user-agent") });
+      seen.push({ method: init?.method ?? "GET", ua: new Headers(init?.headers).get("user-agent"), key: new Headers(init?.headers).get("idempotency-key") });
       const next = answers.shift();
       if (!next) throw new Error("no more answers");
       return next();
@@ -171,11 +171,31 @@ describe("the TypeScript client's transport", () => {
     expect(once.seen.length).toBe(1);
   });
 
-  it("never tries filing a payment again (a POST), whatever the answer", async () => {
+  it("sends an Idempotency-Key on every POST (its own, or one it makes), and tries a POST again only with one, under the same key", async () => {
     const { fetch, seen } = fake([json({ error: "busy", code: "busy" }, 503, { "retry-after": "0" }), json({ proposal: { id: "P-1" } })]);
-    const e = await new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch }).proposePayment("AP-0001").catch((x: unknown) => x);
+    expect((await new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch }).proposePayment("AP-0001")).proposal.id).toBe("P-1");
+    expect(seen.map((s) => s.method)).toEqual(["POST", "POST"]);
+    expect(seen[0]!.key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(seen[1]!.key).toBe(seen[0]!.key);
+    // Each filing its own key; a key the caller gives is sent as it is.
+    const two = fake([json({ proposal: { id: "P-2" } }), json({ proposal: { id: "P-3" } }), json({ proposal: { id: "P-4" } })]);
+    const p = new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch: two.fetch });
+    await p.proposePayment("AP-0001");
+    await p.proposePayment("AP-0002");
+    await p.proposePayment("AP-0003", { idempotencyKey: "order-4711" });
+    expect(two.seen[0]!.key).not.toBe(two.seen[1]!.key);
+    expect(two.seen[2]!.key).toBe("order-4711");
+    // A GET carries none.
+    const get = fake([json(ME)]);
+    await new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch: get.fetch }).me();
+    expect(get.seen[0]!.key).toBeNull();
+  });
+
+  it("without a key (idempotencyKeys: false) never tries filing a payment again, whatever the answer", async () => {
+    const { fetch, seen } = fake([json({ error: "busy", code: "busy" }, 503, { "retry-after": "0" }), json({ proposal: { id: "P-1" } })]);
+    const e = await new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch, idempotencyKeys: false }).proposePayment("AP-0001").catch((x: unknown) => x);
     expect(e).toMatchObject({ status: 503 });
-    expect(seen.map((s) => s.method)).toEqual(["POST"]);
+    expect(seen.map((s) => [s.method, s.key])).toEqual([["POST", null]]);
   });
 
   it("waits as Retry-After says (seconds or a date, at most a minute), else backs off with jitter", () => {

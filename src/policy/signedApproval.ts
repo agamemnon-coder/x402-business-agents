@@ -22,7 +22,7 @@ import { termsHash, type Terms } from "../lib/terms.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import { passkeyById } from "../passkey/ledger.js";
 import { sealRefusal } from "../passkey/seal.js";
-import { assertionSha256, verifyStoredSignature, type PinnedKey } from "../passkey/storedSignature.js";
+import { approvalRule, assertionSha256, verifyStoredSignature, type PinnedKey } from "../passkey/storedSignature.js";
 import { aloneLimitRecord, sourceWords, type AloneRecord } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
 import { BATCH_KIND } from "./batchLines.js";
@@ -81,7 +81,7 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
       try { response = JSON.parse(s.assertion_json) as AuthenticationResponseJSON; } catch { /* below */ }
       if (!response || assertionSha256(response) !== s.assertion_sha256) why = "the stored signature was changed";
       else {
-        const v = verifyStoredSignature(response, signed, key);
+        const v = verifyStoredSignature(response, signed, key, approvalRule(p.kind, s.verified_at));
         why = v.ok ? null : v.reason;
       }
     }

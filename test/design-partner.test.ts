@@ -14,6 +14,9 @@ describe("the design-partner link", () => {
     expect(designPartnerHtml("javascript:alert(1)")).toBe("");
     expect(designPartnerHtml('https://x.example/"><script>')).toBe("");
     expect(designPartnerHtml("mailto:partners@example.com")).toBe(`<p class="partner"><a href="mailto:partners@example.com">${DESIGN_PARTNER_LABEL} →</a></p>`);
+    // 30 Nov: a page of this site too (Home's link leads to the pilot's form, business#pilot).
+    expect(designPartnerHtml("business#pilot")).toBe(`<p class="partner"><a href="business#pilot">${DESIGN_PARTNER_LABEL} →</a></p>`);
+    expect(designPartnerHtml("//evil.example")).toBe("");
   });
 
   it("shows on Home and on /try/sign's closing card once set, and nowhere while empty", () => {

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { receiveEmail, slugOf, type InboundEmail } from "../cloud/src/mail.js";
-import { purgeDay, purgeExpired } from "../cloud/src/privacy.js";
+import { graceDay, purgeDay, purgeExpired } from "../cloud/src/privacy.js";
 import { recordSession } from "../cloud/src/sessions.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import type { Asker } from "../src/ap/read.js";
@@ -138,18 +138,20 @@ describe("privacy and retention", () => {
     expect(detail).toMatch(/1 e-mail alert target\(s\) deleted/);
   });
 
-  it("closes a company: access ends at once, records stay until seven full years after the last one, then go", async () => {
+  // 30 Nov (compliance review item 4): 30 days, not seven years on Purser's own authority; purgeDay remains the archive's day.
+  it("closes a company: access ends at once, records stay for the 30-day grace period, then go", async () => {
     await pushToCloud(db, { url: "https://cloud.test", key: t.key, fetch: c.fetch }, c.clock.now);
     const closed = await c.req("POST", "/v1/close", { key: t.key });
-    expect(closed.json).toMatchObject({ purge_after: purgeDay("2026-11-08") });
+    expect(closed.json).toMatchObject({ purge_after: graceDay(new Date("2026-11-08T12:00:00Z")) });
+    expect(graceDay(new Date("2026-11-08T12:00:00Z"))).toBe("2026-12-08");
     expect(purgeDay("2026-11-08")).toBe("2033-12-31");
     expect((await c.req("GET", "/v1/invoices", { key: t.key })).status).toBe(401);
     const left = async () => (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM audit_rows WHERE tenant_id = ?", [t.id]))!.n;
     const before = await left();
     expect(before).toBeGreaterThan(0);
-    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2033-12-31T12:00:00Z"))).toEqual([]);
+    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2026-12-08T12:00:00Z"))).toEqual([]);
     expect(await left()).toBe(before);
-    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2034-01-01T12:00:00Z"))).toEqual([t.id]);
+    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2026-12-09T12:00:00Z"))).toEqual([t.id]);
     expect(await left()).toBe(0);
     expect(await c.env.blobs.list(`t/${t.id}/`)).toEqual([]);
     expect(await c.env.sql.first("SELECT name FROM tenants WHERE id = ?", [t.id])).toEqual({ name: "[purged]" });

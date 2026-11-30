@@ -5,7 +5,8 @@
 // paid at once but waits, the answer says until when, and the confirmation of what was signed goes to the company's
 // alert targets (e-mail, WhatsApp), rendered by the engine from the signed terms; the CFO cancels it with a signed-in
 // session (a key cannot), it is closed and audited, and a retry pays nothing; another one is paid once its window is
-// over. With the window off (the default) a payment is paid at once and the confirmation still goes out.
+// over. Purser Cloud's default for a real company (30 Nov, security review finding 2) is a 10-minute window: an approved
+// payment waits, and the confirmation says until when.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EmailProvider } from "../cloud/src/alerts.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -39,7 +40,7 @@ const minutes = async (m: number) => {
 };
 
 beforeAll(async () => {
-  c = testCloud({ engine: true, tryIt: {} });
+  c = testCloud({ engine: true, tryIt: {}, secureDefaults: true });
   c.env.outbound = async (url, init) => {
     if (new URL(url).host === "api.twilio.com") whatsapp.push(new URLSearchParams(String(init.body)).get("Body") ?? "");
     return new Response(JSON.stringify({ sid: `SM${"0123456789abcdef".repeat(2)}` }), { status: 201 });
@@ -54,17 +55,21 @@ beforeAll(async () => {
 afterAll(() => { vi.useRealTimers(); c.close(); });
 
 describe("the cancel window in Purser Cloud", () => {
-  it("off by default: paid at once, and the confirmation of what was signed still goes to e-mail and WhatsApp", async () => {
+  it("10 minutes by default for a real company: the payment waits, and the confirmation of what was signed goes to e-mail and WhatsApp", async () => {
+    expect((await c.req("GET", "/v1/engine", { key: A.session })).json).toMatchObject({ cancel_window: { minutes: 10 } });
     const p = await invoiceToPay();
+    const t0 = Date.now();
     const a = await approve(p);
-    expect(a.json).toMatchObject({ status: "approved", settled: { invoice_status: "paid" } });
-    expect(a.json).not.toHaveProperty("cooldown_until");
+    expect(a.json).toMatchObject({ status: "approved", settled: null });
+    expect(Date.parse(a.json.cooldown_until as string) - t0).toBeGreaterThanOrEqual(10 * 60_000);
     const mail = mails.find((m) => m.text.includes(p.id))!;
     expect(mail.to).toBe(EMAIL);
     expect(mail.subject).toMatch(new RegExp(`^\\[TEST MONEY\\] You approved [A-Z]{3} [\\d,]+\\.\\d{2} to .+ \\(${p.id}\\)$`));
     expect(mail.text).toContain(p.terms_sha256.slice(0, 12));
-    expect(mail.text).toMatch(/It runs now/);
-    expect(whatsapp.some((w) => w.includes(p.id) && w.includes(p.terms_sha256.slice(0, 12)) && /It runs now/.test(w))).toBe(true);
+    expect(mail.text).not.toMatch(/It runs now/);
+    expect(whatsapp.some((w) => w.includes(p.id) && w.includes(p.terms_sha256.slice(0, 12)))).toBe(true);
+    // Cancelled within its window: nothing is paid, and the next tests start with nothing waiting.
+    expect((await c.req("POST", `/v1/engine/proposals/${p.id}/cancel`, { key: A.session })).status).toBe(200);
   });
 
   it("is set only by a policy change the CFO signs with the passkey", async () => {
@@ -74,7 +79,7 @@ describe("the cancel window in Purser Cloud", () => {
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     const change = r.json.proposal as Proposal;
     expect(change).toMatchObject({ kind: "policy_change", status: "PENDING_APPROVAL" });
-    expect((await c.req("GET", "/v1/engine", { key: A.session })).json).toMatchObject({ cancel_window: { minutes: 0 } });
+    expect((await c.req("GET", "/v1/engine", { key: A.session })).json).toMatchObject({ cancel_window: { minutes: 10 } });
     expect((await approve(change)).json).toMatchObject({ status: "approved" });
     expect((await c.req("GET", "/v1/engine", { key: A.session })).json).toMatchObject({ cancel_window: { minutes: 30, waiting: [] } });
   });

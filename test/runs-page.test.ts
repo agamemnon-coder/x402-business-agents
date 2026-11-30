@@ -1,4 +1,3 @@
-import { CONTACT_EMAIL } from "../src/config/brand.js";
 import { altaLabel } from "../src/ui/formerly.js";
 // /runs and /agents/<id> (competitor gap list, 10 Nov): every live run in one list with its ids, checks and records,
 // and one page per Kit 11 agent, every figure read from the records. docs/runs/README.md is the same list, generated.
@@ -168,8 +167,8 @@ describe("/runs", () => {
       expect(hrefs.length).toBeGreaterThan(20);
       for (const href of hrefs) {
         if (href.startsWith("#")) continue;
-        // The footer's pilot and partnership address (the owner, 20 Nov).
-        if (href === `mailto:${CONTACT_EMAIL}`) continue;
+        // 30 Nov, the owner: the personal address only on /privacy, so no mailto here (the footer's was until 30 Nov).
+        expect(href.startsWith("mailto:"), href).toBe(false);
         if (/^https:\/\//.test(href)) {
           if (href.startsWith(REPO_BLOB)) expect(existsSync(href.slice(REPO_BLOB.length).replace(/#.*$/, "")), href).toBe(true);
           continue;

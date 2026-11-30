@@ -19,6 +19,7 @@ import HelveticaOblique from "pdfkit/standard-fonts/HelveticaOblique";
 import Courier from "pdfkit/standard-fonts/Courier";
 import CourierBold from "pdfkit/standard-fonts/CourierBold";
 import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
+import { CLOUD_COMPANY_DEFAULTS, TEST_RUN_DEFAULTS, TRY_DEMO_DEFAULTS } from "../../../src/policy/companyDefaults.js";
 import { useDocStore } from "../../../src/ap/docStore.js";
 import { usePdfReader } from "../../../src/ap/pdfText.js";
 import { readPdfInline } from "../../../src/ap/pdfTextInline.js";
@@ -62,6 +63,8 @@ export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
 /** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them (../blobsSql.ts). */
 export interface HostEnv extends CheckpointSecrets {
   DB: D1Like; DOCS?: R2Like; RP_ID: string; ORIGIN: string;
+  /** "on" in tests that run the real Worker only: a company starts with the test's values (src/policy/companyDefaults.ts TEST_RUN_DEFAULTS). Never set by a deployment. */
+  ENGINE_TEST_DEFAULTS?: string;
   /** "on": the engine may read with Claude, under the caps (./claudeAccess.ts). Unset: the parser reads, as before. */
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key, a secret of the Worker (wrangler secret put); never in a file or a log. */
@@ -182,7 +185,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     ...withClaude(env, sql, tenantId),
     // The hands-on demo: the sample invoices, and a visitor's test company holds at most 8 documents.
     // Speed (12 Nov): on Pay no Claude review note for a try company; code writes it (the Payer agent's reason is on screen).
-    samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: 8, reviewNoteOnPay: false, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT } : {}),
+    samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: 8, reviewNoteOnPay: false, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, companyDefaults: TRY_DEMO_DEFAULTS } : { companyDefaults: env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS }),
     // Speed (13 Nov, the owner's yes): the Payer proposes while the invoice is filed; Pay reads that answer when it is
     // finished and the plan is the same case. Its calls count against the same caps, and it runs only with room to spare.
     earlyPayer: true,

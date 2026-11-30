@@ -10,7 +10,7 @@ import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rawPublicKey, keyIdOf } from "../src/audit/checkpoint.js";
 import { audit } from "../src/audit/log.js";
-import { buildAuditPack, deriveRules, verifyAuditPack, type AuditPack, type PackResult } from "../src/audit/pack.js";
+import { buildAuditPack, deriveRules, hybridManifestFields, signManifestPq, verifyAuditPack, type AuditPack, type PackResult } from "../src/audit/pack.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
 import { TERMS_SCHEMA } from "../src/lib/terms.js";
@@ -178,6 +178,12 @@ describe("signed audit pack", () => {
     q.manifest.public_key = rawPublicKey(other);
     q.manifest.key_id = keyIdOf(q.manifest.public_key);
     q.signature = edSign(null, Buffer.from(jcs(q.manifest as unknown as Json), "utf8"), other).toString("base64url");
+    // Hybrid (30 Nov): the ML-DSA-65 signature is the original key's over the original manifest, so it fails too.
+    expect(Object.keys(failed(verifyAuditPack(q, { trusted: [pub] })))).toEqual(["signature", "key"]);
+    // Signed again whole, both halves with the other key's pair: only whose key it is fails.
+    Object.assign(q.manifest, hybridManifestFields({ key: other }));
+    q.signature = edSign(null, Buffer.from(jcs(q.manifest as unknown as Json), "utf8"), other).toString("base64url");
+    q.pq_signature = signManifestPq(q.manifest, { key: other });
     const f = failed(verifyAuditPack(q, { trusted: [pub] }));
     expect(Object.keys(f)).toEqual(["key"]);
     expect(f.key).toBe(`signed by key ${q.manifest.key_id}, which is not a pinned key (${keyIdOf(pub)})`);

@@ -51,13 +51,27 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 - **Authentication:** `Authorization: Bearer <key or session>`. An API key (`pck_…`) carries scopes `read`, `sync`,
   `admin`, `propose` (files an invoice's payment for the CFO's approval and nothing more; `admin` covers it), never
   `approve`; a passkey session (`pcs.…`, 15 minutes) carries the person's role: an owner `read` and `admin`, a CFO
-  `read` and `approve`, an accountant or viewer `read`. An owner also holds `approve` only in a company with no CFO who
+  `read` and `approve`, an accountant or viewer `read`, the AP clerk (`clerk`, since 30 November) `read` and `ap`
+  (uploads invoices and works the held ones: notes, call-backs; never approves, pays or changes policy, payees or alert
+  targets; `admin` covers `ap`, and no key holds it). An owner also holds `approve` only in a company with no CFO who
   can sign in (since 20 November; the matrix is [security/roles.md](security/roles.md)). "Needs" below is the scope a
   route asks for.
+- **The demo company's public key:** `purser-demo-api-read-only` is published on purpose, so the SDK quickstart runs as
+  pasted against purser-try, the test-money deployment. It reads the demo company (made-up data) through the read API only: `GET`, the
+  routes `/v1/openapi.read.json` lists, at most 30 requests a minute per address. Anything else answers 403: it never
+  writes, proposes, pays, reaches the engine, the platform's routes or `/mcp` (that takes `purser-demo-read-only`).
+- **Idempotency-Key:** `POST /v1/engine/invoices/{id}/pay`, `/v1/engine/batch` and `/v1/engine/deposit` take an
+  optional `Idempotency-Key` header (1 to 255 printable characters, such as a UUID; the SDKs send one on every POST).
+  Per company and key, for 24 hours, kept in D1 with the request's fingerprint (SHA-256 of method, path and body): the
+  same key and body answers the first answer's status and body again (`Idempotent-Replayed: true`) and nothing runs
+  twice; another body or route, 422; while the first still runs, 409. A 5xx or 429 is not kept: send the same key again.
 - **Lists** answer `{ "items": [...], "next_cursor": "…" | null }`. Ask for the next page with `?cursor=<next_cursor>`;
   `limit` is 1 to 200 (default 50). Every list pages this way, except the engine's (`/v1/engine`): its invoices and
   archive files come whole, and its events page with `?after=<seq>` and `next`.
-- **Errors** always have one shape, `{ "error": "<a sentence for a person>", "code": "<stable, for a program>" }`:
+- **Errors** always have one shape, `{ "error": "<a sentence for a person>", "code": "<stable, for a program>", "request_id": "…" }`.
+  Every answer carries `X-Request-Id` (Cloudflare's `cf-ray` when the edge sent one, else a random id), the same as the
+  error's `request_id` and the request's log line. A 401 on `/v1/*` says `WWW-Authenticate: Bearer realm="purser"`; a
+  405 says `Allow`:
 
 | Status | `code` | When |
 |---|---|---|
@@ -84,6 +98,9 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/webhook` | admin | The alert webhook: URL, failures in a row, last attempt and status, when it was turned off. Never its secret. |
 | `POST /v1/webhook` | admin | Set the alert webhook (https, a public host name, port 443, no credentials); returns the signing secret once. The secret, like an alert target and a chat hook's URL, is kept sealed (`cloud/src/sealedFields.ts`); without the sealing key `OAUTH_TOKEN_KEY` these three are refused with 409. Since 30 November (security review): a session needs a fresh passkey assertion (`x-purser-step-up`; the sign-in alone does not count), every owner is told, a webhook it replaces receives `webhook.replaced` first, and the new one hears nothing before `active_from` (24 hours, `ALERT_TARGET_DELAY_HOURS`) unless a second owner confirms it. |
 | `DELETE /v1/webhook` | admin | Remove the alert webhook; it receives `webhook.removed` first, and every owner is told. A session needs a fresh passkey assertion. |
+| `GET /v1/evidence-sink` | admin | The company's evidence sink (30 November, `cloud/src/evidenceSink.ts`): the S3-compatible bucket outside Purser's account that receives every new audit checkpoint and every security event, one signed object each, content-addressed, never overwritten. Where it writes, objects written, the last status; never a secret. |
+| `POST /v1/evidence-sink` | admin | Set it: `{ endpoint, bucket, region, prefix, access_key_id, secret_access_key }` (put-only credentials; an Object Lock bucket in another account). Answers the objects' signing secret once; the bucket's secret is kept sealed and never answered. A signed-in owner with a fresh passkey assertion, never a key; every owner is told; it writes nothing before `active_from` unless a second owner confirms `evidence.main`. [security.md](security.md#external-evidence-sink-30-november) |
+| `DELETE /v1/evidence-sink` | admin | Remove it (what it holds stays in the bucket). A signed-in owner with a fresh passkey assertion; every owner is told. |
 | `GET /v1/alerts` | admin | Approval alerts: the targets (masked, each with `pending` and `active_from`), which channels this cloud can send on, what still waits to hear (`pending`) and the latest deliveries and their status. |
 | `POST /v1/alerts/targets` | admin | Add an alert target `{ channel: email \| slack \| teams, target }`. A signed-in owner with a fresh passkey assertion (`x-purser-step-up`; the sign-in alone does not count); never a key. Every owner is told; it hears nothing before `active_from` (24 hours) unless a second owner confirms it. |
 | `POST /v1/alerts/pending/{id}/confirm` | admin | A second owner confirms a waiting target (`alert.<id>`, `chat.slack`, `chat.teams`, `webhook.main`): it hears from now on. A signed-in owner with a fresh passkey assertion, never the owner who made the change (409), never a key; every owner is told. |
@@ -211,7 +228,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/users/{id}/passkeys` | admin | A person's passkeys (their ids and when each was enrolled). |
 | `DELETE /v1/users/{id}/passkeys/{credential}` | admin | Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey. |
 | `POST /v1/users/{id}/enrolment` | admin | Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). |
-| `POST /v1/users` | admin | Add a person (owner, cfo, accountant, viewer); they then enrol a passkey with an enrolment an owner starts. |
+| `POST /v1/users` | admin | Add a person (owner, cfo, accountant, viewer, clerk); they then enrol a passkey with an enrolment an owner starts. |
 | `POST /v1/users/{id}/erase` | admin | Erase a person's personal data (bookkeeping records are kept for 7 years). |
 | `GET /v1/export/csv/{format}/{kind}` | read | Supplier invoices (`bills`: `xero`, `quickbooks`, `exact`) or ledger journals (`journals`: `xero`, `exact`) as CSV in that product's import columns; `from` and `to` narrow it. A format export, not a live integration ([connections.md](connections.md)). |
 | `GET /v1/export` | admin | Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read. |
@@ -221,7 +238,11 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/close` | admin | Close the company's account: access ends; records are kept until the retention day, then purged. |
 | `POST /v1/offboarding` | admin | A signed-in owner only, passkey checked in the last five minutes (never a key): offboard the company after downloading its staged export (`{ confirm: <the company's address>, export_id }`). The account closes; names become pseudonyms; e-mails, passkeys, sessions, keys and message targets go; the bookkeeping is kept until the retention day, then purged ([privacy/retention.md](privacy/retention.md)). |
 | `GET /v1/engine` | read | Where the company's engine stands: `mode` (`test_money`), the approval passkey, every active approval key with whose it is and its `cooling_until` (`passkeys`), the caller's own (`my_passkey`), how long a new key cools off here (`cooling_off`), the stand-in bank's balances, whether both chains verify, who reads (`reader`: `claude` under the caps or `parser`), who decides (`agents`: `code` until the agents join), and what this company's Claude calls cost so far against its cap (`spent_micros`, `cap_micros`, micro-USD at list price). |
-| `POST /v1/engine/documents` | admin | Upload a supplier invoice: `{ filename, mime?, base64 }`, at most 15 MB once decoded (22,000,000 bytes of body). Filed, read and checked; answers `{ kind, sha256, invoice }`, or 400 with the inbox's reason when it refuses the file (not a PDF, too large). |
+| `POST /v1/engine/documents` | ap | Upload a supplier invoice: `{ filename, mime?, base64 }`, at most 15 MB once decoded (22,000,000 bytes of body). Filed, read and checked; answers `{ kind, sha256, invoice }`, or 400 with the inbox's reason when it refuses the file (not a PDF, too large). An owner, an admin key or the AP clerk. |
+| `GET /v1/engine/exceptions` | read | The exceptions queue: every invoice the engine holds (blocked, needs review, needs a new supplier), due date first, with its reason codes (the checks' finding codes), `bank_details` when one concerns the account, the work on it (notes, call-backs asked for and recorded: who and when) and the last call-back recorded on a number on file (`callback`); `{ items }`. |
+| `POST /v1/engine/invoices/{id}/notes` | ap | A session only. `{ text }` (1 to 500 characters): a note on a held invoice; `{ work }`. 409 when the invoice is not held. |
+| `POST /v1/engine/invoices/{id}/callback-request` | ap | A session only. `{ note? }`: ask for the supplier to be called back on a number already on file; `{ work }`. |
+| `POST /v1/engine/invoices/{id}/callback-confirmed` | ap | A session only. `{ on_file: true }` and nothing else: the bank details were confirmed on a call-back to a number already on file. Who and when are recorded; the number is never sent nor stored. `{ work, approves: false }`: it approves nothing, releases nothing and changes no payee. |
 | `GET /v1/engine/invoices` | read | The engine's invoices: status, whether it can be paid, what the checks found, its proposal; `{ items }`. |
 | `POST /v1/engine/invoices/{id}/pay` | propose | File the invoice's payment for approval: `{ proposal }`, or 409 with the engine's reason; 404 for an invoice the company's engine does not hold. Nothing is paid before the approval. A key with `read` and `propose` is what an agent or integration gets ([integrations](integrations/README.md)); `admin` covers it. |
 | `GET /v1/engine/proposals/{id}` | read | One proposal: the hash of its exact terms, the challenge a passkey signs, the facts a person reads; `{ proposal }`. |
@@ -453,15 +474,16 @@ at once all read the final total and every one was refused; it now counts and re
   target that is their own address, and its record counts both. A staged export still open holds the person's data as it was, so the erasure ends it in the same
   write (its links stop working, its parts leave the store, and the owners see `export.ended_by_erasure`); an export
   being built at that moment is not kept. Every part fetched through a signed link is recorded (`export.part_downloaded`). The bookkeeping records stay: Dutch law keeps them for seven years (Article 52 AWR).
-- **Closing:** `POST /v1/close` ends access at once and sets the purge day to seven full years after the year of the
-  last record. The daily job (`scheduled`) removes a closed company's rows and documents after that day, leaving a
-  tombstone.
-- **Offboarding:** `POST /v1/offboarding` `{ confirm, export_id }` is the complete way out: a signed-in owner whose
+- **Closing:** `POST /v1/close` ends access at once and sets the purge day to the end of a 30-day grace period (30
+  November, compliance review; it was seven full years after the year of the last record, on Purser's own authority).
+  The daily job (`scheduled`) removes a closed company's rows and documents after that day, leaving a tombstone.
+- **Offboarding:** `POST /v1/offboarding` `{ confirm, export_id, archive_years? }` is the complete way out: a signed-in owner whose
   passkey was checked in the last five minutes (always, whatever the step-up setting; never a key), after downloading a
   staged export. It closes the company as above and, in the same write, replaces every person's name with a pseudonym
   and removes their e-mail, passkeys, linked sign-in accounts, sessions, invites and recovery requests, and the webhook,
   alert targets and chat hooks. The bookkeeping and its documents are kept unchanged until the purge day, so both hash
-  chains still verify. Recorded in the company's security events (`company.offboarded`) and the platform's security
+  chains still verify: 30 days, or, with `archive_years: 7` (the company's instruction, recorded with who and when), 31
+  December of the seventh year after the last record. Recorded in the company's security events (`company.offboarded`) and the platform's security
   log. The rules: [privacy/retention.md](privacy/retention.md); what is stored where: [privacy/data-inventory.md](privacy/data-inventory.md).
   Tests: `test/cloud-offboarding.test.ts`.
 

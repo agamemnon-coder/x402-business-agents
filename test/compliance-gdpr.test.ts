@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { blockOf } from "../src/compliance/controls.js";
-import { ACTIVITIES, inventory, ropaMarkdown, transfers } from "../src/compliance/gdpr.js";
+import { ACTIVITIES, activityTransfers, CONTROLLER_ACTIVITIES, controllerRecordMarkdown, inventory, PROCESSOR_ACTIVITIES, processorRecordMarkdown, ropaMarkdown, transfers } from "../src/compliance/gdpr.js";
 import { loadRegister } from "../src/compliance/thirdParties.js";
 
 describe("the record of processing activities", () => {
@@ -23,6 +23,34 @@ describe("the record of processing activities", () => {
     const ids = new Set(loadRegister().providers.map((p) => p.id));
     for (const a of ACTIVITIES) for (const id of a.recipients) expect(ids.has(id), `${a.id}: ${id}`).toBe(true);
     expect(transfers().filter((t) => t.third_country).map((t) => t.id).sort()).toEqual(["anthropic", "resend", "twilio"]);
+  });
+
+  // 30 Nov (compliance review items 1 to 3): who decides, per activity. Purser itself is controller of the site, the
+  // demo, Ask Purser, pilot requests, privacy requests and the security log; every activity on (f) names its interests
+  // and has a three-step assessment; the processor's own record (Art. 30(2)) lists what it does for each customer.
+  it("says who is controller of each activity, names the interests of every activity on (f), and assesses each", () => {
+    expect(CONTROLLER_ACTIVITIES.map((a) => a.id)).toEqual(["R6", "R8", "R10", "R11", "R12", "R13"]);
+    expect(PROCESSOR_ACTIVITIES.map((a) => a.id)).toEqual(["R1", "R2", "R3", "R4", "R5", "R7", "R9"]);
+    const lia = readFileSync("docs/compliance/legitimate-interest.md", "utf8");
+    for (const a of ACTIVITIES.filter((x) => /\(f\)/.test(x.basis))) {
+      expect(a.interests, a.id).toMatch(/\w{5,}/);
+      const at = lia.indexOf(`<a id="${a.id.toLowerCase()}"></a>`);
+      expect(at, `${a.id} has no assessment`).toBeGreaterThan(-1);
+      const section = lia.slice(at, lia.indexOf('<a id="', at + 5) === -1 ? undefined : lia.indexOf('<a id="', at + 5));
+      for (const step of ["Purpose test", "Necessity test", "Balancing test", "Outcome"]) expect(section, `${a.id}: ${step}`).toContain(step);
+    }
+    expect(lia).toContain("not legal advice");
+  });
+
+  it("holds Purser's controller record and the processor's Art. 30(2) record on gdpr.md as the code has them", () => {
+    const page = readFileSync("docs/compliance/gdpr.md", "utf8");
+    expect(blockOf(page, "controller-record")).toBe(controllerRecordMarkdown());
+    expect(blockOf(page, "processor-record")).toBe(processorRecordMarkdown());
+    expect(controllerRecordMarkdown()).toContain("Autoriteit Persoonsgegevens");
+    expect(controllerRecordMarkdown()).not.toMatch(/@/);
+    expect(processorRecordMarkdown()).toContain("None yet: no customer");
+    // R11 sends questions to Anthropic in the United States: the record says no safeguard is in place, not that one is.
+    expect(activityTransfers(ACTIVITIES.find((a) => a.id === "R11")!)).toMatch(/Anthropic \(US\): outside the EEA without adequacy; safeguard: none recorded yet/);
   });
 
   it("is on docs/compliance/gdpr.md as the code holds it, with the rights' routes Purser Cloud has", () => {

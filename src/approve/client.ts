@@ -4,7 +4,9 @@
 // view from those hashed terms, only after checking the runner signed them (the runner's key is pinned from the
 // viewer link; a new run's key replaces it only on the person's press). Mis-tap prevention: the approval view shows
 // the one proposal (or the one option chosen) with "Approve with Face ID", which arms after a moment; the passkey's
-// challenge is that proposal's hash.
+// challenge is derived from that proposal's hash under the approval tag (30 Nov: SHA-256("purser/approve/v1" ‖ hash)),
+// and a sign-in's from the relay's nonce under the sign-in tag (SHA-256("purser/signin/v1" ‖ nonce)), both computed
+// here: whatever the relay sends as a "sign-in" challenge, the passkey never signs it as is, so it cannot be an approval.
 //
 // No imports: the deploy step only strips the types (TypeScript transpileModule) and serves the result as is.
 
@@ -87,9 +89,31 @@ export async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** The tags of what a passkey signs (src/lib/challengeDomain.ts; test/challenge-domain.test.ts holds them equal). */
+export const APPROVE_TAG = "purser/approve/v1";
+export const SIGNIN_TAG = "purser/signin/v1";
+
+async function tagged(tag: string, payload: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+  const t = new TextEncoder().encode(tag);
+  const u = new Uint8Array(t.length + payload.length);
+  u.set(t, 0);
+  u.set(payload, t.length);
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", u));
+}
+
+/** The challenge that approves (or rejects, or takes a line out of) the decision over `hashHex`: never the raw hash. */
+export async function approvalChallenge(hashHex: string): Promise<Uint8Array<ArrayBuffer>> {
+  return tagged(APPROVE_TAG, hexToBytes(hashHex));
+}
+
+/** The challenge that signs in, for the relay's one-time nonce (base64url): derived here, never the nonce itself. */
+export async function signInChallenge(nonceB64u: string): Promise<Uint8Array<ArrayBuffer>> {
+  return tagged(SIGNIN_TAG, b64urlToBytes(nonceB64u));
+}
+
 /**
- * What the passkey signs to reject: a hash derived from the terms hash (the runner's rejectionSha256), so a
- * rejection can never be replayed as an approval, whose challenge is the terms hash itself.
+ * The hash a rejection is over: one derived from the terms hash (the runner's rejectionSha256), so a rejection can
+ * never be replayed as an approval, whose challenge is derived from the terms hash itself.
  */
 export async function rejectionHash(termsSha256: string): Promise<string> {
   return sha256Hex(`kit11 reject v1 ${termsSha256}`);
@@ -242,6 +266,12 @@ export function policyLoosens(c: { key: string; from: string; to: string }): boo
   if (c.key.startsWith("approval.second_key_")) return c.from === "on" && c.to !== "on";
   // A second person for an unusual amount (src/policy/usualAmount.ts): off, or a higher multiple, loosens.
   if (c.key === "approval.two_people_multiple") return /^\d+$/.test(c.from) && (!/^\d+$/.test(c.to) || Number(c.to) > Number(c.from));
+  // 30 Nov (src/policy/loosens.ts): the first-payment and new-payee amounts off or higher, opting out of the confirmation
+  // channel, device-bound keys off, or any change to the allowlist of key models but its first setting, loosen.
+  if (c.key === "approval.anomaly_first_eur" || c.key === "approval.anomaly_new_payee_eur") return from !== null && (to === null || to > from);
+  if (c.key === "approval.confirmation") return c.from !== "opted_out" && c.to === "opted_out";
+  if (c.key === "approval.device_bound") return c.from === "on" && c.to !== "on";
+  if (c.key === "approval.aaguids") return c.from.trim() !== "";
   if (c.key.startsWith("approval.")) return from !== null && to !== null && to > from;
   if (c.key.endsWith("_floor")) return from !== null && (to === null || to < from);
   if (c.key.startsWith("counterparty:")) return c.from === "blocked" && c.to === "allowed";
@@ -774,7 +804,8 @@ export function cosignedLead(t: Obj): string | undefined {
 const REASON_WORDS: Record<string, string> = { goods_purchased: "Goods purchased", professional_business_services: "Professional or business services" };
 /** An Airwallex payout reason code in words ("goods_purchased" reads "Goods purchased"). */
 export function reasonWords(code: string): string {
-  const w = REASON_WORDS[code] ?? code.replace(/_/g, " ");
+  // Own keys only (30 Nov, Jazzer.js): a code such as "constructor" read through the prototype gave a function.
+  const w = Object.prototype.hasOwnProperty.call(REASON_WORDS, code) ? REASON_WORDS[code]! : String(code).replace(/_/g, " ");
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
 
@@ -1189,7 +1220,7 @@ export async function passkeySignIn(): Promise<boolean> {
   let cred: PublicKeyCredential | null;
   try {
     cred = (await navigator.credentials.get({ publicKey: {
-      challenge: b64urlToBytes(opt.challenge), rpId: location.hostname, userVerification: "required", timeout: 60_000,
+      challenge: await signInChallenge(opt.challenge), rpId: location.hostname, userVerification: "required", timeout: 60_000,
       allowCredentials: (opt.allow ?? []).map((id) => ({ type: "public-key" as const, id: b64urlToBytes(id) })),
     } })) as PublicKeyCredential | null;
   } catch {
@@ -1391,7 +1422,10 @@ async function askPasskey(o: PhoneProposal, terms: Obj, decision: "APPROVED" | "
   try {
     cred = (await navigator.credentials.get({
       publicKey: {
-        challenge: hexToBytes(rejecting ? await rejectionHash(o.terms_sha256) : str(terms.kind) === "owners_execute" ? str(terms.onchain_digest).slice(2) : o.terms_sha256),
+        // An owners_execute signs the account's on-chain Execute digest as is (the contract checks it so); every other
+        // decision signs the approval challenge of its hash.
+        challenge: str(terms.kind) === "owners_execute" && !rejecting ? hexToBytes(str(terms.onchain_digest).slice(2))
+          : await approvalChallenge(rejecting ? await rejectionHash(o.terms_sha256) : o.terms_sha256),
         rpId: location.hostname,
         allowCredentials: credentials.map((c) => ({ type: "public-key" as const, id: b64urlToBytes(c.id) })),
         userVerification: "required",
@@ -1924,7 +1958,7 @@ async function batchView(app: HTMLElement, view: HTMLElement, o: PhoneProposal, 
     let cred: PublicKeyCredential | null;
     try {
       cred = (await navigator.credentials.get({ publicKey: {
-        challenge: hexToBytes(await batchRemovalHash(o.terms_sha256, line)), rpId: location.hostname,
+        challenge: await approvalChallenge(await batchRemovalHash(o.terms_sha256, line)), rpId: location.hostname,
         allowCredentials: credentials.map((c) => ({ type: "public-key" as const, id: b64urlToBytes(c.id) })), userVerification: "required", timeout: 60_000,
       } })) as PublicKeyCredential | null;
     } catch (e) {

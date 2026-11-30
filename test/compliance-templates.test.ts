@@ -54,6 +54,22 @@ describe("the templates", () => {
     expect(read(TRANSFERS)).toContain("Not legal advice; not reviewed by counsel.");
   });
 
+  // 30 Nov (compliance review items 5 and 14): the transfer impact assessment, the pilot agreement and the terms of
+  // service are templates too, for a lawyer; the pilot agreement carries what the review asked of it.
+  it("the TIA, pilot agreement and terms of service say they are templates, unreviewed and unsigned, and carry their clauses", () => {
+    for (const f of ["tia", "pilot-agreement", "terms-of-service"].map((n) => `docs/compliance/templates/${n}.md`)) {
+      const md = read(f);
+      expect(md, f).toContain("Template, not legal advice; not reviewed by counsel");
+      expect(md, f).toMatch(/\| No \|/);
+    }
+    const pilot = read("docs/compliance/templates/pilot-agreement.md").replace(/\s+/g, " ");
+    for (const clause of ["## 3. Test money only", "## 4. The company authorises every payment", "## 5. AI output is advice", "## 6. Execution by the payment provider", "## 7. Data protection", "## 8. Confidentiality", "## 9. No warranty", "## 10. Liability"]) expect(pilot, clause).toContain(clause);
+    expect(pilot).toContain("that provider's own terms govern the execution");
+    expect(pilot).toContain("Annex B");
+    expect(read("docs/compliance/templates/dpa.md")).toContain("**within 48 hours**");
+    expect(read("docs/compliance/templates/dpa.md")).not.toContain("[n hours]");
+  });
+
   it("the clause checklist has every clause of DORA Art. 30(1), (2)(a) to (i) and (3)(a) to (f)", () => {
     const md = read(ICT);
     expect(md).toMatch(/^\| 30\(1\) \|/m);
@@ -120,7 +136,10 @@ describe("the AI technical documentation, the quality management outline and the
 
 describe("the rows they move", () => {
   it("documented, pointing at the new evidence, with what is still missing said", () => {
-    for (const [f, c] of [["eu-ai-act", "Art. 4"], ["eu-ai-act", "Art. 11(1)"], ["eu-ai-act", "Art. 17(1)"], ["gdpr", "Art. 28"]] as const) {
+    // 30 Nov (compliance review item 10): GDPR Art. 28 is a gap again until a DPA is signed, the template notwithstanding.
+    expect(row("gdpr", "Art. 28").status).toBe("gap");
+    expect(row("gdpr", "Art. 28").gap).toMatch(/until a DPA is signed/);
+    for (const [f, c] of [["eu-ai-act", "Art. 4"], ["eu-ai-act", "Art. 11(1)"], ["eu-ai-act", "Art. 17(1)"]] as const) {
       const r = row(f, c);
       expect(r.status, `${f} ${c}`).toBe("documented");
       expect(r.controls.some((id) => id === "PC-37" || id === "PC-38"), `${f} ${c}`).toBe(true);

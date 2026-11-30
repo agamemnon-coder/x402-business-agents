@@ -30,6 +30,25 @@ open: [docs/security.md](docs/security.md#security-review-of-30-november-who-hea
 - Inbound invoice e-mail: Cloudflare's SPF, DKIM and DMARC result is read, and a fail or none holds the invoice (`sender_unverified`).
 - MCP: supplier-written fields are labelled untrusted in tool results and the server's instructions.
 
+### Unreleased: post-quantum (on its branch, not yet merged)
+
+Written by hand until its pull request is merged. What is post-quantum now and what is not:
+[docs/security/post-quantum.md](docs/security/post-quantum.md).
+
+- Hybrid signatures: audit checkpoints (the runner's and Purser Cloud's engine), the audit pack and the compliance
+  evidence are signed with Ed25519 and ML-DSA-65 (FIPS 204) under `sig_scheme: "ed25519+ml-dsa-65"`; a hybrid record
+  verifies only when both do, and a hybrid chain takes no Ed25519-only checkpoint again. Records made before verify with
+  Ed25519 alone and are labelled. The ML-DSA-65 key is derived from the Ed25519 seed (HKDF-SHA-256, info
+  `purser/checkpoint/ml-dsa-65/v1`): no new secret. `GET /v1/audit/checkpoint-keys`, the `audit.checkpoint` webhook and
+  `verify-audit -- keygen` publish the ML-DSA-65 key. `@noble/post-quantum` 0.7.1, pinned exactly, loaded lazily;
+  without it the ML-DSA-65 half is reported NOT checked, never passed.
+- Zero trust: attack `quantum-forged-checkpoint` (a forger of Ed25519 cannot pass a rewritten log under hybrid
+  checkpoints); with the domain-separation attack of the same day, 55 attacks run, 55 stopped.
+- TLS: `npm run pq-tls-check` and the nightly `pq-tls` workflow; both public hosts negotiated X25519MLKEM768 on
+  30 November 2026, and the README's standards row says so.
+- A Cryptography Bill of Materials, CycloneDX 1.6 (`docs/security/cbom.cdx.json`, `npm run cbom`), held to the code by a
+  test.
+
 ### Unreleased (CI, supply chain and the clients; not merged yet)
 
 Written by hand until the pull request merges; `npm run changelog` then lists it with the others.
@@ -51,6 +70,18 @@ Written by hand until the pull request merges; `npm run changelog` then lists it
 * purser-client (TypeScript): `timeoutMs`, `signal`, read retries on 429 and 5xx honouring Retry-After, a User-Agent,
   `ProposalStatus`. purser-client (Python): Python 3.10 or later, tested on 3.10 to 3.14.
 * API compatibility: `oasdiff breaking` against the latest release in CI, and a snapshot of the MCP tools' schemas.
+
+### Unreleased: security review of 30 November (not merged yet; written by hand until `npm run changelog` lists its pull request)
+
+What changes by default, in full in [docs/security.md](docs/security.md#security-review-30-november-domain-separation-secure-defaults-company-wide-caps):
+
+- Passkey challenges are domain-separated (scheme v1): an approval signs `SHA-256("purser/approve/v1" ‖ hash)`, a sign-in `SHA-256("purser/signin/v1" ‖ nonce)` derived by the page; approvals stored before 1 December 2026 (v0) still verify, a v0 one dated after does not. New receipts and proof bundles carry `challenge_scheme: "v1"`.
+- Default changed: a first payment to a payee above EUR 250.00 goes to a person (was off); new rule, on: a payment above EUR 1,000.00 to a payee first paid less than 30 days ago goes to a person.
+- Default changed: a supplier payment for a person to approve is not filed without a confirmation channel (the runner's Slack or Teams webhook) unless the company opted out (`approval.confirmation`, signed, shown in the policy).
+- Default changed: Purser Cloud starts a real company with a 10-minute cancel window, recorded as its default; the `/try` demo company sets its own values, labelled.
+- New, on: what code pays alone is capped across all payees at 2x the limit an hour, 3x a day and 5 bank payouts an hour.
+- New, off by default and recommended: device-bound approval keys (`approval.device_bound`) and an allowlist of key models (`approval.aaguids`).
+- "Usual amount" is measured against the median before the current 30 days when lower, so a run of just-under-3x payments cannot drift it.
 
 ### Merged on 30 November 2026, the latest day (2)
 

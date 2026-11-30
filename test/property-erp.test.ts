@@ -1,6 +1,7 @@
 // Property tests for the bookkeeping integrations (master list 725): whole cents go to Moneybird, Exact Online and T:0
 // and come back as the same cents for every amount fast-check can think of, debits equal credits in every T:0 entry,
 // and a second sync of the same books sends nothing. Fakes and recording transports only: no network.
+import { withTestDefaults } from "./support/testDefaults.js";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { doubleEntry } from "../src/accounting/books.js";
@@ -50,7 +51,7 @@ describe("Moneybird: the cents round trip", () => {
         taxRates: { NL21: TAX[0]!.id, NL9: TAX[1]!.id, NL0: TAX[2]!.id }, glMap: {}, projects: {}, ignoreCostCentres: true,
       };
       const c = new MoneybirdConnector(cfg, fake.transport, staticToken(fake.token));
-      const db = openDb(":memory:");
+      const db = withTestDefaults(openDb(":memory:"));
       const inv = invoiceOf(ls, ++n);
       const items: SyncItem[] = [{ kind: "vendor", object: sampleVendor() }, { kind: "invoice", object: inv }];
       const first = await syncAll(db, c, items, { sleep: noSleep });

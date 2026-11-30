@@ -139,11 +139,12 @@ describe("offboarding a company", () => {
 
     const r = await offboard(a, a.session, { confirm: "northwind", export_id: exportId });
     expect(r.status).toBe(200);
-    expect(r.json).toMatchObject({ export_id: exportId, purge_after: "2033-12-31", people_pseudonymised: 2, keys_revoked: 1 });
+    // 30 Nov (compliance review item 4): no instruction to archive, so the books go after the 30-day grace period.
+    expect(r.json).toMatchObject({ export_id: exportId, purge_after: "2026-12-08", archive: null, people_pseudonymised: 2, keys_revoked: 1 });
     expect(r.json.kept_until_purge).toEqual([...STATUTORY_TABLES]);
 
     // Closed: the owner's session and key no longer work.
-    expect((await c.env.sql.first<{ closed_at: string | null; purge_after: string }>("SELECT closed_at, purge_after FROM tenants WHERE id = ?", [a.id]))).toEqual({ closed_at: NOW.toISOString(), purge_after: "2033-12-31" });
+    expect((await c.env.sql.first<{ closed_at: string | null; purge_after: string }>("SELECT closed_at, purge_after FROM tenants WHERE id = ?", [a.id]))).toEqual({ closed_at: NOW.toISOString(), purge_after: "2026-12-08" });
     expect((await c.req("GET", "/v1/me", { key: a.session })).status).toBe(401);
     expect((await c.req("GET", "/v1/me", { key: a.key })).status).toBe(401);
     // The people: a pseudonym, no e-mail; no passkey, sign-in link, session or open invite; no message target.
@@ -169,7 +170,7 @@ describe("offboarding a company", () => {
     // Recorded: in the company's own security events and in the platform's security log, with counts and no name.
     expect((after.security_events as { kind: string; actor: string }[]).filter((e) => e.kind === "company.offboarded")).toEqual([expect.objectContaining({ actor: a.owner })]);
     const logged = (await readSecurityLog(c.env.sql, { kind: "access.change" })).items.filter((x) => x.route === "POST /v1/offboarding");
-    expect(logged).toEqual([expect.objectContaining({ tenant_id: a.id, actor: a.owner, status: 200, detail: expect.objectContaining({ offboarding: true, export_id: exportId, purge_after: "2033-12-31", people_pseudonymised: 2 }) })]);
+    expect(logged).toEqual([expect.objectContaining({ tenant_id: a.id, actor: a.owner, status: 200, detail: expect.objectContaining({ offboarding: true, export_id: exportId, purge_after: "2026-12-08", archive_years: null, people_pseudonymised: 2 }) })]);
     expect(JSON.stringify(logged)).not.toMatch(/Accountant of northwind|acc@northwind/);
 
     // A second offboarding is refused: the account is closed (and the old session no longer signs in at all).
@@ -197,7 +198,28 @@ describe("offboarding a company", () => {
     expect(asked).toEqual(people);
   });
 
-  it("is purged only after its retention day, rows, sessions and documents, and never another company's", async () => {
+  // 30 Nov (compliance review item 4): Purser kept a departed company's books seven years on its own authority. The
+  // default is now the company's export, then deletion after a 30-day grace period; seven years only when the company
+  // instructs it (archive_years: 7), and that instruction is recorded with who gave it and when.
+  it("keeps the books for seven years only when the company instructs it, and records the instruction", async () => {
+    const a = await company("northwind");
+    const exportId = await downloadedExport(a);
+    expect((await offboard(a, a.session, { confirm: "northwind", export_id: exportId, archive_years: 10 })).status).toBe(400);
+    expect((await offboard(a, a.session, { confirm: "northwind", export_id: exportId, archive_years: "7" })).status).toBe(400);
+    const r = await offboard(a, a.session, { confirm: "northwind", export_id: exportId, archive_years: 7 });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ purge_after: "2033-12-31", archive: { years: 7, instructed_by: a.owner, instructed_at: NOW.toISOString() } });
+    const ev = (await c.env.sql.all<{ kind: string; detail_json: string }>("SELECT kind, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'company.offboarded'", [a.id]))[0]!;
+    expect(JSON.parse(ev.detail_json)).toMatchObject({ purge_after: "2033-12-31", archive: { years: 7, instructed_by: a.owner, instructed_at: NOW.toISOString() } });
+    const logged = (await readSecurityLog(c.env.sql, { kind: "access.change" })).items.filter((x) => x.route === "POST /v1/offboarding");
+    expect(logged).toEqual([expect.objectContaining({ detail: expect.objectContaining({ purge_after: "2033-12-31", archive_years: 7 }) })]);
+    // Not purged at the end of the grace period: the instruction holds until the archive's day.
+    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2027-01-15T00:30:00Z"))).toEqual([]);
+    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2033-12-31T23:00:00Z"))).toEqual([]);
+    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2034-01-01T00:30:00Z"))).toEqual([a.id]);
+  });
+
+  it("is purged only after its 30-day grace period, rows, sessions and documents, and never another company's", async () => {
     const a = await company("northwind");
     const b = await company("other");
     const exportId = await downloadedExport(a);
@@ -206,9 +228,10 @@ describe("offboarding a company", () => {
     await ensureRecoveryTable(c.env.sql);
     await c.env.sql.run("INSERT INTO recovery_requests (id, tenant_id, owner_id, check_method, requested_by, requested_at, expires_at) VALUES ('rr_a', ?, ?, 'video_call', 'ops-first', ?, ?)", [a.id, a.owner, NOW.toISOString(), NOW.toISOString()]);
     const bRows = await rowsOf(b.id), bObjects = await objectsOf(b.id);
-    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2033-12-31T23:00:00Z"))).toEqual([]);
+    // The grace period: 2026-11-08 plus 30 days is 2026-12-08, the last day the books are there.
+    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2026-12-08T23:00:00Z"))).toEqual([]);
     expect((await rowsOf(a.id, STATUTORY_TABLES)).audit_rows!.length).toBeGreaterThan(0);
-    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2034-01-01T00:30:00Z"))).toEqual([a.id]);
+    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2026-12-09T00:30:00Z"))).toEqual([a.id]);
     expect(count(await rowsOf(a.id))).toBe(0);
     expect(await objectsOf(a.id)).toEqual({});
     // The other company: every row and object as it was. Its sign-in challenges, spent and years past their expiry, are

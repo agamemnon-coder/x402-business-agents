@@ -1,6 +1,6 @@
 // POST /v1/ask (public, from this site's own page): Ask Purser answers one question as an agent, streamed, one JSON
 // object a line:
-//   {type: "meta", mode, sources, live}  once: live (Claude), docs (the docs alone, with why), records (code read the
+//   {type: "meta", mode, ai_generated, sources, live}  once: live (Claude), docs (the docs alone, with why), records (code read the
 //                                        demo company's records, no model), refused (code answered); live: whether
 //                                        Claude answers on this deployment now; sources are the passages sent, each
 //                                        { n, title, url, kind }
@@ -9,13 +9,17 @@
 //   {type: "card", card}                 the invoices a read returned, as rows the page draws (./cards.ts)
 //   {type: "delta", text}                checked sentences, as they come
 //   {type: "reset", text}                the text so far is replaced (words before a read, or a check stopped the answer)
-//   {type: "done", mode, cited, note, reason, steps}
+//   {type: "done", mode, ai_generated, cited, note, reason, steps}
+// AI-generated text is marked for machines (30 Nov, compliance review item 8; AI Act Art. 50(2); ../aiMark.ts): the
+// header x-ai-generated ("true" when a model writes the answer), and ai_generated on meta (a model is asked) and on
+// done (the text shown is the model's: false when code's words replaced it, as in a refusal or a fallback).
 // Read-only by construction: every tool reads (./tools.ts), the demo company is read only and the public chat never reads
 // a signed-in company; nothing here can reach the engine or money. No question, answer or file is kept or logged; only
 // hourly counts (./limits.ts). The visitor's browser holds the conversation and sends its last turns back each time.
 import { z } from "zod";
 import type { AskChunk } from "../../../src/ask/pack.js";
 import type { Blobs, Sql } from "../store.js";
+import { AI_GENERATED_HEADER } from "../aiMark.js";
 import { ATTACH_B64_MAX, ATTACH_TYPES, checkAttachment } from "./attach.js";
 import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, promptMessages, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, TOP_K, type OffReason, type Turn } from "./core.js";
 import { ASK_FILE_TOKENS_MAX, askDayOpen, askRate, askSwitches, askTally, questionWorstMicros, reserveAnswer, roundWorstMicros } from "./limits.js";
@@ -49,24 +53,25 @@ const ndjson = { "content-type": "application/x-ndjson; charset=utf-8", "cache-c
 const pub = (chunks: readonly AskChunk[]): Src[] => chunks.map((c, i) => ({ n: i + 1, title: c.title, url: c.url, kind: "doc" }));
 
 /** The answer's events, written as they come; `run` gets a writer and the stream closes when it ends. */
-function streamed(c: AskCtx, run: (line: (o: unknown) => void) => Promise<void>): Response {
+function streamed(c: AskCtx, run: (line: (o: unknown) => void) => Promise<void>, ai: boolean): Response {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const w = writable.getWriter();
   const enc = new TextEncoder();
   const line = (o: unknown) => { void w.write(enc.encode(`${JSON.stringify(o)}\n`)).catch(() => undefined); };
-  const done = run(line).catch(() => line({ type: "done", mode: "docs", cited: [], note: null, reason: OFF_WORDS.failed, steps: 0 }))
+  const done = run(line).catch(() => line({ type: "done", mode: "docs", ai_generated: false, cited: [], note: null, reason: OFF_WORDS.failed, steps: 0 }))
     .finally(() => { void w.close().catch(() => undefined); });
   c.env.waitUntil?.(done);
-  return new Response(readable, { status: 200, headers: ndjson });
+  // 30 Nov (compliance review item 8): whether a model writes this answer, for machines (AI Act Art. 50(2), ../aiMark.ts).
+  return new Response(readable, { status: 200, headers: { ...ndjson, [AI_GENERATED_HEADER]: String(ai) } });
 }
 
 /** A whole answer code wrote (a refusal, the docs alone): its meta, its text and its end, at once. */
 function fixed(c: AskCtx, mode: Mode, text: string, sources: readonly Src[], live: boolean, reason: string | null = null): Response {
   return streamed(c, async (line) => {
-    line({ type: "meta", mode, sources, live });
+    line({ type: "meta", mode, ai_generated: false, sources, live });
     line({ type: "delta", text });
-    line({ type: "done", mode, cited: citedIn(text, sources.length), note: null, reason, steps: 0 });
-  });
+    line({ type: "done", mode, ai_generated: false, cited: citedIn(text, sources.length), note: null, reason, steps: 0 });
+  }, false);
 }
 
 const docsText = (why: OffReason, chunks: readonly AskChunk[], lead = "") => `${lead ? `${lead} ` : ""}${ASK_COPY.docsOnly(OFF_WORDS[why])}\n${docsAnswer(chunks)}`;
@@ -141,12 +146,12 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
             const text = `${lead ? `${lead} ` : ""}${OFF_WORDS[why]} ${ASK_COPY.records}\n${first} [1]\n${rest.join("\n")}`.trim();
             const card = await cardOf(records.tool, r.data, demoDetail(toolCtx, runAskTool)).catch(() => null);
             return streamed(c, async (line) => {
-              line({ type: "meta", mode: "records", sources: src, live: false });
+              line({ type: "meta", mode: "records", ai_generated: false, sources: src, live: false });
               line({ type: "step", id: "s1", tool: r.step.tool, args: argWords(records.args), label: r.step.label, detail: r.step.detail, state: "done", ok: true });
               if (card) line({ type: "card", card });
               line({ type: "delta", text });
-              line({ type: "done", mode: "records", cited: [1], note: null, reason: OFF_WORDS[why], steps: 1 });
-            });
+              line({ type: "done", mode: "records", ai_generated: false, cited: [1], note: null, reason: OFF_WORDS[why], steps: 1 });
+            }, false);
           }
         }
         await askTally(sql, "docs", c.now);
@@ -159,7 +164,7 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
       return streamed(c, async (line) => {
         const sources: Src[] = pub(chunks);
         const seen = new Set(chunks.map((x) => x.id));
-        line({ type: "meta", mode: "live", sources, live: true });
+        line({ type: "meta", mode: "live", ai_generated: true, sources, live: true });
         const ctxLine = context ? contextLine(context) : null;
         const gate = sentenceGate({ sources: `${sourcesBlock(chunks)}${fileOk?.text ? `\n${fileOk.text}` : ""}`, question: `${screen.question}\n${lastUser}${ctxLine ? `\n${ctxLine}` : ""}`, secrets: c.env.askSecrets ?? [] }, { lenientFigures: fileOk !== null && fileOk.kind !== "text" });
         const messages: ApiMessage[] = promptMessages(history, screen.question, chunks, fileOk?.block ?? null, ctxLine) as ApiMessage[];
@@ -225,22 +230,24 @@ export function askRoutes<C extends AskCtx>(kit: { json(status: number, body: un
           await reservation.settle(spent + ((e as { micros?: number }).micros ?? 0));
           await askTally(sql, "docs", c.now);
           line({ type: "reset", text: chunks.length ? docsText("failed", chunks) : `${OFF_WORDS.failed} ${ASK_COPY.unknown}` });
-          line({ type: "done", mode: "docs", cited: [], note: null, reason: OFF_WORDS.failed, steps });
+          line({ type: "done", mode: "docs", ai_generated: false, cited: [], note: null, reason: OFF_WORDS.failed, steps });
           return;
         }
         if (gate.stopped) {
           await askTally(sql, "stopped", c.now);
           const why = gate.stopped.ok ? "injection" : gate.stopped.why === "action" ? "money" : "injection";
           line({ type: "reset", text: ASK_COPY[why] });
-          line({ type: "done", mode: "refused", cited: [], note: null, reason: null, steps });
+          line({ type: "done", mode: "refused", ai_generated: false, cited: [], note: null, reason: null, steps });
           return;
         }
         if (gate.dropped) await askTally(sql, "trimmed", c.now, gate.dropped);
         await askTally(sql, "live", c.now);
+        // A model wrote the answer unless nothing it said was kept and code put its own words in (ai_generated false).
+        const modelWrote = !!said.trim();
         if (!said.trim()) { const t = outOfBudget ? ASK_COPY.budgetSpent : ASK_COPY.unknown; line({ type: "delta", text: t }); said = t; }
         const note = [gate.dropped ? ASK_COPY.removed : null, gate.unchecked ? ASK_COPY.fileFigures : null, outOfBudget && said !== ASK_COPY.budgetSpent ? ASK_COPY.budgetSpent : null].filter(Boolean).join(" ") || null;
-        line({ type: "done", mode: "live", cited: citedIn(said, sources.length), note, reason: null, steps });
-      });
+        line({ type: "done", mode: "live", ai_generated: modelWrote, cited: citedIn(said, sources.length), note, reason: null, steps });
+      }, true);
     },
   }];
 }

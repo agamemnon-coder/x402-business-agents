@@ -7,7 +7,7 @@
 // console's guest route, the starter-key set-up, test money, the design-partner contact), and claims no customer.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL } from "../src/config/brand.js";
+import { DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL, HOME_PARTNER_HREF } from "../src/config/brand.js";
 import { ASK_LABEL, ASK_URL, CLOUD_GUEST_URL, CLOUD_SETUP_URL, START_STEPS, homePage } from "../src/redesign/home.js";
 import { MONEY_FLOW_CSS, MONEY_FLOW_RECORDS, MONEY_FLOW_STEPS, moneyFlowFacts, moneyFlowHtml } from "../src/redesign/moneyFlow.js";
 import { PURSER_CLOUD_URL } from "../src/ui/more.js";
@@ -85,7 +85,9 @@ describe("How to start, on Home", () => {
     expect(CONSOLE_PATHS["/start"]).toBe("#/start");
     for (const html of [ON, OFF]) expect(mainOf(html)).not.toContain('class="e-start"');
     const biz = /<div class="e-more e-biz">[\s\S]*?<\/div>/.exec(mainOf(ON))![0];
-    expect(biz).toContain(`<a href="${DESIGN_PARTNER_URL}">${DESIGN_PARTNER_LABEL} →</a>`);
+    expect(biz).toContain(`<a href="${HOME_PARTNER_HREF}">${DESIGN_PARTNER_LABEL} →</a>`); // 30 Nov: /business#pilot, not a mailto
+    expect(HOME_PARTNER_HREF).toBe("business#pilot");
+    expect(DESIGN_PARTNER_URL).toBe("https://kit11.max-31b.workers.dev/business#pilot"); // 30 Nov, the owner: the personal address only on /privacy
     expect(homePage(undefined, { partnerUrl: "" })).not.toContain(DESIGN_PARTNER_LABEL);
     expect(mainOf(ON)).toContain(`<a href="${ASK_URL}" target="_blank" rel="noopener">${ASK_LABEL}`);
   });

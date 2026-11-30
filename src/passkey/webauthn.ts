@@ -1,6 +1,7 @@
 // The WebAuthn checks the runner makes itself before any passkey decision (tier 2 item 5). To approve, a passkey
-// signs a challenge that is the 32 raw bytes of the proposal's terms hash, so a signature is valid for those exact
-// terms only. Origin and rpId are the relay's host, as pinned when the passkey was enrolled.
+// signs a challenge derived from the proposal's terms hash under the approval tag (scheme v1, 30 Nov:
+// SHA-256("purser/approve/v1" ‖ hash), src/lib/challengeDomain.ts), so a signature is valid for those exact terms
+// only and no sign-in can be one. Origin and rpId are the relay's host, as pinned when the passkey was enrolled.
 
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import {
@@ -10,7 +11,7 @@ import {
 import type { DB } from "../db/open.js";
 import { rejectionSha256 } from "../lib/terms.js";
 import { passkeyById, type EnrolmentWindow, type PasskeyRow } from "./ledger.js";
-import { assertionSha256, challengeFor } from "./storedSignature.js";
+import { acceptedChallenges, approvalRule, assertionSha256, challengeFor, rawChallengeFor, signInChallengeFor, V0_AFTER_SWITCH, type ChallengeRule } from "./storedSignature.js";
 import { sealRefusal } from "./seal.js";
 import { policyApprovalCheck, POLICY_METHOD, sourceWords } from "../policy/signedApproval.js";
 
@@ -18,7 +19,17 @@ import { policyApprovalCheck, POLICY_METHOD, sourceWords } from "../policy/signe
 const ALGORITHMS = [-7, -257];
 
 // The challenge of a hash and a signature's identity live beside the synchronous re-check (src/passkey/storedSignature.ts).
-export { assertionSha256, challengeFor };
+export { approvalRule, assertionSha256, challengeFor, rawChallengeFor, signInChallengeFor, type ChallengeRule };
+
+/** The challenge the client data carries, or null when it cannot be read. */
+function signedChallenge(clientDataJSON: string): string | null {
+  try {
+    const c = (JSON.parse(Buffer.from(clientDataJSON, "base64url").toString("utf8")) as { challenge?: unknown }).challenge;
+    return typeof c === "string" ? c : null;
+  } catch {
+    return null;
+  }
+}
 
 const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 240);
 const bytes = (b64url: string) => new Uint8Array(Buffer.from(b64url, "base64url"));
@@ -41,16 +52,27 @@ const FRAMED = "the passkey was used inside a frame on another site (cross-origi
 
 /**
  * Verifies a passkey's signature over a proposal's terms hash. `counter` is the last counter seen; offline
- * re-verification passes 0, which accepts any counter a stored signature carries.
+ * re-verification passes 0, which accepts any counter a stored signature carries. `rule` (src/passkey/storedSignature.ts):
+ * by default the challenge must be v1, as every new approval's is; a stored one passes when it was signed, so a v0
+ * signature made before the switch still verifies; an owners_execute's on-chain digest is signed raw.
  */
 export async function verifyApprovalSignature(
-  response: AuthenticationResponseJSON, termsSha256: string, pk: PasskeyRow, counter = pk.counter,
-): Promise<Verified<{ newCounter: number }>> {
+  response: AuthenticationResponseJSON, termsSha256: string, pk: PasskeyRow, counter = pk.counter, rule: ChallengeRule = {},
+): Promise<Verified<{ newCounter: number; backupEligible: boolean }>> {
   if (framed(response.response.clientDataJSON)) return { ok: false, reason: FRAMED };
+  let expected: string;
+  try {
+    const accepted = acceptedChallenges(termsSha256, rule);
+    const signed = signedChallenge(response.response.clientDataJSON);
+    if (!rule.raw && signed !== null && signed === rawChallengeFor(termsSha256) && !accepted.includes(signed)) return { ok: false, reason: V0_AFTER_SWITCH };
+    expected = signed !== null && accepted.includes(signed) ? signed : accepted[0]!;
+  } catch (e) {
+    return { ok: false, reason: reasonOf(e) };
+  }
   try {
     const r = await verifyAuthenticationResponse({
       response,
-      expectedChallenge: challengeFor(termsSha256),
+      expectedChallenge: expected,
       expectedOrigin: pk.origin,
       expectedRPID: pk.rp_id,
       credential: {
@@ -60,7 +82,8 @@ export async function verifyApprovalSignature(
       requireUserVerification: true,
     });
     if (!r.verified || !r.authenticationInfo.userVerified) return { ok: false, reason: "the signature does not verify" };
-    return { ok: true, newCounter: r.authenticationInfo.newCounter };
+    // Backup eligible (BE): a synced passkey (src/policy/deviceBound.ts decides whether the company accepts one).
+    return { ok: true, newCounter: r.authenticationInfo.newCounter, backupEligible: r.authenticationInfo.credentialDeviceType === "multiDevice" };
   } catch (e) {
     return { ok: false, reason: reasonOf(e) };
   }
@@ -69,7 +92,7 @@ export async function verifyApprovalSignature(
 /** Verifies a new passkey against the enrolment window's challenge, origin and rpId (attestation "none"). */
 export async function verifyEnrolmentResponse(
   response: RegistrationResponseJSON, w: EnrolmentWindow,
-): Promise<Verified<{ credentialId: string; publicKey: string; counter: number; aaguid: string; transports: string[] | null }>> {
+): Promise<Verified<{ credentialId: string; publicKey: string; counter: number; aaguid: string; transports: string[] | null; backupEligible: boolean }>> {
   if (framed(response.response.clientDataJSON)) return { ok: false, reason: FRAMED };
   try {
     const r = await verifyRegistrationResponse({
@@ -80,7 +103,7 @@ export async function verifyEnrolmentResponse(
     const c = r.registrationInfo.credential;
     return {
       ok: true, credentialId: c.id, publicKey: Buffer.from(c.publicKey).toString("base64url"), counter: c.counter,
-      aaguid: r.registrationInfo.aaguid, transports: c.transports ?? null,
+      aaguid: r.registrationInfo.aaguid, transports: c.transports ?? null, backupEligible: r.registrationInfo.credentialDeviceType === "multiDevice",
     };
   } catch (e) {
     return { ok: false, reason: reasonOf(e) };
@@ -124,7 +147,7 @@ export async function reverifyPasskeyApprovals(db: DB): Promise<Check[]> {
       } catch (e) {
         return (e as Error).message;
       }
-      const v = await verifyApprovalSignature(response, signed, pk, 0);
+      const v = await verifyApprovalSignature(response, signed, pk, 0, approvalRule(a.decision === "APPROVED" ? prop?.kind : null, s.verified_at));
       return v.ok ? { label: pk.label, id: pk.credential_id } : v.reason;
     };
     const signers: { label: string; id: string }[] = [];

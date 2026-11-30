@@ -1,0 +1,63 @@
+// GDPR Chapter V per provider (30 Nov, compliance review item 5): a transfer is a recipient OUTSIDE the EEA in a
+// country WITHOUT an adequacy decision, not "anything in the United States". Each provider of the register carries its
+// contracting entity, that entity's country, where the data is processed, the day its Data Privacy Framework listing was
+// checked (or "not checked") and the mechanism in place; nothing is claimed that the register does not record, and a
+// United States recipient counts as adequate only once its DPF listing is checked and found.
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { transfers } from "../src/compliance/gdpr.js";
+import { transferClass } from "../src/compliance/templates.js";
+import { ADEQUATE, chapterV, EEA, loadRegister, type Provider } from "../src/compliance/thirdParties.js";
+
+const base = loadRegister().providers.find((p) => p.id === "anthropic")!;
+const with_ = (t: Partial<NonNullable<Provider["transfer"]>>): Provider => ({ ...base, transfer: { ...base.transfer!, ...t } });
+
+describe("Chapter V: outside the EEA and not adequate", () => {
+  it("every provider records its contracting entity, its country, where data is processed, the DPF check and the mechanism", () => {
+    for (const p of loadRegister().providers) {
+      const t = p.transfer!;
+      expect(t, p.id).toBeDefined();
+      for (const k of ["contracting_entity", "entity_country", "data_country", "dpf_checked", "mechanism"] as const) expect(typeof t[k], `${p.id}.${k}`).toBe("string");
+      expect(t.dpf_checked, p.id).toMatch(/^(not checked|\d{4}-\d{2}-\d{2}: (listed|not listed))$/);
+      // Nothing is claimed the repository does not record: no DPF check and no mechanism yet.
+      expect(t.dpf_checked, p.id).toBe("not checked");
+      expect(t.mechanism, p.id).toBe("none recorded");
+    }
+  });
+
+  it("is not a transfer inside the EEA, is adequate in an adequate country, and needs a mechanism elsewhere", () => {
+    expect(EEA).toContain("NL"); expect(EEA).toContain("NO"); expect(EEA).not.toContain("CH");
+    expect(ADEQUATE).toEqual(expect.arrayContaining(["CH", "GB", "JP", "CA", "KR"]));
+    expect(ADEQUATE).not.toContain("US");
+    expect(chapterV(with_({ data_country: "DE", entity_country: "IE" }))).toBe("eea");
+    expect(chapterV(with_({ data_country: "CH", entity_country: "CH" }))).toBe("adequate");
+    expect(chapterV(with_({ data_country: "IN", entity_country: "IN" }))).toBe("third-country");
+    expect(chapterV(with_({ data_country: "public chain" }))).toBe("public-chain");
+    expect(chapterV(with_({ data_country: "not recorded" }))).toBe("not-recorded");
+    // Data in the EEA but an entity elsewhere: access from there is still a transfer, so the entity's country counts.
+    expect(chapterV(with_({ data_country: "DE", entity_country: "US" }))).toBe("third-country");
+    expect(chapterV(with_({ data_country: "DE", entity_country: "not recorded" }))).toBe("not-recorded");
+  });
+
+  it("counts the United States as adequate only for a recipient whose DPF listing was checked and found", () => {
+    expect(chapterV(with_({ data_country: "US", dpf_checked: "not checked" }))).toBe("third-country");
+    expect(chapterV(with_({ data_country: "US", dpf_checked: "2026-11-30: not listed" }))).toBe("third-country");
+    expect(chapterV(with_({ data_country: "US", entity_country: "US", dpf_checked: "2026-11-30: listed" }))).toBe("adequate");
+  });
+
+  it("flags exactly the recipients the register places outside the EEA without adequacy, and the templates agree", () => {
+    const flagged = transfers().filter((t) => t.third_country).map((t) => t.id).sort();
+    expect(flagged).toEqual(["anthropic", "resend", "twilio"]);
+    for (const p of loadRegister().providers) expect(transferClass(p) === "third-country", p.id).toBe(flagged.includes(p.id));
+    expect(readFileSync("src/compliance/gdpr.ts", "utf8")).not.toMatch(/third_country: \/United States\//);
+  });
+
+  it("has a transfer impact assessment template, not legal advice, with the steps the EDPB recommends", () => {
+    const f = "docs/compliance/templates/tia.md";
+    expect(existsSync(f)).toBe(true);
+    const md = readFileSync(f, "utf8");
+    expect(md).toContain("Template, not legal advice; not reviewed by counsel.");
+    for (const step of ["Step 1", "Step 2", "Step 3", "Step 4", "Step 5", "Step 6"]) expect(md, step).toContain(step);
+    expect(md).toContain("third-parties.json");
+  });
+});

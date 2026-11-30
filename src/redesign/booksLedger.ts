@@ -125,7 +125,7 @@ ul.bl-pay .ok { display: inline-flex; gap: 4px; align-items: center; color: var(
 .lgd-lines button.chg b { color: var(--bad); }
 .lgd-ctl { display: flex; flex-wrap: wrap; gap: 8px; }
 .lgd-ctl button { font: inherit; font-weight: 650; min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--sunken); color: var(--text); cursor: pointer; }
-.lgd-ctl button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+.lgd-ctl button.go { background: var(--accent); border-color: var(--accent); color: var(--btn-ink); } /* white on the dark accent read 1.86:1 (axe, 30 Nov) */
 .lgd button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 ul.lgd-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 ul.lgd-checks li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--ok-soft); color: var(--ok); font-weight: 650; font-size: 15px; transition: background-color .3s ease, color .3s ease; }

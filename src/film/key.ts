@@ -1,4 +1,4 @@
-// "What you just saw ran for real": the strip under the film on /watch. Each entry links the run's own record in the
+// "The runs behind it": the strip under the demo on /watch. Each entry links the run's own record in the
 // public repository, and is shown only when that record is in this repository; an entry whose run is recorded later
 // (Face ID on chain, the invoice token) appears by itself once its record is merged, its words its record's own
 // heading. The rest rests on the claims list (src/film/claims.ts); test/watch-film.test.ts checks each one holds.
@@ -7,6 +7,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ROOT } from "./cuts.js";
+
+/** The rail's name since Metal became Alta (30 Nov, buyer review: /watch said "Metal" eight times). */
+export const ALTA = "Alta (formerly Metal)";
 
 export const REPO_BLOB = "https://github.com/agamemnon-coder/x402-business-agents/blob/main/";
 
@@ -21,9 +24,9 @@ export interface RunSeen {
 
 export const RUNS_SEEN: readonly RunSeen[] = [
   { rail: "Airwallex", text: "A card charge declined over its limit; a payout signed with Face ID, paid by SWIFT (settlement simulated).", record: "docs/runs/2026-11-07-awx-1.md", claims: ["C09", "C10", "C12"] },
-  { rail: "Metal", text: "86 payments inside the limits; #24 refused on chain, our own check off on purpose.", record: "docs/runs/2026-11-03-main-run.md", claims: ["C13", "C14"] },
-  { rail: "Metal", text: null, record: /^\d{4}-\d{2}-\d{2}-(faceid|face-id)[-a-z0-9]*\.md$/, claims: [] },
-  { rail: "Metal", text: null, record: /^\d{4}-\d{2}-\d{2}-tokeni[sz]e[-a-z0-9]*\.md$/, claims: [] },
+  { rail: ALTA, text: "86 payments inside the limits; #24 refused on chain, our own check off on purpose.", record: "docs/runs/2026-11-03-main-run.md", claims: ["C13", "C14"] },
+  { rail: ALTA, text: null, record: /^\d{4}-\d{2}-\d{2}-(faceid|face-id)[-a-z0-9]*\.md$/, claims: [] },
+  { rail: ALTA, text: null, record: /^\d{4}-\d{2}-\d{2}-tokeni[sz]e[-a-z0-9]*\.md$/, claims: [] },
   { rail: "Visa via Airi", text: "Over the limit, the purchase waited for Face ID. A test card.", record: "docs/runs/2026-11-07-vic-1.md", claims: ["C15"] },
   { rail: "Claude", text: "24 decisions in the main run, by three models.", record: "docs/runs/2026-11-03-main-run.md", claims: ["C22"] },
   { rail: "Moneybird", text: "A test company's purchase invoices read back: 0 differences.", record: "docs/runs/2026-11-12-moneybird-sandbox.md", claims: ["C17"] },

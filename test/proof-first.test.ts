@@ -272,7 +272,7 @@ describe("/proof tells one story (Max, 21 Nov, his mockup): the head, the stages
   // fits together, the categories as links, then one section per category; the business and the archive folded; the
   // utility links last. The guarantees are in sight in "Policy and limits" (test/guarantees.test.ts).
   it("has the head (heading, lead, film link, four figures), the stages, the architecture, the categories, then the sections", () => {
-    expect(main.replace(/\s+/g, " ")).toMatch(/^<main id="main" class="proofp"> <section class="pxh" aria-labelledby="pxh-h"> <canvas class="px-wave" aria-hidden="true"><\/canvas> <div class="wrap"> <div class="pxh-top"><h1 id="pxh-h">Proof<\/h1><p class="pwatch">[\s\S]*?<\/p><\/div> <p class="plead">[^<]+<\/p> <ul class="pstats"[\s\S]*?<\/ul> <\/div> <\/section> <div class="wrap"> <section class="pstage" id="stages"[\s\S]*?<\/section> <figure class="parch" id="architecture"[\s\S]*?<\/figure> <nav class="pq-nav"[\s\S]*?<\/nav> <div class="pqs" id="evidence"> <section class="ewall pq" id="q-live"/);
+    expect(main.replace(/\s+/g, " ")).toMatch(/^<main id="main" class="proofp"> <section class="pxh" aria-labelledby="pxh-h"> <canvas class="px-wave" aria-hidden="true"><\/canvas> <div class="wrap"> <div class="pxh-top"><h1 id="pxh-h">Proof<\/h1><p class="pwatch">[\s\S]*?<\/p><\/div> <p class="plead">[^<]+<\/p> <ul class="pstats"[\s\S]*?<\/ul> <\/div> <\/section> <div class="wrap"> <section class="pstage" id="stages"[\s\S]*?<\/section> <section class="prisk card" id="auditors"[\s\S]*?<\/section> <figure class="parch" id="architecture"[\s\S]*?<\/figure> <nav class="pq-nav"[\s\S]*?<\/nav> <div class="pqs" id="evidence"> <section class="ewall pq" id="q-live"/);
     expect(main).toContain(`<p class="plead">${PROOF_LEAD}</p>`);
     expect(PROOF_LEAD).toBe("What ran live, when, and how to verify it yourself. Sandbox and testnet, test money.");
     expect(main).toContain(flowHtml().slice(0, 400));
@@ -300,8 +300,9 @@ describe("/proof tells one story (Max, 21 Nov, his mockup): the head, the stages
     // 21 Nov (the owner's direction: "a progressive, interactive visualization ... whose nodes reveal the real evidence
     // tiles, sources, statuses and limitations"; Max: the one-cent demo one of the visible steps; Max's mockup: the strip,
     // the list with a chip each, the panel with Open run, View logs, See code, Verify yourself).
-    expect(FLOW_STEPS.map((x) => x.title)).toEqual(["Invoice", "Checks", "Policy", "Passkey (Face ID)", "One cent changed", "Rail", "Books", "Independent verification"]);
-    const sec = /<section class="pstage"[\s\S]*?<\/section>/.exec(main)![0];
+    expect(FLOW_STEPS.map((x) => x.title)).toEqual(["Invoice", "Checks", "Policy", "Passkey (Face ID)", "One cent changed", "Rail", "Books", "Check it yourself"]);
+    // 30 Nov: the panels are sections (axe: role tabpanel is not allowed on an article), so the stages end where the architecture starts.
+    const sec = /<section class="pstage"[\s\S]*?(?=<figure class="parch")/.exec(main)![0];
     expect(sec).not.toMatch(/style=| open[ >]/);
     expect(sec.toLowerCase()).not.toContain("<script");
     const wall = committedWall()!;
@@ -313,7 +314,7 @@ describe("/proof tells one story (Max, 21 Nov, his mockup): the head, the stages
       // Every key a step names is a tile of the wall, and every one is drawn as the wall has it, with its record.
       expect({ id: p.step.id, missing: p.step.keys.filter((k) => !all.has(k)) }).toEqual({ id: p.step.id, missing: [] });
       expect(p.tiles.length).toBeGreaterThan(0);
-      const panel = sec.slice(sec.indexOf(`<article class="ps-panel`, sec.indexOf(`id="${p.step.id}" role="tabpanel"`) - 80), sec.indexOf("</article>", sec.indexOf(`id="${p.step.id}" role="tabpanel"`)));
+      const panel = sec.slice(sec.indexOf(`<section class="ps-panel`, sec.indexOf(`id="${p.step.id}" role="tabpanel"`) - 80), sec.indexOf("</section>", sec.indexOf(`id="${p.step.id}" role="tabpanel"`)));
       expect(panel).toContain(`id="${p.step.id}" role="tabpanel" aria-labelledby="pt-${p.step.id}"`);
       for (const t of p.tiles) expect(panel).toContain(`data-flow="${t.key}" data-rec="${t.rec}"><a href="${recordHref(t).replace(/&/g, "&amp;")}"`);
       // The list's row: its line and its chip are the head tile's, the chip green when it is all of its whole.
@@ -333,7 +334,7 @@ describe("/proof tells one story (Max, 21 Nov, his mockup): the head, the stages
       expect(l.log).toMatch(/\.md$/);
       expect(l.code).toMatch(/\/src\/.+\.ts$/);
       expect(l.verify).toBe("verify");
-      for (const k of ["run", "log", "code", "verify"] as const) expect(panel).toContain(`<a class="pp-b" href="${l[k]}"`);
+      for (const k of ["run", "log", "code", "verify"] as const) expect(panel).toContain(`<a class="pp-b" href="${l[k]}"`); // and an aria-label naming the stage (30 Nov)
     }
     // A figure short of all is said as the wall says it, never marked as a failure.
     expect(partial("66 of 67")).toBe(true);
@@ -560,7 +561,8 @@ function wordsOutsideFolds(page: string): number {
     last = re.lastIndex;
   }
   out += page.slice(last);
-  let svg = out;
+  // 30 Nov: words only a screen reader hears (span.vh: which stage a button opens, and where) are not in sight.
+  let svg = out.replace(/<span class="vh">[^<]*<\/span>/g, " ");
   for (let prev = ""; prev !== svg;) { prev = svg; svg = svg.replace(/<svg\b[^>]*>(?:(?!<svg\b)[\s\S])*?<\/svg>/g, " "); }
   return words(svg).split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 }
@@ -600,8 +602,8 @@ describe("/proof's words in sight", () => {
     // category headings and lines. 2,693 as built, 2,003 of them in sight on load.
     // 21 Nov, later (owner: show what competitors advertise): the "Under load" block, six tiles of performance and
     // concurrency with their tags and days (their notes folded), and its name in the wall's nav: 2,817 as built.
-    expect(wordsOutsideFolds(main)).toBeLessThanOrEqual(2836); // 29 Nov (owner): +6, the Purser Cloud 1.5 film beside the demo
-    expect(visibleWords(html)).toBeLessThanOrEqual(3476); // 29 Nov (owner): +6, the Purser Cloud 1.5 film beside the demo. // 26 Nov: the closed "Check it on chain" fold, its header only (3,467 as built). // 21 Nov, later (owner: show what competitors advertise): the "Under load" block, six tiles (3,454 as built). // 21 Nov (merge): the one-cent figure's corrected wording ("All 66 attempted…; 1 walk stopped before that step") on the wall (3,356 as built). // 21 Nov, later (Max's mockup: the head's figures, the architecture, the eight stage panels in the page, one in sight at a time): 3,330 as built by this count, which reads past the first closing tag of a fold and counts the seven hidden panels too. 21 Nov (the evidence flow in place of the drawing, its steps closed): 2,281 as built. 21 Nov (the page by question, every figure dated): 2,209 as built; this count reads past the first closing tag of a fold with folds inside it. 1,830 until then. 19 Nov, night: 1,817 as built once the eval v5, status, gold, hardening and partner branches were merged together. 19 Nov, evening: 1,756 as built with the groups "Attacked and broken on purpose" and "Quality and supply chain" (red team v2, chaos, fuzzing, eval v3, site quality, WebKit, assurance, supply chain: 8 more tiles, OpenSSF moved there) and the map's row of checks. 19 Nov, later: 1,642 as built with the soak, Alta series, anchor, Alta-payments, Visa and OpenSSF tiles (36 on /proof). 19 Nov, second pass (the owner: "clearer and tighter"): 1,559 as built, from 1,895 with the first wall; not back under 1,345: this count reads past the first closing tag of a fold with folds inside it (about 880 words of the closed "Every live run" and "All the proof" folds count as visible), and the 29 tiles' figures, labels and tags are in sight. The count outside every fold (above) is back under its old limit. // 15 Nov (Max: "add the CI"): +115 for "Checked on every change", one line per CI job (111 words). // 1,230 since 14 Nov: the trailer link (1,223 as built). 720 until the live runs came into sight (1,186 as built); 1,214 with vic-5 (14 Nov)
+    expect(wordsOutsideFolds(main)).toBeLessThanOrEqual(3100); // 30 Nov (buyer review): +264, the table for auditors near the top (six risks, each control and its records) and the CI note on documentation-only pull requests (3,093 as built; words only a screen reader hears not counted). 29 Nov (owner): +6, the Purser Cloud 1.5 film beside the demo
+    expect(visibleWords(html)).toBeLessThanOrEqual(3740); // 30 Nov (buyer review): +254, the table for auditors and the CI note (3,730 as built). 29 Nov (owner): +6, the Purser Cloud 1.5 film beside the demo. // 26 Nov: the closed "Check it on chain" fold, its header only (3,467 as built). // 21 Nov, later (owner: show what competitors advertise): the "Under load" block, six tiles (3,454 as built). // 21 Nov (merge): the one-cent figure's corrected wording ("All 66 attempted…; 1 walk stopped before that step") on the wall (3,356 as built). // 21 Nov, later (Max's mockup: the head's figures, the architecture, the eight stage panels in the page, one in sight at a time): 3,330 as built by this count, which reads past the first closing tag of a fold and counts the seven hidden panels too. 21 Nov (the evidence flow in place of the drawing, its steps closed): 2,281 as built. 21 Nov (the page by question, every figure dated): 2,209 as built; this count reads past the first closing tag of a fold with folds inside it. 1,830 until then. 19 Nov, night: 1,817 as built once the eval v5, status, gold, hardening and partner branches were merged together. 19 Nov, evening: 1,756 as built with the groups "Attacked and broken on purpose" and "Quality and supply chain" (red team v2, chaos, fuzzing, eval v3, site quality, WebKit, assurance, supply chain: 8 more tiles, OpenSSF moved there) and the map's row of checks. 19 Nov, later: 1,642 as built with the soak, Alta series, anchor, Alta-payments, Visa and OpenSSF tiles (36 on /proof). 19 Nov, second pass (the owner: "clearer and tighter"): 1,559 as built, from 1,895 with the first wall; not back under 1,345: this count reads past the first closing tag of a fold with folds inside it (about 880 words of the closed "Every live run" and "All the proof" folds count as visible), and the 29 tiles' figures, labels and tags are in sight. The count outside every fold (above) is back under its old limit. // 15 Nov (Max: "add the CI"): +115 for "Checked on every change", one line per CI job (111 words). // 1,230 since 14 Nov: the trailer link (1,223 as built). 720 until the live runs came into sight (1,186 as built); 1,214 with vic-5 (14 Nov)
     // The same count is what it says: a fold with nothing folded inside it adds only its header.
     expect(wordsOutsideFolds("<main><p>one two</p><details><summary>three</summary><p>four</p></details></main>")).toBe(3);
     expect(wordsOutsideFolds("<main><details><summary>one</summary><details><summary>two</summary>three</details>four five</details>six</main>")).toBe(2);

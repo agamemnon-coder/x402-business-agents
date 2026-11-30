@@ -28,7 +28,9 @@ import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { enrolLink, relayConfig, viewerLink, type RelayConfig, mfaOn } from "../relay/config.js";
 import { startLocalRelay } from "../relay/local.js";
 import { RelayRunner } from "../relay/runner.js";
-import { approvalNotifierFromEnv, NOTIFY_ENV } from "../integrations/approvalNotify.js";
+import { approvalNotifierFromEnv, NOTIFY_ENV, notifyTargetsFromEnv } from "../integrations/approvalNotify.js";
+import { CONFIRMATION_KEY, recordConfirmationChannels } from "../policy/confirmationGate.js";
+import { policyValue } from "../policy/rules.js";
 import { Tools } from "../claude/tools.js";
 import { draftPolicyFromText, draftSummary } from "../policy/fromText.js";
 import { recoverTaskCards, relayAsk } from "../agents/askPurser.js";
@@ -139,6 +141,10 @@ const ask = (text: string, ticket: string) => relayAsk(db, new Tools(db))(text, 
 // (src/integrations/approvalNotify.ts). The webhook URLs come from the environment only and are never printed.
 const notify = approvalNotifierFromEnv(process.env, { fetch: (u, i) => fetch(u, i), link: (id) => `${cfg.url}/approve/${encodeURIComponent(id)}`, log: (line) => console.log(`${stamp()} ${line}`) }) ?? undefined;
 console.log(`notify   ${notify ? "on: Slack or Teams hears of each proposal that waits for you, with a link to its passkey page; nothing in a message approves" : `off (${NOTIFY_ENV.slack}, ${NOTIFY_ENV.teams})`}`);
+// 30 Nov (security review finding 2): the confirmation channels this runner has, recorded in the ledger. With none, a
+// payment for a person is not filed unless the CFO opted out (approval.confirmation, src/policy/confirmationGate.ts).
+recordConfirmationChannels(db, notifyTargetsFromEnv().targets.map((t) => t.channel));
+if (!notify && policyValue(db, CONFIRMATION_KEY) !== "opted_out") console.log("confirm  no Slack or Teams webhook: a payment for a person to approve is not filed until one is set, or the CFO opts out (approval.confirmation)");
 const runner = new RelayRunner({ db, cfg, fetch, execute, label, signer, onHook, draftPolicy, ask, notify, log: (line) => console.log(`${stamp()} ${line}`) });
 let stopping = false;
 // D19: with the autonomous agents on, each agent runs as its own process beside the runner (npm run agent -- <name>);

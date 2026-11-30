@@ -7,6 +7,7 @@ import type { DB } from "../db/open.js";
 import { ledgerRows, type LedgerEntry } from "../ledger/core.js";
 import { canonicalTerms, termsHash, type Terms } from "../lib/terms.js";
 import type { PasskeyRow } from "../passkey/ledger.js";
+import { CHALLENGE_SCHEME } from "../lib/challengeDomain.js";
 import { PROOF_FORMAT, type ProofBundle, type ProofLedgerEntry } from "../proof/bundle.js";
 
 const B64U = /^[A-Za-z0-9_-]{1,8192}$/;
@@ -78,7 +79,7 @@ export function proofBundle(db: DB, p: ProofInput): ProofBundle | null {
   const negotiated = invoice ? db.prepare("SELECT payload_json FROM audit_log WHERE event = 'ap.negotiated' AND subject = ? ORDER BY seq DESC LIMIT 1").get(invoice.id) as { payload_json: string } | undefined : undefined;
   const negotiation = negotiated ? JSON.parse(negotiated.payload_json) as NonNullable<ProofBundle["negotiation"]> : undefined;
   return {
-    format: PROOF_FORMAT, note: PROOF_NOTE, made_at: p.now.toISOString(), proposal_id: p.proposalId,
+    format: PROOF_FORMAT, note: PROOF_NOTE, made_at: p.now.toISOString(), proposal_id: p.proposalId, challenge_scheme: CHALLENGE_SCHEME,
     terms: p.stored, canonical, terms_sha256: sha, rp_id: p.passkey.rp_id, origin: p.passkey.origin, assertion,
     public_key: { format: "cose", cose: p.passkey.public_key, alg: coseAlg(p.passkey.public_key) },
     decision: p.decision,

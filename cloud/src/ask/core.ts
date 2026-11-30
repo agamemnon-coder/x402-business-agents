@@ -108,7 +108,12 @@ const stem = (w: string) => { if (w.length <= 4) return w; const t = w.replace(/
 const rawWords = (s: string) => s.toLowerCase().replace(/face\s*id/g, "faceid").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !STOP.has(w));
 const words = (s: string) => rawWords(s).map(stem);
 /** A question with nothing but these words is about Purser as a whole. */
-const GENERIC = new Set(["purser", "purser's", "tell", "about", "explain", "describe", "work", "works"]);
+// 30 Nov (merge of three branches): "in 30 seconds", "briefly" and the like say how long the answer is, not what it is
+// about. Read as topic words, "30" matched every "30 November" and "30-day" passage and "seconds" the cancel window's,
+// so the panel's first jury question ("What does Purser do, in 30 seconds?") found none of the overview.
+const BREVITY = new Set(["second", "seconds", "minute", "minutes", "nutshell", "brief", "briefly", "short", "quick", "quickly", "overview", "summary", "summarise", "summarize"]);
+const GENERIC = new Set(["purser", "purser's", "tell", "about", "explain", "describe", "work", "works", ...BREVITY]);
+const isGeneric = (w: string) => GENERIC.has(w) || /^\d+$/.test(w);
 const OVERVIEW = "Purser in one minute: what it is, who it is for, what is live, what is simulated";
 /** At most this many passages from one file, so a question about two things finds both. */
 const PER_DOC = 3;
@@ -134,7 +139,7 @@ function indexOf(pack: readonly AskChunk[]): Index {
 export function retrieve(question: string, k = TOP_K, pack: readonly AskChunk[] = ASK_PACK): AskChunk[] {
   const idx = indexOf(pack);
   const raw0 = rawWords(question);
-  const raw = raw0.length && raw0.every((w) => GENERIC.has(w)) ? rawWords(OVERVIEW) : raw0;
+  const raw = raw0.length && raw0.every(isGeneric) && raw0.some((w) => GENERIC.has(w)) ? rawWords(OVERVIEW) : raw0;
   const terms = new Map<string, number>();
   for (const w of raw) { terms.set(stem(w), 1); for (const s of SYNONYMS[w] ?? []) if (!terms.has(stem(s))) terms.set(stem(s), 0.5); }
   const N = idx.docs.length, k1 = 1.2, b = 0.75;

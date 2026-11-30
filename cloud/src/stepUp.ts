@@ -14,6 +14,7 @@
 // hold the lists to the route table.
 
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
+import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { AuthError, SESSION_TTL_MS, type Caller } from "./auth.js";
 import { hmacB64u, sha256Hex, signedPayload, toB64u } from "./crypto.js";
 import { randomToken } from "./crypto.js";
@@ -35,6 +36,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}",
   "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}",
   "POST /v1/webhook", "DELETE /v1/webhook",
+  "POST /v1/evidence-sink", "DELETE /v1/evidence-sink",
   "POST /v1/claude/connectors", "DELETE /v1/claude/connectors/{id}",
   "POST /v1/connect/{provider}/start", "DELETE /v1/connect/{provider}",
   "POST /v1/keys", "DELETE /v1/keys/{id}",
@@ -53,9 +55,9 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
  * told to every owner and waits out its activation, ./activation.ts.)
  */
 export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}",
-  "POST /v1/webhook", "DELETE /v1/webhook", "POST /v1/security/settings", "POST /v1/alerts/pending/{id}/confirm"]);
+  "POST /v1/webhook", "DELETE /v1/webhook", "POST /v1/security/settings", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink"]);
 /** Step-up routes a key may not call at all: a signed-in owner only. */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink"]);
 /** Routes that need a fresh passkey check whatever the setting says: the setting itself, offboarding the company, and who hears about payments. */
 export const ALWAYS_STEP_UP_ROUTES: ReadonlySet<string> = new Set(["POST /v1/security/settings", "POST /v1/offboarding", ...ASSERTION_ROUTES]);
 
@@ -148,7 +150,9 @@ export async function stepUpAssertion(sql: Sql, a: { caller: Caller; challengeId
   const db = new TenantDb(sql, a.caller.tenantId);
   const cred = await db.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: a.credentialId });
   if (!cred || cred.user_id !== a.caller.principal) throw new AuthError(403, "a step-up needs your own passkey");
-  const v = await verifyAssertion(a.assertion, { x: cred.x, y: cred.y }, { challenge: ch.challenge, origin: a.origin, rpId: a.rpId, lastCounter: cred.counter });
+// The passkey signs SHA-256("purser/signin/v1" ‖ the challenge issued), derived by the page (30 Nov): never the issued
+  // bytes as is, so a sign-in is never an approval and no approval (whose challenge carries the approval tag) signs in.
+  const v = await verifyAssertion(a.assertion, { x: cred.x, y: cred.y }, { challenge: await signInChallengeOf(ch.challenge), origin: a.origin, rpId: a.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AuthError(401, `the passkey check failed (${v.why})`);
   await db.apply([db.update("credentials", { credential_id: a.credentialId, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
 }

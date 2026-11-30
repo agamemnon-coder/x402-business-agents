@@ -187,8 +187,11 @@ So since 30 November a supplier payment needs **two different people's** Face ID
 - Lowering the multiple, or switching it on, tightens the policy, so the phone may do it. Raising it, or switching it
   off, loosens it: a proposal from the runner and Face ID.
 - It does not catch an inflated first invoice from a supplier (no history), an amount within the multiple, or a second
-  person who signs without reading. For a first payment, see `approval.anomaly_first_eur` and the second key's
-  new-payee trigger.
+  person who signs without reading. For a first payment, see `approval.anomaly_first_eur` (on by default since 30
+  November: above EUR 250.00 a person signs), `approval.anomaly_new_payee_eur` (above EUR 1,000.00 to a payee first
+  paid less than 30 days ago) and the second key's new-payee trigger.
+- Since 30 November "usual" is the lower of the recent median and the median paid before the last 30 days, so a run
+  of payments each just under the multiple cannot raise it unnoticed.
 
 ## The confirmation and the cancel window
 
@@ -200,9 +203,11 @@ Two things outside the page narrow this (30 November):
   in Purser Cloud the company's alert targets (Settings, Alerts: e-mail, WhatsApp, Slack, Teams), on the runner its
   Slack or Teams webhook (`PURSER_NOTIFY_SLACK_WEBHOOK`, `PURSER_NOTIFY_TEAMS_WEBHOOK`). It is written on the server
   from the signed terms: amount, payee, the account's last four, the invoice, the proposal and its terms hash, when it
-  runs and how to cancel. It approves nothing. Without an alert target or webhook nothing is sent, and the runner says
-  so when it starts.
-- **The cancel window, off by default.** The CFO policy setting **"Approved payments wait this many minutes before
+  runs and how to cancel. It approves nothing. Since 30 November a channel is required by default
+  (`approval.confirmation`): while the runner has no webhook, a payment for a person to approve is not filed, unless
+  the CFO opts out with a signed policy change, which the policy then shows.
+- **The cancel window: 10 minutes for a company in Purser Cloud, off on the runner.** Since 30 November Purser Cloud
+  starts a company with 10 minutes, recorded as its default (the `/try` demo company sets none, labelled). The CFO policy setting **"Approved payments wait this many minutes before
   they run"** (`approval.cooldown_minutes`: off, 5, 10, 15 or 30) makes an approved payment wait. In that time the CFO
   reads the confirmation and can cancel it: in Purser Cloud on the invoice ("Cancel this payment", signed in with the
   passkey), on the runner with `npm run cancel -- <proposal> <first 8 of its hash>`. A cancelled payment is closed for

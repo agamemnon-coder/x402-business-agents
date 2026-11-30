@@ -4,9 +4,9 @@
 // follow, over a calm sky (./businessVisuals.ts: atmosphere, not content). Since 30 Nov (the owner: "a pilot request
 // that arrives") the form posts to the site's own Worker (worker/src/pilotDesk.ts, PILOT_REQUEST_PATH), which stores the
 // name, company, work e-mail and an optional message for 12 months and answers with a reference; the page says
-// "Received" with it. Without script the form posts as a plain form; the direct e-mail link stays as the fallback, and
-// if the post fails the script fills that link with the visitor's details (pilotMailto). /one-pager keeps the whole
-// story on one A4 page.
+// "Received" with it. Without script the form posts as a plain form. Should the post fail, the fallback is the contact
+// on /privacy (30 Nov, the owner: the personal address only on /privacy; no e-mail address in this page or its script).
+// /one-pager keeps the whole story on one A4 page.
 // Nothing is invented:
 //   - every price on /one-pager is read from src/config/pricing.ts (pilot prices; nothing is on sale yet);
 //   - its proof tiles are Home's, read from the run records (src/redesign/home.ts proofTiles);
@@ -16,7 +16,6 @@
 // The first target customer and the accounting-firm channel are hypotheses (docs/business/model.md) and say so. Built on
 // Airwallex; no partnership or endorsement is claimed. No competitor, customer, quote or founder is named.
 
-import { CONTACT_EMAIL } from "../config/brand.js";
 import { HONEYPOT_FIELD, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 import { PRICING, PRICING_LINE, euro } from "../config/pricing.js";
 import { SITE_URL } from "../ui/siteUrl.js";
@@ -29,8 +28,9 @@ import { FOOTER_COMMIT, TRY_URL, esc, icon, page } from "./ui.js";
 import { picon } from "./proofIcons.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 
-/** The pilot's mail: the footer's contact address, with a subject. */
-export const PILOT_MAIL = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Purser Founding Partner Pilot")}`;
+/** The fallback beside the form (30 Nov, the owner: the personal address only on /privacy): the contact there. */
+export const PILOT_CONTACT = "privacy#contact";
+export const PILOT_CONTACT_LABEL = "use the contact on the privacy page";
 export const BUSINESS_LABEL = "Founding Partner Pilot · test money only";
 /** The one-line position (Max, 21 Nov), said word for word wherever Purser is positioned. */
 export const POSITION = "Purser is the CFO control plane for AI-initiated business payments: it checks the supplier, enforces the mandate, binds approval to the exact payment, and reconciles the result.";
@@ -142,28 +142,15 @@ export function priceHtml(): string {
 </div>`;
 }
 
-export const PILOT_SUBJECT = "Purser Founding Partner Pilot";
 export const PILOT_APPLY = "Apply for the pilot";
 /** 30 Nov (the owner): the form sends the request itself; the note says what is kept and for how long. */
 export const PILOT_FORM_NOTE = `Sends your request to the Purser team; we keep it ${PILOT_RETENTION_WORDS} to answer it.`;
 /** What the visitor fills in (30 Nov, the owner: only these four; the earlier questions and volumes are gone). */
 export interface PilotForm { name: string; company: string; email: string; message?: string }
-const one = (v: unknown, n: number) => String(v ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, n);
-/**
- * The fallback mail, should the request not go through: to the contact address, subject "Purser Founding Partner Pilot:
- * <Company>", the fields listed in the body, an empty message as "-". Every value is percent-encoded (no header can be
- * added) and every field is one line. PILOT_JS is the browser's copy (test/business-page.test.ts runs both on the same
- * inputs); the script puts it on the "email us directly" link only when the post failed.
- */
-export function pilotMailto(f: PilotForm): string {
-  const subject = `${PILOT_SUBJECT}: ${one(f.company, 200)}`;
-  const body = [`Name: ${one(f.name, 200)}`, `Company: ${one(f.company, 200)}`, `Work email: ${one(f.email, 200)}`, `Message: ${one(f.message, 2000) || "-"}`].join("\n");
-  return `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
 /** The words the form says while it sends, when a field still needs filling in, and when the request did not go through. */
 export const PILOT_SENDING = "Sending…";
 export const PILOT_MISSING = "Please fill in the fields marked in red.";
-export const PILOT_FAILED = "Not sent. Please try again, or email us directly: the link below now has your details filled in.";
+export const PILOT_FAILED = "Not sent. Please try again, or use the contact on the privacy page (the link below).";
 /**
  * The page's one script (the globe after it): on submit (after the browser's own validation) it posts the four fields
  * and the form's own key to PILOT_REQUEST_PATH, same origin, and shows the Worker's answer ("Received", the reference)
@@ -171,17 +158,10 @@ export const PILOT_FAILED = "Not sent. Please try again, or email us directly: t
  * so the Worker keeps one request; a changed field makes a new key. Nothing parsed as markup, nothing stored here.
  */
 export const PILOT_JS = `(function () {
-  var TO = ${JSON.stringify(CONTACT_EMAIL)}, SUBJECT = ${JSON.stringify(PILOT_SUBJECT)}, PATH = ${JSON.stringify(PILOT_REQUEST_PATH)};
-  function one(v, n) { return String(v == null ? "" : v).replace(/[\\r\\n]+/g, " ").trim().slice(0, n); }
-  function build(f) {
-    var subject = SUBJECT + ": " + one(f.company, 200);
-    var body = ["Name: " + one(f.name, 200), "Company: " + one(f.company, 200), "Work email: " + one(f.email, 200), "Message: " + (one(f.message, 2000) || "-")].join("\\n");
-    return "mailto:" + TO + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
-  }
-  globalThis.__purserPilot = { build: build };
+  var PATH = ${JSON.stringify(PILOT_REQUEST_PATH)};
   var form = document.getElementById("pilot-form");
   if (!form) return;
-  var st = document.getElementById("pilot-status"), btn = form.querySelector('button[type="submit"]'), mail = document.getElementById("pilot-mail"), key = form.elements.namedItem("idempotency_key");
+  var st = document.getElementById("pilot-status"), btn = form.querySelector('button[type="submit"]'), key = form.elements.namedItem("idempotency_key");
   function newKey() { var a = new Uint8Array(16); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
   if (key) key.value = newKey();
   var busy = false, done = false;
@@ -195,7 +175,7 @@ export const PILOT_JS = `(function () {
     if (!form.reportValidity()) { say(${JSON.stringify(PILOT_MISSING)}, "bad"); return; }
     var f = { name: v("name"), company: v("company"), email: v("email"), message: v("message") };
     busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait");
-    function failed() { busy = false; if (btn) btn.disabled = false; if (mail) mail.href = build(f); say(${JSON.stringify(PILOT_FAILED)}, "bad"); }
+    function failed() { busy = false; if (btn) btn.disabled = false; say(${JSON.stringify(PILOT_FAILED)}, "bad"); }
     fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: f.name, company: f.company, email: f.email, message: f.message, ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "" }) })
       .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }, function () { return { ok: false, b: null }; }); })
       .then(function (x) {
@@ -271,6 +251,14 @@ ul.bzt li { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5
 ul.bzt li .i { width: 15px; height: 15px; color: var(--accent); }
 /* Test money amber, no billing sky, the written agreement violet (the console's meanings). */
 ul.bzt li:nth-child(1) .i { color: var(--amb); } ul.bzt li:nth-child(2) .i { color: var(--sky); }
+/* What you need, what we need from you (30 Nov): two short lists under the steps; the review links under the card. */
+.bz-need { margin: 30px 0 0; max-width: 560px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.bz-need h2 { margin: 0 0 10px; font: 600 12.5px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+.bz-need ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.bz-need li { display: grid; grid-template-columns: 14px 1fr; gap: 8px; align-items: start; font-size: 14.5px; line-height: 1.4; color: var(--muted); }
+.bz-need li .i { width: 14px; height: 14px; margin-top: 3px; color: var(--ok, var(--accent)); }
+p.bz-rev { margin: 12px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
+p.bz-rev a { display: inline-flex; align-items: center; min-height: 44px; }
 /* The page's own footer: one line. */
 footer.bzfoot { position: relative; padding: 20px 0 28px; background: var(--bg); }
 footer.bzfoot p { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 14px; line-height: 1.5; color: var(--faint); text-align: center; }
@@ -278,14 +266,27 @@ footer.bzfoot a { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .bzf-g input, .bzf-g textarea { transition: none; } }
 /* Under 1000 px one column: the words, the card, then what happens next (the left column's parts become the grid's). */
 @media (max-width: 999px) { .bzg { gap: 0; } .bzl { display: contents; } p.bz-pill { justify-self: start; }
-  .bzr { order: 1; width: 100%; max-width: 520px; justify-self: center; margin-top: 34px; } .bz-nx { order: 2; width: 100%; max-width: 520px; justify-self: center; } }
-@media (max-width: 520px) { p.bz-pill { font-size: 12px; letter-spacing: 0; } .bzg { padding-bottom: 96px; } .bzf { padding: 22px 16px; border-radius: 22px; } .bzp h1 { font-size: clamp(32px, 9vw, 40px); } .bz-nx { margin-top: 30px; } .bz-nx-s li { font-size: 14px; } }
+  .bzr { order: 1; width: 100%; max-width: 520px; justify-self: center; margin-top: 34px; } .bz-nx { order: 2; width: 100%; max-width: 520px; justify-self: center; } .bz-need { order: 3; width: 100%; max-width: 520px; justify-self: center; } }
+@media (max-width: 520px) { p.bz-pill { font-size: 12px; letter-spacing: 0; } .bzg { padding-bottom: 96px; } .bzf { padding: 22px 16px; border-radius: 22px; } .bzp h1 { font-size: clamp(32px, 9vw, 40px); } .bz-nx { margin-top: 30px; } .bz-nx-s li { font-size: 14px; } .bz-need { grid-template-columns: minmax(0, 1fr); } }
 ${BUSINESS_TONES}
 ${BUSINESS_SKY_CSS}`;
 
 /** What happens after the form, in three steps (Purser Cloud starts a company this way today: docs/cloud.md). */
 export const NEXT_HEAD = "What happens next";
 export const NEXT_STEPS: readonly string[] = ["Write to us", "We set up your company", "Your CFO adds a passkey"];
+/**
+ * 30 Nov (buyer review: "what do I need to start, and what do you need from me?"): two short lists beside the steps, each
+ * line only what the code and docs say. Purser works on the company's own Airwallex account with an API key made there
+ * (the FAQ "Do I change banks?"); invoices arrive as PDF by e-mail or upload (docs/cloud.md: the inbound e-mail handler
+ * and POST /v1/engine/documents); the CFO approves with a passkey (Face ID). No setup time is given: none is measured.
+ */
+export const NEED_HEAD = "What you need";
+export const NEED: readonly string[] = ["Your own Airwallex account", "Invoices as PDF, by e-mail or upload", "A CFO with a passkey (Face ID)"];
+export const FROM_YOU_HEAD = "What we need from you";
+export const FROM_YOU: readonly string[] = ["One workflow and your CFO's limits", "An API key from your Airwallex account", "Your CFO's passkey"];
+/** Beside the form: what a company's security and legal review reads first (the DPA is a template, not signed). */
+export const DPA_TEMPLATE_URL = repoHref("docs/compliance/templates/dpa.md");
+export const REVIEW_LINKS: readonly [string, string][] = [["security", "Security"], ["privacy", "Privacy"], [DPA_TEMPLATE_URL, "DPA template"]];
 /** The card's line under its name: free, and when the team answers (src/business/pilotRequest.ts). */
 export const PILOT_CARD_LINE = `Free for 30 days. We reply within ${PILOT_REPLY_WORKING_DAYS} working days.`;
 /** The site's "Contact" (30 Nov, the owner): the pilot's form, in place of a personal address in every footer. */
@@ -309,6 +310,7 @@ ${BUSINESS_SKY_HTML}
 <h1 id="bzh-h">${esc(h1a)} <span>${esc(h1b)}</span></h1>
 <p class="bz-a">${esc(BUSINESS_LINE)}</p>
 <section class="bz-nx" aria-labelledby="bznx-h"><h2 id="bznx-h">${esc(NEXT_HEAD)}</h2><ol class="bz-nx-s">${NEXT_STEPS.map((s, i) => `<li><b>${i + 1}</b>${esc(s)}</li>`).join("")}</ol></section>
+<div class="bz-need"><section aria-labelledby="bzneed-h"><h2 id="bzneed-h">${esc(NEED_HEAD)}</h2><ul>${NEED.map((s) => `<li>${picon("check", 14)}${esc(s)}</li>`).join("")}</ul></section><section aria-labelledby="bzyou-h"><h2 id="bzyou-h">${esc(FROM_YOU_HEAD)}</h2><ul>${FROM_YOU.map((s) => `<li>${picon("check", 14)}${esc(s)}</li>`).join("")}</ul></section></div>
 </div>
 <div class="bzr" id="pilot">
 <section class="bzf" aria-labelledby="bzf-h"><h2 id="bzf-h">${esc(FOUNDING_NAME)}</h2><p>${esc(PILOT_CARD_LINE)}</p>
@@ -319,10 +321,11 @@ ${field("email", "Work email", `type="email" autocomplete="email" maxlength="${P
 <label><span>${esc("Message")} <small>${esc("optional")}</small></span><textarea name="message" rows="3" maxlength="${PILOT_LIMITS.message}" placeholder="${esc("How do you pay supplier invoices today?")}"></textarea></label>
 <input type="hidden" name="idempotency_key" value="">
 <div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
-<div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)}<br>${esc("Or")} <a id="pilot-mail" href="${esc(PILOT_MAIL)}">${esc("email us directly")}</a> · <a href="${ONE_PAGER_PATH}">${esc("the one-pager")}</a></p></div>
+<div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)}<br>${esc("Or")} <a id="pilot-contact" href="${PILOT_CONTACT}">${esc(PILOT_CONTACT_LABEL)}</a> · <a href="${ONE_PAGER_PATH}">${esc("the one-pager")}</a></p></div>
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>
 </form></section>
 <ul class="bzt">${PILOT_TRUST.map(([i, l]) => `<li>${picon(i, 15)}${esc(l)}</li>`).join("")}</ul>
+<p class="bz-rev">${esc("For your review:")} ${REVIEW_LINKS.map(([h, l]) => /^https:/.test(h) ? `<a href="${esc(h)}" target="_blank" rel="noopener">${esc(l)}<span class="vh"> (GitHub, new tab)</span>&nbsp;↗</a>` : `<a href="${esc(h)}">${esc(l)}</a>`).join(" · ")}</p>
 </div>
 </div></div>
 </main>`;

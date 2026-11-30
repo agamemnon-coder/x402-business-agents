@@ -5,6 +5,7 @@
 // refuses to approve the payment alone, records why, and the payment waits for the CFO. A short-lived task token binds
 // one agent to one mandate. Breaks if any of these refusals lets a payment through alone, if a mandate the CFO did not
 // sign counts, if widening skips the passkey, or if the execution guard accepts an approval outside a mandate.
+import { withTestDefaults } from "./support/testDefaults.js";
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -39,7 +40,7 @@ const NOVEMBER: TaskMandate = {
 };
 
 async function world(): Promise<{ db: DB; phone: FakeAuthenticator }> {
-  const db = openDb(":memory:");
+  const db = withTestDefaults(openDb(":memory:"));
   setSystemDefaultAloneLimit(db, LIMIT.amount, NOW);
   const phone = new FakeAuthenticator();
   const { window, code } = openEnrolment(db, { rpId: RP, origin: ORIGIN }, NOW);
@@ -89,7 +90,7 @@ describe("task mandates: the policy side", () => {
   });
 
   it("a change must be one well-formed mandate in its one written form; it is never removed", () => {
-    const db = openDb(":memory:");
+    const db = withTestDefaults(openDb(":memory:"));
     const key = "task_mandate.nov-suppliers";
     expect(validateChange(db, { key, from: "", to: canonicalMandate(NOVEMBER) })).toBeNull();
     expect(validateChange(db, { key, from: "", to: JSON.stringify({ ...NOVEMBER, total: "5000.00" }, null, 1) })).toMatch(/one form/);
@@ -179,7 +180,7 @@ describe("task mandates: enforced where code approves a payment alone", () => {
 
   it("a grant approved without the passkey (typed hash) is not in force", async () => {
     // No passkey enrolled yet, so a typed hash prefix may still approve: such a grant does not count.
-    const db = openDb(":memory:");
+    const db = withTestDefaults(openDb(":memory:"));
     setSystemDefaultAloneLimit(db, LIMIT.amount, NOW);
     const change = proposePolicyChange(db, { changes: [grantChange("nov-suppliers", NOVEMBER)], reason: "typed" }, "human", NOW);
     decide(db, { proposalId: change.proposal_id, decision: "APPROVED", typedPrefix: change.terms_sha256.slice(0, 8), approver: "max", method: "cli" }, NOW);

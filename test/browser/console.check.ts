@@ -5,8 +5,11 @@
 // That cloud runs no engine, and its page never asks for one. Then the engine pass: a second cloud that runs an engine
 // (test money, on its stand-in bank), a company of its own, and an invoice uploaded in the console and watched at work.
 // npx tsx test/browser/console.check.ts [screenshot dir]
+import { TRY_DEMO_DEFAULTS } from "../../src/policy/companyDefaults.js";
 import { t as tr } from "../../src/ui/i18n.js";
 import { createHash } from "node:crypto";
+import { approvalChallengeOf } from "../../src/lib/challengeDomain.js";
+import { SIGNIN_DEMO_INVOICE } from "../../cloud/src/signInLook.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
@@ -160,7 +163,7 @@ for (const [width, height, scheme] of [[390, 844, "light"], [390, 844, "dark"], 
   ok(await p.locator(".auth .btn.primary").count() === 1 && await p.isVisible("#guest") && await p.isVisible(".auth .alt a[href='#/start']") && await p.locator(".auth p.what, .auth .pk-note").count() === 0, `${tag}: one primary action (the passkey), set it up, the guest way, no paragraph`);
   ok(await p.isVisible(".hero .side-mk") && (await p.textContent(".hero .side h2"))?.trim() === tr("en", "cs.side.title") && await p.isVisible(".hero canvas.si-globe") && await p.locator("canvas.si-wave").count() === 0, `${tag}: the panel: the mark, Purser Cloud, the Earth's horizon`);
   // On a laptop, a card floats near the arc: the demo company's own invoice that waits for the CFO's Face ID, labelled demo.
-  if (width >= 1024) { const fl = (await p.textContent(".hero .si-float")) ?? ""; ok(await p.isVisible(".hero .si-float") && fl.includes("EUR 1,309.00") && fl.includes(tr("en", "cs.side.demo")), `${tag}: the demo invoice floats near the arc, labelled demo`); }
+  if (width >= 1024) { const fl = (await p.textContent(".hero .si-float")) ?? ""; ok(await p.isVisible(".hero .si-float") && fl.includes(SIGNIN_DEMO_INVOICE.amount) && fl.includes(SIGNIN_DEMO_INVOICE.vendor) && fl.includes(tr("en", "cs.side.demo")), `${tag}: the demo invoice floats near the arc, labelled demo`); }
   const drawn = await p.evaluate(() => { const c = document.querySelector("canvas.si-globe") as HTMLCanvasElement | null; if (!c || !c.width) return 0; const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4 * 97) if (d[i]! > 0) n++; return n; });
   ok(drawn > 50, `${tag}: the globe is drawn (${drawn} samples)`);
   if (width >= 1024) ok(await p.locator(".hero .side li").count() === 3 && await p.isVisible(".hero .side ul"), `${tag}: the panel's three small points`);
@@ -476,7 +479,7 @@ async function enginePass() {
   const port = PORT + 100;
   const origin = `http://localhost:${port}`;
   const envE = cloudEnv(origin, join(dir, "engine-blobs"));
-  envE.engine = nodeEngines({ sql: envE.sql, blobs: envE.blobs, rpId: "localhost", origin });
+  envE.engine = nodeEngines({ sql: envE.sql, blobs: envE.blobs, rpId: "localhost", companyDefaults: { label: "a browser check's own values (test money), not Purser Cloud's defaults", values: TRY_DEMO_DEFAULTS.values }, origin });
   const serverE = await serve(envE, port);
   const callE = caller(origin);
   const madeE = await callE("POST", "/v1/admin/tenants", ADMIN, { slug: "harbour", name: "Harbour Tools (test company)", owner: { display_name: "The CFO" } });
@@ -823,14 +826,15 @@ async function engineApprove(E: EnginePass, proposal: Proposal) {
   const p = E.page;
   const id = E.invoiceId;
   const approveUrl = /\/v1\/engine\/proposals\/[^/]+\/approve$/;
-  const challengeOf = (hex: string) => Buffer.from(hex, "hex").toString("base64url");
-  ok(challengeOf(proposal.terms_sha256) === proposal.challenge, "engine pass: what the passkey signs is the terms hash's 32 bytes");
+  // Scheme v1 (30 Nov): what the passkey signs is SHA-256("purser/approve/v1" followed by the terms hash's 32 bytes).
+  ok(await approvalChallengeOf(proposal.terms_sha256) === proposal.challenge, "engine pass: what the passkey signs is the terms hash's 32 bytes, under the approval tag");
   const other = createHash("sha256").update("other terms").digest("hex");
+  const otherChallenge = await approvalChallengeOf(other);
   ok(other !== proposal.terms_sha256, "engine pass: the other terms' hash is another 64-hex value");
   await p.route("**/v1/engine/invoices", async (r) => {
     const real = await r.fetch();
     const j = (await real.json()) as { items: { id: string; proposal: Proposal | null }[] };
-    for (const i of j.items) if (i.id === id && i.proposal) i.proposal = { ...i.proposal, terms_sha256: other, challenge: challengeOf(other) };
+    for (const i of j.items) if (i.id === id && i.proposal) i.proposal = { ...i.proposal, terms_sha256: other, challenge: otherChallenge };
     await r.fulfill({ response: real, json: j });
   });
   await p.reload();

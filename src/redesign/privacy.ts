@@ -12,7 +12,7 @@
 // controller as it is, the maintainer, a private person in the Netherlands, and claims no KvK registration.
 // No founder bio. The contact address is the one the owner asked to publish. No script.
 
-import { ACTIVITIES } from "../compliance/gdpr.js";
+import { ACTIVITIES, activityTransfers, CONTROLLER_ACTIVITIES } from "../compliance/gdpr.js";
 import { PILOT_FIELDS_WORDS, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 import { REGISTER_FILE, type Register } from "../compliance/thirdParties.js";
 import { foldHtml, outLink, productPage, repoHref, repoText } from "./productPage.js";
@@ -20,6 +20,8 @@ import { esc, icon } from "./ui.js";
 
 export const INVENTORY_DOC = "docs/privacy/data-inventory.md";
 export const RETENTION_DOC = "docs/privacy/retention.md";
+/** The accessibility statement (30 Nov, compliance review item 12), linked beside the contact. */
+export const ACCESSIBILITY_STATEMENT = "docs/accessibility-statement.md";
 /** The inventory's section listing the services the code calls. */
 export const SUBPROCESSORS_ANCHOR = "#subprocessors-the-code-calls";
 /** The inventory's section with each table's legal basis ("## Legal bases (GDPR Article 6(1))"). */
@@ -62,10 +64,35 @@ export function subprocessors(register: Register = JSON.parse(repoText(REGISTER_
 export const SUBPROCESSORS: readonly Subprocessor[] = subprocessors();
 
 /**
- * Suppliers' names and bank details are bookkeeping, and for a sole trader they are personal data too: kept for the
- * seven years, not erased (docs/privacy/retention.md, "What is not minimised").
+ * Suppliers' names and bank details are bookkeeping, and for a sole trader they are personal data too: kept with the
+ * books, not erased (docs/privacy/retention.md, "What is not minimised"). 30 Nov (compliance review item 4): after a
+ * company leaves, the books go 30 days after its export unless the company asks Purser to archive them seven years.
  */
-export const SUPPLIERS_KEPT = "Suppliers' names and bank details are bookkeeping; for a sole trader they are personal data too, and they are kept the same seven years.";
+export const SUPPLIERS_KEPT = "Suppliers' names and bank details are bookkeeping; for a sole trader they are personal data too, and they are kept with the books: deleted with them, or archived the seven years if the company asks.";
+
+/** After a company leaves (cloud/src/privacy.ts OFFBOARD_GRACE_DAYS): its books go after this many days, unless it instructs an archive. */
+export const LEAVE_GRACE_DAYS = 30;
+
+/**
+ * What the pages keep in the visitor's browser (30 Nov, compliance review item 1): no tracking cookie, no analytics.
+ * Each entry: the keys (a trailing "*" is a prefix), where, and why. test/privacy-page.test.ts holds every storage key
+ * written in the pages' code to one of these, and holds the site's pages to no Set-Cookie.
+ */
+export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string; what: string }[] = [
+  { keys: ["purser.cloud.session", "purser.awl.ov"], store: "sessionStorage", what: "your Purser Cloud sign-in, for this tab only (15 minutes)" },
+  { keys: ["purser.cloud.language", "purser.cloud.slug", "purser.cloud.sb", "purser.cloud.companies", "purser.card-design.*", "purser.ask.panel"], store: "localStorage", what: "your settings: language, last company, sidebar, card design" },
+  { keys: ["kit11.view", "kit11.runner", "kit11.runner.offer", "kit11.seq"], store: "localStorage", what: "the approval page's keys on the approver's phone" },
+  { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-tour-seen", "purser-try-ops"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
+  { keys: ["purser.ask*"], store: "sessionStorage and localStorage", what: "Ask Purser's conversations, on your device only" },
+];
+/** The one cookie: the approval relay's sign-in (worker/src/core.ts SESSION_COOKIE), set only when an operator signs in with a passkey. */
+export const RELAY_COOKIE = "__Host-kit11_session";
+export const NO_TRACKING_LINE = "No tracking cookies and no analytics: browser storage only for your sign-in, your settings, the demo's progress and Ask Purser's conversations.";
+
+/** Markdown in a record's cell ("[Cloud](../privacy/retention.md)") as plain text for the page. */
+const plain = (s: string) => s.replace(/\s*\(\[[^\]]+\]\([^)]+\)\)/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+/** The Dutch supervisory authority, where a person may complain (Art. 77). */
+export const AP_URL = "https://autoriteitpersoonsgegevens.nl/";
 
 /** Where Purser Cloud's data lives, as its configs set it; a config that no longer says so is an error. */
 export interface Residency { id: string; icon: string; what: string; where: string; zone: "eu" | "open" | "out"; src: string }
@@ -90,7 +117,7 @@ export const RIGHTS: readonly { id: string; icon: string; right: string; art: st
   { id: "access", icon: "download", right: "Access and portability", art: "GDPR Art. 15, 20", line: "An owner exports everything held for the company, documents included, as one download.", route: "GET /v1/export" },
   // Since 30 Nov true of the session rows and of an alert target that is the person's own address (cloud/src/privacy.ts).
   { id: "erase", icon: "trash-2", right: "Erasure", art: "GDPR Art. 17", line: "A person's name becomes a pseudonym; e-mail, passkeys, sessions and alert address are deleted at once.", route: "POST /v1/users/{id}/erase" },
-  { id: "leave", icon: "log-out", right: "Leaving", art: "Offboarding", line: "After the export, the owner's passkey ends it; the books are deleted whole after seven years.", route: "POST /v1/offboarding" },
+  { id: "leave", icon: "log-out", right: "Leaving", art: "Offboarding", line: "After the export, the owner's passkey ends it; the books go 30 days later, or are archived seven years if you ask.", route: "POST /v1/offboarding" },
 ];
 
 export const PRIVACY_CSS = `.pv-trust { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
@@ -178,12 +205,13 @@ export function privacyPage(): string {
   const rights = sec("rights", "users", "Your rights, built in", `<div class="pv-rights">${RIGHTS.map((r) => `<article id="r-${r.id}"><h3>${icon(r.icon, 20)}${esc(r.right)}</h3><small class="art">${esc(r.art)}</small><p>${esc(r.line)}</p><code>${esc(r.route)}</code></article>`).join("")}</div>
     ${foldHtml("The legal basis of every table (GDPR Art. 6(1))", [outLink(repoHref(INVENTORY_DOC, LEGAL_BASES_ANCHOR), "Legal bases, in the data inventory")])}`);
   const lane = (cls: string, title: string, sub: string) => `<div class="pv-lane"><span><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="pv-bar"><i class="${cls}"></i></span></div>`;
-  const howLong = sec("how-long", "clock", "For how long", `<div class="pv-time" role="img" aria-label="${esc("Personal data goes at once on erasure or leaving; sessions and links expire within days; the books are kept seven years, as Dutch law asks")}">
+  // 30 Nov (compliance review item 4): the books are the company's; Purser keeps them seven years only on its instruction.
+  const howLong = sec("how-long", "clock", "For how long", `<div class="pv-time" role="img" aria-label="${esc(`Personal data goes at once on erasure or leaving; sessions and links expire within days; after a company leaves, its books go ${LEAVE_GRACE_DAYS} days after its export, or are archived seven years if it asks`)}">
     ${lane("now", "Personal data", "gone at once on erasure or leaving")}
     ${lane("short", "Sessions, links, exports", "expire on their own")}
-    ${lane("seven", "Books and audit chain", "seven years, as Dutch law asks")}
+    ${lane("seven", "Books and audit chain", `after leaving: ${LEAVE_GRACE_DAYS} days, or seven years if you ask`)}
     <div class="pv-axis" aria-hidden="true"><span></span><span><span>${esc("today")}</span><span>${esc("7 years")}</span></span></div></div>
-    ${foldHtml("The rules", ["The books and the audit chain stay unchanged, then are deleted whole: hash chains are never edited.", SUPPLIERS_KEPT, "Every deletion touches one company only.", outLink(repoHref(RETENTION_DOC), "Retention and deletion")])}`);
+    ${foldHtml("The rules", ["The books and the audit chain stay unchanged while kept, then are deleted whole: hash chains are never edited.", `When a company leaves, it takes its export; ${LEAVE_GRACE_DAYS} days later Purser deletes its books, unless the company instructs Purser to archive them for the seven years Dutch bookkeeping law asks of it. The instruction is recorded.`, SUPPLIERS_KEPT, "Every deletion touches one company only.", outLink(repoHref(RETENTION_DOC), "Retention and deletion")])}`);
   const group = (optional: boolean, title: string) => `<p class="pv-names"><span>${esc(title)}</span> ${SUBPROCESSORS.filter((s) => s.optional === optional).map((s) => `<b>${esc(s.name)}</b>`).join(", ")}</p>`;
   // The page names Alta (formerly Metal) once, at its first mention (src/ui/formerly.ts), so the table uses the short name.
   const table = `<details class="fold"><summary>${esc("What each receives, and where")}</summary><table class="pv-sp"><thead><tr><th scope="col">${esc("Service")}</th><th scope="col">${esc("Receives")}</th><th scope="col">${esc("Where")}</th></tr></thead><tbody>${SUBPROCESSORS.map((s) => `<tr><th scope="row"><b>${esc(s.full.replace(" (formerly Metal)", ""))}</b></th><td>${esc(s.receives)}</td><td class="w">${esc(s.where)}</td></tr>`).join("")}</tbody></table></details>`;
@@ -192,13 +220,34 @@ export function privacyPage(): string {
     <div class="links">${outLink(repoHref(REGISTER_FILE), "The register")}${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
   const collected = sec("collected", "mail", "What this site collects", `<p>${esc(PILOT_PRIVACY_LINE)}</p>
     <div class="links">${outLink(repoHref(INVENTORY_DOC, PILOT_PRIVACY_ANCHOR), "Pilot requests, in the data inventory")}</div>`);
-  const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${esc(controllerLine())}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div></section>`;
+  // 30 Nov (compliance review item 1): the Art. 13 notice for what Purser itself decides, from the record of processing
+  // (src/compliance/gdpr.ts CONTROLLER_ACTIVITIES): per activity its purpose, basis, the interests on (f), how long and
+  // where it goes; the rights, objection included, and the authority; what the browser keeps. Folded, so the page stays short.
+  const own = CONTROLLER_ACTIVITIES.map((a) => `<tr><th scope="row"><b>${esc(a.name)}</b></th><td>${esc(a.purpose)}</td><td>${esc(plain(a.basis))}${a.interests ? `<br><small>${esc(`Our interest: ${a.interests}`)}</small>` : ""}</td><td>${esc(plain(a.retention))}</td><td class="w">${esc(activityTransfers(a))}</td></tr>`).join("");
+  const ownTable = `<details class="fold"><summary>${esc("Purposes, bases, retention, transfers")}</summary><table class="pv-sp"><thead><tr><th scope="col">${esc("What")}</th><th scope="col">${esc("Why")}</th><th scope="col">${esc("Legal basis")}</th><th scope="col">${esc("Kept")}</th><th scope="col">${esc("Outside the EEA")}</th></tr></thead><tbody>${own}</tbody></table></details>`;
+  const controller = sec("controller", "file-text", "When Purser decides", `<p class="sub">${esc("For this site, the demo, Ask Purser, pilot requests and security, Purser itself decides.")}</p>
+    <p>${esc(NO_TRACKING_LINE)}</p>
+    ${ownTable}
+    ${foldHtml("Your rights and complaints", [
+      esc("A copy of what we hold about you (Art. 15) and its correction (Art. 16)."),
+      esc("Erasure (Art. 17), and restriction while a question about it is checked (Art. 18)."),
+      esc("Objection (Art. 21): to anything we do on our legitimate interest, at any time. We then stop, unless our grounds override yours or we need it for a legal claim."),
+      esc("Write to the address under Contact; we answer within a month (Art. 12(3))."),
+      `${esc("A complaint: to the Dutch supervisory authority, the Autoriteit Persoonsgegevens.")} ${outLink(AP_URL, "autoriteitpersoonsgegevens.nl")}`,
+      esc("Outside the EEA: Ask Purser's questions go to Anthropic in the United States, with no Chapter V safeguard recorded yet; where a service's country is not recorded, the table says so."),
+      `${outLink(repoHref("docs/compliance/gdpr.md", "#purser-as-controller-art-301-and-art-13"), "The record")} ${outLink(repoHref("docs/compliance/legitimate-interest.md"), "How each interest was weighed")}`,
+    ])}
+    ${foldHtml("What your browser keeps", [
+      ...BROWSER_STORAGE.map((s) => esc(`${s.what[0]!.toUpperCase()}${s.what.slice(1)} (${s.store}).`)),
+      esc(`The one cookie, ${RELAY_COOKIE}, only when an operator signs in with a passkey to their own approval relay: needed for that sign-in, and gone after 12 hours.`),
+    ])}`);
+  const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${esc(controllerLine())}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div><div class="links">${outLink(repoHref(ACCESSIBILITY_STATEMENT), "Accessibility statement")}</div></section>`;
   return productPage({
     key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only",
     lead: `Built for the GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`,
     description: "Purser's privacy: built in the Netherlands (EU) for the GDPR. Where data lives, the rights the product implements (access, export, erasure), retention and the services that process it. An engineering inventory, not legal advice.",
     css: PRIVACY_CSS,
-    body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${contact}`,
+    body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${controller}\n${contact}`,
     source: `Source: ${INVENTORY_DOC}, ${RETENTION_DOC}, cloud/wrangler.jsonc, cloud/wrangler.try.jsonc and cloud/src/app.ts.`,
     real: [
       "Test money only: no real company's data is held yet.",

@@ -3,6 +3,10 @@
 import { missingFromSchema, payoutBeneficiaryBody } from "../airwallex/adapter.js";
 import { RECORDED_BENEFICIARY_SCHEMAS } from "./beneficiarySchemas.js";
 import { AirwallexAmbiguous } from "../airwallex/client.js";
+import { SEPA_FEE_ESTIMATE_EUR_CENTS } from "../payouts/sepa.js";
+
+/** The sandbox's fee on a EUR SEPA payout, 10 November (docs/runs/2026-11-10-platform-e2e.md), for a world that charges it. */
+export const SANDBOX_SEPA_FEE_CENTS = SEPA_FEE_ESTIMATE_EUR_CENTS;
 import type { AirwallexRail, AnyQuote, Balance, Beneficiary, Conversion, Currency, Deposit, NewBeneficiary, NewPayoutBeneficiary, NewPayoutTransfer, NewTransfer, PayoutRail, PlatformFee, Quote, SandboxSim, Transfer, MarketRate } from "../airwallex/port.js";
 
 /**
@@ -24,7 +28,7 @@ export class FakeAirwallex implements AirwallexRail, SandboxSim, PayoutRail {
   quotes = new Map<string, Quote>();
   conversions: Conversion[] = [];
   beneficiaries: Beneficiary[] = [];
-  transfers: (Transfer & { metadata: string; reference?: string; agreementSha256?: string })[] = [];
+  transfers: (Transfer & { metadata: string; reference?: string; agreementSha256?: string; method?: string })[] = [];
   /** The approval hash each conversion carried in its metadata, by conversion id (as Airwallex keeps it). */
   conversionMetadata = new Map<string, string>();
   calls: string[] = [];
@@ -108,11 +112,12 @@ export class FakeAirwallex implements AirwallexRail, SandboxSim, PayoutRail {
   async createTransfer(t: NewTransfer): Promise<Transfer> {
     this.calls.push("createTransfer");
     if (this.transfers.some((x) => x.requestId === t.requestId)) throw new Error("duplicate request_id");
-    const fee = this.swiftEurFeeCents;
+    // LOCAL (SEPA) is charged as the world sets it (payoutFeeCents LOCAL:EUR); SWIFT as before.
+    const fee = t.method === "LOCAL" ? this.payoutFeeCents["LOCAL:EUR"] ?? 0 : this.swiftEurFeeCents;
     if (this.bal.EUR.availableCents < t.amountCents + fee) throw Object.assign(new Error("balance_insufficient"), { code: "balance_insufficient" });
     this.bal.EUR.availableCents -= t.amountCents + fee;
     this.bal.EUR.reservedCents += t.amountCents + fee;
-    const tr = { id: `tr_${++this.n}`, requestId: t.requestId, status: this.approvalWorkflow ? "IN_APPROVAL" : "PROCESSING", amountCents: t.amountCents, currency: "EUR" as const, metadata: t.approvalSha256, reference: t.reference, fee: { cents: fee, currency: "EUR" }, beneficiaryId: t.beneficiaryId, ...this.appFee(t), ...(t.agreementSha256 ? { agreementSha256: t.agreementSha256 } : {}) };
+    const tr = { id: `tr_${++this.n}`, requestId: t.requestId, status: this.approvalWorkflow ? "IN_APPROVAL" : "PROCESSING", amountCents: t.amountCents, currency: "EUR" as const, metadata: t.approvalSha256, reference: t.reference, fee: { cents: fee, currency: "EUR" }, beneficiaryId: t.beneficiaryId, method: t.method ?? "SWIFT", ...this.appFee(t), ...(t.agreementSha256 ? { agreementSha256: t.agreementSha256 } : {}) };
     this.transfers.push(tr);
     if (this.loseNextTransferAnswer) { this.loseNextTransferAnswer = false; throw new AirwallexAmbiguous("/transfers/create", new Error("socket hang up")); }
     return { ...tr };
@@ -169,7 +174,11 @@ export class FakeAirwallex implements AirwallexRail, SandboxSim, PayoutRail {
    * charged (the demo company replays awx-1, whose sandbox fee was EUR 13.50: cloud/scripts/guestSeed.ts).
    */
   swiftEurFeeCents = SANDBOX_SWIFT_FEE_CENTS;
-  /** The stand-in's fee per method and currency, charged to the payer in the transfer's currency (no real fee data). */
+  /**
+   * The stand-in's fee per method and currency, charged to the payer in the transfer's currency (no real fee data). LOCAL
+   * charges nothing unless a world sets it, so the recorded worlds stay as recorded; a test of SEPA sets LOCAL:EUR to
+   * SANDBOX_SEPA_FEE_CENTS, the EUR 2.69 the sandbox charged on 10 November (src/payouts/sepa.ts).
+   */
   payoutFeeCents: Record<string, number> = { "SWIFT:EUR": SANDBOX_SWIFT_FEE_CENTS, "SWIFT:USD": 1500, "SWIFT:GBP": 1200, "SWIFT:CNY": 10_000, "SWIFT:TRY": 45_000 };
 
   balOf(currency: string): Balance { return (this.bal[currency] ??= { availableCents: 0, pendingCents: 0, reservedCents: 0 }); }

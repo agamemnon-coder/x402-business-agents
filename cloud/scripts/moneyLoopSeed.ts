@@ -46,8 +46,8 @@ const doc = db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes,
 const ap = db.prepare(`INSERT INTO ap_invoices (id, doc_sha256, doc_kind, classified_by, vendor, invoice_no, issue_date, due_date, currency, subtotal, tax, total, iban_last4, bic, reading_json, read_by, gl_account, gl_rule, cost_centre, status, findings_json, received_at, updated_at)
   VALUES (?, ?, 'invoice', 'code', ?, ?, ?, ?, ?, ?, ?, ?, '0000', 'DEMOXXXX', '{}', 'code', '6900', 'demo', 'ops', ?, '[]', ?, ?)`);
 for (const [id, vendor, no, issued, due, currency, sub, tax, total, status] of [
-  ["AP-0005", "Bergtex Textil GmbH", "BTX-2026-24", "2026-11-09", "2026-11-23", "EUR", "1100.00", "209.00", "1309.00", "waiting_cfo"],
-  ["AP-0006", "Zeeland Verpakkingen B.V.", "ZV-4471", "2026-11-03", "2026-11-17", "EUR", "400.00", "84.00", "484.00", "needs_vendor"],
+  ["AP-0005", "Bergtex Textil GmbH", "BTX-2026-24", "2026-11-12", "2027-01-15", "EUR", "403.36", "76.64", "480.00", "waiting_cfo"],
+  ["AP-0006", "Zeeland Verpakkingen B.V.", "ZV-4471", "2026-11-09", "2027-01-08", "EUR", "400.00", "84.00", "484.00", "needs_vendor"],
   ["AP-0008", "Ridgeline Data Inc", "RD-2026-118", "2026-11-05", "2026-11-19", "USD", "2400.00", "0.00", "2400.00", "ready"],
 ] as const) {
   doc.run(`demo-${id}`, `${no}.pdf`, `demo/${no}.pdf`, at(issued).toISOString());

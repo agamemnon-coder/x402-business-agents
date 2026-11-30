@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
   id TEXT NOT NULL,
   display_name TEXT NOT NULL,
   email TEXT,
-  role TEXT NOT NULL CHECK (role IN ('owner', 'cfo', 'accountant', 'viewer')),
+  role TEXT NOT NULL CHECK (role IN ('owner', 'cfo', 'accountant', 'viewer', 'clerk')),
   -- The person's own language for the pages; NULL follows the company's.
   language TEXT CHECK (language IN ('nl', 'en')),
   created_at TEXT NOT NULL,
@@ -627,3 +627,30 @@ CREATE TABLE IF NOT EXISTS engine_checkpoint_keys (tenant_id TEXT NOT NULL, key_
 -- ENGINE.jurisdiction("eu")) or 'global' (the object made before 30 Nov, without one). No row: 'global', so an existing
 -- company keeps reading the object it has; a new company gets a row when it is made.
 CREATE TABLE IF NOT EXISTS engine_placements (tenant_id TEXT PRIMARY KEY, jurisdiction TEXT NOT NULL CHECK (jurisdiction IN ('eu', 'global')), at TEXT NOT NULL);
+
+-- Idempotency-Key on the engine's money routes, 30 November (cloud/migrations/0016_idempotency.sql adds it to an older
+-- database; cloud/src/idempotency.ts): one row per company and key, for 24 hours, with the request's fingerprint and the
+-- first answer (NULL while it runs).
+CREATE TABLE IF NOT EXISTS idempotency_keys (tenant_id TEXT NOT NULL, key TEXT NOT NULL, route TEXT NOT NULL, fingerprint TEXT NOT NULL, status INTEGER, content_type TEXT, body TEXT, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, PRIMARY KEY (tenant_id, key));
+CREATE INDEX IF NOT EXISTS idempotency_keys_expiry ON idempotency_keys (expires_at);
+
+-- The AP clerk's work on a held invoice (cloud/src/apWork.ts; cloud/migrations/0017_ap_clerk.sql adds it to an older
+-- database): a note, a supplier call-back asked for, or a call-back recorded as made on a number already on file. Who
+-- (the person's id) and when; never a phone number (a call-back says only "on file"), and never an approval.
+CREATE TABLE IF NOT EXISTS invoice_work (tenant_id TEXT NOT NULL, id TEXT NOT NULL, invoice_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('note', 'callback_requested', 'callback_confirmed')), by_user TEXT NOT NULL, at TEXT NOT NULL, text TEXT, PRIMARY KEY (tenant_id, id));
+CREATE INDEX IF NOT EXISTS invoice_work_by_invoice ON invoice_work (tenant_id, invoice_id, at);
+
+-- The company's evidence sink (cloud/src/evidenceSink.ts, 30 Nov): an S3-compatible bucket outside Purser's account
+-- that receives every new audit checkpoint and every security event of the company, one signed JSON object each,
+-- under a content-addressed key, never overwritten (If-None-Match: *). One per company (id 'main'). The bucket's
+-- secret access key and the objects' signing secret are kept sealed in `credential` (cloud/src/sealedFields.ts); the
+-- rest is where to write and how far the chain of objects has come (seq, head: the SHA-256 of the last object written).
+CREATE TABLE IF NOT EXISTS evidence_sinks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, endpoint TEXT NOT NULL, bucket TEXT NOT NULL, region TEXT NOT NULL, prefix TEXT NOT NULL, access_key_id TEXT NOT NULL, credential TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL, seq INTEGER NOT NULL DEFAULT 0, head TEXT, last_attempt_at TEXT, last_status INTEGER, last_key TEXT, consecutive_failures INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, id));
+
+-- What waits to go to a company's evidence sink besides its security events: the audit checkpoints its engine signs
+-- (cloud/src/engine/checkpoints.ts), written by the engine and sent by the Worker. One row per checkpoint, kept until sent.
+CREATE TABLE IF NOT EXISTS evidence_outbox (tenant_id TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, at TEXT NOT NULL, data_json TEXT NOT NULL, PRIMARY KEY (tenant_id, kind, ref));
+
+-- How far each outside copy has come, per company: webhook.events (security events sent to the signed webhook as
+-- security.events), sink.events and sink.outbox (the evidence sink). `upto` is the rowid of the last row sent.
+CREATE TABLE IF NOT EXISTS evidence_cursors (tenant_id TEXT NOT NULL, dest TEXT NOT NULL, upto INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, dest));

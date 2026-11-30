@@ -468,6 +468,9 @@ const dl=(pairs)=>{const d=el('dl','read');for(const [k,v,cls] of pairs){if(v===
 // Base64url and the passkey: WebAuthn hands out ArrayBuffers; the API takes base64url.
 const b64u=(buf)=>{let s='';for(const b of new Uint8Array(buf))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const fromB64u=(s)=>{const n=s.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(n+'==='.slice((n.length+3)%4));return Uint8Array.from(bin,(c)=>c.charCodeAt(0))};
+// What a passkey signs to sign in, step up or prove a new key (30 Nov): SHA-256("purser/signin/v1" followed by the
+// server's challenge bytes), derived here, never the server's bytes as is; an approval's carries the approval tag.
+const signInCh=async(s)=>{const t=new TextEncoder().encode('purser/signin/v1'),n=fromB64u(s),u=new Uint8Array(t.length+n.length);u.set(t,0);u.set(n,t.length);return new Uint8Array(await crypto.subtle.digest('SHA-256',u))};
 const assertionOf=(cred)=>({authenticatorData:b64u(cred.response.authenticatorData),clientDataJSON:b64u(cred.response.clientDataJSON),signature:b64u(cred.response.signature)});
 const hasPasskeys=()=>!!(window.PublicKeyCredential&&navigator.credentials);
 
@@ -508,7 +511,7 @@ async function api(path,o){
 async function stepUp(){
   if(!hasPasskeys())throw new Error(t('cs.no_passkeys'));
   const ch=await api('/v1/auth/step-up/start',{method:'POST',stepped:true});
-  let cred;try{cred=await navigator.credentials.get({publicKey:{challenge:fromB64u(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}})}
+  let cred;try{cred=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}})}
   catch(e){throw new Error(e&&e.name==='NotAllowedError'?t('cs.stepup.cancelled'):(e&&e.message)||String(e))}
   const r=await api('/v1/auth/step-up',{method:'POST',stepped:true,body:{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
   S.up={token:r.step_up,exp:Date.now()+r.expires_in*1000-5000};save(S);
@@ -542,7 +545,7 @@ const head=(h,sub,tools)=>{const g=groupWords();return el('div','head',[el('div'
 async function signIn(slug,status){
   status.replaceChildren(note(t('cs.waiting_passkey')));
   const ch=await api('/v1/auth/challenge',{method:'POST',body:{tenant:slug},token:'-'});
-  const cred=await navigator.credentials.get({publicKey:{challenge:fromB64u(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}});
+  const cred=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}});
   const r=await api('/v1/auth/login',{method:'POST',token:'-',body:{tenant:slug,challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
   S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:slug};save(S);ME=null;
 }
@@ -605,7 +608,7 @@ async function enrolPasskey(o){
   const spki=new Uint8Array(made.response.getPublicKey());
   // A P-256 key in SPKI ends with 0x04, x (32 bytes), y (32 bytes).
   const pt=spki.slice(spki.length-65);if(pt[0]!==4)throw new Error(t('cs.not_p256'));
-  const signed=await navigator.credentials.get({publicKey:{challenge:fromB64u(o.token),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:made.rawId}],userVerification:'required',timeout:120000}});
+  const signed=await navigator.credentials.get({publicKey:{challenge:await signInCh(o.token),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:made.rawId}],userVerification:'required',timeout:120000}});
   await api('/v1/auth/enrol',{method:'POST',token:'-',body:{tenant:o.slug,enrolment_id:o.enrolment_id,token:o.token,credential_id:b64u(made.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:assertionOf(signed)}});
 }
 
@@ -1551,7 +1554,7 @@ const OFF_ACTS={
   exportNow:exportForOffboarding,
   // Always a fresh check here (the route asks whatever the company's setting): the step-up token lasts five minutes.
   passkey:async()=>{await stepUp();return {until:new Date(S.up.exp).toISOString()}},
-  offboard:(confirm,exportId)=>api('/v1/offboarding',{method:'POST',body:{confirm,export_id:exportId}}),
+  offboard:(confirm,exportId,archiveYears)=>api('/v1/offboarding',{method:'POST',body:{confirm,export_id:exportId,...(archiveYears?{archive_years:archiveYears}:{})}}),
   quiet:(e)=>e instanceof Expired,
   // Offboarding ended every session, this one too: the page forgets it and shows the result signed out.
   signedOut:()=>{forget();S=null;ME=null;shell()},
@@ -1620,7 +1623,7 @@ async function settingsView(q){
         acts.append(inv,' ',pks,' ',er)}
       tb.append(el('tr','',[el('td','pn',[p.erased_at?null:av(p.display_name),el('b','',p.erased_at?t('cs.erased'):p.display_name),p.email?el('span','sub',' '+p.email):null]),el('td','',[el('span','pill'+(p.role==='owner'?' warn':''),tk('cs.role.'+p.role,p.role))]),acts]))}
     tbl.append(tb);
-    const name=el('input','field');name.placeholder=t('cs.name');const role=el('select','field');for(const r of ['cfo','accountant','viewer','owner']){const o=el('option','',tk('cs.role.'+r,r));o.value=r;role.append(o)}
+    const name=el('input','field');name.placeholder=t('cs.name');const role=el('select','field');for(const r of ['cfo','accountant','clerk','viewer','owner']){const o=el('option','',tk('cs.role.'+r,r));o.value=r;role.append(o)}
     const add=btn(t('cs.add_invite'),'primary');add.onclick=async()=>{const n=name.value.trim();if(!n)return;add.disabled=true;try{const u=await api('/v1/users',{method:'POST',body:{display_name:n,role:role.value}});await drawPeople();await invite({id:u.id,display_name:n})}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{add.disabled=false}};
     people.replaceChildren(el('h2','',t('cs.people')),el('div','scroll',tbl),el('div','form-row',[el('div','',[el('label','',t('cs.name')),name]),el('div','',[el('label','',t('cs.role')),role]),el('div','',[add])]),
       note(t('cs.people_note')),invites,keysOf);

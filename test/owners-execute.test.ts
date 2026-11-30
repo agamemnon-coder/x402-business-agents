@@ -17,7 +17,7 @@ import { audit } from "../src/audit/log.js";
 import { termsHash } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
-import { challengeFor, reverifyPasskeyApprovals } from "../src/passkey/webauthn.js";
+import { challengeFor, rawChallengeFor, reverifyPasskeyApprovals } from "../src/passkey/webauthn.js";
 import { createProposal } from "../src/policy/approvals.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { approvalHashOf, coseP256, OWNER_CALL_SELECTORS, ownersExecuteTerms, quorumOf, type OwnersExecuteTerms } from "../src/metal/ownersExecute.js";
@@ -73,9 +73,9 @@ describe("an owners_execute proposal, approved by the account's Execute digest",
   it("is approved by both owners' passkeys signing the digest, and needs both", async () => {
     const { db, max, anna, terms, digest } = await world();
     expect(`0x${digest}`).toBe(terms.onchain_digest);
-    expect(await send(db, max, challengeFor(digest), terms)).toMatchObject({ status: "cosigned" });
+    expect(await send(db, max, rawChallengeFor(digest), terms)).toMatchObject({ status: "cosigned" });
     expect(status(db)).toBe("PENDING_APPROVAL");
-    expect(await send(db, anna, challengeFor(digest), terms)).toMatchObject({ status: "approved" });
+    expect(await send(db, anna, rawChallengeFor(digest), terms)).toMatchObject({ status: "approved" });
     expect(status(db)).toBe("APPROVED");
     expect((await reverifyPasskeyApprovals(db)).every((c) => c.ok)).toBe(true);
   });
@@ -88,13 +88,13 @@ describe("an owners_execute proposal, approved by the account's Execute digest",
 
   it("refuses a passkey that is enrolled in Purser but is not an owner of the account", async () => {
     const { db, eve, terms, digest } = await world();
-    expect(await send(db, eve, challengeFor(digest), terms)).toMatchObject({ status: "refused", message: expect.stringMatching(/not an owner/) });
+    expect(await send(db, eve, rawChallengeFor(digest), terms)).toMatchObject({ status: "refused", message: expect.stringMatching(/not an owner/) });
   });
 
   it("refuses the same person twice (four eyes)", async () => {
     const { db, max, terms, digest } = await world();
-    await send(db, max, challengeFor(digest), terms);
-    expect(await send(db, max, challengeFor(digest), terms, 2)).toMatchObject({ status: "refused" });
+    await send(db, max, rawChallengeFor(digest), terms);
+    expect(await send(db, max, rawChallengeFor(digest), terms, 2)).toMatchObject({ status: "refused" });
     expect(status(db)).toBe("PENDING_APPROVAL");
   });
 
@@ -156,15 +156,15 @@ describe("an owners_execute proposal, approved by the account's Execute digest",
 
   it("builds the account signature from the two approvals: each an owner, each a P-256 signature over authData ‖ sha256(clientData) with the digest as challenge", async () => {
     const { db, max, anna, terms, digest } = await world();
-    await send(db, max, challengeFor(digest), terms);
-    await send(db, anna, challengeFor(digest), terms);
+    await send(db, max, rawChallengeFor(digest), terms);
+    await send(db, anna, rawChallengeFor(digest), terms);
     const rows = db.prepare("SELECT a.assertion_json, p.public_key FROM passkey_assertions a JOIN passkeys p USING (credential_id) WHERE a.proposal_id = 'P-0001'").all() as { assertion_json: string; public_key: string }[];
     const q = quorumOf(terms, rows.map((r) => ({ publicKey: r.public_key, response: JSON.parse(r.assertion_json) as AuthenticationResponseJSON })));
     const [signers, sigs] = decodeAbiParameters(parseAbiParameters("bytes[], bytes[]"), q);
     expect([...signers].sort()).toEqual([...terms.owners].sort());
     signers.forEach((signer, i) => {
       const [r, s, ci, , ad, json] = decodeAbiParameters(parseAbiParameters("bytes32, bytes32, uint256, uint256, bytes, string"), sigs[i]!);
-      expect(json.slice(Number(ci))).toMatch(new RegExp(`^"challenge":"${challengeFor(digest)}"`));
+      expect(json.slice(Number(ci))).toMatch(new RegExp(`^"challenge":"${rawChallengeFor(digest)}"`));
       const key = createPublicKey({ key: { kty: "EC", crv: "P-256", x: Buffer.from(signer.slice(42, 106), "hex").toString("base64url"), y: Buffer.from(signer.slice(106), "hex").toString("base64url") }, format: "jwk" });
       const msg = Buffer.concat([Buffer.from(ad.slice(2), "hex"), createHash("sha256").update(json).digest()]);
       expect(verify("sha256", msg, { key, dsaEncoding: "ieee-p1363" }, Buffer.from(r.slice(2) + s.slice(2), "hex"))).toBe(true);
@@ -173,8 +173,8 @@ describe("an owners_execute proposal, approved by the account's Execute digest",
 
   it("relays executeSigned built from the two approvals, and records the tx; a revert fails the proposal", async () => {
     const { db, max, anna, terms, digest } = await world();
-    await send(db, max, challengeFor(digest), terms);
-    await send(db, anna, challengeFor(digest), terms);
+    await send(db, max, rawChallengeFor(digest), terms);
+    await send(db, anna, rawChallengeFor(digest), terms);
     const sent: { to: string; data: string }[] = [];
     const tx = `0x${"cd".repeat(32)}` as Hex;
     const r = await executeOwnersExecute(db, "P-0001", { send: async (to, data) => { sent.push({ to, data }); return tx; }, wait: async () => true }, t0);
@@ -186,8 +186,8 @@ describe("an owners_execute proposal, approved by the account's Execute digest",
 
   it("after a send whose receipt was lost, a second attempt waits for that tx and never sends again", async () => {
     const { db, max, anna, terms, digest } = await world();
-    await send(db, max, challengeFor(digest), terms);
-    await send(db, anna, challengeFor(digest), terms);
+    await send(db, max, rawChallengeFor(digest), terms);
+    await send(db, anna, rawChallengeFor(digest), terms);
     const tx = `0x${"ef".repeat(32)}` as Hex;
     let sends = 0;
     await expect(executeOwnersExecute(db, "P-0001", { send: async () => { sends++; return tx; }, wait: async () => { throw new Error("receipt timeout"); } }, t0)).rejects.toThrow(/timeout/);
@@ -202,17 +202,17 @@ describe("an owners_execute proposal, approved by the account's Execute digest",
     const { db, max, terms, digest } = await world();
     process.env.KIT11_PASSKEY_OWNERS = "off";
     try {
-      expect(await send(db, max, challengeFor(digest), terms)).toMatchObject({ status: "refused", message: expect.stringMatching(/off/) });
+      expect(await send(db, max, rawChallengeFor(digest), terms)).toMatchObject({ status: "refused", message: expect.stringMatching(/off/) });
     } finally { process.env.KIT11_PASSKEY_OWNERS = "on"; }
     audit(db, "owner-signer", "owners.account_created", "0x0000000000000000000000000000000000000001", { account: "0x0000000000000000000000000000000000000001" }, t0);
-    expect(await send(db, max, challengeFor(digest), terms, 2)).toMatchObject({ status: "refused", message: expect.stringMatching(/not the passkey account/) });
+    expect(await send(db, max, rawChallengeFor(digest), terms, 2)).toMatchObject({ status: "refused", message: expect.stringMatching(/not the passkey account/) });
   });
 
   it("does not relay with one approval, nor after the signed deadline", async () => {
     const { db, max, anna, terms, digest } = await world();
-    await send(db, max, challengeFor(digest), terms);
+    await send(db, max, rawChallengeFor(digest), terms);
     expect(() => signedCallOf(db, "P-0001")).toThrow(/needs both owners/);
-    await send(db, anna, challengeFor(digest), terms);
+    await send(db, anna, rawChallengeFor(digest), terms);
     let relayed = false;
     await expect(executeOwnersExecute(db, "P-0001", { send: async () => { relayed = true; return "0x" as Hex; }, wait: async () => true }, new Date("2026-11-01T10:16:30Z"))).rejects.toThrow(/deadline|expired/);
     expect(relayed).toBe(false);
@@ -240,8 +240,8 @@ describe("the phone and the feed for an owners_execute", () => {
   it("the feed says both passkeys signed and the runner only relayed", async () => {
     const { buildSnapshot } = await import("../src/dashboard/snapshot.js");
     const { db, max, anna, terms, digest } = await world();
-    await send(db, max, challengeFor(digest), terms);
-    await send(db, anna, challengeFor(digest), terms);
+    await send(db, max, rawChallengeFor(digest), terms);
+    await send(db, anna, rawChallengeFor(digest), terms);
     await executeOwnersExecute(db, "P-0001", { send: async () => `0x${"cd".repeat(32)}` as Hex, wait: async () => true }, t0);
     const line = buildSnapshot(db).feed.find((x) => x.event === "owners.executed")!;
     expect(line.text).toMatch(/^Both passkeys signed P-0001 on chain/);
@@ -257,8 +257,8 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
   const TX = `0x${"ab".repeat(32)}` as Hex;
   async function approved() {
     const w = await world();
-    await send(w.db, w.max, challengeFor(w.digest), w.terms);
-    await send(w.db, w.anna, challengeFor(w.digest), w.terms);
+    await send(w.db, w.max, rawChallengeFor(w.digest), w.terms);
+    await send(w.db, w.anna, rawChallengeFor(w.digest), w.terms);
     return w;
   }
   const events = (db: DB, name: string) => (db.prepare("SELECT payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(name) as { payload_json: string }[]).map((r) => JSON.parse(r.payload_json) as Record<string, unknown>);

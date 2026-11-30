@@ -7,7 +7,6 @@ import { INDEXABLE_PATHS, ROBOTS_TXT, SITEMAP_URLS, SITEMAP_XML, canonicalUrl, i
 import { SITE_URL } from "../src/ui/meta.js";
 import { pageResponse } from "../worker/src/core.js";
 import { TRY_CANONICAL_LINK } from "../cloud/src/tryPage.js";
-import { filmId } from "../src/config/film.js";
 
 const BASE = "https://relay.example.test";
 const pages = buildPages();
@@ -44,17 +43,12 @@ describe("the site's index", () => {
     expect(isIndexable("/approve/P-0001")).toBe(false);
   });
 
-  it("lists /watch only once the film exists: until then its poster page is served with noindex and left out of the sitemap (30 Nov audit)", () => {
+  it("lists /watch, the published demo's page since 30 Nov (it was a \"Film coming\" poster with noindex until then)", () => {
     const res = get("/watch")!;
     expect(res.status).toBe(200);
-    if (filmId()) {
-      expect(res.headers.get("x-robots-tag")).toBeNull();
-      expect(SITEMAP_URLS).toContain(`${SITE_URL}/watch`);
-    } else {
-      expect(isIndexable("/watch")).toBe(false);
-      expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-      expect(SITEMAP_URLS).not.toContain(`${SITE_URL}/watch`);
-    }
+    expect(isIndexable("/watch")).toBe(true);
+    expect(res.headers.get("x-robots-tag")).toBeNull();
+    expect(SITEMAP_URLS).toContain(`${SITE_URL}/watch`);
   });
 
   it("/business, /one-pager and /privacy are public pages in the sitemap (30 Nov audit)", () => {

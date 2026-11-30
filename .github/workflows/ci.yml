@@ -88,6 +88,9 @@ jobs:
       - name: Relay Worker type check
         working-directory: worker
         run: npm ci && npx tsc --noEmit && npm audit --audit-level=low
+      # Purser Cloud's own tsconfig and its bindings (cloud/tsconfig.json, cloud/scripts/checkBindings.ts); it reads
+      # worker/node_modules (@cloudflare/workers-types), installed by the step above.
+      - run: npm run cloud:typecheck
       # Root audit: any advisory fails unless listed in .audit-allow.json (development tools only, no patch, with expiry).
       - run: npx tsx scripts/audit-check.ts
       # The published API (openapi/purser.yaml) against the latest release tag's (30 November): oasdiff's breaking-change

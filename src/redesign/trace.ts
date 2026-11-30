@@ -225,7 +225,7 @@ export function tracePage(r: RunRecord = loadRecord().record, t: RunTrace = load
   const picker = GROUPS.map(([kind, label]) => {
     const mine = all.filter((x) => x.payment.kind === kind);
     if (!mine.length) return "";
-    return `<div><h2>${esc(label)} · ${mine.length}</h2><div class="chips">${mine.map((x) => `<a href="#${esc(x.payment.id)}" aria-label="${esc(x.title)}">${esc(x.short)}</a>`).join("")}</div></div>`;
+    return `<div><h2>${esc(label)} · ${mine.length}</h2><div class="chips">${mine.map((x) => `<a href="#${esc(x.payment.id)}" aria-label="${esc(`${x.short}: ${x.title}`)}">${esc(x.short)}</a>`).join("")}</div></div>`;
   }).join("\n");
   const section = (x: Chain) => `<section class="card pay${x === first ? " first" : ""}" id="${esc(x.payment.id)}" aria-label="${esc(x.title)}"><h2>${esc(x.title)}</h2><ol class="steps">
 ${x.steps.map((s) => `<li class="${s.status}"><b>${esc(STEP_TITLES[s.key])}${s.status === "none" ? "<small>not a step for this payment</small>" : ""}</b><p>${esc(s.text)}</p>${s.ids.length ? `<dl>${s.ids.map((i) => `<dt>${esc(i.label)}</dt><dd>${i.href ? `<a href="${esc(i.href)}" rel="noopener" target="_blank">${esc(i.value)}</a>` : esc(i.value)}</dd>`).join("")}</dl>` : ""}</li>`).join("\n")}

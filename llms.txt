@@ -155,7 +155,7 @@ Under load:
 
 ## Pilots and partnerships
 
-Pilots, partnerships and questions: max.geurtsen@outlook.com. Purser has no customers yet and runs on test money only.
+Pilots, partnerships and questions: the form at https://kit11.max-31b.workers.dev/business#pilot. Purser has no customers yet and runs on test money only.
 
 ## For agents
 

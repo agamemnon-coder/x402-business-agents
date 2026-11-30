@@ -253,12 +253,16 @@ The browser checks, by where they run (30 November 2026; 36 in all):
   - `negotiate`: had gone stale on the proof file (it now also carries the agreement, the agents' keys and the offers'
     hashes; fixed to check the fields it names). What still fails locally is "a thinking row right after the click"
     under 1 s: 2.1 s on a loaded 4-core machine. Add it to the nightly list once it passes on a runner.
-  - `present`: a selector had gone stale (two primary buttons on the work screen; fixed to the visible one). It now
-    finds a real layout problem: at 1920×1080 the invoice step scrolls (1,135 px), which recording mode must not.
-  - `try-meter`: finds real layout problems on phones: "The AI agent prepares the transfer." outside its box at 360
-    and 390 px, and "Show the code" 1 px from its border at 360 px.
+  - `present`: a selector had gone stale (two primary buttons on the work screen; fixed to the visible one). The
+    invoice step's scroll at 1920×1080 (1,135 px) is fixed (30 Nov: tighter sample rows in recording mode), and a
+    second stale selector (the paid step's heading, which recording mode words as its own) is fixed too; the check now
+    reaches the end and finds two more steps that scroll at 1080p: paid (1,494 px) and refused (1,140 px). Open.
+  - `try-meter`: passes locally on 30 November. "Show the code" no longer squeezes at 360 px; the heading the check
+    found "outside its box" was the one kept for screen readers under the caption (clipped to 1 px), which the check
+    now leaves out as text that is not drawn.
   - `try-review`: expects "Due 30 Nov 2026" on the sample and a main column over 900 px at 1440 px; the page shows
     neither now. The page's owner decides which is right.
-  - `pwa`: three 404s in the console on the CFO's pages (the installability checks themselves pass).
+  - `pwa`: passes locally on 30 November. Its three 404s were the phone pages' font, asked for beside the page
+    (`/approve/inter.woff2`, `/inter.woff2`) by the inlined stylesheet; it now names `/assets/inter.woff2`.
   - `redesign` (waits for `main figure.hf`) and `root` (waits for a Dashboard tab in `#dtabs`): the pages no longer
     have them; the checks need rewriting against the pages as they are.

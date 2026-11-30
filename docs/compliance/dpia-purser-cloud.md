@@ -1,0 +1,161 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
+# DPIA: Purser Cloud as a whole
+
+**The data protection impact assessment (GDPR Art. 35) for Purser Cloud: the companies' books in one multi-tenant store, passkeys, alert channels, the transfers to the United States and the public chain. A draft for an adviser's review.**
+
+[![Draft](https://img.shields.io/badge/status-draft-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![GDPR Art. 35](https://img.shields.io/badge/GDPR-Art._35-0ea5e9?style=flat-square&labelColor=1f2937)](gdpr.md)&nbsp;[![Reviewed by an adviser: no](https://img.shields.io/badge/reviewed_by_an_adviser-no-f43f5e?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Not legal advice](https://img.shields.io/badge/legal_advice-no-475569?style=flat-square&labelColor=1f2937)](#document-control)
+
+[Is one required](#is-one-required) · [Description](#description) · [Necessity](#necessity-and-proportionality) · [Risks](#risks-and-measures) · [Public chain](#the-public-chain) · [Actions](#action-plan) · [Sign-off](#consultation-and-sign-off)
+
+</div>
+
+## Document control
+
+| Owner | Version | Written | Review by | Reviewed by an adviser | Data protection officer | People consulted |
+|---|---|---|---|---|---|---|
+| The maintainer; in a deployment, the company (controller) adopts what concerns its data | 0.1 (draft) | 30 November 2026 | Before any real company's data, and on any change of a store, a provider or a flow | No | None appointed | None |
+
+> [!IMPORTANT]
+> **A draft, not legal advice; not reviewed by an adviser.** Test money only: no real company's data is held.
+> It extends the DPIA for the agents ([gdpr.md](gdpr.md#dpia-for-the-agents-art-35)) to Purser Cloud as a whole. For a
+> company's data the company is the controller and owns its DPIA (Art. 35); Purser, as processor, gives it this
+> assessment to start from (Art. 28(3)(f), [DPA](templates/dpa.md#8-breaches-and-impact-assessments)). For its own
+> activities ([gdpr.md](gdpr.md#purser-as-controller-art-301-and-art-13)) Purser is controller and this is its own.
+
+## Is one required
+
+**The Autoriteit Persoonsgegevens' list** of processing that always needs a DPIA ("Besluit lijst verwerkingen
+persoonsgegevens waarvoor een gegevensbeschermingseffectbeoordeling (DPIA) verplicht is", Staatscourant 2019, 64418;
+[wetten.overheid.nl](https://wetten.overheid.nl/BWBR0042812/2019-11-27/0)), checked item by item. The list is not
+exhaustive; the assessment below is the maintainer's reading, for the adviser to confirm.
+
+| # | AP list item | Applies to Purser Cloud? |
+|---|---|---|
+| 1 | Covert investigation | No |
+| 2 | Blacklists | No: no list of people is kept or shared; a supplier whose bank details changed is held for a check, per company |
+| 3 | Fraud prevention (large-scale processing or systematic monitoring to fight fraud) | **Possibly, at scale.** Every supplier invoice is checked for fraud (changed bank details, look-alike names, planted instructions). Not large-scale today (test data); it would be with many companies |
+| 4 | Credit scores | No |
+| 5 | Financial situation (large-scale processing or systematic monitoring of financial data from which a person's income, wealth or spending can be derived) | **Possibly, at scale.** The books are companies' data, but a sole trader's books show a natural person's income and spending; payments, bank details and transactions are exactly the examples the list gives |
+| 6 | Genetic data | No |
+| 7 | Health data | No (none intended; a document a supplier sends can carry anything) |
+| 8 | Data shared in partnerships | No |
+| 9 | Camera surveillance | No |
+| 10 | Flexible camera surveillance | No |
+| 11 | Monitoring employees | **Partly.** Purser records which person approved which payment and keeps a security log of sign-ins: not systematic monitoring of behaviour, but a company's staff are its data subjects |
+| 12 | Location data | No: a network address is cut to its network and used against abuse only |
+| 13 | Communication data (large-scale or systematic processing of communications, metadata included) | **Possibly, at scale.** E-mails that bring invoices are stored as received (`inbound_mail`), sender included |
+| 14 | Internet of things | No |
+| 15 | Profiling | No: no evaluation of a person |
+| 16 | Observing and influencing behaviour | No |
+| 17 | Biometric data to identify a person | **No.** A passkey's biometric check (Face ID, a fingerprint) happens on the person's own device; Purser receives a public key and a signature, never biometric data |
+
+**The EDPB's criteria** (WP248 rev.01; two or more usually mean a DPIA): *sensitive or highly personal data*
+(financial data counts), *innovative technology* (AI models read documents), *large scale* (once many companies use
+it), *data concerning vulnerable people* (employees, in relation to their employer, for the approval records).
+**Conclusion: a DPIA is required, or at the least prudent, before real companies' data; this is it, in draft.**
+
+## Description
+
+```mermaid
+flowchart LR
+  subgraph C["A company (controller)"]
+    S["Staff: owners, CFO,<br/>accountants"]
+    R["Its runner<br/>(own machine)"]
+  end
+  subgraph PC["Purser Cloud (Purser, processor)"]
+    D1[("D1, western Europe<br/>every company's rows,<br/>scoped by tenant_id")]
+    R2[("R2, EU jurisdiction<br/>documents, e-mails")]
+    DO[("Durable Objects<br/>each company's engine;<br/>EU since 30 Nov")]
+  end
+  S -->|"passkey sign-in<br/>and approvals"| PC
+  R -->|"push: books,<br/>audit chain"| PC
+  PC -->|"alerts: amount,<br/>payee, link"| AL["Resend, Twilio (US),<br/>Slack, Teams, push"]
+  PC -->|"invoice text,<br/>questions"| AN["Anthropic (US)"]
+  R -->|"addresses, amounts,<br/>hashes"| CH["Alta public testnet<br/>(every node)"]
+```
+
+| Element | What |
+|---|---|
+| **Multi-tenant books** | One D1 database for every company; each row carries the company's `tenant_id` and every query is scoped by it ([cloud/src/tenant.ts](../../cloud/src/tenant.ts)); each company's engine in its own Durable Object; documents and e-mails in R2 under the company's prefix |
+| **Passkeys** | Sign-in and payment approvals: the public key, its counter, signatures over the SHA-256 of the exact terms, a label (often the person's name) |
+| **Alert channels** | When a payment waits: e-mail (Resend), WhatsApp (Twilio), Slack, Teams, web push. The message names the amount, the payee and a link; nothing in it approves. Targets sealed at rest |
+| **US transfers** | Anthropic (invoice reading, the agents, reviews, Ask Purser), Resend and Twilio (alerts): no Chapter V safeguard recorded ([transfers.md](transfers.md)) |
+| **The public chain** | Agent payments on Alta's public testnet: addresses, amounts and hashes, copied to every node, never erasable |
+| **People** | The companies' staff; suppliers and customers who are sole traders, and their contacts; people named as alert targets; for Purser's own activities, visitors and people who write to Purser |
+
+## Necessity and proportionality
+
+| Question | Answer |
+|---|---|
+| Lawful basis | Per activity in the [record](gdpr.md#record-of-processing-activities-art-30); the (f) activities weighed in [legitimate-interest.md](legitimate-interest.md) |
+| Purpose limitation | The books serve bookkeeping and payment approval only; no analytics, no profiling, no sale or sharing beyond the listed subprocessors |
+| Minimisation | Network addresses cut to their network; a card number never reaches Purser or a model; a supplier's bank account shown by its last four where the full number is not needed; the audit log names an inbox sender by domain; an approval alert carries nothing that approves |
+| Accuracy | A supplier's bank details change only through the payee-change procedure (a check outside the system and the CFO's approval) |
+| Storage limitation | Personal data around the books minimised at once on erasure or offboarding; after a company leaves, its books deleted 30 days after its export, or archived seven years only on its instruction ([retention](../privacy/retention.md)) |
+| Rights | Access, export, erasure as routes ([gdpr.md](gdpr.md#data-subjects-rights)) |
+| Processors | The [register](third-parties.md); no agreement signed with any yet |
+
+## Risks and measures
+
+Likelihood and severity: low, medium, high, as the maintainer judges them for real data at the scale of a few pilot
+companies.
+
+| # | Risk to people | Likelihood | Severity | Measures in place | Residual |
+|---|---|---|---|---|---|
+| 1 | **One company sees another's data** (a query without its tenant scope) | Low | High | Every table carries `tenant_id`; `TenantDb` scopes every read and write; offboarding and purge tests hold another company's rows and objects byte for byte | Low |
+| 2 | **An approval forged or replayed** (a person "approves" what they did not see) | Low | High | Passkey signature over the hash of the exact terms; counters; step-up for sensitive changes; no biometric leaves the device | Low |
+| 3 | **An alert reaches the wrong person or leaks a payment's details** (a mistyped number, a shared channel) | Medium | Medium | Only owners set targets, after a passkey check; targets sealed at rest and masked in the API; the message holds amount, payee and link, nothing that approves; a removed target is told | Medium |
+| 4 | **Personal data in the United States without a safeguard** (Anthropic, Resend, Twilio) | High (it happens on every use) | Medium | Minimisation before sending; Ask Purser tells the visitor; Claude is off for a company unless switched on | **High until a Chapter V mechanism is recorded** ([templates/tia.md](templates/tia.md)) |
+| 5 | **A person's data on the public chain for good** | Low | High | The [invariant below](#the-public-chain): addresses of companies and agents only; never a name or contact | Low for addresses Purser creates; medium for a counterparty's own |
+| 6 | **Books kept longer than needed** after a company leaves | Low (since 30 Nov) | Medium | 30-day grace period, then deletion; the archive only on the company's recorded instruction | Low |
+| 7 | **The platform account is compromised** (the Cloudflare account, the admin token) | Low | High | Sealed secrets need the Worker's key too; the admin token kept only as its SHA-256; owner recovery needs two platform admins; break-glass in [backup-and-restore.md](../ops/backup-and-restore.md#break-glass) | Medium: one administrator today |
+| 8 | **A person relies on wrong AI output** (Ask Purser, an invoice review) | Medium | Low | Advisory only; a person approves every payment above the limit; AI text marked as AI-generated ([ai-act-classification.md](ai-act-classification.md#transparency-art-50)); no decision about a person by a model | Low |
+| 9 | **A breach is not told in time** (one person, no deputy) | Medium | Medium | Each affected company told within 48 hours ([incident-response.md](incident-response.md#personal-data-breaches)); the [breach register](breach-register.md) | Medium until a deputy exists |
+| 10 | **Staff feel monitored** (approval records, sign-in logs) | Low | Low | Records only what approval and security need; the company's own people see them; no behavioural analysis | Low |
+
+## The public chain
+
+Agent payments run on Alta's public testnet. What is written there is copied to every node and cannot be erased, and
+no Chapter V mechanism can cover it ([transfers.md](transfers.md)). The rule, in the code since 30 November
+([src/compliance/publicChain.ts](../../src/compliance/publicChain.ts), held by `test/compliance-public-chain.test.ts`):
+
+- **An on-chain address Purser creates or registers belongs to a company or to one of its AI agents, never to a natural
+  person.** Every role the ledger allows for such an address (`metal_accounts`) is classed as a company's; the agents'
+  addresses are their credentials under a mandate. A new role fails the test until it is classed, and none may be a
+  person's.
+- **Purser writes addresses, amounts and hashes there, never** a person's name, an e-mail address, a phone number,
+  bank details or an invoice's text.
+- **What Purser cannot control:** a counterparty that is a sole trader may pay or be paid from its own address, which
+  could then be linked to a natural person by someone who knows it. Purser does not add anything that makes that link.
+  Before real money on a public chain, the owner and the adviser decide whether sole traders are kept off on-chain
+  payment altogether.
+
+## Action plan
+
+| Action | Owner | Before |
+|---|---|---|
+| Record a Chapter V mechanism for Anthropic, Resend and Twilio (DPF check or SCCs with a [TIA](templates/tia.md)), or switch them off for real data | The owner, with an adviser | Any real company's data |
+| Have this DPIA and the [legitimate-interest assessments](legitimate-interest.md) reviewed | The owner, with a privacy adviser | Any real company's data |
+| Name a deputy for incidents and breaches, or set a breach notice period one person can keep | The owner | Signing the first DPA |
+| Decide whether sole traders may take part in on-chain payments | The owner, with an adviser | Real money on a public chain |
+| Check Cloudflare's Workers Logs period and record it | The owner | Any real company's data |
+| Sign a DPA with each company, and with each subprocessor | The owner | Any real company's data |
+
+## Consultation and sign-off
+
+No data protection officer is appointed and no data subject was consulted. Prior consultation of the Autoriteit
+Persoonsgegevens (Art. 36) is needed if a high residual risk remains: risk 4 is high until a transfer mechanism is
+recorded, so **real data must not go to the United States recipients before then**, or the authority is consulted.
+
+| Signed off by | Role | Date |
+|---|---|---|
+| *not yet* | | |
+
+## See also
+
+- [gdpr.md](gdpr.md): the record of processing and the DPIA for the agents.
+- [ai-impact-assessment.md](ai-impact-assessment.md): the AI impact assessment.
+- [legitimate-interest.md](legitimate-interest.md), [transfers.md](transfers.md), [breach-register.md](breach-register.md).

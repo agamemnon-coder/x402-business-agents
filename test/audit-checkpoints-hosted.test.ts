@@ -54,7 +54,7 @@ describe("checkpoints a ledger's host sets up, not the process's environment", (
     expect(checkpointAlerts(db)).toEqual([]);
     expect(existsSync(fx.file!) ? readFileSync(fx.file!, "utf8") : "").toBe("");
     expect(writeCheckpoint(db)).toMatchObject({ ok: false });
-    expect(checkpointHealth(db)).toEqual({ state: "off", words: "off: the host has no checkpoint key", key_id: null, public_key: null, latest: null, alerts: [] });
+    expect(checkpointHealth(db)).toEqual({ state: "off", words: "off: the host has no checkpoint key", key_id: null, public_key: null, sig_scheme: null, pq_key_id: null, pq_public_key: null, latest: null, alerts: [] });
     // Another ledger in the same process still follows the environment.
     const runner = openDb(":memory:");
     audit(runner, "support", MONEY, "R-1", { amount: "1.00", origin: null });

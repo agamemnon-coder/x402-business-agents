@@ -10,7 +10,9 @@ import { ROUTES } from "../cloud/src/app.js";
 import { ALWAYS_STEP_UP_ROUTES, SESSION_ONLY_ROUTES, STEP_UP_ROUTES } from "../cloud/src/stepUp.js";
 import { testCloud, type TestCloud } from "./support/cloud.js";
 
-const NEEDS = new Set(["public", "platform", "read", "sync", "admin", "propose", "approve"]);
+// 30 Nov (the merge): "ap", the AP clerk's work on invoices (upload, notes, call-backs; cloud/src/auth.ts hasScope: an
+// owner's "admin" covers it, and no key may hold it on its own), added by the AP clerk branch.
+const NEEDS = new Set(["public", "platform", "read", "sync", "admin", "propose", "approve", "ap"]);
 
 /** The public routes and why each needs no key or session: it is the sign-in itself, checks its own signature, or holds nothing of a company. */
 const PUBLIC: Record<string, string> = {
@@ -68,7 +70,7 @@ beforeEach(() => { c = testCloud(); });
 afterEach(() => c.close());
 
 describe("every API route states its auth requirement", () => {
-  it("names one of public, platform, read, sync, admin, propose or approve, and no route is listed twice", () => {
+  it("names one of public, platform, read, sync, admin, propose, approve or ap, and no route is listed twice", () => {
     const bad = ROUTES.filter((r) => !NEEDS.has(String((r as { need?: unknown }).need))).map(key);
     expect(bad).toEqual([]);
     expect(new Set(ROUTES.map(key)).size).toBe(ROUTES.length);

@@ -8,8 +8,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { auditRowHash, ledgerEntryHash, GENESIS } from "../cloud/src/chains.js";
 import { receiveEmail, type InboundEmail } from "../cloud/src/mail.js";
+import { graceDay, retentionDay } from "../cloud/src/privacy.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 const NOW = "2026-11-08T12:00:00.000Z";
@@ -26,7 +28,7 @@ function passkey() {
     pk, credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))),
     x: Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y: Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url"),
     assertion(challenge: string, origin = ORIGIN) {
-      const a = pk.assert("0x00", { challenge, origin, rpId: RP });
+      const a = pk.assert("0x00", { challenge: signInChallengeFor(challenge), origin, rpId: RP });
       return { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) };
     },
   };
@@ -36,7 +38,7 @@ function passkey() {
 function ownerKey(): ReturnType<typeof passkey> {
   const { pk, credential_id } = t.ownerPasskey;
   return { pk, credential_id, x: "", y: "", assertion(challenge: string, origin = ORIGIN) {
-    const a = pk.assert("0x00", { challenge, origin, rpId: RP });
+    const a = pk.assert("0x00", { challenge: signInChallengeFor(challenge), origin, rpId: RP });
     return { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) };
   } };
 }
@@ -262,7 +264,9 @@ describe("the push", () => {
     // A stray row with a bad date (written before this check) still leaves a real purge day.
     await c.env.sql.run("UPDATE invoices SET received_at = 'x' WHERE tenant_id = ?", [t.id]);
     const closed = await c.req("POST", "/v1/close", { key: t.key });
-    expect(closed.json.purge_after).toMatch(/^\d{4}-12-31$/);
+    // 30 Nov (compliance review item 4): closing sets the 30-day grace period; the archive day (purgeDay) skips a bad date too.
+    expect(closed.json.purge_after).toBe(graceDay(c.clock.now));
+    expect(await retentionDay(c.env.sql, t.id, c.clock.now)).toMatch(/^\d{4}-12-31$/);
   });
 });
 

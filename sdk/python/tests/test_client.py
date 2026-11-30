@@ -34,6 +34,10 @@ PAGING = {
 
 class Mock(BaseHTTPRequestHandler):
     seen = []
+    #: The Idempotency-Key of each POST, in order (None when it carried none).
+    keys = []
+    #: How many times each flaky path was asked: the first answer is a 503, the next ones succeed.
+    flaky = {}
 
     def log_message(self, *_):
         pass
@@ -41,6 +45,8 @@ class Mock(BaseHTTPRequestHandler):
     def _send(self, status, body):
         data = json.dumps(body).encode()
         self.send_response(status)
+        if status == 503:
+            self.send_header("retry-after", "0")
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(data)))
         self.end_headers()
@@ -51,6 +57,11 @@ class Mock(BaseHTTPRequestHandler):
         if self.headers.get("authorization") != f"Bearer {KEY}":
             return self._send(401, {"error": "sign in, or send an API key as Authorization: Bearer", "code": "unauthorized"})
         p = self.path
+        if method == "POST":
+            Mock.keys.append(self.headers.get("idempotency-key"))
+        if p in ("/v1/engine/invoices/AP-0503/pay", "/v1/engine/proposals/P-0503"):
+            Mock.flaky[p] = Mock.flaky.get(p, 0) + 1
+            return self._send(503, {"error": "busy", "code": "busy"}) if Mock.flaky[p] == 1 else self._send(200, {"proposal": PROPOSAL})
         if method == "GET" and p == "/v1/me":
             return self._send(200, {"tenant": {"id": "t1", "name": "Northwind"}, "kind": "key", "scopes": ["read", "propose"], "role": None})
         if method == "GET" and (p == "/v1/invoices" or p.startswith("/v1/invoices?")):
@@ -94,6 +105,8 @@ class ClientTest(unittest.TestCase):
 
     def setUp(self):
         Mock.seen = []
+        Mock.keys = []
+        Mock.flaky = {}
         self.p = Purser(self.base, KEY)
 
     def test_quickstart(self):
@@ -160,6 +173,32 @@ class ClientTest(unittest.TestCase):
             self.p.get_proposal("../keys")
         self.assertNotIn(KEY, repr(self.p))
         self.assertEqual(Purser.from_env({"PURSER_URL": self.base, "PURSER_API_KEY": KEY}).me()["kind"], "key")
+        self.assertEqual(Purser.from_env({"PURSER_BASE_URL": self.base, "PURSER_API_KEY": KEY}).me()["kind"], "key")
+
+    def test_every_post_carries_an_idempotency_key_and_is_tried_again_under_it(self):
+        self.assertEqual(self.p.propose_payment("AP-0503")["proposal"]["id"], "P-0001")
+        self.assertEqual(len(Mock.keys), 2)
+        self.assertRegex(Mock.keys[0], r"^[0-9a-f-]{36}$")
+        self.assertEqual(Mock.keys[1], Mock.keys[0])
+        self.p.propose_payment("AP-0001")
+        self.p.propose_payment("AP-0001", idempotency_key="order-4711")
+        self.assertNotEqual(Mock.keys[2], Mock.keys[0])
+        self.assertEqual(Mock.keys[3], "order-4711")
+        with self.assertRaises(ValueError):
+            self.p.propose_payment("AP-0001", idempotency_key="has spaces")
+
+    def test_without_a_key_a_post_is_never_tried_again(self):
+        with self.assertRaises(PurserError) as e:
+            Purser(self.base, KEY, idempotency_keys=False).propose_payment("AP-0503")
+        self.assertEqual(e.exception.status, 503)
+        self.assertEqual(Mock.keys, [None])
+
+    def test_a_read_is_tried_again_after_a_5xx(self):
+        self.assertEqual(self.p.get_proposal("P-0503")["id"], "P-0001")
+        self.assertEqual(Mock.flaky["/v1/engine/proposals/P-0503"], 2)
+        Mock.flaky = {}
+        with self.assertRaises(PurserError):
+            Purser(self.base, KEY, retries=0).get_proposal("P-0503")
 
 
 if __name__ == "__main__":

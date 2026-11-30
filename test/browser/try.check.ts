@@ -19,6 +19,9 @@ import { join } from "node:path";
 import type { BrowserContext, Page, Route } from "playwright";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
+// 30 Nov: a company made here through the admin route is a real company to the engine, which now starts it with
+// a 10-minute cancel window; the walk sets the test values, labelled (test/support/cloud.ts TEST_CLOUD_DEFAULTS).
+import { TEST_CLOUD_DEFAULTS } from "../support/cloud.js";
 import type { LiveFxSource } from "../../cloud/src/engine/liveFx.js";
 import { recordedQuote } from "../../src/try/examples.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
@@ -43,6 +46,7 @@ import { negotiateClaudeOf } from "../../cloud/src/try/negotiateRoutes.js";
 import { NEG_COPY } from "../../cloud/src/try/negotiateKit.js";
 import { CHANGED_IBAN, type AgentAnswer } from "../../src/negotiate/negotiate.js";
 import { pdfOf } from "../fakes/pdf.js";
+import { signInChallengeFor } from "../../src/passkey/storedSignature.js";
 
 const shots = process.argv[2] ?? "";
 if (shots) mkdirSync(shots, { recursive: true });
@@ -73,7 +77,7 @@ const fxSource: LiveFxSource = {
     return { ok: true, quote: { quote_id: REC_FX.quote_id, buy_currency: a.buyCurrency, sell_currency: a.sellCurrency, buy_amount: a.buyAmount, sell_amount: sell, client_rate: REC_FX.client_rate, valid_to_at: new Date(Date.now() + 15 * 60_000).toISOString() }, market_rate: REC_FX.client_rate };
   },
 };
-env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN, liveFx: { source: fxSource, allowed: async () => true } });
+env.engine = nodeEngines({ companyDefaults: TEST_CLOUD_DEFAULTS, sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN, liveFx: { source: fxSource, allowed: async () => true } });
 const cloud = async (method: string, path: string, key: string | null, body?: unknown) => {
   const r = await handle(new Request(`${ORIGIN}${path}`, { method, headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }), env);
   const text = await r.text();
@@ -90,12 +94,12 @@ async function company(slug: string): Promise<Visitor> {
   const pk = softPasskey();
   const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
   const e = await cloud("POST", `/v1/users/${owner}/enrolment`, starter);
-  const ea = pk.assert("0x00", { challenge: e.json.token as string, origin: ORIGIN, rpId: "localhost" });
+  const ea = pk.assert("0x00", { challenge: signInChallengeFor(e.json.token as string), origin: ORIGIN, rpId: "localhost" });
   await cloud("POST", "/v1/auth/enrol", null, { tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id,
     x: Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y: Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url"),
     assertion: { authenticatorData: b64u(ea.authenticatorData), clientDataJSON: b64u(ea.clientDataJSON), signature: b64u(ea.signature) } });
   const ch = await cloud("POST", "/v1/auth/challenge", null, { tenant: slug });
-  const la = pk.assert("0x00", { challenge: ch.json.challenge as string, origin: ORIGIN, rpId: "localhost" });
+  const la = pk.assert("0x00", { challenge: signInChallengeFor(ch.json.challenge as string), origin: ORIGIN, rpId: "localhost" });
   const s = await cloud("POST", "/v1/auth/login", null, { tenant: slug, challenge_id: ch.json.challenge_id, credential_id,
     assertion: { authenticatorData: b64u(la.authenticatorData), clientDataJSON: b64u(la.clientDataJSON), signature: b64u(la.signature) } });
   const session = s.json.session as string;
@@ -479,6 +483,12 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   ok((await page.textContent(".band"))!.includes(BAND.line) && (await page.textContent(".band"))!.includes(BAND.claudeCode), `${tag}: the band says test company, test money, simulated bank, and Purser's code reads today`);
   ok(await page.evaluate(() => document.activeElement?.tagName) === "H1", `${tag}: focus moved to the new heading`);
   await screenChecks(page, `${tag} screen 1 (samples)`, width);
+  // 30 Nov (buyer review, 390 x 844: the next main button sat about 1,369 px down, under the samples): on a phone the
+  // main button is on the screen right after the start, held at its bottom while the rows scroll.
+  if (width <= 640) {
+    const vh = page.viewportSize()!.height, r = await page.locator(".screen.invoice > .btn.primary").boundingBox();
+    ok(!!r && r.y >= 0 && r.y + r.height <= vh, `${tag}: the main button is on the first screen after the start (${r ? Math.round(r.y + r.height) : "none"} ≤ ${vh})`);
+  }
   ok(!(await page.isVisible(".start .partners")) && await page.locator(".prog li.on").count() === 1 && /^\d+:\d\d$/.test((await page.textContent(".band .clock"))!.trim()), `${tag}: after the start: no partners row; the rail lights the current step, the run's clock in the band`);
   ok(await page.getAttribute(".band a.same", "href") === `${PROOF_URL}#run-main-1`, `${tag}: "Same step, live" goes to the same step in a live run on /proof`);
   await shot("1-invoice");
@@ -622,6 +632,10 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   await screenChecks(page, `${tag} screen 3 (approve)`, width, 1, false);
   // 14 Nov: the Airwallex card: the quote the terms carry, its id and rate, and a countdown to its valid-to.
   const cv = (L0.terms as unknown as { conversion: { quote_id: string; client_rate: string } | null }).conversion;
+  // 30 Nov (buyer review): the quote id, rate, valid-to, limit and why this amount sit behind "Details", closed at first.
+  const fxClosed = (await page.locator("section.awx details.fxmore:not([open])").count()) === 1 && !(await page.innerText("section.awx")).includes(REC_FX.quote_id);
+  ok(fxClosed, `${tag}: the Airwallex card folds its details (quote id, rate, limit, why this amount) under "${FX_CARD.details}"`);
+  if (await page.locator("section.awx details.fxmore").count()) await page.locator("section.awx details.fxmore > summary").click();
   const awx = (await page.locator("section.awx").count()) ? await page.innerText("section.awx") : "";
   ok(cv?.quote_id === REC_FX.quote_id && (await page.getAttribute("section.awx", "data-awx")) === "live" && awx.includes(FX_CARD.live) && awx.includes(REC_FX.quote_id) && awx.includes(`1 EUR = ${cv.client_rate} USD`) && /\b1[45] min \d{1,2} s\b/.test(awx)
     && awx.includes(FX_CARD.validTo) && awx.includes(FX_CARD.limitLine.replace("{pct}", "0.50")),

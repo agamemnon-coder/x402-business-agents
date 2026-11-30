@@ -120,7 +120,7 @@ flowchart LR
 
 ## Security
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/anim/defence-layers-dark.svg"><img src="assets/anim/defence-layers-light.svg" alt="Six layers that do not trust each other, as rings around the money: L1 the agent (the model): trusted by nothing; L2 Purser's own checks (Purser's code): 16 stopped; L3 the CFO's signature (the CFO's device): 20 stopped; L4 four eyes (a second person): 5 stopped; L5 the rail's own controls (the rail): 8 stopped; L6 the record and the stop (the record): 4 stopped. 53 attacks run, 53 stopped, money moved in 0 (docs/zero-trust/report.json, 30 Nov 2026). Test money only." width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/anim/defence-layers-dark.svg"><img src="assets/anim/defence-layers-light.svg" alt="Six layers that do not trust each other, as rings around the money: L1 the agent (the model): trusted by nothing; L2 Purser's own checks (Purser's code): 16 stopped; L3 the CFO's signature (the CFO's device): 21 stopped; L4 four eyes (a second person): 5 stopped; L5 the rail's own controls (the rail): 8 stopped; L6 the record and the stop (the record): 5 stopped. 55 attacks run, 55 stopped, money moved in 0 (docs/zero-trust/report.json, 30 Nov 2026). Test money only." width="100%"></picture>
 
 <sub>Drawn from [zero-trust/report.json](zero-trust/report.json); the layers and every attack: [docs/zero-trust.md](zero-trust.md).</sub>
 

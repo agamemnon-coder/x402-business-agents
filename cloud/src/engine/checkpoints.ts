@@ -8,6 +8,10 @@
 //               PURSER_CLOUD_CHECKPOINT_KEY (its text without surrounding white space), salt "purser.cloud-checkpoint/v1",
 //               info the company's id. One company's key signs nothing another company's engine accepts. The secret is
 //               only in the Worker's env: never in D1, the object's storage or a log line.
+//   hybrid      (30 Nov; docs/security/post-quantum.md) each checkpoint is signed with ML-DSA-65 (FIPS 204) as well,
+//               its key derived from the same 32-byte seed (HKDF, info "purser/checkpoint/ml-dsa-65/v1"; src/audit/pq.ts):
+//               no new secret. The ML-DSA-65 code is loaded here (a dynamic import), when a company's checkpoints are
+//               set up, never on an ordinary request; it signs once per checkpoint, never per row.
 //   trusted     that key's public half alone, derived from the secret here, never read from storage.
 //   the store   the table engine_audit_checkpoints in the object's SQLite, next to the ledger. Whoever can write that
 //               SQLite can change both, but cannot sign; what is left to them is cutting both back to an earlier signed
@@ -26,10 +30,12 @@
 // that is also why the cloud's secret has a name of its own).
 import { createPrivateKey, hkdfSync, randomUUID } from "node:crypto";
 import { checkpointId, keyIdOf, parseCheckpoint, rawPublicKey, splitCheckpointFile, walkCheckpoints, type Checkpoint } from "../../../src/audit/checkpoint.js";
-import { CheckpointConfigError, checkpointRefusal, useHostedCheckpoints, writeCheckpoint, type CheckpointSigner, type CheckpointStore } from "../../../src/audit/checkpointer.js";
+import { CheckpointConfigError, checkpointRefusal, useHostedCheckpoints, withPq, writeCheckpoint, type CheckpointSigner, type CheckpointStore } from "../../../src/audit/checkpointer.js";
+import { loadPq } from "../../../src/audit/pq.js";
 import type { DB } from "../../../src/db/open.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { logEvent } from "../log.js";
+import { queueEvidence } from "../evidenceSink.js";
 import { notify } from "../monitor.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { recordSecurityEvent } from "../securityLog.js";
@@ -85,17 +91,27 @@ async function recordReset(sql: Sql, tenantId: string, r: { reason: CheckpointRe
   }
 }
 
-/** Each key the company's chain uses, public by nature, for the customer to check its checkpoints (GET /v1/audit/checkpoint-keys). */
+/**
+ * Each key the company's chain uses, public by nature, for the customer to check its checkpoints (GET
+ * /v1/audit/checkpoint-keys): the Ed25519 key and, a row of its own, the ML-DSA-65 key of its hybrid checkpoints.
+ */
 async function listKey(sql: Sql, tenantId: string, s: CheckpointSigner, now: Date): Promise<void> {
   try {
     await sql.exec(KEYS_TABLE);
-    await sql.run("INSERT OR IGNORE INTO engine_checkpoint_keys (tenant_id, key_id, public_key, first_seen) VALUES (?, ?, ?, ?)", [tenantId, s.keyId, s.publicKey, now.toISOString()]);
+    const keys: [string, string][] = [[s.keyId, s.publicKey], ...(s.pq ? [[s.pq.keyId, s.pq.publicKey] as [string, string]] : [])];
+    for (const [id, pub] of keys) {
+      await sql.run("INSERT OR IGNORE INTO engine_checkpoint_keys (tenant_id, key_id, public_key, first_seen) VALUES (?, ?, ?, ?)", [tenantId, id, pub, now.toISOString()]);
+    }
   } catch (e) {
     logEvent("warn", "engine_checkpoint_key_not_listed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
   }
 }
 
-/** The company's checkpoint key, derived from the secret and its id. Throws CheckpointConfigError on a secret too weak to be one (naming the setting, never its value). */
+/**
+ * The company's checkpoint key, derived from the secret and its id, with its ML-DSA-65 half (derived from the same seed;
+ * the ML-DSA-65 code must be loaded: loadPq). Throws CheckpointConfigError on a secret too weak to be one (naming the
+ * setting, never its value), or without the ML-DSA-65 code.
+ */
 export function companyCheckpointKey(secret: string, tenantId: string, name: string = CHECKPOINT_SECRET): CheckpointSigner {
   const text = secret.trim();
   if (text.length < MIN_SECRET || !/^[A-Za-z0-9+/=_-]+$/.test(text)) {
@@ -104,7 +120,7 @@ export function companyCheckpointKey(secret: string, tenantId: string, name: str
   const seed = Buffer.from(hkdfSync("sha256", Buffer.from(text, "utf8"), SALT, tenantId, 32));
   const key = createPrivateKey({ key: Buffer.concat([PKCS8_ED25519, seed]), format: "der", type: "pkcs8" });
   const publicKey = rawPublicKey(key);
-  return { key, publicKey, keyId: keyIdOf(publicKey) };
+  return withPq({ key, publicKey, keyId: keyIdOf(publicKey) });
 }
 
 /** The checkpoints as lines of a table in the ledger's own SQLite, written through the ledger's handle (so inside its transactions). */
@@ -139,6 +155,8 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   }
   let signer: CheckpointSigner;
   let previous: CheckpointSigner | null;
+  // The ML-DSA-65 code, here and only here: evaluated once per isolate, when a company's checkpoints are set up.
+  await loadPq();
   try {
     signer = companyCheckpointKey(a.secrets.PURSER_CLOUD_CHECKPOINT_KEY, tenantId);
     previous = a.secrets.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS ? companyCheckpointKey(a.secrets.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, tenantId, CHECKPOINT_SECRET_PREVIOUS) : null;
@@ -195,8 +213,12 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
       // prev, so a gap shows.
       for (const cp of unpublished.splice(0)) {
         try {
-          await notify(sql, tenantId, "audit.checkpoint", { n: String(cp.n), entries: String(cp.entries), head: cp.head, checkpoint_id: checkpointId(cp), prev: cp.prev, ts: cp.ts, key_id: cp.key_id, public_key: cp.public_key, sig: cp.sig,
-            ...(cp.rotate_to ? { rotate_to_key_id: cp.rotate_to.key_id, rotate_to_public_key: cp.rotate_to.public_key } : {}) }, now(), notice.outbound, notice.retryDelayMs);
+          const data = { n: String(cp.n), entries: String(cp.entries), head: cp.head, checkpoint_id: checkpointId(cp), prev: cp.prev, ts: cp.ts, key_id: cp.key_id, public_key: cp.public_key, sig: cp.sig,
+            ...(cp.sig_scheme ? { sig_scheme: cp.sig_scheme, pq_public_key: cp.pq_public_key!, pq_sig: cp.pq_sig! } : {}),
+            ...(cp.rotate_to ? { rotate_to_key_id: cp.rotate_to.key_id, rotate_to_public_key: cp.rotate_to.public_key, ...(cp.rotate_to.pq_public_key ? { rotate_to_pq_public_key: cp.rotate_to.pq_public_key } : {}) } : {}) };
+          // The company's evidence sink too (../evidenceSink.ts): queued in D1 here, written to the bucket by the Worker.
+          await queueEvidence(sql, tenantId, "audit.checkpoint", data.checkpoint_id, cp.ts, data);
+          await notify(sql, tenantId, "audit.checkpoint", data, now(), notice.outbound, notice.retryDelayMs);
         } catch (e) {
           logEvent("warn", "engine_checkpoint_not_published", { tenant: tenantId, n: cp.n, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
         }

@@ -9,6 +9,7 @@ import { ADMIN_TOKEN, ORIGIN, testCloud, type TestCloud, type TestTenant } from 
 import { cleanDetail, truncatedIp, alarmRules } from "../src/lib/securityEvents.js";
 import { readFileSync } from "node:fs";
 import { pruneSecurityLog, SECURITY_LOG_SCHEMA } from "../cloud/src/securityLog.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 type Row = { seq: number; at: string; kind: string; tenant_id: string | null; actor: string | null; ip: string; route: string | null; status: number | null; detail_json: string };
 
@@ -56,7 +57,7 @@ describe("authentication decisions (V7.2.1)", () => {
     const { pk, credential_id } = t.ownerPasskey;
     const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
     const ch = (await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" } })).json as { challenge_id: string; challenge: string };
-    const a = pk.assert("0x00", { challenge: ch.challenge, origin: ORIGIN, rpId: "cloud.test" });
+    const a = pk.assert("0x00", { challenge: signInChallengeFor(ch.challenge), origin: ORIGIN, rpId: "cloud.test" });
     const ok = await c.req("POST", "/v1/auth/login", { headers: from("198.51.100.4"), body: { tenant: "acme", challenge_id: ch.challenge_id, credential_id, assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
     expect(ok.status).toBe(200);
     const again = await c.req("POST", "/v1/auth/login", { headers: from("198.51.100.4"), body: { tenant: "acme", challenge_id: ch.challenge_id, credential_id, assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });

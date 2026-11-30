@@ -11,7 +11,14 @@ Now approving is its own scope, `approve`, and it belongs to the CFO:
   (under the rules of [the approval key's life](#the-approval-keys-life)), registers their own security key, and reads
   the signing views (a proposal's exact terms). Manages nothing.
 - **accountant**, **viewer**: `read`.
-- **API keys**: `read`, `sync`, `propose`, `admin`, never `approve`. No key approves, whatever its scopes: approving is
+- **clerk** (the AP clerk, since 30 November): `read` + `ap`. Uploads supplier invoices and works the held ones: sees the
+  exceptions queue (`GET /v1/engine/exceptions`: each held invoice with its reason codes), adds a note, asks for a
+  supplier call-back, and records "bank details confirmed on a number on file". That record says who and when, and that
+  the number was one already on file; the number itself is never sent nor stored, and the record approves nothing,
+  releases nothing and changes no payee. A clerk never approves, signs, pays (files a payment), changes policy, adds or
+  changes a payee, or touches alert targets, keys or people: every such route answers 403.
+- **API keys**: `read`, `sync`, `propose`, `admin`, never `approve` and never `ap` (`admin` covers `ap`, so an admin key
+  still uploads invoices). No key approves, whatever its scopes: approving is
   a signed-in person's passkey over the exact terms. A key row that says `approve` is read without it.
 
 **Does owner imply approve? No** (separation of duties): in a company that has a CFO, the owner does not approve. A
@@ -28,38 +35,45 @@ anyone who reads may see what is to be signed; only `approve` signs it.
 or `never`. "owner (no CFO)" is an owner of a company without a CFO who can sign in. `test/cloud-roles.test.ts` reads
 this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the route table's `need`).
 
-| Action | Route | owner | owner (no CFO) | cfo | accountant | viewer | API key |
-|---|---|---|---|---|---|---|---|
-| Read the books and the payments | `GET /v1/invoices` | yes | yes | yes | yes | yes | read |
-| See a payment's exact terms (signing view) | `GET /v1/engine/proposals/{id}` | yes | yes | yes | yes | yes | read |
-| See the exact terms as signed (/try signing view) | `GET /v1/engine/proposals/{id}/terms` | yes | yes | yes | yes | yes | read |
-| Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | never |
-| Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | never |
-| Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | never |
-| Release a payment held because its confirmation reached no one (security review, 30 Nov) | `POST /v1/engine/proposals/{id}/release` | no | yes | yes | no | no | never |
-| Pay with one's signature (/try) | `POST /v1/engine/proposals/{id}/pay` | no | yes | yes | no | no | never |
-| Reject a held invoice (/try) | `POST /v1/engine/invoices/{id}/reject` | no | yes | yes | no | no | never |
-| Start one's own approval passkey | `POST /v1/engine/passkey/start` | no | yes | yes | no | no | never |
-| Finish one's own approval passkey | `POST /v1/engine/passkey/finish` | no | yes | yes | no | no | never |
-| Start one's own security key | `POST /v1/engine/security-key/start` | no | yes | yes | no | no | never |
-| Finish one's own security key | `POST /v1/engine/security-key/finish` | no | yes | yes | no | no | never |
-| File an invoice's payment for approval | `POST /v1/engine/invoices/{id}/pay` | yes | yes | no | no | no | propose |
-| Upload a supplier invoice | `POST /v1/engine/documents` | yes | yes | no | no | no | admin |
-| Pay all approved (one batch proposal) | `POST /v1/engine/batch` | yes | yes | no | no | no | admin |
-| Run a failed approved payment again | `POST /v1/engine/proposals/{id}/retry` | yes | yes | no | no | no | admin |
-| Propose the CFO's rule for high-risk payments | `POST /v1/engine/policy/second-key` | yes | yes | no | no | no | admin |
-| Propose the CFO's cancel window | `POST /v1/engine/policy/cooldown` | yes | yes | no | no | no | admin |
-| Add a person | `POST /v1/users` | yes | yes | no | no | no | admin |
-| Start a person's passkey enrolment | `POST /v1/users/{id}/enrolment` | yes | yes | no | no | no | admin |
-| See the company's security events | `GET /v1/security/events` | yes | yes | no | no | no | admin |
-| Make an API key | `POST /v1/keys` | yes | yes | no | no | no | admin |
-| Set the alert webhook | `POST /v1/webhook` | yes | yes | no | no | no | admin |
-| Export the company | `POST /v1/export/staged` | yes | yes | no | no | no | admin |
-| Close the company | `POST /v1/close` | yes | yes | no | no | no | admin |
-| Push the runner's records | `POST /v1/sync` | no | no | no | no | no | sync |
+| Action | Route | owner | owner (no CFO) | cfo | accountant | viewer | clerk | API key |
+|---|---|---|---|---|---|---|---|---|
+| Read the books and the payments | `GET /v1/invoices` | yes | yes | yes | yes | yes | yes | read |
+| See a payment's exact terms (signing view) | `GET /v1/engine/proposals/{id}` | yes | yes | yes | yes | yes | yes | read |
+| See the exact terms as signed (/try signing view) | `GET /v1/engine/proposals/{id}/terms` | yes | yes | yes | yes | yes | yes | read |
+| Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
+| Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
+| Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
+| Release a payment held because its confirmation reached no one (security review, 30 Nov) | `POST /v1/engine/proposals/{id}/release` | no | yes | yes | no | no | no | never |
+| Pay with one's signature (/try) | `POST /v1/engine/proposals/{id}/pay` | no | yes | yes | no | no | no | never |
+| Reject a held invoice (/try) | `POST /v1/engine/invoices/{id}/reject` | no | yes | yes | no | no | no | never |
+| Start one's own approval passkey | `POST /v1/engine/passkey/start` | no | yes | yes | no | no | no | never |
+| Finish one's own approval passkey | `POST /v1/engine/passkey/finish` | no | yes | yes | no | no | no | never |
+| Start one's own security key | `POST /v1/engine/security-key/start` | no | yes | yes | no | no | no | never |
+| Finish one's own security key | `POST /v1/engine/security-key/finish` | no | yes | yes | no | no | no | never |
+| File an invoice's payment for approval | `POST /v1/engine/invoices/{id}/pay` | yes | yes | no | no | no | no | propose |
+| Upload a supplier invoice | `POST /v1/engine/documents` | yes | yes | no | no | no | yes | admin |
+| Pay all approved (one batch proposal) | `POST /v1/engine/batch` | yes | yes | no | no | no | no | admin |
+| Run a failed approved payment again | `POST /v1/engine/proposals/{id}/retry` | yes | yes | no | no | no | no | admin |
+| Propose the CFO's rule for high-risk payments | `POST /v1/engine/policy/second-key` | yes | yes | no | no | no | no | admin |
+| Propose the CFO's cancel window | `POST /v1/engine/policy/cooldown` | yes | yes | no | no | no | no | admin |
+| Add a person | `POST /v1/users` | yes | yes | no | no | no | no | admin |
+| Start a person's passkey enrolment | `POST /v1/users/{id}/enrolment` | yes | yes | no | no | no | no | admin |
+| See the company's security events | `GET /v1/security/events` | yes | yes | no | no | no | no | admin |
+| Make an API key | `POST /v1/keys` | yes | yes | no | no | no | no | admin |
+| Set the alert webhook | `POST /v1/webhook` | yes | yes | no | no | no | no | admin |
+| Export the company | `POST /v1/export/staged` | yes | yes | no | no | no | no | admin |
+| Close the company | `POST /v1/close` | yes | yes | no | no | no | no | admin |
+| Push the runner's records | `POST /v1/sync` | no | no | no | no | no | no | sync |
+| See the exceptions queue (held invoices, reason codes, the work on them) | `GET /v1/engine/exceptions` | yes | yes | yes | yes | yes | yes | read |
+| Add a note to a held invoice | `POST /v1/engine/invoices/{id}/notes` | yes | yes | no | no | no | yes | admin |
+| Ask for a supplier call-back on a number on file | `POST /v1/engine/invoices/{id}/callback-request` | yes | yes | no | no | no | yes | admin |
+| Record "bank details confirmed on a number on file" (records the call-back only; approves nothing) | `POST /v1/engine/invoices/{id}/callback-confirmed` | yes | yes | no | no | no | yes | admin |
+| Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |
+| Add an alert target | `POST /v1/alerts/targets` | yes | yes | no | no | no | no | admin |
 
-Some routes add their own rule on top of the scope: the passkey, security-key and approve routes take a signed-in
-person only (a key is refused whatever its scopes); alert targets and the security setting take a signed-in owner; with
+Some routes add their own rule on top of the scope: the passkey, security-key and approve routes, and the clerk's work
+on a held invoice (notes, call-backs: the record names a person), take a signed-in person only (a key is refused
+whatever its scopes); alert targets and the security setting take a signed-in owner; with
 "Ask again before sensitive changes" on, sensitive routes need a fresh passkey check (cloud/src/stepUp.ts).
 
 ## The approval key's life

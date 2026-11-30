@@ -11,6 +11,7 @@ import { ensureSchema } from "../cloud/src/app.js";
 import type { LiveFxAnswer } from "../cloud/src/engine/liveFx.js";
 import type { PayoutAnswerIn, SimulateIn } from "../cloud/src/engine/livePayout.js";
 import { nodeEngines } from "../cloud/src/engine/node.js";
+import { TEST_CLOUD_DEFAULTS } from "./support/cloud.js";
 import { dirBlobs, sqliteSql } from "../cloud/src/node.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -51,7 +52,7 @@ function sources() {
 describe("the engine in this process", () => {
   it("a company the cloud does not have is refused, and the failed start is not kept: once it exists, it starts", async () => {
     const c = await cloud();
-    const engines = nodeEngines({ sql: c.sql, blobs: c.blobs, rpId: RP, origin: ORIGIN });
+    const engines = nodeEngines({ sql: c.sql, blobs: c.blobs, rpId: RP, origin: ORIGIN, companyDefaults: TEST_CLOUD_DEFAULTS });
     await expect(engines("t_later0001").status()).rejects.toThrow("no such company");
     await c.company("t_later0001");
     expect(await engines("t_later0001").status()).toMatchObject({ mode: "test_money" });
@@ -62,7 +63,7 @@ describe("the engine in this process", () => {
     const c = await cloud();
     await c.company("t_walknode1");
     const s = sources();
-    const api = nodeEngines({ sql: c.sql, blobs: c.blobs, rpId: RP, origin: ORIGIN, now: () => new Date("2026-11-10T09:00:00Z"), liveFx: s.liveFx, livePayout: s.livePayout })("t_walknode1");
+    const api = nodeEngines({ sql: c.sql, blobs: c.blobs, rpId: RP, origin: ORIGIN, companyDefaults: TEST_CLOUD_DEFAULTS, now: () => new Date("2026-11-10T09:00:00Z"), liveFx: s.liveFx, livePayout: s.livePayout })("t_walknode1");
     const bytes = await pdfOf(EN);
     const up = await api.upload({ bytes, filename: "bergtex.pdf" });
     expect(up.kind).toBe("invoice");
@@ -106,7 +107,7 @@ describe("the engine in this process", () => {
   it("without the live sources: the payment stands on the simulated bank and nothing is asked; no payout to simulate", async () => {
     const c = await cloud();
     await c.company("t_walknode2");
-    const api = nodeEngines({ sql: c.sql, blobs: c.blobs, rpId: RP, origin: ORIGIN })("t_walknode2");
+    const api = nodeEngines({ sql: c.sql, blobs: c.blobs, rpId: RP, origin: ORIGIN, companyDefaults: TEST_CLOUD_DEFAULTS })("t_walknode2");
     const up = await api.upload({ bytes: await pdfOf(EN), filename: "bergtex.pdf" });
     const phone = new FakeAuthenticator();
     const st = await api.passkeyStart();

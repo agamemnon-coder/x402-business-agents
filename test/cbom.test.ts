@@ -1,0 +1,97 @@
+// The Cryptography Bill of Materials (docs/security/cbom.cdx.json, CycloneDX 1.6; npm run cbom, scripts/cbom.ts) cannot
+// go stale: this test greps the product code (src, cloud/src, worker/src; generated *.gen.ts copies aside) for every
+// cryptographic primitive it imports or calls (node:crypto, WebCrypto algorithm names, the noble and viem imports), with
+// its own list of what each token means, and holds the CBOM to it: every primitive found is an asset there, and every
+// file that uses it is among that asset's occurrences. A token this test does not know fails it, so a new algorithm
+// cannot slip in unlisted. And the committed file is what the script generates now.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildCbom, CBOM_PATH, SCAN_ROOTS } from "../scripts/cbom.js";
+
+interface Component { name: string; "bom-ref": string; cryptoProperties: { assetType: string; algorithmProperties?: { nistQuantumSecurityLevel?: number } }; evidence?: { occurrences?: { location: string }[] }; properties?: { name: string; value: string }[] }
+
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? files(p) : /\.(ts|js)$/.test(f) && !/\.gen\.ts$/.test(f) && !/\.d\.ts$/.test(f) ? [p] : [];
+  });
+}
+
+/** Token (regex over the source) → the asset it means, or a function of the match. Independent of scripts/cbom.ts. */
+const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/createHash\("([a-z0-9-]+)"/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!] ?? `unknown hash ${m[1]}`],
+  [/createHmac\("([a-z0-9-]+)"/g, (m) => (m[1] === "sha256" ? "HMAC-SHA-256" : `unknown HMAC ${m[1]}`)],
+  [/create(?:Cipheriv|Decipheriv)\("([a-z0-9-]+)"/g, (m) => (m[1] === "aes-256-gcm" ? "AES-256-GCM" : `unknown cipher ${m[1]}`)],
+  [/hkdf(?:Sync)?\("([a-z0-9]+)"/g, (m) => (m[1] === "sha256" ? "HKDF-SHA-256" : `unknown HKDF ${m[1]}`)],
+  [/generateKeyPair(?:Sync)?\("([a-z0-9-]+)"/g, (m) => ({ ed25519: "Ed25519", ec: "ECDSA P-256", rsa: "RSA" })[m[1]!] ?? `unknown key type ${m[1]}`],
+  [/digest\("(SHA-[0-9]+)"/g, (m) => m[1]!],
+  [/"(sha1|sha384|sha512)"/g, (m) => ({ sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!]!],
+  [/"(ECDSA|ECDH|HMAC|HKDF|AES-GCM|AES-CBC|AES-CTR|AES-KW|RSA-OAEP|RSA-PSS|RSASSA-PKCS1-v1_5|PBKDF2|X25519)"/g, (m) => ({ ECDSA: "ECDSA P-256", ECDH: "ECDH P-256", HMAC: "HMAC-SHA-256", HKDF: "HKDF-SHA-256", "AES-GCM": "AES-GCM", "RSASSA-PKCS1-v1_5": "RSA", "RSA-OAEP": "RSA-OAEP" })[m[1]!] ?? `unknown WebCrypto ${m[1]}`],
+  [/"(ES256|RS256|PS256|EdDSA|ES384)"/g, (m) => ({ ES256: "ECDSA P-256", RS256: "RSA" })[m[1]!] ?? `unknown JOSE ${m[1]}`],
+  [/namedCurve: "([A-Za-z0-9-]+)"/g, (m) => (m[1] === "P-256" || m[1] === "prime256v1" ? "ECDSA P-256" : `unknown curve ${m[1]}`)],
+  [/"(?:Ed25519|ed25519)"/g, () => "Ed25519"],
+  [/"rsa"/g, () => "RSA"],
+  [/from "@noble\/post-quantum\/ml-dsa\.js"|import\("@noble\/post-quantum\/ml-dsa\.js"\)/g, () => "ML-DSA-65"],
+  [/from "@noble\/([a-z-]+)[^"]*"/g, (m) => (m[1] === "post-quantum" ? "ML-DSA-65" : `unknown noble ${m[1]}`)],
+  [/\bkeccak256\b/g, () => "Keccak-256"],
+  [/\b(?:privateKeyToAccount|signTypedData|recoverTypedDataAddress|secp256k1)\b/g, () => "ECDSA secp256k1"],
+  [/\b(?:randomBytes|getRandomValues|randomUUID)\b/g, () => "CSPRNG"],
+];
+
+const root = new URL("..", import.meta.url).pathname;
+const found = new Map<string, Set<string>>();
+for (const dir of SCAN_ROOTS) {
+  for (const f of files(join(root, dir))) {
+    const rel = f.slice(root.length);
+    const text = readFileSync(f, "utf8");
+    for (const [re, name] of TOKENS) for (const m of text.matchAll(re)) {
+      const n = name(m);
+      if (!found.has(n)) found.set(n, new Set());
+      found.get(n)!.add(rel);
+    }
+  }
+}
+
+describe("the Cryptography Bill of Materials", () => {
+  const committed = JSON.parse(readFileSync(join(root, CBOM_PATH), "utf8")) as { bomFormat: string; specVersion: string; components: Component[] };
+
+  it("is CycloneDX 1.6, and the committed file is what npm run cbom generates now", () => {
+    expect(committed).toMatchObject({ bomFormat: "CycloneDX", specVersion: "1.6" });
+    expect(`${JSON.stringify(buildCbom(), null, 2)}\n`).toBe(readFileSync(join(root, CBOM_PATH), "utf8"));
+  });
+
+  it("knows every cryptographic token the code uses (none unknown)", () => {
+    expect([...found.keys()].filter((k) => k.startsWith("unknown"))).toEqual([]);
+    expect(found.size).toBeGreaterThan(10);
+  });
+
+  it("lists every primitive the code uses, with every file that uses it", () => {
+    const byName = new Map(committed.components.map((c) => [c.name, c]));
+    for (const [name, where] of found) {
+      // AES-GCM in WebCrypto names its key length elsewhere: it is AES-256-GCM (sealed fields) or AES-128-GCM (Web Push).
+      const assets = name === "AES-GCM" ? ["AES-256-GCM", "AES-128-GCM"] : [name];
+      const listed = assets.map((a) => byName.get(a)).filter((c): c is Component => c !== undefined);
+      expect({ name, listed: listed.length === assets.length }).toEqual({ name, listed: true });
+      const locations = new Set(listed.flatMap((c) => c.evidence?.occurrences?.map((o) => o.location) ?? []));
+      for (const f of where) expect({ name, f, listed: locations.has(f) }).toEqual({ name, f, listed: true });
+    }
+  });
+
+  it("says each asset's quantum status, and the post-quantum ones by name", () => {
+    for (const c of committed.components) {
+      expect({ c: c.name, status: c.properties?.some((p) => p.name === "purser:quantum-status" && p.value.length > 20) }).toEqual({ c: c.name, status: true });
+    }
+    const level = (n: string) => committed.components.find((c) => c.name === n)?.cryptoProperties.algorithmProperties?.nistQuantumSecurityLevel;
+    expect(level("ML-DSA-65")).toBe(3);
+    expect(level("Ed25519")).toBe(0);
+    expect(level("ECDSA P-256")).toBe(0);
+    const tls = committed.components.find((c) => c.name === "TLS 1.3 (Cloudflare edge)");
+    expect(JSON.stringify(tls)).toContain("X25519MLKEM768");
+    // The security index gives the count, in bold in its row; post-quantum.md names the library's exact version.
+    expect(readFileSync(join(root, "docs/security/README.md"), "utf8")).toContain(`**${committed.components.length}** cryptographic assets in the CBOM`);
+    const pinned = (JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { dependencies: Record<string, string> }).dependencies["@noble/post-quantum"]!;
+    expect(pinned).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(readFileSync(join(root, "docs/security/post-quantum.md"), "utf8")).toContain(`@noble/post-quantum@${pinned}`);
+  });
+});

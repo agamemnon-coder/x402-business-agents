@@ -14,7 +14,12 @@
 //   npm run verify-audit -- rotate --new-key <pem file>
 //       a checkpoint signed with the current key that introduces the new one, then one signed with the new one. Stop the
 //       runner first; then set PURSER_CHECKPOINT_KEY_FILE to the new file and start it again
-//   npm run verify-audit -- keygen --out <file>    a new Ed25519 key (PKCS#8 PEM, mode 0600), never inside this repo
+//   npm run verify-audit -- keygen --out <file>    a new Ed25519 key (PKCS#8 PEM, mode 0600), never inside this repo;
+//       prints its public key and the ML-DSA-65 public key derived from it (30 Nov: checkpoints are hybrid, Ed25519 +
+//       ML-DSA-65; pin both, --trust <ed25519 key>,<ml-dsa-65 key>), and writes both beside it as <file>.pub.json
+//
+// Each checkpoint is labelled by how it was signed: Ed25519 only (written before hybrid signatures) or hybrid; a hybrid
+// one passes only when both signatures verify (docs/security/post-quantum.md).
 //
 // Exit code 0 when all is well, 1 on a finding, 2 on a usage or configuration error. Nothing secret is printed: the
 // public key and its id only.
@@ -24,6 +29,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { verifyCheckpointedLedger, keyIdOf, normalisePublicKey, rawPublicKey } from "../audit/checkpoint.js";
 import { checkpointSigner, checkpointStore, CHECKPOINT_ENV, trustedKeys, writeCheckpoint } from "../audit/checkpointer.js";
+import { HYBRID_SCHEME, pqKeyIdOf, pqSignerFor, schemeWords } from "../audit/pq.js";
 import type { AuditRowStored } from "../audit/log.js";
 import { openDb } from "../db/open.js";
 
@@ -53,7 +59,9 @@ if (command === "keygen") {
   const { privateKey } = generateKeyPairSync("ed25519");
   writeFileSync(out, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600, flag: "wx" });
   const pub = rawPublicKey(privateKey);
-  console.log(`key      ${out} (mode 0600)\npublic   ${pub}\nkey id   ${keyIdOf(pub)}\nPin the public key where auditors can see it; set ${CHECKPOINT_ENV.keyFile}=${out} on the runner.`);
+  const pq = pqSignerFor(privateKey);
+  writeFileSync(`${out}.pub.json`, `${JSON.stringify({ sig_scheme: HYBRID_SCHEME, ed25519: { key_id: keyIdOf(pub), public_key: pub }, ml_dsa_65: { key_id: pq.keyId, public_key: pq.publicKey } }, null, 2)}\n`, { flag: "wx" });
+  console.log(`key      ${out} (mode 0600)\npublic   ${pub}\nkey id   ${keyIdOf(pub)}\nML-DSA-65 key id ${pq.keyId} (derived from it; public key in ${out}.pub.json)\nPin both public keys where auditors can see them (--trust <ed25519>,<ml-dsa-65>); set ${CHECKPOINT_ENV.keyFile}=${out} on the runner.`);
   process.exit(0);
 }
 
@@ -71,7 +79,7 @@ if (command === "init" || command === "checkpoint" || command === "rotate") {
   }
   const r = writeCheckpoint(db, { init: command === "init", acceptTail: args.includes("--accept-tail"), rotateTo });
   if (!r.ok) fail(`REFUSED  ${r.reason}`, 1);
-  for (const c of r.checkpoints) console.log(`ok    checkpoint ${c.n}: ${c.entries} rows, head ${c.head.slice(0, 16)}…, key ${c.key_id}${c.rotate_to ? `, introduces key ${c.rotate_to.key_id}` : ""}`);
+  for (const c of r.checkpoints) console.log(`ok    checkpoint ${c.n}: ${c.entries} rows, head ${c.head.slice(0, 16)}…, key ${c.key_id}${c.pq_public_key ? ` + ML-DSA-65 ${pqKeyIdOf(c.pq_public_key)}` : ""}${c.rotate_to ? `, introduces key ${c.rotate_to.key_id}` : ""}`);
   if (rotateTo) console.log(`Now set ${CHECKPOINT_ENV.keyFile} to ${opt("--new-key")} and start the runner again; key ${signer.keyId} signs nothing more.`);
   process.exit(0);
 }
@@ -97,5 +105,7 @@ const res = verifyCheckpointedLedger({
   maxTailAgeMs: ageMin ? Number(ageMin) * 60_000 : undefined,
 });
 console.log(`${res.ok ? "ok  " : "FAIL"}  ${res.rows} audit rows, ${res.checkpoints} checkpoint(s)${res.latest ? `; latest ${res.latest.n} covers ${res.latest.entries} rows at ${res.latest.ts}, key ${res.latest.key_id}` : ""}; pinned ${trusted.map(keyIdOf).join(", ")}`);
-for (const p of res.problems) console.log(`FAIL  ${p.code}  ${p.detail}`);
+if (res.schemes.ed25519) console.log(`note  ${res.schemes.ed25519} checkpoint(s) ${schemeWords("ed25519")}${res.hybridFrom ? `: 1..${res.hybridFrom - 1}` : ""}`);
+if (res.schemes[HYBRID_SCHEME]) console.log(`note  ${res.schemes[HYBRID_SCHEME]} checkpoint(s) ${schemeWords(HYBRID_SCHEME)}${res.hybridFrom ? `, from checkpoint ${res.hybridFrom}` : ""}`);
+for (const p of res.problems) console.log(`${p.code === "pq_not_checked" ? "NOT CHECKED" : "FAIL"}  ${p.code}  ${p.detail}`);
 process.exit(res.ok ? 0 : 1);

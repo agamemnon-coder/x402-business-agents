@@ -38,7 +38,7 @@ Once it is published: `npm install purser-client`. Or use it from this repositor
 ## Quickstart
 
 ```sh
-export PURSER_URL=https://purser.example.com     # your Purser Cloud
+export PURSER_BASE_URL=https://purser.example.com     # your Purser Cloud (PURSER_URL works too)
 export PURSER_API_KEY=pck_...                    # an owner makes it: scopes read and propose; never in code
 ```
 
@@ -81,9 +81,11 @@ console.log(p.status);   // PENDING_APPROVAL, then APPROVED and EXECUTED, or REJ
 - Pass `fetch` to use your own (a proxy, a test).
 - Each request is given up after `timeoutMs` (30,000 by default; 0 for none), and `signal` (an `AbortSignal`) stops
   every request of the client, and any wait before a retry, when it fires.
-- A read (GET) answered 429 or 5xx is tried again up to `retries` times (2 by default), waiting as the answer's
-  `Retry-After` says (at most a minute), else 0.5 s, 1 s, 2 s with jitter. Filing a payment is never tried again by the
-  client: check `getProposal` or `listPayableInvoices` first.
+- Every POST carries an `Idempotency-Key`: a new UUID, or yours (`proposePayment(id, { idempotencyKey })`). Purser
+  Cloud answers the same key and request within 24 hours with the first answer, so the payment is filed once.
+- A read (GET), or a POST with its `Idempotency-Key`, answered 429 or 5xx is tried again up to `retries` times (2 by
+  default; every try the same key), waiting as the answer's `Retry-After` says (at most a minute), else 0.5 s, 1 s, 2 s
+  with jitter. With `idempotencyKeys: false` a POST carries no key and is never tried again.
 - Requests carry `User-Agent: purser-client/<version>`. A proposal's `status` is a `ProposalStatus`
   (`PENDING_APPROVAL`, `APPROVED`, `EXECUTED`, `FAILED`, `REJECTED` or `EXPIRED`). `Purser.fromEnv()` reads
-  `PURSER_URL` and `PURSER_API_KEY` where the platform has `process.env`; elsewhere pass the values.
+  `PURSER_BASE_URL` (or `PURSER_URL`) and `PURSER_API_KEY` where the platform has `process.env`; elsewhere pass the values.

@@ -15,6 +15,9 @@ import { join } from "node:path";
 import type { Page } from "playwright";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
+// 30 Nov: a company made here through the admin route is a real company to the engine, which now starts it with
+// a 10-minute cancel window; the walk sets the test values, labelled (test/support/cloud.ts TEST_CLOUD_DEFAULTS).
+import { TEST_CLOUD_DEFAULTS } from "../support/cloud.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { LIVE } from "../../cloud/src/tryCopy.js";
 import { gotoLoaded, launchBrowser } from "./support/browser.js";
@@ -32,7 +35,7 @@ const env: CloudEnv = {
   sql: sqliteSql(":memory:"), blobs: dirBlobs(join(dir, "blobs")), sessionSecret: "t".repeat(48), adminTokenSha256: createHash("sha256").update(ADMIN).digest("hex"),
   rpId: "localhost", origin: ORIGIN, rate: { perMinute: 100_000, signInPerMinute: 100_000, failedAuthPerMinute: 100_000 }, tryIt: {},
 };
-env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN });
+env.engine = nodeEngines({ companyDefaults: TEST_CLOUD_DEFAULTS, sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN });
 await handle(new Request(`${ORIGIN}/v1/try/admin`, { method: "POST", headers: { authorization: `Bearer ${ADMIN}`, "content-type": "application/json" }, body: JSON.stringify({ op: "set", key: "starts", value: "on" }) }), env);
 
 const server = createServer(async (req, res) => {

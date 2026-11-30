@@ -5,7 +5,11 @@
 
 export interface PublicKeyXY { x: string; y: string }
 export interface AssertionB64 { authenticatorData: string; clientDataJSON: string; signature: string }
-export interface Expected { challenge: string; origin: string; rpId: string; lastCounter: number }
+/**
+ * deviceBound (30 Nov, src/policy/deviceBound.ts): the company requires device-bound approval keys, so an assertion
+ * whose authenticator data says the credential is backup eligible (BE, a synced passkey) is refused.
+ */
+export interface Expected { challenge: string; origin: string; rpId: string; lastCounter: number; deviceBound?: boolean }
 export type Verdict = { ok: true; counter: number } | { ok: false; why: string };
 
 const fromB64u = (s: string): Uint8Array => {
@@ -50,6 +54,7 @@ export async function verifyAssertion(a: AssertionB64, key: PublicKeyXY, exp: Ex
     const flags = authData[32]!;
     if (!(flags & 0x01)) return { ok: false, why: "user presence" };
     if (!(flags & 0x04)) return { ok: false, why: "user verification" };
+    if (exp.deviceBound && (flags & 0x08)) return { ok: false, why: "backup eligible" };
     const counter = ((authData[33]! << 24) | (authData[34]! << 16) | (authData[35]! << 8) | authData[36]!) >>> 0;
     const pub = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: key.x, y: key.y, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
     const cdHash = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(clientData)));

@@ -27,6 +27,7 @@ import type { PlanGate } from "./planGate.js";
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { planEntity, refusalCode } from "../policy/entities.js";
 import { planRequestId } from "./requestId.js";
+import { sepaFeeReserveCents } from "./sepa.js";
 
 export interface SupplierPaymentTerms extends Terms {
   kind: "supplier_payment";
@@ -106,9 +107,12 @@ export function commitmentsCents(db: DB, currency: string): number {
 /**
  * The fee reserve per method and currency (CFO policy `fee_reserve.<METHOD>.<CUR>`, src/policy/rules.ts). The defaults
  * are safety margins, not Airwallex's prices (it does not quote a payout fee in advance): SWIFT as the Kit 11 EUR
- * ceiling and an equivalent elsewhere, LOCAL none. To confirm against the sandbox's recorded fees before going live.
+ * ceiling and an equivalent elsewhere, LOCAL none, except LOCAL EUR (SEPA), which holds back the EUR 2.69 the sandbox
+ * charged on 10 November (./sepa.ts). To confirm against the sandbox's recorded fees before going live.
  */
 export function feeReserveFor(db: DB, method: Method, currency: string): number {
+  // LOCAL EUR is SEPA: what the sandbox charged (./sepa.ts), not rules.ts's 0.00, unless the CFO set the key.
+  if (method === "LOCAL" && currency === "EUR") return sepaFeeReserveCents(db);
   return toCents(policyValue(db, `fee_reserve.${method}.${currency}`) || fromCents(feeReserveDefaultCents(method, currency)));
 }
 

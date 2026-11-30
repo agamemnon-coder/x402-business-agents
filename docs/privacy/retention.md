@@ -10,8 +10,12 @@ personal and financial information"). What is stored, where and on which legal b
 
 ## Principles
 
-1. **Keep the books, as they are.** Bookkeeping is kept for seven years (Article 2:10 BW, Article 52 AWR). Purser Cloud
-   keeps a company's bookkeeping until 31 December of the seventh year after its last record, then purges it whole.
+1. **Keep the books, as they are, while the company uses Purser; then follow its choice.** A company must keep its
+   bookkeeping for seven years (Article 2:10 BW, Article 52 AWR): that is the company's duty, as controller. Purser
+   Cloud keeps a company's books unchanged while it uses Purser. When it leaves, it takes its export, and Purser deletes
+   its books whole **30 days** later (the grace period), unless the company instructs Purser to archive them; only then
+   does Purser keep them, until 31 December of the seventh year after their last record. (30 November, compliance
+   review: before, Purser kept every departed company's books those seven years on its own authority.)
 2. **Never rewrite audit evidence.** The audit log and the ledger are hash chains: each row's hash covers the one before.
    They are kept unchanged or deleted whole, never edited, so the chains still verify after any minimisation.
 3. **Minimise the personal data around the books at once.** Names, e-mail addresses, phone numbers, passkeys, sessions
@@ -26,7 +30,7 @@ personal and financial information"). What is stored, where and on which legal b
 
 | Category | Examples | Kept for | Then |
 |---|---|---|---|
-| Statutory bookkeeping | Invoices and their documents and e-mails, suppliers with their bank details, payments, transactions, the ledger, the audit log, pushes to bookkeeping packages, the Airwallex account record | Seven years: until 31 December of the seventh year after the company's last record | Purged whole by the daily job (`purgeExpired`), documents and the company's engine included |
+| Statutory bookkeeping | Invoices and their documents and e-mails, suppliers with their bank details, payments, transactions, the ledger, the audit log, pushes to bookkeeping packages, the Airwallex account record | While the company uses Purser. After it leaves: 30 days after its export (the grace period); or, on the company's recorded instruction to archive, until 31 December of the seventh year after its last record | Purged whole by the daily job (`purgeExpired`), documents and the company's engine included |
 | People's identity and contact | Names, e-mail addresses, linked sign-in accounts | While the person has access | On erasure or offboarding: name replaced by a pseudonym, e-mail and links removed at once. The row (an id and a role) stays until the purge, so the records that name the id still read |
 | Authentication | Passkeys, sessions, invites, keys | While the person or key is in use | Passkeys removed and keys revoked on erasure or offboarding; sessions deleted a day after expiry, on the person's erasure and at offboarding |
 | Message targets | The webhook, alert phone numbers and e-mail addresses, Slack and Teams hooks (sealed at rest, [data-inventory.md](data-inventory.md#secrets-at-rest-in-purser-cloud)) | Until an owner removes them | An e-mail target that is an erased person's own address is deleted on that erasure; all are deleted at offboarding; the alert log keeps only a masked target, replaced by `[removed]` |
@@ -64,7 +68,10 @@ words it. The same request works without the console.
 **What happens, in one transaction:**
 
 1. The account closes: every key is revoked, every session ends, the connected accounts' tokens are deleted, and the
-   purge day is set (seven years after the company's last record).
+   purge day is set: the end of the **30-day grace period** (`OFFBOARD_GRACE_DAYS`, `graceDay` in
+   [cloud/src/privacy.ts](../../cloud/src/privacy.ts)), or, when the request carries the company's instruction to
+   archive (`archive_years: 7`; in the console, the box in step 4), 31 December of the seventh year after the company's
+   last record (`purgeDay`). Any other period is refused. The instruction is recorded with who gave it and when.
 2. Each person's name becomes `Former member <id>` and their e-mail is removed; their passkeys, linked sign-in accounts,
    sessions, open invites and owner recovery requests are deleted. The company's engine first revokes each person's
    approval passkey.
@@ -72,14 +79,18 @@ words it. The same request works without the console.
 4. The bookkeeping is not touched: every row of the statutory tables, the documents and the e-mails stay as they were,
    and both hash chains still verify.
 5. It is recorded: a `company.offboarded` event in the company's security events, and an `access.change` row in the
-   platform's security log, with the counts and the export's id; never a name.
+   platform's security log, with the counts, the export's id, the purge day and the archive instruction (who, when,
+   seven years) or none; never a name.
 
 **Afterwards.** The export's parts stay downloadable for the rest of their day, by the links already issued. On the
-purge day the daily job deletes every row and document of the company and wipes its engine; a tombstone keeps the
-company's address from being given to anyone else.
+day after the purge day the daily job deletes every row and document of the company and wipes its engine; a tombstone
+keeps the company's address from being given to anyone else. During the grace period nobody can sign in (the account
+is closed); a company that finds a fault in its export writes to the privacy contact before the grace period ends.
+There is no route yet for the platform administrator to export a closed company again; until there is, the books
+are still there for the 30 days and the administrator can delay the purge by hand (an open item below).
 
-`POST /v1/close` (closing without the minimisation above) still exists for owners and admin keys; offboarding is the
-complete procedure.
+`POST /v1/close` (closing without the minimisation above) still exists for owners and admin keys; it sets the same
+30-day grace period and takes no archive instruction. Offboarding is the complete procedure.
 
 ## Erasing one person
 
@@ -97,12 +108,17 @@ owner cannot be erased; the company is offboarded instead.
   changed. They record actors by role, agent or id, and the runner strips secrets before it writes them. They are kept
   for the statutory period and deleted whole.
 - **Supplier records.** A sole trader's name and bank details are personal data, and they are also the bookkeeping the
-  law asks to keep. They are kept until the purge day, the seven years of the books; the public /privacy page says so.
+  law asks the company to keep. They are kept with the books until the purge day (30 days after leaving, or the seven
+  years when the company instructs the archive); the public /privacy page says so.
 - **The e-mails invoices came in.** Kept as the invoice as received. The owner should confirm with the adviser whether
   the e-mail itself must be kept, or only its attachment; if only the attachment, the e-mail could be deleted at
   offboarding.
 - **The public blockchain.** Testnet payments between agents are on a public chain and cannot be deleted. Purser writes
-  addresses, amounts and hashes there, never a name or an e-mail address.
+  addresses, amounts and hashes there, never a name or an e-mail address. Since 30 November it is a rule in the code
+  ([src/compliance/publicChain.ts](../../src/compliance/publicChain.ts), held by
+  `test/compliance-public-chain.test.ts`): an on-chain address Purser creates or registers belongs to a company or to
+  one of its AI agents, never to a natural person. The impact of a counterparty's own address is weighed in the
+  [DPIA](../compliance/dpia-purser-cloud.md#the-public-chain).
 
 ## Open items
 
@@ -112,6 +128,12 @@ owner cannot be erased; the company is offboarded instead.
 - The 180 days for the demo's feedback (closed 30 November; it had no automatic deletion) are the engineering team's
   choice, to be confirmed with the adviser like the other periods.
 - The 12 months for a pilot request (30 November) are the owner's decision, to be confirmed with the adviser too.
+- The 30-day grace period after leaving (30 November, compliance review) is the engineering team's proposal, to be
+  confirmed with the adviser; so is what the archive instruction covers (the books whole, as they are). There is no
+  route to export a closed company again, or to keep its books longer than the grace period when it forgot to
+  instruct the archive: the owner decides whether to add one (the platform administrator can change `purge_after` by
+  hand meanwhile). Companies closed before 30 November keep the purge day set then (seven years); the owner decides
+  whether to ask them.
 - Data processing agreements and transfer mechanisms for the subprocessors
   ([data-inventory.md](data-inventory.md#subprocessors-the-code-calls)) are for the owner and the adviser: the list of
   what only the owner can do is [owner-checklist.md](owner-checklist.md).
@@ -126,7 +148,8 @@ owner cannot be erased; the company is offboarded instead.
   as they were; the bookkeeping and its documents are kept byte for byte and both hash chains still verify; the purge
   comes only after the retention day; expired recovery requests are pruned.
 - [test/cloud-retention.test.ts](../../test/cloud-retention.test.ts): erasure keeps the books; a closed company is purged
-  only after seven full years, and no other company.
+  only after its 30-day grace period, and no other company; an archive instruction keeps the books seven years and is
+  recorded (test/cloud-offboarding.test.ts).
 - [test/cloud-mail-privacy.test.ts](../../test/cloud-mail-privacy.test.ts): erasure deletes the person's session rows
   and the e-mail alert targets that are their address (another person's are kept), and records both counts.
 - [test/cloud-try-extras.test.ts](../../test/cloud-try-extras.test.ts): the demo's feedback is kept 180 days by its

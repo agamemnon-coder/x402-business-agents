@@ -550,3 +550,7 @@ be0834119cfa621a039aaea54f332f450b99b7fe:docs/runs/2026-11-21-try-concurrent/run
 # fuzz/corpus/approval-terms/P-0001.json and P-0002.json in 2a99b50: the Jazzer.js seeds copy test/fixtures/proposals.json; credential_hash is the same public keccak hash of a mandate credential, not a secret (checked for both seeds).
 2a99b5003ac022926e35891246321015f34f67b6:fuzz/corpus/approval-terms/P-0001.json:generic-api-key:1
 2a99b5003ac022926e35891246321015f34f67b6:fuzz/corpus/approval-terms/P-0002.json:generic-api-key:1
+# src/cli/restoreDrill.ts in 67eb148: a list of environment variable NAMES the drill clears before it runs (no value is in the file).
+67eb14877b29135b0f4b4911e20d3ba1eb92f065:src/cli/restoreDrill.ts:generic-api-key:14
+# test/device-bound-keys.test.ts in b9f65ef: a YubiKey model's public AAGUID (an authenticator model id from the FIDO metadata), not a key.
+b9f65ef9fe0b211b3f0302a9c20a8f272d0dba5d:test/device-bound-keys.test.ts:generic-api-key:25

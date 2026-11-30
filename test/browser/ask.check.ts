@@ -221,14 +221,14 @@ const shot = async (page: Page, name: string) => { if (shots) await page.screens
   await page.locator("#ptog").click();
   ok(!(await page.locator("#detail").isVisible()) && await page.evaluate(() => localStorage.getItem("purser.ask.panel") === "0"), "and closes it again");
   const row = await page.locator(".icard li").first().innerText();
-  ok(/Bergtex Textil GmbH/.test(row) && /BTX-2026-24/.test(row) && /EUR 1,309\.00/.test(row) && !/Alpine|4,320/.test(await page.locator("main").innerText()), `the card is the demo company's own record (${row.replace(/\s+/g, " ")})`);
+  ok(/Bergtex Textil GmbH/.test(row) && /BTX-2026-24/.test(row) && /EUR 480\.00/.test(row) && !/Alpine|4,320/.test(await page.locator("main").innerText()), `the card is the demo company's own record (${row.replace(/\s+/g, " ")})`);
   const track = await page.locator(".msg.bot .track li").evaluateAll((ls) => ls.map((l) => l.className));
   ok(JSON.stringify(track) === JSON.stringify(["done", "done", "now", "todo"]), `the tracker in its real states (${JSON.stringify(track)})`);
   ok((await page.locator(".msg.bot .fups button").allInnerTexts()).join("|") === "Review and approve|Show the checks|View evidence", "the three follow-ups");
   await page.locator(".icard .rv").first().click();
   const panel = await page.locator("#detail").innerText();
   const approve = await page.locator("#detail a.approve").getAttribute("href");
-  ok(/EUR 1,309\.00/.test(panel) && /…3000/.test(panel) && /CFO approval \(Face ID\)/.test(panel) && approve === "/#/invoices/AP-0005", `the detail panel: amount, masked account, verification; Approve opens the invoice's page (${approve})`);
+  ok(/EUR 480\.00/.test(panel) && /…3000/.test(panel) && /CFO approval \(Face ID\)/.test(panel) && approve === "/#/invoices/AP-0005", `the detail panel: amount, masked account, verification; Approve opens the invoice's page (${approve})`);
   ok(/never approves, pays or writes/.test(panel), "it says Ask Purser never approves");
   ok((await page.locator("#convos button").count()) === 1 && await page.evaluate(() => (localStorage.getItem("purser.ask.convos") ?? "").includes("Which invoices")), "the conversation is kept in this browser and listed");
   await sane(page, "the agent app");

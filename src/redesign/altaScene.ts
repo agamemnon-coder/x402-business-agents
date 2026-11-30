@@ -135,6 +135,10 @@ export const ALTA_SCENE_CSS = `.ascene { padding: 18px 20px 14px; display: grid;
 .as-s b { font-size: 16.5px; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .as-s small { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .as-s a.pf, .as-then a.pf { font-size: 14px; display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; }
+/* The link on the red tint: the accent read 4.46:1 there (axe, 30 Nov); one step darker in light, the accent in dark. */
+.as-s.s3 a.pf { color: #1d4ed8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .as-s.s3 a.pf { color: var(--accent); } }
+:root[data-theme="dark"] .as-s.s3 a.pf { color: var(--accent); }
 .as-fig { margin: 0; min-width: 0; }
 .as-chart { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto; overflow: visible; }
 .as-base { stroke: var(--border); stroke-width: 2; }

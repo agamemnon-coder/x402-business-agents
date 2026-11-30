@@ -82,7 +82,7 @@ const nextId = () => (seq += 7n).toString();
 
 export interface LedgerAccount { id: string; account_id: string | null; name: string; account_type: string; allowed_document_types: string[]; active: boolean }
 export interface TaxRate { id: string; name: string; percentage: string; tax_rate_type: string; active: boolean }
-interface Contact { id: string; company_name: string; customer_id: string; tax_number: string | null; bank_account: string | null; country: string | null }
+interface Contact { id: string; company_name: string; customer_id: string; tax_number: string | null; bank_account: string | null; country: string | null; sepa_iban?: string | null; sepa_iban_account_name?: string | null; sepa_bic?: string | null }
 interface Detail { id: string; description: string; price: string; amount: string; tax_rate_id: string; ledger_account_id: string; project_id: string | null; total_price_excl_tax_with_discount: string }
 interface Invoice {
   id: string; contact_id: string; reference: string; date: string; due_date: string; currency: string; state: string;
@@ -130,6 +130,22 @@ export class FakeMoneybird {
   /** VAT per detail, the way this stand-in computes it (whole cents, half up); a test may override. */
   vatOf = (netCents: number, pct: number) => Math.round((netCents * pct) / 100);
   readonly transport = new RecordingTransport((req) => this.handle(req));
+
+  /**
+   * A supplier and a bill the company's bookkeeper entered in Moneybird itself (ERP-is-the-master mode, src/erp/master.ts):
+   * state new or saved is a draft, open or late booked and unpaid. Amounts in whole cents, VAT included.
+   */
+  addSupplier(c: { name: string; iban: string; bic: string; accountName?: string }): string {
+    const contact: Contact = { id: nextId(), company_name: c.name, customer_id: nextId(), tax_number: null, bank_account: null, country: "DE", sepa_iban: c.iban, sepa_iban_account_name: c.accountName ?? c.name, sepa_bic: c.bic };
+    this.contacts.set(contact.id, contact);
+    return contact.id;
+  }
+  addBill(b: { contactId: string; reference: string; grossCents: number; state?: string; dueDate?: string; currency?: string }): string {
+    const inv: Invoice = { id: nextId(), contact_id: b.contactId, reference: b.reference, date: "2026-11-20", due_date: b.dueDate ?? "2026-12-15", currency: b.currency ?? "EUR", state: b.state ?? "open",
+      total_price_excl_tax: money(b.grossCents), total_price_incl_tax: money(b.grossCents), details: [], payments: [], attachments: [] };
+    this.invoices.set(inv.id, inv);
+    return inv.id;
+  }
 
   /** The next request that matches gets `answer` (or is done and its answer lost). */
   plan(when: (req: HttpRequest) => boolean, answer: HttpResponse | "drop-after-doing") { this.planned.push({ when, answer }); }
@@ -194,6 +210,11 @@ export class FakeMoneybird {
     if (req.method === "GET" && p === "/ledger_accounts") return this.json(200, this.ledger.map((l) => ({ parent_id: null, ...l, administration_id: Number(this.admin) })));
     if (req.method === "GET" && p === "/tax_rates") return paged(this.tax.map((t) => ({ show_tax: true, country: null, ...t, administration_id: Number(this.admin) })));
     if (req.method === "GET" && p === "/contacts") return paged([...this.contacts.values()]);
+    const oneContact = /^\/contacts\/(\d+)$/.exec(p);
+    if (req.method === "GET" && oneContact) {
+      const c = this.contacts.get(oneContact[1]!);
+      return c ? this.json(200, c) : this.error(404, "record not found");
+    }
     const byCustomer = /^\/contacts\/customer_id\/(.+)$/.exec(p);
     if (req.method === "GET" && byCustomer) {
       const c = [...this.contacts.values()].find((x) => x.customer_id === decodeURIComponent(byCustomer[1]!));
@@ -221,7 +242,8 @@ export class FakeMoneybird {
     if (req.method === "GET" && p === "/documents/purchase_invoices") {
       const f = Object.fromEntries((q.get("filter") ?? "").split(",").filter(Boolean).map((t) => [t.slice(0, t.indexOf(":")), t.slice(t.indexOf(":") + 1)]));
       // Without a filter Moneybird lists this year only; with one, only what the filter says.
-      const all = [...this.invoices.values()].filter((x) => (!f.contact_id || x.contact_id === f.contact_id) && (!f.reference || x.reference === f.reference) && (q.get("filter") ? true : x.date.startsWith("2026")));
+      const states = f.state && f.state !== "all" ? f.state.split("|") : null;
+      const all = [...this.invoices.values()].filter((x) => (!f.contact_id || x.contact_id === f.contact_id) && (!f.reference || x.reference === f.reference) && (!states || states.includes(x.state)) && (q.get("filter") ? true : x.date.startsWith("2026")));
       return paged(all.map((x) => this.invoiceView(x)));
     }
     if (req.method === "POST" && p === "/documents/purchase_invoices") {

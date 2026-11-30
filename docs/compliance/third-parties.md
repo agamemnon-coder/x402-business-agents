@@ -70,6 +70,33 @@ flowchart LR
 | **ElevenLabs** | None in the product: only scripts that voice the demo film | The film's script (Public) | not in the product | `api.elevenlabs.io` | not documented in this repository | none | Any voice, or none |
 | **Sigstore (Rekor)** | Records and returns the transparency log entries of Purser's releases (npm run transparency) | A SHA-256 digest of a release's evidence, its Ed25519 signature and the public key; no company or personal data (Public) | optional (opt-in) | `rekor.sigstore.dev` | Sigstore's public-good instance (docs/transparency/) | none: Sigstore's public-good service on its terms of use | Another transparency log, or the signed digests in the repository alone |
 
+## Transfers (GDPR Chapter V)
+
+Per provider: who Purser would contract with, that entity's country, where the data is processed, when its listing under the EU-US Data Privacy Framework (DPF) was checked, and the mechanism in place. A transfer is a recipient outside the EEA in a country without an adequacy decision; a United States recipient counts as adequate only once its DPF listing is checked and found. "Not recorded" and "not checked" mean exactly that: the repository holds no such fact yet. The transfer impact assessment template is [templates/tia.md](templates/tia.md).
+
+| Provider | Contracting entity | Entity's country | Data processed in | DPF listing checked | Mechanism | Chapter V |
+|---|---|---|---|---|---|---|
+| **Airwallex** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Visa, through Airwallex Airi** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Alta (formerly Metal)** | not recorded | not recorded | public chain | not checked | none recorded | public chain: keep personal data off |
+| **Anthropic (Claude API)** | not recorded | not recorded | US | not checked | none recorded | **transfer: needs a mechanism** |
+| **Cloudflare** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **GitHub** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **T:0** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Moneybird** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Xero** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Intuit QuickBooks Online** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Exact Online** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Odoo** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Microsoft (Entra ID, Graph, Business Central, Teams)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Google (Sign-In, Gmail, Drive, Sheets)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Apple (Sign in with Apple)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Slack** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Resend** | not recorded | not recorded | US | not checked | none recorded | **transfer: needs a mechanism** |
+| **Twilio** | not recorded | not recorded | US | not checked | none recorded | **transfer: needs a mechanism** |
+| **ElevenLabs** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+| **Sigstore (Rekor)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
+
 ## How it is kept true
 
 - `test/compliance-third-parties.test.ts` reads every `https://` host written in `src/`, `cloud/src/` and `worker/src/`. Each is either a provider's host here, or listed in the test as not called (a documentation link, an explorer link, Purser's own deployments, a placeholder in a test case), with the reason. A new outside host fails the test until it is registered; a host here that the code no longer names fails it too.

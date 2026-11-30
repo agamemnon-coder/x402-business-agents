@@ -193,8 +193,9 @@ describe("an approval alert on every channel", () => {
     const real = c.env.outbound!;
     c.env.outbound = async (url, init) => { await gate; return real(url, init); };
     const id = await fileForCfo();
-    // The push has its answer; the alert waits for the provider.
-    expect(later).toHaveLength(1);
+    // The push has its answer; the alert waits for the provider. (Each request also hands over its forwarding of new
+    // security events to the company's outside copies, cloud/src/evidenceSink.ts: more than the one alert waits.)
+    expect(later.length).toBeGreaterThanOrEqual(1);
     expect(to("api.twilio.com")).toHaveLength(0);
     release();
     await Promise.all(later);
