@@ -108,7 +108,7 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),
       // ENGINE_JURISDICTION global: local workerd throws "Jurisdiction restrictions are not implemented in workerd" (30 Nov);
       // Cloudflare places the EU objects. The EU path itself is tested in test/cloud-engine-placement*.test.ts.
-      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", SESSION_SECRET, ADMIN_TOKEN_SHA256, ...(checkpoints ? { PURSER_CLOUD_CHECKPOINT_KEY: CHECKPOINT_SECRET } : {}) },
+      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", ENGINE_TEST_DEFAULTS: "on", SESSION_SECRET, ADMIN_TOKEN_SHA256, ...(checkpoints ? { PURSER_CLOUD_CHECKPOINT_KEY: CHECKPOINT_SECRET } : {}) },
     }));
     workerd = await wrangler.unstable_startWorker({ config: join(dir, "wrangler.json"), dev: { persist: false, watch: false, remote: false, inspector: false, logLevel: "error", server: { hostname: "127.0.0.1", port: 0 } } });
     await workerd.ready;

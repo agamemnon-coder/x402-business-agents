@@ -30,6 +30,15 @@ export const TRY_DEMO_DEFAULTS: CompanyDefaults = {
   values: { [COOLDOWN_KEY]: "0", "approval.anomaly_first_eur": "", "approval.anomaly_new_payee_eur": "", "ap.alone_hour_count": "50", "ap.alone_day_eur": "100000.00", "ap.alone_hour_eur": "100000.00" },
 };
 
+/**
+ * A test run's own values (30 Nov): the Worker var ENGINE_TEST_DEFAULTS=on, set only by tests that run the real Worker
+ * (test/cloud-engine-workerd.test.ts, test/cloud-edge-workerd.test.ts) so a payment is paid once approved; no
+ * deployment sets it (test/company-defaults-guard.test.ts reads every wrangler file).
+ */
+export const TEST_RUN_DEFAULTS: CompanyDefaults = {
+  label: "a test run's own values (ENGINE_TEST_DEFAULTS=on; never set by a deployment), not Purser Cloud's defaults",
+  values: { ...TRY_DEMO_DEFAULTS.values },
+};
 /** Writes each value the company has none of yet, labelled; answers the keys written. */
 export function applyCompanyDefaults(db: DB, d: CompanyDefaults, now = new Date()): string[] {
   return db.transaction((): string[] => {
