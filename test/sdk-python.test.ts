@@ -31,7 +31,7 @@ describe("the Python client", () => {
   it("runs the README's quickstart against Purser Cloud: list invoices, propose a payment, read the proposal's status", { timeout: 120_000 }, async () => {
     const out = await python(`
 import json
-from purser import Purser, PurserError
+from purser_client import Purser, PurserError
 purser = Purser.from_env()
 ids = [i["id"] for i in purser.list_invoices(limit=10)["items"]]
 payable = [i["id"] for i in purser.list_payable_invoices() if i["payable"]]
@@ -49,7 +49,7 @@ print(json.dumps({"ids": ids, "payable": payable, "proposal": proposal["id"], "s
 
   it("a read key cannot propose; nothing in the client approves", { timeout: 120_000 }, async () => {
     const out = await python(`
-from purser import Purser, PurserError
+from purser_client import Purser, PurserError
 try:
     Purser.from_env().propose_payment("AP-0001")
     print("filed")
@@ -61,7 +61,7 @@ print([n for n in dir(Purser) if "approv" in n.lower()])
   });
 
   it("calls only operations of openapi/purser.yaml, under their operationIds", { timeout: 120_000 }, async () => {
-    const out = await python("import json, purser; print(json.dumps(purser.OPERATIONS))");
+    const out = await python("import json, purser_client; print(json.dumps(purser_client.OPERATIONS))");
     const ops = JSON.parse(out.stdout) as Record<string, [string, string]>;
     const yaml = readFileSync("openapi/purser.yaml", "utf8");
     const inSpec = new Set(yamlOperations(yaml));

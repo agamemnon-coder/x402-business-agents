@@ -1,0 +1,183 @@
+# Publishes the client packages (docs/releasing.md, "Packages"): purser-client to npm (sdk/typescript), the n8n
+# community node n8n-nodes-purser to npm (integrations/n8n) and purser-client to PyPI (sdk/python). No registry token is
+# stored anywhere: npm and PyPI trust this repository's GitHub OIDC token (trusted publishing), and npm adds provenance.
+#
+# Run by hand (Actions, publish, Run workflow) or called by another workflow (workflow_call, for release.yml later).
+# dry_run defaults to true: the packages are built, checked and kept as a workflow artifact, and nothing is published.
+# Publishing (dry_run false) needs a version tag vX.Y.Z whose version both clients carry; a version already on a
+# registry is skipped, never replaced. Each registry's job runs in its own environment (npm, pypi), where the owner
+# sets the protection rules (a required reviewer, tags only). The owner's one-time setup: docs/releasing.md.
+name: publish
+on:
+  workflow_call:
+    inputs:
+      dry_run:
+        description: "Build and check only; publish nothing"
+        type: boolean
+        default: true
+      ref:
+        description: "The tag to build from (vX.Y.Z); the caller's ref when empty"
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and check only; publish nothing"
+        type: boolean
+        default: true
+      ref:
+        description: "The tag to build from (vX.Y.Z); the ref this runs on when empty"
+        type: string
+        default: ""
+permissions: {}
+concurrency:
+  group: publish-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+env:
+  NODE_VERSION: 24.22.3 # npm 11.19.1: trusted publishing needs npm 11.5.1 or later
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.versions.outputs.version }}
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Both clients carry one version. To publish, the ref must be the tag of that version: what is published is
+      # what was tagged and released.
+      - name: Check the versions
+        id: versions
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          REF: ${{ inputs.ref || github.ref }}
+        run: |
+          ts="$(node -p 'require("./sdk/typescript/package.json").version')"
+          py="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' sdk/python/purser_client/__init__.py)"
+          n8n="$(node -p 'require("./integrations/n8n/package.json").version')"
+          echo "purser-client (npm) $ts, purser-client (PyPI) $py, n8n-nodes-purser $n8n" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$ts" != "$py" ]; then echo "::error::the TypeScript client is $ts and the Python client $py: give them one version"; exit 1; fi
+          if [ "$DRY_RUN" != "true" ]; then
+            tag="${REF#refs/tags/}"
+            if [ "$tag" != "v$ts" ]; then echo "::error::publishing needs the tag v$ts, not $REF (or run with dry_run)"; exit 1; fi
+          fi
+          echo "version=$ts" >> "$GITHUB_OUTPUT"
+      # The repository's own install (no install scripts): the TypeScript client builds with its pinned tsc.
+      - name: Install the repository's tools
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build and pack purser-client (npm)
+        working-directory: sdk/typescript
+        run: |
+          mkdir -p ../../dist/npm
+          npm pack --pack-destination ../../dist/npm
+      - name: Build, check and pack n8n-nodes-purser (npm)
+        working-directory: integrations/n8n
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check-pack
+          npm pack --pack-destination ../../dist/npm
+      - name: Build purser-client (PyPI)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/build-venv"
+          "$RUNNER_TEMP/build-venv/bin/python" -m pip install --disable-pip-version-check --require-hashes --only-binary :all: -r sdk/python/build-requirements.txt
+          "$RUNNER_TEMP/build-venv/bin/python" -m build --outdir dist/pypi sdk/python
+      # The packages as a user gets them: the npm client imported from its tarball by plain node, the Python client
+      # imported from its wheel in a fresh virtual environment, both outside the checkout.
+      - name: Install each package in an empty place and import it
+        env:
+          VERSION: ${{ steps.versions.outputs.version }}
+        run: |
+          app="$RUNNER_TEMP/npm-app" && mkdir -p "$app" && echo '{"name":"app","private":true,"type":"module"}' > "$app/package.json"
+          (cd "$app" && npm install --no-audit --no-fund "$GITHUB_WORKSPACE/dist/npm/purser-client-$VERSION.tgz" \
+            && node --input-type=module -e 'import { Purser } from "purser-client"; new Purser({ baseUrl: "https://purser.example.com", apiKey: "pck_x" }); console.log("purser-client imports")')
+          python3 -m venv "$RUNNER_TEMP/try-venv"
+          "$RUNNER_TEMP/try-venv/bin/python" -m pip install --disable-pip-version-check --no-index --no-deps "dist/pypi/purser_client-$VERSION-py3-none-any.whl"
+          (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/try-venv/bin/python" -I -c 'import purser_client as p; print("purser_client", p.__version__, "imports")')
+      - name: What npm would publish (npm publish --dry-run)
+        run: |
+          for f in dist/npm/*.tgz; do npm publish "$f" --dry-run --access public; done
+          ls -l dist/npm dist/pypi | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: dist
+          if-no-files-found: error
+          retention-days: 30
+
+  npm:
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/purser-client
+    permissions:
+      contents: read
+      id-token: write # the OIDC token npm's trusted publishing checks, and npm's provenance signature
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: packages
+          path: dist
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          registry-url: https://registry.npmjs.org
+      # The tarballs the build job made and checked, as they are. A version already on npm is skipped (npm never lets a
+      # version be replaced); provenance links each package to this workflow run.
+      - name: Publish purser-client and n8n-nodes-purser (trusted publishing, with provenance)
+        run: |
+          for f in dist/npm/*.tgz; do
+            id="$(tar -xOzf "$f" package/package.json | node -e 'const p=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(`${p.name}@${p.version}`)')"
+            if npm view "$id" version > /dev/null 2>&1; then echo "$id is already on npm: skipped" | tee -a "$GITHUB_STEP_SUMMARY"; continue; fi
+            npm publish "$f" --provenance --access public
+            echo "published $id" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+  pypi:
+    needs: build
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/purser-client/
+    permissions:
+      id-token: write # the OIDC token PyPI's trusted publishing checks
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: packages
+          path: dist
+      # PyPI's documentation (troubleshooting, read 30 November 2026): a reusable workflow cannot currently be the
+      # workflow of a trusted publisher. So PyPI is published only when this file runs as itself (Run workflow); called
+      # from another workflow, it says so and leaves PyPI to a run by hand.
+      - name: Say when PyPI is left to a run of publish.yml by hand
+        if: ${{ !startsWith(github.workflow_ref, format('{0}/.github/workflows/publish.yml@', github.repository)) }}
+        run: echo "::notice::called from another workflow; PyPI's trusted publishing does not take reusable workflows yet, so run publish.yml by hand to publish purser-client to PyPI"
+      - name: Publish purser-client to PyPI (trusted publishing)
+        if: ${{ startsWith(github.workflow_ref, format('{0}/.github/workflows/publish.yml@', github.repository)) }}
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/pypi
+          skip-existing: true

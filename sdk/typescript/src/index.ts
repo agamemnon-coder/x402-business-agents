@@ -57,7 +57,10 @@ export const OPERATIONS = {
 } as const;
 export type OperationId = keyof typeof OPERATIONS;
 
-/** An answer that was not 2xx: the API's sentence for a person and its stable code for a program. */
+/**
+ * An answer that was not 2xx (the API's sentence for a person and its stable code for a program), or a 2xx answer the
+ * client cannot use: not_json, or repeated_cursor and repeated_page while paging (invoices()).
+ */
 export class PurserError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
     super(message);
@@ -124,13 +127,25 @@ export class Purser {
     return this.#call("listInvoices", undefined, { status: q.status, due_from: q.dueFrom, due_to: q.dueTo, limit: q.limit, cursor: q.cursor });
   }
 
-  /** Every invoice that matches, page by page. */
+  /**
+   * Every invoice that matches, page by page. A server that hands back a cursor it gave before, or the same page again,
+   * would have this read the same invoices for ever: it throws a PurserError (repeated_cursor, repeated_page) before
+   * yielding that page.
+   */
   async *invoices(q: Omit<ListInvoicesQuery, "cursor"> = {}): AsyncGenerator<Invoice> {
     let cursor: string | undefined;
+    const seen = new Set<string>();
+    let previous: string | undefined;
     do {
       const page = await this.listInvoices({ ...q, ...(cursor ? { cursor } : {}) });
+      const next = page.next_cursor ?? undefined;
+      if (next && seen.has(next)) throw new PurserError(200, "repeated_cursor", `the server sent the cursor ${JSON.stringify(next)} again: stopped paging so the same invoices are not read twice`);
+      const items = JSON.stringify(page.items);
+      if (page.items.length && items === previous) throw new PurserError(200, "repeated_page", "the server sent the same page of invoices again under a new cursor: stopped paging so they are not read twice");
+      if (next) seen.add(next);
+      previous = items;
       yield* page.items;
-      cursor = page.next_cursor ?? undefined;
+      cursor = next;
     } while (cursor);
   }
 
