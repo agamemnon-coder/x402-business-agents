@@ -418,11 +418,23 @@ describe("the proof-bundle verifier (PROOF_VERIFY_JS in src/proof/bundle.ts, run
       b.ledger.entries[0]!.lines = [{ ...b.ledger.entries[0]!.lines[0]!, debit_cents: 0, credit_cents: 0 }];
       expect(failed(await verifyProofBundle(b))).toContain("ledger balance");
     });
-    it("a payment with no entries fails; a refusal with none passes only with a real ledger head", async () => {
+    it("a payment with no entries fails; a refusal with none passes only for an invoice never paid, with a real ledger head", async () => {
       const paid = await verifyProofBundle({ ...copy(PAID), ledger: { ...PAID.ledger, entries: [] } });
       expect(failed(paid)).toEqual(["ledger balance", "ledger chain", "ledger payment"]);
-      expect(failed(await verifyProofBundle({ ...copy(REFUSED), ledger: { ...REFUSED.ledger, entries: [] } }))).toEqual([]);
-      expect(failed(await verifyProofBundle({ ...copy(REFUSED), ledger: { entries: [], head: "not a hash", count: 0 } }))).toEqual(["ledger chain"]);
+      // A refusal of an invoice that was never paid (no transfer before or after): nothing of it is in the ledger.
+      const neverPaid = (b: typeof REFUSED) => ({ ...b, decision: { ...b.decision, transfers_before: 0, transfers_after: 0 } });
+      expect(failed(await verifyProofBundle(neverPaid({ ...copy(REFUSED), ledger: { ...REFUSED.ledger, entries: [] } })))).toEqual([]);
+      expect(failed(await verifyProofBundle(neverPaid({ ...copy(REFUSED), ledger: { entries: [], head: "not a hash", count: 0 } })))).toEqual(["ledger chain"]);
+    });
+    // Nightly fuzz, 28 Nov (bundle-context, seed 20261128, path 3222:0:5:5): a refusal of an invoice already paid
+    // (transfers 1 → 1) with its ledger entries replaced by [] still verified: "nothing was booked for this invoice",
+    // though the decision says the invoice has a transfer, whose entries the file had held.
+    it("a refusal of an invoice already paid cannot drop the payment's entries: the decision names a transfer the ledger must show", async () => {
+      expect(REFUSED.decision.transfers_before).toBeGreaterThan(0);
+      const out = await verifyProofBundle({ ...copy(REFUSED), ledger: { ...REFUSED.ledger, entries: [] } });
+      expect(out.ok).toBe(false);
+      expect(failed(out)).toEqual(["ledger balance", "ledger chain"]);
+      expect(detailOf(out, "ledger balance")).toBe(`no ledger entry, though the decision says this invoice had ${REFUSED.decision.transfers_before} transfer${REFUSED.decision.transfers_before === 1 ? "" : "s"} before the refusal`);
     });
     it("an entry must cover the one before it, though its own hash is right", async () => {
       const b = copy(PAID);
