@@ -113,9 +113,13 @@ jobs:
         env:
           VERSION: ${{ steps.versions.outputs.version }}
         run: |
-          app="$RUNNER_TEMP/npm-app" && mkdir -p "$app" && echo '{"name":"app","private":true,"type":"module"}' > "$app/package.json"
-          (cd "$app" && npm install --no-audit --no-fund "$GITHUB_WORKSPACE/dist/npm/purser-client-$VERSION.tgz" \
-            && node --input-type=module -e 'import { Purser } from "purser-client"; new Purser({ baseUrl: "https://purser.example.com", apiKey: "pck_x" }); console.log("purser-client imports")')
+          # The tarball unpacked where npm would put it (purser-client has no dependencies, checked here), not
+          # `npm install <file>`: an install command without a lockfile is what OpenSSF Scorecard's Pinned-Dependencies
+          # flags (30 November), though this one fetched nothing.
+          app="$RUNNER_TEMP/npm-app" && mkdir -p "$app/node_modules/purser-client" && echo '{"name":"app","private":true,"type":"module"}' > "$app/package.json"
+          tar -xzf "dist/npm/purser-client-$VERSION.tgz" -C "$app/node_modules/purser-client" --strip-components=1
+          node -e 'const p=require(process.argv[1]); if (Object.keys(p.dependencies ?? {}).length) { console.error("purser-client now has dependencies: install it with a lockfile"); process.exit(1); }' "$app/node_modules/purser-client/package.json"
+          (cd "$app" && node --input-type=module -e 'import { Purser } from "purser-client"; new Purser({ baseUrl: "https://purser.example.com", apiKey: "pck_x" }); console.log("purser-client imports")')
           python3 -m venv "$RUNNER_TEMP/try-venv"
           "$RUNNER_TEMP/try-venv/bin/python" -m pip install --disable-pip-version-check --no-index --no-deps "dist/pypi/purser_client-$VERSION-py3-none-any.whl"
           (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/try-venv/bin/python" -I -c 'import purser_client as p; print("purser_client", p.__version__, "imports")')

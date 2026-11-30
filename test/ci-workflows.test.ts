@@ -270,6 +270,25 @@ describe("the release gate", () => {
   });
 });
 
+// 30 Nov: OpenSSF Scorecard's Pinned-Dependencies (9 of 10) flagged two things: the SLSA generator by tag (the owner's
+// decision, its README requires a tag) and publish.yml's `npm install <tarball>`. No workflow step installs without a
+// lockfile or hashes now.
+describe("every install in the workflows is pinned", () => {
+  it("npm installs only with npm ci (a lockfile), pip only with --require-hashes or a local wheel without the index", () => {
+    for (const f of workflows) {
+      for (const [name, j] of Object.entries(parsed(f).jobs)) {
+        for (const s of j.steps ?? []) {
+          for (const line of (s.run ?? "").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))) {
+            expect({ f, name, line, npmInstall: /\bnpm (install|i|add)\b/.test(line) }).toEqual({ f, name, line, npmInstall: false });
+            if (/\bpip3? install\b|-m pip install\b/.test(line)) expect({ f, line, pinned: /--require-hashes|--no-index/.test(line) }).toEqual({ f, line, pinned: true });
+            expect({ f, line, pipeToShell: /\b(curl|wget)\b[^|]*\|\s*(ba)?sh\b/.test(line) }).toEqual({ f, line, pipeToShell: false });
+          }
+        }
+      }
+    }
+  });
+});
+
 // 30 Nov: the Python client on every Python its package says it supports.
 describe("the Python client's versions", () => {
   it("requires Python 3.10 or later, says 1.x is stable, and CI runs its tests on 3.10 to 3.14 with a pinned setup-python", () => {
