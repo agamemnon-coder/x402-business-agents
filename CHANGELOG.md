@@ -43,7 +43,7 @@ Written by hand until its pull request is merged. What is post-quantum now and w
   `verify-audit -- keygen` publish the ML-DSA-65 key. `@noble/post-quantum` 0.7.1, pinned exactly, loaded lazily;
   without it the ML-DSA-65 half is reported NOT checked, never passed.
 - Zero trust: attack `quantum-forged-checkpoint` (a forger of Ed25519 cannot pass a rewritten log under hybrid
-  checkpoints); 54 attacks run, 54 stopped.
+  checkpoints); with the domain-separation attack of the same day, 55 attacks run, 55 stopped.
 - TLS: `npm run pq-tls-check` and the nightly `pq-tls` workflow; both public hosts negotiated X25519MLKEM768 on
   30 November 2026, and the README's standards row says so.
 - A Cryptography Bill of Materials, CycloneDX 1.6 (`docs/security/cbom.cdx.json`, `npm run cbom`), held to the code by a

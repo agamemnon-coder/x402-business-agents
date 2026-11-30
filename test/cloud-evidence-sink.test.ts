@@ -195,7 +195,9 @@ describe("what the sink receives", () => {
     expect(new Set(bucket.list().map((o) => o.seq)).size).toBe(bucket.objects.size);
   });
 
-  it("each checkpoint the company's engine signs, with its Ed25519 signature, queued by the engine and written by the Worker", async () => {
+  // 30 Nov (the merge with the hybrid checkpoints): a checkpoint carries ML-DSA-65 beside Ed25519 (sig_scheme, pq_public_key,
+  // pq_sig, inside the signed body), so the object is rebuilt with those fields and both signatures are checked.
+  it("each checkpoint the company's engine signs, with its signatures, queued by the engine and written by the Worker", async () => {
     await setSink();
     await forward();
     const ledger = openDb(":memory:");
@@ -206,8 +208,10 @@ describe("what the sink receives", () => {
     const written = bucket.list().filter((o) => o.kind === "audit.checkpoint");
     expect(written).toHaveLength(1);
     const d = written[0]!.data as Record<string, string>;
-    const asCheckpoint = parseCheckpoint(JSON.stringify({ v: "purser.checkpoint/v1", n: Number(d.n), entries: Number(d.entries), head: d.head, prev: d.prev, ts: d.ts, key_id: d.key_id, public_key: d.public_key, sig: d.sig }));
+    const asCheckpoint = parseCheckpoint(JSON.stringify({ v: "purser.checkpoint/v1", n: Number(d.n), entries: Number(d.entries), head: d.head, prev: d.prev, ts: d.ts, key_id: d.key_id, public_key: d.public_key, sig: d.sig,
+      ...(d.sig_scheme ? { sig_scheme: d.sig_scheme, pq_public_key: d.pq_public_key, pq_sig: d.pq_sig } : {}) }));
     expect(typeof asCheckpoint).not.toBe("string");
+    expect(d.sig_scheme).toBe("ed25519+ml-dsa-65");
     expect(signatureValid(asCheckpoint as Checkpoint)).toBe(true);
     expect((await c.env.sql.all("SELECT ref FROM evidence_outbox WHERE tenant_id = ?", [t.id])).length).toBe(0);
   });
