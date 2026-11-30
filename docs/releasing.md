@@ -20,6 +20,13 @@ of the hackathon submission, not SemVer; they stay as submitted and are never mo
 `server.json` (the MCP Registry entry) carry the same version as the tag; release.yml refuses to release a tag that is
 not `v` followed by `package.json`'s version, or when `server.json` says another.
 
+Two checks hold the published interfaces to that rule (30 November 2026). CI's `static` job compares
+`openapi/purser.yaml` with the latest release tag's copy using `oasdiff breaking` (oasdiff 1.41.0, pinned by version
+and SHA-256): a breaking change fails it unless `package.json`'s major version is past the tag's. And
+`test/mcp-tools-snapshot.test.ts` holds every MCP tool's input and output schema to `fixtures/mcp-tools/schemas.json`
+within a major version: any change to them, a tool added or removed included, fails until the major version moves;
+only then is the snapshot written again (`UPDATE_MCP_SNAPSHOT=1 npx vitest run test/mcp-tools-snapshot.test.ts`).
+
 ## Making a release
 
 1. **Pick the number** from the changes since the last tag (`npm run changelog` lists the merged pull requests).
@@ -47,7 +54,14 @@ not `v` followed by `package.json`'s version, or when `server.json` says another
    or for an SSH signing key the account's *signing keys*), so GitHub shows the tag as *Verified*.
 
    Create a release by pushing a tag (git tag vX.Y.Z && git push origin vX.Y.Z); do not publish it in the GitHub web UI first: with immutable releases on, the workflow can then no longer attach the signed files (this happened to v1.3.0).
-6. **The release workflow runs on the pushed tag** ([release.yml](../.github/workflows/release.yml)): it builds the
+6. **The release workflow runs on the pushed tag** ([release.yml](../.github/workflows/release.yml)). Its first job,
+   `gate` (since 30 November 2026), refuses the tag unless its commit is on `origin/main` (`git merge-base
+   --is-ancestor`) and every required check that runs on main (test, judge, firefox, webkit, security, secrets, formal,
+   formal-dafny, reuse; `scripts/release-gate.ts`) passed on that very commit, read from GitHub's check runs with a
+   read-only token (`checks: read`). A tag pushed while main's CI still runs waits there up to 40 minutes; so push the
+   tag once the merge commit's CI is green, or run the release again by hand (`workflow_dispatch`, input `tag`) when
+   it is. Every job of ours in release.yml, publish.yml (but `pypi`, below) and mcp-publish.yml blocks outbound
+   traffic to anything but the hosts it lists (Harden-Runner `egress-policy: block`). Then it builds the
    source tarball (`git archive` of the tag), the runtime bill of materials (CycloneDX) and `SHA256SUMS`, attests them
    through GitHub's artifact attestations (SLSA build provenance and an SBOM attestation, signed with Sigstore through
    the workflow's own OIDC identity) and publishes all of it, with the attestation bundles, on the tag's GitHub
@@ -119,7 +133,12 @@ n8n node has its own.
   --provenance` for each tarball, and `pypi` (environment `pypi`) runs `pypa/gh-action-pypi-publish`. A version already
   on a registry is skipped, never replaced.
 - No registry token exists: both registries trust this repository's GitHub OIDC token (trusted publishing), and npm
-  signs provenance with it. Every action is pinned by commit SHA and each job starts with Harden-Runner.
+  signs provenance with it. Every action is pinned by commit SHA and each job starts with Harden-Runner: `build` and
+  `npm` block every host they do not list; `pypi` still audits, because `pypa/gh-action-pypi-publish` pulls a container
+  image at run time whose hosts no audit log has shown yet. After its first real publish, take the hosts from that
+  job's Harden-Runner insights (the link in its log), list them in `allowed-endpoints` and switch it to `block`.
+- The Python client supports CPython 3.10 to 3.14 (`requires-python = ">=3.10"`), tested on each by
+  [python-sdk.yml](../.github/workflows/python-sdk.yml).
 - **PyPI from a called workflow:** PyPI's documentation (Trusted Publishers, Troubleshooting, read 30 November 2026)
   says a reusable workflow cannot currently be the workflow of a trusted publisher. When publish.yml is called from
   release.yml, its `pypi` job says so and publishes nothing; run publish.yml by hand for PyPI. npm checks the
@@ -210,3 +229,36 @@ version is to the latest release:
    `npx wrangler d1 migrations apply purser-cloud --remote -c cloud/wrangler.jsonc` ([cloud.md](cloud.md)).
 5. Read the release notes for any step they name. A MAJOR release lists every interface that changed and what to do
    for each.
+
+## Nightly runs and the browser checks
+
+[nightly-evidence.yml](../.github/workflows/nightly-evidence.yml) runs every night: the money chaos suite, the fuzz
+properties and the API red team with a new seed each night (each suite keeps its seed beside its reports), and, since
+30 November 2026, `browser-extended`, the browser checks in `test/browser/` that no pull request runs, one job per
+check. When any of it fails, its `report` job opens an issue labelled `nightly-failure` (or adds a comment to the one
+still open) naming each failed suite, its seed, the commands that replay it and the run's link
+(`scripts/nightly-issue.ts`); it is the only job there with a write permission, `issues: write`.
+
+The browser checks, by where they run (30 November 2026; 36 in all):
+
+- **On every pull request** (ci.yml: judge, try-walk, webkit, firefox): pages, trace, trysign, trysign-webkit,
+  approve-design, console, awx-proof, awx-live, try-passkey, try-nav, try-rail, judge-try, connector, partner-live,
+  try, proof.
+- **Nightly** (`browser-extended`), each passing locally on 30 November: agent-cards, ask, awx-act, headers,
+  partner-rails, partner-strips, proof-chain, proof-wall, readme-demo, stage, test-controller.
+- **Not run in CI, and why:**
+  - `approve` and `dryrun` are tools for the owner's own machine, not checks CI can run: `approve` reads a rehearsal
+    ledger outside the repository (`../rewardssystem/...`, or `KIT11_CHECK_LEDGER`), and `dryrun` refuses to start
+    without a throwaway world's `KIT11_DB` and `KIT11_KEYS_DIR`.
+  - `negotiate`: had gone stale on the proof file (it now also carries the agreement, the agents' keys and the offers'
+    hashes; fixed to check the fields it names). What still fails locally is "a thinking row right after the click"
+    under 1 s: 2.1 s on a loaded 4-core machine. Add it to the nightly list once it passes on a runner.
+  - `present`: a selector had gone stale (two primary buttons on the work screen; fixed to the visible one). It now
+    finds a real layout problem: at 1920×1080 the invoice step scrolls (1,135 px), which recording mode must not.
+  - `try-meter`: finds real layout problems on phones: "The AI agent prepares the transfer." outside its box at 360
+    and 390 px, and "Show the code" 1 px from its border at 360 px.
+  - `try-review`: expects "Due 30 Nov 2026" on the sample and a main column over 900 px at 1440 px; the page shows
+    neither now. The page's owner decides which is right.
+  - `pwa`: three 404s in the console on the CFO's pages (the installability checks themselves pass).
+  - `redesign` (waits for `main figure.hf`) and `root` (waits for a Dashboard tab in `#dtabs`): the pages no longer
+    have them; the checks need rewriting against the pages as they are.

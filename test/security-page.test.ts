@@ -189,7 +189,10 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     expect(read(".github/workflows/release.yml")).toContain(`    uses: ${byTag[0]}\n`);
     expect(byId["e-pinned"]!.fig).toBe(`${uses.length - 1} of ${uses.length}`);
     expect(byId["e-pinned"]!.note).toContain("The other is the SLSA generator, by its release tag as its README requires.");
-    expect(byId["e-pinned"]!.note).toContain(`Harden-Runner on ${uses.filter((u) => u.startsWith("step-security/harden-runner@")).length} of ${(wf.match(/^\s+runs-on:/gm) ?? []).length} CI jobs, auditing egress (it blocks nothing yet)`);
+    expect(byId["e-pinned"]!.note).toContain(`Harden-Runner on ${uses.filter((u) => u.startsWith("step-security/harden-runner@")).length} of ${(wf.match(/^\s+runs-on:/gm) ?? []).length} CI jobs`);
+    // Since 30 November the release, publish and deploy jobs block egress, so the note no longer says it blocks nothing.
+    expect(wf).toMatch(/egress-policy: block/);
+    expect(byId["e-pinned"]!.note).not.toContain("it blocks nothing yet");
     expect(byId["e-pinned"]!.note).toContain(`${json<{ components: unknown[] }>("docs/security/sbom.cdx.json").components.length} components; v1.2.0 released with Sigstore-signed SLSA provenance`);
     expect(read("docs/security/openssf-silver.md")).toContain("First signed release: https://github.com/agamemnon-coder/x402-business-agents/releases/tag/v1.2.0");
     expect(byId["e-stride"]!.fig).toBe(String(read("docs/security.md").split("\n").filter((l) => /^\| \d+[a-z]? \| .* \| [STRIDE](, [STRIDE])* \| /.test(l)).length));

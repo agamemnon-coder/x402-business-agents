@@ -548,8 +548,11 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
 
 1. It refuses a tree with uncommitted changes, or a commit that is not on `origin/main` (it fetches `origin` first):
    only merged code goes live.
-2. It copies pdf.js into `cloud/public`, deploys purser-try (`cloud/wrangler.try.jsonc`), then kit11 (`npm run
-   relay:deploy`), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. Apply new D1 migrations first
+2. It builds each Worker's bundle once (pdf.js copied into `cloud/public`, the relay's pages generated, then
+   `wrangler deploy --dry-run --outdir`, purser-try's assets beside its script) into a temporary folder, and deploys
+   exactly those files (`wrangler deploy <script> --no-bundle`, purser-try with `--assets`): purser-try
+   (`cloud/wrangler.try.jsonc`), then kit11 (`worker/wrangler.jsonc`, then its `RELAY_TOKEN` secret, as `npm run
+   relay:deploy` does), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. Apply new D1 migrations first
    (`npx wrangler d1 migrations apply purser-try --remote -c cloud/wrangler.try.jsonc`).
 3. It reads purser-try's `/v1/health` and kit11's `/health` until each reports that commit in `build.sha` (a minute at
    most) and checks the baseline security headers; anything else exits non-zero, and the old version is still
@@ -563,19 +566,23 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
 
 `npm run deploy -- --check-only` runs step 3 alone: which commit is live, and whether it is the one checked out.
 `npm run deploy -- --only purser-try` (or `kit11`) deploys, checks and records that one target.
+`npm run deploy -- --build-only <dir>` only builds the bundles into `<dir>/<target>/` (no credentials needed), and
+`npm run deploy -- --prebuilt <dir>` deploys bundles built before, as they are (how deploy.yml runs it).
 It deploys the hands-on deployment and the site only; the product cloud (`cloud/wrangler.jsonc`) keeps its own steps (above, Purser Cloud).
 Tested: `test/deploy-traceable.test.ts` (the refusals, the stamp, the post-deploy check, both health answers, the
 GitHub Deployment records against a stand-in for GitHub's API, `--only`).
 
 **From GitHub Actions** ([deploy.yml](../.github/workflows/deploy.yml), added 30 November; not yet run): the same
-command, by hand only (Actions, deploy, Run workflow, on `main`). Job `purser-try` runs first, then `kit11`, each in the
-GitHub environment of that name. Each job builds its Worker's bundle with `wrangler deploy --dry-run --outdir`, attests
-it (SLSA build provenance through GitHub's artifact attestations; check a downloaded bundle with
-`gh attestation verify <file> -R agamemnon-coder/x402-business-agents`), keeps it as the run's artifact
-`bundle-purser-try` or `bundle-kit11` for 90 days, and then runs `npm run deploy -- --only <target>` with the job's
+command, by hand only (Actions, deploy, Run workflow, on `main`), split so that the code that builds never runs beside
+a secret. Job `build` (no environment, no secret, installs without install scripts) runs `npm run deploy --
+--build-only`, attests every file of both bundles (SLSA build provenance through GitHub's artifact attestations) and
+keeps them as the run's artifact `bundles` for 90 days. Then job `purser-try`, then `kit11`, each in the GitHub
+environment of that name: it installs without install scripts, downloads the bundles, verifies every file with
+`gh attestation verify` (signed by deploy.yml, for this commit, on `main`, on a GitHub-hosted runner) and runs
+`npm run deploy -- --only <target> --prebuilt <dir>` with the Cloudflare secrets in that step alone and the job's
 token, which records the deployment (the environments are set `deployment: false`, so GitHub does not add a second
-record of its own). The deploy builds the bundle again from the same tree; the attested one is what that commit builds.
-D1 migrations are still applied by hand first, as in step 2.
+record of its own). What goes live is byte for byte the attested bundle. Every job blocks outbound traffic to all
+but the hosts it lists (Harden-Runner). D1 migrations are still applied by hand first, as in step 2.
 
 The owner's one-time setup for the workflow:
 
