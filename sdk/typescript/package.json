@@ -1,12 +1,33 @@
 {
   "name": "purser-client",
-  "version": "0.1.0",
+  "version": "1.6.0",
   "description": "Purser's TypeScript client: read the books, propose an invoice's payment, read a proposal's status. It cannot approve: only the CFO's passkey does.",
+  "keywords": ["purser", "accounts-payable", "payments", "x402"],
   "license": "MIT",
+  "homepage": "https://github.com/agamemnon-coder/x402-business-agents/tree/main/sdk/typescript#readme",
+  "bugs": "https://github.com/agamemnon-coder/x402-business-agents/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agamemnon-coder/x402-business-agents.git",
+    "directory": "sdk/typescript"
+  },
+  "private": false,
   "type": "module",
-  "private": true,
-  "main": "src/index.ts",
-  "types": "src/index.ts",
-  "files": ["src", "README.md"],
-  "engines": { "node": ">=20" }
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "engines": { "node": "^22.13.0 || >=24" },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
+    "prepack": "npm run build"
+  },
+  "publishConfig": { "access": "public", "provenance": true }
 }

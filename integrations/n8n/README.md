@@ -4,9 +4,17 @@ An n8n community node for Purser. It reads supplier invoices, proposes an invoic
 reads a proposal's status. **It cannot approve.** Approving is the CFO's passkey over the exact terms, in Purser Cloud,
 and the API refuses every key there. Test money only until a company goes live.
 
-Status: written and tested locally (`test/n8n-node.test.ts` checks the operations, each request against
-`openapi/purser.yaml`, and the credential). **It has not been built, installed in n8n or published.** Building and
-publishing is the owner's step (below).
+Status:
+
+| Step | Done? |
+|---|---|
+| Operations, requests and credential checked against `openapi/purser.yaml` | Yes: `test/n8n-node.test.ts` |
+| Built with `tsc` and packed with `npm pack` | Yes: `npm run check-pack` unpacks the tarball in an empty folder and loads the node and the credential as n8n loads them (`test/n8n-node.test.ts` runs it where `npm ci` was run here) |
+| Installed and run in a clean n8n instance | **Not yet** |
+| Published to npm | **Not yet**: the owner's step, through `.github/workflows/publish.yml` ([docs/releasing.md](../../docs/releasing.md)) |
+
+Built against `n8n-workflow` 2.49.7 (the version n8n 2.49 uses), pinned with a lockfile; the node imports only its
+types, so the compiled package needs nothing installed at run time.
 
 ## Operations
 
@@ -24,17 +32,22 @@ publishing is the owner's step (below).
 "read and propose"; "read" for a workflow that only reads). n8n keeps it in its credential store as a password and
 sends it as `Authorization: Bearer`. The credential's test calls `GET /v1/me`. Never use an `admin` key here.
 
-## Build, try and publish (the owner's step)
+## Build, try and publish
 
 ```sh
 cd integrations/n8n
-npm install            # n8n-workflow and typescript, for the build only
-npm run build          # writes dist/
-npm link               # then, in ~/.n8n/custom: npm link n8n-nodes-purser, and restart n8n
+npm ci                 # n8n-workflow (types only) and typescript, from the lockfile
+npm run build          # tsc into dist/, with the icon next to the node
+npm run check-pack     # npm pack, then load the tarball's node and credential in an empty folder
+npm pack               # n8n-nodes-purser-<version>.tgz
 ```
 
-To publish it as a community node: set `"private": false` in `package.json`, check the name `n8n-nodes-purser` is free
-on npm, run `npm publish` from this folder with your npm account, and optionally submit it for n8n's verification. Then
-anyone can install it in n8n (Settings, Community Nodes, Install, `n8n-nodes-purser`).
+To try it in n8n: in `~/.n8n/custom` (create it with `npm init -y` if needed) run
+`npm install /path/to/n8n-nodes-purser-<version>.tgz` and restart n8n. Nobody has done this on record yet.
+
+Publishing is the owner's step: `.github/workflows/publish.yml` publishes it to npm with provenance, through npm's
+trusted publishing (no npm token), after the one-time setup in [docs/releasing.md](../../docs/releasing.md). Then anyone
+can install it in n8n (Settings, Community Nodes, Install, `n8n-nodes-purser`), and it can be submitted for n8n's
+verification.
 
 See also: [all the ways to connect](../../docs/integrations/README.md).

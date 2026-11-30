@@ -1,0 +1,20 @@
+// The development container (docs/install.md, "In a dev container or Codespaces"): Node 22 with npm, from Microsoft's
+// TypeScript image, pinned by digest (the 22-trixie tag's image index on 30 November 2026, the tag "22" pointed at). It
+// holds no secret and needs no key: `npm ci` on create, then each attach checks the offline demo builds every page
+// (`npm run judge -- --check`, what CI runs). `npm run judge` serves it on port 4311.
+{
+  "name": "Purser",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22-trixie@sha256:db4c7b555fb582affb8c4ff31cd849a60076851a73cc1d22412b7a3f7961840b",
+  "features": {},
+  "postCreateCommand": "npm ci --no-audit --no-fund",
+  "postAttachCommand": "npm run judge -- --check && echo 'Ready. npm run judge serves the demo on port 4311; npm test runs the suite.'",
+  "forwardPorts": [4311],
+  "portsAttributes": {
+    "4311": { "label": "Purser demo (npm run judge)", "onAutoForward": "notify" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["dbaeumer.vscode-eslint", "vitest.explorer"]
+    }
+  }
+}

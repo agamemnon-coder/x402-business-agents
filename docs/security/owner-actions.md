@@ -109,7 +109,7 @@ for gold in [openssf-gold.md](openssf-gold.md). How it was requested, kept for t
 | `documentation_basics` | [docs/README.md](../README.md), [docs/run-it.md](../run-it.md) |
 | `documentation_interface` | [docs/agent-api.md](../agent-api.md), [docs/connect-claude.md](../connect-claude.md) |
 | `sites_https`, `repo_public`, `repo_track`, `repo_interim`, `repo_distributed` | GitHub (https, public, git, every commit visible) |
-| `discussion`, `report_process`, `report_tracker`, `report_archive` | GitHub Issues, with [templates](../../.github/ISSUE_TEMPLATE/bug_report.md) |
+| `discussion`, `report_process`, `report_tracker`, `report_archive` | GitHub Issues, with [templates](../../.github/ISSUE_TEMPLATE/bug_report.yml) |
 | `english` | all documentation is in English |
 | `maintained` | commits and pull requests in November 2026 ([CHANGELOG.md](../../CHANGELOG.md)) |
 | `version_unique`, `version_tags` | git tags (`v1.0-submission`, then SemVer from `v1.2.0`), releases through [release.yml](../../.github/workflows/release.yml) |

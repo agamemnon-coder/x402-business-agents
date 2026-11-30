@@ -1,8 +1,8 @@
 # vic-2: what Purser adds around the Airi rail, plan and runbook
 
-> **Spiekbriefje voor de CFO:** inschrijven (link + code, Face ID, vingerafdruk in de chat), daarna 3× Face ID:
-> P-0001 (Airi-aankoop EUR 30,00; de telefoon meldt daarna "execution stopped": klopt), P-0002 (slot: testwinkel
-> geblokkeerd voor Airi), P-0003 (slot eraf). Geen Airi-tik, geen Airi-link, niets betaald.
+> **Cheat sheet for the CFO:** enrol (link + code, Face ID, fingerprint in the chat), then 3× Face ID: P-0001 (Airi
+> purchase EUR 30.00; the phone then reports "execution stopped": that is right), P-0002 (lock: test shop blocked for
+> Airi), P-0003 (lock removed). No Airi tap, no Airi link, nothing paid.
 
 **Status: run live on 7 November 2026, all seven checks passed: [run log](2026-11-07-vic-2.md).** The dry run (`npm run airi:vic-2 -- --dry`, 0 network) shows the code path only and is never the run's evidence.
 

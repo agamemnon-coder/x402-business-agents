@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Gold criteria: 20 Met, 3 Unmet, 0 N/A](https://img.shields.io/badge/gold_criteria-20_Met_%C2%B7_3_Unmet_%C2%B7_0_N%2FA-5996f9?style=flat-square&labelColor=1f2937)](#every-criterion)&nbsp;[![Gold not reachable yet: three MUSTs need a second, unaffiliated person](https://img.shields.io/badge/gold-not_reachable_yet_%C2%B7_one_maintainer-f59e0b?style=flat-square&labelColor=1f2937)](#still-unmet-and-why)&nbsp;[![SLSA Build Level 3 provenance from the next release on](https://img.shields.io/badge/SLSA_Build_Level_3-from_the_next_release_on-0ea5e9?style=flat-square&labelColor=1f2937)](#slsa-build-level-3-from-the-next-release-on)
 
-[For the owner](#voor-de-eigenaar-nederlands-wat-jij-moet-doen) · [Still Unmet](#still-unmet-and-why) · [SLSA Build L3](#slsa-build-level-3-from-the-next-release-on) · [Every criterion](#every-criterion) · [Silver](openssf-silver.md) · [Security index](README.md)
+[For the owner](#for-the-owner-what-you-need-to-do) · [Still Unmet](#still-unmet-and-why) · [SLSA Build L3](#slsa-build-level-3-from-the-next-release-on) · [Every criterion](#every-criterion) · [Silver](openssf-silver.md) · [Security index](README.md)
 
 </div>
 
@@ -36,75 +36,77 @@ pie showData
 
 <sub>Record: [every criterion below](openssf-gold.md#every-criterion), counted by `test/docs-charts.test.ts` from their headings: 20 Met, 3 Unmet (`bus_factor`, `contributors_unassociated`, `two_person_review`), 0 N/A.</sub>
 
-## Voor de eigenaar (Nederlands): wat jij moet doen
+## For the owner: what you need to do
 
-Geschreven op 19 november 2026. Dit kan alleen de eigenaar van de repository (@agamemnon-coder); geen commit of
-workflow kan het. De knoppen staan met hun Engelse naam, zoals GitHub en bestpractices.dev ze tonen.
+Written on 19 November 2026 (in Dutch; in English since 30 November). Only the owner of the repository
+(@agamemnon-coder) can do this; no commit or workflow can. The buttons are named in English, as GitHub and
+bestpractices.dev show them.
 
-### 0. Eerst: deze branch in `main`
+### 0. First: this branch into `main`
 
-De onderbouwingen verwijzen naar bestanden op `main` (`CONTRIBUTING.md#code-review`,
-`docs/security/README.md#verify-a-release`, `docs/badges/coverage.json`). Merge deze branch eerst, anders wijzen de
-links naar niets. De Dafny-badge in de README leest `docs/badges/dafny.json` en linkt naar
-`docs/evidence/formal-proofs.md`; die komen uit de branch `formal-proof`. Merge die samen met deze, anders toont de
-badge niets.
+The justifications point to files on `main` (`CONTRIBUTING.md#code-review`, `docs/security/README.md#verify-a-release`,
+`docs/badges/coverage.json`). Merge this branch first; otherwise the links point to nothing. The Dafny badge in the
+README reads `docs/badges/dafny.json` and links to `docs/evidence/formal-proofs.md`; those come from the branch
+`formal-proof`. Merge it together with this one, or the badge shows nothing.
 
-### 1. `bus_factor` terugzetten op Unmet (nu fout ingevuld)
+### 1. Set `bus_factor` back to Unmet (filled in wrongly now)
 
-Op bestpractices.dev staat `bus_factor` nu op **Met**, terwijl de onderbouwing zegt dat de bus factor 1 is. Dat
-veld is hetzelfde op silver en gold. Open <https://www.bestpractices.dev/en/projects/16923/gold/edit>, zet
-`bus_factor` op **Unmet**, laat de tekst staan en klik **Save**. Silver blijft: daar is het een SHOULD, en Unmet met
-een onderbouwing mag.
+On bestpractices.dev `bus_factor` is now **Met**, while the justification says the bus factor is 1. That field is the
+same on silver and gold. Open <https://www.bestpractices.dev/en/projects/16923/gold/edit>, set `bus_factor` to
+**Unmet**, leave the text and click **Save**. Silver stays: there it is a SHOULD, and Unmet with a justification is
+allowed.
 
-### 2. Tweestapsverificatie controleren (`require_2FA`, `secure_2FA`)
+### 2. Check two-factor authentication (`require_2FA`, `secure_2FA`)
 
-Een sessie kan niet zien of jouw account 2FA heeft; jij wel.
+A session cannot see whether your account has 2FA; you can.
 
-1. GitHub → je profielfoto → **Settings** → **Password and authentication**. Onder *Two-factor authentication* moet
-   staan dat het aan is. Staat er **Enable two-factor authentication**, klik dat en kies een authenticator-app.
-2. Kijk onder *Two-factor methods* welke methoden er zijn. Goed: **Authenticator app**, **Security keys** of
-   **Passkeys**. Staat **SMS/Text message** erbij als *enige* methode, voeg dan een authenticator-app of
-   security key toe en klik bij SMS op **Delete** (of zet de app als *Preferred method*).
-3. Doe hetzelfde voor het Cloudflare-account dat `*.max-31b.workers.dev` serveert: **My Profile** →
-   **Authentication** → *Two-Factor Authentication* aan, met een app of security key.
-4. Pas daarna: zet `require_2FA` en `secure_2FA` op **Met**, met de tekst onder "After the owner action" bij die
-   criteria hieronder.
+1. GitHub → your profile picture → **Settings** → **Password and authentication**. Under *Two-factor authentication*
+   it must say that it is on. If it says **Enable two-factor authentication**, click that and choose an authenticator
+   app.
+2. Look under *Two-factor methods* at which methods there are. Good: **Authenticator app**, **Security keys** or
+   **Passkeys**. If **SMS/Text message** is the *only* method, add an authenticator app or security key and click
+   **Delete** at SMS (or make the app the *Preferred method*).
+3. Do the same for the Cloudflare account that serves `*.max-31b.workers.dev`: **My Profile** → **Authentication** →
+   *Two-Factor Authentication* on, with an app or security key.
+4. Only then: set `require_2FA` and `secure_2FA` to **Met**, with the text under "After the owner action" at those
+   criteria below.
 
-### 3. Kleine taken als issues (`small_tasks`, aanbevolen)
+### 3. Small tasks as issues (`small_tasks`, recommended)
 
-`CONTRIBUTING.md#small-tasks-for-a-first-contribution` noemt vier kleine taken en het label `good first issue`
-bestaat al, maar er staat nog geen issue met dat label. Open voor elk van de vier taken een issue (**Issues** →
-**New issue**), plak de zin uit CONTRIBUTING, en zet rechts onder **Labels** `good first issue`. Dan toont het label
-echte taken.
+`CONTRIBUTING.md#small-tasks-for-a-first-contribution` names four small tasks and the label `good first issue` already
+exists, but no issue carries that label yet. Open an issue for each of the four tasks (**Issues** → **New issue**),
+paste the sentence from CONTRIBUTING, and set `good first issue` under **Labels** on the right. Then the label shows real
+tasks.
 
-### 4. REUSE registreren (voor de officiële badge, optioneel)
+### 4. Register with REUSE (for the official badge, optional)
 
-`reuse lint` slaagt (3.365 van de 3.365 bestanden) en draait in CI, dus de README toont een statische badge
-"REUSE 3.3: compliant" die naar `REUSE.toml` wijst. De badge van de REUSE-API (`api.reuse.software`) toont nu
-"unregistered", want het project is daar niet aangemeld. Wil je die: ga naar <https://api.reuse.software/register>,
-vul de repository-URL `https://github.com/agamemnon-coder/x402-business-agents` en je e-mailadres in, en bevestig de
-mail. Daarna kan de statische badge vervangen worden door
+`reuse lint` passes (3,365 of 3,365 files) and runs in CI, so the README shows a static badge "REUSE 3.3: compliant"
+that points to `REUSE.toml`. The badge of the REUSE API (`api.reuse.software`) now shows "unregistered", because the
+project is not registered there. If you want it: go to <https://api.reuse.software/register>, fill in the repository
+URL `https://github.com/agamemnon-coder/x402-business-agents` and your e-mail address, and confirm the e-mail. Then the
+static badge can be replaced by
 `[![REUSE status](https://api.reuse.software/badge/github.com/agamemnon-coder/x402-business-agents)](https://api.reuse.software/info/github.com/agamemnon-coder/x402-business-agents)`
-(en `test/readme-badges.test.ts` mee).
+(and `test/readme-badges.test.ts` with it).
 
-### 5. Het formulier invullen
+### 5. Filling in the form
 
-Log in op <https://www.bestpractices.dev> (**Log in with GitHub**), open
-<https://www.bestpractices.dev/en/projects/16923/gold/edit>, en plak per criterium status en tekst uit de lijst
-hieronder. Klik **Save** per sectie.
+Log in at <https://www.bestpractices.dev> (**Log in with GitHub**), open
+<https://www.bestpractices.dev/en/projects/16923/gold/edit>, and paste the status and text per criterion from the list
+below. Click **Save** per section.
 
-### Wat je níet moet aanvinken
+### What you must not tick
 
-- **`bus_factor`, `contributors_unassociated` en `two_person_review` niet op Met** zolang er geen tweede maintainer
-  is, van een andere werkgever, die echt reviewt en merget. Claude-sessies tellen niet: zij hebben geen rechten, geen
-  sleutels en zijn geen onafhankelijke persoon.
-- **De coverage-criteria alleen op Met** zolang `docs/evidence/coverage.md` 90% statements en 80% branches laat zien
-  (op 20 november: 92,0% en 81,9%, dus nu wel Met). Merge deze branch eerst: de onderbouwing linkt naar dat bestand op `main`.
-- **`require_2FA` en `secure_2FA` niet op Met** voordat stap 2 gecontroleerd is.
-- **Geen SLSA Build L3 claimen voor `v1.2.0`** (zie hieronder): je hebt op 19 november gekozen voor de
-  SLSA-generator (`@v2.1.0`, met een tag, de enige uitzondering op "alles vastgepind op SHA", in `release.yml`), maar
-  `v1.2.0` is zonder gemaakt. L3-provenance komt pas vanaf de volgende release, en de SLSA-badge in de README pas als
-  die release er is en `slsa-verifier` hem goedkeurt.
+- **`bus_factor`, `contributors_unassociated` and `two_person_review` not to Met** as long as there is no second
+  maintainer, from another employer, who really reviews and merges. Claude sessions do not count: they have no rights,
+  no keys and are not an independent person.
+- **The coverage criteria to Met only** as long as `docs/evidence/coverage.md` shows 90% of statements and 80% of
+  branches (on 20 November: 92.0% and 81.9%, so Met now). Merge this branch first: the justification links to that file
+  on `main`.
+- **`require_2FA` and `secure_2FA` not to Met** before step 2 has been checked.
+- **No SLSA Build L3 claim for `v1.2.0`** (see below): on 19 November you chose the SLSA generator (`@v2.1.0`, by a
+  tag, the one exception to "everything pinned by SHA", in `release.yml`), but `v1.2.0` was made without it. L3
+  provenance comes only from the next release on, and the SLSA badge in the README only once that release exists and
+  `slsa-verifier` accepts it.
 
 ## Still Unmet, and why
 
@@ -132,7 +134,7 @@ What this gives, and from when:
   in the tagged commit), the release also carries
   `x402-business-agents-<tag>.slsa3.intoto.jsonl`: SLSA Build L3 provenance for the source tarball and the bill of
   materials, signed by the generator's own isolated workflow. It is checked with `slsa-verifier verify-artifact`
-  ([security/README.md](README.md#verify-a-release), step 5).
+  ([security/README.md](README.md#verify-a-release), step 6).
 - **Not retroactively.** `v1.2.0` was released before this change: it has the Sigstore-signed provenance of
   `actions/attest`, not SLSA Build L3 provenance, and no SLSA Build level is claimed for it.
 - **The badge waits.** The README gets an SLSA 3 badge, linked to the workflow and to the verify steps, only after the

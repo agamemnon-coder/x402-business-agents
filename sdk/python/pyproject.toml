@@ -1,0 +1,44 @@
+# purser-client: Purser's Python client as a package (docs/releasing.md, "Packages"). Standard library only, so no
+# runtime dependencies. The distribution is purser-client and the import package purser_client: "purser" on PyPI is an
+# unrelated project that installs its own top-level "purser" package, and two distributions writing the same package
+# in one environment overwrite each other's files without a warning.
+#
+# The build backend is pinned like every other tool in this repository. setuptools 77 or later is needed for the SPDX
+# licence expression below (PEP 639); test/sdk-packages.test.ts builds the wheel with the setuptools this machine has
+# (--no-build-isolation, no registry call) and installs it into a fresh virtual environment.
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "purser-client"
+dynamic = ["version"]
+description = "Purser's Python client: read the books, propose an invoice's payment, read a proposal's status. It cannot approve: only the CFO's passkey does."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.8"
+authors = [{ name = "Max Geurtsen" }]
+keywords = ["purser", "accounts-payable", "payments", "x402"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Office/Business :: Financial :: Accounting",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/agamemnon-coder/x402-business-agents/tree/main/sdk/python"
+Source = "https://github.com/agamemnon-coder/x402-business-agents"
+Issues = "https://github.com/agamemnon-coder/x402-business-agents/issues"
+
+[tool.setuptools]
+packages = ["purser_client"]
+
+[tool.setuptools.package-data]
+purser_client = ["py.typed"]
+
+[tool.setuptools.dynamic]
+version = { attr = "purser_client.__version__" }

@@ -16,7 +16,7 @@
 |---|---|
 | **All 128** attacks on the /try API held (red team v2), **All 894** tampered proof copies refused, **0** money invariants broken in 317 chaos scenarios | [redteam-api.md](../evidence/redteam-api.md) · [tamper-matrix.md](../evidence/tamper-matrix.md) · [chaos-money.md](../evidence/chaos-money.md) |
 | **1,102,845** states of the payment model checked by TLC, no error; **All 4,502** planted bugs that can change what the code does caught by mutation testing (16 module groups) | [formal-model.md](../evidence/formal-model.md) · [mutation-testing.md](../evidence/mutation-testing.md) |
-| **69 of 70** Actions pinned by SHA (the other, the SLSA generator, by its release tag, as its README requires); `v1.2.0` released with Sigstore-signed SLSA provenance; OpenSSF Best Practices **Silver** | [releases/v1.2.0.md](../releases/v1.2.0.md) · [openssf-silver.md](openssf-silver.md) |
+| **89 of 90** Actions pinned by SHA (the other, the SLSA generator, by its release tag, as its README requires); `v1.2.0` released with Sigstore-signed SLSA provenance; OpenSSF Best Practices **Silver** | [releases/v1.2.0.md](../releases/v1.2.0.md) · [openssf-silver.md](openssf-silver.md) |
 
 Test money only: the Airwallex sandbox and the Alta (formerly Metal) testnet. Nothing here is a certificate: no auditor
 has tested these controls, and no third-party penetration test has been run ([what is not in place
@@ -91,7 +91,7 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 | Formal model (TLA+, TLC) | **1,102,845** states, no error; 3 of 3 planted bugs caught | Offline; a model of the code, not the code | [formal-model.md](../evidence/formal-model.md), [PurserPayment.tla](../../formal/PurserPayment.tla) |
 | Mutation testing of the payment code, all 16 module groups | **All 4,502** planted bugs that can change what the code does caught: 4,404 by the run, 98 more by a named test; Stryker's score 83.9% before the new tests, 95.0% after; 132 equivalent or unreachable left out, each with its reason. The proof verifier: 50 of 51 (the one left is equivalent) | Offline | [mutation-testing.md](../evidence/mutation-testing.md) |
 | Scanners: OSV-Scanner with VEX, Semgrep, CodeQL, gitleaks, npm audit | **10** CI jobs on every change; 33 OSV findings left, all in CI tooling and test fixtures, each with an OpenVEX statement | CI | [osv-scanner.yml](../../.github/workflows/osv-scanner.yml), [vex/README.md](vex/README.md) |
-| Harden-Runner, pinned Actions, SBOM, Sigstore-signed releases | **69 of 70** Actions pinned to a commit SHA (the other is the SLSA generator, by its release tag as its README requires); Harden-Runner on 20 of 21 jobs (audit only); 192 SBOM components; `v1.2.0` signed | CI | [v1.2.0.md](../releases/v1.2.0.md), [sbom.cdx.json](sbom.cdx.json) |
+| Harden-Runner, pinned Actions, SBOM, Sigstore-signed releases | **92 of 93** Actions pinned to a commit SHA (the other is the SLSA generator, by its release tag as its README requires); Harden-Runner on 25 of 27 jobs (audit only; it does not run on Windows, so the `windows` workflow has none); 192 SBOM components; `v1.2.0` signed | CI | [v1.2.0.md](../releases/v1.2.0.md), [sbom.cdx.json](sbom.cdx.json) |
 | STRIDE threat model | **40** attacks, each with its STRIDE class | Written down | [security.md](../security.md#attackers-and-attacks) |
 | Security mapping to NIST SSDF, OWASP Top 10 for LLM Applications and DORA | **24** controls mapped; mapped, not certified; 10 gaps named | Written down | [SECURITY-MAPPING.md](SECURITY-MAPPING.md) |
 | Security requirements | **8** requirements, each with where it is enforced and tested | Written down | [requirements.md](requirements.md) |
@@ -128,27 +128,51 @@ folder:
    sha256sum -c SHA256SUMS
    ```
 
-2. The tarball and the bill of materials were built by this repository's release workflow, from the tag's commit, on
-   GitHub's runners (this checks the Sigstore signature, the certificate's workflow identity and the SLSA provenance):
+2. The tarball and the bill of materials were built by this repository's release workflow, from the tag, on
+   GitHub's own runners (this checks the Sigstore signature, the certificate's workflow identity and the SLSA
+   provenance). `-R` alone accepts any workflow of the repository; the three flags pin the signer to `release.yml`,
+   the build to the tag's ref and the runner to a GitHub-hosted one:
 
    ```sh
-   gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents
-   gh attestation verify x402-business-agents-<tag>.sbom.cdx.json -R agamemnon-coder/x402-business-agents
+   gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents \
+     --signer-workflow agamemnon-coder/x402-business-agents/.github/workflows/release.yml \
+     --source-ref refs/tags/<tag> --deny-self-hosted-runners
+   gh attestation verify x402-business-agents-<tag>.sbom.cdx.json -R agamemnon-coder/x402-business-agents \
+     --signer-workflow agamemnon-coder/x402-business-agents/.github/workflows/release.yml \
+     --source-ref refs/tags/<tag> --deny-self-hosted-runners
    ```
 
-3. The bill of materials is attested for the tarball (CycloneDX):
+   `--source-ref` is the ref the workflow ran on: `refs/tags/<tag>` for a release made the documented way, by pushing
+   the tag ([releasing.md](../releasing.md#making-a-release)). A release the workflow built again by hand
+   (`workflow_dispatch` with the tag as input) ran on the branch it was started from, usually `refs/heads/main`; use
+   that ref for it.
+
+3. The release itself has not changed since it was published (immutable releases: GitHub signs a release attestation
+   when the release is published, over its tag and its files). The first command checks the release, the second that a
+   file you downloaded is one of that release's files, byte for byte:
+
+   ```sh
+   gh release verify <tag> -R agamemnon-coder/x402-business-agents
+   gh release verify-asset <tag> x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents
+   ```
+
+   This needs a GitHub CLI that has `gh release verify` (2.89.0 has it, checked on 30 November) and a release
+   published while immutable releases were on; a release published before that has no release attestation, and the
+   other steps still apply.
+
+4. The bill of materials is attested for the tarball (CycloneDX):
 
    ```sh
    gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents --predicate-type https://cyclonedx.org/bom
    ```
 
-4. The same with the bundle from the release, instead of fetching it from GitHub's attestation API:
+5. The same with the bundle from the release, instead of fetching it from GitHub's attestation API:
 
    ```sh
    gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents --bundle x402-business-agents-<tag>.provenance.intoto.jsonl
    ```
 
-5. SLSA Build Level 3 provenance, for releases after `v1.2.0` only (`v1.2.0` was released before the SLSA generator was
+6. SLSA Build Level 3 provenance, for releases after `v1.2.0` only (`v1.2.0` was released before the SLSA generator was
    added and has no `*.slsa3.intoto.jsonl`). The release workflow's job `slsa-provenance` runs the SLSA project's
    generic generator, which signs provenance for the tarball and the bill of materials in its own isolated workflow.
    Check each file with [slsa-verifier](https://github.com/slsa-framework/slsa-verifier) (`go install
@@ -184,15 +208,15 @@ The bill of materials is not reproduced this way: `npm sbom` writes a serial num
 | OpenSSF Scorecard | Since 19 November, `.github/workflows/scorecard.yml` scores the repository on every push to `main`, weekly and on demand, publishes the result to api.scorecard.dev and uploads the findings to code scanning. No token permission at the top; the job has only what Scorecard needs. Score **7.7** of 10 (Scorecard v5.7.0, run of 30 November 2026, 08:55 UTC); the lowest checks are Code-Review 0 (no approved changesets: one maintainer), Maintained 0 (the repository is under 90 days old), Branch-Protection 3 and Contributors 3. The live score: [api.securityscorecards.dev](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents). | `.github/workflows/scorecard.yml` |
 | OpenSSF Best Practices | The project's badge from the OpenSSF Best Practices programme: **silver** (project 16923, 19 Nov 2026; passing earlier that day), from the project's own answers to its criteria ([openssf-silver.md](openssf-silver.md)). | [bestpractices.dev/projects/16923](https://www.bestpractices.dev/projects/16923) |
 | Updates | Dependabot opens weekly update pull requests for npm (root, `worker/` and the n8n node in `integrations/n8n/`), the Actions, and since 30 November the CI tooling's Python (`.semgrep/`, `test/interop/`). The interop test's npm lockfile, which has no `package.json` beside it, is left to OSV-Scanner. | `.github/dependabot.yml` |
-| Dependency review | Since 19 November, every pull request is checked by GitHub's dependency-review-action: a dependency version it adds with a known high or critical vulnerability (runtime scope) fails the check; lower ones are listed. Read-only token, no pull request comment. | `.github/workflows/dependency-review.yml` |
+| Dependency review | Since 19 November, every pull request is checked by GitHub's dependency-review-action: a dependency version it adds with a known high or critical vulnerability (runtime scope) fails the check; lower ones are listed. Since 30 November development dependencies are checked too, a dependency under a licence outside the allowed list fails (the permissive licences, plus MPL-2.0, LGPL and the Python licences that development tools in the lockfiles already use, each named in the workflow), each added dependency's OpenSSF Scorecard is shown (a warning below 3), and a failed review is summarised in a pull request comment (the job's only write permission). | `.github/workflows/dependency-review.yml` |
 | DAST | Since 19 November, the OWASP ZAP baseline scan (passive: a one-minute spider, then the passive rules) runs weekly and on demand against our own two test sites only, the relay and the hosted /try; the reports are kept as artifacts and the job fails only on a High-risk alert. The first run, done locally the same day with ZAP 2.17.0's `zap-baseline.py`: 0 High, 0 Medium, 5 Low and 9 Informational alert types over the two sites, each accepted with its reason. | `.github/workflows/dast-zap.yml`, [dast-zap-2026-11-19.md](../evidence/dast-zap-2026-11-19.md) |
 | Nightly evidence | Since 19 November, the money chaos suite (3,000 randomized scenarios, the committed report has 300), the fuzz properties (five times their runs and time limits) and the API red team (all 128 attacks) run every night on a fresh runner against a local server only, with a new seed each night. Any broken invariant, failed property or failed attack fails the run; the reports are artifacts, nothing is committed. | `.github/workflows/nightly-evidence.yml` |
 | `npm audit` | 0 vulnerabilities of any level in the root and in `worker/` (19 November). CI fails on any advisory in `worker/` (`--audit-level=low`) and on any in the root that `.audit-allow.json` does not accept (development tools only, no patched release, with an expiry; `scripts/audit-check.ts`). | CI job `test` |
-| Static analysis | Semgrep 1.180.0 with its public TypeScript, Node.js, secrets and OWASP Top Ten rule sets, blocking since 2 November (first run: 110 rules, 279 files, 0 findings). With the OWASP set: 598 rules loaded, 118 of them apply to our TypeScript, 279 files, 0 findings (CI, f88389c). Re-run on 19 November with the CI command and the hashed install, on a Linux machine outside CI: 143 rules ran on 801 files (`src` and `worker/src` have grown), 0 findings. Results stay on the runner (metrics off). | CI job `security` |
+| Static analysis | Semgrep 1.180.0 with its public TypeScript, Node.js, secrets and OWASP Top Ten rule sets, blocking since 2 November (first run: 110 rules, 279 files, 0 findings). With the OWASP set: 598 rules loaded, 118 of them apply to our TypeScript, 279 files, 0 findings (CI, f88389c). Re-run on 19 November with the CI command and the hashed install, on a Linux machine outside CI: 143 rules ran on 801 files (`src` and `worker/src` have grown), 0 findings. Since 30 November it also scans Purser Cloud (`cloud/src`): the CI command run locally that day with the hashed install found 0 findings in 1,282 files (1,074 in `src`, 26 in `worker/src`, 182 in `cloud/src`, 143 rules); the job's summary gives the files scanned per tree and fails if one had none. Nothing goes to Semgrep (metrics off); the results go to this repository's code scanning as SARIF (category `semgrep`). | CI job `security` |
 | Our own rules | No shell command built from a template or concatenation (`exec`/`execSync`), no `spawn` with `shell: true`. Added because the canary below showed the public sets miss that case. | `.semgrep/purser.yml` |
 | Canary (2 November) | On branch `semgrep-canary`, one file with `eval` on request input and an `exec` with an interpolated template (removed afterwards, a79176040). The public sets caught the `eval` (2 findings, CI job red, run 41420187579) but not the `exec`; with our rules all three are caught ("Ran 121 rules on 280 files: 3 findings", job red, run 41421349282). Locally the rules also catch `cp.execSync("ls " + dir)`, `` cp.exec(`…${x}`) `` and `spawn(…, { shell: true })`, and leave SQL `db.exec(…)` alone. | CI runs 41420187579, 41421349282 |
 | Secrets | gitleaks on the pushed commits and on the whole history. | CI |
-| Signed releases | Since 19 November, `.github/workflows/release.yml` turns a pushed version tag (`v…`; never `v1.0-submission` or `v1.1-submission`, which stay as submitted) into a GitHub release with the source tarball (`git archive` of the tag), its bill of materials, `SHA256SUMS`, and GitHub artifact attestations (SLSA build provenance and an SBOM attestation, signed through Sigstore with the workflow's identity), whose bundles are on the release as `*.intoto.jsonl`. It never creates or moves a tag. The first release made with it is `v1.2.0` (19 November 2026; [notes](../releases/v1.2.0.md)). From the next release on, its job `slsa-provenance` also adds SLSA Build Level 3 provenance from the SLSA generic generator (`*.slsa3.intoto.jsonl`; [Verify a release](#verify-a-release), step 5); `v1.2.0` has none, and no SLSA Build level is claimed for it. | `.github/workflows/release.yml`, below |
+| Signed releases | Since 19 November, `.github/workflows/release.yml` turns a pushed version tag (`v…`; never `v1.0-submission` or `v1.1-submission`, which stay as submitted) into a GitHub release with the source tarball (`git archive` of the tag), its bill of materials, `SHA256SUMS`, and GitHub artifact attestations (SLSA build provenance and an SBOM attestation, signed through Sigstore with the workflow's identity), whose bundles are on the release as `*.intoto.jsonl`. It never creates or moves a tag. The first release made with it is `v1.2.0` (19 November 2026; [notes](../releases/v1.2.0.md)). From the next release on, its job `slsa-provenance` also adds SLSA Build Level 3 provenance from the SLSA generic generator (`*.slsa3.intoto.jsonl`; [Verify a release](#verify-a-release), step 6); `v1.2.0` has none, and no SLSA Build level is claimed for it. | `.github/workflows/release.yml`, below |
 
 What only the owner can switch on, click by click, and what is done (private vulnerability reporting, the OpenSSF Best
 Practices badge, and since 19 November the ruleset on `main` with 11 required checks) or still open (Dependabot alerts

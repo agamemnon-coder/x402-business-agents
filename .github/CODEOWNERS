@@ -2,9 +2,20 @@
 # The last matching line wins. Today every line names the one maintainer: a second maintainer is still needed
 # (GOVERNANCE.md). GitHub asks a code owner's review only once the ruleset on main requires it
 # (docs/security/owner-actions.md, section 3); until then this file names who reviews, it does not block a merge.
+#
+# The security-sensitive paths are the lines between "BEGIN security-sensitive" and "END security-sensitive". This file
+# is their one list: the pull request threat-model gate (scripts/pr-threat-model.ts, .github/workflows/threat-model.yml)
+# reads them from here, and a pull request that changes one of them cannot answer "None" in its threat model
+# (test/threat-model-gate.test.ts holds the gate to every line). In that block: paths from the root only, a directory
+# ends with "/", no wildcards.
 
 # Everything else.
 * @agamemnon-coder
+
+# BEGIN security-sensitive
+
+# The relay Worker as a whole; the lines below name its money and passkey files (the last matching line wins).
+/worker/src/ @agamemnon-coder
 
 # Money-moving code: executors, payouts, the rails' clients, treasury and the payables agents.
 /src/executors/ @agamemnon-coder
@@ -29,8 +40,10 @@
 /worker/src/x402.ts @agamemnon-coder
 /contracts/ @agamemnon-coder
 
-# Approvals and passkeys: the policy, the signature over the exact terms, enrolment, sessions and recovery.
+# Approvals and passkeys: the policy (the code and its Rego twin), the signature over the exact terms, enrolment,
+# sessions and recovery.
 /src/policy/ @agamemnon-coder
+/policy/ @agamemnon-coder
 /src/passkey/ @agamemnon-coder
 /src/approve/ @agamemnon-coder
 /src/relay/ @agamemnon-coder
@@ -38,17 +51,20 @@
 /worker/src/trySign.ts @agamemnon-coder
 /worker/src/core.ts @agamemnon-coder
 /cloud/src/auth.ts @agamemnon-coder
+/cloud/src/oidc.ts @agamemnon-coder
 /cloud/src/stepUp.ts @agamemnon-coder
 /cloud/src/recovery.ts @agamemnon-coder
 /cloud/src/sessions.ts @agamemnon-coder
 /cloud/src/adminKeys.ts @agamemnon-coder
 /cloud/src/keyExpiry.ts @agamemnon-coder
 
+# What leaves Purser Cloud: the model's tools and prompts, outbound calls, ERP sync and exports.
+/cloud/src/claude/ @agamemnon-coder
+/cloud/src/egress.ts @agamemnon-coder
+/cloud/src/sync.ts @agamemnon-coder
+/cloud/src/exports.ts @agamemnon-coder
+
 # Security: the threat model and its gate, tenancy, headers, logs, redaction and the audit trail.
-/SECURITY.md @agamemnon-coder
-/docs/security.md @agamemnon-coder
-/docs/security/ @agamemnon-coder
-/docs/controls.md @agamemnon-coder
 /cloud/src/tenant.ts @agamemnon-coder
 /cloud/src/baseHeaders.ts @agamemnon-coder
 /cloud/src/securityAudit.ts @agamemnon-coder
@@ -64,11 +80,24 @@
 # Cryptography: hashing, sealing, signing, anchors and the proofs anyone can verify.
 /cloud/src/crypto.ts @agamemnon-coder
 /cloud/src/sealed.ts @agamemnon-coder
+/cloud/src/sealedFields.ts @agamemnon-coder
 /src/anchor/ @agamemnon-coder
 /src/proof/ @agamemnon-coder
 /src/verify/ @agamemnon-coder
 
-# Deployment: the Workers' configurations, CI and release workflows, dependency pins.
+# What others run or call: the published API contract, the MCP Registry entry, the SDK and the integrations.
+/openapi/ @agamemnon-coder
+/server.json @agamemnon-coder
+/sdk/ @agamemnon-coder
+/integrations/ @agamemnon-coder
+
+# The scanners' rules and their accepted exceptions: Semgrep's rules and pins, gitleaks' accepted fingerprints,
+# npm audit's accepted advisories.
+/.semgrep/ @agamemnon-coder
+/.gitleaksignore @agamemnon-coder
+/.audit-allow.json @agamemnon-coder
+
+# Deployment: the Workers' configurations, CI and release workflows, dependency and toolchain pins.
 /cloud/wrangler.jsonc @agamemnon-coder
 /cloud/wrangler.try.jsonc @agamemnon-coder
 /worker/wrangler.jsonc @agamemnon-coder
@@ -79,7 +108,18 @@
 /package-lock.json @agamemnon-coder
 /worker/package.json @agamemnon-coder
 /worker/package-lock.json @agamemnon-coder
+/.nvmrc @agamemnon-coder
 
 # Migrations and schemas: Purser Cloud's D1 migrations and the runner's ledger.
 /cloud/migrations/ @agamemnon-coder
 /src/db/ @agamemnon-coder
+
+# END security-sensitive
+
+# Security documentation and licensing: reviewed by the code owner; a pull request that changes only these may answer
+# "None" in its threat model.
+/SECURITY.md @agamemnon-coder
+/docs/security.md @agamemnon-coder
+/docs/security/ @agamemnon-coder
+/docs/controls.md @agamemnon-coder
+/REUSE.toml @agamemnon-coder

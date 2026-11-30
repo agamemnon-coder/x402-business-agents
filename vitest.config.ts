@@ -47,6 +47,11 @@ export default defineConfig({
     // Windows laptops start child processes and read files slower than CI's Linux runners: 30 s per test there
     // (16 Nov, the owner's laptop: six page builds took over 5 s). Linux keeps the default 5 s.
     ...(process.platform === "win32" ? { testTimeout: 30_000, hookTimeout: 60_000 } : {}),
+    // CI's test job sets VITEST_JSON_REPORT: vitest's JSON report is written there as well, for the job's summary
+    // (scripts/ci-test-summary.ts). The usual output and, on GitHub, its annotations stay as they are.
+    ...(process.env.VITEST_JSON_REPORT
+      ? { reporters: ["default", ...(process.env.GITHUB_ACTIONS ? ["github-actions"] : []), "json"], outputFile: { json: process.env.VITEST_JSON_REPORT } }
+      : {}),
     coverage: {
       provider: "v8",
       // The product: the runner, its agents and pages (src/), Purser Cloud (cloud/src/) and the relay Worker

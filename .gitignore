@@ -35,3 +35,11 @@ fixtures/peppol/official/
 !formal/dafny/out/reference.js
 # npm run policy:rego writes a company's OPA bundle here by default (docs/policy-opa.md).
 opa-bundle*/
+# The packages' builds (npm run build in sdk/typescript and integrations/n8n; python -m build in sdk/python): made
+# again from the sources, never committed (docs/releasing.md, "Packages").
+sdk/typescript/dist/
+integrations/n8n/dist/
+sdk/python/build/
+sdk/python/dist/
+sdk/python/*.egg-info/
+*.tgz

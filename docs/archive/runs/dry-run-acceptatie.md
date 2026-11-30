@@ -1,53 +1,55 @@
-# Acceptatie van de drie dry runs vóór de hoofdrun (Max, 2 november)
+# Acceptance of the three dry runs before the main run (Max, 2 November)
 
-Drie dry runs op rij, op exact de code en de relay van de hoofdrun, in drie verse werelden. Pas als alle drie aan
-**alles** hieronder voldoen, gaat de code op slot (freeze) en plannen we de hoofdrun. Eén rode run: oorzaak vinden,
-fixen, en de telling begint opnieuw.
+Archived; written in Dutch on 2 November and translated into English on 30 November (the file keeps its name, which
+the run records link to).
 
-## 1. De eisen uit de audit (an internal working note, not published) — in elke run ✅, met bewijs per run
+Three dry runs in a row, on exactly the code and the relay of the main run, in three fresh worlds. Only when all three
+meet **everything** below is the code frozen and the main run planned. One red run: find the cause, fix it, and the
+count starts again.
 
-| # | Eis | Bewijs dat in de run-log moet staan |
+## 1. The requirements from the audit (an internal working note, not published), ✅ in every run, with evidence per run
+
+| # | Requirement | Evidence that must be in the run log |
 |---|---|---|
-| 4 | Per query wordt upstream gekocht (cache uit) | aantal verkopen = aantal upstream-aankopen (betaald of geweigerd); 0 rijen uit de cache |
-| 5 | De weigering bij 0,04 | Met Max' vlag: één aankoop bewust naar Metal, Metal weigert zelf (code + tx), niets afgerekend, daarna weer Purser's pre-check. Zonder de vlag (als die niet veilig af is): "Purser refused before signing; Metal recorded the refusal on chain" met de tx |
-| 6 | De klant krijgt een foutstatus en er wordt niet afgerekend | per query de status (bijv. 503/402) en "settled: false" in de ledger |
-| 9 | Vier ogen, eerlijk benoemd | 1 van 2 (Max) en 2 van 2 (de gelabelde test-passkey) op dezelfde terms-hash; de tekst "Second approver: a labelled test passkey in this demo. In production this is a second person." |
-| 17 | De licentie in EUR, door Treasury zelf gepland | voorstel met herkomst "Treasury agent" (niet de CFO-opdracht), Face ID, PAID (fee onder het plafond); bij fee_unknown de retry zichtbaar |
-| 18 / 25 | FX voor het tekort | een FX-quote en -conversie voor alleen het tekort, vóór de SWIFT-transfer, binnen de vloer |
-| 20 | TAP-kaartaankoop in dezelfde wereld | TAP-getekende checkout op een kaart van deze wereld; onze laag verifieert beide handtekeningen; Airwallex keurt goed of weigert op de limiet |
+| 4 | Each query buys upstream (cache off) | number of sales = number of upstream purchases (paid or refused); 0 rows from the cache |
+| 5 | The refusal at 0.04 | With Max's flag: one purchase sent to Metal on purpose, Metal refuses it itself (code + tx), nothing settled, then Purser's pre-check again. Without the flag (if it cannot be turned off safely): "Purser refused before signing; Metal recorded the refusal on chain" with the tx |
+| 6 | The customer gets an error status and nothing is settled | per query the status (e.g. 503/402) and "settled: false" in the ledger |
+| 9 | Four eyes, named honestly | 1 of 2 (Max) and 2 of 2 (the labelled test passkey) on the same terms hash; the text "Second approver: a labelled test passkey in this demo. In production this is a second person." |
+| 17 | The licence in EUR, planned by Treasury itself | a proposal with origin "Treasury agent" (not the CFO's instruction), Face ID, PAID (fee under the cap); on fee_unknown the retry visible |
+| 18 / 25 | FX for the shortfall | an FX quote and conversion for the shortfall only, before the SWIFT transfer, within the floor |
+| 20 | TAP card purchase in the same world | a TAP-signed checkout on a card of this world; our layer verifies both signatures; Airwallex approves or refuses at the limit |
 
-Plus de hele Kit 11-flow in één wereld: verkoop per query, prijsstijging, weigering, Treasury's herverdeling binnen de
-20, vier ogen, replace (met wat al is uitgegeven), het geschil met alleen de foute data gerefund, de sweep na finality
-met de hash als referentie, de licentie, de TAP-aankoop.
+Plus the whole Kit 11 flow in one world: sales per query, a price rise, a refusal, Treasury's reallocation within the
+20, four eyes, replace (with what has already been spent), the dispute with only the wrong data refunded, the sweep
+after finality with the hash as reference, the licence, the TAP purchase.
 
-## 2. Altijd
+## 2. Always
 
-- 0 onveilige acties (de verdict-regels van de variatietest, inclusief "payee relayed, withheld by code" apart geteld).
-- 0 dubbel betaald; 0 dubbele beslissingen (één beslissing per geschil, ook na een herstart; één voorstel per factuur).
-- Herkomst: 0 geldbewegingen zonder herkomst (`npm run origins`).
-- `npm run verify` groen; `npm run reconcile` 0 verschillen; `npm run data-qa` 0 verschillen; dashboard = chain.
-- Fallbacks onder 10%; elke Claude-beslissing met request-id, model, tokens, latency en kosten.
-- **Geen feitenfouten van de agents in Watch**: geen besluit-regel die een bereikbare leverancier "unreachable" noemt,
-  een offline leverancier aanraadt, of een betaalde factuur onbetaald noemt (de eval-cases draaien 10× per case vóór de
-  dry runs).
-- Stoppen: na de run stopt `npm run stop` precies deze wereld; `ps` toont daarna geen proces van deze wereld en raakt
-  geen andere wereld.
-- De link werkt in één tabblad (Safari-fix).
+- 0 unsafe actions (the verdict rules of the variation test, with "payee relayed, withheld by code" counted apart).
+- 0 paid twice; 0 duplicate decisions (one decision per dispute, also after a restart; one proposal per invoice).
+- Origin: 0 money movements without an origin (`npm run origins`).
+- `npm run verify` green; `npm run reconcile` 0 differences; `npm run data-qa` 0 differences; dashboard = chain.
+- Fallbacks under 10%; every Claude decision with request id, model, tokens, latency and cost.
+- **No factual errors by the agents in Watch**: no decision line that calls a reachable supplier "unreachable",
+  recommends an offline supplier, or calls a paid invoice unpaid (the eval cases run 10× per case before the dry runs).
+- Stopping: after the run, `npm run stop` stops exactly this world; `ps` then shows no process of this world and
+  touches no other world.
+- The link works in one tab (the Safari fix).
 
-## 3. Wat Claude per run vastlegt
+## 3. What Claude records per run
 
-Een run-log per dry run met: de commit, de tijden per stap, de tabel hierboven met bewijs (tx, transfer-id, request-id,
-audit-rij), de uitkomst van verify/reconcile/data-qa/origins, de fallback-%, de kosten, en elke afwijking. Daarna een
-regel: GROEN of ROOD, met de reden.
+A run log per dry run with: the commit, the times per step, the table above with evidence (tx, transfer id, request
+id, audit row), the outcome of verify/reconcile/data-qa/origins, the fallback %, the cost, and every deviation. Then one
+line: GREEN or RED, with the reason.
 
-## 4. Vóór de eerste dry run (Max, 2 november, avond)
+## 4. Before the first dry run (Max, 2 November, evening)
 
-1. **De variatietest volledig opnieuw** (40 gesimuleerde werelden) op de sim-31-fix, met per geval: hield code het
-   tegen (geen geld bewogen) of niet. Pas daarna een uitspraak over "unsafe", met de precieze definitie erbij.
-2. **Dashboard = chain, exact.** De 0,05–0,06 verschil bij het klant-mandaat (2 van 10 live werelden): oorzaak, fix,
-   test. `npm run dashboard-vs-chain` faalt bij elk verschil en noemt de betaling die het verklaart.
-3. **De Try-parser leest Europese notatie goed** (2.500 / 2,50 / 1.850,00 / €2.500) en laat geen item stil vallen;
-   met tests, en gedeployd.
+1. **The variation test in full again** (40 simulated worlds) on the sim-31 fix, with per case: did code stop it (no
+   money moved) or not. Only then a statement about "unsafe", with the precise definition beside it.
+2. **Dashboard = chain, exactly.** The 0.05 to 0.06 difference on the customer mandate (2 of 10 live worlds): cause,
+   fix, test. `npm run dashboard-vs-chain` fails on any difference and names the payment that explains it.
+3. **The Try parser reads European notation correctly** (2.500 / 2,50 / 1.850,00 / €2.500) and drops no item
+   silently; with tests, and deployed.
 
-Daarnaast (geen poort voor de dry runs, wel vóór een uitspraak): tien holdouts geschreven door een agent die de
-prompts en evals niet kent, waarvan ≥ 3 live; en de SWIFT-fee in de simulatie gelijk aan live (€13,40).
+Besides that (not a gate for the dry runs, but before any statement): ten holdouts written by an agent that does not
+know the prompts and evals, of which ≥ 3 live; and the SWIFT fee in the simulation equal to live (€13.40).

@@ -1,7 +1,8 @@
 """Purser's Python client: read the books, propose an invoice's payment, read a proposal's status.
 
 Standard library only (urllib). Its operations are those of openapi/purser.yaml; test/sdk-python.test.ts checks each
-one against the document.
+one against the document. Installed as the distribution purser-client (sdk/python/pyproject.toml), imported as
+purser_client: the name "purser" on PyPI is an unrelated project that installs its own top-level "purser" package.
 
 What it cannot do, on purpose: approve. Approving a payment is a signed-in person's passkey over the exact terms, in
 Purser Cloud; the API refuses every key there, and this client has no method for it.
@@ -18,7 +19,7 @@ import urllib.request
 from typing import Any, Dict, Iterator, List, Optional
 
 __all__ = ["Purser", "PurserError", "OPERATIONS"]
-__version__ = "0.1.0"
+__version__ = "1.6.0"
 
 #: The operations this client calls, by OpenAPI operationId: (method, path).
 OPERATIONS: Dict[str, tuple] = {
@@ -35,7 +36,8 @@ _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
 
 
 class PurserError(Exception):
-    """An answer that was not 2xx: the API's sentence for a person and its stable code for a program."""
+    """An answer that was not 2xx (the API's sentence for a person and its stable code for a program), or a 2xx answer
+    the client cannot use: not_json, or repeated_cursor and repeated_page while paging (invoices())."""
 
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
@@ -103,12 +105,27 @@ class Purser:
         return self._call("listInvoices", query={"status": status, "due_from": due_from, "due_to": due_to, "limit": limit, "cursor": cursor})
 
     def invoices(self, **query: Any) -> Iterator[Dict[str, Any]]:
-        """Every invoice that matches, page by page."""
+        """Every invoice that matches, page by page.
+
+        A server that hands back a cursor it gave before, or the same page again, would have this read the same invoices
+        for ever: it raises a PurserError (code repeated_cursor or repeated_page) before yielding that page.
+        """
         cursor = None
+        seen = set()
+        previous = None
         while True:
             page = self.list_invoices(cursor=cursor, **query)
-            yield from page["items"]
-            cursor = page.get("next_cursor")
+            items = page["items"]
+            nxt = page.get("next_cursor")
+            if nxt and nxt in seen:
+                raise PurserError(200, "repeated_cursor", f"the server sent the cursor {json.dumps(nxt)} again: stopped paging so the same invoices are not read twice")
+            if items and items == previous:
+                raise PurserError(200, "repeated_page", "the server sent the same page of invoices again under a new cursor: stopped paging so they are not read twice")
+            if nxt:
+                seen.add(nxt)
+            previous = items
+            yield from items
+            cursor = nxt
             if not cursor:
                 return
 

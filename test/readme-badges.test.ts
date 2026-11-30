@@ -15,7 +15,8 @@ import { longRun } from "../src/redesign/run.js";
 // badge is checked here against its record: "Claude: 24 decisions" (the main run of 3 Nov) became the 20 Nov long run's
 // count, as the proof strip and /proof's Claude tile say it; "worst-case AI: 0 wrong payments" (the 50-case test of
 // 15 Nov) became the newest held-out eval's figures.
-const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+const readme = read("README.md");
 const lines = readme.split("\n");
 // Review, 21 Nov: the first screen keeps CI, OpenSSF, the partners' sandbox and testnet badges and test money first;
 // the rest (the tests, coverage, Claude with its scope, CodeQL, the licence and the quality badges) under the one-line
@@ -64,8 +65,13 @@ describe("README badges", () => {
     expect(qualityLine).toContain(`(https://img.shields.io/badge/${enc("tests, last full run")}-${enc(`${summary.passed} passing`)}-15803d?style=flat-square&labelColor=0b1730)](docs/assets/test-summary.json)`);
     expect(qualityLine).toContain(`(https://img.shields.io/badge/${enc(covBadge.label)}-${enc(covBadge.message)}-15803d?style=flat-square&labelColor=0b1730)](docs/evidence/coverage.md)`);
     expect(readme).toContain(`(https://img.shields.io/badge/${enc(dafnyBadge.label)}-${enc(dafnyBadge.message)}-15803d?style=flat-square&labelColor=0b1730)`);
-    // No badge asks shields.io to fetch a file from the repository at view time.
-    expect(readme).not.toMatch(/img\.shields\.io\/(endpoint|badge\/dynamic)/);
+    // No badge asks shields.io to fetch a file from the repository at view time. The one kind of dynamic badge allowed
+    // reads build.sha from a live Worker's health answer (the commit that is live, scripts/deploy.ts), nothing else.
+    const LIVE_HEALTH = new Set(["https://purser-try.max-31b.workers.dev/v1/health", "https://kit11.max-31b.workers.dev/health"]);
+    for (const m of readme.matchAll(/https:\/\/img\.shields\.io\/(?:endpoint|badge\/dynamic)[^)\s"]*/g)) {
+      const u = new URL(m[0]);
+      expect({ badge: m[0], live: u.pathname === "/badge/dynamic/json" && LIVE_HEALTH.has(u.searchParams.get("url") ?? "") && u.searchParams.get("query") === "$.build.sha" }).toEqual({ badge: m[0], live: true });
+    }
     expect(existsSync(new URL("../docs/badges/coverage.json", import.meta.url))).toBe(true);
     const cov = JSON.parse(readFileSync(new URL("../docs/evidence/coverage.json", import.meta.url), "utf8")) as { run: { commit: string; result: { passed: number; failed: number; skipped: number } } };
     const r = cov.run.result;
@@ -87,7 +93,7 @@ describe("README badges", () => {
     expect(qualityLine.split("<br>")).toHaveLength(2);
     expect(new Set(Object.values(colour(proof!)))).toEqual(new Set(["15803d"]));
     expect(Object.keys(colour(proof!))).toHaveLength(7);
-    expect(names(standards!)).toEqual(["CodeQL", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "MCP server: read, propose only"]);
+    expect(names(standards!)).toEqual(["CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "Latest release", "MCP server: read, propose only"]);
     expect(new Set(Object.values(colour(standards!)))).toEqual(new Set(["2563eb"]));
     // 30 Nov (repo audit): JUDGES.md's badges in the same scheme, each badge the colour of its meaning here.
     const judges = readFileSync(new URL("../JUDGES.md", import.meta.url), "utf8");
@@ -107,13 +113,26 @@ describe("README badges", () => {
     // 22 Nov (the owner: "14 → 0"): the blind run → the same cases after the fixes, each from its record.
     const evalName = `Held-out eval v${n}, offline: ${ev.totals.purser_script.wrong_payments} → ${after.totals.purser_script.wrong_payments} wrong payments`;
     const mutationName = `Mutation tests: ${mutationCaught()} of ${mutationCaught()} caught`;
-    expect(names(qualityLine).slice(3)).toEqual(["TLA+ model: 1,102,845 states, 0 errors", "Dafny: verified", evalName, mutationName, "CodeQL", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "MCP server: read, propose only"]);
+    expect(names(qualityLine).slice(3)).toEqual(["TLA+ model: 1,102,845 states, 0 errors", "Dafny: verified", evalName, mutationName, "CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "Latest release", "MCP server: read, propose only"]);
     expect(qualityLine).toContain(`-${ev.totals.purser_script.wrong_payments}_%E2%86%92_${after.totals.purser_script.wrong_payments}_wrong_payments-`);
     expect(qualityLine).toContain(`](docs/evals/adversarial-v${n}.md)`);
     expect(readme).not.toMatch(/worst-case AI[^\n]*0 wrong payments|worst--case_AI/);
     expect(topLine).toContain("[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)");
     expect(qualityLine).toContain("actions/workflows/github-code-scanning/codeql/badge.svg");
     expect(readme).not.toMatch(/\[!\[SLSA/);
+    // 30 Nov: two live badges, neither read from a file in the repository: OpenSSF Scorecard's own badge (scorecard.yml
+    // publishes its results), and the latest release, which shields.io reads from GitHub's releases API in the brand's
+    // blue. Coverage stays a static badge from docs/badges/coverage.json (no endpoint badge, above).
+    expect(read(".github/workflows/scorecard.yml")).toMatch(/publish_results: true/);
+    expect(qualityLine).toContain("[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)");
+    expect(qualityLine).toContain("[![Latest release](https://img.shields.io/github/v/release/agamemnon-coder/x402-business-agents?style=flat-square&labelColor=0b1730&color=2563eb&label=latest%20release)](https://github.com/agamemnon-coder/x402-business-agents/releases/latest)");
+    // "More": the Releases line leads with the latest release and the changelog; the roadmap, Discussions and the
+    // security advisories are linked.
+    const releases = lines.find((l) => l.startsWith("- **Releases:**"))!;
+    expect(releases.startsWith("- **Releases:** [the latest release](https://github.com/agamemnon-coder/x402-business-agents/releases/latest) ")).toBe(true);
+    expect(releases).toContain("[CHANGELOG.md](CHANGELOG.md)");
+    const more = readme.slice(readme.indexOf("\n## More\n"));
+    for (const href of ["(ROADMAP.md)", "(https://github.com/agamemnon-coder/x402-business-agents/discussions)", "(https://github.com/agamemnon-coder/x402-business-agents/security/advisories)"]) expect(more).toContain(href);
     // 30 Nov (repo audit): mutation testing, every mutant that can change behaviour caught, from its record.
     const caught = mutationCaught().replaceAll(",", "%2C");
     expect(qualityLine).toContain(`[![${mutationName}](https://img.shields.io/badge/mutation_tests-${caught}_of_${caught}_caught-15803d?style=flat-square&labelColor=0b1730)](docs/evidence/mutation-testing.md)`);

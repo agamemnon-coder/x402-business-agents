@@ -1,0 +1,135 @@
+# Deploys the two Workers from main, by hand only (Actions, deploy, Run workflow): purser-try (the hands-on Purser Cloud,
+# cloud/wrangler.try.jsonc), then kit11 (the site and relay, worker/wrangler.jsonc), each in its own GitHub environment
+# of the same name, where the owner sets the protection rules (a required reviewer, main only) and keeps the Cloudflare
+# credentials as environment secrets. The same `npm run deploy` the owner runs at home (scripts/deploy.ts; docs/runbook.md,
+# "Deploy"): it refuses a commit that is not on origin/main, stamps the commit into the Worker, checks the live health
+# reports it, and then records a GitHub Deployment with a success status (the job's token, deployments: write). Before
+# that, each job builds the Worker's bundle with wrangler's --dry-run and attests it (Sigstore, this workflow's OIDC
+# identity), so the bundle built from this commit is on record; the deploy then builds it again from the same tree.
+name: deploy
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  purser-try:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # deployment: false: scripts/deploy.ts records the deployment itself, after the live check passes, so the
+    # environment gives its protection rules and secrets without a second, earlier deployment record.
+    environment:
+      name: purser-try
+      url: https://purser-try.max-31b.workers.dev
+      deployment: false
+    permissions:
+      contents: read
+      deployments: write # scripts/deploy.ts records the deployment and its success status
+      id-token: write # sign the bundle's attestation (Sigstore, through this workflow's OIDC token)
+      attestations: write # store the attestation on this repository
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the deploy checks the commit is on origin/main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+        working-directory: worker
+      - name: Build the bundle (wrangler --dry-run)
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npm run cloud:pdfjs
+          node worker/node_modules/wrangler/bin/wrangler.js deploy --dry-run --outdir "$RUNNER_TEMP/bundle/purser-try" -c cloud/wrangler.try.jsonc
+          ls -l "$RUNNER_TEMP/bundle/purser-try" | tee -a "$GITHUB_STEP_SUMMARY"
+      # actions/attest is GitHub's attestation action; attest-build-provenance (v4) is a wrapper around it, and its
+      # README points new workflows here (as in release.yml).
+      - name: Attest the bundle (SLSA build provenance)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/bundle/purser-try/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-purser-try
+          path: ${{ runner.temp }}/bundle/purser-try
+          if-no-files-found: error
+          retention-days: 90
+      - name: Deploy purser-try (npm run deploy)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          WRANGLER_SEND_METRICS: "false"
+        run: npm run deploy -- --only purser-try
+
+  # kit11 binds purser-try's service, so it deploys second (worker/wrangler.jsonc: deploy purser-try first).
+  kit11:
+    needs: purser-try
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: kit11
+      url: https://kit11.max-31b.workers.dev
+      deployment: false
+    permissions:
+      contents: read
+      deployments: write # scripts/deploy.ts records the deployment and its success status
+      id-token: write # sign the bundle's attestation (Sigstore, through this workflow's OIDC token)
+      attestations: write # store the attestation on this repository
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the deploy checks the commit is on origin/main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # Without KIT11_RELAY_TOKEN the relay token would be derived from this environment's Cloudflare token, and the
+      # deploy would set the Worker's RELAY_TOKEN to a value the owner's runner does not hold (docs/runbook.md, "Deploy").
+      - name: Check the relay token is set
+        env:
+          KIT11_RELAY_TOKEN: ${{ secrets.KIT11_RELAY_TOKEN }}
+        run: |
+          if [ -z "$KIT11_RELAY_TOKEN" ]; then echo "::error::set the kit11 environment secret KIT11_RELAY_TOKEN (docs/runbook.md, Deploy)"; exit 1; fi
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+        working-directory: worker
+      - name: Build the bundle (wrangler --dry-run)
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npm run relay:pages
+          (cd worker && node node_modules/wrangler/bin/wrangler.js deploy --dry-run --outdir "$RUNNER_TEMP/bundle/kit11")
+          ls -l "$RUNNER_TEMP/bundle/kit11" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Attest the bundle (SLSA build provenance)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/bundle/kit11/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-kit11
+          path: ${{ runner.temp }}/bundle/kit11
+          if-no-files-found: error
+          retention-days: 90
+      - name: Deploy kit11 (npm run deploy)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          KIT11_RELAY_TOKEN: ${{ secrets.KIT11_RELAY_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          WRANGLER_SEND_METRICS: "false"
+        run: npm run deploy -- --only kit11
