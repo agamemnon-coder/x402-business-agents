@@ -292,8 +292,8 @@ Safety boundary: each operation names the scope it needs (`x-purser-needs`). Pro
 
 ## SDK quickstart: which invoices wait for the CFO
 
-Both clients run from a clone of the repository: not published to npm or PyPI. As pasted they read the public demo
-with its public read-only key (GET only, made-up data); yours take a key with the read scope. Both snippets run against Purser Cloud
+Both clients run from a clone of the repository: not published to npm or PyPI. As pasted they read purser-try's demo
+company with its public read-only key (GET only, made-up data); yours take a key with the read scope. Both snippets run against Purser Cloud
 in-process in `test/sdk-quickstart.test.ts`, and `/connect-ai` shows the same.
 
 ```sh

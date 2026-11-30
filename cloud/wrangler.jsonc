@@ -37,9 +37,12 @@
   "alias": { "playwright": "./src/engine/stub.ts", "better-sqlite3": "./src/engine/stub.ts", "fontkit": "./src/engine/stub.ts" },
   // The engine's schema (src/db/schema.sql, src/db/ledger.sql) as text modules.
   "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
-  // pdf.js for the console's invoice view, served through the Worker (run_worker_first: every request meets the Worker's
-  // own headers and only /assets/pdfjs.mjs is ever read from here). npm run cloud:pdfjs fills cloud/public before a deploy.
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  // Static assets (30 Nov): run_worker_first is the list of what the Worker answers itself (cloud/src/edgeAssets.ts
+  // WORKER_FIRST, word for word; test/cloud-worker-first.test.ts): the API, the console's pages (/try is rendered by the
+  // Worker), pdf.js (read through the binding, with its own CORS headers) and the font. Anything else is looked up in
+  // cloud/public first: the icons and logos are served at the edge with cloud/public/_headers, not through the placement
+  // next to D1; a path with no file reaches the Worker. npm run cloud:pdfjs fills cloud/public before a deploy.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/sign-in", "/signin", "/login", "/console", "/start", "/overview", "/pdfview", "/try", "/try/*", "/manifest.webmanifest", "/sw.js", "/offline", "/ask", "/ask/*", "/card/*", "/v1/*", "/mcp", "/mcp/*", "/oauth/*", "/.well-known/*", "/openapi.json", "/api", "/connect-ai", "/assets/pdfjs.mjs", "/assets/inter.woff2"] },
   // Workers Logs (ASVS V1.7.2): every log line, the request lines and the security.* events among them, leaves the
   // isolate for Cloudflare's log store, every request kept; queried in the dashboard (test/workers-observability.test.ts).
   // No invocation logs (30 Nov): each records the full URL, and an OAuth callback's code and state and a signed export

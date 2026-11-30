@@ -55,7 +55,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
   can sign in (since 20 November; the matrix is [security/roles.md](security/roles.md)). "Needs" below is the scope a
   route asks for.
 - **The demo company's public key:** `purser-demo-api-read-only` is published on purpose, so the SDK quickstart runs as
-  pasted against the public demo. It reads the demo company (made-up data) through the read API only: `GET`, the
+  pasted against purser-try, the test-money deployment. It reads the demo company (made-up data) through the read API only: `GET`, the
   routes `/v1/openapi.read.json` lists, at most 30 requests a minute per address. Anything else answers 403: it never
   writes, proposes, pays, reaches the engine, the platform's routes or `/mcp` (that takes `purser-demo-read-only`).
 - **Idempotency-Key:** `POST /v1/engine/invoices/{id}/pay`, `/v1/engine/batch` and `/v1/engine/deposit` take an
