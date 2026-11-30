@@ -15,11 +15,25 @@
 //                     a checkpoint right after), and bad_signature for a line that was forged or changed;
 // - unknown_key / rotated_out_key: a checkpoint signed by a key the chain never introduced, or by one it retired. A
 //                     new key is introduced only by a checkpoint signed with the old one (rotate_to);
-// - untrusted:        no checkpoint is signed by a key the verifier pinned, so the whole file could be anyone's.
+// - untrusted:        no checkpoint is signed by a key the verifier pinned, so the whole file could be anyone's;
+// - downgrade:        an Ed25519-only checkpoint after the chain went hybrid;
+// - pq_not_checked:   a hybrid checkpoint whose ML-DSA-65 half could not be checked here (the library is not installed):
+//                     its Ed25519 half is checked, and the result is never ok.
+//
+// Hybrid post-quantum signatures (30 Nov; src/audit/pq.ts, docs/security/post-quantum.md): a checkpoint signed with a
+// signer's ML-DSA-65 key as well carries sig_scheme "ed25519+ml-dsa-65" and its ML-DSA-65 public key inside the body
+// both keys sign, and pq_sig beside sig; it verifies only when both do. Once a chain has a hybrid checkpoint, every
+// checkpoint after it must be hybrid under the chain's ML-DSA-65 key (handed on by rotate_to, as the Ed25519 key is).
+// Checkpoints without the marker are Ed25519-only, verify as before, and are counted as such (schemes). A pinned
+// ML-DSA-65 key (trusted) asks for more: a hybrid checkpoint that carries it, signed by a pinned Ed25519 key.
+// A money row's intent stays Ed25519-only by design: it is written for every money row, and ML-DSA-65 is signed once
+// per checkpoint, not per row (the Worker's CPU budget). An intent only bridges the seconds between a row's commit and
+// the checkpoint after it; what a quantum forger could do with one is in docs/security/post-quantum.md.
 
 import { createHash, createPublicKey, sign as edSign, verify as edVerify, type KeyObject } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import { sha256Hex } from "../lib/terms.js";
+import { ED25519_ONLY, HYBRID_SCHEME, isMlDsaPublicKey, isMlDsaSignature, ML_DSA_65, PQ_LIBRARY, pqKeyIdOf, pqSign, pqVerify, type PqSigner, type SigScheme } from "./pq.js";
 import { MONEY_EVENTS } from "../provenance/origin.js";
 import { GENESIS, verifyAuditRowsFrom, type AuditRowStored } from "./log.js";
 
@@ -42,14 +56,25 @@ export interface CheckpointBody {
   /** checkpointId of the checkpoint before, or the genesis hash for n = 1. */
   prev: string;
   /** Key rotation: the key that signs every checkpoint after this one. This one is still signed by the old key. */
-  rotate_to?: { key_id: string; public_key: string };
+  rotate_to?: { key_id: string; public_key: string; pq_public_key?: string };
+  /** A hybrid checkpoint: Ed25519 and ML-DSA-65 both sign this body (absent: Ed25519 alone, as before 30 Nov). */
+  sig_scheme?: typeof HYBRID_SCHEME;
+  /** A hybrid checkpoint's raw ML-DSA-65 public key, base64url (1952 bytes). */
+  pq_public_key?: string;
 }
 
-export interface Checkpoint extends CheckpointBody { sig: string }
+export interface Checkpoint extends CheckpointBody {
+  sig: string;
+  /** A hybrid checkpoint's ML-DSA-65 signature over the same body, base64url (3309 bytes). */
+  pq_sig?: string;
+}
+
+/** The scheme a checkpoint or an intent is signed with. */
+export const schemeOf = (x: { sig_scheme?: string }): SigScheme => (x.sig_scheme === HYBRID_SCHEME ? HYBRID_SCHEME : ED25519_ONLY);
 
 export type ProblemCode =
   | "malformed" | "bad_signature" | "unknown_key" | "rotated_out_key" | "broken_link" | "replay" | "rollback" | "untrusted"
-  | "no_checkpoint" | "chain_broken" | "truncated" | "rewritten" | "uncovered_money" | "stale_tail" | "key_rotated";
+  | "no_checkpoint" | "chain_broken" | "truncated" | "rewritten" | "uncovered_money" | "stale_tail" | "key_rotated" | "downgrade" | "pq_not_checked";
 
 export interface Problem { code: ProblemCode; n?: number; seq?: number; detail: string }
 
@@ -70,12 +95,16 @@ export function keyIdOf(publicKey: string): string {
   return createHash("sha256").update(Buffer.from(publicKey, "base64url")).digest("hex").slice(0, 16);
 }
 
-/** A public key given as base64url raw bytes, standard base64, or a PEM (SPKI): its base64url raw form. */
+/**
+ * A public key given as base64url raw bytes, standard base64, or a PEM (SPKI): its base64url raw form. An Ed25519 key
+ * is 32 bytes; an ML-DSA-65 key (a hybrid chain's, pinned beside it) 1952, optionally prefixed ml-dsa-65:.
+ */
 export function normalisePublicKey(text: string): string {
   const t = text.trim();
   if (t.includes("BEGIN PUBLIC KEY")) return rawPublicKey(createPublicKey(t));
-  const raw = Buffer.from(t.replace(/^ed25519:/, ""), /[+/=]/.test(t) ? "base64" : "base64url");
-  if (raw.length !== 32) throw new Error(`a checkpoint public key is 32 bytes, base64url; got ${raw.length} bytes`);
+  const bare = t.replace(/^(ed25519|ml-dsa-65):/, "");
+  const raw = Buffer.from(bare, /[+/=]/.test(bare) ? "base64" : "base64url");
+  if (raw.length !== 32 && raw.length !== ML_DSA_65.publicKey) throw new Error(`a checkpoint public key is 32 bytes, base64url; got ${raw.length} bytes (an ML-DSA-65 key is ${ML_DSA_65.publicKey})`);
   return raw.toString("base64url");
 }
 
@@ -84,12 +113,15 @@ function publicKeyObject(publicKey: string): KeyObject {
 }
 
 function bodyOf(cp: Checkpoint): CheckpointBody {
-  const { sig: _sig, ...body } = cp;
+  const { sig: _sig, pq_sig: _pq, ...body } = cp;
   return body;
 }
 
-export function signCheckpoint(body: CheckpointBody, key: KeyObject): Checkpoint {
-  return { ...body, sig: edSign(null, Buffer.from(jcs(body as unknown as Json), "utf8"), key).toString("base64url") };
+/** Ed25519 over the body's canonical JSON; with `pq`, the body names the hybrid scheme and ML-DSA-65 signs it too. */
+export function signCheckpoint(body: CheckpointBody, key: KeyObject, pq?: PqSigner): Checkpoint {
+  const b: CheckpointBody = pq ? { ...body, sig_scheme: HYBRID_SCHEME, pq_public_key: pq.publicKey } : body;
+  const msg = jcs(b as unknown as Json);
+  return { ...b, sig: edSign(null, Buffer.from(msg, "utf8"), key).toString("base64url"), ...(pq ? { pq_sig: pqSign("checkpoint", msg, pq) } : {}) };
 }
 
 /** A checkpoint's id: SHA-256 over its canonical JSON, signature included. The next checkpoint's prev. */
@@ -97,12 +129,25 @@ export function checkpointId(cp: Checkpoint): string {
   return sha256Hex(jcs(cp as unknown as Json));
 }
 
-export function signatureValid(cp: Checkpoint): boolean {
+/**
+ * Which of a checkpoint's signatures does not verify (Ed25519 first), "ML-DSA-65 not checked" when a hybrid
+ * checkpoint's Ed25519 half verifies and the ML-DSA-65 code is not here, or null when every one it carries verifies.
+ */
+export function signatureFailure(cp: Checkpoint): "Ed25519" | "ML-DSA-65" | "ML-DSA-65 not checked" | null {
+  const msg = jcs(bodyOf(cp) as unknown as Json);
   try {
-    return edVerify(null, Buffer.from(jcs(bodyOf(cp) as unknown as Json), "utf8"), publicKeyObject(cp.public_key), Buffer.from(cp.sig, "base64url"));
+    if (!edVerify(null, Buffer.from(msg, "utf8"), publicKeyObject(cp.public_key), Buffer.from(cp.sig, "base64url"))) return "Ed25519";
   } catch {
-    return false;
+    return "Ed25519";
   }
+  if (cp.sig_scheme !== HYBRID_SCHEME) return null;
+  const pq = cp.pq_public_key && cp.pq_sig ? pqVerify("checkpoint", msg, cp.pq_sig, cp.pq_public_key) : false;
+  return pq === true ? null : pq === "unavailable" ? "ML-DSA-65 not checked" : "ML-DSA-65";
+}
+
+/** Whether every signature a checkpoint carries verifies: Ed25519, and ML-DSA-65 too on a hybrid one (checked, not assumed). */
+export function signatureValid(cp: Checkpoint): boolean {
+  return signatureFailure(cp) === null;
 }
 
 /**
@@ -131,6 +176,17 @@ function intentSignatureValid(i: Intent): boolean {
   }
 }
 
+/** A checkpoint's hybrid fields: all three or none. */
+function hybridFieldsProblem(c: Record<string, unknown>): string | null {
+  const has = [c.sig_scheme, c.pq_public_key, c.pq_sig].filter((x) => x !== undefined).length;
+  if (has === 0) return null;
+  if (c.sig_scheme !== HYBRID_SCHEME) return c.sig_scheme === undefined ? `pq_public_key and pq_sig need sig_scheme ${HYBRID_SCHEME}` : `sig_scheme is not ${HYBRID_SCHEME}`;
+  if (has !== 3) return `sig_scheme ${HYBRID_SCHEME} needs pq_public_key and pq_sig`;
+  if (!isMlDsaPublicKey(c.pq_public_key)) return "pq_public_key is not a raw ML-DSA-65 key";
+  if (!isMlDsaSignature(c.pq_sig)) return "pq_sig is not an ML-DSA-65 signature";
+  return null;
+}
+
 function parseIntent(c: Record<string, unknown>): Intent | string {
   const extra = Object.keys(c).filter((k) => !["v", "seq", "row_hash", "ts", "key_id", "public_key", "sig"].includes(k));
   if (extra.length) return `unknown field(s) ${extra.join(", ")}`;
@@ -152,7 +208,7 @@ export function parseCheckpoint(line: string): Checkpoint | Intent | string {
   if (!o || typeof o !== "object" || Array.isArray(o)) return "not an object";
   const c = o as Record<string, unknown>;
   if (c.v === INTENT_SCHEMA) return parseIntent(c);
-  const allowed = new Set(["v", "n", "entries", "head", "ts", "key_id", "public_key", "prev", "rotate_to", "sig"]);
+  const allowed = new Set(["v", "n", "entries", "head", "ts", "key_id", "public_key", "prev", "rotate_to", "sig", "sig_scheme", "pq_public_key", "pq_sig"]);
   const extra = Object.keys(c).filter((k) => !allowed.has(k));
   if (extra.length) return `unknown field(s) ${extra.join(", ")}`;
   if (c.v !== CHECKPOINT_SCHEMA) return `schema is not ${CHECKPOINT_SCHEMA}`;
@@ -164,12 +220,25 @@ export function parseCheckpoint(line: string): Checkpoint | Intent | string {
   if (typeof c.public_key !== "string" || !B64URL_32.test(c.public_key)) return "public_key is not a raw Ed25519 key";
   if (typeof c.key_id !== "string" || !KEY_ID.test(c.key_id) || c.key_id !== keyIdOf(c.public_key)) return "key_id does not match public_key";
   if (typeof c.sig !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(c.sig)) return "sig is not an Ed25519 signature";
+  const hybrid = hybridFieldsProblem(c);
+  if (hybrid) return hybrid;
   if (c.rotate_to !== undefined) {
     const r = c.rotate_to as Record<string, unknown> | null;
-    if (!r || typeof r !== "object" || typeof r.public_key !== "string" || !B64URL_32.test(r.public_key) || r.key_id !== keyIdOf(r.public_key) || Object.keys(r).length !== 2) return "rotate_to is not {key_id, public_key}";
+    const keys = r && typeof r === "object" ? Object.keys(r) : [];
+    if (!r || typeof r !== "object" || typeof r.public_key !== "string" || !B64URL_32.test(r.public_key) || r.key_id !== keyIdOf(r.public_key)
+      || keys.some((k) => !["key_id", "public_key", "pq_public_key"].includes(k)) || (r.pq_public_key !== undefined && !isMlDsaPublicKey(r.pq_public_key))) return "rotate_to is not {key_id, public_key}";
     if (r.public_key === c.public_key) return "rotate_to names the key that signs it";
+    if (c.sig_scheme === HYBRID_SCHEME && r.pq_public_key === undefined) return "a hybrid checkpoint's rotate_to names the new ML-DSA-65 key (pq_public_key)";
+    if (c.sig_scheme !== HYBRID_SCHEME && r.pq_public_key !== undefined) return "rotate_to names an ML-DSA-65 key, but the checkpoint is signed with Ed25519 alone";
   }
   return c as unknown as Checkpoint;
+}
+
+/** Never a silent pass: hybrid checkpoints whose ML-DSA-65 half was not checked here, as a problem. */
+export function pqNotChecked(st: ChainState): Problem | null {
+  if (!st.pqUnchecked.length) return null;
+  const ns = st.pqUnchecked;
+  return { code: "pq_not_checked", n: ns[0], detail: `the ML-DSA-65 half of ${ns.length} hybrid checkpoint(s) (${ns.length > 3 ? `${ns[0]}..${ns[ns.length - 1]}` : ns.join(", ")}) was NOT checked: ${PQ_LIBRARY} is not installed here; only their Ed25519 half verified. Install it (npm ci) and verify again` };
 }
 
 /** Where the walk over the checkpoints stands: what the next one must link to and who may sign it. */
@@ -186,11 +255,27 @@ export interface ChainState {
   latest: Checkpoint | null;
   /** Intents before the first checkpoint: valid only if the first checkpoint's key signed them. */
   early: { key: string; intent: string }[];
+  /** The chain's ML-DSA-65 key once a checkpoint was hybrid: every line after must be hybrid under it. */
+  pqActive: string | null;
+  /** The first hybrid checkpoint's number. */
+  hybridFrom: number | null;
+  /** The good checkpoints by scheme. */
+  schemes: Record<SigScheme, number>;
+  /** Hybrid checkpoints whose ML-DSA-65 half could not be checked here (the library is not installed). */
+  pqUnchecked: number[];
 }
 
 // prevId is the genesis hash (GENESIS), spelled out: log.ts imports this module (through the checkpointer) before
 // its own constants exist, so nothing from it may be read while this module loads.
-export const EMPTY_CHAIN: ChainState = { count: 0, prevId: "0".repeat(64), entries: 0, active: null, retired: [], trustedSeen: false, ids: [], latest: null, early: [] };
+export const EMPTY_CHAIN: ChainState = {
+  count: 0, prevId: "0".repeat(64), entries: 0, active: null, retired: [], trustedSeen: false, ids: [], latest: null, early: [],
+  pqActive: null, hybridFrom: null, schemes: { [ED25519_ONLY]: 0, [HYBRID_SCHEME]: 0 }, pqUnchecked: [],
+};
+
+/** Pinned keys split by kind: Ed25519 (32 bytes) and ML-DSA-65 (1952). */
+export function splitTrusted(trusted: string[]): { ed: string[]; pq: string[] } {
+  return { ed: trusted.filter((k) => !isMlDsaPublicKey(k)), pq: trusted.filter((k) => isMlDsaPublicKey(k)) };
+}
 
 export interface Walk { state: ChainState; good: Checkpoint[]; intents: string[]; problem: Problem | null }
 
@@ -200,7 +285,8 @@ export interface Walk { state: ChainState; good: Checkpoint[]; intents: string[]
  * were good and the intents (intentKey) that were: each signed by the key in force where it stands in the file.
  */
 export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted: string[], from: ChainState = EMPTY_CHAIN): Walk {
-  const st: ChainState = { ...from, retired: [...from.retired], ids: [...from.ids], early: [...from.early] };
+  const st: ChainState = { ...from, retired: [...from.retired], ids: [...from.ids], early: [...from.early], schemes: { ...from.schemes }, pqUnchecked: [...from.pqUnchecked] };
+  const pins = splitTrusted(trusted);
   const good: Checkpoint[] = [];
   const intents: string[] = [];
   const stop = (problem: Problem): Walk => ({ state: st, good, intents, problem });
@@ -227,7 +313,17 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
         ? { code: "rotated_out_key", n: cp.n, detail: `checkpoint ${cp.n} is signed by key ${cp.key_id}, rotated out earlier; key ${keyIdOf(st.active)} signs now` }
         : { code: "unknown_key", n: cp.n, detail: `checkpoint ${cp.n} is signed by key ${cp.key_id}, which no checkpoint introduced; key ${keyIdOf(st.active)} signs now` });
     }
-    if (!signatureValid(cp)) return stop({ code: "bad_signature", n: cp.n, detail: `checkpoint ${cp.n}'s signature does not verify under key ${cp.key_id}: the line was forged or changed` });
+    const hybrid = cp.sig_scheme === HYBRID_SCHEME;
+    if (!hybrid && st.pqActive !== null) {
+      return stop({ code: "downgrade", n: cp.n, detail: `checkpoint ${cp.n} is signed with Ed25519 alone, but the chain went hybrid (Ed25519 + ML-DSA-65) at checkpoint ${st.hybridFrom}: an Ed25519-only line cannot follow it (a forger who can break Ed25519 would write exactly this)` });
+    }
+    if (hybrid && st.pqActive !== null && cp.pq_public_key !== st.pqActive) {
+      return stop({ code: "unknown_key", n: cp.n, detail: `checkpoint ${cp.n} carries ML-DSA-65 key ${pqKeyIdOf(cp.pq_public_key!)}, which no checkpoint introduced; ML-DSA-65 key ${pqKeyIdOf(st.pqActive)} signs now` });
+    }
+    const failed = signatureFailure(cp);
+    if (failed === "Ed25519") return stop({ code: "bad_signature", n: cp.n, detail: `checkpoint ${cp.n}'s signature does not verify under key ${cp.key_id}: the line was forged or changed` });
+    if (failed === "ML-DSA-65 not checked") st.pqUnchecked.push(cp.n);
+    else if (failed) return stop({ code: "bad_signature", n: cp.n, detail: `checkpoint ${cp.n}'s ML-DSA-65 signature does not verify under ML-DSA-65 key ${pqKeyIdOf(cp.pq_public_key!)}: the line was forged or changed (its Ed25519 signature alone is not enough for a hybrid checkpoint)` });
     if (cp.entries < st.entries) return stop({ code: "rollback", n: cp.n, detail: `checkpoint ${cp.n} covers ${cp.entries} rows; checkpoint ${st.count} already covered ${st.entries}` });
     if (cp.entries === 0 && cp.head !== GENESIS) return stop({ code: "malformed", n: cp.n, detail: `checkpoint ${cp.n} covers no rows but its head is not the genesis hash` });
     if (st.active === null) {
@@ -236,7 +332,10 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
       intents.push(...st.early.map((e) => e.intent));
       st.early = [];
     }
-    if (trusted.includes(cp.public_key)) st.trustedSeen = true;
+    // A pinned ML-DSA-65 key asks for a hybrid checkpoint that carries it, signed by a pinned Ed25519 key.
+    if (pins.ed.includes(cp.public_key) && (!pins.pq.length || (hybrid && pins.pq.includes(cp.pq_public_key!)))) st.trustedSeen = true;
+    st.schemes[schemeOf(cp)]++;
+    if (hybrid) { st.hybridFrom ??= cp.n; st.pqActive = cp.rotate_to?.pq_public_key ?? cp.pq_public_key!; }
     if (cp.rotate_to) { st.retired.push(cp.public_key); st.active = cp.rotate_to.public_key; } else st.active = cp.public_key;
     st.count = cp.n; st.prevId = id; st.entries = cp.entries; st.ids.push(id); st.latest = cp;
     good.push(cp);
@@ -336,7 +435,13 @@ export interface VerifyInput {
   now?: Date;
 }
 
-export interface VerifyResult { ok: boolean; problems: Problem[]; latest: Checkpoint | null; checkpoints: number; rows: number; keys: string[] }
+export interface VerifyResult {
+  ok: boolean; problems: Problem[]; latest: Checkpoint | null; checkpoints: number; rows: number; keys: string[];
+  /** The good checkpoints by scheme: Ed25519 only (signed before hybrid signatures) and Ed25519 + ML-DSA-65. */
+  schemes: Record<SigScheme, number>;
+  /** The first hybrid checkpoint's number, or null when none is. */
+  hybridFrom: number | null;
+}
 
 /** The whole check, offline: the chain's own hashes, the checkpoint file, and the one against the other. */
 export function verifyCheckpointedLedger(input: VerifyInput): VerifyResult {
@@ -349,7 +454,9 @@ export function verifyCheckpointedLedger(input: VerifyInput): VerifyResult {
   if (walk.problem) problems.push(walk.problem);
   if (!lines.length) problems.push({ code: "no_checkpoint", detail: "there is no checkpoint" });
   else if (walk.good.length && !walk.state.trustedSeen) {
-    problems.push({ code: "untrusted", detail: `no checkpoint is signed by a pinned key (signed by ${[...new Set(walk.good.map((c) => c.key_id))].join(", ")}; pinned ${input.trusted.map(keyIdOf).join(", ") || "none"})` });
+    const pins = splitTrusted(input.trusted);
+    problems.push({ code: "untrusted", detail: `no checkpoint is signed by a pinned key (signed by ${[...new Set(walk.good.map((c) => c.key_id))].join(", ")}; pinned ${pins.ed.map(keyIdOf).join(", ") || "none"})`
+      + (pins.pq.length ? `; ML-DSA-65 key ${pins.pq.map(pqKeyIdOf).join(", ")} is pinned, and no hybrid checkpoint signed by a pinned Ed25519 key carries it` : "") });
   }
   if (input.known !== undefined) {
     const known = splitCheckpointFile(input.known).map(parseCheckpoint).filter((c): c is Checkpoint => typeof c !== "string" && !isIntent(c)).map((c) => ({ n: c.n, id: checkpointId(c) }));
@@ -357,5 +464,10 @@ export function verifyCheckpointedLedger(input: VerifyInput): VerifyResult {
     if (k) problems.push(k);
   }
   problems.push(...checkLedger(rowsView(sorted), walk.good, { intents: new Set(walk.intents), maxTailAgeMs: input.maxTailAgeMs, now: input.now }));
-  return { ok: problems.length === 0, problems, latest: walk.state.latest, checkpoints: walk.good.length, rows: sorted.length, keys: [...new Set(walk.good.map((c) => c.key_id))] };
+  const unchecked = pqNotChecked(walk.state);
+  if (unchecked) problems.push(unchecked);
+  return {
+    ok: problems.length === 0, problems, latest: walk.state.latest, checkpoints: walk.good.length, rows: sorted.length, keys: [...new Set(walk.good.map((c) => c.key_id))],
+    schemes: walk.state.schemes, hybridFrom: walk.state.hybridFrom,
+  };
 }

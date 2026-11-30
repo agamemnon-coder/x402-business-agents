@@ -993,11 +993,13 @@ export const ROUTES: Route[] = [
     return json(200, { id: c.params[0], status: b.status });
   } },
 
-  { method: "GET", path: "/v1/audit/checkpoint-keys", summary: "The public keys that sign the company's audit checkpoints in Purser Cloud's engine (Ed25519, raw, base64url), each with its key id and when it was first seen: with the audit.checkpoint events the company's signed webhook receives, enough to check its ledger outside Purser (npm run verify-audit). Public by nature; empty while checkpoints are off.", need: "read", run: async (c) => {
-    let keys: { key_id: string; public_key: string; first_seen: string }[];
-    try { keys = await c.env.sql.all("SELECT key_id, public_key, first_seen FROM engine_checkpoint_keys WHERE tenant_id = ? ORDER BY first_seen, key_id", [c.caller!.tenantId]); } catch { keys = []; }
+  { method: "GET", path: "/v1/audit/checkpoint-keys", summary: "The public keys that sign the company's audit checkpoints in Purser Cloud's engine (raw, base64url): since 30 Nov each checkpoint is hybrid, signed with Ed25519 and ML-DSA-65 (FIPS 204), and both keys are listed, each with its algorithm, key id and when it was first seen: with the audit.checkpoint events the company's signed webhook receives, enough to check its ledger outside Purser (npm run verify-audit -- --trust <Ed25519 key>,<ML-DSA-65 key>). Public by nature; empty while checkpoints are off.", need: "read", run: async (c) => {
+    let rows: { key_id: string; public_key: string; first_seen: string }[];
+    try { rows = await c.env.sql.all("SELECT key_id, public_key, first_seen FROM engine_checkpoint_keys WHERE tenant_id = ? ORDER BY first_seen, key_id", [c.caller!.tenantId]); } catch { rows = []; }
+    // An Ed25519 key is 32 bytes (43 base64url characters); an ML-DSA-65 key 1952.
+    const keys = rows.map((k) => ({ ...k, algorithm: k.public_key.length === 43 ? "Ed25519" : "ML-DSA-65" }));
     const anchor = await c.env.sql.first<{ key_id: string; n: number }>("SELECT key_id, n FROM engine_checkpoint_anchors WHERE tenant_id = ?", [c.caller!.tenantId]).catch(() => null);
-    return json(200, { algorithm: "Ed25519", keys, current: anchor?.key_id ?? null, latest_n: anchor?.n ?? null });
+    return json(200, { algorithm: "Ed25519 + ML-DSA-65", sig_scheme: "ed25519+ml-dsa-65", keys, current: anchor?.key_id ?? null, latest_n: anchor?.n ?? null });
   } },
   { method: "GET", path: "/v1/security/events", summary: "What happened to the company's access: owner recoveries, staged exports and their downloads (newest last).", need: "admin", run: async (c) => {
     const rows = await db(c).select<{ id: string; at: string; kind: string; actor: string; detail_json: string }>("security_events", {}, { order: ["at", "id"] });

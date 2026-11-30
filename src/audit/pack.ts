@@ -12,6 +12,12 @@
 // events. The verifier (verifyAuditPack below; npm run verify-audit-pack) needs no database and no network: one changed
 // byte or one removed row fails, saying which section, which row and why.
 //
+// 30 Nov: hybrid post-quantum (src/audit/pq.ts, docs/security/post-quantum.md). A manifest made now names
+// sig_scheme "ed25519+ml-dsa-65" and its ML-DSA-65 public key (derived from the same Ed25519 key) inside what Ed25519
+// signs, and the pack carries pq_signature (ML-DSA-65, FIPS 204) beside signature: both must verify. A manifest made
+// before has neither and verifies with Ed25519 alone, said so. Without the ML-DSA-65 code the signature check is NOT
+// checked (never ok) for a hybrid manifest.
+//
 // What it does not prove: whose key signed it unless the verifier pins one (--trust, or PURSER_CHECKPOINT_TRUST); what
 // a row before the period said (only its link is in the pack); or a passkey's WebAuthn signature (the pack names the
 // credential and the stored assertion's hash; npm run verify checks the signatures against the ledger).
@@ -25,7 +31,8 @@ import { sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { WITHIN_LIMIT } from "../policy/signedApproval.js";
 import { policySha } from "../policy/versions.js";
 import { MONEY_EVENTS } from "../provenance/origin.js";
-import { keyIdOf, normalisePublicKey, rawPublicKey } from "./checkpoint.js";
+import { keyIdOf, normalisePublicKey, rawPublicKey, splitTrusted } from "./checkpoint.js";
+import { HYBRID_SCHEME, isMlDsaPublicKey, PQ_LIBRARY, pqKeyIdOf, pqSign, pqSignerFor, pqVerify } from "./pq.js";
 import { checkChainLinks, GENESIS, verifyAuditChain, verifyAuditRowsFrom, type AuditRowStored } from "./log.js";
 
 export const AUDIT_PACK_FORMAT = "purser.audit-pack/v1";
@@ -80,6 +87,9 @@ export interface AuditPackManifest {
   sections: Record<Section, SectionDigest>;
   key_id: string;
   public_key: string;
+  /** Since 30 Nov: signed with ML-DSA-65 as well (pq_signature), with this ML-DSA-65 public key (base64url). */
+  sig_scheme?: typeof HYBRID_SCHEME;
+  pq_public_key?: string;
 }
 
 export interface AuditPack {
@@ -88,6 +98,8 @@ export interface AuditPack {
   manifest: AuditPackManifest;
   /** Ed25519 over the manifest's canonical JSON, base64url. */
   signature: string;
+  /** ML-DSA-65 over the same canonical JSON, base64url (a hybrid manifest: sig_scheme in it). */
+  pq_signature?: string;
   sections: {
     chain_before: { seq: number; prev_hash: string; row_hash: string }[];
     audit_rows: AuditRowStored[];
@@ -98,7 +110,7 @@ export interface AuditPack {
 }
 
 export const AUDIT_PACK_NOTE = "A Purser audit pack: check it with `npm run verify-audit-pack -- <file> --trust <public key>`. "
-  + "The manifest lists every row's SHA-256 and is signed with Ed25519; the audit rows are hash-chained from the genesis hash.";
+  + "The manifest lists every row's SHA-256 and is signed with Ed25519 and ML-DSA-65 (hybrid); the audit rows are hash-chained from the genesis hash.";
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -173,12 +185,22 @@ export function signManifest(manifest: object, signer: PackSigner): string {
   return edSign(null, Buffer.from(jcs(manifest as unknown as Json), "utf8"), signer.key).toString("base64url");
 }
 
+/** The fields a hybrid manifest carries (inside what both keys sign): the scheme and the signer's ML-DSA-65 public key. */
+export function hybridManifestFields(signer: PackSigner): { sig_scheme: typeof HYBRID_SCHEME; pq_public_key: string } {
+  return { sig_scheme: HYBRID_SCHEME, pq_public_key: pqSignerFor(signer.key).publicKey };
+}
+
+/** ML-DSA-65 over a manifest's canonical JSON, base64url (its ML-DSA-65 key derived from the signer's Ed25519 key). */
+export function signManifestPq(manifest: object, signer: PackSigner): string {
+  return pqSign("manifest", jcs(manifest as unknown as Json), pqSignerFor(signer.key));
+}
+
 /**
  * The checks "signature" and "key" on a signed manifest (its public_key and key_id inside it), as verify-audit-pack
  * prints them: the Ed25519 signature over the manifest's canonical JSON, and whose key signed it against the pinned
  * keys. With none pinned, "key" is not checked (UNPINNED) and is never ok.
  */
-export function manifestSignatureChecks(m: { public_key: string; key_id: string }, signature: string, trustedKeys: string[] = []): PackCheck[] {
+export function manifestSignatureChecks(m: { public_key: string; key_id: string; sig_scheme?: string; pq_public_key?: string }, signature: string, trustedKeys: string[] = [], pqSignature?: unknown): PackCheck[] {
   const sigOk = (() => {
     try {
       const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: m.public_key }, format: "jwk" });
@@ -186,13 +208,26 @@ export function manifestSignatureChecks(m: { public_key: string; key_id: string 
     } catch { return false; }
   })();
   const idOk = (() => { try { return keyIdOf(m.public_key) === m.key_id; } catch { return false; } })();
-  const checks: PackCheck[] = [{
-    check: "signature", ok: sigOk && idOk,
-    detail: !idOk ? `key_id ${String(m.key_id)} is not the id of the public key in the manifest`
-      : sigOk ? `Ed25519 verifies over the manifest with key ${m.key_id}` : `Ed25519 does not verify over the manifest with key ${m.key_id}: the manifest or the signature was changed`,
-  }];
+  const hybrid = m.sig_scheme !== undefined;
+  // A hybrid manifest: ML-DSA-65 must verify too; without the code it is NOT checked, and never ok.
+  const pq = !hybrid ? null
+    : m.sig_scheme !== HYBRID_SCHEME || !isMlDsaPublicKey(m.pq_public_key) || typeof pqSignature !== "string" ? false
+      : pqVerify("manifest", jcs(m as unknown as Json), pqSignature, m.pq_public_key);
+  const edWords = sigOk ? `Ed25519 verifies over the manifest with key ${m.key_id}` : `Ed25519 does not verify over the manifest with key ${m.key_id}: the manifest or the signature was changed`;
+  const pqId = isMlDsaPublicKey(m.pq_public_key) ? pqKeyIdOf(m.pq_public_key) : "?";
+  const checks: PackCheck[] = [!idOk
+    ? { check: "signature", ok: false, detail: `key_id ${String(m.key_id)} is not the id of the public key in the manifest` }
+    : !hybrid ? { check: "signature", ok: sigOk, detail: `${edWords} (Ed25519 only: made before hybrid signatures)` }
+      : !sigOk ? { check: "signature", ok: false, detail: edWords }
+        : pq === "unavailable" ? { check: "signature", ok: false, not_checked: true, detail: `Ed25519 verifies over the manifest with key ${m.key_id}; the ML-DSA-65 signature (key ${pqId}) was NOT checked: ${PQ_LIBRARY} is not installed here` }
+          : pq ? { check: "signature", ok: true, detail: `Ed25519 and ML-DSA-65 verify over the manifest (hybrid, keys ${m.key_id} and ${pqId})` }
+            : { check: "signature", ok: false, detail: `Ed25519 verifies, but ML-DSA-65 does not verify over the manifest (key ${pqId})${typeof pqSignature === "string" ? "" : ": the pack has no pq_signature"}: the manifest or a signature was changed` }];
   const trusted = trustedKeys.map(normalisePublicKey);
-  if (trusted.length) checks.push({ check: "key", ok: trusted.includes(m.public_key), detail: trusted.includes(m.public_key) ? `key ${m.key_id} is pinned` : `signed by key ${m.key_id}, which is not a pinned key (${trusted.map(keyIdOf).join(", ")})` });
+  const pins = splitTrusted(trusted);
+  if (pins.pq.length) {
+    const ok = pins.ed.includes(m.public_key) && hybrid && pins.pq.includes(m.pq_public_key!);
+    checks.push({ check: "key", ok, detail: ok ? `key ${m.key_id} and ML-DSA-65 key ${pqId} are pinned` : `signed by key ${m.key_id}${hybrid ? ` and ML-DSA-65 key ${pqId}` : " (Ed25519 only)"}, not by the pinned pair (${pins.ed.map(keyIdOf).join(", ")}; ML-DSA-65 ${pins.pq.map(pqKeyIdOf).join(", ")})` });
+  } else if (trusted.length) checks.push({ check: "key", ok: trusted.includes(m.public_key), detail: trusted.includes(m.public_key) ? `key ${m.key_id} is pinned` : `signed by key ${m.key_id}, which is not a pinned key (${trusted.map(keyIdOf).join(", ")})` });
   // No pinned key: whose key signed it is not checked, and the pack is not valid. Anyone can rebuild a pack and sign it
   // again with their own key; the signature alone proves only that someone signed it.
   else checks.push({ check: "key", ok: false, not_checked: true, detail: `UNPINNED: signed by key ${m.key_id}, which no pinned key vouches for: pass --trust <public key> (the signer's, from where you got it, not from the file)` });
@@ -249,10 +284,10 @@ export function buildAuditPack(db: DB, period: { from: string; to: string }, sig
     ledger: { entries: ledger.entries, head: ledger.head },
     derive: rules,
     sections: Object.fromEntries(SECTIONS.map((s) => [s, digest(sections[s])])) as Record<Section, SectionDigest>,
-    key_id: keyIdOf(publicKey), public_key: publicKey,
+    key_id: keyIdOf(publicKey), public_key: publicKey, ...hybridManifestFields(signer),
   };
   const signature = signManifest(manifest, signer);
-  return { format: AUDIT_PACK_FORMAT, note: AUDIT_PACK_NOTE, manifest, signature, sections };
+  return { format: AUDIT_PACK_FORMAT, note: AUDIT_PACK_NOTE, manifest, signature, pq_signature: signManifestPq(manifest, signer), sections };
 }
 
 /** What the pack holds, in a line per section, for the command line. */
@@ -261,7 +296,7 @@ export function packSummary(p: AuditPack): string[] {
   return [
     `period ${m.period.from} .. ${m.period.to}: audit rows ${m.audit.first_seq}..${m.audit.last_seq} (${m.audit.rows}), head ${m.audit.head.slice(0, 16)}…`,
     ...SECTIONS.map((s) => `  ${s.padEnd(15)} ${String(m.sections[s].rows).padStart(5)} rows  sha256 ${m.sections[s].sha256.slice(0, 16)}…`),
-    `signed by key ${m.key_id} (Ed25519 ${m.public_key})`,
+    `signed by key ${m.key_id} (Ed25519 ${m.public_key})${m.pq_public_key ? ` and ML-DSA-65 key ${pqKeyIdOf(m.pq_public_key)} (hybrid)` : " (Ed25519 only)"}`,
   ];
 }
 
@@ -311,7 +346,7 @@ export function verifyAuditPack(pack: unknown, opts: { trusted?: string[] } = {}
     const m = p.manifest;
 
     // 1. The signature over the manifest, and the key.
-    for (const c of manifestSignatureChecks(m, p.signature, opts.trusted ?? [])) add(c.check, c.ok, c.detail, c.not_checked);
+    for (const c of manifestSignatureChecks(m, p.signature, opts.trusted ?? [], p.pq_signature)) add(c.check, c.ok, c.detail, c.not_checked);
 
     // 2. The sections against the manifest: the same names, and every row's hash.
     const names = Object.keys(p.sections).sort(), want = [...SECTIONS].sort(), listed = Object.keys(m.sections).sort();

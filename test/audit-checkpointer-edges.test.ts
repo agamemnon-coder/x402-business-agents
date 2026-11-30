@@ -83,7 +83,7 @@ describe("the checkpoint key: a broken configuration is an error every caller re
     expect(s).toMatchObject({ publicKey: fx.key.publicKey, keyId: keyIdOf(fx.key.publicKey) });
     expect(checkpointSigner()).toBe(s); // cached while the configuration is the same
     const db = openDb(":memory:");
-    expect(checkpointStatus(db)).toBe(`signed with key ${s.keyId} to memory, after every money action and every 300 s`);
+    expect(checkpointStatus(db)).toBe(`signed with key ${s.keyId} and ML-DSA-65 key ${s.pq!.keyId} (hybrid) to memory, after every money action and every 300 s`);
   });
 
   it("no key: off, and the runner's start line says so", () => {

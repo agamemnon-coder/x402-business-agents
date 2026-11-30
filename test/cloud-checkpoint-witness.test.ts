@@ -6,7 +6,7 @@
 // audit.checkpoint, with its number, hash, signature and public key, so the customer keeps a copy Purser cannot change;
 // and the company's checkpoint public key is listed (GET /v1/audit/checkpoint-keys). Test values only, no secret.
 import Database from "better-sqlite3";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { D1Like } from "../cloud/src/store.js";
@@ -110,7 +110,8 @@ describe("an outside witness", () => {
     const sent = posts.filter((p) => p.url === HOOK).map((p) => ({ ...p, json: JSON.parse(p.body) as { type: string; data: Record<string, string> } })).filter((p) => p.json.type === "audit.checkpoint");
     expect(sent.length).toBe(cps.length);
     const last = sent.at(-1)!.json.data, cp = cps.at(-1)!;
-    expect(last).toMatchObject({ n: String(cp.n), entries: String(cp.entries), head: cp.head, checkpoint_id: checkpointId(cp), sig: cp.sig, public_key: cp.public_key, key_id: cp.key_id, prev: cp.prev });
+    expect(last).toMatchObject({ n: String(cp.n), entries: String(cp.entries), head: cp.head, checkpoint_id: checkpointId(cp), sig: cp.sig, public_key: cp.public_key, key_id: cp.key_id, prev: cp.prev, sig_scheme: "ed25519+ml-dsa-65", pq_public_key: cp.pq_public_key, pq_sig: cp.pq_sig });
+    expect(cp.sig_scheme).toBe("ed25519+ml-dsa-65");
     // Signed with the company's webhook secret, as every event.
     const sig = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(sent.at(-1)!.signature)!;
     expect(sig[2]).toBe(createHmac("sha256", HOOK_SECRET).update(`${sig[1]}.${sent.at(-1)!.body}`).digest("hex"));
@@ -119,20 +120,28 @@ describe("an outside witness", () => {
     expect(verifyCheckpointedLedger({ rows, checkpoints: `${o.raw.prepare("SELECT line FROM engine_audit_checkpoints ORDER BY seq").all().map((r) => (r as { line: string }).line).join("\n")}\n`, trusted: [last.public_key!] })).toMatchObject({ ok: true });
   });
 
-  it("the company's checkpoint public key is listed for it", async () => {
+  it("the company's checkpoint public keys are listed for it: Ed25519 and the ML-DSA-65 key of its hybrid checkpoints", async () => {
     const db = cloud();
     const o = object();
     await open(o, db);
     const cp = checkpoints(o.raw)[0]!;
-    expect(db.prepare("SELECT key_id, public_key FROM engine_checkpoint_keys WHERE tenant_id = ?").all(A)).toEqual([{ key_id: cp.key_id, public_key: cp.public_key }]);
+    const pqId = createHash("sha256").update(Buffer.from(cp.pq_public_key!, "base64url")).digest("hex").slice(0, 16);
+    expect(db.prepare("SELECT key_id, public_key FROM engine_checkpoint_keys WHERE tenant_id = ? ORDER BY length(public_key)").all(A))
+      .toEqual([{ key_id: cp.key_id, public_key: cp.public_key }, { key_id: pqId, public_key: cp.pq_public_key }]);
     // Through the API, for the company's own key holders.
     const c = testCloud();
     try {
       const t = await c.tenant("acme");
-      await c.env.sql.run("INSERT INTO engine_checkpoint_keys (tenant_id, key_id, public_key, first_seen) VALUES (?, ?, ?, ?)", [t.id, cp.key_id, cp.public_key, "2026-11-10T09:00:00.000Z"]);
+      const listed: [string, string][] = [[cp.key_id, cp.public_key], [pqId, cp.pq_public_key!]];
+      for (const [id, pub] of listed) {
+        await c.env.sql.run("INSERT INTO engine_checkpoint_keys (tenant_id, key_id, public_key, first_seen) VALUES (?, ?, ?, ?)", [t.id, id, pub, "2026-11-10T09:00:00.000Z"]);
+      }
       const r = await c.req("GET", "/v1/audit/checkpoint-keys", { key: t.key });
       expect(r.status).toBe(200);
-      expect(r.json).toMatchObject({ algorithm: "Ed25519", keys: [{ key_id: cp.key_id, public_key: cp.public_key }] });
+      expect(r.json).toMatchObject({
+        algorithm: "Ed25519 + ML-DSA-65", sig_scheme: "ed25519+ml-dsa-65",
+        keys: expect.arrayContaining([{ key_id: cp.key_id, public_key: cp.public_key, algorithm: "Ed25519", first_seen: expect.any(String) }, { key_id: pqId, public_key: cp.pq_public_key, algorithm: "ML-DSA-65", first_seen: expect.any(String) }]),
+      });
     } finally { c.close(); }
   });
 });
