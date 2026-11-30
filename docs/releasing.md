@@ -25,8 +25,9 @@ of the hackathon submission, not SemVer; they stay as submitted and are never mo
 2. **Write the release notes** in `docs/releases/vX.Y.Z.md`: what changed for a user, what is simulated or not run, any
    upgrade step, and every vulnerability fixed with its advisory or CVE and the reporter's credit
    ([SECURITY.md](../SECURITY.md)).
-3. **Set the version** in `package.json` and `server.json`, regenerate the changelog, and merge that as a pull request
-   with CI green. CI's test suite runs every fuzz property at a low run count (`test/fuzz.test.ts`) and the
+3. **Set the version** in `package.json` and `server.json` (and in the clients, `sdk/typescript/package.json` and
+   `__version__` in `sdk/python/purser_client/__init__.py`, when they are published with it), regenerate the
+   changelog, and merge that as a pull request with CI green. CI's test suite runs every fuzz property at a low run count (`test/fuzz.test.ts`) and the
    property-based tests (`test/property-*.test.ts`) on every pull request.
 4. **Before merging it, run the full fuzzing set** on that pull request's branch, as the dynamic analysis of the release:
    `npm run fuzz` (fast-check, every property at its full run count, no network). Commit the report it writes
@@ -84,15 +85,80 @@ A new image that a test or the code reads, outside the kept folders, needs its o
 
 ## Packages
 
-Purser is not published to npm or any other package registry: it is run from a checkout or this tarball
-([install.md](install.md)). The one registry it is listed in is the MCP Registry (`server.json`), published by its own
-workflow (`mcp-publish.yml`, with the MCP publisher's GitHub OIDC login) when a release is published.
+Purser itself is not published to a package registry: it is run from a checkout or this tarball
+([install.md](install.md)). The MCP Registry lists it (`server.json`), published by its own workflow
+(`mcp-publish.yml`, with the MCP publisher's GitHub OIDC login) when a release is published.
 
-OpenSSF Scorecard's Packaging check does not count that: it recognises a fixed list of publishing steps (for example
-`npm publish` after `actions/setup-node` with the npm registry, `docker push`, the PyPI publish action, GoReleaser;
-read in Scorecard's `checks/fileparser/github_workflow.go` on 19 November 2026) and needs a successful run of that
-workflow. The MCP publisher is not on the list, so the check stays inconclusive (shown as -1), which Scorecard leaves
-out of the overall score. We do not publish an npm package only to satisfy the check.
+Three client packages are made to be published, by [publish.yml](../.github/workflows/publish.yml):
+
+| Package | Registry | From | Import |
+|---|---|---|---|
+| `purser-client` | npm | `sdk/typescript` (ESM with type declarations, built with `tsc`) | `import { Purser } from "purser-client"` |
+| `n8n-nodes-purser` | npm | `integrations/n8n` (the n8n community node, built with `tsc`) | n8n: Settings, Community Nodes |
+| `purser-client` | PyPI | `sdk/python` (standard library only) | `from purser_client import Purser` |
+
+**None of them has been published yet** (30 November 2026). What is tested: `test/sdk-packages.test.ts` packs the npm
+client and imports it from the tarball with plain `node`, and builds the Python wheel and imports it from a fresh
+virtual environment; `test/n8n-node.test.ts` runs `npm run check-pack` for the n8n node. The npm name `purser` is an
+unrelated project, and so is `purser` on PyPI, which installs its own top-level `purser` package: hence the
+distribution name `purser-client` on both and the import name `purser_client` in Python. The two clients carry one
+version, the release's (`sdk/typescript/package.json` and `__version__` in `sdk/python/purser_client/__init__.py`); the
+n8n node has its own.
+
+### How publish.yml works
+
+- **Run by hand** (Actions, publish, Run workflow) or **called** by another workflow (`workflow_call`; release.yml
+  does not call it yet). Input `dry_run` defaults to `true`: the build job builds the three packages, checks them
+  (each installed in an empty place and imported; `npm publish --dry-run`) and keeps them as the run's `packages`
+  artifact. Nothing is published.
+- With `dry_run` false it publishes only from the tag `vX.Y.Z` of the clients' version (input `ref`, or the ref it runs
+  on), then two jobs publish the build job's files as they are: `npm` (environment `npm`) runs `npm publish
+  --provenance` for each tarball, and `pypi` (environment `pypi`) runs `pypa/gh-action-pypi-publish`. A version already
+  on a registry is skipped, never replaced.
+- No registry token exists: both registries trust this repository's GitHub OIDC token (trusted publishing), and npm
+  signs provenance with it. Every action is pinned by commit SHA and each job starts with Harden-Runner.
+- **PyPI from a called workflow:** PyPI's documentation (Trusted Publishers, Troubleshooting, read 30 November 2026)
+  says a reusable workflow cannot currently be the workflow of a trusted publisher. When publish.yml is called from
+  release.yml, its `pypi` job says so and publishes nothing; run publish.yml by hand for PyPI. npm checks the
+  *calling* workflow's file name in that case, so its trusted publisher needs `release.yml` too (below).
+
+### The owner's one-time setup
+
+Do these once, in this order, signed in as the maintainer with two-factor authentication on:
+
+1. **GitHub environments.** Settings, Environments: create `npm` and `pypi`. For each, add yourself as a required
+   reviewer and limit deployment to tags matching `v*` (Deployment branches and tags, Selected, tag rule `v*`). No
+   secrets go in them.
+2. **Run publish.yml once with `dry_run` on** (the default) and download its `packages` artifact: the first versions,
+   built and checked by the workflow.
+3. **npm: reserve the two names.** npm has no pending publishers: a trusted publisher can only be added to a package
+   that exists (the "chicken-and-egg" question on GitHub's community forum, July 2026). Publish the first version of
+   each by hand from the artifact, from your own computer: `npm publish purser-client-<version>.tgz --access public`
+   and `npm publish n8n-nodes-purser-<version>.tgz --access public` (npm asks for your second factor). Check first that
+   both names are still free (`npm view purser-client`, `npm view n8n-nodes-purser`: a 404 means free).
+4. **npm: trusted publishers.** On npmjs.com, for each of the two packages, Settings, Trusted publisher, GitHub
+   Actions: organization or user `agamemnon-coder`, repository `x402-business-agents`, workflow filename
+   `publish.yml`, environment `npm`; allow **npm publish** (configurations made after 3 September 2026 allow only
+   `npm stage publish` unless you tick it). Add a second one with workflow filename `release.yml`, environment `npm`,
+   once release.yml calls publish.yml. Then, under Publishing access, choose "Require two-factor authentication and
+   disallow tokens", so only the workflow (and you, with your second factor) can publish.
+5. **PyPI: a pending trusted publisher.** On pypi.org, Your account, Publishing, Add a new pending publisher, GitHub:
+   PyPI project name `purser-client`, owner `agamemnon-coder`, repository `x402-business-agents`, workflow name
+   `publish.yml`, environment name `pypi`. PyPI reserves the name for this publisher until its first upload; the first
+   publish of publish.yml creates the project. Check the name is free first (`https://pypi.org/project/purser-client/`
+   answers 404).
+6. **Publish:** push the release tag as before, then Actions, publish, Run workflow on that tag with `dry_run` off, and
+   approve the `npm` and `pypi` jobs when GitHub asks.
+
+To have each release publish them: add a job to release.yml that calls `./.github/workflows/publish.yml` with
+`dry_run: false` and `ref: <the tag>`, with `id-token: write` and `contents: read` granted to the calling job (npm
+needs the permission on both the caller and the called workflow), and add the `release.yml` trusted publisher on npm
+(step 4). PyPI still needs the run by hand until PyPI accepts reusable workflows.
+
+OpenSSF Scorecard's Packaging check recognises a fixed list of publishing steps, among them `npm publish` after
+`actions/setup-node` with the npm registry and the PyPI publish action, and needs a successful run of that workflow
+(read in Scorecard's `checks/fileparser/github_workflow.go` on 19 November 2026). publish.yml has both steps; until a
+run of it has published, the check stays as it was.
 
 ## Verifying a release
 
