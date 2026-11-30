@@ -127,6 +127,8 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | Name | Purpose | Where it lives | Owner | Crypto-period |
 |---|---|---|---|---|
 | `CLOUDFLARE_API_TOKEN` | Deploys and reads the Workers; the relay token is derived from it | owner's environment | maintainer | 1 year |
+| `GITHUB_TOKEN` | Optional, for `npm run deploy` (scripts/deploy.ts): records each deploy as a GitHub Deployment (deployments: write); sent only to api.github.com, never printed. In deploy.yml it is the job's own token | owner's environment, or the workflow job's token | maintainer; GitHub for the job's token | a fine-grained token of 90 days at most; the job's token lasts the job |
+| `GH_TOKEN` | The same as `GITHUB_TOKEN`, read when that is not set (the GitHub CLI's name) | owner's environment | maintainer | as `GITHUB_TOKEN` |
 | `PURSER_CLOUD_KEY` | The runner's sync key to Purser Cloud (scope sync) | runner environment | company owner | 90 days (expires) |
 | `PURSER_ADMIN_TOKEN` | A platform admin key for the load script against purser-try | owner's environment, per run | its holder | 30 days |
 | `PURSER_PLATFORM_PUBLIC_KEY` | Public: checks Purser Cloud's Ed25519 account bindings | runner environment | maintainer | with the platform binding key |

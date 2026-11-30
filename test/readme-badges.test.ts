@@ -64,8 +64,13 @@ describe("README badges", () => {
     expect(qualityLine).toContain(`(https://img.shields.io/badge/${enc("tests, last full run")}-${enc(`${summary.passed} passing`)}-15803d?style=flat-square&labelColor=0b1730)](docs/assets/test-summary.json)`);
     expect(qualityLine).toContain(`(https://img.shields.io/badge/${enc(covBadge.label)}-${enc(covBadge.message)}-15803d?style=flat-square&labelColor=0b1730)](docs/evidence/coverage.md)`);
     expect(readme).toContain(`(https://img.shields.io/badge/${enc(dafnyBadge.label)}-${enc(dafnyBadge.message)}-15803d?style=flat-square&labelColor=0b1730)`);
-    // No badge asks shields.io to fetch a file from the repository at view time.
-    expect(readme).not.toMatch(/img\.shields\.io\/(endpoint|badge\/dynamic)/);
+    // No badge asks shields.io to fetch a file from the repository at view time. The one kind of dynamic badge allowed
+    // reads build.sha from a live Worker's health answer (the commit that is live, scripts/deploy.ts), nothing else.
+    const LIVE_HEALTH = new Set(["https://purser-try.max-31b.workers.dev/v1/health", "https://kit11.max-31b.workers.dev/health"]);
+    for (const m of readme.matchAll(/https:\/\/img\.shields\.io\/(?:endpoint|badge\/dynamic)[^)\s"]*/g)) {
+      const u = new URL(m[0]);
+      expect({ badge: m[0], live: u.pathname === "/badge/dynamic/json" && LIVE_HEALTH.has(u.searchParams.get("url") ?? "") && u.searchParams.get("query") === "$.build.sha" }).toEqual({ badge: m[0], live: true });
+    }
     expect(existsSync(new URL("../docs/badges/coverage.json", import.meta.url))).toBe(true);
     const cov = JSON.parse(readFileSync(new URL("../docs/evidence/coverage.json", import.meta.url), "utf8")) as { run: { commit: string; result: { passed: number; failed: number; skipped: number } } };
     const r = cov.run.result;
