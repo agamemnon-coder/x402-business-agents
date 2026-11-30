@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { auditRowHash, ledgerEntryHash, GENESIS } from "../cloud/src/chains.js";
 import { receiveEmail, type InboundEmail } from "../cloud/src/mail.js";
+import { graceDay, retentionDay } from "../cloud/src/privacy.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
@@ -262,7 +263,9 @@ describe("the push", () => {
     // A stray row with a bad date (written before this check) still leaves a real purge day.
     await c.env.sql.run("UPDATE invoices SET received_at = 'x' WHERE tenant_id = ?", [t.id]);
     const closed = await c.req("POST", "/v1/close", { key: t.key });
-    expect(closed.json.purge_after).toMatch(/^\d{4}-12-31$/);
+    // 30 Nov (compliance review item 4): closing sets the 30-day grace period; the archive day (purgeDay) skips a bad date too.
+    expect(closed.json.purge_after).toBe(graceDay(c.clock.now));
+    expect(await retentionDay(c.env.sql, t.id, c.clock.now)).toMatch(/^\d{4}-12-31$/);
   });
 });
 

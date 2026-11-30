@@ -144,7 +144,7 @@ export function purgeDay(lastRecordDay: string): string {
 }
 
 /** The company's retention day: seven full years after the year of its latest record (or of today, when later). */
-async function retentionDay(sql: Sql, tenantId: string, now: Date): Promise<string> {
+export async function retentionDay(sql: Sql, tenantId: string, now: Date): Promise<string> {
   // The latest real day among the records (a malformed date, which the push refuses anyway, is skipped, never the max).
   const dates = await sql.all<{ d: string | null }>(`SELECT DISTINCT substr(posting_date, 1, 10) AS d FROM ledger_entries WHERE tenant_id = ?
     UNION SELECT DISTINCT substr(received_at, 1, 10) FROM invoices WHERE tenant_id = ?`, [tenantId, tenantId]);
