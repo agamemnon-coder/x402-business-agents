@@ -40,6 +40,11 @@ export async function sweepTry(a: {
         { sql: "UPDATE tenants SET name = '[swept]', closed_at = ? WHERE id = ?", params: [now.toISOString(), id] },
         { sql: "UPDATE try_companies SET wiped_at = ? WHERE tenant_id = ?", params: [now.toISOString(), id] },
       ]);
+      // The security review's tables (30 Nov), on a database that may not have them yet: the engine's placement, its
+      // checkpoint resets and keys, and any waiting alert target; each one on its own.
+      for (const table of ["engine_placements", "engine_checkpoint_resets", "engine_checkpoint_keys", "target_activations"]) {
+        try { await sql.run(`DELETE FROM ${table} WHERE tenant_id = ?`, [id]); } catch { /* no such table yet */ }
+      }
       swept.push(id);
     } catch (e) {
       logEvent("error", "try_sweep_failed", { tenant: id, error: e instanceof Error ? e.message : String(e) }, now);

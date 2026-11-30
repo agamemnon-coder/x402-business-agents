@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EmailProvider } from "../cloud/src/alerts.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { ORIGIN, RP, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { ORIGIN, RP, signIn, testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
 
 interface Proposal { id: string; kind: string; status: string; terms_sha256: string; challenge: string }
 const PHONE = "+31612345678", EMAIL = "cfo@example.com";
@@ -49,7 +49,7 @@ beforeAll(async () => {
   A = await c.tenant("northwind");
   const start = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
   expect((await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
-  for (const [channel, target] of [["whatsapp", PHONE], ["email", EMAIL]]) expect((await c.req("POST", "/v1/alerts/targets", { key: A.session, body: { channel, target } })).status).toBe(201);
+  for (const [channel, target] of [["whatsapp", PHONE], ["email", EMAIL]]) expect((await c.req("POST", "/v1/alerts/targets", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { channel, target } })).status).toBe(201);
 });
 afterAll(() => { vi.useRealTimers(); c.close(); });
 

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ALERTS_PER_HOUR, type EmailProvider } from "../cloud/src/alerts.js";
 import { bump } from "../cloud/src/auth.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { ORIGIN, RP, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { ORIGIN, RP, signIn, testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
 
 interface Proposal { id: string; kind: string; status: string; terms_sha256: string; challenge: string }
 const EMAIL = "cfo@example.com";
@@ -42,7 +42,7 @@ beforeAll(async () => {
   A = await c.tenant("northwind");
   const start = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
   expect((await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
-  expect((await c.req("POST", "/v1/alerts/targets", { key: A.session, body: { channel: "email", target: EMAIL } })).status).toBe(201);
+  expect((await c.req("POST", "/v1/alerts/targets", { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { channel: "email", target: EMAIL } })).status).toBe(201);
   // The CFO's cancel window, 30 minutes, approved with the passkey.
   const w = await c.req("POST", "/v1/engine/policy/cooldown", { key: A.session, body: { minutes: 30 } });
   expect((await approve(w.json.proposal as Proposal)).json).toMatchObject({ status: "approved" });

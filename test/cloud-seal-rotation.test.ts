@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { aadOf, needsReseal, seal, SealError, sealedKeyId, sealKey, sealKeyring, sealWith, unsealWith } from "../cloud/src/sealed.js";
 import { fieldAad, openField, resealAll, useFieldKey } from "../cloud/src/sealedFields.js";
-import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
 
 // Made-up keys for this test (32 bytes each, base64): never a real secret.
 const KEY_A = Buffer.alloc(32, 1).toString("base64");
@@ -67,8 +67,8 @@ describe("a full rotation in Purser Cloud", () => {
   it("old key as previous: everything still opens; the daily job seals it all under the new key; then the old key can go", async () => {
     // Under key A: a webhook, an alert target, a v1 value written before 30 Nov, and a company's OAuth token.
     const ringA = await sealKeyring(KEY_A);
-    expect((await c.req("POST", "/v1/webhook", { key: t.session, body: { url: "https://hooks.example/purser" } })).status).toBe(200);
-    expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, body: { channel: "email", target: EMAIL } })).status).toBe(201);
+    expect((await c.req("POST", "/v1/webhook", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: "https://hooks.example/purser" } })).status).toBe(200);
+    expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { channel: "email", target: EMAIL } })).status).toBe(201);
     const iso = c.clock.now.toISOString();
     await c.env.sql.run("INSERT INTO alert_targets (tenant_id, id, channel, target, created_at, created_by) VALUES (?, 'at_v1', 'email', ?, ?, 'u')", [t.id, await seal(await sealKey(KEY_A), "legacy@example.com", fieldAad("alert_targets", t.id, "at_v1")), iso]);
     await c.env.sql.run("INSERT INTO oauth_connections (tenant_id, provider, status, account_ref, scope, access_sealed, access_expires_at, refresh_sealed, refresh_expires_at, refreshing_until, connected_by, connected_at, updated_at) VALUES (?, 'moneybird', 'connected', NULL, '', ?, NULL, NULL, NULL, 0, 'u', ?, ?)",
@@ -97,7 +97,7 @@ describe("a full rotation in Purser Cloud", () => {
   });
 
   it("a value that opens with no key is never skipped silently: a security event of the company, and the daily job counts it", async () => {
-    expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, body: { channel: "email", target: EMAIL } })).status).toBe(201);
+    expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { channel: "email", target: EMAIL } })).status).toBe(201);
     // The key replaced without keeping the old one as previous: the target no longer opens.
     useFieldKey(KEY_C);
     expect(await targetsShown()).toEqual(["***"]);

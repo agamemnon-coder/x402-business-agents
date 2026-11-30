@@ -15,6 +15,7 @@
 // D1 holds it encrypted, bound to the company and the target's id.
 
 import { z } from "zod";
+import { dropActivation, pendingActivations, startActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { withinRate } from "./auth.js";
 import { chatMessage, type BusinessEvent } from "./connections.js";
 import { randomToken, sha256Hex } from "./crypto.js";
@@ -158,21 +159,28 @@ export function cleanTarget(channel: TargetChannel, raw: string): string {
 
 export const NewTarget = z.object({ channel: z.enum(TARGET_CHANNELS), target: z.string().min(3).max(500) }).strict();
 
-export interface StoredTarget { id: string; channel: TargetChannel; created_at: string; created_by: string; target: string | null }
+/** `active_from`: when a new target starts to hear (./activation.ts), null when it is live. */
+export interface StoredTarget { id: string; channel: TargetChannel; created_at: string; created_by: string; target: string | null; active_from: string | null }
 
 /**
  * The company's alert targets in order, each value opened (./sealedFields.ts; a plain one written before 30 Nov as it
  * is). `target` is null for a sealed value that does not open here: it is masked as *** and never sent to, and it is
  * reported (a sealed.unopenable security event and an error in the log), never skipped silently.
  */
-export async function targetsOf(sql: Sql, tenantId: string): Promise<StoredTarget[]> {
+export async function targetsOf(sql: Sql, tenantId: string, now: Date = new Date()): Promise<StoredTarget[]> {
   const rows = await new TenantDb(sql, tenantId).select<{ id: string; channel: TargetChannel; target: string; created_at: string; created_by: string }>("alert_targets", {}, { order: ["created_at", "id"] });
-  return Promise.all(rows.map(async (r) => ({ ...r, target: await openFieldOrNull("alert_targets", tenantId, r.id, r.target, sql) })));
+  const waiting = new Map((await pendingActivations(sql, tenantId, now)).map((p) => [p.id, p.active_from]));
+  return Promise.all(rows.map(async (r) => ({ ...r, target: await openFieldOrNull("alert_targets", tenantId, r.id, r.target, sql), active_from: waiting.get(`alert.${r.id}`) ?? null })));
+}
+
+/** The targets that hear now: a new one waits out its activation (./activation.ts) unless a second owner confirmed it. */
+export async function liveTargetsOf(sql: Sql, tenantId: string, now: Date): Promise<StoredTarget[]> {
+  return (await targetsOf(sql, tenantId, now)).filter((t) => t.active_from === null);
 }
 
 const maskStored = (t: StoredTarget) => (t.target === null ? "***" : maskTarget(t.channel, t.target));
 
-export async function addTarget(sql: Sql, tenantId: string, t: z.infer<typeof NewTarget>, by: string, now: Date): Promise<{ id: string; channel: TargetChannel; target: string }> {
+export async function addTarget(sql: Sql, tenantId: string, t: z.infer<typeof NewTarget>, by: string, now: Date, delayHours: number = TARGET_ACTIVATION_HOURS): Promise<{ id: string; channel: TargetChannel; target: string; active_from: string | null }> {
   const db = new TenantDb(sql, tenantId);
   const target = cleanTarget(t.channel, t.target);
   const all = await targetsOf(sql, tenantId);
@@ -182,33 +190,40 @@ export async function addTarget(sql: Sql, tenantId: string, t: z.infer<typeof Ne
   const iso = now.toISOString();
   // Sealed for this row before anything is written: without the sealing key nothing is stored (./sealedFields.ts).
   const sealed = await sealField("alert_targets", tenantId, id, target);
+  // Its wait starts before the target exists, so it is never live in between (./activation.ts).
+  const activeFrom = await startActivation(sql, tenantId, `alert.${id}`, by, now, delayHours);
   await db.apply([db.insert("alert_targets", { id, channel: t.channel, target: sealed, created_at: iso, created_by: by }),
-    db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "alert.target_added", actor: by, detail_json: JSON.stringify({ target: id, channel: t.channel, to: maskTarget(t.channel, target) }) })]);
+    db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "alert.target_added", actor: by, detail_json: JSON.stringify({ target: id, channel: t.channel, to: maskTarget(t.channel, target), active_from: activeFrom }) })]);
   logEvent("info", "alert.target_added", { tenant: tenantId, channel: t.channel, to: maskTarget(t.channel, target) });
-  return { id, channel: t.channel, target: maskTarget(t.channel, target) };
+  return { id, channel: t.channel, target: maskTarget(t.channel, target), active_from: activeFrom };
 }
 
-export async function removeTarget(sql: Sql, tenantId: string, id: string, by: string, now: Date): Promise<{ removed: true }> {
+/** Removes a target; answers it opened (null when it does not open) for the caller to tell it it was removed. */
+export async function removeTarget(sql: Sql, tenantId: string, id: string, by: string, now: Date): Promise<{ removed: true; was: { channel: TargetChannel; target: string | null; to: string } }> {
   const db = new TenantDb(sql, tenantId);
   const row = await db.one<{ channel: TargetChannel; target: string; created_at: string; created_by: string }>("alert_targets", { id });
   if (!row) throw new AlertRefused(404, "no such alert target");
   const iso = now.toISOString();
-  const to = maskStored({ id, ...row, target: await openFieldOrNull("alert_targets", tenantId, id, row.target, sql) });
+  const opened = await openFieldOrNull("alert_targets", tenantId, id, row.target, sql);
+  const to = maskStored({ id, ...row, target: opened, active_from: null });
+  await dropActivation(sql, tenantId, `alert.${id}`);
   await db.apply([db.delete("alert_targets", { id }),
     db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "alert.target_removed", actor: by, detail_json: JSON.stringify({ target: id, channel: row.channel, to }) })]);
-  return { removed: true };
+  return { removed: true, was: { channel: row.channel, target: opened, to } };
 }
 
 /** The company's alert settings for its owners: targets masked, which channels this cloud can send on, the latest deliveries. */
-export async function alertSettings(sql: Sql, tenantId: string, providers: AlertProviders | undefined): Promise<Record<string, unknown>> {
+export async function alertSettings(sql: Sql, tenantId: string, providers: AlertProviders | undefined, now: Date = new Date()): Promise<Record<string, unknown>> {
   const db = new TenantDb(sql, tenantId);
-  const targets = await targetsOf(sql, tenantId);
+  const targets = await targetsOf(sql, tenantId, now);
   const hook = await db.one<{ disabled_at: string | null }>("webhooks", { id: "main" });
   const deliveries = await db.select<Record<string, unknown>>("alert_deliveries", {}, { order: ["updated_at", "id"], desc: true, limit: 20 });
   return {
     rule: "An alert only tells: the amount, the payee, why it waits and a link to Purser Cloud. Nothing in it approves; only the CFO's passkey (Face ID) in Purser Cloud does.",
     channels: { whatsapp: Boolean(providers?.twilio), email: Boolean(providers?.email), slack: true, teams: true, webhook: Boolean(hook && !hook.disabled_at) },
-    targets: targets.map((t) => ({ id: t.id, channel: t.channel, target: maskStored(t), created_at: t.created_at, created_by: t.created_by })),
+    targets: targets.map((t) => ({ id: t.id, channel: t.channel, target: maskStored(t), created_at: t.created_at, created_by: t.created_by, pending: t.active_from !== null, active_from: t.active_from })),
+    // New or changed targets, the webhook and chat hooks still waiting to hear (./activation.ts): a second owner may confirm one sooner.
+    pending: await pendingActivations(sql, tenantId, now),
     deliveries,
   };
 }
@@ -343,7 +358,7 @@ export async function dispatchApprovalAlert(env: DispatchEnv, data: Record<strin
   const testMoney = env.providers?.testMoney ?? true;
   const alert = await approvalAlertOf(db, data, env.origin, testMoney);
   const out: Delivery[] = [];
-  const targets: { id: string; channel: AlertChannel; target: string | null }[] = [...(await targetsOf(env.sql, env.tenantId))];
+  const targets: { id: string; channel: AlertChannel; target: string | null }[] = [...(await liveTargetsOf(env.sql, env.tenantId, env.now))];
   const hook = await db.one<{ disabled_at: string | null }>("webhooks", { id: "main" });
   if (hook && !hook.disabled_at) targets.push({ id: "webhook", channel: "webhook", target: "" });
   if (!alert) {
@@ -380,14 +395,24 @@ export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMess
   const db = new TenantDb(env.sql, env.tenantId);
   const message = { subject: c.subject.slice(0, 300), text: c.text.slice(0, 3000) };
   // Opened from their sealed form (./sealedFields.ts); one that does not open is recorded as failed, never sent to.
-  const targets = await targetsOf(env.sql, env.tenantId);
+  const targets = await liveTargetsOf(env.sql, env.tenantId, env.now);
   const ev = { key: `approval.confirmed|${c.proposal_id}|${c.terms_sha256}|${c.approved_at}`, invoice_id: c.proposal_id, event: "approval.confirmed" };
   const out: Delivery[] = [];
   for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message), { bucket: `confirm:${env.tenantId}`, max: CONFIRMATIONS_PER_HOUR }));
   return out;
 }
 
-function confirmationSender(channel: TargetChannel, env: DispatchEnv, m: { subject: string; text: string }): ((target: string, key: string) => Promise<SendResult>) | null {
+/**
+ * One plain message of Purser's own (no button, no action, no link) to one target, on its channel: a removed target
+ * told it was removed, a chat hook told it was replaced. Null when this cloud cannot send on that channel. Never throws.
+ */
+export async function sendPlain(env: Pick<DispatchEnv, "out" | "providers">, channel: TargetChannel, target: string, m: { subject: string; text: string }, key: string): Promise<SendResult | null> {
+  const send = confirmationSender(channel, env, m);
+  if (!send) return null;
+  try { return await send(target, key); } catch { return { ok: false, status: 0, retryable: false }; }
+}
+
+function confirmationSender(channel: TargetChannel, env: Pick<DispatchEnv, "out" | "providers">, m: { subject: string; text: string }): ((target: string, key: string) => Promise<SendResult>) | null {
   const out = env.out;
   if (!out) return null;
   if (channel === "whatsapp") {

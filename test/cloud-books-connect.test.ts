@@ -134,7 +134,7 @@ describe("each company connects its own Xero", () => {
     }
     const rows = await c.env.sql.all<{ tenant_id: string; access_sealed: string; refresh_sealed: string }>("SELECT tenant_id, access_sealed, refresh_sealed FROM books_connections WHERE provider = 'xero'");
     expect(rows).toHaveLength(2);
-    expect(rows.every((r) => r.access_sealed.startsWith("v1.") && !r.access_sealed.includes("xero-access"))).toBe(true);
+    expect(rows.every((r) => r.access_sealed.startsWith("v2.") && !r.access_sealed.includes("xero-access"))).toBe(true);
     // Company B's sync key gets company B's token only, never A's.
     const tb = await c.req("GET", "/v1/connect/xero/token", { key: b.key });
     expect(f.access.get(tb.json.access_token as string)).toBe(ORG_B);

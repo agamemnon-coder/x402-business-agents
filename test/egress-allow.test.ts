@@ -49,6 +49,7 @@ describe("the rule holds at the routes and before each delivery (V12.6.1)", () =
     const calls: string[] = [];
     c.env.outbound = async (url: string) => { calls.push(url); return new Response("ok"); };
     expect((await c.req("POST", "/v1/webhook", { key: t.key, body: { url: "https://hooks.example.com/x" } })).status).toBe(200);
+    calls.length = 0; // setting it was told to every owner, on the webhook itself (security review item 1)
     await c.env.sql.run("UPDATE webhooks SET url = ? WHERE tenant_id = ?", ["https://169.254.169.254/latest/meta-data", t.id]);
     const { notify } = await import("../cloud/src/monitor.js");
     expect(await notify(c.env.sql, t.id, "test.event", { a: "b" }, c.clock.now, c.env.outbound, 0)).toBe(false);

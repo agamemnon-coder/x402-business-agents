@@ -9,7 +9,7 @@ import { endorsementChallenge } from "../src/engine/host.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, cloudAssertion, issueRecovery, ORIGIN, RP, signIn, testCloud, type TestCloud } from "./support/cloud.js";
+import { addPerson, cloudAssertion, issueRecovery, ORIGIN, RP, signIn, testCloud, type TestCloud, stepUpHeaders } from "./support/cloud.js";
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
 afterAll(() => { vi.useRealTimers(); });
@@ -64,7 +64,7 @@ describe("a second approval key", () => {
     try {
       const t = await c.tenant("acme");
       expect((await c.req("POST", "/v1/company", { key: t.session, body: { language: "en" } })).status).toBe(200);
-      await c.req("POST", "/v1/webhook", { key: t.session, body: { url: "https://hooks.example.com/purser" } });
+      await c.req("POST", "/v1/webhook", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: "https://hooks.example.com/purser" } });
       const sent = hooks(c);
       const owner = new FakeAuthenticator();
       // The company's first key: as before.

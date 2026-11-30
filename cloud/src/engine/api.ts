@@ -35,7 +35,10 @@ export interface EngineStatus {
    * not set, as before), ok, mismatch (payments, loosening policy changes and key enrolments are refused) or broken; the
    * company's checkpoint key's id and public key (what npm run verify-audit trusts), the latest checkpoint, the alarms.
    */
-  audit_checkpoints?: CheckpointHealth;
+  audit_checkpoints?: CheckpointHealth & {
+    /** 30 Nov (security review item 4): each time the company's checkpoints started afresh, newest last; each a critical security event told to every owner. */
+    resets?: { at: string; reason: "first_use" | "owner_reset" | "anchor_missing"; stored: number; key_id: string; told_at: string | null }[];
+  };
   /** The CFO's cancel window (src/policy/cooldown.ts): its minutes (0: off) and the approved payments waiting in it. */
   cancel_window?: { minutes: number; waiting: { proposal_id: string; not_before: string }[]; held?: { proposal_id: string; state: "awaiting" | "held"; at: string; reason: string | null }[] };
 }
