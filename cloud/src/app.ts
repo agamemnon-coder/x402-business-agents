@@ -274,7 +274,8 @@ const wallClock = (c: Ctx) => (c.env.now ?? (() => new Date()))();
 const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.enum(SCOPES as [Scope, ...Scope[]])).min(1), expires_in_days: z.number().int().min(1).max(KEY_MAX_DAYS).optional() }).strict();
 /** The request bodies the OpenAPI document shows, from the zod schemas the routes parse them with. */
 /** An offboarding's request: the company's address typed again, and the staged export the owner downloaded. */
-const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80) }).strict();
+// archive_years (30 Nov, compliance review item 4): the company's instruction to keep its books archived seven years after it leaves; without it they go after a 30-day grace period.
+const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
 const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
@@ -1104,8 +1105,8 @@ export const ROUTES: Route[] = [
     const r = await download(c.env.sql, c.env.blobs, c.env.origin, c.env.sessionSecret, c.params[0]!, c.params[1]!, c.url.searchParams, c.now, c.req.headers.get(EXPORT_LINK_HEADER));
     return new Response(typeof r.body === "string" ? r.body : new Uint8Array(r.body), { status: r.status, headers: { ...JSON_HEADERS, ...(r.status === 200 ? { "content-disposition": `attachment; filename="${c.params[0]!}-${c.params[1]!}.json"` } : {}) } });
   } },
-  { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept until the retention day, then purged.", need: "admin", run: async (c) => json(200, await closeTenant(c.env.sql, c.caller!.tenantId, c.now)) },
-  { method: "POST", path: "/v1/offboarding", summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the bookkeeping is kept until the retention day, then purged.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/close", summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7).", need: "admin", run: async (c) => json(200, await closeTenant(c.env.sql, c.caller!.tenantId, c.now)) },
+  { method: "POST", path: "/v1/offboarding", summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the bookkeeping is kept for a 30-day grace period, or archived seven years when the body says archive_years: 7 (the company's instruction, recorded), then purged.", need: "admin", run: async (c) => {
     const caller = c.caller!;
     if (caller.kind !== "session" || caller.role !== "owner" || caller.via) throw new AuthError(403, "only a signed-in owner offboards the company, with their passkey");
     const b = await body(c, OffboardBody);
@@ -1117,9 +1118,9 @@ export const ROUTES: Route[] = [
         return err(502, "the engine could not remove the approval passkeys yet; nothing was closed: send it again");
       }
     }
-    const out = await offboardTenant(c.env.sql, { tenantId: caller.tenantId, by: caller.principal, confirm: b.confirm, exportId: b.export_id, now: c.now });
+    const out = await offboardTenant(c.env.sql, { tenantId: caller.tenantId, by: caller.principal, confirm: b.confirm, exportId: b.export_id, now: c.now, ...(b.archive_years ? { archiveYears: b.archive_years } : {}) });
     // The platform's security log (./securityAudit.ts) records the offboarding with these counts; never a name.
-    c.audit.detail = { offboarding: true, export_id: out.export_id, purge_after: out.purge_after, people_pseudonymised: out.people_pseudonymised, keys_revoked: out.keys_revoked };
+    c.audit.detail = { offboarding: true, export_id: out.export_id, purge_after: out.purge_after, archive_years: out.archive?.years ?? null, people_pseudonymised: out.people_pseudonymised, keys_revoked: out.keys_revoked };
     return json(200, out);
   } },
 

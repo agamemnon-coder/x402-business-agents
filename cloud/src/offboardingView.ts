@@ -42,10 +42,12 @@ function offboardingViewOf(m,t,el,btn,a,f){
   // Step 3: the passkey, checked now.
   const pk=btn(t('cs.off.passkey'),'primary','scan-face');pk.id='off-passkey';pk.disabled=true;const pkMsg=status();
   // Then the request itself.
+  // The company's instruction to archive its books seven years (30 Nov, compliance review item 4): without it they go 30 days after.
+  const arch=el('input','');arch.type='checkbox';arch.id='off-archive';const archLab=el('label','check',[arch,el('span','',t('cs.off.archive'))]);
   const go=btn(t('cs.off.go',{name:name}),'danger','x');go.id='off-go';go.disabled=true;const goMsg=status();
 
   const matches=()=>String(typed.value||'').trim()===slug;
-  const sync=()=>{if(st.done){exp.disabled=typed.disabled=pk.disabled=go.disabled=true;return}
+  const sync=()=>{if(st.done){exp.disabled=typed.disabled=pk.disabled=go.disabled=arch.disabled=true;return}
     typed.disabled=!st.exportId;pk.disabled=!(st.exportId&&matches());go.disabled=!(st.exportId&&matches()&&st.checked)};
   exp.onclick=async()=>{exp.disabled=true;say(expMsg,t('cs.off.exporting'));
     try{const x=await a.exportNow();st.exportId=x.id;
@@ -57,9 +59,9 @@ function offboardingViewOf(m,t,el,btn,a,f){
     try{const r=await a.passkey();st.checked=true;say(pkMsg,t('cs.off.checked',{when:f.stamp(r.until)}),'ok')}
     catch(e){st.checked=false;fail(pkMsg,e)}finally{sync()}};
   go.onclick=async()=>{if(!(st.exportId&&matches()&&st.checked))return;go.disabled=true;
-    try{const r=await a.offboard(String(typed.value).trim(),st.exportId);st.done=true;
+    try{const r=await a.offboard(String(typed.value).trim(),st.exportId,arch.checked?7:0);st.done=true;
       goMsg.replaceChildren(el('p','note-ok',t('cs.off.done',{name:name})),
-        el('p','note-info',t('cs.off.kept',{day:f.day(r.purge_after)})),
+        el('p','note-info',t(r.archive?'cs.off.kept_archive':'cs.off.kept',{day:f.day(r.purge_after)})),
         el('p','note-info',t('cs.off.removed',{people:r.people_pseudonymised,passkeys:r.passkeys_removed,links:r.sign_in_links_removed,sessions:r.sessions_removed,keys:r.keys_revoked,hooks:r.hooks_removed})),
         el('p','note-info',t('cs.off.signed_out')));
       a.signedOut()}
@@ -70,6 +72,6 @@ function offboardingViewOf(m,t,el,btn,a,f){
     el('h2','sub-h',t('cs.off.step1_h')),el('p','',t('cs.off.step1')),el('p','sub',t('cs.off.step1_docs')),el('div','row2',[exp]),expMsg,
     el('h2','sub-h',t('cs.off.step2_h')),el('p','',t('cs.off.step2',{slug:slug})),el('div','form-row',[el('div','',[typedLab,typed])]),
     el('h2','sub-h',t('cs.off.step3_h')),el('p','',t('cs.off.step3')),el('div','row2',[pk]),pkMsg,
-    el('h2','sub-h',t('cs.off.step4_h')),el('p','',t('cs.off.step4')),el('div','row2',[go]),goMsg];
+    el('h2','sub-h',t('cs.off.step4_h')),el('p','',t('cs.off.step4')),el('div','form-row',[archLab]),el('div','row2',[go]),goMsg];
 }
 `.replace("__OFF_PRIVACY__", () => JSON.stringify(OFFBOARDING_PRIVACY_URL));

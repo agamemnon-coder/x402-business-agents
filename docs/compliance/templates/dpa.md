@@ -32,15 +32,15 @@
 
 | Art. 28 | What the contract must provide | Clause below | What Purser Cloud has today |
 |---|---|---|---|
-| 28(3), first sentence | Subject matter, duration, nature and purpose of the processing, the type of personal data, the categories of data subjects, the controller's rights and obligations | [2](#2-subject-matter-and-duration), [Annex I](#annex-i-the-processing) | The record of processing, R1 to R9 ([gdpr.md](../gdpr.md#record-of-processing-activities-art-30)) |
+| 28(3), first sentence | Subject matter, duration, nature and purpose of the processing, the type of personal data, the categories of data subjects, the controller's rights and obligations | [2](#2-subject-matter-and-duration), [Annex I](#annex-i-the-processing) | The record of processing, R1 to R5, R7 and R9 ([gdpr.md](../gdpr.md#record-of-processing-activities-art-30)) |
 | 28(3)(a) | Process only on documented instructions, transfers included, unless the law requires otherwise (and then say so first) | [3](#3-instructions) | The company's settings are its instructions: the CFO policy, the integrations and alerts it switches on |
 | 28(3), last paragraph | Tell the controller at once if an instruction would breach data protection law | [3](#3-instructions) | No route for it: by e-mail to the controller's contact |
 | 28(3)(b) | People authorised to process are bound to confidentiality | [4](#4-confidentiality) | One person, the maintainer, holds the platform admin token ([runbook.md](../../runbook.md#purser-cloud-added-9-november)) |
 | 28(3)(c) | The measures of Art. 32 | [5](#5-security), [Annex II](#annex-ii-technical-and-organisational-measures) | As built and tested; not audited |
 | 28(2), (4) and 28(3)(d) | Subprocessors only with the controller's authorisation, under the same obligations; the processor stays liable | [6](#6-subprocessors), [Annex III](#annex-iii-subprocessors) | The register's providers, on their standard terms; no agreement with any of them is recorded |
 | 28(3)(e) | Help the controller answer data subjects' requests | [7](#7-data-subjects-rights) | `GET /v1/me`, the company's export, `POST /v1/users/{id}/erase` |
-| 28(3)(f) | Help with Arts. 32 to 36: security, breach notification, impact assessments, prior consultation | [8](#8-breaches-and-impact-assessments) | [incident-response.md](../incident-response.md); the DPIA in [gdpr.md](../gdpr.md#dpia-for-the-agents-art-35) |
-| 28(3)(g) | At the end, delete or return all personal data, as the controller chooses, unless the law requires it to be kept | [9](#9-deletion-or-return-at-the-end) | Export first, then `POST /v1/offboarding`; the books kept as bookkeeping law requires |
+| 28(3)(f) | Help with Arts. 32 to 36: security, breach notification, impact assessments, prior consultation | [8](#8-breaches-and-impact-assessments) | [incident-response.md](../incident-response.md) (each affected company told within 48 hours); the [breach register](../breach-register.md); the DPIAs in [gdpr.md](../gdpr.md#dpia-for-the-agents-art-35) and [dpia-purser-cloud.md](../dpia-purser-cloud.md) |
+| 28(3)(g) | At the end, delete or return all personal data, as the controller chooses, unless the law requires it to be kept | [9](#9-deletion-or-return-at-the-end) | Export first, then `POST /v1/offboarding`; the books deleted after a 30-day grace period, or archived seven years only on the controller's recorded instruction |
 | 28(3)(h) | Make available the information needed to show these obligations are met; allow and contribute to audits | [10](#10-information-and-audits) | The signed compliance evidence and audit pack (runner); no audit has been made |
 | Chapter V | Transfers outside the EU only with a mechanism | [11](#11-transfers-outside-the-eu) | **None recorded** ([transfers.md](../transfers.md)) |
 
@@ -110,24 +110,39 @@ answered by the processor itself.
 
 ## 8. Breaches and impact assessments
 
-1. The processor tells the controller of a personal data breach without undue delay, and within **[n hours]** of
-   becoming aware of it, with what [incident-response.md](../incident-response.md) records: what happened, the data and
-   people affected, the likely consequences, the measures taken. Notifying the supervisory authority (Art. 33) and the
-   people affected (Art. 34) is the controller's.
-2. The processor helps with the controller's impact assessments and prior consultations (Arts. 35, 36), starting from
-   the DPIA in [gdpr.md](../gdpr.md#dpia-for-the-agents-art-35).
+1. The processor tells each affected controller of a personal data breach without undue delay, and **within 48 hours**
+   of becoming aware of it, with what [incident-response.md](../incident-response.md#personal-data-breaches) records:
+   what happened, the data and people affected, the likely consequences, the measures taken and proposed, and a
+   contact. What is not known yet follows in phases, without further undue delay (Art. 33(4)). The notice uses the
+   [customer notification template](../incident-response.md#template-telling-an-affected-company). Notifying the
+   supervisory authority (Art. 33) and the people affected (Art. 34) is the controller's; the processor gives it what
+   it needs for both. *Owner to confirm: 48 hours leaves the controller a day of its own 72; a one-person operator must
+   be able to keep it, around the clock ([incident-response.md](../incident-response.md#personal-data-breaches)).*
+2. The processor records every personal data breach, notified or not, in its [breach register](../breach-register.md).
+3. The processor helps with the controller's impact assessments and prior consultations (Arts. 35, 36), starting from
+   the DPIA in [gdpr.md](../gdpr.md#dpia-for-the-agents-art-35) and the [DPIA for Purser Cloud](../dpia-purser-cloud.md).
 
 ## 9. Deletion or return at the end
 
-At the end of the service the controller chooses:
+At the end of the service the controller chooses, and the default is **return, then deletion** (30 November, compliance
+review: before, the processor kept a departed company's books seven years on its own authority):
 
 - **Return:** the company's export (`POST /v1/export/staged`, JSON and CSV, every document by its SHA-256), which the
   owner downloads.
-- **Deletion:** `POST /v1/offboarding`, after that export ([retention.md](../../privacy/retention.md#offboarding-a-company)).
-  People's names are pseudonymised and their contact details, passkeys and keys removed at once; the books are kept
-  until 31 December of the seventh year after their last record, because bookkeeping law requires it, then purged.
+- **Deletion (the default):** `POST /v1/offboarding`, after that export ([retention.md](../../privacy/retention.md#offboarding-a-company)).
+  People's names are pseudonymised and their contact details, passkeys and keys removed at once. The books, documents
+  and audit chains are kept unchanged for a **grace period of 30 days** (so a mistake can be caught and the export
+  checked), then deleted whole by the daily job.
+- **Archiving, only on the controller's instruction:** if the controller instructs the processor to keep its books
+  for it for the seven years of Article 2:10 BW and Article 52 AWR (`archive_years: 7` in the offboarding request, or
+  its box in the console), the processor keeps them, unchanged and inaccessible to anyone but the platform
+  administrator, until 31 December of the seventh year after their last record, then deletes them. The instruction is
+  recorded with who gave it and when (the company's security events, the platform's security log and the
+  [processor's record](../gdpr.md#purser-clouds-operator-as-processor-art-302)). Keeping its books is the controller's
+  duty; the processor keeps them only as instructed.
 
-The processor confirms in writing when it is done. **[Any longer period the law requires the processor to keep data.]**
+The processor confirms in writing when it is done. **[Any period EU or Member State law requires the processor itself to
+keep data: none known; to be confirmed with counsel.]**
 
 ## 10. Information and audits
 
@@ -154,11 +169,11 @@ counsel.]**
 
 | | |
 |---|---|
-| **Categories of data subjects** | The company's staff (owners, CFO, accountants, viewers); approvers; suppliers who are natural persons and suppliers' contacts; customers who are refunded or invoiced; people named as alert targets; visitors of the demo |
+| **Categories of data subjects** | The company's staff (owners, CFO, accountants, viewers); approvers; suppliers who are natural persons and suppliers' contacts; customers who are refunded or invoiced; people named as alert targets (the demo's visitors are Purser's own, not under this agreement) |
 | **Types of personal data** | Names, e-mail addresses, roles, passkeys' public keys and signatures over terms hashes, bank details of suppliers, invoices and documents, payments and refunds, alert phone numbers and e-mail addresses, network addresses (cut to their network where kept) |
 | **Special categories** | None intended. A document a supplier sends can carry anything; the controller decides what it uploads |
-| **Nature and purpose** | The activities R1 to R9 of the [record of processing](../gdpr.md#record-of-processing-activities-art-30): sign-in, payment approvals, accounts payable and bookkeeping, agent payments, disputes, security monitoring, approval alerts, accounts receivable |
-| **Duration and retention** | As each activity's *Kept* column says ([retention.md](../../privacy/retention.md)) |
+| **Nature and purpose** | The activities of the [record of processing](../gdpr.md#record-of-processing-activities-art-30) where the company is controller (R1 to R5, R7, R9): sign-in, payment approvals, accounts payable and bookkeeping, agent payments, disputes, approval alerts, accounts receivable. Purser's own activities (R6, R8, R10 to R13: its security log, the demo, pilot and privacy requests, the website) are not processing for the controller |
+| **Duration and retention** | As each activity's *Kept* column says ([retention.md](../../privacy/retention.md)); after the end, clause 9: deletion 30 days after the export, or archiving only on the controller's instruction |
 
 ## Annex II: technical and organisational measures
 
