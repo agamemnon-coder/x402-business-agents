@@ -215,6 +215,7 @@
     "formal": "bash scripts/formal.sh",
     "formal:dafny": "bash scripts/formal-dafny.sh",
     "badges": "tsx scripts/badges.ts",
+    "badges:check": "node scripts/badges-check.ts",
     "reconcile": "tsx src/cli/reconcile.ts",
     "smoke:sandbox": "tsx src/cli/smokeSandbox.ts",
     "smoke:judge": "tsx scripts/smoke-judge.ts",

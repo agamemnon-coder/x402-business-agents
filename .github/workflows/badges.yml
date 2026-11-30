@@ -1,0 +1,37 @@
+# Badges (30 November 2026, the owner asked for the awesome-github-badges and shieldcn badges): every badge and chart in
+# the README and docs/badges.md is fetched once a night by scripts/badges-check.ts, and the job fails when one is not an
+# SVG, does not answer, or says it has no value ("not found", "unknown", "invalid", "no status", an error). A failing
+# workflow badge is a true value and does not fail it. Read-only: no write permission, credentials not kept, nothing
+# installed (the script uses Node's built-ins only), nothing committed; it sends GET requests to the badge services and
+# no key. The report is the job summary. test/badges-page.test.ts checks the same URLs offline with the unit tests.
+name: badges
+on:
+  schedule:
+    - cron: "47 2 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: Fetch every badge and chart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Fetch every badge and chart
+        run: |
+          set -o pipefail
+          node scripts/badges-check.ts | tee -a "$GITHUB_STEP_SUMMARY"
