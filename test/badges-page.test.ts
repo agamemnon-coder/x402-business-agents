@@ -73,8 +73,10 @@ describe("the badges and charts on the README and docs/badges.md", () => {
   });
 
   it("asks shields.io for no file from the repository (it could not reach raw.githubusercontent.com on 24 Nov); shieldcn may, and does", () => {
-    for (const b of badges.filter((x) => x.url.startsWith("https://img.shields.io/"))) expect({ url: b.url, raw: decodeURIComponent(b.url).includes("raw.githubusercontent.com") }).toEqual({ url: b.url, raw: false });
-    const raw = badges.filter((b) => b.url.startsWith("https://shieldcn.dev/") && decodeURIComponent(b.url).includes(`raw.githubusercontent.com/${REPO_SLUG}/main/`));
+    // Every address inside a badge's address, compared by its parsed host (not as a substring of the text).
+    const inner = (url: string) => [...decodeURIComponent(url).matchAll(/https?:\/\/[^\s"'<>&?]+/g)].slice(1).map((m) => new URL(m[0]));
+    for (const b of badges.filter((x) => new URL(x.url).hostname === "img.shields.io")) expect({ url: b.url, raw: inner(b.url).some((u) => u.hostname === "raw.githubusercontent.com") }).toEqual({ url: b.url, raw: false });
+    const raw = badges.filter((b) => new URL(b.url).hostname === "shieldcn.dev" && inner(b.url).some((u) => u.hostname === "raw.githubusercontent.com" && u.pathname.startsWith(`/${REPO_SLUG}/main/`)));
     // Each file shieldcn reads is in the repository, and the field it reads is there.
     for (const b of raw) {
       const u = new URL(b.url), file = u.searchParams.get("url")!.split(`/${REPO_SLUG}/main/`)[1]!, query = u.searchParams.get("query")!;

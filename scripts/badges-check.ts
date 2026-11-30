@@ -116,7 +116,9 @@ async function main(): Promise<void> {
   const bad = results.filter((r) => !r.ok);
   console.log(`# Badges and charts: ${results.length - bad.length} of ${results.length} rendered a value\n`);
   console.log("| | Shows | Badge | On |\n|---|---|---|---|");
-  for (const r of results) console.log(`| ${r.ok ? "ok" : `**${r.problem}**`} | ${r.shows.replace(/\|/g, "\\|").slice(0, 160)} | <${r.url}> | ${r.where.map((w) => w.replace(/\|/g, "\\|")).join("; ")} |`);
+  // A table cell: backslashes first, then the pipes (CodeQL: escaping only the pipes let a backslash undo one).
+  const cell = (s: string) => s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
+  for (const r of results) console.log(`| ${r.ok ? "ok" : `**${r.problem}**`} | ${cell(r.shows.slice(0, 160))} | <${r.url}> | ${r.where.map(cell).join("; ")} |`);
   if (bad.length) {
     for (const r of bad) console.error(`::error::${r.problem}: ${r.url}`);
     process.exitCode = 1;

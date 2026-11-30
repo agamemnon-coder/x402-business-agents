@@ -58,7 +58,8 @@ describe("a full rotation in Purser Cloud", () => {
 
   const stored = async () => ({
     webhook: (await c.env.sql.first<{ secret: string }>("SELECT secret FROM webhooks WHERE tenant_id = ?", [t.id]))!.secret,
-    target: (await c.env.sql.first<{ id: string; target: string }>("SELECT id, target FROM alert_targets WHERE tenant_id = ?", [t.id]))!,
+    // The target made over the route, never the v1 row: with two rows and no filter the row returned was undefined (CI read the other).
+    target: (await c.env.sql.first<{ id: string; target: string }>("SELECT id, target FROM alert_targets WHERE tenant_id = ? AND id <> 'at_v1'", [t.id]))!,
     legacy: (await c.env.sql.first<{ target: string }>("SELECT target FROM alert_targets WHERE tenant_id = ? AND id = 'at_v1'", [t.id]))!.target,
     token: (await c.env.sql.first<{ access_sealed: string }>("SELECT access_sealed FROM oauth_connections WHERE tenant_id = ?", [t.id]))!.access_sealed,
   });
