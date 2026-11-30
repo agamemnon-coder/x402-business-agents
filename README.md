@@ -378,6 +378,6 @@ More videos: [the Purser Cloud 1.5 film (1:54)](https://youtu.be/RXZt1NoXEG4) ·
 - **Site:** [Hands-on demo](https://kit11.max-31b.workers.dev/try) (a test company of your own, test money) · [The replay of the main run of 3 November](https://kit11.max-31b.workers.dev/replay) (under Proof, not in the menu) · [/security](https://kit11.max-31b.workers.dev/security)
 - **Releases:** [the latest release](https://github.com/agamemnon-coder/x402-business-agents/releases/latest) (Sigstore-signed; [verify one](docs/security/README.md#verify-a-release)) · [CHANGELOG.md](CHANGELOG.md) (every pull request, generated from git) · [release notes](docs/releases/) · [`v1.0-submission`](https://github.com/agamemnon-coder/x402-business-agents/releases/tag/v1.0-submission) (8 November, the hackathon submission)
 - **Submission:** [docs/submission/README.md](docs/submission/README.md) (the submission text, with the short Description) · [docs/submission/long-description.md](docs/submission/long-description.md) (the long form text it replaced, in full)
-- **Pilot or partnership:** **[Become a Founding Partner →](mailto:max.geurtsen@outlook.com)**
+- **Pilot or partnership:** **[Become a Founding Partner →](https://kit11.max-31b.workers.dev/business#pilot)**
 
 All money here is test money: the Airwallex sandbox and Alta testnet. Licence: MIT.

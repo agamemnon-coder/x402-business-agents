@@ -16,7 +16,7 @@ let failed = 0;
 for (const { path, kind, status } of HEADER_PATHS) {
   const res = await fetch(`${base}${path}`, { redirect: "manual" });
   await res.arrayBuffer();
-  const faults = [...(res.status === status ? [] : [`status ${res.status}, expected ${status}`]), ...headerFaults(kind, res.headers)];
+  const faults = [...(res.status === status ? [] : [`status ${res.status}, expected ${status}`]), ...headerFaults(kind, res.headers, path)];
   failed += faults.length ? 1 : 0;
   console.log(`${faults.length ? "FAIL" : "ok  "}  ${kind.padEnd(9)} ${path}${faults.map((f) => `\n        ${f}`).join("")}`);
 }

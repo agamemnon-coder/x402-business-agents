@@ -18,8 +18,15 @@ export const HEADER_PATHS: { path: string; kind: AnswerKind; status: number }[] 
     .map((path) => ({ path, kind: "asset" as const, status: 200 })),
 ];
 
-/** What is wrong with one answer's headers; empty when nothing is. */
-export function headerFaults(kind: AnswerKind, h: Headers): string[] {
+/**
+ * The one other origin a page may name: /watch plays the published demo in youtube-nocookie.com's player, loaded on a
+ * click (src/redesign/filmWatch.ts; 30 Nov). Only that page, only as a frame, only that host.
+ */
+export const WATCH_FRAME = "; frame-src https://www.youtube-nocookie.com";
+export const cspWithoutWatchFrame = (csp: string, path = "") => (path === "/watch" && csp.endsWith(WATCH_FRAME) ? csp.slice(0, -WATCH_FRAME.length) : csp);
+
+/** What is wrong with one answer's headers; empty when nothing is. `path`: the answer's path (/watch may frame the demo). */
+export function headerFaults(kind: AnswerKind, h: Headers, path = ""): string[] {
   const faults: string[] = [];
   const want = (name: string, ok: (v: string) => boolean, expected: string) => {
     const v = h.get(name);
@@ -30,8 +37,8 @@ export function headerFaults(kind: AnswerKind, h: Headers): string[] {
   want("x-content-type-options", (v) => v === "nosniff", "nosniff");
   want("referrer-policy", (v) => v === "no-referrer", "no-referrer");
   want("x-frame-options", (v) => v === "DENY", "DENY");
-  want("content-security-policy", (v) => /(^|; )default-src 'none'(;|$)/.test(v) && /frame-ancestors 'none'/.test(v) && /base-uri 'none'/.test(v)
-    && !/'unsafe-inline'|'unsafe-eval'|https?:|\*/.test(v), "default-src 'none', frame-ancestors 'none', base-uri 'none', nothing inline by keyword, no other origin");
+  want("content-security-policy", (c) => { const v = cspWithoutWatchFrame(c, path); return /(^|; )default-src 'none'(;|$)/.test(v) && /frame-ancestors 'none'/.test(v) && /base-uri 'none'/.test(v)
+    && !/'unsafe-inline'|'unsafe-eval'|https?:|\*/.test(v); }, "default-src 'none', frame-ancestors 'none', base-uri 'none', nothing inline by keyword, no other origin (but /watch's demo player)");
   // An asset asked for with its content version (?v=, src/ui/assetVersions.ts) is cached for a year, immutable (20 Nov).
   want("cache-control", (v) => v === "no-store" || (kind === "asset" && (v === "public, max-age=86400" || v === "public, max-age=31536000, immutable")), kind === "asset" ? "no-store, a day's public cache, or a year's for a versioned file" : "no-store");
   // Each HTML document, the 404 included: passkeys for this site only, no camera, microphone or location; its own window.

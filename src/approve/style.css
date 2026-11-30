@@ -1,5 +1,7 @@
 /* The phone approval, enrolment and policy pages. The public site's tokens, cards and buttons (src/redesign/ui.ts); mobile first. */
-@font-face { font-family: "Inter"; src: url("inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+/* 30 Nov: the font by its path from the root: this sheet is inlined in /approve/<id> and /enrol, where "inter.woff2" was
+   asked for beside the page (/approve/inter.woff2, /inter.woff2) and answered 404 (the nightly pwa check). */
+@font-face { font-family: "Inter"; src: url("/assets/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
   --bg: #f7f8fa; --surface: #ffffff; --sunken: #f1f3f7; --surface-2: var(--sunken); --text: #0b1220; --muted: #586174; --faint: #646d7e;
   --border: #e3e6ec; --accent: #4382e8; --accent-soft: #eef0ff; --on-accent: #ffffff;

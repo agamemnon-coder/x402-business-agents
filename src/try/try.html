@@ -52,7 +52,9 @@ button.run:disabled { opacity: .5; cursor: wait; }
 .side { position: sticky; top: 20px; display: grid; gap: 16px; }
 .flow { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 18px; }
 .flow h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin: 0 0 12px; }
-.node { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--sunken); opacity: .55; transition: all .35s ease; }
+.node { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: center; padding: 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--sunken); transition: all .35s ease; }
+/* Waiting nodes are dimmed by colour, not opacity: opacity took their text under 4.5:1 (axe, 30 Nov). */
+.node:not(.on) .ic { opacity: .55; } .node:not(.on) b { color: var(--muted); }
 .node.on { opacity: 1; background: var(--surface); border-color: var(--accent); box-shadow: 0 6px 18px rgba(73,138,243,.12); }
 .node .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 900; font-size: 18px; }
 .node b { display: block; font-size: 15px; } .node small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }

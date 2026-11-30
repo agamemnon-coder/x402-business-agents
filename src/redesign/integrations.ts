@@ -57,8 +57,9 @@ export const BAND_LABEL = "Connects to (each labelled)";
 export const BAND_NOTE = "Each connection carries its label: live, sandbox, testnet, export or built.";
 export const BAND_LINK = "See every connection";
 
+// A logo with its name written beside it has empty alt (axe image-redundant-alt, 30 Nov); a wordmark keeps its name.
 const item = (b: BandItem) => b.file
-  ? `<li class="lb-i${b.wordmark ? " wm" : ""}"><img src="${asset(b.file)}" alt="${esc(b.name)}"${b.w ? ` width="${b.w}" height="${b.h}"` : ' width="24" height="24"'} decoding="async">${b.wordmark ? "" : `<span>${esc(b.name)}</span>`}</li>`
+  ? `<li class="lb-i${b.wordmark ? " wm" : ""}"><img src="${asset(b.file)}" alt="${b.wordmark ? esc(b.name) : ""}"${b.w ? ` width="${b.w}" height="${b.h}"` : ' width="24" height="24"'} decoding="async">${b.wordmark ? "" : `<span>${esc(b.name)}</span>`}</li>`
   : `<li class="lb-i tx"><span>${esc(b.name)}</span></li>`;
 
 /**

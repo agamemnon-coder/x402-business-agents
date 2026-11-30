@@ -50,7 +50,7 @@ const advisor = new StandInAdvisor();
 const { parseInvoiceFallback } = await import("../../src/claude/invoiceReading.js");
 const readerStandIn = async (doc: string) => ({ value: parseInvoiceFallback(doc), requestId: "req_standin_reader", costUsd: 0, model: "stand-in", ms: 300 });
 const { LOCK_CHANNELS, mainRunWorst, OTHER_IBAN, TAMPER_VERDICT, TRY_POLICY, TRY_SIGN_END, TRY_SIGN_LABEL, TRY_SIGN_SCREENS: W, TRY_SIGN_STEPS, WHATS_REAL } = await import("../../src/try/sign.js");
-const { DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL } = await import("../../src/config/brand.js");
+const { DESIGN_PARTNER_LABEL, SIGN_PARTNER_HREF: DESIGN_PARTNER_URL } = await import("../../src/config/brand.js"); // 30 Nov: the pilot's form
 const { ALONE_PER_DAY, PAID_ALONE, defaultPolicy, exposurePolicyOfWorld, threeLocks } = await import("../../src/try/policy.js");
 // 1.1: the worst case, read from the policy code (src/policy/exposure.ts) with the main run's recorded rate.
 const { exposureOf, exposureWords } = await import("../../src/policy/exposure.js");

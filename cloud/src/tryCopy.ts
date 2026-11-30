@@ -538,6 +538,8 @@ export const FX_CARD = {
   quote: "Quote", rate: "Rate", amounts: "Buys", amountsLine: "{buy} for {sell}", valid: "Valid for", left: "{left}", expired: "expired: file it again for a new quote",
   /** The quote's valid-to as a date and time, and the company's FX limit ({pct}: a percent with two decimals). */
   validTo: "Valid to", limit: "Limit", limitLine: "FX quote at most {pct}% over Airwallex's market rate",
+  /** 30 Nov (buyer review): the fold for the quote id, the rate, the valid-to, the limit and why this amount. */
+  details: "Details: quote, rate and why this amount",
   /** 17 Nov (jury): why this amount, from the plan's own rule (src/policy/treasury.ts planInvoice: what is bought is the
    * EUR needed, the payment and its fee reserve, minus the EUR free above the floor). {fee}: the terms' fee_max.
    * shortFig: the same with the signed terms' own figures (balances_before, floors, amount, fee_max), shown only when

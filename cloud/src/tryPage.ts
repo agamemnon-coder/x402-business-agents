@@ -277,6 +277,9 @@ main > h1 { animation: slide .34s cubic-bezier(.2,.7,.2,1) both; }
 .awx dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
 .awx dd.mono { font-weight: 500; font-size: 13px; user-select: all; -webkit-user-select: all; }
 .awx p { margin: 0; font-size: 13px; color: var(--muted); }
+.awx details.fxmore { margin: 8px 0 0; }
+.awx details.fxmore > summary { cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--accent); min-height: 44px; display: flex; align-items: center; }
+.awx details.fxmore dl { margin: 4px 0 6px; }
 .hashpill { display: inline-block; margin: 10px 0 0; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; }
 .btn.asking { animation: ring 1.3s ease-out infinite; }
 .tick { display: flex; align-items: center; gap: 8px; color: var(--ok); font-weight: 700; }
@@ -526,6 +529,9 @@ ul.checks li.next .i { color: var(--accent); }
 /* 16 Nov: the samples Purser holds on purpose, under their own heading; "Start here" never breaks. */
 .samples.inbox .igroup { padding: 14px 16px 8px; border-top: 1px solid var(--border); background: var(--sunken); color: var(--muted); font-size: 13px; font-weight: 600; }
 .samples.inbox .vn .here { white-space: nowrap; margin-left: 8px; vertical-align: 1px; }
+/* 30 Nov (buyer review, 390 x 844): after "Start the live demo" the next main button sat about 1,369 px down, under the
+   seven sample rows. On a phone it now stays in reach, held at the bottom of the screen while the rows scroll past. */
+@media (max-width: 640px) { .screen.invoice > .btn.primary { position: sticky; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 3; box-shadow: 0 0 0 6px var(--bg), 0 12px 28px -10px rgba(0, 0, 0, .45); } }
 .rchip.ok { background: var(--ok-soft); color: var(--ok); }
 .rchip.warn { background: var(--sunken); color: var(--text); border-color: var(--border); }
 .rchip.bad { background: var(--bad-soft); color: var(--bad); }
@@ -1448,25 +1454,30 @@ function fxWhy(X,t,cv){
   return fill(X.short,{fee:cash(String(t.currency||'EUR'),t.fee_max)});
 }
 function fxCard(note,terms,limitBps){
+  // 30 Nov (buyer review): in sight, what it buys and, live, the time left; the quote id, the six-decimal rate, the
+  // valid-to, the FX limit and the cash-floor arithmetic behind a "Details" fold, closed (they stay in the signed terms).
   const X=C.fxCard;const cv=terms&&terms.conversion&&typeof terms.conversion==='object'?terms.conversion:null;
   if(!cv||!note||typeof note!=='object'||note.quote_id!==cv.quote_id)return null;
-  const live=note.source==='airwallex-sandbox';const d=el('dl','');
+  const live=note.source==='airwallex-sandbox';const d=el('dl',''),more=el('dl','');
   const row=(k,v,cls)=>d.append(el('dt','',k),el('dd',cls||'',v));
-  if(live)row(X.quote,String(cv.quote_id),'mono');
-  row(X.rate,rateLine(cv));
+  const deep=(k,v,cls)=>more.append(el('dt','',k),el('dd',cls||'',v));
+  if(live)deep(X.quote,String(cv.quote_id),'mono');
+  deep(X.rate,rateLine(cv));
   row(X.amounts,fill(X.amountsLine,{buy:cash(cv.buy_currency,cv.buy_amount),sell:cash(cv.sell_currency,cv.sell_amount)}));
+  const fold=el('details','fxmore',[el('summary','',X.details),more]);
   const box=el('section','awx'+(live?' live':''),[el('h3','',live?X.live:X.recorded),d]);
   // 17 Nov (jury): why it buys this amount, from the plan's rule and the terms' own fee reserve (no figure of its own).
-  if(cv.buy_currency==='EUR'&&terms&&terms.fee_max)box.append(el('p','fxwhy',fxWhy(X,terms,cv)));
+  if(cv.buy_currency==='EUR'&&terms&&terms.fee_max)fold.append(el('p','fxwhy',fxWhy(X,terms,cv)));
   if(live){
     const left=el('dd','');d.append(el('dt','',X.valid),left);
     const end=Date.parse(String(cv.valid_to||''));
     const tick=()=>{const ms=end-Date.now();if(!(ms>0)){left.textContent=X.expired;return false}const s=Math.floor(ms/1000);left.textContent=fill(X.left,{left:(Math.floor(s/60)?Math.floor(s/60)+' min ':'')+(s%60)+' s'});return true};
     if(tick()){const quoteTimer=setInterval(()=>{if(!box.isConnected||!tick())clearInterval(quoteTimer)},1000)}
-    if(isFinite(end))row(X.validTo,whenOf(String(cv.valid_to)));
+    if(isFinite(end))deep(X.validTo,whenOf(String(cv.valid_to)));
     box.append(el('p','',X.liveNote));
   }else box.append(el('p','',fill(X.recordedNote,{why:(typeof note.reason==='string'&&X.why[note.reason])||X.why.unavailable})));
-  if(typeof limitBps==='number'&&limitBps>0)row(X.limit,fill(X.limitLine,{pct:(limitBps/100).toFixed(2)}));
+  if(typeof limitBps==='number'&&limitBps>0)deep(X.limit,fill(X.limitLine,{pct:(limitBps/100).toFixed(2)}));
+  box.append(fold);
   box.setAttribute('data-awx',live?'live':'recorded');
   return box;
 }

@@ -13,7 +13,8 @@ export function visibleWords(html: string): number {
   // Drawings nest (an icon inside the stage): remove the innermost first, until none is left.
   for (let prev = ""; prev !== main;) { prev = main; main = main.replace(/<svg\b[^>]*>(?:(?!<svg\b)[\s\S])*?<\/svg>/g, " "); }
   // Script and style blocks found by position, in any case (test/support/scriptBlocks.ts), not by a regular expression.
-  const text = withoutBlocks(main, ["script", "style"], " ")
+  // 30 Nov: words only a screen reader hears (span.vh, visually hidden: which record a link opens) are not in sight.
+  const text = withoutBlocks(main, ["script", "style"], " ").replace(/<span class="vh">[^<]*<\/span>/g, " ")
     .replace(/<details\b[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 ").replace(/<[^>]+>/g, " ");
   return decode(text).split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 }

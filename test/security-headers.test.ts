@@ -21,7 +21,7 @@ import { notFoundResponse, pageResponse, Relay, viewKeyForWeek, type Sql } from 
 import { isIndexable } from "../src/lib/siteIndex.js";
 import { TRY_MODEL_PER_MINUTE, TRY_PER_DAY, TRY_PER_MINUTE, TryDesk } from "../worker/src/try.js";
 import { trySignNotFound } from "../worker/src/trySign.js";
-import { HEADER_PATHS, headerFaults, type AnswerKind } from "./security-headers.rules.js";
+import { HEADER_PATHS, cspWithoutWatchFrame, headerFaults, type AnswerKind } from "./security-headers.rules.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const RP = "kit11.example.workers.dev";
@@ -41,7 +41,10 @@ function expectCommon(res: Response, what: string) {
 }
 
 /** A CSP that runs nothing it did not name: no inline script by keyword, no eval, no other origin, no framing. */
-function expectStrictCsp(csp: string, what: string) {
+function expectStrictCsp(full: string, what: string) {
+  // 30 Nov: /watch plays the published demo; its CSP names youtube-nocookie.com as a frame, and nothing else.
+  if (what === "/watch") expect(full, what).toMatch(/; frame-src https:\/\/www\.youtube-nocookie\.com$/);
+  const csp = cspWithoutWatchFrame(full, what);
   expect(csp, what).toMatch(/(^|; )default-src 'none'(;|$)/);
   expect(csp, what).toMatch(/frame-ancestors 'none'/);
   expect(csp, what).toMatch(/base-uri 'none'/);
@@ -134,7 +137,7 @@ describe("relay Worker: the headers per kind of answer (A3; test/security-header
     ];
     for (const [path, kind, status] of answers) {
       const res = answer(path);
-      expect({ path, status: res.status, faults: headerFaults(kind, res.headers) }).toEqual({ path, status, faults: [] });
+      expect({ path, status: res.status, faults: headerFaults(kind, res.headers, path) }).toEqual({ path, status, faults: [] });
     }
   });
 

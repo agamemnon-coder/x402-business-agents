@@ -27,7 +27,7 @@ import { CHROME, checkTaps } from "./tapTargets.js";
 import { ICC_RUN_EXTRA_WORDS, iccRecordIn } from "../../src/redesign/iccBlock.js";
 import { METAL_CSP } from "../../src/servers/dashboard.js";
 import { committedWall } from "../../src/redesign/evidenceWall.js";
-import { pilotMailto } from "../../src/redesign/business.js";
+import { PILOT_CONTACT } from "../../src/redesign/business.js";
 import { receivedLine } from "../../src/business/pilotRequest.js";
 
 const args = process.argv.slice(2);
@@ -958,7 +958,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // held back empty and building the page's own mail filled. /one-pager's button shows once its script runs.
     // 21 Nov: /business 860 after Max's six decisions (the written agreement, eligibility, first target group, scenario).
     // 22 Nov (Max: "far too much text"; then "still too much"): /business 150, the question, one line, one visual and the form.
-    for (const [path, budget] of [["/business", 150], ["/one-pager", 660]] as const) {
+    // 30 Nov (buyer review): /business 200, for what you need, what we need from you and the review links (169 at 360 px).
+    for (const [path, budget] of [["/business", 200], ["/one-pager", 660]] as const) {
       const res = await page.goto(`${base}${path}`, { waitUntil: "load" });
       if (!res || res.status() !== 200) { fail(`${path} ${tag}: status ${res?.status()}`); continue; }
       await look(page, `${path} ${tag}`, w);
@@ -977,9 +978,9 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         const f = { name: "Ada Jansen", company: "Northwind B.V.", email: "ada@northwind.example", message: "Pages check" };
         for (const k of ["name", "company", "email", "message"] as const) await page.fill(`#pilot-form [name="${k}"]`, f[k]);
         if (!(await page.evaluate(`document.getElementById("pilot-form").checkValidity()`))) fail(`/business ${tag}: the filled pilot form does not validate`);
-        // The fallback mail the script puts on the link should the post fail: the browser's copy builds the page's own (pilotMailto).
-        const mail = await page.evaluate((form) => { const g = globalThis as unknown as { __purserPilot?: { build(x: typeof form): string } }; return g.__purserPilot ? g.__purserPilot.build(form) : ""; }, f);
-        if (mail !== pilotMailto(f)) fail(`/business ${tag}: the fallback mail is not the page's own (${mail})`);
+        // 30 Nov, the owner: the personal address only on /privacy; the form's fallback is the contact there, no mailto.
+        if (await page.getAttribute("#pilot-contact", "href") !== PILOT_CONTACT) fail(`/business ${tag}: the fallback is not the contact on /privacy`);
+        if (await page.locator('a[href^="mailto:"]').count()) fail(`/business ${tag}: a mailto link on the page`);
         // Once, on the local relay (the Worker's own code): a double click stores one request, and the page says "Received".
         if (judgeBase && relay && !pilotArrived) {
           pilotArrived = true;
@@ -1197,7 +1198,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       // the film link, the five sections (every live run in the third), the business and the archive, the utility links.
       // 21 Nov, later (Max's mockup): the head (heading, film link, lead, four figures), the stages, the architecture, the
       // categories, the eight sections (every live run in the first), the closed lines and the utility links.
-      if (first.order !== "section.pxh section.pstage figure.parch nav.pq-nav div.pqs details.deep details.deep nav.util" || first.rows !== PROOF_RUN_ROWS || first.open) fail(`/proof ${tag}: not the head, the stages, the architecture, the categories, the eight sections (every live run, ${PROOF_RUN_ROWS}, in the first), the closed lines and the utility links, closed on load (${JSON.stringify(first)})`);
+      // 30 Nov (buyer review): the table for auditors (section.prisk) right after the stages.
+      if (first.order !== "section.pxh section.pstage section.prisk figure.parch nav.pq-nav div.pqs details.deep details.deep nav.util" || first.rows !== PROOF_RUN_ROWS || first.open) fail(`/proof ${tag}: not the head, the stages, the architecture, the categories, the eight sections (every live run, ${PROOF_RUN_ROWS}, in the first), the closed lines and the utility links, closed on load (${JSON.stringify(first)})`);
       if (w === 390) {
         // The stages start on the first screen (under 844 px: the head's four figures sit two by two above them).
         const map = await page.evaluate(`(() => { const e = document.querySelector("main section.pstage"); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : -1; })()`) as number;

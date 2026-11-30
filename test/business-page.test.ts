@@ -7,20 +7,20 @@
 // 30 Nov, the owner: the pilot request arrives. The form posts its four fields (name, company, work e-mail, an optional
 // message) to the site's own Worker (POST /api/pilot-request; test/pilot-request.test.ts holds the Worker), and the page
 // shows "Received" with the reference; the direct e-mail link stays as the fallback. The headline is the pilot's outcome.
+import { existsSync, readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { CONTACT_EMAIL } from "../src/config/brand.js";
 import { PRICING, PRICING_LINE, euro } from "../src/config/pricing.js";
 import { BUSINESS_PAGE, BUSINESS_CSP, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRICING_HOME, REDIRECTS } from "../src/servers/dashboard.js";
-import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_JS, PILOT_MAIL, PILOT_MISSING, POSITION, PRINT_JS, differenceHtml, faqs, pilotMailto, type PilotForm } from "../src/redesign/business.js";
+import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_CONTACT, PILOT_CONTACT_LABEL, PILOT_JS, PILOT_MISSING, POSITION, PRINT_JS, differenceHtml, faqs } from "../src/redesign/business.js";
 import { PILOT_REQUEST_PATH, receivedLine } from "../src/business/pilotRequest.js";
 import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
 import { FEE_BPS_CAP } from "../src/airwallex/platform.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_SKY_CSS, BUSINESS_TONES, ROUTES } from "../src/redesign/businessVisuals.js";
-import { NEXT_STEPS, PAGE_CSS } from "../src/redesign/business.js";
+import { DPA_TEMPLATE_URL, FROM_YOU, FROM_YOU_HEAD, NEED, NEED_HEAD, NEXT_STEPS, PAGE_CSS, REVIEW_LINKS } from "../src/redesign/business.js";
 import { repoHref } from "../src/redesign/productPage.js";
 import { START_STEPS } from "../src/redesign/home.js";
-import { residency } from "../src/redesign/privacy.js";
+import { PRIVACY_CONTACT, residency } from "../src/redesign/privacy.js";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 import { moreLinks, footerLinks, tabLabel, tabLinks } from "../src/ui/more.js";
@@ -28,14 +28,6 @@ import { scriptBlocks } from "./support/scriptBlocks.js";
 
 const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const main = (html: string) => /<main[\s\S]*<\/main>/.exec(html)![0];
-
-/** The browser's builder, run as the page runs it (no form in the document: it only defines itself). */
-function browserBuild(): (f: PilotForm) => string {
-  const sandbox: Record<string, unknown> = { document: { getElementById: () => null }, encodeURIComponent, String, JSON };
-  sandbox.globalThis = sandbox;
-  runInNewContext(PILOT_JS, sandbox);
-  return (sandbox.__purserPilot as { build: (f: PilotForm) => string }).build;
-}
 
 /**
  * The page's script on a stand-in form (its fields, the status line, the button, the mail link) with a stand-in fetch:
@@ -46,7 +38,6 @@ function browserForm(fields: Record<string, string>, answer: (n: number) => Prom
   const listeners: Record<string, ((e: { preventDefault(): void }) => void)[]> = {};
   const st = { textContent: "", className: "", hidden: true };
   const btn = { disabled: false };
-  const mail = { href: PILOT_MAIL };
   const attrs: Record<string, string> = {};
   let valid = true;
   const form = {
@@ -57,14 +48,14 @@ function browserForm(fields: Record<string, string>, answer: (n: number) => Prom
   };
   const sent: { url: string; init: { method: string; headers: Record<string, string>; body: string } }[] = [];
   const sandbox: Record<string, unknown> = {
-    document: { getElementById: (id: string) => ({ "pilot-form": form, "pilot-status": st, "pilot-mail": mail } as Record<string, unknown>)[id] ?? null },
+    document: { getElementById: (id: string) => ({ "pilot-form": form, "pilot-status": st } as Record<string, unknown>)[id] ?? null },
     encodeURIComponent, String, JSON, Array, Uint8Array, crypto: { getRandomValues: (a: Uint8Array) => { for (let i = 0; i < a.length; i++) a[i] = (i * 37 + sent.length) & 255; return a; } },
     fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => { sent.push({ url, init }); return answer(sent.length); },
   };
   sandbox.globalThis = sandbox;
   runInNewContext(PILOT_JS, sandbox);
   const fire = (t: string) => { for (const f of listeners[t] ?? []) f({ preventDefault: () => undefined }); };
-  return { els, st, btn, mail, attrs, sent, fire, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
+  return { els, st, btn, attrs, sent, fire, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
 }
 
 describe("/business (30 Nov): the pilot's registration, the request arrives", () => {
@@ -108,34 +99,20 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(PILOT_APPLY).toBe("Apply for the pilot");
     expect(text(form)).toContain(PILOT_FORM_NOTE);
     expect(PILOT_FORM_NOTE).toBe("Sends your request to the Purser team; we keep it 12 months to answer it.");
-    // The direct e-mail link stays, as the fallback.
-    expect(form).toContain(`<a id="pilot-mail" href="${PILOT_MAIL}">email us directly</a>`);
+    // 30 Nov, the owner: the personal address only on /privacy; the fallback is the contact there.
+    expect(form).toContain(`<a id="pilot-contact" href="${PILOT_CONTACT}">${PILOT_CONTACT_LABEL}</a>`);
+    expect(PILOT_CONTACT).toBe("privacy#contact");
+    expect(form).not.toMatch(/mailto:/);
     expect(m).toContain('href="one-pager"');
   });
 
-  it("builds the fallback mail from the fields, the same in the page as built and in the browser, every value encoded", () => {
-    const build = browserBuild();
-    const cases: PilotForm[] = [
-      { name: "Ada Jansen", company: "Northwind B.V.", email: "ada@northwind.example", message: "We pay 300 invoices a month." },
-      { name: "  X  ", company: "A&B?c=d", email: "x@y.example" },
-      { name: "Eve\r\nBcc: evil@example.com", company: "Evil\nCo", email: "e@e.example", message: "x\r\nCc: evil@example.com" + "a".repeat(5000) },
-    ];
-    for (const f of cases) expect(build(f)).toBe(pilotMailto(f));
-    const u = new URL(pilotMailto(cases[0]!));
-    expect(u.protocol).toBe("mailto:");
-    expect(u.pathname).toBe(CONTACT_EMAIL);
-    expect(u.searchParams.get("subject")).toBe("Purser Founding Partner Pilot: Northwind B.V.");
-    expect(u.searchParams.get("body")).toBe("Name: Ada Jansen\nCompany: Northwind B.V.\nWork email: ada@northwind.example\nMessage: We pay 300 invoices a month.");
-    // Nothing a visitor types adds a header or a recipient: one subject, one body, single fields on one line.
-    const bad = new URL(pilotMailto(cases[2]!));
-    expect([...bad.searchParams.keys()]).toEqual(["subject", "body"]);
-    expect(bad.searchParams.get("subject")).toBe("Purser Founding Partner Pilot: Evil Co");
-    expect(bad.searchParams.get("body")!.split("\n")).toEqual(["Name: Eve Bcc: evil@example.com", "Company: Evil Co", "Work email: e@e.example", `Message: x Cc: evil@example.com${"a".repeat(2000 - "x Cc: evil@example.com".length)}`]);
-    expect(new URL(pilotMailto(cases[1]!)).searchParams.get("body")).toContain("Message: -");
-    // The script asks only this site's own path, keeps nothing in the browser and parses no markup.
+  it("asks only this site's own path, keeps nothing in the browser, parses no markup, and holds no e-mail address", () => {
     expect(PILOT_JS).toContain(`PATH = ${JSON.stringify(PILOT_REQUEST_PATH)}`);
     expect(PILOT_JS.match(/fetch\(/g)).toHaveLength(1);
     expect(PILOT_JS).not.toMatch(/XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|location\.href/);
+    // 30 Nov, the owner: the personal address only on /privacy; the form's fallback is the contact there, no mailto.
+    expect(PILOT_JS).not.toMatch(/mailto:|@[a-z0-9-]+\./i);
+    expect(PILOT_JS).not.toContain(PRIVACY_CONTACT);
   });
 
   it("sends the four fields and the form's key, then shows \"Received\" with the reference; a double click sends once", async () => {
@@ -159,7 +136,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(f.sent).toHaveLength(1);
   });
 
-  it("holds an incomplete form back, and on a failure says so and puts the visitor's details on the mail link", async () => {
+  it("holds an incomplete form back, and on a failure says so and points to the contact on /privacy", async () => {
     const f = browserForm({ name: "Ada", company: "Northwind", email: "ada@northwind.example" }, async (n) => (n === 1 ? { ok: false, json: async () => ({ error: "too many requests" }) } : Promise.reject(new Error("offline"))));
     f.setValid(false);
     f.fire("submit");
@@ -169,7 +146,7 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     await f.settle();
     expect(f.st.textContent).toBe(PILOT_FAILED);
     expect(f.btn.disabled).toBe(false);
-    expect(f.mail.href).toBe(pilotMailto({ name: "Ada", company: "Northwind", email: "ada@northwind.example", message: "" }));
+    expect(PILOT_FAILED).toContain("use the contact on the privacy page");
     // A changed field is a new request: a new key.
     const before = f.els.idempotency_key!.value;
     f.fire("input");
@@ -202,17 +179,47 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     // 30 Nov (the owner): the footer's Contact is the pilot's form, no personal address; then Privacy and the commit's slot.
     expect(BUSINESS_PAGE).toContain(`<span>${BUSINESS_HONEST}</span><a href="${CONTACT_HREF}">Contact</a><a href="privacy">Privacy</a><!--purser:commit--></p></div></footer>`);
     expect(CONTACT_HREF).toBe("business#pilot");
-    expect(/<footer[\s\S]*<\/footer>/.exec(BUSINESS_PAGE)![0]).not.toContain(CONTACT_EMAIL);
+    expect(BUSINESS_PAGE).not.toContain(PRIVACY_CONTACT); // 30 Nov, the owner: the personal address only on /privacy
     expect(BUSINESS_PAGE).not.toMatch(/What's real\?|class="flink"/);
     expect(BUSINESS_PAGE).not.toMatch(/\sstyle="|\son[a-z]+="/);
     // Gone (Max, 22 Nov: "the demo duplicates Home"; 26 Nov: "really ugly", then "the homepage is still the same as the
     // /business"): the figures, the approval card and its mock, the diagram, the architecture, the controls, the plans, the
-    // calculator, the questions, what you get and what we need, and the buttons to /try and /proof; no logo.
+    // calculator, the questions, and the buttons to /try and /proof; no logo. (What you need and what we need from you came
+    // back on 30 Nov, after a buyer review, as two lists of three short lines: test below.)
     expect(m).not.toMatch(/class="bz(stats|card|d|a|-price|-calc|-faq|-fold|v|p3|2)\b|<details\b(?! class="more")|data-stat=|href="\/try"|href="proof"/);
     expect(t).not.toMatch(/€/);
     // Every word in main, the folded questions and the hidden status line included (in sight: test/site-v4.test.ts, 120).
-    expect(t.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length).toBeLessThanOrEqual(140);
+    // 30 Nov (buyer review): 190, for what you need, what we need from you and the review links (166 as built).
+    expect(t.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length).toBeLessThanOrEqual(190);
     expect(BUSINESS_PAGE).not.toMatch(/class="awx-strip|10 Airwallex features/);
+  });
+});
+
+describe("what you need, what we need from you, and the review links (30 Nov, buyer review)", () => {
+  it("lists both, three lines each, each line what the code and docs support; no setup time is claimed", () => {
+    const m = main(BUSINESS_PAGE);
+    expect(m).toContain(`<h2 id="bzneed-h">${NEED_HEAD}</h2>`);
+    expect(m).toContain(`<h2 id="bzyou-h">${FROM_YOU_HEAD}</h2>`);
+    expect([NEED.length, FROM_YOU.length]).toEqual([3, 3]);
+    for (const l of [...NEED, ...FROM_YOU]) expect(text(m)).toContain(l);
+    expect(NEED.join(" ")).toMatch(/Airwallex account/);
+    expect(NEED.join(" ")).toMatch(/PDF, by e-mail or upload/);
+    expect(NEED.join(" ")).toMatch(/passkey \(Face ID\)/);
+    // The docs they rest on: invoices by e-mail (each PDF filed) and by upload; the API key made in Airwallex (the FAQ).
+    const cloud = readFileSync("docs/cloud.md", "utf8");
+    expect(cloud).toContain("Inbound invoices by e-mail into the engine");
+    expect(cloud).toContain("`POST /v1/engine/documents` | admin | Upload a supplier invoice");
+    expect(BUSINESS_PAGE + ONE_PAGER_PAGE).not.toMatch(/\b\d+\s*(hours?|minutes?)\b[^.]{0,40}\bset ?up\b/i);
+  });
+
+  it("puts Security, Privacy and the DPA template beside the form", () => {
+    expect(REVIEW_LINKS.map(([, l]) => l)).toEqual(["Security", "Privacy", "DPA template"]);
+    expect(DPA_TEMPLATE_URL).toBe(repoHref("docs/compliance/templates/dpa.md"));
+    expect(existsSync("docs/compliance/templates/dpa.md")).toBe(true);
+    const bzr = /<div class="bzr" id="pilot">[\s\S]*?<p class="bz-rev">[\s\S]*?<\/p>/.exec(BUSINESS_PAGE)![0];
+    expect(bzr).toContain('<a href="security">Security</a>');
+    expect(bzr).toContain('<a href="privacy">Privacy</a>');
+    expect(bzr).toContain(`<a href="${DPA_TEMPLATE_URL}" target="_blank" rel="noopener">DPA template<span class="vh"> (GitHub, new tab)</span>&nbsp;↗</a>`);
   });
 });
 
@@ -276,12 +283,12 @@ describe("what the pages claim", () => {
     expect(faqs().find((f) => f.id === "start")!.a).toContain(START_STEPS[0]!.tag);
   });
 
-  it("keeps the direct mail as the form's fallback, /one-pager points to the pilot's form, and says Alta (formerly Metal) at its first mention", () => {
-    expect(PILOT_MAIL).toBe(`mailto:${CONTACT_EMAIL}?subject=Purser%20Founding%20Partner%20Pilot`);
-    expect(BUSINESS_PAGE).toContain(`href="${PILOT_MAIL}"`);
+  it("keeps the contact on /privacy as the form's fallback, /one-pager points to the pilot's form, and says Alta (formerly Metal) at its first mention", () => {
+    // 30 Nov, the owner: the personal address only on /privacy (was a mailto with the address here).
+    expect(BUSINESS_PAGE).toContain(`href="${PILOT_CONTACT}"`);
     // 30 Nov (the owner): no personal address on the printed sheet's footer either; the pilot's form, by its full address.
     expect(ONE_PAGER_PAGE).toContain('<a href="https://kit11.max-31b.workers.dev/business#pilot">kit11.max-31b.workers.dev/business#pilot</a>');
-    expect(ONE_PAGER_PAGE).not.toContain(CONTACT_EMAIL);
+    expect(ONE_PAGER_PAGE).not.toContain(PRIVACY_CONTACT);
     const t = text(main(ONE_PAGER_PAGE));
     expect(t.indexOf("Alta (formerly Metal)")).toBe(t.search(/\bAlta\b/));
     expect(t).toContain(FOUNDING_TEXT);

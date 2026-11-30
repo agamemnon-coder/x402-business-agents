@@ -7,7 +7,7 @@
 // its currency, no fetch, no award wording; no customer, no competitor, no founder.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CAVEAT_LINE, CHAIN_TEST, DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL, FILM_URL, HERO, SECOND_APPROVER } from "../src/config/brand.js";
+import { CAVEAT_LINE, CHAIN_TEST, DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL, HOME_PARTNER_HREF, FILM_URL, HERO, SECOND_APPROVER } from "../src/config/brand.js";
 import { BOOKED, FLOW, TRY_SAMPLE_RECORD } from "../src/redesign/heroFlow.js";
 import { WORKFLOW_NOTE, WORKFLOW_RECORD, heroStats, workflowFacts } from "../src/redesign/heroWave.js";
 import { AP_ACCOUNTS, dutchVat } from "../src/ap/books.js";
@@ -35,7 +35,8 @@ const outsideFold = (html: string) => withoutBlocks(html.replace(/<details class
 function visibleWords(html: string): number {
   let main = mainOf(html);
   for (let prev = ""; prev !== main;) { prev = main; main = main.replace(/<svg\b[^>]*>(?:(?!<svg\b)[\s\S])*?<\/svg>/g, " "); }
-  const t = withoutBlocks(main, ["script", "style"], " ")
+  // 30 Nov: words only a screen reader hears (span.vh, visually hidden: which record a link opens) are not in sight.
+  const t = withoutBlocks(main, ["script", "style"], " ").replace(/<span class="vh">[^<]*<\/span>/g, " ")
     .replace(/<details\b[^>]*>\s*<summary[^>]*>([\s\S]*?)<\/summary>[\s\S]*?<\/details>/g, " $1 ").replace(/<[^>]+>/g, " ");
   return decode(t).split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 }
@@ -225,7 +226,8 @@ describe("Home, 21 Nov: one short story", () => {
   });
 
   it("claims no customer, names no competitor and no person, and asks for a design partner only in its one link", () => {
-    expect(DESIGN_PARTNER_URL).toBe("mailto:max.geurtsen@outlook.com");
+    // 30 Nov, the owner: the personal address only on /privacy; the design-partner link is the pilot's form.
+    expect(DESIGN_PARTNER_URL).toBe("https://kit11.max-31b.workers.dev/business#pilot");
     for (const html of [ON, OFF]) {
       // (Purser Cloud's own address, max-31b.workers.dev, is an address, not a person.)
       const t = text(mainOf(html)).replace(/[\w.-]+\.workers\.dev[\w/.-]*/g, " ");
@@ -234,7 +236,9 @@ describe("Home, 21 Nov: one short story", () => {
       expect(t).not.toMatch(/founder|Max Geurtsen|\bMax\b/i);
       expect(t).not.toMatch(/revolution|seamless|world-class|game.?chang|cutting.edge|best-in-class|effortless/i);
       expect(html.split(DESIGN_PARTNER_LABEL)).toHaveLength(2);
-      expect(mainOf(html)).toContain(`<a href="${DESIGN_PARTNER_URL}">${DESIGN_PARTNER_LABEL} →</a>`);
+      // 30 Nov (buyer review): Home's link goes to the pilot's form on /business, like the other calls to action.
+      expect(mainOf(html)).toContain(`<a href="${HOME_PARTNER_HREF}">${DESIGN_PARTNER_LABEL} →</a>`);
+      expect(mainOf(html)).not.toContain(`href="${DESIGN_PARTNER_URL}"`);
     }
     expect(homePage(undefined, { partnerUrl: "" })).not.toContain(DESIGN_PARTNER_LABEL);
   });

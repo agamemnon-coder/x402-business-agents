@@ -54,7 +54,7 @@ describe("The integrations band", () => {
     expect(LOGO_BAND_CSS).toMatch(/\.lb-i \{[^}]*background: #ffffff/);
     expect(LOGO_BAND_CSS).not.toMatch(/filter:|mix-blend-mode|opacity/);
     // Every mark has its name: in the alt of a wordmark, beside the drawing otherwise.
-    for (const b of BAND.filter((x) => x.file)) expect(logoBandHtml()).toContain(b.wordmark ? `alt="${b.name}"` : `alt="${b.name}" width="24" height="24" decoding="async"><span>${b.name}</span>`);
+    for (const b of BAND.filter((x) => x.file)) expect(logoBandHtml()).toContain(b.wordmark ? `alt="${b.name}"` : `alt="" width="24" height="24" decoding="async"><span>${b.name}</span>`); // 30 Nov: alt="" beside the written name (axe)
   });
 
   it("moves only with its script's copy and without a wish for less motion; the copy is hidden from screen readers", () => {
