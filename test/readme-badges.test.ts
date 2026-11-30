@@ -23,6 +23,21 @@ const lines = readme.split("\n");
 const topLine = lines.find((l) => l.includes("actions/workflows/ci.yml/badge.svg")) ?? "";
 const qualityLine = lines.find((l) => l.startsWith("[![Tests: from docs/assets/test-summary.json]")) ?? "";
 const names = (l: string) => [...l.matchAll(/\[!\[([^\]]+)\]/g)].map((m) => m[1]);
+// Mutation testing's record (docs/evidence/mutation-testing.json): every mutant that can change behaviour, caught. Those
+// the run killed or timed out, plus the survivors a named test was proven to catch (class "uncovered"); the equivalent
+// and unreachable survivors cannot change behaviour, and no other class may be left.
+function mutationCaught(): string {
+  const rec = JSON.parse(readFileSync(new URL("../docs/evidence/mutation-testing.json", import.meta.url), "utf8")) as { groups: Record<string, { after: Record<string, { killed: number; timeout: number }>; left_after: { class: string }[] }> };
+  let caught = 0;
+  for (const g of Object.values(rec.groups)) {
+    for (const f of Object.values(g.after)) caught += f.killed + f.timeout;
+    for (const l of g.left_after) {
+      if (l.class === "uncovered") caught++;
+      else if (l.class !== "equivalent" && l.class !== "unreachable") throw new Error(`a mutant left unclassified: ${l.class}`);
+    }
+  }
+  return caught.toLocaleString("en-GB");
+}
 
 describe("README badges", () => {
   it("is one compact row under the title: CI, OpenSSF, the partners as they ran, test money only", () => {
@@ -71,7 +86,7 @@ describe("README badges", () => {
     const [proof, standards] = qualityLine.split("<br>");
     expect(qualityLine.split("<br>")).toHaveLength(2);
     expect(new Set(Object.values(colour(proof!)))).toEqual(new Set(["15803d"]));
-    expect(Object.keys(colour(proof!))).toHaveLength(6);
+    expect(Object.keys(colour(proof!))).toHaveLength(7);
     expect(names(standards!)).toEqual(["CodeQL", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "MCP server: read, propose only"]);
     expect(new Set(Object.values(colour(standards!)))).toEqual(new Set(["2563eb"]));
   });
@@ -86,13 +101,18 @@ describe("README badges", () => {
     expect([ev.held_out, after.held_out]).toEqual([true, false]);
     // 22 Nov (the owner: "14 → 0"): the blind run → the same cases after the fixes, each from its record.
     const evalName = `Held-out eval v${n}, offline: ${ev.totals.purser_script.wrong_payments} → ${after.totals.purser_script.wrong_payments} wrong payments`;
-    expect(names(qualityLine).slice(3)).toEqual(["TLA+ model: 1,102,845 states, 0 errors", "Dafny: verified", evalName, "CodeQL", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "MCP server: read, propose only"]);
+    const mutationName = `Mutation tests: ${mutationCaught()} of ${mutationCaught()} caught`;
+    expect(names(qualityLine).slice(3)).toEqual(["TLA+ model: 1,102,845 states, 0 errors", "Dafny: verified", evalName, mutationName, "CodeQL", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "MCP server: read, propose only"]);
     expect(qualityLine).toContain(`-${ev.totals.purser_script.wrong_payments}_%E2%86%92_${after.totals.purser_script.wrong_payments}_wrong_payments-`);
     expect(qualityLine).toContain(`](docs/evals/adversarial-v${n}.md)`);
     expect(readme).not.toMatch(/worst-case AI[^\n]*0 wrong payments|worst--case_AI/);
     expect(topLine).toContain("[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)");
     expect(qualityLine).toContain("actions/workflows/github-code-scanning/codeql/badge.svg");
     expect(readme).not.toMatch(/\[!\[SLSA/);
+    // 30 Nov (repo audit): mutation testing, every mutant that can change behaviour caught, from its record.
+    const caught = mutationCaught().replace(",", "%2C");
+    expect(qualityLine).toContain(`[![${mutationName}](https://img.shields.io/badge/mutation_tests-${caught}_of_${caught}_caught-15803d?style=flat-square&labelColor=0b1730)](docs/evidence/mutation-testing.md)`);
+    expect(readFileSync(new URL("../docs/evidence/mutation-testing.md", import.meta.url), "utf8")).toContain(`Every mutant that can change what the code does is caught: ${mutationCaught()} of\n${mutationCaught()}.`);
     // REUSE: reuse lint runs in CI (job reuse) over REUSE.toml.
     expect(qualityLine).toContain("(REUSE.toml)");
     expect(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8")).toMatch(/\n {2}reuse:\n[\s\S]*?uses: fsfe\/reuse-action@[0-9a-f]{40}/);

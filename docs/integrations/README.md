@@ -297,7 +297,7 @@ scope (an owner makes it in Purser Cloud); the demo token works at `/mcp` only. 
 in-process in `test/sdk-quickstart.test.ts`, and `/connect-ai` shows the same.
 
 ```sh
-git clone https://github.com/agamemnon-coder/x402-business-agents purser && cd purser
+git clone --filter=blob:none https://github.com/agamemnon-coder/x402-business-agents purser && cd purser   # the history holds old films: fetch only what you check out
 export PURSER_URL=https://purser.example.com
 export PURSER_API_KEY=pck_...   # a key with the read scope; never in code
 ```
