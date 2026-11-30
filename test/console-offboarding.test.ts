@@ -17,7 +17,7 @@ class Node {
   kids: (Node | string)[] = [];
   attrs: Record<string, string> = {};
   id = ""; href = ""; target = ""; rel = ""; type = ""; value = ""; placeholder = ""; autocomplete = ""; htmlFor = "";
-  disabled = false; spellcheck = true; maxLength = 0;
+  disabled = false; spellcheck = true; maxLength = 0; checked = false;
   onclick: (() => Promise<void> | void) | null = null;
   oninput: (() => void) | null = null;
   constructor(readonly tag: string, public cls: string) {}
