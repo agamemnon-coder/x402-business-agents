@@ -7,6 +7,7 @@ import { INDEXABLE_PATHS, ROBOTS_TXT, SITEMAP_URLS, SITEMAP_XML, canonicalUrl, i
 import { SITE_URL } from "../src/ui/meta.js";
 import { pageResponse } from "../worker/src/core.js";
 import { TRY_CANONICAL_LINK } from "../cloud/src/tryPage.js";
+import { filmId } from "../src/config/film.js";
 
 const BASE = "https://relay.example.test";
 const pages = buildPages();
@@ -14,7 +15,7 @@ const get = (path: string) => pageResponse(new Request(`${BASE}${path}`), pages)
 
 describe("the site's index", () => {
   it("serves every public page without noindex, with its canonical address", () => {
-    for (const path of ["/", "/home", "/proof", "/verify", "/airwallex", "/alta", "/visa", "/claude", "/security", "/docs", "/books", "/status", "/runs", "/trace", "/watch", "/airwallex/calls", "/agents/sourcing"]) {
+    for (const path of ["/", "/home", "/proof", "/verify", "/airwallex", "/alta", "/visa", "/claude", "/security", "/docs", "/books", "/status", "/runs", "/trace", "/airwallex/calls", "/agents/sourcing", "/business", "/one-pager", "/privacy"]) {
       const res = get(path)!;
       expect(res.status, path).toBe(200);
       expect(res.headers.get("content-type"), path).toMatch(/^text\/html/);
@@ -41,6 +42,23 @@ describe("the site's index", () => {
     expect(isIndexable("/", "?dashboard")).toBe(false);
     expect(isIndexable("/try/sign")).toBe(false);
     expect(isIndexable("/approve/P-0001")).toBe(false);
+  });
+
+  it("lists /watch only once the film exists: until then its poster page is served with noindex and left out of the sitemap (30 Nov audit)", () => {
+    const res = get("/watch")!;
+    expect(res.status).toBe(200);
+    if (filmId()) {
+      expect(res.headers.get("x-robots-tag")).toBeNull();
+      expect(SITEMAP_URLS).toContain(`${SITE_URL}/watch`);
+    } else {
+      expect(isIndexable("/watch")).toBe(false);
+      expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      expect(SITEMAP_URLS).not.toContain(`${SITE_URL}/watch`);
+    }
+  });
+
+  it("/business, /one-pager and /privacy are public pages in the sitemap (30 Nov audit)", () => {
+    for (const p of ["/business", "/one-pager", "/privacy"]) expect(SITEMAP_URLS, p).toContain(`${SITE_URL}${p}`);
   });
 
   it("/try, Purser Cloud's page passed on by the site, names the site's /try as canonical", () => {

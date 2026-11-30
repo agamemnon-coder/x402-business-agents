@@ -15,7 +15,7 @@
 | At a glance | Record |
 |---|---|
 | **All 128** attacks on the /try API held (red team v2), **All 894** tampered proof copies refused, **0** money invariants broken in 317 chaos scenarios | [redteam-api.md](../evidence/redteam-api.md) · [tamper-matrix.md](../evidence/tamper-matrix.md) · [chaos-money.md](../evidence/chaos-money.md) |
-| **1,102,845** states of the payment model checked by TLC, no error; **50 of 51** planted bugs caught in the proof verifier | [formal-model.md](../evidence/formal-model.md) · [mutation-testing.md](../evidence/mutation-testing.md) |
+| **1,102,845** states of the payment model checked by TLC, no error; **All 4,502** planted bugs that can change what the code does caught by mutation testing (16 module groups) | [formal-model.md](../evidence/formal-model.md) · [mutation-testing.md](../evidence/mutation-testing.md) |
 | **69 of 70** Actions pinned by SHA (the other, the SLSA generator, by its release tag, as its README requires); `v1.2.0` released with Sigstore-signed SLSA provenance; OpenSSF Best Practices **Silver** | [releases/v1.2.0.md](../releases/v1.2.0.md) · [openssf-silver.md](openssf-silver.md) |
 
 Test money only: the Airwallex sandbox and the Alta (formerly Metal) testnet. Nothing here is a certificate: no auditor
@@ -89,7 +89,7 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 | Fuzzing (fast-check) | **All 17** properties held | Test world: in process | [fuzzing.md](../evidence/fuzzing.md) |
 | Tamper matrix | **All 894** tampered proof copies refused | Test world: offline | [tamper-matrix.md](../evidence/tamper-matrix.md) |
 | Formal model (TLA+, TLC) | **1,102,845** states, no error; 3 of 3 planted bugs caught | Offline; a model of the code, not the code | [formal-model.md](../evidence/formal-model.md), [PurserPayment.tla](../../formal/PurserPayment.tla) |
-| Mutation testing of the proof verifier | **50 of 51** planted bugs caught (partial run: of the 20 November Stryker groups, one measured before and after) | Offline | [mutation-testing.md](../evidence/mutation-testing.md) |
+| Mutation testing of the payment code, all 16 module groups | **All 4,502** planted bugs that can change what the code does caught: 4,404 by the run, 98 more by a named test; Stryker's score 83.9% before the new tests, 95.0% after; 132 equivalent or unreachable left out, each with its reason. The proof verifier: 50 of 51 (the one left is equivalent) | Offline | [mutation-testing.md](../evidence/mutation-testing.md) |
 | Scanners: OSV-Scanner with VEX, Semgrep, CodeQL, gitleaks, npm audit | **10** CI jobs on every change; 33 OSV findings left, all in CI tooling and test fixtures, each with an OpenVEX statement | CI | [osv-scanner.yml](../../.github/workflows/osv-scanner.yml), [vex/README.md](vex/README.md) |
 | Harden-Runner, pinned Actions, SBOM, Sigstore-signed releases | **69 of 70** Actions pinned to a commit SHA (the other is the SLSA generator, by its release tag as its README requires); Harden-Runner on 20 of 21 jobs (audit only); 192 SBOM components; `v1.2.0` signed | CI | [v1.2.0.md](../releases/v1.2.0.md), [sbom.cdx.json](sbom.cdx.json) |
 | STRIDE threat model | **40** attacks, each with its STRIDE class | Written down | [security.md](../security.md#attackers-and-attacks) |

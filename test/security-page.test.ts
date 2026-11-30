@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { committedWall } from "../src/redesign/evidenceWall.js";
 import { evidenceWall } from "../src/redesign/evidenceWallData.js";
 import { ARCH_BOUNDARIES, ARCH_CSS, ARCH_LAYERS, archFiles, archHtml } from "../src/redesign/securityArch.js";
-import { EVIDENCE_CSS, evidenceItems, formalModel, itemHref, securityEvidence, wallTile } from "../src/redesign/securityEvidence.js";
+import { EVIDENCE_CSS, evidenceItems, formalModel, itemHref, mutation, securityEvidence, wallTile } from "../src/redesign/securityEvidence.js";
 import { securityPage } from "../src/redesign/security.js";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
@@ -151,8 +151,31 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     expect(byId["e-formal"]!.fig).toBe(/\*\*([\d,]+) distinct states\*\*/.exec(fm)![1]);
     expect(formalModel()).toEqual({ states: "1,102,845", caught: 3, planted: 3 });
     expect(() => formalModel(fm.replace("**No error.**", "**Error.**"))).toThrow(/No error/);
-    const mu = json<{ proof_verifier: { after: { killed: number; total: number } } }>("docs/evidence/mutation-testing.json").proof_verifier.after;
-    expect(byId["e-mutation"]!.fig).toBe(`${mu.killed} of ${mu.total}`);
+    // 30 Nov audit: the headline is the whole run, every group of the record (detected by the run + caught by a named
+    // test, of the mutants that can change what the code does; equivalent and unreachable ones apart), computed here
+    // from the JSON on its own; the proof verifier's figure stays in the note.
+    type Counts = { killed: number; timeout: number; survived: number; no_coverage: number };
+    const rec = json<{ status: string; groups: Record<string, { before: Record<string, Counts>; after: Record<string, Counts>; left_after: { class: string }[] }>; proof_verifier: { before: { score: number }; after: { killed: number; total: number; score: number } } }>("docs/evidence/mutation-testing.json");
+    const all = (side: "before" | "after", f: (c: Counts) => number) => Object.values(rec.groups).flatMap((g) => Object.values(g[side])).reduce((n, c) => n + f(c), 0);
+    const det = (c: Counts) => c.killed + c.timeout, val = (c: Counts) => c.killed + c.timeout + c.survived + c.no_coverage;
+    const left = Object.values(rec.groups).flatMap((g) => g.left_after.map((l) => l.class));
+    const byRun = all("after", det), byHand = left.filter((c) => c === "uncovered").length, defects = left.filter((c) => c === "real defect").length;
+    const n = (x: number) => x.toLocaleString("en-US");
+    expect(byId["e-mutation"]!.fig).toBe(defects ? `${n(byRun + byHand)} of ${n(byRun + byHand + defects)}` : `All ${n(byRun + byHand)}`);
+    expect(byId["e-mutation"]!.label).toContain(`mutation testing, ${Object.keys(rec.groups).length} module groups`);
+    expect(byId["e-mutation"]!.note).toContain(`${n(byRun)} by the run, ${n(byHand)} more by a named test`);
+    expect(byId["e-mutation"]!.note).toContain(`Stryker's score ${(Math.round((1000 * all("before", det)) / all("before", val)) / 10).toFixed(1)}% before the new tests, ${(Math.round((1000 * byRun) / all("after", val)) / 10).toFixed(1)}% after.`);
+    expect(byId["e-mutation"]!.note).toContain(`${n(left.filter((c) => c === "equivalent" || c === "unreachable").length)} left out`);
+    const pv = rec.proof_verifier;
+    expect(byId["e-mutation"]!.note).toContain(`The proof verifier: ${pv.after.killed} of ${pv.after.total}, ${pv.after.score}% after its new tests, ${pv.before.score}% before.`);
+    expect(byId["e-mutation"]!.note).toMatch(/ Offline\.$/);
+    expect(rec.status.startsWith("complete")).toBe(true);
+    expect(byId["e-mutation"]!.note).not.toContain("A partial run");
+    // As the record states it on 30 Nov: 4,404 by the run + 98 by hand, Stryker 83.9% to 95.0%.
+    expect(mutation()).toMatchObject({ caught: 4502, killable: 4502, byRun: 4404, byHand: 98, equivalent: 102, unreachable: 30, groups: 16, scoreBefore: 83.9, scoreAfter: 95 });
+    const broken = structuredClone(rec) as unknown as NonNullable<Parameters<typeof mutation>[0]>;
+    broken.groups!.terms!.left_after = [];
+    expect(() => mutation(broken)).toThrow(/group terms left 1 mutants but classes 0/);
     const vex = json<{ statements: { status: string }[] }>("docs/security/vex/purser.openvex.json").statements.filter((s) => s.status !== "fixed").length;
     expect(byId["e-scan"]!.note).toContain(`its ${vex} findings are in CI tooling and test fixtures`);
     const wf = readdirSync(new URL("../.github/workflows", import.meta.url)).map((f) => read(`.github/workflows/${f}`)).join("\n");

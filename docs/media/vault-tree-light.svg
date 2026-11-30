@@ -3,10 +3,10 @@
 <style>
 .bg { fill: #ffffff; stroke: #e1e6ef; }
 .g line, .g path { stroke: #e1e6ef; stroke-width: 1.2; fill: none; }
-.f { fill: #ebf3ff; stroke: #246bdd; stroke-width: 1.2; }
+.f { fill: #ebf3ff; stroke: #2469db; stroke-width: 1.2; }
 .d { fill: #ffffff; stroke: #57536b; stroke-width: 1.2; }
 .t { font: 13px Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-.fo { fill: #0e0b1a; font-weight: 600; } .k { fill: #246bdd; font-weight: 650; } .fi { fill: #57536b; }
+.fo { fill: #0e0b1a; font-weight: 600; } .k { fill: #2469db; font-weight: 650; } .fi { fill: #57536b; }
 </style>
 <rect class="bg" x=".5" y=".5" width="504" height="437" rx="12"/>
 <g class="g"></g><path class="f" d="M24 31h5l2 2h7v9h-14z"/><text class="t fo" x="46" y="41.5">Northwind Outdoor</text>

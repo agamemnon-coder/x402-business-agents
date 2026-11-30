@@ -5,6 +5,7 @@
 // approval, enrolment and policy pages, /try/sign's test worlds, the installed app, every JSON, script, stylesheet,
 // font and image, the redirects and the 404. test/site-index.test.ts holds both lists.
 
+import { filmId } from "../config/film.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 
 /** The Kit 11 agents, each with a public page at /agents/<id> (src/redesign/agents.ts). */
@@ -14,11 +15,15 @@ export const AGENT_PAGE_IDS = ["sourcing", "support", "treasury"] as const;
  * The public pages, by path: Home (/ and /home), the four tabs' pages, the pages under "More" and the footer
  * (src/ui/more.ts), the partner pages, and the record pages they link (/runs, /trace, /verify, /status, /airwallex/calls,
  * /agents/<id>). /try is Purser Cloud's page passed on by the site (worker/src/tryEngine.ts); it sends no noindex.
+ * /watch is listed only once the film exists (src/config/film.ts FILM_YOUTUBE_ID; 30 Nov audit): until then the page
+ * is a "Film coming" poster, served but kept out of the index and the sitemap.
  */
 export const INDEXABLE_PATHS: readonly string[] = [
-  "/", "/home", "/try", "/watch", "/proof", "/verify", "/runs", "/trace",
+  "/", "/home", "/try", ...(filmId() ? ["/watch"] : []), "/proof", "/verify", "/runs", "/trace",
   "/security", "/docs", "/books", "/status",
   "/airwallex", "/airwallex/calls", "/alta", "/visa", "/claude",
+  // 30 Nov audit: the pages under "More" added after 20 Nov (For companies, its printable sheet, Privacy), public too.
+  "/business", "/one-pager", "/privacy",
   ...AGENT_PAGE_IDS.map((id) => `/agents/${id}`),
 ];
 const INDEXABLE = new Set(INDEXABLE_PATHS);
