@@ -2,7 +2,8 @@
 // (useful, unclear, broken) and an optional note of at most 200 characters. One D1 row each, with the hour it came in
 // and nothing else: no company id, no address, no user agent, no session. Limited per keyed address (the day's salted
 // /64, ./start.ts) to 3 an hour and 300 a day for everyone together; never shown back publicly; read only on the
-// owner's admin page (./adminPage.ts), escaped. Behind the switch `feedback` (off when missing).
+// owner's admin page (./adminPage.ts), escaped. Behind the switch `feedback` (off when missing). Kept 180 days by the
+// hour it came in (30 Nov; docs/privacy/retention.md): the hourly sweep (./sweep.ts) deletes anything older.
 import { bump } from "../auth.js";
 import type { Sql } from "../store.js";
 import { addressKey, TryRefused } from "./start.js";
@@ -12,6 +13,8 @@ export type FeedbackChoice = (typeof FEEDBACK_CHOICES)[number];
 export const FEEDBACK_NOTE_MAX = 200;
 export const FEEDBACK_PER_ADDRESS_HOUR = 3;
 export const FEEDBACK_PER_DAY = 300;
+/** How long a feedback row is kept, by its `hour`. */
+export const FEEDBACK_KEEP_DAYS = 180;
 
 export const FEEDBACK_SCHEMA = "CREATE TABLE IF NOT EXISTS try_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, hour TEXT NOT NULL, choice TEXT NOT NULL CHECK (choice IN ('useful', 'unclear', 'broken')), note TEXT)";
 
@@ -43,6 +46,13 @@ export async function leaveFeedback(a: { sql: Sql; ip: string; choice: FeedbackC
   await table(sql);
   await sql.run("INSERT INTO try_feedback (hour, choice, note) VALUES (?, ?, ?)", [now.toISOString().slice(0, 13), a.choice, cleanNote(a.note)]);
   return { thanks: true };
+}
+
+/** Deletes feedback older than FEEDBACK_KEEP_DAYS, by the hour it came in ("YYYY-MM-DDTHH", which sorts as text). */
+export async function pruneFeedback(sql: Sql, now: Date): Promise<number> {
+  await table(sql);
+  const before = new Date(now.getTime() - FEEDBACK_KEEP_DAYS * 86_400_000).toISOString().slice(0, 13);
+  return (await sql.run("DELETE FROM try_feedback WHERE hour < ?", [before])).changes;
 }
 
 /** For the admin page only: the counts by choice and the latest notes (text, to be escaped where shown). */

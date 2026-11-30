@@ -4,11 +4,15 @@
 // Every fact is read from where it is true, where the page is built; a source that no longer says it is an error:
 //   - where data lives: the Workers' own configs (cloud/wrangler.jsonc, cloud/wrangler.try.jsonc), nothing more is claimed;
 //   - the rights: the routes in cloud/src/app.ts (access and export, erasure, leaving);
-//   - retention: docs/privacy/retention.md; the services: docs/privacy/data-inventory.md, their location column verbatim.
+//   - retention: docs/privacy/retention.md;
+//   - the services (30 Nov): every recipient of the record of processing (src/compliance/gdpr.ts), as the third-party
+//     register (docs/compliance/third-parties.json) describes it, its location verbatim; each also named in the inventory.
 // "Compliant" is not said: nobody has audited it, and the inventory records no data processing agreement yet (the footer
 // says so). The company line is the one the owner confirmed (21 Nov): registered in the Netherlands (KvK).
 // No founder bio. The contact address is the one the owner asked to publish. No script.
 
+import { ACTIVITIES } from "../compliance/gdpr.js";
+import { REGISTER_FILE, type Register } from "../compliance/thirdParties.js";
 import { foldHtml, outLink, productPage, repoHref, repoText } from "./productPage.js";
 import { esc, icon } from "./ui.js";
 
@@ -30,23 +34,30 @@ export const NOT_LEGAL_ADVICE = "An engineering inventory, not legal advice";
 export const COMPANY_LINE = "A company registered in the Netherlands (KvK), EU";
 export const COMPANY_LEGAL: { name: string; kvk: string } | null = null;
 
-/** The services that receive company data, as the inventory names them (each checked against it where the page is built). */
-export const SUBPROCESSORS: readonly { name: string; what: string }[] = [
-  { name: "Cloudflare", what: "hosts Purser Cloud and stores its data" },
-  { name: "Anthropic", what: "Claude reads invoices, when switched on" },
-  { name: "Airwallex", what: "payments and suppliers' bank details" },
-  { name: "Alta (formerly Metal)", what: "payments between agents, on a public testnet" },
-  { name: "Resend", what: "e-mail alerts, when a company chooses them" },
-  { name: "Twilio", what: "WhatsApp alerts, when a company chooses them" },
-];
+/** One service that receives personal data: its register id, its short name (bold in the inventory), its register name, what it receives, where. */
+export interface Subprocessor { id: string; name: string; full: string; optional: boolean; receives: string; where: string }
 
-/** A service's location, the inventory's own cell (its last column), marks out. */
-export function locationOf(inventory: string, name: string): string {
-  const row = inventory.split("\n").find((l) => l.startsWith(`| **${name}**`));
-  const cells = row?.split("|").map((c) => c.trim()).filter(Boolean);
-  if (!cells || cells.length < 5) throw new Error(`${INVENTORY_DOC} has no row for ${name}`);
-  return cells.at(-1)!.replace(/`/g, "").replace(/\*\*/g, "");
+/**
+ * The services that receive personal data (30 Nov): every recipient of the record of processing (src/compliance/gdpr.ts
+ * ACTIVITIES), as the third-party register (docs/compliance/third-parties.json) describes it, in the register's order.
+ * The page used to name 6 by hand while the record names 17; now it cannot name fewer. A location's pointer to the
+ * inventory ("(docs/…)") is left out on the page.
+ */
+export function subprocessors(register: Register = JSON.parse(repoText(REGISTER_FILE)) as Register): Subprocessor[] {
+  const used = new Set(ACTIVITIES.flatMap((a) => a.recipients));
+  for (const id of used) if (!register.providers.some((p) => p.id === id)) throw new Error(`${REGISTER_FILE} has no provider ${id}, a recipient in src/compliance/gdpr.ts`);
+  return register.providers.filter((p) => used.has(p.id)).map((p) => ({
+    id: p.id, name: p.name.split(" (")[0]!.split(",")[0]!, full: p.name, optional: p.criticality === "optional",
+    receives: p.data_shared.map((d) => d.what).join("; "), where: p.location.replace(/\s*\(docs\/[^)]*\)/g, ""),
+  }));
 }
+export const SUBPROCESSORS: readonly Subprocessor[] = subprocessors();
+
+/**
+ * Suppliers' names and bank details are bookkeeping, and for a sole trader they are personal data too: kept for the
+ * seven years, not erased (docs/privacy/retention.md, "What is not minimised").
+ */
+export const SUPPLIERS_KEPT = "Suppliers' names and bank details are bookkeeping; for a sole trader they are personal data too, and they are kept the same seven years.";
 
 /** Where Purser Cloud's data lives, as its configs set it; a config that no longer says so is an error. */
 export interface Residency { id: string; icon: string; what: string; where: string; zone: "eu" | "open" | "out"; src: string }
@@ -67,7 +78,8 @@ export function residency(cloud = repoText("cloud/wrangler.jsonc"), demo = repoT
 /** The data-subject rights as Purser Cloud implements them: the route that does it (checked against cloud/src/app.ts). */
 export const RIGHTS: readonly { id: string; icon: string; right: string; art: string; line: string; route: string }[] = [
   { id: "access", icon: "download", right: "Access and portability", art: "GDPR Art. 15, 20", line: "An owner exports everything held for the company, documents included, as one download.", route: "GET /v1/export" },
-  { id: "erase", icon: "trash-2", right: "Erasure", art: "GDPR Art. 17", line: "A person's name becomes a pseudonym; e-mail, passkeys and sessions are deleted at once.", route: "POST /v1/users/{id}/erase" },
+  // Since 30 Nov true of the session rows and of an alert target that is the person's own address (cloud/src/privacy.ts).
+  { id: "erase", icon: "trash-2", right: "Erasure", art: "GDPR Art. 17", line: "A person's name becomes a pseudonym; e-mail, passkeys, sessions and alert address are deleted at once.", route: "POST /v1/users/{id}/erase" },
   { id: "leave", icon: "log-out", right: "Leaving", art: "Offboarding", line: "After the export, the owner's passkey ends it; the books are deleted whole after seven years.", route: "POST /v1/offboarding" },
 ];
 
@@ -115,6 +127,8 @@ table.pv-sp { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 table.pv-sp th, table.pv-sp td { text-align: left; padding: 9px 10px 9px 0; border-top: 1px solid var(--border); vertical-align: top; }
 table.pv-sp thead th { font-size: 13px; color: var(--muted); font-weight: 600; border-top: 0; }
 table.pv-sp td.w { color: var(--muted); }
+.pv-names { margin: 0; font-size: 15px; line-height: 1.6; } .pv-names span { color: var(--muted); }
+.pv-sec details.fold { min-width: 0; overflow-x: auto; }
 @media (max-width: 640px) { table.pv-sp thead { display: none; } table.pv-sp tr { display: grid; padding: 8px 0; border-top: 1px solid var(--border); } table.pv-sp th, table.pv-sp td { border: 0; padding: 2px 0; } }
 .pv-contact { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
 .pv-contact p { margin: 0; font-size: 15.5px; }`;
@@ -151,9 +165,12 @@ export function privacyPage(): string {
     ${lane("short", "Sessions, links, exports", "expire on their own")}
     ${lane("seven", "Books and audit chain", "seven years, as Dutch law asks")}
     <div class="pv-axis" aria-hidden="true"><span></span><span><span>${esc("today")}</span><span>${esc("7 years")}</span></span></div></div>
-    ${foldHtml("The rules", ["The books and the audit chain stay unchanged, then are deleted whole: hash chains are never edited.", "Every deletion touches one company only.", outLink(repoHref(RETENTION_DOC), "Retention and deletion")])}`);
-  const services = sec("processors", "building-2", "Who processes it", `<table class="pv-sp"><thead><tr><th scope="col">${esc("Service")}</th><th scope="col">${esc("For")}</th><th scope="col">${esc("Where")}</th></tr></thead><tbody>${SUBPROCESSORS.map((s) => `<tr><th scope="row"><b>${esc(s.name)}</b></th><td>${esc(s.what)}</td><td class="w">${esc(locationOf(inventory, s.name))}</td></tr>`).join("")}</tbody></table>
-    <div class="links">${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
+    ${foldHtml("The rules", ["The books and the audit chain stay unchanged, then are deleted whole: hash chains are never edited.", SUPPLIERS_KEPT, "Every deletion touches one company only.", outLink(repoHref(RETENTION_DOC), "Retention and deletion")])}`);
+  const group = (optional: boolean, title: string) => `<p class="pv-names"><span>${esc(title)}</span> ${SUBPROCESSORS.filter((s) => s.optional === optional).map((s) => `<b>${esc(s.name)}</b>`).join(", ")}</p>`;
+  const table = `<details class="fold"><summary>${esc("What each receives, and where")}</summary><table class="pv-sp"><thead><tr><th scope="col">${esc("Service")}</th><th scope="col">${esc("Receives")}</th><th scope="col">${esc("Where")}</th></tr></thead><tbody>${SUBPROCESSORS.map((s) => `<tr><th scope="row"><b>${esc(s.full)}</b></th><td>${esc(s.receives)}</td><td class="w">${esc(s.where)}</td></tr>`).join("")}</tbody></table></details>`;
+  const services = sec("processors", "building-2", "Who processes it", `${group(false, "Critical or important to Purser:")}${group(true, "Optional, switched on per company:")}
+    ${table}
+    <div class="links">${outLink(repoHref(REGISTER_FILE), "The register")}${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
   const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${esc(`Purser: ${COMPANY_LEGAL ? `${COMPANY_LEGAL.name}, KvK ${COMPANY_LEGAL.kvk}, the Netherlands (EU)` : COMPANY_LINE}.`)}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div></section>`;
   return productPage({
     key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only",

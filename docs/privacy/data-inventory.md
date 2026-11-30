@@ -1,7 +1,7 @@
 # Data inventory: personal and financial data
 
 > **An engineering inventory, not legal advice.** It lists what the code stores, where, why, for how long and how it is
-> deleted, as read from the code on 20 November 2026. The legal bases and retention periods below are the engineering
+> deleted, as read from the code on 20 November 2026 and updated on 30 November. The legal bases and retention periods below are the engineering
 > team's reading. **The owner must confirm them with a qualified adviser** (a Dutch tax adviser or lawyer, and a privacy
 > professional) before Purser holds any real company's data. Purser runs on test money only today.
 
@@ -46,7 +46,7 @@ tables are also made by their module on first use.
 | `users` | Name, e-mail, role, language | Personal: identity, contact | Contract (b) | While the account is active | Erasure (`eraseUser`) or offboarding (`offboardTenant`): name made a pseudonym, e-mail removed at once; row deleted at the purge |
 | `credentials` | Passkey public keys and counters | Personal: authentication | Contract (b) | While the person has access | Deleted on erasure, passkey removal and offboarding |
 | `identity_links` | Google, Microsoft or Apple subject and e-mail | Personal: identity, contact | Contract (b) | While linked | Deleted on unlinking, erasure and offboarding |
-| `sessions` | Sign-in time, expiry, user agent (cut short), network (IP cut to its network) | Personal: online identifiers | Contract (b), security (f) | Until a day after expiry | Daily job `pruneSessions`; deleted at offboarding and the purge |
+| `sessions` | Sign-in time, expiry, user agent (cut short), network (IP cut to its network) | Personal: online identifiers | Contract (b), security (f) | Until a day after expiry | Daily job `pruneSessions`; the person's rows deleted on erasure (since 30 November, in the erasure's write); deleted at offboarding and the purge |
 | `challenges` | Single-use passkey challenges | Technical | Contract (b) | A day after expiry | Daily job (`purgeExpired`'s housekeeping); deleted at offboarding |
 | `enrolments` | Invites: who, when, a hash of the secret | Personal: account management | Contract (b) | Until used or cancelled; row until the purge | Cancelled at erasure and offboarding; deleted at the purge |
 | `api_keys` | Key name, scopes, hash of the secret, who made it | Personal (who made it) | Contract (b) | Revoked keys stay as a record until the purge | Revoked at erasure and offboarding; deleted at the purge |
@@ -76,10 +76,10 @@ chains: a changed byte would break the chain, so they are kept or deleted whole,
 
 | Table / store | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
-| `webhooks` | The company's webhook URL and its signing secret | Contact, credential | Contract (b) | Until removed | Removed by an owner; deleted at offboarding |
-| `alert_targets` | Phone numbers and e-mail addresses for approval alerts | Personal: contact | Contract (b) | Until removed | Removed by an owner; deleted at offboarding |
+| `webhooks` | The company's webhook URL and its signing secret (the secret sealed, see [Secrets at rest](#secrets-at-rest-in-purser-cloud)) | Contact, credential | Contract (b) | Until removed | Removed by an owner; deleted at offboarding |
+| `alert_targets` | Phone numbers, e-mail addresses and Slack or Teams URLs for approval alerts (sealed) | Personal: contact; a URL is a credential | Contract (b) | Until removed | Removed by an owner; an e-mail target that is an erased person's own address deleted on erasure (since 30 November); deleted at offboarding |
 | `alert_deliveries` | Each alert sent: masked target, status | Personal (masked) | Contract (b) | Until the purge | Mask replaced by `[removed]` at offboarding; deleted at the purge |
-| `chat_hooks` | Slack and Teams incoming-webhook URLs | Contact, credential | Contract (b) | Until removed | Removed by an owner; deleted at offboarding |
+| `chat_hooks` | Slack and Teams incoming-webhook URLs (sealed) | Contact, credential | Contract (b) | Until removed | Removed by an owner; deleted at offboarding |
 | `exports` + R2 `exports/<company>/<export>/` | Staged exports: everything the company holds, in parts | Everything above | Contract (b) (data portability, GDPR Article 20) | A day | `sweepExports` (daily, and before each new export) |
 | `export_links_used` | Spent download links (a nonce) | Technical | Security (f) | 15 minutes | `sweepExports` |
 | `security_events` | The company's own security events: who (an id), what, when | Security | Security (f) | Until the purge | `purgeExpired` |
@@ -100,7 +100,7 @@ Visitors' test companies hold made-up data only.
 |---|---|---|---|
 | `try_companies`, the test companies' rows and objects | Test data; the visitor's network as a salted hash | 24 hours | `sweepTry` |
 | `try_salts` | The day's salt | A day | Deleted with the day |
-| `try_feedback` | A choice and an optional note of up to 200 characters, no address | **No automatic deletion yet** (see [retention.md](retention.md#open-items)) | By hand |
+| `try_feedback` | A choice and an optional note of up to 200 characters, the hour it came in, no address | 180 days, by the hour it came in (since 30 November) | The hourly sweep (`sweepTry`, `pruneFeedback` in [cloud/src/try/feedback.ts](../../cloud/src/try/feedback.ts)) |
 | `try_tally`, `try_metrics`, `try_status`, `daily_counts` | Counters, no ids | 90 days (`daily_counts`) | `pruneCounts` |
 
 ## Purser Cloud: each company's engine (Durable Object)
@@ -112,10 +112,51 @@ asks the engine to revoke every person's approval passkey first (`forgetPasskey`
 
 ## Purser Cloud: logs
 
-The Worker writes one log line per request and per security event: the route, the status, the company's id, the
-caller's id and the network (IP cut to its network). Never a body, a token or a name. Cloudflare's Workers Logs keep
-them for the period of the account's plan (`observability` in [cloud/wrangler.jsonc](../../cloud/wrangler.jsonc)); the
-owner should check that period in the Cloudflare dashboard.
+The Worker writes one log line per request and per security event: the route's pattern (never the URL or its query),
+the status, the company's id, the caller's id and the network (IP cut to its network). Never a body, a token or a name.
+Cloudflare's Workers Logs keep them for the period of the account's plan (`observability` in
+[cloud/wrangler.jsonc](../../cloud/wrangler.jsonc)); the owner should check that period in the Cloudflare dashboard.
+
+Since 30 November both Purser Cloud Workers (`cloud/wrangler.jsonc`, `cloud/wrangler.try.jsonc`) have Cloudflare's
+invocation logs off. An invocation log records the request's full URL, query string included, and some of Purser
+Cloud's URLs carry a secret there that Purser cannot move: an OAuth or OpenID provider sends its one-time `code` and
+`state` to `/v1/connect/{provider}/callback` and `/v1/auth/oidc/{provider}/callback` in the query (the protocol's
+redirect), and a staged export's link for a browser carries its signature as `?sig=` (a program can send it in the
+`x-purser-export-link` header instead). Each of those is single use and short-lived (a code minutes, an export link 15
+minutes), but none of them belongs in a log. `test/workers-observability.test.ts` holds both configurations to it, and
+holds the Worker's own request line to the route, never the query. Invocation logs kept before the change stay until
+the plan's period ends them. The relay Worker (`worker/wrangler.jsonc`) still keeps invocation logs; it is outside
+Purser Cloud and outside this change.
+
+## Secrets at rest in Purser Cloud
+
+The secrets the database holds, and how (30 November):
+
+| What | Table, column | How it is held |
+|---|---|---|
+| API keys, enrolment secrets, OAuth states and codes, consent forms, visitor tokens | `api_keys.secret_sha256`, `enrolments.token_sha256`, `oauth_states.state_sha256`, `oauth_codes.code_sha256`, `oauth_consents.token_sha256`, `try_companies.visitor_sha256` | SHA-256 only |
+| The company's OAuth tokens and PKCE verifiers | `oauth_connections`, `books_connections`, `oauth_states.verifier_sealed` | Sealed: AES-256-GCM ([cloud/src/sealed.ts](../../cloud/src/sealed.ts)) |
+| The webhook's signing secret | `webhooks.secret` | Sealed, the same scheme ([cloud/src/sealedFields.ts](../../cloud/src/sealedFields.ts)) |
+| Alert targets: phone numbers, e-mail addresses, Slack and Teams URLs | `alert_targets.target` | Sealed |
+| Slack and Teams incoming-webhook URLs | `chat_hooks.url` | Sealed |
+| A sign-in with Google, Microsoft or Apple under way: its nonce and PKCE verifier | `oidc_states.nonce`, `oidc_states.verifier` | Plain text, good for ten minutes: deleted when used, or once expired at the next sign-in start |
+| The company's webhook URL | `webhooks.url` | Plain text: shown to the owners (`GET /v1/webhook`). A receiver that puts a token in its own URL has it held in plain text; the signature, under the sealed secret, is what proves an event came from Purser |
+
+A sealed value is AES-256-GCM with a fresh IV under the Worker secret `OAUTH_TOKEN_KEY` (never in the database), bound
+by its additional data to its table, column, company and row: copied to another company's row, another row or another
+column, it does not open, and nothing is sent with it. The API masks the targets as before (an address as
+`c***@example.com`, a number as `+31******78`, a URL as its host) and never returns the webhook secret after it is set.
+None of these columns is in an export (`SECRET_COLUMNS` in [cloud/src/privacy.ts](../../cloud/src/privacy.ts)).
+
+Rows written before 30 November hold the plain value. They keep working as they are, and the daily job seals each of
+them (`resealPlaintext`), writing a row only if it still holds the value that was read, so no value is lost or
+overwritten. Without `OAUTH_TOKEN_KEY` (as with the OAuth tokens, which are not stored at all without it) the cloud
+stores no new webhook, alert target or chat hook: it answers 409 and names the secret to set. Losing the key means the
+owners set their webhooks, alert targets and chat hooks again, as they connect their OAuth accounts again.
+
+What sealing does not cover: someone who holds both the database and the Worker's secrets (the Cloudflare account)
+can open every value; the Worker opens them in memory to send; and Slack, Teams, Resend, Twilio and the company's own
+webhook receiver see what is sent to them.
 
 ## The runner (`src/`)
 
@@ -148,18 +189,27 @@ Only services the code actually calls with company data are listed. "Opt-in" mea
 | **Cloudflare** (Workers, D1, R2, Durable Objects, Queues, Email Routing, Workers Logs, Turnstile) | Everything Purser Cloud stores and every request | Always (Turnstile: the hands-on demo only) | [cloud/wrangler.jsonc](../../cloud/wrangler.jsonc), [cloud/src/worker.ts](../../cloud/src/worker.ts) | D1 placed in western Europe (`--location weur`); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned |
 | **Anthropic** (Claude API) | Invoice text and documents to read, the agents' prompts | When an API key is set (runner: `KIT11_ANTHROPIC_API_KEY`; cloud engine: `ENGINE_CLAUDE=on`) | [src/claude/reader.ts](../../src/claude/reader.ts), [cloud/src/engine/claudeAccess.ts](../../cloud/src/engine/claudeAccess.ts) | United States |
 | **Airwallex** | Suppliers' names and bank details (beneficiaries), payouts, conversions; the company's account opening | When a payment runs or an account opens | [src/airwallex/](../../src/airwallex/), [cloud/src/awxPlatform.ts](../../cloud/src/awxPlatform.ts) | Sandbox today |
-| **Alta (formerly Metal)** | Agent-to-agent payments: addresses, amounts | Agent payments (x402) | [src/metal/](../../src/metal/) | Public testnet: written for good |
-| **Moneybird**, **Exact Online**, **Xero**, **QuickBooks Online**, **Business Central**, **Odoo**, **T:0** | Invoices, suppliers and journal entries pushed to the company's own bookkeeping package | Opt-in | [src/erp/](../../src/erp/), [cloud/src/books/](../../cloud/src/books/), [src/accounting/t0.ts](../../src/accounting/t0.ts) | The provider's |
+| **Visa**, through Airwallex Airi | One agent purchase: merchant, amount, description (Purser never sees a card number) | An agent purchase in Airi | [src/airi/](../../src/airi/), [src/visa/](../../src/visa/) | Through Airwallex's sandbox |
+| **Alta** (formerly Metal) | Agent-to-agent payments: addresses, amounts | Agent payments (x402) | [src/metal/](../../src/metal/) | Public testnet: written for good |
+| **Moneybird**, **Exact Online**, **Xero**, **Intuit QuickBooks Online**, **Business Central**, **Odoo**, **T:0** | Invoices, suppliers and journal entries pushed to the company's own bookkeeping package | Opt-in | [src/erp/](../../src/erp/), [cloud/src/books/](../../cloud/src/books/), [src/accounting/t0.ts](../../src/accounting/t0.ts) | The provider's |
 | **Resend** (e-mail) | An approval alert's e-mail address and message (amount, payee, link) | Opt-in (alert target) | [cloud/src/alerts.ts](../../cloud/src/alerts.ts) | United States |
 | **Twilio** (WhatsApp) | An approval alert's phone number and message | Opt-in (alert target) | [cloud/src/alerts.ts](../../cloud/src/alerts.ts) | United States |
 | **Slack**, **Microsoft Teams** | An approval alert's message, to the company's own incoming webhook | Opt-in (chat hook) | [cloud/src/chatHooks.ts](../../cloud/src/chatHooks.ts) | The provider's |
 | **Google**, **Microsoft**, **Apple** (sign-in) | A sign-in request; Purser receives the account's subject and e-mail | Opt-in (a person links an account) | [cloud/src/oidc.ts](../../cloud/src/oidc.ts) | The provider's |
 | **Google Workspace**, **Microsoft 365** (Gmail, Drive, Sheets, Outlook, OneDrive) | The runner reads invoices from the company's mailbox or folder | Opt-in, runner only | [src/workplace/](../../src/workplace/), [src/vault/onedrive.ts](../../src/vault/onedrive.ts) | The provider's |
 
-Not subprocessors of company data: ElevenLabs (used only by scripts that voice the demo film), GitHub (the code).
+Not subprocessors of company data: ElevenLabs (used only by scripts that voice the demo film), GitHub (the code),
+Sigstore (a release's evidence digest and signature; no company or personal data).
+
+The public [/privacy](../../src/redesign/privacy.ts) page lists the same services: every recipient of the record of
+processing ([docs/compliance/gdpr.md](../compliance/gdpr.md)), 17 since 30 November, read from the
+[third-party register](../compliance/third-parties.json) where the page is built, with what each receives and where
+(`test/privacy-page.test.ts` holds the page to the register).
 
 The repository records no data processing agreement or international transfer mechanism (such as the EU Standard
 Contractual Clauses or the EU-US Data Privacy Framework) for any of these. The owner must put them in place, and list the
 subprocessors in each company's agreement, before Purser holds real company data. A template agreement, with the
 subprocessors from the register, is [docs/compliance/templates/dpa.md](../compliance/templates/dpa.md); the mechanism
-each transfer would need is in [docs/compliance/transfers.md](../compliance/transfers.md).
+each transfer would need is in [docs/compliance/transfers.md](../compliance/transfers.md). Everything only the owner can
+do (the legal entity, the agreements, the transfer mechanisms, a zero-data-retention request to Anthropic, the sealing
+key) is listed in [owner-checklist.md](owner-checklist.md).

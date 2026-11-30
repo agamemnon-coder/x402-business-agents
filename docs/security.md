@@ -593,6 +593,16 @@ Rate limits, where the docs say them (each asserted in the same test or the test
   stopped only by the person who reads the amount on the confirm screen before Face ID.
 - **metal-agent runs with zod 4 by override** (it asks for zod 3). The unit tests use fakes. A live `npm run verify`,
   which goes through the metal-agent mandate commands, passed after the change, and each rehearsal runs it again.
+- **Purser Cloud's sealed secrets depend on one Worker secret.** The OAuth tokens and, since 30 November, the webhook
+  signing secret, the alert targets (phone numbers, e-mail addresses, Slack and Teams URLs) and the chat hooks' URLs are sealed
+  in D1 with AES-256-GCM under `OAUTH_TOKEN_KEY`, each bound to its company and row (`cloud/src/sealedFields.ts`): a
+  copy of the database alone, or a value moved to another company's row, opens nothing. What remains: whoever holds the
+  Cloudflare account holds both the database and the key; the Worker opens each value in memory to send; rows written
+  before 30 November stay in plain text until the daily job seals them, which it does only once the key is set (without
+  it the cloud stores no new one); an OIDC sign-in's nonce and PKCE verifier are plain for their ten minutes; the
+  company's webhook URL is plain, so a receiver that puts a token in its own URL has it held in the clear. Since the
+  same day Purser Cloud's Workers keep no invocation logs, which would record an OAuth callback's code and state and a
+  signed export link in the URL; the lines kept before stay for the plan's period, and the relay still keeps them.
 - **The viewer key is a bearer key.** Whoever has the viewer link sees the dashboard and can send signatures,
   which still need Max's passkey to count. It is derived from the relay token; rotating that rotates the key.
 - **The *USDZ to Airwallex bridge is simulated:** a sandbox deposit references the sweep's transaction hash. The

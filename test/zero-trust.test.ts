@@ -2854,6 +2854,8 @@ describe("the zero-trust model", () => {
       "A ledger restored from an old backup can plan a payment again.": "backup-from-before-the-plan",
       "No limit per invoice beyond the reserve floors.": "no-limit-per-invoice",
       "metal-agent runs with zod 4 by override": null, // a dependency override, checked live
+      // 30 Nov (GDPR layer): confidentiality of the secrets a company gives the cloud; no payment rests on them.
+      "Purser Cloud's sealed secrets depend on one Worker secret.": null,
       "The viewer key is a bearer key.": null, // what it sends still needs the CFO's passkey
       "The *USDZ to Airwallex bridge is simulated:": null, // a simulation, labelled; no control rests on it
       "Out of scope:": "runner-host-with-keys",

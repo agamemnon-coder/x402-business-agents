@@ -7,6 +7,7 @@ import { purgeExpired } from "./privacy.js";
 import { sweepExports } from "./exports.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
+import { resealPlaintext, useFieldKey } from "./sealedFields.js";
 import { pruneRecoveryRequests } from "./recovery.js";
 import { pruneSecurityLog } from "./securityLog.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like } from "./store.js";
@@ -180,6 +181,9 @@ interface Waits { waitUntil(p: Promise<unknown>): void }
 
 function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
+  // The key that seals the webhook secret, alert targets and chat hooks at rest (./sealedFields.ts): the tokens' key.
+  // Unset: nothing new of those is stored (the routes say which secret to set); rows written before still work.
+  useFieldKey(b.OAUTH_TOKEN_KEY ?? null);
   const assets = b.ASSETS;
   const sql = d1Sql(b.DB);
   const connect = connectOf(b);
@@ -255,6 +259,9 @@ export default {
     const edge = async (event: string, run: () => Promise<unknown>) => {
       try { await run(); } catch (e) { logEvent("error", event, { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
     };
+    // Webhook secrets, alert targets and chat hooks written before they were sealed (30 Nov): sealed now, one row at a
+    // time and only if unchanged since read (./sealedFields.ts). Without the key nothing changes.
+    await edge("fields_reseal_failed", () => resealPlaintext(env.sql));
     // The nightly autopilot (cloud/src/edge/autopilot.ts): each company's engine synced and its digest written, once a day.
     if (env.engine && b.AUTOPILOT !== "off") await edge("autopilot_failed", () => runAutopilot(env.sql, env.engine!, { now: new Date() }));
     await edge("autopilot_prune_failed", () => pruneAutopilot(env.sql, new Date()));

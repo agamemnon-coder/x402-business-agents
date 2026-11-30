@@ -28,8 +28,8 @@ personal and financial information"). What is stored, where and on which legal b
 |---|---|---|---|
 | Statutory bookkeeping | Invoices and their documents and e-mails, suppliers with their bank details, payments, transactions, the ledger, the audit log, pushes to bookkeeping packages, the Airwallex account record | Seven years: until 31 December of the seventh year after the company's last record | Purged whole by the daily job (`purgeExpired`), documents and the company's engine included |
 | People's identity and contact | Names, e-mail addresses, linked sign-in accounts | While the person has access | On erasure or offboarding: name replaced by a pseudonym, e-mail and links removed at once. The row (an id and a role) stays until the purge, so the records that name the id still read |
-| Authentication | Passkeys, sessions, invites, keys | While the person or key is in use | Passkeys removed and keys revoked on erasure or offboarding; sessions deleted a day after expiry and at offboarding |
-| Message targets | The webhook, alert phone numbers and e-mail addresses, Slack and Teams hooks | Until an owner removes them | Deleted at offboarding; the alert log keeps only a masked target, replaced by `[removed]` |
+| Authentication | Passkeys, sessions, invites, keys | While the person or key is in use | Passkeys removed and keys revoked on erasure or offboarding; sessions deleted a day after expiry, on the person's erasure and at offboarding |
+| Message targets | The webhook, alert phone numbers and e-mail addresses, Slack and Teams hooks (sealed at rest, [data-inventory.md](data-inventory.md#secrets-at-rest-in-purser-cloud)) | Until an owner removes them | An e-mail target that is an erased person's own address is deleted on that erasure; all are deleted at offboarding; the alert log keeps only a masked target, replaced by `[removed]` |
 | Exports | A staged export's parts in R2 | A day | Swept by the daily job (`sweepExports`) |
 | Export links | A spent download link's nonce | 15 minutes | Swept by the daily job |
 | Sign-in challenges | Single-use passkey challenges | A day after expiry | Daily job |
@@ -38,6 +38,7 @@ personal and financial information"). What is stored, where and on which legal b
 | The platform's security log | Sign-in failures, refusals, admin actions (IP cut to its network) | A year; a database trigger refuses an earlier delete | Daily job (`pruneSecurityLog`) |
 | Rate counters | Requests per key, person or network | A day | Daily job |
 | Hands-on demo companies | Made-up data | 24 hours | Swept (`sweepTry`) |
+| Hands-on demo feedback | A choice and an optional note (up to 200 characters), the hour it came in; no address | 180 days, by the hour it came in | Deleted by the hourly sweep (`sweepTry`, `pruneFeedback`) |
 
 ## Offboarding a company
 
@@ -82,7 +83,12 @@ complete procedure.
 ## Erasing one person
 
 `POST /v1/users/{id}/erase` replaces a person's name and removes their e-mail, passkeys, linked accounts and keys at once,
-and keeps the books. The last owner cannot be erased; the company is offboarded instead.
+and keeps the books. Since 30 November the same write also deletes the person's session rows (sign-in time, user agent
+cut short, network cut to its network; before, their tokens stopped at once but the rows waited for the daily prune) and
+every e-mail alert target that is the person's own address, compared without case after unsealing. The erasure's record
+(`erasures.detail`) counts each; an e-mail target that cannot be opened with the cloud's key is kept, and the record
+says how many. An alert target with someone else's address, or a phone number, is the company's to remove. The last
+owner cannot be erased; the company is offboarded instead.
 
 ## What is not minimised, and why
 
@@ -90,7 +96,7 @@ and keeps the books. The last owner cannot be erased; the company is offboarded 
   changed. They record actors by role, agent or id, and the runner strips secrets before it writes them. They are kept
   for the statutory period and deleted whole.
 - **Supplier records.** A sole trader's name and bank details are personal data, and they are also the bookkeeping the
-  law asks to keep. They are kept until the purge day.
+  law asks to keep. They are kept until the purge day, the seven years of the books; the public /privacy page says so.
 - **The e-mails invoices came in.** Kept as the invoice as received. The owner should confirm with the adviser whether
   the e-mail itself must be kept, or only its attachment; if only the attachment, the e-mail could be deleted at
   offboarding.
@@ -99,11 +105,14 @@ and keeps the books. The last owner cannot be erased; the company is offboarded 
 
 ## Open items
 
-- `try_feedback` (the hands-on demo's optional note, up to 200 characters, no address) has no automatic deletion. A
-  12-month rule and a daily prune would fit.
-- The period Cloudflare's Workers Logs keep request lines is the account plan's; the owner should check it.
+- The period Cloudflare's Workers Logs keep request lines is the account plan's; the owner should check it. Since 30
+  November Purser Cloud's Workers keep no invocation logs (full URLs, which can carry an OAuth code or an export link's
+  signature: [data-inventory.md](data-inventory.md#purser-cloud-logs)); those kept before stay until that period ends.
+- The 180 days for the demo's feedback (closed 30 November; it had no automatic deletion) are the engineering team's
+  choice, to be confirmed with the adviser like the other periods.
 - Data processing agreements and transfer mechanisms for the subprocessors
-  ([data-inventory.md](data-inventory.md#subprocessors-the-code-calls)) are for the owner and the adviser.
+  ([data-inventory.md](data-inventory.md#subprocessors-the-code-calls)) are for the owner and the adviser: the list of
+  what only the owner can do is [owner-checklist.md](owner-checklist.md).
 
 ## Tests
 
@@ -116,4 +125,11 @@ and keeps the books. The last owner cannot be erased; the company is offboarded 
   comes only after the retention day; expired recovery requests are pruned.
 - [test/cloud-retention.test.ts](../../test/cloud-retention.test.ts): erasure keeps the books; a closed company is purged
   only after seven full years, and no other company.
+- [test/cloud-mail-privacy.test.ts](../../test/cloud-mail-privacy.test.ts): erasure deletes the person's session rows
+  and the e-mail alert targets that are their address (another person's are kept), and records both counts.
+- [test/cloud-try-extras.test.ts](../../test/cloud-try-extras.test.ts): the demo's feedback is kept 180 days by its
+  hour, then the sweep deletes it.
+- [test/cloud-sealed-fields.test.ts](../../test/cloud-sealed-fields.test.ts): the webhook secret, alert targets and chat
+  hooks are sealed at rest, masked by the API, sent to the real target; older plain rows are sealed by the daily job
+  without losing or overwriting a value; without the key nothing new is stored.
 - [test/cloud-worker-entry.test.ts](../../test/cloud-worker-entry.test.ts): the daily job runs every prune.

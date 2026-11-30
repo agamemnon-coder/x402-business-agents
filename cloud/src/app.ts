@@ -23,6 +23,7 @@ import { endSession, listSessions } from "./sessions.js";
 import { WriteConflict } from "./tenant.js";
 import { TenantDb } from "./tenant.js";
 import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused } from "./privacy.js";
+import { FieldKeyMissing } from "./sealedFields.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
 import { consoleResponse } from "./console.js";
 import { qrSvg } from "./qr.js";
@@ -1214,6 +1215,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit): Promise<Respons
     if (e instanceof PrivacyRefused) return err(409, e.message);
     if (e instanceof ExportRefused) return err(e.status, e.message);
     if (e instanceof MonitorRefused) return err(400, e.message);
+    // A secret the cloud would keep, refused because it has no sealing key (./sealedFields.ts): nothing was stored.
+    if (e instanceof FieldKeyMissing) return err(409, e.message);
     if (e instanceof PlatformRefused) return err(e.status, e.message);
     if (e instanceof RecoveryRefused) return err(e.status, e.message);
     if (e instanceof TryRefused) return tryError(json, e.status, e.code, e.message);

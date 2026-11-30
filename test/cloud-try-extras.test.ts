@@ -6,7 +6,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { BOT_SOLVER_JS, checkProof, difficultyFor, issueChallenge, useProof, zeroBits, BOT_MAX_BITS, BOT_MIN_BITS } from "../cloud/src/try/botCheck.js";
 import { counterLine, readCounter, tally, tallyTable } from "../cloud/src/try/counter.js";
 import { EXTRA_SWITCHES } from "../cloud/src/try/extraSwitches.js";
-import { cleanNote } from "../cloud/src/try/feedback.js";
+import { cleanNote, FEEDBACK_KEEP_DAYS } from "../cloud/src/try/feedback.js";
+import { sweepTry } from "../cloud/src/try/sweep.js";
 import { percentile } from "../cloud/src/try/metrics.js";
 import { ON_OFF, on, readSwitches } from "../cloud/src/try/switches.js";
 import { TryRefused } from "../cloud/src/try/start.js";
@@ -177,6 +178,23 @@ describe("anonymous feedback", () => {
     expect(JSON.stringify(rows)).not.toContain("198.51.100.20");
     expect(cleanNote("x".repeat(500))).toHaveLength(200);
     expect(cleanNote("   ")).toBeNull();
+  });
+
+  // 30 Nov (GDPR layer): feedback had no automatic deletion. The hourly sweep now deletes what is older than 180 days,
+  // by the hour it came in (docs/privacy/retention.md).
+  it("is kept 180 days by the hour it came in, then the sweep deletes it", async () => {
+    const c = cloud();
+    await set(c, "feedback", "on");
+    const now = c.clock.now;
+    c.clock.now = new Date(now.getTime() - (FEEDBACK_KEEP_DAYS + 1) * 86_400_000);
+    expect((await c.req("POST", "/v1/try/feedback", { body: { choice: "broken", note: "old" }, headers: { "cf-connecting-ip": "198.51.100.30" } })).status).toBe(200);
+    c.clock.now = new Date(now.getTime() - (FEEDBACK_KEEP_DAYS - 1) * 86_400_000);
+    expect((await c.req("POST", "/v1/try/feedback", { body: { choice: "useful", note: "recent" }, headers: { "cf-connecting-ip": "198.51.100.31" } })).status).toBe(200);
+    c.clock.now = now;
+    const out = await sweepTry({ sql: c.env.sql, blobs: c.env.blobs, now });
+    expect(out.feedback_dropped).toBe(1);
+    expect((await c.env.sql.all<{ note: string }>("SELECT note FROM try_feedback")).map((r) => r.note)).toEqual(["recent"]);
+    expect(FEEDBACK_KEEP_DAYS).toBe(180);
   });
 
   it("takes 3 an hour from one network", async () => {

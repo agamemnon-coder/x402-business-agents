@@ -82,7 +82,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/health/report` | sync | The runner reports its health: alert codes and severities only (any words are dropped). Alerts raised or cleared since the last report are sent to the webhook. |
 | `GET /v1/integrations` | admin | Where the accounting link (Moneybird) stands: not_connected, connected or attention; last sync, sent, failed, waiting for a person, the newest failure. From the runner's ERP sync results in the audit log; never a token (docs/moneybird.md). |
 | `GET /v1/webhook` | admin | The alert webhook: URL, failures in a row, last attempt and status, when it was turned off. Never its secret. |
-| `POST /v1/webhook` | admin | Set the alert webhook (https, a public host name, port 443, no credentials); returns the signing secret once. |
+| `POST /v1/webhook` | admin | Set the alert webhook (https, a public host name, port 443, no credentials); returns the signing secret once. The secret, like an alert target and a chat hook's URL, is kept sealed (`cloud/src/sealedFields.ts`); without the sealing key `OAUTH_TOKEN_KEY` these three are refused with 409. |
 | `DELETE /v1/webhook` | admin | Remove the alert webhook. |
 | `GET /v1/alerts` | admin | Approval alerts: the targets (masked), which channels this cloud can send on, the latest deliveries and their status. |
 | `POST /v1/alerts/targets` | admin | Add an alert target `{ channel: email \| slack \| teams, target }`. A signed-in owner with a fresh passkey check (step-up); never a key. |
@@ -444,7 +444,8 @@ at once all read the final total and every one was refused; it now counts and re
   table in memory at a time); moving it to a queue is a later step. `joinStagedExport` (`cloud/src/restore.ts`) turns a
   staged export back into the one-object form a restore reads. Tests: `test/cloud-export-staging.test.ts`.
 - **Erasure:** `POST /v1/users/{id}/erase` replaces the person's name and e-mail, removes their passkeys and revokes the
-  keys they made. A staged export still open holds the person's data as it was, so the erasure ends it in the same
+  keys they made. Since 30 November it also deletes, in the same write, the person's session rows and every e-mail alert
+  target that is their own address, and its record counts both. A staged export still open holds the person's data as it was, so the erasure ends it in the same
   write (its links stop working, its parts leave the store, and the owners see `export.ended_by_erasure`); an export
   being built at that moment is not kept. Every part fetched through a signed link is recorded (`export.part_downloaded`). The bookkeeping records stay: Dutch law keeps them for seven years (Article 52 AWR).
 - **Closing:** `POST /v1/close` ends access at once and sets the purge day to seven full years after the year of the

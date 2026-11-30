@@ -8,14 +8,19 @@
 import type { EngineApi } from "./engine/api.js";
 import { logEvent } from "./log.js";
 import { ensureRecoveryTable } from "./recovery.js";
+import { openFieldOrNull, SEALED_FIELDS } from "./sealedFields.js";
 import { ensureSessionsTable } from "./sessions.js";
 import type { Blobs, Sql, SqlValue } from "./store.js";
 import { TENANT_TABLES, TenantDb, WriteConflict } from "./tenant.js";
 
 export class PrivacyRefused extends Error {}
 
-/** Columns that hold a secret's hash: they never leave, not even in an export. */
-export const SECRET_COLUMNS: Record<string, string> = { api_keys: "secret_sha256", enrolments: "token_sha256", webhooks: "secret", alert_targets: "target", chat_hooks: "url" };
+/**
+ * Columns that hold a secret's hash (api_keys, enrolments) or a secret sealed with the cloud's key (the webhook's
+ * signing secret, alert targets, chat hooks' URLs: ./sealedFields.ts SEALED_FIELDS): they never leave, not even in an
+ * export. test/cloud-sealed-fields.test.ts holds this list to exactly those.
+ */
+export const SECRET_COLUMNS: Record<string, string> = { api_keys: "secret_sha256", enrolments: "token_sha256", ...SEALED_FIELDS };
 
 /**
  * Everything the cloud holds for the company, as rows. The documents themselves are not inlined (a large company's would
@@ -35,9 +40,26 @@ export async function exportTenant(sql: Sql, tenantId: string): Promise<Record<s
   return out;
 }
 
-export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date): Promise<{ erased: string; credentials_removed: number; keys_revoked: number }> {
+/**
+ * The company's e-mail alert targets that are this address (compared without case, after unsealing), and how many
+ * e-mail targets could not be opened here to compare (another key's): those are left, and the erasure says so.
+ */
+async function ownAlertTargets(db: TenantDb, tenantId: string, email: string | null): Promise<{ ids: string[]; unchecked: number }> {
+  if (!email) return { ids: [], unchecked: 0 };
+  const want = email.trim().toLowerCase();
+  const ids: string[] = [];
+  let unchecked = 0;
+  for (const r of await db.select<{ id: string; target: string }>("alert_targets", { channel: "email" })) {
+    const v = await openFieldOrNull("alert_targets", tenantId, r.id, r.target);
+    if (v === null) unchecked++;
+    else if (v.trim().toLowerCase() === want) ids.push(r.id);
+  }
+  return { ids, unchecked };
+}
+
+export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: string, now: Date): Promise<{ erased: string; credentials_removed: number; keys_revoked: number; sessions_removed: number; alert_targets_removed: number }> {
   const db = new TenantDb(sql, tenantId);
-  const user = await db.one<{ role: string; erased_at: string | null }>("users", { id: userId });
+  const user = await db.one<{ role: string; erased_at: string | null; email: string | null }>("users", { id: userId });
   if (!user) throw new PrivacyRefused(`no person ${userId}`);
   if (user.erased_at) throw new PrivacyRefused(`${userId} was already erased`);
   if (user.role === "owner" && (await db.count("users", { role: "owner", erased_at: null })) <= 1) {
@@ -49,13 +71,22 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
   const iso = now.toISOString();
   const gen = (await db.one<{ session_gen: number }>("users", { id: userId }))?.session_gen ?? 0;
   const openExports = await db.count("exports", { status: { in: ["ready", "building"] } });
+  // 30 Nov (GDPR layer): the person's session rows (network cut short, user agent) and the e-mail alert targets that are
+  // their own address go in the same write; before, the rows waited for the prune and the targets stayed.
+  await ensureSessionsTable(sql);
+  const sessions = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ? AND user_id = ?", [tenantId, userId]))?.n ?? 0;
+  const targets = await ownAlertTargets(db, tenantId, user.email);
+  const detail = [`name and e-mail erased; ${creds} passkey(s) removed; ${keys} key(s) revoked; ${sessions} session(s) deleted; ${targets.ids.length} e-mail alert target(s) deleted`,
+    ...(targets.unchecked ? [`${targets.unchecked} e-mail alert target(s) could not be opened to compare and were kept`] : []), "bookkeeping records kept (7-year retention)"].join("; ");
   // The erasures row goes first and is the guard: written only if, at commit time, the person is not erased yet and is
   // not the last owner. Two owners erasing each other at once: the second to commit fails as a whole.
   try {
     await db.apply([
-      db.erasureGuard({ id: `e_${iso}_${userId}`, subject: userId, done_at: iso, done_by: by, detail: `name and e-mail erased; ${creds} passkey(s) removed; ${keys} key(s) revoked; bookkeeping records kept (7-year retention)` }),
+      db.erasureGuard({ id: `e_${iso}_${userId}`, subject: userId, done_at: iso, done_by: by, detail }),
       db.update("users", { id: userId }, { display_name: "[erased]", email: null, erased_at: iso, session_gen: gen + 1 }),
       db.delete("credentials", { user_id: userId }),
+      { sql: "DELETE FROM sessions WHERE tenant_id = ? AND user_id = ?", params: [tenantId, userId] },
+      ...targets.ids.map((id) => db.delete("alert_targets", { id })),
       // Their linked sign-in identities (Google, Microsoft, Apple) go with their passkeys.
       db.delete("identity_links", { user_id: userId }),
       db.update("api_keys", { created_by_user: userId, revoked_at: null }, { revoked_at: iso }),
@@ -75,7 +106,7 @@ export async function eraseUser(sql: Sql, tenantId: string, userId: string, by: 
     if (now?.erased_at) throw new PrivacyRefused(`${userId} was already erased`);
     throw new PrivacyRefused("the last owner cannot be erased: add another owner first, or close the company's account (another owner was erased at the same time)");
   }
-  return { erased: userId, credentials_removed: creds, keys_revoked: keys };
+  return { erased: userId, credentials_removed: creds, keys_revoked: keys, sessions_removed: sessions, alert_targets_removed: targets.ids.length };
 }
 
 /** A real calendar day YYYY-MM-DD at the start of the text (2027-02-31 is not one). */
