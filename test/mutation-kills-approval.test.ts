@@ -12,7 +12,7 @@ import { writeCheckpoint } from "../src/audit/checkpointer.js";
 import { audit } from "../src/audit/log.js";
 import { proposePolicyChange } from "../src/executors/policyChange.js";
 import { ANOMALY_HELD } from "../src/policy/anomaly.js";
-import { approveWithinLimit, beginExecution, closeAsStale, createProposal, decide, expireDue, finishExecution, ProposalRefused, resuming, signedTerms, WITHIN_LIMIT } from "../src/policy/approvals.js";
+import { approveWithinLimit, beginExecution, closeAsStale, closeBlocked, createProposal, decide, expireDue, finishExecution, ProposalRefused, REFUSED_UNSIGNED, resuming, signedTerms, WITHIN_LIMIT } from "../src/policy/approvals.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { createBatch } from "../src/policy/batch.js";
 import { blockedApprovals } from "../src/policy/blocked.js";
@@ -600,5 +600,126 @@ describe("approved alone by code: each refusal's words, the limit's currency, th
     const reason = `first payment to ${vendor} above EUR 50.00`;
     expect(alone(db, p.id)).toEqual({ ok: false, reason: `P-0001: ${reason}`, code: "anomaly" });
     expect(payload(db, ANOMALY_HELD, p.id)).toEqual([["system", { proposal_id: p.id, agent: "payables", reasons: [reason.slice(0, 300)] }]]);
+  });
+});
+
+// Mutation testing, 30 November (the after-run of 29/30 November, groups approval-decide, approval-alone and
+// approval-guard): lines no group reached before. Breaks if: a proposal's evidence is not stored as filed; a batch line
+// approved with a passkey loses the passkey on its own approval event; the guard's refusal of an approval nobody signed
+// is recorded by another actor or longer than 400 characters; the hub gate is not asked again inside the guard's write
+// lock; an expiry in the terms that is not a timestamp string, or no earlier than the column's, is used in its place;
+// closeAsStale stops closing a failed run or records its row as someone other than the system; closeBlocked closes a
+// proposal on another proposal's block. The rest are equivalent: scripts/mutation-survivors.json gives each its reason.
+describe("gaps of the after-run, 30 November", () => {
+  const savedHub = process.env.HUB_DECISIONS_ENABLED;
+  afterEach(() => { if (savedHub === undefined) delete process.env.HUB_DECISIONS_ENABLED; else process.env.HUB_DECISIONS_ENABLED = savedHub; });
+
+  it("stores a proposal's evidence as filed, and none when none was given", () => {
+    const db = openDb(":memory:");
+    const terms = (id: string) => ({ schema: TERMS_SCHEMA, kind: "refund_batch", proposal_id: id, expires_at: EXPIRES, total: "0.60" }) as Terms;
+    createProposal(db, { terms: terms("P-0001"), createdBy: "support", evidence: { ticket: "T-1", lines: [1, 2] } }, T0);
+    createProposal(db, { terms: terms("P-0002"), createdBy: "support" }, T0);
+    const evidence = (id: string) => (db.prepare("SELECT evidence_json FROM proposals WHERE proposal_id = ?").get(id) as { evidence_json: string | null }).evidence_json;
+    expect(evidence("P-0001")).toBe(JSON.stringify({ ticket: "T-1", lines: [1, 2] }));
+    expect(evidence("P-0002")).toBeNull();
+  });
+
+  it("a batch approved with a passkey records that passkey on each line's own approval event", () => {
+    const db = openDb(":memory:");
+    const a = payment(db, "P-0001"), b = payment(db, "P-0002", { amount: "80.00" });
+    const batch = createBatch(db, [a.id, b.id], "treasury", ALONE_AT);
+    expect(byPasskey(db, batch.proposal_id, batch.terms_sha256, "max", "cred-face")).toBe("APPROVED");
+    for (const l of [a, b]) {
+      expect(payload(db, "proposal.approved", l.id)).toEqual([["human", expect.objectContaining({ passkey: { credential_id: "cred-face", assertion_sha256: "assert-cred-face" } })]]);
+    }
+  });
+
+  it("records the guard's refusal of an approval nobody signed as the system's, the reason cut to 400 characters", () => {
+    const db = openDb(":memory:");
+    // A long id, so the refusal is over the 400 characters the record keeps.
+    const id = `P-${"9".repeat(420)}`;
+    const p = filed(db, id);
+    db.prepare("INSERT INTO approvals (proposal_id, decision, approved_sha256, approver, method, typed_prefix, created_at) VALUES (?, 'APPROVED', ?, 'max', 'passkey', ?, ?)").run(id, p.hash, p.hash.slice(0, 8), T0.toISOString());
+    db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(id);
+    const why = thrown(() => beginExecution(db, id, () => {}, T0))!;
+    expect(why).toMatch(/^execution_refused_unsigned: /);
+    const rows = payload(db, REFUSED_UNSIGNED, id) as [string, { reason: string; terms_sha256: string }][];
+    expect(rows.map(([actor]) => actor)).toEqual(["system"]);
+    expect(rows[0]![1].reason).toHaveLength(400);
+    expect(why).toContain(rows[0]![1].reason);
+    expect(rows[0]![1].terms_sha256).toBe(p.hash);
+  });
+
+  it("asks the hub gate again inside the write lock: a rejection that lands after the first gate stops the run", () => {
+    const db = openDb(":memory:");
+    const p = approved(db, "P-0001");
+    audit(db, "system", "hub.consulted", p.id, { outcome: "unreachable", terms_sha256: p.hash }, T0);
+    process.env.HUB_DECISIONS_ENABLED = "on";
+    // Another process: the hub's rejection is recorded after the first gate passed, just before the guard reads the approval.
+    let landed = false;
+    const racing = new Proxy(db, {
+      get(target, key) {
+        if (key === "prepare") {
+          return (sql: string) => {
+            if (!landed && sql.startsWith("SELECT approved_sha256, decision FROM approvals")) {
+              landed = true;
+              audit(target, "system", "hub.consulted", p.id, { outcome: "reject", terms_sha256: p.hash }, T0);
+            }
+            return target.prepare(sql);
+          };
+        }
+        const v = Reflect.get(target, key) as unknown;
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+      },
+    });
+    expect(thrown(() => beginExecution(racing, p.id, () => {}, T0))).toBe("hub gate: P-0001 was rejected on the hub; nothing runs");
+    expect(landed).toBe(true);
+    expect(status(db)).toBe("APPROVED");
+    // The first gate passed, so it recorded nothing; the hub's answer is a wait, not a block.
+    expect(events(db, "hub.gate_refused")).toEqual([]);
+    expect(blockedApprovals(db, T0)).toEqual([]);
+  });
+
+  it("an expiry in the terms that is not a timestamp string is not read as one: the column's stands", () => {
+    const db = openDb(":memory:");
+    const p = approved(db);
+    // A number would parse as a year long gone ("1" is 2001); terms changed so are refused when they are hashed instead.
+    db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = 'P-0001'").run(JSON.stringify({ ...p.terms, expires_at: 1 }));
+    expect(thrown(() => beginExecution(db, "P-0001", () => {}, T0))).toBe("expires_at must be UTC ISO-8601 with Z: 1");
+    expect(status(db)).toBe("APPROVED");
+    expect(events(db, "proposal.expired")).toEqual([]);
+  });
+
+  it("an expiry in the terms no earlier than the column's leaves the column's in force, the same instant spelled otherwise too", () => {
+    const db = openDb(":memory:");
+    approved(db);
+    const column = "2026-11-20T10:10:00.000Z"; // the instant of EXPIRES, spelled with milliseconds
+    db.prepare("UPDATE proposals SET expires_at = ? WHERE proposal_id = 'P-0001'").run(column);
+    expect(thrown(() => beginExecution(db, "P-0001", () => {}, new Date(EXPIRES)))).toBe(`P-0001 expired at ${column}; approval void`);
+    expect(events(db, "proposal.expired").map((e) => JSON.parse(e.payload_json))).toEqual([{ expires_at: column }]);
+  });
+
+  it("closeAsStale closes a failed run, from FAILED, and records it as the system's", () => {
+    const db = openDb(":memory:");
+    approved(db);
+    beginExecution(db, "P-0001", () => {}, T0);
+    finishExecution(db, "P-0001", "FAILED", {}, T0);
+    expect(closeAsStale(db, "P-0001", { error: "the quote moved" }, {}, T0)).toBe(true);
+    expect(status(db)).toBe("NEEDS_REAPPROVAL");
+    expect(events(db, "proposal.needs_reapproval").map((e) => [e.actor, JSON.parse(e.payload_json)])).toEqual([["system", { error: "the quote moved", from: "FAILED" }]]);
+  });
+
+  it("closeBlocked closes only a proposal that is itself blocked, never on another proposal's block", () => {
+    const db = openDb(":memory:");
+    const a = approved(db, "P-0001");
+    const b = approved(db, "P-0002");
+    db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = 'P-0001'").run(JSON.stringify({ ...a.terms, total: "9.99" }));
+    const why = thrown(() => beginExecution(db, "P-0001", () => {}, T0))!;
+    expect(blockedApprovals(db, T0).map((x) => x.proposal_id)).toEqual(["P-0001"]);
+    expect(thrown(() => closeBlocked(db, "P-0002", b.hash.slice(0, 8), "max", T0))).toBe("P-0002 is APPROVED and not blocked at execution; nothing to close");
+    expect(status(db, "P-0002")).toBe("APPROVED");
+    closeBlocked(db, "P-0001", a.hash.slice(0, 8), "max", T0);
+    expect(status(db, "P-0001")).toBe("NEEDS_REAPPROVAL");
+    expect(JSON.parse(events(db, "proposal.needs_reapproval")[0]!.payload_json)).toMatchObject({ error: why, stopped: "closed by max after its execution was blocked", from: "APPROVED" });
   });
 });

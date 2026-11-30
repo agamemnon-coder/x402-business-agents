@@ -102,7 +102,7 @@ export function summarise(groups: string[], dir = REPORTS): Record<string, unkno
 // file:line:column|mutator|replacement). A group with no completed run is listed as not run; nothing is carried over.
 export const RECORD = "docs/evidence/mutation-testing.json";
 export const CLASSES = "scripts/mutation-survivors.json";
-export const MEASURED = "2026-11-20";
+export const MEASURED = "2026-11-29";
 
 interface FullMutant extends StrykerMutant { id: string; location: { start: { line: number; column: number }; end: { line: number; column: number } } }
 interface FullReport { files: Record<string, { source: string; mutants: FullMutant[] }>; testFiles?: Record<string, unknown> }
@@ -117,6 +117,14 @@ function original(source: string, m: FullMutant): string {
   return text.length > 140 ? `${text.slice(0, 140)}…` : text;
 }
 
+/** Whether a group's `mutate` entries ("file" or "file:start-end") cover this line of this file. */
+export function inPart(mutate: string[], file: string, line: number): boolean {
+  return mutate.some((e) => {
+    const m = /^(.*):(\d+)-(\d+)$/.exec(e);
+    return m ? m[1] === file && line >= Number(m[2]) && line <= Number(m[3]) : e === file;
+  });
+}
+
 function groupRecord(name: string, mutate: string[], classes: Record<string, Class>): Record<string, unknown> {
   const read = (phase: string): FullReport | null => {
     const at = join(REPORTS, `${name}.${phase}.json`);
@@ -125,8 +133,11 @@ function groupRecord(name: string, mutate: string[], classes: Record<string, Cla
   const before = read("before");
   const after = read("after");
   const tests = (r: FullReport | null) => (r?.testFiles ? Object.keys(r.testFiles).map((f) => f.replace(/^.*?(test\/)/, "$1")).sort() : null);
-  const counts = (r: FullReport | null) => r && Object.fromEntries(Object.entries(r.files).map(([f, v]) => [f, count(v.mutants.map((m) => m.status))]));
-  const left = after && Object.entries(after.files).flatMap(([f, v]) => v.mutants.filter((m) => m.status === "Survived" || m.status === "NoCoverage").map((m) => {
+  // 30 Nov: an incremental run keeps its baseline's results for lines outside the group's part (the parts were fixed line
+  // numbers before 29 November), so a mutant counts only where the group's part covers its line today.
+  const ours = (f: string, m: FullMutant) => inPart(mutate, f, m.location.start.line);
+  const counts = (r: FullReport | null) => r && Object.fromEntries(Object.entries(r.files).map(([f, v]) => [f, count(v.mutants.filter((m) => ours(f, m)).map((m) => m.status))]));
+  const left = after && Object.entries(after.files).flatMap(([f, v]) => v.mutants.filter((m) => ours(f, m) && (m.status === "Survived" || m.status === "NoCoverage")).map((m) => {
     const c = classes[mutantKey(f, m)];
     return { file: f, line: m.location.start.line, status: m.status, mutator: m.mutatorName, original: original(v.source, m), replacement: (m.replacement ?? "").slice(0, 140), class: c?.class ?? "not classified", why: c?.why ?? "" };
   }));
@@ -164,7 +175,7 @@ function writeRecord(groups: Record<string, { mutate: string[] }>, names: string
     },
     unclassified_left: unclassified,
     groups: made,
-    earlier: { note: "19 November, narrow test lists, before the new tests; not re-run on 20 November", verifier: (old.earlier as Record<string, unknown> | undefined)?.verifier ?? (old.groups as Record<string, unknown> | undefined)?.verifier, payee: (old.earlier as Record<string, unknown> | undefined)?.payee ?? (old.groups as Record<string, unknown> | undefined)?.payee },
+    earlier: { note: "19 November, narrow test lists, before the new tests (verifier and payee measured again on 29 November)", verifier: (old.earlier as Record<string, unknown> | undefined)?.verifier ?? (old.groups as Record<string, unknown> | undefined)?.verifier, payee: (old.earlier as Record<string, unknown> | undefined)?.payee ?? (old.groups as Record<string, unknown> | undefined)?.payee },
     proof_verifier: old.proof_verifier,
   };
   writeFileSync(RECORD, `${JSON.stringify(record, null, 2)}\n`);
@@ -176,8 +187,8 @@ async function main(): Promise<void> {
   const flags = new Set(argv);
   const { GROUPS } = (await import(pathToFileURL(resolve("stryker.config.mjs")).href)) as { GROUPS: Record<string, { mutate: string[] }> };
   if (flags.has("--record")) {
-    // The groups of 20 November's run: all but the two measured on 19 November (verifier, payee), kept under "earlier".
-    writeRecord(GROUPS, Object.keys(GROUPS).filter((g) => g !== "verifier" && g !== "payee"));
+    // 29 Nov: every group, verifier and payee too (measured again that day); 19 November's runs stay under "earlier".
+    writeRecord(GROUPS, Object.keys(GROUPS));
     return;
   }
   const at = argv.indexOf("--group");
