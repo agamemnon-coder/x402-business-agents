@@ -69,3 +69,5 @@ docs/screens/dashboard-phone-policy.png -export-ignore
 docs/screenshots/after-kit/1-payables-inbox.png -export-ignore
 docs/screenshots/after-kit/3-batch-face-id-phone.png -export-ignore
 docs/screenshots/after-kit/4-airwallex-account.png -export-ignore
+# The fuzzers' seed inputs (fuzz/corpus/): bytes as written, never converted.
+fuzz/corpus/** -text
