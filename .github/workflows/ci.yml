@@ -11,6 +11,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# One run per pull request at a time: a new push to it cancels its run still in progress. A push to main is grouped by
+# its commit instead, so it is never cancelled and never dropped while it waits (GitHub keeps only the newest waiting
+# run of a group).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Every job starts with StepSecurity Harden-Runner (pinned by SHA) in audit mode: it records each outbound connection
 # of the runner and blocks none, so CI behaves as before. Blocking (egress-policy: block) needs an allowlist built from
 # these audit logs first.
@@ -29,7 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.22.0
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npm run typecheck
@@ -66,7 +72,15 @@ jobs:
         timeout-minutes: 5
         run: npx playwright install chromium
       - name: Tests with coverage, per area
+        env:
+          # vitest also writes its JSON report here, for the summary below (vitest.config.ts).
+          VITEST_JSON_REPORT: test-results/vitest.json
         run: npm run test:coverage
+      # The run's page shows the tests passed, failed and skipped, and the coverage, from the two reports; also when a
+      # test failed.
+      - name: Test summary (on the run's page)
+        if: always()
+        run: npx tsx scripts/ci-test-summary.ts test-results/vitest.json coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
       # The engine's own tests again, with every ledger handle swapped for the Durable Object handle over a stand-in for
       # a Durable Object's storage (vitest.shim.config.ts): plain Node, no browser, no wrangler.
       - name: Engine tests through the Durable Object handle
@@ -98,7 +112,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.22.0
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: npm run judge (no keys, no ledger)
@@ -155,7 +169,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.22.0
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: Playwright browsers (cache)
@@ -189,7 +203,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.22.0
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: /try/sign in WebKit (390 px light, 1440 px dark; up to the passkey step where WebKit has WebAuthn)
@@ -213,7 +227,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.22.0
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: Guest pages in Firefox (360, 390, 768 and 1440 px, light and dark)
@@ -332,10 +346,15 @@ jobs:
   # Static analysis (Semgrep 1.180.0 and every package it imports, pinned by hash in .semgrep/requirements.txt since
   # 19 November, wheels only) and the SBOM (Max, 2 November). Semgrep blocks on any finding or if no rules loaded
   # (it started non-blocking; its first run found 0 in 110 rules). The rules are Semgrep's public (TypeScript, Node.js, secrets, OWASP Top Ten)
-  # TypeScript, Node.js and secrets sets; no code or results leave the runner (metrics off).
+  # TypeScript, Node.js and secrets sets; nothing is sent to Semgrep (metrics off). The results, as SARIF, go to this
+  # repository's code scanning on GitHub (since 30 November).
   security:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Semgrep's results go to code scanning (category semgrep), next to CodeQL's and OSV-Scanner's.
+    permissions:
+      contents: read
+      security-events: write
     steps:
       - name: Harden the runner (audit outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -344,18 +363,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.22.0
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: SBOM (CycloneDX, runtime dependencies)
         run: |
           npm sbom --sbom-format cyclonedx --omit dev > sbom.cdx.json
           node -e 'const d=require("./sbom.cdx.json"); if (d.bomFormat !== "CycloneDX" || !d.components.length) process.exit(1); console.log(d.components.length, "components")' | tee -a "$GITHUB_STEP_SUMMARY"
+      # The three code trees: the runner (src), the relay Worker (worker/src) and Purser Cloud (cloud/src, since 30
+      # November; its first scan found nothing). The summary gives the files scanned per tree, and the job fails if one
+      # of them had none, as it does on any finding or with no rules loaded. A SARIF copy goes to code scanning.
       - name: Semgrep (blocking; public sets plus .semgrep/purser.yml)
         env:
           SEMGREP_SEND_METRICS: "off"
         run: |
           python3 -m venv /tmp/sg && /tmp/sg/bin/pip install --quiet --no-deps --require-hashes --only-binary :all: -r .semgrep/requirements.txt
-          /tmp/sg/bin/semgrep scan --metrics=off --config p/typescript --config p/nodejs --config p/secrets --config p/owasp-top-ten --config .semgrep/purser.yml --time --json --output semgrep.json src worker/src
-          node -e 'const d=require("./semgrep.json"); const rules=d.time?.rules?.length ?? 0; console.log(`Semgrep: ${d.results.length} findings, ${rules} rules, ${d.paths.scanned.length} files`); for (const r of d.results) console.log(`${r.extra.severity} ${r.check_id.split(".").pop()} ${r.path}:${r.start.line}`); if (!rules || d.results.length) process.exit(1)' | tee -a "$GITHUB_STEP_SUMMARY"
+          /tmp/sg/bin/semgrep scan --metrics=off --config p/typescript --config p/nodejs --config p/secrets --config p/owasp-top-ten --config .semgrep/purser.yml --time --json --output semgrep.json --sarif-output semgrep.sarif src worker/src cloud/src
+          node -e 'const d=require("./semgrep.json"); const rules=d.time?.rules?.length ?? 0; const trees=["src/","worker/src/","cloud/src/"]; const per=trees.map((t)=>[t,d.paths.scanned.filter((p)=>p.startsWith(t)).length]); console.log(`Semgrep: ${d.results.length} findings, ${rules} rules, ${d.paths.scanned.length} files`); console.log(""); console.log("| Path | Files scanned |"); console.log("|---|---|"); for (const [t,n] of per) console.log(`| ${t} | ${n} |`); console.log(""); for (const r of d.results) console.log(`${r.extra.severity} ${r.check_id.split(".").pop()} ${r.path}:${r.start.line}`); if (!rules || d.results.length || per.some(([,n])=>!n)) process.exit(1)' | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
+      # A pull request from a fork gets a read-only token, which cannot upload; its findings still fail the step above.
+      - name: Upload Semgrep's results to code scanning
+        if: always() && hashFiles('semgrep.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep

@@ -1,0 +1,36 @@
+# Windows (30 November): the README's "Verify it yourself" on a Windows runner, on every push to main and every pull
+# request: a clean `npm ci` from the lockfile, then `npm run verify-approval`, which checks the owner's real passkey
+# approval of 7 November offline with Node's own crypto (src/cli/verifyReceipt.ts). Nothing else runs here; the full
+# suite and the browser checks run on Linux (ci.yml). It is its own workflow, not a job of ci.yml, because /proof and
+# /security list ci.yml's jobs one by one (src/redesign/ciChecks.ts, held to ci.yml by test/ci-checks.test.ts).
+# StepSecurity Harden-Runner, the first step of every Linux job, supports Linux runners only, so this job has none.
+name: windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+# One run per pull request at a time, as in ci.yml; a push to main is grouped by its commit and never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  verify-windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      # No Harden-Runner: it does not support Windows runners (see above).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # --ignore-scripts: the verifier imports only node:crypto and node:fs, so no native build (better-sqlite3 has no
+      # Windows build tools here and failed node-gyp), and no dependency's install script runs.
+      - run: npm ci --ignore-scripts
+      - name: npm run verify-approval (offline, the README's third command)
+        run: npm run verify-approval

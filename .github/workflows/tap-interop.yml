@@ -16,6 +16,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# One run per pull request at a time: a new push to it cancels its run still in progress. A push to main is grouped by
+# its commit instead, so it is never cancelled and never dropped while it waits (GitHub keeps only the newest waiting
+# run of a group).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   interop:
     runs-on: ubuntu-24.04
@@ -34,7 +40,7 @@ jobs:
       # No npm cache: the reference's own npm ci below would write into it.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.22.0
+          node-version-file: .nvmrc
       - run: npm ci
       - name: Clone Visa's reference at the pinned commit, outside the repo
         run: |

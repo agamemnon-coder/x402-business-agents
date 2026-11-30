@@ -6,7 +6,7 @@
 
 <!-- Required (ASVS V1.1.2; .github/workflows/threat-model.yml checks it). What could this change let someone do that they
 should not (spoofing, tampering, repudiation, information disclosure, denial of service, elevation of privilege), and
-what stops it; which test holds it. "None: <why>" only when no security-sensitive file changed (scripts/pr-threat-model.ts). -->
+what stops it; which test holds it. "None: <why>" only when no security-sensitive file changed (the block so named in .github/CODEOWNERS; scripts/pr-threat-model.ts). -->
 
 ## Tests and checks run
 

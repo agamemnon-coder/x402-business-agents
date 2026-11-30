@@ -6,32 +6,28 @@
 
 **How to report a vulnerability in Purser privately, how fast you hear back, and what is in scope.**
 
-[![Report privately: GitHub advisory](https://img.shields.io/badge/report_privately-GitHub_advisory-be123c?style=flat-square&labelColor=1f2937)](https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new)&nbsp;[![Acknowledged: within 3 working days](https://img.shields.io/badge/acknowledged-within_3_working_days-059669?style=flat-square&labelColor=1f2937)](#disclosure-timeline)&nbsp;[![Disclosure: within 90 days](https://img.shields.io/badge/disclosure-within_90_days-0284c7?style=flat-square&labelColor=1f2937)](#disclosure-timeline)&nbsp;[![Supported: main and the latest release](https://img.shields.io/badge/supported-main_%C2%B7_latest_release-367ef1?style=flat-square&labelColor=1f2937)](#supported-versions)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#scope)
+[![Report privately: GitHub advisory](https://img.shields.io/badge/report_privately-GitHub_advisory-be123c?style=flat-square&labelColor=0b1730)](https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new)&nbsp;[![Acknowledged: within 3 working days](https://img.shields.io/badge/acknowledged-within_3_working_days-15803d?style=flat-square&labelColor=0b1730)](#disclosure-timeline)&nbsp;[![Disclosure: within 90 days](https://img.shields.io/badge/disclosure-within_90_days-2563eb?style=flat-square&labelColor=0b1730)](#disclosure-timeline)&nbsp;[![Supported: main and the latest release](https://img.shields.io/badge/supported-main_%C2%B7_latest_release-2563eb?style=flat-square&labelColor=0b1730)](#supported-versions)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#scope)
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![CodeQL](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql)&nbsp;[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)&nbsp;[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Secrets: gitleaks on every push](https://img.shields.io/badge/secrets-gitleaks_on_every_push-367ef1?style=flat-square&labelColor=1f2937)](#no-secrets-in-this-repository)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![CodeQL](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql)&nbsp;[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)&nbsp;[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Secrets: gitleaks on every push](https://img.shields.io/badge/secrets-gitleaks_on_every_push-2563eb?style=flat-square&labelColor=0b1730)](#no-secrets-in-this-repository)
 
 [Report](#reporting-a-vulnerability) · [Timeline](#disclosure-timeline) · [Handling](#how-a-report-is-handled) · [Supported versions](#supported-versions) · [Scope](#scope) · [Controls](#security-controls-at-a-glance) · [Trust boundaries](#trust-boundaries-and-the-money-path) · [Credit](#credit) · [Threat model](docs/security.md)
 
 </div>
 
-This is a hackathon project that only uses test money (Alta (formerly Metal) testnet, the Airwallex sandbox). Please do not test
-against the hosted relay with real credentials.
-
 > [!CAUTION]
 > **Never report a vulnerability in a public issue, pull request or discussion.** Use GitHub's private form below.
+> Test money only (the Airwallex sandbox, Alta (formerly Metal) testnet): do not test against the hosted relay with real
+> credentials, and do not test partners' systems.
 
 ## Reporting a vulnerability
 
-Please report privately, never in a public issue, pull request or discussion.
-
 | Channel | How |
 |---|---|
-| **GitHub private vulnerability reporting** (enabled on this repository; the preferred way) | https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new (on the repository: Security → Advisories → Report a vulnerability). Only you and the maintainer see the report, and the fix is prepared in the advisory's private fork. |
-| If you cannot use GitHub's form | Contact the maintainer through their GitHub profile, https://github.com/agamemnon-coder, and ask for a private channel; do not put the details in a public place. |
-| Machine-readable | The same contact is in `/.well-known/security.txt` on the relay (https://kit11.max-31b.workers.dev/.well-known/security.txt). Published advisories: https://github.com/agamemnon-coder/x402-business-agents/security/advisories |
+| **GitHub private vulnerability reporting** (enabled; preferred) | https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new (Security → Advisories → Report a vulnerability). Only you and the maintainer see it; the fix is prepared in the advisory's private fork. |
+| If you cannot use GitHub's form | Ask the maintainer for a private channel through their GitHub profile, https://github.com/agamemnon-coder, with no details in public. |
+| Machine-readable | `/.well-known/security.txt` on the relay (https://kit11.max-31b.workers.dev/.well-known/security.txt). Published advisories: https://github.com/agamemnon-coder/x402-business-agents/security/advisories |
 
-Please include what is affected (the route, file or commit), how to reproduce it, and what an attacker gains. Test money
-only: do not use real credentials, and do not test against partners' systems (see Scope).
+Include what is affected (the route, file or commit), how to reproduce it, and what an attacker gains.
 
 ### Disclosure timeline
 
@@ -60,16 +56,12 @@ flowchart LR
   classDef paid fill:#047857,stroke:#34d399,color:#fff
 ```
 
-1. **Acknowledge** within 3 working days, in the advisory (or by e-mail), with who is looking at it.
-2. **Assess**: reproduce it, decide whether it is in scope, and rate it (CVSS where it helps), together with the
-   reporter. The reporter hears the outcome either way.
-3. **Fix in private**: in the advisory's temporary private fork, with a regression test that fails before the fix
-   (the test policy in [CONTRIBUTING.md](CONTRIBUTING.md#tests-come-with-the-change)). A fix that touches the money
-   rules is checked against the assurance case ([docs/assurance.md](docs/assurance.md)).
-4. **Release**: merge, deploy the hosted test preview if it is affected, and cut a PATCH release
-   ([docs/releasing.md](docs/releasing.md)) whose notes name the advisory.
-5. **Disclose**: publish the GitHub security advisory (with a CVE requested through GitHub when the issue affects
-   users), normally within 90 days of the report or sooner once the fix is out, at a date agreed with the reporter.
+Each step in a sentence: **acknowledge** in the advisory with who is looking at it; **assess** together with the
+reporter, who hears the outcome either way; **fix in private** with a regression test that fails before the fix
+([CONTRIBUTING.md](CONTRIBUTING.md#tests-come-with-the-change)), checked against the assurance case
+([docs/assurance.md](docs/assurance.md)) when it touches the money rules; **release** a PATCH
+([docs/releasing.md](docs/releasing.md)) whose notes name the advisory; **disclose** the advisory, with a CVE requested
+through GitHub when the issue affects users.
 
 ## Supported versions
 
@@ -80,7 +72,10 @@ flowchart LR
 | Older releases | ❌ No: upgrade to the latest release |
 | The submission tags `v1.0-submission` and `v1.1-submission` | ❌ No: the hackathon submissions |
 
-Supported: `main`. There are no other release branches. The submission tags are lightweight tags on GitHub, each naming a commit: `v1.0-submission` names `b704672c0` (8 November) and `v1.1-submission` names `a1807f2ef` (15 November, the merge of #400). An earlier annotated `v1.1-submission` tag made on the maintainer's machine named `c431a4689` (also 15 November, #358); it is not the tag on GitHub. Release tags: see [docs/releasing.md](docs/releasing.md) (only `v1.4.0` is signed).
+No other release branches. The submission tags are lightweight tags on GitHub: `v1.0-submission` names `b704672c0`
+(8 November) and `v1.1-submission` names `a1807f2ef` (15 November, the merge of #400); an earlier annotated
+`v1.1-submission` made on the maintainer's machine named `c431a4689` (#358) and is not the tag on GitHub. Release tags:
+[docs/releasing.md](docs/releasing.md) (only `v1.4.0` is signed).
 
 ## Scope
 
@@ -96,27 +91,25 @@ The threat model is [docs/security.md](docs/security.md); the controls are [docs
 ## Security controls at a glance
 
 What stands between an agent and the money, and what keeps the code honest. Each badge opens the control's own
-document or code; the colours are the console's: violet for Purser and the CFO's approval, green for what is checked
-in CI, amber for test money.
+document or code: blue for Purser and the CFO's approval, green for what CI checks, amber for test money.
 
 | Control | What it does | Where |
 |---|---|---|
-| [![Approval: passkey-signed terms](https://img.shields.io/badge/approval-passkey--signed_terms-367ef1?style=flat-square&labelColor=1f2937)](src/lib/terms.ts) | Above a limit, the CFO's passkey (Face ID) signs the SHA-256 of the exact terms; one cent changed and it no longer verifies. | [src/lib/terms.ts](src/lib/terms.ts), [src/policy/approvals.ts](src/policy/approvals.ts) |
-| [![Execution: re-checks the signed hash](https://img.shields.io/badge/execution-re--checks_the_signed_hash-367ef1?style=flat-square&labelColor=1f2937)](src/policy/hashFirst.ts) | Before anything leaves for a rail, the executor checks that the stored terms still hash to what was signed. | [src/policy/hashFirst.ts](src/policy/hashFirst.ts), [src/executors/](src/executors/) |
-| [![Agent identity: Ed25519-signed requests](https://img.shields.io/badge/agent_identity-Ed25519_signed_requests-367ef1?style=flat-square&labelColor=1f2937)](docs/security/agent-identity.md) | Each agent that can move money has its own key; a money-relevant request carries a signature over that exact request, and a replay is refused. | [docs/security/agent-identity.md](docs/security/agent-identity.md) |
-| [![Audit: hash-chained, anchored](https://img.shields.io/badge/audit-hash--chained%2C_anchored-367ef1?style=flat-square&labelColor=1f2937)](src/audit/log.ts) | Every event goes into a hash-chained log whose head is anchored on Alta testnet. | [src/audit/log.ts](src/audit/log.ts), [src/anchor/](src/anchor/) |
-| [![Releases: SBOM and SLSA L3 provenance](https://img.shields.io/badge/releases-SBOM_%C2%B7_SLSA_L3_provenance-367ef1?style=flat-square&labelColor=1f2937)](docs/security/README.md#verify-a-release) | A release carries a CycloneDX bill of materials and Sigstore-signed attestations; releases after `v1.2.0` also carry SLSA Build Level 3 provenance. | [docs/security/README.md](docs/security/README.md#verify-a-release), [release.yml](.github/workflows/release.yml) |
-| [![Static analysis: CodeQL](https://img.shields.io/badge/static_analysis-CodeQL-059669?style=flat-square&labelColor=1f2937)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql) | GitHub's code scanning on the repository. | [Code scanning](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql) |
-| [![Secrets: gitleaks](https://img.shields.io/badge/secrets-gitleaks-059669?style=flat-square&labelColor=1f2937)](#no-secrets-in-this-repository) | gitleaks on every push and on the whole history of the commit under check. | [ci.yml](.github/workflows/ci.yml), [below](#no-secrets-in-this-repository) |
-| [![OpenSSF: Scorecard and Best Practices](https://img.shields.io/badge/OpenSSF-Scorecard_%C2%B7_Best_Practices-059669?style=flat-square&labelColor=1f2937)](https://www.bestpractices.dev/projects/16923) | The OpenSSF Scorecard workflow, and the project's OpenSSF Best Practices entry. | [scorecard.yml](.github/workflows/scorecard.yml), [bestpractices.dev](https://www.bestpractices.dev/projects/16923) |
-| [![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#scope) | The Airwallex sandbox, Alta testnet and Visa via Airwallex's Airi (sandbox): no real money moves. | [Scope](#scope) |
+| [![Approval: passkey-signed terms](https://img.shields.io/badge/approval-passkey--signed_terms-2563eb?style=flat-square&labelColor=0b1730)](src/lib/terms.ts) | Above a limit, the CFO's passkey (Face ID) signs the SHA-256 of the exact terms; one cent changed and it no longer verifies. | [src/lib/terms.ts](src/lib/terms.ts), [src/policy/approvals.ts](src/policy/approvals.ts) |
+| [![Execution: re-checks the signed hash](https://img.shields.io/badge/execution-re--checks_the_signed_hash-2563eb?style=flat-square&labelColor=0b1730)](src/policy/hashFirst.ts) | Before anything leaves for a rail, the executor checks that the stored terms still hash to what was signed. | [src/policy/hashFirst.ts](src/policy/hashFirst.ts), [src/executors/](src/executors/) |
+| [![Agent identity: Ed25519-signed requests](https://img.shields.io/badge/agent_identity-Ed25519_signed_requests-2563eb?style=flat-square&labelColor=0b1730)](docs/security/agent-identity.md) | Each agent that can move money has its own key; a money-relevant request carries a signature over that exact request, and a replay is refused. | [docs/security/agent-identity.md](docs/security/agent-identity.md) |
+| [![Audit: hash-chained, anchored](https://img.shields.io/badge/audit-hash--chained%2C_anchored-2563eb?style=flat-square&labelColor=0b1730)](src/audit/log.ts) | Every event goes into a hash-chained log whose head is anchored on Alta testnet. | [src/audit/log.ts](src/audit/log.ts), [src/anchor/](src/anchor/) |
+| [![Releases: SBOM and SLSA L3 provenance](https://img.shields.io/badge/releases-SBOM_%C2%B7_SLSA_L3_provenance-2563eb?style=flat-square&labelColor=0b1730)](docs/security/README.md#verify-a-release) | A release carries a CycloneDX bill of materials and Sigstore-signed attestations; releases after `v1.2.0` also carry SLSA Build Level 3 provenance. | [docs/security/README.md](docs/security/README.md#verify-a-release), [release.yml](.github/workflows/release.yml) |
+| [![Static analysis: CodeQL](https://img.shields.io/badge/static_analysis-CodeQL-15803d?style=flat-square&labelColor=0b1730)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql) | GitHub's code scanning on the repository. | [Code scanning](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql) |
+| [![Secrets: gitleaks](https://img.shields.io/badge/secrets-gitleaks-15803d?style=flat-square&labelColor=0b1730)](#no-secrets-in-this-repository) | gitleaks on every push and on the whole history of the commit under check. | [ci.yml](.github/workflows/ci.yml), [below](#no-secrets-in-this-repository) |
+| [![OpenSSF: Scorecard and Best Practices](https://img.shields.io/badge/OpenSSF-Scorecard_%C2%B7_Best_Practices-15803d?style=flat-square&labelColor=0b1730)](https://www.bestpractices.dev/projects/16923) | The OpenSSF Scorecard workflow, and the project's OpenSSF Best Practices entry. | [scorecard.yml](.github/workflows/scorecard.yml), [bestpractices.dev](https://www.bestpractices.dev/projects/16923) |
+| [![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#scope) | The Airwallex sandbox, Alta testnet and Visa via Airwallex's Airi (sandbox): no real money moves. | [Scope](#scope) |
 
 ## Trust boundaries and the money path
 
-What a report is measured against: an agent's payment crosses these boundaries, and Purser's checks, the CFO's
-passkey, the executor's re-check and the rails' own limits can each stop it. A summary of
-the full diagram in [docs/security.md](docs/security.md#trust-boundaries), where each arrow says what crosses and what
-checks it.
+What a report is measured against: a payment crosses these boundaries, and Purser's checks, the CFO's passkey, the
+executor's re-check and the rails' own limits can each stop it. The full diagram, with what crosses each arrow and what
+checks it: [docs/security.md](docs/security.md#trust-boundaries).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/anim/money-path-security-dark.svg"><img src="docs/assets/anim/money-path-security.svg" alt="One payment on test money: the agent proposes, Purser's checks, the CFO's passkey and the executor's re-check each light green, the rail pays and the audit chain records it; then a payment whose terms changed by one cent after signing turns red at the executor and is refused, nothing paid" width="100%"></picture>
 

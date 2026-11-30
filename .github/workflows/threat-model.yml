@@ -7,6 +7,10 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 permissions: {}
+# One run per pull request at a time: a new push or an edited description cancels the run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   threat-model:
     runs-on: ubuntu-24.04
@@ -23,9 +27,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
+      # The base's .nvmrc; the pull request that adds .nvmrc finds none on its base and runs on Node 22 then.
+      - name: Node version (the base's .nvmrc)
+        run: test -f .nvmrc || echo 22 > .nvmrc
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
       - name: Changed files
         env:
           GH_TOKEN: ${{ github.token }}

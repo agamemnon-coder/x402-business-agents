@@ -1,0 +1,55 @@
+# A bug report as a form (30 November): where it happened, which build, how to make it happen again, and a required
+# promise that nothing real or secret is in it. Security problems never go here (config.yml links the private route).
+name: Bug report
+description: Something does not work as the docs say
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **A vulnerability is never a public issue**: report it privately ([SECURITY.md](https://github.com/agamemnon-coder/x402-business-agents/blob/main/SECURITY.md)). Purser moves test money only; never paste a key, token, password or environment value.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did it happen?
+      options:
+        - A page (the public site, /try, Purser Cloud's console or the CFO's phone pages)
+        - The CLI (an npm run command from this repository)
+        - The SDK
+        - The MCP server (Claude or another MCP client)
+        - The n8n node
+        - The API (Purser Cloud's /v1 or the relay's /api)
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: "The commit that served it: `build.sha` from /v1/health (Purser Cloud, for example https://purser-try.max-31b.workers.dev/v1/health) or from /health (the public site, https://kit11.max-31b.workers.dev/health). For the CLI or SDK: `git rev-parse --short HEAD` or the release tag."
+      placeholder: "for example 585de26d"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands, or the page with its width and browser, one step per line.
+      placeholder: |
+        1. Open /try at 390 px in Safari
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+      description: The output or the screen as it was (text rather than a screenshot where you can). Redact as below.
+    validations:
+      required: true
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Nothing real in this report
+      options:
+        - label: I removed secrets, real invoices, names, IBANs and e-mail addresses; examples are synthetic or redacted.
+          required: true

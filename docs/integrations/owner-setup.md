@@ -1,26 +1,26 @@
 # Connecting Purser to everything: what to register, pay and set
 
-## Samenvatting (Nederlands)
+## Summary
 
-Purser kan nu met veel systemen praten, maar een paar dingen moet jij als eigenaar van het platform **één keer**
-regelen: accounts aanmaken bij Google, Microsoft, Apple, Xero, Intuit (QuickBooks) en Exact, de juiste terug-adressen
-(redirect URI's) invullen, en de sleutels die je daar krijgt als geheim in Cloudflare zetten met `wrangler secret put`
-(nooit in git, nooit in een chat). Daarna doet **elk klantbedrijf zelf** de rest met één klik in Purser Cloud,
-Instellingen: "Koppel Xero", een eigen Slack- of Teams-webhook plakken, een eigen Google-, Microsoft- of Apple-account
-koppelen om in te loggen. Elk bedrijf ziet en gebruikt alleen zijn eigen koppelingen; "Jouw koppelingen" laat per
-koppeling zien: gekoppeld, niet gekoppeld, of nog niet beschikbaar (dan heb jij hem nog niet ingesteld).
+Purser can now talk to many systems, but a few things you, as the owner of the platform, have to arrange **once**:
+create accounts with Google, Microsoft, Apple, Xero, Intuit (QuickBooks) and Exact, fill in the right return addresses
+(redirect URIs), and put the keys you get there into Cloudflare as secrets with `wrangler secret put` (never in git,
+never in a chat). After that, **each customer company itself** does the rest with one click in Purser Cloud,
+Settings: "Connect Xero", paste its own Slack or Teams webhook, link its own Google, Microsoft or Apple account to sign
+in. Each company sees and uses only its own connections; "Your connections" shows per connection: connected, not
+connected, or not available yet (then you have not set it up yet).
 
-Wat het kost (controleer altijd de actuele prijs): Apple Developer Program USD 99 per jaar (nodig voor Inloggen met
-Apple en de App Store), Google Play USD 25 eenmalig, Cloudflare Workers Paid USD 5 per maand, een domeinnaam ongeveer
-USD 10 per jaar. Google, Microsoft, Slack, Teams, Intuit en Exact zijn gratis om te registreren; Xero rekent sinds 2026
-per aantal gekoppelde organisaties (een kleine gratis laag). Beoordelingen: Google en Microsoft meestal een paar dagen
-(alleen als je een logo toont of uitgever-verificatie wilt), Intuit een vragenlijst voor productiesleutels, app stores
-één tot enkele dagen per versie.
+What it costs (always check the current price): Apple Developer Program USD 99 a year (needed for Sign in with Apple
+and the App Store), Google Play USD 25 once, Cloudflare Workers Paid USD 5 a month, a domain name about USD 10 a year.
+Google, Microsoft, Slack, Teams, Intuit and Exact are free to register with; since 2026 Xero charges by the number of
+connected organisations (a small free tier). Reviews: Google and Microsoft usually a few days (only if you show a logo
+or want publisher verification), Intuit a questionnaire for production keys, the app stores one to a few days per
+version.
 
-Belangrijk: geen enkele koppeling kan een betaling goedkeuren. Inloggen met Google, Microsoft of Apple geeft alleen
-leesrechten; instellingen wijzigen en betalingen goedkeuren vraagt altijd de passkey (Face ID) van de CFO. Labels zijn
-eerlijk: wat hieronder "gebouwd, niet live getest" heet, is nog nooit tegen de echte dienst gedraaid. Dat verandert pas
-als jij het in hun sandbox draait.
+Important: no connection can approve a payment. Signing in with Google, Microsoft or Apple gives read rights only;
+changing settings and approving payments always asks for the CFO's passkey (Face ID). The labels are honest: what is
+called "built, not tested live" below has never run against the real service. That changes only when you run it in
+their sandbox.
 
 ## How to read this
 

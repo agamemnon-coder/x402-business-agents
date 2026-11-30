@@ -169,12 +169,27 @@ Two independent signatures, each with a documented way to check it:
 
 - **The artefacts** (tarball, bill of materials, `SHA256SUMS`) are signed with Sigstore by the release workflow. The
   signing key is short-lived and bound in its certificate to this repository's `release.yml` and the tag's commit; it
-  is never stored on GitHub's release pages, where the files are downloaded from. Check with the GitHub CLI:
-  `gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents`, then
-  `sha256sum -c SHA256SUMS`. From the release after `v1.2.0` on, the SLSA Build Level 3 provenance too:
+  is never stored on GitHub's release pages, where the files are downloaded from. Check with the GitHub CLI, pinning
+  the signer to `release.yml`, the build to the tag and the runner to a GitHub-hosted one:
+
+  ```sh
+  gh attestation verify x402-business-agents-<tag>.tar.gz -R agamemnon-coder/x402-business-agents \
+    --signer-workflow agamemnon-coder/x402-business-agents/.github/workflows/release.yml \
+    --source-ref refs/tags/<tag> --deny-self-hosted-runners
+  sha256sum -c SHA256SUMS
+  ```
+
+  (A release built again by hand with `workflow_dispatch` ran on the branch it was started from: give that ref to
+  `--source-ref`, usually `refs/heads/main`.) From the release after `v1.2.0` on, the SLSA Build Level 3 provenance too:
   `slsa-verifier verify-artifact x402-business-agents-<tag>.tar.gz --provenance-path
   x402-business-agents-<tag>.slsa3.intoto.jsonl --source-uri github.com/agamemnon-coder/x402-business-agents
   --source-tag <tag>`. Every step, offline bundles included: [security/README.md](security/README.md#verify-a-release).
+- **The release as published** (immutable releases): GitHub signs a release attestation over the tag and the files
+  when the release is published, so neither can change afterwards unnoticed. `gh release verify <tag> -R
+  agamemnon-coder/x402-business-agents` checks it, and `gh release verify-asset <tag> <file> -R
+  agamemnon-coder/x402-business-agents` checks that a downloaded file is one of the release's files (with a GitHub CLI
+  that has the commands, as 2.89.0 does; a release published before immutable releases were on has no release
+  attestation).
 - **The tag**: `v1.4.0` is the first signed tag, an annotated tag signed with the maintainer's SSH key. Check it with
   `git fetch --tags && git tag -v v1.4.0` and an allowed-signers file holding the maintainer's public SSH key
   (`git config gpg.ssh.allowedSignersFile <file>`; the key is the signing key on the maintainer's GitHub account). The
