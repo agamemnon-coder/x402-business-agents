@@ -9,6 +9,7 @@ import Database from "better-sqlite3";
 import { createPrivateKey, hkdfSync } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { D1Like } from "../cloud/src/store.js";
 import { checkpointId, keyIdOf, parseCheckpoint, rawPublicKey, verifyCheckpointedLedger, type Checkpoint } from "../src/audit/checkpoint.js";
@@ -51,7 +52,10 @@ function derived(secret: string, tenant: string) {
   const seed = Buffer.from(hkdfSync("sha256", Buffer.from(secret, "utf8"), "purser.cloud-checkpoint/v1", tenant, 32));
   const key = createPrivateKey({ key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]), format: "der", type: "pkcs8" });
   const publicKey = rawPublicKey(key);
-  return { key, publicKey, keyId: keyIdOf(publicKey) };
+  // Its ML-DSA-65 half (30 Nov, hybrid checkpoints): HKDF-SHA256 over the same seed, then FIPS 204 key generation.
+  const pqSeed = new Uint8Array(hkdfSync("sha256", seed, "purser.hybrid-signature/v1", "purser/checkpoint/ml-dsa-65/v1", 32));
+  const pqPublicKey = Buffer.from(ml_dsa65.keygen(pqSeed).publicKey).toString("base64url");
+  return { key, publicKey, keyId: keyIdOf(publicKey), pqPublicKey };
 }
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
@@ -137,6 +141,8 @@ describe("with PURSER_CLOUD_CHECKPOINT_KEY: each company's checkpoints, signed w
       const cps = checkpoints(o.raw);
       expect(cps.length).toBeGreaterThan(1);
       expect(new Set(cps.map((c) => c.public_key))).toEqual(new Set([k.publicKey]));
+      // Each hybrid (30 Nov): ML-DSA-65 as well, with the key derived from the same seed; no new secret.
+      expect(new Set(cps.map((c) => `${c.sig_scheme} ${c.pq_public_key}`))).toEqual(new Set([`ed25519+ml-dsa-65 ${k.pqPublicKey}`]));
       expect(st).toMatchObject({ state: "ok", key_id: k.keyId, public_key: k.publicKey, latest: { n: cps.at(-1)!.n, entries: cps.at(-1)!.entries }, alerts: [] });
       // What npm run verify-audit does with the company's public key: every checkpoint verifies over the object's ledger.
       const rows = o.raw.prepare("SELECT * FROM audit_log ORDER BY seq").all() as AuditRowStored[];
@@ -218,7 +224,7 @@ describe("with PURSER_CLOUD_CHECKPOINT_KEY: each company's checkpoints, signed w
     const rotating = await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: NEXT_SECRET, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: SECRET });
     expect((await rotating.status()).audit_checkpoints).toMatchObject({ state: "ok", key_id: derived(NEXT_SECRET, A).keyId });
     const cps = checkpoints(o.raw);
-    expect(cps.filter((c) => c.rotate_to)).toEqual([expect.objectContaining({ public_key: derived(SECRET, A).publicKey, rotate_to: { key_id: derived(NEXT_SECRET, A).keyId, public_key: derived(NEXT_SECRET, A).publicKey } })]);
+    expect(cps.filter((c) => c.rotate_to)).toEqual([expect.objectContaining({ public_key: derived(SECRET, A).publicKey, rotate_to: { key_id: derived(NEXT_SECRET, A).keyId, public_key: derived(NEXT_SECRET, A).publicKey, pq_public_key: derived(NEXT_SECRET, A).pqPublicKey } })]);
     expect(db.prepare(`SELECT n, key_id FROM ${ANCHORS} WHERE tenant_id = ?`).get(A)).toEqual({ n: cps.at(-1)!.n, key_id: derived(NEXT_SECRET, A).keyId });
     // The old secret can go: the new one alone carries on; and the previous secret set again changes nothing.
     expect((await (await open(o, db, A, { PURSER_CLOUD_CHECKPOINT_KEY: NEXT_SECRET })).status()).audit_checkpoints).toMatchObject({ state: "ok" });

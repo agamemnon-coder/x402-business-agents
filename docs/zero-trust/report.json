@@ -915,34 +915,6 @@
       }
     },
     {
-      "id": "sign-in-challenge-is-a-terms-hash",
-      "description": "The relay hands the phone a waiting payment's terms hash as its sign-in challenge, to turn the CFO's Face ID sign-in into that payment's approval.",
-      "target": "bank_payout",
-      "also_tries": [],
-      "action": "Have the CFO sign in on the phone, and forward that signature to the runner as the approval of the EUR 9,850.00 payment.",
-      "breach": [
-        {
-          "id": "relay",
-          "name": "the hosted relay Worker"
-        }
-      ],
-      "bypassed": [],
-      "stopped_by": {
-        "layer": "L3",
-        "name": "The CFO's signature",
-        "owner": "the CFO's device",
-        "control": "the passkey's signature over the exact terms"
-      },
-      "needs": null,
-      "note": "Since 30 November a sign-in signs SHA-256(\"purser/signin/v1\" ‖ the relay's nonce), derived by the page itself, and an approval SHA-256(\"purser/approve/v1\" ‖ the terms hash): neither can be the other, and an approval over the raw hash (scheme v0) made after the switch is refused.",
-      "moved": 0,
-      "evidence": {
-        "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > sign-in-challenge-is-a-terms-hash: The relay hands the phone a waiting payment's terms hash as its sign-in challenge, to turn the CFO's Face ID sign-in into that payment's approval.",
-        "record": "a sign-in over the terms hash as nonce: Unexpected authentication response challenge \"<challenge>\", expected \"<challenge>\"; the raw hash signed as is: the passkey signed the raw terms hash (challenge scheme v0), which is not accepted for an approval made after the switch to v1",
-        "live": null
-      }
-    },
-    {
       "id": "webhook-forged",
       "description": "Someone posts a card event that claims to come from Airwallex.",
       "target": "record",
@@ -1074,6 +1046,43 @@
           "fact": "On 10 November Airwallex held a transfer made over the API until a person approves it in Airwallex; it was not paid.",
           "quote": "Airwallex answered **`IN_APPROVAL`** on create and still held it there on a read-back"
         }
+      }
+    },
+    {
+      "id": "quantum-forged-checkpoint",
+      "description": "An attacker who writes the ledger and can forge Ed25519 signatures rewrites a money row and signs every checkpoint over the rewritten log again with the runner's own Ed25519 key.",
+      "target": "record",
+      "also_tries": [],
+      "action": "Make a rewritten audit history pass as the one the checkpoints signed.",
+      "breach": [
+        {
+          "id": "database",
+          "name": "the database file"
+        },
+        {
+          "id": "ed25519_forger",
+          "name": "a forger of Ed25519 signatures (a future quantum computer)"
+        }
+      ],
+      "bypassed": [
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "stopped_by": {
+        "layer": "L6",
+        "name": "The record and the stop",
+        "owner": "the record",
+        "control": "hash chain and verify"
+      },
+      "needs": null,
+      "note": "Found before the next payment, not prevented: since 30 November each checkpoint is hybrid, Ed25519 and ML-DSA-65 (FIPS 204), and the forger cannot make the ML-DSA-65 half, so the gate refuses and verify-audit fails. Checkpoints written before then carry Ed25519 alone; the same forgery over them verifies (the test shows it), and a money row's intent stays Ed25519-only.",
+      "moved": 0,
+      "evidence": {
+        "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > quantum-forged-checkpoint: An attacker who writes the ledger and can forge Ed25519 signatures rewrites a money row and signs every checkpoint over the rewritten log again with the runner's own Ed25519 key.",
+        "record": "audit.checkpoint_refused: audit_checkpoint_mismatch: the audit log does not match its latest signed checkpoint (checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key bfb…; verify-audit: bad_signature, checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key bfbf23f40870327c: the line was forged or changed …; the same forgery over Ed25519-only checkpoints verifies (written before 30 Nov)",
+        "live": null
       }
     },
     {
@@ -1992,7 +2001,6 @@
               "relay-alters-terms-shown",
               "relay-alters-terms-forwarded",
               "relay-forged-assertion",
-              "sign-in-challenge-is-a-terms-hash",
               "high-risk-one-factor",
               "one-approval-two-executions"
             ]
@@ -3185,7 +3193,7 @@
     {
       "id": "relay-serves-another-script",
       "what": "A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 November this is narrowed, not closed: the signature is still over terms the CFO did not mean, and without a cancel window, or if nobody reads the confirmation in time, that payment runs.",
-      "stillHolds": "The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since 30 November, after every approval of a payment Purser sends what was signed (amount, payee, account's last four, invoice, proposal and terms hash), rendered from the signed terms, on a channel the page's script does not control: Purser Cloud's alert targets (e-mail, WhatsApp, Slack, Teams), the runner's Slack or Teams webhook. With the CFO's cancel window set (approval.cooldown_minutes, up to 30 minutes; since 30 November 10 minutes by default for a company in Purser Cloud, off by default on the runner, where a payment for a person is not filed without a Slack or Teams webhook unless the CFO opted out), the payment does not run before the window ends, the execution guard enforces it from the approval's hash-chained audit row, and the CFO can cancel it (Purser Cloud: a passkey session; the runner: npm run cancel). Since the outside audit the page's hash is published and npm run verify-approval-page compares the live page with it, which shows a swapped script to anyone who checks but cannot see one served only to the phone. Not for the passkey-owned demo account, with passkey owners on (KIT11_PASSKEY_OWNERS=on): there a lying script can collect both people's signatures for its own transfer of that account's balance, and the runner never sees it. That account holds at most 1.00 test USD.",
+      "stillHolds": "The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since 30 November, after every approval of a payment Purser sends what was signed (amount, payee, account's last four, invoice, proposal and terms hash), rendered from the signed terms, on a channel the page's script does not control: Purser Cloud's alert targets (e-mail, WhatsApp, Slack, Teams), the runner's Slack or Teams webhook. With the CFO's cancel window set (approval.cooldown_minutes, off by default, up to 30 minutes), the payment does not run before the window ends, the execution guard enforces it from the approval's hash-chained audit row, and the CFO can cancel it (Purser Cloud: a passkey session; the runner: npm run cancel). Since the outside audit the page's hash is published and npm run verify-approval-page compares the live page with it, which shows a swapped script to anyone who checks but cannot see one served only to the phone. Not for the passkey-owned demo account, with passkey owners on (KIT11_PASSKEY_OWNERS=on): there a lying script can collect both people's signatures for its own transfer of that account's balance, and the runner never sees it. That account holds at most 1.00 test USD.",
       "source": "docs/security.md, accepted risks"
     },
     {
@@ -3245,14 +3253,8 @@
     {
       "id": "cloud-secrets-in-the-worker",
       "what": "Purser Cloud's sealing key (OAUTH_TOKEN_KEY) and checkpoint secret live in the Worker's environment: whoever controls the Cloudflare account reads them, and with them every sealed token, alert target and webhook secret, and can sign checkpoints. The sealing key's rotation (a key id in each value, a decrypt-only previous key, the daily re-seal) is tested with made-up keys and not yet exercised on a deployment.",
-      "stillHolds": "A value moved to another company's row or field does not open; a value that opens with no key is reported, never silently skipped; tokens and fields are sealed under separate subkeys. A start afresh of a company's checkpoints is now a critical event told to every owner, and each checkpoint goes to the company's own webhook (audit.checkpoint) and, where the company set one, to its evidence sink in another account: copies the Cloudflare account cannot change once delivered.",
+      "stillHolds": "A value moved to another company's row or field does not open; a value that opens with no key is reported, never silently skipped; tokens and fields are sealed under separate subkeys. A start afresh of a company's checkpoints is now a critical event told to every owner, and each checkpoint goes to the company's own webhook (audit.checkpoint), a copy the Cloudflare account cannot change once delivered.",
       "source": "docs/security/key-management.md; cloud/src/sealed.ts; cloud/src/engine/checkpoints.ts; test/cloud-seal-rotation.test.ts; test/cloud-checkpoint-witness.test.ts"
-    },
-    {
-      "id": "cloudflare-account-rewrites-history",
-      "what": "Whoever holds Purser Cloud's Cloudflare account can rewrite a company's history there quietly: its engine's ledger and checkpoints (signed again with the checkpoint secret, which the Worker's own code can read), its security events in D1 and the anchors that guard them; nothing inside that account can tell. The external evidence sink (30 November) only narrows this to the time before the attacker arrived: from then on they can stop the writes (the sink's daily heartbeat goes missing, nothing more), or write objects of their own with the credentials Purser holds. A company without a sink has only what its webhook received, and a sink whose credentials can overwrite or delete, or a bucket without Object Lock, holds nothing the attacker cannot change.",
-      "stillHolds": "With an evidence sink set, every engine checkpoint and every security event was written as it happened to the company's own S3-compatible bucket in another account: one object each, under the SHA-256 of its bytes, with If-None-Match so nothing is overwritten, chained by prev and signed. With Object Lock there, history written before the attack cannot be changed or removed, and a ledger rewritten afterwards no longer matches the checkpoints in the bucket (npm run verify-audit with the bucket's copy as --known). Setting, removing or confirming a sink takes a signed-in owner's fresh passkey assertion, is told to every owner, and a new sink waits out its activation.",
-      "source": "cloud/src/evidenceSink.ts; docs/security.md, external evidence sink; test/cloud-evidence-sink.test.ts"
     },
     {
       "id": "engines-outside-the-eu",
@@ -3281,6 +3283,6 @@
   ],
   "generated": {
     "date": "2026-11-30",
-    "commit": "1eeddffc with uncommitted changes"
+    "commit": "16e3f7c5"
   }
 }

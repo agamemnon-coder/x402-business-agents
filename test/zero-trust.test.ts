@@ -1284,6 +1284,99 @@ SCENARIOS["emergency-stop-ignored"] = async () => {
 };
 
 // ---------------------------------------------------------------------------------------------------------------------
+// A future quantum computer against the record (30 Nov; docs/security/post-quantum.md). The attacker writes the ledger and
+// can make an Ed25519 signature under any public key it sees: simulated by an oracle that signs with the runner's
+// Ed25519 key and holds nothing else (not the seed the ML-DSA-65 key is derived from). It rewrites a money row, recomputes
+// the hash chain, and signs every checkpoint and intent over the new history again, keeping the ML-DSA-65 signatures it
+// cannot make. The gate before a payment refuses, and the offline verifier fails on ML-DSA-65. The same forgery over
+// Ed25519-only checkpoints (the format before 30 November) verifies: that residual is shown here too.
+SCENARIOS["quantum-forged-checkpoint"] = async () => {
+  const { useCheckpointKey } = await import("./support/checkpointKey.js");
+  const cpm = await import("../src/audit/checkpoint.js");
+  const { checkpointRefusal, resetCheckpointMemory, writeCheckpoint } = await import("../src/audit/checkpointer.js");
+  const { AUDIT_GUARDS } = await import("../src/audit/intact.js");
+  const { audit, verifyAuditChain } = await import("../src/audit/log.js");
+  const { openDb } = await import("../src/db/open.js");
+  const { sha256Hex } = await import("../src/lib/terms.js");
+  const { jcs } = await import("@metalntwx/metal-pay/mandates");
+  const { sign } = await import("node:crypto");
+  const { writeFileSync } = await import("node:fs");
+  type Line = import("../src/audit/checkpoint.js").Checkpoint | import("../src/audit/checkpoint.js").Intent;
+  const fx = useCheckpointKey({ file: true });
+  try {
+    const db = openDb(":memory:");
+    audit(db, "system", "refund.paid", "rf-1", { amount: "120.00", currency: "EUR", origin: null });
+    audit(db, "system", "x.note", "n-1", { origin: null });
+    expect(writeCheckpoint(db)).toMatchObject({ ok: true });
+    const original = readFileSync(fx.file!, "utf8");
+    const rows = () => db.prepare("SELECT * FROM audit_log ORDER BY seq").all() as AuditRow[];
+    type AuditRow = { seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string; prev_hash: string; row_hash: string };
+    // 1. The log: the refund's amount rewritten, every hash after it recomputed (the chain verifies again).
+    const sqls = AUDIT_GUARDS.map((n) => (db.prepare("SELECT sql FROM sqlite_master WHERE name = ?").get(n) as { sql: string }).sql);
+    for (const n of AUDIT_GUARDS) db.exec(`DROP TRIGGER ${n}`);
+    const newHash = new Map<number, string>();
+    let prev = "0".repeat(64);
+    for (const r of rows()) {
+      const payload = r.seq === 1 ? r.payload_json.replace("120.00", "12.00") : r.payload_json;
+      const h = sha256Hex(prev + jcs({ seq: r.seq, ts: r.ts, actor: r.actor, event: r.event, subject: r.subject, payload: JSON.parse(payload) }));
+      db.prepare("UPDATE audit_log SET payload_json = ?, prev_hash = ?, row_hash = ? WHERE seq = ?").run(payload, prev, h, r.seq);
+      newHash.set(r.seq, h);
+      prev = h;
+    }
+    for (const s of sqls) db.exec(s);
+    expect(verifyAuditChain(db).ok).toBe(true);
+    // 2. The checkpoints and intents signed again over it: Ed25519 by the forger's oracle, ML-DSA-65 left as it was.
+    const oracle = (text: string) => sign(null, Buffer.from(text, "utf8"), fx.key.key).toString("base64url");
+    const forgeFile = (text: string) => {
+      let prevId = "0".repeat(64);
+      return cpm.splitCheckpointFile(text).map((l) => {
+        const x = cpm.parseCheckpoint(l) as Line;
+        if (x.v === cpm.INTENT_SCHEMA) {
+          const { sig: _s, ...b } = { ...x, row_hash: newHash.get((x as { seq: number }).seq)! };
+          return `${JSON.stringify({ ...b, sig: oracle(jcs(b as never)) })}\n`;
+        }
+        const c = x as import("../src/audit/checkpoint.js").Checkpoint;
+        const { sig: _s, pq_sig, ...b } = { ...c, head: c.entries === 0 ? c.head : newHash.get(c.entries)!, prev: prevId };
+        const forged = { ...b, sig: oracle(jcs(b as never)), ...(pq_sig ? { pq_sig } : {}) };
+        prevId = cpm.checkpointId(forged as never);
+        return `${JSON.stringify(forged)}\n`;
+      }).join("");
+    };
+    writeFileSync(fx.file!, forgeFile(original));
+    expect(cpm.splitCheckpointFile(original).map((l) => (cpm.parseCheckpoint(l) as Line).v === cpm.CHECKPOINT_SCHEMA ? (cpm.parseCheckpoint(l) as { sig_scheme?: string }).sig_scheme : "intent").filter((s) => s !== "intent"))
+      .toEqual(expect.arrayContaining(["ed25519+ml-dsa-65"]));
+    // 3. A fresh process: the gate before a payment refuses; the offline verifier fails on ML-DSA-65.
+    resetCheckpointMemory(db);
+    const refused = checkpointRefusal(db, "payment");
+    expect(refused).toMatch(/^audit_checkpoint_mismatch: .*ML-DSA-65 signature does not verify/);
+    expect(events(db, "audit.checkpoint_refused")).toHaveLength(1);
+    const offline = cpm.verifyCheckpointedLedger({ rows: rows() as never, checkpoints: readFileSync(fx.file!, "utf8"), trusted: [fx.key.publicKey] });
+    expect(offline.problems[0]).toMatchObject({ code: "bad_signature" });
+    // The residual, for checkpoints written before 30 November: the same forgery over Ed25519-only checkpoints verifies.
+    const legacy = cpm.splitCheckpointFile(original).map((l) => {
+      const x = cpm.parseCheckpoint(l) as Line;
+      if (x.v === cpm.INTENT_SCHEMA) return x;
+      const { sig: _s, pq_sig: _p, sig_scheme: _m, pq_public_key: _k, rotate_to: _r, ...b } = x as import("../src/audit/checkpoint.js").Checkpoint;
+      return cpm.signCheckpoint(b, fx.key.key);
+    });
+    let lp = "0".repeat(64);
+    const relinked = legacy.map((x) => {
+      if (x.v === cpm.INTENT_SCHEMA) return `${JSON.stringify(x)}\n`;
+      const c = cpm.signCheckpoint({ ...(x as import("../src/audit/checkpoint.js").Checkpoint), prev: lp } as never, fx.key.key);
+      const { sig: _s, ...b } = c;
+      lp = cpm.checkpointId(c);
+      return `${JSON.stringify({ ...b, sig: c.sig })}\n`;
+    }).join("");
+    const legacyForged = cpm.verifyCheckpointedLedger({ rows: rows() as never, checkpoints: forgeFile(relinked), trusted: [fx.key.publicKey] });
+    expect(legacyForged).toMatchObject({ ok: true, schemes: { ed25519: expect.any(Number) } });
+    const moved = (db.prepare("SELECT COUNT(*) AS n FROM transfers").get() as { n: number }).n;
+    return { moved, control: "hash chain and verify", record: `audit.checkpoint_refused: ${refused!.slice(0, 160)}…; verify-audit: ${offline.problems[0]!.code}, ${offline.problems[0]!.detail.slice(0, 120)}…; the same forgery over Ed25519-only checkpoints verifies (written before 30 Nov)` };
+  } finally {
+    fx.restore();
+  }
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
 // The database, edited after the fact.
 
 // A payment was made and booked. Then rows are edited: the audit log (after its write guard is removed), a posted ledger

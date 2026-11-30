@@ -18,7 +18,7 @@ import { dirname, join, relative, sep } from "node:path";
 import type { DB } from "../db/open.js";
 import { keyIdOf, rawPublicKey } from "../audit/checkpoint.js";
 import type { AuditRowStored } from "../audit/log.js";
-import { manifestSignatureChecks, packResult, periodAuditRows, rowSha256, signManifest, verifyAuditPack, type AuditPack, type PackCheck, type PackResult, type PackSigner } from "../audit/pack.js";
+import { hybridManifestFields, manifestSignatureChecks, packResult, periodAuditRows, rowSha256, signManifest, signManifestPq, verifyAuditPack, type AuditPack, type PackCheck, type PackResult, type PackSigner } from "../audit/pack.js";
 import { sha256Hex } from "../lib/terms.js";
 import { RATIONALE_NOT_VIEWED, RATIONALE_VIEWED } from "../passkey/process.js";
 import { CONTROLS, FRAMEWORKS, HONEST_LINE, REQUIREMENTS, type Control, type FrameworkId, type LedgerEvidence, type Status } from "./controls.js";
@@ -86,6 +86,9 @@ export interface EvidenceManifest {
   files: { path: string; bytes: number; sha256: string }[];
   key_id: string;
   public_key: string;
+  /** Since 30 Nov: hybrid, ML-DSA-65 as well (pq_signature beside signature), with this ML-DSA-65 public key. */
+  sig_scheme?: "ed25519+ml-dsa-65";
+  pq_public_key?: string;
 }
 
 /** The files of the evidence, by path (POSIX, relative to its directory), as text. */
@@ -221,9 +224,9 @@ export function sealComplianceEvidence(files: Record<string, string>, signer: Pa
   const manifest: EvidenceManifest = {
     format: COMPLIANCE_EVIDENCE_FORMAT, period: summary.period, audit: summary.audit,
     files: Object.entries(body).map(([path, text]) => ({ path, bytes: Buffer.byteLength(text, "utf8"), sha256: sha256Hex(text) })),
-    key_id: keyIdOf(publicKey), public_key: publicKey,
+    key_id: keyIdOf(publicKey), public_key: publicKey, ...hybridManifestFields(signer),
   };
-  return { [MANIFEST]: json({ format: COMPLIANCE_EVIDENCE_FORMAT, note: EVIDENCE_NOTE, manifest, signature: signManifest(manifest, signer) }), ...body };
+  return { [MANIFEST]: json({ format: COMPLIANCE_EVIDENCE_FORMAT, note: EVIDENCE_NOTE, manifest, signature: signManifest(manifest, signer), pq_signature: signManifestPq(manifest, signer) }), ...body };
 }
 
 /** Writes the evidence into a new (or empty) directory; refuses one that already holds files. */
@@ -295,7 +298,7 @@ export function verifyComplianceEvidence(files: Record<string, string>, opts: { 
       && Array.isArray(m.files) && isObj(m.period) && isObj(m.audit) && typeof m.public_key === "string" && typeof m.key_id === "string";
     const man = m as unknown as EvidenceManifest;
     if (!add("format", shaped, shaped ? `${COMPLIANCE_EVIDENCE_FORMAT}, period ${String(man.period.from)} .. ${String(man.period.to)}` : `${MANIFEST} is missing or not a ${COMPLIANCE_EVIDENCE_FORMAT} manifest`)) return done();
-    for (const c of manifestSignatureChecks(man, (top as { signature: string }).signature, opts.trusted ?? [])) add(c.check, c.ok, c.detail, c.not_checked);
+    for (const c of manifestSignatureChecks(man, (top as { signature: string }).signature, opts.trusted ?? [], (top as { pq_signature?: unknown }).pq_signature)) add(c.check, c.ok, c.detail, c.not_checked);
 
     // Every file as the manifest lists it; none missing, none added.
     const why: string[] = [];

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="486" viewBox="0 0 960 486" role="img" aria-label="Six layers that do not trust each other: 54 attacks run, 54 stopped, money moved in 0. Test money only.">
 <title>Six layers that do not trust each other: 54 attacks run, 54 stopped, money moved in 0. Test money only.</title>
-<desc>Rings around the money, outermost first, as docs/zero-trust.md numbers them: L1, The agent (the model): trusted by nothing, so it stops nothing; L2, Purser's own checks (Purser's code): 16 stopped, for example injection-invoice; L3, The CFO's signature (the CFO's device): 21 stopped, for example changed-after-signing-at-payment; L4, Four eyes (a second person): 5 stopped, for example supplier-invoice-four-eyes; L5, The rail's own controls (the rail): 8 stopped, for example decision-code-over-card-limit; L6, The record and the stop (the record): 4 stopped, for example database-rows-edited. Each attack drawn crosses the rings it got past and stops at its own; the attacker of database-rows-edited holds the database file, the record itself, so it comes from the inside. 54 attacks run in the repository's test harness, 54 stopped, money moved in 0; from docs/zero-trust/report.json of 30 Nov 2026. Purser's code is the real code; Airwallex, Metal, the model and the phones are stand-ins. Test money only.</desc>
+<desc>Rings around the money, outermost first, as docs/zero-trust.md numbers them: L1, The agent (the model): trusted by nothing, so it stops nothing; L2, Purser's own checks (Purser's code): 16 stopped, for example injection-invoice; L3, The CFO's signature (the CFO's device): 20 stopped, for example changed-after-signing-at-payment; L4, Four eyes (a second person): 5 stopped, for example supplier-invoice-four-eyes; L5, The rail's own controls (the rail): 8 stopped, for example decision-code-over-card-limit; L6, The record and the stop (the record): 5 stopped, for example database-rows-edited. Each attack drawn crosses the rings it got past and stops at its own; the attacker of database-rows-edited holds the database file, the record itself, so it comes from the inside. 54 attacks run in the repository's test harness, 54 stopped, money moved in 0; from docs/zero-trust/report.json of 30 Nov 2026. Purser's code is the real code; Airwallex, Metal, the model and the phones are stand-ins. Test money only.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .bg{fill:#0d1117}.card{fill:#161b22;stroke:#3d444d}.ink{fill:#e6edf3}.muted{fill:#9198a1}.line{stroke:#3d444d;fill:none}.rose{fill:#fb7185}
@@ -76,8 +76,8 @@ text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 <rect x="452" y="192" width="5" height="56" rx="2.5" fill="#3b82f6"/>
 <text class="ink l" x="468" y="213">L3 · The CFO's signature<tspan class="muted s"> · the CFO's device</tspan></text>
 <text class="muted s" x="468" y="231">e.g. <tspan class="ink code">changed-after-signing-at-payment</tspan></text>
-<text class="ink big" x="876" y="227" text-anchor="end">21</text><text class="muted s" x="882" y="227">stopped</text>
-<rect x="468" y="239" width="136.11" height="3" rx="1.5" fill="#3d444d"/><rect class="bar b2" x="468" y="239" width="136.11" height="3" rx="1.5" fill="#3b82f6"/>
+<text class="ink big" x="876" y="227" text-anchor="end">20</text><text class="muted s" x="882" y="227">stopped</text>
+<rect x="468" y="239" width="129.63" height="3" rx="1.5" fill="#3d444d"/><rect class="bar b2" x="468" y="239" width="129.63" height="3" rx="1.5" fill="#3b82f6"/>
 <rect class="w3" x="449" y="251" width="496" height="62" rx="11" fill="#8b5cf6"/><rect class="card cd" x="452" y="254" width="490" height="56" rx="9" stroke-width="1.2"/>
 <rect x="452" y="254" width="5" height="56" rx="2.5" fill="#8b5cf6"/>
 <text class="ink l" x="468" y="275">L4 · Four eyes<tspan class="muted s"> · a second person</tspan></text>
@@ -94,7 +94,7 @@ text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 <rect x="452" y="378" width="5" height="56" rx="2.5" fill="#f59e0b"/>
 <text class="ink l" x="468" y="399">L6 · The record and the stop<tspan class="muted s"> · the record</tspan></text>
 <text class="muted s" x="468" y="417">e.g. <tspan class="ink code">database-rows-edited</tspan></text>
-<text class="ink big" x="876" y="413" text-anchor="end">4</text><text class="muted s" x="882" y="413">stopped</text>
-<rect x="468" y="425" width="25.93" height="3" rx="1.5" fill="#3d444d"/><rect class="bar b5" x="468" y="425" width="25.93" height="3" rx="1.5" fill="#f59e0b"/>
+<text class="ink big" x="876" y="413" text-anchor="end">5</text><text class="muted s" x="882" y="413">stopped</text>
+<rect x="468" y="425" width="32.41" height="3" rx="1.5" fill="#3d444d"/><rect class="bar b5" x="468" y="425" width="32.41" height="3" rx="1.5" fill="#f59e0b"/>
 <text class="muted s" x="18" y="473">In the repository's test harness: Purser's code is the real code; Airwallex, Metal, the model and the phones are stand-ins. Test money only.</text>
 </svg>

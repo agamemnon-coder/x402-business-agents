@@ -1,0 +1,270 @@
+// npm run cbom: the Cryptography Bill of Materials (CycloneDX 1.6, docs/security/cbom.cdx.json). Every cryptographic
+// asset the product code uses (src, cloud/src, worker/src; generated *.gen.ts copies aside), where each is used (the
+// files, found by scanning the code with each asset's own patterns, never typed by hand), and its quantum status: what a
+// large quantum computer would do to it, and what stands against that here (docs/security/post-quantum.md).
+// test/cbom.test.ts greps the code with its own list of tokens and holds this file to it, so it cannot go stale.
+//
+//   npm run cbom            writes docs/security/cbom.cdx.json
+//   npm run cbom -- --check exits 1 when the committed file is not what this generates
+
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+export const CBOM_PATH = "docs/security/cbom.cdx.json";
+export const SCAN_ROOTS = ["src", "cloud/src", "worker/src"] as const;
+
+const root = resolve(import.meta.dirname, "..");
+
+type Primitive = "drbg" | "mac" | "signature" | "hash" | "kdf" | "key-agree" | "kem" | "ae" | "block-cipher" | "pke" | "other";
+type Fn = "generate" | "keygen" | "encrypt" | "decrypt" | "digest" | "tag" | "keyderive" | "sign" | "verify" | "other";
+
+interface Asset {
+  name: string;
+  ref: string;
+  /** Algorithm properties (CycloneDX 1.6 cryptoProperties.algorithmProperties), or a protocol. */
+  algorithm?: { primitive: Primitive; parameterSetIdentifier?: string; curve?: string; mode?: string; cryptoFunctions: Fn[]; classicalSecurityLevel?: number; nistQuantumSecurityLevel: number };
+  oid?: string;
+  protocol?: { type: "tls"; version: string; cipherSuites: { name: string; algorithms: string[]; identifiers: string[] }[] };
+  /** Whether a file uses it (its text); none: no file in this repository (a property of a platform). */
+  uses?: (text: string, path: string) => boolean;
+  usedFor: string;
+  quantum: string;
+  /** Who implements it here. */
+  implementation: string;
+}
+
+const has = (...res: RegExp[]) => (text: string) => res.some((r) => r.test(text));
+const ed25519Re = /"(?:Ed25519|ed25519)"/;
+
+export const ASSETS: Asset[] = [
+  {
+    name: "SHA-256", ref: "crypto/algorithm/sha-256", oid: "2.16.840.1.101.3.4.2.1",
+    algorithm: { primitive: "hash", parameterSetIdentifier: "256", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
+    uses: has(/createHash\("sha256"/, /digest\("SHA-256"/, /hash: "SHA-256"/),
+    usedFor: "the audit log's and the ledger's hash chains, terms hashes (the passkey's challenge), checkpoint and key ids, manifests' row digests, content hashes",
+    quantum: "Not broken by a known quantum attack: Grover's search leaves about 128 bits against preimages; collisions stay out of reach (NIST category 2). Kept.",
+    implementation: "node:crypto and WebCrypto (the platform's)",
+  },
+  {
+    name: "SHA-384", ref: "crypto/algorithm/sha-384", oid: "2.16.840.1.101.3.4.2.2",
+    algorithm: { primitive: "hash", parameterSetIdentifier: "384", cryptoFunctions: ["digest"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 4 },
+    uses: has(/"sha384"/, /digest\("SHA-384"/),
+    usedFor: "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it",
+    quantum: "Not broken by a known quantum attack (NIST category 4).",
+    implementation: "node:crypto",
+  },
+  {
+    name: "SHA-512", ref: "crypto/algorithm/sha-512", oid: "2.16.840.1.101.3.4.2.3",
+    algorithm: { primitive: "hash", parameterSetIdentifier: "512", cryptoFunctions: ["digest"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    uses: has(/"sha512"/, /digest\("SHA-512"/),
+    usedFor: "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519",
+    quantum: "Not broken by a known quantum attack (NIST category 5).",
+    implementation: "node:crypto",
+  },
+  {
+    name: "SHA-1", ref: "crypto/algorithm/sha-1", oid: "1.3.14.3.2.26",
+    algorithm: { primitive: "hash", parameterSetIdentifier: "160", cryptoFunctions: ["digest"], classicalSecurityLevel: 63, nistQuantumSecurityLevel: 0 },
+    uses: has(/"sha1"/, /digest\("SHA-1"/),
+    usedFor: "only where an outside format requires it: Apple Wallet pass manifests, and certificate or time-stamp identifiers that name it; never for a signature Purser relies on",
+    quantum: "Already weak against collisions without a quantum computer; used only as the outside formats require, never to sign or to pin anything here.",
+    implementation: "node:crypto and WebCrypto",
+  },
+  {
+    name: "HMAC-SHA-256", ref: "crypto/algorithm/hmac-sha-256", oid: "1.2.840.113549.2.9",
+    algorithm: { primitive: "mac", parameterSetIdentifier: "256", cryptoFunctions: ["tag", "verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 2 },
+    uses: has(/createHmac\("sha256"/, /"HMAC"/),
+    usedFor: "webhook signatures (ours and the partners'), session and API-key digests, the relay's tokens",
+    quantum: "Symmetric: Grover's search at most halves the key's strength; a 256-bit key keeps about 128 bits. Kept.",
+    implementation: "node:crypto and WebCrypto",
+  },
+  {
+    name: "HKDF-SHA-256", ref: "crypto/algorithm/hkdf-sha-256",
+    algorithm: { primitive: "kdf", parameterSetIdentifier: "256", cryptoFunctions: ["keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
+    uses: has(/hkdf(?:Sync)?\("sha256"/, /"HKDF"/),
+    usedFor: "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291)",
+    quantum: "Symmetric (HMAC-SHA-256 inside): not broken by a known quantum attack. Kept.",
+    implementation: "node:crypto and WebCrypto",
+  },
+  {
+    name: "AES-256-GCM", ref: "crypto/algorithm/aes-256-gcm", oid: "2.16.840.1.101.3.4.1.46",
+    algorithm: { primitive: "ae", parameterSetIdentifier: "256", mode: "gcm", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    uses: (t) => /createCipheriv\("aes-256-gcm"|createDecipheriv\("aes-256-gcm"/.test(t) || (/"AES-GCM"/.test(t) && !/aes128gcm/.test(t)),
+    usedFor: "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), and the ICC exchange's content keys",
+    quantum: "Grover's search leaves about 128 bits: fine against harvest-now-decrypt-later for what is sealed at rest. Kept.",
+    implementation: "node:crypto and WebCrypto",
+  },
+  {
+    name: "AES-128-GCM", ref: "crypto/algorithm/aes-128-gcm", oid: "2.16.840.1.101.3.4.1.6",
+    algorithm: { primitive: "ae", parameterSetIdentifier: "128", mode: "gcm", cryptoFunctions: ["encrypt"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    uses: (t) => /"AES-GCM"/.test(t) && /aes128gcm/.test(t),
+    usedFor: "Web Push messages (RFC 8188 aes128gcm, as the push standard fixes it), a short notice to the CFO's phone",
+    quantum: "Grover's search leaves about 64 bits in theory; the standard fixes it, and the message is a short-lived notice. The ECDH P-256 key agreement in front of it is the weaker part (below).",
+    implementation: "WebCrypto",
+  },
+  {
+    name: "Ed25519", ref: "crypto/algorithm/ed25519", oid: "1.3.101.112",
+    algorithm: { primitive: "signature", curve: "Edwards25519", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    uses: (t) => ed25519Re.test(t),
+    usedFor: "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, agents' signed offers, Visa TAP message signatures, agent identity keys",
+    quantum: "Broken by Shor's algorithm on a large quantum computer. Since 30 Nov 2026 checkpoints and manifests are hybrid with ML-DSA-65 (both must verify); records before are Ed25519-only and labelled; intents stay Ed25519 (per row, short-lived).",
+    implementation: "node:crypto and WebCrypto",
+  },
+  {
+    name: "ML-DSA-65", ref: "crypto/algorithm/ml-dsa-65", oid: "2.16.840.1.101.3.4.3.18",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "65", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
+    uses: has(/@noble\/post-quantum\/ml-dsa\.js/),
+    usedFor: "the post-quantum half of hybrid audit checkpoints and signed manifests (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256",
+    quantum: "Post-quantum (FIPS 204, module-lattice). Paired with Ed25519, never alone: a flaw in either is not enough to forge.",
+    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily",
+  },
+  {
+    name: "ECDSA P-256", ref: "crypto/algorithm/ecdsa-p256", oid: "1.2.840.10045.4.3.2",
+    algorithm: { primitive: "signature", curve: "nist/P-256", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    uses: has(/"ECDSA"/, /"ES256"/, /namedCurve: "(?:P-256|prime256v1)"/, /generateKeyPair(?:Sync)?\("ec"/),
+    usedFor: "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens",
+    quantum: "Broken by Shor's algorithm. WebAuthn platforms offer no post-quantum algorithm yet; an approval expires in minutes, so the residual risk is the long-term forgery of old approvals, which the hybrid checkpoints over the audit log answer. Migration: COSE ML-DSA (draft) when FIDO platforms ship it.",
+    implementation: "WebCrypto, node:crypto, @simplewebauthn/server; the authenticator on the device",
+  },
+  {
+    name: "ECDH P-256", ref: "crypto/algorithm/ecdh-p256", oid: "1.2.840.10045.2.1",
+    algorithm: { primitive: "key-agree", curve: "nist/P-256", cryptoFunctions: ["keygen", "keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    uses: has(/"ECDH"/),
+    usedFor: "Web Push message encryption (RFC 8291), as the push standard fixes it",
+    quantum: "Broken by Shor's algorithm: a recorded push could be decrypted later. A push carries a short notice, never terms, keys or money data.",
+    implementation: "WebCrypto",
+  },
+  {
+    name: "RSA", ref: "crypto/algorithm/rsa", oid: "1.2.840.113549.1.1.11",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "2048+", cryptoFunctions: ["verify", "sign"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
+    uses: has(/"RSASSA-PKCS1-v1_5"/, /"RS256"/, /"rsa"/, /generateKeyPair(?:Sync)?\("rsa"/),
+    usedFor: "verifying others' signatures where they use it: Google sign-in and OIDC ID tokens (RS256), WebAuthn RS256 passkeys, eIDAS and time-stamp certificates, Apple Wallet pass signing",
+    quantum: "Broken by Shor's algorithm. Used only where an outside party chose it; nothing of Purser's own is signed with it to last.",
+    implementation: "WebCrypto and node:crypto",
+  },
+  {
+    name: "RSA-OAEP", ref: "crypto/algorithm/rsa-oaep", oid: "1.2.840.113549.1.1.7",
+    algorithm: { primitive: "pke", parameterSetIdentifier: "2048+", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
+    uses: has(/"RSA-OAEP(?:-256)?"/),
+    usedFor: "the ICC exchange's JWE key transport (RSA-OAEP / RSA-OAEP-256 with A256GCM), as that partner's format fixes it",
+    quantum: "Broken by Shor's algorithm: a recorded exchange could be opened later (harvest now, decrypt later). The partner's format fixes it; what it carries is a short-lived token over TLS, which is itself hybrid post-quantum at our edge.",
+    implementation: "node:crypto",
+  },
+  {
+    name: "ECDSA secp256k1", ref: "crypto/algorithm/ecdsa-secp256k1",
+    algorithm: { primitive: "signature", curve: "secg/secp256k1", cryptoFunctions: ["sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    uses: has(/\b(?:privateKeyToAccount|signTypedData|recoverTypedDataAddress|secp256k1)\b/),
+    usedFor: "on-chain mandates and x402 payments (EIP-712 typed data, Alta/Metal testnet; test money only)",
+    quantum: "Broken by Shor's algorithm, as for every EVM chain today; the chain, not Purser, would have to move. Testnet only.",
+    implementation: "viem (@noble/curves inside)",
+  },
+  {
+    name: "Keccak-256", ref: "crypto/algorithm/keccak-256",
+    algorithm: { primitive: "hash", parameterSetIdentifier: "256", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
+    uses: has(/\bkeccak256\b/),
+    usedFor: "EVM hashing: mandate references, EIP-712 digests, addresses",
+    quantum: "Not broken by a known quantum attack (as SHA-256). Kept.",
+    implementation: "viem (@noble/hashes inside)",
+  },
+  {
+    name: "CSPRNG", ref: "crypto/algorithm/csprng",
+    algorithm: { primitive: "drbg", cryptoFunctions: ["generate"], nistQuantumSecurityLevel: 0 },
+    uses: has(/\b(?:randomBytes|getRandomValues|randomUUID)\b/),
+    usedFor: "nonces, IVs, challenges, ids, secrets",
+    quantum: "The platform's generator (OpenSSL in Node, BoringSSL in workerd); a quantum computer does not predict it. (Level 0 here means no level claimed.)",
+    implementation: "node:crypto and WebCrypto",
+  },
+  {
+    name: "TLS 1.3 (Cloudflare edge)", ref: "crypto/protocol/tls-1.3",
+    protocol: {
+      type: "tls", version: "1.3",
+      cipherSuites: [
+        { name: "TLS_AES_128_GCM_SHA256 with X25519MLKEM768", algorithms: ["crypto/algorithm/aes-128-gcm", "crypto/algorithm/sha-256"], identifiers: ["0x13,0x01", "group 0x11EC"] },
+        { name: "TLS_AES_256_GCM_SHA384 with X25519MLKEM768", algorithms: ["crypto/algorithm/aes-256-gcm", "crypto/algorithm/sha-384"], identifiers: ["0x13,0x02", "group 0x11EC"] },
+      ],
+    },
+    usedFor: "every connection to kit11.max-31b.workers.dev and purser-try.max-31b.workers.dev (terminated by Cloudflare, not by code here)",
+    quantum: "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) when the client offers it: recorded on 2026-11-30 for both hosts (scripts/pq-tls-check.ts, nightly). A client that offers only X25519 gets X25519 (classical). Certificates are classical (ECDSA/RSA): forgery needs a quantum computer at connection time, not later.",
+    implementation: "Cloudflare's edge (BoringSSL)",
+  },
+];
+
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? files(p) : /\.(ts|js)$/.test(f) && !/\.gen\.ts$/.test(f) && !/\.d\.ts$/.test(f) ? [p] : [];
+  }).sort();
+}
+
+/** Where each asset is used: the files whose text its patterns match. */
+export function occurrences(): Map<string, string[]> {
+  const out = new Map<string, string[]>(ASSETS.map((a) => [a.ref, []]));
+  for (const dir of SCAN_ROOTS) {
+    for (const f of files(join(root, dir))) {
+      const rel = f.slice(root.length + 1).split("\\").join("/");
+      const text = readFileSync(f, "utf8");
+      for (const a of ASSETS) if (a.uses?.(text, rel)) out.get(a.ref)!.push(rel);
+    }
+  }
+  return out;
+}
+
+export function buildCbom(): Record<string, unknown> {
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { name: string; version: string; dependencies: Record<string, string> };
+  const where = occurrences();
+  const components = ASSETS.map((a) => ({
+    type: "cryptographic-asset",
+    "bom-ref": a.ref,
+    name: a.name,
+    cryptoProperties: {
+      assetType: a.protocol ? "protocol" : "algorithm",
+      ...(a.algorithm ? { algorithmProperties: { ...a.algorithm, executionEnvironment: "software-plain-ram", implementationPlatform: "generic", certificationLevel: ["none"] } } : {}),
+      ...(a.protocol ? { protocolProperties: a.protocol } : {}),
+      ...(a.oid ? { oid: a.oid } : {}),
+    },
+    ...(where.get(a.ref)!.length ? { evidence: { occurrences: where.get(a.ref)!.map((location) => ({ location })) } } : {}),
+    properties: [
+      { name: "purser:quantum-status", value: a.quantum },
+      { name: "purser:used-for", value: a.usedFor },
+      { name: "purser:implementation", value: a.implementation },
+    ],
+  }));
+  const body = {
+    bomFormat: "CycloneDX",
+    specVersion: "1.6",
+    version: 1,
+    metadata: {
+      component: { type: "application", "bom-ref": "purser", name: pkg.name, version: pkg.version },
+      tools: { components: [{ type: "application", name: "scripts/cbom.ts (npm run cbom)" }] },
+      properties: [
+        { name: "purser:scope", value: `${SCAN_ROOTS.join(", ")} (generated *.gen.ts copies aside), and the TLS that Cloudflare terminates in front of the two public Workers` },
+        { name: "purser:post-quantum", value: "docs/security/post-quantum.md" },
+        { name: "purser:pq-library", value: `@noble/post-quantum ${pkg.dependencies["@noble/post-quantum"] ?? "(not a dependency)"}` },
+      ],
+    },
+    components,
+    dependencies: [{ ref: "purser", dependsOn: ASSETS.map((a) => a.ref) }],
+  };
+  // A serial number from the content: the same code gives the same file, byte for byte.
+  const h = createHash("sha256").update(JSON.stringify(body)).digest("hex");
+  const { bomFormat, specVersion, ...rest } = body;
+  return { bomFormat, specVersion, serialNumber: `urn:uuid:${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16]!, 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`, ...rest };
+}
+
+function main(argv: string[]): void {
+  const text = `${JSON.stringify(buildCbom(), null, 2)}\n`;
+  const path = join(root, CBOM_PATH);
+  if (argv.includes("--check")) {
+    let committed = "";
+    try { committed = readFileSync(path, "utf8"); } catch { /* missing */ }
+    if (committed !== text) { console.error(`cbom: ${CBOM_PATH} is not what npm run cbom generates now; run it and commit the file`); process.exit(1); }
+    console.log(`cbom: ${CBOM_PATH} is up to date`);
+    return;
+  }
+  writeFileSync(path, text);
+  const n = ASSETS.length;
+  console.log(`cbom: wrote ${CBOM_PATH}: ${n} cryptographic assets`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));

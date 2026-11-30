@@ -1,0 +1,38 @@
+# Post-quantum TLS (30 November): do our two public test hosts, the relay Worker (kit11.max-31b.workers.dev) and the
+# hosted /try (purser-try.max-31b.workers.dev), negotiate the hybrid post-quantum key exchange X25519MLKEM768 (X25519
+# with ML-KEM-768, FIPS 203) in TLS 1.3? scripts/pq-tls-check.ts offers that group alone, checks the certificate against
+# Node's own root store, and reads Cloudflare's /cdn-cgi/trace (kex=) over the same connection; a host passes only when
+# both say X25519MLKEM768. Node runs the script as it is (type stripping): no npm install, no dependency. Read-only:
+# nothing is sent but a GET of the public trace page. What it means and the recorded result: docs/security/post-quantum.md.
+name: pq-tls
+on:
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: X25519MLKEM768 on our public hosts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Check the key exchange (Node's OpenSSL must have ML-KEM)
+        run: |
+          node -e 'console.log(`Node ${process.versions.node}, OpenSSL ${process.versions.openssl}`)'
+          node scripts/pq-tls-check.ts | tee pq-tls.txt
+          { echo '```'; cat pq-tls.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

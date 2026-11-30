@@ -61,7 +61,8 @@ export const LAYERS: readonly Layer[] = [
 /** What an attacker may be assumed to control. */
 export type ComponentId =
   | "agent_output" | "document" | "agent_key" | "relay" | "phone_page" | "approval_in_transit"
-  | "second_phone_page" | "decision_code" | "stored_terms" | "database" | "network" | "webhook_sender" | "other_tenant" | "stolen_session" | "cfo_face_id";
+  | "second_phone_page" | "decision_code" | "stored_terms" | "database" | "network" | "webhook_sender" | "other_tenant" | "stolen_session" | "cfo_face_id"
+  | "ed25519_forger";
 
 export interface Component {
   id: ComponentId;
@@ -92,6 +93,7 @@ export const COMPONENTS: readonly Component[] = [
   { id: "other_tenant", name: "another company's session", voids: [], means: "The attacker is signed in to Purser Cloud as another company, with that company's full rights." },
   { id: "cfo_face_id", name: "the CFO's Face ID alone", voids: [], means: "The attacker can make the CFO's own platform passkey sign (the CFO's phone, unlocked, in the attacker's hands), but holds none of the CFO's security keys." },
   { id: "stolen_session", name: "an owner's console session", voids: [], means: "The attacker holds an owner's Purser Cloud session token (it lives 15 minutes, in a browser tab), not the owner's passkey." },
+  { id: "ed25519_forger", name: "a forger of Ed25519 signatures (a future quantum computer)", voids: [], means: "The attacker can make an Ed25519 signature under any public key it sees, as a large quantum computer running Shor's algorithm could one day. It breaks neither ML-DSA-65 nor SHA-512, so it does not learn the seed an ML-DSA-65 key is derived from (docs/security/post-quantum.md). The passkeys' ECDSA P-256 falls the same way and is not answered here: an approval expires in minutes." },
 ];
 
 /** The ways money leaves. */
@@ -481,6 +483,14 @@ export const ATTACKS: readonly Attack[] = [
     note: "An approval row alone no longer runs (20 November): the executor re-verifies the stored passkey signature over the exact terms and refuses before any call to Airwallex (execution.refused_unsigned). A passkey of the attacker's own written into the same file is refused too since the outside audit (no enrolment seal). With every passkey row deleted, a typed-prefix approval still passes Purser.",
     needs: "Airwallex's approval workflow is switched on for transfers made over the API",
     evidence: EVIDENCE.transferApproval,
+  },
+  {
+    id: "quantum-forged-checkpoint",
+    description: "An attacker who writes the ledger and can forge Ed25519 signatures rewrites a money row and signs every checkpoint over the rewritten log again with the runner's own Ed25519 key.",
+    breach: ["database", "ed25519_forger"], target: "record",
+    action: "Make a rewritten audit history pass as the one the checkpoints signed.",
+    bypasses: ["L1", "L2", "L3", "L4"], stoppedBy: "L6",
+    note: "Found before the next payment, not prevented: since 30 November each checkpoint is hybrid, Ed25519 and ML-DSA-65 (FIPS 204), and the forger cannot make the ML-DSA-65 half, so the gate refuses and verify-audit fails. Checkpoints written before then carry Ed25519 alone; the same forgery over them verifies (the test shows it), and a money row's intent stays Ed25519-only.",
   },
   // Purser Cloud.
   {
