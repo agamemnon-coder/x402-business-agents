@@ -40,3 +40,12 @@ path = ["formal/dafny/out/reference.js"]
 precedence = "override"
 SPDX-FileCopyrightText = ["The Dafny Project contributors (https://github.com/dafny-lang/dafny)", "2026 Max Geurtsen"]
 SPDX-License-Identifier = "MIT"
+
+# The code of conduct: the Contributor Covenant 3.0 (stewarded by the Organization for Ethical Source, CC BY-SA 4.0,
+# LICENSES/CC-BY-SA-4.0.txt), with its placeholders filled and Purser's reporting procedure added; ShareAlike keeps the
+# adapted file under the same licence.
+[[annotations]]
+path = "CODE_OF_CONDUCT.md"
+precedence = "override"
+SPDX-FileCopyrightText = ["Organization for Ethical Source (Contributor Covenant, https://www.contributor-covenant.org)", "2026 Max Geurtsen"]
+SPDX-License-Identifier = "CC-BY-SA-4.0"

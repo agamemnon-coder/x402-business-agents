@@ -6,24 +6,22 @@
 
 **What Purser has shipped, what it intends to do next, and what it will not do: November 2026 to the end of 2027.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Latest release notes: v1.6.0](https://img.shields.io/badge/latest_release_notes-v1.6.0-367ef1?style=flat-square&labelColor=1f2937)](docs/releases/v1.6.0.md)&nbsp;[![Versions: SemVer from v1.2.0](https://img.shields.io/badge/versions-SemVer_from_v1.2.0-2563eb?style=flat-square&labelColor=1f2937)](docs/releasing.md)&nbsp;[![Written: 19 Nov 2026](https://img.shields.io/badge/written-19_Nov_2026-475569?style=flat-square&labelColor=1f2937)](#roadmap)&nbsp;[![Real customer money: not yet](https://img.shields.io/badge/real_customer_money-not_yet-dc2626?style=flat-square&labelColor=1f2937)](docs/go-live.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-ca8a04?style=flat-square&labelColor=1f2937)](README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Latest release notes: v1.6.0](https://img.shields.io/badge/latest_release_notes-v1.6.0-2563eb?style=flat-square&labelColor=0b1730)](docs/releases/v1.6.0.md)&nbsp;[![Versions: SemVer from v1.2.0](https://img.shields.io/badge/versions-SemVer_from_v1.2.0-2563eb?style=flat-square&labelColor=0b1730)](docs/releasing.md)&nbsp;[![Written: 19 Nov 2026](https://img.shields.io/badge/written-19_Nov_2026-475569?style=flat-square&labelColor=0b1730)](#roadmap)&nbsp;[![Real customer money: not yet](https://img.shields.io/badge/real_customer_money-not_yet-be123c?style=flat-square&labelColor=0b1730)](docs/go-live.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](README.md#built-with)
 
 [Shipped](#shipped-so-far) · [Next](#what-the-project-intends-to-do) · [Not doing](#what-the-project-does-not-intend-to-do) · [The detail](docs/roadmap-v2.md) · [Changelog](CHANGELOG.md)
 
 </div>
 
-What Purser intends to do, and not do, from November 2026 to the end of 2027. It is the maintainer's intent, not a
-promise of dates; the detail, layer by layer and agent by agent, is [docs/roadmap-v2.md](docs/roadmap-v2.md). Decisions
-about it are taken as [GOVERNANCE.md](GOVERNANCE.md) says. Written on 19 November 2026.
-
 > [!IMPORTANT]
-> **Intent, not dates.** Nothing under "What the project intends to do" is built yet unless it says so. Everything that
-> runs today runs on test money: the Airwallex sandbox and Alta (formerly Metal) testnet.
+> **Intent, not dates.** The maintainer's intent from November 2026 to the end of 2027, not a promise. Nothing under
+> "What the project intends to do" is built unless it says so; everything that runs today runs on test money (the
+> Airwallex sandbox and Alta (formerly Metal) testnet). The detail, layer by layer and agent by agent:
+> [docs/roadmap-v2.md](docs/roadmap-v2.md). Decided as [GOVERNANCE.md](GOVERNANCE.md) says. Written 19 November 2026.
 
 ## Shipped so far
 
-Every release since the hackathon submission, from the tags on GitHub and the notes in
-[docs/releases/](docs/releases/); every merged pull request is in [CHANGELOG.md](CHANGELOG.md).
+From the tags on GitHub and the notes in [docs/releases/](docs/releases/); every merged pull request is in
+[CHANGELOG.md](CHANGELOG.md).
 
 ```mermaid
 timeline
@@ -73,7 +71,7 @@ Status: 🔜 next · 🔁 ongoing, with every release · 🙋 needs a second per
    of a linear hash chain.
 3. 🔁 **Release properly**: SemVer from `v1.2.0`, signed tags, attested artefacts ([docs/releasing.md](docs/releasing.md)).
 4. 🙋 **Grow beyond one maintainer**: a second maintainer with review rights ([GOVERNANCE.md](GOVERNANCE.md#how-a-second-maintainer-joins)),
-   then required reviews on `main`.
+   then required reviews on `main`, and a second moderator for the [code of conduct](CODE_OF_CONDUCT.md#how-a-report-is-handled).
 5. 🔁 **Keep the evidence honest**: every figure from a run record, coverage above 80% of statements and 90% per money
    area, the OpenSSF Best Practices silver level ([docs/security/openssf-silver.md](docs/security/openssf-silver.md)).
 

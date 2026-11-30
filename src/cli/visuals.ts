@@ -1,5 +1,6 @@
 // npm run visuals: writes Purser's visual system (src/visuals/svg.ts) to docs/assets/, a light and a dark file of each
-// visual in each layout, every figure read from its run record; then renders the social preview (1280×640 PNG) with
+// visual in each layout, every figure read from its run record, and the Markdown pages' animations (scripts/docs-anim.ts,
+// docs/assets/anim/; 30 Nov 2026, the owner asked for one visuals script to draw them all); then renders the social preview (1280×640 PNG) with
 // Playwright, as the deck and the other previews are rendered. `--check` writes nothing and fails when a committed
 // file differs from what the code draws now (the test holds the same).
 
@@ -8,12 +9,13 @@ import { PNG } from "pngjs";
 import { visualFiles, SOCIAL_PNG } from "../visuals/files.js";
 import { SOCIAL_SIZE } from "../visuals/svg.js";
 import { BUILT_WITH, BUILT_WITH_PNG } from "../visuals/logos.js";
+import { animations } from "../../scripts/docs-anim.js";
 
 const root = new URL("../../", import.meta.url);
 const check = process.argv.includes("--check");
-const files = visualFiles();
+const files: Record<string, string> = { ...visualFiles(), ...Object.fromEntries(Object.entries(animations()).map(([name, svg]) => [`docs/assets/anim/${name}`, svg])) };
 let stale = 0;
-mkdirSync(new URL("docs/assets/", root), { recursive: true });
+mkdirSync(new URL("docs/assets/anim/", root), { recursive: true });
 for (const [path, body] of Object.entries(files)) {
   let now = "";
   try { now = readFileSync(new URL(path, root), "utf8"); } catch { /* new */ }
