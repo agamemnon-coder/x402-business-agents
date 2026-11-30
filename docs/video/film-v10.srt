@@ -80,7 +80,7 @@ Security comes in layers that do not trust each other: the agent, Purser's code,
 
 21
 00:01:59,200 --> 00:02:04,400
-In the test harness, all 53 attacks were stopped, and none moved money.
+In the test harness, all 54 attacks were stopped, and none moved money.
 
 22
 00:02:04,400 --> 00:02:08,800
