@@ -1173,6 +1173,7 @@ export const LIVE = {
     "proposal.failed": "Carrying out the approved payment failed.",
     "proposal.expired": "The payment ran out of time before it was approved.",
     "proposal.needs_reapproval": "Something changed after the approval. It must be approved again.",
+    "proposal.cancelled": "The CFO cancelled the approved payment before it was paid.",
     "proposal.superseded": "A newer payment request took the place of this one.",
     "approval.too_late": "An approval came after the terms ran out. Nothing was approved.",
     "policy.changed": "A setting of the CFO policy was changed, signed with the passkey.",

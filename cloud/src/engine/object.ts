@@ -47,10 +47,47 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       }
       const run = this.open(tenantId).then(({ api }) => (api[method] as (...a: unknown[]) => Promise<unknown>)(...args));
       this.running.add(run);
-      try { return { ok: true, value: await run }; } finally { this.running.delete(run); }
+      let value: unknown;
+      try { value = await run; } finally { this.running.delete(run); }
+      // 30 Nov (layer 4): an approval in the CFO's cancel window is paid when the window ends, by the object's alarm.
+      const until = method === "approve" ? (value as { cooldown_until?: unknown } | null)?.cooldown_until : undefined;
+      const id = method === "approve" ? (args[0] as { proposal_id?: unknown } | null)?.proposal_id : undefined;
+      if (typeof until === "string" && typeof id === "string" && Number.isFinite(Date.parse(until))) await this.keepWindow(id, until);
+      return { ok: true, value };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
+  }
+
+  /**
+   * The object's alarm (30 Nov, layer 4): every approved payment whose cancel window has ended is handed to the engine's
+   * retry, once, which checks the window and everything else again (one the CFO cancelled answers nothing_to_retry).
+   * What is not due yet waits for the next alarm.
+   */
+  async alarm(): Promise<void> {
+    const { sql } = this.ctx.storage;
+    sql.exec(STATE_TABLE);
+    const tenant = sql.exec("SELECT value FROM do_state WHERE key = 'tenant'").toArray()[0]?.value;
+    if (typeof tenant !== "string") return;
+    const now = Date.now();
+    const rows = sql.exec("SELECT key, value FROM do_state WHERE key LIKE 'window:%'").toArray() as { key: string; value: string }[];
+    for (const r of rows.filter((x) => Date.parse(x.value) <= now)) {
+      sql.exec("DELETE FROM do_state WHERE key = ?", r.key);
+      await this.call(tenant, "retry", [r.key.slice("window:".length)]);
+    }
+    await this.nextAlarm();
+  }
+
+  /** An approved payment waiting in its cancel window, kept until its alarm. */
+  private async keepWindow(proposalId: string, until: string): Promise<void> {
+    this.ctx.storage.sql.exec("INSERT OR REPLACE INTO do_state (key, value) VALUES (?, ?)", `window:${proposalId}`, until);
+    await this.nextAlarm();
+  }
+
+  private async nextAlarm(): Promise<void> {
+    const rows = this.ctx.storage.sql.exec("SELECT value FROM do_state WHERE key LIKE 'window:%'").toArray() as { value: string }[];
+    const next = Math.min(...rows.map((r) => Date.parse(r.value)).filter((t) => Number.isFinite(t)));
+    if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
   }
 
   /** Forgets everything this company's engine holds: its ledger, its documents, its stand-in bank and whose it was. */

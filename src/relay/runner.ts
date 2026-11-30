@@ -9,6 +9,7 @@ import { redactSecrets } from "../lib/redact.js";
 import type { DB } from "../db/open.js";
 import { processAssertion, processPolicyRequest, processRegistration, type InboxItem } from "../passkey/process.js";
 import { expireDue } from "../policy/approvals.js";
+import { cancelWindowOf, cooldownRefusal, dueAfterWindow } from "../policy/cooldown.js";
 import type { RelayConfig } from "./config.js";
 import { buildRelayState, stateHash } from "./state.js";
 import type { RelayedHook } from "../policy/cardHooks.js";
@@ -44,7 +45,11 @@ export interface RunnerDeps {
    * (src/integrations/approvalNotify.ts). Called after a sync, so the relay already holds what the link opens; never
    * awaited by the sync, so a slow or failing webhook holds up nothing.
    */
-  notify?: { announce(db: DB, proposalIds: string[], now: Date): Promise<void> };
+  notify?: {
+    announce(db: DB, proposalIds: string[], now: Date): Promise<void>;
+    /** 30 Nov (layer 4): after an approval, what was signed, from the signed terms, with how to cancel. */
+    confirm?(db: DB, proposalId: string, now: Date): Promise<void>;
+  };
 }
 
 export class RelayRunner {
@@ -54,6 +59,8 @@ export class RelayRunner {
   /** Tickets this process already handled, so a slow answer is never handled twice. */
   private readonly handled = new Set<string>();
   private readonly running = new Set<Promise<void>>();
+  /** Proposals this process already handed to the executor, so the cancel window's tick starts each once. */
+  private readonly windowRuns = new Set<string>();
   private readonly now: () => Date;
 
   constructor(private readonly deps: RunnerDeps) {
@@ -193,9 +200,45 @@ export class RelayRunner {
     this.ack(item.ticket, out.ack ?? out.status, out.message);
     if (out.status !== "approved" || !out.proposalId) return;
     const id = out.proposalId;
+    // 30 Nov (layer 4): what was signed goes out on a second channel the phone's page does not control (Slack or Teams,
+    // src/integrations/approvalNotify.ts), from the signed terms; never awaited, never in the way of the payment.
+    if (this.deps.notify?.confirm) {
+      const told = this.deps.notify.confirm(db, id, this.now()).catch(() => undefined);
+      this.running.add(told);
+      void told.finally(() => this.running.delete(told));
+    }
+    // In the CFO's cancel window (src/policy/cooldown.ts) it does not run now: runDueAfterWindow hands it to the
+    // executor once the window is over, unless the CFO cancels it first. The executor's guard holds the window too.
+    const waiting = cancelWindowOf(db, id);
+    if (waiting && cooldownRefusal(db, id, this.now())) {
+      const sha = (db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string }).terms_sha256;
+      this.ack(item.ticket, "pending", `${id} is approved and waits in your cancel window until ${waiting.not_before.slice(0, 16).replace("T", " ")} UTC; then it runs. To cancel it before then: on the runner, npm run cancel -- ${id} ${sha.slice(0, 8)}`);
+      return;
+    }
+    this.start(id, item.ticket);
+  }
+
+  /**
+   * The runner's tick (30 Nov): approved payments whose cancel window has ended are handed to the executor, once each;
+   * its guard checks everything again. Returns the ids it started.
+   */
+  async runDueAfterWindow(): Promise<string[]> {
+    const ids = dueAfterWindow(this.deps.db, this.now()).filter((id) => !this.windowRuns.has(id));
+    for (const id of ids) {
+      this.deps.log(`window   ${id}: its cancel window is over; handed to the executor`);
+      this.start(id, null);
+    }
+    return ids;
+  }
+
+  /** Runs one approved proposal in the background; its outcome goes on the ticket when it came with one. */
+  private start(id: string, ticket: string | null): void {
+    const { db } = this.deps;
+    this.windowRuns.add(id);
+    const done = (status: string, message: string) => (ticket ? this.ack(ticket, status, message) : this.deps.log(`${status.padEnd(8)} ${redactSecrets(message)}`));
     const run = this.deps.execute(db, id).then(
-      () => this.ack(item.ticket, "executed", `${id} executed`),
-      (e: unknown) => this.ack(item.ticket, "failed", `${id} was approved, but execution stopped: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`),
+      () => done("executed", `${id} executed`),
+      (e: unknown) => done("failed", `${id} was approved, but execution stopped: ${(e instanceof Error ? e.message : String(e)).slice(0, 300)}`),
     );
     this.running.add(run);
     void run.finally(() => this.running.delete(run));

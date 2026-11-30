@@ -6,6 +6,7 @@ import { openDb } from "../db/open.js";
 import { execute } from "../executors/index.js";
 import { closeBlocked, decide } from "../policy/approvals.js";
 import { isBlocked } from "../policy/blocked.js";
+import { cooldownRefusal } from "../policy/cooldown.js";
 
 const args = process.argv.slice(2);
 const [proposalId, prefix] = args.filter((a) => !a.startsWith("--"));
@@ -25,7 +26,11 @@ if (decision === "REJECTED" && isBlocked(db, proposalId)) {
 }
 const result = decide(db, { proposalId, decision, typedPrefix: prefix, approver, method: "cli", note });
 console.log(`${proposalId} ${result}`);
-if (result === "APPROVED") {
+// 30 Nov: in the CFO's cancel window it waits; the runner's loop (npm run relay) runs it once the window is over.
+const waiting = result === "APPROVED" ? cooldownRefusal(db, proposalId, new Date()) : null;
+if (waiting) {
+  console.log(waiting);
+} else if (result === "APPROVED") {
   await execute(db, proposalId);
   console.log(`${proposalId} executed`);
 }

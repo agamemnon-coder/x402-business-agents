@@ -59,7 +59,9 @@ import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.j
 import { proofBundle } from "./proofBundle.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
-import { beginExecution } from "../policy/approvals.js";
+import { beginExecution, cancelApproved } from "../policy/approvals.js";
+import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, waitingInWindow } from "../policy/cooldown.js";
+import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
 import { batchesFor } from "../cloudsync/client.js";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../ap/vendors.js";
@@ -382,6 +384,8 @@ export class EngineHost {
     cap_micros: number | null;
     /** The CFO's emergency stop (src/policy/emergencyStop.ts): on, nothing is paid; since when, by which approved proposal. */
     emergency_stop: StopState;
+    /** The CFO's cancel window (src/policy/cooldown.ts, 30 Nov): its minutes (0: off) and the approved payments waiting in it. */
+    cancel_window: { minutes: number; waiting: { proposal_id: string; not_before: string }[] };
   }> {
     const { db, rails } = this.deps;
     const pk = activePasskey(db);
@@ -402,6 +406,7 @@ export class EngineHost {
       chains: { audit: verifyAuditChain(db).ok, ledger: verifyLedger(db).ok },
       reader: claude.on ? "claude" : "parser", agents: claude.on && this.deps.claude?.agents ? "live" : "code", spent_micros: claude.spent_micros ?? claudeCost(db, 0), cap_micros: claude.cap_micros,
       emergency_stop: stopState(db),
+      cancel_window: { minutes: cooldownMinutes(db), waiting: waitingInWindow(db, now).map((w) => ({ proposal_id: w.proposal_id, not_before: w.not_before })) },
     };
   }
 
@@ -705,6 +710,32 @@ export class EngineHost {
   }
 
   /**
+   * The CFO's cancel window (src/policy/cooldown.ts, 30 Nov) as a policy change of approval.cooldown_minutes alone,
+   * which changes nothing until the CFO approves it with the passkey. `by` as for proposeSecondKey.
+   */
+  proposeCooldown(minutes: number, by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const to = String(minutes);
+      if (!(COOLDOWN_CHOICES as readonly string[]).includes(to)) return { ok: false as const, reason: `the cancel window is one of ${COOLDOWN_CHOICES.join(", ")} minutes` };
+      if (policyValue(db, COOLDOWN_KEY) === to) return { ok: false as const, reason: "nothing changes: the rule already says this" };
+      try {
+        const p = proposePolicyChange(db, { changes: [{ key: COOLDOWN_KEY, to }], reason: to === "0" ? "The CFO switches the cancel window off: an approved payment is paid at once" : `The CFO's cancel window: an approved payment waits ${to} minutes, so it can be cancelled after the confirmation`, ...(by !== undefined ? { signedInAs: by } : {}), ...(byId !== undefined ? { signedInId: byId } : {}) }, "human", this.now());
+        return { ok: true as const, proposal: this.proposal(p.proposal_id)! };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
+   * The CFO cancels an approved payment before it is paid (30 Nov, layer 4): in its cancel window, after the
+   * confirmation on another channel showed terms they did not mean. The cloud's route lets only a signed-in person with
+   * the approve scope ask (their passkey session); `by` names them. Closed for good and audited (proposal.cancelled).
+   */
+  cancel(proposalId: string, by: string): Promise<{ ok: true; cancelled: string[] } | { ok: false; reason: string }> {
+    return this.act(async () => cancelApproved(this.deps.db, proposalId, { by, how: "signed in to Purser Cloud with a passkey (session with the approve scope)" }, this.now()));
+  }
+
+  /**
    * Opens the registration of a security key (a second key for high-risk payments, src/passkey/securityKey.ts) for the
    * person whose passkey is labelled `label`; `relying` as for passkeyStart.
    */
@@ -855,7 +886,7 @@ export class EngineHost {
    * executor run, on the host's rails, and then the payment is followed, booked, archived and fed. An error of the
    * executor or of what follows comes back in settled.error; the approval stays.
    */
-  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off"; cooling_until?: string }> {
+  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
@@ -886,7 +917,18 @@ export class EngineHost {
       if (out.status !== "approved" || !out.proposalId) return { status: out.status, message: out.message, settled: null };
       // The hands-on demo: the approval is stored and the payment held, for the one pay route (paySigned) to run.
       if (a.hold) return { status: out.status, message: out.message, settled: null, held: true };
-      return { status: out.status, message: out.message, settled: await this.pay(out.proposalId) };
+      // 30 Nov (layer 4): what was signed, rendered here from the signed terms, for the cloud to send on a second channel
+      // (the company's alert targets); none for a proposal that pays nobody.
+      const signed = confirmationOf(db, out.proposalId);
+      const confirmation: { confirmation?: ConfirmationMessage } = signed ? { confirmation: { proposal_id: signed.proposal_id, terms_sha256: signed.terms_sha256, approved_at: signed.approved_at,
+        ...confirmationText(signed, cloudCancelHow(this.deps.rp.origin, out.proposalId)) } } : {};
+      // In the CFO's cancel window it is not paid now: retry pays it once the window is over (the Durable Object's alarm
+      // asks then), unless the CFO cancels it first. The execution guard holds the window too.
+      const window = cancelWindowOf(db, out.proposalId);
+      if (window && cooldownRefusal(db, out.proposalId, now)) {
+        return { status: out.status, message: `${out.message}. It waits in your cancel window until ${window.not_before.slice(0, 16).replace("T", " ")} UTC, then it is paid; you can cancel it until then.`, settled: null, cooldown_until: window.not_before, ...confirmation };
+      }
+      return { status: out.status, message: out.message, settled: await this.pay(out.proposalId), ...confirmation };
     });
   }
 
@@ -929,7 +971,12 @@ export class EngineHost {
       // 26 Nov: also an approval the executor refused before it began (src/policy/blocked.ts), such as one signed while the
       // CFO's emergency stop was on: once the cause is gone (the stop lifted), it runs with every check asked again.
       const blocked = p.status === "APPROVED" && isBlocked(this.deps.db, proposalId, this.now());
-      if ((p.status !== "FAILED" && !blocked) || p.kind !== "invoice_payment") return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
+      // 30 Nov: and an approved payment whose cancel window is over (the Durable Object's alarm asks for it then). One
+      // still in its window is not run: the answer says until when.
+      const due = p.status === "APPROVED" && dueAfterWindow(this.deps.db, this.now()).includes(proposalId);
+      const waiting = p.status === "APPROVED" ? cooldownRefusal(this.deps.db, proposalId, this.now()) : null;
+      if (waiting) return { status: "nothing_to_retry", message: waiting, settled: null };
+      if ((p.status !== "FAILED" && !blocked && !due) || (p.kind !== "invoice_payment" && !(due && p.kind === "payment_batch"))) return { status: "nothing_to_retry", message: `${proposalId} is ${p.status}: there is nothing to try again; nothing was paid`, settled: null };
       const settled = await this.pay(proposalId);
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
       return { status: "retried", message: `${proposalId} was run again: ${now}`, settled };

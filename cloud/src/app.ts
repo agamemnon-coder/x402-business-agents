@@ -68,7 +68,7 @@ import { walletPassFor, walletPassLink, walletPassByLink, type PassConfig } from
 import { designOf, negotiationPreview, phoneCardLink, phoneCardResponse, saveDesign } from "./agentPhoneCard.js";
 import { cleanDesign } from "./agentCardArt.js";
 import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView, latestEdgeRun, signCardAction, startCardAction, type CardsPort } from "./agentCards.js";
-import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, NewTarget, removeTarget, type AlertProviders } from "./alerts.js";
+import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, NewTarget, removeTarget, type AlertProviders, type ConfirmationMessage } from "./alerts.js";
 import { ALWAYS_STEP_UP_ROUTES, freshPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken } from "./stepUp.js";
 import { finishLink, finishSignIn, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, startOidc, unlink, type IdpName, type OidcEnv } from "./oidc.js";
 import { pushBillsToXero } from "./books/xero.js";
@@ -330,6 +330,18 @@ const NEW_SLUG = SLUG.refine((v) => !RESERVED_SLUGS.has(v), "this address is res
  * A change to the company's approval keys, or a refusal of one (review finding 2), told to every owner: a security event
  * in the console (GET /v1/security/events) and an event to the company's alert webhook. Telling never fails the request.
  */
+/**
+ * 30 Nov (layer 4): what a person just signed with the passkey, as the engine holds it, to every alert target of the
+ * company (./alerts.ts dispatchConfirmation): a channel the approval page's script does not control. After the answer
+ * where the Worker allows it; a failure is logged and blocks nothing.
+ */
+async function confirmApproval(c: Ctx, confirmation: ConfirmationMessage): Promise<void> {
+  const sent = dispatchConfirmation({ sql: c.env.sql, tenantId: c.caller!.tenantId, now: c.now, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin }, confirmation)
+    .catch((x: unknown) => logEvent("warn", "alert.confirm_failed", { tenant: c.caller!.tenantId, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }));
+  if (c.env.waitUntil) c.env.waitUntil(sent);
+  else await sent;
+}
+
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
   // Every owner, not only whoever made the change (outside audit, finding 1.3): ./ownerNotice.ts.
   await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}` }, c.now);
@@ -1002,7 +1014,7 @@ export const ROUTES: Route[] = [
   } },
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
-  ...engineRoutes<Ctx>({ json, err, body, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners }),
+  ...engineRoutes<Ctx>({ json, err, body, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, confirmed: confirmApproval }),
   ...edgeRoutes<Ctx>({ json, err }),
 
   // The hands-on demo's engine routes (cloud/src/try/engineRoutes.ts): one block, the caller's own company only.

@@ -9,6 +9,7 @@ import type { DB } from "../db/open.js";
 import { PREFIX_LENGTH, termsHash, type Terms } from "../lib/terms.js";
 import { closeBlocked, decide, expireDue, type ProposalRow } from "../policy/approvals.js";
 import { BLOCKED_STATUS, blockedApprovals, isBlocked, type Blocked } from "../policy/blocked.js";
+import { cooldownRefusal } from "../policy/cooldown.js";
 
 export interface ApprovalsOptions {
   approver: string;
@@ -317,6 +318,12 @@ export function approvalsApp(db: DB, opts: ApprovalsOptions) {
     // decide() answers EXPIRED (and records it) instead of throwing when the proposal ran out.
     if (result !== wanted) {
       fail(409, `${id} is ${result}; no decision was recorded`);
+      return;
+    }
+    // 30 Nov: in the CFO's cancel window it waits (src/policy/cooldown.ts); the runner's loop runs it once the window is over.
+    const waiting = wanted === "APPROVED" ? cooldownRefusal(db, id, new Date()) : null;
+    if (waiting) {
+      res.redirect(303, `/?msg=${encodeURIComponent(waiting)}`);
       return;
     }
     if (wanted === "APPROVED") {

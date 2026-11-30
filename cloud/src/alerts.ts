@@ -214,20 +214,20 @@ const timeout = (): { signal?: AbortSignal } => (typeof AbortSignal !== "undefin
 
 /** WhatsApp through Twilio's Messages API (POST /2010-04-01/Accounts/{sid}/Messages.json, form encoded, basic auth). */
 export function twilioWhatsApp(cfg: NonNullable<AlertProviders["twilio"]>, out: Outbound): Notifier {
-  return {
-    channel: "whatsapp",
-    async send(target, alert) {
-      const form = new URLSearchParams({ From: cfg.whatsappFrom.startsWith("whatsapp:") ? cfg.whatsappFrom : `whatsapp:${cfg.whatsappFrom}`, To: `whatsapp:${target}`, Body: alertText(alert) });
-      const r = await statusOf(out(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}/Messages.json`, {
-        method: "POST", redirect: "manual", ...timeout(),
-        headers: { authorization: `Basic ${btoa(`${cfg.accountSid}:${cfg.authToken}`)}`, "content-type": "application/x-www-form-urlencoded" },
-        body: form.toString(),
-      }));
-      const sid = (r.body as { sid?: unknown } | null)?.sid;
-      const ok = r.status === 201 || r.status === 200;
-      return { ok, status: r.status, retryable: !ok && retryableStatus(r.status), ...(ok && typeof sid === "string" && /^[A-Z]{2}[0-9a-f]{32}$/.test(sid) ? { providerRef: sid } : {}) };
-    },
-  };
+  return { channel: "whatsapp", send: (target, alert) => twilioSend(cfg, out, target, alertText(alert)) };
+}
+
+/** One WhatsApp message through Twilio's Messages API; its body is Purser's own words (an alert, or a confirmation). */
+async function twilioSend(cfg: NonNullable<AlertProviders["twilio"]>, out: Outbound, target: string, body: string): Promise<SendResult> {
+  const form = new URLSearchParams({ From: cfg.whatsappFrom.startsWith("whatsapp:") ? cfg.whatsappFrom : `whatsapp:${cfg.whatsappFrom}`, To: `whatsapp:${target}`, Body: body });
+  const r = await statusOf(out(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(cfg.accountSid)}/Messages.json`, {
+    method: "POST", redirect: "manual", ...timeout(),
+    headers: { authorization: `Basic ${btoa(`${cfg.accountSid}:${cfg.authToken}`)}`, "content-type": "application/x-www-form-urlencoded" },
+    body: form.toString(),
+  }));
+  const sid = (r.body as { sid?: unknown } | null)?.sid;
+  const ok = r.status === 201 || r.status === 200;
+  return { ok, status: r.status, retryable: !ok && retryableStatus(r.status), ...(ok && typeof sid === "string" && /^[A-Z]{2}[0-9a-f]{32}$/.test(sid) ? { providerRef: sid } : {}) };
 }
 
 /** An e-mail provider: one message, with an idempotency key the provider keeps (a retry is not a second e-mail). */
@@ -331,9 +331,58 @@ export async function dispatchApprovalAlert(env: DispatchEnv, data: Record<strin
   }
   for (const t of targets) {
     const n = notifierFor(t.channel, env, data);
-    out.push(await deliverOne(env, db, alert, t, n));
+    out.push(await deliverOne(env, db, { key: alert.key, invoice_id: alert.invoice_id, event: "approval.needed" }, t, n ? (to, key) => n.send(to, alert, key) : null));
   }
   return out;
+}
+
+// --- The confirmation of an approval (30 Nov, layer 4) ---------------------------------------------------------------
+
+/**
+ * What a person just signed, rendered by the company's engine from the signed terms (src/policy/cooldown.ts
+ * confirmationOf, src/policy/confirmText.ts): what, when it runs and how to cancel, in Purser's own words. Only the
+ * engine's answer reaches the Worker, never the engine's code.
+ */
+export interface ConfirmationMessage { proposal_id: string; terms_sha256: string; approved_at: string; subject: string; text: string }
+
+/**
+ * After a person approves a payment with the passkey, the confirmation goes to every alert target of the company:
+ * WhatsApp, e-mail, Slack and Teams. This is a second channel the approval page's script does not control: a page that
+ * showed the CFO one payment and had the passkey sign another cannot change what this says. It approves nothing and
+ * carries no token, code or reply word; the only link is the console's front page. One delivery per approval and target
+ * (idempotent), capped and recorded like an approval alert; a failure is recorded and blocks nothing.
+ */
+export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMessage): Promise<Delivery[]> {
+  const db = new TenantDb(env.sql, env.tenantId);
+  const message = { subject: c.subject.slice(0, 300), text: c.text.slice(0, 3000) };
+  const targets = await db.select<{ id: string; channel: TargetChannel; target: string }>("alert_targets", {}, { order: ["created_at", "id"] });
+  const ev = { key: `approval.confirmed|${c.proposal_id}|${c.terms_sha256}|${c.approved_at}`, invoice_id: c.proposal_id, event: "approval.confirmed" };
+  const out: Delivery[] = [];
+  for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message)));
+  return out;
+}
+
+function confirmationSender(channel: TargetChannel, env: DispatchEnv, m: { subject: string; text: string }): ((target: string, key: string) => Promise<SendResult>) | null {
+  const out = env.out;
+  if (!out) return null;
+  if (channel === "whatsapp") {
+    const cfg = env.providers?.twilio;
+    return cfg ? (to) => twilioSend(cfg, out, to, `${m.subject}\n${m.text}`) : null;
+  }
+  if (channel === "email") {
+    const p = env.providers?.email;
+    return p ? (to, key) => p.send({ to, subject: m.subject, text: m.text, idempotencyKey: key }) : null;
+  }
+  return async (url) => {
+    if (!egressAllowed(url)) return { ok: false, status: 0, retryable: false };
+    // Plain text only: no button, no action (the approval alert's chat formats carry a link to approve on; this has none).
+    const body = channel === "slack" ? { text: `${m.subject}\n${m.text}` }
+      : { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", content: { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.5",
+        body: [{ type: "TextBlock", text: m.subject, weight: "Bolder", wrap: true }, ...m.text.split("\n").map((l) => ({ type: "TextBlock", text: l, wrap: true }))] } }] };
+    const r = await statusOf(out(url, { method: "POST", redirect: "manual", ...timeout(), headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+    const ok = r.status >= 200 && r.status < 300;
+    return { ok, status: r.status, retryable: !ok && retryableStatus(r.status) };
+  };
 }
 
 function notifierFor(channel: AlertChannel, env: DispatchEnv, data: Record<string, string>): Notifier | null {
@@ -344,7 +393,9 @@ function notifierFor(channel: AlertChannel, env: DispatchEnv, data: Record<strin
   return webhookNotifier(env.sql, env.tenantId, data, env.now, env.out, env.retryDelayMs);
 }
 
-async function deliverOne(env: DispatchEnv, db: TenantDb, alert: ApprovalAlert, t: { id: string; channel: AlertChannel; target: string }, n: Notifier | null): Promise<Delivery> {
+/** `ev`: the event's idempotency key, the record it is about (an invoice; for a confirmation, the proposal) and its name. */
+async function deliverOne(env: DispatchEnv, db: TenantDb, ev: { key: string; invoice_id: string; event: string }, t: { id: string; channel: AlertChannel; target: string }, send: ((target: string, idempotencyKey: string) => Promise<SendResult>) | null): Promise<Delivery> {
+  const alert = ev;
   const masked = maskTarget(t.channel, t.target);
   const id = `ad_${(await sha256Hex(`${env.tenantId}|${alert.key}|${t.id}`)).slice(0, 32)}`;
   const iso = env.now.toISOString();
@@ -356,12 +407,12 @@ async function deliverOne(env: DispatchEnv, db: TenantDb, alert: ApprovalAlert, 
     throw e;
   }
   let status: DeliveryStatus, attempts = 0, last: SendResult = { ok: false, status: 0, retryable: false };
-  if (!n) status = "no_provider";
+  if (!send) status = "no_provider";
   else if (!(await withinRate(env.sql, `alerts:${env.tenantId}`, env.now, { windowSec: 3600, max: ALERTS_PER_HOUR }))) status = "capped";
   else {
     const tries = t.channel === "webhook" ? 1 : ALERT_ATTEMPTS;
     for (attempts = 1; attempts <= tries; attempts++) {
-      try { last = await n.send(t.target, alert, id); } catch { last = { ok: false, status: 0, retryable: true }; }
+      try { last = await send(t.target, id); } catch { last = { ok: false, status: 0, retryable: true }; }
       if (last.ok || !last.retryable) break;
       if (attempts < tries && env.retryDelayMs > 0) await new Promise((r) => setTimeout(r, env.retryDelayMs * attempts));
     }
@@ -372,7 +423,7 @@ async function deliverOne(env: DispatchEnv, db: TenantDb, alert: ApprovalAlert, 
   await db.apply([
     db.update("alert_deliveries", { id }, { status, attempts, http_status: last.status || null, provider_ref: last.providerRef ?? null, updated_at: done }),
     db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: done, kind: "alert.delivery", actor: "purser",
-      detail_json: JSON.stringify({ event: "approval.needed", invoice: alert.invoice_id, channel: t.channel, to: masked, status, attempts, ...(last.status ? { http_status: last.status } : {}), ...(last.providerRef ? { provider_ref: last.providerRef } : {}) }) }),
+      detail_json: JSON.stringify({ event: alert.event, ...(alert.event === "approval.needed" ? { invoice: alert.invoice_id } : { proposal: alert.invoice_id }), channel: t.channel, to: masked, status, attempts, ...(last.status ? { http_status: last.status } : {}), ...(last.providerRef ? { provider_ref: last.providerRef } : {}) }) }),
   ]);
   logEvent(status === "sent" ? "info" : "warn", "alert.delivery", { tenant: env.tenantId, invoice: alert.invoice_id, channel: t.channel, to: masked, status, attempts, http_status: last.status });
   return { channel: t.channel, target: masked, status, attempts, ...(last.providerRef ? { providerRef: last.providerRef } : {}) };

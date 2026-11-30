@@ -27,6 +27,7 @@ import { ANOMALY_HELD, anomalyReasons } from "./anomaly.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { personName, samePerson } from "../lib/personName.js";
+import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
 
 export type ProposalStatus =
   | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "SUPERSEDED"
@@ -251,8 +252,11 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(p.proposal_id, args.decision, p.terms_sha256, approver, args.method, args.typedPrefix.trim().toLowerCase(), args.note ?? null, now.toISOString(), policy.version);
     transition(db, p.proposal_id, "PENDING_APPROVAL", args.decision);
+    // 30 Nov (layer 4): the CFO's cancel window, when set, is recorded in the approval's own audit row (hash-chained), so
+    // the execution guard reads it from there and a policy or approval row changed afterwards does not shorten it.
+    const window = args.decision === "APPROVED" ? windowToRecord(db, p.kind, args.method, now) : null;
     audit(db, "human", args.decision === "APPROVED" ? "proposal.approved" : "proposal.rejected", p.proposal_id,
-      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}) }, now);
+      { terms_sha256: p.terms_sha256, approver, method: args.method, note: args.note ?? null, ...(passkey ? { passkey } : {}), policy_version: policy.version, ...(sodWhy ? { segregation_of_duties: sodWhy } : {}), ...(window ? { cancel_window: window } : {}) }, now);
     if (p.kind === BATCH_KIND) decideBatchLines(db, p, args.decision, approver, args.method, passkey, policy.version, now);
     return args.decision;
   }).immediate();
@@ -386,8 +390,9 @@ function decideBatchLines(db: DB, batch: ProposalRow, decision: Decision, approv
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(proposal_id, decision, line.terms_sha256, approver, method, line.terms_sha256.slice(0, 8), note, now.toISOString(), policyVersionNo);
     transition(db, proposal_id, "PENDING_APPROVAL", decision);
+    const window = decision === "APPROVED" ? windowToRecord(db, line.kind, method, now) : null;
     audit(db, "human", decision === "APPROVED" ? "proposal.approved" : "proposal.rejected", proposal_id,
-      { terms_sha256: line.terms_sha256, approver, method, note, batch: { id: batch.proposal_id, terms_sha256: batch.terms_sha256 }, ...(passkey ? { passkey } : {}), policy_version: policyVersionNo }, now);
+      { terms_sha256: line.terms_sha256, approver, method, note, batch: { id: batch.proposal_id, terms_sha256: batch.terms_sha256 }, ...(passkey ? { passkey } : {}), policy_version: policyVersionNo, ...(window ? { cancel_window: window } : {}) }, now);
   }
 }
 
@@ -451,6 +456,11 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     return why;
   }).immediate();
   if (hubRefused) throw new Error(hubRefused);
+  // 30 Nov (layer 4): an approved payment in the CFO's cancel window (src/policy/cooldown.ts) does not run before it
+  // ends. A wait, not a block: nothing is recorded, and the runner's tick or the engine runs it once the window is over.
+  // Asked again inside the write lock below.
+  const waiting = get(db, proposalId).status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;
+  if (waiting) throw new Error(waiting);
   // Outside audit 2.1: a refusal below of a proposal that is APPROVED (the hash, the signature, the executor's own
   // preconditions: the EUR floor, a hold, a changed payee) is recorded with its reason and time (src/policy/blocked.ts),
   // so the CFO sees it blocked and /health raises approved_blocked, instead of it waiting silently until it expires.
@@ -459,7 +469,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   try {
     run = guard();
   } catch (e) {
-    if (!(e as Error).message.startsWith("hub gate:")) recordBlocked(db, proposalId, (e as Error).message, now);
+    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
     throw e;
   }
   if ("unsigned" in run) {
@@ -493,6 +503,8 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // Again inside the write lock, so nothing can change between the gate and the transition.
         const why = hubGateRefusal(db, p, now);
         if (why) throw new Error(why);
+        const wait = p.status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;
+        if (wait) throw new Error(wait);
       }
       preconditions(terms);
       if (resume) return { terms };
@@ -561,6 +573,38 @@ export function closeBlocked(db: DB, proposalId: string, typedPrefix: string, pe
   const b = blockedApprovals(db, now).find((x) => x.proposal_id === proposalId);
   if (!b) throw new Error(`${proposalId} is ${p.status} and not blocked at execution; nothing to close`);
   closeAsStale(db, proposalId, { error: b.reason, stopped: `closed by ${person} after its execution was blocked`, check: b.check, blocked_since: b.since }, {}, now);
+}
+
+/**
+ * The CFO cancels an approved payment before it runs (30 Nov, layer 4: in its cancel window, src/policy/cooldown.ts,
+ * after the confirmation on another channel showed terms they did not mean). Only a payment still APPROVED (not begun);
+ * a batch with its approved lines, and a line of a signed batch only with its batch. Closed for good (NEEDS_REAPPROVAL:
+ * a new proposal and a new signature are needed), and audited as proposal.cancelled with who and how. The caller has
+ * authenticated the CFO (a passkey session in Purser Cloud, or the person at the runner); `how` says which. Once only:
+ * the same cancel again refuses, as the proposal is no longer approved.
+ */
+export function cancelApproved(db: DB, proposalId: string, who: { by: string; how: string }, now = new Date()): { ok: true; cancelled: string[] } | { ok: false; reason: string } {
+  return db.transaction((): { ok: true; cancelled: string[] } | { ok: false; reason: string } => {
+    const p = db.prepare("SELECT * FROM proposals WHERE proposal_id = ?").get(proposalId) as ProposalRow | undefined;
+    if (!p) return { ok: false, reason: `no proposal ${proposalId}` };
+    if (p.status !== "APPROVED") return { ok: false, reason: `${proposalId} is ${p.status}: only an approved payment that has not begun can be cancelled; nothing changed` };
+    let kind = p.kind;
+    try { kind = String((JSON.parse(p.terms_json) as { kind?: unknown }).kind ?? p.kind); } catch { /* the column's kind */ }
+    if (!COOLDOWN_KINDS.has(kind)) return { ok: false, reason: `${proposalId} is a ${kind}: only a payment is cancelled this way; nothing changed` };
+    const batch = signedBatchOf(db, proposalId);
+    if (batch) return { ok: false, reason: `${proposalId} is a line of batch ${batch}, which the CFO signed as one: cancel the batch; nothing changed` };
+    const w = cancelWindowOf(db, proposalId);
+    const lines = kind === BATCH_KIND
+      ? (db.prepare("SELECT bl.proposal_id FROM batch_lines bl JOIN proposals p ON p.proposal_id = bl.proposal_id WHERE bl.batch_id = ? AND p.status = 'APPROVED' ORDER BY bl.position").all(proposalId) as { proposal_id: string }[]).map((r) => r.proposal_id)
+      : [];
+    for (const id of [proposalId, ...lines]) {
+      const row = get(db, id);
+      transition(db, id, "APPROVED", "NEEDS_REAPPROVAL");
+      audit(db, "human", CANCELLED_EVENT, id, { terms_sha256: row.terms_sha256, by: who.by.slice(0, 120), how: who.how.slice(0, 200), approved_at: w?.approved_at ?? null, not_before: w?.not_before ?? null,
+        ...(id !== proposalId ? { batch: proposalId } : {}), next: "nothing is paid on these terms; a new proposal and a new signature are needed" }, now);
+    }
+    return { ok: true, cancelled: [proposalId, ...lines] };
+  }).immediate();
 }
 
 /**

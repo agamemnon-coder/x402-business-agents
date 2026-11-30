@@ -24,6 +24,7 @@ import { referenceProblem, routeLimitReason, type Method } from "./routes.js";
 import { platformFeeCents, platformPlan } from "../airwallex/binding.js";
 import { withOrigin, type Origin } from "../provenance/origin.js";
 import type { PlanGate } from "./planGate.js";
+import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { planEntity, refusalCode } from "../policy/entities.js";
 
 export interface SupplierPaymentTerms extends Terms {
@@ -164,6 +165,8 @@ export async function proposeSupplierPayment(
   /** The negotiated terms this invoice pays (src/negotiate), as for proposeInvoicePayment: checked, guarded on the bill as issued, and signed. */
   negotiated?: NegotiatedPayment,
 ): Promise<SupplierPaymentOutcome> {
+  // 30 Nov: with the CFO's cancel window set (src/policy/cooldown.ts), the terms and their FX quote outlive the wait.
+  const windowPlan = planningFor(cooldownMinutes(db), INVOICE_PROPOSAL_TTL_MS);
   const escalate = (reason: string, extra: Record<string, string> = {}): SupplierPaymentOutcome => {
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason, ...extra }, now);
     return { kind: "escalated", reason };
@@ -229,7 +232,7 @@ export async function proposeSupplierPayment(
     let market: MarketRate;
     try {
       market = await rail.currentRateAny({ buyCurrency: cur, sellCurrency: funding, buyAmountCents: buy });
-      quote = await rail.createQuoteAny({ buyCurrency: cur, sellCurrency: funding, buyAmountCents: buy, validity: "MIN_15" });
+      quote = await rail.createQuoteAny({ buyCurrency: cur, sellCurrency: funding, buyAmountCents: buy, validity: windowPlan.quoteValidity ?? "MIN_15" });
     } catch (e) {
       if (!(e instanceof AirwallexError) && !(e instanceof AirwallexAmbiguous) && !(e as { code?: string }).code) throw e;
       return escalate(`Airwallex refused the ${funding} to ${cur} rate or quote (${(e as Error).message}); nothing was converted or paid`);
@@ -270,7 +273,7 @@ export async function proposeSupplierPayment(
   }
 
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-  const expires = proposalExpiry(now.getTime(), INVOICE_PROPOSAL_TTL_MS, quote ? Date.parse(quote.validTo) : undefined, QUOTE_SAFETY_MS);
+  const expires = proposalExpiry(now.getTime(), windowPlan.ttlMs, quote ? Date.parse(quote.validTo) : undefined, QUOTE_SAFETY_MS);
   const terms: SupplierPaymentTerms = {
     schema: TERMS_SCHEMA, kind: "supplier_payment", proposal_id: PROPOSAL_ID_PENDING, expires_at: iso(expires),
     invoice_no: inv.invoice_no, vendor: inv.vendor, amount: fromCents(amount), currency: cur, method, clearing: ben.details.clearing,

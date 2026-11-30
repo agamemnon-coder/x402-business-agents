@@ -139,7 +139,7 @@ than the limits allow).
 | 10 | Anyone | Double payment | T | Idempotency keys everywhere (below); an executed proposal cannot run again; a lost answer is looked up, never resent | `test/euroBill.test.ts`, `test/adversarial.test.ts` |
 | 11 | Old credential | Pull under a replaced mandate | E | The chain refuses (`mandate_revoked`) | S1 run log |
 | 12 | Internet visitor | Abuse of the relay | D | Same-origin POSTs, size caps, per-address (IPv6 /64) and per-queue limits, five tries per enrolment code; 20 failed viewer-key or webhook-signature attempts per address in ten minutes, then refused (HF1); HSTS on every answer; the relay cannot approve | `test/relay-worker.test.ts` |
-| 13 | Relay or Cloudflare account that changes *data* | Change what the phone shows (terms, names, policy) or replay an older state | T | The runner signs those plus the ledger counter (ES256); the phone checks them against the runner key it pinned from the viewer link (out of band; a later link with a new run's key replaces it only on the person's press, after both fingerprints are shown and only when that key signed what the relay sends; a key no link offered is refused) and refuses an older counter. **This does not hold against a relay that serves a different *script*: see below** | `test/relay-sign.test.ts`, `test/approve-client.test.ts`, `test/approve-runner-key.test.ts`, browser check |
+| 13 | Relay or Cloudflare account that changes *data* | Change what the phone shows (terms, names, policy) or replay an older state | T | The runner signs those plus the ledger counter (ES256); the phone checks them against the runner key it pinned from the viewer link (out of band; a later link with a new run's key replaces it only on the person's press, after both fingerprints are shown and only when that key signed what the relay sends; a key no link offered is refused) and refuses an older counter. **This does not hold against a relay that serves a different *script*: see below** (narrowed since 30 November by the confirmation on a second channel and the CFO's cancel window, not closed) | `test/relay-sign.test.ts`, `test/approve-client.test.ts`, `test/approve-runner-key.test.ts`, browser check, `test/cancel-window.test.ts`, `test/cloud-cancel-window.test.ts` |
 | 13b | Someone who saw the enrolment code, or a relay at enrolment time | Enrol their own passkey | S, E | A new passkey counts only after the person on the runner confirms its 64-bit fingerprint; the first passkey in a window wins and a second closes the window with an alarm; a replaced passkey stays active until then; the relay gets only an HMAC of the code. **Enrolment trusts the page at that moment**: a relay serving a malicious script could show its own key's fingerprint. What limits it: enrol right after a deploy from this repo, with two-factor login on the Cloudflare account; a passkey is bound to the relay's address, so it cannot be enrolled anywhere safer for this address | `test/passkey.test.ts` |
 | 14 | Stolen phone | Approve as the CFO | S | The passkey needs Face ID (user verification is required and checked); revocation means re-enrolment | `src/passkey/webauthn.ts` |
 | 15 | Insider with database access | Edit or truncate the log | T, R | The database refuses updates and deletes; the hash chain detects edits; an anchor printed in the audit report detects truncation or a full rehash. An approval written straight into the database no longer runs (20 November): before money moves the executor re-verifies the stored passkey signatures behind it over the exact terms, and refuses an approval row alone, recording why (`execution.refused_unsigned`). A passkey written into the file signs nothing (outside audit, 20 November): only one the enrolment ceremony sealed, with a key outside the ledger, counts. With a checkpoint key configured (20 November, outside audit 1.4; built and tested locally, not deployed), the log is checked before every payment, loosening policy change and key enrolment against its latest signed checkpoint, which finds a truncation, a full rehash and a forged money row (below). Without one, the chain is unkeyed and not compared with a published anchor before a payment (accepted risks, below) | `test/audit.test.ts`, `test/audit-report.test.ts`, `npm run verify-log`, `npm run verify-audit`, `test/audit-checkpoints.test.ts`, `test/execution-signature.test.ts`, `test/passkey-seal.test.ts`, `test/zero-trust.test.ts` |
@@ -542,7 +542,35 @@ Rate limits, where the docs say them (each asserted in the same test or the test
     built by code;
   - the phone can only tighten the CFO policy, and the runner enforces that (any loosening is proposed on the
     runner);
-  - every approval is in the audit report.
+  - every approval is in the audit report;
+  - since 30 November (layer 4, "what you see is what you sign"), the confirmation and the cancel window below.
+
+  **The confirmation and the cancel window (30 November).** A browser-rendered confirmation of amount and payee (Secure
+  Payment Confirmation) does not work on iPhone, so the owner chose a mitigation outside the page's script. After every
+  approval of a payment (an invoice payment, a supplier payment, a signed batch of them), Purser sends what was signed,
+  rendered on the server from the signed terms: amount and currency, payee, the account's last four, the invoice number,
+  the proposal and the first characters of its terms hash, when it runs and how to cancel. Purser Cloud sends it to the
+  company's alert targets (e-mail through Resend, WhatsApp through Twilio, Slack, Teams; `cloud/src/alerts.ts`
+  `dispatchConfirmation`); the runner to its Slack or Teams webhook (`src/integrations/approvalNotify.ts`). It is sent
+  whenever such a target exists, whatever the window. With the CFO's cancel window set (`approval.cooldown_minutes`: 5,
+  10, 15 or 30 minutes; off by default, so /try and the demo do not wait), an approved payment does not run before
+  approved_at + the window. The execution guard enforces it (`beginExecution`, and `hashFirst` before any outside
+  call), not only the pages: the window is recorded in the approval's own audit row, which is hash-chained and checked
+  before every payment, and the guard takes the longer of that and the policy's window now and the later of the
+  approval row's time and the audit row's, so editing the approval row or the policy row does not shorten it. In the
+  window the CFO can cancel the payment: in Purser Cloud with a passkey session and the approve scope (a key cannot;
+  `POST /v1/engine/proposals/{id}/cancel`, a button on the invoice), on the runner with `npm run cancel -- <id> <hash
+  prefix>`. A cancellation closes the proposal for good and is audited (`proposal.cancelled`, who and how; Purser Cloud
+  also tells every owner). The phone can only lengthen the window; shortening or switching it off is a loosening
+  proposed on the runner (`src/policy/loosens.ts`). While a window is set, a payment's terms live 20 minutes plus the
+  window, and an FX quote they lock is asked for that long (at most Airwallex's one hour).
+  What it does not do: a swapped script still gets the CFO's signature over terms the CFO did not mean, and the passkey
+  prompt still shows only the site. The CFO now sees the real terms on another channel and, with a window, can cancel
+  before money moves; without a window, or when nobody reads the message before the window ends, the payment runs.
+  Someone who controls both the relay and the second channel (the company's mailbox, its WhatsApp number or its Slack)
+  is not stopped. A payment approved by code within the CFO's limit to pay alone has no person's signature to swap and
+  does not wait. The confirmation is not sent for the passkey-owned demo account's Execute digest (below), which the
+  runner never sees.
   **With passkey owners on (block 1, `KIT11_PASSKEY_OWNERS=on`) this no longer holds for the passkey-owned account**
   (security review, 1 November). The two passkeys are that account's on-chain owners, and the system prompt for Face
   ID shows the site, never the challenge. A lying script can wait for any routine approval, ask Face ID to sign its own

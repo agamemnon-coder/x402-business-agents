@@ -144,6 +144,8 @@ function looser(key: string, from: string, to: string): boolean {
   if (key === "approval.anomaly_history") return from !== to;
   // The second key's other triggers: switching one off loosens.
   if (key.startsWith("approval.second_key_")) return from === "on" && to !== "on";
+  // The cancel window (30 Nov): fewer minutes, off, or anything that is not a number of minutes loosens.
+  if (key === "approval.cooldown_minutes") return !/^\d+$/.test(to) || (/^\d+$/.test(from) && Number(to) < Number(from));
   if (key.startsWith("approval.")) return c(to)! > c(from)!;
   if (key.endsWith("_floor")) return c(from) !== null && (c(to) === null || c(to)! < c(from)!);
   throw new Error(`no oracle for ${key}`);

@@ -61,6 +61,7 @@
     "trade": "tsx src/cli/trade.ts",
     "proposals": "tsx src/cli/proposals.ts",
     "approve": "tsx src/cli/approve.ts",
+    "cancel": "tsx src/cli/cancel.ts",
     "s1:raise": "tsx src/cli/s1.ts raise",
     "s1:resume": "tsx src/cli/s1.ts resume",
     "s2": "tsx src/cli/s2.ts",

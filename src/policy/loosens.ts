@@ -2,6 +2,7 @@
 // (src/policy/rules.ts re-exports it) and /try/sign's policy step (src/try/policy.ts) decide it with the same code.
 
 import { cardControlLoosens } from "./cardHours.js";
+import { COOLDOWN_KEY, cooldownLoosens } from "./cooldownRule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -32,6 +33,9 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   if (c.key === "approval.anomaly_multiple") return /^\d+$/.test(c.from) && (!/^\d+$/.test(c.to) || Number(c.to) > Number(c.from));
   if (c.key === "approval.anomaly_first_eur") return from !== null && (to === null || to > from);
   if (c.key === "approval.anomaly_history") return c.from !== c.to;
+  // The cancel window (src/policy/cooldown.ts, 30 Nov): a longer one tightens; shorter, off or unreadable loosens, so
+  // the phone can lengthen it and only the runner can propose to shorten it.
+  if (c.key === COOLDOWN_KEY) return cooldownLoosens(c.from, c.to);
   if (c.key.startsWith("approval.")) return from !== null && to !== null && to > from;
   // The limit an agent may pay alone up to: set where there was none, or raised, loosens; lowered or removed tightens.
   if (c.key === "ap.alone_eur") return to !== null && (from === null || to > from);
