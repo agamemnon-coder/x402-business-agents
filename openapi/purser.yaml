@@ -3,7 +3,7 @@
 openapi: "3.1.0"
 info:
   title: Purser Cloud API
-  version: "1.0.0"
+  version: "1.6.0"
   description: "Everything a company's finance runs on, in one place: invoices, documents, suppliers, payments, the ledger and its reports. Test money only until a company goes live."
 servers:
   - url: "https://{host}"
@@ -307,7 +307,7 @@ components:
 paths:
   "/v1/health":
     get:
-      operationId: getV1Health
+      operationId: getHealth
       tags:
         - Company
       summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and the security alarms raised in the last 24 hours per rule (security.alarms_24h; no company's data); 503 when something is down."
@@ -328,7 +328,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/status":
     get:
-      operationId: getV1Status
+      operationId: getCompanyStatus
       tags:
         - Company
       summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes and the webhook (never its secret)."
@@ -351,7 +351,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/health/report":
     post:
-      operationId: postV1HealthReport
+      operationId: reportRunnerHealth
       tags:
         - Company
       summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook."
@@ -374,7 +374,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/integrations":
     get:
-      operationId: getV1Integrations
+      operationId: getIntegrations
       tags:
         - Company
       summary: "Where the company's accounting links stand (Moneybird): not_connected, connected or attention, the last sync, what was sent, what failed and what waits for a person; from the runner's ERP sync results in the audit log, never a credential."
@@ -397,7 +397,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/webhook":
     get:
-      operationId: getV1Webhook
+      operationId: getWebhook
       tags:
         - Company
       summary: "The company's alert webhook (its URL and delivery state; never its secret)."
@@ -419,7 +419,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
     post:
-      operationId: postV1Webhook
+      operationId: setWebhook
       tags:
         - Company
       summary: "Set the alert webhook (https, a public host name); returns the signing secret once. Events are signed: x-purser-signature t=<seconds>,v1=<HMAC-SHA256 hex of t.body>. A session needs a fresh passkey assertion (x-purser-step-up); every owner is told; a webhook it replaces gets webhook.replaced first; the new one hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm)."
@@ -442,7 +442,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
     delete:
-      operationId: deleteV1Webhook
+      operationId: removeWebhook
       tags:
         - Company
       summary: "Remove the alert webhook; it gets webhook.removed first, and every owner is told. A session needs a fresh passkey assertion."
@@ -466,7 +466,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/security/settings":
     get:
-      operationId: getV1SecuritySettings
+      operationId: getSecuritySettings
       tags:
         - Access
       summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; off by default)."
@@ -488,7 +488,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
     post:
-      operationId: postV1SecuritySettings
+      operationId: setSecuritySettings
       tags:
         - Access
       summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner."
@@ -512,7 +512,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/alerts":
     get:
-      operationId: getV1Alerts
+      operationId: getAlertSettings
       tags:
         - Company
       summary: "Approval alerts (Settings, Alerts): who hears that a payment waits for the CFO's Face ID and on which channel (e-mail, Slack, Teams, the signed webhook), targets masked, and the latest deliveries with their status. An alert only tells; nothing in it approves."
@@ -535,7 +535,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/alerts/targets":
     post:
-      operationId: postV1AlertsTargets
+      operationId: addAlertTarget
       tags:
         - Company
       summary: "Add an alert target: { channel: email | slack | teams, target } (an address, or a Slack or Teams webhook URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked."
@@ -559,7 +559,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/alerts/targets/{id}":
     delete:
-      operationId: deleteV1AlertsTargetsById
+      operationId: removeAlertTarget
       tags:
         - Company
       summary: "Remove an alert target (a signed-in owner after a fresh passkey assertion). The removed target is told on its own channel, and every owner is told."
@@ -589,7 +589,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/alerts/pending/{id}/confirm":
     post:
-      operationId: postV1AlertsPendingByIdConfirm
+      operationId: confirmPendingTarget
       tags:
         - Company
       summary: "A second owner confirms a new or changed alert target (alert.<id>), chat hook (chat.slack, chat.teams) or the signed webhook (webhook.main) before its wait ends: it hears from now on. A signed-in owner after a fresh passkey assertion, never the owner who made the change (409) and never a key. Every owner is told. GET /v1/alerts lists what waits (pending)."
@@ -619,7 +619,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/chat-hooks":
     get:
-      operationId: getV1ChatHooks
+      operationId: listChatHooks
       tags:
         - Company
       summary: "Slack and Teams (Settings): whether the company's Slack and Teams incoming webhooks are set (their host only, never the URL), and each one's delivery state. Purser posts approval.needed, payment.paid and books.closed there; a message only tells and links to Purser Cloud, it never approves."
@@ -642,7 +642,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/chat-hooks/{product}":
     post:
-      operationId: postV1ChatHooksByProduct
+      operationId: setChatHook
       tags:
         - Company
       summary: "Set the company's Slack (product slack: https://hooks.slack.com/services/...) or Teams (product teams: a Teams Workflow's webhook URL) incoming webhook: { url }. A signed-in owner after a fresh passkey assertion; never a key. Every owner is told, a hook it replaces is told, and the new one hears nothing before active_from (24 hours by default) unless a second owner confirms it. Answers the host only."
@@ -671,7 +671,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
     delete:
-      operationId: deleteV1ChatHooksByProduct
+      operationId: removeChatHook
       tags:
         - Company
       summary: "Remove the company's Slack or Teams webhook (a signed-in owner after a fresh passkey assertion); the hook is told first, and every owner is told."
@@ -701,7 +701,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/chat-hooks/{product}/test":
     post:
-      operationId: postV1ChatHooksByProductTest
+      operationId: testChatHook
       tags:
         - Company
       summary: "Post one test message to the company's Slack or Teams webhook now, so the owner sees it arrive: { delivered, status } (the status Slack or Teams answered; 0 when nothing answered). A working test switches a hook that was off back on."
@@ -730,7 +730,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/airwallex/account":
     get:
-      operationId: getV1AirwallexAccount
+      operationId: getAirwallexAccount
       tags:
         - Company
       summary: "The company's Airwallex account opened through Purser as a platform: its id and onboarding status (created, pending, action_required, active, refused, dormant, closed); whether the cloud offers it at all."
@@ -752,7 +752,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
     post:
-      operationId: postV1AirwallexAccount
+      operationId: openAirwallexAccount
       tags:
         - Company
       summary: "Open the company's Airwallex account through Purser (a signed-in owner, who agreed to Airwallex's terms first). One per company."
@@ -776,7 +776,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/airwallex/binding":
     get:
-      operationId: getV1AirwallexBinding
+      operationId: getAirwallexBinding
       tags:
         - Company
       summary: "The company's binding to its own Airwallex account, signed by Purser's platform key for an hour: the runner pays only from the account in it, only while it is active. 404 while there is none."
@@ -799,7 +799,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/airwallex/onboarding-link":
     post:
-      operationId: postV1AirwallexOnboardingLink
+      operationId: createAirwallexOnboardingLink
       tags:
         - Company
       summary: "Airwallex's hosted onboarding link for the company's checks, made for the signed-in owner and short-lived; never stored."
@@ -823,7 +823,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/airwallex/webhook":
     post:
-      operationId: postV1AirwallexWebhook
+      operationId: receiveAirwallexAccountEvent
       tags:
         - Company
       summary: "Airwallex's account.* webhooks (signed: x-timestamp, x-signature): the onboarding status of an account opened through Purser."
@@ -844,7 +844,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/airwallex/account/refresh":
     post:
-      operationId: postV1AirwallexAccountRefresh
+      operationId: refreshAirwallexAccount
       tags:
         - Company
       summary: "Read the onboarding status of the company's Airwallex account from Airwallex now (for a late or missed webhook); only its id and status are kept."
@@ -867,7 +867,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/connect":
     get:
-      operationId: getV1Connect
+      operationId: listConnectedAccounts
       tags:
         - Company
       summary: "The accounts the company connected by OAuth (Airwallex, Moneybird): status, the Airwallex account id, scopes and when; never a token."
@@ -890,7 +890,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/connect/{provider}/start":
     post:
-      operationId: postV1ConnectByProviderStart
+      operationId: startConnect
       tags:
         - Company
       summary: "Start connecting the company's own account (airwallex or moneybird) for the signed-in owner: returns the provider's sign-in and consent URL (state, and PKCE where the provider takes it)."
@@ -920,7 +920,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/connect/{provider}/callback":
     get:
-      operationId: getV1ConnectByProviderCallback
+      operationId: connectCallback
       tags:
         - Company
       summary: "Where the provider sends the owner's browser back: forwards the code and state to the console (in the address's fragment), where the signed-in owner finishes the connection. Stores nothing."
@@ -947,7 +947,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/connect/{provider}/finish":
     post:
-      operationId: postV1ConnectByProviderFinish
+      operationId: finishConnect
       tags:
         - Company
       summary: "Finish connecting: the signed-in owner who started it sends the code and state back; Purser exchanges the code with the provider and keeps the tokens sealed for this company only."
@@ -976,7 +976,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/connect/{provider}/token":
     get:
-      operationId: getV1ConnectByProviderToken
+      operationId: getConnectAccessToken
       tags:
         - Company
       summary: "For the company's own runner (a sync key): a short-lived access token for the company's connected account, refreshed when needed. Every call for this company then uses it; it is never for another company."
@@ -1005,7 +1005,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/connect/{provider}":
     delete:
-      operationId: deleteV1ConnectByProvider
+      operationId: disconnectAccount
       tags:
         - Company
       summary: "Disconnect: Purser removes the company's tokens at once (Moneybird: revoked at Moneybird too). Airwallex documents no revocation for apps: the owner also removes Purser in Airwallex's settings."
@@ -1035,7 +1035,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/connect/xero/bills":
     post:
-      operationId: postV1ConnectXeroBills
+      operationId: pushBillsToXero
       tags:
         - Company
       summary: "Send the company's supplier invoices that its connected Xero organisation does not hold yet to Xero as DRAFT bills (a signed-in owner): { from?, to? } (issue days). Each invoice goes once; at most 25 a push. Purser never authorises, pays or marks a bill paid in Xero: a person approves each draft there. Answers { pushed, already, failed, remaining }."
@@ -1058,7 +1058,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/connect/airwallex/webhook":
     post:
-      operationId: postV1ConnectAirwallexWebhook
+      operationId: receiveAirwallexPartnerEvent
       tags:
         - Company
       summary: "Airwallex's partner_connection.disconnected webhook (signed: x-timestamp, x-signature): the connections of the accounts it names end."
@@ -1079,7 +1079,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/openapi.json":
     get:
-      operationId: getV1OpenapiJson
+      operationId: getOpenApi
       tags:
         - Discovery
       summary: "This API, as OpenAPI 3.1."
@@ -1100,7 +1100,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/openapi.read.json":
     get:
-      operationId: getV1OpenapiReadJson
+      operationId: getReadOpenApi
       tags:
         - Discovery
       summary: "The read API alone (every GET a read-scoped key may call), as OpenAPI 3.1."
@@ -1121,7 +1121,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/export/csv/{format}/{kind}":
     get:
-      operationId: getV1ExportCsvByFormatByKind
+      operationId: exportCsv
       tags:
         - Company
       summary: "Supplier invoices (kind bills: xero, quickbooks, exact) or ledger journals (kind journals: xero, exact) as a CSV file in that product's import columns; from and to (days) narrow it. A format export, not a live integration: the file is imported by a person."
@@ -1155,7 +1155,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/connections/mine":
     get:
-      operationId: getV1ConnectionsMine
+      operationId: listMyConnections
       tags:
         - Company
       summary: "Your connections: every way this company is connected (API keys, MCP, the signed webhook, Slack, Teams, approval alerts, the e-mail inbox, Airwallex, Moneybird, Xero, QuickBooks Online, Exact Online, and the signed-in person's Google, Microsoft and Apple sign-in), each connected, not_connected (the company switches it on itself in Settings) or not_available (the platform has not configured it). Never a secret."
@@ -1178,7 +1178,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/connections":
     get:
-      operationId: getV1Connections
+      operationId: listConnections
       tags:
         - Company
       summary: "Every connection Purser has to other systems, what each does, its label (live, sandbox, testnet, format export, built and not tested live) and its guide; the payment rails, which move money only under the CFO's limits or Face ID, listed apart."
@@ -1206,6 +1206,7 @@ paths:
       security:
         - platformAdmin: []
       x-purser-needs: platform
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -1228,6 +1229,7 @@ paths:
       security:
         - platformAdmin: []
       x-purser-needs: platform
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -1250,6 +1252,7 @@ paths:
       security:
         - platformAdmin: []
       x-purser-needs: platform
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -1278,6 +1281,7 @@ paths:
       security:
         - platformAdmin: []
       x-purser-needs: platform
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -1311,6 +1315,7 @@ paths:
       security:
         - platformAdmin: []
       x-purser-needs: platform
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -1326,7 +1331,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/challenge":
     post:
-      operationId: postV1AuthChallenge
+      operationId: startSignIn
       tags:
         - Access
       summary: "Start a passkey sign-in: a one-time challenge for the company."
@@ -1347,7 +1352,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/login":
     post:
-      operationId: postV1AuthLogin
+      operationId: signIn
       tags:
         - Access
       summary: "Finish a passkey sign-in; returns a 15-minute session token."
@@ -1368,7 +1373,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/enrol":
     post:
-      operationId: postV1AuthEnrol
+      operationId: enrolPasskey
       tags:
         - Access
       summary: "Enrol a person's passkey with the single-use enrolment an owner started: the new passkey signs the enrolment's secret."
@@ -1389,7 +1394,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/invite":
     post:
-      operationId: postV1AuthInvite
+      operationId: readInvite
       tags:
         - Access
       summary: "What an invite is for, from its secret: the company's address and name and the person; nothing is used up."
@@ -1410,7 +1415,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/guest":
     post:
-      operationId: postV1AuthGuest
+      operationId: signInAsGuest
       tags:
         - Access
       summary: "Try as guest: a read-only session (viewer, 15 minutes) for the demo company, made from demo data (no real money, no real company); no passkey, no e-mail."
@@ -1431,7 +1436,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/oidc":
     get:
-      operationId: getV1AuthOidc
+      operationId: listSignInProviders
       tags:
         - Access
       summary: "Which sign-in providers this cloud offers besides the passkey (google, microsoft, apple), for the sign-in page. A person links one to their own membership first (Settings, while signed in with the passkey); a sign-in with it reads only."
@@ -1452,7 +1457,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/oidc/{provider}/start":
     post:
-      operationId: postV1AuthOidcByProviderStart
+      operationId: startOidcSignIn
       tags:
         - Access
       summary: "Start signing in to a company with a linked Google, Microsoft or Apple account: { tenant }. Answers the provider's URL (state, nonce, PKCE where documented) and a browser secret the page keeps until it finishes."
@@ -1479,7 +1484,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/oidc/{provider}/callback":
     get:
-      operationId: getV1AuthOidcByProviderCallback
+      operationId: oidcCallback
       tags:
         - Access
       summary: "Where Google or Microsoft sends the browser back: forwards the code and state to the console (in the address's fragment, which no server sees), where the page that started it finishes. Stores nothing."
@@ -1506,7 +1511,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/oidc/apple/callback":
     post:
-      operationId: postV1AuthOidcAppleCallback
+      operationId: appleOidcCallback
       tags:
         - Access
       summary: "Where Apple posts the browser back (response_mode form_post): forwards the code and state to the console's fragment, as the GET callback does. Stores nothing; the ID token Apple posts along is not used (the code is exchanged and its token checked)."
@@ -1527,7 +1532,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/oidc/{provider}/finish":
     post:
-      operationId: postV1AuthOidcByProviderFinish
+      operationId: finishOidcSignIn
       tags:
         - Access
       summary: "Finish signing in with a linked account: { code, state, browser_secret }. Answers a 15-minute read-only session (read_only: true) for the person the account is linked to; 401 when it is linked to no one in that company."
@@ -1554,7 +1559,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/me/identities":
     get:
-      operationId: getV1MeIdentities
+      operationId: listMyIdentities
       tags:
         - Access
       summary: "The signed-in person's own linked sign-in accounts (Google, Microsoft, Apple: provider, verified e-mail if the provider gave one, when linked) and which providers this cloud offers."
@@ -1577,7 +1582,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/me/identities/{provider}/start":
     post:
-      operationId: postV1MeIdentitiesByProviderStart
+      operationId: startIdentityLink
       tags:
         - Access
       summary: "Link your own Google, Microsoft or Apple account to your membership: signed in with your passkey, checked again in the last five minutes (step-up). Answers the provider's URL and a browser secret. The link then signs you in to read only."
@@ -1606,7 +1611,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/me/identities/{provider}/finish":
     post:
-      operationId: postV1MeIdentitiesByProviderFinish
+      operationId: finishIdentityLink
       tags:
         - Access
       summary: "Finish linking: { code, state, browser_secret } from the page that started it, for the signed-in person who started it."
@@ -1635,7 +1640,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/me/identities/{provider}":
     delete:
-      operationId: deleteV1MeIdentitiesByProvider
+      operationId: unlinkIdentity
       tags:
         - Access
       summary: "Unlink your own Google, Microsoft or Apple account: it signs you in no more."
@@ -1664,7 +1669,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/step-up/start":
     post:
-      operationId: postV1AuthStepUpStart
+      operationId: startStepUp
       tags:
         - Access
       summary: "Start a fresh passkey check for sensitive settings (a signed-in person only): a one-time challenge for five minutes."
@@ -1687,7 +1692,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/step-up":
     post:
-      operationId: postV1AuthStepUp
+      operationId: finishStepUp
       tags:
         - Access
       summary: "Finish the passkey check: { challenge_id, credential_id, assertion } signed with the signed-in person's own passkey. Answers a step-up token for five minutes, bound to this session; send it as x-purser-step-up on sensitive settings."
@@ -1710,7 +1715,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/auth/logout":
     post:
-      operationId: postV1AuthLogout
+      operationId: signOut
       tags:
         - Access
       summary: "Sign out: every session of the signed-in person ends."
@@ -1733,7 +1738,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/sessions":
     get:
-      operationId: getV1Sessions
+      operationId: listSessions
       tags:
         - Company
       summary: "The signed-in person's active sessions: when each began, until when, the browser and the network it signed in from; the current one marked. Never a token."
@@ -1756,7 +1761,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/sessions/{id}":
     delete:
-      operationId: deleteV1SessionsById
+      operationId: endSession
       tags:
         - Company
       summary: "End one of the signed-in person's sessions: its token stops at once; the others keep working."
@@ -1812,7 +1817,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/company":
     post:
-      operationId: postV1Company
+      operationId: updateCompany
       tags:
         - Company
       summary: "Change the company's display name (its address, the slug, stays) or the pages' language for everyone (nl or en)."
@@ -1836,7 +1841,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/me/language":
     post:
-      operationId: postV1MeLanguage
+      operationId: setMyLanguage
       tags:
         - Access
       summary: "The signed-in person's own language for the pages (nl or en), or null to follow the company's."
@@ -1952,7 +1957,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/invoices/{id}/document":
     get:
-      operationId: getV1InvoicesByIdDocument
+      operationId: getInvoiceDocument
       tags:
         - Company
       summary: "The invoice's document, as received."
@@ -1981,7 +1986,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/vendors":
     get:
-      operationId: getV1Vendors
+      operationId: listVendors
       tags:
         - Company
       summary: "Suppliers; paginated."
@@ -2004,7 +2009,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/payments":
     get:
-      operationId: getV1Payments
+      operationId: listPayments
       tags:
         - Company
       summary: "Payments; paginated."
@@ -2027,7 +2032,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/transactions":
     get:
-      operationId: getV1Transactions
+      operationId: listTransactions
       tags:
         - Company
       summary: "The transactions register: every money movement on every rail, newest first; filter by rail, currency, from, to, reconciliation, moved; paginated (limit, cursor)."
@@ -2050,7 +2055,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/transactions/summary":
     get:
-      operationId: getV1TransactionsSummary
+      operationId: getTransactionSummary
       tags:
         - Company
       summary: "Totals per currency (money that moved only) and the checks: unreconciled, without approval, without booking or proof; the same filters."
@@ -2073,7 +2078,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/transactions/export.csv":
     get:
-      operationId: getV1TransactionsExportCsv
+      operationId: exportTransactionsCsv
       tags:
         - Company
       summary: "The register as CSV, the same filters; one line per movement."
@@ -2096,7 +2101,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/transactions/{id}":
     get:
-      operationId: getV1TransactionsById
+      operationId: getTransaction
       tags:
         - Company
       summary: "One movement, with its earlier versions."
@@ -2125,7 +2130,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/ledger/entries":
     get:
-      operationId: getV1LedgerEntries
+      operationId: listLedgerEntries
       tags:
         - Company
       summary: "Ledger entries with their lines; filter by from, to; paginated."
@@ -2148,7 +2153,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/reports/{name}":
     get:
-      operationId: getV1ReportsByName
+      operationId: getReport
       tags:
         - Company
       summary: "trial, pnl, balance, vat (?quarter=2026Q4), payables, receivables: computed from the ledger."
@@ -2177,7 +2182,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/agents":
     get:
-      operationId: getV1Agents
+      operationId: listAgents
       tags:
         - Company
       summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided. Read only."
@@ -2200,7 +2205,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/authority-map":
     get:
-      operationId: getV1AuthorityMap
+      operationId: getAuthorityMap
       tags:
         - Company
       summary: "Who may pay what, per agent, as the runner last pushed it (null before the first push). Read only."
@@ -2223,7 +2228,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/treasury":
     get:
-      operationId: getV1Treasury
+      operationId: getTreasury
       tags:
         - Company
       summary: "Cash & FX as the runner last pushed it (null before the first push): cash per currency against the CFO's floors, the 13-week forecast (a forecast, not a promise of cash), the FX exposure with the advisor's decision and the conversions it filed for the CFO's passkey. Test money. Read only: nothing here approves or converts."
@@ -2246,7 +2251,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/receivables":
     get:
-      operationId: getV1Receivables
+      operationId: getReceivables
       tags:
         - Company
       summary: "Receivables as the runner last pushed them (null before the first push): invoices by number and amount, the payments matched to them, the payments waiting for a person, aged debtors and the reminder steps (drafts a person sends). No customer or payer name. Test money. Read only."
@@ -2269,7 +2274,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/compliance":
     get:
-      operationId: getV1Compliance
+      operationId: getCompliance
       tags:
         - Company
       summary: "The runner's compliance evidence in short, as it last pushed it (null before the first push): per framework how many requirements have evidence in the last 30 days, no records, documentation only or gaps; per control its records; the gaps. Counts only. Read only."
@@ -2292,7 +2297,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/cards":
     get:
-      operationId: getV1Cards
+      operationId: listCards
       tags:
         - Company
       summary: "The agents' live Airwallex sandbox cards (test money): for each agent its card's last four digits (never the full number or the CVV), live status, limits against the CFO policy, and its newest authorizations with their ids; whether card actions are on (admin switch awx_cards) and today's caps."
@@ -2315,7 +2320,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/cards/scope":
     get:
-      operationId: getV1CardsScope
+      operationId: getCardScope
       tags:
         - Company
       summary: "Whether the Airwallex sandbox key may use Issuing: { issuing: ok | forbidden | no_key | no_gateway | unavailable }. One read of Airwallex a minute at most, for everyone; no card data."
@@ -2336,7 +2341,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/cards/edge/latest":
     get:
-      operationId: getV1CardsEdgeLatest
+      operationId: getLatestCardEdgeTest
       tags:
         - Company
       summary: "The newest one-cent-over test at the Airwallex sandbox: an agent's card at its limit L, then L + 0.01, with Airwallex's own answers (approved or declined with its reason code), their ids and times. The run record docs/runs keeps; sandbox, test money, the card's last four digits only. 404 when none has run."
@@ -2357,7 +2362,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/cards/actions":
     post:
-      operationId: postV1CardsActions
+      operationId: requestCardAction
       tags:
         - Company
       summary: "Ask for a card action (a signed-in owner): { kind: issue | freeze | unfreeze | limits | test, agent }. Answers the exact action as signed text, its SHA-256 and the passkey challenge (that hash). Nothing reaches Airwallex before POST /v1/cards/actions/{id}/sign."
@@ -2380,7 +2385,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/cards/actions/{id}/sign":
     post:
-      operationId: postV1CardsActionsByIdSign
+      operationId: signCardAction
       tags:
         - Company
       summary: "Sign a card action with your own passkey (a signed-in owner): { credential_id, assertion } over the action's challenge. The action then runs once at the Airwallex sandbox (test money); the same signed action again answers what it did. Answers { status: done | failed, card or tx, reason }."
@@ -2409,7 +2414,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/partner-rails":
     get:
-      operationId: getV1PartnerRails
+      operationId: getPartnerRails
       tags:
         - Company
       summary: "T:0 at every payment and the agents' payment tokens: each settled payment's T:0 entry (its T:0 id, GL account, cost centre, agent and terms hash), the reconcile check of T:0 against the rails, and each agent's token (its id and last four, never the token) with its mandate, status, uses and refusals. From the company's own records when it has them, else the recorded live sandbox run, labelled. Also whether Apple Wallet passes are configured."
@@ -2432,7 +2437,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/agents/{id}/wallet-pass":
     get:
-      operationId: getV1AgentsByIdWalletPass
+      operationId: getAgentWalletPass
       tags:
         - Company
       summary: "The agent card as an Apple Wallet pass (application/vnd.apple.pkpass): the agent's name, its card's limits and last four, its status. Only when the owner configured passes (PASS_TYPE_ID, TEAM_ID and the signing certificate); 404 otherwise or for an agent without a card."
@@ -2461,7 +2466,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/agents/{id}/wallet-pass/link":
     post:
-      operationId: postV1AgentsByIdWalletPassLink
+      operationId: createWalletPassLink
       tags:
         - Company
       summary: "A link to the agent card's Apple Wallet pass that works for 5 minutes without a header (for Safari's Add to Apple Wallet). 404 when passes are not configured or the agent has no card."
@@ -2490,7 +2495,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/wallet-pass/{link}":
     get:
-      operationId: getV1WalletPassByLink
+      operationId: getWalletPassByLink
       tags:
         - Company
       summary: "An agent card's Apple Wallet pass by the 5-minute link POST /v1/agents/{id}/wallet-pass/link made (signed; nothing else is needed). 404 when the link is wrong or past its time, or passes are not configured."
@@ -2517,7 +2522,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/card-design":
     get:
-      operationId: getV1CardDesign
+      operationId: getCardDesign
       tags:
         - Company
       summary: "The company's card design for the Agents page: its colour, initials or a small logo, and a designed preset per agent; cosmetic only. Also whether this caller may save it (an owner or admin, never the demo company's guest)."
@@ -2539,7 +2544,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
     post:
-      operationId: postV1CardDesign
+      operationId: setCardDesign
       tags:
         - Company
       summary: "Save the company's card design: { color (#rrggbb or null), initials (1 to 3 of A-Z, 0-9, or null), logo (a PNG, JPEG or WebP data URL of at most 48 KB, or null), styles ({agent: preset}) }. Cosmetic only: it changes no limit, card or payment. Anything not valid is dropped. Not for the demo company."
@@ -2562,7 +2567,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/negotiation/recorded":
     get:
-      operationId: getV1NegotiationRecorded
+      operationId: getRecordedNegotiation
       tags:
         - Company
       summary: "The Sourcing agent's recorded negotiation for the Agents page: an early-payment discount with a simulated supplier's agent, four turns written in advance (not a live model call), each checked by the CFO's rails in code now; the turn the rails refuse says why."
@@ -2585,7 +2590,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/agents/{id}/phone-card/link":
     post:
-      operationId: postV1AgentsByIdPhoneCardLink
+      operationId: createPhoneCardLink
       tags:
         - Company
       summary: "A link to a read-only view of the agent's card for a phone (its name, last four, limits, spent and status; no way to act), working for 7 days, and its QR code as SVG. The body may carry the design the console shows ({ styles, color, initials }; cosmetic). 404 for an agent the company's records do not name."
@@ -2614,7 +2619,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/tokenisation":
     get:
-      operationId: getV1Tokenisation
+      operationId: getTokenisation
       tags:
         - Company
       summary: "Tokenisation as the records hold it: the invoice token on Alta testnet (mint, finance, settle), the agents' Airwallex cards and the Visa credential via Airi, each labelled as its record labels it."
@@ -2637,7 +2642,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/airwallex-live/{view}":
     get:
-      operationId: getV1AirwallexLiveByView
+      operationId: getAirwallexLiveView
       tags:
         - Company
       summary: "The live Airwallex tab, read-only, from the Airwallex sandbox (test money) through the site Worker's gateway: balances, accounts, financial, rates, transfers, beneficiaries, issuing, calls, events (the webhooks Airwallex sent the site, signature verified: type, object id and time only), or reconcile (Purser's ledger of the recorded awx-1 run against Airwallex's financial transactions). Each answer says when it was read, or why the sandbox is unavailable."
@@ -2666,7 +2671,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/books/bookings":
     get:
-      operationId: getV1BooksBookings
+      operationId: listBookings
       tags:
         - Company
       summary: "For each supplier invoice, the ledger entries that book it (its accrual and its payment)."
@@ -2689,7 +2694,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/books/invoices/{id}/journal":
     get:
-      operationId: getV1BooksInvoicesByIdJournal
+      operationId: getInvoiceJournal
       tags:
         - Company
       summary: "The ledger entries that book one supplier invoice, with their lines."
@@ -2718,7 +2723,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/dashboard":
     get:
-      operationId: getV1Dashboard
+      operationId: getDashboard
       tags:
         - Company
       summary: "The start screen in one answer, every figure counted from the company's own rows: cash in and out by day, spend by who started it, approvals per week, invoices by state, and the newest decisions in words."
@@ -2741,7 +2746,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/insights":
     get:
-      operationId: getV1Insights
+      operationId: getInsights
       tags:
         - Company
       summary: "Payables at a glance: open, due, overdue, waiting, blocked, spend per supplier."
@@ -2764,7 +2769,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/documents/{sha256}":
     get:
-      operationId: getV1DocumentsBySha256
+      operationId: getDocument
       tags:
         - Company
       summary: "A document the company holds, by its SHA-256 (the export lists them)."
@@ -2793,7 +2798,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/sync":
     post:
-      operationId: postV1Sync
+      operationId: pushSync
       tags:
         - Company
       summary: "The runner's push: vendors, invoices, documents, payments, the transactions register, ledger entries, audit rows. Idempotent. Never passkeys."
@@ -2816,7 +2821,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/sync/state":
     get:
-      operationId: getV1SyncState
+      operationId: getSyncState
       tags:
         - Company
       summary: "Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds."
@@ -2839,7 +2844,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/mail/forwarding-confirmations":
     get:
-      operationId: getV1MailForwardingConfirmations
+      operationId: listForwardingConfirmations
       tags:
         - Company
       summary: "Gmail's forwarding confirmation codes that reached the company's Purser address in the last seven days (code and Gmail address only), for the owner who is setting up forwarding from Gmail."
@@ -2862,7 +2867,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/mail":
     get:
-      operationId: getV1Mail
+      operationId: listMail
       tags:
         - Company
       summary: "Inbound e-mail waiting for the runner; paginated (limit, cursor)."
@@ -2885,7 +2890,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/mail/{id}/raw":
     get:
-      operationId: getV1MailByIdRaw
+      operationId: getRawMail
       tags:
         - Company
       summary: "One inbound e-mail, raw (RFC 822)."
@@ -2914,7 +2919,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/mail/{id}/done":
     post:
-      operationId: postV1MailByIdDone
+      operationId: markMailDone
       tags:
         - Company
       summary: The runner filed (done) or refused an inbound e-mail.
@@ -2943,7 +2948,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/audit/checkpoint-keys":
     get:
-      operationId: getV1AuditCheckpointKeys
+      operationId: listCheckpointKeys
       tags:
         - Company
       summary: "The public keys that sign the company's audit checkpoints in Purser Cloud's engine (Ed25519, raw, base64url), each with its key id and when it was first seen: with the audit.checkpoint events the company's signed webhook receives, enough to check its ledger outside Purser (npm run verify-audit). Public by nature; empty while checkpoints are off."
@@ -2966,7 +2971,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/security/events":
     get:
-      operationId: getV1SecurityEvents
+      operationId: listSecurityEvents
       tags:
         - Access
       summary: "What happened to the company's access: owner recoveries, staged exports and their downloads (newest last)."
@@ -2989,7 +2994,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/keys":
     get:
-      operationId: getV1Keys
+      operationId: listApiKeys
       tags:
         - Access
       summary: "The company's API keys (never their secrets); paginated (limit, cursor)."
@@ -3011,7 +3016,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
     post:
-      operationId: postV1Keys
+      operationId: createApiKey
       tags:
         - Access
       summary: "A new API key; returned once."
@@ -3064,7 +3069,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/keys/{id}":
     delete:
-      operationId: deleteV1KeysById
+      operationId: revokeApiKey
       tags:
         - Access
       summary: Revoke an API key.
@@ -3094,7 +3099,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/users":
     get:
-      operationId: getV1Users
+      operationId: listUsers
       tags:
         - Access
       summary: "The company's people and their roles; paginated (limit, cursor)."
@@ -3116,7 +3121,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
     post:
-      operationId: postV1Users
+      operationId: addUser
       tags:
         - Access
       summary: "Add a person (owner, cfo, accountant, viewer); they then enrol a passkey with an enrolment an owner starts."
@@ -3140,7 +3145,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/users/{id}/enrolment":
     post:
-      operationId: postV1UsersByIdEnrolment
+      operationId: startPasskeyEnrolment
       tags:
         - Access
       summary: "Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). Also returns the invite link (the secret after the #, so opening it sends the secret to no server) and its QR code as SVG."
@@ -3170,7 +3175,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/users/{id}/passkeys":
     get:
-      operationId: getV1UsersByIdPasskeys
+      operationId: listUserPasskeys
       tags:
         - Access
       summary: "A person's passkeys (their ids and when each was enrolled)."
@@ -3199,7 +3204,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/users/{id}/passkeys/{credential}":
     delete:
-      operationId: deleteV1UsersByIdPasskeysByCredential
+      operationId: removeUserPasskey
       tags:
         - Access
       summary: "Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey."
@@ -3234,7 +3239,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/users/{id}/erase":
     post:
-      operationId: postV1UsersByIdErase
+      operationId: eraseUser
       tags:
         - Access
       summary: "Erase a person's personal data (bookkeeping records are kept for 7 years)."
@@ -3264,7 +3269,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/export":
     get:
-      operationId: getV1Export
+      operationId: exportCompany
       tags:
         - Company
       summary: "Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read."
@@ -3287,7 +3292,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/export/staged":
     post:
-      operationId: postV1ExportStaged
+      operationId: stageExport
       tags:
         - Company
       summary: "Build the company's export into the store in parts (one at a time, kept a day); returns a 15-minute, single-use signed link to its manifest, which needs no key: manifest_link (a bare URL and the x-purser-export-link header to send, for a program) or manifest_url (the same signature in the query, for a browser). Needs admin and read."
@@ -3311,7 +3316,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/export/staged/{id}":
     get:
-      operationId: getV1ExportStagedById
+      operationId: getStagedExport
       tags:
         - Company
       summary: "A staged export's state, with a fresh 15-minute link to its manifest while it is ready. Needs admin and read."
@@ -3340,7 +3345,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/export/download/{id}/{part}":
     get:
-      operationId: getV1ExportDownloadByIdByPart
+      operationId: downloadExportPart
       tags:
         - Company
       summary: "One part (or the manifest) of a staged export, by its signed link (no key): the signature in the x-purser-export-link header, or in the query; each link is good once, for 15 minutes. The manifest carries a signed link per part."
@@ -3372,7 +3377,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/close":
     post:
-      operationId: postV1Close
+      operationId: closeCompany
       tags:
         - Company
       summary: "Close the company's account: access ends; records are kept until the retention day, then purged."
@@ -3396,7 +3401,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/offboarding":
     post:
-      operationId: postV1Offboarding
+      operationId: offboardCompany
       tags:
         - Company
       summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the bookkeeping is kept until the retention day, then purged."
@@ -3439,7 +3444,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine":
     get:
-      operationId: getV1Engine
+      operationId: getEngineStatus
       tags:
         - Engine (payments)
       summary: "Where the company's engine stands: the mode (test_money: it pays on a stand-in bank), the approval passkey, the stand-in bank's balances, and whether the audit and ledger chains verify. 404 on every /v1/engine route when the cloud runs no engine."
@@ -3462,7 +3467,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/documents":
     post:
-      operationId: postV1EngineDocuments
+      operationId: uploadDocument
       tags:
         - Engine (payments)
       summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. The same file again answers kind duplicate_document."
@@ -3623,7 +3628,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/passkey/start":
     post:
-      operationId: postV1EnginePasskeyStart
+      operationId: startApprovalPasskey
       tags:
         - Engine (payments)
       summary: "Start the approval passkey of the signed-in person (a session only, never a key): the challenge and code of a short enrolment window, the relying party, the person, and the passkeys to exclude."
@@ -3647,7 +3652,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/passkey/finish":
     post:
-      operationId: postV1EnginePasskeyFinish
+      operationId: finishApprovalPasskey
       tags:
         - Engine (payments)
       summary: "Finish the approval passkey (a session only; the approve scope): { code, credential } with the passkey the browser made for the challenge; it is labelled with the signed-in person's name. Answers { credential_id, how, cooling_until }. The company's first key needs nothing more; while another approval key is active, the first answer is 409 endorsement_required with the challenge (endorse), and the same request again must carry endorsement (an active approval key's assertion over it) or cosign { credential_id, assertion } (another owner's passkey over it); a recovered owner's first new key needs neither. 403 endorsement_refused for a bad one. Such a key approves nothing before cooling_until (72 hours; 0 on a /try test company, said in cooling_note). 409 with the engine's reason when it is refused otherwise."
@@ -3724,7 +3729,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/policy/second-key":
     post:
-      operationId: postV1EnginePolicySecondKey
+      operationId: proposeSecondKeyRule
       tags:
         - Engine (payments)
       summary: "Propose the CFO's rule for high-risk payments (off by default): { changes: [{ key, to }] } of approval.second_key_eur (an amount or \"\"), approval.second_key_new_payee, approval.second_key_bank_changed, approval.second_key_new_country (on or off). Answers { proposal }, a policy change the CFO approves with Face ID (POST /v1/engine/proposals/{id}/approve); nothing changes before that."
@@ -3747,7 +3752,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/emergency-stop":
     post:
-      operationId: postV1EngineEmergencyStop
+      operationId: setEmergencyStop
       tags:
         - Engine (payments)
       summary: "The CFO's emergency stop (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { on: true } pulls it, { on: false } lifts it. Answers { proposal }, a policy change the CFO approves with the passkey (POST /v1/engine/proposals/{id}/approve); nothing changes before that, and a key cannot ask. Once approved, nothing of this company is paid: proposals are still filed, but every payment executor refuses when it begins and again immediately before each create at the bank (the rail asks too), the agent pays nothing alone and nothing is sent to the Airwallex sandbox. GET /v1/engine says { emergency_stop: { on, since, proposal_id } }; both directions are in the audit log (policy.changed) and told to every owner. 409 when it already stands as asked."
@@ -3782,7 +3787,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/security-key/start":
     post:
-      operationId: postV1EngineSecurityKeyStart
+      operationId: startSecurityKey
       tags:
         - Engine (payments)
       summary: "Start registering a security key for the signed-in person (a session only): the second key of high-risk payments (USB or NFC, such as a YubiKey), beside their approval passkey, which must exist. Answers the challenge, the user handle, the relying party and the credentials to exclude; the page asks with authenticatorAttachment cross-platform."
@@ -3806,7 +3811,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/security-key/finish":
     post:
-      operationId: postV1EngineSecurityKeyFinish
+      operationId: finishSecurityKey
       tags:
         - Engine (payments)
       summary: "Finish registering the security key (a session only): { credential } as the browser made it; a credential the browser reports as a platform authenticator (Face ID, Touch ID) is refused, and so is one already registered."
@@ -3830,7 +3835,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/proposals/{id}/approve":
     post:
-      operationId: postV1EngineProposalsByIdApprove
+      operationId: approveProposal
       tags:
         - Engine (payments)
       summary: "Approve a proposal with the approval passkey (a session only; the approve scope: the CFO, or an owner of a company with no CFO): { terms_sha256, credential } with the passkey's signature over the proposal's challenge. Answers { status, message, settled }: only status approved pays (on the stand-in bank), and settled says paid, booked, archived and fed; a signature over other terms is refused and nothing runs. A key still in its cooling-off (new or recovered) is refused: 403 cooling_off with cooling_until, nothing paid, told to the owners."
@@ -3878,7 +3883,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/proposals/{id}/cancel":
     post:
-      operationId: postV1EngineProposalsByIdCancel
+      operationId: cancelProposal
       tags:
         - Engine (payments)
       summary: "Cancel an approved payment before it is paid (a session only; the approve scope: the CFO, or an owner of a company with no CFO), typically in the CFO's cancel window after the confirmation on another channel showed terms you did not mean. A batch is cancelled with its lines. Answers { cancelled }; the proposal is closed for good (NEEDS_REAPPROVAL), proposal.cancelled is in the audit log, and every owner is told. 409 with the reason when it is not an approved payment that waits (paid, running, never approved, already cancelled). A key cannot cancel."
@@ -3907,7 +3912,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/proposals/{id}/release":
     post:
-      operationId: postV1EngineProposalsByIdRelease
+      operationId: releaseProposal
       tags:
         - Engine (payments)
       summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held. A key cannot release."
@@ -3936,7 +3941,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/policy/cooldown":
     post:
-      operationId: postV1EnginePolicyCooldown
+      operationId: proposeCancelWindow
       tags:
         - Engine (payments)
       summary: "Propose the CFO's cancel window (off by default): { minutes } of 0, 5, 10, 15 or 30. With it set, an approved payment waits that long before it is paid, so the CFO can read the confirmation sent to the company's alert targets and cancel it (POST /v1/engine/proposals/{id}/cancel). Answers { proposal }, a policy change the CFO approves with the passkey; nothing changes before that. A session only."
@@ -3981,7 +3986,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/proposals/{id}/retry":
     post:
-      operationId: postV1EngineProposalsByIdRetry
+      operationId: retryProposal
       tags:
         - Engine (payments)
       summary: "Try again: an approved payment whose execution failed (the bank was away, say), or that the executor refused before it began (approved while the emergency stop was on, say), is run once more by the executor's own resume path, every check asked again, which never pays twice; so is an approved payment whose cancel window is over (one still in it answers 409 with until when). Answers { status: retried, message, settled } with where things stand; 409 with the engine's reason when there is nothing to retry (paid, never approved, refused)."
@@ -4010,7 +4015,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/airwallex":
     get:
-      operationId: getV1EngineAirwallex
+      operationId: getEngineBanks
       tags:
         - Engine (payments)
       summary: "Which bank each invoice was planned and paid at (the Airwallex sandbox or the simulated bank, test money either way), with Airwallex's ids: the payee (beneficiary id), the payee's bank check, the quote and conversion for a shortfall, the transfer (id, request_id, status, approval hash), a batch; the caps used today; and the labels of every fallback. { airwallex: { on, why }, caps, invoices, deposits, notes }."
@@ -4033,7 +4038,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/invoices/{id}/supplier":
     post:
-      operationId: postV1EngineInvoicesByIdSupplier
+      operationId: addSupplierFromInvoice
       tags:
         - Engine (payments)
       summary: "A new supplier from an invoice waiting for one (a session only): { how, street, city, postcode }, how you confirmed the account on a contact you already had. The payee's bank is asked whether the account carries the supplier's name (Airwallex's account verification, or a labelled stand-in), then a payee_add proposal waits for the CFO's passkey; once signed, the supplier is added at the bank (Airwallex: schema, validation, create). Answers { proposal, name_check }; 409 with the reason and the check when it is refused."
@@ -4091,7 +4096,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/batch":
     post:
-      operationId: postV1EngineBatch
+      operationId: proposeBatch
       tags:
         - Engine (payments)
       summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned."
@@ -4154,7 +4159,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/deposit":
     post:
-      operationId: postV1EngineDeposit
+      operationId: depositTestMoney
       tags:
         - Engine (payments)
       summary: "Money in (a session only): { amount } up to 500.00 USD, a deposit on the bank's simulation into the company's USD account (the Airwallex sandbox's deposit simulation, or the simulated bank), recorded once and booked as a payment that names no invoice (held in suspense). Test money. Answers { deposit_id, status, amount, currency, settled }."
@@ -4212,7 +4217,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/sync":
     post:
-      operationId: postV1EngineSync
+      operationId: syncEngine
       tags:
         - Engine (payments)
       summary: "Follow the payments, book them, archive and feed the read model again; safe to repeat. Answers where things stand (ledger_entries, vault_added, fed, error)."
@@ -4235,7 +4240,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/events":
     get:
-      operationId: getV1EngineEvents
+      operationId: listEngineEvents
       tags:
         - Engine (payments)
       summary: "What the engine did, oldest first: ?after=<seq>&limit=<1 to 200>; { items, next }, where next is the seq to ask after. An event carries a short list of fields, never a bank account. 429 slow_down with retry_ms past 2 reads a second per company."
@@ -4258,7 +4263,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/vault":
     get:
-      operationId: getV1EngineVault
+      operationId: listArchiveFiles
       tags:
         - Engine (payments)
       summary: "The files of the company's archive as its indexes list them: { files: [{ path, kind, bytes, sha256, added_at }] }."
@@ -4281,7 +4286,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/vault/file":
     get:
-      operationId: getV1EngineVaultFile
+      operationId: getArchiveFile
       tags:
         - Engine (payments)
       summary: "One file of the archive, ?path= as the list gives it; 404 for a path the archive's index does not list."
@@ -4304,7 +4309,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/autopilot":
     get:
-      operationId: getV1Autopilot
+      operationId: getAutopilot
       tags:
         - Company
       summary: "The company's nightly autopilot (the Cron Trigger's first firing each UTC day): each day its engine follows the payments, books and archives, and writes a digest: invoices by status, the overdue ones, payments waiting for an approval, whether both hash chains verify. It never pays. ?limit=<1 to 90> (default 14); { items }, newest first. 404 when the cloud runs no engine."
@@ -4327,7 +4332,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/stats":
     get:
-      operationId: getV1Stats
+      operationId: getStats
       tags:
         - Company
       summary: "The cloud's own counters per day (UTC), across every company, with no company's id or amount: requests, refused (401, 403), rate_limited (429), errors (5xx), uploads, payments_filed, approvals, engine_refusals. ?days=<1 to 90> (default 14); { metrics, days }, newest first. 404 when the counters are off."
@@ -4348,7 +4353,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/samples":
     get:
-      operationId: getV1EngineSamples
+      operationId: listSampleInvoices
       tags:
         - Engine (payments)
       summary: "The hands-on demo's sample invoices, in the tray's order: { items: [{ key, title, filename }] }. Each title says what you do, never what the engine will answer. Test invoices (fake)."
@@ -4371,7 +4376,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/samples/{key}":
     post:
-      operationId: postV1EngineSamplesByKey
+      operationId: sendSampleInvoice
       tags:
         - Engine (payments)
       summary: "Send a sample invoice to the engine's inbox, as an upload of its PDF: answers as POST /v1/engine/documents ({ kind, sha256, invoice }); 404 for a key that is not a sample; 400 in the engine's words when it is refused (a test company's limit of 8 documents)."
@@ -4400,7 +4405,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/invoices/{id}/clear":
     post:
-      operationId: postV1EngineInvoicesByIdClear
+      operationId: clearInvoiceHold
       tags:
         - Engine (payments)
       summary: "Sandbox override of a hold (a test company of the hands-on demo only): a possible duplicate by the same total is cleared with the inbox's own person's path (kept per pair and in the audit log), then checked again; nothing is paid before the passkey signs the exact terms. In production a second person would review it. Answers { invoice }; 409 with the engine's reason for any other hold (a number match, an exact duplicate, new bank details, a new supplier: those can only be rejected)."
@@ -4429,7 +4434,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/invoices/{id}/reject":
     post:
-      operationId: postV1EngineInvoicesByIdReject
+      operationId: rejectInvoice
       tags:
         - Engine (payments)
       summary: "Reject a held invoice (a test company of the hands-on demo only): the inbox's own rejection, its reason kept; nothing is paid. Answers { invoice }; 409 with the engine's reason when it cannot be rejected (paid, or waiting for the passkey)."
@@ -4458,7 +4463,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/suppliers":
     get:
-      operationId: getV1EngineSuppliers
+      operationId: listSuppliersOnFile
       tags:
         - Engine (payments)
       summary: "The suppliers the company has on file, as the engine's seed recorded them: { items: [{ key, name, iban, bic }] }. Their IBANs are published test IBANs, not anyone's account."
@@ -4481,7 +4486,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/compose":
     post:
-      operationId: postV1EngineCompose
+      operationId: composeInvoice
       tags:
         - Engine (payments)
       summary: "Write your own invoice (a test company of the hands-on demo only): { supplier_key, invoice_no, amount (100.00 to 5000.00; written as people write it, such as 1850.00, 1.850,00 or 1k, read as two decimals), issue_date, due_date (YYYY-MM-DD, within 60 days of today), iban (mod 97), and optionally payee_name (the payee's name as printed; the supplier's on file without it), currency (EUR or USD; EUR without it) and note (one line of at most 240 characters, printed as typed) }. It is written in the sample's layout (an enterprise invoice, src/engine/invoicePdf.ts), rendered to a PDF inside the engine and filed through its inbox: answers as POST /v1/engine/documents; a refused field is 400 { code, message, field }."
@@ -4504,7 +4509,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/proposals/{id}/terms":
     get:
-      operationId: getV1EngineProposalsByIdTerms
+      operationId: getProposalTerms
       tags:
         - Engine (payments)
       summary: "A proposal's exact terms as the passkey signs them: { proposal_id, status, terms, canonical (the canonical JSON), terms_sha256 (its SHA-256, the signature's challenge), approved (whether an approval is stored), expires_at }; 404 for a proposal the company's engine does not hold."
@@ -4533,7 +4538,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/proposals/{id}/pay":
     post:
-      operationId: postV1EngineProposalsByIdPay
+      operationId: payProposal
       tags:
         - Engine (payments)
       summary: "Pay with your signature (a test company of the hands-on demo only; at most 8 KB, 30 a company): { terms, credential } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval. Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit."
@@ -4562,7 +4567,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/proposals/{id}/payout/simulate":
     post:
-      operationId: postV1EngineProposalsByIdPayoutSimulate
+      operationId: simulatePayout
       tags:
         - Engine (payments)
       summary: "Sandbox: move to PAID (a test company of the hands-on demo only): the Airwallex sandbox transfer of this paid proposal moved by the sandbox's own simulation to SENT, then PAID; no money anywhere. Answers { ok, note (the transfer's id and status), reason? (in_approval: it waits for a person in Airwallex; switched_off; no_transfer; ...) }."
@@ -4591,7 +4596,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/export":
     get:
-      operationId: getV1EngineExport
+      operationId: exportEngine
       tags:
         - Engine (payments)
       summary: "Download the company in the product's sync format (purser.cloud-sync/v1): { format, company, made_at, batches }, the batches a runner's push sends (the invoices with their documents, payments, transactions, the ledger and the audit log), as a file. No archive files. At most 5 MB; a test company may download it 5 times."
@@ -4614,7 +4619,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/engine/export.pdf":
     get:
-      operationId: getV1EngineExportPdf
+      operationId: exportEnginePdf
       tags:
         - Engine (payments)
       summary: "Download the company's records as an A4 PDF a person reads: a cover with the totals, each invoice with its trail (read, checked, signed with the passkey, paid, booked), the journal, the audit log and the documents' and terms' fingerprints, built from the same records as /v1/engine/export. A test company may download it 5 times."
@@ -4645,6 +4650,7 @@ paths:
         - bearer:
             - read
       x-purser-needs: read
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4674,6 +4680,7 @@ paths:
         - bearer:
             - read
       x-purser-needs: read
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4702,6 +4709,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4725,6 +4733,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4748,6 +4757,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4769,6 +4779,7 @@ paths:
       summary: "Start a test company of your own on Purser's engine (test money, a simulated bank, deleted after 24 hours): { token? } (an event or jury token). With the switch turnstile on, also { turnstile } (the Turnstile widget's token), checked with Cloudflare's siteverify (403 { code: turnstile } when refused). Answers 201 { tenant, session, visitor_token, expires_at, session_expires_at, company, pool, mode }; 429 { code: limit } over a limit; 503 { code: paused } while the demo is paused."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4790,6 +4801,7 @@ paths:
       summary: "The bot check before a start: { required: false } while it is off; else { required: true, challenge, difficulty (leading zero bits of SHA-256), expires_at }. The browser finds a nonce so that SHA-256(challenge + \":\" + nonce) has that many leading zero bits, and sends { proof: { challenge, nonce } } with POST /v1/try/start."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4811,6 +4823,7 @@ paths:
       summary: "A fresh 15-minute session for your test company: { tenant_id, visitor_token }. Answers { session, expires_at (the session's end), company_expires_at }; 410 { code: gone } once the company was deleted. Limited per company, never per address."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4833,6 +4846,7 @@ paths:
       security:
         - platformAdmin: []
       x-purser-needs: platform
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4854,6 +4868,7 @@ paths:
       summary: "The hands-on demo's live counter, counted from its own tallies (no ids, no addresses): { played, caught, signed, without_signature, since, counted_at, line }. without_signature is counted, never typed. Up to about 60 seconds old."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4875,6 +4890,7 @@ paths:
       summary: "Anonymous feedback on the hands-on demo: { choice: useful | unclear | broken, note? (at most 200 characters kept) }. Kept with its hour only: no id, no address, no browser. Never shown back publicly. 3 an hour per network."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4896,6 +4912,7 @@ paths:
       summary: "The owner's read-only page during judging. The page holds no figure; it asks for the admin token and reads POST /v1/try/ops."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4917,6 +4934,7 @@ paths:
       security:
         - platformAdmin: []
       x-purser-needs: platform
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4938,6 +4956,7 @@ paths:
       summary: "Stage mode's wall (the finals): the event pool's counts since a moment (?since=ISO 8601, at most 24 hours back, read to the minute) and the latest steps in plain words, with no company, name, id or address: { live, test_money, since, counted_at, counts: { started, read_by_claude, signed, paid, refused }, ticker: [{ at, kind, text }] }. live false and zeros while the event pool is off (the switch starts off, or no live event token). About 2 seconds old; 120 a minute per address."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4959,6 +4978,7 @@ paths:
       summary: "Stage mode's QR code with the presenter's event token: { token } (made with POST /v1/try/admin { op: token, pool: event }). Answers { url_shown, size, d, until }: the QR code's side and path of /try?pool=event#e=<token> on this host, and the token's end; 400 { code: not_event_token } when it is not a live event token. The token is checked by its SHA-256 and kept nowhere."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4980,6 +5000,7 @@ paths:
       summary: "The recorded negotiation (public), labelled, its rails checked live; nothing to sign. ?why=limit|paused|start."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -4995,7 +5016,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/ask":
     post:
-      operationId: postV1Ask
+      operationId: askPurser
       tags:
         - Company
       summary: "Ask Purser (public, from this site's own pages): one question about Purser, answered by an agent with read-only tools over Purser's public docs (README, llms.txt, docs/) and the demo company's records (made-up data, read only), streamed as one JSON object a line (meta with the passages used, step for each read, source, delta, reset, done with the sources cited). Body { question (at most 600 characters), history? (the conversation's last turns, kept by the browser), attachment? { name, type (PDF, CSV, text, PNG, JPEG, WebP or GIF), data (base64, at most 5 MB) }, context? { kind (the console page: overview, invoices, invoice, transactions, payment, agents, policy, books, audit or proof), id? (the record's id, letters, digits and _.:- only), demo? (the person is in the demo company) } }. Read-only: it cannot pay, approve, change a limit or read a real company's data; such a request, and any instruction aimed at the assistant, is answered by code. Claude (Haiku) only under the hands-on deployment's switches claude and ask and its caps; otherwise the docs answer alone (or code reads the demo company's records), labelled. 6 a minute and ask_per_address_hour an hour per address (429 { code: limit }). Nothing is kept but hourly counts: no question, answer or file."
@@ -5016,7 +5037,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/claude/connectors":
     get:
-      operationId: getV1ClaudeConnectors
+      operationId: listConnectorTokens
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "The company's Claude connector tokens (never their secrets): name, whether it may propose payments, when made, when it expires, when last used, whether revoked."
@@ -5038,7 +5059,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
     post:
-      operationId: postV1ClaudeConnectors
+      operationId: createConnectorToken
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "Make a Claude connector token (a signed-in owner): { name, propose?, expires_in_days? }. It reads the books at /mcp; with propose it also files an invoice's payment for the CFO's approval, which only the CFO's Face ID gives. Returned once; only its hash is kept."
@@ -5062,7 +5083,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/v1/claude/connectors/{id}":
     delete:
-      operationId: deleteV1ClaudeConnectorsById
+      operationId: revokeConnectorToken
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "Revoke a Claude connector token (a signed-in owner): Claude's connection with it, and every access token signed for it, ends at once."
@@ -5092,7 +5113,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/mcp":
     post:
-      operationId: postMcp
+      operationId: mcp
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "Purser as a remote MCP server (Streamable HTTP; JSON answers, no session) for Claude: read the books, and with a token made to propose, file an invoice's payment for the CFO's approval. Never approves or pays. A Claude connector token (or an access token from /oauth/token) as Authorization: Bearer; the demo company's public token reads the demo company."
@@ -5115,7 +5136,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/mcp/airwallex":
     post:
-      operationId: postMcpAirwallex
+      operationId: mcpAirwallex
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "The Airwallex sandbox (test money), read only, as a Code Mode MCP server (docs/codemode.md): two tools, search over a small OpenAPI document of the allowed reads and execute running a declarative plan of GET calls. Never writes, pays or converts. A Claude connector token (or an access token from /oauth/token) as Authorization: Bearer; not the demo company's public token."
@@ -5138,7 +5159,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/connect-ai":
     get:
-      operationId: getConnectAi
+      operationId: getConnectAiPage
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "How to connect each AI client (Claude, ChatGPT, Cursor, VS Code, Gemini CLI, Windsurf) to /mcp: a tab per client with an exact config or a one-click install link."
@@ -5165,6 +5186,7 @@ paths:
       summary: "Purser's icon (ICO, 32 and 48 px)."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -5186,6 +5208,7 @@ paths:
       summary: "Purser's icon (SVG)."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -5207,6 +5230,7 @@ paths:
       summary: "Purser's icon for a home screen (PNG, 180 px)."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -5228,6 +5252,7 @@ paths:
       summary: "Purser's icon (PNG, 512 px): the MCP server's and the OAuth sign-in's."
       security: []
       x-purser-needs: public
+      x-internal: true
       responses:
         "200":
           description: OK
@@ -5243,7 +5268,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/.well-known/oauth-protected-resource":
     get:
-      operationId: getWellKnownOauthProtectedResource
+      operationId: getProtectedResourceMetadata
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "OAuth protected resource metadata (RFC 9728) for /mcp: this cloud is its authorization server."
@@ -5264,7 +5289,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/.well-known/oauth-protected-resource/mcp":
     get:
-      operationId: getWellKnownOauthProtectedResourceMcp
+      operationId: getProtectedResourceMetadataForMcp
       tags:
         - "AI agents (MCP, OAuth)"
       summary: The same metadata at the path RFC 9728 derives from /mcp.
@@ -5285,7 +5310,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/.well-known/oauth-authorization-server":
     get:
-      operationId: getWellKnownOauthAuthorizationServer
+      operationId: getAuthorizationServerMetadata
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "OAuth authorization server metadata (RFC 8414): registration, the consent page and the token endpoint; PKCE S256; public clients."
@@ -5306,7 +5331,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/oauth/register":
     post:
-      operationId: postOauthRegister
+      operationId: registerOAuthClient
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "Dynamic client registration (RFC 7591) for a public client: { redirect_uris, client_name? }; its id is signed, nothing is stored."
@@ -5327,7 +5352,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/oauth/authorize":
     get:
-      operationId: getOauthAuthorize
+      operationId: getOAuthConsent
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "The consent page: connect Claude with a connector token made in Purser Cloud, or open the demo company (read only). PKCE S256 required."
@@ -5347,7 +5372,7 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
     post:
-      operationId: postOauthAuthorize
+      operationId: answerOAuthConsent
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "The consent page's answer: the form's own token (signed, bound to this request, ten minutes, good once), then a live connector token (or the demo), then back to the client with a one-time code (five minutes)."
@@ -5368,7 +5393,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/oauth/token":
     post:
-      operationId: postOauthToken
+      operationId: getOAuthToken
       tags:
         - "AI agents (MCP, OAuth)"
       summary: "A code and its PKCE verifier for an access token (authorization_code, public client). The token names the connector token it was issued for, never its secret; revoking that ends it."
@@ -5389,7 +5414,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/openapi.json":
     get:
-      operationId: getOpenapiJson
+      operationId: getOpenApiDocument
       tags:
         - Discovery
       summary: "This API, as OpenAPI 3.1 (the same document as /v1/openapi.json)."
@@ -5410,7 +5435,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/api":
     get:
-      operationId: getApi
+      operationId: getApiReference
       tags:
         - Discovery
       summary: "The API reference: the OpenAPI document as one HTML page (no script)."
@@ -5431,7 +5456,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/.well-known/agent.json":
     get:
-      operationId: getWellKnownAgentJson
+      operationId: getAgentCard
       tags:
         - Discovery
       summary: "The A2A Agent Card (Agent2Agent protocol): Purser's skills (read and propose; never approve), its auth scheme and where to call it."
@@ -5452,7 +5477,7 @@ paths:
           $ref: "#/components/responses/RateLimited"
   "/.well-known/agent-card.json":
     get:
-      operationId: getWellKnownAgentCardJson
+      operationId: getAgentCardAtNewName
       tags:
         - Discovery
       summary: The same A2A Agent Card at the newer well-known name.

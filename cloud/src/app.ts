@@ -42,7 +42,8 @@ import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
 import type { EngineApi } from "./engine/api.js";
 import { ENGINE_BODIES, engineRoutes } from "./engine/routes.js";
-import { API_SCHEMAS, operationIdOf, SDK_OPERATIONS, TAG_DESCRIPTIONS, tagOf } from "./apiSpec.js";
+import { API_SCHEMAS, INTERNAL_TAGS, isInternal, operationIdOf, SDK_OPERATIONS, TAG_DESCRIPTIONS, tagOf } from "./apiSpec.js";
+import { SERVER_VERSION } from "./claude/mcp.js";
 import { discoveryRoutes, isDiscoveryPath } from "./discovery.js";
 import { isEngineWrite, noteEngineCompany } from "./edge/autopilot.js";
 import { edgeRoutes } from "./edge/routes.js";
@@ -1433,9 +1434,15 @@ const IDEMPOTENCY_ERRORS = { 409: ERROR("Refused by the engine (the sentence say
 /** The read API alone: every GET a read-scoped key may call (no admin, sync, platform or hands-on demo route). */
 const isReadRoute = (r: { method: string; path: string; need: string }) => r.method === "GET" && r.need === "read" && r.path.startsWith("/v1/") && !r.path.startsWith("/v1/try") && !r.path.startsWith("/v1/engine") && !r.path.startsWith("/v1/edge");
 
-export function openApi(origin: string, o: { readOnly?: boolean } = {}): Record<string, unknown> {
+/**
+ * The document. readOnly: the read API alone (/v1/openapi.read.json). publicOnly: without the internal routes (the
+ * hands-on demo's, the platform's, the site's icons), as openapi/purser.public.yaml; the full document marks them
+ * x-internal: true. info.version is the package's (package.json; the MCP server's SERVER_VERSION).
+ */
+export function openApi(origin: string, o: { readOnly?: boolean; publicOnly?: boolean } = {}): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
-  for (const r of o.readOnly ? ROUTES.filter(isReadRoute) : ROUTES) {
+  const routes = o.readOnly ? ROUTES.filter(isReadRoute) : o.publicOnly ? ROUTES.filter((r) => !isInternal(r.path, r.need)) : ROUTES;
+  for (const r of routes) {
     const op = `${r.method} ${r.path}`, extra = SDK_OPERATIONS[op], reqBody = BODIES[op];
     const idem = IDEMPOTENT_ROUTES.has(op);
     const params = [...[...r.path.matchAll(/\{(\w+)\}/g)].map((m) => ({ name: m[1], in: "path", required: true, schema: { type: "string" } })), ...(extra?.parameters ?? []), ...(idem ? [IDEMPOTENCY_PARAMETER] : [])];
@@ -1447,6 +1454,7 @@ export function openApi(origin: string, o: { readOnly?: boolean } = {}): Record<
       ...(reqBody ? { requestBody: { required: true, content: { "application/json": { schema: jsonSchemaOf(reqBody) } } } } : {}),
       security: r.need === "public" ? [] : r.need === "platform" ? [{ platformAdmin: [] }] : [{ bearer: [r.need] }],
       "x-purser-needs": r.need,
+      ...(isInternal(r.path, r.need) ? { "x-internal": true } : {}),
       ...(ASSERTION_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": SESSION_ONLY_ROUTES.has(`${r.method} ${r.path}`) ? "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count" : "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count" }
         : ALWAYS_STEP_UP_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": "always: a signed-in owner, passkey checked in the last five minutes" }
         : STEP_UP_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": SESSION_ONLY_ROUTES.has(`${r.method} ${r.path}`) ? "a signed-in owner; when the company asks again before sensitive changes, passkey checked in the last five minutes" : "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes" } : {}),
@@ -1456,10 +1464,10 @@ export function openApi(origin: string, o: { readOnly?: boolean } = {}): Record<
   return {
     openapi: "3.1.0",
     info: o.readOnly
-      ? { title: "Purser Cloud read API", version: "1.0.0", description: "The read-only part of Purser Cloud's API: invoices, documents, suppliers, payments, the transactions register, the ledger, its reports and the accounting exports. Every route is a GET a read-scoped key may call; none moves money, approves or writes." }
-      : { title: "Purser Cloud API", version: "1.0.0", description: "Everything a company's finance runs on, in one place: invoices, documents, suppliers, payments, the ledger and its reports. Test money only until a company goes live." },
+      ? { title: "Purser Cloud read API", version: SERVER_VERSION, description: "The read-only part of Purser Cloud's API: invoices, documents, suppliers, payments, the transactions register, the ledger, its reports and the accounting exports. Every route is a GET a read-scoped key may call; none moves money, approves or writes." }
+      : { title: "Purser Cloud API", version: SERVER_VERSION, description: "Everything a company's finance runs on, in one place: invoices, documents, suppliers, payments, the ledger and its reports. Test money only until a company goes live." },
     servers: [{ url: origin }],
-    ...(o.readOnly ? {} : { tags: Object.entries(TAG_DESCRIPTIONS).map(([name, description]) => ({ name, description })) }),
+    ...(o.readOnly ? {} : { tags: Object.entries(TAG_DESCRIPTIONS).filter(([name]) => !o.publicOnly || !INTERNAL_TAGS.has(name)).map(([name, description]) => ({ name, description })) }),
     "x-purser-safety": "A key reads (read) and files an invoice's payment for the CFO's approval (propose). No key approves: approving needs the approve scope, a signed-in CFO's (an owner's only in a company with no CFO), and their passkey over the exact terms (POST /v1/engine/proposals/{id}/approve refuses every key).",
     components: { responses: Object.fromEntries(Object.entries(ERRORS).map(([name, [, description]]) => [name, ERROR(description)])), schemas: { ...API_SCHEMAS, Error: { type: "object", required: ["error", "code"], properties: { error: { type: "string", description: "What went wrong, for a person" }, code: { type: "string", enum: [...Object.values(CODES), "step_up_required"], description: "Stable, for a program" } } } }, securitySchemes: { bearer: { type: "http", scheme: "bearer", description: "An API key (pck_...; scopes read, sync, admin, propose; never approve) or a passkey session (pcs....; its role's scopes: a CFO's carry approve, docs/security/roles.md)" }, platformAdmin: { type: "http", scheme: "bearer" } } },
     paths,
