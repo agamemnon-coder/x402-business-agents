@@ -1,8 +1,14 @@
 // The workflows' shared settings (30 November): one Node version for CI and the release (.nvmrc, inside package.json's
 // engines), one run per pull request at a time, Semgrep over all three code trees with its results in code scanning,
 // and the README's offline check on Windows. Read from the files, so a workflow that drifts fails here.
-import { readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
+import { docsOnly } from "../scripts/ci-changes.js";
+import { type CheckRun, parseCheckRuns, releaseGate, REQUIRED_ON_MAIN } from "../scripts/release-gate.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const WF = ".github/workflows";
@@ -127,5 +133,252 @@ describe("dependency review", () => {
     expect(checked).toBeGreaterThan(500);
     expect(ok("(AFL-2.1 OR BSD-3-Clause)")).toBe(true);
     expect(ok("Apache-2.0 AND GPL-3.0-only")).toBe(false);
+  });
+});
+
+// Every workflow is read with a YAML parser here, so one that does not parse fails before GitHub refuses it.
+type Step = { name?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, string | number | boolean> };
+type Job = { name?: string; needs?: string | string[]; if?: string; uses?: string; permissions?: Record<string, string>; strategy?: { matrix: Record<string, unknown> }; steps?: Step[]; env?: Record<string, string> };
+const parsed = (f: string) => parseYaml(read(`${WF}/${f}`)) as { on: unknown; jobs: Record<string, Job> };
+
+describe("every workflow parses", () => {
+  it("as YAML, with jobs, each job's steps a list", () => {
+    expect(workflows.length).toBeGreaterThanOrEqual(14);
+    for (const f of workflows) {
+      const wf = parsed(f);
+      expect({ f, jobs: Object.keys(wf.jobs ?? {}).length > 0 }).toEqual({ f, jobs: true });
+      for (const [name, j] of Object.entries(wf.jobs)) expect({ f, name, ok: j.uses !== undefined || Array.isArray(j.steps) }).toEqual({ f, name, ok: true });
+    }
+  });
+});
+
+// 30 Nov: Harden-Runner blocks (egress-policy: block) every job of ours that releases, publishes or deploys, each with
+// its own list of hosts. The one exception, publish.yml's pypi job, stays on audit and says why in the workflow.
+describe("egress blocked where the release, the packages and the deploys are made", () => {
+  const GITHUB = ["github.com:443", "api.github.com:443"];
+  const ARTIFACTS = ["pipelines.actions.githubusercontent.com:443", "results-receiver.actions.githubusercontent.com:443"];
+  const NODE = ["objects.githubusercontent.com:443", "release-assets.githubusercontent.com:443", "nodejs.org:443"];
+  const SIGSTORE = ["fulcio.sigstore.dev:443", "rekor.sigstore.dev:443", "tuf-repo-cdn.sigstore.dev:443", "timestamp.sigstore.dev:443", "token.actions.githubusercontent.com:443"];
+  const EXPECTED: Record<string, Record<string, string[]>> = {
+    "release.yml": {
+      gate: [...GITHUB, ...NODE],
+      release: [...GITHUB, "uploads.github.com:443", "codeload.github.com:443", ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, ...SIGSTORE],
+      publish: [...GITHUB, "uploads.github.com:443", ...ARTIFACTS],
+    },
+    "publish.yml": {
+      build: [...GITHUB, ...NODE, "registry.npmjs.org:443", "pypi.org:443", "files.pythonhosted.org:443", ...ARTIFACTS],
+      npm: [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, ...SIGSTORE],
+    },
+    "mcp-publish.yml": { publish: [...GITHUB, "objects.githubusercontent.com:443", "release-assets.githubusercontent.com:443", "token.actions.githubusercontent.com:443", "registry.modelcontextprotocol.io:443"] },
+    "deploy.yml": {
+      build: [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, ...SIGSTORE],
+      "purser-try": [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", "api.cloudflare.com:443", "purser-try.max-31b.workers.dev:443"],
+      kit11: [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", "api.cloudflare.com:443", "kit11.max-31b.workers.dev:443"],
+    },
+  };
+  const harden = (j: Job) => j.steps?.[0];
+
+  it("each of those jobs starts with Harden-Runner on block, listing at least its hosts, one host:443 per line (folded, no wildcards)", () => {
+    for (const [f, jobs] of Object.entries(EXPECTED)) {
+      const wf = parsed(f);
+      for (const [name, hosts] of Object.entries(jobs)) {
+        const h = harden(wf.jobs[name]!)!;
+        expect({ f, name, uses: h.uses }).toEqual({ f, name, uses: expect.stringMatching(/^step-security\/harden-runner@[0-9a-f]{40}$/) });
+        expect({ f, name, policy: h.with?.["egress-policy"] }).toEqual({ f, name, policy: "block" });
+        const listed = String(h.with?.["allowed-endpoints"] ?? "").trim().split(/\s+/);
+        for (const host of hosts) expect({ f, name, host, listed: listed.includes(host) }).toEqual({ f, name, host, listed: true });
+        for (const e of listed) expect({ f, name, e }).toEqual({ f, name, e: expect.stringMatching(/^[a-z0-9.-]+\.[a-z]+:443$/) });
+        // Folded (>), so the agent gets one space-separated list (a literal | block becomes one entry: harden-runner#718).
+        expect(read(`${WF}/${f}`)).not.toMatch(/allowed-endpoints: \|/);
+      }
+    }
+  });
+
+  it("every job of release.yml and deploy.yml that runs steps blocks; publish.yml's pypi job alone audits, and says why", () => {
+    for (const f of ["release.yml", "deploy.yml", "mcp-publish.yml"]) {
+      for (const [name, j] of Object.entries(parsed(f).jobs)) if (j.steps) expect({ f, name, policy: harden(j)?.with?.["egress-policy"] }).toEqual({ f, name, policy: "block" });
+    }
+    const pub = parsed("publish.yml").jobs;
+    expect(Object.entries(pub).map(([n, j]) => [n, harden(j)?.with?.["egress-policy"]])).toEqual([["build", "block"], ["npm", "block"], ["pypi", "audit"]]);
+    expect(read(`${WF}/publish.yml`)).toContain("# Audit, not block, for this job alone (30 November): pypa/gh-action-pypi-publish runs a container image");
+  });
+});
+
+// 30 Nov: a tag is released only from main, and only when its required checks passed on its commit.
+describe("the release gate", () => {
+  const rel = parsed("release.yml");
+
+  it("is release.yml's first job; the release waits for it; it reads the checks with a read-only token", () => {
+    expect(Object.keys(rel.jobs)[0]).toBe("gate");
+    expect(rel.jobs.release!.needs).toBe("gate");
+    expect(rel.jobs.gate!.permissions).toEqual({ contents: "read", checks: "read" });
+    const run = rel.jobs.gate!.steps!.map((s) => s.run ?? "").join("\n");
+    expect(run).toContain('git merge-base --is-ancestor "$commit" origin/main');
+    expect(run).toContain('gh api --paginate --slurp "repos/$REPO/commits/$commit/check-runs?per_page=100"');
+    expect(run).toContain("node scripts/release-gate.ts");
+    expect(rel.jobs.gate!.steps!.find((s) => s.uses?.startsWith("actions/checkout@"))?.with?.["fetch-depth"]).toBe(0);
+  });
+
+  it("requires every check the ruleset requires that runs on main, all of them jobs of ci.yml", () => {
+    const ciJobs = parsed("ci.yml").jobs;
+    for (const name of REQUIRED_ON_MAIN) expect({ name, inCi: name in ciJobs }).toEqual({ name, inCi: true });
+    expect([...REQUIRED_ON_MAIN].sort()).toEqual(["firefox", "formal", "formal-dafny", "judge", "reuse", "secrets", "security", "test", "webkit"]);
+  });
+
+  const run = (name: string, conclusion: string | null, o: Partial<CheckRun> = {}): CheckRun =>
+    ({ id: 1, name, status: conclusion === null ? "in_progress" : "completed", conclusion, started_at: "2026-11-30T10:00:00Z", app: { slug: "github-actions" }, ...o });
+  const all = (c = "success") => REQUIRED_ON_MAIN.map((n) => run(n, c));
+  const commit = "a".repeat(40);
+
+  it("passes a commit on main whose required checks all passed", () => {
+    expect(releaseGate({ tag: "v1.7.0", commit, onMain: true, runs: [...all(), run("try-walk", "failure")] })).toEqual({ problems: [], pending: [] });
+  });
+
+  it("refuses a commit not on main, a missing or failed check, and another app's check of the same name", () => {
+    expect(releaseGate({ tag: "v1.7.0", commit, onMain: false, runs: all() }).problems).toEqual([expect.stringMatching(/is not on origin\/main/)]);
+    expect(releaseGate({ tag: "v1.7.0", commit, onMain: true, runs: all().filter((r) => r.name !== "firefox") }).problems).toEqual([expect.stringMatching(/firefox has not run/)]);
+    expect(releaseGate({ tag: "v1.7.0", commit, onMain: true, runs: [...all().filter((r) => r.name !== "test"), run("test", "failure")] }).problems).toEqual([expect.stringMatching(/test is failure/)]);
+    expect(releaseGate({ tag: "v1.7.0", commit, onMain: true, runs: [...all().filter((r) => r.name !== "test"), run("test", "skipped")] }).problems).toEqual([expect.stringMatching(/test is skipped/)]);
+    const forged = [...all().filter((r) => r.name !== "test"), run("test", "success", { app: { slug: "some-app" } })];
+    expect(releaseGate({ tag: "v1.7.0", commit, onMain: true, runs: forged }).problems).toEqual([expect.stringMatching(/test has not run/)]);
+    expect(releaseGate({ tag: "v1.7.0", commit: "", onMain: true, runs: all() }).problems[0]).toMatch(/no commit/);
+  });
+
+  it("takes the latest run of a check (a re-run that passed after a failure), and waits for one still running", () => {
+    const rerun = [...all().filter((r) => r.name !== "judge"), run("judge", "failure", { id: 5, started_at: "2026-11-30T09:00:00Z" }), run("judge", "success", { id: 6, started_at: "2026-11-30T09:30:00Z" })];
+    expect(releaseGate({ tag: "v1.7.0", commit, onMain: true, runs: rerun })).toEqual({ problems: [], pending: [] });
+    const running = [...all().filter((r) => r.name !== "webkit"), run("webkit", null)];
+    expect(releaseGate({ tag: "v1.7.0", commit, onMain: true, runs: running })).toEqual({ problems: [], pending: ["webkit is in_progress"] });
+  });
+
+  it("reads gh api --paginate --slurp's pages of check runs", () => {
+    const pages = [{ total_count: 2, check_runs: [run("test", "success")] }, { total_count: 2, check_runs: [run("judge", "success")] }];
+    expect(parseCheckRuns(JSON.stringify(pages)).map((r) => r.name)).toEqual(["test", "judge"]);
+    expect(parseCheckRuns(JSON.stringify(pages[0]))).toHaveLength(1);
+  });
+
+  it("the script exits 0, 1 or 75 (wait), run as the workflow runs it (node strips the types)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gate-"));
+    const go = (runs: CheckRun[], onMain: boolean) => {
+      writeFileSync(join(dir, "runs.json"), JSON.stringify([{ check_runs: runs }]));
+      return spawnSync(process.execPath, ["scripts/release-gate.ts"], { encoding: "utf8", env: { ...process.env, TAG: "v9.9.9", TAG_COMMIT: commit, ON_MAIN: String(onMain), CHECK_RUNS_JSON: join(dir, "runs.json") } });
+    };
+    expect(go(all(), true).status).toBe(0);
+    expect(go(all(), false).status).toBe(1);
+    expect(go(all(), false).stdout).toContain("::error title=Release gate::");
+    expect(go([...all().filter((r) => r.name !== "test"), run("test", null)], true).status).toBe(75);
+  });
+});
+
+// 30 Nov: OpenSSF Scorecard's Pinned-Dependencies (9 of 10) flagged two things: the SLSA generator by tag (the owner's
+// decision, its README requires a tag) and publish.yml's `npm install <tarball>`. No workflow step installs without a
+// lockfile or hashes now.
+describe("every install in the workflows is pinned", () => {
+  it("npm installs only with npm ci (a lockfile), pip only with --require-hashes or a local wheel without the index", () => {
+    for (const f of workflows) {
+      for (const [name, j] of Object.entries(parsed(f).jobs)) {
+        for (const s of j.steps ?? []) {
+          for (const line of (s.run ?? "").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))) {
+            expect({ f, name, line, npmInstall: /\bnpm (install|i|add)\b/.test(line) }).toEqual({ f, name, line, npmInstall: false });
+            if (/\bpip3? install\b|-m pip install\b/.test(line)) expect({ f, line, pinned: /--require-hashes|--no-index/.test(line) }).toEqual({ f, line, pinned: true });
+            expect({ f, line, pipeToShell: /\b(curl|wget)\b[^|]*\|\s*(ba)?sh\b/.test(line) }).toEqual({ f, line, pipeToShell: false });
+          }
+        }
+      }
+    }
+  });
+});
+
+// 30 Nov: the Python client on every Python its package says it supports.
+describe("the Python client's versions", () => {
+  it("requires Python 3.10 or later, says 1.x is stable, and CI runs its tests on 3.10 to 3.14 with a pinned setup-python", () => {
+    const py = read("sdk/python/pyproject.toml");
+    expect(py).toContain('requires-python = ">=3.10"');
+    expect(py).toContain('"Development Status :: 5 - Production/Stable"');
+    const versions = ["3.10", "3.11", "3.12", "3.13", "3.14"];
+    for (const v of versions) expect(py).toContain(`"Programming Language :: Python :: ${v}"`);
+    expect(read("sdk/python/purser_client/__init__.py")).toMatch(/^__version__ = "1\.\d+\.\d+"$/m);
+    const job = parsed("python-sdk.yml").jobs.python!;
+    expect(job.strategy!.matrix).toEqual({ python: versions });
+    const setup = job.steps!.find((s) => s.uses?.startsWith("actions/setup-python@"))!;
+    expect(setup.uses).toMatch(/^actions\/setup-python@[0-9a-f]{40}$/);
+    expect(setup.with!["python-version"]).toBe("${{ matrix.python }}");
+    expect(job.steps!.at(-1)!.run).toBe("python -B sdk/python/tests/test_client.py -v");
+    expect(job.steps![0]!.with!["egress-policy"]).toBe("block");
+  });
+});
+
+// 30 Nov: the test job split for speed (31 minutes in one runner); its required name stays, and fails with any part.
+describe("ci.yml: the test check in parts, and the browser jobs skipped on documentation-only changes", () => {
+  const jobs = parsed("ci.yml").jobs;
+
+  it("shards vitest four ways with blob reports, and test merges them and fails unless every part passed", () => {
+    expect(jobs["test-shard"]!.strategy!.matrix).toEqual({ shard: [1, 2, 3, 4] });
+    const shardRun = jobs["test-shard"]!.steps!.map((s) => s.run ?? "").join("\n");
+    expect(shardRun).toContain('npx vitest run --shard="$SHARD/4" --reporter=default --reporter=github-actions --reporter=blob --outputFile.blob="vitest-blob/blob-$SHARD.json" $COVERAGE');
+    // Coverage in the shards only off pull requests, its floors checked on the merge (never per shard).
+    expect(jobs["test-shard"]!.env!.COVERAGE).toBe("${{ github.event_name != 'pull_request' && '--coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0' || '' }}");
+    const t = jobs.test!;
+    expect(t.needs).toEqual(["static", "test-shard", "test-extra"]);
+    expect(t.if).toBe("${{ !cancelled() }}");
+    const last = t.steps!.at(-1)!;
+    expect(last.if).toBe("always()");
+    expect(last.env!.RESULTS).toBe("${{ toJSON(needs) }}");
+    expect(last.run).toContain('v.result!=="success"');
+    expect(last.run).toContain("process.exit(1)");
+    const merge = t.steps!.find((s) => s.run?.includes("--merge-reports"))!.run!;
+    expect(merge).toContain('test "$(ls vitest-blob | wc -l)" = 4');
+    // What the one test job ran is all still run somewhere.
+    const everything = Object.values(jobs).flatMap((j) => j.steps ?? []).map((s) => s.run ?? "").join("\n");
+    for (const cmd of ["npm run typecheck", "npm run lint", "npm run test:shim", "npm run -s ap-hostile-eval", "npm run relay:pages", "npm run test:d1", "npx tsx scripts/audit-check.ts", "npx tsc --noEmit && npm audit --audit-level=low"]) {
+      expect({ cmd, run: everything.includes(cmd) }).toEqual({ cmd, run: true });
+    }
+  });
+
+  it("keeps every required check's name a job of ci.yml, and the browser jobs run unless changes said documentation only", () => {
+    for (const name of ["test", "judge", "firefox", "webkit", "security", "secrets", "formal", "formal-dafny", "reuse"]) {
+      expect({ name, job: name in jobs, renamed: jobs[name]?.name }).toEqual({ name, job: true, renamed: undefined });
+    }
+    for (const name of ["judge", "try-walk", "webkit", "firefox"]) {
+      expect(jobs[name]!.needs).toBe("changes");
+      expect(jobs[name]!.if).toBe("${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs-only != 'true') }}");
+      const keep = jobs[name]!.steps!.at(-1)!;
+      expect({ name, if: keep.if, path: keep.with?.path }).toEqual({ name, if: "failure()", path: "test-results/" });
+    }
+    const decide = jobs.changes!.steps!.find((s) => s.name === "Documentation only?")!;
+    expect(decide.run).toContain("node scripts/ci-changes.ts");
+    // The rule is the base branch's copy, not the pull request's.
+    expect(jobs.changes!.steps!.find((s) => s.uses?.startsWith("actions/checkout@"))!.with!.ref).toBe("${{ github.event.pull_request.base.sha }}");
+  });
+
+  it("documentation only: Markdown outside the code, the records and what the pages read", () => {
+    expect(docsOnly(["docs/releasing.md", "CHANGELOG.md", "docs/security/README.md"])).toBe(true);
+    for (const f of ["README.md", "docs/claims.md", "docs/runs/2026-11-07-awx-1.md", "docs/demo/x.md", "docs/evidence/fuzzing.md", "docs/releases/v1.6.0.md",
+      "src/x.md", "cloud/README.md", "worker/README.md", "sdk/python/README.md", "integrations/n8n/README.md", "test/x.md", ".github/pull_request_template.md",
+      "docs/assets/test-summary.json", "package.json", "src/index.ts", "docs/x.png"]) {
+      expect({ f, docs: docsOnly(["docs/releasing.md", f]) }).toEqual({ f, docs: false });
+    }
+    expect(docsOnly([])).toBe(false);
+    const r = spawnSync(process.execPath, ["scripts/ci-changes.ts"], { input: "docs/releasing.md\nCHANGELOG.md\n", encoding: "utf8" });
+    expect(r.stdout.trim()).toBe("docs-only=true");
+    expect(spawnSync(process.execPath, ["scripts/ci-changes.ts"], { input: "docs/releasing.md\nsrc/a.ts\n", encoding: "utf8" }).stdout.trim()).toBe("docs-only=false");
+  });
+
+  it("checks the published API against the latest release tag with a pinned oasdiff, failing on a breaking change within a major", () => {
+    const step = jobs.static!.steps!.find((s) => s.name?.startsWith("API compatibility"))!;
+    expect(step.env).toEqual({ OASDIFF_VERSION: "1.41.0", OASDIFF_SHA256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(step.run).toContain('echo "${OASDIFF_SHA256}  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c -');
+    expect(step.run).toContain("grep -E '^v[0-9]+\\.[0-9]+\\.[0-9]+$' | sort -V | tail -1");
+    expect(step.run).toContain('openapi/purser.yaml --fail-on ERR');
+    expect(step.run).toContain('if [ "$now" -gt "$was" ]; then');
+  });
+
+  it("runs WebKit and Firefox in the Playwright image of the lockfile's Playwright, pinned by digest", () => {
+    const lock = JSON.parse(read("package-lock.json")) as { packages: Record<string, { version: string }> };
+    const v = lock.packages["node_modules/playwright"]!.version;
+    const images = [...read(`${WF}/ci.yml`).matchAll(/mcr\.microsoft\.com\/playwright:(v[\d.]+)-noble@sha256:([0-9a-f]{64})/g)];
+    expect(images.length).toBe(3);
+    for (const m of images) expect(m[1]).toBe(`v${v}`);
+    expect(new Set(images.map((m) => m[2])).size).toBe(1);
   });
 });

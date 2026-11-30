@@ -103,18 +103,18 @@ try {
   await frame(page, "03-invoice");
   ok(await page.locator('.screen.invoice [aria-pressed="true"]').count() === 1, "the first sample is picked, as on /try");
   await next(page); // send it
-  await page.waitForSelector(".screen.work .btn.primary", { timeout: 30_000 });
+  await page.waitForSelector(".screen.work .btn.primary >> visible=true", { timeout: 30_000 });
   await page.waitForTimeout(1_500);
   await frame(page, "04-checked");
   // If the first sample was held (a copy of a filed invoice), → files another, as a presenter would.
   for (let i = 0; i < 4 && !(await page.locator(".screen.approve").count()); i++) {
     await next(page);
-    await page.waitForSelector(".screen.approve, .screen.invoice button[aria-pressed], .screen.work .btn.primary", { timeout: 30_000 });
+    await page.waitForSelector(".screen.approve, .screen.invoice button[aria-pressed], .screen.work .btn.primary >> visible=true", { timeout: 30_000 });
     if (await page.locator(".screen.invoice").count()) {
       const samples = page.locator(".screen.invoice button[aria-pressed]");
       await samples.nth(Math.min(i + 1, (await samples.count()) - 1)).click();
       await next(page);
-      await page.waitForSelector(".screen.work .btn.primary", { timeout: 30_000 });
+      await page.waitForSelector(".screen.work .btn.primary >> visible=true", { timeout: 30_000 });
       await page.waitForTimeout(1_000);
     }
   }

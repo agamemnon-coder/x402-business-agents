@@ -10,6 +10,13 @@
 # --verify-tag` refuses to make a release for a tag that does not exist. The submission tags (v1.0-submission and
 # v1.1-submission) are kept as they were submitted, so a push of one of them never starts this workflow (filter and
 # guard below); a release for an existing tag, those included, can be made deliberately with workflow_dispatch.
+#
+# Since 30 November its first job (gate) refuses a tag whose commit is not on origin/main or whose required CI checks
+# did not pass on that commit, and every job of ours blocks outbound traffic to anything but the hosts it lists
+# (Harden-Runner egress-policy: block, the list in the folded `>` form, one host:port per line). The GitHub Actions
+# results storage (productionresultssa*.blob.core.windows.net, where artifacts and logs go) and cache hosts are allowed
+# by Harden-Runner's agent itself, so they are not listed; naming the numbered storage hosts one by one would make the
+# agent resolve each first, and one failed lookup turns the block off for the job (step-security/harden-runner#722).
 name: release
 on:
   push:
@@ -28,11 +35,67 @@ concurrency:
   group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
   cancel-in-progress: false
 jobs:
-  release:
-    # The same exclusion as the tag filter above, written out again: the submission tags are never released on push.
+  # The release gate (30 November): nothing is built, signed or published unless the tag's commit is on origin/main and
+  # every required CI check that runs on main (scripts/release-gate.ts, REQUIRED_ON_MAIN) passed on that very commit,
+  # read from GitHub's check runs with this job's read-only token (checks: read). A tag pushed while main's CI still
+  # runs is held here, up to 40 minutes, until the checks finish. The script is this workflow's own ref's (for a run by
+  # hand, the branch it was started on); the commit checked is the tag's.
+  gate:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.ref_type == 'tag' && github.ref_name != 'v1.0-submission' && github.ref_name != 'v1.1-submission')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions:
+      contents: read # the history, to check the tag's commit is on main
+      checks: read # the check runs on the tag's commit
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub only (the checkout, the check runs) and the Node download setup-node may make.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+      - name: Check the tag's name
+        run: |
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9A-Za-z._-]+$'; then echo "not a version tag: $TAG"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # main's history and the tags
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: The tag's commit is on origin/main, and its required checks passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          commit="$(git rev-parse --verify "refs/tags/$TAG^{commit}")"
+          if git merge-base --is-ancestor "$commit" origin/main; then on_main=true; else on_main=false; fi
+          for i in $(seq 1 40); do
+            gh api --paginate --slurp "repos/$REPO/commits/$commit/check-runs?per_page=100" > "$RUNNER_TEMP/check-runs.json"
+            set +e
+            ON_MAIN="$on_main" TAG_COMMIT="$commit" CHECK_RUNS_JSON="$RUNNER_TEMP/check-runs.json" node scripts/release-gate.ts | tee -a "$GITHUB_STEP_SUMMARY"
+            code="${PIPESTATUS[0]}"
+            set -e
+            if [ "$code" != 75 ]; then exit "$code"; fi
+            sleep 60
+          done
+          echo "::error title=Release gate::the required checks on $commit did not finish within 40 minutes; run the release again once they have"
+          exit 1
+
+  release:
+    needs: gate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -45,10 +108,29 @@ jobs:
       tag: ${{ env.TAG }}
       hashes: ${{ steps.sums.outputs.hashes }}
     steps:
-      - name: Harden the runner (audit outbound calls)
+      - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          # GitHub (the checkout, the release and its uploads, the Node download setup-node may make), npm (the bill of
+          # materials' install), and Sigstore with the Actions OIDC token for the attestations.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            uploads.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            fulcio.sigstore.dev:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            timestamp.sigstore.dev:443
       - name: Check the tag's name
         run: |
           if ! printf '%s' "$TAG" | grep -Eq '^v[0-9A-Za-z._-]+$'; then echo "not a version tag: $TAG"; exit 1; fi
@@ -182,12 +264,19 @@ jobs:
     permissions:
       contents: write # it uploads the provenance and publishes the draft release
     steps:
-      - name: Harden the runner (audit outbound calls)
+      - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          # The workflow artifact (the provenance) and GitHub's API for the release and its upload.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            uploads.github.com:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
       - name: Download the SLSA provenance
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.slsa-provenance.outputs.provenance-name }}
           path: provenance
