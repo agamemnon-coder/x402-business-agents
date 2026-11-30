@@ -72,10 +72,11 @@
       "name": "Four eyes",
       "owner": "a second person",
       "kind": "prevents",
-      "does": "Optional, off until the CFO sets a threshold: above it a second person signs the same terms with their own passkey; one person twice does not count.",
+      "does": "Over the CFO's threshold (off until set) or 3x a payee's usual amount, a second person's own passkey signs the same terms; never one person twice.",
       "where": [
         "src/policy/fourEyes.ts",
-        "src/policy/approvals.ts"
+        "src/policy/approvals.ts",
+        "src/policy/usualAmount.ts"
       ]
     },
     {
@@ -3190,9 +3191,9 @@
     },
     {
       "id": "no-limit-per-invoice",
-      "what": "Purser has no limit per invoice beyond the reserve floors: an invoice from a supplier on file, to the bank details on file, for a larger amount than usual is planned and waits only for the CFO's signature.",
-      "stillHolds": "The CFO reads the amount on the confirm screen before Face ID; once the CFO sets a four-eyes threshold, a second person must sign above it; the reserve floors still hold.",
-      "source": "docs/security.md, accepted risks"
+      "what": "Purser has no limit per invoice beyond the reserve floors. Since 30 November an invoice from a supplier on file, to the bank details on file, for more than 3 times what that supplier is usually paid (the median of its last 6 paid payments in the currency) needs a second person's passkey, threshold or not; but with fewer than 4 paid payments in that currency (an inflated first invoice), or within that multiple, it waits only for the CFO's signature.",
+      "stillHolds": "The CFO reads the amount on the confirm screen before Face ID, which says when the amount is far above the usual one; above the multiple (the CFO's approval.two_people_multiple, which the phone may only lower) two different people sign, the requirement is in the signed terms and the execution guard counts both signatures; once the CFO sets a four-eyes threshold, a second person must sign above it; the reserve floors still hold.",
+      "source": "docs/security.md, accepted risks; src/policy/usualAmount.ts; test/two-people-unusual-amount.test.ts"
     },
     {
       "id": "card-limit-set-by-purser",

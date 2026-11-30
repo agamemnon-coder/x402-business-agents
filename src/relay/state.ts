@@ -3,6 +3,7 @@
 // passkey, and an open enrolment window. Nothing in it can approve or move money: no key, no code, no token.
 
 import { fourEyes } from "../policy/fourEyes.js";
+import { signedTwoPeople, twoPeopleWhy } from "../policy/usualAmount.js";
 import { createHash, createHmac } from "node:crypto";
 import { buildSnapshot, parseReview, PAYEE_NAMES, policySimulation, type Pending, type Snapshot } from "../dashboard/snapshot.js";
 import type { DB } from "../db/open.js";
@@ -27,7 +28,7 @@ export interface RelayProposal {
   /** Planted instructions code found in this proposal's documents (review N5): shown on the phone as a warning. */
   warnings: string[];
   /** E1: present when this proposal needs two different people; who has approved it so far. */
-  four_eyes?: { approved_by: string[] };
+  four_eyes?: { approved_by: string[]; why?: string };
   /**
    * With the agents on: the Treasury agent's recommendation for a price-rise option, advisory like the Opus review
    * (code accepted its plan; the CFO decides). Absent when code made the plan.
@@ -151,12 +152,16 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
       // Unreadable terms go out as stored: the phone's own hash check fails and it refuses to sign them.
     }
     const twoPeople = fourEyes(db, p);
+    // 30 Nov: an amount far above what the payee is usually paid, read live because its terms do not say so (filed
+    // before the rule, or before the CFO tightened it): why, in the runner's signed words. Signed terms say it themselves.
+    let unusual: string | null = null;
+    try { if (twoPeople && !signedTwoPeople(JSON.parse(p.terms_json) as { two_people?: unknown })) unusual = twoPeopleWhy(db, p); } catch { /* unreadable terms: the phone refuses them */ }
     return {
       proposal_id: p.proposal_id, kind: p.kind, group, canonical, terms_sha256: p.terms_sha256, expires_at: p.expires_at,
       created_by: p.created_by, created_at: p.created_at, review: parseReview(p.explanation), warnings,
       ...(advice ? { agent_advice: advice } : {}),
       ...policySimulation(db, p, now),
-      ...(twoPeople ? { four_eyes: { approved_by: (db.prepare("SELECT person FROM cosignatures WHERE proposal_id = ? ORDER BY created_at").all(p.proposal_id) as { person: string }[]).map((x) => x.person) } } : {}),
+      ...(twoPeople ? { four_eyes: { approved_by: (db.prepare("SELECT person FROM cosignatures WHERE proposal_id = ? ORDER BY created_at").all(p.proposal_id) as { person: string }[]).map((x) => x.person), ...(unusual ? { why: unusual } : {}) } } : {}),
     };
   });
 

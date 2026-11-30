@@ -633,8 +633,15 @@ Rate limits, where the docs say them (each asserted in the same test or the test
   The second plan needs the CFO's signature again. A backup taken after the plan carries the request id; in the test
   harness the Airwallex stand-in then refuses the repeat, and no run record shows the live rail doing so. Compare a
   restored ledger with Airwallex before paying from it.
-- **No limit per invoice beyond the reserve floors.** An invoice to the allowlisted payee with a larger amount is
-  stopped only by the person who reads the amount on the confirm screen before Face ID.
+- **No limit per invoice beyond the reserve floors.** Narrowed on 30 November: a supplier payment more than 3 times
+  (the CFO's `approval.two_people_multiple`, which the phone may only lower) the median of the payee's last 6 paid payments
+  in the same currency needs two different people's passkeys, whatever the four-eyes threshold. The requirement and the
+  usual amount are in the signed terms, so the execution guard asks for both signatures and an edited row cannot drop
+  it (src/policy/usualAmount.ts; test/two-people-unusual-amount.test.ts). What remains: a payee with fewer than 4 paid
+  payments in that currency (an inflated first invoice), an amount within the multiple, or a payee that has been paid
+  inflated amounts before is stopped only by the person who reads the amount on the confirm screen before Face ID,
+  and by four eyes once the CFO sets a threshold. A second person who signs without reading, or one person enrolled
+  under two names (above), still gets it through.
 - **metal-agent runs with zod 4 by override** (it asks for zod 3). The unit tests use fakes. A live `npm run verify`,
   which goes through the metal-agent mandate commands, passed after the change, and each rehearsal runs it again.
 - **Purser Cloud's sealed secrets depend on one Worker secret.** The OAuth tokens and, since 30 November, the webhook

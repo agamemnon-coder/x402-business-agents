@@ -84,6 +84,9 @@ describe("the anomaly hold", () => {
     set(db, "approval.anomaly_multiple", "10");
     expect(anomalyReasons(db, termsOf(db, proposal(db, "1200.00")))).toEqual([]);
     set(db, "approval.anomaly_multiple", "off");
+    // The second person for an unusual amount (30 Nov, src/policy/usualAmount.ts) reads the same six paid invoices and
+    // would ask for two people here; switched off too, so this checks the anomaly hold alone.
+    set(db, "approval.two_people_multiple", "off");
     expect(alone(db, proposal(db, "4999.00"))).toEqual({ ok: true });
   });
 

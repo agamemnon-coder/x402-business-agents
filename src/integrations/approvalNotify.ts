@@ -21,6 +21,7 @@ import { kindTitle } from "../dashboard/snapshot.js";
 import type { DB } from "../db/open.js";
 import { aloneLimitInForce } from "../policy/aloneLimit.js";
 import { fourEyes } from "../policy/fourEyes.js";
+import { twoPeopleWhy } from "../policy/usualAmount.js";
 import { simulationLine } from "../policy/simulate.js";
 import { aloneDecision } from "../policy/withinLimit.js";
 
@@ -111,7 +112,13 @@ function paymentWhy(db: DB, p: { proposal_id: string; kind: string; terms_json: 
   const declined = db.prepare("SELECT json_extract(payload_json, '$.why') AS why FROM audit_log WHERE event = 'ap.alone_declined' AND json_extract(payload_json, '$.proposal_id') = ? ORDER BY seq DESC LIMIT 1")
     .get(p.proposal_id) as { why: string | null } | undefined;
   if (declined?.why) return declined.why;
-  try { if (fourEyes(db, p)) return "above the four-eyes threshold: two people sign it"; } catch { /* unreadable terms: the page refuses them */ }
+  try {
+    if (fourEyes(db, p)) {
+      // 30 Nov: far above what the payee is usually paid (src/policy/usualAmount.ts), whatever the threshold.
+      const unusual = twoPeopleWhy(db, p);
+      return unusual ? `${unusual}: two people sign it` : "above the four-eyes threshold: two people sign it";
+    }
+  } catch { /* unreadable terms: the page refuses them */ }
   const limit = aloneLimitInForce(db);
   if (!limit) return "no limit to pay alone is signed, so the CFO signs every payment";
   if (aloneDecision(t.amount, t.currency, limit) !== "within") return `${String(t.currency)} ${String(t.amount)} is above the ${limit.currency} ${limit.amount} the agents may pay alone`;

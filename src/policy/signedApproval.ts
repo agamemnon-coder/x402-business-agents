@@ -28,6 +28,7 @@ import { aloneGate } from "./aloneGate.js";
 import { BATCH_KIND } from "./batchLines.js";
 import { fourEyes } from "./fourEyes.js";
 import { aloneDecision } from "./withinLimit.js";
+import { signedTwoPeople } from "./usualAmount.js";
 
 interface Proposal { proposal_id: string; kind: string; terms_json: string; terms_sha256: string }
 interface Approval { approved_sha256: string; approver: string; method: string; created_at: string }
@@ -164,6 +165,9 @@ export function policyApprovalCheck(db: DB, proposalId: string, opts: { signatur
   if (a.method !== POLICY_METHOD) return no(`approved by ${a.method}, not by the policy`);
   if (!ALONE_KINDS.has(p.kind)) return no(`a ${p.kind} is never paid alone`);
   if (!intact(p, a)) return no("the stored terms do not hash to the approved hash");
+  // 30 Nov: terms that ask for two people (an amount far above what the payee is usually paid, src/policy/usualAmount.ts)
+  // are never paid on code's approval; approveWithinLimit refuses them, and so does execution.
+  if (signedTwoPeople(JSON.parse(p.terms_json) as { two_people?: unknown })) return no("its signed terms need two people's passkeys (an amount far above what the payee is usually paid), so code never approves it alone");
   const rec = db.prepare("SELECT seq, payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(WITHIN_LIMIT, proposalId) as { seq: number; payload_json: string } | undefined;
   let recorded: string | undefined;
   try { recorded = rec ? (JSON.parse(rec.payload_json) as { terms_sha256?: string }).terms_sha256 : undefined; } catch { recorded = undefined; }
