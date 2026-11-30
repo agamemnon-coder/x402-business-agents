@@ -63,7 +63,10 @@ describe("the n8n node", () => {
     const lock = JSON.parse(readFileSync("integrations/n8n/package-lock.json", "utf8")) as { packages: Record<string, { version: string }> };
     expect(lock.packages["node_modules/n8n-workflow"]!.version).toBe(pkg.devDependencies["n8n-workflow"]);
     expect(pkg.scripts.prepack).toBe("npm run build");
-    expect(readFileSync("integrations/n8n/scripts/build.mjs", "utf8")).toContain("typescript/bin/tsc");
+    // TypeScript's own tsc, found through its package.json's "bin" (30 Nov: TypeScript 7 exports no ./bin/tsc subpath).
+    const build = readFileSync("integrations/n8n/scripts/build.mjs", "utf8");
+    expect(build).toContain('.resolve("typescript/package.json")');
+    expect(build).toContain(".bin.tsc");
     expect(pkg.files).toEqual(["dist", "README.md", "LICENSE"]);
     expect(pkg.main).toBe(JSON.parse(readFileSync("integrations/n8n/package.json", "utf8")).n8n.nodes[0]);
   });
