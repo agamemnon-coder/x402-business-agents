@@ -14,7 +14,7 @@
 
 import { fromCents } from "../lib/money.js";
 import { plainCents } from "./checkerCore.js";
-import { enforceProposal, fallbackProposal, type PayerRule, type PaymentCase, type PaymentProposal } from "./payerCore.js";
+import { enforceProposal, fallbackProposal, type PayerRule, type PayRail, type PaymentCase, type PaymentProposal } from "./payerCore.js";
 
 /** One currency's position as the treasury reads it: each a two-decimal amount. */
 export interface CashPosition {
@@ -34,6 +34,11 @@ export interface CashCheckInput {
   position: CashPosition;
   /** What the engine holds back for the bank's fee on the rail (two decimals). */
   feeReserve: string;
+  /**
+   * The rail the payment goes on, as its terms or the payee on file name it (30 Nov: SEPA, bank_local, for a EUR payee
+   * with a local beneficiary; src/payouts/sepa.ts). Absent: bank_swift, as before.
+   */
+  rail?: PayRail;
   aloneLimit: { currency: string; amount: string } | null;
   /** YYYY-MM-DD. */
   today: string;
@@ -87,7 +92,7 @@ export function cashCase(i: CashCheckInput): PaymentCase {
     balances: { [p.currency]: p.balance },
     spokenFor: { [p.currency]: fromCents(Math.max(0, spoken)) },
     policy: { aloneLimit: i.aloneLimit && { ...i.aloneLimit }, cashFloors: { [p.currency]: p.floor }, payLate: null },
-    rails: [{ rail: "bank_swift", currency: i.invoice.currency, feeReserve: i.feeReserve }],
+    rails: [{ rail: i.rail ?? "bank_swift", currency: i.invoice.currency, feeReserve: i.feeReserve }],
     fx: null,
     today: i.today,
   };

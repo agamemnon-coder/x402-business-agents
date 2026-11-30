@@ -78,6 +78,11 @@ export interface NewBeneficiary {
   /** Airwallex's beneficiary schema for DE, EUR, SWIFT requires the bank's name. */
   bankName: string;
   address: { street: string; city: string; postcode: string; countryCode: "DE" };
+  /**
+   * The route the beneficiary is made for (30 Nov): absent, SWIFT, as Kit 11's payees were made live on 29 October;
+   * LOCAL for the local route (SEPA for a EUR IBAN in a SEPA country, src/payouts/sepa.ts).
+   */
+  method?: "LOCAL" | "SWIFT";
 }
 
 /** The market's current rate for a conversion: what Airwallex would charge now, before any quote is locked. */
@@ -95,6 +100,8 @@ export interface NewTransfer {
   amountCents: number;
   currency: "EUR";
   sourceCurrency: "EUR";
+  /** transfer_method as the signed terms name it (30 Nov: LOCAL, SEPA, for a LOCAL payee in EUR). Absent: SWIFT. */
+  method?: "LOCAL" | "SWIFT";
   reference: string;
   reason: string;
   approvalSha256: string;

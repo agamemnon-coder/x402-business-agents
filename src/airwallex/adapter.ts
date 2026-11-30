@@ -233,24 +233,27 @@ export class AirwallexRest implements AirwallexRail, SandboxSim, PayoutRail {
   }
 
   async createBeneficiary(b: NewBeneficiary): Promise<Beneficiary> {
+    // SWIFT unless the local route is asked for (SEPA for a EUR IBAN, src/payouts/sepa.ts): Kit 11's payees were made
+    // live by SWIFT on 29 October and stay so.
+    const method = b.method ?? "SWIFT";
     const body = {
       beneficiary: {
         entity_type: "COMPANY", company_name: b.name, type: "BANK_ACCOUNT",
         address: { country_code: b.address.countryCode, street_address: b.address.street, city: b.address.city, postcode: b.address.postcode },
         bank_details: { account_currency: b.currency, account_name: b.name, bank_country_code: b.countryCode, bank_name: b.bankName, iban: b.iban, swift_code: b.bic },
       },
-      nickname: `${b.name} ${b.currency} SWIFT`,
-      transfer_methods: ["SWIFT"],
-      payment_methods: ["SWIFT"],
+      nickname: `${b.name} ${b.currency} ${method}`,
+      transfer_methods: [method],
+      payment_methods: [method],
     };
     // Airwallex's own schema for this country, currency and method names the fields it requires: check them first.
     const schema = await this.api.call<{ schema: Record<string, { required?: boolean; relevant?: boolean; type?: string }> }>("POST", "/beneficiaries/schema",
-      { bank_country_code: b.countryCode, account_currency: b.currency, payment_method: "SWIFT", entity_type: "COMPANY" });
+      { bank_country_code: b.countryCode, account_currency: b.currency, payment_method: method, entity_type: "COMPANY" });
     const missing = Object.entries(schema.schema)
       .filter(([k, v]) => v.required && v.relevant && v.type !== "object" && k.startsWith("create_beneficiary_request."))
       .map(([k]) => k.slice("create_beneficiary_request.".length))
       .filter((path) => path.split(".").reduce<unknown>((o, key) => (o && typeof o === "object" ? (o as Record<string, unknown>)[key] : undefined), body) === undefined);
-    if (missing.length) throw new Error(`Airwallex's beneficiary schema for ${b.countryCode}, ${b.currency}, SWIFT needs ${missing.join(", ")}`);
+    if (missing.length) throw new Error(`Airwallex's beneficiary schema for ${b.countryCode}, ${b.currency}, ${method} needs ${missing.join(", ")}`);
     await this.api.call("POST", "/beneficiaries/validate", body);
     const r = await this.api.call<{ id: string }>("POST", "/beneficiaries/create", body);
     return { id: r.id, name: b.name, iban: b.iban, bic: b.bic, currency: b.currency };
@@ -259,7 +262,7 @@ export class AirwallexRest implements AirwallexRail, SandboxSim, PayoutRail {
   async createTransfer(t: NewTransfer): Promise<Transfer> {
     const r = await this.api.call<AwxTransfer>("POST", "/transfers/create", {
       request_id: t.requestId, beneficiary_id: t.beneficiaryId, transfer_amount: fromCents(t.amountCents), transfer_currency: t.currency,
-      source_currency: t.sourceCurrency, transfer_method: "SWIFT", reference: t.reference, reason: t.reason,
+      source_currency: t.sourceCurrency, transfer_method: t.method ?? "SWIFT", reference: t.reference, reason: t.reason,
       metadata: { approval_sha256: t.approvalSha256, ...(t.agreementSha256 ? { agreement_sha256: t.agreementSha256 } : {}) }, ...feeOptions(t.applicationFee),
     });
     return toTransfer(r);

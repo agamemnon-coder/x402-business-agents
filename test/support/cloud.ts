@@ -145,7 +145,7 @@ export function signInAssertion(p: { pk: ReturnType<typeof softPasskey> }, nonce
 }
 
 /** Adds a person (owner, cfo, accountant or viewer) to a company with an owner's session; they enrol a passkey and sign in. */
-export async function addPerson(c: TestCloud, slug: string, ownerSession: string, role: "owner" | "cfo" | "accountant" | "viewer", name = role.toUpperCase()): Promise<TestPerson> {
+export async function addPerson(c: TestCloud, slug: string, ownerSession: string, role: "owner" | "cfo" | "accountant" | "viewer" | "clerk", name = role.toUpperCase()): Promise<TestPerson> {
   const u = await c.req("POST", "/v1/users", { key: ownerSession, body: { display_name: name, role } });
   if (u.status !== 201) throw new Error(`add ${role}: ${JSON.stringify(u.json)}`);
   const id = u.json.id as string;

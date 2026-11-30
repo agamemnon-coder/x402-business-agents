@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
   id TEXT NOT NULL,
   display_name TEXT NOT NULL,
   email TEXT,
-  role TEXT NOT NULL CHECK (role IN ('owner', 'cfo', 'accountant', 'viewer')),
+  role TEXT NOT NULL CHECK (role IN ('owner', 'cfo', 'accountant', 'viewer', 'clerk')),
   -- The person's own language for the pages; NULL follows the company's.
   language TEXT CHECK (language IN ('nl', 'en')),
   created_at TEXT NOT NULL,
@@ -633,3 +633,9 @@ CREATE TABLE IF NOT EXISTS engine_placements (tenant_id TEXT PRIMARY KEY, jurisd
 -- first answer (NULL while it runs).
 CREATE TABLE IF NOT EXISTS idempotency_keys (tenant_id TEXT NOT NULL, key TEXT NOT NULL, route TEXT NOT NULL, fingerprint TEXT NOT NULL, status INTEGER, content_type TEXT, body TEXT, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, PRIMARY KEY (tenant_id, key));
 CREATE INDEX IF NOT EXISTS idempotency_keys_expiry ON idempotency_keys (expires_at);
+
+-- The AP clerk's work on a held invoice (cloud/src/apWork.ts; cloud/migrations/0017_ap_clerk.sql adds it to an older
+-- database): a note, a supplier call-back asked for, or a call-back recorded as made on a number already on file. Who
+-- (the person's id) and when; never a phone number (a call-back says only "on file"), and never an approval.
+CREATE TABLE IF NOT EXISTS invoice_work (tenant_id TEXT NOT NULL, id TEXT NOT NULL, invoice_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('note', 'callback_requested', 'callback_confirmed')), by_user TEXT NOT NULL, at TEXT NOT NULL, text TEXT, PRIMARY KEY (tenant_id, id));
+CREATE INDEX IF NOT EXISTS invoice_work_by_invoice ON invoice_work (tenant_id, invoice_id, at);

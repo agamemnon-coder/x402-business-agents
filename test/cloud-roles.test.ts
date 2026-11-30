@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { hasScope, oidcSession, SCOPES, scopesOf, type Role } from "../cloud/src/auth.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { EN } from "./fakes/apInvoices.js";
+import { EN, NL } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, ORIGIN, RP, testCloud } from "./support/cloud.js";
 
@@ -17,6 +17,7 @@ afterAll(() => { vi.useRealTimers(); });
 const COLUMNS: { head: string; role: Role; hasCfo: boolean }[] = [
   { head: "owner", role: "owner", hasCfo: true }, { head: "owner (no CFO)", role: "owner", hasCfo: false },
   { head: "cfo", role: "cfo", hasCfo: true }, { head: "accountant", role: "accountant", hasCfo: true }, { head: "viewer", role: "viewer", hasCfo: true },
+  { head: "clerk", role: "clerk", hasCfo: true },
 ];
 
 /** The matrix's rows, as the document has them. */
@@ -39,15 +40,20 @@ describe("the role matrix (docs/security/roles.md) is the code's", () => {
       const [method, path] = r.route.split(" ");
       const route = ROUTES.find((x) => x.method === method && x.path === path);
       expect(route, r.route).toBeDefined();
-      const need = route!.need as "read" | "sync" | "admin" | "propose" | "approve";
+      const need = route!.need as "read" | "sync" | "admin" | "propose" | "approve" | "ap";
       for (const col of COLUMNS) expect(`${r.route} ${col.head}: ${r.cells[col.head]}`).toBe(`${r.route} ${col.head}: ${hasScope(scopesOf(col.role, { companyHasCfo: col.hasCfo }), need) ? "yes" : "no"}`);
-      expect(`${r.route} key: ${r.cells["API key"]}`).toBe(`${r.route} key: ${need === "approve" ? "never" : need}`);
+      // A key never holds "ap" (the clerk's): admin covers it, so the column names admin.
+      expect(`${r.route} key: ${r.cells["API key"]}`).toBe(`${r.route} key: ${need === "approve" ? "never" : need === "ap" ? "admin" : need}`);
     }
     // Every route that approves is in the matrix, and no key may hold the scope.
     const approving = ROUTES.filter((x) => x.need === "approve").map((x) => `${x.method} ${x.path}`).sort();
     expect(approving).toEqual(rows.filter((r) => r.cells["API key"] === "never").map((r) => r.route).sort());
     expect(approving).toEqual(expect.arrayContaining(["POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/passkey/start", "POST /v1/engine/passkey/finish", "POST /v1/engine/invoices/{id}/reject"]));
     expect(SCOPES).not.toContain("approve");
+    expect(SCOPES).not.toContain("ap");
+    // Every route the clerk's scope opens is in the matrix.
+    const clerks = ROUTES.filter((x) => x.need === "ap").map((x) => `${x.method} ${x.path}`).sort();
+    expect(clerks).toEqual(rows.filter((r) => r.cells.clerk === "yes" && r.cells.viewer === "no").map((r) => r.route).sort());
   });
 
   it("separation of duties: owner does not imply approve, except in a company with no CFO", () => {
@@ -56,6 +62,8 @@ describe("the role matrix (docs/security/roles.md) is the code's", () => {
     expect([...scopesOf("cfo", { companyHasCfo: true })].sort()).toEqual(["approve", "read"]);
     expect([...scopesOf("accountant", { companyHasCfo: false })]).toEqual(["read"]);
     expect([...scopesOf("viewer", { companyHasCfo: false })]).toEqual(["read"]);
+    expect([...scopesOf("clerk", { companyHasCfo: false })].sort()).toEqual(["ap", "read"]);
+    expect([...scopesOf("clerk", { companyHasCfo: true })].sort()).toEqual(["ap", "read"]);
   });
 });
 
@@ -130,6 +138,81 @@ describe("the roles through the routes", () => {
       }
       // Neither of them is a CFO: the owner still approves.
       expect((await c.req("GET", "/v1/me", { key: t.session })).json.approves).toBe("owner_without_cfo");
+    } finally { c.close(); }
+  });
+
+  it("the AP clerk uploads and works held invoices (notes, call-backs on a number on file), and is refused every approve, sign, pay, policy, payee and alert-target route", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      const t = await c.tenant("acme");
+      const cfo = await addPerson(c, "acme", t.session, "cfo", "Carla CFO");
+      const clerk = await addPerson(c, "acme", t.session, "clerk", "Kim Clerk");
+      const me = await c.req("GET", "/v1/me", { key: clerk.session });
+      expect(me.json).toMatchObject({ role: "clerk", approves: null });
+      expect((me.json.scopes as string[]).sort()).toEqual(["ap", "read"]);
+
+      // Allowed: upload invoices, read, see the queue, work a held invoice.
+      const upload = async (text: string, name: string) => c.req("POST", "/v1/engine/documents", { key: clerk.session, body: { filename: name, mime: "application/pdf", base64: Buffer.from(await pdfOf(text)).toString("base64") } });
+      const ready = await upload(EN, "bergtex.pdf");
+      expect(ready.status, JSON.stringify(ready.json)).toBe(200);
+      const heldUp = await upload(NL, "zeeland.pdf");
+      expect(heldUp.status, JSON.stringify(heldUp.json)).toBe(200);
+      const heldId = (heldUp.json.invoice as { id: string; status: string }).id;
+      expect((heldUp.json.invoice as { status: string }).status).toBe("needs_vendor");
+      expect((await c.req("GET", "/v1/engine/invoices", { key: clerk.session })).status).toBe(200);
+      const q = await c.req("GET", "/v1/engine/exceptions", { key: clerk.session });
+      expect(q.status, JSON.stringify(q.json)).toBe(200);
+      const items = q.json.items as { id: string; reasons: string[]; bank_details: boolean; work: unknown[]; callback: unknown }[];
+      expect(items.map((i) => i.id)).toEqual([heldId]);
+      expect(items[0]).toMatchObject({ reasons: expect.arrayContaining(["new_supplier"]), bank_details: true, work: [], callback: null });
+
+      const note = await c.req("POST", `/v1/engine/invoices/${heldId}/notes`, { key: clerk.session, body: { text: "Asked purchasing whether we ordered from Zeeland." } });
+      expect(note.status, JSON.stringify(note.json)).toBe(201);
+      expect(note.json.work).toMatchObject({ kind: "note", by: "Kim Clerk" });
+      expect((await c.req("POST", `/v1/engine/invoices/${heldId}/callback-request`, { key: clerk.session, body: {} })).status).toBe(201);
+      // The call-back record takes no number: anything but { on_file: true } is refused, and nothing is stored.
+      expect((await c.req("POST", `/v1/engine/invoices/${heldId}/callback-confirmed`, { key: clerk.session, body: { on_file: true, number: "+31 20 123 4567" } })).status).toBe(400);
+      expect((await c.req("POST", `/v1/engine/invoices/${heldId}/callback-confirmed`, { key: clerk.session, body: { on_file: false } })).status).toBe(400);
+      const cb = await c.req("POST", `/v1/engine/invoices/${heldId}/callback-confirmed`, { key: clerk.session, body: { on_file: true } });
+      expect(cb.status, JSON.stringify(cb.json)).toBe(201);
+      expect(cb.json).toMatchObject({ approves: false, work: { kind: "callback_confirmed", by: "Kim Clerk", number_used: "on file", text: null } });
+      // It records the call-back only: the invoice is still held, nothing was proposed.
+      const after = (await c.req("GET", "/v1/engine/exceptions", { key: cfo.session })).json.items as { id: string; status: string; work: { kind: string }[]; callback: { by: string; number_used: string } | null }[];
+      expect(after[0]).toMatchObject({ id: heldId, status: "needs_vendor", callback: { by: "Kim Clerk", number_used: "on file" } });
+      expect(after[0]!.work.map((w) => w.kind)).toEqual(["note", "callback_requested", "callback_confirmed"]);
+      expect(JSON.stringify(after)).not.toMatch(/\+31|123 4567/);
+      // Only a held invoice is worked; a key cannot work one (the record names a person).
+      expect((await c.req("POST", "/v1/engine/invoices/AP-0001/notes", { key: clerk.session, body: { text: "x" } })).status).toBe(409);
+      expect((await c.req("POST", `/v1/engine/invoices/${heldId}/notes`, { key: t.key, body: { text: "x" } })).status).toBe(403);
+      // The owner works the queue too (admin covers ap); the CFO, an accountant and a viewer do not.
+      expect((await c.req("POST", `/v1/engine/invoices/${heldId}/notes`, { key: t.session, body: { text: "owner note" } })).status).toBe(201);
+      expect((await c.req("POST", `/v1/engine/invoices/${heldId}/notes`, { key: cfo.session, body: { text: "x" } })).status).toBe(403);
+
+      // Forbidden, each with 403: approve, sign, pay, policy, payees, alert targets, people and keys.
+      const forbidden: [string, string, unknown][] = [
+        ["POST", "/v1/engine/invoices/AP-0001/pay", undefined],
+        ["POST", "/v1/engine/proposals/P-0001/approve", { terms_sha256: "0".repeat(64), credential: {} }],
+        ["POST", "/v1/engine/proposals/P-0001/cancel", undefined],
+        ["POST", "/v1/engine/proposals/P-0001/release", undefined],
+        ["POST", "/v1/engine/proposals/P-0001/retry", undefined],
+        ["POST", "/v1/engine/passkey/start", undefined],
+        ["POST", "/v1/engine/security-key/start", undefined],
+        ["POST", "/v1/engine/emergency-stop", { on: true }],
+        ["POST", "/v1/engine/batch", { invoice_ids: ["AP-0001"] }],
+        ["POST", "/v1/engine/policy/second-key", { changes: [{ key: "approval.second_key_eur", to: "" }] }],
+        ["POST", "/v1/engine/policy/cooldown", { minutes: 0 }],
+        ["POST", `/v1/engine/invoices/${heldId}/supplier`, { how: "called them on the number in our contract", street: "1 Street", city: "City", postcode: "1000" }],
+        ["POST", "/v1/alerts/targets", { channel: "email", target: "ap@example.com" }],
+        ["POST", "/v1/webhook", { url: "https://hooks.example.com/x" }],
+        ["POST", "/v1/users", { display_name: "X", role: "clerk" }],
+        ["POST", "/v1/keys", { name: "x", scopes: ["read"] }],
+      ];
+      for (const [method, path, body] of forbidden) {
+        const r = await c.req(method as "POST", path, { key: clerk.session, ...(body === undefined ? {} : { body }) });
+        expect(`${method} ${path}: ${r.status}`).toBe(`${method} ${path}: 403`);
+      }
+      // A clerk is no CFO: the CFO still approves; the owner does not.
+      expect((await c.req("GET", "/v1/me", { key: cfo.session })).json.approves).toBe("cfo");
     } finally { c.close(); }
   });
 

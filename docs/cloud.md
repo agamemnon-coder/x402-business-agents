@@ -51,7 +51,9 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 - **Authentication:** `Authorization: Bearer <key or session>`. An API key (`pck_…`) carries scopes `read`, `sync`,
   `admin`, `propose` (files an invoice's payment for the CFO's approval and nothing more; `admin` covers it), never
   `approve`; a passkey session (`pcs.…`, 15 minutes) carries the person's role: an owner `read` and `admin`, a CFO
-  `read` and `approve`, an accountant or viewer `read`. An owner also holds `approve` only in a company with no CFO who
+  `read` and `approve`, an accountant or viewer `read`, the AP clerk (`clerk`, since 30 November) `read` and `ap`
+  (uploads invoices and works the held ones: notes, call-backs; never approves, pays or changes policy, payees or alert
+  targets; `admin` covers `ap`, and no key holds it). An owner also holds `approve` only in a company with no CFO who
   can sign in (since 20 November; the matrix is [security/roles.md](security/roles.md)). "Needs" below is the scope a
   route asks for.
 - **The demo company's public key:** `purser-demo-api-read-only` is published on purpose, so the SDK quickstart runs as
@@ -223,7 +225,7 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/users/{id}/passkeys` | admin | A person's passkeys (their ids and when each was enrolled). |
 | `DELETE /v1/users/{id}/passkeys/{credential}` | admin | Remove a passkey (a signed-in owner only): it signs in no more, and the person's sessions end. Never the last owner passkey. |
 | `POST /v1/users/{id}/enrolment` | admin | Start a person's passkey enrolment: a single-use secret for 30 minutes (an owner's passkey: a signed-in owner only, once any owner has one). |
-| `POST /v1/users` | admin | Add a person (owner, cfo, accountant, viewer); they then enrol a passkey with an enrolment an owner starts. |
+| `POST /v1/users` | admin | Add a person (owner, cfo, accountant, viewer, clerk); they then enrol a passkey with an enrolment an owner starts. |
 | `POST /v1/users/{id}/erase` | admin | Erase a person's personal data (bookkeeping records are kept for 7 years). |
 | `GET /v1/export/csv/{format}/{kind}` | read | Supplier invoices (`bills`: `xero`, `quickbooks`, `exact`) or ledger journals (`journals`: `xero`, `exact`) as CSV in that product's import columns; `from` and `to` narrow it. A format export, not a live integration ([connections.md](connections.md)). |
 | `GET /v1/export` | admin | Everything the cloud holds for the company; documents listed, each fetched from /v1/documents/{sha256}. Needs admin and read. |
@@ -233,7 +235,11 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/close` | admin | Close the company's account: access ends; records are kept until the retention day, then purged. |
 | `POST /v1/offboarding` | admin | A signed-in owner only, passkey checked in the last five minutes (never a key): offboard the company after downloading its staged export (`{ confirm: <the company's address>, export_id }`). The account closes; names become pseudonyms; e-mails, passkeys, sessions, keys and message targets go; the bookkeeping is kept until the retention day, then purged ([privacy/retention.md](privacy/retention.md)). |
 | `GET /v1/engine` | read | Where the company's engine stands: `mode` (`test_money`), the approval passkey, every active approval key with whose it is and its `cooling_until` (`passkeys`), the caller's own (`my_passkey`), how long a new key cools off here (`cooling_off`), the stand-in bank's balances, whether both chains verify, who reads (`reader`: `claude` under the caps or `parser`), who decides (`agents`: `code` until the agents join), and what this company's Claude calls cost so far against its cap (`spent_micros`, `cap_micros`, micro-USD at list price). |
-| `POST /v1/engine/documents` | admin | Upload a supplier invoice: `{ filename, mime?, base64 }`, at most 15 MB once decoded (22,000,000 bytes of body). Filed, read and checked; answers `{ kind, sha256, invoice }`, or 400 with the inbox's reason when it refuses the file (not a PDF, too large). |
+| `POST /v1/engine/documents` | ap | Upload a supplier invoice: `{ filename, mime?, base64 }`, at most 15 MB once decoded (22,000,000 bytes of body). Filed, read and checked; answers `{ kind, sha256, invoice }`, or 400 with the inbox's reason when it refuses the file (not a PDF, too large). An owner, an admin key or the AP clerk. |
+| `GET /v1/engine/exceptions` | read | The exceptions queue: every invoice the engine holds (blocked, needs review, needs a new supplier), due date first, with its reason codes (the checks' finding codes), `bank_details` when one concerns the account, the work on it (notes, call-backs asked for and recorded: who and when) and the last call-back recorded on a number on file (`callback`); `{ items }`. |
+| `POST /v1/engine/invoices/{id}/notes` | ap | A session only. `{ text }` (1 to 500 characters): a note on a held invoice; `{ work }`. 409 when the invoice is not held. |
+| `POST /v1/engine/invoices/{id}/callback-request` | ap | A session only. `{ note? }`: ask for the supplier to be called back on a number already on file; `{ work }`. |
+| `POST /v1/engine/invoices/{id}/callback-confirmed` | ap | A session only. `{ on_file: true }` and nothing else: the bank details were confirmed on a call-back to a number already on file. Who and when are recorded; the number is never sent nor stored. `{ work, approves: false }`: it approves nothing, releases nothing and changes no payee. |
 | `GET /v1/engine/invoices` | read | The engine's invoices: status, whether it can be paid, what the checks found, its proposal; `{ items }`. |
 | `POST /v1/engine/invoices/{id}/pay` | propose | File the invoice's payment for approval: `{ proposal }`, or 409 with the engine's reason; 404 for an invoice the company's engine does not hold. Nothing is paid before the approval. A key with `read` and `propose` is what an agent or integration gets ([integrations](integrations/README.md)); `admin` covers it. |
 | `GET /v1/engine/proposals/{id}` | read | One proposal: the hash of its exact terms, the challenge a passkey signs, the facts a person reads; `{ proposal }`. |

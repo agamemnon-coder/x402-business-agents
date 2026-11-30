@@ -17,7 +17,8 @@ import { BadRequest } from "../read.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
 import { reserveStorage, type StorageQuota } from "../storageQuota.js";
-import { SlowDown, type EngineApi } from "./api.js";
+import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
+import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import type { ConfirmationMessage } from "../alerts.js";
 
 /** What a handler needs of the request's context (cloud/src/app.ts Ctx is one). */
@@ -69,7 +70,7 @@ export function coolingOffMs(env: { approvalKeyCoolingHours?: number; production
   return Math.round((env.production ? Math.max(COOLING_OFF_MIN_PRODUCTION_HOURS, hours) : hours) * 3_600_000);
 }
 
-export interface EngineRoute<C extends EngineCtx> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "admin" | "propose" | "approve"; run: (c: C) => Promise<Response> }
+export interface EngineRoute<C extends EngineCtx> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "admin" | "propose" | "approve" | "ap"; run: (c: C) => Promise<Response> }
 
 /** An upload's whole request body, and the document in it once decoded (the inbox's own limit, src/ap/inbox.ts; it checks again). */
 export const UPLOAD_BODY_MAX_BYTES = 22_000_000;
@@ -180,10 +181,23 @@ async function recoveryGrant(c: EngineCtx, user: string, now: Date): Promise<{ b
   return { by: issued?.requested_by && issued.approved_by ? `recovery ${key ?? ""} (platform admins ${issued.requested_by} and ${issued.approved_by})` : `recovery ${key ?? ""}` };
 }
 
+/** The clerk's work (cloud/src/apWork.ts): a note; a call-back asked for; a call-back recorded, with no number in it. */
+const Note = z.object({ text: z.string().trim().min(1).max(NOTE_MAX) }).strict();
+const CallbackRequest = z.object({ note: z.string().max(NOTE_MAX).optional() }).strict();
+const CallbackConfirmed = z.object({ on_file: z.literal(true) }).strict();
+const CALLBACK_NOTE = "Recorded: the bank details were confirmed on a call to a number already on file. This approves nothing; the invoice is still paid only on the CFO's passkey.";
+
 const FILE_TYPES: Record<string, string> = { pdf: "application/pdf", json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8" };
 
 export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRoute<C>[] {
   const { json, err } = kit;
+  /** A held invoice of the caller's engine (the clerk's work is on those only): 404 when unknown, 409 when not held. */
+  const held = async (c: C, e: EngineApi): Promise<InvoiceView | Response> => {
+    workPerson(c.caller!);
+    const inv = await e.invoice(c.params[0]!);
+    if (!inv) return err(404, "no invoice");
+    return isHeld(inv) ? inv : err(409, `the invoice is ${inv.status.replace(/_/g, " ")}, not held; only a held invoice is worked here`);
+  };
   /** The caller's own company's engine, or 404 when this cloud has none. */
   const on = (run: (c: C, engine: EngineApi) => Promise<Response>) => async (c: C): Promise<Response> => {
     const engine = c.env.engine?.(c.caller!.tenantId);
@@ -197,7 +211,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const ms = coolingOffMs(c.env, c.caller!.tenantId);
       return json(200, { ...st, my_passkey: mine, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
     }) },
-    { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. The same file again answers kind duplicate_document.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. The same file again answers kind duplicate_document. An owner, an admin key or the AP clerk (the ap scope).", need: "ap", run: on(async (c, e) => {
       const b = await kit.body(c, Upload, UPLOAD_BODY_MAX_BYTES);
       const bytes = documentBytes(b.base64);
       // The file counts toward the company's storage quota (../storageQuota.ts; ASVS V12.1.3); a duplicate or a refusal gives it back.
@@ -213,6 +227,25 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
         if (/nothing was filed$/.test(said)) throw new BadRequest(said.slice(0, 500));
         throw x;
       }
+    }) },
+    { method: "GET", path: "/v1/engine/exceptions", summary: "The exceptions queue: every invoice the engine holds (blocked, needs review, needs a new supplier), due date first, with its reason codes (the checks' finding codes), whether one concerns the bank details, the work people did on it (notes, call-backs asked for and recorded, who and when) and the last call-back recorded on a number on file; { items }. Reads only.", need: "read", run: on(async (c, e) => json(200, { items: await exceptions(c.db!, await e.invoices()) })) },
+    { method: "POST", path: "/v1/engine/invoices/{id}/notes", summary: "Add a note to a held invoice (a session only; the ap scope: an owner or the AP clerk): { text } of 1 to 500 characters. Answers { work }. A note changes nothing else: the invoice stays held.", need: "ap", run: on(async (c, e) => {
+      const inv = await held(c, e);
+      if (inv instanceof Response) return inv;
+      const b = await kit.body(c, Note, 2_000);
+      return json(201, { work: await recordWork(c.db!, c.caller!, inv.id, "note", b.text.trim(), c.now) });
+    }) },
+    { method: "POST", path: "/v1/engine/invoices/{id}/callback-request", summary: "Ask for the supplier to be called back on a number already on file (a session only; the ap scope): { note? } of at most 500 characters, never a number. Answers { work }. It records the request and nothing else.", need: "ap", run: on(async (c, e) => {
+      const inv = await held(c, e);
+      if (inv instanceof Response) return inv;
+      const b = await kit.body(c, CallbackRequest, 2_000);
+      return json(201, { work: await recordWork(c.db!, c.caller!, inv.id, "callback_requested", b.note?.trim() || null, c.now) });
+    }) },
+    { method: "POST", path: "/v1/engine/invoices/{id}/callback-confirmed", summary: "Record that the supplier confirmed its bank details on a call-back to a number already on file (a session only; the ap scope): { on_file: true } and nothing else; the number itself is never sent nor stored. Answers { work, approves: false }: it records the call-back only, who and when. It approves nothing, releases nothing and changes no payee; the invoice is still paid only on the CFO's passkey.", need: "ap", run: on(async (c, e) => {
+      const inv = await held(c, e);
+      if (inv instanceof Response) return inv;
+      await kit.body(c, CallbackConfirmed, 200);
+      return json(201, { work: await recordWork(c.db!, c.caller!, inv.id, "callback_confirmed", null, c.now), approves: false, note: CALLBACK_NOTE });
     }) },
     { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, and its payment proposal if one was filed; { items }.", need: "read", run: on(async (_c, e) => json(200, { items: await e.invoices() })) },
     { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves.", need: "propose", run: on(async (c, e) => {

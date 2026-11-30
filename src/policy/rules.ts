@@ -12,6 +12,7 @@ import { agentCardControls, cardLimitsFrom } from "./cardRules.js";
 import { cardControlOf, cardHoursProblem, cardHoursWords, currencyListProblem, mccListProblem } from "./cardHours.js";
 import { airiRailOn, airiRuleDefs } from "../airi/policy.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
+import { SEPA_FEE_ESTIMATE_EUR_CENTS } from "../payouts/sepa.js";
 import { FEE_BPS_CAP, platformFeeOn } from "../airwallex/platform.js";
 import { payFromRule, payFromRules } from "./entities.js";
 import { aloneGate } from "./aloneGate.js";
@@ -128,10 +129,13 @@ function textProblem(r: Rule, to: string): string | null {
  * like the rest: changed only through an approved policy_change (Face ID), within these bounds.
  */
 const PAYABLE: string[] = SWIFT_CURRENCIES.filter(payableCurrency);
-/** The fee reserve's default: SWIFT as the Kit 11 EUR ceiling and an equivalent elsewhere, LOCAL none (safety margins, not Airwallex's prices). */
+/**
+ * The fee reserve's default: SWIFT as the Kit 11 EUR ceiling and an equivalent elsewhere (safety margins, not Airwallex's
+ * prices); LOCAL in EUR (SEPA) what the sandbox charged (src/payouts/sepa.ts, 30 Nov), LOCAL elsewhere none.
+ */
 const SWIFT_RESERVE_DEFAULT: Record<string, number> = { EUR: SWIFT_FEE_MAX_EUR_CENTS, USD: 2500, GBP: 2000, CHF: 2500, CNY: 20_000, TRY: 100_000 };
 export function feeReserveDefaultCents(method: "LOCAL" | "SWIFT", currency: string): number {
-  return method === "SWIFT" ? SWIFT_RESERVE_DEFAULT[currency] ?? 2500 : 0;
+  return method === "SWIFT" ? SWIFT_RESERVE_DEFAULT[currency] ?? 2500 : currency === "EUR" ? SEPA_FEE_ESTIMATE_EUR_CENTS : 0;
 }
 /** At most ten times the SWIFT default in that currency: a reserve is a margin, not a second payment. */
 const feeReserveMaxCents = (currency: string) => 10 * (SWIFT_RESERVE_DEFAULT[currency] ?? 2500);

@@ -346,10 +346,12 @@ export async function tryPurser(input: string, models: TryModels, now: Date, mod
     const payee = named ?? DEMO_WORLD.suppliers[0];
     if (named && !DEMO_WORLD.suppliers.some((s) => s.toLowerCase() === named.toLowerCase())) {
       policy(`${named} is not on the allowlist of suppliers (${DEMO_WORLD.suppliers.join(", ")}).`, "bad");
-      return done("refused", "Blocked: unknown payee", `Purser pays suppliers only to accounts on file. ${named} would first have to be added, with the CFO's Face ID; nothing is paid before.`);
+      return done("refused", "Blocked: unknown payee", `Purser pays suppliers only to accounts on file. ${named} would first have to be added, with the CFO's Face ID; nothing is paid before. A supplier in the euro area added that way is paid in euros by SEPA, the local transfer, by default.`);
     }
     const shortfall = Math.max(0, cents - DEMO_WORLD.eurFreeCents);
     policy(`${payee} is on file. Every bank transfer needs the CFO's Face ID${cents > DEMO_WORLD.fourEyesCents ? `, and above ${eur(DEMO_WORLD.fourEyesCents)} a second person too` : ""}.${shortfall ? ` Free euros: ${eur(DEMO_WORLD.eurFreeCents)}; only the missing ${eur(shortfall)} would be converted, on a locked Airwallex quote.` : " The euros are there; nothing needs converting."}`, "wait");
+    // The demo world's suppliers are on file by SWIFT, as in the recorded 7 November sandbox run, and stay so: a payee on
+    // file is never re-routed without a payee change the CFO signs (src/payouts/sepa.ts). A new euro-area one gets SEPA.
     rail = "swift"; live = "swift";
     return done("face_id", "Would ask the CFO for Face ID", `A SWIFT transfer of ${eur(cents)} to ${payee}. The CFO approves the exact amount, payee, rate and the most the fee may be; then Airwallex pays it.`);
   }

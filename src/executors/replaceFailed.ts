@@ -222,7 +222,7 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
   let made: Transfer;
   try {
     made = kind === "invoice_payment"
-      ? await rail.createTransfer({ requestId: newId, beneficiaryId: t.beneficiary_id, amountCents: toCents(t.amount), currency: "EUR", sourceCurrency: "EUR", reference: t.reference, reason: t.reason, approvalSha256: sha, ...(negotiationOf(t) ? { agreementSha256: negotiationOf(t)!.agreement_sha256 } : {}) })
+      ? await rail.createTransfer({ requestId: newId, beneficiaryId: t.beneficiary_id, amountCents: toCents(t.amount), currency: "EUR", sourceCurrency: "EUR", ...(t.method === "LOCAL" ? { method: "LOCAL" as const } : {}), reference: t.reference, reason: t.reason, approvalSha256: sha, ...(negotiationOf(t) ? { agreementSha256: negotiationOf(t)!.agreement_sha256 } : {}) })
       : await rail.createPayoutTransfer({ requestId: newId, beneficiaryId: t.beneficiary_id, amountCents: toCents(t.amount), currency: t.currency, sourceCurrency: t.currency, method: (t as SupplierPaymentTerms).method, reference: t.reference, reason: t.reason, approvalSha256: sha });
   } catch (e) {
     if (REFUSED_AT_CREATE.has(codeOf(e)) && (!(e instanceof AirwallexError) || e.status === 400) && !(e instanceof AirwallexAmbiguous)) {

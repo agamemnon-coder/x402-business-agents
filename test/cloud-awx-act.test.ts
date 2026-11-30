@@ -253,7 +253,10 @@ describe("the engine's chain on the routed rail", () => {
     const conv = (t.terms as unknown as { conversion: { quote_id: string; request_id: string; buy_amount: string; sell_currency: string } }).conversion;
     expect(conv).toMatchObject({ quote_id: expect.stringMatching(/^awx-q-\d+$/) as string, sell_currency: "USD" });
     const amount = Number((t.terms as unknown as { amount: string }).amount);
-    expect(Number(conv.buy_amount)).toBeLessThan(amount - 99); // the shortfall: the 100.00 free is not bought again
+    // The shortfall: the 100.00 free is not bought again (the SEPA fee reserve, EUR 2.69 since 30 Nov, is bought with it).
+    const reserve = Number((t.terms as unknown as { fee_reserve: string }).fee_reserve);
+    expect(reserve).toBe(2.69);
+    expect(Number(conv.buy_amount)).toBeLessThan(amount + reserve - 99);
     expect((await w.acts.approve(w.sign(planned.proposal))).status).toBe("approved");
     expect(w.awxFake.conversions).toHaveLength(1);
     expect(w.awxFake.conversions[0]).toMatchObject({ requestId: conv.request_id });
