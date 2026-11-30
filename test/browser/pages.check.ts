@@ -211,6 +211,8 @@ const firstScreen = (page: Page) => page.evaluate(`(() => {
   }
   return out.join(" ");
 })()`) as Promise<string>;
+/** The skip link's words (30 Nov): in innerText, but out of sight until it has keyboard focus. */
+const skipWords = async (page: Page) => (await page.locator("a.skip").first().innerText().catch(() => "")).split(/\s+/).filter((x) => /\w/.test(x)).length;
 /**
  * Tap targets (jury panel, 12 Nov): on a phone every link, button and fold header inside <main> is at least 44 px high,
  * with the folds closed and with them open. The pages held to it; add /metal and /claude here once their links are sized.
@@ -716,7 +718,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       const pt = await page.evaluate(() => document.body.innerText);
       // The footer's "Built on" strip (owner, 12 Nov) is the frame's, not the page's: its words are not counted.
       const strip = await page.locator("footer .builton").innerText().catch(() => "");
-      const words = pt.split(/\s+/).filter((x) => /\w/.test(x)).length - strip.split(/\s+/).filter((x) => /\w/.test(x)).length;
+      const words = pt.split(/\s+/).filter((x) => /\w/.test(x)).length - strip.split(/\s+/).filter((x) => /\w/.test(x)).length - await skipWords(page);
       // /airwallex carries Airwallex read back (section B, 6 Nov; cards folded) and awx-1 (7 Nov, its steps folded):
       // budget 210 there (test/site-v4.test.ts), plus the frame; 235 since the Airi run (7 Nov) joined it; 345 since the
       // Airi run's block in the owner's copy (7 Nov), which also tops /visa (275 there; 375 with the VIC flow under it,
@@ -1105,7 +1107,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       await look(page, `/books ${tag}`, w);
       const pt = await page.evaluate(() => document.body.innerText);
       const strip = await page.locator("footer .builton").innerText().catch(() => "");
-      const words = pt.split(/\s+/).filter((x) => /\w/.test(x)).length - strip.split(/\s+/).filter((x) => /\w/.test(x)).length;
+      const words = pt.split(/\s+/).filter((x) => /\w/.test(x)).length - strip.split(/\s+/).filter((x) => /\w/.test(x)).length - await skipWords(page);
       // 1080 since 21 Nov (Max: "When you open the tab you should see more: everything sorted into your balance sheet,
       // and a PDF" and "merge them"): the books, the demo, the rails and T:0 on one page (about 1,030 as built).
       if (words > 1080) fail(`/books ${tag}: ${words} words on screen, budget 1080`);
@@ -1133,7 +1135,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       await page.goto(`${base}/metal`, { waitUntil: "load" });
       await look(page, `/metal with an invoice-token record ${tag}`, w);
       const stripWords = (await page.locator("footer .builton").innerText().catch(() => "")).split(/\s+/).filter((x) => /\w/.test(x)).length;
-      const words = (await page.evaluate(() => document.body.innerText)).split(/\s+/).filter((x) => /\w/.test(x)).length - stripWords;
+      const words = (await page.evaluate(() => document.body.innerText)).split(/\s+/).filter((x) => /\w/.test(x)).length - stripWords - await skipWords(page);
       // 375 since the 12 Nov wire-in ("Face ID signs on chain", +50; test/site-v4.test.ts).
       // +8, partner and judge scans 14 Nov: the Metal Award line and which mandate each figure is (529 on screen as built).
       // +110, Metal Award 15 Nov: /alta opens with three facts (refused on chain, two passkey owners, the anchor), each with its tx and record, and the main run's count.
