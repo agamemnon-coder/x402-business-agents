@@ -30,6 +30,25 @@ open: [docs/security.md](docs/security.md#security-review-of-30-november-who-hea
 - Inbound invoice e-mail: Cloudflare's SPF, DKIM and DMARC result is read, and a fail or none holds the invoice (`sender_unverified`).
 - MCP: supplier-written fields are labelled untrusted in tool results and the server's instructions.
 
+### Unreleased: post-quantum (on its branch, not yet merged)
+
+Written by hand until its pull request is merged. What is post-quantum now and what is not:
+[docs/security/post-quantum.md](docs/security/post-quantum.md).
+
+- Hybrid signatures: audit checkpoints (the runner's and Purser Cloud's engine), the audit pack and the compliance
+  evidence are signed with Ed25519 and ML-DSA-65 (FIPS 204) under `sig_scheme: "ed25519+ml-dsa-65"`; a hybrid record
+  verifies only when both do, and a hybrid chain takes no Ed25519-only checkpoint again. Records made before verify with
+  Ed25519 alone and are labelled. The ML-DSA-65 key is derived from the Ed25519 seed (HKDF-SHA-256, info
+  `purser/checkpoint/ml-dsa-65/v1`): no new secret. `GET /v1/audit/checkpoint-keys`, the `audit.checkpoint` webhook and
+  `verify-audit -- keygen` publish the ML-DSA-65 key. `@noble/post-quantum` 0.7.1, pinned exactly, loaded lazily;
+  without it the ML-DSA-65 half is reported NOT checked, never passed.
+- Zero trust: attack `quantum-forged-checkpoint` (a forger of Ed25519 cannot pass a rewritten log under hybrid
+  checkpoints); 54 attacks run, 54 stopped.
+- TLS: `npm run pq-tls-check` and the nightly `pq-tls` workflow; both public hosts negotiated X25519MLKEM768 on
+  30 November 2026, and the README's standards row says so.
+- A Cryptography Bill of Materials, CycloneDX 1.6 (`docs/security/cbom.cdx.json`, `npm run cbom`), held to the code by a
+  test.
+
 ### Unreleased (CI, supply chain and the clients; not merged yet)
 
 Written by hand until the pull request merges; `npm run changelog` then lists it with the others.

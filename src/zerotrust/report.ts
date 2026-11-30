@@ -282,6 +282,8 @@ export function renderMarkdown(r: Report): string {
     "",
     `Every number here, and every row below, is also in ${link(REPORT_JSON, "report.json")}.`,
     "",
+    `Against a future quantum computer: ${link("docs/security/post-quantum.md", "post-quantum.md")} says what is post-quantum now (hybrid Ed25519 + ML-DSA-65 audit checkpoints and manifests, attack ${code("quantum-forged-checkpoint")} below; X25519MLKEM768 in TLS) and what is not (the passkeys' ECDSA P-256), with the ${link("docs/security/cbom.cdx.json", "Cryptography Bill of Materials")}.`,
+    "",
   ];
 
   // The attacks.

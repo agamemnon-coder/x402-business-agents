@@ -94,7 +94,7 @@ describe("README badges", () => {
     expect(qualityLine.split("<br>")).toHaveLength(2);
     expect(new Set(Object.values(colour(proof!)))).toEqual(new Set(["15803d"]));
     expect(Object.keys(colour(proof!))).toHaveLength(7);
-    expect(names(standards!)).toEqual(["CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "SLSA 3", "Reproducible build: source tarball, byte for byte", "Latest release", "MCP server: read, propose only"]);
+    expect(names(standards!)).toEqual(["CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "SLSA 3", "Reproducible build: source tarball, byte for byte", "TLS: post-quantum hybrid (X25519MLKEM768)", "Latest release", "MCP server: read, propose only"]);
     expect(new Set(Object.values(colour(standards!)))).toEqual(new Set(["2563eb"]));
     // 30 Nov (repo audit): JUDGES.md's badges in the same scheme, each badge the colour of its meaning here.
     const judges = readFileSync(new URL("../JUDGES.md", import.meta.url), "utf8");
@@ -114,7 +114,7 @@ describe("README badges", () => {
     // 22 Nov (the owner: "14 → 0"): the blind run → the same cases after the fixes, each from its record.
     const evalName = `Held-out eval v${n}, offline: ${ev.totals.purser_script.wrong_payments} → ${after.totals.purser_script.wrong_payments} wrong payments`;
     const mutationName = `Mutation tests: ${mutationCaught()} of ${mutationCaught()} caught`;
-    expect(names(qualityLine).slice(3)).toEqual(["TLA+ model: 1,102,845 states, 0 errors", "Dafny: verified", evalName, mutationName, "Mozilla HTTP Observatory: kit11.max-31b.workers.dev", "Mozilla HTTP Observatory: purser-try.max-31b.workers.dev", "CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "SLSA 3", "Reproducible build: source tarball, byte for byte", "Latest release", "MCP server: read, propose only"]);
+    expect(names(qualityLine).slice(3)).toEqual(["TLA+ model: 1,102,845 states, 0 errors", "Dafny: verified", evalName, mutationName, "Mozilla HTTP Observatory: kit11.max-31b.workers.dev", "Mozilla HTTP Observatory: purser-try.max-31b.workers.dev", "CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "SLSA 3", "Reproducible build: source tarball, byte for byte", "TLS: post-quantum hybrid (X25519MLKEM768)", "Latest release", "MCP server: read, propose only"]);
     expect(qualityLine).toContain(`-${ev.totals.purser_script.wrong_payments}_%E2%86%92_${after.totals.purser_script.wrong_payments}_wrong_payments-`);
     expect(qualityLine).toContain(`](docs/evals/adversarial-v${n}.md)`);
     expect(readme).not.toMatch(/worst-case AI[^\n]*0 wrong payments|worst--case_AI/);
@@ -133,6 +133,12 @@ describe("README badges", () => {
     expect(qualityLine).toContain("[![Reproducible build: source tarball, byte for byte](https://img.shields.io/badge/reproducible_build-source_tarball%2C_byte_for_byte-2563eb?style=flat-square&labelColor=0b1730)](docs/security/release-verification.md#reproducible-build)");
     const rv = read("docs/security/release-verification.md");
     expect(rv).toContain("PASSED: SLSA verification passed");
+    // 30 Nov 2026 (owner: post-quantum strength): TLS with the hybrid post-quantum key exchange, once
+    // scripts/pq-tls-check.ts saw both public hosts negotiate X25519MLKEM768 (Cloudflare's trace, kex=X25519MLKEM768);
+    // the result is recorded in docs/security/post-quantum.md, and checked nightly (.github/workflows/pq-tls.yml).
+    expect(qualityLine).toContain("[![TLS: post-quantum hybrid (X25519MLKEM768)](https://img.shields.io/badge/TLS-post--quantum_hybrid_%28X25519MLKEM768%29-2563eb?style=flat-square&labelColor=0b1730)](docs/security/post-quantum.md#tls-key-exchange)");
+    const pqDoc = read("docs/security/post-quantum.md");
+    for (const h of ["kit11", "purser-try"]) expect(pqDoc).toMatch(new RegExp(`\\| \\d{4}-\\d{2}-\\d{2} \\| \`${h}\\.max-31b\\.workers\\.dev\` \\| \`X25519MLKEM768\` \\| pq-hybrid \\|`));
     expect(rv).toContain("REPRODUCED: x402-business-agents-v1.5.4.tar.gz rebuilt from the tag is the published file, byte for byte");
     // Mozilla HTTP Observatory: shields.io's live reading of the public result (not a file in the repository), one per
     // public site, in the proof row's green, linked to Mozilla's public result page; observatory.yml fails below A.

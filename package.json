@@ -187,6 +187,8 @@
     "judge": "tsx src/cli/judge.ts",
     "metal-inspect": "tsx src/cli/metalInspect.ts",
     "zero-trust": "tsx src/cli/zeroTrust.ts",
+    "pq-tls-check": "tsx scripts/pq-tls-check.ts",
+    "cbom": "tsx scripts/cbom.ts",
     "submission": "tsx src/cli/submission.ts",
     "social-preview": "tsx src/cli/socialPreview.ts",
     "visuals": "tsx src/cli/visuals.ts",

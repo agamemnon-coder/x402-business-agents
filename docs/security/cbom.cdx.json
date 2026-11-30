@@ -1,0 +1,1652 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:65e90ed4-a9d4-5084-8eba-ea546fc79ca8",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "bom-ref": "purser",
+      "name": "x402-business-agents",
+      "version": "1.6.0"
+    },
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "scripts/cbom.ts (npm run cbom)"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "purser:scope",
+        "value": "src, cloud/src, worker/src (generated *.gen.ts copies aside), and the TLS that Cloudflare terminates in front of the two public Workers"
+      },
+      {
+        "name": "purser:post-quantum",
+        "value": "docs/security/post-quantum.md"
+      },
+      {
+        "name": "purser:pq-library",
+        "value": "@noble/post-quantum 0.7.1"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sha-256",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 2,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.2.1"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/accounting/t0.ts"
+          },
+          {
+            "location": "src/accounting/t0Payments.ts"
+          },
+          {
+            "location": "src/accounting/t0Records.ts"
+          },
+          {
+            "location": "src/agents/invoice.ts"
+          },
+          {
+            "location": "src/airi/cli.ts"
+          },
+          {
+            "location": "src/airi/vic3.ts"
+          },
+          {
+            "location": "src/airwallex/bills.ts"
+          },
+          {
+            "location": "src/anchor/merkle.ts"
+          },
+          {
+            "location": "src/ap/autopilot.ts"
+          },
+          {
+            "location": "src/ap/inbox.ts"
+          },
+          {
+            "location": "src/approve/client.ts"
+          },
+          {
+            "location": "src/approve/integrity.ts"
+          },
+          {
+            "location": "src/audit/checkpoint.ts"
+          },
+          {
+            "location": "src/audit/pq.ts"
+          },
+          {
+            "location": "src/cli/judge.ts"
+          },
+          {
+            "location": "src/cli/judgeTry.ts"
+          },
+          {
+            "location": "src/cli/monthPack.ts"
+          },
+          {
+            "location": "src/cli/partnerRails.ts"
+          },
+          {
+            "location": "src/cli/recordUth.ts"
+          },
+          {
+            "location": "src/cli/transparency.ts"
+          },
+          {
+            "location": "src/compliance/compile.ts"
+          },
+          {
+            "location": "src/dashboard/health.ts"
+          },
+          {
+            "location": "src/e2e/platformRun.ts"
+          },
+          {
+            "location": "src/e2e/receiptChain.ts"
+          },
+          {
+            "location": "src/eidas/jades.ts"
+          },
+          {
+            "location": "src/erp/businessCentral.ts"
+          },
+          {
+            "location": "src/erp/source.ts"
+          },
+          {
+            "location": "src/evals/simRails.ts"
+          },
+          {
+            "location": "src/film/premiere.ts"
+          },
+          {
+            "location": "src/fuzz/properties.ts"
+          },
+          {
+            "location": "src/icc/auth.ts"
+          },
+          {
+            "location": "src/ledger/page.ts"
+          },
+          {
+            "location": "src/lib/oauth.ts"
+          },
+          {
+            "location": "src/lib/terms.ts"
+          },
+          {
+            "location": "src/metal/passkeyOwner.ts"
+          },
+          {
+            "location": "src/metal/pull.ts"
+          },
+          {
+            "location": "src/metal/softPasskey.ts"
+          },
+          {
+            "location": "src/metal/verifierCompile.ts"
+          },
+          {
+            "location": "src/negotiate/offers.ts"
+          },
+          {
+            "location": "src/passkey/ledger.ts"
+          },
+          {
+            "location": "src/passkey/storedSignature.ts"
+          },
+          {
+            "location": "src/payouts/requestId.ts"
+          },
+          {
+            "location": "src/policy/agentIdentity.ts"
+          },
+          {
+            "location": "src/policy/agentTokens.ts"
+          },
+          {
+            "location": "src/policy/principals.ts"
+          },
+          {
+            "location": "src/policy/rego.ts"
+          },
+          {
+            "location": "src/policy/taskTokens.ts"
+          },
+          {
+            "location": "src/policy/versions.ts"
+          },
+          {
+            "location": "src/proof/awxDeepLive.ts"
+          },
+          {
+            "location": "src/proof/bundle.ts"
+          },
+          {
+            "location": "src/proof/tamperMatrix.ts"
+          },
+          {
+            "location": "src/pwa/manifest.ts"
+          },
+          {
+            "location": "src/redesign/verifyTerms.ts"
+          },
+          {
+            "location": "src/redteam/authenticator.ts"
+          },
+          {
+            "location": "src/redteam/night.ts"
+          },
+          {
+            "location": "src/redteamApi/net.ts"
+          },
+          {
+            "location": "src/relay/assets.ts"
+          },
+          {
+            "location": "src/relay/sign.ts"
+          },
+          {
+            "location": "src/relay/state.ts"
+          },
+          {
+            "location": "src/seller/humanProof.ts"
+          },
+          {
+            "location": "src/seller/standIns.ts"
+          },
+          {
+            "location": "src/servers/dashboard.ts"
+          },
+          {
+            "location": "src/servers/payables.ts"
+          },
+          {
+            "location": "src/smoke/sandbox.ts"
+          },
+          {
+            "location": "src/tokenize/compile.ts"
+          },
+          {
+            "location": "src/tokenize/live.ts"
+          },
+          {
+            "location": "src/tokenize/record.ts"
+          },
+          {
+            "location": "src/transparency/rekor.ts"
+          },
+          {
+            "location": "src/transparency/transparency.ts"
+          },
+          {
+            "location": "src/try/endCard.ts"
+          },
+          {
+            "location": "src/try/receipt.ts"
+          },
+          {
+            "location": "src/try/sign.ts"
+          },
+          {
+            "location": "src/try/verify.ts"
+          },
+          {
+            "location": "src/vault/data.ts"
+          },
+          {
+            "location": "src/vault/page.ts"
+          },
+          {
+            "location": "src/vault/sink.ts"
+          },
+          {
+            "location": "src/visa/tapMerchant.ts"
+          },
+          {
+            "location": "src/visa/tapSig.ts"
+          },
+          {
+            "location": "src/workplace/googleSignIn.ts"
+          },
+          {
+            "location": "cloud/src/awxPlatform.ts"
+          },
+          {
+            "location": "cloud/src/claude/oauth.ts"
+          },
+          {
+            "location": "cloud/src/connect.ts"
+          },
+          {
+            "location": "cloud/src/crypto.ts"
+          },
+          {
+            "location": "cloud/src/engine/vaultR2.ts"
+          },
+          {
+            "location": "cloud/src/monitor.ts"
+          },
+          {
+            "location": "cloud/src/oidc.ts"
+          },
+          {
+            "location": "cloud/src/pwa.ts"
+          },
+          {
+            "location": "cloud/src/scene.ts"
+          },
+          {
+            "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "cloud/src/try/botCheck.ts"
+          },
+          {
+            "location": "cloud/src/walletPass.ts"
+          },
+          {
+            "location": "worker/src/core.ts"
+          },
+          {
+            "location": "worker/src/pilotDesk.ts"
+          },
+          {
+            "location": "worker/src/talkRound.ts"
+          },
+          {
+            "location": "worker/src/trick.ts"
+          },
+          {
+            "location": "worker/src/trySign.ts"
+          },
+          {
+            "location": "worker/src/webPush.ts"
+          },
+          {
+            "location": "worker/src/webauthn.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack: Grover's search leaves about 128 bits against preimages; collisions stay out of reach (NIST category 2). Kept."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the audit log's and the ledger's hash chains, terms hashes (the passkey's challenge), checkpoint and key ids, manifests' row digests, content hashes"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto and WebCrypto (the platform's)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sha-384",
+      "name": "SHA-384",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "384",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 4,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.2.2"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/eidas/tsa.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack (NIST category 4)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sha-512",
+      "name": "SHA-512",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "512",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.2.3"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/eidas/tsa.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack (NIST category 5)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sha-1",
+      "name": "SHA-1",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "160",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 63,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.3.14.3.2.26"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/icc/auth.ts"
+          },
+          {
+            "location": "src/workplace/wallet.ts"
+          },
+          {
+            "location": "cloud/src/walletPass.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Already weak against collisions without a quantum computer; used only as the outside formats require, never to sign or to pin anything here."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "only where an outside format requires it: Apple Wallet pass manifests, and certificate or time-stamp identifiers that name it; never for a signature Purser relies on"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto and WebCrypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/hmac-sha-256",
+      "name": "HMAC-SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "mac",
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "tag",
+            "verify"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 2,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.2.840.113549.2.9"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/awx/standIn.ts"
+          },
+          {
+            "location": "src/chaos/money.ts"
+          },
+          {
+            "location": "src/e2e/cardDrill.ts"
+          },
+          {
+            "location": "src/fuzz/properties.ts"
+          },
+          {
+            "location": "src/icc/auth.ts"
+          },
+          {
+            "location": "src/passkey/seal.ts"
+          },
+          {
+            "location": "src/policy/cardHooks.ts"
+          },
+          {
+            "location": "src/relay/config.ts"
+          },
+          {
+            "location": "src/relay/state.ts"
+          },
+          {
+            "location": "src/tokenize/record.ts"
+          },
+          {
+            "location": "cloud/src/awxPlatform.ts"
+          },
+          {
+            "location": "cloud/src/connect.ts"
+          },
+          {
+            "location": "cloud/src/crypto.ts"
+          },
+          {
+            "location": "cloud/src/monitor.ts"
+          },
+          {
+            "location": "worker/src/core.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Symmetric: Grover's search at most halves the key's strength; a 256-bit key keeps about 128 bits. Kept."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "webhook signatures (ours and the partners'), session and API-key digests, the relay's tokens"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto and WebCrypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/hkdf-sha-256",
+      "name": "HKDF-SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kdf",
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "keyderive"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 2,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/audit/pq.ts"
+          },
+          {
+            "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
+            "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "worker/src/webPush.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Symmetric (HMAC-SHA-256 inside): not broken by a known quantum attack. Kept."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto and WebCrypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/aes-256-gcm",
+      "name": "AES-256-GCM",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "parameterSetIdentifier": "256",
+          "mode": "gcm",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.1.46"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/icc/auth.ts"
+          },
+          {
+            "location": "cloud/src/sealed.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Grover's search leaves about 128 bits: fine against harvest-now-decrypt-later for what is sealed at rest. Kept."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), and the ICC exchange's content keys"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto and WebCrypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/aes-128-gcm",
+      "name": "AES-128-GCM",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "parameterSetIdentifier": "128",
+          "mode": "gcm",
+          "cryptoFunctions": [
+            "encrypt"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.1.6"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "worker/src/webPush.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Grover's search leaves about 64 bits in theory; the standard fixes it, and the message is a short-lived notice. The ECDH P-256 key agreement in front of it is the weaker part (below)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "Web Push messages (RFC 8188 aes128gcm, as the push standard fixes it), a short notice to the CFO's phone"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "WebCrypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ed25519",
+      "name": "Ed25519",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "Edwards25519",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.3.101.112"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/airwallex/binding.ts"
+          },
+          {
+            "location": "src/audit/checkpoint.ts"
+          },
+          {
+            "location": "src/audit/checkpointer.ts"
+          },
+          {
+            "location": "src/audit/pack.ts"
+          },
+          {
+            "location": "src/audit/pq.ts"
+          },
+          {
+            "location": "src/cli/verifyAudit.ts"
+          },
+          {
+            "location": "src/cli/visa.ts"
+          },
+          {
+            "location": "src/e2e/checkpointDrill.ts"
+          },
+          {
+            "location": "src/e2e/platformRun.ts"
+          },
+          {
+            "location": "src/e2e/retry.ts"
+          },
+          {
+            "location": "src/negotiate/offers.ts"
+          },
+          {
+            "location": "src/policy/agentIdentity.ts"
+          },
+          {
+            "location": "src/visa/tap.ts"
+          },
+          {
+            "location": "src/visa/tapLiveRun.ts"
+          },
+          {
+            "location": "src/visa/tapRail.ts"
+          },
+          {
+            "location": "src/visa/tapSig.ts"
+          },
+          {
+            "location": "cloud/src/app.ts"
+          },
+          {
+            "location": "cloud/src/awxPlatform.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Broken by Shor's algorithm on a large quantum computer. Since 30 Nov 2026 checkpoints and manifests are hybrid with ML-DSA-65 (both must verify); records before are Ed25519-only and labelled; intents stay Ed25519 (per row, short-lived)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, agents' signed offers, Visa TAP message signatures, agent identity keys"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto and WebCrypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ml-dsa-65",
+      "name": "ML-DSA-65",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "65",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.3.18"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/audit/pq.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum (FIPS 204, module-lattice). Paired with Ed25519, never alone: a flaw in either is not enough to forge."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the post-quantum half of hybrid audit checkpoints and signed manifests (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdsa-p256",
+      "name": "ECDSA P-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "nist/P-256",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.2.840.10045.4.3.2"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/approve/client.ts"
+          },
+          {
+            "location": "src/e2e/finish.ts"
+          },
+          {
+            "location": "src/e2e/platformRun.ts"
+          },
+          {
+            "location": "src/eidas/csc.ts"
+          },
+          {
+            "location": "src/eidas/jades.ts"
+          },
+          {
+            "location": "src/film/claims.ts"
+          },
+          {
+            "location": "src/metal/softPasskey.ts"
+          },
+          {
+            "location": "src/proof/bundle.ts"
+          },
+          {
+            "location": "src/proof/figureTrace.ts"
+          },
+          {
+            "location": "src/redteam/authenticator.ts"
+          },
+          {
+            "location": "src/relay/sign.ts"
+          },
+          {
+            "location": "src/seller/standIns.ts"
+          },
+          {
+            "location": "src/transparency/transparency.ts"
+          },
+          {
+            "location": "src/try/endCard.ts"
+          },
+          {
+            "location": "src/try/receipt.ts"
+          },
+          {
+            "location": "src/try/verify.ts"
+          },
+          {
+            "location": "cloud/src/oidc.ts"
+          },
+          {
+            "location": "worker/src/trySign.ts"
+          },
+          {
+            "location": "worker/src/webPush.ts"
+          },
+          {
+            "location": "worker/src/webauthn.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Broken by Shor's algorithm. WebAuthn platforms offer no post-quantum algorithm yet; an approval expires in minutes, so the residual risk is the long-term forgery of old approvals, which the hybrid checkpoints over the audit log answer. Migration: COSE ML-DSA (draft) when FIDO platforms ship it."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "WebCrypto, node:crypto, @simplewebauthn/server; the authenticator on the device"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdh-p256",
+      "name": "ECDH P-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "key-agree",
+          "curve": "nist/P-256",
+          "cryptoFunctions": [
+            "keygen",
+            "keyderive"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.2.840.10045.2.1"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "worker/src/webPush.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Broken by Shor's algorithm: a recorded push could be decrypted later. A push carries a short notice, never terms, keys or money data."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "Web Push message encryption (RFC 8291), as the push standard fixes it"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "WebCrypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "2048+",
+          "cryptoFunctions": [
+            "verify",
+            "sign"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.11"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/eidas/csc.ts"
+          },
+          {
+            "location": "src/eidas/jades.ts"
+          },
+          {
+            "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/icc/auth.ts"
+          },
+          {
+            "location": "src/proof/bundle.ts"
+          },
+          {
+            "location": "src/workplace/googleSignIn.ts"
+          },
+          {
+            "location": "cloud/src/oidc.ts"
+          },
+          {
+            "location": "cloud/src/walletPass.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Broken by Shor's algorithm. Used only where an outside party chose it; nothing of Purser's own is signed with it to last."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "verifying others' signatures where they use it: Google sign-in and OIDC ID tokens (RS256), WebAuthn RS256 passkeys, eIDAS and time-stamp certificates, Apple Wallet pass signing"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "WebCrypto and node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rsa-oaep",
+      "name": "RSA-OAEP",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "2048+",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 112,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.2.840.113549.1.1.7"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/icc/auth.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Broken by Shor's algorithm: a recorded exchange could be opened later (harvest now, decrypt later). The partner's format fixes it; what it carries is a short-lived token over TLS, which is itself hybrid post-quantum at our edge."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the ICC exchange's JWE key transport (RSA-OAEP / RSA-OAEP-256 with A256GCM), as that partner's format fixes it"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/ecdsa-secp256k1",
+      "name": "ECDSA secp256k1",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "secg/secp256k1",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/anchor/metalChain.ts"
+          },
+          {
+            "location": "src/cli/clearingLoad.ts"
+          },
+          {
+            "location": "src/cli/compliancePolicy.ts"
+          },
+          {
+            "location": "src/cli/fourEyes.ts"
+          },
+          {
+            "location": "src/cli/passkeyOwners.ts"
+          },
+          {
+            "location": "src/cli/receive-policy-spike.ts"
+          },
+          {
+            "location": "src/compliance/screening.ts"
+          },
+          {
+            "location": "src/metal/chain.ts"
+          },
+          {
+            "location": "src/metal/clearing.ts"
+          },
+          {
+            "location": "src/metal/hold.ts"
+          },
+          {
+            "location": "src/metal/keyFiles.ts"
+          },
+          {
+            "location": "src/metal/ownersFlow.ts"
+          },
+          {
+            "location": "src/metal/receivePolicy.ts"
+          },
+          {
+            "location": "src/metal/recordRefusal.ts"
+          },
+          {
+            "location": "src/proof/figureTrace.ts"
+          },
+          {
+            "location": "src/tokenize/keys.ts"
+          },
+          {
+            "location": "src/tokenize/standInRun.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Broken by Shor's algorithm, as for every EVM chain today; the chain, not Purser, would have to move. Testnet only."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "on-chain mandates and x402 payments (EIP-712 typed data, Alta/Metal testnet; test money only)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "viem (@noble/curves inside)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/keccak-256",
+      "name": "Keccak-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 2,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/cli/compliancePolicy.ts"
+          },
+          {
+            "location": "src/cli/receive-policy-spike.ts"
+          },
+          {
+            "location": "src/compliance/screening.ts"
+          },
+          {
+            "location": "src/metal/finality.ts"
+          },
+          {
+            "location": "src/metal/ownersChain.ts"
+          },
+          {
+            "location": "src/metal/ownersFlow.ts"
+          },
+          {
+            "location": "src/metal/passkeyOwner.ts"
+          },
+          {
+            "location": "src/metal/receivePolicy.ts"
+          },
+          {
+            "location": "src/tokenize/client.ts"
+          },
+          {
+            "location": "src/tokenize/localChain.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack (as SHA-256). Kept."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "EVM hashing: mandate references, EIP-712 digests, addresses"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "viem (@noble/hashes inside)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/csprng",
+      "name": "CSPRNG",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "drbg",
+          "cryptoFunctions": [
+            "generate"
+          ],
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/agents/euroBill.ts"
+          },
+          {
+            "location": "src/agents/loop.ts"
+          },
+          {
+            "location": "src/airi/purchase.ts"
+          },
+          {
+            "location": "src/airwallex/acceptance.ts"
+          },
+          {
+            "location": "src/airwallex/adapter.ts"
+          },
+          {
+            "location": "src/airwallex/issuing.ts"
+          },
+          {
+            "location": "src/airwallex/webhooks.ts"
+          },
+          {
+            "location": "src/approve/client.ts"
+          },
+          {
+            "location": "src/business/pilotRequest.ts"
+          },
+          {
+            "location": "src/chaos/money.ts"
+          },
+          {
+            "location": "src/chaos/standInAirwallex.ts"
+          },
+          {
+            "location": "src/cli/judgeTry.ts"
+          },
+          {
+            "location": "src/cli/receivables.ts"
+          },
+          {
+            "location": "src/cli/relay.ts"
+          },
+          {
+            "location": "src/cli/reliability.ts"
+          },
+          {
+            "location": "src/e2e/cardDrill.ts"
+          },
+          {
+            "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/erp/auth.ts"
+          },
+          {
+            "location": "src/erp/moneybird.ts"
+          },
+          {
+            "location": "src/icc/auth.ts"
+          },
+          {
+            "location": "src/icc/client.ts"
+          },
+          {
+            "location": "src/icc/purchase.ts"
+          },
+          {
+            "location": "src/lib/oauth.ts"
+          },
+          {
+            "location": "src/metal/fourEyes.ts"
+          },
+          {
+            "location": "src/metal/ownersBudget.ts"
+          },
+          {
+            "location": "src/negotiate/negotiate.ts"
+          },
+          {
+            "location": "src/negotiate/offers.ts"
+          },
+          {
+            "location": "src/ops/runnerLock.ts"
+          },
+          {
+            "location": "src/passkey/ledger.ts"
+          },
+          {
+            "location": "src/passkey/sealKeyFile.ts"
+          },
+          {
+            "location": "src/passkey/securityKey.ts"
+          },
+          {
+            "location": "src/payouts/plan.ts"
+          },
+          {
+            "location": "src/policy/agentIdentity.ts"
+          },
+          {
+            "location": "src/policy/agentTokens.ts"
+          },
+          {
+            "location": "src/policy/holds.ts"
+          },
+          {
+            "location": "src/policy/principals.ts"
+          },
+          {
+            "location": "src/policy/taskTokens.ts"
+          },
+          {
+            "location": "src/proof/awxCoverageLive.ts"
+          },
+          {
+            "location": "src/proof/awxDeepLive.ts"
+          },
+          {
+            "location": "src/proof/awxReplay.ts"
+          },
+          {
+            "location": "src/redesign/business.ts"
+          },
+          {
+            "location": "src/redteam/authenticator.ts"
+          },
+          {
+            "location": "src/redteam/night.ts"
+          },
+          {
+            "location": "src/redteamApi/net.ts"
+          },
+          {
+            "location": "src/servers/approvals.ts"
+          },
+          {
+            "location": "src/servers/payables.ts"
+          },
+          {
+            "location": "src/smoke/sandbox.ts"
+          },
+          {
+            "location": "src/tokenize/live.ts"
+          },
+          {
+            "location": "src/tokenize/standInRun.ts"
+          },
+          {
+            "location": "src/treasury/advisor.ts"
+          },
+          {
+            "location": "src/try/scenarios/seed.ts"
+          },
+          {
+            "location": "src/vault/gdrive.ts"
+          },
+          {
+            "location": "src/visa/tap.ts"
+          },
+          {
+            "location": "src/visa/tapLiveRun.ts"
+          },
+          {
+            "location": "src/visa/tapSig.ts"
+          },
+          {
+            "location": "cloud/src/agentPhoneCard.ts"
+          },
+          {
+            "location": "cloud/src/ask/limits.ts"
+          },
+          {
+            "location": "cloud/src/ask/page.ts"
+          },
+          {
+            "location": "cloud/src/awxPlatform.ts"
+          },
+          {
+            "location": "cloud/src/console.ts"
+          },
+          {
+            "location": "cloud/src/crypto.ts"
+          },
+          {
+            "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
+            "location": "cloud/src/engine/spend.ts"
+          },
+          {
+            "location": "cloud/src/exports.ts"
+          },
+          {
+            "location": "cloud/src/privacy.ts"
+          },
+          {
+            "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "cloud/src/tenant.ts"
+          },
+          {
+            "location": "cloud/src/try/negotiatePage.ts"
+          },
+          {
+            "location": "cloud/src/try/stage.ts"
+          },
+          {
+            "location": "cloud/src/try/stagePage.ts"
+          },
+          {
+            "location": "cloud/src/try/start.ts"
+          },
+          {
+            "location": "cloud/src/try/turnstile.ts"
+          },
+          {
+            "location": "cloud/src/tryPage.ts"
+          },
+          {
+            "location": "worker/src/core.ts"
+          },
+          {
+            "location": "worker/src/trySign.ts"
+          },
+          {
+            "location": "worker/src/webPush.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "The platform's generator (OpenSSL in Node, BoringSSL in workerd); a quantum computer does not predict it. (Level 0 here means no level claimed.)"
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nonces, IVs, challenges, ids, secrets"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto and WebCrypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/tls-1.3",
+      "name": "TLS 1.3 (Cloudflare edge)",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "version": "1.3",
+          "cipherSuites": [
+            {
+              "name": "TLS_AES_128_GCM_SHA256 with X25519MLKEM768",
+              "algorithms": [
+                "crypto/algorithm/aes-128-gcm",
+                "crypto/algorithm/sha-256"
+              ],
+              "identifiers": [
+                "0x13,0x01",
+                "group 0x11EC"
+              ]
+            },
+            {
+              "name": "TLS_AES_256_GCM_SHA384 with X25519MLKEM768",
+              "algorithms": [
+                "crypto/algorithm/aes-256-gcm",
+                "crypto/algorithm/sha-384"
+              ],
+              "identifiers": [
+                "0x13,0x02",
+                "group 0x11EC"
+              ]
+            }
+          ]
+        }
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) when the client offers it: recorded on 2026-11-30 for both hosts (scripts/pq-tls-check.ts, nightly). A client that offers only X25519 gets X25519 (classical). Certificates are classical (ECDSA/RSA): forgery needs a quantum computer at connection time, not later."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "every connection to kit11.max-31b.workers.dev and purser-try.max-31b.workers.dev (terminated by Cloudflare, not by code here)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "Cloudflare's edge (BoringSSL)"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "purser",
+      "dependsOn": [
+        "crypto/algorithm/sha-256",
+        "crypto/algorithm/sha-384",
+        "crypto/algorithm/sha-512",
+        "crypto/algorithm/sha-1",
+        "crypto/algorithm/hmac-sha-256",
+        "crypto/algorithm/hkdf-sha-256",
+        "crypto/algorithm/aes-256-gcm",
+        "crypto/algorithm/aes-128-gcm",
+        "crypto/algorithm/ed25519",
+        "crypto/algorithm/ml-dsa-65",
+        "crypto/algorithm/ecdsa-p256",
+        "crypto/algorithm/ecdh-p256",
+        "crypto/algorithm/rsa",
+        "crypto/algorithm/rsa-oaep",
+        "crypto/algorithm/ecdsa-secp256k1",
+        "crypto/algorithm/keccak-256",
+        "crypto/algorithm/csprng",
+        "crypto/protocol/tls-1.3"
+      ]
+    }
+  ]
+}
