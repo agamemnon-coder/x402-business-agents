@@ -279,7 +279,10 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     page.on("pageerror", (e) => fail(`${tag} ${page.url()}: page error: ${e.message}`));
     // Firefox reports a request it cancelled itself when the page navigated on (NS_BINDING_ABORTED, e.g. the favicon) as
     // failed; that is the browser's own cancel, not a failed answer, so it is not counted there.
-    page.on("requestfailed", (r) => { if (!(BROWSER === "firefox" && /NS_BINDING_ABORTED/.test(r.failure()?.errorText ?? ""))) fail(`${tag} ${page.url()}: request failed: ${r.url()} (${r.failure()?.errorText ?? "?"})`); });
+    // Chromium too since Playwright 1.65 (30 Nov): a fetch the page itself left behind when it navigated on is reported as
+    // net::ERR_ABORTED (on /proof the live books and events, on /try the font). A failed answer (404, refused, reset)
+    // has its own error text and still fails here.
+    page.on("requestfailed", (r) => { if (!/NS_BINDING_ABORTED|net::ERR_ABORTED/.test(r.failure()?.errorText ?? "")) fail(`${tag} ${page.url()}: request failed: ${r.url()} (${r.failure()?.errorText ?? "?"})`); });
 
     // A guest who opens "/" gets Home itself, with no redirect, so a reader without script sees Home too (the four tabs
     // are checked in test/browser/redesign.check.ts; the CFO's link on "/" in test/browser/root.check.ts).
