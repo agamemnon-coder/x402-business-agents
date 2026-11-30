@@ -210,6 +210,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
     cancel: async (proposalId, by) => host.cancel(proposalId, by),
     retry: async (proposalId) => kept(acts.retry(proposalId)),
+    confirmation: async (a) => host.confirmation(a),
+    releaseHold: async (a) => host.releaseHold(a),
     sync: async () => kept(host.sync()),
     events: async (after, limit) => host.events(after, limit),
     vaultFiles: async () => host.vaultFiles(),

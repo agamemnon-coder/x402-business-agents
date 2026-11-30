@@ -30,8 +30,8 @@ import { qrSvg } from "./qr.js";
 import { logEvent } from "./log.js";
 import { auditRequest, type Audit } from "./securityAudit.js";
 import { platformAdmin } from "./adminKeys.js";
-import { readSecurityLog, securityAlarms } from "./securityLog.js";
-import { truncatedIp } from "../../src/lib/securityEvents.js";
+import { readSecurityLog, recordSecurityEvent, securityAlarms } from "./securityLog.js";
+import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
 import { integrations } from "./integrations.js";
 import { platformCompanies } from "./platformView.js";
 import { accountOf, bindingOf, onboardingLink, openAccount, PlatformRefused, receiveAccountEvent, refreshAccount, type AwxPlatformEnv } from "./awxPlatform.js";
@@ -69,7 +69,7 @@ import { walletPassFor, walletPassLink, walletPassByLink, type PassConfig } from
 import { designOf, negotiationPreview, phoneCardLink, phoneCardResponse, saveDesign } from "./agentPhoneCard.js";
 import { cleanDesign } from "./agentCardArt.js";
 import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView, latestEdgeRun, signCardAction, startCardAction, type CardsPort } from "./agentCards.js";
-import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, NewTarget, removeTarget, type AlertProviders, type ConfirmationMessage } from "./alerts.js";
+import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, NewTarget, removeTarget, type AlertProviders, type ConfirmationMessage, type Delivery } from "./alerts.js";
 import { ALWAYS_STEP_UP_ROUTES, freshPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken } from "./stepUp.js";
 import { finishLink, finishSignIn, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, startOidc, unlink, type IdpName, type OidcEnv } from "./oidc.js";
 import { pushBillsToXero } from "./books/xero.js";
@@ -334,13 +334,49 @@ const NEW_SLUG = SLUG.refine((v) => !RESERVED_SLUGS.has(v), "this address is res
 /**
  * 30 Nov (layer 4): what a person just signed with the passkey, as the engine holds it, to every alert target of the
  * company (./alerts.ts dispatchConfirmation): a channel the approval page's script does not control. After the answer
- * where the Worker allows it; a failure is logged and blocks nothing.
+ * where the Worker allows it.
+ *
+ * It fails closed (security review item 2): with the CFO's cancel window set (`cooldownUntil`), the engine holds the
+ * payment until it hears here that the confirmation reached at least one target; reaching none (every delivery failed
+ * or capped, no target, or this never finishing) leaves it held past its window, and a person cancels or releases it.
+ * A confirmation that reached no one, or any that failed or was capped, is an alarm: an integrity.alarm in the
+ * platform's security log and a notice to every owner.
  */
-async function confirmApproval(c: Ctx, confirmation: ConfirmationMessage): Promise<void> {
-  const sent = dispatchConfirmation({ sql: c.env.sql, tenantId: c.caller!.tenantId, now: c.now, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin }, confirmation)
-    .catch((x: unknown) => logEvent("warn", "alert.confirm_failed", { tenant: c.caller!.tenantId, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }));
-  if (c.env.waitUntil) c.env.waitUntil(sent);
-  else await sent;
+async function confirmApproval(c: Ctx, confirmation: ConfirmationMessage, cooldownUntil?: string | null): Promise<void> {
+  const tenantId = c.caller!.tenantId;
+  const work = (async () => {
+    let deliveries: Delivery[] = [];
+    let error: string | null = null;
+    try {
+      deliveries = await dispatchConfirmation({ sql: c.env.sql, tenantId, now: c.now, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin }, confirmation);
+    } catch (x) {
+      error = x instanceof Error ? x.message.slice(0, 200) : "unknown";
+      logEvent("warn", "alert.confirm_failed", { tenant: tenantId, error });
+    }
+    const verdict = confirmationVerdict(deliveries, error);
+    const held = Boolean(cooldownUntil) && !verdict.delivered;
+    if (cooldownUntil && c.env.engine) {
+      try { await c.env.engine(tenantId).confirmation({ proposal_id: confirmation.proposal_id, delivered: verdict.delivered, reason: verdict.reason }); } catch (x) {
+        // The engine keeps it awaiting: held all the same (fail closed); the alarm below still goes.
+        logEvent("error", "confirmation_outcome_not_recorded", { tenant: tenantId, proposal: confirmation.proposal_id, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" });
+      }
+    }
+    if (verdict.delivered && !verdict.failed && !verdict.capped) return;
+    const detail = { what: "confirmation_undelivered", proposal: confirmation.proposal_id, sent: String(verdict.sent), failed: String(verdict.failed), capped: String(verdict.capped), held: held ? "yes" : "no", reason: verdict.reason };
+    await recordSecurityEvent(c.env.sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", route: null, status: null, ip: null, detail }, c.now, alarmRules(c.env.securityAlarms));
+    await tellEveryOwner(c.env, tenantId, { kind: verdict.delivered ? "confirmation.partly_undelivered" : "confirmation.undelivered", actor: "purser", detail: { proposal: confirmation.proposal_id, sent: detail.sent, failed: detail.failed, capped: detail.capped, held: detail.held }, hook: "security.confirmation_undelivered" }, c.now);
+  })();
+  if (c.env.waitUntil) c.env.waitUntil(work);
+  else await work;
+}
+
+/** What a confirmation's deliveries add up to: delivered when at least one target got it. */
+export function confirmationVerdict(deliveries: readonly Delivery[], error: string | null = null): { delivered: boolean; sent: number; failed: number; capped: number; reason: string } {
+  const sent = deliveries.filter((d) => d.status === "sent").length;
+  const failed = deliveries.filter((d) => d.status === "failed" || d.status === "no_provider").length;
+  const capped = deliveries.filter((d) => d.status === "capped").length;
+  const reason = error ? `the confirmation could not be sent (${error})` : deliveries.length === 0 ? "the company has no alert target" : `${sent} sent, ${failed} failed, ${capped} capped`;
+  return { delivered: sent > 0, sent, failed, capped, reason };
 }
 
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {

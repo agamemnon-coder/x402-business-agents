@@ -37,7 +37,7 @@ export interface EngineStatus {
    */
   audit_checkpoints?: CheckpointHealth;
   /** The CFO's cancel window (src/policy/cooldown.ts): its minutes (0: off) and the approved payments waiting in it. */
-  cancel_window?: { minutes: number; waiting: { proposal_id: string; not_before: string }[] };
+  cancel_window?: { minutes: number; waiting: { proposal_id: string; not_before: string }[]; held?: { proposal_id: string; state: "awaiting" | "held"; at: string; reason: string | null }[] };
 }
 
 export interface EngineApi {
@@ -87,6 +87,14 @@ export interface EngineApi {
    * second payment), then followed, booked, archived and fed. Anything else answers nothing_to_retry and nothing runs.
    */
   retry(proposalId: string): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null }>;
+  /**
+   * 30 Nov (security review item 2): whether the confirmation of an approval in the cancel window reached an alert
+   * target. Delivered: it is paid when its window ends. Not: it is held (retry refuses it) until a person releases or
+   * cancels it. Only a payment still awaiting its confirmation moves (state none otherwise).
+   */
+  confirmation(a: { proposal_id: string; delivered: boolean; reason?: string }): Promise<{ state: "delivered" | "held" | "none" }>;
+  /** A signed-in approver releases a payment held for its confirmation; cooldown_until: when its window ends (the object's alarm pays it then). */
+  releaseHold(a: { proposal_id: string; by: string }): Promise<{ ok: true; cooldown_until: string | null } | { ok: false; reason: string }>;
   /** Follows the payments, books, archives and feeds the read model; safe to repeat. */
   sync(): Promise<Settled>;
   events(after: number, limit?: number): Promise<{ items: EngineEvent[]; next: number }>;
@@ -159,4 +167,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "addSupplier", "proposeBatch", "depositIn", "airwallex"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "addSupplier", "proposeBatch", "depositIn", "airwallex"] as const);
