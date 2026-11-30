@@ -114,7 +114,11 @@ owner cannot be erased; the company is offboarded instead.
   the e-mail itself must be kept, or only its attachment; if only the attachment, the e-mail could be deleted at
   offboarding.
 - **The public blockchain.** Testnet payments between agents are on a public chain and cannot be deleted. Purser writes
-  addresses, amounts and hashes there, never a name or an e-mail address.
+  addresses, amounts and hashes there, never a name or an e-mail address. Since 30 November it is a rule in the code
+  ([src/compliance/publicChain.ts](../../src/compliance/publicChain.ts), held by
+  `test/compliance-public-chain.test.ts`): an on-chain address Purser creates or registers belongs to a company or to
+  one of its AI agents, never to a natural person. The impact of a counterparty's own address is weighed in the
+  [DPIA](../compliance/dpia-purser-cloud.md#the-public-chain).
 
 ## Open items
 

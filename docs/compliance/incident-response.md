@@ -8,7 +8,7 @@
 
 [![Version 1.0](https://img.shields.io/badge/version-1.0-5996f9?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![Review by 2027-05-26](https://img.shields.io/badge/review_by-2027--05--26-f59e0b?style=flat-square&labelColor=1f2937)](#document-control)&nbsp;[![DORA Arts. 17 to 19](https://img.shields.io/badge/DORA-Arts._17_to_19-0ea5e9?style=flat-square&labelColor=1f2937)](controls.md)&nbsp;[![SOC 2 CC7.3, CC7.4](https://img.shields.io/badge/SOC_2-CC7.3%2C_CC7.4-0ea5e9?style=flat-square&labelColor=1f2937)](controls.md)&nbsp;[![Reported to an authority: never, sandbox](https://img.shields.io/badge/reported_to_an_authority-never%2C_sandbox-475569?style=flat-square&labelColor=1f2937)](#reporting-to-an-authority)
 
-[Classes](#severity-classes) · [Runbook](#the-runbook) · [Roles](#roles) · [Communication](#communication-plan) · [Authority](#reporting-to-an-authority) · [Template](#the-incident-record)
+[Classes](#severity-classes) · [Runbook](#the-runbook) · [Roles](#roles) · [Communication](#communication-plan) · [Breaches](#personal-data-breaches) · [Authority](#reporting-to-an-authority) · [Template](#the-incident-record)
 
 </div>
 
@@ -20,10 +20,13 @@
 
 > [!IMPORTANT]
 > **Test money / sandbox; adopt and adapt before production.** No incident in this repository has ever been reported to
-> an authority: Purser is not a financial entity, a controller of real personal data or an entity NIS2 covers, and it
-> moves test money only. Reporting is the deploying business's duty; this page gives it the classes, the steps and a
-> template to start from. ISO/IEC 42001 A.8.4, SOC 2 CC7.3 and CC7.4, DORA Arts. 17 to 19, GDPR Art. 33 and NIS2 Art.
-> 21(2)(b) map here ([controls.md](controls.md), PC-29).
+> an authority, and the [breach register](breach-register.md) is empty. Purser is not a financial entity or an entity
+> NIS2 covers, and it moves test money only. For a company's data in Purser Cloud it is the company's processor: the
+> company reports, and Purser tells the company first ([below](#personal-data-breaches)). For its own activities (the
+> website, the demo, Ask Purser, pilot and privacy requests, the platform's security log:
+> [gdpr.md](gdpr.md#purser-as-controller-art-301-and-art-13)) Purser is the controller and reports itself. This page
+> gives the classes, the steps and the templates. ISO/IEC 42001 A.8.4, SOC 2 CC7.3 and CC7.4, DORA Arts. 17 to 19,
+> GDPR Arts. 33 and 34 and NIS2 Art. 21(2)(b) map here ([controls.md](controls.md), PC-29).
 
 ## Severity classes
 
@@ -90,11 +93,82 @@ pack of the period (`npm run audit-pack`), the ledger check (`npm run verify`) a
 | The PSP or chain (Airwallex, Alta, Anthropic, Cloudflare) | SEV-1 or SEV-2 that involves their service | Incident lead | Their support channel ([third-parties.md](third-parties.md)) |
 | A security reporter | Within 3 working days of the report | Maintainer | As [SECURITY.md](../../SECURITY.md) says |
 | Users of the open-source project | A vulnerability in Purser itself | Maintainer | A GitHub security advisory |
-| An authority | Only the deploying business, under its own law | Controller | See below |
+| Each company whose data a personal data breach in Purser Cloud touches | Without undue delay, within 48 hours of becoming aware | Purser's incident lead | E-mail to the company's contact in its data processing agreement, with the [template below](#template-telling-an-affected-company) |
+| The Autoriteit Persoonsgegevens | A breach of Purser's own activities: within 72 hours where feasible (GDPR Art. 33) | Purser's incident lead | The authority's online breach notification form |
+| An authority, for a company's data | Under the company's own law | The company (controller) | See below |
+
+## Personal data breaches
+
+A personal data breach is a breach of security leading to the accidental or unlawful destruction, loss, alteration,
+unauthorised disclosure of, or access to, personal data (GDPR Art. 4(12)). Every one, notified or not, goes in the
+[breach register](breach-register.md) with its facts, effects and remedial action (Art. 33(5)).
+
+**As processor (a company's data in Purser Cloud).** Purser tells **each affected company** without undue delay, and
+within **48 hours** of becoming aware of the breach (the [data processing agreement template](templates/dpa.md#8-breaches-and-impact-assessments),
+clause 8, which fills the blank it had). It tells each company what is known then, with the
+[template below](#template-telling-an-affected-company), and the rest as it learns it (Art. 33(4)). It does not notify
+the authority or the people affected for the company: that is the company's decision as controller (Arts. 33, 34), and
+Purser gives it what it needs. It tells only the companies whose data is affected, and nothing about one company to
+another.
+
+> [!NOTE]
+> **Owner to confirm.** 48 hours leaves a company a day of its own 72 to notify. Purser has one person today, with no
+> deputy ([Roles](#roles)): the owner should confirm that 48 hours can be kept around the clock, including when they are
+> away, before any DPA is signed with it, or set a longer period the companies accept.
+
+**As controller (Purser's own activities).** For a breach of the website's logs, the demo, Ask Purser, pilot requests,
+privacy requests or the platform's security log, Purser itself:
+
+1. notifies the **Autoriteit Persoonsgegevens** within 72 hours of becoming aware of it, where feasible, unless the
+   breach is unlikely to result in a risk to people (Art. 33(1)); a later notification says why it is late;
+2. tells the **people affected**, in plain words, without undue delay, when the breach is likely to result in a high risk
+   to them (Art. 34), unless a condition of Art. 34(3) applies (for example, the data was encrypted and the key is safe);
+3. records it in the breach register either way, with the reasoning when it decides not to notify.
+
+```mermaid
+flowchart LR
+  B["A breach is found"] --> W{"Whose data?"}
+  W -->|"a company's,<br/>in Purser Cloud"| P["Tell each affected company<br/>within 48 hours<br/>(template below)"]
+  W -->|"Purser's own<br/>activities"| R{"Risk to people?"}
+  R -->|"unlikely"| X["Record only"]
+  R -->|"a risk"| A["Autoriteit Persoonsgegevens<br/>within 72 hours"]
+  R -->|"a high risk"| S["Also the people,<br/>without undue delay"]
+  P --> REG["Breach register"]
+  X --> REG
+  A --> REG
+  S --> REG
+```
+
+### Template: telling an affected company
+
+Not legal advice; for the owner and an adviser to review before it is used.
+
+```text
+Subject: Personal data breach in Purser Cloud affecting <company> (<INC-YYYY-NNN>)
+
+To: <the company's contact for data protection, from its data processing agreement>
+
+We are writing under clause 8 of our data processing agreement to tell you of a personal data breach that affects
+your data in Purser Cloud. You are the controller: whether to notify the Autoriteit Persoonsgegevens (Art. 33) and the
+people concerned (Art. 34) is your decision; we will give you what you need for it.
+
+When we became aware:    <UTC time>
+What happened:           <plain words: what, how, when it started and stopped>
+Your data affected:      <tables or documents; categories of data; approximate number of records>
+People affected:         <categories (staff, suppliers, customers); approximate number>
+Likely consequences:     <for the people concerned>
+What we have done:       <containment, e.g. keys rotated, access revoked; time>
+What we propose:         <measures to limit the effects, and what you may want to do>
+Not known yet:           <what we are still investigating; when we will write again>
+Our contact:             <incident lead's role and how to reach them>
+
+Purser (<processor's name once a company is registered>)
+```
 
 ## Reporting to an authority
 
-Not done in the sandbox, and not Purser's duty. A business that deploys Purser decides under its own law:
+Not done in the sandbox. For a company's data, the company that deploys Purser decides under its own law; for Purser's
+own activities, Purser reports to the Autoriteit Persoonsgegevens as [above](#personal-data-breaches):
 
 | Law | Who reports | What and when |
 |---|---|---|
@@ -116,6 +190,7 @@ Audit rows:             <seq range; the audit pack of the period and its manifes
 What happened:          <plain words>
 Money affected:         <amounts and currencies, or none; test money?>
 People affected:        <suppliers, customers, approvers; personal data involved?>
+Personal data breach:   <no | yes: breach register entry BR-YYYY-NNN; Purser as processor or as controller>
 Services affected:      <rail or provider, duration>
 Contained by:           <emergency stop, pause, revoke, key rotation; time>
 Recovered by:           <steps of docs/runbook.md; time>
