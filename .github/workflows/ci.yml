@@ -19,20 +19,64 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 # Every job starts with StepSecurity Harden-Runner (pinned by SHA) in audit mode: it records each outbound connection
 # of the runner and blocks none, so CI behaves as before. Blocking (egress-policy: block) needs an allowlist built from
-# these audit logs first.
+# these audit logs first; the release, publish and deploy workflows block already.
+#
+# Since 30 November the test job (31 minutes in one runner) is split so its parts run side by side, and its name stays
+# the one check the ruleset requires: static (typecheck, lint, the relay Worker's type check, the audits), test-shard
+# (the vitest suite in four shards, each writing a blob report), test-extra (the engine through the Durable Object
+# handle, the hostile-model eval, the cloud on local D1) and then test itself, which merges the four shards' reports
+# into the run's summary (with coverage, per area and against its floors, on main and on a run by hand) and fails
+# unless every part passed. The browser jobs (judge, try-walk, webkit, firefox) are skipped when a pull request
+# changes documentation only (job changes, scripts/ci-changes.ts); a job skipped by its `if:` reports itself as passed,
+# so their required checks still report, and when changes fails they run anyway.
 jobs:
-  test:
+  # Documentation only? Read from the pull request's file list by the base branch's copy of scripts/ci-changes.ts (the
+  # pull request cannot change the rule that skips its own checks). A push to main or a run by hand runs everything.
+  changes:
     runs-on: ubuntu-24.04
-    # 20 Nov: the full suite (8,574 tests, 784 files) ran up to the 25-minute cap and was cancelled at it; 40 then.
-    # 29 Nov: main's run after #506 was cancelled at 40 on a slow runner (coverage 25.8 min, D1 cut off), where the run
-    # before took 27.5 min in all. The cap stops a hung job; it is not a test, so it keeps room for a slow runner.
-    timeout-minutes: 60
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # the pull request's file list
+    outputs:
+      docs-only: ${{ steps.decide.outputs.docs-only }}
     steps:
       - name: Harden the runner (audit outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          node-version-file: .nvmrc
+      - name: Documentation only?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != pull_request ] || [ ! -f scripts/ci-changes.ts ]; then echo "docs-only=false" | tee -a "$GITHUB_OUTPUT"; exit 0; fi
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' > "$RUNNER_TEMP/files.txt"
+          node scripts/ci-changes.ts < "$RUNNER_TEMP/files.txt" | tee -a "$GITHUB_OUTPUT"
+  # Typecheck, lint, the relay Worker's type check, npm audit (worker/, and the root through .audit-allow.json).
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -40,6 +84,38 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm run relay:pages
+      - name: Relay Worker type check
+        working-directory: worker
+        run: npm ci && npx tsc --noEmit && npm audit --audit-level=low
+      # Root audit: any advisory fails unless listed in .audit-allow.json (development tools only, no patch, with expiry).
+      - run: npx tsx scripts/audit-check.ts
+  # The vitest suite (including the adversarial suite in test/adversarial.test.ts) in four shards, side by side; each
+  # writes a blob report that the test job merges. With coverage on main and on a run by hand (the floors are checked on
+  # the merged coverage, not per shard).
+  test-shard:
+    name: test (shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      COVERAGE: ${{ github.event_name != 'pull_request' && '--coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0' || '' }}
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
       # The ISO 20022 export is validated against the official XSD with xmllint (test/iso20022.test.ts).
       - name: xmllint
         # Retries and a timeout: a slow apt mirror (19 Nov: exit 100 after 3 min) should not turn CI red.
@@ -71,16 +147,35 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit != 'true'
         timeout-minutes: 5
         run: npx playwright install chromium
-      - name: Tests with coverage, per area
+      - name: Tests, shard ${{ matrix.shard }} of 4
         env:
-          # vitest also writes its JSON report here, for the summary below (vitest.config.ts).
-          VITEST_JSON_REPORT: test-results/vitest.json
-        run: npm run test:coverage
-      # The run's page shows the tests passed, failed and skipped, and the coverage, from the two reports; also when a
-      # test failed.
-      - name: Test summary (on the run's page)
-        if: always()
-        run: npx tsx scripts/ci-test-summary.ts test-results/vitest.json coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+          SHARD: ${{ matrix.shard }}
+        # COVERAGE is empty on a pull request (word splitting is wanted: it holds the coverage flags otherwise).
+        run: npx vitest run --shard="$SHARD/4" --reporter=default --reporter=github-actions --reporter=blob --outputFile.blob="vitest-blob/blob-$SHARD.json" $COVERAGE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: vitest-blob-${{ matrix.shard }}
+          path: vitest-blob/
+          if-no-files-found: error
+          retention-days: 3
+  # The rest of what the test job ran in one runner, beside the shards.
+  test-extra:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
       # The engine's own tests again, with every ledger handle swapped for the Durable Object handle over a stand-in for
       # a Durable Object's storage (vitest.shim.config.ts): plain Node, no browser, no wrangler.
       - name: Engine tests through the Durable Object handle
@@ -89,18 +184,67 @@ jobs:
       - name: Hostile-model eval of the payables agents (the line /claude shows)
         run: npm run -s ap-hostile-eval
       - run: npm run relay:pages
-      - name: Relay Worker type check
+      - run: npm ci
         working-directory: worker
-        run: npm ci && npx tsc --noEmit && npm audit --audit-level=low
       # The cloud's tests again, on local D1 (workerd's D1, through the wrangler pinned in worker/) instead of
       # better-sqlite3: the concurrency guards rely on D1's batch semantics (test/support/d1.ts).
       - name: Cloud tests on local D1
         run: npm run test:d1
-      # Root audit: any advisory fails unless listed in .audit-allow.json (development tools only, no patch, with expiry).
-      - run: npx tsx scripts/audit-check.ts
+  # The required check: the shards' reports merged into one (the run's summary, and the coverage per area with its
+  # floors on main), and a failure unless static, every shard and test-extra passed. It runs whatever they did (unless
+  # the run was cancelled), so a failed part always shows here as a failed test.
+  test:
+    needs: [static, test-shard, test-extra]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: vitest-blob-*
+          path: vitest-blob
+          merge-multiple: true
+      - name: Tests with coverage, per area (the four shards' reports, merged)
+        env:
+          # vitest also writes its JSON report here, for the summary below (vitest.config.ts).
+          VITEST_JSON_REPORT: test-results/vitest.json
+          WITH_COVERAGE: ${{ github.event_name != 'pull_request' }}
+        run: |
+          test "$(ls vitest-blob | wc -l)" = 4
+          if [ "$WITH_COVERAGE" = true ]; then
+            npx vitest run --merge-reports=vitest-blob --coverage && npx tsx test/coverage-areas.ts
+          else
+            npx vitest run --merge-reports=vitest-blob
+          fi
+      # The run's page shows the tests passed, failed and skipped, and the coverage, from the two reports; also when a
+      # test failed.
+      - name: Test summary (on the run's page)
+        if: always()
+        run: npx tsx scripts/ci-test-summary.ts test-results/vitest.json coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Every part passed (static, the four shards, test-extra)
+        if: always()
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | node -e 'const n=JSON.parse(require("fs").readFileSync(0,"utf8")); const bad=Object.entries(n).filter(([,v])=>v.result!=="success"); for (const [k,v] of Object.entries(n)) console.log(`${k}: ${v.result}`); if (bad.length) { console.log(`::error::not passed: ${bad.map(([k,v])=>`${k} (${v.result})`).join(", ")}`); process.exit(1); }'
   # A juror's first run: a fresh clone, no keys, no network beyond npm. `npm run judge` must serve the recorded demo
   # and the month, and the guest pages must render cleanly in Chromium at phone and laptop width, light and dark.
   judge:
+    needs: changes
+    # Skipped when a pull request changes documentation only; when changes fails or is cancelled, it runs.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs-only != 'true') }}
     runs-on: ubuntu-24.04
     # The pages, console and connector checks together take ~15 min when runners are busy.
     timeout-minutes: 30
@@ -156,9 +300,22 @@ jobs:
         run: npx tsx test/browser/connector.check.ts test-results/connector
       - name: /visa's live credential check and /t0's close check in Chromium (390 and 1440 px)
         run: npx tsx test/browser/partner-live.check.ts test-results/partner-live
+      # The screenshots and logs the checks wrote, kept when one failed (a week).
+      - name: Keep test-results/ (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-judge
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # 26 Nov: /try's full walk and the proof bundles' check, in their own job beside judge (which already takes ~22 of its
   # 30 minutes). Neither ran in CI before, so both had gone stale against the page's copy without anyone seeing it.
   try-walk:
+    needs: changes
+    # Skipped when a pull request changes documentation only; when changes fails or is cancelled, it runs.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs-only != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -186,13 +343,26 @@ jobs:
         run: npx tsx test/browser/try.check.ts test-results/try
       - name: The proof bundles from /try (paid and refused) downloaded and checked in Chromium and in Node
         run: npx tsx test/browser/proof.check.ts test-results/proof
+      # The screenshots and logs the checks wrote, kept when one failed (a week).
+      - name: Keep test-results/ (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-try-walk
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Safari's engine, in Playwright's own image (browsers and system libraries preinstalled, version = our lockfile's
-  # playwright 1.63.0, pinned by digest, read 6 November 2026): no apt step, so no slow mirror. Playwright's Linux WebKit
+  # playwright 1.65.1, pinned by digest, read 30 November 2026): no apt step, so no slow mirror. Playwright's Linux WebKit
   # has no WebAuthn at all (no PublicKeyCredential, no virtual authenticator), so nothing is faked: the check sees the
   # page's "no passkeys" answer and its layout. The passkey and the signature are the Chromium step in judge.
   # npm ci runs on the runner (better-sqlite3 builds there; the image has no compiler); only the check runs in the image,
   # with the same checkout and node_modules mounted (both Ubuntu 24.04 and Node 22).
   webkit:
+    needs: changes
+    # Skipped when a pull request changes documentation only; when changes fails or is cancelled, it runs.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs-only != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -209,14 +379,27 @@ jobs:
       - name: /try/sign in WebKit (390 px light, 1440 px dark; up to the passkey step where WebKit has WebAuthn)
         run: >
           docker run --rm --ipc=host -v "$PWD:/repo" -w /repo
-          mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+          mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
           npx tsx test/browser/trysign-webkit.check.ts test-results/trysign-webkit
+      # The screenshots and logs the checks wrote, kept when one failed (a week).
+      - name: Keep test-results/ (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-webkit
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Firefox (master list 408): the guest pages and /try/sign, the same checks as Chromium's in judge, with BROWSER=firefox
   # (test/browser/support/browser.ts). Firefox has no virtual authenticator, so /try/sign signs with the software passkey
   # (test/browser/support/softPasskey.ts) and the server verifies every signature for real. Firefox runs in the
   # same pinned Playwright image as WebKit, so no system libraries come from an apt mirror (a slow mirror timed the
   # install out on main on 18 November, before any check ran). About 9 minutes on a laptop on 12 November.
   firefox:
+    needs: changes
+    # Skipped when a pull request changes documentation only; when changes fails or is cancelled, it runs.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs-only != 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -233,13 +416,23 @@ jobs:
       - name: Guest pages in Firefox (360, 390, 768 and 1440 px, light and dark)
         run: >
           docker run --rm --ipc=host -e BROWSER=firefox -v "$PWD:/repo" -w /repo
-          mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+          mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
           npx tsx test/browser/pages.check.ts test-results/pages-firefox
       - name: /try/sign in Firefox (360, 390 and 1440 px, light and dark; signed with the software passkey)
         run: >
           docker run --rm --ipc=host -e BROWSER=firefox -v "$PWD:/repo" -w /repo
-          mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+          mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
           npx tsx test/browser/trysign.check.ts test-results/trysign-firefox
+      # The screenshots and logs the checks wrote, kept when one failed (a week).
+      - name: Keep test-results/ (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-firefox
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   secrets:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -384,7 +577,7 @@ jobs:
       # A pull request from a fork gets a read-only token, which cannot upload; its findings still fail the step above.
       - name: Upload Semgrep's results to code scanning
         if: always() && hashFiles('semgrep.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: semgrep.sarif
           category: semgrep

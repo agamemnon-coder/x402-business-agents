@@ -46,6 +46,8 @@ describe("the test job's summary", () => {
     expect(job).toContain("VITEST_JSON_REPORT: test-results/vitest.json");
     const step = job.slice(job.indexOf("- name: Test summary"));
     expect(step).toMatch(/^- name: Test summary[^\n]*\n {8}if: always\(\)\n {8}run: npx tsx scripts\/ci-test-summary\.ts test-results\/vitest\.json coverage\/coverage-summary\.json >> "\$GITHUB_STEP_SUMMARY"/);
-    expect(job.indexOf("- name: Test summary")).toBeGreaterThan(job.indexOf("run: npm run test:coverage"));
+    // 30 Nov: the test job merges the four shards' blob reports (ci.yml, test-shard); the summary reads the merged report.
+    expect(job).toContain("npx vitest run --merge-reports=vitest-blob --coverage && npx tsx test/coverage-areas.ts");
+    expect(job.indexOf("- name: Test summary")).toBeGreaterThan(job.indexOf("npx vitest run --merge-reports=vitest-blob"));
   });
 });

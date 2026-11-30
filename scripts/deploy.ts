@@ -2,26 +2,89 @@
 // "Deploy"). Run by the owner on their own computer with their wrangler login; it holds no secret and prints none.
 //
 // 1. Refuses a tree with uncommitted changes, or a commit that is not on origin/main (after fetching it).
-// 2. Deploys purser-try (cloud/wrangler.try.jsonc), then kit11 (npm run relay:deploy), each with the commit's short sha
-//    and the build time stamped in as Worker vars (GIT_SHA, BUILT_AT): never secrets.
+// 2. Builds, then deploys purser-try (cloud/wrangler.try.jsonc), then kit11 (worker/wrangler.jsonc, then its RELAY_TOKEN
+//    secret, as npm run relay:deploy does), each with the commit's short sha and the build time stamped in as Worker
+//    vars (GIT_SHA, BUILT_AT): never secrets.
 // 3. Checks each live health answer (purser-try /v1/health, kit11 /health) until it reports that commit (a minute at
 //    most), and that it carries the baseline security headers. Exits non-zero on any refusal or failed check.
 // 4. With GITHUB_TOKEN (or GH_TOKEN) set, records each target as a GitHub Deployment of the full commit, with a success
 //    status carrying the Worker's address (and the Actions run's log, in a workflow); without one, says in one line that
 //    it was not recorded. The token is sent to api.github.com only and never printed.
 //
+// Since 30 November the build and the deploy are two steps: each Worker is built once into a bundle (wrangler deploy
+// --dry-run --outdir: the bundled script and its modules, and purser-try's static assets beside it), and the deploy
+// uploads exactly that bundle (wrangler deploy <entry> --no-bundle, with --assets for purser-try), nothing rebuilt. CI
+// builds and attests the bundles in a job with no secrets, and each deploy job verifies the attestation before it
+// deploys (.github/workflows/deploy.yml); run at home, the two steps run one after the other through a temporary folder.
+//
 // npm run deploy -- --check-only: only step 3, against the commit checked out (to check what is live).
 // npm run deploy -- --only <purser-try|kit11>: that target alone (.github/workflows/deploy.yml runs one per environment).
+// npm run deploy -- --build-only <dir>: only build the bundles into <dir>/<target>/ (no credentials, nothing deployed).
+// npm run deploy -- --prebuilt <dir>: deploy the bundles already in <dir>/<target>/, as they are.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import process from "node:process";
 
-/** A Worker the deploy ships: its config, its health path and its public address (the GitHub environment's URL). */
-export interface Target { name: string; config: string; health: string; url: string }
+/**
+ * A Worker the deploy ships: its config, its health path, its public address (the GitHub environment's URL), the
+ * bundled script's file name (wrangler names it after the config's main) and, for purser-try, its static assets.
+ */
+export interface Target { name: string; config: string; health: string; url: string; entry: string; assets?: string }
 export const TARGETS: Target[] = [
-  { name: "purser-try", config: "cloud/wrangler.try.jsonc", health: "/v1/health", url: "https://purser-try.max-31b.workers.dev" },
-  { name: "kit11", config: "worker/wrangler.jsonc", health: "/health", url: "https://kit11.max-31b.workers.dev" },
+  { name: "purser-try", config: "cloud/wrangler.try.jsonc", health: "/v1/health", url: "https://purser-try.max-31b.workers.dev", entry: "entry.js", assets: "cloud/public" },
+  { name: "kit11", config: "worker/wrangler.jsonc", health: "/health", url: "https://kit11.max-31b.workers.dev", entry: "index.js" },
 ];
+/** wrangler, the copy pinned in worker/, started through node (node_modules/.bin/wrangler is a sh script Windows cannot start). */
+export const WRANGLER = "worker/node_modules/wrangler/bin/wrangler.js";
+
+/** One command of the build or the deploy; `input` goes to its stdin (the relay token), never into its arguments. */
+export interface Step { cmd: string; args: string[]; input?: string; copy?: { from: string; to: string } }
+
+/** Where a target's bundle lives in a bundle folder: the script and its modules, and the static assets. */
+export const bundlePaths = (t: Target, dir: string) => ({ worker: join(dir, t.name, "worker"), assets: join(dir, t.name, "assets") });
+
+/** The steps that build a target's bundle into dir/<target>/ without deploying anything (no credentials needed). */
+export function buildSteps(t: Target, dir: string, node = process.execPath): Step[] {
+  const out = bundlePaths(t, dir);
+  const bundle: Step = { cmd: node, args: [WRANGLER, "deploy", "--dry-run", "--outdir", out.worker, "-c", t.config] };
+  if (t.assets) return [{ cmd: "npm", args: ["run", "cloud:pdfjs"] }, bundle, { cmd: "copy", args: [], copy: { from: t.assets, to: out.assets } }];
+  return [{ cmd: "npm", args: ["run", "relay:pages"] }, bundle];
+}
+
+/**
+ * The steps that deploy a target's prebuilt bundle from dir/<target>/ as it is: `wrangler deploy <entry> --no-bundle`
+ * with the target's config (bindings, migrations, triggers) and the commit stamp, purser-try with its bundled assets;
+ * kit11 then gets its RELAY_TOKEN secret on stdin.
+ */
+export function deploySteps(t: Target, dir: string, stamp: string[], relayToken?: string, node = process.execPath): Step[] {
+  const b = bundlePaths(t, dir);
+  const deploy: Step = { cmd: node, args: [WRANGLER, "deploy", join(b.worker, t.entry), "--no-bundle", ...(t.assets ? ["--assets", b.assets] : []), "-c", t.config, ...stamp] };
+  if (t.name !== "kit11") return [deploy];
+  if (!relayToken) throw new Error("kit11 needs its relay token (KIT11_RELAY_TOKEN, or CLOUDFLARE_API_TOKEN to derive it)");
+  return [deploy, { cmd: node, args: [WRANGLER, "secret", "put", "RELAY_TOKEN", "-c", t.config], input: relayToken }];
+}
+
+/** What is missing from a bundle folder for these targets; empty when each has its script (and its assets). */
+export function bundleProblems(targets: Target[], dir: string, exists: (p: string) => boolean = existsSync): string[] {
+  const out: string[] = [];
+  for (const t of targets) {
+    const b = bundlePaths(t, dir);
+    if (!exists(join(b.worker, t.entry))) out.push(`${t.name}: no ${join(b.worker, t.entry)}`);
+    if (t.assets && !exists(b.assets)) out.push(`${t.name}: no assets folder ${b.assets}`);
+  }
+  return out;
+}
+
+/** The folder after a flag (`--flag dir` or `--flag=dir`), or undefined when the flag is absent. */
+export function flagValue(argv: string[], flag: string): string | undefined {
+  const i = argv.findIndex((a) => a === flag || a.startsWith(`${flag}=`));
+  if (i < 0) return undefined;
+  const v = argv[i]!.startsWith(`${flag}=`) ? argv[i]!.slice(flag.length + 1) : argv[i + 1];
+  if (!v || v.startsWith("--")) throw new Error(`${flag} takes a folder`);
+  return v;
+}
 /** The repository the deployments are recorded on. */
 export const GITHUB_REPO = "agamemnon-coder/x402-business-agents";
 
@@ -125,11 +188,36 @@ async function checkLive(t: Target, sha: string): Promise<string[]> {
   return problems.map((p) => `${t.name}: ${p}`);
 }
 
+function runSteps(steps: Step[]): void {
+  for (const st of steps) {
+    if (st.copy) {
+      rmSync(st.copy.to, { recursive: true, force: true });
+      cpSync(st.copy.from, st.copy.to, { recursive: true });
+      continue;
+    }
+    const viaNode = st.cmd === process.execPath;
+    const r = spawnSync(st.cmd, st.args, {
+      stdio: [st.input === undefined ? "inherit" : "pipe", "inherit", "inherit"], input: st.input,
+      shell: st.cmd === "npm" && process.platform === "win32", env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+    });
+    if (r.status !== 0) {
+      console.error(`deploy stopped: ${viaNode ? "wrangler" : st.cmd} ${st.args.slice(viaNode ? 1 : 0, viaNode ? 3 : 2).join(" ")} failed (exit ${r.status})`);
+      process.exit(1);
+    }
+  }
+}
+
 if (process.argv[1]?.endsWith("deploy.ts")) {
-  const checkOnly = process.argv.includes("--check-only");
-  let targets: Target[];
-  try { targets = selectTargets(process.argv.slice(2)); } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
-  const only = (name: string) => targets.some((t) => t.name === name);
+  const argv = process.argv.slice(2);
+  const checkOnly = argv.includes("--check-only");
+  let targets: Target[], buildOnly: string | undefined, prebuilt: string | undefined;
+  try {
+    targets = selectTargets(argv);
+    buildOnly = flagValue(argv, "--build-only");
+    prebuilt = flagValue(argv, "--prebuilt");
+    if (buildOnly && prebuilt) throw new Error("--build-only and --prebuilt do not go together");
+  } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
+  const chosen = TARGETS.filter((t) => targets.some((x) => x.name === t.name));
   const sha = git(["rev-parse", "HEAD"]).stdout.trim();
   if (!checkOnly) {
     git(["fetch", "--quiet", "origin", "main"]);
@@ -139,18 +227,21 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
       onOriginMain: git(["merge-base", "--is-ancestor", sha, "origin/main"]).status === 0,
     });
     if (refusal) { console.error(`deploy refused: ${refusal}`); process.exit(2); }
-    const stamp = stampArgs(sha, new Date());
-    const steps: [string, string[]][] = [
-      ...(only("purser-try") ? [
-        ["npm", ["run", "cloud:pdfjs"]],
-        [process.execPath, ["worker/node_modules/wrangler/bin/wrangler.js", "deploy", "-c", "cloud/wrangler.try.jsonc", ...stamp]],
-      ] as [string, string[]][] : []),
-      ...(only("kit11") ? [["npx", ["tsx", "src/cli/relay-deploy.ts", ...stamp]]] as [string, string[]][] : []),
-    ];
-    for (const [cmd, args] of steps) {
-      const r = spawnSync(cmd, args, { stdio: "inherit", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
-      if (r.status !== 0) { console.error(`deploy stopped: ${cmd} ${args.slice(0, 3).join(" ")} failed (exit ${r.status})`); process.exit(1); }
+    // Build (unless the bundles were built, attested and verified before), then deploy exactly what was built.
+    const dir = resolve(prebuilt ?? buildOnly ?? mkdtempSync(join(tmpdir(), "purser-bundle-")));
+    if (!prebuilt) {
+      runSteps(chosen.flatMap((t) => buildSteps(t, dir)));
+      console.log(`built: ${chosen.map((t) => t.name).join(" and ")} in ${dir}`);
+      if (buildOnly) process.exit(0);
     }
+    const missing = bundleProblems(chosen, dir);
+    if (missing.length) { for (const m of missing) console.error(`deploy refused: ${m}`); process.exit(2); }
+    const { relayToken } = await import("../src/relay/config.js");
+    const stamp = stampArgs(sha, new Date());
+    try {
+      runSteps(chosen.flatMap((t) => deploySteps(t, dir, stamp, t.name === "kit11" ? relayToken() ?? undefined : undefined)));
+    } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
+    if (!prebuilt) rmSync(dir, { recursive: true, force: true });
   }
   const problems = (await Promise.all(targets.map((t) => checkLive(t, sha)))).flat();
   for (const p of problems) console.error(`post-deploy check: ${p}`);

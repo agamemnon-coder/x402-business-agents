@@ -44,10 +44,25 @@ jobs:
     outputs:
       version: ${{ steps.versions.outputs.version }}
     steps:
-      - name: Harden the runner (audit outbound calls)
+      - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          # GitHub (checkout, the Node download setup-node makes), npm (installs, npm publish --dry-run), PyPI (the hashed
+          # build tools), and the artifact upload.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            pypi.org:443
+            files.pythonhosted.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.ref }}
@@ -127,11 +142,28 @@ jobs:
       contents: read
       id-token: write # the OIDC token npm's trusted publishing checks, and npm's provenance signature
     steps:
-      - name: Harden the runner (audit outbound calls)
+      - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+          egress-policy: block
+          # The artifact, the Node download setup-node makes, npm's registry (trusted publishing's token exchange and the
+          # upload), and Sigstore with the Actions OIDC token for npm's provenance.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            fulcio.sigstore.dev:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            timestamp.sigstore.dev:443
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: dist
@@ -164,8 +196,15 @@ jobs:
       - name: Harden the runner (audit outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
+          # Audit, not block, for this job alone (30 November): pypa/gh-action-pypi-publish runs a container image it
+          # pulls at run time (from ghcr.io and its blob storage or, when its tag is missing, one built from a Dockerfile
+          # on base images from Docker Hub), and inside it twine and sigstore-python reach PyPI (upload.pypi.org, pypi.org),
+          # Sigstore and possibly more. That full list has not been seen in an audit log of a real publish (none has run
+          # with this job yet), so a block list would be a guess that can break a release. The job holds no secret but
+          # its OIDC token, runs only in the pypi environment (the owner's protection rules) and only when publish.yml is
+          # run by hand. Switch it to block with the hosts of its first audit log (docs/releasing.md).
           egress-policy: audit
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: dist
