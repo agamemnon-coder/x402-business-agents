@@ -28,7 +28,11 @@ import { createPrivateKey, hkdfSync, randomUUID } from "node:crypto";
 import { checkpointId, keyIdOf, parseCheckpoint, rawPublicKey, splitCheckpointFile, walkCheckpoints, type Checkpoint } from "../../../src/audit/checkpoint.js";
 import { CheckpointConfigError, checkpointRefusal, useHostedCheckpoints, writeCheckpoint, type CheckpointSigner, type CheckpointStore } from "../../../src/audit/checkpointer.js";
 import type { DB } from "../../../src/db/open.js";
+import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { logEvent } from "../log.js";
+import { notify } from "../monitor.js";
+import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
+import { recordSecurityEvent } from "../securityLog.js";
 import type { Sql } from "../store.js";
 
 export const CHECKPOINT_SECRET = "PURSER_CLOUD_CHECKPOINT_KEY";
@@ -45,6 +49,51 @@ const MIN_SECRET = 43;
 
 const STORE_TABLE = "CREATE TABLE IF NOT EXISTS engine_audit_checkpoints (seq INTEGER PRIMARY KEY AUTOINCREMENT, line TEXT NOT NULL)";
 const ANCHOR_TABLE = "CREATE TABLE IF NOT EXISTS engine_checkpoint_anchors (tenant_id TEXT PRIMARY KEY, n INTEGER NOT NULL, checkpoint_id TEXT NOT NULL, key_id TEXT NOT NULL, at TEXT NOT NULL)";
+// Security review item 4 (30 Nov): as in cloud/migrations/0015_security_review.sql, for a database made before it.
+const RESETS_TABLE = "CREATE TABLE IF NOT EXISTS engine_checkpoint_resets (tenant_id TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, reason TEXT NOT NULL, stored INTEGER NOT NULL, key_id TEXT NOT NULL, told_at TEXT, PRIMARY KEY (tenant_id, id))";
+const KEYS_TABLE = "CREATE TABLE IF NOT EXISTS engine_checkpoint_keys (tenant_id TEXT NOT NULL, key_id TEXT NOT NULL, public_key TEXT NOT NULL, first_seen TEXT NOT NULL, PRIMARY KEY (tenant_id, key_id))";
+
+/**
+ * Why a company's checkpoints started afresh: first_use (no anchor and no checkpoint: switching the secret on, or a new
+ * company), owner_reset (an anchor set to n 0 in D1), anchor_missing (no anchor while checkpoints are stored: what
+ * guards against a store cut back was gone).
+ */
+export type CheckpointReset = "first_use" | "owner_reset" | "anchor_missing";
+export interface ResetRow { at: string; reason: CheckpointReset; stored: number; key_id: string; told_at: string | null }
+
+/** The company's starts afresh, newest last (GET /v1/engine audit_checkpoints.resets). */
+export async function checkpointResets(sql: Sql, tenantId: string): Promise<ResetRow[]> {
+  try { return await sql.all<ResetRow>("SELECT at, reason, stored, key_id, told_at FROM engine_checkpoint_resets WHERE tenant_id = ? ORDER BY at, rowid", [tenantId]); } catch { return []; }
+}
+
+/**
+ * A start afresh is never silent (security review item 4): a row in D1, a critical security event (integrity.alarm in the
+ * platform's log raises an alarm; audit.checkpoint_reset in the company's), and every owner told (./ownerNotice.ts).
+ */
+async function recordReset(sql: Sql, tenantId: string, r: { reason: CheckpointReset; stored: number; keyId: string }, now: Date, notice: Omit<OwnerNoticeEnv, "sql">): Promise<void> {
+  const iso = now.toISOString();
+  const id = `${iso}-${r.reason}-${randomUUID().slice(0, 8)}`;
+  logEvent("error", "engine_checkpoints_restarted", { tenant: tenantId, reason: r.reason, stored: r.stored, key_id: r.keyId });
+  try {
+    await sql.exec(RESETS_TABLE);
+    await sql.run("INSERT OR IGNORE INTO engine_checkpoint_resets (tenant_id, id, at, reason, stored, key_id, told_at) VALUES (?, ?, ?, ?, ?, ?, NULL)", [tenantId, id, iso, r.reason, r.stored, r.keyId]);
+    await recordSecurityEvent(sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: "audit_checkpoint_reset", reason: r.reason, stored: r.stored, key_id: r.keyId } }, now, alarmRules(undefined));
+    const told = await tellEveryOwner({ sql, ...notice }, tenantId, { kind: "audit.checkpoint_reset", actor: "purser", detail: { reason: r.reason, stored_checkpoints: String(r.stored), key_id: r.keyId }, hook: "security.audit_checkpoint_reset" }, now);
+    if (told.event_id) await sql.run("UPDATE engine_checkpoint_resets SET told_at = ? WHERE tenant_id = ? AND id = ?", [iso, tenantId, id]);
+  } catch (e) {
+    logEvent("error", "engine_checkpoint_reset_not_recorded", { tenant: tenantId, reason: r.reason, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+  }
+}
+
+/** Each key the company's chain uses, public by nature, for the customer to check its checkpoints (GET /v1/audit/checkpoint-keys). */
+async function listKey(sql: Sql, tenantId: string, s: CheckpointSigner, now: Date): Promise<void> {
+  try {
+    await sql.exec(KEYS_TABLE);
+    await sql.run("INSERT OR IGNORE INTO engine_checkpoint_keys (tenant_id, key_id, public_key, first_seen) VALUES (?, ?, ?, ?)", [tenantId, s.keyId, s.publicKey, now.toISOString()]);
+  } catch (e) {
+    logEvent("warn", "engine_checkpoint_key_not_listed", { tenant: tenantId, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+  }
+}
 
 /** The company's checkpoint key, derived from the secret and its id. Throws CheckpointConfigError on a secret too weak to be one (naming the setting, never its value). */
 export function companyCheckpointKey(secret: string, tenantId: string, name: string = CHECKPOINT_SECRET): CheckpointSigner {
@@ -77,7 +126,11 @@ export interface CompanyCheckpoints {
 const OFF: CompanyCheckpoints = { on: false, anchor: async () => undefined };
 
 /** Sets the company's checkpoints up on its ledger, as the Worker's secrets say; call before the engine writes to it. */
-export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string; secrets: CheckpointSecrets; now?: () => Date }): Promise<CompanyCheckpoints> {
+/**
+ * `notice`: how owners are told and the witness reached (the Worker's fetch, the alert e-mail provider): each new
+ * checkpoint goes to the company's signed webhook as audit.checkpoint, and a start afresh to every owner.
+ */
+export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string; secrets: CheckpointSecrets; now?: () => Date; notice?: Omit<OwnerNoticeEnv, "sql"> }): Promise<CompanyCheckpoints> {
   const { db, sql, tenantId } = a;
   const now = a.now ?? (() => new Date());
   if (!a.secrets.PURSER_CLOUD_CHECKPOINT_KEY) {
@@ -100,14 +153,22 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   // the anchor is what carries over.
   const store = tableStore(db, `do:${tenantId}:${randomUUID()}`);
   let latest: Checkpoint | null = null;
+  /** Checkpoints written since they were last published to the company's webhook. */
+  const unpublished: Checkpoint[] = [];
   let anchoredN = kept?.n ?? 0;
   const known = kept && kept.n > 0 ? { n: kept.n, id: kept.checkpoint_id } : null;
-  const use = (s: CheckpointSigner, trusted: string[]) => useHostedCheckpoints(db, { signer: s, store, trusted, known, onWrite: (w) => { latest = w[w.length - 1] ?? latest; } });
+  const use = (s: CheckpointSigner, trusted: string[]) => useHostedCheckpoints(db, { signer: s, store, trusted, known, onWrite: (w) => { latest = w[w.length - 1] ?? latest; unpublished.push(...w); } });
+  const notice = a.notice ?? {};
+  await listKey(sql, tenantId, signer, now());
+  if (previous) await listKey(sql, tenantId, previous, now());
 
+  // Every start afresh is told (security review item 4): which one, and how many checkpoints were stored before it.
+  const storedBefore = splitCheckpointFile(store.read()).length;
+  const reset: CheckpointReset | null = kept && kept.n === 0 ? "owner_reset" : !kept ? (storedBefore ? "anchor_missing" : "first_use") : null;
+  if (reset) await recordReset(sql, tenantId, { reason: reset, stored: storedBefore, keyId: signer.keyId }, now(), notice);
   if (kept && kept.n === 0) {
     // The owner's fresh start (a lost secret): the stored checkpoints go, and the first is signed over the ledger below.
     db.prepare("DELETE FROM engine_audit_checkpoints").run();
-    logEvent("warn", "engine_checkpoints_restarted", { tenant: tenantId });
   }
   use(signer, [signer.publicKey]);
   if (store.read() === "" && (!kept || kept.n === 0)) {
@@ -129,6 +190,17 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   const cp: CompanyCheckpoints = {
     on: true,
     anchor: async () => {
+      // The outside witness (security review item 4): each new checkpoint to the company's signed webhook, so the customer
+      // keeps a copy no writer of Purser's storage can change. A webhook that does not answer misses it; the next carries
+      // prev, so a gap shows.
+      for (const cp of unpublished.splice(0)) {
+        try {
+          await notify(sql, tenantId, "audit.checkpoint", { n: String(cp.n), entries: String(cp.entries), head: cp.head, checkpoint_id: checkpointId(cp), prev: cp.prev, ts: cp.ts, key_id: cp.key_id, public_key: cp.public_key, sig: cp.sig,
+            ...(cp.rotate_to ? { rotate_to_key_id: cp.rotate_to.key_id, rotate_to_public_key: cp.rotate_to.public_key } : {}) }, now(), notice.outbound, notice.retryDelayMs);
+        } catch (e) {
+          logEvent("warn", "engine_checkpoint_not_published", { tenant: tenantId, n: cp.n, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+        }
+      }
       const at: Checkpoint | null = latest;
       if (!at || at.n <= anchoredN) return;
       try {

@@ -45,10 +45,19 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   // The approval passkey itself: enrolling one replaces the person's earlier one (security review, 16 Nov).
   "POST /v1/engine/passkey/start", "POST /v1/engine/passkey/finish",
 ]);
+/**
+ * Who hears about payments (security review item 1, 30 Nov): alert targets, chat hooks, the signed webhook, the
+ * step-up setting itself and a second owner's confirmation of a waiting target. A session needs a fresh passkey
+ * ASSERTION here (a step-up token), always: the five minutes after sign-in do not count, since a stolen session is
+ * itself a fresh sign-in. (An admin key may still set the webhook: keys are scoped, expiring and logged; the change is
+ * told to every owner and waits out its activation, ./activation.ts.)
+ */
+export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}",
+  "POST /v1/webhook", "DELETE /v1/webhook", "POST /v1/security/settings", "POST /v1/alerts/pending/{id}/confirm"]);
 /** Step-up routes a key may not call at all: a signed-in owner only. */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding"]);
-/** Routes that need a fresh passkey check whatever the setting says: the setting itself, and offboarding the company. */
-export const ALWAYS_STEP_UP_ROUTES: ReadonlySet<string> = new Set(["POST /v1/security/settings", "POST /v1/offboarding"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm"]);
+/** Routes that need a fresh passkey check whatever the setting says: the setting itself, offboarding the company, and who hears about payments. */
+export const ALWAYS_STEP_UP_ROUTES: ReadonlySet<string> = new Set(["POST /v1/security/settings", "POST /v1/offboarding", ...ASSERTION_ROUTES]);
 
 /** Whether the company asks for the passkey again before sensitive changes (off unless an owner switched it on). */
 export async function stepUpOn(sql: Sql, tenantId: string): Promise<boolean> {
@@ -92,11 +101,14 @@ export async function stepUpToken(secret: string, session: string, caller: Calle
   return { token: `pcu.${body}.${await hmacB64u(`step-up:${secret}`, body)}`, expires_at: new Date(exp).toISOString() };
 }
 
-/** Whether this session's last passkey check is fresh: a sign-in, or a step-up token bound to it, under five minutes old. */
-export async function freshPasskey(secret: string, req: Request, caller: Caller, now: Date): Promise<boolean> {
+/**
+ * Whether this session's last passkey check is fresh: a sign-in, or a step-up token bound to it, under five minutes old.
+ * `{ signIn: false }`: only a step-up token counts (ASSERTION_ROUTES).
+ */
+export async function freshPasskey(secret: string, req: Request, caller: Caller, now: Date, o: { signIn?: boolean } = {}): Promise<boolean> {
   if (caller.kind !== "session") return false;
   const session = bearer(req.headers.get("authorization"));
-  const issued = await sessionIssuedAt(secret, session);
+  const issued = o.signIn === false ? null : await sessionIssuedAt(secret, session);
   if (issued !== null && issued <= now.getTime() && now.getTime() - issued < STEP_UP_TTL_MS) return true;
   const up = req.headers.get(STEP_UP_HEADER) ?? "";
   if (!up.startsWith("pcu.") || up.length > 1000) return false;
@@ -118,7 +130,7 @@ export async function requireStepUp(sql: Sql, secret: string, routeKey: string, 
     return;
   }
   if (!always && !(await stepUpOn(sql, caller.tenantId))) return;
-  if (!(await freshPasskey(secret, req, caller, now))) throw new StepUpRequired();
+  if (!(await freshPasskey(secret, req, caller, now, { signIn: !ASSERTION_ROUTES.has(routeKey) }))) throw new StepUpRequired();
 }
 
 /**

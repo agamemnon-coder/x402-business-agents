@@ -1,5 +1,7 @@
 # The threat-model gate (ASVS 4.0.3 V1.1.2; scripts/pr-threat-model.ts): every pull request's description has a filled
-# "## Threat model" section, and one that changes security-sensitive code cannot say "None". The description and the
+# "## Threat model" section, and one that changes security-sensitive code cannot say "None". The one exception is a
+# Dependabot pull request whose every changed line is a dependency bump (manifests, lockfiles, requirements files, and
+# workflow lines that only change a pinned action's commit SHA and version comment). The description and the
 # file names are untrusted: they reach the script only through an environment variable and a file, never through ${{ }}
 # in a shell line. The script is the base branch's, not the pull request's (it is checked out from the base).
 name: threat-model
@@ -38,12 +40,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-        run: gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' > "$RUNNER_TEMP/files.txt"
+        # The names, and the same list with each file's status and diff, for the one exception: a Dependabot pull
+        # request that only bumps dependencies (scripts/pr-threat-model.ts reads the diff lines, not just the names).
+        run: |
+          gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' > "$RUNNER_TEMP/files.txt"
+          gh api --paginate --slurp "repos/$REPO/pulls/$PR/files" > "$RUNNER_TEMP/files.json"
       - name: Threat model present
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         # The pull request that adds the gate finds no script on its base yet; it says so and passes. From the next one on,
         # the base always holds the script, and only the base's copy ever runs.
         run: |
           if [ ! -f scripts/pr-threat-model.ts ]; then echo "::notice::The base has no scripts/pr-threat-model.ts yet (the pull request that adds the gate); nothing to check."; exit 0; fi
-          CHANGED_FILES="$RUNNER_TEMP/files.txt" npx --yes tsx@4.23.15 scripts/pr-threat-model.ts
+          CHANGED_FILES="$RUNNER_TEMP/files.txt" CHANGED_FILES_JSON="$RUNNER_TEMP/files.json" npx --yes tsx@4.23.15 scripts/pr-threat-model.ts

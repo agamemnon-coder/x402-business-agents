@@ -304,7 +304,8 @@ describe("inbound e-mail through the queue, into the company's engine (cloud/src
   afterAll(() => c.close());
 
   it("puts a stored e-mail on the queue for the company it was sent to, and nothing for an unknown address", async () => {
-    const raw = emlWith(await pdfOf(EN), "bergtex-BTX-2026-21.pdf");
+    // As Cloudflare Email Routing hands it over: its own SPF, DKIM and DMARC results on top (cloud/src/mailAuth.ts).
+    const raw = Buffer.concat([Buffer.from("ARC-Authentication-Results: i=1; mx.cloudflare.net; dkim=pass header.d=bergtex.example; spf=pass; dmarc=pass\r\n"), emlWith(await pdfOf(EN), "bergtex-BTX-2026-21.pdf")]);
     const got = await receiveEmail(c.env.sql, c.env.blobs, message(`northwind@${DOMAIN}`, raw), { domain: DOMAIN, now: c.clock.now });
     expect(got).toMatchObject({ queued: true });
     mailId = got.id!;

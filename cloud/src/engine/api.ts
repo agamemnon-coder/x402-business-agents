@@ -35,9 +35,12 @@ export interface EngineStatus {
    * not set, as before), ok, mismatch (payments, loosening policy changes and key enrolments are refused) or broken; the
    * company's checkpoint key's id and public key (what npm run verify-audit trusts), the latest checkpoint, the alarms.
    */
-  audit_checkpoints?: CheckpointHealth;
+  audit_checkpoints?: CheckpointHealth & {
+    /** 30 Nov (security review item 4): each time the company's checkpoints started afresh, newest last; each a critical security event told to every owner. */
+    resets?: { at: string; reason: "first_use" | "owner_reset" | "anchor_missing"; stored: number; key_id: string; told_at: string | null }[];
+  };
   /** The CFO's cancel window (src/policy/cooldown.ts): its minutes (0: off) and the approved payments waiting in it. */
-  cancel_window?: { minutes: number; waiting: { proposal_id: string; not_before: string }[] };
+  cancel_window?: { minutes: number; waiting: { proposal_id: string; not_before: string }[]; held?: { proposal_id: string; state: "awaiting" | "held"; at: string; reason: string | null }[] };
 }
 
 export interface EngineApi {
@@ -45,7 +48,7 @@ export interface EngineApi {
   /** The treasury's test money, floors and payees on the stand-in bank; safe to repeat. */
   seed(): Promise<void>;
   /** A document through the inbox: filed, read and checked. What the inbox refuses is thrown, in its own words ("...; nothing was filed"). */
-  upload(doc: { bytes: Uint8Array; filename: string; mime?: string }): Promise<{ kind: string; sha256: string; invoice: InvoiceView | null }>;
+  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string }): Promise<{ kind: string; sha256: string; invoice: InvoiceView | null }>;
   invoices(): Promise<InvoiceView[]>;
   invoice(id: string): Promise<InvoiceView | null>;
   /** Files the invoice's payment for approval; a reason not to comes back in the engine's words, and no proposal is made. */
@@ -87,6 +90,14 @@ export interface EngineApi {
    * second payment), then followed, booked, archived and fed. Anything else answers nothing_to_retry and nothing runs.
    */
   retry(proposalId: string): Promise<{ status: "retried" | "nothing_to_retry"; message: string; settled: Settled | null }>;
+  /**
+   * 30 Nov (security review item 2): whether the confirmation of an approval in the cancel window reached an alert
+   * target. Delivered: it is paid when its window ends. Not: it is held (retry refuses it) until a person releases or
+   * cancels it. Only a payment still awaiting its confirmation moves (state none otherwise).
+   */
+  confirmation(a: { proposal_id: string; delivered: boolean; reason?: string }): Promise<{ state: "delivered" | "held" | "none" }>;
+  /** A signed-in approver releases a payment held for its confirmation; cooldown_until: when its window ends (the object's alarm pays it then). */
+  releaseHold(a: { proposal_id: string; by: string }): Promise<{ ok: true; cooldown_until: string | null } | { ok: false; reason: string }>;
   /** Follows the payments, books, archives and feeds the read model; safe to repeat. */
   sync(): Promise<Settled>;
   events(after: number, limit?: number): Promise<{ items: EngineEvent[]; next: number }>;
@@ -159,4 +170,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "addSupplier", "proposeBatch", "depositIn", "airwallex"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "addSupplier", "proposeBatch", "depositIn", "airwallex"] as const);

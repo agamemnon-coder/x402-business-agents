@@ -3,9 +3,19 @@
 # of the same name, where the owner sets the protection rules (a required reviewer, main only) and keeps the Cloudflare
 # credentials as environment secrets. The same `npm run deploy` the owner runs at home (scripts/deploy.ts; docs/runbook.md,
 # "Deploy"): it refuses a commit that is not on origin/main, stamps the commit into the Worker, checks the live health
-# reports it, and then records a GitHub Deployment with a success status (the job's token, deployments: write). Before
-# that, each job builds the Worker's bundle with wrangler's --dry-run and attests it (Sigstore, this workflow's OIDC
-# identity), so the bundle built from this commit is on record; the deploy then builds it again from the same tree.
+# reports it, and then records a GitHub Deployment with a success status (the job's token, deployments: write).
+#
+# Since 30 November the build and the deploy are separate jobs, so the code that builds never runs beside a secret:
+# - build: no secrets and no environment. Installs without install scripts, builds both bundles (wrangler deploy
+#   --dry-run --outdir, purser-try's static assets beside its script: npm run deploy -- --build-only), attests every file
+#   of them (SLSA build provenance, Sigstore, this workflow's OIDC identity) and keeps them as an artifact.
+# - purser-try, then kit11 (it binds purser-try's service): each downloads the bundle, verifies every file's attestation
+#   (signed by this workflow, for this commit, on a GitHub-hosted runner) and deploys exactly those files
+#   (npm run deploy -- --prebuilt: wrangler deploy <script> --no-bundle, nothing rebuilt). Their installs run no install
+#   scripts either, and the Cloudflare secrets reach only the deploy step.
+# Every job blocks outbound traffic to anything but the hosts it lists (Harden-Runner egress-policy: block); the
+# GitHub Actions results storage (productionresultssa*.blob.core.windows.net) and cache hosts are allowed by
+# Harden-Runner's agent itself, so they are not listed.
 name: deploy
 on:
   workflow_dispatch:
@@ -14,7 +24,74 @@ concurrency:
   group: deploy
   cancel-in-progress: false
 jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # sign the bundles' attestation (Sigstore, through this workflow's OIDC token)
+      attestations: write # store the attestation on this repository
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout, git fetch origin main, the Node download setup-node may make), npm, and Sigstore with the
+          # Actions OIDC token for the attestation, then the artifact upload.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            fulcio.sigstore.dev:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            timestamp.sigstore.dev:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the build checks the commit is on origin/main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # No install scripts: the build reads the packages' JavaScript (wrangler bundles with esbuild, whose binary comes
+      # in its platform package, not from a script); nothing native is loaded.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: worker
+      - name: Build both bundles (npm run deploy -- --build-only)
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npm run deploy -- --build-only "$RUNNER_TEMP/bundle"
+          # Every file of both bundles, hidden ones too (purser-try's assets keep a .gitkeep), with its SHA-256.
+          (cd "$RUNNER_TEMP/bundle" && find . -type f -printf '%P\0' | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/bundle.sha256"
+          { echo '```'; cat "$RUNNER_TEMP/bundle.sha256"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # actions/attest is GitHub's attestation action; attest-build-provenance (v4) is a wrapper around it, and its
+      # README points new workflows here (as in release.yml). Its subjects are every file of both bundles, read from the
+      # checksum list above, so no file is left out by a glob.
+      - name: Attest the bundles (SLSA build provenance)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/bundle.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundles
+          path: ${{ runner.temp }}/bundle
+          if-no-files-found: error
+          include-hidden-files: true # purser-try's assets folder keeps its .gitkeep
+          retention-days: 90
+
   purser-try:
+    needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -27,13 +104,30 @@ jobs:
     permissions:
       contents: read
       deployments: write # scripts/deploy.ts records the deployment and its success status
-      id-token: write # sign the bundle's attestation (Sigstore, through this workflow's OIDC token)
-      attestations: write # store the attestation on this repository
+      attestations: read # gh attestation verify reads the bundle's attestations
     steps:
-      - name: Harden the runner (audit outbound calls)
+      - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          # GitHub (checkout, git fetch, the artifact, the attestations and the deployment record), the trust roots
+          # gh attestation verify reads (Sigstore's and GitHub's TUF repositories), npm, Cloudflare's API, and the Worker's
+          # own address for the live check.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            tuf-repo-cdn.sigstore.dev:443
+            tuf-repo.github.com:443
+            api.cloudflare.com:443
+            purser-try.max-31b.workers.dev:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the deploy checks the commit is on origin/main
@@ -41,39 +135,37 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - run: npm ci --no-audit --no-fund
-      - run: npm ci --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: worker
-      - name: Build the bundle (wrangler --dry-run)
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundles
+          path: ${{ runner.temp }}/bundle
+      - name: Verify every file of the bundle (signed by this workflow, for this commit, on a GitHub-hosted runner)
         env:
-          WRANGLER_SEND_METRICS: "false"
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
         run: |
-          npm run cloud:pdfjs
-          node worker/node_modules/wrangler/bin/wrangler.js deploy --dry-run --outdir "$RUNNER_TEMP/bundle/purser-try" -c cloud/wrangler.try.jsonc
-          ls -l "$RUNNER_TEMP/bundle/purser-try" | tee -a "$GITHUB_STEP_SUMMARY"
-      # actions/attest is GitHub's attestation action; attest-build-provenance (v4) is a wrapper around it, and its
-      # README points new workflows here (as in release.yml).
-      - name: Attest the bundle (SLSA build provenance)
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/bundle/purser-try/*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: bundle-purser-try
-          path: ${{ runner.temp }}/bundle/purser-try
-          if-no-files-found: error
-          retention-days: 90
-      - name: Deploy purser-try (npm run deploy)
+          n=0
+          while IFS= read -r -d '' f; do
+            gh attestation verify "$f" -R "$REPO" --signer-workflow "$REPO/.github/workflows/deploy.yml" --source-digest "$SHA" --source-ref refs/heads/main --deny-self-hosted-runners > /dev/null
+            n=$((n + 1))
+          done < <(find "$RUNNER_TEMP/bundle/purser-try" -type f -print0)
+          test "$n" -gt 0
+          echo "purser-try: $n files verified against their attestations" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Deploy purser-try (npm run deploy, the verified bundle as it is)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GITHUB_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: "false"
-        run: npm run deploy -- --only purser-try
+        run: npm run deploy -- --only purser-try --prebuilt "$RUNNER_TEMP/bundle"
 
   # kit11 binds purser-try's service, so it deploys second (worker/wrangler.jsonc: deploy purser-try first).
   kit11:
-    needs: purser-try
+    needs: [build, purser-try]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -84,20 +176,28 @@ jobs:
     permissions:
       contents: read
       deployments: write # scripts/deploy.ts records the deployment and its success status
-      id-token: write # sign the bundle's attestation (Sigstore, through this workflow's OIDC token)
-      attestations: write # store the attestation on this repository
+      attestations: read # gh attestation verify reads the bundle's attestations
     steps:
-      - name: Harden the runner (audit outbound calls)
+      - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # the deploy checks the commit is on origin/main
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
+          egress-policy: block
+          # As purser-try's job, with kit11's own address for the live check.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            tuf-repo-cdn.sigstore.dev:443
+            tuf-repo.github.com:443
+            api.cloudflare.com:443
+            kit11.max-31b.workers.dev:443
       # Without KIT11_RELAY_TOKEN the relay token would be derived from this environment's Cloudflare token, and the
       # deploy would set the Worker's RELAY_TOKEN to a value the owner's runner does not hold (docs/runbook.md, "Deploy").
       - name: Check the relay token is set
@@ -105,31 +205,38 @@ jobs:
           KIT11_RELAY_TOKEN: ${{ secrets.KIT11_RELAY_TOKEN }}
         run: |
           if [ -z "$KIT11_RELAY_TOKEN" ]; then echo "::error::set the kit11 environment secret KIT11_RELAY_TOKEN (docs/runbook.md, Deploy)"; exit 1; fi
-      - run: npm ci --no-audit --no-fund
-      - run: npm ci --no-audit --no-fund
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the deploy checks the commit is on origin/main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: worker
-      - name: Build the bundle (wrangler --dry-run)
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundles
+          path: ${{ runner.temp }}/bundle
+      - name: Verify every file of the bundle (signed by this workflow, for this commit, on a GitHub-hosted runner)
         env:
-          WRANGLER_SEND_METRICS: "false"
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
         run: |
-          npm run relay:pages
-          (cd worker && node node_modules/wrangler/bin/wrangler.js deploy --dry-run --outdir "$RUNNER_TEMP/bundle/kit11")
-          ls -l "$RUNNER_TEMP/bundle/kit11" | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Attest the bundle (SLSA build provenance)
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/bundle/kit11/*
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: bundle-kit11
-          path: ${{ runner.temp }}/bundle/kit11
-          if-no-files-found: error
-          retention-days: 90
-      - name: Deploy kit11 (npm run deploy)
+          n=0
+          while IFS= read -r -d '' f; do
+            gh attestation verify "$f" -R "$REPO" --signer-workflow "$REPO/.github/workflows/deploy.yml" --source-digest "$SHA" --source-ref refs/heads/main --deny-self-hosted-runners > /dev/null
+            n=$((n + 1))
+          done < <(find "$RUNNER_TEMP/bundle/kit11" -type f -print0)
+          test "$n" -gt 0
+          echo "kit11: $n files verified against their attestations" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Deploy kit11 (npm run deploy, the verified bundle as it is)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           KIT11_RELAY_TOKEN: ${{ secrets.KIT11_RELAY_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: "false"
-        run: npm run deploy -- --only kit11
+        run: npm run deploy -- --only kit11 --prebuilt "$RUNNER_TEMP/bundle"

@@ -8,7 +8,8 @@ import { longRun } from "../src/redesign/run.js";
 // The README's badges. History: 14 Nov, two rows (the project, the partners); 17 Nov (owner: "one calm, branded set"),
 // only CI and CodeQL with a proof strip; 17 Nov, later (owner: "keep all the badges, tidy and grouped"), three labelled
 // rows under one style (flat-square, one label colour); 19 Nov 2026 (owner, OpenSSF gold), coverage, REUSE, signed
-// releases, the TLA+ model and the Dafny proofs added.
+// releases, the TLA+ model and the Dafny proofs added; 30 Nov 2026, SLSA 3, the reproducible build and Mozilla
+// Observatory's grade for the two public sites, each once it was run and passed.
 // 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far
 // fewer headings". One compact row of the key badges right under the title (CI, the tests, coverage, the partners as
 // they ran, Claude, test money only); the rest, one "Quality & security" row under the quick start. Every figure on a
@@ -93,7 +94,7 @@ describe("README badges", () => {
     expect(qualityLine.split("<br>")).toHaveLength(2);
     expect(new Set(Object.values(colour(proof!)))).toEqual(new Set(["15803d"]));
     expect(Object.keys(colour(proof!))).toHaveLength(7);
-    expect(names(standards!)).toEqual(["CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "Latest release", "MCP server: read, propose only"]);
+    expect(names(standards!)).toEqual(["CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "SLSA 3", "Reproducible build: source tarball, byte for byte", "Latest release", "MCP server: read, propose only"]);
     expect(new Set(Object.values(colour(standards!)))).toEqual(new Set(["2563eb"]));
     // 30 Nov (repo audit): JUDGES.md's badges in the same scheme, each badge the colour of its meaning here.
     const judges = readFileSync(new URL("../JUDGES.md", import.meta.url), "utf8");
@@ -113,13 +114,32 @@ describe("README badges", () => {
     // 22 Nov (the owner: "14 → 0"): the blind run → the same cases after the fixes, each from its record.
     const evalName = `Held-out eval v${n}, offline: ${ev.totals.purser_script.wrong_payments} → ${after.totals.purser_script.wrong_payments} wrong payments`;
     const mutationName = `Mutation tests: ${mutationCaught()} of ${mutationCaught()} caught`;
-    expect(names(qualityLine).slice(3)).toEqual(["TLA+ model: 1,102,845 states, 0 errors", "Dafny: verified", evalName, mutationName, "CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "Latest release", "MCP server: read, propose only"]);
+    expect(names(qualityLine).slice(3)).toEqual(["TLA+ model: 1,102,845 states, 0 errors", "Dafny: verified", evalName, mutationName, "Mozilla HTTP Observatory: kit11.max-31b.workers.dev", "Mozilla HTTP Observatory: purser-try.max-31b.workers.dev", "CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "SLSA 3", "Reproducible build: source tarball, byte for byte", "Latest release", "MCP server: read, propose only"]);
     expect(qualityLine).toContain(`-${ev.totals.purser_script.wrong_payments}_%E2%86%92_${after.totals.purser_script.wrong_payments}_wrong_payments-`);
     expect(qualityLine).toContain(`](docs/evals/adversarial-v${n}.md)`);
     expect(readme).not.toMatch(/worst-case AI[^\n]*0 wrong payments|worst--case_AI/);
     expect(topLine).toContain("[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)");
     expect(qualityLine).toContain("actions/workflows/github-code-scanning/codeql/badge.svg");
-    expect(readme).not.toMatch(/\[!\[SLSA/);
+    // 30 Nov 2026: SLSA Build Level 3, once slsa-verifier passed with the tag pinned on the releases since v1.5.0 (and
+    // v1.4.0), checked again nightly by release-verify.yml with slsa-verifier pinned by version and SHA-256; and the
+    // reproducible build, the source tarball rebuilt from the tag byte for byte by the same workflow
+    // (docs/security/release-verification.md). The official SLSA badge image, in the standards row.
+    const verify = read(".github/workflows/release-verify.yml");
+    expect(verify).toMatch(/SLSA_VERIFIER_SHA256: [0-9a-f]{64}\n/);
+    expect(verify).toContain('--source-uri "github.com/$REPO" --source-tag "$TAG"');
+    expect(verify).toContain("release-reproduce.sh");
+    expect(verify).toMatch(/schedule:\n {4}- cron: /);
+    expect(qualityLine).toContain("[![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](docs/security/release-verification.md#slsa-build-level-3)");
+    expect(qualityLine).toContain("[![Reproducible build: source tarball, byte for byte](https://img.shields.io/badge/reproducible_build-source_tarball%2C_byte_for_byte-2563eb?style=flat-square&labelColor=0b1730)](docs/security/release-verification.md#reproducible-build)");
+    const rv = read("docs/security/release-verification.md");
+    expect(rv).toContain("PASSED: SLSA verification passed");
+    expect(rv).toContain("REPRODUCED: x402-business-agents-v1.5.4.tar.gz rebuilt from the tag is the published file, byte for byte");
+    // Mozilla HTTP Observatory: shields.io's live reading of the public result (not a file in the repository), one per
+    // public site, in the proof row's green, linked to Mozilla's public result page; observatory.yml fails below A.
+    for (const h of ["kit11", "purser-try"]) expect(qualityLine).toContain(`[![Mozilla HTTP Observatory: ${h}.max-31b.workers.dev](https://img.shields.io/mozilla-observatory/grade/${h}.max-31b.workers.dev?style=flat-square&labelColor=0b1730&color=15803d&label=observatory%2C%20${h})](https://developer.mozilla.org/en-US/observatory/analyze?host=${h}.max-31b.workers.dev)`);
+    expect(read(".github/workflows/observatory.yml")).toContain('if (!["A+", "A"].includes(r.grade) || r.tests_failed !== 0)');
+    // No accessibility badge until axe-core's nightly run has no serious or critical violation (docs/evidence/accessibility-axe.md).
+    expect(readme).not.toMatch(/\[!\[axe/i);
     // 30 Nov: two live badges, neither read from a file in the repository: OpenSSF Scorecard's own badge (scorecard.yml
     // publishes its results), and the latest release, which shields.io reads from GitHub's releases API in the brand's
     // blue. Coverage stays a static badge from docs/badges/coverage.json (no endpoint badge, above).
@@ -178,6 +198,35 @@ describe("README badges", () => {
     expect(readme).not.toContain("youtu.be/n3HLVGROJc4");
     expect(readme).toContain("(https://kit11.max-31b.workers.dev/proof)");
     expect(readme).not.toContain("kCUsFHrxE-o");
+  });
+
+  // 30 Nov, the owner asked for the awesome-github-badges and shieldcn badges. The first screen stays as it was (a badge
+  // wall beside no customers reads badly): the full set is docs/badges.md, and the README gains one row, under "More",
+  // of the live ones that say most about the project's health. Every badge in it is read live from GitHub by shields.io
+  // (the workflows' state in their own green or red, never recoloured; the counts in the brand's blue), except Node's,
+  // a static badge whose text is package.json's engines field, word for word. Still no shields.io endpoint or dynamic
+  // badge (the rule above): shields.io could not fetch raw.githubusercontent.com on 24 Nov. shieldcn can, so its badges
+  // that read a file are on docs/badges.md (test/badges-page.test.ts).
+  it("has one project-health row under More, live from GitHub, linked to docs/badges.md", () => {
+    const at = lines.indexOf("**Project health**, live ([every badge and chart](docs/badges.md)):");
+    expect(at).toBe(lines.indexOf("## More") + 2);
+    const row = lines[at + 2]!;
+    expect(lines.filter((l) => l.startsWith("**Project health**"))).toHaveLength(1);
+    expect(names(row)).toEqual(["OSV-Scanner: live", "Nightly evidence: live", "Dependabot updates: live", "Last commit: live", "Commit activity: live", "Open issues: live", "Open pull requests: live", "Top language: live", "Node.js: package.json engines"]);
+    const imgs = [...row.matchAll(/\]\((https:\/\/img\.shields\.io\/[^)]+)\)/g)].map((m) => m[1]!);
+    expect(imgs).toHaveLength(9);
+    for (const u of imgs) {
+      expect(u).toContain("style=flat-square&labelColor=0b1730");
+      if (u.includes("/actions/workflow/status/")) expect({ u, recoloured: /[?&]color=/.test(u) }).toEqual({ u, recoloured: false });
+      else expect({ u, blue: /[?&]color=2563eb|-2563eb\?/.test(u) }).toEqual({ u, blue: true });
+      if (u.includes("/github/")) expect(u).toContain("/agamemnon-coder/x402-business-agents");
+    }
+    for (const w of [...row.matchAll(/\/actions\/workflow\/status\/agamemnon-coder\/x402-business-agents\/([\w.-]+\.yml)/g)].map((m) => m[1]!)) expect(existsSync(new URL(`../.github/workflows/${w}`, import.meta.url))).toBe(true);
+    const engines = (JSON.parse(read("package.json")) as { engines: { node: string } }).engines.node;
+    const enc = (t: string) => encodeURIComponent(t.replace(/-/g, "--").replace(/_/g, "__"));
+    expect(row).toContain(`[![Node.js: package.json engines](https://img.shields.io/badge/node-${enc(engines)}-2563eb?style=flat-square&labelColor=0b1730)](package.json)`);
+    // Below the first screen: after the demo, the steps, the proof and How it works.
+    expect(at).toBeGreaterThan(lines.indexOf("## Try it in 2 minutes"));
   });
 
   // Since 13 Nov (the enterprise README): three proofs, each with its record, and "test money only". 21 Nov 2026: the

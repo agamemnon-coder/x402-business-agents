@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![213 tables, each once, by protection level](https://img.shields.io/badge/tables-213_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 19 tables](https://img.shields.io/badge/Secret-19_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 135 tables](https://img.shields.io/badge/Restricted-135_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 59 tables](https://img.shields.io/badge/Internal-59_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![220 tables, each once, by protection level](https://img.shields.io/badge/tables-220_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 19 tables](https://img.shields.io/badge/Secret-19_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 137 tables](https://img.shields.io/badge/Restricted-137_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 64 tables](https://img.shields.io/badge/Internal-64_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 135
-  "Internal" : 59
+  "Restricted" : 137
+  "Internal" : 64
   "Secret" : 19
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 213 tables, each named once; Restricted 135, Internal 59, Secret 19; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 220 tables, each named once; Restricted 137, Internal 64, Secret 19; none Public.</sub>
 
 ### Secret
 
@@ -97,6 +97,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `sales`, `sale_settlements`, `sale_settlements_v2`, `upstream_purchases`, `x402_payments`, `mandates`, `airi_purchases`, `icc_purchases`, `clearing_ops` | Restricted | `amount`, `body_json`, `budget_cents`, `cap_cents`, `cents`, `description`, `party`, `payer`, `price_cents`, `terms_json` | Sales, purchases and mandates of agents (x402, AIRI, ICC); runner SQLite, relay DO |
 | `metal_accounts`, `chain_credits`, `quarantines`, `tokenize_txs` | Restricted | `address`, `amount_base_units`, `amount_units`, `from_addr`, `from_address`, `raw`, `to_address` | On-chain money (testnet): wallets, credits, quarantines, tokenisation; runner SQLite |
 | `erp_sync`, `t0_postings`, `t0_records`, `t0_payment_bookings`, `controller_proposals` | Restricted | none | Accounting and ERP sync (records sent out; each payment's T:0 entry); runner SQLite |
+| `pilot_requests`, `pilot_idem` | Restricted | `email`, `message`, `name` | Pilot requests from /business: name, company, work e-mail, an optional message and the time, kept 12 months; and, for ten minutes, each request's key against duplicates (src/business/pilotRequest.ts, worker/src/pilotDesk.ts); relay DO |
 | `disputes`, `dispute_decisions`, `try_feedback` | Restricted | `customer`, `note` | Disputes (customer claims and evidence) and the demo visitors' free-text feedback; runner SQLite |
 | `agent_messages`, `world_events` | Restricted | `payload_json`, `text` | Agent messages and world events (may quote invoice data); runner SQLite |
 | `inbox`, `hooks`, `ar_cache` | Restricted | `body`, `message` | Relay inbox, webhook bodies and the Airwallex read cache (balances); relay DO |
@@ -105,6 +106,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `compliance_summaries` | Restricted | `body_json` | The runner's compliance evidence in short as last pushed, one row per company: counts per framework and control and the control map's gaps, no audit row, subject or payload (cloud/src/compliance.ts); D1 (cloud) |
 | `money_loops` | Restricted | `body_json` | The runner's money loop in short as last pushed, one row per company: cash, the forecast, FX and the receivables by invoice number and amount, no customer, contact or payer name and no reminder text (cloud/src/moneyLoop.ts); D1 (cloud) |
 | `engine_audit_checkpoints`, `engine_checkpoint_anchors` | Internal |  | Signed audit checkpoints of a company's engine and its money rows' signed intents, and the latest checkpoint's number and id kept apart from them (30 Nov): row counts, hashes, public keys and signatures, no amount and no name; engine DO, D1 (cloud) |
+| `engine_checkpoint_resets`, `engine_checkpoint_keys` | Internal |  | Each start afresh of a company engine's checkpoints (when, why, how many were stored, the key id, when the owners were told) and the public keys that sign its checkpoints (security review, 30 Nov): no amount and no name; D1 (cloud) |
+| `target_activations`, `engine_placements`, `engine_confirmations` | Internal |  | When a new alert target, webhook or chat hook starts to hear and who confirmed it (ids of the target and the people only, never the target itself); where each company's engine object lives (eu or global); whether an approval's confirmation reached an alert target (a proposal id, a state and a reason in words, never a target) (security review, 30 Nov); D1 (cloud), engine DO |
 | `rate_hits`, `daily_counts`, `engine_companies`, `storage_use`, `push_log`, `push_told`, `ar_calls`, `ar_minute`, `awx_fx_calls`, `mi_calls`, `alta_tx_calls`, `awx_act_spend`, `awx_events`, `awx_routes`, `status_checks`, `locks`, `autopilot_lease`, `autopilot_items`, `autopilot_state`, `agent_claims`, `agent_cursors`, `tokenize_state`, `settings`, `kv`, `cloud_feed_sent` | Internal | `cents`, `endpoint`, `target` | Counters, quotas and limits: no personal data; D1, DO, runner SQLite |
 | `awx_fx_cache`, `mi_cache`, `alta_tx_cache`, `finality_certificates`, `finality_evidence`, `finality_pending`, `tap_agents`, `tap_nonces`, `tap_rail_nonces` | Internal | `body` | Public reference data cached: FX rates, chain reads, finality, TAP keys and nonces; relay DO, runner SQLite |
 | `policy_versions`, `config_snapshots` | Internal | none | Policy and configuration snapshots (no personal data); runner SQLite |

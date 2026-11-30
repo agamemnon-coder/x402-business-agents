@@ -21,7 +21,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { ORIGIN, testCloud, type TestCloud, type TestTenant, stepUpHeaders } from "./support/cloud.js";
 
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 const NOW = new Date("2026-11-08T12:00:00Z");
@@ -61,10 +61,12 @@ beforeEach(async () => {
 afterEach(() => { c.close(); rmSync(dir, { recursive: true, force: true }); vi.restoreAllMocks(); });
 
 const target = () => ({ url: ORIGIN, key: t.key, fetch: c.fetch });
-const add = (channel: string, value: string) => c.req("POST", "/v1/alerts/targets", { key: t.session, body: { channel, target: value } });
+/** Who hears about payments takes a fresh passkey assertion (cloud/src/stepUp.ts ASSERTION_ROUTES). */
+const up = () => stepUpHeaders(c, t.session, t.ownerPasskey);
+const add = async (channel: string, value: string) => c.req("POST", "/v1/alerts/targets", { key: t.session, headers: await up(), body: { channel, target: value } });
 async function allTargets() {
   for (const [ch, v] of [["whatsapp", PHONE], ["email", EMAIL], ["slack", SLACK], ["teams", TEAMS]] as const) expect((await add(ch, v)).status).toBe(201);
-  await c.req("POST", "/v1/webhook", { key: t.session, body: { url: "https://hooks.example/purser" } });
+  await c.req("POST", "/v1/webhook", { key: t.session, headers: await up(), body: { url: "https://hooks.example/purser" } });
 }
 async function fileForCfo(): Promise<string> {
   await pushToCloud(db, target(), NOW);
@@ -107,7 +109,8 @@ describe("an approval alert on every channel", () => {
     expect(teams.attachments[0]!.content.actions[0]!.url).toBe(link);
     expect(teams.attachments[0]!.content.body.map((b) => b.text).join(" ")).toContain("Bergtex");
     // The signed webhook: the event as before, ids and amounts only, no payee's name.
-    const hook = JSON.parse(to("hooks.example")[0]!.body) as { type: string; data: Record<string, string> };
+    // (Setting it was told to every owner first, security.webhook_set: the approval is the event after.)
+    const hook = to("hooks.example").map((x) => JSON.parse(x.body) as { type: string; data: Record<string, string> }).find((x) => x.type === "approval.needed")!;
     expect(hook.type).toBe("approval.needed");
     expect(JSON.stringify(hook)).not.toMatch(/Bergtex/);
     // Nothing that approves: no token, no code, no reply word; the only link is the console's page, without a query.
@@ -239,8 +242,8 @@ describe("alert targets", () => {
 
   it("are removed by a signed-in owner, and the removal is recorded", async () => {
     const a = await add("email", EMAIL);
-    expect((await c.req("DELETE", `/v1/alerts/targets/${a.json.id as string}`, { key: t.session })).status).toBe(200);
-    expect((await c.req("DELETE", `/v1/alerts/targets/${a.json.id as string}`, { key: t.session })).status).toBe(404);
+    expect((await c.req("DELETE", `/v1/alerts/targets/${a.json.id as string}`, { key: t.session, headers: await up() })).status).toBe(200);
+    expect((await c.req("DELETE", `/v1/alerts/targets/${a.json.id as string}`, { key: t.session, headers: await up() })).status).toBe(404);
     const kinds = ((await c.req("GET", "/v1/security/events", { key: t.session })).json.items as { kind: string }[]).map((e) => e.kind);
     expect(kinds).toEqual(expect.arrayContaining(["alert.target_added", "alert.target_removed"]));
   });

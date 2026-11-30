@@ -14,12 +14,22 @@ describe("Checked on every change", () => {
   // Outside audit, 22 November: the list said 8 jobs and named two that do not run on every change (interop, CodeQL)
   // while leaving out formal, formal-dafny and reuse. It is now every job of ci.yml, in its order, read from ci.yml here.
   it("lists every job of ci.yml, in its order, and the checks outside it apart, each saying when it runs", () => {
-    const top = [...ci.slice(ci.indexOf("\njobs:\n")).matchAll(/^ {2}([a-z][a-z0-9-]*):$/gm)].map((m) => m[1]);
+    // 30 Nov: the test job runs in parts side by side (static, four shards, test-extra) and the job named test merges
+    // them; changes decides whether a pull request is documentation only. Those helper jobs report under the test
+    // check (or decide), so the page lists the checks a person reads: every other job, in ci.yml's order.
+    const HELPERS = ["changes", "static", "test-shard", "test-extra"];
+    const all = [...ci.slice(ci.indexOf("\njobs:\n")).matchAll(/^ {2}([a-z][a-z0-9-]*):$/gm)].map((m) => m[1]!);
+    expect(all.slice(0, HELPERS.length)).toEqual(HELPERS);
+    const top = all.filter((j) => !HELPERS.includes(j));
     expect(top.length).toBe(10);
     expect(ciJobs().map((j) => j.job)).toEqual(top);
-    // ci.yml runs every job on every push to main and every pull request: no job has an if: or a paths filter.
+    // ci.yml runs on every push to main and every pull request, with no paths filter. The only job conditions: test
+    // merges its parts unless the run was cancelled, and the four browser jobs are skipped on a pull request that
+    // changes documentation only (scripts/ci-changes.ts), and run whenever changes did not succeed.
     expect(ci).toMatch(/^on:\n(?:.*\n)*? {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
-    expect(ci).not.toMatch(/^ {4}if:/m);
+    const conditions = [...ci.matchAll(/^ {2}([a-z][a-z0-9-]*):\n(?: {4}[^\n]*\n)*? {4}if: ([^\n]+)$/gm)].map((m) => [m[1], m[2]]);
+    const skip = "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs-only != 'true') }}";
+    expect(conditions).toEqual([["test", "${{ !cancelled() }}"], ["judge", skip], ["try-walk", skip], ["webkit", skip], ["firefox", skip]]);
     expect(ci.slice(0, ci.indexOf("\njobs:\n"))).not.toMatch(/paths/);
     expect(otherChecks().map((j) => j.job)).toEqual(["interop", "CodeQL"]);
     expect(tap).toMatch(/^ {2}interop:$/m);

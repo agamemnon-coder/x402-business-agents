@@ -20,12 +20,16 @@ export interface Invoice {
 export interface InvoiceDetail extends Invoice { earlier_versions?: { version: number; replaced_at: string }[] }
 export interface InvoicePage { items: Invoice[]; next_cursor: string | null }
 
+/** Where a proposal stands (OpenAPI: Proposal.status): PENDING_APPROVAL waits for the CFO's passkey. */
+export type ProposalStatus = "PENDING_APPROVAL" | "APPROVED" | "EXECUTED" | "FAILED" | "REJECTED" | "EXPIRED";
+export const PROPOSAL_STATUSES: readonly ProposalStatus[] = ["PENDING_APPROVAL", "APPROVED", "EXECUTED", "FAILED", "REJECTED", "EXPIRED"];
+
 /** A payment proposal: the exact terms the CFO's passkey signs (OpenAPI: Proposal). */
 export interface Proposal {
   id: string;
   kind: string;
   /** PENDING_APPROVAL waits for the CFO; APPROVED, EXECUTED, FAILED, REJECTED or EXPIRED after. */
-  status: string;
+  status: ProposalStatus;
   terms_sha256: string;
   challenge?: string;
   facts?: [string, string][];
@@ -68,6 +72,10 @@ export class PurserError extends Error {
   }
 }
 
+/** This client's version, sent in its User-Agent (purser-client/<version>); the package's own (test/sdk-typescript.test.ts). */
+export const VERSION = "1.6.0";
+export const USER_AGENT = `purser-client/${VERSION}`;
+
 export interface PurserOptions {
   /** Your Purser Cloud, like https://purser.example.com (https; http only for localhost). */
   baseUrl: string;
@@ -75,7 +83,34 @@ export interface PurserOptions {
   apiKey: string;
   /** Another fetch (a test's, a proxy's); the platform's by default. */
   fetch?: (input: string, init?: RequestInit) => Promise<Response>;
+  /** Each request (each try, when a read is tried again) is given up after this many milliseconds: 30,000 by default; 0 for none. */
+  timeoutMs?: number;
+  /** Aborts every request of this client, and any wait before a retry, when it fires. */
+  signal?: AbortSignal;
+  /**
+   * How many more times a read (GET) is tried after a 429 or a 5xx answer: 2 by default, 0 for none. It waits as the
+   * answer's Retry-After says (seconds or a date, at most a minute), else 0.5 s, 1 s, 2 s... with jitter. Filing a
+   * payment (a POST) is never tried again by the client.
+   */
+  retries?: number;
 }
+
+/** Whether an answer's status is worth asking again (a read only): too many requests, or the server's fault. */
+export const RETRYABLE = (status: number): boolean => status === 429 || (status >= 500 && status <= 599);
+
+/** How long to wait before retry n (1 for the first), in milliseconds: Retry-After when usable, else backoff with jitter. */
+export function retryDelay(attempt: number, retryAfter: string | null, now = Date.now(), random = Math.random): number {
+  const MAX = 60_000;
+  const v = retryAfter?.trim() ?? "";
+  if (/^\d+$/.test(v)) return Math.min(Number(v) * 1000, MAX);
+  const at = v ? Date.parse(v) : Number.NaN;
+  if (!Number.isNaN(at)) return Math.min(Math.max(at - now, 0), MAX);
+  const base = Math.min(500 * 2 ** (attempt - 1), 8_000);
+  return Math.round(base / 2 + random() * (base / 2));
+}
+
+/** The environment where there is one (Node, Bun, Deno's process); none in a browser or a Worker without it. */
+const platformEnv = (): Record<string, string | undefined> => (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
 
 export interface ListInvoicesQuery { status?: string; dueFrom?: string; dueTo?: string; limit?: number; cursor?: string }
 
@@ -86,6 +121,9 @@ export class Purser {
   readonly #base: string;
   readonly #key: string;
   readonly #fetch: (input: string, init?: RequestInit) => Promise<Response>;
+  readonly #timeoutMs: number;
+  readonly #signal: AbortSignal | undefined;
+  readonly #retries: number;
 
   constructor(o: PurserOptions) {
     const url = new URL(o.baseUrl);
@@ -94,10 +132,18 @@ export class Purser {
     this.#base = url.origin;
     this.#key = o.apiKey;
     this.#fetch = o.fetch ?? ((i, init) => fetch(i, init));
+    const whole = (v: number | undefined, d: number, what: string) => {
+      if (v === undefined) return d;
+      if (!Number.isInteger(v) || v < 0) throw new Error(`${what} must be a whole number, 0 or more`);
+      return v;
+    };
+    this.#timeoutMs = whole(o.timeoutMs, 30_000, "timeoutMs");
+    this.#retries = whole(o.retries, 2, "retries");
+    this.#signal = o.signal;
   }
 
-  /** A client from PURSER_URL and PURSER_API_KEY. */
-  static fromEnv(env: Record<string, string | undefined> = process.env): Purser {
+  /** A client from PURSER_URL and PURSER_API_KEY (the platform's environment, where it has one). */
+  static fromEnv(env: Record<string, string | undefined> = platformEnv()): Purser {
     return new Purser({ baseUrl: env.PURSER_URL ?? "", apiKey: env.PURSER_API_KEY ?? "" });
   }
 
@@ -107,7 +153,7 @@ export class Purser {
     const qs = new URLSearchParams(Object.entries(query ?? {}).filter((e): e is [string, string | number] => e[1] !== undefined).map(([k, v]) => [k, String(v)]));
     const search = qs.toString();
     const url = `${this.#base}${path.replace("{id}", encodeURIComponent(id ?? ""))}${search ? `?${search}` : ""}`;
-    const res = await this.#fetch(url, { method, headers: { authorization: `Bearer ${this.#key}`, accept: "application/json" } });
+    const res = await this.#send(url, method);
     const text = await res.text();
     let body: unknown = null;
     try { body = text ? JSON.parse(text) : null; } catch { /* not JSON: said below */ }
@@ -117,6 +163,23 @@ export class Purser {
     }
     if (body === null) throw new PurserError(res.status, "not_json", "the answer was not JSON");
     return body as T;
+  }
+
+  /** One request, with the timeout and the client's signal; a read tried again after a 429 or a 5xx, as `retries` says. */
+  async #send(url: string, method: string): Promise<Response> {
+    const tries = method === "GET" ? this.#retries + 1 : 1;
+    for (let attempt = 1; ; attempt++) {
+      this.#signal?.throwIfAborted();
+      const signals = [this.#signal, this.#timeoutMs ? AbortSignal.timeout(this.#timeoutMs) : undefined].filter((x): x is AbortSignal => x !== undefined);
+      const res = await this.#fetch(url, {
+        method,
+        headers: { authorization: `Bearer ${this.#key}`, accept: "application/json", "user-agent": USER_AGENT },
+        ...(signals.length ? { signal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) } : {}),
+      });
+      if (attempt >= tries || !RETRYABLE(res.status)) return res;
+      await res.body?.cancel().catch(() => undefined);
+      await sleep(retryDelay(attempt, res.headers.get("retry-after")), this.#signal);
+    }
   }
 
   /** Who is calling: the company and this key's scopes. */
@@ -166,4 +229,14 @@ export class Purser {
   async getProposal(id: string): Promise<Proposal> {
     return (await this.#call<{ proposal: Proposal }>("getProposal", id)).proposal;
   }
+}
+
+/** Waits, or rejects as soon as the signal fires. */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason); return; }
+    const stop = () => { clearTimeout(t); reject(signal!.reason); };
+    const t = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms);
+    signal?.addEventListener("abort", stop, { once: true });
+  });
 }

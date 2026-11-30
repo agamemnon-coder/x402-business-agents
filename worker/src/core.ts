@@ -4,6 +4,7 @@
 // signature itself. Its own checks (origin, hash, queue and rate limits, the enrolment code) only refuse early.
 
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
+import { stampCommit } from "../../src/ui/buildStamp.js";
 import { ROBOTS_TXT, SITEMAP_XML, canonicalUrl, isIndexable } from "../../src/lib/siteIndex.js";
 import { DAY_CACHE, IMMUTABLE_CACHE } from "../../src/ui/assetVersions.js";
 import { verifyAssertion, type PublicKeyXY } from "./webauthn.js";
@@ -208,8 +209,12 @@ const ROOT_ICONS = ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/i
  * (src/lib/siteIndex.ts, the owner's choice of 20 Nov) is answered without the common noindex and names its canonical
  * address in a Link header; every other answer keeps `x-robots-tag: noindex, nofollow`.
  */
-export function pageResponse(req: Request, pages: Pages): Response | null {
-  const res = routePage(req, pages);
+/**
+ * `build.sha`: the commit this Worker runs (its GIT_SHA var, stamped by scripts/deploy.ts): each page's footer slot shows
+ * "Running commit <sha>" with it, and nothing without it (src/ui/buildStamp.ts; 30 Nov, the owner).
+ */
+export function pageResponse(req: Request, pages: Pages, build: { sha?: string | null } = {}): Response | null {
+  const res = routePage(req, pages, build.sha ?? null);
   const url = new URL(req.url);
   if (!res || res.status !== 200 || !isIndexable(url.pathname, url.search) || !(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
   res.headers.delete("x-robots-tag");
@@ -217,11 +222,11 @@ export function pageResponse(req: Request, pages: Pages): Response | null {
   return res;
 }
 
-function routePage(req: Request, pages: Pages): Response | null {
+function routePage(req: Request, pages: Pages, sha: string | null): Response | null {
   if (req.method !== "GET" && req.method !== "HEAD") return null;
   const url = new URL(req.url);
   const path = url.pathname;
-  const page = (body: string, csp: string) => new Response(body, { headers: { ...PAGE_HEADERS, "content-security-policy": csp } });
+  const page = (body: string, csp: string) => new Response(stampCommit(body, sha), { headers: { ...PAGE_HEADERS, "content-security-policy": csp } });
   // A static file asked for with its content version (?v=, src/ui/assetVersions.ts; Pages.versions, from the bytes at
   // build) is cached for a year, immutable (site audit, 19 Nov, finding 6); without it, or with an old one, for a day.
   const cacheFor = (assetPath: string) => {
@@ -324,8 +329,8 @@ export const CONNECT_PATHS: ReadonlySet<string> = new Set(["/mcp", "/connect"]);
 export const CONNECT_DOCS = "/docs#connect-ai";
 
 /** Any other address: the clean 404 page when the bundle has one, else plain text. */
-export function notFoundResponse(pages: Pages): Response {
-  if (pages.notFound && pages.csp.notFound) return new Response(pages.notFound, { status: 404, headers: { ...PAGE_HEADERS, "content-security-policy": pages.csp.notFound } });
+export function notFoundResponse(pages: Pages, build: { sha?: string | null } = {}): Response {
+  if (pages.notFound && pages.csp.notFound) return new Response(stampCommit(pages.notFound, build.sha ?? null), { status: 404, headers: { ...PAGE_HEADERS, "content-security-policy": pages.csp.notFound } });
   return new Response("not found", { status: 404, headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
 }
 
@@ -367,7 +372,7 @@ const SESSION_CHALLENGE_MS = 2 * 60 * 1000;
 const randomB64u = (n: number) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 /** Compares secrets through their digests, in constant time. */
-async function sameSecret(given: string, expected: string): Promise<boolean> {
+export async function sameSecret(given: string, expected: string): Promise<boolean> {
   if (!expected) return false;
   const [a, b] = await Promise.all([sha256Hex(given), sha256Hex(expected)]);
   let diff = 0;

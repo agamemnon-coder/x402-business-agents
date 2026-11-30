@@ -1,6 +1,6 @@
 # Purser Python client
 
-A small client for Purser Cloud's API, standard library only (`urllib`, Python 3.8 or later). It lists invoices,
+A small client for Purser Cloud's API, standard library only (`urllib`, Python 3.10 or later; CI runs its tests on 3.10 to 3.14). It lists invoices,
 proposes an invoice's payment for the CFO's approval and reads a proposal's status. It calls only the operations of
 [`openapi/purser.yaml`](../../openapi/purser.yaml), under their `operationId`s (`test/sdk-python.test.ts` checks every
 one).

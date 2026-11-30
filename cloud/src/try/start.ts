@@ -16,6 +16,7 @@ import { randomInt } from "node:crypto";
 import { randomToken, sameString, sha256Hex } from "../crypto.js";
 import type { EngineApi } from "../engine/api.js";
 import { bump } from "../auth.js";
+import { DEFAULT_PLACEMENT, type Placement } from "../engine/placement.js";
 import type { Sql } from "../store.js";
 import { num, on, readSwitches, tokensOf, type Pool, type Switches } from "./switches.js";
 
@@ -100,6 +101,23 @@ export async function addressKey(sql: Sql, ip: string, now: Date): Promise<strin
   return sha256Hex(`${await saltOf(sql, now)}:${addressPrefix(ip)}`);
 }
 
+/**
+ * Starts under one name in the last 60 minutes, this one included (30 Nov). Counted per minute and summed, so the limit
+ * holds across the turn of the hour; the name before the hour is read too, because an address key changes with each
+ * UTC day's salt (a start at 23:59 and one at 00:01 are one address). Before, a clock-hour window let a script start up
+ * to twice the limit around the hour (the red team's rate-ipv6-48: 24 starts against 20 across 17:00 UTC). Two starts
+ * at the same instant may both read the other's count: the limit then refuses one too many, never one too few.
+ */
+async function startsInLastHour(sql: Sql, nameAt: (when: Date) => Promise<string>, now: Date): Promise<number> {
+  const nowS = Math.floor(now.getTime() / 1000);
+  const name = await nameAt(now);
+  await bump(sql, name, Math.floor(nowS / 60) * 60, 1);
+  const names = [...new Set([name, await nameAt(new Date(now.getTime() - 3_600_000))])];
+  let n = 0;
+  for (const b of names) n += (await sql.first<{ n: number }>("SELECT COALESCE(SUM(count), 0) AS n FROM rate_hits WHERE bucket = ? AND window_start > ?", [b, nowS - 3_600]))?.n ?? 0;
+  return n;
+}
+
 /** Salts older than 48 hours are deleted (the sweep calls this). */
 export async function dropOldSalts(sql: Sql, now: Date): Promise<number> {
   // A day's salt is made at the earliest when the day begins: it goes once 48 hours have passed since then.
@@ -131,7 +149,7 @@ async function switchesOrPaused(sql: Sql): Promise<Switches> {
   try { return await readSwitches(sql); } catch { throw new TryRefused(503, "paused", "The hands-on demo is paused right now. Please try again later."); }
 }
 
-export async function startCompany(a: { sql: Sql; engine: (tenantId: string) => EngineApi; config: TryConfig; secret: string; ip: string; token?: string; now: Date }): Promise<StartAnswer> {
+export async function startCompany(a: { sql: Sql; engine: (tenantId: string) => EngineApi; config: TryConfig; secret: string; ip: string; token?: string; now: Date; placement?: Placement }): Promise<StartAnswer> {
   const { sql, now } = a;
   const s = await switchesOrPaused(sql);
   if (!on(s, "starts")) throw new TryRefused(503, "paused", "The hands-on demo is paused right now. Please try again later.");
@@ -139,19 +157,17 @@ export async function startCompany(a: { sql: Sql; engine: (tenantId: string) => 
   let addr: string | null = null;
   if (pool === "public") {
     addr = await addressKey(sql, a.ip, now);
-    const hour = Math.floor(now.getTime() / 3_600_000) * 3_600;
-    if ((await bump(sql, `trystart-addr:${addr}`, hour, 1)) > num(s, "starts_per_address_hour")) {
+    if ((await startsInLastHour(sql, async (d) => `trystart-addr:${await addressKey(sql, a.ip, d)}`, now)) > num(s, "starts_per_address_hour")) {
       throw new TryRefused(429, "limit", "Enough test companies were started from this network in the last hour. Please try again in an hour.");
     }
     // Many /64s of one /48 count together as well, so rotating through them cannot use up the day's public starts.
     const wide = addressPrefix48(a.ip);
-    if (wide && (await bump(sql, `trystart-48:${await sha256Hex(`${await saltOf(sql, now)}:${wide}`)}`, hour, 1)) > num(s, "starts_per_48_hour")) {
+    if (wide && (await startsInLastHour(sql, async (d) => `trystart-48:${await sha256Hex(`${await saltOf(sql, d)}:${wide}`)}`, now)) > num(s, "starts_per_48_hour")) {
       throw new TryRefused(429, "limit", "Enough test companies were started from this network in the last hour. Please try again in an hour.");
     }
   } else {
     // The event and jury pools keep no address with the company, but a start still counts against its keyed address.
-    const hour = Math.floor(now.getTime() / 3_600_000) * 3_600;
-    if ((await bump(sql, `trystart-pooled:${await addressKey(sql, a.ip, now)}`, hour, 1)) > num(s, "starts_per_address_hour_pooled")) {
+    if ((await startsInLastHour(sql, async (d) => `trystart-pooled:${await addressKey(sql, a.ip, d)}`, now)) > num(s, "starts_per_address_hour_pooled")) {
       throw new TryRefused(429, "limit", "Enough test companies were started from this network in the last hour. Please try again in an hour.");
     }
   }
@@ -173,6 +189,8 @@ export async function startCompany(a: { sql: Sql; engine: (tenantId: string) => 
     { sql: "INSERT INTO tenants (id, slug, name, language, created_at) VALUES (?, ?, ?, 'en', ?)", params: [tenant, tenant, name, iso] },
     { sql: "INSERT INTO users (tenant_id, id, display_name, email, role, created_at) VALUES (?, ?, ?, NULL, 'owner', ?)", params: [tenant, user, VISITOR_NAME, iso] },
     { sql: "INSERT INTO try_companies (tenant_id, created_at, expires_at, pool, addr, visitor_sha256) VALUES (?, ?, ?, ?, ?, ?)", params: [tenant, iso, expiresAt, pool, addr, await sha256Hex(visitorToken)] },
+    // Where its engine lives (../engine/placement.ts; security review item 5): the deployment's setting, the EU by default.
+    { sql: "INSERT OR IGNORE INTO engine_placements (tenant_id, jurisdiction, at) VALUES (?, ?, ?)", params: [tenant, a.placement ?? DEFAULT_PLACEMENT, iso] },
   ]);
   // The engine's treasury of test money and its suppliers on file (safe to repeat; the engine also seeds itself once).
   await a.engine(tenant).seed();

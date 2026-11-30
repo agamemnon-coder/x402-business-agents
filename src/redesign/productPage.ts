@@ -70,5 +70,5 @@ export function productPage(o: { key: MoreKey; title: string; description: strin
   <p class="lead">${esc(o.lead)}</p>
   ${o.body}
 </div></main>`;
-  return page({ title: o.title, description: o.description, tab: o.key, css: o.css ? `${PRODUCT_CSS}\n${o.css}` : PRODUCT_CSS, body, source: o.source, real: o.real, ...(o.js === undefined ? {} : { js: o.js, stage: false }) });
+  return page({ title: o.title, description: o.description, path: `/${o.key}`, tab: o.key, css: o.css ? `${PRODUCT_CSS}\n${o.css}` : PRODUCT_CSS, body, source: o.source, real: o.real, ...(o.js === undefined ? {} : { js: o.js, stage: false }) });
 }

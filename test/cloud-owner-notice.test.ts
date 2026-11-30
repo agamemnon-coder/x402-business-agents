@@ -14,7 +14,7 @@ import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, cloudAssertion, issueRecovery, ORIGIN, RP, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
+import { addPerson, cloudAssertion, issueRecovery, ORIGIN, RP, signIn, testCloud, type TestCloud, type TestPerson, type TestTenant, stepUpHeaders } from "./support/cloud.js";
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
 afterAll(() => { vi.useRealTimers(); });
@@ -31,7 +31,7 @@ async function world(): Promise<World> {
   const b = await addPerson(c, "acme", t.session, "owner", "Bea Owner");
   const d = await addPerson(c, "acme", t.session, "owner", "Dirk Owner");
   for (const [id, email] of ([[t.owner, "anna@acme.test"], [b.id, "bea@acme.test"], [d.id, "dirk@acme.test"]] as [string, string][])) await c.env.sql.run("UPDATE users SET email = ? WHERE tenant_id = ? AND id = ?", [email, t.id, id]);
-  expect((await c.req("POST", "/v1/webhook", { key: t.session, body: { url: "https://hooks.example.com/purser" } })).status).toBe(200);
+  expect((await c.req("POST", "/v1/webhook", { key: t.session, headers: await stepUpHeaders(c, t.session, t.ownerPasskey), body: { url: "https://hooks.example.com/purser" } })).status).toBe(200);
   const hooks: World["hooks"] = [];
   c.env.outbound = async (_url, init) => { hooks.push(JSON.parse(String(init.body)) as World["hooks"][number]); return new Response("ok", { status: 200 }); };
   c.env.retryDelayMs = 0;

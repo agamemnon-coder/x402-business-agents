@@ -12,6 +12,9 @@
 # the job fails with it. The reports go to an artifact (--out), never into docs/evidence: this workflow commits nothing
 # (read-only token, credentials not kept) and checks at the end that the checkout is unchanged. A finding is replayed
 # from the seed in its report.
+# Since 30 November also: browser-extended, the browser checks no pull request runs, one job per check; and report,
+# which on any failure opens (or comments on) the issue labelled nightly-failure with each failed suite, its seed, the
+# commands that replay it and the run's link, the one job with a write permission (issues).
 name: nightly-evidence
 on:
   schedule:
@@ -73,6 +76,8 @@ jobs:
             printf '%s' "$v" | grep -Eq '^[0-9]+$' || { echo "::error::not a whole number: $v"; exit 1; }
           done
           echo "suite $SUITE, seed $seed" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Kept with the reports, so a failure's issue (job report) names the seed this run used.
+          mkdir -p "$OUT" && echo "$seed" > "$OUT/seed.txt"
           case "$SUITE" in
             chaos-money) npm run -s chaos:money -- --seed "$seed" --count "$CHAOS_COUNT" --out "$OUT" ;;
             fuzz)        npm run -s fuzz -- --seed "$seed" --scale "$FUZZ_SCALE" --out "$OUT" ;;
@@ -96,3 +101,112 @@ jobs:
         run: |
           git status --porcelain
           test -z "$(git status --porcelain)"
+
+  # The browser checks that no pull request runs (30 November: 20 of the 36 in test/browser/ ran nowhere and some had
+  # gone stale unseen), each in Chromium on this runner against a server it starts on loopback: no key, test money.
+  # The ones not here and why: docs/releasing.md, "Nightly runs and the browser checks".
+  browser-extended:
+    name: browser (${{ matrix.check }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [agent-cards, ask, awx-act, headers, partner-rails, partner-strips, proof-chain, proof-wall, readme-demo, stage, test-controller]
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Playwright browsers (cache)
+        id: pw-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-chromium
+      - name: Playwright browsers (download on a cache miss)
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 5
+        run: npx playwright install chromium
+      - name: The check
+        env:
+          CHECK: ${{ matrix.check }}
+        run: npx tsx "test/browser/$CHECK.check.ts" "test-results/$CHECK"
+      - name: Keep test-results/ (on failure)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-browser-${{ matrix.check }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # A failed night is told (30 November: 3 of the 6 nights before failed, and no one heard): one open issue labelled
+  # nightly-failure, opened or given a comment, with each failed suite, its seed, the commands that replay it and the
+  # run's link (scripts/nightly-issue.ts writes it). The only job with a write permission, and only on issues.
+  report:
+    needs: [evidence, browser-extended]
+    if: ${{ failure() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # the run's jobs, to name the ones that failed
+      issues: write # open the issue, or comment on the one still open
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: The suites' reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: nightly-*
+          path: reports
+      - name: Open or update the nightly-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CHAOS_COUNT: ${{ inputs.chaos_count || '3000' }}
+          FUZZ_SCALE: ${{ inputs.fuzz_scale || '5' }}
+          SEED_INPUT: ${{ inputs.seed }}
+        run: |
+          failed="$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[] | select(.conclusion == "failure") | .name' | paste -sd, -)"
+          SEED_FALLBACK="${SEED_INPUT:-$(date -u +%Y%m%d)}" FAILED="$failed" REPORTS=reports node scripts/nightly-issue.ts > "$RUNNER_TEMP/body.md"
+          cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$REPO/labels/nightly-failure" > /dev/null 2>&1 \
+            || gh api -X POST "repos/$REPO/labels" -f name=nightly-failure -f color=b60205 -f description="A nightly evidence run failed (nightly-evidence.yml)" > /dev/null
+          open="$(gh api "repos/$REPO/issues?labels=nightly-failure&state=open&per_page=1" --jq '.[0].number // empty')"
+          if [ -n "$open" ]; then
+            gh api -X POST "repos/$REPO/issues/$open/comments" -F body=@"$RUNNER_TEMP/body.md" --jq .html_url
+          else
+            gh api -X POST "repos/$REPO/issues" -f title="Nightly evidence failed: $failed ($(date -u +%Y-%m-%d))" -F body=@"$RUNNER_TEMP/body.md" -f "labels[]=nightly-failure" --jq .html_url
+          fi

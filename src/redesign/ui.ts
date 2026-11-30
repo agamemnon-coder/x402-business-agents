@@ -7,7 +7,10 @@ import { PREMIUM_BASE_CSS, PREMIUM_CSS, PREMIUM_TOKENS } from "../ui/premium.js"
 import { formerlyMetal } from "../ui/formerly.js";
 import { MOTION_CSS, SITE_MOTION_CSS } from "../ui/motion.js";
 import { ICONS, type Icon } from "../ui/icons.js";
-import { CONTACT_EMAIL, CONTACT_LINE, NORTHWIND_LINE, SECOND_APPROVER, WORLD_SETUP } from "../config/brand.js";
+import { CONTACT_LINE, NORTHWIND_LINE, SECOND_APPROVER, WORLD_SETUP } from "../config/brand.js";
+import { COMMIT_SLOT } from "../ui/buildStamp.js";
+import { canonicalUrl } from "../lib/siteIndex.js";
+import { SITE_URL } from "../ui/siteUrl.js";
 import { TAGLINE_LINE, previewTags } from "../ui/meta.js";
 import { MORE_CSS, footerLinks, menuItemOf, moreHtml, tabLabel, tabLinks, type PageKey } from "../ui/more.js";
 import { TOUR_CSS, TOUR_PAGES, tourJs } from "./tour.js";
@@ -252,9 +255,11 @@ footer.foot .builton li { white-space: nowrap; display: inline-flex; align-items
 /* The dot after an item, not before the next (jury, 13 Nov): a wrapped line starts with a name, never with "·". */
 footer.foot .builton li:not(:first-child):not(:last-child)::after { content: "·"; margin-left: 8px; color: var(--faint); }
 footer.foot .builton b { color: var(--text); font-weight: 650; }
-/* The pilot and partnership address (the owner, 20 Nov): its own line, the footer's last. */
-footer.foot .fcontact { flex-basis: 100%; margin: 0; }
+/* "Pilot or partnership? Contact" (30 Nov, the owner: the pilot's form, no personal address), then the commit running
+   here when the Worker knows it (src/ui/buildStamp.ts): the footer's last line. */
+footer.foot .fcontact { flex-basis: 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
 footer.foot .fcontact a { color: var(--muted); display: inline-flex; align-items: center; min-height: 44px; }
+footer.foot .fcontact a.fcommit code { margin-left: .35em; font-size: .92em; }
 @media (max-width: 520px) { footer.foot .builton { flex-direction: column; align-items: flex-start; } footer.foot .builton li { white-space: normal; min-height: 36px; } footer.foot .builton li:not(:first-child):not(:last-child)::after { content: none; } }
 details.real .pop { margin: 0 0 10px; max-width: 640px; padding: 16px 18px; font-size: 15px; color: var(--text); }
 details.real .pop ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
@@ -333,12 +338,16 @@ export const MAIN_RUN_REAL = [
  */
 let builtOnDefault: (() => string) | null = null;
 export const setBuiltOn = (f: () => string) => { builtOnDefault = f; };
+/** The footer's "Contact" (30 Nov, the owner): the pilot's form on /business, in place of a personal e-mail address. */
+export const CONTACT_PATH = "business#pilot";
+/** The slot the Worker fills with "Running commit <sha>" (src/ui/buildStamp.ts); empty on a local copy. */
+export const FOOTER_COMMIT = COMMIT_SLOT;
 export function footer(source: string, real: string[] = MAIN_RUN_REAL, links: [string, string][] = [], builtOn = builtOnDefault?.() ?? ""): string {
   return `<footer class="foot"><div class="wrap"><details class="real" id="real"><summary class="pill">${icon("info", 15)} What's real?</summary><div class="pop card"><ul>
 ${real.map((line) => `<li>${esc(line)}</li>`).join("\n")}
 <li>${esc(MARKS_NOTE)}</li>
 <li>${esc(source)}</li></ul></div></details>${builtOn}<span>Built for the Airwallex Agentic Banking Hackathon</span>${footerLinks().map((l) => `<a class="flink" href="${l.href}">${l.label}</a>`).join("")}${links.map(([href, label]) => `<a class="flink" href="${esc(href)}">${esc(label)}</a>`).join("")}
-<p class="fcontact">${esc(CONTACT_LINE)} <a href="mailto:${esc(CONTACT_EMAIL)}">${esc(CONTACT_EMAIL)}</a></p></div></footer>`;
+<p class="fcontact"><span>${esc(CONTACT_LINE)} <a href="${CONTACT_PATH}">Contact</a></span>${FOOTER_COMMIT}</p></div></footer>`;
 }
 
 /** Each agent's avatar: an icon for its job (Sourcing buys, Support answers, Treasury holds the money). */
@@ -561,13 +570,24 @@ export const OPEN_TARGET_JS = `(function () {
 /** The page's first <main> gets id="main", the header's skip link's target, unless it has an id of its own. */
 export const withMainId = (body: string): string => body.replace(/<main\b(?![^>]*\sid=)/, '<main id="main"');
 export const pageTitle = (t: string) => (/^Purser\b/.test(t) ? t : `Purser · ${t}`);
-export function page(o: { title: string; description: string; /** The page's one canonical address (Home, served at / and /home). */ canonical?: string; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string }): string {
+/** A page's structured data (schema.org JSON-LD): what the page is, never a rating, a price or a customer. */
+export type JsonLd = Record<string, unknown> | Record<string, unknown>[];
+export function webPageLd(o: { title: string; description: string; url?: string }): JsonLd {
+  return { "@context": "https://schema.org", "@type": "WebPage", name: pageTitle(o.title), description: o.description, ...(o.url ? { url: o.url } : {}), isPartOf: { "@type": "WebSite", name: "Purser", url: SITE_URL } };
+}
+/** The JSON-LD block: a data block (not a script: no CSP hash), "<" escaped so nothing in it closes the tag. */
+export const jsonLdBlock = (ld: JsonLd) => `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>`;
+export function page(o: { title: string; description: string; /** The page's one canonical address (Home, served at / and /home). */ canonical?: string;
+  /** The page's own path (e.g. "/proof"): its og:url and its JSON-LD url, from its canonical address. */ path?: string;
+  /** The link preview's own title and words (30 Nov, the owner): default, the page's title and description. */ og?: { title?: string; description?: string };
+  /** The page's JSON-LD (default: a WebPage). */ jsonLd?: JsonLd; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string }): string {
   // The judge tour (21 Nov, src/redesign/tour.ts): its bar's style and script on Home and on each stop of the tour that
   // is a page of the site, inside the page's one <style> and one <script>, so the page's CSP hashes cover them. The bar
   // shows only while a tour runs; a page that had no script gets one with the bar's alone (no stage).
   const tour = !!o.tab && TOUR_PAGES.has(o.tab);
   const js = tour ? `${o.js ?? ""}\n${tourJs()}` : o.js;
   const stage = o.js === undefined ? false : o.stage;
+  const url = o.canonical ?? (o.path ? canonicalUrl(o.path) : undefined);
   const script = js === undefined ? "" : `${o.data === undefined ? "" : `<script type="application/json" id="run-data">${JSON.stringify(o.data).replace(/</g, "\\u003c")}</script>\n`}<script>${stage === false ? "" : STAGE_JS}
 ${js}</script>`;
   return formerlyMetal(`<!doctype html>
@@ -577,7 +597,8 @@ ${js}</script>`;
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="${esc(o.description)}">
 ${o.canonical ? `<link rel="canonical" href="${esc(o.canonical)}">\n` : ""}<meta name="theme-color" content="#07060c">
-${previewTags().join("\n")}
+${previewTags({ title: o.og?.title ?? pageTitle(o.title), description: o.og?.description ?? o.description, ...(url ? { url } : {}) }).join("\n")}
+${jsonLdBlock(o.jsonLd ?? webPageLd({ title: o.title, description: o.description, ...(url ? { url } : {}) }))}
 <link rel="icon" href="assets/favicon.svg?v=${ICON_VERSION}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=${ICON_VERSION}">
 <title>${esc(pageTitle(o.title))}</title>

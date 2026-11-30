@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BUSINESS_CASE_LINK, BUSINESS_DOCS, DIFFERENTIATORS, KIT11_RUN_LINE, README_WHAT, FILM_URL, FIRST_SCREEN, FIRST_SCREEN_TEXT, HERO, TRY_IT, TRY_SIGN_URL, WHAT_IT_IS, WHY_COMPANY, WHY_COMPANY_NOTE } from "../src/config/brand.js";
-import { CLOUD_EYEBROW, HOME_SUB, PILOT_CTA, REASSURE, START, WATCH_BUTTON, homePage } from "../src/redesign/home.js";
+import { CLOUD_EYEBROW, FINALIST_LINE, HOME_SUB, HOME_SUB_PHONE, PILOT_CTA, REASSURE, START, WATCH_BUTTON, homePage } from "../src/redesign/home.js";
 import { WORKFLOW_HEAD, heroStats } from "../src/redesign/heroWave.js";
 import { TOUR_START_HREF } from "../src/redesign/tour.js";
 import { buildPages } from "../src/relay/assets.js";
@@ -159,7 +159,8 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect([START, WATCH_BUTTON, PILOT_CTA]).toEqual(["Try it", "Watch the demo", "Start a pilot"]);
     // The owner's concept (21 Nov): three figures from the records under the idea, then Try (primary), Watch the demo and
     // Start a pilot; the judge tour's button is under its map (test/home-story.test.ts).
-    expect(t.startsWith(`${CLOUD_EYEBROW} ${HERO} ${HOME_SUB} ${heroStats().map((s) => `${s.value} ${s.words}${s.day ? ` ${s.day}` : ""}`).join(" ")} ${START} ${WATCH_BUTTON} ${PILOT_CTA} ${WORKFLOW_HEAD}`)).toBe(true);
+    // 30 Nov (the owner): the phone's one line under the idea (shown on phones only) and the finalist line under the buttons.
+    expect(t.startsWith(`${CLOUD_EYEBROW} ${HERO} ${HOME_SUB} ${HOME_SUB_PHONE} ${heroStats().map((s) => `${s.value} ${s.words}${s.day ? ` ${s.day}` : ""}`).join(" ")} ${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} ${WORKFLOW_HEAD}`)).toBe(true);
     // Max, 21 Nov: no line under the buttons; the Workflow card beside them says sandbox and test money. The Purser
     // Cloud 1.5 film (29 Nov) is linked from /proof and the README, not under these buttons.
     expect(hero(HOME)).not.toContain(REASSURE.sign);
@@ -174,7 +175,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     // Without /try/sign in the bundle the button leads to /try, never to a dead link, and the line under it says what /try is.
     expect(homePage()).not.toContain('href="try/sign"');
     expect(hero(homePage())).toContain('<a class="btn primary big start" href="/try">');
-    expect(words(hero(homePage()))).toContain(`${START} ${WATCH_BUTTON} ${PILOT_CTA} ${WORKFLOW_HEAD}`);
+    expect(words(hero(homePage()))).toContain(`${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} ${WORKFLOW_HEAD}`); // the finalist line since 30 Nov (the owner)
     // No link to Pricing or /judge, both gone (13 Nov, evening).
     expect(homePage()).not.toMatch(/href="\/?(tour|pricing)"/);
     expect(homePage()).not.toMatch(/href="\/?judge"/);

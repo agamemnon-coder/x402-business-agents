@@ -33,7 +33,8 @@ const PATTERNS: [string, RegExp][] = [
 ];
 // The project's own hosts, Alta's explorer and the SVG namespace. Purser Cloud under More is the project's own
 // deployment (purser-try, 12 Nov), so its host is one of ours; the Try tab is the site's own /try (TRY_URL).
-const HOSTS = ["testnet.metalntwx.com", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "www.w3.org"];
+// schema.org since 30 Nov (the owner: per-page JSON-LD): the vocabulary's @context, a name, never fetched.
+const HOSTS = ["testnet.metalntwx.com", "kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev", "www.w3.org", "schema.org"];
 
 export function privateFindings(text: string, o: { known64: Set<string>; known40: Set<string>; record?: boolean }): string[] {
   const found: string[] = [];

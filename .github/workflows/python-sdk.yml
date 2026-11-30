@@ -1,0 +1,51 @@
+# The Python client (sdk/python, purser-client on PyPI) on every Python it supports: its own tests against a local
+# mock (sdk/python/tests/test_client.py, standard library only, no network beyond 127.0.0.1) on CPython 3.10 to 3.14,
+# the versions pyproject.toml's requires-python (>=3.10) and classifiers name. The test job (ci.yml) runs the same
+# tests, and the README's quickstart against Purser Cloud, on the runner's own Python (test/sdk-python.test.ts).
+name: python-sdk
+on:
+  push:
+    branches: [main]
+    paths: ["sdk/python/**", ".github/workflows/python-sdk.yml"]
+  pull_request:
+    paths: ["sdk/python/**", ".github/workflows/python-sdk.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+# One run per pull request at a time; a push to main is grouped by its commit, so it is never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  python:
+    name: python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout), the Python build setup-python downloads from actions/python-versions' releases, and PyPI:
+          # setup-python upgrades pip on some versions (3.10 failed without pypi.org on 30 Nov). The tests install nothing.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            pypi.org:443
+            files.pythonhosted.org:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: The client's tests (standard library only)
+        run: python -B sdk/python/tests/test_client.py -v

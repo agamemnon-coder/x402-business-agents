@@ -19,6 +19,8 @@ function files(dir: string, out: string[] = []): string[] {
 /** Hosts written in the code that it does not call, each with why. */
 const NOT_CALLED: Record<string, string> = {
   "github.com": "links to the repository and its records",
+  // 30 Nov (the owner: JSON-LD on every page): the vocabulary's name in each page's structured data, never fetched.
+  "schema.org": "the JSON-LD vocabulary named in each page's structured data (@context), never fetched",
   "docs.sigstore.dev": "a link to Sigstore's documentation, in a comment",
   "www.airwallex.com": "links to Airwallex's documentation and products",
   "airwallexdev.com": "a link to Airwallex's builder guide, in a comment",

@@ -334,7 +334,11 @@ export const PRIVACY_PAGE = privacyPage();
 export const PRIVACY_CSP = styleOnlyCsp(PRIVACY_PAGE);
 /** /business, "For companies" (21 Nov), under "More" (src/redesign/business.ts): one script, the calculator, so its hash and the style's. */
 export const BUSINESS_PAGE = businessPage();
-export const BUSINESS_CSP = styleAndScriptCsp(BUSINESS_PAGE);
+// 30 Nov (the owner: a pilot request that arrives): the form posts to this site's own Worker (POST /api/pilot-request,
+// worker/src/pilotDesk.ts): from its script (connect-src 'self') or, without script, as a plain form (form-action
+// 'self'). Only this page's policy opens either; every other page keeps 'none'.
+export const businessCsp = (page: string) => styleAndScriptCsp(page).replace("font-src 'self'", "connect-src 'self'; font-src 'self'").replace("form-action 'none'", "form-action 'self'");
+export const BUSINESS_CSP = businessCsp(BUSINESS_PAGE);
 /** /one-pager, the printable sales sheet linked from /business: one script, the print button. */
 export const ONE_PAGER_PAGE = onePagerPage();
 export const ONE_PAGER_CSP = styleAndScriptCsp(ONE_PAGER_PAGE);

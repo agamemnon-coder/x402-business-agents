@@ -13,8 +13,8 @@ import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./suppor
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 let c: TestCloud, t: TestTenant;
 beforeEach(async () => { c = testCloud(); t = await c.tenant("acme"); });
-/** The owner switches "Ask again before sensitive changes" on, with the fresh sign-in the test company starts with. */
-const askAgain = async () => expect((await c.req("POST", "/v1/security/settings", { key: t.session, body: { step_up: true } })).json).toEqual({ step_up: true });
+/** The owner switches "Ask again before sensitive changes" on, with a fresh passkey assertion (the setting itself takes one, 30 Nov). */
+const askAgain = async () => expect((await c.req("POST", "/v1/security/settings", { key: t.session, headers: { [STEP_UP_HEADER]: (await stepUp(t.session)).token }, body: { step_up: true } })).json).toEqual({ step_up: true });
 afterEach(() => c.close());
 
 const later = (min: number) => { c.clock.now = new Date(c.clock.now.getTime() + min * 60_000); };
@@ -38,7 +38,9 @@ describe("step-up switched off (the default)", () => {
   it("lets a signed-in owner change sensitive settings at any point of the session", async () => {
     expect((await c.req("GET", "/v1/security/settings", { key: t.session })).json).toEqual({ step_up: false });
     later(14);
-    expect((await addSlack(t.session)).status).toBe(201);
+    // Who hears about payments is the exception (security review item 1, 30 Nov): always a fresh passkey assertion.
+    expect((await addSlack(t.session)).json.code).toBe("step_up_required");
+    expect((await addSlack(t.session, { [STEP_UP_HEADER]: (await stepUp(t.session)).token })).status).toBe(201);
     expect((await c.req("POST", "/v1/keys", { key: t.session, body: { name: "late", scopes: ["read"] } })).status).toBe(201);
   });
 
@@ -58,7 +60,9 @@ describe("step-up switched on", () => {
   beforeEach(askAgain);
   it("lets a session signed in under five minutes ago change a sensitive setting", async () => {
     later(4);
-    expect((await addSlack(t.session)).status).toBe(201);
+    expect((await c.req("POST", "/v1/keys", { key: t.session, body: { name: "fresh", scopes: ["read"] } })).status).toBe(201);
+    // Not an alert target: who hears about payments takes a fresh assertion whatever the sign-in (security review item 1).
+    expect((await addSlack(t.session)).json.code).toBe("step_up_required");
   });
 
   it("refuses an older session with step_up_required, and takes it after the person's own passkey check", async () => {

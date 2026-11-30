@@ -27,7 +27,8 @@ export const RUN_DAY = (/(\d{4})-(\d{2})-(\d{2})/.exec(TRY_SAMPLE_RECORD) ?? [])
 export const HERO_STATS: readonly { key: string; words: string }[] = [
   { key: "verify-all", words: "checks passed" },
   { key: "try-transfers", words: "sandbox transfers" },
-  { key: "red-team", words: "attacks stopped" },
+  // 30 Nov (the owner: keep the numbers, label their scope): the red team's suite, not /security's payment-path figure.
+  { key: "red-team", words: "red-team attacks stopped" },
 ];
 export interface HeroStat { value: string; words: string; rec: string; href: string; source: string; /** The day of the tile's newest record ("20 Nov"), shown beside the words. */ day: string | null }
 /**

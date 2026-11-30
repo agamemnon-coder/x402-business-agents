@@ -43,7 +43,7 @@ export interface EngineKit<C extends EngineCtx> {
    * 30 Nov (layer 4): what a person just signed, as the engine holds it, sent to the company's alert targets (a channel
    * the approval page's script does not control) with how to cancel; never fails the request.
    */
-  confirmed?(c: C, confirmation: ConfirmationMessage): Promise<void>;
+  confirmed?(c: C, confirmation: ConfirmationMessage, cooldownUntil?: string | null): Promise<void>;
   /**
    * A change to the approval keys or a refusal, told to every owner: a security event they read in the console (GET
    * /v1/security/events, actor the caller) and an event to the company's alert webhook (security.<kind, dots as _>).
@@ -311,7 +311,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       }
       if (kit.approved && c.caller!.tenantId.startsWith("t_try_")) await kit.approved(c, out).catch(() => undefined);
       // 30 Nov (layer 4): the confirmation of what was signed goes to the company's alert targets, not in the answer only.
-      if (out.confirmation && kit.confirmed) await kit.confirmed(c, out.confirmation).catch(() => undefined);
+      // With the CFO's cancel window set (cooldown_until), a confirmation that reached no one holds the payment (item 2).
+      if (out.confirmation && kit.confirmed) await kit.confirmed(c, out.confirmation, out.cooldown_until ?? null).catch(() => undefined);
       if (stopBefore !== null) {
         const now = (await e.status()).emergency_stop ?? null;
         if (now && now.on !== stopBefore) await kit.tellOwners?.(c, now.on ? "emergency_stop.on" : "emergency_stop.lifted", { person: c.caller!.user, proposal: c.params[0]!, since: now.since });
@@ -325,6 +326,17 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "payment.cancelled", { person: user, proposal: c.params[0]!, cancelled: out.cancelled.join(" ") });
       return json(200, { cancelled: out.cancelled });
+    }) },
+    { method: "POST", path: "/v1/engine/proposals/{id}/release", summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held. A key cannot release.", need: "approve", run: on(async (c, e) => {
+      const user = signedIn(c);
+      if (!(await e.proposal(c.params[0]!))) return err(404, "no proposal");
+      const out = await e.releaseHold({ proposal_id: c.params[0]!, by: await displayName(c, user) });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "payment.hold_released", { person: user, proposal: c.params[0]! });
+      // Its window over: paid now. Still in it: the object's alarm pays it when it ends.
+      const due = !out.cooldown_until || Date.parse(out.cooldown_until) <= Date.now();
+      const paid = due ? await e.retry(c.params[0]!) : null;
+      return json(200, { released: c.params[0]!, status: paid ? paid.status : "waits_in_window", settled: paid?.settled ?? null, ...(out.cooldown_until ? { cooldown_until: out.cooldown_until } : {}) });
     }) },
     { method: "POST", path: "/v1/engine/policy/cooldown", summary: "Propose the CFO's cancel window (off by default): { minutes } of 0, 5, 10, 15 or 30. With it set, an approved payment waits that long before it is paid, so the CFO can read the confirmation sent to the company's alert targets and cancel it (POST /v1/engine/proposals/{id}/cancel). Answers { proposal }, a policy change the CFO approves with the passkey; nothing changes before that. A session only.", need: "admin", run: on(async (c, e) => {
       const user = signedIn(c);

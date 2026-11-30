@@ -59,6 +59,9 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
     asset: async (path: string) => (path === "/assets/inter.woff2" ? new Response(readFileSync("src/ui/inter.woff2")) : new Response("not found", { status: 404 })),
     adminTokenSha256: createHash("sha256").update(ADMIN_TOKEN).digest("hex"), rpId: RP, origin: ORIGIN, now: () => clock.now,
     rate: opts.rate ?? { perMinute: 100_000, signInPerMinute: 100_000 },
+    // A new alert target, webhook or chat hook is live at once here, for the tests of what it carries; the deployed
+    // Worker waits 24 hours (cloud/src/activation.ts), and test/cloud-who-hears.test.ts holds that.
+    targetActivationHours: 0,
     ...(opts.tryIt ? { tryIt: opts.tryIt } : {}),
   };
   if (opts.engine) {
@@ -140,6 +143,18 @@ export async function addPerson(c: TestCloud, slug: string, ownerSession: string
   if (en.status !== 201) throw new Error(`enrol: ${JSON.stringify(en.json)}`);
   const session = await signIn(c, slug, { pk, credential_id });
   return { id, session, passkey: { pk, credential_id } };
+}
+
+/**
+ * A fresh passkey assertion for this session (POST /v1/auth/step-up), as the header the routes that change who hears
+ * about payments need (cloud/src/stepUp.ts ASSERTION_ROUTES; the five minutes after sign-in do not count there).
+ */
+export async function stepUpHeaders(c: TestCloud, session: string, p: { pk: ReturnType<typeof softPasskey>; credential_id: string }): Promise<Record<string, string>> {
+  const ch = await c.req("POST", "/v1/auth/step-up/start", { key: session });
+  if (ch.status !== 200) throw new Error(`step-up start: ${JSON.stringify(ch.json)}`);
+  const r = await c.req("POST", "/v1/auth/step-up", { key: session, body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: cloudAssertion(p, ch.json.challenge as string) } });
+  if (r.status !== 200) throw new Error(`step-up: ${JSON.stringify(r.json)}`);
+  return { "x-purser-step-up": r.json.step_up as string };
 }
 
 /** A fresh session with a person's cloud passkey. */

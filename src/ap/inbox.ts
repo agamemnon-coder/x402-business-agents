@@ -134,6 +134,16 @@ function notAnInvoice(kind: DocKind | "unread"): { findings: Finding[] } {
     : { findings: [{ code: "not_an_invoice", level: "review", detail: "this document does not look like an invoice, credit note or reminder; a person looks at it" }] };
 }
 
+/**
+ * An invoice from an e-mail the cloud received whose sender Cloudflare Email Routing could not show (SPF, DKIM and DMARC,
+ * cloud/src/mailAuth.ts): `sender_auth` is that verdict in words, kept with the document. Anything but a pass holds the
+ * invoice for a person (security review item 6). No `sender_auth` (an upload, a folder, the runner's mailbox): no finding.
+ */
+export function senderFinding(senderAuth: string | undefined): Finding | null {
+  if (senderAuth === undefined || senderAuth.startsWith("pass")) return null;
+  return { code: "sender_unverified", level: "review", detail: `the e-mail it came in could not be shown to come from its sender (${senderAuth.slice(0, 120)}): a person checks with the supplier, on a number already on file, before anything is paid` };
+}
+
 /** Every way in calls this. A PDF is filed and read; an e-mail's PDFs are each filed; anything else is refused. */
 /** The most PDFs filed from one e-mail; the rest are refused with the reason (a mail of thousands costs thousands of reads). */
 export const MAX_EMAIL_ATTACHMENTS = 20;
@@ -241,6 +251,8 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
     const c = readFully || noText ? invoiceCase(db, reading, checkText, ctx) : null;
     const findings = c ? [...codeFindings(c)] : [...notAnInvoice(cls.kind).findings];
     if (scan && readFully) findings.push(scanFinding(scan));
+    const sent = senderFinding(meta?.sender_auth);
+    if (sent) findings.push(sent);
     // A Peppol invoice's broken business rules and Purser's payment flags (a payee who is not the seller, two accounts, a
     // direct debit) each hold it for a person.
     if (peppol) for (const f of peppol.findings) if (!findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
@@ -369,6 +381,9 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // A Peppol invoice keeps its rule findings on every check (src/ap/peppol.ts).
       if (peppol) for (const f of peppol.findings) if (!findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
       if (scanned) findings.push(scanFinding({ agreed: scanned.agreed === 1 && !!scanned.transcription, differ: JSON.parse(scanned.differ_json) as string[], readings: scanned.readings }));
+      // Who sent it does not change on a second look: an unverified sender stays a hold.
+      const sent = inv.findings.find((x) => x.code === "sender_unverified");
+      if (sent) findings.push(sent);
       if (scanned?.transcription) {
         const signals = ruleSignals(scanned.transcription);
         if (signals.credit_note && !findings.some((x) => x.code === "credit_note")) findings.push({ code: "credit_note", level: "review", detail: "a credit note by its own words on the page: nothing is paid; a person sets it against this supplier's next invoice" });

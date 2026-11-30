@@ -28,7 +28,7 @@ The rules per category, and how offboarding a company applies them, are in [rete
 
 | Key | Basis | Used for |
 |---|---|---|
-| **(b)** | Contract | Running the account: the people of a company, their sign-in, their sessions, the company's messages |
+| **(b)** | Contract | Running the account: the people of a company, their sign-in, their sessions, the company's messages; and steps taken at a person's request before a contract: answering a pilot request ([below](#pilot-requests-the-sites-worker)) |
 | **(c)** | Legal obligation | Bookkeeping kept seven years (BW 2:10, AWR 52); the company's obligation, which Purser carries out for it |
 | **(f)** | Legitimate interest | Security and abuse controls: the security log, rate limits, failed sign-ins, tamper alarms |
 
@@ -108,7 +108,10 @@ Visitors' test companies hold made-up data only.
 Each company's engine runs in its own Cloudflare Durable Object, on its own SQLite database with the runner's ledger
 schema (below). It holds the same bookkeeping, plus the approval passkeys (their label is the person's name). Offboarding
 asks the engine to revoke every person's approval passkey first (`forgetPasskey`); the purge wipes the engine whole
-(`wipe`). Its documents live in R2 under `t/<company>/vault/`.
+(`wipe`). Its documents live in R2 under `t/<company>/vault/`. Where the object lives (30 November, security review): a
+company made since then is recorded in D1 (`engine_placements`, jurisdiction `eu`) and its object created in the EU
+jurisdiction; a company made before has no row and keeps the object it has, outside any jurisdiction, until it is moved
+(an export into a new EU object; not done yet).
 
 ## Purser Cloud: logs
 
@@ -158,6 +161,27 @@ What sealing does not cover: someone who holds both the database and the Worker'
 can open every value; the Worker opens them in memory to send; and Slack, Teams, Resend, Twilio and the company's own
 webhook receiver see what is sent to them.
 
+## Pilot requests (the site's Worker)
+
+Since 30 November the pilot form on [/business](../../src/redesign/business.ts) sends the request to the site's own
+Worker (kit11, [worker/src/pilotDesk.ts](../../worker/src/pilotDesk.ts)), which keeps it in its own instance of the
+relay's Durable Object ("pilot"). What is kept, why and for how long is in one place in the code,
+[src/business/pilotRequest.ts](../../src/business/pilotRequest.ts), and the record of processing names it (R10,
+[docs/compliance/gdpr.md](../compliance/gdpr.md)).
+
+| Table | What it holds | Category | Purpose and basis | Retention | How it is deleted |
+|---|---|---|---|---|---|
+| `pilot_requests` | Name, company, work e-mail address, an optional message (up to 2,000 characters), the time it came in and its reference (`PR-…`); nothing else of the visitor | Personal: identity, contact | Answering a pilot request: Art. 6(1)(b), steps taken at the person's request prior to entering into a contract | 12 months from the time it came in | Deleted by the Worker's hourly job (`pilotPrune`) and before every request to the desk (`prune`) |
+| `pilot_idem` | Each request's key against duplicates (the form's own random key, or a SHA-256 of the four fields), with its reference | Technical; derived from personal data | The same (a double click is one request) | Ten minutes | `prune`, on every request and hourly |
+| `hits` (the "pilot" instance) | The network address (an IPv6 address cut to its /64) of each attempt, for the rate limit | Personal: online identifier | Security (f) | Ten minutes | `prune` |
+
+The form also carries a honeypot field (`website`, out of sight and out of the tab order): when it is filled the
+request is answered as a stored one would be, but nothing is stored and nothing is counted; its value is never kept.
+
+Who reads them: the Purser team only, with the relay's token (`GET /api/pilot-requests`, never public). No other
+service receives them; Cloudflare stores them (the Durable Object's region is not pinned). A person may ask for their
+request to be deleted before the 12 months at the privacy contact on [/privacy](../../src/redesign/privacy.ts).
+
 ## The runner (`src/`)
 
 The runner keeps its ledger in one SQLite file (`KIT11_DB`; schema in [src/db/schema.sql](../../src/db/schema.sql) and
@@ -186,8 +210,8 @@ Only services the code actually calls with company data are listed. "Opt-in" mea
 
 | Service | What it receives | When | Where in the code | Location |
 |---|---|---|---|---|
-| **Cloudflare** (Workers, D1, R2, Durable Objects, Queues, Email Routing, Workers Logs, Turnstile) | Everything Purser Cloud stores and every request | Always (Turnstile: the hands-on demo only) | [cloud/wrangler.jsonc](../../cloud/wrangler.jsonc), [cloud/src/worker.ts](../../cloud/src/worker.ts) | D1 placed in western Europe (`--location weur`); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned |
-| **Anthropic** (Claude API) | Invoice text and documents to read, the agents' prompts | When an API key is set (runner: `KIT11_ANTHROPIC_API_KEY`; cloud engine: `ENGINE_CLAUDE=on`) | [src/claude/reader.ts](../../src/claude/reader.ts), [cloud/src/engine/claudeAccess.ts](../../cloud/src/engine/claudeAccess.ts) | United States |
+| **Cloudflare** (Workers, D1, R2, Durable Objects, Queues, Email Routing, Workers Logs, Turnstile) | Everything Purser Cloud stores and every request; the site's pilot requests | Always (Turnstile: the hands-on demo only) | [cloud/wrangler.jsonc](../../cloud/wrangler.jsonc), [cloud/src/worker.ts](../../cloud/src/worker.ts) | D1 placed in western Europe (`--location weur`); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned, except each company engine made since 30 November, created in the EU jurisdiction ([cloud/src/engine/placement.ts](../../cloud/src/engine/placement.ts)) |
+| **Anthropic** (Claude API) | Invoice text and documents to read, the agents' prompts; on the public demo, a visitor's Ask Purser question and any file attached to it (not stored by Purser; the page says so under its input) | When an API key is set (runner: `KIT11_ANTHROPIC_API_KEY`; cloud engine: `ENGINE_CLAUDE=on`, on for the public demo) | [src/claude/reader.ts](../../src/claude/reader.ts), [cloud/src/engine/claudeAccess.ts](../../cloud/src/engine/claudeAccess.ts) | United States |
 | **Airwallex** | Suppliers' names and bank details (beneficiaries), payouts, conversions; the company's account opening | When a payment runs or an account opens | [src/airwallex/](../../src/airwallex/), [cloud/src/awxPlatform.ts](../../cloud/src/awxPlatform.ts) | Sandbox today |
 | **Visa**, through Airwallex Airi | One agent purchase: merchant, amount, description (Purser never sees a card number) | An agent purchase in Airi | [src/airi/](../../src/airi/), [src/visa/](../../src/visa/) | Through Airwallex's sandbox |
 | **Alta** (formerly Metal) | Agent-to-agent payments: addresses, amounts | Agent payments (x402) | [src/metal/](../../src/metal/) | Public testnet: written for good |

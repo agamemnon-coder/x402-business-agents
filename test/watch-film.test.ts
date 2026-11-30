@@ -33,7 +33,8 @@ describe("/watch without the film (as today)", () => {
     expect(none).toContain(`Film coming · ${clock(total(placed))}`);
     // The poster is a real frame of the film (Home's hero), served from the site's own assets.
     expect(none).toContain('<img src="assets/film-poster.webp" alt="" width="1600" height="900" fetchpriority="high">');
-    expect(none).not.toMatch(/<script|<iframe|youtube|youtu\.be/);
+    // 30 Nov (the owner): the page's JSON-LD is a data block (application/ld+json), never run; no other script.
+    expect(none.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, "")).not.toMatch(/<script|<iframe|youtube|youtu\.be/);
     expect(FILM_WATCH_CSP).not.toMatch(/script-src|frame-src/);
     expect(FILM_WATCH_CSP).toMatch(/^default-src 'none'; style-src 'sha256-/);
   });

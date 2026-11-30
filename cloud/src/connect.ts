@@ -16,12 +16,14 @@ import { xeroTenantOf } from "./books/xero.js";
 import { authorizeUrl, BOOKS_PROVIDERS, exchangeCode, newPkce, OAUTH_PROVIDERS, OAuthRefused, randomState, refreshTokens, revokeToken, type OAuthClient, type OAuthProviderName, type TokenSet } from "../../src/lib/oauth.js";
 import { sha256Hex } from "./crypto.js";
 import { logEvent } from "./log.js";
-import { aadOf, seal, SealError, sealKey, unseal as unsealRaw } from "./sealed.js";
+import { aadOf, SealError, sealKeyring, sealWith, unsealWith, type SealKeyring } from "./sealed.js";
 import type { Sql } from "./store.js";
 
 export interface ConnectEnv {
   /** AES-256 key (base64, 32 bytes) that seals the tokens: a Worker secret (OAUTH_TOKEN_KEY). */
   tokenKey: string;
+  /** During a rotation, the key before it (OAUTH_TOKEN_KEY_PREVIOUS): it only opens (./sealed.ts). */
+  tokenKeyPrevious?: string;
   /** Purser's OAuth application per provider (client id, secret, redirect URI), as the owner registered it. */
   clients: Partial<Record<OAuthProviderName, OAuthClient>>;
   /** How the cloud reaches the providers' token endpoints (the Worker's fetch; a fake in tests). */
@@ -69,10 +71,15 @@ function clientOf(env: ConnectEnv, provider: OAuthProviderName): OAuthClient {
   return c;
 }
 
+/** The tokens' keyring: the current key, and the previous one during a rotation (./sealed.ts). */
+const ringOf = (env: ConnectEnv): Promise<SealKeyring> => sealKeyring(env.tokenKey, env.tokenKeyPrevious ?? null);
+/** Sealed under the current key's subkey for OAuth tokens. */
+const seal = (ring: SealKeyring, plain: string, aad: string): Promise<string> => sealWith(ring, "oauth", plain, aad);
+
 /** A sealed value that does not open for this company (another company's, tampered, or an old key) ends nothing silently. */
-async function unseal(key: CryptoKey, sealed: string, aad: string): Promise<string> {
+async function unseal(key: SealKeyring, sealed: string, aad: string): Promise<string> {
   try {
-    return await unsealRaw(key, sealed, aad);
+    return await unsealWith(key, "oauth", sealed, aad);
   } catch (e) {
     if (e instanceof SealError) throw new ConnectRefused(409, "the stored connection does not open for this company; an owner connects it again");
     throw e;
@@ -111,7 +118,7 @@ export async function connections(sql: Sql, tenantId: string, env: ConnectEnv | 
 export async function startConnect(sql: Sql, tenantId: string, userId: string, provider: OAuthProviderName, env: ConnectEnv, now: Date): Promise<{ url: string; expires_at: string }> {
   const client = clientOf(env, provider);
   const p = OAUTH_PROVIDERS[provider];
-  const key = await sealKey(env.tokenKey);
+  const key = await ringOf(env);
   const state = randomState();
   const pkce = p.pkce ? await newPkce() : null;
   await sql.run("DELETE FROM oauth_states WHERE expires_at < ?", [now.getTime()]);
@@ -131,7 +138,7 @@ export async function startConnect(sql: Sql, tenantId: string, userId: string, p
 export async function finishConnect(sql: Sql, tenantId: string, userId: string, provider: OAuthProviderName, env: ConnectEnv, a: { code: string; state: string; realmId?: string }, now: Date): Promise<ConnectionView> {
   const client = clientOf(env, provider);
   const p = OAUTH_PROVIDERS[provider];
-  const key = await sealKey(env.tokenKey);
+  const key = await ringOf(env);
   const hash = await sha256Hex(a.state);
   const st = await sql.first<{ tenant_id: string; provider: string; user_id: string; verifier_sealed: string | null; expires_at: number }>("SELECT tenant_id, provider, user_id, verifier_sealed, expires_at FROM oauth_states WHERE state_sha256 = ?", [hash]);
   // Spent first, whatever follows: a state is good once.
@@ -198,7 +205,7 @@ async function endConnection(sql: Sql, tenantId: string, provider: OAuthProvider
  */
 export async function accessToken(sql: Sql, tenantId: string, provider: OAuthProviderName, env: ConnectEnv, now: Date): Promise<{ access_token: string; expires_at: string | null; account: string | null }> {
   const client = clientOf(env, provider);
-  const key = await sealKey(env.tokenKey);
+  const key = await ringOf(env);
   const r = await rowOf(sql, tenantId, provider);
   if (!r || r.status !== "connected" || !r.access_sealed) throw new ConnectRefused(404, `${provider} is not connected for this company; an owner connects it in Settings`);
   if (r.access_expires_at === null || r.access_expires_at - now.getTime() > (OAUTH_PROVIDERS[provider].freshMs ?? FRESH_MS)) {
@@ -266,7 +273,7 @@ export async function disconnect(sql: Sql, tenantId: string, provider: OAuthProv
   const sealedToken = r.refresh_sealed ?? r.access_sealed;
   if (client && OAUTH_PROVIDERS[provider].revokeUrl && sealedToken) {
     try {
-      const key = await sealKey(env.tokenKey);
+      const key = await ringOf(env);
       const token = await unseal(key, sealedToken, aadOf(tenantId, provider, r.refresh_sealed ? "refresh" : "access"));
       revoked = await revokeToken(env.fetch, OAUTH_PROVIDERS[provider], client, token);
     } catch {

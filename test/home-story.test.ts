@@ -113,7 +113,8 @@ describe("Home, 21 Nov: one short story", () => {
   it("A3: test money said where a reader is sent on (the sandbox line, the cent's tile), sandbox where the Workflow's payment ran, read only where an AI connects; the run caveat is in the fold", () => {
     for (const html of [ON, OFF]) {
       const t = outsideFold(mainOf(html));
-      expect(text(t).match(/test money/gi)).toHaveLength(2);
+      // 30 Nov, the owner: the phone's line under the heading ends "Test money only." (shown on phones only): a third.
+      expect(text(t).match(/test money/gi)).toHaveLength(3);
       for (const where of [/<span class="wf-c wf-paid">[\s\S]*?<\/span>/, /<li class="reveal p-cent"[\s\S]*?<\/li>/]) expect(text(where.exec(t)![0])).toMatch(/test money/i);
       // The Workflow says where its payment ran, and that its passkey was a test passkey.
       const wf = text(/<div class="wf"[\s\S]*?<p class="wf-note">/.exec(t)![0]);
@@ -355,7 +356,8 @@ describe("The judge tour, on Home and its stops", () => {
     const marker = 'K = "purser.tour"';
     for (const key of ["home", "metal", "visa", "books", "proof"]) {
       expect({ key, bar: pages[key]!.includes(marker) }).toEqual({ key, bar: true });
-      expect((pages[key]!.match(/<script\b[^>]*>/gi) ?? []).filter((t) => !/application\/json/i.test(t))).toHaveLength(1);
+      // 30 Nov, the owner: each page's JSON-LD is a data block too (application/ld+json), never run, never hashed.
+      expect((pages[key]!.match(/<script\b[^>]*>/gi) ?? []).filter((t) => !/application\/(ld\+)?json/i.test(t))).toHaveLength(1);
       expect(pages.csp[key]).toMatch(/script-src 'sha256-/);
       expect(pages[key]).toContain("aside.tbar {");
     }

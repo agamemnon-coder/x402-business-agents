@@ -406,6 +406,34 @@ Who acts:
 What the cloud records for an owner to see afterwards: `GET /v1/security/events` (owner recoveries, staged exports and
 their downloads), `GET /v1/status` (last runner push, mail queue, quota use, alerts, webhook state).
 
+### Integrity alarms (added 30 November, security review)
+
+`integrity.alarm` in the platform's security log (`GET /v1/admin/security-log?kind=integrity.alarm`; one raises the
+`integrity` alarm) means a protection could not do its job. Its `what` says which:
+
+- **`confirmation_undelivered`**: the confirmation of an approval reached no alert target, or one failed or was capped.
+  With a cancel window the payment is held (`GET /v1/engine`, `cancel_window.held`); every owner was told
+  (`confirmation.undelivered`). Find out why (the company's `alert.delivery` events: provider down, no provider set,
+  capped), then the CFO either releases it signed in (`POST /v1/engine/proposals/{id}/release`) after checking the terms
+  another way, or cancels it. Tested (`test/cloud-confirm-hold.test.ts`); not yet exercised on a deployment.
+- **`audit_checkpoint_reset`**: a company engine's checkpoints started afresh (`first_use` for a new company or a newly
+  set secret; `owner_reset` after an anchor set to 0; `anchor_missing` when the D1 anchor was gone while checkpoints were
+  stored). Every owner was told (`audit.checkpoint_reset`). A `first_use` right after a company was made is expected; any
+  other is treated as "The audit log does not match its checkpoint" above: compare with the copies the company's
+  webhook received (`audit.checkpoint`), and find who changed D1. Tested (`test/cloud-checkpoint-witness.test.ts`).
+- A **`sealed.unopenable`** security event of a company (and the error line `sealed_value_unopenable`): a stored secret
+  opens with no sealing key this cloud has. Restore `OAUTH_TOKEN_KEY_PREVIOUS` if a rotation dropped it too early
+  ("A leaked key, session or admin token", the sealing key); otherwise an owner sets the target, webhook or connection
+  again.
+
+New alert targets, webhooks and chat hooks wait 24 hours before they hear anything (`ALERT_TARGET_DELAY_HOURS`); a
+second owner confirms one sooner (`POST /v1/alerts/pending/{id}/confirm`). A company with one owner waits the full day.
+
+New companies' engines are created in the EU (`ENGINE_JURISDICTION`, `eu` unless set to `global`; recorded in D1
+`engine_placements`). An existing company keeps its object outside a jurisdiction: moving it is an export into a new EU
+object and a placement row changed by hand, a procedure not written or exercised yet. Do not insert an `eu` row for an
+existing company: its engine would then be a new, empty object.
+
 ### D1 or R2 down
 
 - **What you see:** `GET /v1/health` answers 503 when the database does not (tested: `test/cloud-golive.test.ts`), or
@@ -447,6 +475,22 @@ their downloads), `GET /v1/status` (last runner push, mail queue, quota use, ale
      Revoke any recovery you did not issue: `UPDATE api_keys SET revoked_at = <now> WHERE purpose = 'recovery' AND revoked_at IS NULL AND tenant_id = '<id>'`
      (an unredeemed recovery changes nothing until it is redeemed; a redeemed one has replaced the owner's passkeys:
      treat that company as compromised, below). Not yet exercised.
+- **The sealing key** (`OAUTH_TOKEN_KEY`: partner OAuth tokens, webhook signing secrets, alert targets and chat hooks
+  at rest; rotation since 30 November, `cloud/src/sealed.ts`). Never only replace it: a value it sealed would no longer
+  open (each such value is then a `sealed.unopenable` security event of its company and an `error` line
+  `sealed_value_unopenable`, and is not used).
+  1. Make a new key: `openssl rand -base64 32`.
+  2. Set the old value as `OAUTH_TOKEN_KEY_PREVIOUS` and the new one as `OAUTH_TOKEN_KEY`, one after the other:
+     `npx wrangler secret put OAUTH_TOKEN_KEY_PREVIOUS -c <config>` (paste the old key), then
+     `npx wrangler secret put OAUTH_TOKEN_KEY -c <config>` (paste the new one). From then on every value is sealed
+     under the new key (`v2.<key id>.…`); what the old one sealed still opens.
+  3. Let the daily job run (or trigger the scheduled handler): it seals every value again under the new key and logs
+     `sealed_values_resealed` with `left` (values still under the old key) and `unopenable`.
+  4. When `left` is 0 and `unopenable` is 0, delete the old key: `npx wrangler secret delete OAUTH_TOKEN_KEY_PREVIOUS -c <config>`.
+     A value that changed while the job ran is left for its next run; wait a day rather than delete early.
+  5. A leaked key: do the same, then reconnect the partner accounts (their tokens were readable to whoever had the
+     key) and have the owners set their webhooks again (new signing secrets). Tested end to end with made-up keys
+     (`test/cloud-seal-rotation.test.ts`); not yet exercised on a deployment.
 - **The session secret** (`SESSION_SECRET`, it signs every session and every staged-export link): set a new one with
   `npx wrangler secret put SESSION_SECRET`. Every session of every company ends and every export link stops working;
   owners sign in again with their passkeys and ask for fresh export links. API keys are not affected. Not yet
@@ -548,8 +592,11 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
 
 1. It refuses a tree with uncommitted changes, or a commit that is not on `origin/main` (it fetches `origin` first):
    only merged code goes live.
-2. It copies pdf.js into `cloud/public`, deploys purser-try (`cloud/wrangler.try.jsonc`), then kit11 (`npm run
-   relay:deploy`), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. Apply new D1 migrations first
+2. It builds each Worker's bundle once (pdf.js copied into `cloud/public`, the relay's pages generated, then
+   `wrangler deploy --dry-run --outdir`, purser-try's assets beside its script) into a temporary folder, and deploys
+   exactly those files (`wrangler deploy <script> --no-bundle`, purser-try with `--assets`): purser-try
+   (`cloud/wrangler.try.jsonc`), then kit11 (`worker/wrangler.jsonc`, then its `RELAY_TOKEN` secret, as `npm run
+   relay:deploy` does), each with `--var GIT_SHA:<short sha> --var BUILT_AT:<build time>`. Apply new D1 migrations first
    (`npx wrangler d1 migrations apply purser-try --remote -c cloud/wrangler.try.jsonc`).
 3. It reads purser-try's `/v1/health` and kit11's `/health` until each reports that commit in `build.sha` (a minute at
    most) and checks the baseline security headers; anything else exits non-zero, and the old version is still
@@ -563,19 +610,23 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
 
 `npm run deploy -- --check-only` runs step 3 alone: which commit is live, and whether it is the one checked out.
 `npm run deploy -- --only purser-try` (or `kit11`) deploys, checks and records that one target.
+`npm run deploy -- --build-only <dir>` only builds the bundles into `<dir>/<target>/` (no credentials needed), and
+`npm run deploy -- --prebuilt <dir>` deploys bundles built before, as they are (how deploy.yml runs it).
 It deploys the hands-on deployment and the site only; the product cloud (`cloud/wrangler.jsonc`) keeps its own steps (above, Purser Cloud).
 Tested: `test/deploy-traceable.test.ts` (the refusals, the stamp, the post-deploy check, both health answers, the
 GitHub Deployment records against a stand-in for GitHub's API, `--only`).
 
 **From GitHub Actions** ([deploy.yml](../.github/workflows/deploy.yml), added 30 November; not yet run): the same
-command, by hand only (Actions, deploy, Run workflow, on `main`). Job `purser-try` runs first, then `kit11`, each in the
-GitHub environment of that name. Each job builds its Worker's bundle with `wrangler deploy --dry-run --outdir`, attests
-it (SLSA build provenance through GitHub's artifact attestations; check a downloaded bundle with
-`gh attestation verify <file> -R agamemnon-coder/x402-business-agents`), keeps it as the run's artifact
-`bundle-purser-try` or `bundle-kit11` for 90 days, and then runs `npm run deploy -- --only <target>` with the job's
+command, by hand only (Actions, deploy, Run workflow, on `main`), split so that the code that builds never runs beside
+a secret. Job `build` (no environment, no secret, installs without install scripts) runs `npm run deploy --
+--build-only`, attests every file of both bundles (SLSA build provenance through GitHub's artifact attestations) and
+keeps them as the run's artifact `bundles` for 90 days. Then job `purser-try`, then `kit11`, each in the GitHub
+environment of that name: it installs without install scripts, downloads the bundles, verifies every file with
+`gh attestation verify` (signed by deploy.yml, for this commit, on `main`, on a GitHub-hosted runner) and runs
+`npm run deploy -- --only <target> --prebuilt <dir>` with the Cloudflare secrets in that step alone and the job's
 token, which records the deployment (the environments are set `deployment: false`, so GitHub does not add a second
-record of its own). The deploy builds the bundle again from the same tree; the attested one is what that commit builds.
-D1 migrations are still applied by hand first, as in step 2.
+record of its own). What goes live is byte for byte the attested bundle. Every job blocks outbound traffic to all
+but the hosts it lists (Harden-Runner). D1 migrations are still applied by hand first, as in step 2.
 
 The owner's one-time setup for the workflow:
 

@@ -49,10 +49,97 @@ export function threatModelProblems(body: string, files: string[]): string[] {
   return [];
 }
 
+/** One changed file as GitHub's "list pull request files" API gives it (the fields the gate reads). */
+export interface ChangedFile { filename: string; status?: string; patch?: string }
+
+/** The one bot whose pull requests may come without a threat model, and only for the changes below. */
+export const DEPENDENCY_BOT = "dependabot[bot]";
+
+const LOCKFILE_NAMES = new Set(["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml"]);
+const baseName = (f: string) => f.slice(f.lastIndexOf("/") + 1);
+/** A pip requirements file, as Dependabot's pip ecosystem writes them (requirements.txt, tap-ref-requirements.in, ...). */
+const isRequirements = (f: string) => /(^|[-_.])requirements[^/]*\.(txt|in)$/.test(baseName(f));
+const isWorkflow = (f: string) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f);
+
+/** The changed lines of a unified diff: removed ("-") and added ("+"), without "---"/"+++" headers. */
+function changedLines(patch: string): { removed: string[]; added: string[] } {
+  const removed: string[] = [], added: string[] = [];
+  for (const l of patch.replace(/\r\n/g, "\n").split("\n")) {
+    if (l.startsWith("+++") || l.startsWith("---")) continue;
+    if (l.startsWith("+")) added.push(l.slice(1));
+    else if (l.startsWith("-")) removed.push(l.slice(1));
+  }
+  return { removed, added };
+}
+const sameMultiset = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join("\n") === [...b].sort().join("\n");
+
+/** A workflow line pinning an action by commit, `uses: owner/repo[/path]@<40 hex> # <version>`; group 1 (its key) is the line without SHA and comment. */
+export const PINNED_USES = /^(\s*(?:-\s+)?uses:\s+[A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+)@[0-9a-f]{40}(?:\s+#\s*v?[0-9A-Za-z._-]+)?\s*$/;
+/** A dependency line of package.json, `"name": "<exact version or simple range>"`; group 1 (its key) is the name. */
+export const VERSION_LINE = /^(\s*"(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+"):\s*"(?:[\^~]|[<>]=?\s*)?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\s*\|\|\s*(?:[\^~]|>=?\s*)?\d+(?:\.\d+){0,2})*",?\s*$/;
+
+/** Why one file of a bot's pull request is not a dependency bump the gate can pass by itself; null when it is. */
+function notABump(f: ChangedFile): string | null {
+  const name = f.filename;
+  if (f.status !== "modified") return `${name} is ${f.status ?? "of unknown status"}, not modified`;
+  if (LOCKFILE_NAMES.has(baseName(name)) || isRequirements(name)) return null;
+  const onlyLines = (re: RegExp, what: string): string | null => {
+    if (typeof f.patch !== "string") return `${name}: GitHub gave no diff to check`;
+    const { removed, added } = changedLines(f.patch);
+    const bad = [...removed, ...added].find((l) => !re.test(l));
+    if (bad !== undefined) return `${name} changes a line that is not ${what}: ${JSON.stringify(bad.trim().slice(0, 120))}`;
+    const keys = (ls: string[]) => ls.map((l) => re.exec(l)![1]!.trim());
+    if (!removed.length || !sameMultiset(keys(removed), keys(added))) return `${name} adds or removes lines instead of only changing ${what}`;
+    return null;
+  };
+  if (baseName(name) === "package.json") return onlyLines(VERSION_LINE, "a dependency's version");
+  if (isWorkflow(name)) return onlyLines(PINNED_USES, "an action's pinned commit and its version comment");
+  return `${name} is not a manifest, lockfile, requirements file or workflow`;
+}
+
+/**
+ * Whether a pull request is Dependabot's and only bumps dependencies, so it needs no threat model of its own: every
+ * changed file is modified (none added, removed or renamed) and is a lockfile, a pip requirements file, a package.json
+ * whose every changed line is a dependency's version (none added or removed, no script touched), or a workflow whose
+ * every changed line is a pinned `uses:` (only the commit SHA and the version comment change). Read from the diff
+ * lines themselves, never from the names alone. The reasons it is not; empty when it is.
+ */
+export function dependencyBumpProblems(author: string, files: ChangedFile[]): string[] {
+  if (author !== DEPENDENCY_BOT) return [`the author is ${author || "unknown"}, not ${DEPENDENCY_BOT}`];
+  if (!files.length) return ["no changed files"];
+  return files.map(notABump).filter((p): p is string => p !== null);
+}
+
+/** The changed files from `gh api --paginate --slurp .../pulls/N/files` (an array of pages), one page, or JSON lines. */
+export function parseChangedFiles(text: string): ChangedFile[] {
+  const t = text.trim();
+  if (!t) return [];
+  const flat = (v: unknown): ChangedFile[] => (Array.isArray(v) ? v.flatMap(flat) : [v as ChangedFile]);
+  try { return flat(JSON.parse(t)); } catch { return t.split("\n").filter(Boolean).flatMap((l) => flat(JSON.parse(l))); }
+}
+
+/**
+ * The gate's decision: a Dependabot pull request that only bumps dependencies passes without a threat model (the file
+ * list it was given must be the detail's, file for file); every other one needs a filled threat model. Errors to print;
+ * empty when it passes, with the line to print in `ok`.
+ */
+export function gate(input: { body: string; files: string[]; author?: string; detail?: ChangedFile[] }): { problems: string[]; notes: string[]; ok: string } {
+  const notes: string[] = [];
+  if (input.author === DEPENDENCY_BOT && input.detail) {
+    const why = dependencyBumpProblems(input.author, input.detail);
+    if (!sameMultiset(input.detail.map((f) => f.filename), input.files)) why.push("the detailed file list is not the pull request's file list");
+    if (!why.length) return { problems: [], notes, ok: `threat model: not needed, ${DEPENDENCY_BOT} only bumps dependencies (${input.files.length} files)` };
+    for (const w of why) notes.push(`not a plain dependency bump: ${w}`);
+  }
+  return { problems: threatModelProblems(input.body, input.files), notes, ok: "threat model: present" };
+}
+
 if (process.argv[1]?.endsWith("pr-threat-model.ts")) {
   const files = readFileSync(process.env.CHANGED_FILES ?? "/dev/null", "utf8").split("\n").map((l) => l.trim()).filter(Boolean);
-  const problems = threatModelProblems(process.env.PR_BODY ?? "", files);
+  const detail = process.env.CHANGED_FILES_JSON ? parseChangedFiles(readFileSync(process.env.CHANGED_FILES_JSON, "utf8")) : undefined;
+  const { problems, notes, ok } = gate({ body: process.env.PR_BODY ?? "", files, author: process.env.PR_AUTHOR, detail });
+  for (const n of notes) console.log(`::notice title=Threat model::${n}`);
   for (const p of problems) console.log(`::error title=Threat model::${p}`);
   if (problems.length) process.exit(1);
-  console.log("threat model: present");
+  console.log(ok);
 }

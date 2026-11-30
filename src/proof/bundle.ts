@@ -265,9 +265,14 @@ function pvVerify(b) {
       if (!bad && ((e.lines || []).length < 2 || off.length)) bad = "entry " + e.entry_id + " does not balance (" + off.map(function (c) { return c + " " + pvMoney(by[c]); }).join(", ") + ")";
     });
     // A refusal books nothing: no entry of this invoice may be the true answer then; a payment must have its entries.
-    var none = es.length === 0, mayBeNone = String(b.decision.outcome) === "refused";
+    // Only for an invoice never paid: when the decision says it had a transfer before the refusal (nightly fuzz,
+    // 28 Nov), that payment's entries are in the ledger and the file must show them, or they were taken out.
+    var before = b.decision.transfers_before, paidBefore = !(before === 0 && b.decision.transfers_after === 0);
+    var none = es.length === 0, mayBeNone = String(b.decision.outcome) === "refused" && !paidBefore;
     if (none) {
-      add("ledger balance", mayBeNone, mayBeNone ? "nothing was booked for this invoice: the refusal moved no money" : "a payment with no ledger entry");
+      add("ledger balance", mayBeNone, mayBeNone ? "nothing was booked for this invoice: the refusal moved no money"
+        : String(b.decision.outcome) === "refused" ? "no ledger entry, though the decision says this invoice had " + String(before) + " transfer" + (before === 1 ? "" : "s") + " before the refusal"
+        : "a payment with no ledger entry");
       add("ledger chain", mayBeNone && (b.ledger.head === null || HEX.test(String(b.ledger.head))) && Number.isInteger(b.ledger.count) && b.ledger.count >= 0, "ledger head " + pvShort(b.ledger.head) + " of " + b.ledger.count + " entries; none is this invoice's");
       if (b.decision.outcome === "paid") add("ledger payment", false, "a payment with no ledger entry");
       return done();

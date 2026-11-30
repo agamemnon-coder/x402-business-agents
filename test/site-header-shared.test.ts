@@ -30,6 +30,9 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(CSS)).toBe(snap.cssSha256);
     expect(sha(NAV_CSS)).toBe(snap.navCssSha256);
     expect(sha(MORE_CSS)).toBe(snap.moreCssSha256);
+    // 30 Nov, the owner: cssSha256 and pageSha256 renewed: the footer's last line is "Pilot or partnership? Contact" (to
+    // /business#pilot, no personal address) with the slot for the running commit, and the head carries the page's own
+    // preview title and words and its JSON-LD; the header is byte for byte as before.
     // 30 Nov, later: cssSha256 and pageSha256 renewed: the skip link, once focused, is at least 44 px high (a tap target).
     // 30 Nov (site audit): header, cssSha256 and pageSha256 renewed: "Skip to content" first in the header (a.skip in
     // HEADER_CSS, out of sight until focused) and the page's <main id="main">; nothing else in the header moved.

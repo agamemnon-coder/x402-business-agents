@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Airwallex, fromEnv } from "../src/airwallex/client.js";
 import { airwallexOAuthConfig, cloudTokens } from "../src/cloudsync/connections.js";
 import { authorizeUrl, challengeOf, exchangeCode, OAUTH_PROVIDERS, OAuthRefused } from "../src/lib/oauth.js";
-import { aadOf, seal, sealKey, unseal } from "../cloud/src/sealed.js";
+import { aadOf, seal, sealKey, sealKeyring, unseal, unsealWith } from "../cloud/src/sealed.js";
 import { testCloud, ORIGIN, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 const TOKEN_KEY = Buffer.alloc(32, 7).toString("base64");
@@ -188,9 +188,10 @@ describe("Connect your Airwallex account", () => {
     const stolen = await c.req("GET", "/v1/connect/airwallex/token", { key: b.key });
     expect(stolen.status).toBe(409);
     expect(JSON.stringify(stolen.json)).not.toContain("acct_companyA0001");
-    const key = await sealKey(TOKEN_KEY);
-    await expect(unseal(key, rowA!.access_sealed, aadOf(b.id, "airwallex", "access"))).rejects.toThrow(/does not open/);
-    expect(await unseal(key, rowA!.access_sealed, aadOf(a.id, "airwallex", "access"))).toContain("acct_companyA0001");
+    // Sealed as v2 under the tokens' own subkey (cloud/src/sealed.ts, 30 Nov).
+    const ring = await sealKeyring(TOKEN_KEY);
+    await expect(unsealWith(ring, "oauth", rowA!.access_sealed, aadOf(b.id, "airwallex", "access"))).rejects.toThrow(/does not open/);
+    expect(await unsealWith(ring, "oauth", rowA!.access_sealed, aadOf(a.id, "airwallex", "access"))).toContain("acct_companyA0001");
 
     // The runner of company A, with A's sync key, calls Airwallex with A's token only.
     const seen: string[] = [];

@@ -33,10 +33,20 @@ jobs:
       MCP_PUBLISHER_VERSION: v1.8.9
       MCP_PUBLISHER_SHA256: 4d527ca8f1ced0394c962dc925c2a4a4addef441cbefd62501c875e9481823a8
     steps:
-      - name: Harden the runner (audit outbound calls)
+      - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          # GitHub (checkout; the pinned mcp-publisher release asset, redirected to GitHub's release storage) and the MCP
+          # Registry, which takes this job's OIDC token for its login and the publish.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            registry.modelcontextprotocol.io:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # From release.yml: the tag it released; otherwise the event's own ref (the release's tag, or the branch run by hand).

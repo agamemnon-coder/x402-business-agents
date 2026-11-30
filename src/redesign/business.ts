@@ -1,8 +1,11 @@
 // /business, "For companies", and /one-pager, its printable sales sheet. Since 26 Nov, evening (Max: "it needs to be
 // something that speaks for itself with a pilot registration, like: Ready for the next step?"), /business is one screen
 // that is the registration: the headline and one line, the card as the hero, three points and the three steps that
-// follow, over a calm sky (./businessVisuals.ts: atmosphere, not content). The form opens the visitor's own mail app
-// with the fields filled in (pilotMailto, PILOT_JS): no network request, nothing stored. /one-pager keeps the whole
+// follow, over a calm sky (./businessVisuals.ts: atmosphere, not content). Since 30 Nov (the owner: "a pilot request
+// that arrives") the form posts to the site's own Worker (worker/src/pilotDesk.ts, PILOT_REQUEST_PATH), which stores the
+// name, company, work e-mail and an optional message for 12 months and answers with a reference; the page says
+// "Received" with it. Without script the form posts as a plain form; the direct e-mail link stays as the fallback, and
+// if the post fails the script fills that link with the visitor's details (pilotMailto). /one-pager keeps the whole
 // story on one A4 page.
 // Nothing is invented:
 //   - every price on /one-pager is read from src/config/pricing.ts (pilot prices; nothing is on sale yet);
@@ -14,6 +17,7 @@
 // Airwallex; no partnership or endorsement is claimed. No competitor, customer, quote or founder is named.
 
 import { CONTACT_EMAIL } from "../config/brand.js";
+import { HONEYPOT_FIELD, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 import { PRICING, PRICING_LINE, euro } from "../config/pricing.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
@@ -21,8 +25,9 @@ import { PRICING_LEAD } from "./pricing.js";
 import { residency } from "./privacy.js";
 import { repoHref, siteLink } from "./productPage.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_SKY_CSS, BUSINESS_SKY_HTML, BUSINESS_TONES } from "./businessVisuals.js";
-import { TRY_URL, esc, icon, page } from "./ui.js";
+import { FOOTER_COMMIT, TRY_URL, esc, icon, page } from "./ui.js";
 import { picon } from "./proofIcons.js";
+import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 
 /** The pilot's mail: the footer's contact address, with a subject. */
 export const PILOT_MAIL = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Purser Founding Partner Pilot")}`;
@@ -137,59 +142,66 @@ export function priceHtml(): string {
 </div>`;
 }
 
-/** The pilot form's choices for invoices a month. */
-export const PILOT_VOLUMES: readonly string[] = ["<100", "100–500", "500–2,000", "2,000+"];
-/**
- * Three short questions that qualify a pilot (26 Nov, the owner), each a row of chips; none is required. The name is
- * the form field's, the label the mail's line.
- */
-export const PILOT_QUESTIONS: readonly { name: "pay" | "approver" | "start"; q: string; line: string; options: readonly string[] }[] = [
-  { name: "pay", q: "How do you pay suppliers today?", line: "Pays suppliers through", options: ["Bank portal", "AP tool", "Spreadsheets"] },
-  { name: "approver", q: "Who approves payments?", line: "Approves payments", options: ["CFO", "Founder", "Accountant"] },
-  { name: "start", q: "When would you start?", line: "Would start", options: ["Now", "Next quarter", "Exploring"] },
-];
 export const PILOT_SUBJECT = "Purser Founding Partner Pilot";
 export const PILOT_APPLY = "Apply for the pilot";
-export const PILOT_FORM_NOTE = "Opens your email app with your details filled in; nothing is stored.";
-/** What the visitor fills in. */
-export interface PilotForm { name: string; company: string; email: string; invoices: string; pay?: string; approver?: string; start?: string }
+/** 30 Nov (the owner): the form sends the request itself; the note says what is kept and for how long. */
+export const PILOT_FORM_NOTE = `Sends your request to the Purser team; we keep it ${PILOT_RETENTION_WORDS} to answer it.`;
+/** What the visitor fills in (30 Nov, the owner: only these four; the earlier questions and volumes are gone). */
+export interface PilotForm { name: string; company: string; email: string; message?: string }
 const one = (v: unknown, n: number) => String(v ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, n);
 /**
- * The mail the form opens: to the footer's contact address, subject "Purser Founding Partner Pilot: <Company>", the
- * fields listed in the body, an unanswered question as "-". Every value is percent-encoded (no header can be added) and
- * every field is one line. PILOT_JS is the browser's copy (test/business-page.test.ts runs both on the same inputs).
+ * The fallback mail, should the request not go through: to the contact address, subject "Purser Founding Partner Pilot:
+ * <Company>", the fields listed in the body, an empty message as "-". Every value is percent-encoded (no header can be
+ * added) and every field is one line. PILOT_JS is the browser's copy (test/business-page.test.ts runs both on the same
+ * inputs); the script puts it on the "email us directly" link only when the post failed.
  */
 export function pilotMailto(f: PilotForm): string {
   const subject = `${PILOT_SUBJECT}: ${one(f.company, 200)}`;
-  const body = [`Name: ${one(f.name, 200)}`, `Company: ${one(f.company, 200)}`, `Work email: ${one(f.email, 200)}`, `Invoices per month: ${one(f.invoices, 40)}`,
-    ...PILOT_QUESTIONS.map((x) => `${x.line}: ${one(f[x.name], 40) || "-"}`)].join("\n");
+  const body = [`Name: ${one(f.name, 200)}`, `Company: ${one(f.company, 200)}`, `Work email: ${one(f.email, 200)}`, `Message: ${one(f.message, 2000) || "-"}`].join("\n");
   return `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
-/** The words the form says once it has opened the mail, and when a field still needs filling in. */
-export const PILOT_SENT = "Your email app should now open with your details filled in. Press Send there to apply; nothing was sent from this page.";
+/** The words the form says while it sends, when a field still needs filling in, and when the request did not go through. */
+export const PILOT_SENDING = "Sending…";
 export const PILOT_MISSING = "Please fill in the fields marked in red.";
-/** The page's one script (the globe after it): the same builder, then location.href on submit (after the browser's own validation), and a status line. Nothing parsed as markup, no request. */
+export const PILOT_FAILED = "Not sent. Please try again, or email us directly: the link below now has your details filled in.";
+/**
+ * The page's one script (the globe after it): on submit (after the browser's own validation) it posts the four fields
+ * and the form's own key to PILOT_REQUEST_PATH, same origin, and shows the Worker's answer ("Received", the reference)
+ * as text. One request at a time: the button waits while it sends, and a second click or a resubmit carries the same key,
+ * so the Worker keeps one request; a changed field makes a new key. Nothing parsed as markup, nothing stored here.
+ */
 export const PILOT_JS = `(function () {
-  var TO = ${JSON.stringify(CONTACT_EMAIL)}, SUBJECT = ${JSON.stringify(PILOT_SUBJECT)}, QS = ${JSON.stringify(PILOT_QUESTIONS.map((x) => [x.name, x.line]))};
+  var TO = ${JSON.stringify(CONTACT_EMAIL)}, SUBJECT = ${JSON.stringify(PILOT_SUBJECT)}, PATH = ${JSON.stringify(PILOT_REQUEST_PATH)};
   function one(v, n) { return String(v == null ? "" : v).replace(/[\\r\\n]+/g, " ").trim().slice(0, n); }
   function build(f) {
     var subject = SUBJECT + ": " + one(f.company, 200);
-    var body = ["Name: " + one(f.name, 200), "Company: " + one(f.company, 200), "Work email: " + one(f.email, 200), "Invoices per month: " + one(f.invoices, 40)]
-      .concat(QS.map(function (x) { return x[1] + ": " + (one(f[x[0]], 40) || "-"); })).join("\\n");
+    var body = ["Name: " + one(f.name, 200), "Company: " + one(f.company, 200), "Work email: " + one(f.email, 200), "Message: " + (one(f.message, 2000) || "-")].join("\\n");
     return "mailto:" + TO + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
   }
   globalThis.__purserPilot = { build: build };
   var form = document.getElementById("pilot-form");
   if (!form) return;
-  var st = document.getElementById("pilot-status");
+  var st = document.getElementById("pilot-status"), btn = form.querySelector('button[type="submit"]'), mail = document.getElementById("pilot-mail"), key = form.elements.namedItem("idempotency_key");
+  function newKey() { var a = new Uint8Array(16); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  if (key) key.value = newKey();
+  var busy = false, done = false;
+  form.addEventListener("input", function () { if (key && !busy) key.value = newKey(); });
   function say(t, kind) { if (!st) return; st.textContent = t; st.className = "bzf-st " + kind; st.hidden = false; }
+  function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
   form.addEventListener("submit", function (e) {
     e.preventDefault();
+    if (busy || done) return;
     form.classList.add("tried");
     if (!form.reportValidity()) { say(${JSON.stringify(PILOT_MISSING)}, "bad"); return; }
-    function v(n) { var el = form.elements.namedItem(n); return el ? el.value : ""; }
-    location.href = build({ name: v("name"), company: v("company"), email: v("email"), invoices: v("invoices"), pay: v("pay"), approver: v("approver"), start: v("start") });
-    say(${JSON.stringify(PILOT_SENT)}, "ok");
+    var f = { name: v("name"), company: v("company"), email: v("email"), message: v("message") };
+    busy = true; if (btn) btn.disabled = true; say(${JSON.stringify(PILOT_SENDING)}, "wait");
+    function failed() { busy = false; if (btn) btn.disabled = false; if (mail) mail.href = build(f); say(${JSON.stringify(PILOT_FAILED)}, "bad"); }
+    fetch(PATH, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: f.name, company: f.company, email: f.email, message: f.message, ${HONEYPOT_FIELD}: v(${JSON.stringify(HONEYPOT_FIELD)}), idempotency_key: key ? key.value : "" }) })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }, function () { return { ok: false, b: null }; }); })
+      .then(function (x) {
+        if (!x.ok || !x.b || typeof x.b.reference !== "string" || typeof x.b.message !== "string") { failed(); return; }
+        busy = false; done = true; form.setAttribute("data-ref", x.b.reference); say(x.b.message, "ok");
+      }, failed);
   });
 })();`;
 
@@ -206,7 +218,7 @@ main.bzp { position: relative; isolation: isolate; overflow: hidden; min-height:
 p.bz-pill { margin: 0; display: inline-flex; align-items: center; gap: 9px; padding: 6px 13px 6px 11px; border-radius: 999px; border: 1px solid var(--glass-line); background: color-mix(in srgb, var(--surface) 55%, transparent);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font: 600 13px/1.3 var(--mono); letter-spacing: .04em; color: var(--muted); }
 p.bz-pill i { width: 7px; height: 7px; border-radius: 50%; background: var(--amb); box-shadow: 0 0 0 4px color-mix(in srgb, var(--amb) 20%, transparent); }
-.bzp h1 { margin: 26px 0 0; font-size: clamp(46px, 6.2vw, 88px); font-weight: 780; letter-spacing: -.05em; line-height: .96; }
+.bzp h1 { margin: 26px 0 0; font-size: clamp(38px, 4.6vw, 66px); font-weight: 780; letter-spacing: -.04em; line-height: 1.02; text-wrap: balance; }
 .bzp h1 span { display: block; padding-bottom: .08em; background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
 p.bz-a { margin: 22px 0 0; max-width: 25em; font-size: clamp(17px, 1.45vw, 20px); line-height: 1.5; color: var(--muted); }
 /* What happens next: three steps on one line, numbered. */
@@ -229,46 +241,28 @@ ol.bz-nx-s { list-style: none; margin: 0; padding: 0; display: grid; grid-templa
 .bzf > p { margin: 6px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--muted); }
 form.bzf-g { margin: 18px 0 0; display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .bzf-g label { display: grid; gap: 6px; min-width: 0; font-size: 14px; font-weight: 600; }
-.bzf-g input:not([type="radio"]), .bzf-g select { box-sizing: border-box; width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 13px; border: 1px solid color-mix(in srgb, var(--text) 13%, var(--border));
+.bzf-g input:not([type="hidden"]), .bzf-g textarea { box-sizing: border-box; width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 13px; border: 1px solid color-mix(in srgb, var(--text) 13%, var(--border));
   background: color-mix(in srgb, var(--bg) 62%, var(--surface)); color: var(--text); font: 500 16px/1.4 Inter, system-ui, sans-serif; transition: border-color .15s ease, box-shadow .15s ease; }
-.bzf-g select { appearance: none; -webkit-appearance: none; padding-right: 38px; cursor: pointer;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: calc(100% - 19px) 52%, calc(100% - 14px) 52%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
+.bzf-g textarea { min-height: 88px; resize: vertical; }
 .bzf-g ::placeholder { color: var(--faint); opacity: 1; }
-.bzf-g input:not([type="radio"]):hover, .bzf-g select:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
-.bzf-g input:not([type="radio"]):focus-visible, .bzf-g select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+.bzf-g input:hover, .bzf-g textarea:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.bzf-g input:focus-visible, .bzf-g textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
 .bzf-g.tried :invalid, .bzf-g :user-invalid { border-color: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 16%, transparent); }
 /* Name and company side by side where there is room. */
 .bzf-g .two { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 420px) { .bzf-g .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-/* A question as a row of chips (radios), never required. */
-.bzf-g fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-.bzf-g legend { padding: 0; margin: 0 0 8px; font-size: 14px; font-weight: 600; }
-.bzf-g legend small { font-weight: 500; color: var(--faint); font-size: 13px; }
-.bzf-g .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.bzf-g .chips label { display: inline-flex; position: relative; font-weight: 550; }
-.bzf-g .chips input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.bzf-g .chips span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--text) 13%, var(--border)); font-size: 14px; color: var(--muted); cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
-.bzf-g .chips span:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); color: var(--text); }
-.bzf-g .chips input:checked + span { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
-/* A chosen chip carries a dot in its meaning: now (emerald), next quarter (sky), exploring (amber). */
-.bzf-g .chips input:checked + span::before { content: ""; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--c, var(--accent)); }
-.bzf-g .chips label:nth-child(1) { --c: var(--ok); } .bzf-g .chips label:nth-child(2) { --c: var(--sky); } .bzf-g .chips label:nth-child(3) { --c: var(--amb); }
-.bzf-g .chips input:focus-visible + span { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
-/* "Tell us more": the rest of the questions, folded, all optional. */
-.bzf-g details.more { border-top: 1px solid var(--glass-line); padding-top: 4px; }
-.bzf-g details.more > summary { list-style: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; border-radius: 8px; }
-.bzf-g details.more > summary::-webkit-details-marker { display: none; }
-.bzf-g details.more > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform .15s ease; }
-.bzf-g details.more[open] > summary::after { transform: rotate(225deg) translateY(-1px); }
-.bzf-g details.more > summary:hover { color: var(--text); }
-.bzf-g details.more > div { display: grid; gap: 13px; padding-top: 6px; }
+/* The message: optional, a few lines, grows with the reader's hand (resize vertical only). */
+.bzf-g label small { font-weight: 500; color: var(--faint); font-size: 13px; }
+/* The honeypot (src/business/pilotRequest.ts): out of sight and out of the layout, never reached by a person. */
+.bzf-g .hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 .bzf-g .act { display: grid; gap: 10px; }
+.bzf-g .act .btn:disabled { opacity: .6; cursor: progress; }
 .bzf-g .act .btn { width: 100%; justify-content: center; height: auto; min-height: 54px; padding: 13px 22px; border-radius: 15px; font-size: 16.5px; white-space: normal; }
 .bzf-g .act p { margin: 0; text-align: center; font-size: 13.5px; line-height: 1.5; color: var(--muted); text-wrap: balance; }
 .bzf-g .act a { color: var(--accent); font-weight: 650; }
 .bzf-st { margin: 0; padding: 11px 13px; border-radius: 12px; font-size: 14px; font-weight: 550; line-height: 1.45; }
 .bzf-st.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent); }
+.bzf-st.wait { color: var(--muted); background: color-mix(in srgb, var(--text) 5%, transparent); border: 1px solid var(--glass-line); }
 .bzf-st.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, transparent); border: 1px solid color-mix(in srgb, var(--bad) 35%, transparent); }
 .bzf-st[hidden] { display: none; }
 /* Three short points under the card. */
@@ -281,29 +275,32 @@ ul.bzt li:nth-child(1) .i { color: var(--amb); } ul.bzt li:nth-child(2) .i { col
 footer.bzfoot { position: relative; padding: 20px 0 28px; background: var(--bg); }
 footer.bzfoot p { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 14px; line-height: 1.5; color: var(--faint); text-align: center; }
 footer.bzfoot a { color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .bzf-g input, .bzf-g select, .bzf-g .chips span, .bzf-g details.more > summary::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .bzf-g input, .bzf-g textarea { transition: none; } }
 /* Under 1000 px one column: the words, the card, then what happens next (the left column's parts become the grid's). */
 @media (max-width: 999px) { .bzg { gap: 0; } .bzl { display: contents; } p.bz-pill { justify-self: start; }
   .bzr { order: 1; width: 100%; max-width: 520px; justify-self: center; margin-top: 34px; } .bz-nx { order: 2; width: 100%; max-width: 520px; justify-self: center; } }
-@media (max-width: 520px) { p.bz-pill { font-size: 12px; letter-spacing: 0; } .bzg { padding-bottom: 96px; } .bzf { padding: 22px 16px; border-radius: 22px; } .bzp h1 { font-size: clamp(42px, 12.5vw, 54px); } .bz-nx { margin-top: 30px; } .bz-nx-s li { font-size: 14px; } }
+@media (max-width: 520px) { p.bz-pill { font-size: 12px; letter-spacing: 0; } .bzg { padding-bottom: 96px; } .bzf { padding: 22px 16px; border-radius: 22px; } .bzp h1 { font-size: clamp(32px, 9vw, 40px); } .bz-nx { margin-top: 30px; } .bz-nx-s li { font-size: 14px; } }
 ${BUSINESS_TONES}
 ${BUSINESS_SKY_CSS}`;
 
-/** The one question in sight; the others fold under "Tell us more". */
-const ASKED = "start";
 /** What happens after the form, in three steps (Purser Cloud starts a company this way today: docs/cloud.md). */
 export const NEXT_HEAD = "What happens next";
 export const NEXT_STEPS: readonly string[] = ["Write to us", "We set up your company", "Your CFO adds a passkey"];
+/** The card's line under its name: free, and when the team answers (src/business/pilotRequest.ts). */
+export const PILOT_CARD_LINE = `Free for 30 days. We reply within ${PILOT_REPLY_WORKING_DAYS} working days.`;
+/** The site's "Contact" (30 Nov, the owner): the pilot's form, in place of a personal address in every footer. */
+export const CONTACT_HREF = "business#pilot";
 
 export function businessPage(): string {
   // 22 Nov (Max: "far too much text"): the question, one line, one visual and the form. 26 Nov, evening (Max: "/business
   // still looks ugly and the homepage is still the same as the /business ... Ready for the next step? and something with
   // the AI and fintech"): one screen that is the registration: the headline and one line, the card as the hero, three
-  // points under it and the three steps that follow, over a calm sky (./businessVisuals.ts). The form only opens the
-  // visitor's own mail app; nothing is stored.
+  // points under it and the three steps that follow, over a calm sky (./businessVisuals.ts). 30 Nov (the owner): the
+  // pilot's outcome as the headline, and the form sends the request to the site's own Worker (PILOT_REQUEST_PATH).
   const field = (name: string, label: string, attrs: string) => `<label><span>${esc(label)}</span><input name="${name}" ${attrs} required></label>`;
-  const chips = (x: (typeof PILOT_QUESTIONS)[number]) => `<fieldset><legend>${esc(x.q)} <small>${esc("optional")}</small></legend><div class="chips">${x.options.map((o) => `<label><input type="radio" name="${x.name}" value="${esc(o)}"><span>${esc(o)}</span></label>`).join("")}</div></fieldset>`;
-  const [h1a, h1b] = [BUSINESS_HEAD.replace(/ next step\?$/, ""), "next step?"];
+  // The headline's last words carry the gradient.
+  const cut = BUSINESS_HEAD.lastIndexOf(" can ") + 5;
+  const [h1a, h1b] = [BUSINESS_HEAD.slice(0, cut).trim(), BUSINESS_HEAD.slice(cut)];
   const body = `<main class="bzp">
 ${BUSINESS_SKY_HTML}
 <div class="wrap"><div class="bzg">
@@ -314,29 +311,29 @@ ${BUSINESS_SKY_HTML}
 <section class="bz-nx" aria-labelledby="bznx-h"><h2 id="bznx-h">${esc(NEXT_HEAD)}</h2><ol class="bz-nx-s">${NEXT_STEPS.map((s, i) => `<li><b>${i + 1}</b>${esc(s)}</li>`).join("")}</ol></section>
 </div>
 <div class="bzr" id="pilot">
-<section class="bzf" aria-labelledby="bzf-h"><h2 id="bzf-h">${esc(FOUNDING_NAME)}</h2><p>${esc("Free for 30 days. We reply by email.")}</p>
-<form class="bzf-g" id="pilot-form" aria-labelledby="bzf-h" novalidate>
-<div class="two">${field("name", "Name", 'type="text" autocomplete="name" maxlength="200" placeholder="Ada Jansen"')}
-${field("company", "Company", 'type="text" autocomplete="organization" maxlength="200" placeholder="Northwind B.V."')}</div>
-${field("email", "Work email", 'type="email" autocomplete="email" maxlength="200" placeholder="ada@company.com"')}
-${chips(PILOT_QUESTIONS.find((x) => x.name === ASKED)!)}
-<details class="more"><summary>${esc("Tell us more")}</summary><div>
-<label><span>${esc("Invoices per month")}</span><select name="invoices"><option value="">${esc("Choose")}</option>${PILOT_VOLUMES.map((v) => `<option>${esc(v)}</option>`).join("")}</select></label>
-${PILOT_QUESTIONS.filter((x) => x.name !== ASKED).map(chips).join("\n")}
-</div></details>
-<div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)}<br>${esc("Or")} <a href="${esc(PILOT_MAIL)}">${esc("email us directly")}</a> · <a href="${ONE_PAGER_PATH}">${esc("the one-pager")}</a></p></div>
+<section class="bzf" aria-labelledby="bzf-h"><h2 id="bzf-h">${esc(FOUNDING_NAME)}</h2><p>${esc(PILOT_CARD_LINE)}</p>
+<form class="bzf-g" id="pilot-form" action="${PILOT_REQUEST_PATH}" method="post" aria-labelledby="bzf-h" novalidate>
+<div class="two">${field("name", "Name", `type="text" autocomplete="name" maxlength="${PILOT_LIMITS.name}" placeholder="Ada Jansen"`)}
+${field("company", "Company", `type="text" autocomplete="organization" maxlength="${PILOT_LIMITS.company}" placeholder="Northwind B.V."`)}</div>
+${field("email", "Work email", `type="email" autocomplete="email" maxlength="${PILOT_LIMITS.email}" placeholder="ada@company.com"`)}
+<label><span>${esc("Message")} <small>${esc("optional")}</small></span><textarea name="message" rows="3" maxlength="${PILOT_LIMITS.message}" placeholder="${esc("How do you pay supplier invoices today?")}"></textarea></label>
+<input type="hidden" name="idempotency_key" value="">
+<div class="hp" aria-hidden="true"><input name="${HONEYPOT_FIELD}" type="text" tabindex="-1" autocomplete="off" value=""></div>
+<div class="act"><button class="btn primary" type="submit">${esc(PILOT_APPLY)}${picon("arrow-right", 18)}</button><p>${esc(PILOT_FORM_NOTE)}<br>${esc("Or")} <a id="pilot-mail" href="${esc(PILOT_MAIL)}">${esc("email us directly")}</a> · <a href="${ONE_PAGER_PATH}">${esc("the one-pager")}</a></p></div>
 <p class="bzf-st" id="pilot-status" role="status" hidden></p>
 </form></section>
 <ul class="bzt">${PILOT_TRUST.map(([i, l]) => `<li>${picon(i, 15)}${esc(l)}</li>`).join("")}</ul>
 </div>
 </div></div>
 </main>`;
-  // One footer line in place of the site's (Max: no "What's real?", no row of links here): the honesty, the contact.
-  const foot = `<footer class="bzfoot"><div class="wrap"><p><span>${esc(BUSINESS_HONEST)}</span><a href="mailto:${esc(CONTACT_EMAIL)}">${esc(CONTACT_EMAIL)}</a></p></div></footer>`;
+  // One footer line in place of the site's (Max: no "What's real?", no row of links here): the honesty, then Contact (30
+  // Nov, the owner: the pilot's form, no personal address in a footer), then the commit running here (FOOTER_COMMIT).
+  const foot = `<footer class="bzfoot"><div class="wrap"><p><span>${esc(BUSINESS_HONEST)}</span><a href="${CONTACT_HREF}">${esc("Contact")}</a><a href="privacy">${esc("Privacy")}</a>${FOOTER_COMMIT}</p></div></footer>`;
   return page({
-    title: "For companies", tab: "business", css: PAGE_CSS, body, js: PILOT_JS, stage: false, footer: foot,
+    title: "For companies", path: "/business", tab: "business", css: PAGE_CSS, body, js: PILOT_JS, stage: false, footer: foot,
     description: `${BUSINESS_QUESTION} Apply for Purser's 30-day Founding Partner Pilot: agents pay the routine, your CFO signs the rest with Face ID. Test money only.`,
-    source: "Source: the form only opens the visitor's own mail app (src/redesign/business.ts pilotMailto).",
+    og: { title: `${FOUNDING_NAME} · Purser`, description: `${BUSINESS_HEAD} ${BUSINESS_LINE}` },
+    source: `Source: the form posts to this site's Worker (worker/src/pilotDesk.ts), which keeps the request ${PILOT_RETENTION_WORDS} (src/business/pilotRequest.ts).`,
   });
 }
 /** The page's one honesty line (its footer): test money, no customers yet, no endorsement claimed. */
@@ -358,6 +355,7 @@ const ONE_CSS = `.op { padding: 22px 0 28px; }
 .sheet ul.t { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
 .sheet ul.t li { display: flex; gap: 8px; align-items: flex-start; font-size: 14.5px; line-height: 1.4; }
 .sheet ul.t li .i { color: var(--ok); margin-top: 2px; flex: none; }
+.sheet ul.t li.no .i { color: var(--bad); }
 .sheet ol.s { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); counter-reset: s; }
 .sheet ol.s li { counter-increment: s; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.4; min-width: 0; }
 .sheet ol.s li::before { content: counter(s); display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--text); color: var(--bg); font-size: 14px; font-weight: 700; margin-right: 6px; }
@@ -391,6 +389,20 @@ const ONE_CSS = `.op { padding: 22px 0 28px; }
   * { animation: none !important; transition: none !important; }
 }`;
 
+/**
+ * /one-pager's "What makes Purser different" (30 Nov, the owner: Purser's own difference, no "manual work or blind trust"
+ * and no other product): the two amounts of /try's two proof files, the signed one paid and the same terms one cent
+ * higher refused, read from the records (src/redesign/moneyFlow.ts moneyFlowFacts); without both, nothing is said.
+ */
+export function differenceHtml(f: MoneyFlowFacts | null = moneyFlowFacts()): string {
+  if (!f?.cent) return "";
+  const asked = `${f.cent.currency} ${f.cent.asked}`;
+  return `<section data-rec="${esc(MONEY_FLOW_RECORDS.join(" "))}"><h2>${esc("What makes Purser different")}</h2><ul class="t">
+<li>${icon("check", 15)}<span><b>${esc(`${f.amount} approved.`)}</b> ${esc("The CFO signed its exact terms with a passkey, and it was paid on the demo's simulated bank (test money).")}</span></li>
+<li class="no">${icon("octagon-x", 15)}<span><b>${esc(`${asked} refused.`)}</b> ${esc("The same payment one cent higher: the signed terms changed, so the signature no longer matched and nothing was paid.")}</span></li>
+</ul></section>`;
+}
+
 /** /one-pager: the sales sheet, one A4 page when printed ("Save as PDF" in the print dialog). */
 export function onePagerPage(): string {
   const host = SITE_URL.replace(/^https:\/\//, "");
@@ -402,7 +414,7 @@ export function onePagerPage(): string {
     <h1 id="op-h">${esc(BUSINESS_H1)}</h1>
     <p>${esc(BUSINESS_LEAD)}</p>
     <div class="two">
-      <section><h2>${esc("The problem")}</h2><p>${esc("AI agents will spend company money. Today a company has two options: no agents, so every invoice is read and paid by hand; or blind trust, a shared card or a limit written in a prompt, found out at month end.")}</p></section>
+      ${differenceHtml()}
       <section><h2>${esc("What changes")}</h2><ul class="t">${OUTCOMES.map((o) => tick(`${o.title}. ${o.line}`)).join("")}</ul></section>
     </div>
     <section><h2>${esc("Shown in sandboxes and on testnet, test money")}</h2>${proofChips()}</section>
@@ -412,14 +424,14 @@ export function onePagerPage(): string {
     </div>
     <section><h2>${esc(`${FOUNDING_CTA}: the ${FOUNDING_NAME}`)}</h2><p>${esc(`${FOUNDING_TEXT} Free for 30 days, for selected businesses. ${FOUNDING_POINTS.join(" ")} At the end you choose whether to move to a paid plan, if one is offered then; nothing is billed.`)}</p><ol class="s">${PILOT_STEPS.map((s) => `<li><b>${esc(s.title)}</b><br>${esc(s.line)}</li>`).join("")}</ol></section>
     <section><h2>${esc("Plans after the pilot")}</h2>${priceHtml()}<small class="n">${esc(`${PRICING_LEAD} Not yet validated with customers.`)}</small></section>
-    <footer class="sf"><span>${esc(`${FOUNDING_CTA}:`)} <a href="${esc(PILOT_MAIL)}">${esc(CONTACT_EMAIL)}</a></span><span>${esc("Try it:")} <a href="${esc(`${SITE_URL}${TRY_URL}`)}">${esc(`${host}${TRY_URL}`)}</a></span><span>${esc("Purser Cloud:")} <a href="${esc(CLOUD_SETUP_URL)}" target="_blank" rel="noopener">${esc(STARTER_KEY_LABEL)}</a></span></footer>
+    <footer class="sf"><span>${esc(`${FOUNDING_CTA}:`)} <a href="${esc(`${SITE_URL}/${CONTACT_HREF}`)}">${esc(`${host}/${CONTACT_HREF}`)}</a></span><span>${esc("Try it:")} <a href="${esc(`${SITE_URL}${TRY_URL}`)}">${esc(`${host}${TRY_URL}`)}</a></span><span>${esc("Purser Cloud:")} <a href="${esc(CLOUD_SETUP_URL)}" target="_blank" rel="noopener">${esc(STARTER_KEY_LABEL)}</a></span></footer>
     <small class="n">${esc("Test money only: sandboxes and testnet. No customers, pilots or revenue yet. Built on Airwallex; no partnership or endorsement is claimed. Every figure links to its record on the site.")}</small>
   </article>
   <p class="bz-sub noprint">${siteLink("business", "Back to For companies")}</p>
 </div></main>`;
   return page({
-    title: "One-pager", tab: "business", css: `${BUSINESS_CSS}\n${ONE_CSS}`, body, js: PRINT_JS, stage: false,
-    description: "Purser on one page: AI agents that pay suppliers and buy software, with the CFO approving the exact terms with Face ID. The problem, what changes, the proof, the pilot and its pilot prices. Print it or save it as a PDF.",
+    title: "One-pager", path: "/one-pager", tab: "business", css: `${BUSINESS_CSS}\n${ONE_CSS}`, body, js: PRINT_JS, stage: false,
+    description: "Purser on one page: AI agents that pay suppliers and buy software, with the CFO approving the exact terms with Face ID. What makes it different, what changes, the proof, the pilot and its pilot prices. Print it or save it as a PDF.",
     source: "Source: as /business: src/config/pricing.ts, the run records behind the proof tiles, cloud/wrangler.jsonc and docs/cloud.md.",
     real: ["Test money only: sandboxes and testnet. No customers, pilots or revenue yet.", "The first target customer and the accounting-firm channel are hypotheses."],
   });

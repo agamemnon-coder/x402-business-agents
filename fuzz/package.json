@@ -1,0 +1,10 @@
+{
+  "name": "purser-fuzz",
+  "private": true,
+  "type": "module",
+  "description": "Coverage-guided fuzzing of Purser's parsers with Jazzer.js (docs/evidence/fuzzing-coverage-guided.md). Its own lockfile, apart from the product's dependencies.",
+  "license": "MIT",
+  "devDependencies": {
+    "@jazzer.js/core": "4.0.0"
+  }
+}

@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="530" viewBox="0 0 960 530" role="img" aria-label="Purser, live: an invoice comes in, Claude agents propose, the CFO's passkey signs the exact terms, the execution guard re-checks the hash, the Airwallex sandbox pays, the audit log records; one cent more is refused. Test money only.">
+<title>Purser, live: an invoice comes in, Claude agents propose, the CFO's passkey signs the exact terms, the execution guard re-checks the hash, the Airwallex sandbox pays, the audit log records; one cent more is refused. Test money only.</title>
+<desc>Invoice BTX-2026-21 from Bergtex Textil GmbH, EUR 1,850.00, from the /try proof files of 15 Nov 2026. It comes in by e-mail (sender checked, cloud/src/mailAuth.ts), by upload, or from your AI over MCP, which can only read and propose. Claude agents (Reader, Checker, Payer; src/ap/) read and check it and propose; they hold no key. Purser's policy checks limits, payee and duplicates and hashes the exact terms: SHA-256 f168e40f…ec5d (src/lib/terms.ts). Above the agent's limit the CFO's passkey signs that hash with Face ID (src/passkey/webauthn.ts). What was signed is sent on a second channel (e-mail, WhatsApp, Slack or Teams; cloud/src/alerts.ts); with a cancel window set (5, 10, 15 or 30 minutes; off by default) the CFO can cancel before it runs. The execution guard checks that the hash sent is the hash signed (src/policy/hashFirst.ts), then the Airwallex sandbox pays by SWIFT, EUR 1,850.00: transfers 0 before, 1 after. Every step is a row of the hash-chained audit log (src/audit/log.ts); an Ed25519 checkpoint signs its head (src/audit/checkpoint.ts) and each checkpoint goes to the customer's signed webhook as audit.checkpoint, a copy kept outside Purser; checkpoints run once their key is set, and no deployment has it yet. Then the same signature sent with EUR 1,850.01: its terms hash to aa4e2b59…0aca, not the signed hash, so it is refused, and nothing is sent: transfers 1 before, 1 after. Test money only.</desc>
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.bg{fill:#0d1117}.card{fill:#161b22;stroke:#3d444d}.ink{fill:#e6edf3}.muted{fill:#9198a1}.line{stroke:#3d444d;fill:none}.rose{fill:#fb7185}
+.t{font-size:15px;font-weight:600}.l{font-size:13px;font-weight:600}.s{font-size:11.5px}.m{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
+.cap{font-size:10.5px;font-weight:700;letter-spacing:.08em}.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px}.band{fill:#161b22;opacity:.55}.edge{stroke:#3d444d;fill:none;stroke-width:2}.lit{fill:none;stroke-width:2.5}.cd{fill:#161b22}
+.pulse{transform-box:fill-box;transform-origin:center;opacity:0;animation:pulse 18s ease-out infinite}
+@keyframes pulse{0%,14.4%{opacity:0;transform:scale(1)}14.5%{opacity:.9;transform:scale(1)}18%{opacity:0;transform:scale(1.8)}18.1%{opacity:.9;transform:scale(1)}21.5%,100%{opacity:0;transform:scale(1.8)}}
+.win{transform-box:fill-box;transform-origin:left;animation:win 18s linear infinite}
+@keyframes win{0%,23.9%{transform:scaleX(0)}31%,90%{transform:scaleX(1)}94.44%,100%{transform:scaleX(0)}}
+.in0{opacity:.14;animation:in0 18s linear infinite}@keyframes in0{0%,.83%{opacity:.14}1.94%{opacity:.95}6.11%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.pi0{opacity:0;animation:pi0 18s linear infinite}@keyframes pi0{0%,1%{opacity:0;transform:none}1.11%{opacity:1;transform:none}2.2%{transform:translate(13px,0px)}4.38%{transform:translate(13px,26px)}5.56%{transform:translate(27px,26px)}5.56%{opacity:1}7.22%,100%{opacity:0;transform:translate(27px,26px)}}
+.in1{opacity:.14;animation:in1 18s linear infinite}@keyframes in1{0%,.83%{opacity:.14}1.94%{opacity:.95}6.11%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.pi1{opacity:0;animation:pi1 18s linear infinite}@keyframes pi1{0%,1%{opacity:0;transform:none}1.11%{opacity:1;transform:none}2.86%{transform:translate(13px,0px)}3.67%{transform:translate(13px,-6px)}5.56%{transform:translate(27px,-6px)}5.56%{opacity:1}7.22%,100%{opacity:0;transform:translate(27px,-6px)}}
+.in2{opacity:.14;animation:in2 18s linear infinite}@keyframes in2{0%,.83%{opacity:.14}1.94%{opacity:.95}6.11%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.pi2{opacity:0;animation:pi2 18s linear infinite}@keyframes pi2{0%,1%{opacity:0;transform:none}1.11%{opacity:1;transform:none}2%{transform:translate(13px,0px)}4.6%{transform:translate(13px,-38px)}5.56%{transform:translate(27px,-38px)}5.56%{opacity:1}7.22%,100%{opacity:0;transform:translate(27px,-38px)}}
+.nag{opacity:.14;animation:nag 18s linear infinite}@keyframes nag{0%,5.28%{opacity:.14}6.39%{opacity:.95}10.56%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.p1{opacity:0;animation:p1 18s linear infinite}@keyframes p1{0%,7.11%{opacity:0;transform:none}7.22%{opacity:1;transform:none}10%{transform:translate(24px,0px)}10%{opacity:1}11.67%,100%{opacity:0;transform:translate(24px,0px)}}
+.npo{opacity:.14;animation:npo 18s linear infinite}@keyframes npo{0%,9.72%{opacity:.14}10.83%{opacity:.95}15%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.p2{opacity:0;animation:p2 18s linear infinite}@keyframes p2{0%,11.56%{opacity:0;transform:none}11.67%{opacity:1;transform:none}14.44%{transform:translate(0px,32px)}14.44%{opacity:1}16.11%,100%{opacity:0;transform:translate(0px,32px)}}
+.npk{opacity:.14;animation:npk 18s linear infinite}@keyframes npk{0%,14.17%{opacity:.14}15.28%{opacity:.95}19.44%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.p3{opacity:0;animation:p3 18s linear infinite}@keyframes p3{0%,21.56%{opacity:0;transform:none}21.67%{opacity:1;transform:none}23.89%{transform:translate(22px,0px)}23.89%{opacity:1}25.56%,100%{opacity:0;transform:translate(22px,0px)}}
+.ncf{opacity:.14;animation:ncf 18s linear infinite}@keyframes ncf{0%,23.61%{opacity:.14}24.72%{opacity:.95}28.89%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.p4{opacity:0;animation:p4 18s linear infinite}@keyframes p4{0%,31.56%{opacity:0;transform:none}31.67%{opacity:1;transform:none}33.89%{transform:translate(0px,-34px)}33.89%{opacity:1}35.56%,100%{opacity:0;transform:translate(0px,-34px)}}
+.ngd{opacity:.14;animation:ngd 18s linear infinite}@keyframes ngd{0%,33.61%{opacity:.14}34.72%{opacity:.95}38.89%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.ngx{opacity:0;animation:ngx 18s linear infinite}@keyframes ngx{0%,62.5%{opacity:0}63.61%{opacity:.9}67.78%,90%{opacity:.35}94.44%,100%{opacity:0}}
+.p5{opacity:0;animation:p5 18s linear infinite}@keyframes p5{0%,35.44%{opacity:0;transform:none}35.56%{opacity:1;transform:none}37.78%{transform:translate(24px,0px)}37.78%{opacity:1}39.44%,100%{opacity:0;transform:translate(24px,0px)}}
+.npy{opacity:.14;animation:npy 18s linear infinite}@keyframes npy{0%,37.5%{opacity:.14}38.61%{opacity:.95}42.78%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.p6{opacity:0;animation:p6 18s linear infinite}@keyframes p6{0%,39.33%{opacity:0;transform:none}39.44%{opacity:1;transform:none}43.33%{transform:translate(0px,134px)}43.33%{opacity:1}45%,100%{opacity:0;transform:translate(0px,134px)}}
+.nlg{opacity:.14;animation:nlg 18s linear infinite}@keyframes nlg{0%,43.06%{opacity:.14}44.17%{opacity:.95}48.33%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.r0{opacity:.22;animation:r0 18s linear infinite}@keyframes r0{0%,5.28%{opacity:.22}6.39%{opacity:1}10.56%,90%{opacity:.85}94.44%,100%{opacity:.22}}
+.r1{opacity:.22;animation:r1 18s linear infinite}@keyframes r1{0%,9.72%{opacity:.22}10.83%{opacity:1}15%,90%{opacity:.85}94.44%,100%{opacity:.22}}
+.r2{opacity:.22;animation:r2 18s linear infinite}@keyframes r2{0%,14.17%{opacity:.22}15.28%{opacity:1}19.44%,90%{opacity:.85}94.44%,100%{opacity:.22}}
+.r3{opacity:.22;animation:r3 18s linear infinite}@keyframes r3{0%,23.61%{opacity:.22}24.72%{opacity:1}28.89%,90%{opacity:.85}94.44%,100%{opacity:.22}}
+.r4{opacity:.22;animation:r4 18s linear infinite}@keyframes r4{0%,33.61%{opacity:.22}34.72%{opacity:1}38.89%,90%{opacity:.85}94.44%,100%{opacity:.22}}
+.r5{opacity:.22;animation:r5 18s linear infinite}@keyframes r5{0%,37.5%{opacity:.22}38.61%{opacity:1}42.78%,90%{opacity:.85}94.44%,100%{opacity:.22}}
+.r6{opacity:.22;animation:r6 18s linear infinite}@keyframes r6{0%,43.06%{opacity:.22}44.17%{opacity:1}48.33%,90%{opacity:.85}94.44%,100%{opacity:.22}}
+.r7{opacity:.22;animation:r7 18s linear infinite}@keyframes r7{0%,66.39%{opacity:.22}67.5%{opacity:1}71.67%,90%{opacity:.85}94.44%,100%{opacity:.22}}
+.p7{opacity:0;animation:p7 18s linear infinite}@keyframes p7{0%,44.89%{opacity:0;transform:none}45%{opacity:1;transform:none}47.22%{transform:translate(-28px,0px)}47.22%{opacity:1}48.89%,100%{opacity:0;transform:translate(-28px,0px)}}
+.nck{opacity:.14;animation:nck 18s linear infinite}@keyframes nck{0%,46.94%{opacity:.14}48.06%{opacity:.95}52.22%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.p8{opacity:0;animation:p8 18s linear infinite}@keyframes p8{0%,48.78%{opacity:0;transform:none}48.89%{opacity:1;transform:none}51.11%{transform:translate(-28px,0px)}51.11%{opacity:1}52.78%,100%{opacity:0;transform:translate(-28px,0px)}}
+.nwh{opacity:.14;animation:nwh 18s linear infinite}@keyframes nwh{0%,50.83%{opacity:.14}51.94%{opacity:.95}56.11%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.nat{opacity:.14;animation:nat 18s linear infinite}@keyframes nat{0%,55.28%{opacity:.14}56.39%{opacity:.95}60.56%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+.pr{opacity:0;animation:pr 18s linear infinite}@keyframes pr{0%,57.11%{opacity:0;transform:none}57.22%{opacity:1;transform:none}60.37%{transform:translate(86px,0px)}62.78%{transform:translate(86px,66px)}62.78%{opacity:1}64.44%,100%{opacity:0;transform:translate(86px,66px)}}
+.pv{opacity:0;animation:pv 18s linear infinite}@keyframes pv{0%,64.33%{opacity:0;transform:none}64.44%{opacity:1;transform:none}66.67%{transform:translate(0px,-32px)}66.67%{opacity:1}68.33%,100%{opacity:0;transform:translate(0px,-32px)}}
+.nrf{opacity:.14;animation:nrf 18s linear infinite}@keyframes nrf{0%,66.39%{opacity:.14}67.5%{opacity:.95}71.67%,90%{opacity:.5}94.44%,100%{opacity:.14}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+<rect class="bg" width="960" height="530" rx="10"/>
+<text class="ink t" x="18" y="30">Purser, live: one invoice through the whole system</text>
+<text class="muted s" x="18" y="48">Invoice BTX-2026-21 from Bergtex Textil GmbH, EUR 1,850.00, from the /try proof files of 15 Nov 2026</text>
+<rect class="band" x="10" y="60" width="940" height="84" rx="10"/><text class="muted cap" x="22" y="78">A CHANGED CENT</text><text class="muted s" x="22" y="96">The same signature,</text><text class="muted s" x="22" y="111">sent again with</text><text class="muted s" x="22" y="126">other terms</text>
+<rect class="band" x="10" y="152" width="940" height="124" rx="10"/><text class="muted cap" x="22" y="170">THE PAYMENT</text>
+<rect class="band" x="10" y="284" width="940" height="92" rx="10"/><text class="muted cap" x="22" y="302">THE CFO</text><text class="muted s" x="22" y="320">Above the agent's limit,</text><text class="muted s" x="22" y="335">nothing runs without</text><text class="muted s" x="22" y="350">the CFO's signature</text>
+<rect class="band" x="10" y="384" width="940" height="92" rx="10"/><text class="muted cap" x="22" y="402">THE RECORD</text><text class="muted s" x="22" y="420">Every step is a row;</text><text class="muted s" x="22" y="435">the head is signed</text>
+<rect class="in0" x="18" y="175" width="128" height="30" rx="15" fill="#0ea5e9"/><rect class="card cd" x="21" y="178" width="122" height="24" rx="12" stroke-width="1.2"/><circle cx="34" cy="190" r="4" fill="#0ea5e9"/><text class="ink s" x="44" y="194">E-mail inbox</text>
+<path class="edge" d="M143 190L156 190L156 216L170 216"/><path class="lit nag" d="M143 190L156 190L156 216L170 216" stroke="#0ea5e9"/><path d="M170 216L163.0 220.0L163.0 212.0z" fill="#3d444d"/>
+<rect class="in1" x="18" y="207" width="128" height="30" rx="15" fill="#0ea5e9"/><rect class="card cd" x="21" y="210" width="122" height="24" rx="12" stroke-width="1.2"/><circle cx="34" cy="222" r="4" fill="#0ea5e9"/><text class="ink s" x="44" y="226">Upload</text>
+<path class="edge" d="M143 222L156 222L156 216L170 216"/><path class="lit nag" d="M143 222L156 222L156 216L170 216" stroke="#0ea5e9"/><path d="M170 216L163.0 220.0L163.0 212.0z" fill="#3d444d"/>
+<rect class="in2" x="18" y="239" width="128" height="30" rx="15" fill="#0ea5e9"/><rect class="card cd" x="21" y="242" width="122" height="24" rx="12" stroke-width="1.2"/><circle cx="34" cy="254" r="4" fill="#0ea5e9"/><text class="ink s" x="44" y="258">Your AI over MCP</text>
+<path class="edge" d="M143 254L156 254L156 216L170 216"/><path class="lit nag" d="M143 254L156 254L156 216L170 216" stroke="#0ea5e9"/><path d="M170 216L163.0 220.0L163.0 212.0z" fill="#3d444d"/>
+<rect class="nag" x="170" y="168" width="176" height="96" rx="12" fill="#6099f4"/>
+<rect class="card cd" x="174" y="172" width="168" height="88" rx="9" stroke-width="1.5"/><rect x="174" y="172" width="5" height="88" rx="2.5" fill="#6099f4"/>
+<text class="ink l" x="190" y="192">Claude agents</text><text class="muted s" x="190" y="210">Reader, Checker, Payer</text><text class="ink s" x="190" y="227">propose; hold no key</text><text class="muted code" x="190" y="244">src/ap/</text>
+<path class="edge" d="M342 216L366 216"/><path class="lit npo" d="M342 216L366 216" stroke="#5996f9"/><path d="M366 216L359.0 220.0L359.0 212.0z" fill="#3d444d"/>
+<rect class="npo" x="366" y="168" width="192" height="96" rx="12" fill="#5996f9"/>
+<rect class="card cd" x="370" y="172" width="184" height="88" rx="9" stroke-width="1.5"/><rect x="370" y="172" width="5" height="88" rx="2.5" fill="#5996f9"/>
+<text class="ink l" x="386" y="192">Policy and terms</text><text class="muted s" x="386" y="210">limits, payee, duplicates</text><text class="ink m" x="386" y="227">SHA-256 f168e40f…ec5d</text><text class="muted code" x="386" y="244">src/lib/terms.ts</text>
+<path class="edge" d="M462 260L462 292"/><path class="lit npk" d="M462 260L462 292" stroke="#5996f9"/><path d="M462 292L458.0 285.0L466.0 285.0z" fill="#3d444d"/>
+<text class="muted s" x="470" y="281">above the limit</text>
+<rect class="npk" x="366" y="292" width="214" height="82" rx="12" fill="#5996f9"/>
+<rect class="card cd" x="370" y="296" width="206" height="74" rx="9" stroke-width="1.5"/><rect x="370" y="296" width="5" height="74" rx="2.5" fill="#5996f9"/>
+<text class="ink l" x="428" y="316">CFO's passkey</text><text class="muted s" x="428" y="334">Face ID signs that hash</text><text class="muted code" x="428" y="351">src/passkey/webauthn.ts</text>
+<g transform="translate(384 315)" fill="none" stroke="#5996f9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M0 10V5a5 5 0 0 1 5-5h5M26 0h5a5 5 0 0 1 5 5v5M36 26v5a5 5 0 0 1-5 5h-5M10 36H5a5 5 0 0 1-5-5v-5M11 12v4M25 12v4M18 12v9h-2M12 26q6 5 12 0"/></g>
+<circle class="pulse" cx="402" cy="333" r="20" fill="none" stroke="#5996f9" stroke-width="2"/>
+<path class="edge" d="M576 333L598 333"/><path class="lit ncf" d="M576 333L598 333" stroke="#f59e0b"/><path d="M598 333L591.0 337.0L591.0 329.0z" fill="#3d444d"/>
+<rect class="ncf" x="598" y="292" width="252" height="82" rx="12" fill="#f59e0b"/>
+<rect class="card cd" x="602" y="296" width="244" height="74" rx="9" stroke-width="1.5"/><rect x="602" y="296" width="5" height="74" rx="2.5" fill="#f59e0b"/>
+<text class="ink l" x="618" y="316">Confirmation, second channel</text><text class="muted s" x="618" y="334">e-mail, WhatsApp, Slack, Teams</text><text class="ink s" x="618" y="351">cancel window 5–30 min, if set</text>
+<rect x="618" y="362" width="214" height="3" rx="1.5" fill="#3d444d"/><rect class="win" x="618" y="362" width="214" height="3" rx="1.5" fill="#f59e0b"/>
+<path class="edge" d="M690 296L690 262"/><path class="lit ngd" d="M690 296L690 262" stroke="#5996f9"/><path d="M690 262L694.0 269.0L686.0 269.0z" fill="#3d444d"/>
+<rect class="ngd" x="606" y="168" width="168" height="96" rx="12" fill="#5996f9"/>
+<rect class="card cd" x="610" y="172" width="160" height="88" rx="9" stroke-width="1.5"/><rect x="610" y="172" width="5" height="88" rx="2.5" fill="#5996f9"/>
+<text class="ink l" x="626" y="192">Execution guard</text><text class="muted s" x="626" y="210">sent hash = signed hash?</text><text class="ink s" x="626" y="227">re-checked before paying</text><text class="muted code" x="626" y="244">src/policy/hashFirst.ts</text>
+<rect class="ngx" x="606" y="168" width="168" height="96" rx="12" fill="none" stroke="#f43f5e" stroke-width="3"/>
+<path class="edge" d="M770 216L794 216"/><path class="lit npy" d="M770 216L794 216" stroke="#10b981"/><path d="M794 216L787.0 220.0L787.0 212.0z" fill="#3d444d"/>
+<rect class="npy" x="794" y="168" width="152" height="96" rx="12" fill="#10b981"/>
+<rect class="card cd" x="798" y="172" width="144" height="88" rx="9" stroke-width="1.5"/><rect x="798" y="172" width="5" height="88" rx="2.5" fill="#10b981"/>
+<text class="ink l" x="814" y="192">Airwallex sandbox</text><text class="muted s" x="814" y="210">SWIFT payout</text><text class="ink s" x="814" y="227">EUR 1,850.00</text><text class="muted code" x="814" y="244">src/executors/</text>
+<path class="edge" d="M900 260L900 394"/><path class="lit nlg" d="M900 260L900 394" stroke="#14b8a6"/><path d="M900 394L896.0 387.0L904.0 387.0z" fill="#3d444d"/>
+<rect class="nlg" x="636" y="390" width="310" height="82" rx="12" fill="#14b8a6"/>
+<rect class="card cd" x="640" y="394" width="302" height="74" rx="9" stroke-width="1.5"/><rect x="640" y="394" width="5" height="74" rx="2.5" fill="#14b8a6"/>
+<text class="ink l" x="656" y="414">Hash-chained audit log</text><text class="muted s" x="656" y="432">each hash over the one before</text><text class="muted code" x="656" y="449">src/audit/log.ts</text>
+<rect class="r0" x="832" y="416" width="20" height="14" rx="3" fill="#14b8a6"/>
+<rect class="r1" x="858" y="416" width="20" height="14" rx="3" fill="#14b8a6"/><path class="edge" d="M852 423h6" stroke-width="1.5"/>
+<rect class="r2" x="884" y="416" width="20" height="14" rx="3" fill="#14b8a6"/><path class="edge" d="M878 423h6" stroke-width="1.5"/>
+<rect class="r3" x="910" y="416" width="20" height="14" rx="3" fill="#14b8a6"/><path class="edge" d="M904 423h6" stroke-width="1.5"/>
+<rect class="r4" x="832" y="438" width="20" height="14" rx="3" fill="#14b8a6"/>
+<rect class="r5" x="858" y="438" width="20" height="14" rx="3" fill="#14b8a6"/><path class="edge" d="M852 445h6" stroke-width="1.5"/>
+<rect class="r6" x="884" y="438" width="20" height="14" rx="3" fill="#14b8a6"/><path class="edge" d="M878 445h6" stroke-width="1.5"/>
+<rect class="r7" x="910" y="438" width="20" height="14" rx="3" fill="#f43f5e"/><path class="edge" d="M904 445h6" stroke-width="1.5"/>
+<path class="edge" d="M640 431L612 431"/><path class="lit nck" d="M640 431L612 431" stroke="#14b8a6"/><path d="M612 431L619.0 427.0L619.0 435.0z" fill="#3d444d"/>
+<rect class="nck" x="414" y="390" width="198" height="82" rx="12" fill="#14b8a6"/>
+<rect class="card cd" x="418" y="394" width="190" height="74" rx="9" stroke-width="1.5"/><rect x="418" y="394" width="5" height="74" rx="2.5" fill="#14b8a6"/>
+<text class="ink l" x="434" y="414">Ed25519 checkpoint</text><text class="muted s" x="434" y="432">signs the log's head</text><text class="muted code" x="434" y="449">src/audit/checkpoint.ts</text>
+<path class="edge" d="M418 431L390 431"/><path class="lit nwh" d="M418 431L390 431" stroke="#14b8a6"/><path d="M390 431L397.0 427.0L397.0 435.0z" fill="#3d444d"/>
+<rect class="nwh" x="192" y="390" width="198" height="82" rx="12" fill="#14b8a6"/>
+<rect class="card cd" x="196" y="394" width="190" height="74" rx="9" stroke-width="1.5"/><rect x="196" y="394" width="5" height="74" rx="2.5" fill="#14b8a6"/>
+<text class="ink l" x="212" y="414">Your webhook</text><text class="muted s" x="212" y="432">audit.checkpoint: a copy</text><text class="ink s" x="212" y="449">kept outside Purser</text>
+<rect class="nat" x="170" y="66" width="388" height="72" rx="12" fill="#f59e0b"/>
+<rect class="card cd" x="174" y="70" width="380" height="64" rx="9" stroke-width="1.5"/><rect x="174" y="70" width="5" height="64" rx="2.5" fill="#f59e0b"/>
+<text class="ink l" x="190" y="90">The same signature, one cent more</text><text class="muted s" x="190" y="108">EUR 1,850.01 instead of EUR 1,850.00</text><text class="ink m" x="190" y="125">SHA-256 aa4e2b59…0aca</text>
+<path class="edge" d="M554 102L640 102L640 168" stroke-dasharray="5 4"/><path class="lit ngx" d="M554 102L640 102L640 168" stroke="#f43f5e" stroke-dasharray="5 4"/><path d="M640 168L636.0 161.0L644.0 161.0z" fill="#3d444d"/>
+<path class="edge" d="M740 168L740 136"/><path class="lit nrf" d="M740 168L740 136" stroke="#f43f5e"/><path d="M740 136L744.0 143.0L736.0 143.0z" fill="#3d444d"/>
+<rect class="nrf" x="698" y="66" width="248" height="72" rx="12" fill="#f43f5e"/>
+<rect class="card cd" x="702" y="70" width="240" height="64" rx="9" stroke-width="1.5"/><rect x="702" y="70" width="5" height="64" rx="2.5" fill="#f43f5e"/>
+<text class="rose l" x="718" y="90">Refused: the amount changed</text><text class="muted s" x="718" y="108">not the signed hash; nothing sent</text><text class="ink s" x="718" y="125">transfers: 1 before, 1 after</text>
+<g class="pi0" fill="#0ea5e9"><circle cx="143" cy="190" r="9" opacity=".25"/><circle cx="143" cy="190" r="4.5"/></g>
+<g class="pi1" fill="#0ea5e9"><circle cx="143" cy="222" r="9" opacity=".25"/><circle cx="143" cy="222" r="4.5"/></g>
+<g class="pi2" fill="#0ea5e9"><circle cx="143" cy="254" r="9" opacity=".25"/><circle cx="143" cy="254" r="4.5"/></g>
+<g class="p1" fill="#5996f9"><circle cx="342" cy="216" r="9" opacity=".25"/><circle cx="342" cy="216" r="4.5"/></g>
+<g class="p2" fill="#5996f9"><circle cx="462" cy="260" r="9" opacity=".25"/><circle cx="462" cy="260" r="4.5"/></g>
+<g class="p3" fill="#f59e0b"><circle cx="576" cy="333" r="9" opacity=".25"/><circle cx="576" cy="333" r="4.5"/></g>
+<g class="p4" fill="#5996f9"><circle cx="690" cy="296" r="9" opacity=".25"/><circle cx="690" cy="296" r="4.5"/></g>
+<g class="p5" fill="#10b981"><circle cx="770" cy="216" r="9" opacity=".25"/><circle cx="770" cy="216" r="4.5"/></g>
+<g class="p6" fill="#14b8a6"><circle cx="900" cy="260" r="9" opacity=".25"/><circle cx="900" cy="260" r="4.5"/></g>
+<g class="p7" fill="#14b8a6"><circle cx="640" cy="431" r="9" opacity=".25"/><circle cx="640" cy="431" r="4.5"/></g>
+<g class="p8" fill="#14b8a6"><circle cx="418" cy="431" r="9" opacity=".25"/><circle cx="418" cy="431" r="4.5"/></g>
+<g class="pr" fill="#f43f5e"><circle cx="554" cy="102" r="9" opacity=".25"/><circle cx="554" cy="102" r="4.5"/></g>
+<g class="pv" fill="#f43f5e"><circle cx="740" cy="168" r="9" opacity=".25"/><circle cx="740" cy="168" r="4.5"/></g>
+<text class="muted s" x="18" y="500">Figures: docs/proof/try-paid.json and try-refused.json. The cancel window is off unless the CFO sets it; checkpoints</text>
+<text class="muted s" x="18" y="517">run once their key is set, and no deployment has it yet (docs/security.md). Test money only: the Airwallex sandbox.</text>
+</svg>

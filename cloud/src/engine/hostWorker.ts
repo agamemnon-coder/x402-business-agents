@@ -38,7 +38,8 @@ import { d1Sql, r2Blobs, type D1Like, type R2Like } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
 import { tryClaudeAccess } from "./tryClaude.js";
-import { anchoring, companyCheckpoints, type CheckpointSecrets } from "./checkpoints.js";
+import { anchoring, checkpointResets, companyCheckpoints, type CheckpointSecrets } from "./checkpoints.js";
+import { resendEmail } from "../alerts.js";
 import { docChunks } from "./docChunks.js";
 import { SAMPLES } from "./samples.gen.js";
 import { cloudTarget } from "./target.js";
@@ -75,6 +76,9 @@ export interface HostEnv extends CheckpointSecrets {
    * action runs on the simulated bank, labelled. The kit11 Worker holds the sandbox key; this Worker never does.
    */
   AWX_GATEWAY?: GatewayPort;
+  /** The alert e-mail provider (the Worker's own secrets): owners are e-mailed when the company's checkpoints start afresh. */
+  RESEND_API_KEY?: string;
+  ALERT_EMAIL_FROM?: string;
 }
 
 /** The Airwallex route table and notes in the object's own SQLite (ids and labels only: never a key, never an account). */
@@ -119,7 +123,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   prepareDb(db, SCHEMA, LEDGER);
   // Before the engine writes a row: the company's signed audit checkpoints, or off as before (./checkpoints.ts). The
   // secrets are read here and nowhere else; the derived key stays in this isolate's memory.
-  const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS } });
+  // Security review item 4: a start afresh is told to every owner, and each new checkpoint goes to the company's webhook.
+  const outbound = (url: string, init: RequestInit) => fetch(url, init);
+  const notice = { outbound, retryDelayMs: 500, ...(env.RESEND_API_KEY && env.ALERT_EMAIL_FROM ? { alerts: { email: resendEmail({ apiKey: env.RESEND_API_KEY, from: env.ALERT_EMAIL_FROM }, outbound) } } : {}) };
+  const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, notice });
   useDocStore(db, docChunks(storage));
   // The object's own table, do_state (./object.ts made it and keeps the company's id in it): the bank and the seed's mark live there too.
   const state = {
@@ -189,7 +196,11 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   /** After an action that followed payments: the bank as it stands now is the one kept. */
   const kept = async <T>(action: Promise<T>): Promise<T> => { try { return await action; } finally { keepBank(); } };
   const api: EngineApi = {
-    status: async () => host.status(),
+    // The company's checkpoint starts afresh, from D1, with the rest of its checkpoints' state (security review item 4).
+    status: async () => {
+      const st = await host.status();
+      return checkpoints.on ? { ...st, audit_checkpoints: { ...st.audit_checkpoints, resets: await checkpointResets(sql, tenantId) } } : st;
+    },
     seed: async () => host.seed(),
     upload: async (doc) => host.upload(doc),
     invoices: async () => host.invoices(),
@@ -210,6 +221,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
     cancel: async (proposalId, by) => host.cancel(proposalId, by),
     retry: async (proposalId) => kept(acts.retry(proposalId)),
+    confirmation: async (a) => host.confirmation(a),
+    releaseHold: async (a) => host.releaseHold(a),
     sync: async () => kept(host.sync()),
     events: async (after, limit) => host.events(after, limit),
     vaultFiles: async () => host.vaultFiles(),

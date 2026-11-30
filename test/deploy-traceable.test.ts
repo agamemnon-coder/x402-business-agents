@@ -3,11 +3,15 @@
 // and after deploying checks the live /health reports that commit and the baseline security headers are served.
 // Both Workers' health answers carry the stamp: kit11's /health and purser-try's /v1/health. After the live checks pass,
 // with GITHUB_TOKEN or GH_TOKEN set, each target is recorded as a GitHub Deployment with a success status.
+import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 import { Relay, type Sql } from "../worker/src/core.js";
 import { testCloud } from "./support/cloud.js";
-import { deployRefusal, liveProblems, recordDeployments, selectTargets, stampArgs, TARGETS } from "../scripts/deploy.js";
+import {
+  bundleProblems, buildSteps, deployRefusal, deploySteps, flagValue, liveProblems, recordDeployments, selectTargets, stampArgs, type Target, TARGETS, WRANGLER,
+} from "../scripts/deploy.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
@@ -136,5 +140,94 @@ describe("the deploy's targets (--only)", () => {
     expect(() => selectTargets(["--only", "prod"])).toThrow(/purser-try or kit11/);
     expect(() => selectTargets(["--only"])).toThrow(/purser-try or kit11/);
     expect(TARGETS.map((t) => t.url)).toEqual(["https://purser-try.max-31b.workers.dev", "https://kit11.max-31b.workers.dev"]);
+  });
+});
+
+// 30 Nov: the bundle that is attested is the bundle that is deployed. The build (no secrets) bundles each Worker once
+// with wrangler deploy --dry-run --outdir; the deploy uploads exactly those files with --no-bundle (checked locally that
+// day with wrangler 4.169.1: for both Workers a --no-bundle dry run of the bundle sends the same script, byte for byte,
+// with the same modules and the same total upload as the build).
+describe("build once, deploy that bundle (scripts/deploy.ts --build-only, --prebuilt)", () => {
+  const node = "/usr/bin/node";
+  const [tryT, kit11] = TARGETS as [Target, Target];
+
+  it("builds each Worker's bundle with wrangler's dry run into <dir>/<target>/worker, purser-try's assets beside it", () => {
+    expect(buildSteps(tryT, "/b", node)).toEqual([
+      { cmd: "npm", args: ["run", "cloud:pdfjs"] },
+      { cmd: node, args: [WRANGLER, "deploy", "--dry-run", "--outdir", "/b/purser-try/worker", "-c", "cloud/wrangler.try.jsonc"] },
+      { cmd: "copy", args: [], copy: { from: "cloud/public", to: "/b/purser-try/assets" } },
+    ]);
+    expect(buildSteps(kit11, "/b", node)).toEqual([
+      { cmd: "npm", args: ["run", "relay:pages"] },
+      { cmd: node, args: [WRANGLER, "deploy", "--dry-run", "--outdir", "/b/kit11/worker", "-c", "worker/wrangler.jsonc"] },
+    ]);
+  });
+
+  it("deploys the bundle's script with --no-bundle and the commit stamp; kit11's relay token goes on stdin only", () => {
+    const stamp = stampArgs(SHA, new Date("2026-11-30T10:00:00Z"));
+    expect(deploySteps(tryT, "/b", stamp, undefined, node)).toEqual([
+      { cmd: node, args: [WRANGLER, "deploy", "/b/purser-try/worker/entry.js", "--no-bundle", "--assets", "/b/purser-try/assets", "-c", "cloud/wrangler.try.jsonc", ...stamp] },
+    ]);
+    const token = "r".repeat(64);
+    const k = deploySteps(kit11, "/b", stamp, token, node);
+    expect(k).toEqual([
+      { cmd: node, args: [WRANGLER, "deploy", "/b/kit11/worker/index.js", "--no-bundle", "-c", "worker/wrangler.jsonc", ...stamp] },
+      { cmd: node, args: [WRANGLER, "secret", "put", "RELAY_TOKEN", "-c", "worker/wrangler.jsonc"], input: token },
+    ]);
+    expect(JSON.stringify(k.map((s) => s.args))).not.toContain(token);
+    expect(() => deploySteps(kit11, "/b", stamp, undefined, node)).toThrow(/relay token/);
+    // Nothing in a deploy step builds: no dry run, no npm script.
+    for (const s of [...deploySteps(tryT, "/b", stamp), ...deploySteps(kit11, "/b", stamp, token)]) {
+      expect(s.args).not.toContain("--dry-run");
+      expect(s.cmd).not.toBe("npm");
+    }
+  });
+
+  it("refuses a bundle folder that lacks a target's script or assets, and reads its flags", () => {
+    const have = new Set(["/b/purser-try/worker/entry.js", "/b/purser-try/assets", "/b/kit11/worker/index.js"]);
+    expect(bundleProblems([tryT, kit11], "/b", (p) => have.has(p))).toEqual([]);
+    expect(bundleProblems([tryT, kit11], "/b", () => false)).toEqual([
+      "purser-try: no /b/purser-try/worker/entry.js", "purser-try: no assets folder /b/purser-try/assets", "kit11: no /b/kit11/worker/index.js",
+    ]);
+    expect(flagValue(["--only", "kit11", "--prebuilt", "/tmp/b"], "--prebuilt")).toBe("/tmp/b");
+    expect(flagValue(["--build-only=/tmp/b"], "--build-only")).toBe("/tmp/b");
+    expect(flagValue(["--only", "kit11"], "--prebuilt")).toBeUndefined();
+    expect(() => flagValue(["--prebuilt", "--only"], "--prebuilt")).toThrow(/takes a folder/);
+    expect(() => flagValue(["--prebuilt"], "--prebuilt")).toThrow(/takes a folder/);
+  });
+
+  it("deploy.yml: a build job without secrets, and deploy jobs that verify the attestation before deploying the bundle", () => {
+    type Step = { name?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, string> };
+    const wf = parseYaml(readFileSync(".github/workflows/deploy.yml", "utf8")) as {
+      jobs: Record<string, { needs?: string | string[]; environment?: { name: string }; permissions: Record<string, string>; steps: Step[] }>;
+    };
+    expect(Object.keys(wf.jobs)).toEqual(["build", "purser-try", "kit11"]);
+    // The build: no environment, no secret, no install scripts; it builds, attests every file and keeps the bundles.
+    const build = wf.jobs.build!;
+    expect(build.environment).toBeUndefined();
+    expect(JSON.stringify(build)).not.toContain("secrets.");
+    expect(build.permissions).toEqual({ contents: "read", "id-token": "write", attestations: "write" });
+    const runs = build.steps.map((s) => s.run ?? "").join("\n");
+    expect(runs).toContain('npm run deploy -- --build-only "$RUNNER_TEMP/bundle"');
+    expect([...runs.matchAll(/npm ci[^\n]*/g)].map((m) => m[0])).toEqual(["npm ci --ignore-scripts --no-audit --no-fund", "npm ci --ignore-scripts --no-audit --no-fund"]);
+    expect(build.steps.find((s) => s.uses?.startsWith("actions/attest@"))?.with?.["subject-checksums"]).toBe("${{ runner.temp }}/bundle.sha256");
+    for (const [job, deps] of [["purser-try", "build"], ["kit11", ["build", "purser-try"]]] as const) {
+      const j = wf.jobs[job]!;
+      expect(j.needs).toEqual(deps);
+      expect(j.environment?.name).toBe(job);
+      expect(j.permissions).toEqual({ contents: "read", deployments: "write", attestations: "read" });
+      const names = j.steps.map((s) => s.name ?? s.uses ?? s.run ?? "");
+      const verify = names.findIndex((n) => n.startsWith("Verify every file of the bundle"));
+      const deploy = names.findIndex((n) => n.startsWith(`Deploy ${job}`));
+      expect(verify).toBeGreaterThan(-1);
+      expect(deploy).toBe(names.length - 1);
+      expect(verify).toBeLessThan(deploy);
+      expect(j.steps[verify]!.run).toContain('gh attestation verify "$f" -R "$REPO" --signer-workflow "$REPO/.github/workflows/deploy.yml" --source-digest "$SHA" --source-ref refs/heads/main --deny-self-hosted-runners');
+      expect(j.steps[verify]!.run).toContain(`find "$RUNNER_TEMP/bundle/${job}" -type f -print0`);
+      expect(j.steps[deploy]!.run).toBe(`npm run deploy -- --only ${job} --prebuilt "$RUNNER_TEMP/bundle"`);
+      // The Cloudflare token reaches the deploy step only; every install runs without install scripts.
+      expect(j.steps.filter((s) => JSON.stringify(s).includes("secrets.CLOUDFLARE_API_TOKEN")).map((s) => s.name)).toEqual([names[deploy]]);
+      for (const s of j.steps) if (s.run?.includes("npm ci")) expect(s.run).toBe("npm ci --ignore-scripts --no-audit --no-fund");
+    }
   });
 });

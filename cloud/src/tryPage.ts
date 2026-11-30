@@ -25,7 +25,8 @@
 //   settled.error shows the engine's words and the retry route on the visitor's button. Files fetched with the session
 //   open from blob URLs (BLOBS), revoked on the next screen. Screen 6 (company): the export, start again, the runs.
 // - Icons are SVG elements made one by one with createElementNS from shape data (src/ui/icons.ts), never from markup.
-import { ICON_LINKS, PREVIEW_TAGS } from "./brand.js";
+import { ICON_LINKS } from "./brand.js";
+import { previewTags } from "../../src/ui/meta.js";
 import { consoleCsp } from "./console.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import { SCRIPT as SCRIPT_COPY, TRACE } from "./tryCopy.js";
@@ -2188,6 +2189,23 @@ function startSample(): { vendor: string; invoice_no: string; money: string; due
   return { vendor: r.vendor, invoice_no: r.invoice_no, money, due };
 }
 
+/**
+ * /try without JavaScript (30 Nov, the owner: "so the page is not blank"): served in the page as plain HTML inside a
+ * <noscript>, so a reader with script off (or a link preview, a crawler) sees what the demo is, the demo video, and the
+ * sample invoice it starts from (the clean sample's own row, as the start card shows it). No figure that is not the
+ * sample's, no claim beyond the description.
+ */
+export const NOSCRIPT_LEAD = "This hands-on demo runs in your browser and needs JavaScript. In it, a test company's AI agents read and check a supplier invoice, and you approve what is above their limit with your passkey. Test money only.";
+export function noscriptHtml(sample = startSample()): string {
+  const e = (t: string) => escAttr(t);
+  const rows = sample ? `<h2>${e("The sample invoice")}</h2><dl class="nojs-inv"><div><dt>${e("Supplier")}</dt><dd>${e(sample.vendor)}</dd></div><div><dt>${e("Invoice")}</dt><dd>${e(sample.invoice_no)}</dd></div><div><dt>${e("Amount")}</dt><dd>${e(sample.money)}</dd></div><div><dt>${e("Due")}</dt><dd>${e(sample.due)}</dd></div></dl>
+<p>${e(`Above the ${TRY_ALONE_LIMIT.currency} ${TRY_ALONE_LIMIT.amount} an agent may pay alone, so it waits for your passkey; change one cent after you sign and it is refused.`)}</p>` : "";
+  return `<noscript><section class="nojs"><h1>${e("Try Purser")}</h1><p>${e(NOSCRIPT_LEAD)}</p><p><a href="${e(FILM_URL)}" target="_blank" rel="noopener">${e("Watch the demo video")}</a></p>${rows}</section></noscript>`;
+}
+const NOSCRIPT_CSS = `.nojs { max-width: 640px; margin: 32px auto; padding: 0 16px; display: grid; gap: 12px; } .nojs h1 { margin: 0; font-size: 32px; } .nojs h2 { margin: 8px 0 0; font-size: 18px; }
+.nojs p { margin: 0; line-height: 1.5; } .nojs a { color: var(--accent); font-weight: 650; }
+.nojs-inv { margin: 0; display: grid; gap: 6px; } .nojs-inv div { display: flex; gap: 12px; } .nojs-inv dt { min-width: 7em; color: var(--muted); } .nojs-inv dd { margin: 0; font-weight: 600; }`;
+
 /** The site's wave behind /try (21 Nov, Max: "the same high flow background"): full on the start in dark, quieter after it and in light. */
 const TRY_WAVE_CSS = `${WAVE_CANVAS_CSS}
 /* 21 Nov (Max: "the same high flow background, high quality"): Home's wave at full strength behind the start, the glass
@@ -2221,15 +2239,15 @@ export function tryPage(n: string, cfg: { origin: string; rpId: string }, extra?
     .replace("__ICONS__", () => json(icons)).replace("__RUNS__", () => json(RUNS_URL)).replace("__PROOF__", () => json(PROOF_URL))
     .replace("__RUN__", () => `${RUN_JS}\nconst STEP_PROOF=${json(STEP_PROOF)};\nconst LOGOS=${json(START_LOGOS)};\nconst TESTS_PASSING=${json(testsPassing())};\nconst TESTS_HREF=${json(TESTS_HREF)};\nconst PROOF_FIGS=${json(PROOF_FIGURES)};\nconst BAND_LINE=${json(BAND_LINE)};\nconst KEYNUMS=${json(keyNumbers())};\n${RUN_UI_JS}`).replace("__START__", () => START_JS).replace("__TOUR__", () => TOUR_JS);
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}${PREVIEW_TAGS}
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${ICON_LINKS}${TRY_PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="${escAttr(TRY_DESCRIPTION)}">
 <meta name="purser-try" content="${escAttr(JSON.stringify(cfg))}">
 <title>Purser · hands-on</title>
-<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}</style></head><body>
+<style nonce="${n}">${CSS}${START_CSS}${DID_CSS}${SITE_HEADER_CSS}${VIS_CSS}${NEG_CSS}${extra ? extra.css : ""}${TRY_WAVE_CSS}${NOSCRIPT_CSS}</style></head><body>
 ${WAVE_CANVAS_HTML}
 ${siteHeader("try")}
-<main id="main"></main>
+<main id="main">${noscriptHtml()}</main>
 <p class="sr" id="say" role="status" aria-live="polite"></p>
 ${extra ? `<script type="module" nonce="${n}">${extra.script}</script>\n` : ""}<script type="module" nonce="${n}">${script}
 ${TRY_WAVE_JS}
@@ -2259,3 +2277,6 @@ export function tryPageResponse(_req: Request, url: URL, env: CloudEnv): Respons
   const mode = q.get("present") === "1" ? "present" as const : q.get("v") === "1" || q.get("tour") === "1" ? null : "public" as const;
   return new Response(tryPage(n, { origin: env.origin, rpId: env.rpId }, mode ? presentExtra(mode) : undefined, mode ? (V2_COPY as unknown as Record<string, Record<string, unknown>>) : undefined), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n), link: TRY_CANONICAL_LINK } });
 }
+
+/** /try's own link preview (30 Nov, the owner): its title and description, its canonical address on the site. */
+export const TRY_PREVIEW_TAGS = previewTags({ title: "Purser · Try it: a test company's payables, hands-on", description: TRY_DESCRIPTION, url: `${SITE_ORIGIN}/try` }).join("");

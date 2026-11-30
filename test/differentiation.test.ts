@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CAVEAT_LINE, CHAIN_TEST, DIFFERENTIATORS, KIT11_RUN_LINE, KIT_LINE, README_WHAT, TRY_IT, WHAT_IT_IS } from "../src/config/brand.js";
-import { HOME_SUB, homePage } from "../src/redesign/home.js";
+import { FINALIST_LINE, HOME_SUB, HOME_SUB_PHONE, homePage } from "../src/redesign/home.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { agentRun, loadRecord, split, stopStory, stopsLine } from "../src/redesign/run.js";
 import { buildPages } from "../src/relay/assets.js";
@@ -122,7 +122,9 @@ describe("the three sentences (jury review, 6 Nov, #1)", () => {
     // heading, the idea, the judge tour and Try, the sandbox line.
     // 21 Nov, redesign (Max): the eyebrow, the heading, the idea, three figures from the evidence wall and the three buttons
     // (Try it first); the sandbox disclosure moved into the Workflow card's label ("Sandbox · no account needed" since 21 Nov, later).
-    expect(t.startsWith(`Purser Cloud · for companies AI agents spend. You sign off. ${HOME_SUB} 262 checks passed 20 Nov 132 sandbox transfers 21 Nov 48 attacks stopped 20 Nov Try it Watch the demo Start a pilot Workflow Sandbox · no account needed`)).toBe(true); // 21 Nov, later (owner): the label says no account is needed; the card's note says the runs are recorded
+    // 30 Nov (the owner): the phone's line under the idea (hidden on a wide screen), the red team's figure labelled with
+    // its scope, and the finalist line under the buttons.
+    expect(t.startsWith(`Purser Cloud · for companies AI agents spend. You sign off. ${HOME_SUB} ${HOME_SUB_PHONE} 262 checks passed 20 Nov 132 sandbox transfers 21 Nov 48 red-team attacks stopped 20 Nov Try it Watch the demo Start a pilot ${FINALIST_LINE} Workflow Sandbox · no account needed`)).toBe(true); // 21 Nov, later (owner): the label says no account is needed; the card's note says the runs are recorded
     expect(WHAT_IT_IS.length).toBeGreaterThan(0);
     expect(t).not.toContain(DIFFERENTIATORS[1]);
     expect(t).not.toContain(DIFFERENTIATORS[2]);

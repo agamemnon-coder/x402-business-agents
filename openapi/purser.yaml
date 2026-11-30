@@ -422,12 +422,12 @@ paths:
       operationId: postV1Webhook
       tags:
         - Company
-      summary: "Set the alert webhook (https, a public host name); returns the signing secret once. Events are signed: x-purser-signature t=<seconds>,v1=<HMAC-SHA256 hex of t.body>."
+      summary: "Set the alert webhook (https, a public host name); returns the signing secret once. Events are signed: x-purser-signature t=<seconds>,v1=<HMAC-SHA256 hex of t.body>. A session needs a fresh passkey assertion (x-purser-step-up); every owner is told; a webhook it replaces gets webhook.replaced first; the new one hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm)."
       security:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -445,12 +445,12 @@ paths:
       operationId: deleteV1Webhook
       tags:
         - Company
-      summary: Remove the alert webhook.
+      summary: "Remove the alert webhook; it gets webhook.removed first, and every owner is told. A session needs a fresh passkey assertion."
       security:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      x-purser-step-up: "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -491,12 +491,12 @@ paths:
       operationId: postV1SecuritySettings
       tags:
         - Access
-      summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey check, whatever the setting; never a key. Recorded in the security events."
+      summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner."
       security:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "always: a signed-in owner, passkey checked in the last five minutes"
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -538,12 +538,12 @@ paths:
       operationId: postV1AlertsTargets
       tags:
         - Company
-      summary: "Add an alert target: { channel: email | slack | teams, target } (an address, or a Slack or Teams webhook URL). A signed-in owner after a fresh passkey check (step-up); never a key. Answers the target masked."
+      summary: "Add an alert target: { channel: email | slack | teams, target } (an address, or a Slack or Teams webhook URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked."
       security:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "a signed-in owner; when the company asks again before sensitive changes, passkey checked in the last five minutes"
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -562,7 +562,7 @@ paths:
       operationId: deleteV1AlertsTargetsById
       tags:
         - Company
-      summary: Remove an alert target (a signed-in owner after a fresh passkey check).
+      summary: "Remove an alert target (a signed-in owner after a fresh passkey assertion). The removed target is told on its own channel, and every owner is told."
       parameters:
         - name: id
           in: path
@@ -573,7 +573,37 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "a signed-in owner; when the company asks again before sensitive changes, passkey checked in the last five minutes"
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/alerts/pending/{id}/confirm":
+    post:
+      operationId: postV1AlertsPendingByIdConfirm
+      tags:
+        - Company
+      summary: "A second owner confirms a new or changed alert target (alert.<id>), chat hook (chat.slack, chat.teams) or the signed webhook (webhook.main) before its wait ends: it hears from now on. A signed-in owner after a fresh passkey assertion, never the owner who made the change (409) and never a key. Every owner is told. GET /v1/alerts lists what waits (pending)."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -615,7 +645,7 @@ paths:
       operationId: postV1ChatHooksByProduct
       tags:
         - Company
-      summary: "Set the company's Slack (product slack: https://hooks.slack.com/services/...) or Teams (product teams: a Teams Workflow's webhook URL) incoming webhook: { url }. A signed-in owner (a fresh passkey check when the company asks for one); never a key. Answers the host only."
+      summary: "Set the company's Slack (product slack: https://hooks.slack.com/services/...) or Teams (product teams: a Teams Workflow's webhook URL) incoming webhook: { url }. A signed-in owner after a fresh passkey assertion; never a key. Every owner is told, a hook it replaces is told, and the new one hears nothing before active_from (24 hours by default) unless a second owner confirms it. Answers the host only."
       parameters:
         - name: product
           in: path
@@ -626,7 +656,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "a signed-in owner; when the company asks again before sensitive changes, passkey checked in the last five minutes"
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -644,7 +674,7 @@ paths:
       operationId: deleteV1ChatHooksByProduct
       tags:
         - Company
-      summary: "Remove the company's Slack or Teams webhook (a signed-in owner)."
+      summary: "Remove the company's Slack or Teams webhook (a signed-in owner after a fresh passkey assertion); the hook is told first, and every owner is told."
       parameters:
         - name: product
           in: path
@@ -655,7 +685,7 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
-      x-purser-step-up: "a signed-in owner; when the company asks again before sensitive changes, passkey checked in the last five minutes"
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
       responses:
         "200":
           description: OK
@@ -2911,6 +2941,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/audit/checkpoint-keys":
+    get:
+      operationId: getV1AuditCheckpointKeys
+      tags:
+        - Company
+      summary: "The public keys that sign the company's audit checkpoints in Purser Cloud's engine (Ed25519, raw, base64url), each with its key id and when it was first seen: with the audit.checkpoint events the company's signed webhook receives, enough to check its ledger outside Purser (npm run verify-audit). Public by nature; empty while checkpoints are off."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/security/events":
     get:
       operationId: getV1SecurityEvents
@@ -3808,6 +3861,35 @@ paths:
       tags:
         - Engine (payments)
       summary: "Cancel an approved payment before it is paid (a session only; the approve scope: the CFO, or an owner of a company with no CFO), typically in the CFO's cancel window after the confirmation on another channel showed terms you did not mean. A batch is cancelled with its lines. Answers { cancelled }; the proposal is closed for good (NEEDS_REAPPROVAL), proposal.cancelled is in the audit log, and every owner is told. 409 with the reason when it is not an approved payment that waits (paid, running, never approved, already cancelled). A key cannot cancel."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/proposals/{id}/release":
+    post:
+      operationId: postV1EngineProposalsByIdRelease
+      tags:
+        - Engine (payments)
+      summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held. A key cannot release."
       parameters:
         - name: id
           in: path

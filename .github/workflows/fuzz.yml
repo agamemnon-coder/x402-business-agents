@@ -1,0 +1,78 @@
+# Coverage-guided fuzzing (30 November): Jazzer.js (libFuzzer for Node.js, fuzz/package-lock.json) on the parsers an
+# attacker reaches, beside the fast-check properties (npm run fuzz, nightly-evidence.yml): the relay's and the runner's
+# WebAuthn checks (DER, CBOR attestation objects and COSE keys, clientDataJSON), the invoice-text readers, the PDF
+# pre-check that inflates streams against a budget, and the phone's approval-terms decoder (fuzz/targets/). Each target
+# starts from its committed seeds (fuzz/corpus/); a crash, a hang (10 s) or 2 GB of memory fails the job and the input
+# is kept as an artifact, to replay with fuzz/run.sh. On a pull request that changes a fuzzed parser: 60 s per target;
+# nightly: 10 minutes per target. What each target checks and the results: docs/evidence/fuzzing-coverage-guided.md.
+name: fuzz
+on:
+  schedule:
+    - cron: "53 0 * * *"
+  pull_request:
+    paths:
+      - "fuzz/**"
+      - "src/passkey/**"
+      - "worker/src/webauthn.ts"
+      - "src/ap/reading.ts"
+      - "src/ap/pdfText.ts"
+      - "src/claude/invoiceReading.ts"
+      - "src/approve/client.ts"
+      - ".github/workflows/fuzz.yml"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Seconds per target"
+        required: false
+        default: "600"
+        type: string
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  jazzer:
+    name: Jazzer.js (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [approval-terms, invoice-text, pdf-budget, webauthn-runner, webauthn-worker]
+    env:
+      TARGET: ${{ matrix.target }}
+      SECONDS_PER: ${{ github.event_name == 'pull_request' && '60' || inputs.seconds || '600' }}
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The fuzzer from its own lockfile; no install scripts (its native part ships prebuilt for linux-x64).
+      - run: npm ci --prefix fuzz --ignore-scripts --no-audit --no-fund
+      - name: Fuzz
+        run: |
+          printf '%s' "$SECONDS_PER" | grep -Eq '^[0-9]+$' || { echo "::error::not a whole number: $SECONDS_PER"; exit 1; }
+          fuzz/run.sh "$SECONDS_PER" "$TARGET" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Keep the crash input and the log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: |
+            fuzz/work/${{ matrix.target }}/crash-*
+            fuzz/work/${{ matrix.target }}/timeout-*
+            fuzz/work/${{ matrix.target }}/oom-*
+            fuzz/work/${{ matrix.target }}/log.txt
+          if-no-files-found: warn
+          retention-days: 30

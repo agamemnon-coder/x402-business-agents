@@ -18,7 +18,9 @@ import { ASK_TOOLS, localRead } from "../cloud/src/ask/tools.js";
 import { checkAttachment } from "../cloud/src/ask/attach.js";
 import { MODELS } from "../src/claude/reader.js";
 import { callCostMicros, PRICES } from "../src/claude/pricing.js";
-import { askCsp, ASK_ACTIONS, ASK_BUTTON_JS, ASK_CONNECTIONS, ASK_JURY, ASK_PAGE_COPY, ASK_SKILLS } from "../cloud/src/ask/page.js";
+import { askCsp, askPage, ASK_ACTIONS, ASK_BUTTON_JS, ASK_CONNECTIONS, ASK_JURY, ASK_PAGE_COPY, ASK_SKILLS } from "../cloud/src/ask/page.js";
+import { ASK_PAGE_COPY_NL } from "../cloud/src/ask/pageNl.js";
+import { ACTIVITIES } from "../src/compliance/gdpr.js";
 import { ASK_TOOL_NAMES } from "../cloud/src/ask/tools.js";
 import { isTryEngineRequest } from "../worker/src/tryEngine.js";
 import { ORIGIN, testCloud, type TestCloud } from "./support/cloud.js";
@@ -79,6 +81,26 @@ beforeEach(async () => {
   asked.length = 0; failAfter = null;
   script = () => ({ say: ["Purser keeps AI agents within the CFO's limits [1]. ", "Above a limit, the CFO signs with a passkey [2]."] });
   for (const [k, v] of LIVE) await set(k, v);
+});
+
+// 30 Nov (compliance review): with Claude on, a visitor's question and any file go to Anthropic in the United States;
+// the page says so under its input, in both languages, and the record of processing holds it (R11). With the live AI
+// off nothing leaves, and the notice is not shown.
+describe("where a question goes, said under the input", () => {
+  it("names Anthropic in the United States whenever Claude answers, and the record of processing holds it", () => {
+    expect(ASK_PAGE_COPY.aiNotice).toBe("Your question and any file are sent to Anthropic (Claude) in the United States to answer it; do not upload real personal data or real invoices.");
+    for (const [lang, copy] of [["en", ASK_PAGE_COPY], ["nl", ASK_PAGE_COPY_NL]] as const) {
+      const on = askPage("bm9uY2U=", { embed: true, live: true, lang });
+      expect(on).toContain(`<p class="foot" id="ainote">${copy.aiNotice.replace(/'/g, "&#39;")}</p>`);
+      expect(on).toContain('aria-describedby="foot ainote"');
+      expect(askPage("bm9uY2U=", { embed: true, live: false, lang })).not.toContain('id="ainote"');
+    }
+    expect(ASK_PAGE_COPY.privacy).toContain("nothing stored by Purser");
+    const r = ACTIVITIES.find((a) => a.id === "R11")!;
+    expect({ name: r.name, recipients: r.recipients, rows: r.rows }).toEqual({ name: "Ask Purser on the public demo", recipients: ["cloudflare", "anthropic"], rows: [] });
+    expect(r.basis).toMatch(/^Art\. 6\(1\)\(f\)/);
+    expect(r.data).toMatch(/question's text and any file/);
+  });
 });
 
 describe("the knowledge pack", () => {

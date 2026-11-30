@@ -110,7 +110,8 @@ describe("the Airwallex API trail", () => {
     expect(html).not.toMatch(/\d+\/\d+ transfers/);
     for (const part of familyLine(t).split(" · ")) expect(html).toContain(part.replace(/ (\d+)$/, " <b>$1</b>"));
     for (const r of t.runs) expect(html).toContain(r.record.replace(/^docs\/(runs|demo)\//, ""));
-    expect(html).not.toMatch(/<script/);
+    // No script runs on this page. 30 Nov (the owner: per-page JSON-LD): the one <script type="application/ld+json"> is data, never run.
+    expect(html).not.toMatch(/<script(?![^>]*type="application\/ld\+json")/);
     expect(html).not.toMatch(/\son[a-z]+=/);
   });
 });

@@ -396,8 +396,9 @@ describe("/proof tells one story (Max, 21 Nov, his mockup): the head, the stages
 
   it("is titled \"Purser · Proof\", the name not doubled in the link preview, and describes what it opens with, no number typed", () => {
     expect(html).toContain("<title>Purser · Proof</title>");
-    // The link preview says the site's one title on every page (the owner, 13 Nov: src/ui/meta.ts OG_TITLE).
-    expect(html).toContain(`<meta property="og:title" content="${OG_TITLE}">`);
+    // 30 Nov, the owner: each page previews with its own title (it was the site's one title, OG_TITLE, since 13 Nov), once.
+    expect(html).toContain(`<meta property="og:title" content="Purser · Proof">`);
+    expect(html).not.toContain(`<meta property="og:title" content="${OG_TITLE}">`);
     const d = /<meta name="description" content="([^"]+)">/.exec(html)![1]!;
     expect(d.startsWith("How Purser works")).toBe(true);
     expect(d).not.toMatch(/\d/);

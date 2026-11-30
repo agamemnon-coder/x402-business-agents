@@ -30,8 +30,8 @@ import { qrSvg } from "./qr.js";
 import { logEvent } from "./log.js";
 import { auditRequest, type Audit } from "./securityAudit.js";
 import { platformAdmin } from "./adminKeys.js";
-import { readSecurityLog, securityAlarms } from "./securityLog.js";
-import { truncatedIp } from "../../src/lib/securityEvents.js";
+import { readSecurityLog, recordSecurityEvent, securityAlarms } from "./securityLog.js";
+import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
 import { integrations } from "./integrations.js";
 import { platformCompanies } from "./platformView.js";
 import { accountOf, bindingOf, onboardingLink, openAccount, PlatformRefused, receiveAccountEvent, refreshAccount, type AwxPlatformEnv } from "./awxPlatform.js";
@@ -69,8 +69,10 @@ import { walletPassFor, walletPassLink, walletPassByLink, type PassConfig } from
 import { designOf, negotiationPreview, phoneCardLink, phoneCardResponse, saveDesign } from "./agentPhoneCard.js";
 import { cleanDesign } from "./agentCardArt.js";
 import { CARD_ACTION_KINDS, CardRefused, cardActionExists, cardsScope, cardsView, latestEdgeRun, signCardAction, startCardAction, type CardsPort } from "./agentCards.js";
-import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, NewTarget, removeTarget, type AlertProviders, type ConfirmationMessage } from "./alerts.js";
-import { ALWAYS_STEP_UP_ROUTES, freshPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken } from "./stepUp.js";
+import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatchConfirmation, maskTarget, NewTarget, removeTarget, sendPlain, type AlertProviders, type ConfirmationMessage, type Delivery } from "./alerts.js";
+import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
+import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
+import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, freshPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken } from "./stepUp.js";
 import { finishLink, finishSignIn, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, startOidc, unlink, type IdpName, type OidcEnv } from "./oidc.js";
 import { pushBillsToXero } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
@@ -147,6 +149,16 @@ export interface CloudEnv {
    * under 24; a test company of /try waits 0, labelled.
    */
   approvalKeyCoolingHours?: number;
+  /**
+   * Hours a new or changed alert target, signed webhook or chat hook hears nothing (./activation.ts; security review
+   * item 1), unless a second owner confirms it: the Worker var ALERT_TARGET_DELAY_HOURS, 24 when unset.
+   */
+  targetActivationHours?: number;
+  /**
+   * Where a company made now gets its engine (./engine/placement.ts; security review item 5): "eu" (the default), its
+   * Durable Object created through ENGINE.jurisdiction("eu"), or "global" as before. The Worker var ENGINE_JURISDICTION.
+   */
+  engineJurisdiction?: Placement;
   /** The deployed Worker (cloud/src/worker.ts): the cooling-off's floor of 24 hours holds. Absent (tests, local runs): it does not. */
   production?: boolean;
   /** Whether the daily counters behind GET /v1/stats are on (cloud/src/edge/stats.ts). Absent: /v1/stats answers 404. */
@@ -334,13 +346,71 @@ const NEW_SLUG = SLUG.refine((v) => !RESERVED_SLUGS.has(v), "this address is res
 /**
  * 30 Nov (layer 4): what a person just signed with the passkey, as the engine holds it, to every alert target of the
  * company (./alerts.ts dispatchConfirmation): a channel the approval page's script does not control. After the answer
- * where the Worker allows it; a failure is logged and blocks nothing.
+ * where the Worker allows it.
+ *
+ * It fails closed (security review item 2): with the CFO's cancel window set (`cooldownUntil`), the engine holds the
+ * payment until it hears here that the confirmation reached at least one target; reaching none (every delivery failed
+ * or capped, no target, or this never finishing) leaves it held past its window, and a person cancels or releases it.
+ * A confirmation that reached no one, or any that failed or was capped, is an alarm: an integrity.alarm in the
+ * platform's security log and a notice to every owner.
  */
-async function confirmApproval(c: Ctx, confirmation: ConfirmationMessage): Promise<void> {
-  const sent = dispatchConfirmation({ sql: c.env.sql, tenantId: c.caller!.tenantId, now: c.now, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin }, confirmation)
-    .catch((x: unknown) => logEvent("warn", "alert.confirm_failed", { tenant: c.caller!.tenantId, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" }));
-  if (c.env.waitUntil) c.env.waitUntil(sent);
-  else await sent;
+async function confirmApproval(c: Ctx, confirmation: ConfirmationMessage, cooldownUntil?: string | null): Promise<void> {
+  const tenantId = c.caller!.tenantId;
+  const work = (async () => {
+    let deliveries: Delivery[] = [];
+    let error: string | null = null;
+    try {
+      deliveries = await dispatchConfirmation({ sql: c.env.sql, tenantId, now: c.now, out: c.env.outbound, providers: c.env.alerts, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin }, confirmation);
+    } catch (x) {
+      error = x instanceof Error ? x.message.slice(0, 200) : "unknown";
+      logEvent("warn", "alert.confirm_failed", { tenant: tenantId, error });
+    }
+    const verdict = confirmationVerdict(deliveries, error);
+    const held = Boolean(cooldownUntil) && !verdict.delivered;
+    if (cooldownUntil && c.env.engine) {
+      try { await c.env.engine(tenantId).confirmation({ proposal_id: confirmation.proposal_id, delivered: verdict.delivered, reason: verdict.reason }); } catch (x) {
+        // The engine keeps it awaiting: held all the same (fail closed); the alarm below still goes.
+        logEvent("error", "confirmation_outcome_not_recorded", { tenant: tenantId, proposal: confirmation.proposal_id, error: x instanceof Error ? x.message.slice(0, 200) : "unknown" });
+      }
+    }
+    if (verdict.delivered && !verdict.failed && !verdict.capped) return;
+    const detail = { what: "confirmation_undelivered", proposal: confirmation.proposal_id, sent: String(verdict.sent), failed: String(verdict.failed), capped: String(verdict.capped), held: held ? "yes" : "no", reason: verdict.reason };
+    await recordSecurityEvent(c.env.sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", route: null, status: null, ip: null, detail }, c.now, alarmRules(c.env.securityAlarms));
+    await tellEveryOwner(c.env, tenantId, { kind: verdict.delivered ? "confirmation.partly_undelivered" : "confirmation.undelivered", actor: "purser", detail: { proposal: confirmation.proposal_id, sent: detail.sent, failed: detail.failed, capped: detail.capped, held: detail.held }, hook: "security.confirmation_undelivered" }, c.now);
+  })();
+  if (c.env.waitUntil) c.env.waitUntil(work);
+  else await work;
+}
+
+/** What a confirmation's deliveries add up to: delivered when at least one target got it. */
+export function confirmationVerdict(deliveries: readonly Delivery[], error: string | null = null): { delivered: boolean; sent: number; failed: number; capped: number; reason: string } {
+  const sent = deliveries.filter((d) => d.status === "sent").length;
+  const failed = deliveries.filter((d) => d.status === "failed" || d.status === "no_provider").length;
+  const capped = deliveries.filter((d) => d.status === "capped").length;
+  const reason = error ? `the confirmation could not be sent (${error})` : deliveries.length === 0 ? "the company has no alert target" : `${sent} sent, ${failed} failed, ${capped} capped`;
+  return { delivered: sent > 0, sent, failed, capped, reason };
+}
+
+/** The wait of a new or changed target (./activation.ts): the deployment's ALERT_TARGET_DELAY_HOURS, 24 by default. */
+const activationHours = (env: CloudEnv): number => env.targetActivationHours ?? TARGET_ACTIVATION_HOURS;
+
+/**
+ * A change to who hears about payments, told to every owner (security review item 1): an e-mail to each, the webhook
+ * event security.<kind>, and the security event unless the change wrote its own (`event` false).
+ */
+async function tellWhoHears(c: Ctx, kind: string, detail: Record<string, string | null>, event: boolean): Promise<void> {
+  await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}`, event }, c.now);
+}
+
+/** A removed or replaced target, told on its own channel that it no longer hears; never fails the request. */
+async function tellRemoved(c: Ctx, channel: "whatsapp" | "email" | "slack" | "teams", target: string, key: string): Promise<void> {
+  const company = (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.name ?? "a company";
+  const at = c.now.toISOString().slice(0, 16).replace("T", " ");
+  const r = await sendPlain({ out: c.env.outbound, providers: c.env.alerts }, channel, target, {
+    subject: `[Purser] Removed from ${company}'s payment alerts`,
+    text: `An owner of ${company} removed this ${channel === "email" ? "address" : channel === "whatsapp" ? "number" : "channel"} from Purser's payment alerts at ${at} UTC. It no longer hears when a payment waits for the CFO, or what was approved. If you did not expect this, tell the company's other owners now. This message approves nothing and carries no link.`,
+  }, `removed:${c.caller!.tenantId}:${key}`);
+  logEvent(r?.ok ? "info" : "warn", "alert.removed_told", { tenant: c.caller!.tenantId, channel, to: maskTarget(channel, target), status: r ? r.status : "no_provider" });
 }
 
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
@@ -398,29 +468,60 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/integrations", summary: "Where the company's accounting links stand (Moneybird): not_connected, connected or attention, the last sync, what was sent, what failed and what waits for a person; from the runner's ERP sync results in the audit log, never a credential.", need: "admin", run: async (c) => json(200, await integrations(c.env.sql, c.caller!.tenantId)) },
   { method: "GET", path: "/v1/webhook", summary: "The company's alert webhook (its URL and delivery state; never its secret).", need: "admin", run: async (c) => json(200, (await webhookOf(c.env.sql, c.caller!.tenantId)) ?? { url: null }) },
-  { method: "POST", path: "/v1/webhook", summary: "Set the alert webhook (https, a public host name); returns the signing secret once. Events are signed: x-purser-signature t=<seconds>,v1=<HMAC-SHA256 hex of t.body>.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/webhook", summary: "Set the alert webhook (https, a public host name); returns the signing secret once. Events are signed: x-purser-signature t=<seconds>,v1=<HMAC-SHA256 hex of t.body>. A session needs a fresh passkey assertion (x-purser-step-up); every owner is told; a webhook it replaces gets webhook.replaced first; the new one hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm).", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ url: z.string().min(8).max(500) }).strict());
-    return json(200, { ...(await setWebhook(c.env.sql, c.caller!.tenantId, b.url, c.caller!.principal, c.now)), note: "the secret is shown once" });
+    const set = await setWebhook(c.env.sql, c.caller!.tenantId, b.url, c.caller!.principal, c.now, { delayHours: activationHours(c.env), out: c.env.outbound, retryDelayMs: c.env.retryDelayMs });
+    await tellWhoHears(c, "webhook.set", { active_from: set.active_from }, true);
+    return json(200, { ...set, note: "the secret is shown once" });
   } },
-  { method: "DELETE", path: "/v1/webhook", summary: "Remove the alert webhook.", need: "admin", run: async (c) => json(200, { removed: await removeWebhook(c.env.sql, c.caller!.tenantId) }) },
+  { method: "DELETE", path: "/v1/webhook", summary: "Remove the alert webhook; it gets webhook.removed first, and every owner is told. A session needs a fresh passkey assertion.", need: "admin", run: async (c) => {
+    const removed = await removeWebhook(c.env.sql, c.caller!.tenantId, { by: c.caller!.principal, now: c.now, out: c.env.outbound, retryDelayMs: c.env.retryDelayMs });
+    if (removed) await tellWhoHears(c, "webhook.removed", {}, true);
+    return json(200, { removed });
+  } },
   { method: "GET", path: "/v1/security/settings", summary: "The company's security settings: step_up, whether sensitive settings ask for the passkey again after five minutes (\"Ask again before sensitive changes\"; off by default).", need: "admin", run: async (c) =>
     json(200, { step_up: await stepUpOn(c.env.sql, c.caller!.tenantId) }) },
-  { method: "POST", path: "/v1/security/settings", summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey check, whatever the setting; never a key. Recorded in the security events.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/security/settings", summary: "Switch \"Ask again before sensitive changes\" on or off: { step_up: boolean }. A signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), whatever the setting; never a key. Recorded in the security events and told to every owner.", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ step_up: z.boolean() }).strict(), 1_000);
-    return json(200, await setStepUp(c.env.sql, c.caller!.tenantId, b.step_up, c.caller!.principal, c.now));
+    const out = await setStepUp(c.env.sql, c.caller!.tenantId, b.step_up, c.caller!.principal, c.now);
+    await tellWhoHears(c, b.step_up ? "security.step_up_on" : "security.step_up_off", { setting: "Ask again before sensitive changes" }, false);
+    return json(200, out);
   } },
-  { method: "GET", path: "/v1/alerts", summary: "Approval alerts (Settings, Alerts): who hears that a payment waits for the CFO's Face ID and on which channel (e-mail, Slack, Teams, the signed webhook), targets masked, and the latest deliveries with their status. An alert only tells; nothing in it approves.", need: "admin", run: async (c) => json(200, await alertSettings(c.env.sql, c.caller!.tenantId, c.env.alerts)) },
-  { method: "POST", path: "/v1/alerts/targets", summary: "Add an alert target: { channel: email | slack | teams, target } (an address, or a Slack or Teams webhook URL). A signed-in owner after a fresh passkey check (step-up); never a key. Answers the target masked.", need: "admin", run: async (c) => {
+  { method: "GET", path: "/v1/alerts", summary: "Approval alerts (Settings, Alerts): who hears that a payment waits for the CFO's Face ID and on which channel (e-mail, Slack, Teams, the signed webhook), targets masked, and the latest deliveries with their status. An alert only tells; nothing in it approves.", need: "admin", run: async (c) => json(200, await alertSettings(c.env.sql, c.caller!.tenantId, c.env.alerts, c.now)) },
+  { method: "POST", path: "/v1/alerts/targets", summary: "Add an alert target: { channel: email | slack | teams, target } (an address, or a Slack or Teams webhook URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked.", need: "admin", run: async (c) => {
     const b = await body(c, NewTarget, 4_000);
-    return json(201, await addTarget(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now));
+    const added = await addTarget(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now, activationHours(c.env));
+    await tellWhoHears(c, "alert.target_added", { target: added.id, channel: added.channel, to: added.target, active_from: added.active_from }, false);
+    return json(201, added);
   } },
-  { method: "DELETE", path: "/v1/alerts/targets/{id}", summary: "Remove an alert target (a signed-in owner after a fresh passkey check).", need: "admin", run: async (c) => json(200, await removeTarget(c.env.sql, c.caller!.tenantId, c.params[0]!, c.caller!.principal, c.now)) },
+  { method: "DELETE", path: "/v1/alerts/targets/{id}", summary: "Remove an alert target (a signed-in owner after a fresh passkey assertion). The removed target is told on its own channel, and every owner is told.", need: "admin", run: async (c) => {
+    const out = await removeTarget(c.env.sql, c.caller!.tenantId, c.params[0]!, c.caller!.principal, c.now);
+    if (out.was.target !== null) await tellRemoved(c, out.was.channel, out.was.target, `target:${c.params[0]!}`);
+    await tellWhoHears(c, "alert.target_removed", { target: c.params[0]!, channel: out.was.channel, to: out.was.to }, false);
+    return json(200, { removed: true });
+  } },
+  { method: "POST", path: "/v1/alerts/pending/{id}/confirm", summary: "A second owner confirms a new or changed alert target (alert.<id>), chat hook (chat.slack, chat.teams) or the signed webhook (webhook.main) before its wait ends: it hears from now on. A signed-in owner after a fresh passkey assertion, never the owner who made the change (409) and never a key. Every owner is told. GET /v1/alerts lists what waits (pending).", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || c.caller!.role !== "owner") throw new AuthError(403, "only a signed-in owner confirms who hears about payments, with their own passkey");
+    const out = await confirmActivation(c.env.sql, c.caller!.tenantId, c.params[0]!, c.caller!.principal, c.now);
+    await tellWhoHears(c, "alert.target_confirmed", { pending: c.params[0]! }, true);
+    return json(200, out);
+  } },
   { method: "GET", path: "/v1/chat-hooks", summary: "Slack and Teams (Settings): whether the company's Slack and Teams incoming webhooks are set (their host only, never the URL), and each one's delivery state. Purser posts approval.needed, payment.paid and books.closed there; a message only tells and links to Purser Cloud, it never approves.", need: "admin", run: async (c) => json(200, await chatHooks(c.env.sql, c.caller!.tenantId)) },
-  { method: "POST", path: "/v1/chat-hooks/{product}", summary: "Set the company's Slack (product slack: https://hooks.slack.com/services/...) or Teams (product teams: a Teams Workflow's webhook URL) incoming webhook: { url }. A signed-in owner (a fresh passkey check when the company asks for one); never a key. Answers the host only.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/chat-hooks/{product}", summary: "Set the company's Slack (product slack: https://hooks.slack.com/services/...) or Teams (product teams: a Teams Workflow's webhook URL) incoming webhook: { url }. A signed-in owner after a fresh passkey assertion; never a key. Every owner is told, a hook it replaces is told, and the new one hears nothing before active_from (24 hours by default) unless a second owner confirms it. Answers the host only.", need: "admin", run: async (c) => {
     const b = await body(c, SetChatHook, 2_000);
-    return json(200, await setChatHook(c.env.sql, c.caller!.tenantId, chatProductOf(c), b.url, c.caller!.principal, c.now));
+    const product = chatProductOf(c);
+    const { was, ...set } = await setChatHook(c.env.sql, c.caller!.tenantId, product, b.url, c.caller!.principal, c.now, activationHours(c.env));
+    if (was) await tellRemoved(c, product, was, `chat:${product}:${c.now.toISOString()}`);
+    await tellWhoHears(c, "chat_hook.set", { product, host: String(set.host), active_from: (set.active_from as string | null) ?? null }, false);
+    return json(200, set);
   } },
-  { method: "DELETE", path: "/v1/chat-hooks/{product}", summary: "Remove the company's Slack or Teams webhook (a signed-in owner).", need: "admin", run: async (c) => json(200, await removeChatHook(c.env.sql, c.caller!.tenantId, chatProductOf(c), c.caller!.principal, c.now)) },
+  { method: "DELETE", path: "/v1/chat-hooks/{product}", summary: "Remove the company's Slack or Teams webhook (a signed-in owner after a fresh passkey assertion); the hook is told first, and every owner is told.", need: "admin", run: async (c) => {
+    const product = chatProductOf(c);
+    const { was, removed } = await removeChatHook(c.env.sql, c.caller!.tenantId, product, c.caller!.principal, c.now);
+    if (was) await tellRemoved(c, product, was, `chat:${product}:${c.now.toISOString()}`);
+    if (removed) await tellWhoHears(c, "chat_hook.removed", { product }, false);
+    return json(200, { removed });
+  } },
   { method: "POST", path: "/v1/chat-hooks/{product}/test", summary: "Post one test message to the company's Slack or Teams webhook now, so the owner sees it arrive: { delivered, status } (the status Slack or Teams answered; 0 when nothing answered). A working test switches a hook that was off back on.", need: "admin", run: async (c) =>
     json(200, await testChatHook({ sql: c.env.sql, tenantId: c.caller!.tenantId, now: c.now, out: c.env.outbound, retryDelayMs: c.env.retryDelayMs ?? 500, origin: c.env.origin }, chatProductOf(c))) },
   { method: "GET", path: "/v1/airwallex/account", summary: "The company's Airwallex account opened through Purser as a platform: its id and onboarding status (created, pending, action_required, active, refused, dormant, closed); whether the cloud offers it at all.", need: "admin", run: async (c) =>
@@ -547,6 +648,8 @@ export const ROUTES: Route[] = [
       if (/UNIQUE constraint failed/i.test(String((e as Error).message ?? e))) return err(409, `the address ${b.slug} is taken`);
       throw e;
     }
+    // Where its engine will live, recorded before it has one: the EU unless the deployment says otherwise (./engine/placement.ts).
+    await placeNewEngine(c.env.sql, id, c.env.engineJurisdiction ?? DEFAULT_PLACEMENT, c.now);
     const t = new TenantDb(c.env.sql, id);
     const ownerId = `u_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
     await t.apply([t.insert("users", { id: ownerId, display_name: b.owner.display_name, email: b.owner.email ?? null, role: "owner", created_at: iso })]);
@@ -890,6 +993,12 @@ export const ROUTES: Route[] = [
     return json(200, { id: c.params[0], status: b.status });
   } },
 
+  { method: "GET", path: "/v1/audit/checkpoint-keys", summary: "The public keys that sign the company's audit checkpoints in Purser Cloud's engine (Ed25519, raw, base64url), each with its key id and when it was first seen: with the audit.checkpoint events the company's signed webhook receives, enough to check its ledger outside Purser (npm run verify-audit). Public by nature; empty while checkpoints are off.", need: "read", run: async (c) => {
+    let keys: { key_id: string; public_key: string; first_seen: string }[];
+    try { keys = await c.env.sql.all("SELECT key_id, public_key, first_seen FROM engine_checkpoint_keys WHERE tenant_id = ? ORDER BY first_seen, key_id", [c.caller!.tenantId]); } catch { keys = []; }
+    const anchor = await c.env.sql.first<{ key_id: string; n: number }>("SELECT key_id, n FROM engine_checkpoint_anchors WHERE tenant_id = ?", [c.caller!.tenantId]).catch(() => null);
+    return json(200, { algorithm: "Ed25519", keys, current: anchor?.key_id ?? null, latest_n: anchor?.n ?? null });
+  } },
   { method: "GET", path: "/v1/security/events", summary: "What happened to the company's access: owner recoveries, staged exports and their downloads (newest last).", need: "admin", run: async (c) => {
     const rows = await db(c).select<{ id: string; at: string; kind: string; actor: string; detail_json: string }>("security_events", {}, { order: ["at", "id"] });
     return json(200, { items: rows.map((r) => ({ id: r.id, at: r.at, kind: r.kind, actor: r.actor, detail: JSON.parse(r.detail_json) as unknown })) });
@@ -1215,6 +1324,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit): Promise<Respons
     }
     if (e instanceof StepUpRequired) return json(403, { error: e.message, code: e.code });
     if (e instanceof AlertRefused) return err(e.status, e.message);
+    if (e instanceof ActivationRefused) return err(e.status, e.message);
     if (e instanceof ChatHookRefused) return err(e.status, e.message);
     if (e instanceof OidcRefused) return err(e.status, e.message);
     if (e instanceof SyncRefused) {
@@ -1272,7 +1382,8 @@ export function openApi(origin: string, o: { readOnly?: boolean } = {}): Record<
       ...(reqBody ? { requestBody: { required: true, content: { "application/json": { schema: jsonSchemaOf(reqBody) } } } } : {}),
       security: r.need === "public" ? [] : r.need === "platform" ? [{ platformAdmin: [] }] : [{ bearer: [r.need] }],
       "x-purser-needs": r.need,
-      ...(ALWAYS_STEP_UP_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": "always: a signed-in owner, passkey checked in the last five minutes" }
+      ...(ASSERTION_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": SESSION_ONLY_ROUTES.has(`${r.method} ${r.path}`) ? "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count" : "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count" }
+        : ALWAYS_STEP_UP_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": "always: a signed-in owner, passkey checked in the last five minutes" }
         : STEP_UP_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": SESSION_ONLY_ROUTES.has(`${r.method} ${r.path}`) ? "a signed-in owner; when the company asks again before sensitive changes, passkey checked in the last five minutes" : "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes" } : {}),
       responses: { ...(extra?.ok ? { [extra.ok.status]: { description: extra.ok.description, content: extra.ok.content } } : { 200: { description: "OK" } }), ...STANDARD_ERRORS },
     };

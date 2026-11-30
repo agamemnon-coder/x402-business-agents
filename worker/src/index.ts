@@ -28,6 +28,7 @@ import type { AwxBadgeCache } from "../../src/finance/awxBadge.js";
 import { StatusDesk } from "./statusDesk.js";
 import { withChecks, type StatusSummary } from "../../src/ops/syntheticChecks.js";
 import { pushSender, vapidFromEnv } from "./webPush.js";
+import { PilotDesk, isPilotPath } from "./pilotDesk.js";
 
 export interface Env extends GatewayEnv {
   RELAY: DurableObjectNamespace<RelayObject>;
@@ -139,6 +140,16 @@ export class RelayObject extends DurableObject<Env> {
   private awxFx?: AwxFxDesk;
   private awxPayout?: AwxPayoutDesk;
   private status?: StatusDesk;
+  private pilot?: PilotDesk;
+
+  /** The "pilot" instance's desk (./pilotDesk.ts): /business's pilot requests, in this instance's own tables. */
+  private pilotDesk(): PilotDesk {
+    return (this.pilot ??= new PilotDesk(this.ctx.storage.sql, { adminToken: this.env.RELAY_TOKEN }));
+  }
+  /** The hourly job's deletion of pilot requests past their 12 months (RPC from the cron trigger only). */
+  async pilotPrune(): Promise<{ requests: number }> {
+    return this.pilotDesk().prune();
+  }
 
   /** The "status" instance's desk (./statusDesk.ts): the hourly checks' rows, in this instance's own tables. */
   private statusDesk(): StatusDesk {
@@ -218,6 +229,8 @@ export class RelayObject extends DurableObject<Env> {
     // The relay's /health asks the try-sign instance for today's spend on its live agents. LIVE_AGENTS_PATH reaches an
     // instance only from the relay's own (the Worker routes no outside request to it).
     if (path === LIVE_AGENTS_PATH) return Promise.resolve(Response.json(this.trySignDesk().spentToday()));
+    // /business's pilot requests (./pilotDesk.ts): their own instance, their own tables.
+    if (isPilotPath(path)) return this.pilotDesk().fetch(req);
     if (isTrySignPath(path)) return this.trySignDesk().fetch(req);
     if (path === X402_PATH) return (this.x402 ??= new X402Desk(this.ctx.storage.sql, { settle: this.env.X402_TESTNET_SETTLE, payTo: this.env.X402_PAY_TO })).fetch(req);
     // The mandate inspector's own instance holds only the RPC URL and the switch, inside the desk.
@@ -318,6 +331,8 @@ export default {
   /** Hourly (wrangler.jsonc triggers.crons): the synthetic checks behind /status (src/ops/syntheticChecks.ts). */
   async scheduled(_controller, env, ctx): Promise<void> {
     ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("status")).statusRun().then(() => undefined));
+    // Pilot requests are kept 12 months (src/business/pilotRequest.ts): the hourly job deletes the older ones.
+    ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("pilot")).pilotPrune().then(() => undefined));
   },
   async fetch(req, env): Promise<Response> {
     // /go: the short URL under the QR code, 302 to the hands-on demo (TRY_GO_URL, or its default).
@@ -336,7 +351,7 @@ export default {
     // /status and /status.json: the hourly checks, read from their own instance (./statusDesk.ts).
     const status = await statusResponse(req, env);
     if (status) return status;
-    const page = pageResponse(req, PAGES);
+    const page = pageResponse(req, PAGES, { sha: env.GIT_SHA ?? null });
     if (page) return page;
     const path = new URL(req.url).pathname;
     // /try/sign's test worlds (TRY_SIGN_ENABLED, baked into the bundle): their own instance, their own tables; with
@@ -353,8 +368,10 @@ export default {
     // /health and /health/live are the relay's too: it knows when the runner last synced (B7).
     // The live Airwallex badge (./awxBooks.ts): its own instance, which asks the gateway for one view; never the gateway itself.
     if (isAwxBooksPath(path)) return env.RELAY.get(env.RELAY.idFromName("awx-books")).fetch(req);
+    // /business's pilot requests and the owner's read of them (./pilotDesk.ts): the "pilot" instance, never the relay's.
+    if (isPilotPath(path)) return env.RELAY.get(env.RELAY.idFromName("pilot")).fetch(req);
     if (path.startsWith("/api/") || path === "/hooks/airwallex" || path === AWX_EVENTS_PATH || path === "/health" || path === "/health/live") return env.RELAY.get(env.RELAY.idFromName("relay")).fetch(req);
-    return notFoundResponse(PAGES);
+    return notFoundResponse(PAGES, { sha: env.GIT_SHA ?? null });
   },
 } satisfies ExportedHandler<Env>;
 
@@ -374,5 +391,5 @@ async function statusResponse(req: Request, env: Env): Promise<Response | null> 
       ? Response.json(summary, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } })
       : Response.json({ error: "the hourly checks could not be read just now" }, { status: 503, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
   }
-  return PAGES.status ? pageResponse(req, { ...PAGES, status: withChecks(PAGES.status, summary) }) : null;
+  return PAGES.status ? pageResponse(req, { ...PAGES, status: withChecks(PAGES.status, summary) }, { sha: env.GIT_SHA ?? null }) : null;
 }

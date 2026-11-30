@@ -1,0 +1,43 @@
+# Website security grade (30 November): Mozilla HTTP Observatory (its public v2 API) scans our two public test sites
+# nightly and on demand: the relay Worker (kit11.max-31b.workers.dev) and the hosted /try
+# (purser-try.max-31b.workers.dev). The scan is Mozilla's: it fetches each site's front page and grades its HTTP
+# headers (CSP, HSTS, cookies, framing, MIME sniffing, referrer, redirects, CORS, SRI). The job fails when a site
+# grades below A or fails any test. Read-only: nothing is sent but the host name. The README's badge is shields.io's
+# live reading of the same public result. Results and what each test means: docs/evidence/observatory.md.
+name: observatory
+on:
+  schedule:
+    - cron: "29 5 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+jobs:
+  grade:
+    name: HTTP Observatory (${{ matrix.host }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [kit11.max-31b.workers.dev, purser-try.max-31b.workers.dev]
+    env:
+      HOST: ${{ matrix.host }}
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Scan and grade
+        run: |
+          curl -fsS --retry 3 -X POST "https://observatory-api.mdn.mozilla.net/api/v2/scan?host=$HOST" -o scan.json
+          node -e '
+            const r = require(process.argv[1]);
+            const line = `${process.env.HOST}: ${r.grade} (${r.score}), ${r.tests_passed} tests passed, ${r.tests_failed} failed, scanned ${r.scanned_at}; ${r.details_url}`;
+            console.log(line);
+            require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + "\n");
+            if (r.error) { console.log(`::error::${r.error}`); process.exit(1); }
+            if (!["A+", "A"].includes(r.grade) || r.tests_failed !== 0) { console.log(`::error::${process.env.HOST} graded ${r.grade} with ${r.tests_failed} failed tests`); process.exit(1); }
+          ' "$PWD/scan.json"

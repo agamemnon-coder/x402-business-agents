@@ -106,7 +106,9 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
       durable_objects: config.durable_objects, migrations: config.migrations, define: config.define, alias: aliasOf(config), rules: config.rules,
       d1_databases: [{ binding: config.d1_databases[0]!.binding, database_name: config.d1_databases[0]!.database_name, database_id: "00000000-0000-0000-0000-000000000001" }],
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),
-      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", SESSION_SECRET, ADMIN_TOKEN_SHA256, ...(checkpoints ? { PURSER_CLOUD_CHECKPOINT_KEY: CHECKPOINT_SECRET } : {}) },
+      // ENGINE_JURISDICTION global: local workerd throws "Jurisdiction restrictions are not implemented in workerd" (30 Nov);
+      // Cloudflare places the EU objects. The EU path itself is tested in test/cloud-engine-placement*.test.ts.
+      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", SESSION_SECRET, ADMIN_TOKEN_SHA256, ...(checkpoints ? { PURSER_CLOUD_CHECKPOINT_KEY: CHECKPOINT_SECRET } : {}) },
     }));
     workerd = await wrangler.unstable_startWorker({ config: join(dir, "wrangler.json"), dev: { persist: false, watch: false, remote: false, inspector: false, logLevel: "error", server: { hostname: "127.0.0.1", port: 0 } } });
     await workerd.ready;
@@ -323,6 +325,9 @@ for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a
     const ENGINE: EngineNamespace = {
       idFromName: (name) => name,
       get: (id) => ({ call: async (tenantId, method) => { asked.push(`${String(id)} ${tenantId} ${method}`); return { ok: true, value: { mode: "test_money", passkey: null, balances: {}, chains: { audit: true, ledger: true } } }; } }),
+      // 30 Nov: a new company's engine is placed in the EU (cloud/src/engine/placement.ts), so the stub asks for the
+      // EU jurisdiction first; this fake has one namespace for both.
+      jurisdiction: () => ENGINE,
     };
 
     it("turns the engine routes on only with the ENGINE binding and ENGINE_MODE test_money", async () => {

@@ -1,15 +1,20 @@
 // /business, "For companies", and /one-pager (21 Nov; Max: "commercially strong", without inventing anything). Since
 // 26 Nov, evening (Max: "it needs to be something that speaks for itself with a pilot registration, like: Ready for the
 // next step?") /business is one screen that is the registration: the headline, one line, the pilot's sign-up form as
-// the hero (it opens the visitor's own mail app: no request, nothing stored), three points and the three steps that
-// follow, over a calm sky drawn in CSS; /one-pager keeps the whole story, its prices the price list's. Both claim no customer, saving, quote,
-// competitor or endorsement, and both are served under a policy of their own hashes with one script that parses no markup.
+// the hero, three points and the three steps that follow, over a calm sky drawn in CSS; /one-pager keeps the whole
+// story, its prices the price list's. Both claim no customer, saving, quote, competitor or endorsement, and both are
+// served under a policy of their own hashes with one script that parses no markup.
+// 30 Nov, the owner: the pilot request arrives. The form posts its four fields (name, company, work e-mail, an optional
+// message) to the site's own Worker (POST /api/pilot-request; test/pilot-request.test.ts holds the Worker), and the page
+// shows "Received" with the reference; the direct e-mail link stays as the fallback. The headline is the pilot's outcome.
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { CONTACT_EMAIL } from "../src/config/brand.js";
 import { PRICING, PRICING_LINE, euro } from "../src/config/pricing.js";
 import { BUSINESS_PAGE, BUSINESS_CSP, ONE_PAGER_CSP, ONE_PAGER_PAGE, PRICING_HOME, REDIRECTS } from "../src/servers/dashboard.js";
-import { BUSINESS_HONEST, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_FORM_NOTE, PILOT_JS, PILOT_MAIL, PILOT_QUESTIONS, PILOT_VOLUMES, POSITION, PRINT_JS, faqs, pilotMailto, type PilotForm } from "../src/redesign/business.js";
+import { BUSINESS_HONEST, CONTACT_HREF, FIRST_TARGET, FIRST_TARGET_NOTE, PILOT_AGREEMENT, FOUNDING_NAME, FOUNDING_TEXT, GO_LIVE_DOC, PILOT_APPLY, PILOT_CARD_LINE, PILOT_FAILED, PILOT_FORM_NOTE, PILOT_JS, PILOT_MAIL, PILOT_MISSING, POSITION, PRINT_JS, differenceHtml, faqs, pilotMailto, type PilotForm } from "../src/redesign/business.js";
+import { PILOT_REQUEST_PATH, receivedLine } from "../src/business/pilotRequest.js";
+import { moneyFlowFacts } from "../src/redesign/moneyFlow.js";
 import { FEE_BPS_CAP } from "../src/airwallex/platform.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_SKY_CSS, BUSINESS_TONES, ROUTES } from "../src/redesign/businessVisuals.js";
 import { NEXT_STEPS, PAGE_CSS } from "../src/redesign/business.js";
@@ -32,14 +37,46 @@ function browserBuild(): (f: PilotForm) => string {
   return (sandbox.__purserPilot as { build: (f: PilotForm) => string }).build;
 }
 
-describe("/business (26 Nov): one screen that is the pilot's registration", () => {
+/**
+ * The page's script on a stand-in form (its fields, the status line, the button, the mail link) with a stand-in fetch:
+ * what it sends, what it shows. `answer` is the Worker's answer (or a thrown error) for each call.
+ */
+function browserForm(fields: Record<string, string>, answer: (n: number) => Promise<{ ok: boolean; json: () => Promise<unknown> }>) {
+  const els: Record<string, { value: string }> = Object.fromEntries(["name", "company", "email", "message", "idempotency_key", "website"].map((n) => [n, { value: fields[n] ?? "" }]));
+  const listeners: Record<string, ((e: { preventDefault(): void }) => void)[]> = {};
+  const st = { textContent: "", className: "", hidden: true };
+  const btn = { disabled: false };
+  const mail = { href: PILOT_MAIL };
+  const attrs: Record<string, string> = {};
+  let valid = true;
+  const form = {
+    elements: { namedItem: (n: string) => els[n] ?? null },
+    querySelector: () => btn, classList: { add: () => undefined }, reportValidity: () => valid,
+    addEventListener: (t: string, f: (e: { preventDefault(): void }) => void) => { (listeners[t] ??= []).push(f); },
+    setAttribute: (k: string, v: string) => { attrs[k] = v; },
+  };
+  const sent: { url: string; init: { method: string; headers: Record<string, string>; body: string } }[] = [];
+  const sandbox: Record<string, unknown> = {
+    document: { getElementById: (id: string) => ({ "pilot-form": form, "pilot-status": st, "pilot-mail": mail } as Record<string, unknown>)[id] ?? null },
+    encodeURIComponent, String, JSON, Array, Uint8Array, crypto: { getRandomValues: (a: Uint8Array) => { for (let i = 0; i < a.length; i++) a[i] = (i * 37 + sent.length) & 255; return a; } },
+    fetch: (url: string, init: { method: string; headers: Record<string, string>; body: string }) => { sent.push({ url, init }); return answer(sent.length); },
+  };
+  sandbox.globalThis = sandbox;
+  runInNewContext(PILOT_JS, sandbox);
+  const fire = (t: string) => { for (const f of listeners[t] ?? []) f({ preventDefault: () => undefined }); };
+  return { els, st, btn, mail, attrs, sent, fire, setValid: (v: boolean) => { valid = v; }, settle: () => new Promise((r) => setTimeout(r, 0)) };
+}
+
+describe("/business (30 Nov): the pilot's registration, the request arrives", () => {
   const m = main(BUSINESS_PAGE), t = text(m);
 
-  it("asks \"Ready for the next step?\" in the one h1, says what the pilot is in one line, and keeps the label", () => {
+  it("says the pilot's outcome in the one h1, what the pilot is in one line, and keeps the label", () => {
     expect(BUSINESS_PAGE.match(/<h1\b/g)).toHaveLength(1);
-    expect(BUSINESS_HEAD).toBe("Ready for the next step?");
-    expect(BUSINESS_PAGE).toContain(`<h1 id="bzh-h">Ready for the <span>next step?</span></h1>`);
-    expect(BUSINESS_LINE).toBe("A 30-day pilot on test money: AI agents pay the routine, your CFO signs the rest with Face ID.");
+    // 30 Nov, the owner: "See which supplier invoices your team can safely automate." (was "Ready for the next step?", 26 Nov).
+    expect(BUSINESS_HEAD).toBe("See which supplier invoices your team can safely automate.");
+    expect(BUSINESS_PAGE).toContain(`<h1 id="bzh-h">See which supplier invoices your team can <span>safely automate.</span></h1>`);
+    // Under it: 30 days in the sandbox, and the team measures its manual checks and the time they take.
+    expect(BUSINESS_LINE).toBe("A 30-day pilot in the sandbox, on test money: your team measures how many checks it still does by hand, and the time they take.");
     expect(t).toContain(BUSINESS_LINE);
     expect(t).toContain("Founding Partner Pilot · test money only");
     // The question of 21 Nov stays in the page's description (search and link previews), not on the page.
@@ -48,54 +85,98 @@ describe("/business (26 Nov): one screen that is the pilot's registration", () =
     expect(NEXT_STEPS).toEqual(["Write to us", "We set up your company", "Your CFO adds a passkey"]);
     expect(m).toContain(`<ol class="bz-nx-s">${NEXT_STEPS.map((x, i) => `<li><b>${i + 1}</b>${x}</li>`).join("")}</ol>`);
     for (const p of ["Test money only", "No card, no billing", "Written agreement"]) expect(t).toContain(p);
+    expect(t).toContain(PILOT_CARD_LINE);
+    expect(PILOT_CARD_LINE).toBe("Free for 30 days. We reply within 3 working days.");
   });
 
-  it("has the sign-up form: name, work email and company required, everything else optional", () => {
+  it("has the form: name, company and work email required, a message optional; it posts to the site's own Worker", () => {
     const form = /<form class="bzf-g" id="pilot-form"[^>]*>[\s\S]*?<\/form>/.exec(m)![0];
-    expect(form).not.toMatch(/\b(action|method)=/);
-    for (const [name, type] of [["name", "text"], ["company", "text"], ["email", "email"]]) expect(form).toMatch(new RegExp(`<input name="${name}" type="${type}"[^>]*\\brequired>`));
-    // 26 Nov (Max: "far too full"): invoices a month and two of the questions fold under "Tell us more", optional.
-    expect(form).toMatch(/<details class="more"><summary>Tell us more<\/summary><div>\n<label><span>Invoices per month<\/span><select name="invoices"><option value="">Choose<\/option><option>&lt;100<\/option><option>100–500<\/option><option>500–2,000<\/option><option>2,000\+<\/option><\/select>/);
-    expect(form.indexOf('name="start"')).toBeLessThan(form.indexOf("<details"));
-    expect(form.indexOf('name="pay"')).toBeGreaterThan(form.indexOf("<details"));
-    expect(PILOT_VOLUMES).toEqual(["<100", "100–500", "500–2,000", "2,000+"]);
-    // 26 Nov (the owner): three qualifying questions as chips (radios), none required, in place of the message.
-    expect(PILOT_QUESTIONS.map((x) => [x.q, x.options])).toEqual([["How do you pay suppliers today?", ["Bank portal", "AP tool", "Spreadsheets"]], ["Who approves payments?", ["CFO", "Founder", "Accountant"]], ["When would you start?", ["Now", "Next quarter", "Exploring"]]]);
-    for (const x of PILOT_QUESTIONS) for (const o of x.options) expect(form).toContain(`<input type="radio" name="${x.name}" value="${o}">`);
-    expect(form).not.toMatch(/<textarea|type="radio"[^>]*required/);
+    // Without script it posts as a plain form (form-action 'self'); with script, the script posts it (connect-src 'self').
+    expect(form).toMatch(new RegExp(`^<form class="bzf-g" id="pilot-form" action="${PILOT_REQUEST_PATH}" method="post"`));
+    for (const [name, type, max] of [["name", "text", 200], ["company", "text", 200], ["email", "email", 254]] as const) expect(form).toMatch(new RegExp(`<input name="${name}" type="${type}"[^>]*maxlength="${max}"[^>]*\\brequired>`));
+    expect(form).toMatch(/<textarea name="message" rows="3" maxlength="2000" placeholder="[^"]+"><\/textarea>/);
+    expect(form).not.toMatch(/<textarea[^>]*required/);
+    // 30 Nov (the owner): only these four fields; the questions, the chips and the invoices a month of 26 Nov are gone.
+    expect([...form.matchAll(/\bname="([a-z_]+)"/g)].map((x) => x[1])).toEqual(["name", "company", "email", "message", "idempotency_key", "website"]);
+    // 30 Nov (the owner): the honeypot, out of sight, out of the accessibility tree and the tab order, no words of its own.
+    expect(form).toContain('<div class="hp" aria-hidden="true"><input name="website" type="text" tabindex="-1" autocomplete="off" value=""></div>');
+    expect(PAGE_CSS).toContain(".bzf-g .hp { position: absolute; left: -10000px;");
+    expect(form).toContain('<input type="hidden" name="idempotency_key" value="">');
+    expect(form).not.toMatch(/type="radio"|<select|<details/);
     expect(form).toContain(`<button class="btn primary" type="submit">`);
     expect(text(form)).toContain(PILOT_APPLY);
     expect(PILOT_APPLY).toBe("Apply for the pilot");
     expect(text(form)).toContain(PILOT_FORM_NOTE);
-    expect(PILOT_FORM_NOTE).toBe("Opens your email app with your details filled in; nothing is stored.");
-    // Without its script the form cannot send (form-action 'none'): the plain mail link is there for that.
-    expect(form).toContain(`<a href="${PILOT_MAIL}">email us directly</a>`);
+    expect(PILOT_FORM_NOTE).toBe("Sends your request to the Purser team; we keep it 12 months to answer it.");
+    // The direct e-mail link stays, as the fallback.
+    expect(form).toContain(`<a id="pilot-mail" href="${PILOT_MAIL}">email us directly</a>`);
     expect(m).toContain('href="one-pager"');
   });
 
-  it("builds the mail from the fields, the same in the page as built and in the browser, every value encoded", () => {
+  it("builds the fallback mail from the fields, the same in the page as built and in the browser, every value encoded", () => {
     const build = browserBuild();
     const cases: PilotForm[] = [
-      { name: "Ada Jansen", company: "Northwind B.V.", email: "ada@northwind.example", invoices: "100–500", pay: "AP tool", approver: "CFO", start: "Next quarter" },
-      { name: "  X  ", company: "A&B?c=d", email: "x@y.example", invoices: "<100" },
-      { name: "Eve\r\nBcc: evil@example.com", company: "Evil\nCo", email: "e@e.example", invoices: "2,000+", pay: "x\r\nCc: evil@example.com", start: "a".repeat(5000) },
+      { name: "Ada Jansen", company: "Northwind B.V.", email: "ada@northwind.example", message: "We pay 300 invoices a month." },
+      { name: "  X  ", company: "A&B?c=d", email: "x@y.example" },
+      { name: "Eve\r\nBcc: evil@example.com", company: "Evil\nCo", email: "e@e.example", message: "x\r\nCc: evil@example.com" + "a".repeat(5000) },
     ];
     for (const f of cases) expect(build(f)).toBe(pilotMailto(f));
     const u = new URL(pilotMailto(cases[0]!));
     expect(u.protocol).toBe("mailto:");
     expect(u.pathname).toBe(CONTACT_EMAIL);
     expect(u.searchParams.get("subject")).toBe("Purser Founding Partner Pilot: Northwind B.V.");
-    expect(u.searchParams.get("body")).toBe("Name: Ada Jansen\nCompany: Northwind B.V.\nWork email: ada@northwind.example\nInvoices per month: 100–500\nPays suppliers through: AP tool\nApproves payments: CFO\nWould start: Next quarter");
+    expect(u.searchParams.get("body")).toBe("Name: Ada Jansen\nCompany: Northwind B.V.\nWork email: ada@northwind.example\nMessage: We pay 300 invoices a month.");
     // Nothing a visitor types adds a header or a recipient: one subject, one body, single fields on one line.
     const bad = new URL(pilotMailto(cases[2]!));
     expect([...bad.searchParams.keys()]).toEqual(["subject", "body"]);
     expect(bad.searchParams.get("subject")).toBe("Purser Founding Partner Pilot: Evil Co");
-    expect(bad.searchParams.get("body")!.split("\n")).toEqual(["Name: Eve Bcc: evil@example.com", "Company: Evil Co", "Work email: e@e.example", "Invoices per month: 2,000+", "Pays suppliers through: x Cc: evil@example.com", "Approves payments: -", `Would start: ${"a".repeat(40)}`]);
-    expect(new URL(pilotMailto(cases[1]!)).searchParams.get("subject")).toBe("Purser Founding Partner Pilot: A&B?c=d");
-    expect(new URL(pilotMailto(cases[1]!)).searchParams.get("body")).toContain("Pays suppliers through: -\nApproves payments: -\nWould start: -");
-    // The script only opens the mail: no request, no storage, no markup parsed.
-    expect(PILOT_JS).toContain("location.href = build(");
-    expect(PILOT_JS).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
+    expect(bad.searchParams.get("body")!.split("\n")).toEqual(["Name: Eve Bcc: evil@example.com", "Company: Evil Co", "Work email: e@e.example", `Message: x Cc: evil@example.com${"a".repeat(2000 - "x Cc: evil@example.com".length)}`]);
+    expect(new URL(pilotMailto(cases[1]!)).searchParams.get("body")).toContain("Message: -");
+    // The script asks only this site's own path, keeps nothing in the browser and parses no markup.
+    expect(PILOT_JS).toContain(`PATH = ${JSON.stringify(PILOT_REQUEST_PATH)}`);
+    expect(PILOT_JS.match(/fetch\(/g)).toHaveLength(1);
+    expect(PILOT_JS).not.toMatch(/XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|location\.href/);
+  });
+
+  it("sends the four fields and the form's key, then shows \"Received\" with the reference; a double click sends once", async () => {
+    const ref = "PR-ABCDEFGHJK";
+    const f = browserForm({ name: "Ada Jansen", company: "Northwind B.V.", email: "ada@northwind.example", message: "Hello" }, async () => ({ ok: true, json: async () => ({ received: true, reference: ref, message: receivedLine(ref) }) }));
+    const key = f.els.idempotency_key!.value;
+    expect(key).toMatch(/^[0-9a-f]{32}$/);
+    f.fire("submit");
+    f.fire("submit");
+    expect(f.sent).toHaveLength(1);
+    expect(f.btn.disabled).toBe(true);
+    expect(f.sent[0]!.url).toBe(PILOT_REQUEST_PATH);
+    expect(f.sent[0]!.init.method).toBe("POST");
+    expect(f.sent[0]!.init.headers).toEqual({ "content-type": "application/json" });
+    expect(JSON.parse(f.sent[0]!.init.body)).toEqual({ name: "Ada Jansen", company: "Northwind B.V.", email: "ada@northwind.example", message: "Hello", website: "", idempotency_key: key });
+    await f.settle();
+    expect(f.st.textContent).toBe("Received — we'll reply within 3 working days. Your reference: PR-ABCDEFGHJK.");
+    expect([f.st.className, f.st.hidden, f.attrs["data-ref"]]).toEqual(["bzf-st ok", false, ref]);
+    // Once received, the form does not send again.
+    f.fire("submit");
+    expect(f.sent).toHaveLength(1);
+  });
+
+  it("holds an incomplete form back, and on a failure says so and puts the visitor's details on the mail link", async () => {
+    const f = browserForm({ name: "Ada", company: "Northwind", email: "ada@northwind.example" }, async (n) => (n === 1 ? { ok: false, json: async () => ({ error: "too many requests" }) } : Promise.reject(new Error("offline"))));
+    f.setValid(false);
+    f.fire("submit");
+    expect([f.sent.length, f.st.textContent]).toEqual([0, PILOT_MISSING]);
+    f.setValid(true);
+    f.fire("submit");
+    await f.settle();
+    expect(f.st.textContent).toBe(PILOT_FAILED);
+    expect(f.btn.disabled).toBe(false);
+    expect(f.mail.href).toBe(pilotMailto({ name: "Ada", company: "Northwind", email: "ada@northwind.example", message: "" }));
+    // A changed field is a new request: a new key.
+    const before = f.els.idempotency_key!.value;
+    f.fire("input");
+    expect(f.els.idempotency_key!.value).not.toBe(before);
+    f.fire("submit");
+    await f.settle();
+    expect([f.sent.length, f.st.textContent]).toEqual([2, PILOT_FAILED]);
   });
 
   it("is one screen: the sky, the headline, one line, the form, three points and three steps; nothing that repeats Home", () => {
@@ -118,6 +199,10 @@ describe("/business (26 Nov): one screen that is the pilot's registration", () =
     expect(still).not.toMatch(/(?<![\w-])animation(-name)?\s*:/);
     expect(PAGE_CSS).not.toMatch(/(?<![\w-])filter:\s*blur/);
     expect(BUSINESS_PAGE).toContain(`<footer class="bzfoot"><div class="wrap"><p><span>${BUSINESS_HONEST}</span>`);
+    // 30 Nov (the owner): the footer's Contact is the pilot's form, no personal address; then Privacy and the commit's slot.
+    expect(BUSINESS_PAGE).toContain(`<span>${BUSINESS_HONEST}</span><a href="${CONTACT_HREF}">Contact</a><a href="privacy">Privacy</a><!--purser:commit--></p></div></footer>`);
+    expect(CONTACT_HREF).toBe("business#pilot");
+    expect(/<footer[\s\S]*<\/footer>/.exec(BUSINESS_PAGE)![0]).not.toContain(CONTACT_EMAIL);
     expect(BUSINESS_PAGE).not.toMatch(/What's real\?|class="flink"/);
     expect(BUSINESS_PAGE).not.toMatch(/\sstyle="|\son[a-z]+="/);
     // Gone (Max, 22 Nov: "the demo duplicates Home"; 26 Nov: "really ugly", then "the homepage is still the same as the
@@ -145,6 +230,22 @@ describe("what the pages claim", () => {
     expect(t).toContain("capped at 1% of the payout in code (FEE_BPS_CAP); rate agreed in the pilot");
     expect(t).toContain("Not yet validated with customers.");
     expect(faqs().find((f) => f.id === "cost")!.a).toContain(PRICING_LINE);
+  });
+
+  // 30 Nov (the owner): /one-pager says Purser's own difference with the two amounts of /try's proof files (approved;
+  // one cent more, refused because the signed terms changed), never "manual work or blind trust" or another product.
+  it("shows Purser's own difference on /one-pager with the two amounts from the records, and no framing against others", () => {
+    const f = moneyFlowFacts()!;
+    expect([f.amount, `${f.cent!.currency} ${f.cent!.asked}`]).toEqual(["EUR 1,850.00", "EUR 1,850.01"]);
+    const t = text(main(ONE_PAGER_PAGE));
+    expect(t).toContain("What makes Purser different");
+    expect(t).toContain("EUR 1,850.00 approved.");
+    expect(t).toContain("EUR 1,850.01 refused. The same payment one cent higher: the signed terms changed, so the signature no longer matched and nothing was paid.");
+    expect(ONE_PAGER_PAGE).toContain('data-rec="docs/proof/try-paid.json docs/proof/try-refused.json"');
+    expect(t).not.toMatch(/blind trust|by hand|two options|The problem|spend or AP tool|existing tool/i);
+    // Without both records' facts, nothing is said.
+    expect(differenceHtml(null)).toBe("");
+    expect(differenceHtml({ ...f, cent: null })).toBe("");
   });
 
   it("claims no customer, saving, quote, partnership or competitor", () => {
@@ -175,9 +276,12 @@ describe("what the pages claim", () => {
     expect(faqs().find((f) => f.id === "start")!.a).toContain(START_STEPS[0]!.tag);
   });
 
-  it("asks for a pilot at the footer's contact address, and /one-pager says Alta (formerly Metal) at its first mention", () => {
+  it("keeps the direct mail as the form's fallback, /one-pager points to the pilot's form, and says Alta (formerly Metal) at its first mention", () => {
     expect(PILOT_MAIL).toBe(`mailto:${CONTACT_EMAIL}?subject=Purser%20Founding%20Partner%20Pilot`);
-    for (const [, html] of pages) expect(html).toContain(`href="${PILOT_MAIL}"`);
+    expect(BUSINESS_PAGE).toContain(`href="${PILOT_MAIL}"`);
+    // 30 Nov (the owner): no personal address on the printed sheet's footer either; the pilot's form, by its full address.
+    expect(ONE_PAGER_PAGE).toContain('<a href="https://kit11.max-31b.workers.dev/business#pilot">kit11.max-31b.workers.dev/business#pilot</a>');
+    expect(ONE_PAGER_PAGE).not.toContain(CONTACT_EMAIL);
     const t = text(main(ONE_PAGER_PAGE));
     expect(t.indexOf("Alta (formerly Metal)")).toBe(t.search(/\bAlta\b/));
     expect(t).toContain(FOUNDING_TEXT);
@@ -209,7 +313,10 @@ describe("served as the site serves its pages", () => {
       expect({ path, n: scripts.length }).toEqual({ path, n: 1 });
       expect(scripts[0]).toContain(js);
       expect(js).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/);
-      expect(csp).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'$/);
+      // 30 Nov (the owner): /business's form posts to this site's own Worker, so its policy alone allows that: connect-src
+      // 'self' for its script, form-action 'self' for a plain post without script. /one-pager keeps 'none'.
+      const connect = path === "/business" ? "connect-src 'self'; " : "", action = path === "/business" ? "'self'" : "'none'";
+      expect(csp).toMatch(new RegExp(`^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+'; style-src 'sha256-[A-Za-z0-9+/=]+'; ${connect}font-src 'self'; img-src 'self'; base-uri 'none'; form-action ${action}; frame-ancestors 'none'$`));
       const res = pageResponse(new Request(`https://x.test${path}`), bundle)!;
       expect({ path, status: res.status, csp: res.headers.get("content-security-policy") }).toEqual({ path, status: 200, csp });
     }
