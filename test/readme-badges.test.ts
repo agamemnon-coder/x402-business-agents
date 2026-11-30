@@ -200,6 +200,35 @@ describe("README badges", () => {
     expect(readme).not.toContain("kCUsFHrxE-o");
   });
 
+  // 30 Nov, the owner asked for the awesome-github-badges and shieldcn badges. The first screen stays as it was (a badge
+  // wall beside no customers reads badly): the full set is docs/badges.md, and the README gains one row, under "More",
+  // of the live ones that say most about the project's health. Every badge in it is read live from GitHub by shields.io
+  // (the workflows' state in their own green or red, never recoloured; the counts in the brand's blue), except Node's,
+  // a static badge whose text is package.json's engines field, word for word. Still no shields.io endpoint or dynamic
+  // badge (the rule above): shields.io could not fetch raw.githubusercontent.com on 24 Nov. shieldcn can, so its badges
+  // that read a file are on docs/badges.md (test/badges-page.test.ts).
+  it("has one project-health row under More, live from GitHub, linked to docs/badges.md", () => {
+    const at = lines.indexOf("**Project health**, live ([every badge and chart](docs/badges.md)):");
+    expect(at).toBe(lines.indexOf("## More") + 2);
+    const row = lines[at + 2]!;
+    expect(lines.filter((l) => l.startsWith("**Project health**"))).toHaveLength(1);
+    expect(names(row)).toEqual(["OSV-Scanner: live", "Nightly evidence: live", "Dependabot updates: live", "Last commit: live", "Commit activity: live", "Open issues: live", "Open pull requests: live", "Top language: live", "Node.js: package.json engines"]);
+    const imgs = [...row.matchAll(/\]\((https:\/\/img\.shields\.io\/[^)]+)\)/g)].map((m) => m[1]!);
+    expect(imgs).toHaveLength(9);
+    for (const u of imgs) {
+      expect(u).toContain("style=flat-square&labelColor=0b1730");
+      if (u.includes("/actions/workflow/status/")) expect({ u, recoloured: /[?&]color=/.test(u) }).toEqual({ u, recoloured: false });
+      else expect({ u, blue: /[?&]color=2563eb|-2563eb\?/.test(u) }).toEqual({ u, blue: true });
+      if (u.includes("/github/")) expect(u).toContain("/agamemnon-coder/x402-business-agents");
+    }
+    for (const w of [...row.matchAll(/\/actions\/workflow\/status\/agamemnon-coder\/x402-business-agents\/([\w.-]+\.yml)/g)].map((m) => m[1]!)) expect(existsSync(new URL(`../.github/workflows/${w}`, import.meta.url))).toBe(true);
+    const engines = (JSON.parse(read("package.json")) as { engines: { node: string } }).engines.node;
+    const enc = (t: string) => encodeURIComponent(t.replace(/-/g, "--").replace(/_/g, "__"));
+    expect(row).toContain(`[![Node.js: package.json engines](https://img.shields.io/badge/node-${enc(engines)}-2563eb?style=flat-square&labelColor=0b1730)](package.json)`);
+    // Below the first screen: after the demo, the steps, the proof and How it works.
+    expect(at).toBeGreaterThan(lines.indexOf("## Try it in 2 minutes"));
+  });
+
   // Since 13 Nov (the enterprise README): three proofs, each with its record, and "test money only". 21 Nov 2026: the
   // live demo's line went (the three steps on top link /try, the demo and /proof).
   it("opens How it works with three proofs with their records, and says test money only", () => {
