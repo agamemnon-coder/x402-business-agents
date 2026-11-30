@@ -59,6 +59,19 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.22.0
+      # The tag's name against the version the tagged commit declares: package.json's version must be the tag without
+      # its v, and server.json (the MCP Registry entry) must say the same, or nothing is released. v1.5.1 to v1.5.4
+      # were tagged with both still at 1.5.0, so the registry and `npm pkg get version` named an older release.
+      - name: Check the tag's name against package.json and server.json
+        run: |
+          node -e '
+            const tag = process.env.TAG, p = require("./package.json").version, s = require("./server.json").version;
+            const bad = [];
+            if (tag !== `v${p}`) bad.push(`the tag ${tag} is not v${p} (package.json)`);
+            if (s !== p) bad.push(`server.json says ${s}, package.json ${p}`);
+            if (bad.length) { for (const b of bad) console.log(`::error::${b}`); process.exit(1); }
+            console.log(`${tag}: package.json and server.json both ${p}`);
+          '
       - name: Source tarball (git archive of the tag)
         run: |
           commit="$(git rev-parse --verify "refs/tags/$TAG^{commit}")"
@@ -181,3 +194,15 @@ jobs:
         run: |
           gh release upload "$TAG" provenance/* --clobber
           gh release edit "$TAG" --draft=false --latest
+
+  # The release published above is published with GITHUB_TOKEN, which starts no other workflow, so mcp-publish's own
+  # `release: published` trigger never fires for it (the MCP Registry stayed at v1.3.0 through v1.5.4). Called here
+  # instead, after the release is published, with the tag: it publishes that tag's server.json to the MCP Registry.
+  mcp-registry:
+    needs: [release, publish]
+    permissions:
+      contents: read # check out the tag
+      id-token: write # the OIDC token the MCP Registry checks for the io.github.agamemnon-coder namespace
+    uses: ./.github/workflows/mcp-publish.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}

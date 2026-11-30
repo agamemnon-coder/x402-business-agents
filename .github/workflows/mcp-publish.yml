@@ -1,13 +1,23 @@
 # Publishes server.json to the official MCP Registry (registry.modelcontextprotocol.io) as
 # io.github.agamemnon-coder/purser, online, with no personal login: the registry trusts this repository's GitHub OIDC
-# token for the io.github.agamemnon-coder/* namespace. Runs when a release is published, or by hand (Actions → mcp-publish
-# → Run workflow). The publisher binary is pinned by version and SHA-256 (checked on 19 Nov 2026 against the v1.8.9
-# release asset).
+# token for the io.github.agamemnon-coder/* namespace. Runs from release.yml once it has published a release
+# (workflow_call), when a release is published by hand, or by hand (Actions → mcp-publish → Run workflow). The publisher
+# binary is pinned by version and SHA-256 (checked on 19 Nov 2026 against the v1.8.9 release asset).
+#
+# Why workflow_call: release.yml publishes its releases with GITHUB_TOKEN, and an event made with GITHUB_TOKEN starts no
+# other workflow, so `release: published` never fired for them and the registry stayed at v1.3.0. The caller passes the
+# tag it released, so the server.json published is the tag's.
 name: mcp-publish
 on:
   release:
     types: [published]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The release tag whose server.json to publish (for example v1.6.0)"
+        required: true
+        type: string
 permissions: {}
 concurrency:
   group: mcp-publish
@@ -29,6 +39,8 @@ jobs:
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # From release.yml: the tag it released; otherwise the event's own ref (the release's tag, or the branch run by hand).
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           persist-credentials: false
       - name: Check that server.json carries the package version
         run: |

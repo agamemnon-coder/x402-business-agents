@@ -268,7 +268,9 @@ in `test/mcp-registry.test.ts`): `io.github.agamemnon-coder/purser`, a remote-on
 with an optional, secret `Authorization` header. It is listed in the registry (version 1.1.0 was published from the
 owner's login). From 19 November 2026 publishing runs online, with no personal login:
 [`.github/workflows/mcp-publish.yml`](../.github/workflows/mcp-publish.yml) logs in with the repository's GitHub OIDC
-token and publishes `server.json` whenever a release is published, or by hand (Actions → mcp-publish → Run workflow).
+token and publishes `server.json` when [release.yml](../.github/workflows/release.yml) has published a release (it
+calls mcp-publish with the tag, since a release published with `GITHUB_TOKEN` starts no other workflow), when a release
+is published by hand, or by hand (Actions → mcp-publish → Run workflow).
 It refuses to publish when `server.json`'s version differs from `package.json`'s. The publisher is pinned by version and
 SHA-256. By hand, the same is `mcp-publisher login github` then `mcp-publisher publish` in the repository's root.
 
