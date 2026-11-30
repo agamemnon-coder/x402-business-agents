@@ -2946,7 +2946,7 @@ paths:
       operationId: getV1AuditCheckpointKeys
       tags:
         - Company
-      summary: "The public keys that sign the company's audit checkpoints in Purser Cloud's engine (Ed25519, raw, base64url), each with its key id and when it was first seen: with the audit.checkpoint events the company's signed webhook receives, enough to check its ledger outside Purser (npm run verify-audit). Public by nature; empty while checkpoints are off."
+      summary: "The public keys that sign the company's audit checkpoints in Purser Cloud's engine (raw, base64url): since 30 Nov each checkpoint is hybrid, signed with Ed25519 and ML-DSA-65 (FIPS 204), and both keys are listed, each with its algorithm, key id and when it was first seen: with the audit.checkpoint events the company's signed webhook receives, enough to check its ledger outside Purser (npm run verify-audit -- --trust <Ed25519 key>,<ML-DSA-65 key>). Public by nature; empty while checkpoints are off."
       security:
         - bearer:
             - read
