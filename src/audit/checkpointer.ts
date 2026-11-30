@@ -222,7 +222,9 @@ function evaluate(db: DB, store: CheckpointStore, signer: CheckpointSigner): Eva
   const cacheKey = `${store.id}\0${trusted.join(",")}`;
   const cached = walked.get(cacheKey);
   const resume = cached && text.startsWith(cached.text) ? cached : null;
-  const walk = walkCheckpoints(splitCheckpointFile(resume ? text.slice(resume.text.length) : text).map(parseCheckpoint), trusted, resume?.state ?? EMPTY_CHAIN);
+  // ML-DSA-65 is verified once: the lines up to the latest checkpoint this process (or its host's anchor) already knows
+  // are pinned by their hash links to it (WalkOptions.pqCheckedThrough).
+  const walk = walkCheckpoints(splitCheckpointFile(resume ? text.slice(resume.text.length) : text).map(parseCheckpoint), trusted, resume?.state ?? EMPTY_CHAIN, { pqCheckedThrough: highWater.get(store.id) ?? null });
   const st = walk.state;
   const cps = resume ? [...resume.cps, ...walk.good] : walk.good;
   const intents = new Set(resume?.intents);

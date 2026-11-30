@@ -133,14 +133,14 @@ export function checkpointId(cp: Checkpoint): string {
  * Which of a checkpoint's signatures does not verify (Ed25519 first), "ML-DSA-65 not checked" when a hybrid
  * checkpoint's Ed25519 half verifies and the ML-DSA-65 code is not here, or null when every one it carries verifies.
  */
-export function signatureFailure(cp: Checkpoint): "Ed25519" | "ML-DSA-65" | "ML-DSA-65 not checked" | null {
+export function signatureFailure(cp: Checkpoint, skipPq = false): "Ed25519" | "ML-DSA-65" | "ML-DSA-65 not checked" | null {
   const msg = jcs(bodyOf(cp) as unknown as Json);
   try {
     if (!edVerify(null, Buffer.from(msg, "utf8"), publicKeyObject(cp.public_key), Buffer.from(cp.sig, "base64url"))) return "Ed25519";
   } catch {
     return "Ed25519";
   }
-  if (cp.sig_scheme !== HYBRID_SCHEME) return null;
+  if (cp.sig_scheme !== HYBRID_SCHEME || skipPq) return null;
   const pq = cp.pq_public_key && cp.pq_sig ? pqVerify("checkpoint", msg, cp.pq_sig, cp.pq_public_key) : false;
   return pq === true ? null : pq === "unavailable" ? "ML-DSA-65 not checked" : "ML-DSA-65";
 }
@@ -284,7 +284,20 @@ export interface Walk { state: ChainState; good: Checkpoint[]; intents: string[]
  * nothing after a broken line can be trusted. Returns the state after the last good checkpoint, the checkpoints that
  * were good and the intents (intentKey) that were: each signed by the key in force where it stands in the file.
  */
-export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted: string[], from: ChainState = EMPTY_CHAIN): Walk {
+export interface WalkOptions {
+  /**
+   * A checkpoint this host signed or verified before (its number and id, kept outside the store: Purser Cloud's anchor
+   * in D1, or this process's memory). The ML-DSA-65 signatures of the lines up to it are not verified again (a few
+   * milliseconds each, at every start of a Durable Object): those lines are pinned by the hash links up to its id, which
+   * is checked here, and a store that does not reach it, or reaches another one, stops the walk (replay). Ed25519 is
+   * verified on every line regardless.
+   */
+  pqCheckedThrough?: { n: number; id: string } | null;
+}
+
+export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted: string[], from: ChainState = EMPTY_CHAIN, o: WalkOptions = {}): Walk {
+  const through = o.pqCheckedThrough && o.pqCheckedThrough.n > from.count ? o.pqCheckedThrough : null;
+  let skipped = false;
   const st: ChainState = { ...from, retired: [...from.retired], ids: [...from.ids], early: [...from.early], schemes: { ...from.schemes }, pqUnchecked: [...from.pqUnchecked] };
   const pins = splitTrusted(trusted);
   const good: Checkpoint[] = [];
@@ -320,7 +333,10 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
     if (hybrid && st.pqActive !== null && cp.pq_public_key !== st.pqActive) {
       return stop({ code: "unknown_key", n: cp.n, detail: `checkpoint ${cp.n} carries ML-DSA-65 key ${pqKeyIdOf(cp.pq_public_key!)}, which no checkpoint introduced; ML-DSA-65 key ${pqKeyIdOf(st.pqActive)} signs now` });
     }
-    const failed = signatureFailure(cp);
+    const skip = through !== null && cp.n <= through.n;
+    if (skip && cp.n === through.n && id !== through.id) return stop({ code: "replay", n: cp.n, detail: `checkpoint ${cp.n} is not the one signed and kept before (${through.id.slice(0, 12)}…): the store was replaced` });
+    skipped ||= skip && cp.sig_scheme === HYBRID_SCHEME;
+    const failed = signatureFailure(cp, skip);
     if (failed === "Ed25519") return stop({ code: "bad_signature", n: cp.n, detail: `checkpoint ${cp.n}'s signature does not verify under key ${cp.key_id}: the line was forged or changed` });
     if (failed === "ML-DSA-65 not checked") st.pqUnchecked.push(cp.n);
     else if (failed) return stop({ code: "bad_signature", n: cp.n, detail: `checkpoint ${cp.n}'s ML-DSA-65 signature does not verify under ML-DSA-65 key ${pqKeyIdOf(cp.pq_public_key!)}: the line was forged or changed (its Ed25519 signature alone is not enough for a hybrid checkpoint)` });
@@ -340,6 +356,7 @@ export function walkCheckpoints(lines: (Checkpoint | Intent | string)[], trusted
     st.count = cp.n; st.prevId = id; st.entries = cp.entries; st.ids.push(id); st.latest = cp;
     good.push(cp);
   }
+  if (skipped && through && st.count < through.n) return stop({ code: "replay", n: through.n, detail: `the checkpoints end at checkpoint ${st.count}, but checkpoint ${through.n} was signed and kept before: the store was cut back` });
   return { state: st, good, intents, problem: null };
 }
 

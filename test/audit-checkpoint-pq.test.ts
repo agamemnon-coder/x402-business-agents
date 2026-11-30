@@ -11,7 +11,7 @@ import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   CHECKPOINT_SCHEMA, checkpointId, INTENT_SCHEMA, keyIdOf, normalisePublicKey, parseCheckpoint, rawPublicKey, signCheckpoint, signIntent,
-  signatureValid, splitCheckpointFile, verifyCheckpointedLedger, type Checkpoint, type CheckpointBody, type Intent,
+  signatureValid, splitCheckpointFile, verifyCheckpointedLedger, walkCheckpoints, type Checkpoint, type CheckpointBody, type Intent,
 } from "../src/audit/checkpoint.js";
 import { checkpointHealth, checkpointRefusal, resetCheckpointMemory, writeCheckpoint } from "../src/audit/checkpointer.js";
 import { audit, GENESIS, type AuditRowStored } from "../src/audit/log.js";
@@ -219,6 +219,34 @@ describe("rotation in a hybrid chain hands over both keys", () => {
     // A hybrid rotation that does not name the new ML-DSA-65 key is malformed: the chain could not stay hybrid.
     const bad = hybrid(A, { n: 1, entries: 2, head: rows[1]!.row_hash, prev: GENESIS, rotate_to: { key_id: keyIdOf(pubB), public_key: pubB } });
     expect(parseCheckpoint(JSON.stringify(bad))).toBe("a hybrid checkpoint's rotate_to names the new ML-DSA-65 key (pq_public_key)");
+  });
+});
+
+describe("ML-DSA-65 verified once: lines up to a checkpoint the host already signed or verified are pinned by its id", () => {
+  const rows = rowsOf(3);
+  const c1 = hybrid(A, { n: 1, entries: 1, head: rows[0]!.row_hash, prev: GENESIS });
+  const c2 = hybrid(A, { n: 2, entries: 2, head: rows[1]!.row_hash, prev: checkpointId(c1) });
+  const c3 = hybrid(A, { n: 3, entries: 3, head: rows[2]!.row_hash, prev: checkpointId(c2) });
+  const lines = [c1, c2, c3].map((c) => parseCheckpoint(JSON.stringify(c)));
+  afterEach(() => simulatePqMissing(false));
+
+  it("does not verify ML-DSA-65 again up to the anchor (shown with the code absent), and does after it", () => {
+    simulatePqMissing(true);
+    expect(walkCheckpoints(lines, [pubA]).state.pqUnchecked).toEqual([1, 2, 3]);
+    const w = walkCheckpoints(lines, [pubA], undefined, { pqCheckedThrough: { n: 2, id: checkpointId(c2) } });
+    expect(w.problem).toBeNull();
+    expect(w.state.pqUnchecked).toEqual([3]);
+  });
+
+  it("an anchor the store does not reach, or reaches with another checkpoint: replay", () => {
+    expect(walkCheckpoints(lines, [pubA], undefined, { pqCheckedThrough: { n: 2, id: checkpointId(c3) } }).problem).toMatchObject({ code: "replay", n: 2 });
+    expect(walkCheckpoints(lines.slice(0, 1), [pubA], undefined, { pqCheckedThrough: { n: 2, id: checkpointId(c2) } }).problem).toMatchObject({ code: "replay", n: 2 });
+  });
+
+  it("Ed25519 is still verified on every line under the anchor", () => {
+    const bad = { ...c1, sig: c2.sig };
+    const w = walkCheckpoints([bad], [pubA], undefined, { pqCheckedThrough: { n: 1, id: checkpointId(bad) } });
+    expect(w.problem).toMatchObject({ code: "bad_signature", n: 1 });
   });
 });
 
