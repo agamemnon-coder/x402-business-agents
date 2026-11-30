@@ -8,6 +8,7 @@ import os
 import sys
 import threading
 import unittest
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -15,6 +16,20 @@ from purser import OPERATIONS, Purser, PurserError  # noqa: E402
 
 KEY = "pck_test_not-a-real-key"
 PROPOSAL = {"id": "P-0001", "kind": "invoice_payment", "status": "PENDING_APPROVAL", "terms_sha256": "a" * 64, "facts": [["Amount", "EUR 1309.00"]], "warnings": []}
+
+
+def _inv(i):
+    return {"id": i, "version": 1}
+
+
+#: Paging cases for invoices(): each case's pages by the cursor asked for ("" for none).
+PAGING = {
+    "paging-two": {"": {"items": [_inv("AP-0001")], "next_cursor": "c1"}, "c1": {"items": [_inv("AP-0002")], "next_cursor": None}},
+    "paging-empty": {"": {"items": [], "next_cursor": None}},
+    "paging-repeat": {"": {"items": [_inv("AP-0001")], "next_cursor": "c1"}, "c1": {"items": [_inv("AP-0001")], "next_cursor": "c1"}},
+    "paging-loop": {"": {"items": [_inv("AP-0001")], "next_cursor": "c1"}, "c1": {"items": [_inv("AP-0002")], "next_cursor": "c2"}, "c2": {"items": [_inv("AP-0003")], "next_cursor": "c1"}},
+    "paging-same-page": {"": {"items": [_inv("AP-0001")], "next_cursor": "c1"}, "c1": {"items": [_inv("AP-0001")], "next_cursor": "c2"}},
+}
 
 
 class Mock(BaseHTTPRequestHandler):
@@ -39,6 +54,11 @@ class Mock(BaseHTTPRequestHandler):
         if method == "GET" and p == "/v1/me":
             return self._send(200, {"tenant": {"id": "t1", "name": "Northwind"}, "kind": "key", "scopes": ["read", "propose"], "role": None})
         if method == "GET" and (p == "/v1/invoices" or p.startswith("/v1/invoices?")):
+            # status=paging-<case>: the pages of one paging case (test_paging), keyed by the cursor asked for.
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(p).query))
+            if q.get("status", "").startswith("paging-"):
+                page = PAGING[q["status"]].get(q.get("cursor", ""))
+                return self._send(200, page) if page else self._send(404, {"error": "no such cursor", "code": "not_found"})
             if "cursor=AP-0001" in p:
                 return self._send(200, {"items": [{"id": "AP-0002", "version": 1}], "next_cursor": None})
             return self._send(200, {"items": [{"id": "AP-0001", "version": 1, "vendor": "Bergtex", "total": "1309.00", "currency": "EUR"}], "next_cursor": "AP-0001"})
@@ -88,6 +108,36 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(self.p.get_proposal("P-0001")["status"], "PENDING_APPROVAL")
         self.assertIn(("POST", "/v1/engine/invoices/AP-0001/pay", f"Bearer {KEY}"), Mock.seen)
         self.assertIn(("GET", "/v1/invoices?status=ready&limit=1", f"Bearer {KEY}"), Mock.seen)
+
+    def _collect(self, case):
+        """The ids invoices() yields for a paging case, and the error it raised (at most 10: a loop must not hang the test)."""
+        ids = []
+        try:
+            for i in self.p.invoices(status=case, limit=1):
+                ids.append(i["id"])
+                if len(ids) >= 10:
+                    break
+        except PurserError as e:
+            return ids, e
+        return ids, None
+
+    def test_paging_reads_the_next_page_and_stops_at_the_end(self):
+        self.assertEqual(self._collect("paging-two"), (["AP-0001", "AP-0002"], None))
+        self.assertEqual([p for _, p, _ in Mock.seen], ["/v1/invoices?status=paging-two&limit=1", "/v1/invoices?status=paging-two&limit=1&cursor=c1"])
+        self.assertEqual(self._collect("paging-empty"), ([], None))
+
+    def test_paging_refuses_a_repeated_cursor_before_yielding_that_page(self):
+        ids, e = self._collect("paging-repeat")
+        self.assertEqual(ids, ["AP-0001"])
+        self.assertIsNotNone(e)
+        self.assertEqual(e.code, "repeated_cursor")
+        self.assertIn('cursor "c1" again', str(e))
+        ids, e = self._collect("paging-loop")
+        self.assertEqual((ids, e and e.code), (["AP-0001", "AP-0002"], "repeated_cursor"))
+
+    def test_paging_refuses_the_same_page_under_a_new_cursor(self):
+        ids, e = self._collect("paging-same-page")
+        self.assertEqual((ids, e and e.code), (["AP-0001"], "repeated_page"))
 
     def test_errors_carry_status_and_code(self):
         with self.assertRaises(PurserError) as e:

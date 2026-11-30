@@ -64,6 +64,9 @@ console.log(p.status);   // PENDING_APPROVAL, then APPROVED and EXECUTED, or REJ
 - `baseUrl` must be https (http only for localhost). The key is sent as `Authorization: Bearer` and never logged.
 - Errors are `PurserError` with `status` and `code`: `forbidden` for a scope the key lacks, `conflict` when Purser
   will not file (held, waiting or paid; the message says why), and `not_found`.
+- `invoices()` follows `next_cursor` page by page. If the server sends a cursor it already gave, or the same page
+  again, it throws `PurserError` (`repeated_cursor`, `repeated_page`) before yielding that page, instead of reading
+  the same invoices for ever.
 - If the CFO set a pay-alone limit (off unless set), a proposal within it is paid under the CFO's own policy, and the
   answer says so in `alone`.
 - Pass `fetch` to use your own (a proxy, a test).

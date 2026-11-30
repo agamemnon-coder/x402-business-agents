@@ -72,3 +72,61 @@ describe("the TypeScript client", () => {
     await expect(client(w.proposeKey).getProposal("../../v1/keys")).rejects.toThrow(/an id like/);
   });
 });
+
+// invoices() follows next_cursor. A server that hands back a cursor it already gave (or the same page again) would keep
+// it reading the same invoices for ever: the client stops before it yields that page, with a PurserError that says so.
+describe("the TypeScript client's paging (invoices())", () => {
+  type Pages = Record<string, { items: { id: string; version: number }[]; next_cursor: string | null }>;
+  /** A client whose fetch answers /v1/invoices from `pages`, keyed by the cursor asked for ("" for none). */
+  const paged = (pages: Pages) => {
+    const asked: string[] = [];
+    const fetch = async (url: string) => {
+      const cursor = new URL(url).searchParams.get("cursor") ?? "";
+      asked.push(cursor);
+      const page = pages[cursor];
+      return page ? Response.json(page) : Response.json({ error: "no such cursor", code: "not_found" }, { status: 404 });
+    };
+    return { purser: new Purser({ baseUrl: "https://purser.example.com", apiKey: "pck_test", fetch }), asked };
+  };
+  const inv = (id: string) => ({ id, version: 1 });
+  const collect = async (purser: Purser) => {
+    const ids: string[] = [];
+    // At most 10 invoices: without the check, a repeated cursor would keep this loop (and the test) running for ever.
+    try { for await (const i of purser.invoices({ limit: 1 })) { ids.push(i.id); if (ids.length >= 10) break; } } catch (e) { return { ids, error: e }; }
+    return { ids, error: null };
+  };
+
+  it("reads a second page by its cursor and stops at the end of the list", async () => {
+    const { purser, asked } = paged({ "": { items: [inv("AP-0001")], next_cursor: "c1" }, c1: { items: [inv("AP-0002")], next_cursor: null } });
+    expect(await collect(purser)).toEqual({ ids: ["AP-0001", "AP-0002"], error: null });
+    expect(asked).toEqual(["", "c1"]);
+  });
+
+  it("stops at an empty last page", async () => {
+    const { purser } = paged({ "": { items: [], next_cursor: null } });
+    expect(await collect(purser)).toEqual({ ids: [], error: null });
+  });
+
+  it("refuses a cursor the server already gave, before yielding that page", async () => {
+    const { purser, asked } = paged({ "": { items: [inv("AP-0001")], next_cursor: "c1" }, c1: { items: [inv("AP-0001")], next_cursor: "c1" } });
+    const { ids, error } = await collect(purser);
+    expect(ids).toEqual(["AP-0001"]);
+    expect(error).toBeInstanceOf(PurserError);
+    expect(error).toMatchObject({ code: "repeated_cursor", message: expect.stringMatching(/cursor "c1" again/) });
+    expect(asked).toEqual(["", "c1"]);
+  });
+
+  it("refuses a cursor from further back (a longer loop)", async () => {
+    const { purser } = paged({ "": { items: [inv("AP-0001")], next_cursor: "c1" }, c1: { items: [inv("AP-0002")], next_cursor: "c2" }, c2: { items: [inv("AP-0003")], next_cursor: "c1" } });
+    const { ids, error } = await collect(purser);
+    expect(ids).toEqual(["AP-0001", "AP-0002"]);
+    expect(error).toMatchObject({ code: "repeated_cursor" });
+  });
+
+  it("refuses the same page again under a new cursor (a server that ignores the cursor)", async () => {
+    const { purser } = paged({ "": { items: [inv("AP-0001")], next_cursor: "c1" }, c1: { items: [inv("AP-0001")], next_cursor: "c2" } });
+    const { ids, error } = await collect(purser);
+    expect(ids).toEqual(["AP-0001"]);
+    expect(error).toMatchObject({ code: "repeated_page" });
+  });
+});

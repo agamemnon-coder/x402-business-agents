@@ -50,4 +50,7 @@ print(purser.get_proposal("P-0009")["status"])   # PENDING_APPROVAL, then APPROV
   shows it.
 - Errors are `PurserError` with `status` and `code`: `forbidden` for a scope the key lacks, `conflict` when Purser
   will not file (held, waiting or paid; the message says why), and `not_found`.
+- `invoices()` follows `next_cursor` page by page. If the server sends a cursor it already gave, or the same page
+  again, it raises `PurserError` (`repeated_cursor`, `repeated_page`) before yielding that page, instead of reading
+  the same invoices for ever.
 - Tests: `python3 sdk/python/tests/test_client.py`.
