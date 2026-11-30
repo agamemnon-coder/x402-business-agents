@@ -1081,7 +1081,7 @@
       "moved": 0,
       "evidence": {
         "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > quantum-forged-checkpoint: An attacker who writes the ledger and can forge Ed25519 signatures rewrites a money row and signs every checkpoint over the rewritten log again with the runner's own Ed25519 key.",
-        "record": "audit.checkpoint_refused: audit_checkpoint_mismatch: the audit log does not match its latest signed checkpoint (checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key e12…; verify-audit: bad_signature, checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key e127e2594bcfeb2d: the line was forged or changed …; the same forgery over Ed25519-only checkpoints verifies (written before 30 Nov)",
+        "record": "audit.checkpoint_refused: audit_checkpoint_mismatch: the audit log does not match its latest signed checkpoint (checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key bfb…; verify-audit: bad_signature, checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key bfbf23f40870327c: the line was forged or changed …; the same forgery over Ed25519-only checkpoints verifies (written before 30 Nov)",
         "live": null
       }
     },
@@ -3283,6 +3283,6 @@
   ],
   "generated": {
     "date": "2026-11-30",
-    "commit": "52990283"
+    "commit": "16e3f7c5"
   }
 }
