@@ -40,7 +40,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.22.0
+          node-version-file: .nvmrc
       - run: npm ci --no-audit --no-fund
       - run: npm ci --no-audit --no-fund
         working-directory: worker
@@ -97,7 +97,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.22.0
+          node-version-file: .nvmrc
       # Without KIT11_RELAY_TOKEN the relay token would be derived from this environment's Cloudflare token, and the
       # deploy would set the Worker's RELAY_TOKEN to a value the owner's runner does not hold (docs/runbook.md, "Deploy").
       - name: Check the relay token is set

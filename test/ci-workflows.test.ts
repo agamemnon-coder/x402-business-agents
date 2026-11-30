@@ -28,16 +28,19 @@ describe("one Node version", () => {
     expect((JSON.parse(read("package-lock.json")) as { packages: Record<string, { engines?: { node: string } }> }).packages[""]!.engines!.node).toBe(engines);
   });
 
-  it("every setup-node step reads it, none names a version of its own", () => {
+  it("every setup-node step reads it; the one exception, publish.yml, runs Node 24 for npm's trusted publishing", () => {
     let steps = 0;
     for (const f of workflows) {
       const text = read(`${WF}/${f}`);
-      for (const m of text.matchAll(/uses: actions\/setup-node@[0-9a-f]{40}[^\n]*\n {8}with:\n((?: {10}[^\n]*\n)+)/g)) {
+      for (const m of text.matchAll(/uses: actions\/setup-node@[0-9a-f]{40}[^\n]*\n {8}with:\n((?: {10}[^\n]+\n)+)/g)) {
         steps++;
-        expect({ f, with: m[1] }).toEqual({ f, with: expect.stringContaining("node-version-file: .nvmrc") });
+        if (f === "publish.yml") expect(m[1]).toContain("node-version: ${{ env.NODE_VERSION }}");
+        else expect({ f, with: m[1] }).toEqual({ f, with: expect.stringContaining("node-version-file: .nvmrc") });
       }
-      expect({ f, pinned: /node-version: /.test(text) }).toEqual({ f, pinned: false });
+      // No 22.x pinned by hand anywhere.
+      expect({ f, pinned22: /node-version: "?22\b/.test(text) }).toEqual({ f, pinned22: false });
     }
+    expect(read(`${WF}/publish.yml`)).toMatch(/^ {2}NODE_VERSION: 24\.\d+\.\d+ # [^\n]*trusted publishing/m);
     expect(steps).toBeGreaterThanOrEqual(10);
   });
 });
@@ -107,17 +110,22 @@ describe("dependency review", () => {
   });
 
   it("allows every licence the npm lockfiles hold today, so no dependency in use is refused", () => {
+    const byName = new Set(/allow-dependencies-licenses: >-\n((?: {12}[^\n]+\n)+)/.exec(dr)![1]!.split(",").map((l) => decodeURIComponent(l.trim().replace(/^pkg:npm\//, ""))).filter(Boolean));
+    // An SPDX expression without parentheses inside (all the lockfiles hold): OR needs one allowed licence, AND all.
+    const ok = (expr: string) => expr.replace(/^\((.*)\)$/, "$1").split(/\s+OR\s+/).some((alt) => alt.split(/\s+AND\s+/).every((id) => allowed.has(id.trim())));
     let checked = 0;
-    for (const lock of ["package-lock.json", "worker/package-lock.json", "test/interop/tap-ref-cdn-proxy.package-lock.json"]) {
+    for (const lock of ["package-lock.json", "worker/package-lock.json", "integrations/n8n/package-lock.json", "test/interop/tap-ref-cdn-proxy.package-lock.json"]) {
       const packages = (JSON.parse(read(lock)) as { packages: Record<string, { license?: string }> }).packages;
-      for (const [name, p] of Object.entries(packages)) {
-        if (!name || !p.license) continue; // our own package, or one that states no licence (dependency review lists those as unknown)
-        for (const id of p.license.replace(/[()]/g, " ").trim().split(/\s+(?:OR|AND)\s+/).map((x) => x.trim())) {
-          checked++;
-          expect({ lock, name, id, allowed: allowed.has(id) }).toEqual({ lock, name, id, allowed: true });
-        }
+      for (const [path, p] of Object.entries(packages)) {
+        if (!path || !p.license) continue; // our own package, or one that states no licence (dependency review lists those as unknown)
+        const name = path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length);
+        checked++;
+        if (p.license.startsWith("SEE LICENSE IN")) expect({ lock, name, allowedByName: byName.has(name) }).toEqual({ lock, name, allowedByName: true });
+        else expect({ lock, name, license: p.license, allowed: ok(p.license) }).toEqual({ lock, name, license: p.license, allowed: true });
       }
     }
     expect(checked).toBeGreaterThan(500);
+    expect(ok("(AFL-2.1 OR BSD-3-Clause)")).toBe(true);
+    expect(ok("Apache-2.0 AND GPL-3.0-only")).toBe(false);
   });
 });
