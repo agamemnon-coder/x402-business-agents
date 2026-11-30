@@ -19,6 +19,9 @@ import { join } from "node:path";
 import type { BrowserContext, Page, Route } from "playwright";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
+// 30 Nov: a company made here through the admin route is a real company to the engine, which now starts it with
+// a 10-minute cancel window; the walk sets the test values, labelled (test/support/cloud.ts TEST_CLOUD_DEFAULTS).
+import { TEST_CLOUD_DEFAULTS } from "../support/cloud.js";
 import type { LiveFxSource } from "../../cloud/src/engine/liveFx.js";
 import { recordedQuote } from "../../src/try/examples.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
@@ -74,7 +77,7 @@ const fxSource: LiveFxSource = {
     return { ok: true, quote: { quote_id: REC_FX.quote_id, buy_currency: a.buyCurrency, sell_currency: a.sellCurrency, buy_amount: a.buyAmount, sell_amount: sell, client_rate: REC_FX.client_rate, valid_to_at: new Date(Date.now() + 15 * 60_000).toISOString() }, market_rate: REC_FX.client_rate };
   },
 };
-env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN, liveFx: { source: fxSource, allowed: async () => true } });
+env.engine = nodeEngines({ companyDefaults: TEST_CLOUD_DEFAULTS, sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN, liveFx: { source: fxSource, allowed: async () => true } });
 const cloud = async (method: string, path: string, key: string | null, body?: unknown) => {
   const r = await handle(new Request(`${ORIGIN}${path}`, { method, headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "content-type": "application/json" }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }), env);
   const text = await r.text();
