@@ -279,7 +279,10 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     page.on("pageerror", (e) => fail(`${tag} ${page.url()}: page error: ${e.message}`));
     // Firefox reports a request it cancelled itself when the page navigated on (NS_BINDING_ABORTED, e.g. the favicon) as
     // failed; that is the browser's own cancel, not a failed answer, so it is not counted there.
-    page.on("requestfailed", (r) => { if (!(BROWSER === "firefox" && /NS_BINDING_ABORTED/.test(r.failure()?.errorText ?? ""))) fail(`${tag} ${page.url()}: request failed: ${r.url()} (${r.failure()?.errorText ?? "?"})`); });
+    // 30 Nov: the same in Chromium for /proof's two live Airwallex reads (/awx-live/*.json, which this check's servers do not
+    // answer quickly), cancelled as the check goes on to the next address (net::ERR_ABORTED, already on main before this
+    // change); an answer that fails is still counted (the page shows "Airwallex unavailable" then, test/awx-live.test.ts).
+    page.on("requestfailed", (r) => { if (!(BROWSER === "firefox" && /NS_BINDING_ABORTED/.test(r.failure()?.errorText ?? "")) && !(/net::ERR_ABORTED/.test(r.failure()?.errorText ?? "") && /\/awx-live\/[a-z]+\.json$/.test(new URL(r.url()).pathname))) fail(`${tag} ${page.url()}: request failed: ${r.url()} (${r.failure()?.errorText ?? "?"})`); });
 
     // A guest who opens "/" gets Home itself, with no redirect, so a reader without script sees Home too (the four tabs
     // are checked in test/browser/redesign.check.ts; the CFO's link on "/" in test/browser/root.check.ts).
@@ -955,7 +958,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // held back empty and building the page's own mail filled. /one-pager's button shows once its script runs.
     // 21 Nov: /business 860 after Max's six decisions (the written agreement, eligibility, first target group, scenario).
     // 22 Nov (Max: "far too much text"; then "still too much"): /business 150, the question, one line, one visual and the form.
-    for (const [path, budget] of [["/business", 150], ["/one-pager", 660]] as const) {
+    // 30 Nov (buyer review): /business 200, for what you need, what we need from you and the review links (169 at 360 px).
+    for (const [path, budget] of [["/business", 200], ["/one-pager", 660]] as const) {
       const res = await page.goto(`${base}${path}`, { waitUntil: "load" });
       if (!res || res.status() !== 200) { fail(`${path} ${tag}: status ${res?.status()}`); continue; }
       await look(page, `${path} ${tag}`, w);
@@ -1194,7 +1198,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       // the film link, the five sections (every live run in the third), the business and the archive, the utility links.
       // 21 Nov, later (Max's mockup): the head (heading, film link, lead, four figures), the stages, the architecture, the
       // categories, the eight sections (every live run in the first), the closed lines and the utility links.
-      if (first.order !== "section.pxh section.pstage figure.parch nav.pq-nav div.pqs details.deep details.deep nav.util" || first.rows !== PROOF_RUN_ROWS || first.open) fail(`/proof ${tag}: not the head, the stages, the architecture, the categories, the eight sections (every live run, ${PROOF_RUN_ROWS}, in the first), the closed lines and the utility links, closed on load (${JSON.stringify(first)})`);
+      // 30 Nov (buyer review): the table for auditors (section.prisk) right after the stages.
+      if (first.order !== "section.pxh section.pstage section.prisk figure.parch nav.pq-nav div.pqs details.deep details.deep nav.util" || first.rows !== PROOF_RUN_ROWS || first.open) fail(`/proof ${tag}: not the head, the stages, the architecture, the categories, the eight sections (every live run, ${PROOF_RUN_ROWS}, in the first), the closed lines and the utility links, closed on load (${JSON.stringify(first)})`);
       if (w === 390) {
         // The stages start on the first screen (under 844 px: the head's four figures sit two by two above them).
         const map = await page.evaluate(`(() => { const e = document.querySelector("main section.pstage"); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : -1; })()`) as number;

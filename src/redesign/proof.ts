@@ -753,8 +753,8 @@ export function proofPage(run: AgentRun = agentRun()): string {
   const body = `<main class="proofp">
   ${proofHeroHtml(PROOF_LEAD, wall, `<p class="pwatch"><a class="film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(FILM_LINK)}&nbsp;↗</a><a class="promo" href="${esc(PROMO_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(PROMO_LINK)}&nbsp;↗</a></p>`)}
   <div class="wrap">
-  ${risksHtml()}
   ${flowHtml(wall)}
+  ${risksHtml()}
   ${archHtml(wall)}
   ${questionNavHtml()}
   <div class="pqs" id="evidence">

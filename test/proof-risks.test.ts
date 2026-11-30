@@ -28,10 +28,11 @@ describe("/proof: the payables risks for auditors", () => {
     expect(readFileSync("docs/runs/2026-11-12-faceid-onchain.md", "utf8")).toMatch(/approval 2 of 2: test-controller \(virtual test passkey\)/);
   });
 
-  it("is on /proof near the top, before the stages, and its GitHub links say they open there in a new tab", () => {
+  it("is on /proof near the top, right after the stages (which stay on the first screen), and its GitHub links say they open there in a new tab", () => {
     const html = risksHtml();
     for (const r of RISK_ROWS) expect(PROOF_PAGE).toContain(`<tr><th scope="row">${r.risk}</th>`);
-    expect(PROOF_PAGE.indexOf('id="auditors"')).toBeLessThan(PROOF_PAGE.indexOf('class="pstage'));
+    expect(PROOF_PAGE.indexOf('id="auditors"')).toBeGreaterThan(PROOF_PAGE.indexOf('class="pstage'));
+    expect(PROOF_PAGE.indexOf('id="auditors"')).toBeLessThan(PROOF_PAGE.indexOf('class="parch'));
     const gh = html.match(/<a href="https:\/\/github\.com[^"]*" target="_blank" rel="noopener">[^<]*<span class="vh"> \(GitHub, opens in a new tab\)<\/span>/g) ?? [];
     expect(gh.length).toBe((html.match(/target="_blank"/g) ?? []).length);
     expect(html).toContain("mapped by us, not audited");

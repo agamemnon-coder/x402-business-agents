@@ -69,7 +69,7 @@ export const CI_CSS = `
 .cichk li { grid-template-columns: 8em 1fr; }
 .cichk code { font-size: 13px; color: var(--muted); }
 .cichk .cinote { margin: 0 0 10px; font-size: 14.5px; color: var(--muted); line-height: 1.45; }
-.cichk li small { display: block; color: var(--muted); font-size: 13px; }
+.cichk li small { display: block; color: var(--muted); font-size: 14px; }
 .cichk .ciother { margin: 12px 0 6px; font-size: 14px; color: var(--muted); }
 .cichk .cilinks { margin: 12px 0 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; font-size: 14.5px; }
 .cichk .cilinks a { display: inline-flex; align-items: center; min-height: 44px; }
