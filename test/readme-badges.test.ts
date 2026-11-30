@@ -93,7 +93,7 @@ describe("README badges", () => {
     const [proof, standards] = qualityLine.split("<br>");
     expect(qualityLine.split("<br>")).toHaveLength(2);
     expect(new Set(Object.values(colour(proof!)))).toEqual(new Set(["15803d"]));
-    expect(Object.keys(colour(proof!))).toHaveLength(7);
+    expect(Object.keys(colour(proof!))).toHaveLength(8); // 30 Nov, evening: + the Observatory badge, static (see below)
     expect(names(standards!)).toEqual(["CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "SLSA 3", "Reproducible build: source tarball, byte for byte", "TLS: post-quantum hybrid (X25519MLKEM768)", "Latest release", "MCP server: read, propose only"]);
     expect(new Set(Object.values(colour(standards!)))).toEqual(new Set(["2563eb"]));
     // 30 Nov (repo audit): JUDGES.md's badges in the same scheme, each badge the colour of its meaning here.
@@ -114,7 +114,7 @@ describe("README badges", () => {
     // 22 Nov (the owner: "14 → 0"): the blind run → the same cases after the fixes, each from its record.
     const evalName = `Held-out eval v${n}, offline: ${ev.totals.purser_script.wrong_payments} → ${after.totals.purser_script.wrong_payments} wrong payments`;
     const mutationName = `Mutation tests: ${mutationCaught()} of ${mutationCaught()} caught`;
-    expect(names(qualityLine).slice(3)).toEqual(["TLA+ model: 1,102,845 states, 0 errors", "Dafny: verified", evalName, mutationName, "Mozilla HTTP Observatory: kit11.max-31b.workers.dev", "Mozilla HTTP Observatory: purser-try.max-31b.workers.dev", "CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "SLSA 3", "Reproducible build: source tarball, byte for byte", "TLS: post-quantum hybrid (X25519MLKEM768)", "Latest release", "MCP server: read, propose only"]);
+    expect(names(qualityLine).slice(3)).toEqual(["TLA+ model: 1,102,845 states, 0 errors", "Dafny: verified", evalName, mutationName, "Mozilla HTTP Observatory: A+ on both public sites", "CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "SLSA 3", "Reproducible build: source tarball, byte for byte", "TLS: post-quantum hybrid (X25519MLKEM768)", "Latest release", "MCP server: read, propose only"]);
     expect(qualityLine).toContain(`-${ev.totals.purser_script.wrong_payments}_%E2%86%92_${after.totals.purser_script.wrong_payments}_wrong_payments-`);
     expect(qualityLine).toContain(`](docs/evals/adversarial-v${n}.md)`);
     expect(readme).not.toMatch(/worst-case AI[^\n]*0 wrong payments|worst--case_AI/);
@@ -140,9 +140,12 @@ describe("README badges", () => {
     const pqDoc = read("docs/security/post-quantum.md");
     for (const h of ["kit11", "purser-try"]) expect(pqDoc).toMatch(new RegExp(`\\| \\d{4}-\\d{2}-\\d{2} \\| \`${h}\\.max-31b\\.workers\\.dev\` \\| \`X25519MLKEM768\` \\| pq-hybrid \\|`));
     expect(rv).toContain("REPRODUCED: x402-business-agents-v1.5.4.tar.gz rebuilt from the tag is the published file, byte for byte");
-    // Mozilla HTTP Observatory: shields.io's live reading of the public result (not a file in the repository), one per
-    // public site, in the proof row's green, linked to Mozilla's public result page; observatory.yml fails below A.
-    for (const h of ["kit11", "purser-try"]) expect(qualityLine).toContain(`[![Mozilla HTTP Observatory: ${h}.max-31b.workers.dev](https://img.shields.io/mozilla-observatory/grade/${h}.max-31b.workers.dev?style=flat-square&labelColor=0b1730&color=15803d&label=observatory%2C%20${h})](https://developer.mozilla.org/en-US/observatory/analyze?host=${h}.max-31b.workers.dev)`);
+    // Mozilla HTTP Observatory: one static badge for both public sites, in the proof row's green, linked to the record
+    // (docs/evidence/observatory.md) that holds both grades. 30 Nov, evening (the owner saw a broken image): shields.io's
+    // live reading waited on Mozilla's scan and GitHub's image proxy gave up; the nightly observatory.yml keeps it true.
+    const obs = read("docs/evidence/observatory.md");
+    for (const h of ["kit11", "purser-try"]) expect(obs).toMatch(new RegExp(`\\| https://${h.replace("-", "\\-")}\\.max-31b\\.workers\\.dev [^|]*\\| \\*\\*A\\+\\*\\* \\|`));
+    expect(qualityLine).toContain("[![Mozilla HTTP Observatory: A+ on both public sites](https://img.shields.io/badge/Mozilla_Observatory-A%2B_%C2%B7_A%2B-15803d?style=flat-square&labelColor=0b1730)](docs/evidence/observatory.md)");
     expect(read(".github/workflows/observatory.yml")).toContain('if (!["A+", "A"].includes(r.grade) || r.tests_failed !== 0)');
     // No accessibility badge until axe-core's nightly run has no serious or critical violation (docs/evidence/accessibility-axe.md).
     expect(readme).not.toMatch(/\[!\[axe/i);
