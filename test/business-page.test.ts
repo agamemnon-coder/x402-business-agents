@@ -104,7 +104,7 @@ describe("/business (26 Nov): one screen that is the pilot's registration", () =
     // one inline drawing hidden from screen readers; no picture, no canvas and no script but the form's; a footer of one line.
     expect(m).not.toMatch(/<canvas\b|<figure\b|<img\b|<video\b|<iframe\b/);
     expect(scriptBlocks(BUSINESS_PAGE)[0]!.replace(/^<script>|<\/script>$/gi, "").trim()).toBe(PILOT_JS);
-    expect(m).toMatch(/^<main class="bzp">\n<div class="bz-sky" aria-hidden="true">/);
+    expect(m).toMatch(/^<main id="main" class="bzp">\n<div class="bz-sky" aria-hidden="true">/); // id: the header's skip link (30 Nov)
     expect(m.match(/<path class="p p\d" /g)).toHaveLength(ROUTES.length);
     // Everything that moves is switched on only for a reader who has not asked for less motion (the keyframes sit outside).
     expect(BUSINESS_PAGE).toContain(PAGE_CSS);

@@ -31,7 +31,8 @@ const DARK = String.raw`
 export const PREMIUM_TOKENS = String.raw`:root {
   --bg:#f7f6fb; --surface:#ffffff; --sunken:#f0f3f8; --border:#e1e6ef;
   --text:#0e0b1a; --muted:#57536b; --faint:#646078;
-  --accent:#246bdd; --accent-soft:#ebf3ff; --accent-ink:#246bdd;
+  /* 30 Nov audit: #246bdd on --accent-soft was 4.45:1 (axe: run pills, small links); one step darker reads 4.56:1. */
+  --accent:#2469db; --accent-soft:#ebf3ff; --accent-ink:#246bdd;
   --ok:#0b7d43; --ok-soft:#e6f6ee; --bad:#c5363c; --bad-soft:#fdecec; --on-bad:#ffffff;
   --metal:#0b7a70; --metal-soft:#e3f5f2; --awx:#ad4a0c; --awx-soft:#fdf0e7; --claude:#a84d2b; --claude-soft:#fbefe9;
   --a-sourcing:#2563eb; --a-support:#2f78ee; --a-treasury:#0e7490;

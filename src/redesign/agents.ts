@@ -157,7 +157,7 @@ ${v.payments.length ? `<ul class="pays">${shownPays.map(pay).join("")}</ul>${mor
 <p class="others">Other agents: ${AGENT_IDS.filter((x) => x !== id).map((x) => `<a href="/agents/${x}">${esc(AGENT_DISPLAY[x].name)}</a>`).join("")}<a href="/runs">Every live run</a><a href="/trace">Trace any payment</a></p>
 </main>`;
   const html = page({
-    title: `${v.name} · Purser`, description: `${v.name}: its limits at Airwallex and on Alta, Claude's decisions and its payments in the main run of 3 November.`, tab: null, css: CSS, body,
+    title: v.name, description: `${v.name}: its limits at Airwallex and on Alta, Claude's decisions and its payments in the main run of 3 November.`, tab: null, css: CSS, body,
     source: "Source: docs/demo/main-run.json and docs/demo/main-run-trace.json (the main run, 3 Nov).",
   });
   // Served one level down (/agents/<id>): the page's own relative links and assets made absolute.
