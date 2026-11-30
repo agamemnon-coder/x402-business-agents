@@ -219,9 +219,18 @@ const clearOfBar = async (page: Page, sel: string, n: number) => page.evaluate(`
  * The page's animations running or holding their end now (inside the story: the screens and the diagram), each with its
  * duration and delay in ms: the motion pass (Max, 7 Nov) keeps every one between 150 and 400 ms.
  */
+// A transition interrupted and reversed runs shortened (CSS Transitions, the reversing shortening factor): Firefox ran
+// a 200 ms transform back in 141 ms on 30 Nov. So a transition is held to the duration the page declares for its
+// property; an animation to its own timing.
 const motion = (page: Page) => page.evaluate(`document.getAnimations().filter((a) => a.effect && a.effect.target && a.effect.target.closest(".story")).map((a) => {
   const t = a.effect.getTiming();
-  return { name: a.animationName || a.transitionProperty || "?", ms: Number(t.duration), delay: Number(t.delay) };
+  if (a.transitionProperty) {
+    const cs = getComputedStyle(a.effect.target), props = cs.transitionProperty.split(",").map((s) => s.trim()), durs = cs.transitionDuration.split(",").map((s) => parseFloat(s) * (s.trim().endsWith("ms") ? 1 : 1000));
+    let i = props.indexOf(a.transitionProperty); if (i < 0) i = props.indexOf("all");
+    const declared = i < 0 ? Number(t.duration) : durs[i % durs.length];
+    return { name: a.transitionProperty, ms: declared, delay: Number(t.delay) };
+  }
+  return { name: a.animationName || "?", ms: Number(t.duration), delay: Number(t.delay) };
 })`) as Promise<{ name: string; ms: number; delay: number }[]>;
 async function motionOk(page: Page, tag: string, where: string, want: string[]): Promise<void> {
   const m = await motion(page);
