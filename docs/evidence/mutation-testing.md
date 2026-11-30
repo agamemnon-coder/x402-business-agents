@@ -5,13 +5,12 @@ small bug at a time (a condition dropped, `<` made `<=`, a check forced to pass,
 related tests. A mutant is **killed** when a test fails, and it **survived** when every test still passes. Offline: no
 network and no key. Test money only.
 
-**Status: partial (20 November 2026).** On 20 November the Stryker groups were redefined so that each runs **every
-test file that imports one of its modules** (found by `importers()` in `stryker.config.mjs`), not a hand-picked list.
-Of the fourteen groups defined (the executor and src/policy/approvals.ts each in three parts), **one (hash first) was measured before and after its new tests**. The others were not
-finished: on a shared 4-core machine (load average 20 to 37) a group that about 30 or 100 test files import takes hours
-(the executor's checks: about 1.2 mutants a minute, 219 mutants), and the run was stopped at the time box. Nothing below
-is reported from a run that did not finish. Machine-readable record: [mutation-testing.json](mutation-testing.json),
-written by `npm run mutation -- --record` from the completed runs' reports.
+**Status: complete (29 and 30 November 2026).** Every one of the sixteen groups was measured before and after its new
+tests, on the owner's machine, each against **every test file that reaches its modules**. Over all groups the score went
+from **83.9% to 95.0%** (4,404 of 4,634 mutants detected). **No mutant is left unexplained:** each one still standing is
+classified in `scripts/mutation-survivors.json` with its reason. The runs found **one real defect**, fixed in #511 (below).
+Machine-readable record: [mutation-testing.json](mutation-testing.json), written by `npm run mutation -- --record` from
+the completed runs' reports.
 
 ## Settings
 
@@ -28,6 +27,54 @@ written by `npm run mutation -- --record` from the completed runs' reports.
   kill, so timeouts are listed on their own below.
 
 Score = (killed + timed out) / (killed + timed out + survived + no coverage).
+
+## Results, 29 and 30 November
+
+Before: the owner's runs of 29 November (each group's test list as it then stood). After: one incremental run of every
+group on 29 and 30 November, after the new tests (#510, #511). A mutant counts only where its group's part covers its line
+today: an incremental run keeps its baseline's results for other lines, and the parts of `approvals.ts` and
+`invoicePayment.ts` were fixed line numbers before 29 November, so those groups' before-runs measured a smaller part.
+
+| Group | Mutants before | Score before | Mutants after | Score after |
+|---|---|---|---|---|
+| terms | 64 | 98.4% | 64 | **98.4%** |
+| approval-decide | 268 | 84.3% | 315 | **96.2%** |
+| approval-alone | 111 | 80.2% | 170 | **92.9%** |
+| approval-guard | 130 | 73.8% | 272 | **87.5%** |
+| passkey | 653 | 87.9% | 653 | **98.0%** |
+| hashfirst | 71 | 95.8% | 71 | **95.8%** |
+| executor-checks | 243 | 76.5% | 290 | **90.3%** |
+| executor-payout | 168 | 87.5% | 271 | **84.9%** |
+| executor-fee | 60 | 83.3% | 143 | **82.5%** |
+| saga | 95 | 91.6% | 95 | **96.8%** |
+| available | 196 | 95.4% | 196 | **98.0%** |
+| holds | 287 | 78.4% | 287 | **99.3%** |
+| floor | 94 | 98.9% | 94 | **100.0%** |
+| recovery | 257 | 58.4% | 257 | **98.1%** |
+| verifier | 409 | 98.8% | 409 | **98.8%** |
+| payee | 1,032 | 79.9% | 1,047 | **96.0%** |
+| **All** | **4,138** | **83.9%** | **4,634** | **95.0%** |
+
+The 230 mutants the after-run counts as not detected, each classified:
+
+- **102 equivalent**: the mutant cannot change what the code does (for example `"utf8"` made `""`, which Node reads as
+  UTF-8 too).
+- **30 unreachable**: no caller reaches the mutated branch (for example a fallback behind a CHECK constraint that allows
+  no other value).
+- **98 killed by a test, proven by hand**: the mutant applied at its exact location makes the named test fail. 38 of them
+  by tests written after the run (#511 and the last PR); the other 60 sit in module-level constants (a regex, a set of
+  refusal codes, a request builder) that Stryker's vitest runner does not switch on per mutant, or where its per-test
+  coverage did not credit the test, so a run still reports them as survived.
+
+What the runs showed:
+
+- **One real defect** (`src/policy/fraudCore.ts`, fixed in #511): a supplier name with a legal form behind a symbol
+  ("+TOV Lvivska") made `sameName` call itself until the stack overflowed, so the fraud check before a payment threw
+  instead of answering. It failed closed, but one crafted name stopped the check for that invoice.
+- **Test lists that missed their tests**: payee ran 12 of the 26 test files that reach `fraudCore.ts` (79.9% with all
+  of them, 48.8% with the 12); recovery's tests reach `follow.ts` without importing it.
+- **Code outside every group**: the end of `invoicePayment.ts` and of `approvals.ts` fell outside the fixed line numbers;
+  the parts now follow named lines (#508), and their mutants were tested for the first time.
 
 ## Results, 20 November
 
@@ -63,31 +110,7 @@ Left after the new tests, classified (no real defect found):
 The 25 timeouts before were mutants that let a refused proposal through `hashFirst` into the zero-trust depth test, whose
 run then went past its limit; the after-run re-ran those the new tests cover.
 
-### Not finished
-
-| Group | Modules | Importers | State |
-|---|---|---|---|
-| executor-checks | `src/executors/invoicePayment.ts` lines 1 to 218 (checks before money moves, the run's steps, holdReason, payeeReason, the floor) | 30 | before-run stopped at the time box (about 40 of 219 mutants tested); not reported |
-| executor-payout | the same file, lines 219 to 406 (the payout's create and its recovery by request_id) | 30 | not run |
-| executor-fee | the same file, lines 407 to 509 (fee retry, fee ceiling, sandbox settle) | 30 | not run |
-| approval-decide, approval-alone, approval-guard | `src/policy/approvals.ts` in three parts | 104 | not run |
-| terms | `src/lib/terms.ts` | 72 | not run |
-| passkey | `src/policy/signedApproval.ts`, `src/passkey/storedSignature.ts`, `src/passkey/webauthn.ts` | 27 | not run |
-| saga | `src/policy/saga.ts` (the money-action state machine) | 9 | not run |
-| available | `src/policy/available.ts` | 9 | not run |
-| holds | `src/policy/holds.ts` | 13 | not run |
-| floor | `src/policy/payoutLock.ts` (no test imported it), `src/policy/treasury.ts` | 5 | not run |
-| recovery | `src/finance/closeUnsent.ts`, `src/payouts/follow.ts` | 2 | not run |
-
-Tests written for these groups ahead of their runs, from reading the code and the survivors of the 19 November narrow
-runs (they pass, but their effect on the scores is **not measured**): `test/mutation-kills-executor.test.ts` (the USD
-and EUR floors at execution to the cent, the USD and euros other payments hold, the quote's 30-second margin on its own,
-an unknown or reused quote, each hold and the treasury agent's identity), `test/mutation-kills-approval.test.ts` (the
-execution guard's expiry, tampered audit log, preconditions, resume; closeAsStale, signedTerms, expireDue),
-`test/mutation-kills-available.test.ts`, `test/mutation-kills-floor.test.ts`, `test/mutation-kills-saga.test.ts` and
-`test/mutation-kills-terms.test.ts`. No code defect was found or fixed.
-
-## Earlier runs (19 November, narrow test lists, before their new tests; not re-run)
+## Earlier runs (19 November, narrow test lists, before their new tests)
 
 The receipt verifier (`src/try/receipt.ts`) 82.9%, the bank-detail and lookalike check (`src/policy/fraudCore.ts`)
 74.1%, the duplicate-invoice check (`src/lib/invoiceKey.ts`) 63.6%, the executor's checks (lines 61 to 105 and 183 to

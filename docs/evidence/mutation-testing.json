@@ -17,7 +17,7 @@
     "tests": "every test file that imports a module of the group (stryker.config.mjs importers), plus its mutation-kills file",
     "order": "a file that failed in the last run first, then the fastest (vitest.mutation.config.ts); the order changes run time, not results"
   },
-  "unclassified_left": 43,
+  "unclassified_left": 0,
   "groups": {
     "terms": {
       "status": "complete",
@@ -441,8 +441,8 @@
           "mutator": "ConditionalExpression",
           "original": "args.evidence === undefined",
           "replacement": "true",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the evidence a proposal is filed with; test/mutation-kills-approval.test.ts"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -451,8 +451,8 @@
           "mutator": "ConditionalExpression",
           "original": "args.evidence === undefined",
           "replacement": "false",
-          "class": "not classified",
-          "why": ""
+          "class": "equivalent",
+          "why": "always JSON.stringify: with no evidence that is JSON.stringify(undefined), which is undefined, and better-sqlite3 binds undefined as NULL, so the stored evidence is the same either way"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -461,8 +461,8 @@
           "mutator": "EqualityOperator",
           "original": "args.evidence === undefined",
           "replacement": "args.evidence !== undefined",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "as above: evidence given was then stored as null; test/mutation-kills-approval.test.ts"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -806,8 +806,8 @@
           "mutator": "ObjectLiteral",
           "original": "{ passkey }",
           "replacement": "{}",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test approved a batch with a passkey and read a line's own approval event; test/mutation-kills-approval.test.ts"
         }
       ]
     },
@@ -1011,8 +1011,8 @@
           "mutator": "CallExpression",
           "original": "throw new Error(why);",
           "replacement": ";",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test let the hub gate refuse inside the guard's write lock after the first gate passed (another writer in between); test/mutation-kills-approval.test.ts"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1021,8 +1021,8 @@
           "mutator": "BlockStatement",
           "original": "{ return p.expires_at; }",
           "replacement": "{}",
-          "class": "not classified",
-          "why": ""
+          "class": "equivalent",
+          "why": "with the catch emptied, inTerms stays undefined after unreadable terms, the typeof test on line 515 fails, and the column's expiry is returned either way"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1151,8 +1151,8 @@
           "mutator": "StringLiteral",
           "original": "\"system\"",
           "replacement": "\"\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the actor of the guard's execution.refused_unsigned row; test/mutation-kills-approval.test.ts"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1161,8 +1161,8 @@
           "mutator": "MethodExpression",
           "original": "unsigned.slice(0, 400)",
           "replacement": "unsigned",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no unsigned refusal over 400 characters went through the guard; the test uses a 422-character proposal id; test/mutation-kills-approval.test.ts"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1171,8 +1171,8 @@
           "mutator": "StringLiteral",
           "original": "\"FAILED\"",
           "replacement": "\"\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test closed a FAILED proposal as stale; test/mutation-kills-approval.test.ts"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1181,8 +1181,8 @@
           "mutator": "ArrayDeclaration",
           "original": "[]",
           "replacement": "[\"Stryker was here\"]",
-          "class": "not classified",
-          "why": ""
+          "class": "equivalent",
+          "why": "adds a status that no proposal can have: the proposals.status CHECK constraint (src/db/schema.sql) allows only the known statuses, so from.includes(p.status) gives the same answer"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1191,8 +1191,8 @@
           "mutator": "ConditionalExpression",
           "original": "x.proposal_id === proposalId",
           "replacement": "true",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test called closeBlocked on a proposal that is not blocked while another one is; test/mutation-kills-approval.test.ts"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1201,8 +1201,8 @@
           "mutator": "StringLiteral",
           "original": "\"system\"",
           "replacement": "\"\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the actor of proposal.needs_reapproval from closeAsStale; test/mutation-kills-approval.test.ts"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1211,8 +1211,8 @@
           "mutator": "ConditionalExpression",
           "original": "Date.parse(p.expires_at) <= now.getTime()",
           "replacement": "true",
-          "class": "not classified",
-          "why": ""
+          "class": "equivalent",
+          "why": "expireDue's pre-filter only narrows the list; expireIfDue tests the same Date.parse(expires_at) <= now again for each row and returns false for one that is not due, so the same proposals are expired and the same ids returned"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1221,8 +1221,8 @@
           "mutator": "MethodExpression",
           "original": "(db.prepare(\"SELECT * FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED')\").all() as ProposalRow[])…",
           "replacement": "db.prepare(\"SELECT * FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED')\").all() as ProposalRow[]",
-          "class": "not classified",
-          "why": ""
+          "class": "equivalent",
+          "why": "dropping the pre-filter does the same as making it true: expireIfDue repeats the due test for each row, so the same proposals are expired and the same ids returned"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1321,8 +1321,8 @@
           "mutator": "ConditionalExpression",
           "original": "why",
           "replacement": "false",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "as above; test/mutation-kills-approval.test.ts"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1331,8 +1331,8 @@
           "mutator": "ConditionalExpression",
           "original": "typeof inTerms === \"string\"",
           "replacement": "true",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test stored an expiry in the terms that is not a string (a number parses as a past year); test/mutation-kills-approval.test.ts"
         },
         {
           "file": "src/policy/approvals.ts",
@@ -1341,8 +1341,8 @@
           "mutator": "EqualityOperator",
           "original": "Date.parse(inTerms) < Date.parse(p.expires_at)",
           "replacement": "Date.parse(inTerms) <= Date.parse(p.expires_at)",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test had the terms' expiry at the same instant as the column's, spelled differently; the column's stays in force and is named; test/mutation-kills-approval.test.ts"
         }
       ]
     },
@@ -1651,8 +1651,8 @@
           "mutator": "BlockStatement",
           "original": "{…",
           "replacement": "{}",
-          "class": "not classified",
-          "why": ""
+          "class": "equivalent",
+          "why": "the empty catch leaves recomputed undefined, which matches no hash, so unreadable terms are refused either way (the earlier 26:11 entry, one line down since)"
         },
         {
           "file": "src/policy/hashFirst.ts",
@@ -1661,8 +1661,8 @@
           "mutator": "ConditionalExpression",
           "original": "recomputed !== null",
           "replacement": "true",
-          "class": "not classified",
-          "why": ""
+          "class": "equivalent",
+          "why": "recomputed is null only after the catch, and null never equals a stored hash, so dropping the null test refuses the same proposals (the earlier 29:10 entry, one line down since)"
         },
         {
           "file": "src/policy/hashFirst.ts",
@@ -1671,8 +1671,8 @@
           "mutator": "ConditionalExpression",
           "original": "p.status === \"EXECUTING\"",
           "replacement": "true",
-          "class": "not classified",
-          "why": ""
+          "class": "unreachable",
+          "why": "would let a proposal in the resuming set run in any status; resumeInterrupted (src/policy/saga.ts) and the autopilot (src/ap/autopilot.ts) add an id only while it is EXECUTING and delete it when that run ends, and beginExecution checks the status again (the earlier 41:73 entry, one line down since)"
         }
       ]
     },
@@ -2640,8 +2640,8 @@
           "mutator": "ConditionalExpression",
           "original": "err.code !== \"request_id_duplicate\"",
           "replacement": "true",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test answered the create with the legacy request_id_duplicate; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2650,8 +2650,8 @@
           "mutator": "StringLiteral",
           "original": "\"request_id_duplicate\"",
           "replacement": "\"\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "as above; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2660,8 +2660,8 @@
           "mutator": "OptionalChaining",
           "original": "(err.body as { details?: { id?: unknown } } | null)?.details?.id",
           "replacement": "(err.body as {\n  details?: {\n    id?: unknown;\n  };\n} | null)?.details.id",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no duplicate answer came without details or without a body (the mutant throws a TypeError instead of looking up by request_id); test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2670,8 +2670,8 @@
           "mutator": "OptionalChaining",
           "original": "(err.body as { details?: { id?: unknown } } | null)?.details",
           "replacement": "(err.body as {\n  details?: {\n    id?: unknown;\n  };\n} | null).details",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no duplicate answer came without details or without a body (the mutant throws a TypeError instead of looking up by request_id); test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2680,8 +2680,8 @@
           "mutator": "ConditionalExpression",
           "original": "typeof id === \"string\"",
           "replacement": "true",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no duplicate answer named a non-string id (a list holding a UUID) that the mutant would put into getTransfer; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2690,8 +2690,8 @@
           "mutator": "EqualityOperator",
           "original": "fee.cents <= Math.min(toCents(feeMax), SWIFT_FEE_MAX_EUR_CENTS)",
           "replacement": "fee.cents < Math.min(toCents(feeMax), SWIFT_FEE_MAX_EUR_CENTS)",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no fee exactly at the ceiling was charged; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2700,8 +2700,8 @@
           "mutator": "ConditionalExpression",
           "original": "!tr.fee",
           "replacement": "false",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no transfer was read back without a fee (the mutant throws a TypeError); test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2710,8 +2710,8 @@
           "mutator": "StringLiteral",
           "original": "\"transfer.fee\"",
           "replacement": "\"\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the transfer.fee audit row (event, actor, fee_max); test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2720,8 +2720,8 @@
           "mutator": "StringLiteral",
           "original": "\"awx-executor\"",
           "replacement": "\"\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the transfer.fee audit row (event, actor, fee_max); test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2730,8 +2730,8 @@
           "mutator": "StringLiteral",
           "original": "`EUR ${t.fee_max}`",
           "replacement": "``",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the transfer.fee audit row (event, actor, fee_max); test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2740,8 +2740,8 @@
           "mutator": "ConditionalExpression",
           "original": "cur.status === \"IN_APPROVAL\"",
           "replacement": "false",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no transfer was IN_APPROVAL when the sandbox settle read it back (the mutant simulates past Airwallex's approval); test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2750,8 +2750,8 @@
           "mutator": "StringLiteral",
           "original": "\"IN_APPROVAL\"",
           "replacement": "\"\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no transfer was IN_APPROVAL when the sandbox settle read it back (the mutant simulates past Airwallex's approval); test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2760,8 +2760,8 @@
           "mutator": "ConditionalExpression",
           "original": "cur.status === \"PAID\"",
           "replacement": "false",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no transfer was already PAID when the settle began (the mutant moves it to SENT and PAID again); test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2770,8 +2770,8 @@
           "mutator": "StringLiteral",
           "original": "\"PAID\"",
           "replacement": "\"\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no transfer was already PAID when the settle began (the mutant moves it to SENT and PAID again); test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2780,8 +2780,8 @@
           "mutator": "ConditionalExpression",
           "original": "to === \"SENT\" && cur.status === \"SENT\"",
           "replacement": "false",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the settle's transitions: SENT then PAID for a new transfer, only PAID for one already SENT; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2790,8 +2790,8 @@
           "mutator": "LogicalOperator",
           "original": "to === \"SENT\" && cur.status === \"SENT\"",
           "replacement": "to === \"SENT\" || cur.status === \"SENT\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the settle's transitions: SENT then PAID for a new transfer, only PAID for one already SENT; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2800,8 +2800,8 @@
           "mutator": "StringLiteral",
           "original": "\"SENT\"",
           "replacement": "\"\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the settle's transitions: SENT then PAID for a new transfer, only PAID for one already SENT; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2810,8 +2810,8 @@
           "mutator": "ConditionalExpression",
           "original": "cur.status === \"SENT\"",
           "replacement": "true",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the settle's transitions: SENT then PAID for a new transfer, only PAID for one already SENT; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2820,8 +2820,8 @@
           "mutator": "EqualityOperator",
           "original": "cur.status === \"SENT\"",
           "replacement": "cur.status !== \"SENT\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the settle's transitions: SENT then PAID for a new transfer, only PAID for one already SENT; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2830,8 +2830,8 @@
           "mutator": "StringLiteral",
           "original": "\"SENT\"",
           "replacement": "\"\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the settle's transitions: SENT then PAID for a new transfer, only PAID for one already SENT; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2840,8 +2840,8 @@
           "mutator": "LogicalOperator",
           "original": "cur.failureType ?? null",
           "replacement": "cur.failureType && null",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no transfer failed in the settle, so the row's failure type and reason were never read; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2850,8 +2850,8 @@
           "mutator": "LogicalOperator",
           "original": "cur.failureReason ?? null",
           "replacement": "cur.failureReason && null",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no transfer failed in the settle, so the row's failure type and reason were never read; test/mutation-kills-executor-payout.test.ts"
         },
         {
           "file": "src/executors/invoicePayment.ts",
@@ -2860,8 +2860,8 @@
           "mutator": "StringLiteral",
           "original": "\"awx-executor\"",
           "replacement": "\"\"",
-          "class": "not classified",
-          "why": ""
+          "class": "uncovered",
+          "why": "no test read the actor of transfer.status; test/mutation-kills-executor-payout.test.ts"
         }
       ]
     },

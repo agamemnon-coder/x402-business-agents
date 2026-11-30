@@ -402,3 +402,126 @@ describe("executor-fee gaps (29 Nov)", () => {
     expect(creates(ok.awx)).toBe(2);
   });
 });
+
+// Mutation testing, 30 November (the after-run of 29/30 November, group executor-fee): createOrAdopt, the fee ceiling,
+// recordFee and the sandbox settle, which no group reached before. Breaks if: the legacy request_id_duplicate is not
+// adopted; an answer without details, or with no body, throws instead of being looked up by request_id; an id Airwallex
+// names that is not a string reaches getTransfer; a fee exactly at the ceiling is flagged over it; a transfer without a
+// fee fails the run; the fee's audit row loses its event, actor or ceiling; the settle simulates past Airwallex's own
+// approval, a transfer already PAID or already SENT, skips SENT, or loses a failed transfer's type, reason or actor.
+/** Airwallex makes the transfer, then answers `code` with the body `body(id)` gives (by default the id in details). */
+class DuplicateWithBody extends FakeAirwallex {
+  code = "request_id_duplicate";
+  rename: ((id: string) => string) | null = null;
+  body: (id: string) => unknown = (id) => ({ code: this.code, details: { id } });
+  override async createTransfer(t: NewTransfer): Promise<Transfer> {
+    const made = await super.createTransfer(t);
+    const stored = this.transfers.find((x) => x.id === made.id)!;
+    if (this.rename) stored.id = this.rename(stored.id);
+    throw new AirwallexError(400, this.code, this.body(stored.id), "/transfers/create");
+  }
+}
+
+describe("executor-fee gaps of the after-run (30 Nov)", () => {
+  it("adopts the transfer a legacy request_id_duplicate answer names, never a second one", async () => {
+    const w = await approved(undefined, new DuplicateWithBody());
+    await expect(run(w)).resolves.toMatchObject({ transfer: { status: "PAID" } });
+    expect(w.awx.transfers).toHaveLength(1);
+    expect(rows(w.db, "transfer.adopted")).toHaveLength(1);
+  });
+
+  it("a duplicate answer without details, or with no body at all, is looked up by request_id and adopted", async () => {
+    for (const body of [() => ({ code: "duplicate_request_id" }), () => null]) {
+      const awx = new DuplicateWithBody();
+      awx.code = "duplicate_request_id";
+      awx.body = body;
+      const w = await approved(undefined, awx);
+      await expect(run(w)).resolves.toMatchObject({ transfer: { status: "PAID" } });
+      expect(rows(w.db, "transfer.adopted")).toHaveLength(1);
+    }
+  });
+
+  it("an id Airwallex names that is not a string never reaches getTransfer: looked up by request_id", async () => {
+    const awx = new DuplicateWithBody();
+    awx.rename = () => UUID_ID;
+    awx.body = (id) => ({ code: "request_id_duplicate", details: { id: [id] } }); // a list whose text is the UUID
+    const asked: unknown[] = [];
+    const get = awx.getTransfer.bind(awx);
+    awx.getTransfer = async (id) => { asked.push(id); return get(id); };
+    const w = await approved(undefined, awx);
+    await expect(run(w)).resolves.toMatchObject({ transfer: { id: UUID_ID, status: "PAID" } });
+    expect(asked.every((id) => typeof id === "string")).toBe(true);
+  });
+
+  it("records the fee charged, exactly at the ceiling, as within it, with the approved maximum, as the executor's", async () => {
+    const w = await approved();
+    const ceiling = Math.min(Math.round(Number(w.terms.fee_max) * 100), 2000);
+    w.awx.swiftEurFeeCents = ceiling;
+    const out = await run(w);
+    const fee = `EUR ${(ceiling / 100).toFixed(2)}`;
+    expect(rows(w.db, "transfer.fee")).toEqual([{ actor: "awx-executor", subject: out.transfer.id, payload: { fee, fee_max: `EUR ${w.terms.fee_max}`, approval_sha256: w.sha } }]);
+    expect(rows(w.db, "transfer.fee_over_ceiling")).toEqual([]);
+    expect(w.db.prepare("SELECT fee_actual FROM transfers WHERE transfer_id = ?").get(out.transfer.id)).toEqual({ fee_actual: fee });
+  });
+
+  it("a transfer Airwallex reads back without a fee is paid all the same; nothing about a fee is recorded", async () => {
+    const w = await approved();
+    const get = w.awx.getTransfer.bind(w.awx);
+    w.awx.getTransfer = async (id) => ({ ...(await get(id)), fee: null });
+    const out = await run(w);
+    expect(out.transfer.status).toBe("PAID");
+    expect(rows(w.db, "transfer.fee")).toEqual([]);
+    expect(rows(w.db, "transfer.fee_over_ceiling")).toEqual([]);
+    expect(w.db.prepare("SELECT fee_actual FROM transfers WHERE transfer_id = ?").get(out.transfer.id)).toEqual({ fee_actual: null });
+  });
+
+  const transitions = (awx: FakeAirwallex) => awx.calls.filter((c) => c.startsWith("transition:"));
+  const statuses = (w: World) => rows(w.db, "transfer.status").map((r) => [r.actor, r.subject, r.payload.status]);
+  /** The run, with Airwallex's transfer in `status` by the time the settle reads it back (the create answered PROCESSING). */
+  async function settledFrom(status: string) {
+    const w = await approved();
+    chaos.at = (point) => { if (point === "transfer:after-create") w.awx.transfers[0]!.status = status; };
+    const out = await run(w);
+    chaos.at = null;
+    return { w, out };
+  }
+
+  it("the sandbox settle moves a new transfer to SENT, then PAID, recording each status as the executor's", async () => {
+    const w = await approved();
+    const out = await run(w);
+    expect(transitions(w.awx)).toEqual(["transition:SENT", "transition:PAID"]);
+    expect(statuses(w)).toEqual([["awx-executor", out.transfer.id, "SENT"], ["awx-executor", out.transfer.id, "PAID"]]);
+    expect(row(w)).toMatchObject({ status: "PAID", failure_type: null, failure_reason: null });
+  });
+
+  it("the settle never simulates past Airwallex's own approval, a transfer already PAID, or SENT twice", async () => {
+    const waiting = await settledFrom("IN_APPROVAL");
+    expect(waiting.out.transfer.status).toBe("IN_APPROVAL");
+    expect(transitions(waiting.w.awx)).toEqual([]);
+    expect(statuses(waiting.w)).toEqual([]);
+
+    const paid = await settledFrom("PAID");
+    expect(paid.out.transfer.status).toBe("PAID");
+    expect(transitions(paid.w.awx)).toEqual([]);
+    expect(statuses(paid.w)).toEqual([]);
+
+    const sent = await settledFrom("SENT");
+    expect(sent.out.transfer.status).toBe("PAID");
+    expect(transitions(sent.w.awx)).toEqual(["transition:PAID"]);
+    expect(statuses(sent.w)).toEqual([["awx-executor", sent.out.transfer.id, "PAID"]]);
+  });
+
+  it("a transfer that fails in the settle keeps Airwallex's failure type and reason on the payout row", async () => {
+    const w = await approved();
+    const move = w.awx.transitionTransfer.bind(w.awx);
+    w.awx.transitionTransfer = async (id, to) => {
+      if (to !== "PAID") return move(id, to);
+      const t = await move(id, "FAILED", "BENEFICIARY_ACCOUNT_CLOSED");
+      w.awx.transfers.find((x) => x.id === id)!.failureReason = "the account is closed";
+      return t;
+    };
+    const out = await run(w);
+    expect(out.transfer.status).toBe("CANCELLED");
+    expect(row(w)).toMatchObject({ status: "CANCELLED", failure_type: "BENEFICIARY_ACCOUNT_CLOSED", failure_reason: "the account is closed" });
+  });
+});
