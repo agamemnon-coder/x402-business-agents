@@ -2,6 +2,14 @@
 # own lockfile) and for the GitHub Actions, which stay pinned to a full commit SHA (Dependabot updates the SHA and the
 # tag comment together). Minor and patch updates come grouped, one pull request per ecosystem; a major update comes
 # alone, for a person to read. Security updates are switched on separately, in the repository's settings.
+#
+# Since 30 November also the CI tooling's Python (the Semgrep install in .semgrep/ and the TAP interop test's copy of
+# Visa's reference in test/interop/, each a .in file compiled with hashes into a .txt) and the n8n node's package.json
+# (integrations/n8n: no lockfile, nothing in CI installs it). Two things Dependabot cannot do here, so a person does:
+# - .semgrep/requirements.txt was compiled with uv and --override .semgrep/overrides.txt (security overrides of Semgrep's
+#   own exact pins); recompile with the command in its header, never drop the overrides to take an update.
+# - test/interop/tap-ref-cdn-proxy.package-lock.json has no package.json beside it (it is copied into Visa's reference
+#   proxy at run time), so Dependabot cannot read it; OSV-Scanner checks it daily (osv-scanner.yml).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -26,4 +34,28 @@ updates:
       interval: weekly
     groups:
       actions:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /.semgrep
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      semgrep-tooling:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /test/interop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      tap-interop-python:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /integrations/n8n
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      n8n-node:
         patterns: ["*"]
