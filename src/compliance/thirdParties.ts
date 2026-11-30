@@ -32,7 +32,48 @@ export interface Provider {
   substitutes: string;
   /** Required for a critical or important provider: the section of exit-plans.md. */
   exit_plan?: string;
+  /** GDPR Chapter V, per provider (30 Nov, compliance review item 5): what the repository records, "not recorded" or "not checked" where it does not. */
+  transfer?: Transfer;
   code: string[];
+}
+
+/**
+ * Who Purser would contract with and where the data goes: the contracting entity and its country (an ISO 3166 code, or
+ * "not recorded"), where the data is processed (a code, "public chain" or "not recorded"), the day the entity's listing
+ * under the EU-US Data Privacy Framework was checked ("not checked", or "YYYY-MM-DD: listed" / "YYYY-MM-DD: not listed")
+ * and the Chapter V mechanism in place ("none recorded" until one is signed).
+ */
+export interface Transfer { contracting_entity: string; entity_country: string; data_country: string; dpf_checked: string; mechanism: string }
+
+/** The EEA: the 27 Member States, Iceland, Liechtenstein and Norway. */
+export const EEA: readonly string[] = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "IS", "LI", "NO"];
+/**
+ * Countries with a Commission adequacy decision (Art. 45), as the maintainer recorded the list on 30 November 2026; to be
+ * checked against the Commission's list before relying on it. Canada's covers commercial organisations under PIPEDA. The
+ * United States is not here: its decision (the Data Privacy Framework) covers only organisations listed under it, so a
+ * US recipient counts as adequate only once its listing is checked and found (`dpf_checked`).
+ */
+export const ADEQUATE: readonly string[] = ["AD", "AR", "CA", "FO", "GG", "IL", "IM", "JP", "JE", "NZ", "KR", "CH", "GB", "UY"];
+
+/** Where a provider sits under Chapter V: in the EEA, adequate, a transfer that needs a mechanism, a public chain, or not known. */
+export type ChapterV = "eea" | "adequate" | "third-country" | "public-chain" | "not-recorded";
+const countryClass = (c: string, dpf: string): ChapterV | null =>
+  c === "public chain" ? "public-chain" : !/^[A-Z]{2}$/.test(c) ? null : EEA.includes(c) ? "eea" : ADEQUATE.includes(c) ? "adequate" : c === "US" && /: listed$/.test(dpf) ? "adequate" : "third-country";
+
+/**
+ * A provider's Chapter V class: outside the EEA and not adequate is a transfer that needs a mechanism ("third-country").
+ * Both where the data is processed and the contracting entity's country count (an entity elsewhere reaching data in
+ * the EEA is a transfer too); an unrecorded country makes the answer "not-recorded" unless the other is already a transfer.
+ */
+export function chapterV(p: Provider): ChapterV {
+  const t = p.transfer;
+  if (!t) return "not-recorded";
+  const data = countryClass(t.data_country, t.dpf_checked);
+  if (data === "public-chain") return "public-chain";
+  const entity = countryClass(t.entity_country, t.dpf_checked);
+  if (data === "third-country" || entity === "third-country") return "third-country";
+  if (data === null || entity === null) return "not-recorded";
+  return data === "adequate" || entity === "adequate" ? "adequate" : "eea";
 }
 
 export interface Register { format: string; as_of: string; version: string; owner: string; review_by: string; note: string; providers: Provider[] }
@@ -79,6 +120,15 @@ export function registerMarkdown(r: Register = loadRegister()): string {
     const conf = p.configured_hosts ? ` (${p.configured_hosts})` : "";
     const exit = p.exit_plan ? `${p.substitutes}. [Exit plan](${p.exit_plan})` : p.substitutes;
     L.push(`| **${cell(p.name)}** | ${cell(p.functions.join("; "))} | ${cell(p.data_shared.map((d) => `${d.what} (${d.level})`).join("; "))} | ${CRIT_WORDS[p.criticality]} | ${cell(hosts + conf)} | ${cell(p.location)} | ${cell(p.contract)} | ${cell(exit)} |`);
+  }
+  L.push("");
+  L.push("## Transfers (GDPR Chapter V)", "");
+  L.push("Per provider: who Purser would contract with, that entity's country, where the data is processed, when its listing under the EU-US Data Privacy Framework (DPF) was checked, and the mechanism in place. A transfer is a recipient outside the EEA in a country without an adequacy decision; a United States recipient counts as adequate only once its DPF listing is checked and found. \"Not recorded\" and \"not checked\" mean exactly that: the repository holds no such fact yet. The transfer impact assessment template is [templates/tia.md](templates/tia.md).", "");
+  L.push("| Provider | Contracting entity | Entity's country | Data processed in | DPF listing checked | Mechanism | Chapter V |", "|---|---|---|---|---|---|---|");
+  const CH5: Record<ChapterV, string> = { eea: "in the EEA", adequate: "adequate", "third-country": "**transfer: needs a mechanism**", "public-chain": "public chain: keep personal data off", "not-recorded": "not known: a country is not recorded" };
+  for (const p of r.providers) {
+    const t = p.transfer;
+    L.push(t ? `| **${cell(p.name)}** | ${cell(t.contracting_entity)} | ${cell(t.entity_country)} | ${cell(t.data_country)} | ${cell(t.dpf_checked)} | ${cell(t.mechanism)} | ${CH5[chapterV(p)]} |` : `| **${cell(p.name)}** | not recorded | not recorded | not recorded | not checked | none recorded | ${CH5["not-recorded"]} |`);
   }
   L.push("");
   L.push("## How it is kept true", "");

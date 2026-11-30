@@ -1,0 +1,105 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
+# Service level objectives
+
+**Three objectives for Purser Cloud, their error budgets, and the external monitor that would measure them: configuration only, no account made.**
+
+[![SLOs: 3, targets](https://img.shields.io/badge/SLOs-3%2C_targets-5996f9?style=flat-square&labelColor=1f2937)](#the-objectives)&nbsp;[![Monitor: not set up](https://img.shields.io/badge/monitor-not_set_up-f43f5e?style=flat-square&labelColor=1f2937)](#the-external-monitor)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../go-live.md)
+
+[Objectives](#the-objectives) · [Error budget](#error-budget-policy) · [Monitor](#the-external-monitor) · [Record](#record)
+
+</div>
+
+## Document control
+
+| Owner | Version | Written | Review by |
+|---|---|---|---|
+| The maintainer | 1.0 | 30 November 2026 | After the first full month measured, and at least on 30 May 2027 |
+
+> [!IMPORTANT]
+> **Objectives, not promises, and not measured yet.** No monitor runs and no month has been measured. Purser Cloud's
+> public test preview carries no service level agreement and no customer relies on it. These objectives are what the
+> owner would watch before a pilot; a contract may promise less ([templates/pilot-agreement.md](../compliance/templates/pilot-agreement.md)
+> promises none).
+
+## The objectives
+
+Measured over a rolling 30 days, from outside (the monitor below), for the hosted preview at
+`https://purser-try.max-31b.workers.dev` until the product's own deployment has a public host.
+
+| # | Indicator (SLI) | Objective (SLO) | Error budget, 30 days | How it is measured |
+|---|---|---|---|---|
+| 1 | **Availability of `GET /v1/health`**: share of checks answering 200 within 5 seconds | **99.5%** | 0.5%: about **3 h 36 min** a month | A check every minute from at least two regions; a check fails on a non-200, a timeout or a TLS error |
+| 2 | **MCP `initialize` latency**: the time to a complete answer to an MCP `initialize` request on `/mcp` | **p95 under 800 ms** | 5% of checks may be slower; the objective is missed when p95 is above 800 ms over the window | A check every 5 minutes: `POST /mcp` with an `initialize` body and a dedicated read-only key of the demo company |
+| 3 | **`/try` latency**: the time to the full HTML of the hands-on demo's page | **p95 under 1,500 ms** | As above, over 1,500 ms | A check every 5 minutes: `GET /try`, no cookie, no key |
+
+Why these three: `/v1/health` is what the [go-live list](../go-live.md) names for an uptime monitor; `initialize` is
+the first thing every AI client connected to Purser's MCP server does; `/try` is the page a prospect opens first.
+
+## Error budget policy
+
+| Budget left this window | What happens |
+|---|---|
+| More than 50% | Normal work |
+| 50% to 0% | Each failure is looked at within a working day; deploys only with a fix or a rollback ready |
+| Spent | No feature deploys until the budget recovers: only fixes, and the cause written up as an incident ([incident-response.md](../compliance/incident-response.md)) |
+
+## The external monitor
+
+**Owner action:** pick one of Better Stack, UptimeRobot or Checkly, make the account, and enter the checks below. No
+account exists; nothing here is a secret. The MCP check needs a key: make a dedicated **read-only** key of the demo
+company for it and keep it in the monitor's own secret store, never in this repository.
+
+```yaml
+# The three checks, in a neutral form: each provider's form or config takes the same fields.
+checks:
+  - name: purser-cloud-health
+    request: { method: GET, url: "https://purser-try.max-31b.workers.dev/v1/health" }
+    expect: { status: 200, max_response_ms: 5000 }
+    every: 1m
+    regions: [eu-west, eu-central]     # at least two
+    alert_after_failures: 2
+    slo: { availability: 99.5, window_days: 30 }
+  - name: purser-mcp-initialize
+    request:
+      method: POST
+      url: "https://purser-try.max-31b.workers.dev/mcp"
+      headers:
+        content-type: application/json
+        accept: "application/json, text/event-stream"
+        authorization: "Bearer ${MONITOR_DEMO_READ_KEY}"   # the monitor's secret store
+      body: '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"uptime-monitor","version":"1"}}}'
+    expect: { status: 200, body_contains: '"result"' }
+    every: 5m
+    slo: { latency_p95_ms: 800, window_days: 30 }
+  - name: purser-try-page
+    request: { method: GET, url: "https://purser-try.max-31b.workers.dev/try" }
+    expect: { status: 200, body_contains: "<html" }
+    every: 5m
+    slo: { latency_p95_ms: 1500, window_days: 30 }
+alerts:
+  to: [the maintainer's phone (push or SMS), the second person of the break-glass list]
+  on: [down, recovered, slo_burn_rate_over_2x_for_1h]
+```
+
+Notes for whoever sets it up:
+
+- **Better Stack** and **UptimeRobot**: one HTTP monitor per check; their response-time history gives the p95.
+  **Checkly**: the same as API checks (or in its monitoring-as-code form); it computes percentiles itself.
+- Keep the monitor's user agent recognisable (`uptime-monitor`), so the Worker's request logs show it apart, and let
+  the rate limits allow it: one request a minute is far below them.
+- The `initialize` body's `protocolVersion` must be one the server accepts ([cloud/src/claude/mcp.ts](../../cloud/src/claude/mcp.ts));
+  a newer client revision sends none.
+
+## Record
+
+| Month | Availability (1) | MCP initialize p95 (2) | `/try` p95 (3) | Budget left | Notes |
+|---|---|---|---|---|---|
+| *not measured yet* | | | | | |
+
+## See also
+
+- [backup-and-restore.md](backup-and-restore.md): recovery targets and the drill.
+- [../go-live.md](../go-live.md): monitoring and alerts, still partly open.

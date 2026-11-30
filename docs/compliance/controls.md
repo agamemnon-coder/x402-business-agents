@@ -14,16 +14,16 @@ Each row below maps one requirement of a framework to the Purser controls that a
 
 | Framework | Requirements | Evidence in ledger | Documented | Gap |
 |---|---|---|---|---|
-| EU AI Act | 20 | 9 | 11 | 0 |
+| EU AI Act | 21 | 9 | 12 | 0 |
 | ISO/IEC 42001:2023 | 14 | 5 | 8 | 1 |
 | SOC 2 | 11 | 8 | 3 | 0 |
 | DORA | 17 | 7 | 8 | 2 |
 | PSD2 SCA | 10 | 6 | 4 | 0 |
-| GDPR | 13 | 2 | 10 | 1 |
+| GDPR | 13 | 2 | 9 | 2 |
 | eIDAS | 4 | 1 | 2 | 1 |
 | NIS2 | 10 | 3 | 5 | 2 |
 | ISO/IEC 27001:2022 | 19 | 7 | 9 | 3 |
-| **All** | 118 | 48 | 60 | 10 |
+| **All** | 119 | 48 | 60 | 11 |
 
 ## Frameworks
 
@@ -82,11 +82,11 @@ Each row below maps one requirement of a framework to the Purser controls that a
 
 ## EU AI Act, Regulation (EU) 2024/1689
 
-20 requirements: 9 with evidence in the ledger, 11 documented, 0 gaps.
+21 requirements: 9 with evidence in the ledger, 12 documented, 0 gaps.
 
 | Clause | Requirement, in plain words | Purser controls | Status | Missing |
 |---|---|---|---|---|
-| Art. 4 | Providers and deployers take measures to ensure a sufficient level of AI literacy of the people who operate and use the AI systems. | PC-37, PC-28, PC-27 | documented | the measure is a note per role (ai-literacy.md) beside the instructions for use; it is not a training programme, and nobody's reading of it is recorded yet |
+| Art. 4 | Providers and deployers take measures to ensure a sufficient level of AI literacy of the people who operate and use the AI systems. | PC-37, PC-28, PC-27 | documented | the measure is a note per role (ai-literacy.md) beside the instructions for use; it is not a training programme, and nobody's reading of it is recorded yet: the form for that record is ai-literacy-record.md (30 Nov), empty |
 | Art. 5(1) | No prohibited AI practice (manipulation, exploiting vulnerabilities, social scoring, and the others Art. 5 lists). | PC-36 | documented |  |
 | Art. 6(2) | Classify the system: high-risk if its use is one of those Annex III lists. | PC-36 | documented | Purser's own reading, not legal advice and not reviewed by a lawyer; a deployer's own use (say, scoring people) could change it |
 | Art. 9(2) | A risk management system run as a continuous process: identify, estimate and evaluate the known and foreseeable risks. | PC-27, PC-23, PC-19 | documented | the risk register (ai-impact-assessment.md) has owners and a review date, but its first review is due 26 May 2027: it has not yet run as a continuous process |
@@ -103,6 +103,7 @@ Each row below maps one requirement of a framework to the Purser controls that a
 | Art. 15(3) | Accuracy levels and metrics declared in the instructions for use. | PC-28, PC-19 | documented | declared only as the eval records measured them, per agent, model and case set, on test cases; no level is promised beyond those records |
 | Art. 15(4) | Resilient to errors, faults and inconsistencies, with fail-safe measures. | PC-02, PC-11, PC-15 | evidence in ledger |  |
 | Art. 50(1) | People are informed that they are interacting with an AI system, unless that is obvious. | PC-36, PC-22 | documented | held by labels on the pages (test-checked), not by a record per conversation |
+| Art. 50(2) | Providers of AI systems that generate synthetic audio, image, video or text content ensure the outputs are marked in a machine-readable format and detectable as artificially generated. | PC-36 | documented | 30 Nov (compliance review): Ask Purser's answers carry a header, a JSON field and an HTML attribute (cloud/src/aiMark.ts, test-checked), and a review note in its cards too; the approval page and the payables page label review notes for people only, without a machine-readable mark yet |
 | Art. 11(1) | Technical documentation, drawn up before the system is placed on the market and kept up to date, with the contents Annex IV lists. | PC-37, PC-22, PC-28, PC-23 | documented | drawn up voluntarily (on Purser's reading it is not high-risk) by the maintainer alone and reviewed by no one else; the test records are dated and committed but not signed by a responsible person, as Annex IV 2(g) asks; no EU declaration and no post-market monitoring plan |
 | Art. 17(1) | A quality management system, documented in written policies, procedures and instructions. | PC-37, PC-21, PC-27 | documented | an outline for a one-maintainer project (Art. 17(2)), each procedure pointing at the one in use; no second person or deputy, the review that closes the cycle has not run yet (due 26 May 2027), and nobody has audited it |
 | Art. 15(5) | Resilient against unauthorised attempts to alter its use, outputs or performance (for example manipulated inputs). | PC-13, PC-08, PC-14, PC-19 | evidence in ledger |  |
@@ -189,7 +190,7 @@ Each row below maps one requirement of a framework to the Purser controls that a
 
 ## GDPR, Regulation (EU) 2016/679
 
-13 requirements: 2 with evidence in the ledger, 10 documented, 1 gap.
+13 requirements: 2 with evidence in the ledger, 9 documented, 2 gaps.
 
 | Clause | Requirement, in plain words | Purser controls | Status | Missing |
 |---|---|---|---|---|
@@ -200,7 +201,7 @@ Each row below maps one requirement of a framework to the Purser controls that a
 | Art. 20 | The right to data portability, in a structured, commonly used, machine-readable format. | PC-35 | documented | the company's export (JSON and CSV) is per company, not per person |
 | Art. 22 | No decision based solely on automated processing with legal or similarly significant effects on a person, without the safeguards Art. 22 sets. | PC-01, PC-03, PC-36 | evidence in ledger | code pays a supplier's invoice alone within the limit the CFO signed; a refusal or hold always goes to a person; no decision about a natural person's credit or rights is made |
 | Art. 25 | Data protection by design and by default. | PC-18, PC-17, PC-35 | documented |  |
-| Art. 28 | Processing on the controller's behalf only under a contract with the terms Art. 28(3) lists, and subprocessors under the same terms. | PC-38, PC-30, PC-35 | documented | a template (templates/dpa.md) with every Art. 28(3) item, not legal advice, not reviewed by counsel and signed with nobody: no business has real data on Purser Cloud; the subprocessors are on their standard terms and no agreement with any of them is recorded |
+| Art. 28 | Processing on the controller's behalf only under a contract with the terms Art. 28(3) lists, and subprocessors under the same terms. | PC-38, PC-30, PC-35 | **gap** | a gap until a DPA is signed (30 Nov, compliance review: it read documented while nothing was signed). A template (templates/dpa.md) with every Art. 28(3) item exists, not legal advice, not reviewed by counsel and signed with nobody: no business has real data on Purser Cloud; the subprocessors are on their standard terms and no agreement with any of them is recorded |
 | Art. 30 | A record of processing activities. | PC-35, PC-18 | documented | drawn up for the controller to adopt; the controller's name and contact are blanks until a business deploys Purser |
 | Art. 32 | Security of processing appropriate to the risk, including pseudonymisation, encryption, integrity and resilience. | PC-17, PC-10, PC-01, PC-18 | evidence in ledger | the runner's SQLite file is not encrypted at rest by Purser (an encrypted volume is the owner's) |
 | Art. 33 | Notify a personal data breach to the supervisory authority within 72 hours where feasible. | PC-29 | documented | the controller's duty: incident-response.md has the procedure and template; nothing has been notified (sandbox, test data) |
@@ -266,6 +267,7 @@ Each row below maps one requirement of a framework to the Purser controls that a
 - ISO/IEC 42001:2023 A.4.6: the roles and the competences each needs are written (ai-literacy.md), but no one's competences or training are recorded.
 - DORA Art. 12(1): no backup policy for the runner's ledger and no recorded restore test (the hash chains would show a restore that lost or changed a row).
 - DORA Art. 30(1): no contract yet: test and developer accounts on the providers' standard terms; templates/ict-contract-clauses.md lists the clauses Art. 30(2) and (3) require, per provider of the register, as a template only.
+- GDPR Art. 28: a gap until a DPA is signed (30 Nov, compliance review: it read documented while nothing was signed). A template (templates/dpa.md) with every Art. 28(3) item exists, not legal advice, not reviewed by counsel and signed with nobody: no business has real data on Purser Cloud; the subprocessors are on their standard terms and no agreement with any of them is recorded.
 - GDPR Art. 44: Anthropic, Resend and Twilio are in the United States and several providers' locations are not recorded; transfers.md says which mechanism each would need, but none (EU-US Data Privacy Framework, Standard Contractual Clauses) is in place or recorded.
 - eIDAS Art. 25(2): no qualified signature has been made: the CSC adapter is tested against a mock server only; there is no QTSP contract and no qualified signing credential.
 - NIS2 Art. 21(2)(c): the runbook covers recovery steps and the exit plans the providers, but there is no backup policy for the runner's ledger and no recorded restore test.
@@ -276,7 +278,7 @@ Each row below maps one requirement of a framework to the Purser controls that a
 
 And the parts still open in rows that are mapped:
 
-- EU AI Act Art. 4: the measure is a note per role (ai-literacy.md) beside the instructions for use; it is not a training programme, and nobody's reading of it is recorded yet.
+- EU AI Act Art. 4: the measure is a note per role (ai-literacy.md) beside the instructions for use; it is not a training programme, and nobody's reading of it is recorded yet: the form for that record is ai-literacy-record.md (30 Nov), empty.
 - EU AI Act Art. 6(2): Purser's own reading, not legal advice and not reviewed by a lawyer; a deployer's own use (say, scoring people) could change it.
 - EU AI Act Art. 9(2): the risk register (ai-impact-assessment.md) has owners and a review date, but its first review is due 26 May 2027: it has not yet run as a continuous process.
 - EU AI Act Art. 12(1): the retention periods are defaults the deployer confirms; the check reports rows past their period and deletes nothing, and removing an expired ledger whole is a procedure, not built.
@@ -284,6 +286,7 @@ And the parts still open in rows that are mapped:
 - EU AI Act Art. 14(4)(b): the signal is what the phone's approval page reports, not signed; approvals in Purser Cloud's console or the CLI report nothing; it measures, it does not yet prompt the approver.
 - EU AI Act Art. 15(3): declared only as the eval records measured them, per agent, model and case set, on test cases; no level is promised beyond those records.
 - EU AI Act Art. 50(1): held by labels on the pages (test-checked), not by a record per conversation.
+- EU AI Act Art. 50(2): 30 Nov (compliance review): Ask Purser's answers carry a header, a JSON field and an HTML attribute (cloud/src/aiMark.ts, test-checked), and a review note in its cards too; the approval page and the payables page label review notes for people only, without a machine-readable mark yet.
 - EU AI Act Art. 11(1): drawn up voluntarily (on Purser's reading it is not high-risk) by the maintainer alone and reviewed by no one else; the test records are dated and committed but not signed by a responsible person, as Annex IV 2(g) asks; no EU declaration and no post-market monitoring plan.
 - EU AI Act Art. 17(1): an outline for a one-maintainer project (Art. 17(2)), each procedure pointing at the one in use; no second person or deputy, the review that closes the cycle has not run yet (due 26 May 2027), and nobody has audited it.
 - ISO/IEC 42001:2023 A.2.2: the policy of the project as it runs today (one maintainer, sandbox); a deploying organisation adopts and adapts it.
@@ -314,7 +317,6 @@ And the parts still open in rows that are mapped:
 - GDPR Art. 17: Purser Cloud erases a person at once and keeps the books (Art. 17(3)(b)); the runner's ledger has no erasure tool, its hash chains are kept or deleted whole.
 - GDPR Art. 20: the company's export (JSON and CSV) is per company, not per person.
 - GDPR Art. 22: code pays a supplier's invoice alone within the limit the CFO signed; a refusal or hold always goes to a person; no decision about a natural person's credit or rights is made.
-- GDPR Art. 28: a template (templates/dpa.md) with every Art. 28(3) item, not legal advice, not reviewed by counsel and signed with nobody: no business has real data on Purser Cloud; the subprocessors are on their standard terms and no agreement with any of them is recorded.
 - GDPR Art. 30: drawn up for the controller to adopt; the controller's name and contact are blanks until a business deploys Purser.
 - GDPR Art. 32: the runner's SQLite file is not encrypted at rest by Purser (an encrypted volume is the owner's).
 - GDPR Art. 33: the controller's duty: incident-response.md has the procedure and template; nothing has been notified (sandbox, test data).

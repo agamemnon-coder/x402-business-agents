@@ -17,7 +17,7 @@ class Node {
   kids: (Node | string)[] = [];
   attrs: Record<string, string> = {};
   id = ""; href = ""; target = ""; rel = ""; type = ""; value = ""; placeholder = ""; autocomplete = ""; htmlFor = "";
-  disabled = false; spellcheck = true; maxLength = 0;
+  disabled = false; spellcheck = true; maxLength = 0; checked = false;
   onclick: (() => Promise<void> | void) | null = null;
   oninput: (() => void) | null = null;
   constructor(readonly tag: string, public cls: string) {}
@@ -152,6 +152,26 @@ describe("the walk through", () => {
     expect([exp!.disabled, typed!.disabled, pk!.disabled, go!.disabled]).toEqual([true, true, true, true]);
   });
 
+  // 30 Nov (compliance review item 4): the books go 30 days after offboarding unless the company instructs Purser to
+  // archive them seven years; the box sends that instruction, and the answer says the books are archived on it.
+  it("sends the company's archive instruction only when its box is ticked, and says so", async () => {
+    const sent: unknown[] = [];
+    const acts: Acts = { ...noActs, exportNow: async () => ({ id: "x_abc", parts: 1, bytes: 10, expires_at: "2026-11-21T12:00:00Z" }), passkey: async () => ({ until: "2026-11-20T12:05:00Z" }),
+      offboard: async (...args: unknown[]) => { sent.push(args); return { purge_after: "2033-12-31", archive: { years: 7 }, people_pseudonymised: 1, passkeys_removed: 1, sign_in_links_removed: 0, sessions_removed: 0, keys_revoked: 0, hooks_removed: 0 }; } } as Acts;
+    const card = render(OWNER, "en", acts)!;
+    expect(text(card)).toContain("kept unchanged for 30 days, then deleted whole");
+    const box = byId(card, "off-archive");
+    expect(box.type).toBe("checkbox");
+    expect(text(card)).toContain("Archive our books with Purser for seven years (our instruction; without it they are deleted 30 days after offboarding)");
+    await byId(card, "off-export").onclick!();
+    const typed = byId(card, "off-confirm"); typed.value = "northwind"; typed.oninput!();
+    await byId(card, "off-passkey").onclick!();
+    box.checked = true;
+    await byId(card, "off-go").onclick!();
+    expect(sent).toEqual([["northwind", "x_abc", 7]]);
+    expect(text(card)).toContain("Archived on your instruction, unchanged until on 2033-12-31, then deleted");
+  });
+
   it("the API's refusal is shown word for word, and nothing moves on", async () => {
     const refusal = "download the export first (its manifest and parts), then offboard";
     const acts: Acts = { ...noActs, exportNow: async () => ({ id: "x_abc", parts: 1, bytes: 10, expires_at: "2026-11-21T12:00:00Z" }), offboard: async () => { throw new Error(refusal); } };
@@ -184,7 +204,7 @@ describe("in the console", () => {
     expect(settings.indexOf("offboardingCard(m)")).toBeGreaterThan(settings.indexOf("return}", ownerOnly));
     expect(settings.match(/offboardingCard\(/g)).toHaveLength(1);
     expect(script).toContain("api('/v1/export/staged',{method:'POST'})");
-    expect(script).toContain("api('/v1/offboarding',{method:'POST',body:{confirm,export_id:exportId}})");
+    expect(script).toContain("api('/v1/offboarding',{method:'POST',body:{confirm,export_id:exportId,...(archiveYears?{archive_years:archiveYears}:{})}})");
     // The passkey step is the console's own step-up (cloud/src/stepUp.ts through /v1/auth/step-up).
     expect(script).toMatch(/passkey:async\(\)=>\{await stepUp\(\);/);
   });

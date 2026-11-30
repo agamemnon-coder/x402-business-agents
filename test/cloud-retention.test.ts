@@ -1,5 +1,6 @@
 // Retention, end to end on the store the Worker uses: a person's erasure removes their personal data and keeps the
-// books; a closed company's rows and documents stay until seven full years after its last record and are then purged,
+// books; a closed company's rows and documents stay for a 30-day grace period (30 Nov, compliance review item 4; seven
+// full years after its last record only on its instruction) and are then purged,
 // documents and mail included, and no other company's. With npm run test:d1 this runs on D1 and on R2 itself
 // (workerd's local R2); otherwise on better-sqlite3 and a directory.
 import { mkdtempSync, rmSync } from "node:fs";
@@ -62,19 +63,19 @@ describe("retention on the Worker's own stores", () => {
     expect(await rows(t.id)).toBe(before + 1); // the erasure's own record
   });
 
-  it("a closed company is purged only after seven full years, documents and mail included, and no other company", async () => {
+  it("a closed company is purged only after its 30-day grace period, documents and mail included, and no other company", async () => {
     const t = await company("northwind");
     const other = await company("other");
     expect((await c.env.blobs.list(`t/${t.id}/`)).length).toBeGreaterThanOrEqual(2); // a document and a mail
-    expect((await c.req("POST", "/v1/close", { key: t.key })).json).toMatchObject({ purge_after: "2033-12-31" });
-    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2033-12-31T23:00:00Z"))).toEqual([]);
+    expect((await c.req("POST", "/v1/close", { key: t.key })).json).toMatchObject({ purge_after: "2026-12-08" });
+    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2026-12-08T23:00:00Z"))).toEqual([]);
     expect(await rows(t.id)).toBeGreaterThan(0);
-    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2034-01-01T00:30:00Z"))).toEqual([t.id]);
+    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2026-12-09T00:30:00Z"))).toEqual([t.id]);
     expect(await rows(t.id)).toBe(0);
     expect(await c.env.blobs.list(`t/${t.id}/`)).toEqual([]);
     expect(await rows(other.id)).toBeGreaterThan(0);
     expect((await c.env.blobs.list(`t/${other.id}/`)).length).toBeGreaterThanOrEqual(2);
     // A second run finds nothing more to do.
-    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2034-06-01T00:00:00Z"))).toEqual([]);
+    expect(await purgeExpired(c.env.sql, c.env.blobs, new Date("2027-06-01T00:00:00Z"))).toEqual([]);
   });
 });

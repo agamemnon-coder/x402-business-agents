@@ -21,6 +21,7 @@
       "contract": "none: a sandbox account on Airwallex's standard terms",
       "substitutes": "Another licensed payment provider with an API for payouts and issued cards; the executors call it through src/airwallex/ (adapter, client)",
       "exit_plan": "exit-plans.md#airwallex",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/airwallex/", "src/airi/", "src/policy/cardHooks.ts"]
     },
     {
@@ -38,6 +39,7 @@
       "contract": "none: through Airwallex's sandbox",
       "substitutes": "Agent purchases on the agent's own Airwallex card (src/policy/cards.ts), or none",
       "exit_plan": "exit-plans.md#visa-through-airwallex-airi",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/airi/", "src/visa/"]
     },
     {
@@ -56,6 +58,7 @@
       "contract": "none: a public testnet",
       "substitutes": "No chain: agent payments go by card or bank transfer only; the audit log is still hash-chained and signed without the anchor",
       "exit_plan": "exit-plans.md#alta",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "public chain", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/metal/", "src/anchor/"]
     },
     {
@@ -72,6 +75,7 @@
       "contract": "none: a developer API key on Anthropic's standard terms",
       "substitutes": "Reading falls back to the plain parser (claude.fallback); the agents can be switched off and every payment proposed by a person; another model provider behind src/claude/",
       "exit_plan": "exit-plans.md#anthropic",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "US", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/claude/", "cloud/src/ask/model.ts"]
     },
     {
@@ -89,6 +93,7 @@
       "contract": "none negotiated: the maintainer's account on Cloudflare's standard terms",
       "substitutes": "Without the relay no passkey approval reaches the runner, so payments above the limits wait (they fail safe); Purser Cloud would move to another Workers-compatible host",
       "exit_plan": "exit-plans.md#cloudflare",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["worker/src/", "cloud/src/", "src/relay/"]
     },
     {
@@ -105,6 +110,7 @@
       "contract": "none: the maintainer's account on GitHub's standard terms",
       "substitutes": "Any git host with CI; the repository is a full copy wherever it is cloned",
       "exit_plan": "exit-plans.md#github",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": [".github/workflows/"]
     },
     {
@@ -118,6 +124,7 @@
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: a test account",
       "substitutes": "Any other bookkeeping sink, or none: the ledger keeps the books",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/accounting/t0.ts"]
     },
     {
@@ -131,6 +138,7 @@
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: a test administration",
       "substitutes": "Any other bookkeeping sink, or none",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/erp/moneybird.ts", "src/lib/oauth.ts"]
     },
     {
@@ -144,6 +152,7 @@
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: a developer app",
       "substitutes": "Any other bookkeeping sink, or none",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/workplace/xero.ts", "cloud/src/books/xero.ts"]
     },
     {
@@ -157,6 +166,7 @@
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: a developer app",
       "substitutes": "Any other bookkeeping sink, or none",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/lib/oauth.ts"]
     },
     {
@@ -170,6 +180,7 @@
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: a developer app",
       "substitutes": "Any other bookkeeping sink, or none",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/erp/exact.ts", "src/lib/oauth.ts"]
     },
     {
@@ -184,6 +195,7 @@
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none",
       "substitutes": "Any other bookkeeping sink, or none",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/erp/"]
     },
     {
@@ -198,6 +210,7 @@
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: developer apps",
       "substitutes": "Passkey sign-in without a linked account; other invoice sources",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/workplace/", "src/erp/businessCentral.ts", "cloud/src/oidc.ts"]
     },
     {
@@ -211,6 +224,7 @@
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: developer apps",
       "substitutes": "Passkey sign-in without a linked account; other invoice sources",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/workplace/", "src/vault/gdrive.ts", "cloud/src/oidc.ts"]
     },
     {
@@ -224,6 +238,7 @@
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: a developer account",
       "substitutes": "Passkey sign-in without a linked account",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["cloud/src/oidc.ts"]
     },
     {
@@ -237,6 +252,7 @@
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none",
       "substitutes": "E-mail or WhatsApp alerts, or the phone's push notification",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/integrations/approvalNotify.ts", "cloud/src/chatHooks.ts"]
     },
     {
@@ -250,6 +266,7 @@
       "location": "United States (docs/privacy/data-inventory.md)",
       "contract": "none",
       "substitutes": "Another e-mail provider, or the other alert channels",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "US", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["cloud/src/alerts.ts"]
     },
     {
@@ -263,6 +280,7 @@
       "location": "United States (docs/privacy/data-inventory.md)",
       "contract": "none",
       "substitutes": "The other alert channels",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "US", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["cloud/src/alerts.ts"]
     },
     {
@@ -276,6 +294,7 @@
       "location": "not documented in this repository",
       "contract": "none",
       "substitutes": "Any voice, or none",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/cli/voice10.ts"]
     },
     {
@@ -298,6 +317,7 @@
       "location": "Sigstore's public-good instance (docs/transparency/)",
       "contract": "none: Sigstore's public-good service on its terms of use",
       "substitutes": "Another transparency log, or the signed digests in the repository alone",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": [
         "src/transparency/"
       ]

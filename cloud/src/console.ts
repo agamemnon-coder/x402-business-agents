@@ -1554,7 +1554,7 @@ const OFF_ACTS={
   exportNow:exportForOffboarding,
   // Always a fresh check here (the route asks whatever the company's setting): the step-up token lasts five minutes.
   passkey:async()=>{await stepUp();return {until:new Date(S.up.exp).toISOString()}},
-  offboard:(confirm,exportId)=>api('/v1/offboarding',{method:'POST',body:{confirm,export_id:exportId}}),
+  offboard:(confirm,exportId,archiveYears)=>api('/v1/offboarding',{method:'POST',body:{confirm,export_id:exportId,...(archiveYears?{archive_years:archiveYears}:{})}}),
   quiet:(e)=>e instanceof Expired,
   // Offboarding ended every session, this one too: the page forgets it and shows the result signed out.
   signedOut:()=>{forget();S=null;ME=null;shell()},

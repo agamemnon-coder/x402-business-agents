@@ -444,8 +444,10 @@ function draw(box, text, sources) {
 }
 function avatar() { const t = $('mark'); const s = t.content.firstElementChild.cloneNode(true); const d = el('div', 'av'); d.append(s); return d; }
 function fileLine(name) { const f = el('span', 'fileline'); const ic = $('fileicon').content.firstElementChild.cloneNode(true); f.append(ic, el('span', null, name)); return f; }
-function bubble(role, text, file, cards) {
+function bubble(role, text, file, cards, ai) {
   const m = el('div', 'msg ' + (role === 'user' ? 'you' : 'bot'));
+  // 30 Nov (compliance review item 8): an answer a model wrote is marked for machines (AI Act Art. 50(2)), kept with the conversation.
+  if (ai !== undefined) m.setAttribute('data-ai-generated', ai ? 'true' : 'false');
   if (role === 'user') {
     m.append(el('span', 'who', C.you));
     if (file) m.append(fileLine(file));
@@ -528,8 +530,9 @@ function openDetail(r, evidenceFirst) {
   const dl = el('dl'); const row = (k, v) => { if (v) dl.append(el('dt', null, k), el('dd', null, v)); };
   row(C.due, day(r.due_date)); row(C.payee, r.vendor); row(C.account, r.account); row(C.method, C.methodDemo);
   const vs = el('ol', 'vs'); const S3 = stepsOf(r);
-  const vrow = (st, label, sub) => { const li = el('li', st); li.append(el('span', 'vd'), el('span', null, label)); if (sub) li.append(el('small', null, sub)); vs.append(li); };
-  vrow('done', C.vRead, S3[0].sub); vrow(S3[1].st, r.findings ? C.vCheckFlag : C.vCheck, r.review_note || ''); vrow(S3[2].st, C.vApprove, S3[2].st === 'now' ? C.vApproveNow : S3[2].sub); vrow(S3[3].st, C.vPay, S3[3].sub);
+  // A review note a model wrote is marked for machines (30 Nov, compliance review item 8; AI Act Art. 50(2)).
+  const vrow = (st, label, sub, ai) => { const li = el('li', st); li.append(el('span', 'vd'), el('span', null, label)); if (sub) { const s = el('small', null, sub); if (typeof ai === 'boolean') s.setAttribute('data-ai-generated', ai ? 'true' : 'false'); li.append(s); } vs.append(li); };
+  vrow('done', C.vRead, S3[0].sub); vrow(S3[1].st, r.findings ? C.vCheckFlag : C.vCheck, r.review_note || '', r.review_note ? r.review_ai_generated : undefined); vrow(S3[2].st, C.vApprove, S3[2].st === 'now' ? C.vApproveNow : S3[2].sub); vrow(S3[3].st, C.vPay, S3[3].sub);
   const ev = el('ul', 'ev');
   const link = (href, label) => { const a = el('a', null, label); a.href = href; if (/^https?:/.test(href)) { a.target = '_blank'; a.rel = 'noopener'; } a.append(ico('ext')); const li = el('li'); li.append(a); ev.append(li); };
   link('/#/invoices/' + encodeURIComponent(r.id), C.evInvoice); link(CFG.site + '/proof#pf-policy', C.evPolicy); link(CFG.site + '/proof#pf-passkey', C.evSigned); link(CFG.site + '/proof#pf-rail', C.evRail); link(CFG.site + '/proof#pf-verify', C.evVerify);
@@ -569,7 +572,7 @@ function loadConvo(c) {
   history = c.turns.filter((t) => t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string');
   CONVO = c.id; try { sessionStorage.setItem('purser.ask.convo', CONVO); } catch (e) {}
   chat.textContent = ''; closeDetail();
-  for (const t of history) bubble(t.role, t.text, typeof t.file === 'string' ? t.file : null, t.cards);
+  for (const t of history) bubble(t.role, t.text, typeof t.file === 'string' ? t.file : null, t.cards, t.role === 'assistant' && typeof t.ai === 'boolean' ? t.ai : undefined);
   hello.hidden = history.length > 0; document.body.classList.toggle('empty', !history.length && !CFG.embed); save(); drawConvos(); $('side') && $('side').classList.remove('open'); scroll();
 }
 function meta(m, sources, cited, mode, note, reason) {
@@ -696,10 +699,11 @@ async function ask(question) {
     if (!done) throw new Error(C.error);
     draw(body, text, sources);
     meta(m, sources, done.cited || [], done.mode, done.note, done.reason);
+    m.setAttribute('data-ai-generated', done.ai_generated ? 'true' : 'false');
     te.sources = (done.cited || []).map((n, i) => sources[n - 1] ? '[' + (i + 1) + '] ' + sources[n - 1].title : '').filter(Boolean);
     te.end = { ok: true, words: (done.mode === 'live' ? 'answered · Claude' : done.mode === 'refused' ? 'answered by Purser\'s code' : done.mode === 'records' ? 'read by Purser\'s code' : 'answered from the docs') + ' · ' + te.sources.length + ' source' + (te.sources.length === 1 ? '' : 's') + ' · read-only' };
     termSave(); termDraw();
-    history.push({ role: 'user', text: question, file: file ? file.name : null }, { role: 'assistant', text: renumbered(text, sources).slice(0, 1200), ...(cards.length ? { cards } : {}) });
+    history.push({ role: 'user', text: question, file: file ? file.name : null }, { role: 'assistant', text: renumbered(text, sources).slice(0, 1200), ai: !!done.ai_generated, ...(cards.length ? { cards } : {}) });
     save(); keepConvo();
     say.textContent = C.purser + ': ' + text.replace(/\[(\d{1,2})\]/g, '').replace(/\*\*/g, '');
     // A long answer: its question at the top of the view, so it reads from its start.
@@ -777,7 +781,7 @@ const bye = () => { try { parent.postMessage({ type: 'purser-ask:close' }, locat
 if (close) close.addEventListener('click', bye);
 if (CFG.embed) document.addEventListener('keydown', (e) => { if (e.key === 'Escape') bye(); });
 // The conversation of this tab, if it had one.
-try { const old = JSON.parse(sessionStorage.getItem(KEY) || '[]'); if (Array.isArray(old)) for (const t of old) if (t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string') { history.push(t); bubble(t.role, t.text, typeof t.file === 'string' ? t.file : null, t.cards); } } catch (e) {}
+try { const old = JSON.parse(sessionStorage.getItem(KEY) || '[]'); if (Array.isArray(old)) for (const t of old) if (t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string') { history.push(t); bubble(t.role, t.text, typeof t.file === 'string' ? t.file : null, t.cards, t.role === 'assistant' && typeof t.ai === 'boolean' ? t.ai : undefined); } } catch (e) {}
 if (history.length) { hello.hidden = true; document.body.classList.remove('empty'); scroll(); }
 ready();
 const pre = new URLSearchParams(location.search).get('q');

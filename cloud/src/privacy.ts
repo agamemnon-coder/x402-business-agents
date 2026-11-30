@@ -1,7 +1,9 @@
 // Privacy and retention. A company may take out everything the cloud holds for it (export). A person's personal data
 // is erased on request: name and e-mail replaced, passkeys removed, keys they created revoked. Bookkeeping records
-// (invoices, documents, ledger, payments, the audit log) are not personal data of that person and must be kept for
-// seven years (Dutch law, Article 52 AWR); a closed company's records are purged only after that, by the scheduled job.
+// (invoices, documents, ledger, payments, the audit log) are not personal data of that person and the company must keep
+// them seven years (Dutch law, Article 52 AWR): while it uses Purser Cloud they stay. When it leaves (30 Nov, compliance
+// review item 4) it takes its export and the scheduled job deletes its records after a 30-day grace period, unless it
+// instructs Purser to archive them for those seven years (recorded with who and when): no longer on Purser's own authority.
 // Offboarding (offboardTenant) closes a company after its export and minimises the personal data around the books at
 // once. The inventory of what is held and the rules per category: docs/privacy/data-inventory.md, docs/privacy/retention.md.
 
@@ -117,7 +119,24 @@ export function realDay(s: string | null | undefined): string | null {
   return d.toISOString().slice(0, 10) === m[0] ? m[0] : null;
 }
 
-/** Seven full years after the end of the year of the company's last record. */
+/**
+ * After a company leaves (30 Nov, compliance review item 4): the days its books stay, so a mistake can be caught and
+ * the export checked, before the daily job deletes them. Purser no longer keeps a departed company's books seven years
+ * on its own authority: that is the company's duty under Dutch bookkeeping law, and Purser archives for it only when
+ * the company instructs it (ArchiveInstruction), which is recorded.
+ */
+export const OFFBOARD_GRACE_DAYS = 30;
+/** The years an archive instruction may ask for: the seven of Article 2:10 BW and Article 52 AWR. */
+export const ARCHIVE_YEARS = 7;
+/** A company's instruction to Purser to keep its books archived after it leaves, and who gave it when. */
+export interface ArchiveInstruction { years: typeof ARCHIVE_YEARS; instructed_by: string; instructed_at: string }
+
+/** The last day of the grace period: OFFBOARD_GRACE_DAYS after `now` (the purge comes the day after). */
+export function graceDay(now: Date): string {
+  return new Date(now.getTime() + OFFBOARD_GRACE_DAYS * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** The archive's day, used only on the company's instruction: seven full years after the end of the year of its last record. */
 export function purgeDay(lastRecordDay: string): string {
   const day = realDay(lastRecordDay);
   if (!day) throw new PrivacyRefused(`not a day: ${JSON.stringify(lastRecordDay)}`);
@@ -125,7 +144,7 @@ export function purgeDay(lastRecordDay: string): string {
 }
 
 /** The company's retention day: seven full years after the year of its latest record (or of today, when later). */
-async function retentionDay(sql: Sql, tenantId: string, now: Date): Promise<string> {
+export async function retentionDay(sql: Sql, tenantId: string, now: Date): Promise<string> {
   // The latest real day among the records (a malformed date, which the push refuses anyway, is skipped, never the max).
   const dates = await sql.all<{ d: string | null }>(`SELECT DISTINCT substr(posting_date, 1, 10) AS d FROM ledger_entries WHERE tenant_id = ?
     UNION SELECT DISTINCT substr(received_at, 1, 10) FROM invoices WHERE tenant_id = ?`, [tenantId, tenantId]);
@@ -149,11 +168,15 @@ function closeStatements(tenantId: string, iso: string, purgeAfter: string): { s
   ];
 }
 
+/** When a closed company is purged: the end of the grace period, or, on its archive instruction, the archive's day. */
+const purgeAfter = async (sql: Sql, tenantId: string, now: Date, archive: boolean): Promise<string> => archive ? retentionDay(sql, tenantId, now) : graceDay(now);
+
+/** Closing without the minimisation of offboarding: access ends; the books go after the grace period (30 Nov, item 4). */
 export async function closeTenant(sql: Sql, tenantId: string, now: Date): Promise<{ closed_at: string; purge_after: string }> {
   const t = await sql.first<{ closed_at: string | null }>("SELECT closed_at FROM tenants WHERE id = ?", [tenantId]);
   if (!t) throw new PrivacyRefused("no such company");
   if (t.closed_at) throw new PrivacyRefused("this company's account is already closed");
-  const purge_after = await retentionDay(sql, tenantId, now);
+  const purge_after = await purgeAfter(sql, tenantId, now, false);
   const iso = now.toISOString();
   await sql.batch(closeStatements(tenantId, iso, purge_after));
   return { closed_at: iso, purge_after };
@@ -169,6 +192,8 @@ export const STATUTORY_TABLES = ["vendors", "invoices", "payments", "transaction
 export interface OffboardResult {
   closed_at: string;
   purge_after: string;
+  /** The company's instruction to archive its books (30 Nov, item 4), or null: then they go after the grace period. */
+  archive: ArchiveInstruction | null;
   export_id: string;
   people_pseudonymised: number;
   passkeys_removed: number;
@@ -185,11 +210,13 @@ export interface OffboardResult {
  * bookkeeping is minimised at once: each person's name becomes a pseudonym ("Former member <id>") and their e-mail goes,
  * their passkeys, linked sign-in identities, sessions, open invites and recovery requests go, every key is revoked, and
  * the webhook, alert targets and chat hooks (addresses, phone numbers, URLs) go. The bookkeeping (STATUTORY_TABLES and
- * the documents) stays as it is until the retention day, when the daily job purges the company (purgeExpired).
+ * the documents) stays as it is until the retention day, when the daily job purges the company (purgeExpired): the end
+ * of the 30-day grace period, or, when the owner gives the company's archive instruction (`archiveYears`: 7), the
+ * archive's day, the instruction recorded in the result, the company's security events and the platform's log.
  * Refused unless `confirm` is the company's address and `exportId` is a staged export of this company, still open and
  * already downloaded. Who may ask (a signed-in owner, passkey fresh) is the route's and the router's (cloud/src/stepUp.ts).
  */
-export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string; confirm: string; exportId: string; now: Date }): Promise<OffboardResult> {
+export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string; confirm: string; exportId: string; now: Date; archiveYears?: typeof ARCHIVE_YEARS }): Promise<OffboardResult> {
   const db = new TenantDb(sql, a.tenantId);
   const t = await sql.first<{ slug: string; closed_at: string | null }>("SELECT slug, closed_at FROM tenants WHERE id = ?", [a.tenantId]);
   if (!t) throw new PrivacyRefused("no such company");
@@ -199,7 +226,9 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
   const x = await db.one<{ status: string; expires_at: string; downloaded_at: string | null }>("exports", { id: a.exportId });
   if (!x || x.status !== "ready" || x.expires_at <= iso) throw new PrivacyRefused("offboarding needs the company's export first: make one (POST /v1/export/staged), download it, then offboard within its day");
   if (!x.downloaded_at) throw new PrivacyRefused("download the export first (its manifest and parts), then offboard");
-  const purge_after = await retentionDay(sql, a.tenantId, a.now);
+  if (a.archiveYears !== undefined && a.archiveYears !== ARCHIVE_YEARS) throw new PrivacyRefused(`an archive instruction keeps the books ${ARCHIVE_YEARS} years, no other period`);
+  const archive: ArchiveInstruction | null = a.archiveYears ? { years: ARCHIVE_YEARS, instructed_by: a.by, instructed_at: iso } : null;
+  const purge_after = await purgeAfter(sql, a.tenantId, a.now, archive !== null);
   await ensureSessionsTable(sql);
   await ensureRecoveryTable(sql);
   const people = await db.count("users");
@@ -208,7 +237,7 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
   const keys = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM api_keys WHERE tenant_id = ? AND revoked_at IS NULL", [a.tenantId]))?.n ?? 0;
   const hooks = (await db.count("webhooks")) + (await db.count("alert_targets")) + (await db.count("chat_hooks"));
   const sessions = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ?", [a.tenantId]))?.n ?? 0;
-  const detail = { export_id: a.exportId, purge_after, people_pseudonymised: people, passkeys_removed: passkeys, sign_in_links_removed: links, sessions_removed: sessions, keys_revoked: keys, hooks_removed: hooks };
+  const detail = { export_id: a.exportId, purge_after, archive, people_pseudonymised: people, passkeys_removed: passkeys, sign_in_links_removed: links, sessions_removed: sessions, keys_revoked: keys, hooks_removed: hooks };
   try {
     await db.apply([
       // The guard goes first and is checked at commit: the company is still open, its export still open and downloaded.

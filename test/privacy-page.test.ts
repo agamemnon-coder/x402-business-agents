@@ -1,11 +1,12 @@
 // /privacy (20 Nov; outside audit, finding 3.4): a short public page, under "More" and in the footer, that says what is
 // kept, for how long and who processes it, links the engineering inventory and its subprocessor list, gives the contact
 // the owner asked to publish, says it is not legal advice, carries no founder bio, and stays within its word budget.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ACTIVITIES } from "../src/compliance/gdpr.js";
+import { ACTIVITIES, activityTransfers, CONTROLLER_ACTIVITIES } from "../src/compliance/gdpr.js";
 import { loadRegister } from "../src/compliance/thirdParties.js";
-import { COMPANY_LEGAL, controllerLine, INVENTORY_DOC, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, privacyPage } from "../src/redesign/privacy.js";
+import { AP_URL, BROWSER_STORAGE, COMPANY_LEGAL, controllerLine, INVENTORY_DOC, NO_TRACKING_LINE, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RELAY_COOKIE, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, privacyPage } from "../src/redesign/privacy.js";
 import { esc } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
 import { PRIVACY_PAGE } from "../src/servers/dashboard.js";
@@ -18,6 +19,14 @@ const html = privacyPage();
 const text = (/<main[\s\S]*?<\/main>/.exec(html)?.[0] ?? "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 /** A heading's anchor as GitHub makes it: lower case, punctuation out, spaces to hyphens. */
 const anchorOf = (heading: string) => `#${heading.toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-")}`;
+/** The .ts files under a directory (generated ones left out) whose text matches. */
+function grepFiles(dir: string, re: RegExp, out: string[] = []): string[] {
+  for (const n of readdirSync(dir)) {
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) { if (n !== "node_modules") grepFiles(p, re, out); } else if (/\.ts$/.test(n) && !/\.gen\./.test(n) && re.test(readFileSync(p, "utf8"))) out.push(p);
+  }
+  return out;
+}
 
 describe("/privacy", () => {
   it("is served by the site, listed under More and in the footer, and built once", () => {
@@ -86,10 +95,67 @@ describe("/privacy", () => {
 
   // 30 Nov, review: +30 for the controller said truthfully (no company registered yet; its details once it is) and the
   // Ask Purser line in where the data lives (386 as built).
-  it("stays within 390 words in sight, the folds closed", () => {
-    expect(visibleWords(html)).toBeLessThanOrEqual(390);
-    // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names.
-    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(4);
+  // 30 Nov, compliance review item 1: +60 for "When Purser decides" (its heading, one line, the no-tracking line and
+  // three fold summaries), the rest folded; the leaving line and lane (item 4); the accessibility statement (448 as built).
+  it("stays within 450 words in sight, the folds closed", () => {
+    expect(visibleWords(html)).toBeLessThanOrEqual(450);
+    // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names. Seven since the
+    // compliance review: Purser's own purposes and bases, the rights and the complaint, and what the browser keeps.
+    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(7);
     expect(html).not.toMatch(/<details class="fold" open/);
+  });
+});
+
+// 30 Nov (compliance review item 1): /privacy was not a full Art. 13 notice for what Purser itself decides. It now says,
+// per activity of the record where Purser is controller, the purpose, the basis and the interest on (f), how long and
+// where it goes; the rights (rectification, restriction, objection) and the Autoriteit Persoonsgegevens; and what the
+// browser keeps: no tracking cookie, no analytics, the storage keys the code writes, each one listed.
+describe("/privacy as Purser's own notice (Art. 13)", () => {
+  const all = (html.match(/<section class="card pv-sec" id="controller"[\s\S]*?<\/section>/) ?? [""])[0];
+  const said = all.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+
+  it("names each activity Purser controls with its purpose, basis, interests, retention and transfers", () => {
+    expect(CONTROLLER_ACTIVITIES.length).toBeGreaterThanOrEqual(6);
+    for (const a of CONTROLLER_ACTIVITIES) {
+      expect(said, a.id).toContain(a.name);
+      expect(said, a.id).toContain(a.purpose);
+      if (a.interests) expect(said, a.id).toContain(`Our interest: ${a.interests}`);
+      expect(said, a.id).toContain(activityTransfers(a));
+    }
+    expect(said).toContain("Art. 6(1)(f)");
+    expect(said).toMatch(/12 months/);
+  });
+
+  it("gives the rights, objection under Art. 21 included, and the Autoriteit Persoonsgegevens", () => {
+    for (const s of ["Art. 15", "Art. 16", "Art. 17", "Art. 18", "Objection (Art. 21)", "Autoriteit Persoonsgegevens"]) expect(said, s).toContain(s);
+    expect(all).toContain(`href="${AP_URL}"`);
+    expect(said).toContain("no Chapter V safeguard recorded yet");
+  });
+
+  it("says no tracking cookie and no analytics, and the site's pages set no cookie", () => {
+    expect(said).toContain(NO_TRACKING_LINE);
+    const pages = buildPages() as unknown as Pages;
+    for (const p of ["/", "/privacy", "/business", "/security", "/docs"]) {
+      const res = pageResponse(new Request(`https://x.test${p}`), pages);
+      if (res) expect(res.headers.get("set-cookie"), p).toBeNull();
+    }
+    // The one cookie anywhere is the relay's passkey sign-in, and the page names it.
+    expect(read("worker/src/core.ts")).toContain(`SESSION_COOKIE = "${RELAY_COOKIE}"`);
+    expect(said).toContain(RELAY_COOKIE);
+    for (const f of ["src", "cloud/src", "worker/src"]) expect(grepFiles(f, /document\.cookie|googletagmanager|google-analytics|plausible\.io|cloudflareinsights/)).toEqual([]);
+  }, 120_000);
+
+  it("lists every key the pages' code keeps in the browser's storage", () => {
+    const listed = BROWSER_STORAGE.flatMap((s) => s.keys);
+    const covered = (k: string) => listed.some((l) => (l.endsWith("*") ? k.startsWith(l.slice(0, -1)) : k === l));
+    const found = new Set<string>();
+    for (const f of [...grepFiles("src", /localStorage|sessionStorage/), ...grepFiles("cloud/src", /localStorage|sessionStorage/)]) {
+      for (const m of read(f).matchAll(/["'`]((?:purser|kit11)[.-][A-Za-z0-9.*_-]*)["'`]/g)) found.add(m[1]!);
+    }
+    // Strings in these files that name something else than a storage key (a CSS class, an event, a page's id).
+    const notKeys = [...found].filter((k) => !covered(k));
+    expect(found.size).toBeGreaterThan(15);
+    expect(notKeys.filter((k) => /^(purser\.(cloud|ask|try|tour|stage|negotiate|filed|read|present|calls|card-design|awl)|kit11\.(view|runner|seq)|purser-try-)/.test(k)), "storage keys /privacy does not list").toEqual([]);
+    expect(said).toContain("approval page's keys");
   });
 });

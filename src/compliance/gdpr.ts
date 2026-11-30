@@ -6,7 +6,7 @@
 // record between its markers (npm run compliance:controls writes it).
 
 import { readFileSync } from "node:fs";
-import { loadRegister, type Register } from "./thirdParties.js";
+import { chapterV, loadRegister, type ChapterV, type Provider, type Register } from "./thirdParties.js";
 import { PILOT_BASIS, PILOT_PURPOSE, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 
 export const CLASSIFICATION = "docs/security/data-classification.md";
@@ -25,9 +25,16 @@ export function inventory(md = readFileSync(CLASSIFICATION, "utf8")): InventoryR
 
 export interface Activity {
   id: string;
+  /**
+   * Who decides (30 Nov, compliance review items 1 and 2): "customer", the company that uses Purser (the controller;
+   * Purser Cloud's operator its processor, Art. 30(2)), or "purser", Purser itself as controller (Art. 30(1), Art. 13).
+   */
+  controller: "customer" | "purser";
   name: string;
   purpose: string;
   basis: string;
+  /** For an activity on Art. 6(1)(f): the legitimate interests, named (Art. 13(1)(d)); weighed in docs/compliance/legitimate-interest.md. */
+  interests?: string;
   subjects: string;
   data: string;
   /** Inventory rows, by their first table. */
@@ -37,24 +44,26 @@ export interface Activity {
   retention: string;
 }
 
-const BOOKS = "the books: seven years, to 31 December ([retention](retention.md), [Cloud](../privacy/retention.md))";
+// 30 Nov (compliance review item 4): a departed company's books are no longer kept seven years on Purser's own
+// authority. The default is export, then deletion 30 days later; the seven years only when the company instructs it.
+const BOOKS = "the books: while the company uses Purser; when it leaves, deleted 30 days after its export, or archived to 31 December of the seventh year when the company instructs it ([retention](retention.md), [Cloud](../privacy/retention.md))";
 
 export const ACTIVITIES: readonly Activity[] = [
   {
-    id: "R1", name: "Accounts and sign-in to Purser Cloud", purpose: "Let the company's people sign in, with roles, and keep their access safe",
-    basis: "Art. 6(1)(b) contract with the company; (f) security", subjects: "The company's staff (owners, CFO, accountants, viewers)",
+    id: "R1", controller: "customer", name: "Accounts and sign-in to Purser Cloud", purpose: "Let the company's people sign in, with roles, and keep their access safe",
+    basis: "Art. 6(1)(b) contract with the company; (f) security", interests: "Keeping the company's account safe: spotting a stolen session or a sign-in from an unusual network", subjects: "The company's staff (owners, CFO, accountants, viewers)",
     data: "Name, e-mail, role, passkeys' public keys, sessions, linked sign-in accounts (subject, e-mail), network (cut)",
     rows: ["users", "identity_links", "api_keys"], recipients: ["cloudflare", "google", "microsoft", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
-    id: "R2", name: "Payment approvals", purpose: "Let the CFO and a second person approve the exact terms of a payment with a passkey, and keep the proof",
-    basis: "Art. 6(1)(c) bookkeeping and (f) the company's interest in proving who approved", subjects: "Approvers (CFO, second approver)",
+    id: "R2", controller: "customer", name: "Payment approvals", purpose: "Let the CFO and a second person approve the exact terms of a payment with a passkey, and keep the proof",
+    basis: "Art. 6(1)(c) bookkeeping and (f) the company's interest in proving who approved", interests: "The company's interest in proving, to its auditor and in a dispute, who approved which exact payment terms", subjects: "Approvers (CFO, second approver)",
     data: "A label per passkey, its public key, each signature over a terms hash, the approver's name on the approval",
     rows: ["passkeys"], recipients: ["cloudflare"], retention: BOOKS,
   },
   {
-    id: "R3", name: "Accounts payable and bookkeeping", purpose: "Read supplier invoices, check them, pay them and keep the books",
+    id: "R3", controller: "customer", name: "Accounts payable and bookkeeping", purpose: "Read supplier invoices, check them, pay them and keep the books",
     basis: "Art. 6(1)(b) contracts with suppliers; (c) bookkeeping (Art. 2:10 BW, Art. 52 AWR)", subjects: "Suppliers who are natural persons (sole traders), the suppliers' contacts",
     data: "Names, addresses, bank details (IBAN, BIC; on the runner the last four and a hash where the full number is not needed; in the audit log, which goes to Purser Cloud, an account's last four only), invoices, documents and the e-mails they came in (an inbox sender named in the audit log by the domain only)",
     rows: ["invoices", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections"],
@@ -62,40 +71,40 @@ export const ACTIVITIES: readonly Activity[] = [
     retention: BOOKS,
   },
   {
-    id: "R4", name: "Agent payments, cards and refunds", purpose: "Let the agents pay within the CFO's limits, on cards, on chain and by transfer, and refund customers",
+    id: "R4", controller: "customer", name: "Agent payments, cards and refunds", purpose: "Let the agents pay within the CFO's limits, on cards, on chain and by transfer, and refund customers",
     basis: "Art. 6(1)(b) contracts; (c) bookkeeping", subjects: "Customers who are refunded, payees, the agents' cardholders (placeholders in the sandbox)",
     data: "Amounts, payees, wallet addresses (public testnet), card transactions (merchant, last four), refund recipients",
     rows: ["proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals"],
     recipients: ["airwallex", "visa-airi", "alta", "cloudflare"], retention: BOOKS,
   },
   {
-    id: "R5", name: "Disputes and the agents' work", purpose: "Handle customer disputes and keep what the agents said and did",
-    basis: "Art. 6(1)(b) contract; (f) investigating a disputed payment", subjects: "Customers in a dispute, suppliers quoted in a message",
+    id: "R5", controller: "customer", name: "Disputes and the agents' work", purpose: "Handle customer disputes and keep what the agents said and did",
+    basis: "Art. 6(1)(b) contract; (f) investigating a disputed payment", interests: "The company's interest in resolving a disputed payment and in being able to show what its agents did and why", subjects: "Customers in a dispute, suppliers quoted in a message",
     data: "Claims and evidence, agents' messages (may quote invoice data), the relay's inbox and webhook bodies",
     rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries"], recipients: ["anthropic", "cloudflare", "airwallex"],
     retention: "disputes with the books; the agents' messages a year ([retention](retention.md))",
   },
   {
-    id: "R6", name: "Security monitoring", purpose: "Detect and slow attacks, and keep the security log",
-    basis: "Art. 6(1)(f) security of the service (Recital 49)", subjects: "Users and visitors",
+    id: "R6", controller: "purser", name: "Security monitoring", purpose: "Detect and slow attacks, and keep the security log",
+    basis: "Art. 6(1)(f) security of the service (Recital 49)", interests: "Keeping Purser and the companies' books safe from attacks and abuse, and being able to investigate an incident afterwards (Recital 49: network and information security)", subjects: "Users and visitors",
     data: "Network address (cut to its network where kept), route, outcome, user agent",
     rows: ["security_log", "hits"], recipients: ["cloudflare"], retention: "the platform's security log a year; rate windows a day ([Cloud](../privacy/retention.md))",
   },
   {
-    id: "R7", name: "Approval alerts", purpose: "Tell the approver a payment waits, with a link and nothing that approves",
+    id: "R7", controller: "customer", name: "Approval alerts", purpose: "Tell the approver a payment waits, with a link and nothing that approves",
     basis: "Art. 6(1)(b) contract (an alert the company switched on)", subjects: "The people the company names as alert targets",
     data: "Phone number, e-mail address, chat webhook, push subscription; the alert's message (amount, payee, link)",
     rows: ["alert_targets", "chat_hooks", "push_subs"], recipients: ["resend", "twilio", "slack", "microsoft", "cloudflare"],
     retention: "until an owner removes them, sealed at rest in Purser Cloud; deleted at offboarding, and an e-mail target that is an erased person's own address on erasure ([Cloud](../privacy/retention.md))",
   },
   {
-    id: "R8", name: "The hands-on demo", purpose: "Run the public demo with made-up companies and limit its abuse",
-    basis: "Art. 6(1)(f) running and protecting a public demo", subjects: "Visitors of the demo",
+    id: "R8", controller: "purser", name: "The hands-on demo", purpose: "Run the public demo with made-up companies and limit its abuse",
+    basis: "Art. 6(1)(f) running and protecting a public demo", interests: "Letting anyone try Purser without an account, while keeping one visitor from exhausting the demo or abusing it", subjects: "Visitors of the demo",
     data: "A salted hash of the visitor's address for the day, a visitor token's hash, optional feedback (up to 200 characters)",
     rows: ["try_companies"], recipients: ["cloudflare"], retention: "the demo companies 24 hours; the day's salt a day; feedback 180 days ([Cloud](../privacy/retention.md))",
   },
   {
-    id: "R9", name: "Accounts receivable", purpose: "Send the company's invoices, match the payments that come in, and remind customers who have not paid",
+    id: "R9", controller: "customer", name: "Accounts receivable", purpose: "Send the company's invoices, match the payments that come in, and remind customers who have not paid",
     basis: "Art. 6(1)(b) contracts with customers; (c) bookkeeping", subjects: "Customers who are natural persons (sole traders), the customers' contacts",
     data: "Customers' names and contact e-mail, payers' names and payment references (these on the runner only: Purser Cloud receives invoice numbers and amounts, and a reference to review without the names, accounts and e-mail addresses in it), invoice amounts, payments received and how they were matched, reminders sent",
     rows: ["ar_invoices", "money_loops"], recipients: ["airwallex", "cloudflare"], retention: BOOKS,
@@ -103,7 +112,7 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     // 30 Nov (the owner): /business's form posts to the site's Worker (worker/src/pilotDesk.ts); src/business/pilotRequest.ts
     // holds the purpose, the basis and the period, which /privacy and the privacy docs say too.
-    id: "R10", name: "Pilot requests", purpose: `${PILOT_PURPOSE} sent from /business`,
+    id: "R10", controller: "purser", name: "Pilot requests", purpose: `${PILOT_PURPOSE} sent from /business`,
     basis: PILOT_BASIS, subjects: "People who ask for a pilot for their company",
     data: "Name, company, work e-mail address, an optional message, the time it came in; for ten minutes a key per request against duplicates and the network address against abuse (R6)",
     rows: ["pilot_requests"], recipients: ["cloudflare"],
@@ -113,17 +122,53 @@ export const ACTIVITIES: readonly Activity[] = [
     // 30 Nov (compliance review): the public demo's Ask Purser (cloud/src/ask/) sends the visitor's question, and a file
     // they attach (cloud/src/ask/attach.ts), to Claude with ENGINE_CLAUDE on (cloud/wrangler.try.jsonc); the page says so
     // under its input. Purser keeps neither; no table holds them.
-    id: "R11", name: "Ask Purser on the public demo", purpose: "Answer a visitor's question about Purser and the demo company, from the docs and the demo's records",
-    basis: "Art. 6(1)(f) running a public demo a visitor asks", subjects: "Visitors of the public demo who ask a question",
+    id: "R11", controller: "purser", name: "Ask Purser on the public demo", purpose: "Answer a visitor's question about Purser and the demo company, from the docs and the demo's records",
+    basis: "Art. 6(1)(f) running a public demo a visitor asks", interests: "Answering the question the visitor chose to ask about Purser, with a model that can read the docs and the demo records", subjects: "Visitors of the public demo who ask a question",
     data: "The question's text and any file the visitor attaches (a PDF, CSV, text or picture, up to 5 MB); the visitor is told not to upload real personal data or real invoices",
     rows: [], recipients: ["cloudflare", "anthropic"],
     retention: "not stored by Purser (the file only in the request that asks); Anthropic keeps API inputs as its terms say",
   },
+  {
+    // 30 Nov (compliance review item 1): the public site itself. Its Worker (worker/wrangler.jsonc) keeps Cloudflare's
+    // invocation logs; the pages set no cookie and load no analytics (test/privacy-page.test.ts).
+    id: "R12", controller: "purser", name: "Serving the public website", purpose: "Serve the site's pages and keep the request logs needed to run and fix it",
+    basis: "Art. 6(1)(f) running the website", interests: "Delivering the pages a visitor asks for, and finding faults and abuse in the logs of those requests", subjects: "Visitors of the website",
+    data: "Each request's URL and method and the request metadata Cloudflare's Workers Logs record (which can include the network address and its country); no cookie, no analytics",
+    rows: [], recipients: ["cloudflare"],
+    retention: "Cloudflare's Workers Logs period on the account's plan, not checked yet ([inventory](../privacy/data-inventory.md#purser-cloud-logs))",
+  },
+  {
+    // 30 Nov (compliance review item 1): a question or a data-subject request sent to the contact /privacy publishes,
+    // an e-mail address with Microsoft's Outlook.com. No period was set before; the one below is a proposal.
+    id: "R13", controller: "purser", name: "Privacy questions and data-subject requests", purpose: "Answer a person's question or request about their data, and show it was answered",
+    basis: "Art. 6(1)(c) answering a request under Arts. 12 to 22", subjects: "People who write to the privacy contact",
+    data: "The sender's e-mail address and name, the message and what was done about it",
+    rows: [], recipients: ["microsoft"],
+    retention: "proposed: until answered and a year after, to show it was answered (the owner to confirm)",
+  },
 ];
 
-/** Where each recipient is, from the register: a third country is anything the register does not place in the EU. */
-export function transfers(r: Register = loadRegister()): { id: string; name: string; location: string; third_country: boolean }[] {
-  return r.providers.map((p) => ({ id: p.id, name: p.name, location: p.location, third_country: /United States/.test(p.location) }));
+/** The record's activities by who decides: the company using Purser (Purser its processor) or Purser itself. */
+export const PROCESSOR_ACTIVITIES = ACTIVITIES.filter((a) => a.controller === "customer");
+export const CONTROLLER_ACTIVITIES = ACTIVITIES.filter((a) => a.controller === "purser");
+
+/**
+ * Where each recipient is, from the register (30 Nov, compliance review item 5): a third country is a recipient outside
+ * the EEA in a country without an adequacy decision (./thirdParties.ts chapterV), no longer "anything in the United States".
+ */
+export function transfers(r: Register = loadRegister()): { id: string; name: string; location: string; chapter_v: ChapterV; third_country: boolean }[] {
+  return r.providers.map((p) => { const c = chapterV(p); return { id: p.id, name: p.name, location: p.location, chapter_v: c, third_country: c === "third-country" }; });
+}
+
+/** An activity's transfers in words, from its recipients' Chapter V class and the register's mechanism. */
+export function activityTransfers(a: Activity, r: Register = loadRegister()): string {
+  const out = a.recipients.map((id) => r.providers.find((p) => p.id === id)).filter((p): p is Provider => !!p);
+  const third = out.filter((p) => chapterV(p) === "third-country");
+  const unknown = out.filter((p) => chapterV(p) === "not-recorded");
+  const parts: string[] = [];
+  if (third.length) parts.push(`${third.map((p) => `${p.name.split(" (")[0]} (${p.transfer?.data_country ?? "?"})`).join(", ")}: outside the EEA without adequacy; safeguard: ${third.every((p) => p.transfer?.mechanism === "none recorded") ? "none recorded yet (gap, Art. 46)" : third.map((p) => p.transfer?.mechanism).join(", ")}`);
+  if (unknown.length) parts.push(`${unknown.map((p) => p.name.split(" (")[0]).join(", ")}: country not recorded yet`);
+  return parts.length ? parts.join("; ") : "none: kept in the EEA";
 }
 
 // A Markdown table cell: pipes escaped, newlines folded (split/join, as in controls.ts, so no regex half-escapes).
@@ -134,19 +179,61 @@ export function ropaMarkdown(r: Register = loadRegister()): string {
   const name = (id: string) => r.providers.find((p) => p.id === id)?.name ?? id;
   const inv = inventory();
   const L: string[] = ["<!-- ropa:start: generated by npm run compliance:controls from src/compliance/gdpr.ts; do not edit by hand -->", ""];
-  L.push("| Id | Activity | Purpose | Legal basis | Data subjects | Personal data | Tables (data-classification.md) | Recipients | Kept |", "|---|---|---|---|---|---|---|---|---|");
+  L.push("| Id | Controller | Activity | Purpose | Legal basis | Data subjects | Personal data | Tables (data-classification.md) | Recipients | Kept |", "|---|---|---|---|---|---|---|---|---|---|");
   for (const a of ACTIVITIES) {
     const tables = a.rows.flatMap((first) => inv.find((x) => x.tables[0] === first)?.tables ?? [first]);
     const where = tables.length ? `${tables.length} tables: ${tables.slice(0, 6).map((t) => `\`${t}\``).join(", ")}${tables.length > 6 ? ", …" : ""}` : "none: not stored";
-    L.push(`| ${a.id} | **${cell(a.name)}** | ${cell(a.purpose)} | ${cell(a.basis)} | ${cell(a.subjects)} | ${cell(a.data)} | ${where} | ${cell(a.recipients.map(name).join(", "))} | ${a.retention} |`);
+    L.push(`| ${a.id} | ${a.controller === "purser" ? "Purser" : "the company (Purser processes)"} | **${cell(a.name)}** | ${cell(a.purpose)} | ${cell(a.basis)} | ${cell(a.subjects)} | ${cell(a.data)} | ${where} | ${cell(a.recipients.map(name).join(", "))} | ${a.retention} |`);
   }
-  L.push("", "Transfers outside the EU, per recipient (locations from the [third-party register](third-parties.md)):", "");
-  L.push("| Recipient | Location | Outside the EU | Transfer mechanism recorded |", "|---|---|---|---|");
+  L.push("", "Transfers, per recipient: a transfer is a recipient outside the EEA in a country without an adequacy decision (GDPR Chapter V). Each provider's contracting entity, its country and the Data Privacy Framework check are in the [third-party register](third-parties.md#transfers-gdpr-chapter-v):", "");
+  L.push("| Recipient | Location | Outside the EEA and not adequate | Transfer mechanism recorded |", "|---|---|---|---|");
   const used = new Set(ACTIVITIES.flatMap((a) => a.recipients));
+  const OUT: Record<ChapterV, string> = { "third-country": "**yes**", "not-recorded": "not known: a country is not recorded", "public-chain": "public chain: everywhere its nodes run", adequate: "no: adequate", eea: "no: in the EEA" };
   for (const t of transfers(r).filter((x) => used.has(x.id))) {
-    const outside = t.third_country ? "**yes**" : /not pinned|provider's|not documented|Sandbox|Through|testnet/.test(t.location) ? "not known: the location is not recorded (in full)" : "no";
-    L.push(`| ${t.name} | ${cell(t.location)} | ${outside} | ${t.third_country ? "**none** (gap: GDPR Art. 44)" : "none recorded"} |`);
+    L.push(`| ${t.name} | ${cell(t.location)} | ${OUT[t.chapter_v]} | ${t.third_country ? "**none** (gap: GDPR Art. 44)" : "none recorded"} |`);
   }
   L.push("", "<!-- ropa:end -->");
+  return L.join("\n");
+}
+
+/** Purser itself, as controller: who it is, as /privacy says it (src/redesign/privacy.ts controllerLine), without the address. */
+export const PURSER_CONTROLLER = "Purser's maintainer, a private person in the Netherlands (no company is registered yet); contact: the privacy address published on /privacy";
+
+/**
+ * Purser as controller (Art. 30(1); the facts Art. 13 asks for), for docs/compliance/gdpr.md: per activity Purser
+ * decides, its purpose, basis, the legitimate interests where the basis is (f), recipients, transfers and safeguards,
+ * and retention. /privacy says the same from the same rows.
+ */
+export function controllerRecordMarkdown(r: Register = loadRegister()): string {
+  const name = (id: string) => r.providers.find((p) => p.id === id)?.name ?? id;
+  const L: string[] = ["<!-- controller-record:start: generated by npm run compliance:controls from src/compliance/gdpr.ts; do not edit by hand -->", ""];
+  L.push(`Controller: ${PURSER_CONTROLLER}. No data protection officer is appointed (Art. 37 does not require one for this processing; to be confirmed with the adviser). The supervisory authority is the Autoriteit Persoonsgegevens.`, "");
+  L.push("| Id | Activity | Purpose | Legal basis | Legitimate interests (Art. 6(1)(f)) | Data subjects | Personal data | Recipients | Transfers and safeguards | Kept |", "|---|---|---|---|---|---|---|---|---|---|");
+  for (const a of CONTROLLER_ACTIVITIES) {
+    L.push(`| ${a.id} | **${cell(a.name)}** | ${cell(a.purpose)} | ${cell(a.basis)} | ${a.interests ? `${cell(a.interests)} ([assessment](legitimate-interest.md#${a.id.toLowerCase()}))` : "not on (f)"} | ${cell(a.subjects)} | ${cell(a.data)} | ${cell(a.recipients.map(name).join(", "))} | ${cell(activityTransfers(a, r))} | ${a.retention} |`);
+  }
+  L.push("", "<!-- controller-record:end -->");
+  return L.join("\n");
+}
+
+/**
+ * Purser Cloud's operator as processor (Art. 30(2)), for docs/compliance/gdpr.md: the processor, each controller it
+ * processes for (none yet: no customer), the categories of processing carried out for each, the transfers and the
+ * security measures. One row per customer is added when a data processing agreement is signed.
+ */
+export function processorRecordMarkdown(r: Register = loadRegister()): string {
+  const name = (id: string) => r.providers.find((p) => p.id === id)?.name ?? id;
+  const L: string[] = ["<!-- processor-record:start: generated by npm run compliance:controls from src/compliance/gdpr.ts; do not edit by hand -->", ""];
+  L.push("| Art. 30(2) | Record |", "|---|---|");
+  L.push(`| (a) The processor | ${PURSER_CONTROLLER}; no representative or data protection officer appointed |`);
+  L.push("| (a) The controllers it processes for | **None yet: no customer, no signed data processing agreement.** Each customer is added below when its agreement ([templates/dpa.md](templates/dpa.md)) is signed |");
+  L.push(`| (b) Categories of processing for each controller | ${PROCESSOR_ACTIVITIES.map((a) => `${a.id} ${a.name}`).join("; ")} |`);
+  L.push(`| (c) Transfers to third countries | ${cell(PROCESSOR_ACTIVITIES.map((a) => `${a.id}: ${activityTransfers(a, r)}`).join("; "))} |`);
+  L.push("| (d) Security measures (Art. 32(1)) | [templates/dpa.md, Annex II](templates/dpa.md#annex-ii-technical-and-organisational-measures); [data-classification.md](../security/data-classification.md) |", "");
+  L.push("Per customer (one row each, once signed):", "");
+  L.push("| Customer (controller) | Its contact | Agreement signed | Categories (from those above) | Subprocessors authorised | Transfers it instructed | Archive instruction (offboarding) |", "|---|---|---|---|---|---|---|");
+  L.push("| *none yet* | | | | | | |", "");
+  L.push(`Subprocessors for these categories: ${[...new Set(PROCESSOR_ACTIVITIES.flatMap((a) => a.recipients))].map(name).join(", ")} ([Annex III](templates/dpa.md#annex-iii-subprocessors)).`, "");
+  L.push("<!-- processor-record:end -->");
   return L.join("\n");
 }

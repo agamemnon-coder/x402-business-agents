@@ -4,12 +4,15 @@
 // panel shows (amount, due, payee, the account masked, how far it got: read, checked, approved, paid). Every value is the
 // demo company's record as the tool returned it (made-up data, read only); nothing here is written, computed as money or
 // invented. The page draws every value as text.
+import { reviewIsAi } from "../aiMark.js";
 import type { ToolCtx } from "./tools.js";
 
 export interface InvoiceRow {
   id: string; vendor: string; invoice_no: string; currency: string; total: string; due_date: string;
   status: string; status_words: string; account: string | null; read_by: string | null; findings: number;
   review_note: string | null; paid_at: string | null; proposal_id: string | null;
+  /** Whether a model wrote the review note (30 Nov, compliance review item 8: AI Act Art. 50(2)); null without a note. */
+  review_ai_generated: boolean | null;
 }
 export interface AskCard { kind: "invoices"; title: string; items: InvoiceRow[] }
 
@@ -29,6 +32,8 @@ export function invoiceRow(x: Record<string, unknown>, fallback: Partial<Invoice
     status: str(x.status, 32) || fallback.status || "", status_words: str(x.status_words, 80) || fallback.status_words || "",
     account: last4 ? `…${last4}` : null, read_by: opt(x.read_by, 20), findings: Array.isArray(x.findings) ? x.findings.length : 0,
     review_note: opt(x.review_note, 240), paid_at: opt(x.paid_at, 30), proposal_id: opt(x.proposal_id, 20) ?? fallback.proposal_id ?? null,
+    // Unknown (null) when the record does not say who wrote the note: no mark is better than a wrong one.
+    review_ai_generated: opt(x.review_note, 240) && x.review_by !== undefined ? reviewIsAi(x.review_by) : null,
   };
 }
 

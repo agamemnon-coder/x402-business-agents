@@ -88,5 +88,6 @@ period (and the oldest), and exits 1 when any are, so a scheduled job can alert.
 
 ## Purser Cloud
 
-Purser Cloud has its own rules, applied by its daily job (`cloud/src/privacy.ts`): the books seven years, the security
+Purser Cloud has its own rules, applied by its daily job (`cloud/src/privacy.ts`): the books while the company uses
+Purser, then 30 days after it leaves, or seven years only on its recorded instruction to archive (30 November); the security
 log a year, sessions a day past expiry, exports a day: [docs/privacy/retention.md](../privacy/retention.md).

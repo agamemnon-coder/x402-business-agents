@@ -5,11 +5,14 @@
 > team's reading. **The owner must confirm them with a qualified adviser** (a Dutch tax adviser or lawyer, and a privacy
 > professional) before Purser holds any real company's data. Purser runs on test money only today.
 
-The owner is in the Netherlands, so the GDPR (AVG) applies. Bookkeeping must be kept for **seven years** under Dutch law
-(Article 2:10 of the Civil Code, BW, and Article 52 of the General Taxes Act, AWR). Purser Cloud keeps a closed company's
-bookkeeping until 31 December of the seventh year after its last record (`purgeDay` in
-[cloud/src/privacy.ts](../../cloud/src/privacy.ts)), then purges it. Some records have longer periods (for example, ten years
-for records about immovable property under the VAT rules); the owner must confirm with the adviser whether any apply.
+The owner is in the Netherlands, so the GDPR (AVG) applies. A company must keep its bookkeeping for **seven years** under
+Dutch law (Article 2:10 of the Civil Code, BW, and Article 52 of the General Taxes Act, AWR); that is the company's
+duty. Since 30 November (compliance review) Purser Cloud no longer keeps a departed company's books for those years on
+its own authority: when the company leaves it takes its export, and the books are purged after a **30-day grace
+period** (`graceDay` in [cloud/src/privacy.ts](../../cloud/src/privacy.ts)), unless the company instructs Purser to
+archive them, recorded; only then are they kept until 31 December of the seventh year after their last record
+(`purgeDay`). Some records have longer periods (for example, ten years for records about immovable property under the
+VAT rules); the owner must confirm with the adviser whether an archive instruction should allow for them.
 
 The rules per category, and how offboarding a company applies them, are in [retention.md](retention.md).
 
@@ -19,6 +22,9 @@ The rules per category, and how offboarding a company applies them, are in [rete
   details, its invoices and payments, and the people it adds.
 - **Purser (the operator of Purser Cloud)** processes that data for the company, so it is the company's processor. For
   its own security and abuse controls (the security log, rate limits, the sign-in records), Purser may be a controller.
+  Since 30 November the record of processing says per activity who decides: Purser is controller of the public website,
+  the demo, Ask Purser, pilot requests, privacy requests and the platform's security log (R6, R8, R10 to R13 in
+  [gdpr.md](../compliance/gdpr.md#purser-as-controller-art-301-and-art-13)), and /privacy gives the Art. 13 notice for them.
   The owner must confirm this split with the adviser and sign a data processing agreement (a *verwerkersovereenkomst*)
   with each company before any real data comes in.
 - **The runner** (`src/`) is software a company runs itself. Its ledger file stays with the company, which is the
@@ -29,7 +35,7 @@ The rules per category, and how offboarding a company applies them, are in [rete
 | Key | Basis | Used for |
 |---|---|---|
 | **(b)** | Contract | Running the account: the people of a company, their sign-in, their sessions, the company's messages; and steps taken at a person's request before a contract: answering a pilot request ([below](#pilot-requests-the-sites-worker)) |
-| **(c)** | Legal obligation | Bookkeeping kept seven years (BW 2:10, AWR 52); the company's obligation, which Purser carries out for it |
+| **(c)** | Legal obligation | Bookkeeping kept seven years (BW 2:10, AWR 52); the company's obligation, which Purser carries out for it while the company uses Purser, and after it leaves only on its recorded instruction to archive |
 | **(f)** | Legitimate interest | Security and abuse controls: the security log, rate limits, failed sign-ins, tamper alarms |
 
 ## Purser Cloud: the database (D1)
@@ -56,20 +62,21 @@ tables are also made by their module on first use.
 
 ### Bookkeeping (statutory)
 
-Kept as they are until the purge day; offboarding never changes them. `audit_rows` and `ledger_entries` are hash
+Kept as they are until the purge day (while the company uses Purser: no purge day; after it leaves: 30 days after its
+export, or the archive's day on its recorded instruction); offboarding never changes them. `audit_rows` and `ledger_entries` are hash
 chains: a changed byte would break the chain, so they are kept or deleted whole, never rewritten.
 
 | Table / store | What it holds | Category | Purpose and basis | Retention | How it is deleted |
 |---|---|---|---|---|---|
-| `vendors` (+ `object_history`) | Suppliers: name, bank details (IBAN, BIC), address, contacts; each earlier version | Financial; personal for sole traders and contacts | Legal obligation (c) | Seven years (purge day) | `purgeExpired` |
-| `invoices`, `payments`, `transactions` | Invoices, payments and the transactions register | Financial | Legal obligation (c) | Seven years | `purgeExpired` |
-| `ledger_entries`, `ledger_lines` | The general ledger (hash-chained) | Financial | Legal obligation (c) | Seven years | `purgeExpired` |
-| `audit_rows` | The runner's audit log (hash-chained): who did what, by role or agent | Financial audit evidence | Legal obligation (c) | Seven years | `purgeExpired` |
-| `documents` + R2 `t/<company>/docs/<sha256>` | Invoice PDFs and other documents, by their SHA-256 | Financial; may hold personal data | Legal obligation (c) | Seven years | `purgeExpired` deletes the objects |
-| `inbound_mail` + R2 `t/<company>/mail/<sha256>.eml` | E-mails that brought invoices: sender address, names, the attachment | Financial; personal (sender) | Legal obligation (c): the invoice as received | Seven years | `purgeExpired` |
-| R2 `t/<company>/vault/` | The company engine's document vault | Financial | Legal obligation (c) | Seven years | `purgeExpired` deletes the prefix |
-| `books_pushes` | Which invoice went to which bookkeeping package | Financial | Legal obligation (c) | Seven years | `purgeExpired` |
-| `awx_accounts` | The company's Airwallex account: business name, country, who consented and when | Financial; personal (who consented) | Contract (b), legal obligation (c) | Seven years | `purgeExpired` |
+| `vendors` (+ `object_history`) | Suppliers: name, bank details (IBAN, BIC), address, contacts; each earlier version | Financial; personal for sole traders and contacts | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` |
+| `invoices`, `payments`, `transactions` | Invoices, payments and the transactions register | Financial | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` |
+| `ledger_entries`, `ledger_lines` | The general ledger (hash-chained) | Financial | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` |
+| `audit_rows` | The runner's audit log (hash-chained): who did what, by role or agent | Financial audit evidence | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` |
+| `documents` + R2 `t/<company>/docs/<sha256>` | Invoice PDFs and other documents, by their SHA-256 | Financial; may hold personal data | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` deletes the objects |
+| `inbound_mail` + R2 `t/<company>/mail/<sha256>.eml` | E-mails that brought invoices: sender address, names, the attachment | Financial; personal (sender) | Legal obligation (c): the invoice as received | With the books: the purge day (below) | `purgeExpired` |
+| R2 `t/<company>/vault/` | The company engine's document vault | Financial | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` deletes the prefix |
+| `books_pushes` | Which invoice went to which bookkeeping package | Financial | Legal obligation (c) | With the books: the purge day (below) | `purgeExpired` |
+| `awx_accounts` | The company's Airwallex account: business name, country, who consented and when | Financial; personal (who consented) | Contract (b), legal obligation (c) | With the books: the purge day (below) | `purgeExpired` |
 | `erasures` | A record of each erasure: whose id, when, by whom | Accountability | Legal obligation (c) (GDPR Article 5(2)) | Until the purge | `purgeExpired` |
 
 ### Messages, exports and security

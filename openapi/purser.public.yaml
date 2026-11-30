@@ -3243,7 +3243,7 @@ paths:
       operationId: closeCompany
       tags:
         - Company
-      summary: "Close the company's account: access ends; records are kept until the retention day, then purged."
+      summary: "Close the company's account: access ends; records are kept for a 30-day grace period, then purged (to archive the books seven years, offboard with archive_years: 7)."
       security:
         - bearer:
             - admin
@@ -3267,7 +3267,7 @@ paths:
       operationId: offboardCompany
       tags:
         - Company
-      summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the bookkeeping is kept until the retention day, then purged."
+      summary: "Offboard the company after its export (docs/privacy/retention.md): a signed-in owner, passkey checked in the last five minutes, names the staged export they downloaded and types the company's address. The account closes; names become pseudonyms, e-mails, passkeys, sessions, keys and message targets go; the bookkeeping is kept for a 30-day grace period, or archived seven years when the body says archive_years: 7 (the company's instruction, recorded), then purged."
       requestBody:
         required: true
         content:
@@ -3283,6 +3283,9 @@ paths:
                   type: string
                   minLength: 1
                   maxLength: 80
+                archive_years:
+                  type: number
+                  const: 7
               required:
                 - confirm
                 - export_id

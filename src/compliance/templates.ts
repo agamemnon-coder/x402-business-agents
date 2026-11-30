@@ -5,8 +5,8 @@
 // same providers, criticality, locations and contracts as the register. npm run compliance:controls writes the blocks;
 // test/compliance-templates.test.ts fails when a page is behind. Templates, not legal advice; nothing here is a contract.
 
-import { ACTIVITIES } from "./gdpr.js";
-import { loadRegister, type Criticality, type Provider, type Register } from "./thirdParties.js";
+import { ACTIVITIES, PROCESSOR_ACTIVITIES } from "./gdpr.js";
+import { chapterV, loadRegister, type ChapterV, type Criticality, type Provider, type Register } from "./thirdParties.js";
 
 // A Markdown table cell: pipes escaped, newlines folded (split/join, as in controls.ts, so no regex half-escapes).
 const cell = (s: string) => s.split("|").join("\\|").split("\n").join(" ");
@@ -18,7 +18,7 @@ export function personalDataRecipients(r: Register = loadRegister()): Provider[]
 }
 
 /** The activities of the record of processing (R1 to R9) whose data a provider receives. */
-const activitiesOf = (id: string) => ACTIVITIES.filter((a) => a.recipients.includes(id)).map((a) => a.id);
+const activitiesOf = (id: string, of: readonly (typeof ACTIVITIES)[number][] = ACTIVITIES) => of.filter((a) => a.recipients.includes(id)).map((a) => a.id);
 
 /** Which of Purser's parts calls a provider, from the register's code paths. */
 export function calledFrom(p: Provider): string {
@@ -35,20 +35,20 @@ export const ART30_PARTS: Record<Criticality, string> = {
   "not-in-product": "none: not an ICT service the product uses",
 };
 
-/** Where a provider sits for Chapter V: outside the EU, unknown, or a public chain. */
-export type TransferClass = "third-country" | "not-recorded" | "public-chain" | "eu";
-export function transferClass(p: Provider): TransferClass {
-  if (/United States/.test(p.location)) return "third-country";
-  if (/testnet/i.test(p.location)) return "public-chain";
-  if (/not pinned|provider's|not documented|Sandbox|Through/.test(p.location)) return "not-recorded";
-  return "eu";
-}
+/**
+ * Where a provider sits for Chapter V (30 Nov, compliance review item 5): outside the EEA and not adequate, adequate,
+ * in the EEA, unknown, or a public chain, from the register's per-provider transfer fields (./thirdParties.ts chapterV),
+ * no longer from whether its location reads "United States".
+ */
+export type TransferClass = ChapterV;
+export const transferClass = (p: Provider): TransferClass => chapterV(p);
 
 const MECHANISM: Record<TransferClass, string> = {
-  "third-country": "**Needed.** The EU-US Data Privacy Framework only if the recipient is listed under it for this data on the day; otherwise Standard Contractual Clauses (Module 3 from Purser Cloud's operator, Module 2 where the business contracts directly) with a transfer impact assessment",
-  "not-recorded": "**Not known until the location is.** Record where the data is processed; if outside the EEA and with no adequacy decision, Standard Contractual Clauses with a transfer impact assessment",
+  "third-country": "**Needed.** The EU-US Data Privacy Framework only if the recipient is listed under it for this data on the day; otherwise Standard Contractual Clauses (Module 3 from Purser Cloud's operator, Module 2 where the business contracts directly) with a transfer impact assessment ([template](templates/tia.md))",
+  "not-recorded": "**Not known until the location is.** Record the contracting entity, its country and where the data is processed; if outside the EEA and with no adequacy decision, Standard Contractual Clauses with a transfer impact assessment",
   "public-chain": "**None can cover it.** A public chain is copied wherever its nodes run: keep personal data off it",
-  eu: "Not needed while the data stays in the EU",
+  adequate: "Not needed beyond the adequacy decision (Art. 45); record which decision",
+  eea: "Not needed while the data stays in the EEA",
 };
 
 /** The DORA Art. 30 table of docs/compliance/templates/ict-contract-clauses.md: every provider of the register. */
@@ -77,7 +77,7 @@ export function subprocessorsBlock(r: Register = loadRegister()): string {
   L.push("| Subprocessor | Service | Data it receives (register: Restricted and Secret) | Activities | Called from | Location (register) | Terms today (register) |", "|---|---|---|---|---|---|---|");
   for (const p of list) {
     const data = p.data_shared.filter((d) => d.level === "Restricted" || d.level === "Secret").map((d) => `${d.what} (${d.level})`).join("; ");
-    L.push(`| **${cell(p.name)}** | ${cell(p.service)} | ${cell(data)} | ${activitiesOf(p.id).join(", ")} | ${calledFrom(p)} | ${cell(p.location)} | ${cell(p.contract)} |`);
+    L.push(`| **${cell(p.name)}** | ${cell(p.service)} | ${cell(data)} | ${activitiesOf(p.id, PROCESSOR_ACTIVITIES).join(", ")} | ${calledFrom(p)} | ${cell(p.location)} | ${cell(p.contract)} |`);
   }
   L.push("", "<!-- subprocessors:end -->");
   return L.join("\n");
@@ -88,12 +88,12 @@ export function transfersBlock(r: Register = loadRegister()): string {
   const list = personalDataRecipients(r);
   const n = (c: TransferClass) => list.filter((p) => transferClass(p) === c).length;
   const L = ["<!-- transfers:start: generated by npm run compliance:controls from docs/compliance/third-parties.json and src/compliance/gdpr.ts; do not edit by hand -->", ""];
-  L.push(`${list.length} providers receive personal data: ${n("third-country")} in the United States, ${n("not-recorded")} whose location the repository does not record in full, ${n("public-chain")} public chain${n("public-chain") === 1 ? "" : "s"}. A transfer mechanism is recorded for none of them.`, "");
-  L.push("| Recipient | Location (register) | Activities | Outside the EU | Mechanism it would need | Recorded today |", "|---|---|---|---|---|---|");
+  L.push(`${list.length} providers receive personal data: ${n("third-country")} outside the EEA in a country without an adequacy decision (their Data Privacy Framework listing not checked), ${n("not-recorded")} whose contracting entity or location the repository does not record, ${n("public-chain")} public chain${n("public-chain") === 1 ? "" : "s"}${n("adequate") + n("eea") ? `, ${n("adequate")} adequate, ${n("eea")} in the EEA` : ""}. A transfer mechanism is recorded for none of them. Per provider's entity, country and DPF check: [third-parties.md](third-parties.md#transfers-gdpr-chapter-v).`, "");
+  L.push("| Recipient | Location (register) | Activities | Outside the EEA and not adequate | Mechanism it would need | Recorded today |", "|---|---|---|---|---|---|");
   for (const p of list) {
     const c = transferClass(p);
-    const outside = c === "third-country" ? "**yes**" : c === "public-chain" ? "everywhere its nodes run" : c === "not-recorded" ? "not known" : "no";
-    L.push(`| **${cell(p.name)}** | ${cell(p.location)} | ${activitiesOf(p.id).join(", ")} | ${outside} | ${MECHANISM[c]} | none |`);
+    const outside = c === "third-country" ? "**yes**" : c === "public-chain" ? "everywhere its nodes run" : c === "not-recorded" ? "not known" : c === "adequate" ? "no: adequate" : "no";
+    L.push(`| **${cell(p.name)}** | ${cell(p.location)} | ${activitiesOf(p.id).join(", ")} | ${outside} | ${MECHANISM[c]} | ${cell(p.transfer?.mechanism === "none recorded" || !p.transfer ? "none" : p.transfer.mechanism)} |`);
   }
   L.push("", "<!-- transfers:end -->");
   return L.join("\n");
