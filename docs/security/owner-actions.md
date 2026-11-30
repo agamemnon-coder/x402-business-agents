@@ -158,6 +158,22 @@ elke merge. Daarna:
 Laat `tap-interop` buiten de verplichte checks: die draait alleen als bepaalde paden veranderen, en een verplichte check
 die niet draait houdt de pull request vast.
 
+## The audit checkpoint secret for Purser Cloud's engine (30 November)
+
+Purser Cloud's hosted engine signs audit checkpoints per company once this Worker secret is set; until then it runs as
+before and `GET /v1/engine` says `audit_checkpoints.state: "off"` ([security.md](../security.md#in-purser-clouds-hosted-engine-30-november)).
+On your own computer, once per deployment (the value goes straight from `openssl` to Cloudflare, never to a file or a chat):
+
+```bash
+openssl rand -base64 32 | worker/node_modules/.bin/wrangler secret put PURSER_CLOUD_CHECKPOINT_KEY -c cloud/wrangler.jsonc
+openssl rand -base64 32 | worker/node_modules/.bin/wrangler secret put PURSER_CLOUD_CHECKPOINT_KEY -c cloud/wrangler.try.jsonc
+```
+
+Each deployment gets its own value. The secret cannot be read back from Cloudflare: a lost one means every company's
+checkpoints start afresh by hand, so rotate it only as [key-management.md](key-management.md#rotation) says
+(`PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS`), never by setting a new value alone. After the next request to a company's
+engine, check that `GET /v1/engine` shows `audit_checkpoints.state: "ok"`.
+
 ## A second platform admin key, for owner recoveries (20 November)
 
 An owner recovery in Purser Cloud now takes two platform admins: one named admin key asks, a different one approves

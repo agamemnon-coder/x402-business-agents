@@ -48,8 +48,14 @@ const EN_NEXT = EN_DUE.replace(/BTX-2026-21/g, "BTX-2026-22").replace("1,554.62"
 /** Local workerd drops an idle object's memory after about 10 s (measured here on 12 November 2026 with a temporary time stamp in the host: the same after 5 s idle, a new one after 12 s). */
 const IDLE_MS = 12_000;
 
-/** The product's configuration (documents in R2) and the engine's own deployment (cloud/wrangler.try.jsonc: no R2, the documents in D1). */
-const CONFIGS = [{ file: "cloud/wrangler.jsonc" }, { file: "cloud/wrangler.try.jsonc" }];
+/**
+ * The product's configuration (documents in R2) and the engine's own deployment (cloud/wrangler.try.jsonc: no R2, the
+ * documents in D1). The second runs with signed audit checkpoints on (30 Nov; cloud/src/engine/checkpoints.ts), the
+ * first without, as before.
+ */
+const CONFIGS = [{ file: "cloud/wrangler.jsonc", checkpoints: false }, { file: "cloud/wrangler.try.jsonc", checkpoints: true }];
+/** A test value, not a secret: the checkpoint secret of this local Worker. */
+const CHECKPOINT_SECRET = "test-only-cloud-checkpoint-secret-workerd-0123456789abcd";
 
 if (!D1) {
   describe("the engine in a Durable Object per company, behind the cloud's routes (local workerd)", () => {
@@ -57,7 +63,7 @@ if (!D1) {
   });
 }
 
-for (const { file } of D1 ? CONFIGS : []) describe(`the engine in a Durable Object per company, behind the cloud's routes (local workerd, ${file})`, () => {
+for (const { file, checkpoints } of D1 ? CONFIGS : []) describe(`the engine in a Durable Object per company, behind the cloud's routes (local workerd, ${file})`, () => {
   const config = cloudWranglerConfig(resolve(file));
   let dir: string;
   let workerd: Workerd | undefined;
@@ -100,7 +106,7 @@ for (const { file } of D1 ? CONFIGS : []) describe(`the engine in a Durable Obje
       durable_objects: config.durable_objects, migrations: config.migrations, define: config.define, alias: aliasOf(config), rules: config.rules,
       d1_databases: [{ binding: config.d1_databases[0]!.binding, database_name: config.d1_databases[0]!.database_name, database_id: "00000000-0000-0000-0000-000000000001" }],
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),
-      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", SESSION_SECRET, ADMIN_TOKEN_SHA256 },
+      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", SESSION_SECRET, ADMIN_TOKEN_SHA256, ...(checkpoints ? { PURSER_CLOUD_CHECKPOINT_KEY: CHECKPOINT_SECRET } : {}) },
     }));
     workerd = await wrangler.unstable_startWorker({ config: join(dir, "wrangler.json"), dev: { persist: false, watch: false, remote: false, inspector: false, logLevel: "error", server: { hostname: "127.0.0.1", port: 0 } } });
     await workerd.ready;
@@ -125,6 +131,7 @@ for (const { file } of D1 ? CONFIGS : []) describe(`the engine in a Durable Obje
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     expect(r.json).toMatchObject({ mode: "test_money", passkey: null, chains: { audit: true, ledger: true } });
     expect(Number((r.json.balances as Record<string, string>).EUR)).toBeGreaterThan(0);
+    expect(r.json.audit_checkpoints).toMatchObject(checkpoints ? { state: "ok", key_id: expect.stringMatching(/^[0-9a-f]{16}$/) } : { state: "off" });
   });
 
   it("takes the upload across the object's stub: the bytes arrive whole, read by the engine's own PDF reader", async () => {
@@ -303,6 +310,10 @@ for (const { file } of D1 ? CONFIGS : []) describe(`the engine in a Durable Obje
     expect(r.json, JSON.stringify(r.json)).toMatchObject({ status: "approved", settled: { invoice_status: "paid", transfer_status: "PAID", fed: true, error: null } });
     expect((r.json.settled as Settled).ledger_entries).toBeGreaterThan(entries);
     expect((await req("GET", "/v1/engine", { key: A.session })).json.chains).toEqual({ audit: true, ledger: true });
+    // Signed after every money row, in the object's SQLite, and still matching after the object started again.
+    const cps = (await req("GET", "/v1/engine", { key: A.session })).json.audit_checkpoints as { state: string; latest: { n: number } | null };
+    expect(cps).toMatchObject(checkpoints ? { state: "ok" } : { state: "off", latest: null });
+    if (checkpoints) expect(cps.latest!.n).toBeGreaterThan((before.audit_checkpoints as { latest: { n: number } }).latest.n);
     const paid = ((await req("GET", "/v1/invoices", { key: A.session })).json.items as { id: string; status: string }[]).filter((i) => i.status === "paid").map((i) => i.id).sort();
     expect(paid).toEqual(["AP-0001", next.id]);
   }, 90_000);
