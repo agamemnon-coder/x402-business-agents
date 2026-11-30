@@ -88,12 +88,20 @@ export interface PurserOptions {
   /** Aborts every request of this client, and any wait before a retry, when it fires. */
   signal?: AbortSignal;
   /**
-   * How many more times a read (GET) is tried after a 429 or a 5xx answer: 2 by default, 0 for none. It waits as the
-   * answer's Retry-After says (seconds or a date, at most a minute), else 0.5 s, 1 s, 2 s... with jitter. Filing a
-   * payment (a POST) is never tried again by the client.
+   * How many more times a request is tried after a 429 or a 5xx answer: 2 by default, 0 for none. It waits as the
+   * answer's Retry-After says (seconds or a date, at most a minute), else 0.5 s, 1 s, 2 s... with jitter. A read (GET)
+   * always; a POST only when it carries an Idempotency-Key (the default), so the server files it once.
    */
   retries?: number;
+  /**
+   * Whether each POST carries an Idempotency-Key (a new random UUID, or the one the call gives): true by default. The
+   * server answers the same key and body with the first answer for 24 hours. false: no key, and a POST is never tried again.
+   */
+  idempotencyKeys?: boolean;
 }
+
+/** Per call: the Idempotency-Key to send (your own order or job id), instead of one the client makes. */
+export interface PostOptions { idempotencyKey?: string }
 
 /** Whether an answer's status is worth asking again (a read only): too many requests, or the server's fault. */
 export const RETRYABLE = (status: number): boolean => status === 429 || (status >= 500 && status <= 599);
@@ -124,6 +132,7 @@ export class Purser {
   readonly #timeoutMs: number;
   readonly #signal: AbortSignal | undefined;
   readonly #retries: number;
+  readonly #idempotencyKeys: boolean;
 
   constructor(o: PurserOptions) {
     const url = new URL(o.baseUrl);
@@ -139,6 +148,7 @@ export class Purser {
     };
     this.#timeoutMs = whole(o.timeoutMs, 30_000, "timeoutMs");
     this.#retries = whole(o.retries, 2, "retries");
+    this.#idempotencyKeys = o.idempotencyKeys ?? true;
     this.#signal = o.signal;
   }
 
@@ -147,13 +157,15 @@ export class Purser {
     return new Purser({ baseUrl: env.PURSER_BASE_URL || env.PURSER_URL || "", apiKey: env.PURSER_API_KEY ?? "" });
   }
 
-  async #call<T>(op: OperationId, id?: string, query?: Record<string, string | number | undefined>): Promise<T> {
+  async #call<T>(op: OperationId, id?: string, query?: Record<string, string | number | undefined>, post: PostOptions = {}): Promise<T> {
     const [method, path] = OPERATIONS[op];
     if (path.includes("{id}") && !(id && ID.test(id))) throw new Error(`${op} needs an id like AP-0004 or P-0009`);
     const qs = new URLSearchParams(Object.entries(query ?? {}).filter((e): e is [string, string | number] => e[1] !== undefined).map(([k, v]) => [k, String(v)]));
     const search = qs.toString();
     const url = `${this.#base}${path.replace("{id}", encodeURIComponent(id ?? ""))}${search ? `?${search}` : ""}`;
-    const res = await this.#send(url, method);
+    const key = method === "POST" ? (post.idempotencyKey ?? (this.#idempotencyKeys ? crypto.randomUUID() : undefined)) : undefined;
+    if (key !== undefined && !/^[\x21-\x7e]{1,255}$/.test(key)) throw new Error("idempotencyKey is 1 to 255 printable characters without spaces");
+    const res = await this.#send(url, method, key);
     const text = await res.text();
     let body: unknown = null;
     try { body = text ? JSON.parse(text) : null; } catch { /* not JSON: said below */ }
@@ -165,15 +177,18 @@ export class Purser {
     return body as T;
   }
 
-  /** One request, with the timeout and the client's signal; a read tried again after a 429 or a 5xx, as `retries` says. */
-  async #send(url: string, method: string): Promise<Response> {
-    const tries = method === "GET" ? this.#retries + 1 : 1;
+  /**
+   * One request, with the timeout and the client's signal; tried again after a 429 or a 5xx, as `retries` says, when it
+   * is a read or carries an Idempotency-Key (every try the same key).
+   */
+  async #send(url: string, method: string, idempotencyKey?: string): Promise<Response> {
+    const tries = method === "GET" || idempotencyKey !== undefined ? this.#retries + 1 : 1;
     for (let attempt = 1; ; attempt++) {
       this.#signal?.throwIfAborted();
       const signals = [this.#signal, this.#timeoutMs ? AbortSignal.timeout(this.#timeoutMs) : undefined].filter((x): x is AbortSignal => x !== undefined);
       const res = await this.#fetch(url, {
         method,
-        headers: { authorization: `Bearer ${this.#key}`, accept: "application/json", "user-agent": USER_AGENT },
+        headers: { authorization: `Bearer ${this.#key}`, accept: "application/json", "user-agent": USER_AGENT, ...(idempotencyKey !== undefined ? { "idempotency-key": idempotencyKey } : {}) },
         ...(signals.length ? { signal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) } : {}),
       });
       if (attempt >= tries || !RETRYABLE(res.status)) return res;
@@ -223,7 +238,7 @@ export class Purser {
    * File an invoice's payment for the CFO's approval (a key with the propose scope). Nothing is paid until the CFO signs
    * these exact terms with their passkey in Purser Cloud. A 409 PurserError says why Purser would not file it.
    */
-  proposePayment(invoiceId: string): Promise<ProposeAnswer> { return this.#call("proposePayment", invoiceId); }
+  proposePayment(invoiceId: string, o: PostOptions = {}): Promise<ProposeAnswer> { return this.#call("proposePayment", invoiceId, undefined, o); }
 
   /** Where a proposal stands: PENDING_APPROVAL until the CFO's passkey, then APPROVED and EXECUTED, or REJECTED or EXPIRED. */
   async getProposal(id: string): Promise<Proposal> {

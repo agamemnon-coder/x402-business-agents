@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import re
+import time
+import uuid
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -33,6 +36,21 @@ OPERATIONS: Dict[str, tuple] = {
 
 _LOCAL = {"localhost", "127.0.0.1", "::1"}
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,120}$")
+_KEY = re.compile(r"^[\x21-\x7e]{1,255}$")
+
+
+def _retryable(status: int) -> bool:
+    """Whether an answer is worth asking again: too many requests, or the server's fault."""
+    return status == 429 or 500 <= status <= 599
+
+
+def _delay(attempt: int, retry_after: Optional[str]) -> float:
+    """Seconds before retry n (1 for the first): Retry-After in seconds when given (at most a minute), else backoff with jitter."""
+    v = (retry_after or "").strip()
+    if v.isdigit():
+        return min(int(v), 60)
+    base = min(0.5 * 2 ** (attempt - 1), 8.0)
+    return base / 2 + random.random() * base / 2
 
 
 class PurserError(Exception):
@@ -50,9 +68,13 @@ class Purser:
 
     base_url: your Purser Cloud (https; http only for localhost).
     api_key: an API key (pck_...) from the environment, never from code. read to read; read and propose to file payments.
+    retries: how many more times a request is tried after a 429 or a 5xx (2 by default): a read always, a POST only when
+        it carries an Idempotency-Key, so the server files it once.
+    idempotency_keys: whether each POST carries an Idempotency-Key (a new random UUID, or the call's own): True by
+        default. False: no key, and a POST is never tried again.
     """
 
-    def __init__(self, base_url: str, api_key: str, timeout: float = 30.0) -> None:
+    def __init__(self, base_url: str, api_key: str, timeout: float = 30.0, retries: int = 2, idempotency_keys: bool = True) -> None:
         url = urllib.parse.urlsplit(base_url)
         if not (url.scheme == "https" or (url.scheme == "http" and url.hostname in _LOCAL)) or not url.netloc:
             raise ValueError("base_url must be https (http only for localhost)")
@@ -61,6 +83,10 @@ class Purser:
         self._base = f"{url.scheme}://{url.netloc}"
         self._key = api_key
         self._timeout = timeout
+        if not isinstance(retries, int) or retries < 0:
+            raise ValueError("retries must be a whole number, 0 or more")
+        self._retries = retries
+        self._idempotency_keys = idempotency_keys
 
     def __repr__(self) -> str:  # never the key
         return f"Purser({self._base!r})"
@@ -71,7 +97,7 @@ class Purser:
         e = os.environ if env is None else env
         return cls(e.get("PURSER_BASE_URL") or e.get("PURSER_URL") or "", e.get("PURSER_API_KEY", ""))
 
-    def _call(self, op: str, id: Optional[str] = None, query: Optional[Dict[str, Any]] = None) -> Any:
+    def _call(self, op: str, id: Optional[str] = None, query: Optional[Dict[str, Any]] = None, idempotency_key: Optional[str] = None) -> Any:
         method, path = OPERATIONS[op]
         if "{id}" in path:
             if not id or not _ID.match(id):
@@ -79,17 +105,34 @@ class Purser:
             path = path.replace("{id}", urllib.parse.quote(id, safe=""))
         q = {k: str(v) for k, v in (query or {}).items() if v is not None}
         url = self._base + path + (f"?{urllib.parse.urlencode(q)}" if q else "")
-        req = urllib.request.Request(url, method=method, headers={"authorization": f"Bearer {self._key}", "accept": "application/json", "user-agent": f"purser-python/{__version__}"})
-        try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as res:
-                text = res.read().decode("utf-8")
-        except urllib.error.HTTPError as e:
-            raw = e.read().decode("utf-8", "replace")
+        headers = {"authorization": f"Bearer {self._key}", "accept": "application/json", "user-agent": f"purser-python/{__version__}"}
+        key = None
+        if method == "POST":
+            key = idempotency_key if idempotency_key is not None else (str(uuid.uuid4()) if self._idempotency_keys else None)
+            if key is not None:
+                if not _KEY.match(key):
+                    raise ValueError("idempotency_key is 1 to 255 printable characters without spaces")
+                headers["idempotency-key"] = key
+        # A read, or a POST under its Idempotency-Key (every try the same key), is tried again after a 429 or a 5xx.
+        tries = self._retries + 1 if method == "GET" or key is not None else 1
+        attempt = 0
+        while True:
+            attempt += 1
+            req = urllib.request.Request(url, method=method, headers=headers)
             try:
-                body = json.loads(raw)
-            except ValueError:
-                body = {}
-            raise PurserError(e.code, body.get("code", "error"), body.get("error", f"HTTP {e.code}")) from None
+                with urllib.request.urlopen(req, timeout=self._timeout) as res:
+                    text = res.read().decode("utf-8")
+                break
+            except urllib.error.HTTPError as e:
+                raw = e.read().decode("utf-8", "replace")
+                if attempt < tries and _retryable(e.code):
+                    time.sleep(_delay(attempt, e.headers.get("retry-after")))
+                    continue
+                try:
+                    body = json.loads(raw)
+                except ValueError:
+                    body = {}
+                raise PurserError(e.code, body.get("code", "error"), body.get("error", f"HTTP {e.code}")) from None
         try:
             return json.loads(text)
         except ValueError:
@@ -136,13 +179,14 @@ class Purser:
         """The engine's invoices: whether each can be proposed (payable) and its proposal, if one was filed."""
         return self._call("listPayableInvoices")["items"]
 
-    def propose_payment(self, invoice_id: str) -> Dict[str, Any]:
+    def propose_payment(self, invoice_id: str, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
         """File an invoice's payment for the CFO's approval (a key with the propose scope).
 
         Nothing is paid until the CFO signs these exact terms with their passkey in Purser Cloud. A PurserError with
-        status 409 says why Purser would not file it.
+        status 409 says why Purser would not file it. idempotency_key: your own (an order or job id) instead of a new
+        UUID; the same key and request within 24 hours answers as the first time.
         """
-        return self._call("proposePayment", invoice_id)
+        return self._call("proposePayment", invoice_id, idempotency_key=idempotency_key)
 
     def get_proposal(self, proposal_id: str) -> Dict[str, Any]:
         """Where a proposal stands: PENDING_APPROVAL until the CFO's passkey, then APPROVED and EXECUTED, or REJECTED or EXPIRED."""

@@ -9,6 +9,7 @@ import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { approveRecovery, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
+import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
 import { allTransactions, BadRequest, insights, invoiceDocument, ledgerEntries, listInvoices, listPayments, listTransactions, listVendors, oneInvoice, oneTransaction, paged, report, transactionSummary } from "./read.js";
 import { registerCsv } from "../../src/money/registerShape.js";
@@ -1364,6 +1365,14 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     }
     // A company that writes to its engine is in tonight's autopilot (cloud/src/edge/autopilot.ts).
     if (env.engine && ctx.caller && isEngineWrite(req.method, hit.r.path)) await noteEngineCompany(env.sql, ctx.caller.tenantId, now);
+    // Idempotency-Key on the engine's money routes (./idempotency.ts): the same key and body answers as the first time.
+    const op = `${req.method} ${hit.r.path}`;
+    const idemKey = ctx.caller && IDEMPOTENT_ROUTES.has(op) ? idempotencyKeyOf(req) : null;
+    if (idemKey !== null) {
+      const text = await readCapped(req, 1_000_000);
+      ctx.req = new Request(req.url, { method: req.method, headers: req.headers, ...(text ? { body: text } : {}) });
+      return await idempotent(env.sql, { tenantId: ctx.caller!.tenantId, key: idemKey, route: op, fingerprint: await fingerprintOf(req.method, url.pathname, text), now }, () => hit.r.run(ctx));
+    }
     return await hit.r.run(ctx);
   } catch (e) {
     if (e instanceof AuthError) {
@@ -1393,6 +1402,7 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof TryRefused) return tryError(json, e.status, e.code, e.message);
     if (e instanceof SwitchRefused) return tryError(json, 400, "bad_request", e.message);
     if (e instanceof ConnectRefused) return err(e.status, e.message);
+    if (e instanceof IdempotencyRefused) return err(e.status, e.message);
     // A write that lost a race with another request for the same company: nothing of it was written.
     if (e instanceof WriteConflict) return err(409, "another change for this company landed at the same time; nothing of this request was written: send it again");
     // Nothing internal leaks: the caller gets a reference, the log gets the error.
@@ -1414,6 +1424,11 @@ const ERROR = (description: string) => ({ description, content: { "application/j
 const ERRORS: Record<string, [number, string]> = { BadRequest: [400, "A request that does not fit"], Unauthorized: [401, "Not signed in"], Forbidden: [403, "Not allowed"], NotFound: [404, "Not found (also: another company's object)"], RateLimited: [429, "Rate limited"] };
 const STANDARD_ERRORS = Object.fromEntries(Object.entries(ERRORS).map(([name, [status]]) => [status, { $ref: `#/components/responses/${name}` }]));
 
+/** The Idempotency-Key header of the engine's money routes (./idempotency.ts). */
+const IDEMPOTENCY_PARAMETER = { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", minLength: 1, maxLength: 255, pattern: "^[\\x21-\\x7e]+$" },
+  description: `Optional; any unique value, such as a UUID (the SDKs send one on every POST). Per company and key, for ${IDEMPOTENCY_HOURS} hours: the same key with the same method, path and body answers the first answer's status and body again (header Idempotent-Replayed: true) and nothing runs twice; with another body or route, 422; while the first request still runs, 409. A 5xx or 429 is not kept: send the same key again.` };
+const IDEMPOTENCY_ERRORS = { 409: ERROR("Refused by the engine (the sentence says why), or a request with this Idempotency-Key still running"), 422: ERROR("This Idempotency-Key was used for another request in the last 24 hours") };
+
 /** OpenAPI 3.1, generated from the route table. */
 /** The read API alone: every GET a read-scoped key may call (no admin, sync, platform or hands-on demo route). */
 const isReadRoute = (r: { method: string; path: string; need: string }) => r.method === "GET" && r.need === "read" && r.path.startsWith("/v1/") && !r.path.startsWith("/v1/try") && !r.path.startsWith("/v1/engine") && !r.path.startsWith("/v1/edge");
@@ -1422,7 +1437,8 @@ export function openApi(origin: string, o: { readOnly?: boolean } = {}): Record<
   const paths: Record<string, Record<string, unknown>> = {};
   for (const r of o.readOnly ? ROUTES.filter(isReadRoute) : ROUTES) {
     const op = `${r.method} ${r.path}`, extra = SDK_OPERATIONS[op], reqBody = BODIES[op];
-    const params = [...[...r.path.matchAll(/\{(\w+)\}/g)].map((m) => ({ name: m[1], in: "path", required: true, schema: { type: "string" } })), ...(extra?.parameters ?? [])];
+    const idem = IDEMPOTENT_ROUTES.has(op);
+    const params = [...[...r.path.matchAll(/\{(\w+)\}/g)].map((m) => ({ name: m[1], in: "path", required: true, schema: { type: "string" } })), ...(extra?.parameters ?? []), ...(idem ? [IDEMPOTENCY_PARAMETER] : [])];
     (paths[r.path] ??= {})[r.method.toLowerCase()] = {
       operationId: operationIdOf(r.method, r.path),
       tags: [tagOf(r.path, r.need)],
@@ -1434,7 +1450,7 @@ export function openApi(origin: string, o: { readOnly?: boolean } = {}): Record<
       ...(ASSERTION_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": SESSION_ONLY_ROUTES.has(`${r.method} ${r.path}`) ? "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count" : "always for a session: a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count" }
         : ALWAYS_STEP_UP_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": "always: a signed-in owner, passkey checked in the last five minutes" }
         : STEP_UP_ROUTES.has(`${r.method} ${r.path}`) ? { "x-purser-step-up": SESSION_ONLY_ROUTES.has(`${r.method} ${r.path}`) ? "a signed-in owner; when the company asks again before sensitive changes, passkey checked in the last five minutes" : "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes" } : {}),
-      responses: { ...(extra?.ok ? { [extra.ok.status]: { description: extra.ok.description, content: extra.ok.content } } : { 200: { description: "OK" } }), ...STANDARD_ERRORS },
+      responses: { ...(extra?.ok ? { [extra.ok.status]: { description: extra.ok.description, content: extra.ok.content } } : { 200: { description: "OK" } }), ...STANDARD_ERRORS, ...(idem ? IDEMPOTENCY_ERRORS : {}) },
     };
   }
   return {

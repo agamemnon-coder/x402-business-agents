@@ -627,3 +627,9 @@ CREATE TABLE IF NOT EXISTS engine_checkpoint_keys (tenant_id TEXT NOT NULL, key_
 -- ENGINE.jurisdiction("eu")) or 'global' (the object made before 30 Nov, without one). No row: 'global', so an existing
 -- company keeps reading the object it has; a new company gets a row when it is made.
 CREATE TABLE IF NOT EXISTS engine_placements (tenant_id TEXT PRIMARY KEY, jurisdiction TEXT NOT NULL CHECK (jurisdiction IN ('eu', 'global')), at TEXT NOT NULL);
+
+-- Idempotency-Key on the engine's money routes, 30 November (cloud/migrations/0016_idempotency.sql adds it to an older
+-- database; cloud/src/idempotency.ts): one row per company and key, for 24 hours, with the request's fingerprint and the
+-- first answer (NULL while it runs).
+CREATE TABLE IF NOT EXISTS idempotency_keys (tenant_id TEXT NOT NULL, key TEXT NOT NULL, route TEXT NOT NULL, fingerprint TEXT NOT NULL, status INTEGER, content_type TEXT, body TEXT, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, PRIMARY KEY (tenant_id, key));
+CREATE INDEX IF NOT EXISTS idempotency_keys_expiry ON idempotency_keys (expires_at);
