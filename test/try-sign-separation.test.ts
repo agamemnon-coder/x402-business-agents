@@ -154,7 +154,8 @@ describe("/try/sign in the bundle (TRY_SIGN_ENABLED)", () => {
     expect(csp).toBe(on.csp.trySign);
     // One inline script, hashed; the data block is JSON, not a script; nothing else may run.
     const scripts = [...html.matchAll(/<script(?: [^>]*)?>([\s\S]*?)<\/script>/g)];
-    const code = scripts.filter((m) => !m[0].startsWith('<script type="application/json"'));
+    // 30 Nov (the owner): the JSON-LD block (application/ld+json) is data too.
+    const code = scripts.filter((m) => !m[0].startsWith('<script type="application/json"') && !m[0].startsWith('<script type="application/ld+json"'));
     expect(code).toHaveLength(1);
     const hash = createHash("sha256").update(code[0]![1]!, "utf8").digest("base64");
     expect(csp).toContain(`script-src 'sha256-${hash}'`);

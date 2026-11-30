@@ -6,7 +6,8 @@ import { Script } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { consoleCsp } from "../cloud/src/console.js";
 import * as COPY from "../cloud/src/tryCopy.js";
-import { BOOKS_JS, PROOF_URL, RUNS_URL, SIGN_JS, TRY_WAVE_JS, tryPage } from "../cloud/src/tryPage.js";
+import { BOOKS_JS, NOSCRIPT_LEAD, PROOF_URL, RUNS_URL, SIGN_JS, TRY_WAVE_JS, tryPage } from "../cloud/src/tryPage.js";
+import { FILM_URL } from "../src/config/brand.js";
 import { AMOUNT_JS, normaliseAmount } from "../cloud/src/try/amount.js";
 import { liveRuns } from "../src/redesign/runs.js";
 import { ICONS } from "../src/ui/icons.js";
@@ -177,7 +178,14 @@ describe("the page", () => {
     // stays counted here, its menu is held by test/site-header-shared.test.ts.
     const own = html.replace(siteHeader("try"), `<header>${COPY.CHROME.brand}</header>`);
     expect(own).not.toBe(html);
-    expect(textOutsideTags(withoutBlocks(own, ["script", "style", "title", "svg"])).trim().split(/\s+/)).toEqual([COPY.CHROME.brand]);
+    // 30 Nov (the owner): the <noscript> block (cloud/src/tryPage.ts noscriptHtml) is the page for a reader without
+    // script, its own words; it is held below, so it is left out here.
+    expect(textOutsideTags(withoutBlocks(own, ["script", "style", "title", "svg", "noscript"])).trim().split(/\s+/)).toEqual([COPY.CHROME.brand]);
+    const nojs = /<noscript>[\s\S]*?<\/noscript>/.exec(html)![0];
+    expect(nojs).toContain(`<p>${NOSCRIPT_LEAD}</p>`);
+    expect(nojs).toContain(`<a href="${FILM_URL}" target="_blank" rel="noopener">Watch the demo video</a>`);
+    for (const fact of ["Bergtex Textil GmbH", "BTX-2026-21", "EUR 1,850.00"]) expect(nojs).toContain(fact);
+    expect(html.indexOf("<noscript>")).toBeGreaterThan(html.indexOf('<main id="main">'));
     expect(readFileSync(new URL("../cloud/src/tryPage.ts", import.meta.url), "utf8")).not.toMatch(/ui\/i18n/);
   });
 });
