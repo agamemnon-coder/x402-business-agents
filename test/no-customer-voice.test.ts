@@ -12,5 +12,5 @@ describe("no customers' voice where there are no customers (jury panel, 12 Nov)"
     const label = ["Customer", "voice"].join(" ");
     const hits = tracked.filter((f) => { try { return readFileSync(new URL(f, root), "utf8").includes(label); } catch { return false; } });
     expect(hits).toEqual([]);
-  });
+  }, 60_000); // reads every tracked file (about 4,500): about 2 s alone, over 5 s beside the whole suite on a loaded machine
 });

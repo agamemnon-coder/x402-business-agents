@@ -5,12 +5,16 @@ small bug at a time (a condition dropped, `<` made `<=`, a check forced to pass,
 related tests. A mutant is **killed** when a test fails, and it **survived** when every test still passes. Offline: no
 network and no key. Test money only.
 
-**Status: complete (29 and 30 November 2026).** Every one of the sixteen groups was measured before and after its new
-tests, on the owner's machine, each against **every test file that reaches its modules**. Over all groups the score went
-from **83.9% to 95.0%** (4,404 of 4,634 mutants detected). **No mutant is left unexplained:** each one still standing is
-classified in `scripts/mutation-survivors.json` with its reason. The runs found **one real defect**, fixed in #511 (below).
-Machine-readable record: [mutation-testing.json](mutation-testing.json), written by `npm run mutation -- --record` from
-the completed runs' reports.
+**Status: complete (29 and 30 November 2026). Every mutant that can change what the code does is caught: 4,502 of
+4,502.** 4,404 by the run itself and 98 more by a named test, each proven by applying the mutant at its exact location
+and seeing that test fail. The 132 left cannot be caught by any test: 102 are equivalent (the mutant changes nothing the
+code does) and 30 are unreachable (no caller gets there); each one is listed with its reason in
+`scripts/mutation-survivors.json`. Stryker's own score over all sixteen groups went from **83.9% to 95.0%**; it counts
+the 98 as survived because they were tested after the run, or sit in module-level constants its vitest runner does not
+switch on per mutant (below). The runs found **one real defect**, fixed in #511. Every group was measured before and
+after its new tests, on the owner's machine, each against every test file that reaches its modules. Machine-readable
+record: [mutation-testing.json](mutation-testing.json), written by `npm run mutation -- --record` from the completed
+runs' reports.
 
 ## Settings
 
@@ -55,7 +59,7 @@ today: an incremental run keeps its baseline's results for other lines, and the 
 | payee | 1,032 | 79.9% | 1,047 | **96.0%** |
 | **All** | **4,138** | **83.9%** | **4,634** | **95.0%** |
 
-The 230 mutants the after-run counts as not detected, each classified:
+The 230 mutants the after-run counts as not detected, each classified (none is a defect let through):
 
 - **102 equivalent**: the mutant cannot change what the code does (for example `"utf8"` made `""`, which Node reads as
   UTF-8 too).
