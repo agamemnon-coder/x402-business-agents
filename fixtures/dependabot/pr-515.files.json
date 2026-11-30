@@ -1,0 +1,1 @@
+[{"filename":"test/interop/tap-ref-requirements.in","status":"modified","patch":"@@ -13,8 +13,8 @@\n fastapi>=0.116.1\n starlette>=1.3.1\n anyio>=4.4.0\n-uvicorn==0.24.0\n-sqlalchemy==2.0.23\n+uvicorn==0.54.0\n+sqlalchemy==2.1.9\n pydantic>=2.9.0\n python-dotenv\n requests"},{"filename":"test/interop/tap-ref-requirements.txt","status":"modified"}]
