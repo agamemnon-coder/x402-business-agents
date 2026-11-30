@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:65e90ed4-a9d4-5084-8eba-ea546fc79ca8",
+  "serialNumber": "urn:uuid:78b3dc5b-a315-54cb-b689-5589297c5c15",
   "version": 1,
   "metadata": {
     "component": {
@@ -137,6 +137,9 @@
             "location": "src/erp/businessCentral.ts"
           },
           {
+            "location": "src/erp/master.ts"
+          },
+          {
             "location": "src/erp/source.ts"
           },
           {
@@ -153,6 +156,9 @@
           },
           {
             "location": "src/ledger/page.ts"
+          },
+          {
+            "location": "src/lib/challengeDomain.ts"
           },
           {
             "location": "src/lib/oauth.ts"
@@ -309,6 +315,9 @@
           },
           {
             "location": "cloud/src/engine/vaultR2.ts"
+          },
+          {
+            "location": "cloud/src/evidenceSink.ts"
           },
           {
             "location": "cloud/src/monitor.ts"
@@ -575,6 +584,9 @@
             "location": "cloud/src/crypto.ts"
           },
           {
+            "location": "cloud/src/evidenceSink.ts"
+          },
+          {
             "location": "cloud/src/monitor.ts"
           },
           {
@@ -795,6 +807,9 @@
           },
           {
             "location": "src/e2e/platformRun.ts"
+          },
+          {
+            "location": "src/e2e/restoreDrill.ts"
           },
           {
             "location": "src/e2e/retry.ts"
