@@ -14,6 +14,7 @@
 // hold the lists to the route table.
 
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
+import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { AuthError, SESSION_TTL_MS, type Caller } from "./auth.js";
 import { hmacB64u, sha256Hex, signedPayload, toB64u } from "./crypto.js";
 import { randomToken } from "./crypto.js";
@@ -148,7 +149,9 @@ export async function stepUpAssertion(sql: Sql, a: { caller: Caller; challengeId
   const db = new TenantDb(sql, a.caller.tenantId);
   const cred = await db.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: a.credentialId });
   if (!cred || cred.user_id !== a.caller.principal) throw new AuthError(403, "a step-up needs your own passkey");
-  const v = await verifyAssertion(a.assertion, { x: cred.x, y: cred.y }, { challenge: ch.challenge, origin: a.origin, rpId: a.rpId, lastCounter: cred.counter });
+// The passkey signs SHA-256("purser/signin/v1" ‖ the challenge issued), derived by the page (30 Nov): never the issued
+  // bytes as is, so a sign-in is never an approval and no approval (whose challenge carries the approval tag) signs in.
+  const v = await verifyAssertion(a.assertion, { x: cred.x, y: cred.y }, { challenge: await signInChallengeOf(ch.challenge), origin: a.origin, rpId: a.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AuthError(401, `the passkey check failed (${v.why})`);
   await db.apply([db.update("credentials", { credential_id: a.credentialId, counter: { op: "<=", v: v.counter } }, { counter: v.counter })]);
 }

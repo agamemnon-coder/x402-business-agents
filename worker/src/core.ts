@@ -9,6 +9,7 @@ import { ROBOTS_TXT, SITEMAP_XML, canonicalUrl, isIndexable } from "../../src/li
 import { DAY_CACHE, IMMUTABLE_CACHE } from "../../src/ui/assetVersions.js";
 import { verifyAssertion, type PublicKeyXY } from "./webauthn.js";
 import { normalizeCode } from "../../src/passkey/code.js";
+import { approvalChallengeOf, signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { publicHealth, publicStatus, type Health } from "../../src/ops/publicHealth.js";
 import type { RecordedAgents } from "../../src/try/recorded.js";
 import type { MetalRecorded } from "./metalInspector.js";
@@ -426,27 +427,31 @@ function hexToB64url(hex: string): string {
 }
 
 /**
- * Whether the browser said it signed exactly this hash on this site (WebAuthn clientDataJSON). Not a signature
- * check (the runner does that); it keeps junk made from public data out of the queue.
+ * Whether the browser said it signed exactly this challenge on this site (WebAuthn clientDataJSON): the approval
+ * challenge of a hash (SHA-256("purser/approve/v1" ‖ hash), 30 Nov), or an owners_execute's raw on-chain digest. Not a
+ * signature check (the runner does that); it keeps junk made from public data out of the queue.
  */
-function signedFor(clientDataJSON: unknown, termsSha256: string, origin: string): boolean {
+function signedFor(clientDataJSON: unknown, challenge: string, origin: string): boolean {
   if (typeof clientDataJSON !== "string") return false;
   const text = b64urlToText(clientDataJSON);
   if (text === null) return false;
   try {
     const c = JSON.parse(text) as Record<string, unknown>;
-    return c.type === "webauthn.get" && c.challenge === hexToB64url(termsSha256) && c.origin === origin && c.crossOrigin !== true;
+    return c.type === "webauthn.get" && c.challenge === challenge && c.origin === origin && c.crossOrigin !== true;
   } catch {
     return false;
   }
 }
 
-/** What an approval signs: the terms hash, or for an owners_execute the on-chain digest in its terms (null if none). */
-function approvalChallenge(p: { kind?: string; canonical?: string; terms_sha256: string }): string | null {
-  if (p.kind !== "owners_execute") return p.terms_sha256;
+/**
+ * What an approval signs: the approval challenge of the terms hash, or for an owners_execute the on-chain digest in its
+ * terms as is (the contract checks it so; null if none).
+ */
+async function approvalChallenge(p: { kind?: string; canonical?: string; terms_sha256: string }): Promise<string | null> {
+  if (p.kind !== "owners_execute") return approvalChallengeOf(p.terms_sha256);
   try {
     const d = (JSON.parse(p.canonical ?? "") as Record<string, unknown>).onchain_digest;
-    return typeof d === "string" && /^0x[0-9a-f]{64}$/.test(d) ? d.slice(2) : null;
+    return typeof d === "string" && /^0x[0-9a-f]{64}$/.test(d) ? hexToB64url(d.slice(2)) : null;
   } catch {
     return null;
   }
@@ -468,7 +473,7 @@ interface StoredState {
   approvals: {
     proposals: { proposal_id: string; terms_sha256: string; expires_at: string; kind?: string; canonical?: string }[];
     names: Record<string, string>;
-    passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: PublicKeyXY }[] };
+    passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: PublicKeyXY }[]; device_bound?: true };
   };
   enrolment: null | { window_id: string; challenge: string; user_id: string; user_name: string; code_mac: string; rp_id: string; expires_at: string };
 }
@@ -616,7 +621,11 @@ export class Relay {
     if (!cred.public_key) return error(403, "this relay has no public key for that passkey: the runner needs KIT11_MFA=on, and sign-in takes an ES256 passkey (phones and most security keys; enrol one if this is an RSA key)");
     const r = credential.response as Record<string, unknown>;
     const last = (this.sql.exec("SELECT counter FROM cred_counters WHERE credential = ?", cred.id).toArray() as { counter: number }[])[0]?.counter ?? 0;
-    const v = await verifyAssertion({ authenticatorData: String(r.authenticatorData ?? ""), clientDataJSON: String(r.clientDataJSON ?? ""), signature: String(r.signature ?? "") }, cred.public_key, { challenge, origin, rpId: s.approvals.passkey.rp_id, lastCounter: last });
+    // The passkey signed SHA-256("purser/signin/v1" ‖ nonce), which the page derives itself (30 Nov): never the nonce
+    // as is, so no sign-in is an approval, and no approval (whose challenge carries the approval tag) is a sign-in.
+    let expected: string;
+    try { expected = await signInChallengeOf(challenge); } catch { this.countFailure(req); return error(400, "malformed sign-in"); }
+    const v = await verifyAssertion({ authenticatorData: String(r.authenticatorData ?? ""), clientDataJSON: String(r.clientDataJSON ?? ""), signature: String(r.signature ?? "") }, cred.public_key, { challenge: expected, origin, rpId: s.approvals.passkey.rp_id, lastCounter: last, deviceBound: s.approvals.passkey.device_bound === true });
     if (!v.ok) { this.countFailure(req); return error(401, `the passkey sign-in did not verify (${v.why})`); }
     // Read the counter again after the awaits above: another sign-in may have stored a higher one meanwhile. The read
     // and the write below run with no await between them, so nothing interleaves (security review, 1 Nov).
@@ -976,8 +985,8 @@ export class Relay {
     if (!s.approvals.passkey.credentials.some((c) => c.id === credentialId)) return error(403, "this passkey is not the enrolled one");
     // To reject, the passkey signs the hash derived from the terms hash (src/lib/terms.ts rejectionSha256).
     // Block 1: an owners_execute approval signs the account's Execute digest carried in the hashed terms.
-    const challenge = removing ? await sha256Hex(`kit11 batch-remove v1 ${p.terms_sha256} ${removing}`)
-      : rejecting ? await sha256Hex(`kit11 reject v1 ${p.terms_sha256}`) : approvalChallenge(p);
+    const challenge = removing ? await approvalChallengeOf(await sha256Hex(`kit11 batch-remove v1 ${p.terms_sha256} ${removing}`))
+      : rejecting ? await approvalChallengeOf(await sha256Hex(`kit11 reject v1 ${p.terms_sha256}`)) : await approvalChallenge(p);
     if (challenge === null) return error(400, "these terms carry no valid on-chain digest");
     if (!signedFor((v.credential.response as Record<string, unknown>).clientDataJSON, challenge, new URL(req.url).origin)) {
       return error(400, `this signature is not ${removing ? "a removal from" : rejecting ? "a rejection of" : "for"} these terms on this site`);
@@ -1013,7 +1022,7 @@ export class Relay {
     if (!isObject(terms) || terms.kind !== "policy_change" || typeof terms.proposal_id !== "string" || !/^C-[0-9a-f]{8}$/.test(terms.proposal_id)) {
       return error(400, "not a policy change made on the phone");
     }
-    if (!signedFor((v.credential.response as Record<string, unknown>).clientDataJSON, v.terms_sha256, new URL(req.url).origin)) {
+    if (!signedFor((v.credential.response as Record<string, unknown>).clientDataJSON, await approvalChallengeOf(v.terms_sha256), new URL(req.url).origin)) {
       return error(400, "this signature is not for these terms on this site");
     }
     if (this.queued("kind = 'policy'") >= MAX_QUEUED_PER_PROPOSAL) return error(429, "too many policy changes are waiting for the runner");

@@ -22,7 +22,7 @@ import { pdfOf } from "../src/e2e/documents.js";
 import { REFUSED_OTHER_TERMS } from "../src/engine/host.js";
 import { sha256Hex } from "../src/lib/terms.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
-import { challengeFor } from "../src/passkey/webauthn.js";
+import { challengeFor, signInChallengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "../test/fakes/apInvoices.js";
 
@@ -97,7 +97,7 @@ export async function runSmoke(o: {
     "enrol the owner's sign-in passkey": async () => {
       const e = await req("POST", `/v1/users/${s.owner}/enrolment`, { key: s.starter });
       expectThat(e.status === 201 || e.status === 200, "the enrolment starts", { status: e.status, error: e.json.error });
-      const a = signIn.assert("0x00", { challenge: e.json.token as string, origin: rp.origin, rpId: rp.rpId });
+      const a = signIn.assert("0x00", { challenge: signInChallengeFor(e.json.token as string), origin: rp.origin, rpId: rp.rpId });
       const r = await req("POST", "/v1/auth/enrol", { body: {
         tenant: s.slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id: signInId,
         x: Buffer.from(signIn.key.qx.slice(2), "hex").toString("base64url"), y: Buffer.from(signIn.key.qy.slice(2), "hex").toString("base64url"),
@@ -107,7 +107,7 @@ export async function runSmoke(o: {
     },
     "sign in": async () => {
       const ch = await req("POST", "/v1/auth/challenge", { body: { tenant: s.slug } });
-      const a = signIn.assert("0x00", { challenge: ch.json.challenge as string, origin: rp.origin, rpId: rp.rpId });
+      const a = signIn.assert("0x00", { challenge: signInChallengeFor(ch.json.challenge as string), origin: rp.origin, rpId: rp.rpId });
       const r = await req("POST", "/v1/auth/login", { body: { tenant: s.slug, challenge_id: ch.json.challenge_id, credential_id: signInId,
         assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
       expectThat(r.status === 200 && typeof r.json.session === "string", "the owner signs in (200, a session)", { status: r.status, error: r.json.error });

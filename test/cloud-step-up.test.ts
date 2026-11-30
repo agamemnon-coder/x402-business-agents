@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { STEP_UP_HEADER } from "../cloud/src/stepUp.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 let c: TestCloud, t: TestTenant;
@@ -19,7 +20,7 @@ afterEach(() => c.close());
 
 const later = (min: number) => { c.clock.now = new Date(c.clock.now.getTime() + min * 60_000); };
 const assertion = (challenge: string) => {
-  const a = t.ownerPasskey.pk.assert("0x00", { challenge, origin: ORIGIN, rpId: RP });
+  const a = t.ownerPasskey.pk.assert("0x00", { challenge: signInChallengeFor(challenge), origin: ORIGIN, rpId: RP });
   return { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) };
 };
 async function stepUp(session: string, credential = t.ownerPasskey.credential_id): Promise<{ status: number; token: string; json: Record<string, unknown> }> {

@@ -6,6 +6,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { testCompanyDefaults } from "./support/testDefaults.js";
 import { describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
@@ -38,6 +39,7 @@ Betalingskenmerk: ${no}`;
 /** Zeeland on file, a EUR 500.00 limit to pay alone, and its first invoice ready: what the agent would pay alone. */
 async function world() {
   const db = openDb(":memory:");
+  testCompanyDefaults(db); // this test's own values: the cash check is the rule under test
   const awx = new FakeAirwallex();
   await seedTreasury(db, awx, awx);
   setSetting(db, "human", "eur_obligations", "0.00");

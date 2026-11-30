@@ -20,7 +20,8 @@ import { FREEZE_MANY_MAX, type CardsAnswer, type CardsPort, type SafeCard, type 
 import { classifyAgentCards, type AgentCardSet, type CardAgentId, type CardLite } from "../../src/airwallex/agentCardSet.js";
 import { AuthError, type Caller } from "./auth.js";
 import { agentsOf } from "./consoleData.js";
-import { randomToken, sha256Hex, toB64u } from "./crypto.js";
+import { randomToken, sha256Hex } from "./crypto.js";
+import { approvalChallengeOf } from "../../src/lib/challengeDomain.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 import { on, readSwitches } from "./try/switches.js";
@@ -93,7 +94,6 @@ interface ActionRow { id: string; sha256: string; kind: CardActionKind; agent: s
 
 const eur = (cents: number) => `EUR ${(cents / 100).toFixed(2)}`;
 const day = (now: Date) => now.toISOString().slice(0, 10);
-const hexBytes = (hex: string) => Uint8Array.from(hex.match(/../g)!.map((h) => parseInt(h, 16)));
 const centsOfText = (v: unknown): number | null => {
   const m = /(\d{1,6})(?:\.(\d{1,2}))?/.exec(String(v ?? ""));
   return m ? Number(m[1]) * 100 + Number((m[2] ?? "0").padEnd(2, "0")) : null;
@@ -339,7 +339,7 @@ export async function startCardAction(o: { sql: Sql; caller: Caller; gateway?: C
   const issued = o.now.toISOString(), expires = new Date(o.now.getTime() + ACTION_TTL_MS).toISOString();
   const json = canonicalAction({ company: c.tenantId, agent: o.agent, kind: o.kind, card_id: row?.card_id ?? null, limits, amount_cents: amount, card_ids: cardIds, amounts_cents: amounts, by: c.principal, nonce: randomToken(12).replace(/[^A-Za-z0-9]/g, "x"), issued_at: issued, expires_at: expires });
   const sha = await sha256Hex(json);
-  const r: ActionRow = { id: `ca_${sha.slice(0, 16)}`, sha256: sha, kind: o.kind, agent: o.agent, action_json: json, challenge: toB64u(hexBytes(sha)), by_user: c.principal, created_at: issued, expires_at: expires, status: "pending", result_json: null };
+  const r: ActionRow = { id: `ca_${sha.slice(0, 16)}`, sha256: sha, kind: o.kind, agent: o.agent, action_json: json, challenge: await approvalChallengeOf(sha), by_user: c.principal, created_at: issued, expires_at: expires, status: "pending", result_json: null };
   await o.sql.run("INSERT INTO card_actions (tenant_id, id, sha256, kind, agent, action_json, challenge, by_user, created_at, expires_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')",
     [c.tenantId, r.id, r.sha256, r.kind, r.agent, r.action_json, r.challenge, r.by_user, r.created_at, r.expires_at]);
   return { action: actionOut(r, linesOf(o.kind, p.name, row, limits, amount, { older: olderLast4, ...(amounts ? { amounts } : {}) })) };
@@ -364,7 +364,7 @@ export async function signCardAction(o: { sql: Sql; caller: Caller; gateway?: Ca
   if (r.by_user !== c.principal) throw new CardRefused(403, "the person who asked signs the action");
   if (r.expires_at <= o.now.toISOString()) throw new CardRefused(410, "this action expired unsigned; ask again");
   // The record is what was asked: its hash, and the challenge is that hash.
-  if ((await sha256Hex(r.action_json)) !== r.sha256 || r.challenge !== toB64u(hexBytes(r.sha256))) throw new CardRefused(409, "the action's record does not match its hash; nothing is sent");
+  if ((await sha256Hex(r.action_json)) !== r.sha256 || r.challenge !== await approvalChallengeOf(r.sha256)) throw new CardRefused(409, "the action's record does not match its hash; nothing is sent");
   const db = new TenantDb(o.sql, c.tenantId);
   const cred = await db.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: o.credentialId });
   if (!cred || cred.user_id !== c.principal) throw new AuthError(403, "a card action needs your own passkey");

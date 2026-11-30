@@ -5,6 +5,7 @@
 // That cloud runs no engine, and its page never asks for one. Then the engine pass: a second cloud that runs an engine
 // (test money, on its stand-in bank), a company of its own, and an invoice uploaded in the console and watched at work.
 // npx tsx test/browser/console.check.ts [screenshot dir]
+import { TRY_DEMO_DEFAULTS } from "../../src/policy/companyDefaults.js";
 import { t as tr } from "../../src/ui/i18n.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -476,7 +477,7 @@ async function enginePass() {
   const port = PORT + 100;
   const origin = `http://localhost:${port}`;
   const envE = cloudEnv(origin, join(dir, "engine-blobs"));
-  envE.engine = nodeEngines({ sql: envE.sql, blobs: envE.blobs, rpId: "localhost", origin });
+  envE.engine = nodeEngines({ sql: envE.sql, blobs: envE.blobs, rpId: "localhost", companyDefaults: { label: "a browser check's own values (test money), not Purser Cloud's defaults", values: TRY_DEMO_DEFAULTS.values }, origin });
   const serverE = await serve(envE, port);
   const callE = caller(origin);
   const madeE = await callE("POST", "/v1/admin/tenants", ADMIN, { slug: "harbour", name: "Harbour Tools (test company)", owner: { display_name: "The CFO" } });

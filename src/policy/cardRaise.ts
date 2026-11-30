@@ -28,7 +28,7 @@ import { termsHash, type Terms } from "../lib/terms.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import { passkeyById } from "../passkey/ledger.js";
 import { sealRefusal } from "../passkey/seal.js";
-import { assertionSha256, verifyApprovalSignature } from "../passkey/webauthn.js";
+import { approvalRule, assertionSha256, verifyApprovalSignature } from "../passkey/webauthn.js";
 
 export type LimitPart = "per_tx" | "monthly";
 const PARTS: readonly { part: LimitPart; field: "perTxCents" | "monthlyCents" }[] = [{ part: "per_tx", field: "perTxCents" }, { part: "monthly", field: "monthlyCents" }];
@@ -66,7 +66,7 @@ async function signatureRefusal(db: DB, p: ProposalRow): Promise<string | null> 
       continue;
     }
     if (response.id !== pk.credential_id || assertionSha256(response) !== s.assertion_sha256) continue;
-    if ((await verifyApprovalSignature(response, signed, pk, 0)).ok) return null;
+    if ((await verifyApprovalSignature(response, signed, pk, 0, approvalRule(p.kind, s.verified_at))).ok) return null;
   }
   return `${p.proposal_id} has no passkey signature that verifies over its terms`;
 }

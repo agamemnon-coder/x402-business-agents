@@ -16,7 +16,7 @@ import { approvalHashOf, coseP256, ownersExecuteTerms, type OwnersExecuteTerms }
 import { passkeySigner } from "../src/metal/passkeyOwner.js";
 import { confirmPasskey, fingerprintOf, openEnrolment, openWindow, pendingPasskeys } from "../src/passkey/ledger.js";
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
-import { challengeFor } from "../src/passkey/webauthn.js";
+import { challengeFor, rawChallengeFor } from "../src/passkey/webauthn.js";
 import { createProposal } from "../src/policy/approvals.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { signerLabel } from "../src/ops/reliability.js";
@@ -66,7 +66,7 @@ function world(): World {
       guard();
       w.pressed.push(id);
       const p = db.prepare("SELECT kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { kind: string; terms_json: string; terms_sha256: string };
-      const out = await processAssertion(db, item("assertion", { proposal_id: id, terms_sha256: p.terms_sha256, credential: w.auth.sign({ challenge: challengeFor(approvalHashOf(p)), origin: ORIGIN, rpId: RP, counter: stored.credential.signCount + 1 }) }, id), t0);
+      const out = await processAssertion(db, item("assertion", { proposal_id: id, terms_sha256: p.terms_sha256, credential: w.auth.sign({ challenge: (p.kind === "owners_execute" ? rawChallengeFor : challengeFor)(approvalHashOf(p)), origin: ORIGIN, rpId: RP, counter: stored.credential.signCount + 1 }) }, id), t0);
       count = stored.credential.signCount + 1;
       return { verdict: out.status === "approved" ? "Approved" : out.status === "cosigned" ? "1 of 2 approvals" : "Refused" };
     },
@@ -93,7 +93,7 @@ async function readyWorld(): Promise<World & { max: FakeAuthenticator; terms: Ow
   return Object.assign(w, { max, terms, fingerprint });
 }
 const ownerSigns = (w: { db: DB; max: FakeAuthenticator; terms: OwnersExecuteTerms }) => processAssertion(w.db, item("assertion", {
-  proposal_id: "P-0001", terms_sha256: termsHash(w.terms), credential: w.max.sign({ challenge: challengeFor(w.terms.onchain_digest.slice(2)), origin: ORIGIN, rpId: RP, counter: 1 }),
+  proposal_id: "P-0001", terms_sha256: termsHash(w.terms), credential: w.max.sign({ challenge: rawChallengeFor(w.terms.onchain_digest.slice(2)), origin: ORIGIN, rpId: RP, counter: 1 }),
 }, "P-0001"), t0);
 const statusOf = (db: DB, id = "P-0001") => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
 const refusal = async (run: () => Promise<unknown>): Promise<string> => { try { await run(); } catch (e) { expect(e).toBeInstanceOf(Refused); return (e as Error).message; } throw new Error("it did not refuse"); };

@@ -10,6 +10,8 @@ import type { EngineApi } from "../../cloud/src/engine/api.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { d1Sql, type Sql } from "../../cloud/src/store.js";
 import { softPasskey } from "../../src/metal/softPasskey.js";
+import { signInChallengeFor } from "../../src/passkey/storedSignature.js";
+import { TRY_DEMO_DEFAULTS, type CompanyDefaults } from "../../src/policy/companyDefaults.js";
 
 export const ADMIN_TOKEN = "test-platform-admin-token-not-a-secret";
 export const RP = "cloud.test";
@@ -47,7 +49,16 @@ const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 /** { tryIt }: the hands-on demo's routes (/v1/try, cloud/src/try/), with { engine: true }. */
 /** { engine: true }: every company gets an engine in this process (cloud/src/engine/node.ts), so the /v1/engine routes answer. */
 /** { livePayout }: /try's sandbox payout with a stand-in source (cloud/src/engine/livePayout.ts), handed to every engine. */
-export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> } } = {}): TestCloud {
+/**
+ * { secureDefaults: true }: a company starts with Purser Cloud's own defaults (a 10-minute cancel window, the
+ * first-payment and new-payee rules, the company-wide caps). Otherwise a test company sets its own values, labelled
+ * (TEST_CLOUD_DEFAULTS): the payment is paid once approved, so a test of something else need not wait out a window.
+ */
+export const TEST_CLOUD_DEFAULTS: CompanyDefaults = {
+  label: "a test company's own values (the test sets them; not Purser Cloud's defaults)",
+  values: { ...TRY_DEMO_DEFAULTS.values },
+};
+export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean } = {}): TestCloud {
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-"));
   // npm run test:d1 (CLOUD_DB=d1, test/support/d1.ts): a fresh local D1 database instead of better-sqlite3.
   const d1 = globalThis.__cloudD1?.next();
@@ -67,7 +78,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   if (opts.engine) {
     // Loaded on first use: the engine is a large graph, and a cloud test that never asks for it does not pay for it.
     let engines: Promise<(tenantId: string) => EngineApi> | null = null;
-    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}) })));
+    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}), ...(opts.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }) })));
     // Every method passes the call on, as the Worker's stub of a company's Durable Object does.
     env.engine = (tenantId) => new Proxy({} as EngineApi, {
       get: (_t, method) => async (...args: unknown[]) => ((await load())(tenantId)[method as keyof EngineApi] as (...a: unknown[]) => unknown)(...args),
@@ -101,12 +112,12 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
       const e = await req("POST", `/v1/users/${owner}/enrolment`, { key: starter });
       const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
       const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
-      const ea = pk.assert("0x00", { challenge: e.json.token as string, origin: ORIGIN, rpId: RP });
+      const ea = pk.assert("0x00", { challenge: signInChallengeFor(e.json.token as string), origin: ORIGIN, rpId: RP });
       const en = await req("POST", "/v1/auth/enrol", { body: { tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y,
         assertion: { authenticatorData: b64u(ea.authenticatorData), clientDataJSON: b64u(ea.clientDataJSON), signature: b64u(ea.signature) } } });
       if (en.status !== 201) throw new Error(`owner enrolment: ${JSON.stringify(en.json)}`);
       const ch = await req("POST", "/v1/auth/challenge", { body: { tenant: slug } });
-      const la = pk.assert("0x00", { challenge: ch.json.challenge as string, origin: ORIGIN, rpId: RP });
+      const la = pk.assert("0x00", { challenge: signInChallengeFor(ch.json.challenge as string), origin: ORIGIN, rpId: RP });
       const s = await req("POST", "/v1/auth/login", { body: { tenant: slug, challenge_id: ch.json.challenge_id, credential_id,
         assertion: { authenticatorData: b64u(la.authenticatorData), clientDataJSON: b64u(la.clientDataJSON), signature: b64u(la.signature) } } });
       if (s.status !== 200) throw new Error(`owner sign-in: ${JSON.stringify(s.json)}`);
@@ -128,6 +139,11 @@ export function cloudAssertion(p: { pk: ReturnType<typeof softPasskey> }, challe
   return { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) };
 }
 
+/** The assertion of a sign-in (or step-up, or a new key's enrolment proof) over the server's nonce: the page derives the challenge (30 Nov). */
+export function signInAssertion(p: { pk: ReturnType<typeof softPasskey> }, nonce: string): { authenticatorData: string; clientDataJSON: string; signature: string } {
+  return cloudAssertion(p, signInChallengeFor(nonce));
+}
+
 /** Adds a person (owner, cfo, accountant or viewer) to a company with an owner's session; they enrol a passkey and sign in. */
 export async function addPerson(c: TestCloud, slug: string, ownerSession: string, role: "owner" | "cfo" | "accountant" | "viewer", name = role.toUpperCase()): Promise<TestPerson> {
   const u = await c.req("POST", "/v1/users", { key: ownerSession, body: { display_name: name, role } });
@@ -139,7 +155,7 @@ export async function addPerson(c: TestCloud, slug: string, ownerSession: string
   const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
   const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
   const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
-  const en = await c.req("POST", "/v1/auth/enrol", { body: { tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y, assertion: cloudAssertion({ pk }, e.json.token as string) } });
+  const en = await c.req("POST", "/v1/auth/enrol", { body: { tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y, assertion: signInAssertion({ pk }, e.json.token as string) } });
   if (en.status !== 201) throw new Error(`enrol: ${JSON.stringify(en.json)}`);
   const session = await signIn(c, slug, { pk, credential_id });
   return { id, session, passkey: { pk, credential_id } };
@@ -152,15 +168,15 @@ export async function addPerson(c: TestCloud, slug: string, ownerSession: string
 export async function stepUpHeaders(c: TestCloud, session: string, p: { pk: ReturnType<typeof softPasskey>; credential_id: string }): Promise<Record<string, string>> {
   const ch = await c.req("POST", "/v1/auth/step-up/start", { key: session });
   if (ch.status !== 200) throw new Error(`step-up start: ${JSON.stringify(ch.json)}`);
-  const r = await c.req("POST", "/v1/auth/step-up", { key: session, body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: cloudAssertion(p, ch.json.challenge as string) } });
-  if (r.status !== 200) throw new Error(`step-up: ${JSON.stringify(r.json)}`);
+  const r = await c.req("POST", "/v1/auth/step-up", { key: session, body: { challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, ch.json.challenge as string) } });
+  if (r.status !== 200) throw new Error(`step-up:${JSON.stringify(r.json)}`);
   return { "x-purser-step-up": r.json.step_up as string };
 }
 
 /** A fresh session with a person's cloud passkey. */
 export async function signIn(c: TestCloud, slug: string, p: { pk: ReturnType<typeof softPasskey>; credential_id: string }): Promise<string> {
   const ch = await c.req("POST", "/v1/auth/challenge", { body: { tenant: slug } });
-  const s = await c.req("POST", "/v1/auth/login", { body: { tenant: slug, challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: cloudAssertion(p, ch.json.challenge as string) } });
+  const s = await c.req("POST", "/v1/auth/login", { body: { tenant: slug, challenge_id: ch.json.challenge_id, credential_id: p.credential_id, assertion: signInAssertion(p, ch.json.challenge as string) } });
   if (s.status !== 200) throw new Error(`sign-in: ${JSON.stringify(s.json)}`);
   return s.json.session as string;
 }

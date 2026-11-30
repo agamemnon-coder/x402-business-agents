@@ -5,6 +5,7 @@
 // alone" and "needs the CFO", if a blocked payee or entity is not "refused", if an empty change reports a difference, if
 // a payment Purser never pays alone (filed outside the inbox, or declined by an agent) is counted as paid alone, or if a
 // run writes anything to the ledger or calls out.
+import { withTestDefaults } from "./support/testDefaults.js";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -62,7 +63,7 @@ function pay(db: DB, amount: string, payee: string, o: PayOpts = {}): string {
 
 /** A company with a limit to pay alone of EUR 500.00 the CFO signed, and three payments last week. */
 function world(): { db: DB; small: string; mid: string; big: string } {
-  const db = openDb(":memory:");
+  const db = withTestDefaults(openDb(":memory:"));
   signed(db, "ap.alone_eur", "500.00");
   return { db, small: pay(db, "300.00", "Alpenwolle AG"), mid: pay(db, "800.00", "Bergtex Textil GmbH"), big: pay(db, "1200.00", "Cordura Supply BV") };
 }

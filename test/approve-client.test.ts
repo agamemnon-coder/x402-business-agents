@@ -7,7 +7,7 @@ import { fingerprintOf, spkiSha256OfCose } from "../src/passkey/ledger.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
-import { agentOf, whyYou, needsWords, cosignedLead, amountProblem, b64urlToBytes, buildPolicyTerms, normalizeAmount, bytesToB64url, canonicalize, checkOption, describeTerms, hexToBytes, money, notList, freshEnough, passkeyFingerprint, policyLoosens, rejectionHash, takeRunnerKey, takeViewKey, badBatchLines, batchRemovalHash, firstScreenFacts, isPayablesPayment, isTestMoney, reasonWords, type PhoneProposal } from "../src/approve/client.js";
+import { agentOf, approvalChallenge, whyYou, needsWords, cosignedLead, amountProblem, b64urlToBytes, buildPolicyTerms, normalizeAmount, bytesToB64url, canonicalize, checkOption, describeTerms, hexToBytes, money, notList, freshEnough, passkeyFingerprint, policyLoosens, rejectionHash, takeRunnerKey, takeViewKey, badBatchLines, batchRemovalHash, firstScreenFacts, isPayablesPayment, isTestMoney, reasonWords, type PhoneProposal } from "../src/approve/client.js";
 import { rejectionSha256, sha256Hex } from "../src/lib/terms.js";
 import { batchRemovalSha256 } from "../src/policy/batch.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
@@ -146,10 +146,11 @@ describe("the words on the confirm screen", () => {
 });
 
 describe("the challenge", () => {
-  it("is the hash's 32 raw bytes, exactly what the runner expects", () => {
+  it("is SHA-256(\"purser/approve/v1\" ‖ the hash's 32 bytes), exactly what the runner expects, never the raw hash (30 Nov)", async () => {
     const h = byId("P-0004").terms_sha256;
     expect(hexToBytes(h)).toHaveLength(32);
-    expect(bytesToB64url(hexToBytes(h))).toBe(challengeFor(h));
+    expect(bytesToB64url(await approvalChallenge(h))).toBe(challengeFor(h));
+    expect(bytesToB64url(await approvalChallenge(h))).not.toBe(bytesToB64url(hexToBytes(h)));
     expect(bytesToB64url(b64urlToBytes(challengeFor(h)))).toBe(challengeFor(h));
   });
 

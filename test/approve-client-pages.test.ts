@@ -13,6 +13,7 @@ import { canonicalize, sha256Hex, rejectionHash, batchRemovalHash, type PhonePro
 import { displayKey, displayKeyFingerprint, signedPart, type DisplayKey } from "../src/relay/sign.js";
 import { phonePhrases } from "../src/ui/i18n.js";
 import { pageDocument, textOf, type FakeDocument, type FakeElement } from "./support/fakeDom.js";
+import { challengeFor } from "../src/passkey/storedSignature.js";
 
 const VIEW = "0123456789abcdef0123456789abcdef";
 const key = (): DisplayKey => displayKey(join(mkdtempSync(join(tmpdir(), "kit11-pages-")), "relay-display-key.pem"));
@@ -84,6 +85,8 @@ const assertion = () => ({
   getClientExtensionResults: () => ({}), authenticatorAttachment: "platform",
 });
 const challengeHex = (call: number) => Buffer.from(new Uint8Array((credentialsGet.mock.calls[call]![0] as { publicKey: { challenge: ArrayBuffer } }).publicKey.challenge)).toString("hex");
+/** What the page asks the passkey to sign for a hash: its approval challenge (30 Nov: SHA-256("purser/approve/v1" ‖ hash)), as hex. */
+const approveHex = (h: string) => Buffer.from(challengeFor(h), "base64url").toString("hex");
 
 function stub(o: { page?: string; hash?: string; search?: string; pathname?: string; hostname?: string; seen?: Record<string, string> }): void {
   doc = pageDocument(o.page);
@@ -236,7 +239,7 @@ describe("the approval page: one proposal", () => {
     await settle(900);
     expect(approve.disabled).toBe(false);
     await press(approve, 3000);
-    expect(challengeHex(0)).toBe(p.terms_sha256);
+    expect(challengeHex(0)).toBe(approveHex(p.terms_sha256));
     const sent = calls.find((c) => c.path === "/api/assertions")!.body as Record<string, unknown>;
     expect(sent).toMatchObject({ proposal_id: "P-0001", terms_sha256: p.terms_sha256, decision: "APPROVED", credential: { id: "cred-1", rawId: "AQID" } });
     expect(textOf(app())).toContain("Done");
@@ -260,7 +263,7 @@ describe("the approval page: one proposal", () => {
       }
       await settle(900);
       await press(byId("approve"), 3000);
-      expect(challengeHex(0)).toBe(p.terms_sha256);
+      expect(challengeHex(0)).toBe(approveHex(p.terms_sha256));
       return calls.find((c) => c.path === "/api/assertions")!.body as Record<string, unknown>;
     };
     expect(await run(true)).toMatchObject({ decision: "APPROVED", terms_sha256: p.terms_sha256, rationale_viewed: true });
@@ -276,7 +279,7 @@ describe("the approval page: one proposal", () => {
     });
     await settle(900);
     await press(byId("reject"));
-    expect(challengeHex(0)).toBe(await rejectionHash(p.terms_sha256));
+    expect(challengeHex(0)).toBe(approveHex(await rejectionHash(p.terms_sha256)));
     expect((calls.find((c) => c.path === "/api/assertions")!.body as { decision: string }).decision).toBe("REJECTED");
     expect(calls.find((c) => c.path === "/api/assertions")!.body).not.toHaveProperty("rationale_viewed");
     expect(textOf(app())).toContain("Rejected with your passkey. Nothing will be paid.");
@@ -393,7 +396,7 @@ describe("the approval page: price options", () => {
     expect(textOf(app())).toContain("Treasury agent, advisory: recommends the other option");
     await settle(900);
     await press(byId("approve"));
-    expect(challengeHex(0)).toBe(b.terms_sha256);
+    expect(challengeHex(0)).toBe(approveHex(b.terms_sha256));
   });
 });
 
@@ -425,7 +428,7 @@ describe("the approval page: a payables payment in the company's language", () =
     expect(textOf(doc.querySelector("header .sub"))).not.toMatch(/^Approvals/);
     await settle(900);
     await press(byId("approve"));
-    expect(challengeHex(0)).toBe(p.terms_sha256);
+    expect(challengeHex(0)).toBe(approveHex(p.terms_sha256));
     expect(textOf(app())).toContain("Done");
   });
 
@@ -494,11 +497,11 @@ describe("the approval page: a batch, signed once, one line taken out first", ()
     await press(takeOut);
     expect(calls.some((c) => c.path === "/api/assertions")).toBe(false);
     await press(takeOut);
-    expect(challengeHex(2)).toBe(await batchRemovalHash(p.terms_sha256, "P-0002"));
+    expect(challengeHex(2)).toBe(approveHex(await batchRemovalHash(p.terms_sha256, "P-0002")));
     expect(calls.find((c) => c.path === "/api/assertions")!.body).toMatchObject({ decision: "REMOVE_LINE", line: "P-0002" });
     expect(textOf(app().querySelector(".sheet-status"))).toContain("runner offline");
     await press(byId("approve"));
-    expect(challengeHex(3)).toBe(p.terms_sha256);
+    expect(challengeHex(3)).toBe(approveHex(p.terms_sha256));
     expect(textOf(app())).toContain("Done");
   });
 
@@ -652,7 +655,7 @@ describe("the policy editor", () => {
     await press(confirm);
     const sent = calls.filter((c) => c.path === "/api/policy").at(-1)!.body as { canonical: string; terms_sha256: string };
     expect(JSON.parse(sent.canonical).changes).toEqual([{ key: "freeze", label: "Emergency stop", from: "off", to: "on" }]);
-    expect(challengeHex(2)).toBe(sent.terms_sha256);
+    expect(challengeHex(2)).toBe(approveHex(sent.terms_sha256));
     expect(sent.terms_sha256).toBe(await sha256Hex(sent.canonical));
     expect(textOf(sheet)).toContain("Applied.");
   });

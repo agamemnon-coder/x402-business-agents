@@ -2,6 +2,7 @@
 // under which grant and what needs the CFO, read from the live policy. Breaks if a value in the map stops following the
 // policy (a card limit, the limit to pay alone, a refund threshold, the anomaly hold, a task mandate and what is left of
 // it, a stop or a revoked identity), if the Agents page stops carrying it, or if reading it writes to the ledger.
+import { withTestDefaults } from "./support/testDefaults.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { agentProfiles } from "../src/agents/profiles.js";
@@ -33,7 +34,7 @@ const row = (db: DB, agent: string, what: RegExp) => rows(db, agent).rows.find((
 
 describe("the authority map", () => {
   it("has every agent, each row read from the policy as it stands", () => {
-    const db = openDb(":memory:");
+    const db = withTestDefaults(openDb(":memory:"));
     const m = authorityMap(db, NOW);
     expect(m.agents.map((a) => [a.agent, a.status])).toEqual([["sourcing", "working"], ["support", "working"], ["treasury", "working"]]);
     expect(m.policy_sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -52,7 +53,7 @@ describe("the authority map", () => {
   });
 
   it("follows each change: a card limit, the limit to pay alone, the anomaly hold, a stop, a revoked identity", () => {
-    const db = openDb(":memory:");
+    const db = withTestDefaults(openDb(":memory:"));
     set(db, "card.treasury.per_tx", "123.00");
     setSystemDefaultAloneLimit(db, "750.00", NOW);
     set(db, "approval.anomaly_multiple", "off");
@@ -73,7 +74,7 @@ describe("the authority map", () => {
   });
 
   it("shows each task mandate: its payees, window, total and what is left, and who granted it", async () => {
-    const db = openDb(":memory:");
+    const db = withTestDefaults(openDb(":memory:"));
     setSystemDefaultAloneLimit(db, "2000.00", NOW);
     const phone = new FakeAuthenticator();
     const { window, code } = openEnrolment(db, { rpId: RP, origin: ORIGIN }, NOW);
@@ -102,7 +103,7 @@ describe("the authority map", () => {
   });
 
   it("is on the Agents page: each profile carries its rows, and the page draws them as a table", () => {
-    const db = openDb(":memory:");
+    const db = withTestDefaults(openDb(":memory:"));
     audit(db, "treasury", "mandate.bound", "sourcing", { cap: "0.03", budget: "4.00", payee: "0x0000000000000000000000000000000000000001" }, NOW);
     const ps = agentProfiles(db, NOW);
     for (const p of ps) expect(p.authority).toEqual(rows(db, p.id).rows);

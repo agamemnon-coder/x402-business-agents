@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { SESSIONS_SCHEMA } from "../cloud/src/sessions.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 let c: TestCloud;
 let t: TestTenant;
@@ -15,7 +16,7 @@ const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 async function signIn(ua: string, ip: string): Promise<string> {
   const { pk, credential_id } = t.ownerPasskey;
   const ch = (await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" } })).json as { challenge_id: string; challenge: string };
-  const a = pk.assert("0x00", { challenge: ch.challenge, origin: ORIGIN, rpId: "cloud.test" });
+  const a = pk.assert("0x00", { challenge: signInChallengeFor(ch.challenge), origin: ORIGIN, rpId: "cloud.test" });
   const r = await c.req("POST", "/v1/auth/login", { headers: { "user-agent": ua, "cf-connecting-ip": ip }, body: { tenant: "acme", challenge_id: ch.challenge_id, credential_id, assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
   expect(r.status).toBe(200);
   return r.json.session as string;

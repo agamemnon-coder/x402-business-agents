@@ -10,6 +10,7 @@ import { createProposal } from "../src/policy/approvals.js";
 import { buildRelayState, stateHash, type RelayState } from "../src/relay/state.js";
 import { viewKey } from "../src/relay/config.js";
 import { pageResponse, Relay, type Pages, type Sql } from "../worker/src/core.js";
+import { challengeFor } from "../src/passkey/storedSignature.js";
 
 const RP = "kit11.example.workers.dev";
 const BASE = `https://${RP}`;
@@ -52,7 +53,7 @@ const post = (r: Relay, path: string, body: unknown, headers: Record<string, str
   r.fetch(new Request(`${BASE}${path}`, { method: "POST", headers: { origin: BASE, "content-type": "application/json", ...VIEW, ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) }));
 const get = (r: Relay, path: string, headers: Record<string, string> = VIEW) => r.fetch(new Request(`${BASE}${path}`, { headers }));
 const clientData = (over: Record<string, unknown> = {}) =>
-  Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: Buffer.from(HASH, "hex").toString("base64url"), origin: BASE, crossOrigin: false, ...over })).toString("base64url");
+  Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: challengeFor(HASH), origin: BASE, crossOrigin: false, ...over })).toString("base64url");
 const assertion = (over: Record<string, unknown> = {}, cd = clientData()) =>
   ({ proposal_id: "P-0001", terms_sha256: HASH, credential: { id: "cred-1", rawId: "cred-1", type: "public-key", response: { clientDataJSON: cd, authenticatorData: "AA", signature: "AA" }, clientExtensionResults: {} }, ...over });
 
@@ -214,7 +215,7 @@ describe("passkey approvals from the phone", () => {
     const { r } = relay();
     const { state } = runnerState({ enrolled: true });
     await push(r, state);
-    const rejectCd = clientData({ challenge: Buffer.from(rejectionSha256(HASH), "hex").toString("base64url") });
+    const rejectCd = clientData({ challenge: challengeFor(rejectionSha256(HASH)) });
     // An approval signature labelled as a rejection, and a rejection signature sent as an approval, are refused here.
     expect((await post(r, "/api/assertions", assertion({ decision: "REJECTED" }))).status).toBe(400);
     expect((await post(r, "/api/assertions", assertion({}, rejectCd), { "cf-connecting-ip": "10.2.0.1" })).status).toBe(400);
@@ -230,7 +231,7 @@ describe("passkey approvals from the phone", () => {
     const { r } = relay();
     const { state } = runnerState({ enrolled: true });
     await push(r, state);
-    const removeCd = clientData({ challenge: Buffer.from(batchRemovalSha256(HASH, "P-0002"), "hex").toString("base64url") });
+    const removeCd = clientData({ challenge: challengeFor(batchRemovalSha256(HASH, "P-0002")) });
     // No line, a malformed line, an approval signature labelled as a removal, a removal of another line: refused.
     expect((await post(r, "/api/assertions", assertion({ decision: "REMOVE_LINE" }, removeCd), { "cf-connecting-ip": "10.3.0.1" })).status).toBe(400);
     expect((await post(r, "/api/assertions", assertion({ decision: "REMOVE_LINE", line: "x" }, removeCd), { "cf-connecting-ip": "10.3.0.2" })).status).toBe(400);
@@ -283,7 +284,7 @@ describe("policy changes from the phone", () => {
   } as Terms);
   const submission = (canonical: string, hash = sha256Hex(canonical), id = "cred-1") => ({
     canonical, terms_sha256: hash,
-    credential: { id, rawId: id, type: "public-key", response: { clientDataJSON: Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: Buffer.from(hash, "hex").toString("base64url"), origin: BASE })).toString("base64url"), authenticatorData: "AA", signature: "AA" }, clientExtensionResults: {} },
+    credential: { id, rawId: id, type: "public-key", response: { clientDataJSON: Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: challengeFor(hash), origin: BASE })).toString("base64url"), authenticatorData: "AA", signature: "AA" }, clientExtensionResults: {} },
   });
 
   it("queues a signed policy change for the runner, and refuses what cannot be one", async () => {

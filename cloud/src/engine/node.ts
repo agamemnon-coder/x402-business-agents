@@ -6,6 +6,7 @@
 //
 // This file loads the whole engine. The Worker's entry point never imports it (test/cloud-engine.test.ts holds that).
 import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
+import { CLOUD_COMPANY_DEFAULTS, TRY_DEMO_DEFAULTS, type CompanyDefaults } from "../../../src/policy/companyDefaults.js";
 import { useDocStore, type DocStore } from "../../../src/ap/docStore.js";
 import { openDb, type DB } from "../../../src/db/open.js";
 import { feedCloud } from "../../../src/engine/feed.js";
@@ -32,6 +33,8 @@ import { railStop } from "../../../src/policy/emergencyStop.js";
 export interface NodeEngineEnv {
   sql: Sql;
   blobs: Blobs;
+  /** A real company's starting policy (src/policy/companyDefaults.ts); absent: Purser Cloud's secure defaults. Tests set their own, labelled. */
+  companyDefaults?: CompanyDefaults;
   /** The approval passkey's relying party: the cloud's own host and origin. */
   rpId: string;
   origin: string;
@@ -84,7 +87,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     db, reader: parserOnly, rails: awx.rails, payeeVerifier: awx.verifier, afterMoney: () => { kept.text = bankToText(bank); },
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" },
     vault: blobVault(env.blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
-    samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT } : {}),
+    samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, companyDefaults: TRY_DEMO_DEFAULTS } : { companyDefaults: env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS }),
   });
   await host.seed();
   return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map() };

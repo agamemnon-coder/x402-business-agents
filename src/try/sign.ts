@@ -973,8 +973,17 @@ const JS = `
   function assertionOf(c) {
     return { id: c.id, rawId: toB64u(c.rawId), type: c.type, response: { clientDataJSON: toB64u(c.response.clientDataJSON), authenticatorData: toB64u(c.response.authenticatorData), signature: toB64u(c.response.signature) } };
   }
+  // What the passkey signs to approve (30 Nov, scheme v1): SHA-256("purser/approve/v1" followed by the terms hash's 32
+  // bytes), never the raw hash, so no sign-in challenge can ever be an approval.
+  function approveChallenge(sha) {
+    var t = new TextEncoder().encode("purser/approve/v1"), h = hexToBytes(sha), u = new Uint8Array(t.length + h.length);
+    u.set(t, 0); u.set(h, t.length);
+    return crypto.subtle.digest("SHA-256", u).then(function (d) { return new Uint8Array(d); });
+  }
   function getSignature(sha) {
-    return navigator.credentials.get({ publicKey: { challenge: hexToBytes(sha), rpId: location.hostname, allowCredentials: [{ type: "public-key", id: fromB64u(S.credId) }], userVerification: "required", timeout: 60000 } });
+    return approveChallenge(sha).then(function (ch) {
+      return navigator.credentials.get({ publicKey: { challenge: ch, rpId: location.hostname, allowCredentials: [{ type: "public-key", id: fromB64u(S.credId) }], userVerification: "required", timeout: 60000 } });
+    });
   }
 
   // Screen 1's signature, checked by the server; verified, screen 2.
@@ -1014,7 +1023,7 @@ const JS = `
   function receipt() {
     var s = S.signed, a = s.a, k = s.d.public_key;
     return {
-      receipt: D.receipt, note: "A signature made on /try/sign in a test world: nothing real moved. Check it offline: npm run verify-receipt -- receipt.json",
+      receipt: D.receipt, challenge_scheme: "v1", note: "A signature made on /try/sign in a test world: nothing real moved. Check it offline: npm run verify-receipt -- receipt.json",
       terms: JSON.parse(s.x.p.canonical), terms_sha256: s.d.terms_sha256, algorithm: s.d.algorithm,
       public_key: { kty: k.kty, crv: k.crv, x: k.x, y: k.y }, credential_id: a.id, rp_id: location.hostname, origin: location.origin,
       assertion: { authenticatorData: a.response.authenticatorData, clientDataJSON: a.response.clientDataJSON, signature: a.response.signature },

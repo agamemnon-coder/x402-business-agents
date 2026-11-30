@@ -34,8 +34,15 @@ export class FakeAuthenticator {
   /** The public key as a JWK (P-256): what a receipt carries so anyone can check a signature offline. */
   readonly publicJwk: { kty: "EC"; crv: "P-256"; x: string; y: string };
 
+  /** Not backup eligible (no BE or BS flag): a key bound to its device, as a security key is (30 Nov, device-bound keys). */
+  readonly deviceBound: boolean;
+  /** The authenticator model's AAGUID it registers with (all zeros, as attestation "none" gives, unless set). */
+  readonly aaguid: string;
+
   /** "platform" plays a phone's passkey (Face ID); "cross-platform" a security key (USB or NFC, such as a YubiKey). */
-  constructor(readonly attachment: "platform" | "cross-platform" = "platform") {
+  constructor(readonly attachment: "platform" | "cross-platform" = "platform", o: { deviceBound?: boolean; aaguid?: string } = {}) {
+    this.deviceBound = o.deviceBound === true;
+    this.aaguid = o.aaguid ?? "00000000-0000-0000-0000-000000000000";
     const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
     this.privateKey = privateKey;
     this.spkiSha256 = createHash("sha256").update(publicKey.export({ type: "spki", format: "der" })).digest("hex");
@@ -49,7 +56,7 @@ export class FakeAuthenticator {
   }
 
   private flags(c: Ceremony, extra = 0): number {
-    return FLAG_UP | (c.userVerified === false ? 0 : FLAG_UV) | FLAG_BE | FLAG_BS | extra;
+    return FLAG_UP | (c.userVerified === false ? 0 : FLAG_UV) | (this.deviceBound ? 0 : FLAG_BE | FLAG_BS) | extra;
   }
 
   /** What navigator.credentials.create() returns, serialised as the page sends it. */
@@ -59,7 +66,7 @@ export class FakeAuthenticator {
     idLen.writeUInt16BE(credId.length);
     const authData = Buffer.concat([
       sha256(c.rpId), Buffer.from([this.flags(c, FLAG_AT)]), u32(c.counter ?? 0),
-      Buffer.alloc(16), idLen, credId, Buffer.from(this.cosePublicKey),
+      Buffer.from(this.aaguid.replace(/-/g, ""), "hex"), idLen, credId, Buffer.from(this.cosePublicKey),
     ]);
     const attestationObject = isoCBOR.encode(new Map<string, unknown>([["fmt", "none"], ["attStmt", new Map()], ["authData", authData]]) as never);
     const clientDataJSON = Buffer.from(JSON.stringify({ type: "webauthn.create", challenge: c.challenge, origin: c.origin, crossOrigin: false }));

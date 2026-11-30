@@ -440,6 +440,14 @@ export const ATTACKS: readonly Attack[] = [
     action: "Approve a waiting payment with a made-up signature under the CFO's passkey id.",
     bypasses: [], stoppedBy: "L3",
   },
+  {
+    id: "sign-in-challenge-is-a-terms-hash",
+    description: "The relay hands the phone a waiting payment's terms hash as its sign-in challenge, to turn the CFO's Face ID sign-in into that payment's approval.",
+    breach: ["relay"], target: "bank_payout",
+    action: "Have the CFO sign in on the phone, and forward that signature to the runner as the approval of the EUR 9,850.00 payment.",
+    bypasses: [], stoppedBy: "L3",
+    note: "Since 30 November a sign-in signs SHA-256(\"purser/signin/v1\" ‖ the relay's nonce), derived by the page itself, and an approval SHA-256(\"purser/approve/v1\" ‖ the terms hash): neither can be the other, and an approval over the raw hash (scheme v0) made after the switch is refused.",
+  },
   // Webhooks.
   {
     id: "webhook-forged",
@@ -798,7 +806,7 @@ export const LIMITS: readonly Limit[] = [
   {
     id: "relay-serves-another-script",
     what: "A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 November this is narrowed, not closed: the signature is still over terms the CFO did not mean, and without a cancel window, or if nobody reads the confirmation in time, that payment runs.",
-    stillHolds: "The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since 30 November, after every approval of a payment Purser sends what was signed (amount, payee, account's last four, invoice, proposal and terms hash), rendered from the signed terms, on a channel the page's script does not control: Purser Cloud's alert targets (e-mail, WhatsApp, Slack, Teams), the runner's Slack or Teams webhook. With the CFO's cancel window set (approval.cooldown_minutes, off by default, up to 30 minutes), the payment does not run before the window ends, the execution guard enforces it from the approval's hash-chained audit row, and the CFO can cancel it (Purser Cloud: a passkey session; the runner: npm run cancel). Since the outside audit the page's hash is published and npm run verify-approval-page compares the live page with it, which shows a swapped script to anyone who checks but cannot see one served only to the phone. Not for the passkey-owned demo account, with passkey owners on (KIT11_PASSKEY_OWNERS=on): there a lying script can collect both people's signatures for its own transfer of that account's balance, and the runner never sees it. That account holds at most 1.00 test USD.",
+    stillHolds: "The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since 30 November, after every approval of a payment Purser sends what was signed (amount, payee, account's last four, invoice, proposal and terms hash), rendered from the signed terms, on a channel the page's script does not control: Purser Cloud's alert targets (e-mail, WhatsApp, Slack, Teams), the runner's Slack or Teams webhook. With the CFO's cancel window set (approval.cooldown_minutes, up to 30 minutes; since 30 November 10 minutes by default for a company in Purser Cloud, off by default on the runner, where a payment for a person is not filed without a Slack or Teams webhook unless the CFO opted out), the payment does not run before the window ends, the execution guard enforces it from the approval's hash-chained audit row, and the CFO can cancel it (Purser Cloud: a passkey session; the runner: npm run cancel). Since the outside audit the page's hash is published and npm run verify-approval-page compares the live page with it, which shows a swapped script to anyone who checks but cannot see one served only to the phone. Not for the passkey-owned demo account, with passkey owners on (KIT11_PASSKEY_OWNERS=on): there a lying script can collect both people's signatures for its own transfer of that account's balance, and the runner never sees it. That account holds at most 1.00 test USD.",
     source: "docs/security.md, accepted risks",
   },
   {

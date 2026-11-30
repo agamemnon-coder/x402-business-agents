@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 
@@ -24,13 +25,13 @@ async function person(role: "owner" | "cfo" | "accountant" | "viewer") {
   const e = await c.req("POST", `/v1/users/${userId}/enrolment`, { key: role === "owner" ? t.session : t.key });
   expect(e.status).toBe(201);
   const token = e.json.token as string;
-  const ea = pk.assert("0x00", { challenge: token, origin: ORIGIN, rpId: RP });
+  const ea = pk.assert("0x00", { challenge: signInChallengeFor(token), origin: ORIGIN, rpId: RP });
   const enrolled = await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token, credential_id, x, y,
     assertion: { authenticatorData: b64u(ea.authenticatorData), clientDataJSON: b64u(ea.clientDataJSON), signature: b64u(ea.signature) } } });
   expect(enrolled.status).toBe(201);
   const login = async (o: { origin?: string; challengeId?: string; challenge?: string } = {}) => {
     const ch = o.challengeId ? { challenge_id: o.challengeId, challenge: o.challenge! } : (await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" } })).json as { challenge_id: string; challenge: string };
-    const a = pk.assert("0x00", { challenge: ch.challenge, origin: o.origin ?? ORIGIN, rpId: RP });
+    const a = pk.assert("0x00", { challenge: signInChallengeFor(ch.challenge), origin: o.origin ?? ORIGIN, rpId: RP });
     const r = await c.req("POST", "/v1/auth/login", { body: { tenant: "acme", challenge_id: ch.challenge_id, credential_id, assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
     return { ...r, ch };
   };

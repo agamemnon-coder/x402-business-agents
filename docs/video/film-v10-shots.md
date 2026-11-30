@@ -57,13 +57,13 @@ Made by `npm run cut -- --docs handin-10` from src/film/cuts.ts and src/film/sho
 - **X-security**, 14 s · **capture** · /security: the layers a payment must pass
   - Where: https://kit11.max-31b.workers.dev/security
   - Do: hold 1 s, then scroll to "The layers a payment must pass" (2.5 s), then hold 10 s (13.5 s)
-  - Must show: "The layers a payment must pass", "53 attacks, all stopped"
+  - Must show: "The layers a payment must pass", "54 attacks, all stopped"
   - On screen: caption "Six layers · each stops on its own"; badge "Test harness · stand-in rails"
 - **X-attacks**, 11 s · **capture** · /security: where each attack was stopped
   - Where: https://kit11.max-31b.workers.dev/security
   - Do: hold 0.5 s, then scroll to "Where each attack was stopped" (2.5 s), then hold 9 s (12 s)
   - Must show: "Where each attack was stopped"
-  - On screen: caption "All 53 attacks stopped · test harness"; badge "Test harness · stand-in rails"
+  - On screen: caption "All 54 attacks stopped · test harness"; badge "Test harness · stand-in rails"
 
 ## 2:13–2:25 · x07 (x07)
 

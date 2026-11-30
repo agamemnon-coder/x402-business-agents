@@ -9,7 +9,7 @@ import { endorsementChallenge } from "../src/engine/host.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, cloudAssertion, issueRecovery, ORIGIN, RP, signIn, testCloud, type TestCloud, stepUpHeaders } from "./support/cloud.js";
+import { addPerson, cloudAssertion, issueRecovery, signInAssertion, ORIGIN, RP, signIn, testCloud, type TestCloud, stepUpHeaders } from "./support/cloud.js";
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
 afterAll(() => { vi.useRealTimers(); });
@@ -153,7 +153,7 @@ describe("a second approval key", () => {
       const pk = softPasskey();
       const credential_id = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
       const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
-      expect((await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y, assertion: cloudAssertion({ pk }, e.json.token as string) } })).status).toBe(201);
+      expect((await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y, assertion: signInAssertion({ pk }, e.json.token as string) } })).status).toBe(201);
       const session = await signIn(c, "acme", { pk, credential_id });
       const phone = new FakeAuthenticator();
       const ok = await enrol(c, session, phone);

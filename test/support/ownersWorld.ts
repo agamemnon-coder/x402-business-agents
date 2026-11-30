@@ -22,7 +22,7 @@ import { executeOwnersExecute } from "../../src/executors/ownersExecute.js";
 import { resuming } from "../../src/policy/approvals.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../../src/passkey/ledger.js";
 import { processAssertion, processRegistration } from "../../src/passkey/process.js";
-import { challengeFor } from "../../src/passkey/webauthn.js";
+import { rawChallengeFor } from "../../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
 import { fakeMetal, type FakeMetal } from "./fakeMetal.js";
 
@@ -150,7 +150,7 @@ export async function ownersWorld(o: { budget?: number; pollsMs?: number[]; dono
   const sign: TestWorld["sign"] = (id, who) => {
     const p = terms(id);
     const t = JSON.parse(p.terms_json) as OwnersExecuteTerms;
-    return processAssertion(db, { ticket: `t-${++tickets}`, kind: "assertion", proposal_id: id, body: JSON.stringify({ proposal_id: id, terms_sha256: termsHash(t), credential: auths[who]!.sign({ challenge: challengeFor(approvalHashOf(p)), origin: ORIGIN, rpId: RP, counter: ++signed }) }), received_at: clock.now.toISOString() }, clock.now);
+    return processAssertion(db, { ticket: `t-${++tickets}`, kind: "assertion", proposal_id: id, body: JSON.stringify({ proposal_id: id, terms_sha256: termsHash(t), credential: auths[who]!.sign({ challenge: rawChallengeFor(approvalHashOf(p)), origin: ORIGIN, rpId: RP, counter: ++signed }) }), received_at: clock.now.toISOString() }, clock.now);
   };
   return {
     d, db, node, dir, keys, log, said, cliRuns, pulls, faucetErrors, donor, clock,

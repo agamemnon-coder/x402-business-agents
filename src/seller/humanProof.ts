@@ -40,7 +40,8 @@ export async function recordMandateConfirmation(
     { credential_id: string; label: string; public_key: string; rp_id: string; origin: string } | undefined;
   if (!pk) return { ok: false, reason: "this passkey is not registered with the seller" };
   const row = { ...pk, counter: 0, transports: null } as unknown as PasskeyRow;
-  const v = await verifyApprovalSignature(assertion, confirmationChallenge(mandateRef), row, 0);
+  // A customer passkey on the seller's own site, not a CFO approval: its challenge is the mandate's own tagged hash, raw.
+  const v = await verifyApprovalSignature(assertion, confirmationChallenge(mandateRef), row, 0, { raw: true });
   if (!v.ok) return v;
   db.prepare("INSERT OR REPLACE INTO mandate_confirmations (mandate_ref, credential_id, assertion_json, verified_at) VALUES (?, ?, ?, ?)")
     .run(mandateRef.toLowerCase(), pk.credential_id, JSON.stringify(assertion), now.toISOString());

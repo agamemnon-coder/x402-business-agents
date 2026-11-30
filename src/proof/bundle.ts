@@ -53,7 +53,12 @@ export interface ProofBundle {
   note: string;
   made_at: string;
   proposal_id: string;
-  /** The terms the passkey signed, their canonical JSON (RFC 8785) and its SHA-256: the signature's challenge. */
+  /**
+   * How the challenge follows from the terms hash (30 Nov): "v1" is SHA-256("purser/approve/v1" ‖ hash), every bundle
+   * made since; absent is v0, the raw hash, accepted only in a bundle made before CHALLENGE_V1_SINCE.
+   */
+  challenge_scheme?: "v1";
+  /** The terms the passkey signed, their canonical JSON (RFC 8785) and its SHA-256: the signature's challenge is derived from it. */
   terms: Record<string, unknown>;
   canonical: string;
   terms_sha256: string;
@@ -102,6 +107,10 @@ function pvHex(u) { var s = ""; for (var i = 0; i < u.length; i++) s += (u[i] < 
 function pvUtf8(s) { return new TextEncoder().encode(s); }
 function pvSha(u) { return crypto.subtle.digest("SHA-256", u).then(function (d) { return new Uint8Array(d); }); }
 function pvShaHex(s) { return pvSha(pvUtf8(s)).then(pvHex); }
+// Domain separation (30 Nov): the tag of an approval's challenge, and the moment from which every approval is v1.
+var PV_APPROVE_TAG = "purser/approve/v1", PV_V1_SINCE = "2026-12-01T00:00:00.000Z";
+function pvFromHex(h) { var u = new Uint8Array(h.length / 2); for (var i = 0; i < u.length; i++) u[i] = parseInt(h.substr(2 * i, 2), 16); return u; }
+function pvConcat(a, b) { var u = new Uint8Array(a.length + b.length); u.set(a, 0); u.set(b, a.length); return u; }
 function pvShort(h) { return typeof h === "string" && h.length > 16 ? h.slice(0, 12) + "…" + h.slice(-4) : String(h); }
 // RFC 8785 (JCS) for what the terms and the ledger hold: strings, whole numbers, booleans, null, arrays, objects.
 function pvJcs(v) {
@@ -195,9 +204,20 @@ function pvVerify(b) {
       return h;
     });
   }).then(function (h) {
-    // 2. The challenge the passkey signed is that hash (its 32 raw bytes, base64url), in an assertion for this origin.
+    // 2. The challenge the passkey signed is derived from that hash, in an assertion for this origin. Scheme v1 (the
+    // file says challenge_scheme "v1"): SHA-256("purser/approve/v1" followed by the hash's 32 bytes), so no sign-in
+    // can be one. A file without it is v0, made before the switch: the hash's 32 raw bytes, and only when made before it.
     var chb = pvIsObj(cd) && typeof cd.challenge === "string" && B64.test(cd.challenge) ? pvB64u(cd.challenge) : null, ch = chb ? pvHex(chb) : null;
-    add("challenge", ch !== null && h !== null && ch === h, ch === null ? "the client data carries no challenge" : "clientDataJSON.challenge is " + ch + (h !== null && ch === h ? ", the terms hash" : ", not the terms hash " + String(h)));
+    var v1 = b.challenge_scheme === "v1", early = typeof b.made_at === "string" && Date.parse(b.made_at) < Date.parse(PV_V1_SINCE);
+    return (h === null ? Promise.resolve(null) : pvSha(pvConcat(pvUtf8(PV_APPROVE_TAG), pvFromHex(h))).then(pvHex)).then(function (want1) {
+    var isV1 = ch !== null && want1 !== null && ch === want1, isV0 = ch !== null && h !== null && ch === h, known = b.challenge_scheme === undefined || v1;
+    add("challenge", known && (isV1 || (isV0 && !v1 && early)), !known ? "challenge scheme " + JSON.stringify(b.challenge_scheme) + " is not one this check knows (v1, or none for v0)"
+      : ch === null ? "the client data carries no challenge"
+      : isV1 ? "clientDataJSON.challenge is " + ch + ", SHA-256(\"" + PV_APPROVE_TAG + "\" + the terms hash " + h + ") (scheme v1)"
+      : isV0 ? (v1 ? "clientDataJSON.challenge is the raw terms hash (scheme v0), but the file says scheme v1"
+        : early ? "clientDataJSON.challenge is " + ch + ", the terms hash (scheme v0, made before " + PV_V1_SINCE.slice(0, 10) + ")"
+        : "clientDataJSON.challenge is the raw terms hash (scheme v0), but the file was made on or after " + PV_V1_SINCE.slice(0, 10) + ", when every approval is v1")
+      : "clientDataJSON.challenge is " + ch + ", not derived from the terms hash " + String(h));
     var typeOk = pvIsObj(cd) && cd.type === "webauthn.get", originOk = pvIsObj(cd) && cd.origin === b.origin, framed = pvIsObj(cd) && cd.crossOrigin === true;
     add("client data", typeOk && originOk && !framed, pvIsObj(cd) ? "type " + String(cd.type) + ", origin " + String(cd.origin) + (originOk ? "" : " (the file says " + b.origin + ")") + (framed ? ", inside a frame on another site" : "") : "clientDataJSON is not JSON");
     // 3. The authenticator data: its first 32 bytes are SHA-256 of the rpId; the flags say user present and verified.
@@ -207,6 +227,7 @@ function pvVerify(b) {
       var flags = ad.length >= 37 ? ad[32] : 0, up = (flags & 1) === 1, uv = (flags & 4) === 4;
       add("user verified", up && uv, "flags 0x" + (flags < 16 ? "0" : "") + flags.toString(16) + ": user present " + (up ? "yes" : "no") + ", user verified " + (uv ? "yes" : "no"));
       return h;
+    });
     });
   }).then(function (h) {
     // 4. The signature over authenticatorData followed by SHA-256(clientDataJSON), with the public key.

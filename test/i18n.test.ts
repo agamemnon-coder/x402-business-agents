@@ -18,6 +18,7 @@ import { transactionsPage } from "../src/servers/transactionsPage.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { scriptBlocks, textOutsideTags, withoutBlocks } from "./support/scriptBlocks.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const keys = (o: object) => Object.keys(o).sort();
 const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -210,11 +211,11 @@ describe("the console's language", () => {
     const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
     const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
     const e = await c.req("POST", `/v1/users/${u.json.id as string}/enrolment`, { key: ten.key });
-    const ea = pk.assert("0x00", { challenge: e.json.token as string, origin: ORIGIN, rpId: RP });
+    const ea = pk.assert("0x00", { challenge: signInChallengeFor(e.json.token as string), origin: ORIGIN, rpId: RP });
     await c.req("POST", "/v1/auth/enrol", { body: { tenant: "acme", enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id, x, y,
       assertion: { authenticatorData: b64u(ea.authenticatorData), clientDataJSON: b64u(ea.clientDataJSON), signature: b64u(ea.signature) } } });
     const ch = (await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" } })).json as { challenge_id: string; challenge: string };
-    const a = pk.assert("0x00", { challenge: ch.challenge, origin: ORIGIN, rpId: RP });
+    const a = pk.assert("0x00", { challenge: signInChallengeFor(ch.challenge), origin: ORIGIN, rpId: RP });
     const session = (await c.req("POST", "/v1/auth/login", { body: { tenant: "acme", challenge_id: ch.challenge_id, credential_id, assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } })).json.session as string;
     expect((await c.req("POST", "/v1/me/language", { key: session, body: { language: "nl" }, headers: { origin: ORIGIN } })).json).toEqual({ language: "nl" });
     expect((await c.req("GET", "/v1/me", { key: session })).json).toMatchObject({ language: "nl", tenant: { language: "en" }, user: { language: "nl" } });

@@ -4,6 +4,7 @@
 // with a second signature and followed to PAID, money comes in, then the invoice page and Invoices at 1440 and 390.
 // It checks: no console or CSP errors, nothing wider than the phone, the transfer id in full, the bank's label.
 // npx tsx test/browser/awx-act.check.ts [screenshot dir]
+import { TRY_DEMO_DEFAULTS } from "../../src/policy/companyDefaults.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -49,7 +50,7 @@ const env: CloudEnv = {
   asset: async (path) => (path === "/assets/pdfjs.mjs" ? new Response(readFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")))) : null),
 };
 const awxFake = new FakeAirwallex();
-env.engine = nodeEngines({ sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN, awxStandIn: { rail: standIn(awxFake), payees: Object.assign(new FakePayeeNames(), { confirmAll: true }) } });
+env.engine = nodeEngines({ sql, blobs: env.blobs, rpId: "localhost", companyDefaults: { label: "a browser check's own values (test money), not Purser Cloud's defaults", values: TRY_DEMO_DEFAULTS.values }, origin: ORIGIN, awxStandIn: { rail: standIn(awxFake), payees: Object.assign(new FakePayeeNames(), { confirmAll: true }) } });
 const server = createServer(async (req, res) => {
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);

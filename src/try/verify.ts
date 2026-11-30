@@ -9,6 +9,7 @@
 import { esc, icon, iconSet, page } from "../redesign/ui.js";
 import { REPO_URL } from "../submission/deck.js";
 import { RECEIPT_FORMAT, RECEIPT_MEANS, RECEIPT_TRY_WORLD } from "./receipt.js";
+import { APPROVE_TAG, CHALLENGE_V1_SINCE } from "../lib/challengeDomain.js";
 
 /** The line under the heading, word for word. */
 export const VERIFY_LEAD = "Don't trust our server: check it yourself.";
@@ -24,6 +25,7 @@ export const VERIFY_FIELDS = ["amount", "payee_iban", "currency", "fx.client_rat
  */
 export const VERIFY_CORE = `
 var FORMAT = ${JSON.stringify(RECEIPT_FORMAT)};
+var APPROVE_TAG = ${JSON.stringify(APPROVE_TAG)}, V1_SINCE = ${JSON.stringify(CHALLENGE_V1_SINCE)};
 function isObj(v) { return typeof v === "object" && v !== null && !Array.isArray(v); }
 function b64uBytes(s) { var b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)); var u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
 function bytesB64u(u) { var s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, ""); }
@@ -95,6 +97,9 @@ function verifyReceiptWeb(r) {
   var canonical = null;
   try { canonical = canonicalTerms(r.terms); } catch (e) { add("terms", false, e.message); }
   var auth = b64uBytes(a.authenticatorData), cdj = b64uBytes(a.clientDataJSON);
+  var tag = utf8(APPROVE_TAG), hb = /^[0-9a-f]{64}$/.test(r.terms_sha256) ? hexBytes(r.terms_sha256) : new Uint8Array(0), tagged = new Uint8Array(tag.length + hb.length);
+  tagged.set(tag, 0); tagged.set(hb, tag.length);
+  return digest(tagged).then(function (v1b) { var v1 = bytesB64u(v1b);
   return (canonical === null ? Promise.resolve(null) : digest(utf8(canonical))).then(function (th) {
     if (th) { var h = hexOf(th); add("terms hash", h === r.terms_sha256, h === r.terms_sha256 ? "SHA-256 of the canonical terms is " + h : "the terms hash to " + h + ", not to the receipt's " + r.terms_sha256 + ": the terms were changed"); }
     var client = null;
@@ -102,9 +107,18 @@ function verifyReceiptWeb(r) {
     if (!client) add("client data", false, "the client data is not a JSON object");
     else {
       add("ceremony", client.type === "webauthn.get", client.type === "webauthn.get" ? "a passkey assertion (webauthn.get)" : "not an assertion (" + String(client.type) + ")");
-      var want = bytesB64u(hexBytes(r.terms_sha256));
-      add("challenge", client.challenge === want, client.challenge === want ? "the passkey signed a challenge equal to the terms hash"
-        : "the passkey signed challenge " + String(client.challenge).slice(0, 16) + "…, not the terms hash (" + want.slice(0, 16) + "…)");
+      // Scheme v1 (30 Nov): SHA-256("purser/approve/v1" followed by the hash's bytes). No challenge_scheme: v0, the raw
+      // hash, accepted only when the receipt does not say it was verified after the switch.
+      var raw = bytesB64u(hexBytes(r.terms_sha256)), scheme = r.challenge_scheme;
+      var dated = typeof r.verified_by_server_at === "string" ? r.verified_by_server_at : null;
+      var early = dated === null || Date.parse(dated) < Date.parse(V1_SINCE);
+      var isV1 = client.challenge === v1, isV0 = client.challenge === raw, known = scheme === undefined || scheme === "v1";
+      add("challenge", known && (isV1 || (isV0 && scheme === undefined && early)), !known ? "challenge scheme " + JSON.stringify(scheme) + " is not one this check knows (v1, or none for v0)"
+        : isV1 ? "the passkey signed SHA-256(\\"" + APPROVE_TAG + "\\" ‖ the terms hash) (scheme v1)"
+        : isV0 ? (scheme !== undefined ? "the passkey signed the raw terms hash (scheme v0), but the receipt says scheme v1"
+          : early ? "the passkey signed a challenge equal to the terms hash"
+          : "the passkey signed the raw terms hash (scheme v0), but the receipt was verified on " + dated + ", after the switch to v1 (" + V1_SINCE.slice(0, 10) + ")")
+        : "the passkey signed challenge " + String(client.challenge).slice(0, 16) + "…, not one derived from the terms hash (" + v1.slice(0, 16) + "…)");
       var origin = client.origin === r.origin && client.crossOrigin !== true;
       add("origin", origin, origin ? "made on " + r.origin : "made on " + String(client.origin) + (client.crossOrigin === true ? " inside a frame" : "") + ", not " + r.origin);
     }
@@ -136,6 +150,7 @@ function verifyReceiptWeb(r) {
         });
       }, bad);
     });
+  });
   });
 }`;
 

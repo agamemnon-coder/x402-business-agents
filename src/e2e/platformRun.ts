@@ -41,6 +41,7 @@ import { challengeFor } from "../passkey/webauthn.js";
 import { followPayouts } from "../payouts/follow.js";
 import { FakeAuthenticator } from "../redteam/authenticator.js";
 import { RECEIPT_FORMAT, type TryReceipt } from "../try/receipt.js";
+import { CHALLENGE_SCHEME } from "../lib/challengeDomain.js";
 import { setSetting } from "../world/settings.js";
 import { emlWith, pdfOf } from "./documents.js";
 import type { FxRate, PlatformOps } from "./platformOps.js";
@@ -280,7 +281,7 @@ async function runCompany(d: PlatformE2EDeps, c: WorldCompany, privPkcs8: string
     { kind: "booked", at: at(), data: { entries: String(entries.length), balanced: entries.reduce((s, e) => s + toCents(e.debit || "0.00") - toCents(e.credit || "0.00"), 0) === 0 ? "yes" : "no", audit_chain: audit.ok ? `ok, ${auditRows} rows, head ${str(auditHead)}` : `BROKEN: ${str((audit as { reason?: string }).reason)}` } },
   ];
   const receipt: TryReceipt & { e2e: ReturnType<typeof chainSteps> } = {
-    receipt: RECEIPT_FORMAT,
+    receipt: RECEIPT_FORMAT, challenge_scheme: CHALLENGE_SCHEME,
     note: `Purser platform end-to-end (${d.mode}), ${c.name}: test company, Airwallex sandbox, test money; approved with a ${TEST_PASSKEY}.`,
     terms, terms_sha256: proposal.terms_sha256, algorithm: "ES256", public_key: cfo.publicJwk, credential_id: cfo.credentialId,
     rp_id: E2E_RP_ID, origin: E2E_ORIGIN,

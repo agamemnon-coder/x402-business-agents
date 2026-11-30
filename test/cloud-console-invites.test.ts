@@ -8,6 +8,7 @@ import { consoleCsp, consolePage } from "../cloud/src/console.js";
 import type { Sql } from "../cloud/src/store.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 const PDFJS = readFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")));
@@ -42,7 +43,7 @@ async function enrolWith(o: { tenant: string; enrolment_id: string; token: strin
   const pk = softPasskey();
   const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
   const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
-  const a = pk.assert("0x00", { challenge: o.token, origin: ORIGIN, rpId: RP });
+  const a = pk.assert("0x00", { challenge: signInChallengeFor(o.token), origin: ORIGIN, rpId: RP });
   return c.req("POST", "/v1/auth/enrol", { body: { tenant: o.tenant, enrolment_id: o.enrolment_id, token: o.token, credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))), x, y,
     assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
 }
