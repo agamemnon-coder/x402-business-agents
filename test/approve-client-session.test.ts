@@ -4,6 +4,7 @@
 // prompts twice for one action. Also the passkey's serialization and error words. The browser, location, history and
 // storage are stood in for here; the page code that builds screens runs in the browser checks (test/browser).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 type Client = typeof import("../src/approve/client.js");
 const VIEW = "0123456789abcdef0123456789abcdef";
@@ -130,7 +131,9 @@ describe("api", () => {
     // The prompt is for this site, with Face ID required, for the passkeys the relay allows.
     const pk = credentialsGet.mock.calls[0]![0].publicKey;
     expect(pk).toMatchObject({ rpId: "phone.example", userVerification: "required", timeout: 60_000 });
-    expect([...new Uint8Array(pk.challenge)]).toEqual([...Buffer.from("chal")]);
+    // What it signs is the sign-in challenge of the relay's nonce, derived by the page (30 Nov), never the nonce as is.
+    expect(Buffer.from(new Uint8Array(pk.challenge)).toString("base64url")).toBe(signInChallengeFor("Y2hhbA"));
+    expect([...new Uint8Array(pk.challenge)]).not.toEqual([...Buffer.from("chal")]);
     expect([...new Uint8Array(pk.allowCredentials[0].id)]).toEqual([1, 2]);
     const session = JSON.parse(String(calls[2]!.init.body)) as { challenge: string; credential: Record<string, unknown> };
     expect(session.challenge).toBe("Y2hhbA");

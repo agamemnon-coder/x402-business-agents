@@ -9,6 +9,7 @@
 //  3. /try's finish links here (the copy), and the page carries no "null", "undefined" or "NaN", nothing wider than the
 //     screen, no console or CSP error.
 // npx tsx test/browser/negotiate.check.ts [screenshot dir]
+import { TRY_DEMO_DEFAULTS } from "../../src/policy/companyDefaults.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -41,7 +42,7 @@ const env: CloudEnv = {
   sql: sqliteSql(":memory:"), blobs: dirBlobs(join(dir, "blobs")), sessionSecret: "n".repeat(48), adminTokenSha256: createHash("sha256").update(ADMIN).digest("hex"),
   rpId: "localhost", origin: ORIGIN, rate: { perMinute: 100_000, signInPerMinute: 100_000, failedAuthPerMinute: 100_000 }, tryIt: { claude: false },
 };
-env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN });
+env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", companyDefaults: { label: "a browser check's own values (test money), not Purser Cloud's defaults", values: TRY_DEMO_DEFAULTS.values }, origin: ORIGIN });
 
 // Claude's API, stood in for: the four turns in order, whatever is asked. A check's stand-in, never a live answer.
 const today = new Date().toISOString().slice(0, 10);

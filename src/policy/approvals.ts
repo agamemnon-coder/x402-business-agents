@@ -1,6 +1,8 @@
 // Proposal -> approval -> execution (build plan 2.3). A person approves the hash of the exact terms;
 // the executor runs only if the stored terms still hash to what was approved, once.
 
+import { ALONE_CAP_HELD, aloneCapRefusal } from "./aloneCap.js";
+import { confirmationRefusal } from "./confirmationGate.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import type { Json } from "@metalntwx/metal-pay/mandates";
 import { audit, type Actor } from "../audit/log.js";
@@ -97,12 +99,15 @@ export function createProposal(
     // A caller's guard runs inside the write lock (BEGIN IMMEDIATE), so no other run can file between its check and the insert.
     const refused = args.guard?.(db) ?? null;
     if (refused) throw new ProposalRefused(refused);
+    // 30 Nov (security review finding 2): a payment for a person is filed only with a confirmation channel, or opted out.
+    const unconfirmed = confirmationRefusal(db, args.terms as { kind?: unknown; amount?: unknown; currency?: unknown });
+    if (unconfirmed) throw new ProposalRefused(unconfirmed);
     // assignId: the number is taken inside the same lock, so two runs filing at once (two connections) never pick the
     // same one (Opus re-review, 2 November); the terms, and so their hash, carry the number taken here.
     const numbered: Terms = args.assignId ? { ...args.terms, proposal_id: nextProposalId(db) } : args.terms;
     // 30 Nov: a supplier payment far above what its payee is usually paid carries the requirement of a second person
     // in the terms the passkeys sign (src/policy/usualAmount.ts), read inside this lock, whichever path filed it.
-    const terms: Terms = withTwoPeople(db, numbered);
+    const terms: Terms = withTwoPeople(db, numbered, now);
     const sha = termsHash(terms);
     const policy = policyVersion(db, now);
     db.prepare(
@@ -327,8 +332,17 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     if (!scope.mandate && sum.cents > 0 && sum.cents + (plainCents(String(amount)) ?? 0) > (plainCents(args.limit.amount) ?? 0)) {
       return no(`${p.proposal_id}: with ${sum.count} payment${sum.count === 1 ? "" : "s"} approved alone to the same payee within ${sum.days} days (${args.limit.currency} ${fromCents(sum.cents)}), together ${args.limit.currency} ${fromCents(sum.cents + (plainCents(String(amount)) ?? 0))}, above the ${args.limit.currency} ${args.limit.amount} the agent may pay alone: the CFO signs it`);
     }
+    // 30 Nov (security review finding 3): a company-wide cap across all payees, an hour and a day, and the bank payouts'
+    // velocity (src/policy/aloneCap.ts): many payees each within the limit is no payment within it either.
+    if (!scope.mandate) {
+      const capped = aloneCapRefusal(db, { proposalId: p.proposal_id, amount: String(amount), limit: args.limit }, now);
+      if (capped) {
+        audit(db, "system", ALONE_CAP_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: capped.slice(0, 300) }, now);
+        return no(`${p.proposal_id}: ${capped}`, "cap");
+      }
+    }
     // The anomaly hold (src/policy/anomaly.ts): far outside what this payee normally receives, the CFO signs it.
-    const odd = anomalyReasons(db, p);
+    const odd = anomalyReasons(db, p, now);
     if (odd.length) {
       audit(db, "system", ANOMALY_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reasons: odd.map((r) => r.slice(0, 300)) }, now);
       return no(`${p.proposal_id}: ${odd.join("; ")}`, "anomaly");
@@ -377,7 +391,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own

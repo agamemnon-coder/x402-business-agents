@@ -10,7 +10,7 @@ import { OFFBOARDING_PRIVACY_URL, OFFBOARDING_VIEW_JS } from "../cloud/src/offbo
 import { SITE_ORIGIN } from "../cloud/src/siteHeader.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { scriptBlocks, scriptBody, withoutBlocks } from "./support/scriptBlocks.js";
-import { cloudAssertion, ORIGIN, RP, testCloud } from "./support/cloud.js";
+import { signInAssertion, ORIGIN, RP, testCloud } from "./support/cloud.js";
 
 /** A stand-in for the page's elements: a tree of plain objects with the few DOM members the view uses. */
 class Node {
@@ -238,7 +238,7 @@ describe("in the console", () => {
       c.clock.now = new Date(c.clock.now.getTime() + 6 * 60_000);
       expect((await c.req("POST", "/v1/offboarding", { key: a.session, body: { confirm: "northwind", export_id: x.id } })).json.code).toBe("step_up_required");
       const ch = await c.req("POST", "/v1/auth/step-up/start", { key: a.session });
-      const up = await c.req("POST", "/v1/auth/step-up", { key: a.session, body: { challenge_id: ch.json.challenge_id, credential_id: a.ownerPasskey.credential_id, assertion: cloudAssertion(a.ownerPasskey, ch.json.challenge as string) } });
+      const up = await c.req("POST", "/v1/auth/step-up", { key: a.session, body: { challenge_id: ch.json.challenge_id, credential_id: a.ownerPasskey.credential_id, assertion: signInAssertion(a.ownerPasskey, ch.json.challenge as string) } });
       expect(up.status).toBe(200);
       const done = await c.req("POST", "/v1/offboarding", { key: a.session, body: { confirm: "northwind", export_id: x.id }, headers: { "x-purser-step-up": up.json.step_up as string } });
       expect(done.status).toBe(200);

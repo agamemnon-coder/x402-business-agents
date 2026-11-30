@@ -468,6 +468,9 @@ const dl=(pairs)=>{const d=el('dl','read');for(const [k,v,cls] of pairs){if(v===
 // Base64url and the passkey: WebAuthn hands out ArrayBuffers; the API takes base64url.
 const b64u=(buf)=>{let s='';for(const b of new Uint8Array(buf))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const fromB64u=(s)=>{const n=s.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(n+'==='.slice((n.length+3)%4));return Uint8Array.from(bin,(c)=>c.charCodeAt(0))};
+// What a passkey signs to sign in, step up or prove a new key (30 Nov): SHA-256("purser/signin/v1" followed by the
+// server's challenge bytes), derived here, never the server's bytes as is; an approval's carries the approval tag.
+const signInCh=async(s)=>{const t=new TextEncoder().encode('purser/signin/v1'),n=fromB64u(s),u=new Uint8Array(t.length+n.length);u.set(t,0);u.set(n,t.length);return new Uint8Array(await crypto.subtle.digest('SHA-256',u))};
 const assertionOf=(cred)=>({authenticatorData:b64u(cred.response.authenticatorData),clientDataJSON:b64u(cred.response.clientDataJSON),signature:b64u(cred.response.signature)});
 const hasPasskeys=()=>!!(window.PublicKeyCredential&&navigator.credentials);
 
@@ -508,7 +511,7 @@ async function api(path,o){
 async function stepUp(){
   if(!hasPasskeys())throw new Error(t('cs.no_passkeys'));
   const ch=await api('/v1/auth/step-up/start',{method:'POST',stepped:true});
-  let cred;try{cred=await navigator.credentials.get({publicKey:{challenge:fromB64u(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}})}
+  let cred;try{cred=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}})}
   catch(e){throw new Error(e&&e.name==='NotAllowedError'?t('cs.stepup.cancelled'):(e&&e.message)||String(e))}
   const r=await api('/v1/auth/step-up',{method:'POST',stepped:true,body:{challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
   S.up={token:r.step_up,exp:Date.now()+r.expires_in*1000-5000};save(S);
@@ -542,7 +545,7 @@ const head=(h,sub,tools)=>{const g=groupWords();return el('div','head',[el('div'
 async function signIn(slug,status){
   status.replaceChildren(note(t('cs.waiting_passkey')));
   const ch=await api('/v1/auth/challenge',{method:'POST',body:{tenant:slug},token:'-'});
-  const cred=await navigator.credentials.get({publicKey:{challenge:fromB64u(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}});
+  const cred=await navigator.credentials.get({publicKey:{challenge:await signInCh(ch.challenge),rpId:CFG.rpId,userVerification:'required',timeout:60000}});
   const r=await api('/v1/auth/login',{method:'POST',token:'-',body:{tenant:slug,challenge_id:ch.challenge_id,credential_id:b64u(cred.rawId),assertion:assertionOf(cred)}});
   S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:slug};save(S);ME=null;
 }
@@ -605,7 +608,7 @@ async function enrolPasskey(o){
   const spki=new Uint8Array(made.response.getPublicKey());
   // A P-256 key in SPKI ends with 0x04, x (32 bytes), y (32 bytes).
   const pt=spki.slice(spki.length-65);if(pt[0]!==4)throw new Error(t('cs.not_p256'));
-  const signed=await navigator.credentials.get({publicKey:{challenge:fromB64u(o.token),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:made.rawId}],userVerification:'required',timeout:120000}});
+  const signed=await navigator.credentials.get({publicKey:{challenge:await signInCh(o.token),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:made.rawId}],userVerification:'required',timeout:120000}});
   await api('/v1/auth/enrol',{method:'POST',token:'-',body:{tenant:o.slug,enrolment_id:o.enrolment_id,token:o.token,credential_id:b64u(made.rawId),x:b64u(pt.slice(1,33)),y:b64u(pt.slice(33,65)),assertion:assertionOf(signed)}});
 }
 

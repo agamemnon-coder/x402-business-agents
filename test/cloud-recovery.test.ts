@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { issueRecovery, ORIGIN, RP, testCloud, twoRecoveryAdmins, type TestCloud } from "./support/cloud.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 type Pk = { pk: ReturnType<typeof softPasskey>; credential_id: string };
@@ -14,14 +15,14 @@ async function redeem(c: TestCloud, slug: string, e: { enrolment_id: string; tok
   const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
   const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
   const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
-  const a = pk.assert("0x00", { challenge: e.token, origin: ORIGIN, rpId: RP });
+  const a = pk.assert("0x00", { challenge: signInChallengeFor(e.token), origin: ORIGIN, rpId: RP });
   const r = await c.req("POST", "/v1/auth/enrol", { body: { tenant: slug, enrolment_id: e.enrolment_id, token: e.token, credential_id, x, y,
     assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
   return { status: r.status, json: r.json, pk, credential_id };
 }
 async function login(c: TestCloud, slug: string, p: Pk): Promise<{ status: number; session: string }> {
   const ch = await c.req("POST", "/v1/auth/challenge", { body: { tenant: slug } });
-  const a = p.pk.assert("0x00", { challenge: ch.json.challenge as string, origin: ORIGIN, rpId: RP });
+  const a = p.pk.assert("0x00", { challenge: signInChallengeFor(ch.json.challenge as string), origin: ORIGIN, rpId: RP });
   const r = await c.req("POST", "/v1/auth/login", { body: { tenant: slug, challenge_id: ch.json.challenge_id, credential_id: p.credential_id,
     assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
   return { status: r.status, session: r.json.session as string };

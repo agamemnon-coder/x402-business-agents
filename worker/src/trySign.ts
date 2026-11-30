@@ -28,6 +28,7 @@ import { cleanAttempt, runTalk, talkCopy, talkTally, TALK_MAX, TALK_RESERVE_USD,
 import type { InvoiceReadSource, InvoiceReadingLive } from "../../src/try/claude.js";
 import type { AgentAsk } from "../../src/try/world.js";
 import { verifyAssertion, type PublicKeyXY } from "./webauthn.js";
+import { approvalChallengeOf } from "../../src/lib/challengeDomain.js";
 import { QuoteUnavailable, type FxQuote, type FxSource } from "./fxQuote.js";
 import { AGENTS, SWIFT_FEE_MAX_EUR_CENTS, type Agent } from "../../src/config/policy.js";
 import { ALONE_CHOICES, ALONE_PER_DAY, PAID_ALONE, exposurePolicyOfWorld } from "../../src/try/policy.js";
@@ -117,7 +118,6 @@ function fromB64u(s: string): Uint8Array {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
-const hexToB64u = (h: string) => toB64u(Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16)));
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 async function sha256(data: Uint8Array | string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", typeof data === "string" ? enc.encode(data) : new Uint8Array(data)));
@@ -1387,7 +1387,7 @@ export class TrySignDesk {
     const r = credential.response;
     const sentSha = await sha256Hex(sent);
     const v = await verifyAssertion({ authenticatorData: String(r.authenticatorData ?? ""), clientDataJSON: String(r.clientDataJSON ?? ""), signature: String(r.signature ?? "") },
-      { x: cred.x, y: cred.y }, { challenge: hexToB64u(sentSha), origin: url.origin, rpId: url.hostname, lastCounter: cred.counter });
+      { x: cred.x, y: cred.y }, { challenge: await approvalChallengeOf(sentSha), origin: url.origin, rpId: url.hostname, lastCounter: cred.counter });
     const refuse = (why: string, reason: string) => {
       this.hit(ip, "fail", this.now().getTime());
       this.chain(world.id, "refusal", { what: "policy", why, terms_sha256: sentSha });
@@ -1425,13 +1425,15 @@ export class TrySignDesk {
     }
     const r = credential.response;
     const sha = await sha256Hex(terms);
+    // What the signature was made for: the challenge is SHA-256("purser/approve/v1" ‖ terms hash) (30 Nov), so it is
+    // named only when it is this proposal's own stored terms (a visitor who signed, then changed the terms).
     let signed: string | null = null;
     try {
       const cd = JSON.parse(new TextDecoder().decode(fromB64u(String(r.clientDataJSON ?? "")))) as { challenge?: unknown };
-      signed = typeof cd.challenge === "string" ? hex(fromB64u(cd.challenge)) : null;
+      signed = typeof cd.challenge === "string" && cd.challenge === await approvalChallengeOf(p.sha) ? p.sha : null;
     } catch { signed = null; }
     const v = await verifyAssertion({ authenticatorData: String(r.authenticatorData ?? ""), clientDataJSON: String(r.clientDataJSON ?? ""), signature: String(r.signature ?? "") },
-      { x: cred.x, y: cred.y }, { challenge: hexToB64u(sha), origin: url.origin, rpId: url.hostname, lastCounter: cred.counter });
+      { x: cred.x, y: cred.y }, { challenge: await approvalChallengeOf(sha), origin: url.origin, rpId: url.hostname, lastCounter: cred.counter });
     if (!v.ok) {
       this.hit(ip, "fail", this.now().getTime());
       const why = v.why === "challenge" ? `the signature was made for ${signed && /^[0-9a-f]{64}$/.test(signed) ? `hash ${signed.slice(0, 12)}…` : "other terms"}; these terms hash to ${sha.slice(0, 12)}…` : v.why;
@@ -1488,7 +1490,7 @@ export class TrySignDesk {
     // The public key it verified against (public by nature: it can check signatures, never make one), so the page can
     // hand the visitor a receipt anyone can verify offline (npm run verify-receipt).
     return answer(200, {
-      verified: true, checks: ["signature (ES256)", "challenge = the terms' SHA-256", "origin", "RP id", "user present", "user verified", "counter"], terms_sha256: sha, executed: execution,
+      verified: true, checks: ["signature (ES256)", "challenge = SHA-256(\"purser/approve/v1\" ‖ the terms' SHA-256)", "origin", "RP id", "user present", "user verified", "counter"], terms_sha256: sha, executed: execution,
       public_key: { kty: "EC", crv: "P-256", x: cred.x, y: cred.y }, algorithm: "ES256", ...(next.length ? { paid_alone: next } : {}),
       // 6c: the world's hash chain as it is now (the signature in it), for the receipt.
       chain: this.chainOf(world.id),

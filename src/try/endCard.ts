@@ -6,7 +6,8 @@
 //
 // The verification needs no server: the terms (or their canonical text), the assertion this browser made at the
 // approval, and the passkey's public key, which the browser keeps from the passkey's creation (the credential's
-// response.getPublicKey(), SPKI) or as a JWK. The checks: the terms' SHA-256 is the challenge the passkey signed, the
+// response.getPublicKey(), SPKI) or as a JWK. The checks: the challenge the passkey signed is the terms' SHA-256 under the
+// approval tag (30 Nov: SHA-256("purser/approve/v1" ‖ hash)), the
 // client data is an assertion with user presence and verification, and the ES256 signature verifies over the
 // authenticator data and the client data's hash. Change one cent and the hash, so the challenge, no longer matches.
 //
@@ -118,9 +119,14 @@ function verifyTermsSignature(input) {
   try { authData = ecB64u(a.authenticatorData); clientRaw = ecB64u(a.clientDataJSON); sig = ecB64u(a.signature); client = JSON.parse(new TextDecoder().decode(clientRaw)); }
   catch (e) { add("assertion", false, "the signature could not be read"); return Promise.resolve(done()); }
   return subtle.digest("SHA-256", new TextEncoder().encode(canonical)).then(function (h) {
-    var hash = new Uint8Array(h), hex = ecHex(hash);
+    // 30 Nov: the passkey signs SHA-256("purser/approve/v1" followed by the terms hash), never the raw hash.
+    var hash = new Uint8Array(h), tag = new TextEncoder().encode("purser/approve/v1"), tagged = new Uint8Array(tag.length + hash.length);
+    tagged.set(tag, 0); tagged.set(hash, tag.length);
+    return subtle.digest("SHA-256", tagged).then(function (c1) { return { hash: hash, want: ecToB64u(new Uint8Array(c1)) }; });
+  }).then(function (hw) {
+    var hash = hw.hash, hex = ecHex(hash), want = hw.want;
     add("terms hash", true, "SHA-256 of these terms: " + hex);
-    add("challenge", client.challenge === ecToB64u(hash), client.challenge === ecToB64u(hash) ? "the passkey signed this hash" : "the passkey signed another hash, not this one");
+    add("challenge", client.challenge === want, client.challenge === want ? "the passkey signed this hash (its approval challenge)" : "the passkey signed another hash, not this one");
     add("assertion", client.type === "webauthn.get", client.type === "webauthn.get" ? "an assertion (webauthn.get)" : "not an assertion");
     var flags = authData.length > 32 ? authData[32] : 0;
     add("user verified", (flags & 0x05) === 0x05, (flags & 0x05) === 0x05 ? "user present and verified" : "no user verification");

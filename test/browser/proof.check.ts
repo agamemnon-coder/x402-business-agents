@@ -8,6 +8,7 @@
 // With --write, the two downloaded files become the samples committed under docs/proof/ (try-paid.json, try-refused.json).
 // With --live, the same walk on the deployed site: /try on purser-try (its own rpId, test money only) and /verify on kit11.
 // npx tsx test/browser/proof.check.ts [screenshot dir] [--write] [--live]
+import { TRY_DEMO_DEFAULTS } from "../../src/policy/companyDefaults.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -51,7 +52,7 @@ if (!LIVE) {
     sql: sqliteSql(":memory:"), blobs: dirBlobs(join(dir, "blobs")), sessionSecret: "p".repeat(48), adminTokenSha256: createHash("sha256").update(ADMIN).digest("hex"),
     rpId: "localhost", origin: ORIGIN, rate: { perMinute: 100_000, signInPerMinute: 100_000, failedAuthPerMinute: 100_000 }, tryIt: { claude: false },
   };
-  env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN });
+  env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", companyDefaults: { label: "a browser check's own values (test money), not Purser Cloud's defaults", values: TRY_DEMO_DEFAULTS.values }, origin: ORIGIN });
   const admin = (body: unknown) => handle(new Request(`${ORIGIN}/v1/try/admin`, { method: "POST", headers: { authorization: `Bearer ${ADMIN}`, "content-type": "application/json" }, body: JSON.stringify(body) }), env);
   for (const [key, value] of [["starts", "on"], ["starts_per_address_hour", 50]] as const) ok((await admin({ op: "set", key, value })).status === 200, `switch ${key}`);
   server = createServer(async (req, res) => {

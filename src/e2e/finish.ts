@@ -12,6 +12,12 @@ import { verifyAuditChain } from "../audit/log.js";
 import { openDb, type DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { RECEIPT_FORMAT, type TryReceipt } from "../try/receipt.js";
+import { challengeScheme } from "../passkey/storedSignature.js";
+
+/** The challenge a stored assertion's client data carries, or null. */
+function clientChallenge(clientDataJSON: string): unknown {
+  try { return (JSON.parse(Buffer.from(clientDataJSON, "base64url").toString("utf8")) as { challenge?: unknown }).challenge; } catch { return null; }
+}
 import type { FxRate } from "./platformOps.js";
 import { E2E_ORIGIN, E2E_RP_ID, pushToT0, TEST_PASSKEY, toPostings, type PlatformE2EDeps } from "./platformRun.js";
 import { chainSteps, type E2eStep, type StepData } from "./receiptChain.js";
@@ -96,6 +102,8 @@ export async function finishPaid(d: Pick<PlatformE2EDeps, "t0" | "t0Rate" | "t0C
   ];
   const receipt: TryReceipt & { e2e: ReturnType<typeof chainSteps> } = {
     receipt: RECEIPT_FORMAT,
+    // The scheme the stored signature was made under (30 Nov): v1 since the switch; a v0 one, made before, names none.
+    ...(challengeScheme(clientChallenge(assertion.clientDataJSON), paid.terms_sha256) === "v1" ? { challenge_scheme: "v1" as const } : {}),
     note: `Purser platform end-to-end (live, Airwallex sandbox, test money), ${c.name}: test company; approved with a ${TEST_PASSKEY}.`,
     terms: JSON.parse(p.terms_json) as Record<string, unknown>, terms_sha256: paid.terms_sha256, algorithm: "ES256", public_key: jwkOfCose(key.public_key), credential_id: a.credential_id,
     rp_id: E2E_RP_ID, origin: E2E_ORIGIN, assertion, verify: "npm run verify-receipt -- <this file>",

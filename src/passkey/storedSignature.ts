@@ -12,6 +12,7 @@
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
+import { APPROVE_TAG, legacyChallengeAllowed, SIGNIN_TAG } from "../lib/challengeDomain.js";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const B64URL = /^[A-Za-z0-9_-]*$/;
@@ -22,11 +23,53 @@ const FLAG_BS = 0x10;
 const FLAG_AT = 0x40;
 const FLAG_ED = 0x80;
 
-/** base64url of the hash's 32 raw bytes: what the page passes as the challenge, and what the passkey signs. */
+/**
+ * What the passkey signs to approve the decision over `termsSha256` (scheme v1, src/lib/challengeDomain.ts):
+ * base64url of SHA-256("purser/approve/v1" ‖ the hash's 32 bytes). No sign-in challenge can be this (finding 1, 30 Nov).
+ */
 export function challengeFor(termsSha256: string): string {
   if (!HEX64.test(termsSha256)) throw new Error("a terms hash is 64 lowercase hex characters");
-  return Buffer.from(termsSha256, "hex").toString("base64url");
+  return createHash("sha256").update(APPROVE_TAG).update(Buffer.from(termsSha256, "hex")).digest("base64url");
 }
+
+/** v0: the hash's 32 raw bytes as base64url. Approvals signed before the switch, and an owners_execute's on-chain digest. */
+export function rawChallengeFor(hashHex: string): string {
+  if (!HEX64.test(hashHex)) throw new Error("a terms hash is 64 lowercase hex characters");
+  return Buffer.from(hashHex, "hex").toString("base64url");
+}
+
+/** What a passkey signs to sign in, for a server's one-time nonce (base64url): SHA-256("purser/signin/v1" ‖ nonce). */
+export function signInChallengeFor(nonceB64u: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(nonceB64u)) throw new Error("a sign-in nonce is base64url");
+  return createHash("sha256").update(SIGNIN_TAG).update(Buffer.from(nonceB64u, "base64url")).digest("base64url");
+}
+
+/**
+ * Which challenge a signature over a hash may carry. Default: v1 only (every new approval). `raw`: the raw hash only
+ * (an owners_execute's on-chain digest, which the contract checks as is). `signedAt`: when the record says it was
+ * signed; before CHALLENGE_V1_SINCE a v0 (raw hash) signature is accepted too, as it was made then; after, never.
+ */
+export interface ChallengeRule { raw?: boolean; signedAt?: string | null }
+
+/** The challenges `rule` accepts for `hashHex`, the expected one first. */
+export function acceptedChallenges(hashHex: string, rule: ChallengeRule = {}): string[] {
+  if (rule.raw) return [rawChallengeFor(hashHex)];
+  return legacyChallengeAllowed(rule.signedAt) ? [challengeFor(hashHex), rawChallengeFor(hashHex)] : [challengeFor(hashHex)];
+}
+
+/** The rule for an approval of `kind` recorded at `signedAt` (an owners_execute signs its on-chain digest raw). */
+export function approvalRule(kind: string | null | undefined, signedAt?: string | null): ChallengeRule {
+  return kind === "owners_execute" ? { raw: true } : { signedAt: signedAt ?? null };
+}
+
+/** The scheme of a challenge a signature over `hashHex` carries: "v1", "v0" (raw) or null (neither). */
+export function challengeScheme(challenge: unknown, hashHex: string): "v1" | "v0" | null {
+  if (typeof challenge !== "string" || !HEX64.test(hashHex)) return null;
+  return challenge === challengeFor(hashHex) ? "v1" : challenge === rawChallengeFor(hashHex) ? "v0" : null;
+}
+
+/** Why a raw-hash (v0) approval signature is refused: made, or dated, after the switch to v1 (or not dated at all). */
+export const V0_AFTER_SWITCH = "the passkey signed the raw terms hash (challenge scheme v0), which is not accepted for an approval made after the switch to v1";
 
 /** One signature's identity: what the authenticator signed and the signature itself. */
 export function assertionSha256(r: AuthenticationResponseJSON): string {
@@ -52,7 +95,7 @@ function keyOf(cosePublicKey: string): KeyObject {
  * Whether `response`, a passkey assertion as stored, is a signature over `signedSha256` by the pinned key: the checks
  * verifyApprovalSignature makes at counter 0, synchronously. Never throws.
  */
-export function verifyStoredSignature(response: AuthenticationResponseJSON, signedSha256: string, key: PinnedKey): { ok: true } | { ok: false; reason: string } {
+export function verifyStoredSignature(response: AuthenticationResponseJSON, signedSha256: string, key: PinnedKey, rule: ChallengeRule = {}): { ok: true } | { ok: false; reason: string } {
   const no = (reason: string) => ({ ok: false as const, reason });
   try {
     if (!response || typeof response !== "object") return no("the stored signature cannot be read");
@@ -65,7 +108,9 @@ export function verifyStoredSignature(response: AuthenticationResponseJSON, sign
     const clientBytes = Buffer.from(r.clientDataJSON, "base64url");
     const client = JSON.parse(clientBytes.toString("utf8")) as { type?: unknown; challenge?: unknown; origin?: unknown; crossOrigin?: unknown; topOrigin?: unknown; tokenBinding?: unknown };
     if (client.type !== "webauthn.get") return no(`the stored signature is not a passkey assertion (${String(client.type)})`);
-    if (client.challenge !== challengeFor(signedSha256)) return no("the passkey signed other terms");
+    if (!acceptedChallenges(signedSha256, rule).includes(String(client.challenge))) {
+      return no(!rule.raw && client.challenge === rawChallengeFor(signedSha256) ? V0_AFTER_SWITCH : "the passkey signed other terms");
+    }
     if (client.crossOrigin === true) return no("the passkey was used inside a frame on another site (cross-origin)");
     if (client.topOrigin) return no("the stored signature names a top origin outside a frame");
     if (client.origin !== key.origin) return no(`the passkey signed on ${String(client.origin)}, not ${key.origin}`);

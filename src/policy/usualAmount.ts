@@ -16,8 +16,15 @@
 // (approveWithinLimit, and policyApprovalCheck at execution). For terms filed without it (before this rule, or before the
 // CFO tightened the multiple) fourEyes() also reads the rule live, with the policy and history in force.
 //
-// What it does not do: an amount within the multiple, a payee with too little history (a first invoice), or a
-// colluding second person still pass; the reserve floors and the rails' own controls still hold.
+// A rising trend (30 Nov, security review finding 4): payments each just under the multiple, paid one after the other,
+// raised the median until the multiple of it was many times what the payee was first paid. Now "usual" is the lower of
+// the median of the last paid and the median of those paid before the current USUAL_WINDOW_DAYS (when that older set is
+// long enough to speak), so a run of inflated payments is measured against where it started (usualBaseline).
+//
+// What it does not do: an amount within the multiple, a payee with too little history (a first invoice: the
+// first-payment and new-payee rules of src/policy/anomaly.ts send that to a person when code would pay it alone, and
+// the CFO signs it otherwise), or a colluding second person still pass; the reserve floors and the rails' own controls
+// still hold.
 
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
@@ -33,6 +40,30 @@ export const TWO_PEOPLE_MULTIPLE = "3";
 export const USUAL_LAST_PAID = 6;
 /** With fewer paid payments than this in the currency, nothing is usual yet and the rule does not apply. */
 export const USUAL_MIN_PAID = 4;
+/** The current window: payments approved within this many days do not move the baseline they are measured against. */
+export const USUAL_WINDOW_DAYS = 30;
+
+/**
+ * Twice the usual amount (no half cent rounded away) of a payee's paid amounts in one currency, oldest first, and how
+ * many it is the median of: the median of the last `last`; or, when at least `min` were paid before the current window
+ * (now - USUAL_WINDOW_DAYS) and their median (of their last `last`) is lower, that one. Null with fewer than `min` paid.
+ */
+export function usualBaseline(paid: { cents: number; at: string | undefined }[], o: { last: number; min: number; now?: Date }): { med2: number; of: number } | null {
+  const median2 = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); const mid = s.length >> 1; return s.length % 2 ? 2 * s[mid]! : s[mid - 1]! + s[mid]!; };
+  const recent = paid.slice(-o.last).map((x) => x.cents);
+  if (recent.length < o.min) return null;
+  let best = { med2: median2(recent), of: recent.length };
+  if (o.now) {
+    const edge = o.now.getTime() - USUAL_WINDOW_DAYS * 86_400_000;
+    const before = paid.filter((x) => x.at !== undefined && Date.parse(x.at) < edge).slice(-o.last).map((x) => x.cents);
+    if (before.length >= o.min) {
+      const m = median2(before);
+      if (m < best.med2) best = { med2: m, of: before.length };
+    }
+  }
+  return best;
+}
+
 /** The kinds the rule covers: a supplier's payment. */
 export const USUAL_KINDS = new Set(["invoice_payment", "supplier_payment"]);
 
@@ -49,20 +80,17 @@ export function twoPeopleMultiple(value: (key: string) => string): number | null
  * The rule over given terms, a given history of paid payments (oldest first) and a multiple: pure. Null when the payment
  * is within it, the amount is unreadable, or the payee has fewer than USUAL_MIN_PAID paid payments in its currency.
  */
-export function usualAmountRule(t: PaymentTerms & { proposal_id?: string }, paid: Paid[], multiple: number | null): TwoPeople | null {
+export function usualAmountRule(t: PaymentTerms & { proposal_id?: string }, paid: Paid[], multiple: number | null, now?: Date): TwoPeople | null {
   if (multiple === null || typeof t.currency !== "string") return null;
   const amount = plainCents(String(t.amount));
   if (amount === null) return null;
   const same = paid
     .filter((x) => samePayee(x, t) && x.currency === t.currency && (x as { proposal_id?: unknown }).proposal_id !== t.proposal_id)
-    .map((x) => plainCents(String(x.amount))).filter((c): c is number => c !== null)
-    .slice(-USUAL_LAST_PAID).sort((a, b) => a - b);
-  if (same.length < USUAL_MIN_PAID) return null;
-  // Twice the median, so no half cent is rounded away (as src/policy/anomaly.ts).
-  const mid = same.length >> 1;
-  const med2 = same.length % 2 ? 2 * same[mid]! : same[mid - 1]! + same[mid]!;
-  if (med2 <= 0 || 2 * amount <= multiple * med2) return null;
-  return { rule: "unusual_amount", usual: fromCents(med2 >> 1), currency: t.currency, multiple: String(multiple), median_of: String(same.length) };
+    .map((x) => ({ cents: plainCents(String(x.amount)), at: x.first_at })).filter((c): c is { cents: number; at: string } => c.cents !== null);
+  // Twice the median, so no half cent is rounded away (as src/policy/anomaly.ts); measured against where a rising run started.
+  const base = usualBaseline(same, { last: USUAL_LAST_PAID, min: USUAL_MIN_PAID, ...(now ? { now } : {}) });
+  if (!base || base.med2 <= 0 || 2 * amount <= multiple * base.med2) return null;
+  return { rule: "unusual_amount", usual: fromCents(base.med2 >> 1), currency: t.currency, multiple: String(multiple), median_of: String(base.of) };
 }
 
 /** Whether signed terms carry the requirement. Any value but none counts (fail closed): only code writes it. */
@@ -92,9 +120,9 @@ function isTwoPeople(v: unknown): v is TwoPeople {
  * The terms to file (createProposal, inside its write lock): a supplier payment over the rule gets the requirement and
  * its numbers (two_people), signed with the rest; anything else, or terms that already carry it, unchanged.
  */
-export function withTwoPeople<T extends { kind?: unknown; two_people?: unknown }>(db: DB, terms: T): T {
+export function withTwoPeople<T extends { kind?: unknown; two_people?: unknown }>(db: DB, terms: T, now?: Date): T {
   if (typeof terms.kind !== "string" || !USUAL_KINDS.has(terms.kind) || signedTwoPeople(terms)) return terms;
-  const why = usualAmountRule(terms as PaymentTerms, paidBefore(db), twoPeopleMultiple((key) => policyValue(db, key)));
+  const why = usualAmountRule(terms as PaymentTerms, paidBefore(db), twoPeopleMultiple((key) => policyValue(db, key)), now);
   return why ? { ...terms, two_people: why } : terms;
 }
 

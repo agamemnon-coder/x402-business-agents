@@ -3,6 +3,7 @@
 // secret) only creates tenants. Every check fails closed.
 
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
+import { signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { hmacB64u, randomToken, sameString, sha256Hex, signedPayload, toB64u } from "./crypto.js";
 import type { Sql } from "./store.js";
 import { endAllSessions, recordSession, sessionLive } from "./sessions.js";
@@ -314,7 +315,9 @@ export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId:
   const db = new TenantDb(sql, a.tenantId);
   const cred = await db.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: a.credentialId });
   if (!cred) throw new AuthError(401, "unknown passkey");
-  const v = await verifyAssertion(a.assertion, { x: cred.x, y: cred.y }, { challenge: ch.challenge, origin: a.origin, rpId: a.rpId, lastCounter: cred.counter });
+// The passkey signs SHA-256("purser/signin/v1" ‖ the challenge issued), derived by the page (30 Nov): never the issued
+  // bytes as is, so a sign-in is never an approval and no approval (whose challenge carries the approval tag) signs in.
+  const v = await verifyAssertion(a.assertion, { x: cred.x, y: cred.y }, { challenge: await signInChallengeOf(ch.challenge), origin: a.origin, rpId: a.rpId, lastCounter: cred.counter });
   if (!v.ok) throw new AuthError(401, `the passkey sign-in failed (${v.why})`);
   const user = await db.one<{ role: Role; erased_at: string | null; session_gen: number }>("users", { id: cred.user_id });
   if (!user || user.erased_at) throw new AuthError(401, "this person has no access");
@@ -375,7 +378,10 @@ export async function enrolPasskey(sql: Sql, a: { tenantId: string; enrolmentId:
   // Taken once, atomically, whatever happens next; a cancelled one (a newer invite, its starter revoked or erased) never.
   const taken = await sql.run("UPDATE enrolments SET used_at = ? WHERE tenant_id = ? AND id = ? AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > ?", [iso, a.tenantId, a.enrolmentId, iso]);
   if (taken.changes !== 1) throw new AuthError(401, "the enrolment is unknown, used or expired");
-  const v = await verifyAssertion(a.assertion, { x: a.x, y: a.y }, { challenge: a.token, origin: a.origin, rpId: a.rpId, lastCounter: 0 });
+  // The new passkey proves itself by signing the sign-in challenge of the enrolment's secret (30 Nov), as a sign-in does.
+  let expected: string;
+  try { expected = await signInChallengeOf(a.token); } catch { throw new AuthError(401, "the enrolment is unknown, used or expired"); }
+  const v = await verifyAssertion(a.assertion, { x: a.x, y: a.y }, { challenge: expected, origin: a.origin, rpId: a.rpId, lastCounter: 0 });
   if (!v.ok) throw new AuthError(401, `the new passkey's signature does not check (${v.why})`);
   const person = await db.one<{ erased_at: string | null; role: Role; session_gen: number }>("users", { id: e.user_id });
   if (!person || person.erased_at) throw new AuthError(401, "this person has no access");

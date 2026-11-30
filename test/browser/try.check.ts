@@ -43,6 +43,7 @@ import { negotiateClaudeOf } from "../../cloud/src/try/negotiateRoutes.js";
 import { NEG_COPY } from "../../cloud/src/try/negotiateKit.js";
 import { CHANGED_IBAN, type AgentAnswer } from "../../src/negotiate/negotiate.js";
 import { pdfOf } from "../fakes/pdf.js";
+import { signInChallengeFor } from "../../src/passkey/storedSignature.js";
 
 const shots = process.argv[2] ?? "";
 if (shots) mkdirSync(shots, { recursive: true });
@@ -90,12 +91,12 @@ async function company(slug: string): Promise<Visitor> {
   const pk = softPasskey();
   const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
   const e = await cloud("POST", `/v1/users/${owner}/enrolment`, starter);
-  const ea = pk.assert("0x00", { challenge: e.json.token as string, origin: ORIGIN, rpId: "localhost" });
+  const ea = pk.assert("0x00", { challenge: signInChallengeFor(e.json.token as string), origin: ORIGIN, rpId: "localhost" });
   await cloud("POST", "/v1/auth/enrol", null, { tenant: slug, enrolment_id: e.json.enrolment_id, token: e.json.token, credential_id,
     x: Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y: Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url"),
     assertion: { authenticatorData: b64u(ea.authenticatorData), clientDataJSON: b64u(ea.clientDataJSON), signature: b64u(ea.signature) } });
   const ch = await cloud("POST", "/v1/auth/challenge", null, { tenant: slug });
-  const la = pk.assert("0x00", { challenge: ch.json.challenge as string, origin: ORIGIN, rpId: "localhost" });
+  const la = pk.assert("0x00", { challenge: signInChallengeFor(ch.json.challenge as string), origin: ORIGIN, rpId: "localhost" });
   const s = await cloud("POST", "/v1/auth/login", null, { tenant: slug, challenge_id: ch.json.challenge_id, credential_id,
     assertion: { authenticatorData: b64u(la.authenticatorData), clientDataJSON: b64u(la.clientDataJSON), signature: b64u(la.signature) } });
   const session = s.json.session as string;

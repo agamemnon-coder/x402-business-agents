@@ -12,6 +12,7 @@ import { buildRelayState, stateHash, type RelayState } from "../src/relay/state.
 import { viewKey } from "../src/relay/config.js";
 import { softPasskey, type SoftPasskey } from "../src/metal/softPasskey.js";
 import { Relay, viewKeyForWeek, type Sql } from "../worker/src/core.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const RP = "kit11.example.workers.dev";
 const BASE = `https://${RP}`;
@@ -51,7 +52,7 @@ const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 async function signIn(r: Relay, pk: SoftPasskey, view: string, credId = "cred-1") {
   const opt = await r.fetch(req("/api/session/options", { method: "POST", view, body: {} }));
   const { challenge } = (await opt.json()) as { challenge: string };
-  const a = pk.assert("0x00", { challenge, origin: BASE, rpId: RP });
+  const a = pk.assert("0x00", { challenge: signInChallengeFor(challenge), origin: BASE, rpId: RP });
   const body = { challenge, credential: { id: credId, response: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } };
   const res = await r.fetch(req("/api/session", { method: "POST", view, body }));
   return { res, body, cookie: (res.headers.get("set-cookie") ?? "").split(";")[0]! };
@@ -145,7 +146,7 @@ describe("MFA on the relay (D20)", () => {
     const { r, at } = relay(); const pk = softPasskey(); await push(r, state(pk));
     const view = await viewKeyForWeek(TOKEN, t0);
     const { challenge } = (await (await r.fetch(req("/api/session/options", { method: "POST", view, body: {} }))).json()) as { challenge: string };
-    const a = pk.assert("0x00", { challenge, origin: BASE, rpId: RP });
+    const a = pk.assert("0x00", { challenge: signInChallengeFor(challenge), origin: BASE, rpId: RP });
     at(new Date(t0.getTime() + 2 * 60_000 + 1000));
     const body = { challenge, credential: { id: "cred-1", response: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } };
     expect((await r.fetch(req("/api/session", { method: "POST", view, body }))).status).toBe(401);
@@ -156,7 +157,7 @@ describe("MFA on the relay (D20)", () => {
     const view = await viewKeyForWeek(TOKEN, t0);
     const prepared = async () => {
       const { challenge } = (await (await r.fetch(req("/api/session/options", { method: "POST", view, body: {} }))).json()) as { challenge: string };
-      const a = pk.assert("0x00", { challenge, origin: BASE, rpId: RP });
+      const a = pk.assert("0x00", { challenge: signInChallengeFor(challenge), origin: BASE, rpId: RP });
       return { challenge, credential: { id: "cred-1", response: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } };
     };
     const first = await prepared(), second = await prepared(); // counters 1 and 2

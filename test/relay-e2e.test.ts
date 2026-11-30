@@ -4,7 +4,7 @@
 import { viewKey } from "../src/relay/config.js";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
-import { buildPolicyTerms, bytesToB64url, canonicalize, checkOption, hexToBytes, sha256Hex, type PhoneProposal } from "../src/approve/client.js";
+import { buildPolicyTerms, canonicalize, checkOption, sha256Hex, type PhoneProposal } from "../src/approve/client.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
@@ -13,6 +13,7 @@ import { createProposal } from "../src/policy/approvals.js";
 import { RelayRunner } from "../src/relay/runner.js";
 import { Relay } from "../worker/src/core.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { challengeFor } from "../src/passkey/storedSignature.js";
 
 const RP = "kit11.example.workers.dev";
 const BASE = `https://${RP}`;
@@ -76,7 +77,7 @@ async function approveOnPhone(w: ReturnType<typeof world>, auth: FakeAuthenticat
   const a = (await w.phone.get("/api/approvals")) as { proposals: PhoneProposal[] };
   const p = a.proposals.find((x) => x.proposal_id === id)!;
   expect((await checkOption(p)).ok).toBe(true);
-  const credential = auth.sign({ challenge: bytesToB64url(hexToBytes(p.terms_sha256)), origin: BASE, rpId: RP, counter });
+  const credential = auth.sign({ challenge: challengeFor(p.terms_sha256), origin: BASE, rpId: RP, counter });
   return w.phone.post("/api/assertions", { proposal_id: id, terms_sha256: p.terms_sha256, credential });
 }
 
@@ -158,7 +159,7 @@ describe("phone approval through the relay", () => {
     const terms = buildPolicyTerms([{ key: cap.key, label: cap.label, from: cap.value, to: "0.03" }], "supplier prices rising", new Date("2026-10-30T14:00:00Z"), "0a1b2c3d");
     const canonical = canonicalize(terms);
     const hash = await sha256Hex(canonical);
-    const sent = await w.phone.post("/api/policy", { canonical, terms_sha256: hash, credential: auth.sign({ challenge: bytesToB64url(hexToBytes(hash)), origin: BASE, rpId: RP, counter: 1 }) });
+    const sent = await w.phone.post("/api/policy", { canonical, terms_sha256: hash, credential: auth.sign({ challenge: challengeFor(hash), origin: BASE, rpId: RP, counter: 1 }) });
     expect(sent.status).toBe(202);
     await w.runner.syncOnce();
     await w.runner.idle();

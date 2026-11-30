@@ -7,6 +7,7 @@
 // token, the counts equal to the stats route's, the ticker, nothing wider than the screen, no console or CSP error.
 // Then the stats route fails: "Live counts paused" and the QR code is still there; "Recorded run" plays and closes.
 // npx tsx test/browser/stage.check.ts [screenshot dir]
+import { TRY_DEMO_DEFAULTS } from "../../src/policy/companyDefaults.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -33,7 +34,7 @@ const env: CloudEnv = {
   sql: sqliteSql(":memory:"), blobs: dirBlobs(join(dir, "blobs")), sessionSecret: "t".repeat(48), adminTokenSha256: createHash("sha256").update(ADMIN).digest("hex"),
   rpId: "localhost", origin: ORIGIN, rate: { perMinute: 100_000, signInPerMinute: 100_000, failedAuthPerMinute: 100_000 }, tryIt: {},
 };
-env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN });
+env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", companyDefaults: { label: "a browser check's own values (test money), not Purser Cloud's defaults", values: TRY_DEMO_DEFAULTS.values }, origin: ORIGIN });
 
 let ip = 0;
 const call = async (method: string, path: string, o: { key?: string; body?: unknown } = {}) => {

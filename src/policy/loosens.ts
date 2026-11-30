@@ -3,6 +3,7 @@
 
 import { cardControlLoosens } from "./cardHours.js";
 import { COOLDOWN_KEY, cooldownLoosens } from "./cooldownRule.js";
+import { aaguidsLoosen } from "./deviceBoundWords.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -31,7 +32,11 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // The anomaly hold (src/policy/anomaly.ts): off, or a higher multiple, loosens; on, or a lower one, tightens. A higher
   // amount for a first payment, or none, loosens. A different history length is a change the CFO signs either way.
   if (c.key === "approval.anomaly_multiple") return /^\d+$/.test(c.from) && (!/^\d+$/.test(c.to) || Number(c.to) > Number(c.from));
-  if (c.key === "approval.anomaly_first_eur") return from !== null && (to === null || to > from);
+  if (c.key === "approval.anomaly_first_eur" || c.key === "approval.anomaly_new_payee_eur") return from !== null && (to === null || to > from);
+  // 30 Nov: opting out of the confirmation channel, device-bound keys off, or a wider allowlist of key models loosens.
+  if (c.key === "approval.confirmation") return c.from !== "opted_out" && c.to === "opted_out";
+  if (c.key === "approval.device_bound") return c.from === "on" && c.to !== "on";
+  if (c.key === "approval.aaguids") return aaguidsLoosen(c.from, c.to);
   if (c.key === "approval.anomaly_history") return c.from !== c.to;
   // A second person for an unusual amount (src/policy/usualAmount.ts): off, or a higher multiple, loosens; on, or a
   // lower one, tightens (so the phone may only lower it).
@@ -42,6 +47,10 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   if (c.key.startsWith("approval.")) return from !== null && to !== null && to > from;
   // The limit an agent may pay alone up to: set where there was none, or raised, loosens; lowered or removed tightens.
   if (c.key === "ap.alone_eur") return to !== null && (from === null || to > from);
+  // The company-wide caps on what code pays alone (src/policy/aloneCap.ts): empty is a default derived from the limit,
+  // so any change to or from empty, or a higher cap or count, loosens (Face ID); only a lower set cap tightens.
+  if (c.key === "ap.alone_hour_eur" || c.key === "ap.alone_day_eur") return from === null || to === null || to > from;
+  if (c.key === "ap.alone_hour_count") return !/^\d+$/.test(c.from) || !/^\d+$/.test(c.to) || Number(c.to) > Number(c.from);
   // A task mandate (src/policy/taskMandates.ts): any change through a policy change counts as loosening (Face ID); it is
   // narrowed or revoked at once on the runner instead, where widens() (src/policy/taskMandateCore.ts) refuses a widening.
   if (c.key.startsWith("task_mandate.")) return true;

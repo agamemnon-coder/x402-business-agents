@@ -19,6 +19,7 @@ import { toCents } from "../lib/money.js";
 import { limitRule, payableAccount } from "../ap/checkerCore.js";
 import { aloneLimit, fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { setSystemDefaultAloneLimit } from "../policy/aloneLimit.js";
+import { applyCompanyDefaults, type CompanyDefaults } from "../policy/companyDefaults.js";
 import { actionsFor } from "../ap/detail.js";
 import { SEEDED_PAID_REASON } from "../ap/books.js";
 import { docStoreOf } from "../ap/docStore.js";
@@ -135,6 +136,12 @@ export interface EngineDeps {
    * Absent: none unless the CFO signs one, and the CFO signs every invoice. Only a try company sets it (TRY_ALONE_LIMIT).
    */
   aloneLimit?: { currency: "EUR"; amount: string };
+  /**
+   * The policy this company starts with, written by the seed where it has no value yet and labelled in the record
+   * (src/policy/companyDefaults.ts, 30 Nov): Purser Cloud's secure defaults for a real company (a 10-minute cancel
+   * window), or the hands-on demo's own values for a /try test company. Absent: the rules' own defaults only.
+   */
+  companyDefaults?: CompanyDefaults;
 }
 
 /** What an upload, a sample or a composed invoice answers. */
@@ -503,6 +510,7 @@ export class EngineHost {
       const alone = this.deps.aloneLimit;
       // A test company's default limit to pay alone, labelled as one in the record (never over a limit the CFO signed).
       if (alone && alone.currency === "EUR") setSystemDefaultAloneLimit(db, alone.amount, this.now());
+      if (this.deps.companyDefaults) applyCompanyDefaults(db, this.deps.companyDefaults, this.now());
       try { await seedTreasury(db, rails.rail, rails.sim); } finally { this.deps.afterMoney?.(); }
       if (this.deps.seedPaid) await this.seedPaidOriginal();
     });

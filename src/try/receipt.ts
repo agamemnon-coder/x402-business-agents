@@ -7,12 +7,15 @@
 
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { verifyE2e } from "../e2e/receiptChain.js";
+import { APPROVE_TAG, CHALLENGE_SCHEME, CHALLENGE_V1_SINCE, legacyChallengeAllowed } from "../lib/challengeDomain.js";
 
 /** The receipt's format name: a field the page writes and the verifier requires. */
 export const RECEIPT_FORMAT = "purser.try-sign-receipt/v1";
 
 export interface TryReceipt {
   receipt: typeof RECEIPT_FORMAT;
+  /** "v1" (since 30 Nov): the challenge is SHA-256("purser/approve/v1" ‖ terms hash). Absent: v0, the raw hash, made before. */
+  challenge_scheme?: typeof CHALLENGE_SCHEME;
   note: string;
   terms: Record<string, unknown>;
   terms_sha256: string;
@@ -92,9 +95,21 @@ export function verifyReceipt(input: unknown): ReceiptResult {
   if (!client) add("client data", false, "the client data is not a JSON object");
   else {
     add("ceremony", client.type === "webauthn.get", client.type === "webauthn.get" ? "a passkey assertion (webauthn.get)" : `not an assertion (${String(client.type)})`);
-    const want = Buffer.from(R.terms_sha256, "hex").toString("base64url");
-    add("challenge", client.challenge === want, client.challenge === want ? "the passkey signed a challenge equal to the terms hash"
-      : `the passkey signed challenge ${String(client.challenge).slice(0, 16)}…, not the terms hash (${want.slice(0, 16)}…)`);
+    // Scheme v1 (30 Nov): SHA-256("purser/approve/v1" ‖ the hash's 32 bytes), which no sign-in can be. A receipt
+    // without challenge_scheme is v0, the raw hash: accepted only when it does not say it was verified after the switch.
+    const raw = Buffer.from(R.terms_sha256, "hex").toString("base64url");
+    const v1 = createHash("sha256").update(APPROVE_TAG).update(Buffer.from(R.terms_sha256, "hex")).digest("base64url");
+    const scheme = (R as { challenge_scheme?: unknown }).challenge_scheme;
+    const dated = typeof R.verified_by_server_at === "string" ? R.verified_by_server_at : null;
+    const early = dated === null || legacyChallengeAllowed(dated);
+    const isV1 = client.challenge === v1, isV0 = client.challenge === raw;
+    const known = scheme === undefined || scheme === CHALLENGE_SCHEME;
+    add("challenge", known && (isV1 || (isV0 && scheme === undefined && early)), !known ? `challenge scheme ${JSON.stringify(scheme)} is not one this check knows (v1, or none for v0)`
+      : isV1 ? `the passkey signed SHA-256("${APPROVE_TAG}" ‖ the terms hash) (scheme v1)`
+      : isV0 ? (scheme !== undefined ? "the passkey signed the raw terms hash (scheme v0), but the receipt says scheme v1"
+        : early ? "the passkey signed a challenge equal to the terms hash"
+        : `the passkey signed the raw terms hash (scheme v0), but the receipt was verified on ${dated}, after the switch to v1 (${CHALLENGE_V1_SINCE.slice(0, 10)})`)
+      : `the passkey signed challenge ${String(client.challenge).slice(0, 16)}…, not one derived from the terms hash (${v1.slice(0, 16)}…)`);
     const origin = client.origin === R.origin && client.crossOrigin !== true;
     add("origin", origin, origin ? `made on ${R.origin}` : `made on ${String(client.origin)}${client.crossOrigin === true ? " inside a frame" : ""}, not ${R.origin}`);
   }

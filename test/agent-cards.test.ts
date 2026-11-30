@@ -10,6 +10,7 @@ import { cardsBlocked, WRITES_PER_DAY } from "../cloud/src/agentCards.js";
 import { UI_JS } from "../cloud/src/consoleUi.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { CVV, fakeSandbox, PAN } from "./support/awxCardsFake.js";
+import { challengeFor } from "../src/passkey/storedSignature.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 /** The calls that change something at Airwallex: every POST but the login. Reads (the card list) may happen before a signature. */
@@ -108,7 +109,9 @@ describe("live cards in Purser Cloud (cloud/src/agentCards.ts)", () => {
     await switchOn();
     const a = await ask("issue");
     const action = a.json.action as { id: string; challenge: string; sha256: string; signed_text: string; lines: string[] };
-    expect(action.challenge).toBe(Buffer.from(action.sha256, "hex").toString("base64url"));
+    // The approval challenge of the action's hash (30 Nov: SHA-256("purser/approve/v1" ‖ hash)), never the raw hash.
+    expect(action.challenge).toBe(challengeFor(action.sha256));
+    expect(action.challenge).not.toBe(Buffer.from(action.sha256, "hex").toString("base64url"));
     expect(JSON.parse(action.signed_text)).toMatchObject({ kind: "issue", agent: "sourcing", limits: { per_tx_cents: 3000, monthly_cents: 10000 }, sandbox: true });
     expect(writes(s.calls)).toEqual([]);
     // A signature over anything else is refused, and nothing is sent.

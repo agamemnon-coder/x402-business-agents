@@ -12,6 +12,7 @@ import { createProposal } from "../src/policy/approvals.js";
 import { buildRelayState, stateHash, type RelayState } from "../src/relay/state.js";
 import { viewKey } from "../src/relay/config.js";
 import { Relay, type Sql } from "../worker/src/core.js";
+import { challengeFor } from "../src/passkey/storedSignature.js";
 
 const RP = "kit11.example.workers.dev";
 const BASE = `https://${RP}`;
@@ -34,7 +35,7 @@ let n = 0;
 const post = (r: Relay, path: string, body: unknown) =>
   r.fetch(new Request(`${BASE}${path}`, { method: "POST", headers: { origin: BASE, "content-type": "application/json", "x-kit11-view": viewKey(TOKEN), "cf-connecting-ip": `10.9.${Math.floor(++n / 200)}.${n % 200}` }, body: typeof body === "string" ? body : JSON.stringify(body) }));
 const errorOf = async (res: Response) => `${res.status} ${((await res.json()) as { error: string }).error}`;
-const cd = (challengeHex: string, over: Record<string, unknown> = {}) => Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: Buffer.from(challengeHex, "hex").toString("base64url"), origin: BASE, ...over })).toString("base64url");
+const cd = (challengeHex: string, over: Record<string, unknown> = {}) => Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: challengeFor(challengeHex), origin: BASE, ...over })).toString("base64url");
 const approval = (clientDataJSON: unknown, over: Record<string, unknown> = {}) => ({ proposal_id: "P-0001", terms_sha256: HASH, credential: { id: "cred-1", response: { clientDataJSON, authenticatorData: "AA", signature: "AA" } }, ...over });
 
 describe("approvals the relay refuses", () => {
@@ -76,7 +77,9 @@ describe("approvals the relay refuses", () => {
     Object.assign(p, { canonical: JSON.stringify({ kind: "owners_execute", onchain_digest: `0x${digest}` }) });
     await sync(r, s);
     expect(await errorOf(await post(r, "/api/assertions", approval(cd(HASH))))).toBe("400 this signature is not for these terms on this site");
-    expect((await post(r, "/api/assertions", approval(cd(digest)))).status).toBe(202);
+    // An owners_execute signs its on-chain digest as is (the contract checks it so), not an approval challenge.
+    expect(await errorOf(await post(r, "/api/assertions", approval(cd(digest))))).toBe("400 this signature is not for these terms on this site");
+    expect((await post(r, "/api/assertions", approval(cd(digest, { challenge: Buffer.from(digest, "hex").toString("base64url") })))).status).toBe(202);
   });
 });
 

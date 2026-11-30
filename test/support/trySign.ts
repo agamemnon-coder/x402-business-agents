@@ -2,6 +2,7 @@
 import Database from "better-sqlite3";
 import { expect } from "vitest";
 import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
+import { challengeFor } from "../../src/passkey/storedSignature.js";
 import { AGENT_STEPS, TrySignDesk, type TrySignOptions } from "../../worker/src/trySign.js";
 import type { Sql } from "../../worker/src/core.js";
 import type { FxSource } from "../../worker/src/fxQuote.js";
@@ -60,5 +61,6 @@ export async function withPasskey(d: TrySignDesk, auth = new FakeAuthenticator()
   expect(res.status).toBe(201);
   return { w, auth, a: w.proposals.find((p) => p.check === "fail")!, b: w.proposals.find((p) => p.check === "pass")! };
 }
-export const challengeOf = (sha: string) => Buffer.from(sha, "hex").toString("base64url");
+/** What a passkey signs to approve terms of this hash (30 Nov: SHA-256("purser/approve/v1" ‖ hash), never the raw hash). */
+export const challengeOf = (sha: string) => challengeFor(sha);
 export const signBody = (token: string, p: Proposal, credential: unknown, canonicalText = p.canonical) => ({ token, proposal_id: p.proposal_id, canonical: canonicalText, credential });

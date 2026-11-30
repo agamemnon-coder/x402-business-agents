@@ -5,6 +5,7 @@
 // own numbers. At every step: no vertical or horizontal scroll at 1080p, the test-money label on screen, the bottom-right
 // 340×340 px clear for the camera bubble, no console or CSP error. Without the flag, /try has none of it.
 // npx tsx test/browser/present.check.ts [screenshot dir]
+import { TRY_DEMO_DEFAULTS } from "../../src/policy/companyDefaults.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -32,7 +33,7 @@ const env: CloudEnv = {
   sql: sqliteSql(":memory:"), blobs: dirBlobs(join(dir, "blobs")), sessionSecret: "t".repeat(48), adminTokenSha256: createHash("sha256").update(ADMIN).digest("hex"),
   rpId: "localhost", origin: ORIGIN, rate: { perMinute: 100_000, signInPerMinute: 100_000, failedAuthPerMinute: 100_000 }, tryIt: {},
 };
-env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", origin: ORIGIN });
+env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", companyDefaults: { label: "a browser check's own values (test money), not Purser Cloud's defaults", values: TRY_DEMO_DEFAULTS.values }, origin: ORIGIN });
 await handle(new Request(`${ORIGIN}/v1/try/admin`, { method: "POST", headers: { authorization: `Bearer ${ADMIN}`, "content-type": "application/json" }, body: JSON.stringify({ op: "set", key: "starts", value: "on" }) }), env);
 
 const server = createServer(async (req, res) => {

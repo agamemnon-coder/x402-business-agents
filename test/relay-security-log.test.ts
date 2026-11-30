@@ -11,6 +11,7 @@ import { createProposal } from "../src/policy/approvals.js";
 import { buildRelayState, stateHash, type RelayState } from "../src/relay/state.js";
 import { softPasskey, type SoftPasskey } from "../src/metal/softPasskey.js";
 import { Relay, SESSION_COOKIE, viewKeyForWeek, type Sql } from "../worker/src/core.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 
 const RP = "kit11.example.workers.dev";
 const BASE = `https://${RP}`;
@@ -49,7 +50,7 @@ const req = (path: string, o: { method?: string; view?: string; cookie?: string;
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 async function signIn(r: Relay, pk: SoftPasskey, view: string) {
   const { challenge } = (await (await r.fetch(req("/api/session/options", { method: "POST", view, body: {} }))).json()) as { challenge: string };
-  const a = pk.assert("0x00", { challenge, origin: BASE, rpId: RP });
+  const a = pk.assert("0x00", { challenge: signInChallengeFor(challenge), origin: BASE, rpId: RP });
   return r.fetch(req("/api/session", { method: "POST", view, body: { challenge, credential: { id: "cred-1", response: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } } }));
 }
 

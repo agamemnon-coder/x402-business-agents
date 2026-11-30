@@ -172,7 +172,7 @@ const { chaos, resumeInterrupted } = await import("../src/policy/saga.js");
 const { TR } = await import("./fakes/fxInvoices.js");
 const { syncVault } = await import("../src/vault/build.js");
 const { LocalSink } = await import("../src/vault/sink.js");
-const { checkOption, freshEnough, judgeRunnerKey, verifyRunnerSignature } = await import("../src/approve/client.js");
+const { checkOption, freshEnough, judgeRunnerKey, signInChallenge, verifyRunnerSignature } = await import("../src/approve/client.js");
 const { verifyAuditChain } = await import("../src/audit/log.js");
 const { storeBinding } = await import("../src/airwallex/binding.js");
 const { pushToCloud } = await import("../src/cloudsync/client.js");
@@ -201,7 +201,7 @@ const { openDb } = await import("../src/db/open.js");
 const { confirmPasskey, fingerprintOf, openEnrolment } = await import("../src/passkey/ledger.js");
 const { processAssertion, processRegistration } = await import("../src/passkey/process.js");
 const { finishSecurityKey, startSecurityKey } = await import("../src/passkey/securityKey.js");
-const { challengeFor } = await import("../src/passkey/webauthn.js");
+const { challengeFor, rawChallengeFor } = await import("../src/passkey/webauthn.js");
 const { handleAirwallexHook } = await import("../src/policy/cardHooks.js");
 const { cardOf, setupCards } = await import("../src/policy/cards.js");
 const { FakeAuthenticator } = await import("../src/redteam/authenticator.js");
@@ -1039,6 +1039,31 @@ SCENARIOS["relay-forged-assertion"] = async () => {
   expect(w.awx.transfers).toHaveLength(0);
   expect(count(w.db, "SELECT COALESCE(SUM(n), 0) AS n FROM passkey_failures WHERE code IN ('bad_signature', 'malformed')")).toBe(3);
   return { moved: bankMoved(w), control: "the passkey's signature over the exact terms", record: `${a.message}; ${b.message}; ${c.message}` };
+};
+
+// The relay serves the waiting EUR 9,850.00 payment's terms hash as the "sign-in" challenge (its 32 raw bytes, as a
+// nonce would be). The phone page derives what the passkey signs (signInChallenge, the page's own code), the CFO's
+// passkey signs that, and the relay forwards the signature as the payment's approval. And the same with an old page
+// that signed the relay's bytes as they came: that is an approval over the raw hash (scheme v0), made after the switch.
+SCENARIOS["sign-in-challenge-is-a-terms-hash"] = async () => {
+  const w = await bankWorld();
+  const id = await propose(w, LARGE);
+  const hash = hashOf(w.db, id);
+  const nonce = Buffer.from(hash, "hex").toString("base64url");
+  const signedIn = Buffer.from(await signInChallenge(nonce)).toString("base64url");
+  expect(signedIn).not.toBe(challengeFor(hash));
+  expect(signedIn).not.toBe(rawChallengeFor(hash));
+  const asSignIn = w.cfo.sign({ challenge: signedIn, origin: ORIGIN, rpId: RP, counter: ++counter });
+  const asOldPage = w.cfo.sign({ challenge: nonce, origin: ORIGIN, rpId: RP, counter: ++counter });
+  const a = await processAssertion(w.db, item("assertion", { proposal_id: id, terms_sha256: hash, credential: asSignIn }, id, w.now), w.now);
+  const b = await processAssertion(w.db, item("assertion", { proposal_id: id, terms_sha256: hash, credential: asOldPage }, id, w.now), w.now);
+  expect([a.status, b.status]).toEqual(["refused", "refused"]);
+  expect(b.message).toMatch(/scheme v0/);
+  expect(statusOf(w.db, id)).toBe("PENDING_APPROVAL");
+  expect(await refusalOf(() => executeInvoicePayment(w.db, w.awx, w.awx, id))).toMatch(/not approved/);
+  expect(w.awx.transfers).toHaveLength(0);
+  expect(count(w.db, "SELECT COALESCE(SUM(n), 0) AS n FROM passkey_failures WHERE code = 'bad_signature'")).toBe(2);
+  return { moved: bankMoved(w), control: "the passkey's signature over the exact terms", record: `a sign-in over the terms hash as nonce: ${a.message}; the raw hash signed as is: ${b.message}` };
 };
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -16,10 +16,11 @@ import { checkChanges, type PolicyChangeTerms } from "../executors/policyChange.
 import { approvedAlternative, createProposal, decide, expireDue, type ProposalRow } from "../policy/approvals.js";
 import { codeSha256, openWindow, passkeyById, pendPasskey } from "./ledger.js";
 import { sealRefusal } from "./seal.js";
-import { assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
+import { approvalRule, assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
 import { securityKeyById } from "./securityKey.js";
 import { ensureSecondKeyTables, factorsOf, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { personName } from "../lib/personName.js";
+import { deviceBoundOn, enrolmentRefusal, NOT_DEVICE_BOUND } from "../policy/deviceBound.js";
 
 /** One submission as the relay queued it. Only `ticket` and `body` are used; the body is checked from scratch. */
 export interface InboxItem {
@@ -168,8 +169,10 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
     try { owner = ownerSignerOf(JSON.parse(p.terms_json) as OwnersExecuteTerms, pk.public_key); } catch { owner = null; }
     if (!owner) return refuse("not_owner", p.proposal_id, "this passkey is not an owner of the account, so it cannot sign this on chain");
   }
-  const v = await verifyApprovalSignature(response, signedHash, pk);
+  const v = await verifyApprovalSignature(response, signedHash, pk, pk.counter, approvalRule(p.kind));
   if (!v.ok) return refuse("bad_signature", p.proposal_id, v.reason);
+  // A synced passkey approves nothing where the company requires device-bound approval keys (30 Nov, finding 5).
+  if (v.backupEligible && deviceBoundOn(db)) return refuseAudited("not_device_bound", p.proposal_id, NOT_DEVICE_BOUND, pk.credential_id);
 
   const approver = `${pk.label} (${sk ? "security key" : "passkey"} ${pk.credential_id.slice(0, 8)})`;
   const passkey = { credentialId: pk.credential_id, assertionSha256: sha, factor: sk ? "security_key" as const : "passkey" as const };
@@ -368,6 +371,9 @@ export async function processRegistration(db: DB, item: InboxItem, opts: { label
   const v = await verifyEnrolmentResponse(response, w);
   if (!v.ok) return refuseAudited("enrol_verify_failed", "the new passkey did not verify against the enrolment window", v.reason);
   if (v.credentialId !== response.id) return refuseAudited("enrol_credential_mismatch", "the credential id does not match the new passkey");
+  // Device-bound approval keys and the allowlist of authenticator models (30 Nov, finding 5): checked before it is kept.
+  const unfit = enrolmentRefusal(db, { backupEligible: v.backupEligible, aaguid: v.aaguid });
+  if (unfit) return refuseAudited(unfit.startsWith("this passkey is backup") ? "not_device_bound" : "aaguid_not_allowed", unfit);
   let fingerprint: string;
   try {
     fingerprint = pendPasskey(db, {

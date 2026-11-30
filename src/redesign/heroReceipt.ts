@@ -58,7 +58,7 @@ export function heroReceipt(facts: { invoice: string; amount: string; hash: stri
   if (!kind) return null;
   return {
     kind, note,
-    data: { receipt: RECEIPT_FORMAT, terms: t, terms_sha256: R.terms_sha256, algorithm: R.algorithm, public_key: { kty: "EC", crv: "P-256", x: R.public_key.x, y: R.public_key.y }, rp_id: R.rp_id, origin: R.origin, assertion: { authenticatorData: R.assertion.authenticatorData, clientDataJSON: R.assertion.clientDataJSON, signature: R.assertion.signature } },
+    data: { receipt: RECEIPT_FORMAT, ...(R.challenge_scheme ? { challenge_scheme: R.challenge_scheme } : {}), terms: t, terms_sha256: R.terms_sha256, algorithm: R.algorithm, public_key: { kty: "EC", crv: "P-256", x: R.public_key.x, y: R.public_key.y }, rp_id: R.rp_id, origin: R.origin, assertion: { authenticatorData: R.assertion.authenticatorData, clientDataJSON: R.assertion.clientDataJSON, signature: R.assertion.signature } },
     shown: { invoice: t.invoice_no as string, payee: t.beneficiary_name as string, amount: t.amount as string, currency: t.currency as string, ibanLast4: t.iban_last4 as string },
   };
 }

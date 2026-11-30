@@ -3,8 +3,8 @@
 // (worker/src/webauthn.ts: D20 sign-in, and /try/sign) and the public /try/sign desk (worker/src/trySign.ts).
 // Each block is one claim; each test fails if the check behind it is dropped or loosened.
 //   1. Challenges: random where they are random (sign-in, enrolment, a test world's passkey), 32 bytes from the CSPRNG,
-//      used once, short-lived. An approval's challenge is the terms hash itself (by design: the signature is a
-//      statement about those terms); its terms carry the proposal id and the expiry, and a proposal is decided once.
+//      used once, short-lived. An approval's challenge is derived from the terms hash (30 Nov: SHA-256("purser/approve/v1" ‖
+//      hash), a sign-in's from the nonce under its own tag); its terms carry the proposal id and the expiry, decided once.
 //   2. Origin and RP id compared exactly (no prefix, suffix, case, port or parent-domain match); user presence and user
 //      verification both required; a cross-origin (iframed) ceremony or the wrong ceremony type refused.
 //   3. The signature counter: once an authenticator reports one, it must grow; 0 and 0 is accepted (synced passkeys,
@@ -94,7 +94,7 @@ const relayPost = async (r: Relay, path: string, body: unknown) => r.fetch(new R
   headers: { origin: BASE, "content-type": "application/json", "x-kit11-view": await viewKeyForWeek(TOKEN, t0), "cf-connecting-ip": `192.0.2.${++ipN % 250}` },
 }));
 
-describe("1. challenges: random, single-use, short-lived; an approval's is its terms hash", () => {
+describe("1. challenges: random, single-use, short-lived; an approval's is derived from its terms hash", () => {
   it("D20 sign-in: 32 bytes from the CSPRNG, different every time, two minutes, used once", async () => {
     const { r, at } = relay();
     const spy = csprngGives(0xab);
@@ -230,7 +230,7 @@ describe("2. origin and RP id exact; user presence and verification required", (
     const hash = "ab".repeat(32);
     const ch = challengeOf(hash);
     const v = (c: Partial<Ceremony>) => verifyApprovalSignature(key.json({ challenge: ch, ...c }), hash, pk);
-    expect(await v({})).toEqual({ ok: true, newCounter: 0 });
+    expect(await v({})).toEqual({ ok: true, newCounter: 0, backupEligible: false });
     for (const origin of WRONG_ORIGINS) expect({ origin, ok: (await v({ origin })).ok }).toEqual({ origin, ok: false });
     for (const rpId of WRONG_RP_IDS) expect({ rpId, ok: (await v({ rpId })).ok }).toEqual({ rpId, ok: false });
     for (const [flags] of WRONG_FLAGS) expect({ flags, ok: (await v({ flags })).ok }).toEqual({ flags, ok: false });

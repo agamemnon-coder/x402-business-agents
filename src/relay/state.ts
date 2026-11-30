@@ -2,6 +2,7 @@
 // and for the phone each waiting proposal's exact canonical terms (the phone hashes them itself), the pinned
 // passkey, and an open enrolment window. Nothing in it can approve or move money: no key, no code, no token.
 
+import { deviceBoundOn } from "../policy/deviceBound.js";
 import { fourEyes } from "../policy/fourEyes.js";
 import { signedTwoPeople, twoPeopleWhy } from "../policy/usualAmount.js";
 import { createHash, createHmac } from "node:crypto";
@@ -63,7 +64,8 @@ export interface RelayState {
     proposals: RelayProposal[];
     /** Lower-case address to the name the ledger knows it by; shown beside the address, never instead of it. */
     names: Record<string, string>;
-    passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: { x: string; y: string } }[] };
+    /** device_bound (30 Nov, src/policy/deviceBound.ts): only when on, so the relay's sign-in refuses a synced passkey too. */
+    passkey: { rp_id: string; credentials: { id: string; label: string; enrolled_at: string; public_key?: { x: string; y: string } }[]; device_bound?: true };
     /** The CFO policy as it is now, for the phone's editor (it builds changes from these values). */
     policy: PolicyEntry[];
     /** The ledger's last audit row: signed with the rest, so the phone refuses an older set replayed (review N4). */
@@ -183,7 +185,7 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
     generated_at: now.toISOString(),
     snapshot: buildSnapshot(db, now),
     approvals: {
-      proposals, names, passkey: { rp_id: cfg.rpId, credentials }, policy: currentPolicy(db),
+      proposals, names, passkey: { rp_id: cfg.rpId, credentials, ...(deviceBoundOn(db) ? { device_bound: true as const } : {}) }, policy: currentPolicy(db),
       ledger_seq: (db.prepare("SELECT MAX(seq) AS n FROM audit_log").get() as { n: number | null }).n ?? 0,
       language: companyLanguage(db),
     },

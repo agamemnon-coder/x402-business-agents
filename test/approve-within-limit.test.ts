@@ -3,6 +3,7 @@
 // executor; every refusal leaves the proposal waiting for the CFO, untouched. Breaks if an amount above the limit, in
 // another currency, of another kind or with changed terms is ever approved this way, or if the approval is not the
 // policy's own (method "policy", no passkey).
+import { withTestDefaults } from "./support/testDefaults.js";
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { approveWithinLimit, beginExecution, createProposal, WITHIN_LIMIT } from "../src/policy/approvals.js";
@@ -15,7 +16,7 @@ const file = (db: DB, id: string, o: Record<string, unknown>) =>
   createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: "2026-11-16T11:00:00.000Z", amount: "120.00", currency: "EUR", ...o } as Terms, createdBy: "treasury" }, NOW);
 const status = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
 // The limit in force (finding 7, 20 Nov): here a test company's labelled default; without one nothing is paid alone.
-const world = () => { const db = openDb(":memory:"); setSystemDefaultAloneLimit(db, LIMIT.amount, NOW); return db; };
+const world = () => { const db = withTestDefaults(openDb(":memory:")); setSystemDefaultAloneLimit(db, LIMIT.amount, NOW); return db; };
 const approve = (db: DB, id: string) => approveWithinLimit(db, { proposalId: id, limit: LIMIT, rule: "within the EUR 500.00 limit", agent: "payer" }, NOW);
 
 describe("a payment approved within the CFO's limit to pay alone", () => {

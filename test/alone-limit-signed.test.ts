@@ -6,6 +6,7 @@
 // and a limit in force then (src/policy/signedApproval.ts); and verify accepts exactly those, naming the source.
 // Breaks if a setting written by hand lets an agent pay alone, if the labelled default or a signed limit stops working,
 // or if verify raises the alarm on a genuine payment within the limit or stops raising it on a forged one.
+import { withTestDefaults } from "./support/testDefaults.js";
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -49,7 +50,7 @@ const message = (f: () => unknown) => { try { f(); return null; } catch (e) { re
 
 describe("the limit to pay alone is signed policy, or a labelled system default (finding 7)", () => {
   it("a setting written into the ledger by hand is no limit: nothing is paid alone on it", () => {
-    const db = openDb(":memory:");
+    const db = withTestDefaults(openDb(":memory:"));
     setSetting(db, "system", "ap.alone_eur", "500.00", NOW);
     expect(aloneLimit(db)).toBeNull();
     const p = invoice(db, "120.00");
@@ -57,7 +58,7 @@ describe("the limit to pay alone is signed policy, or a labelled system default 
   });
 
   it("a test company's default counts, labelled as one in the record, and its payments run", () => {
-    const db = openDb(":memory:");
+    const db = withTestDefaults(openDb(":memory:"));
     expect(setSystemDefaultAloneLimit(db, "500.00", NOW)).toBe(true);
     expect(setSystemDefaultAloneLimit(db, "500.00", NOW)).toBe(false); // once
     expect(aloneLimit(db)).toEqual(LIMIT);
@@ -77,7 +78,7 @@ describe("the limit to pay alone is signed policy, or a labelled system default 
     expect(loosens({ key: "ap.alone_eur", from: "500.00", to: "800.00" })).toBe(true);
     expect(loosens({ key: "ap.alone_eur", from: "500.00", to: "100.00" })).toBe(false);
     expect(loosens({ key: "ap.alone_eur", from: "500.00", to: "" })).toBe(false);
-    const db = openDb(":memory:");
+    const db = withTestDefaults(openDb(":memory:"));
     const max = await enrol(db);
     const change = proposePolicyChange(db, { changes: [{ key: "ap.alone_eur", to: "500.00" }], reason: "the agent pays small invoices alone" }, "human", NOW);
     expect((await processAssertion(db, signWith(max, change.proposal_id, change.terms_sha256), NOW)).status).toBe("approved");
@@ -93,7 +94,7 @@ describe("the limit to pay alone is signed policy, or a labelled system default 
   });
 
   it("verify: no false alarm for a payment within a system default after a passkey is enrolled; a forged policy approval still fails", async () => {
-    const db = openDb(":memory:");
+    const db = withTestDefaults(openDb(":memory:"));
     setSystemDefaultAloneLimit(db, "500.00", NOW);
     await enrol(db);
     const good = invoice(db, "120.00");
@@ -109,7 +110,7 @@ describe("the limit to pay alone is signed policy, or a labelled system default 
   });
 
   it("a policy approval whose limit was a hand-written setting is refused at execution", () => {
-    const db = openDb(":memory:");
+    const db = withTestDefaults(openDb(":memory:"));
     const p = invoice(db, "120.00");
     // As the code wrote it before: within the limit given, on a setting nobody signed.
     setSetting(db, "system", "ap.alone_eur", "500.00", NOW);
