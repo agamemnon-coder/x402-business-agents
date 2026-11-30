@@ -141,7 +141,7 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
   }
   // The secret as sealed for this company's row (or a plain one written before 30 Nov). One that does not open here
   // (another company's, another key's) signs nothing, and nothing is sent.
-  const secret = await openFieldOrNull("webhooks", tenantId, "main", h.secret);
+  const secret = await openFieldOrNull("webhooks", tenantId, "main", h.secret, sql);
   if (secret === null) {
     logEvent("warn", "webhook.secret_unreadable", { tenant: tenantId, type: event.type });
     return false;

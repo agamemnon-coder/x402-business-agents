@@ -76,7 +76,7 @@ interface Row { id: ChatProduct; url: string; created_at: string; created_by: st
 /** A hook as stored, its URL opened (./sealedFields.ts); null for a sealed URL that does not open here: never posted to. */
 type Opened = Omit<Row, "url"> & { url: string | null };
 async function opened(sql: Sql, tenantId: string, rows: Row[]): Promise<Opened[]> {
-  return Promise.all(rows.map(async (r) => ({ ...r, url: await openFieldOrNull("chat_hooks", tenantId, r.id, r.url) })));
+  return Promise.all(rows.map(async (r) => ({ ...r, url: await openFieldOrNull("chat_hooks", tenantId, r.id, r.url, sql) })));
 }
 
 /** What an owner sees: per product, whether a hook is set (its host only), its delivery state; never the URL itself. */

@@ -34,6 +34,11 @@ export type TargetChannel = (typeof TARGET_CHANNELS)[number];
 /** Attempts per delivery, deliveries per company per hour, targets per company. */
 export const ALERT_ATTEMPTS = 3;
 export const ALERTS_PER_HOUR = 30;
+/**
+ * Confirmations of an approval per company per hour, in a bucket of their own (security review item 2): ordinary alerts
+ * that used up their hour never stop the second channel that shows the CFO what was signed.
+ */
+export const CONFIRMATIONS_PER_HOUR = 60;
 export const MAX_ALERT_TARGETS = 10;
 
 /** What an approval alert says. Built from the company's own rows; nothing in it can approve. */
@@ -157,11 +162,12 @@ export interface StoredTarget { id: string; channel: TargetChannel; created_at: 
 
 /**
  * The company's alert targets in order, each value opened (./sealedFields.ts; a plain one written before 30 Nov as it
- * is). `target` is null for a sealed value that does not open here: it is masked as *** and never sent to.
+ * is). `target` is null for a sealed value that does not open here: it is masked as *** and never sent to, and it is
+ * reported (a sealed.unopenable security event and an error in the log), never skipped silently.
  */
 export async function targetsOf(sql: Sql, tenantId: string): Promise<StoredTarget[]> {
   const rows = await new TenantDb(sql, tenantId).select<{ id: string; channel: TargetChannel; target: string; created_at: string; created_by: string }>("alert_targets", {}, { order: ["created_at", "id"] });
-  return Promise.all(rows.map(async (r) => ({ ...r, target: await openFieldOrNull("alert_targets", tenantId, r.id, r.target) })));
+  return Promise.all(rows.map(async (r) => ({ ...r, target: await openFieldOrNull("alert_targets", tenantId, r.id, r.target, sql) })));
 }
 
 const maskStored = (t: StoredTarget) => (t.target === null ? "***" : maskTarget(t.channel, t.target));
@@ -187,7 +193,7 @@ export async function removeTarget(sql: Sql, tenantId: string, id: string, by: s
   const row = await db.one<{ channel: TargetChannel; target: string; created_at: string; created_by: string }>("alert_targets", { id });
   if (!row) throw new AlertRefused(404, "no such alert target");
   const iso = now.toISOString();
-  const to = maskStored({ id, ...row, target: await openFieldOrNull("alert_targets", tenantId, id, row.target) });
+  const to = maskStored({ id, ...row, target: await openFieldOrNull("alert_targets", tenantId, id, row.target, sql) });
   await db.apply([db.delete("alert_targets", { id }),
     db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "alert.target_removed", actor: by, detail_json: JSON.stringify({ target: id, channel: row.channel, to }) })]);
   return { removed: true };
@@ -347,7 +353,7 @@ export async function dispatchApprovalAlert(env: DispatchEnv, data: Record<strin
   }
   for (const t of targets) {
     const n = notifierFor(t.channel, env, data);
-    out.push(await deliverOne(env, db, { key: alert.key, invoice_id: alert.invoice_id, event: "approval.needed" }, t, n ? (to, key) => n.send(to, alert, key) : null));
+    out.push(await deliverOne(env, db, { key: alert.key, invoice_id: alert.invoice_id, event: "approval.needed" }, t, n ? (to, key) => n.send(to, alert, key) : null, { bucket: `alerts:${env.tenantId}`, max: ALERTS_PER_HOUR }));
   }
   return out;
 }
@@ -366,7 +372,9 @@ export interface ConfirmationMessage { proposal_id: string; terms_sha256: string
  * WhatsApp, e-mail, Slack and Teams. This is a second channel the approval page's script does not control: a page that
  * showed the CFO one payment and had the passkey sign another cannot change what this says. It approves nothing and
  * carries no token, code or reply word; the only link is the console's front page. One delivery per approval and target
- * (idempotent), capped and recorded like an approval alert; a failure is recorded and blocks nothing.
+ * (idempotent), capped in a bucket of its own (CONFIRMATIONS_PER_HOUR) and recorded like an approval alert. What the
+ * deliveries add up to is the caller's (cloud/src/app.ts confirmApproval, 30 Nov): none delivered holds a payment in its
+ * cancel window, and any failed or capped one is an alarm.
  */
 export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMessage): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
@@ -375,7 +383,7 @@ export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMess
   const targets = await targetsOf(env.sql, env.tenantId);
   const ev = { key: `approval.confirmed|${c.proposal_id}|${c.terms_sha256}|${c.approved_at}`, invoice_id: c.proposal_id, event: "approval.confirmed" };
   const out: Delivery[] = [];
-  for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message)));
+  for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message), { bucket: `confirm:${env.tenantId}`, max: CONFIRMATIONS_PER_HOUR }));
   return out;
 }
 
@@ -411,7 +419,7 @@ function notifierFor(channel: AlertChannel, env: DispatchEnv, data: Record<strin
 }
 
 /** `ev`: the event's idempotency key, the record it is about (an invoice; for a confirmation, the proposal) and its name. */
-async function deliverOne(env: DispatchEnv, db: TenantDb, ev: { key: string; invoice_id: string; event: string }, t: { id: string; channel: AlertChannel; target: string | null }, send: ((target: string, idempotencyKey: string) => Promise<SendResult>) | null): Promise<Delivery> {
+async function deliverOne(env: DispatchEnv, db: TenantDb, ev: { key: string; invoice_id: string; event: string }, t: { id: string; channel: AlertChannel; target: string | null }, send: ((target: string, idempotencyKey: string) => Promise<SendResult>) | null, cap: { bucket: string; max: number }): Promise<Delivery> {
   const alert = ev;
   const masked = t.target === null ? "***" : maskTarget(t.channel, t.target);
   const id = `ad_${(await sha256Hex(`${env.tenantId}|${alert.key}|${t.id}`)).slice(0, 32)}`;
@@ -427,7 +435,7 @@ async function deliverOne(env: DispatchEnv, db: TenantDb, ev: { key: string; inv
   // A sealed target that does not open here (another key's, or moved from another row) is never sent to.
   if (t.target === null) status = "failed";
   else if (!send) status = "no_provider";
-  else if (!(await withinRate(env.sql, `alerts:${env.tenantId}`, env.now, { windowSec: 3600, max: ALERTS_PER_HOUR }))) status = "capped";
+  else if (!(await withinRate(env.sql, cap.bucket, env.now, { windowSec: 3600, max: cap.max }))) status = "capped";
   else {
     const tries = t.channel === "webhook" ? 1 : ALERT_ATTEMPTS;
     for (attempts = 1; attempts <= tries; attempts++) {

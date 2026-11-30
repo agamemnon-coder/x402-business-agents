@@ -166,6 +166,6 @@ describe("what leaves the cloud", () => {
     const out = JSON.stringify((await c.req("GET", "/v1/export", { key: t.key })).json);
     expect(out).not.toContain(EMAIL);
     expect(out).not.toContain("abcdefghijklmnop");
-    expect(out).not.toMatch(/"v1\.[A-Za-z0-9_-]{16}\./);
+    expect(out).not.toMatch(/"v1\.[A-Za-z0-9_-]{16}\.|"v2\.[A-Za-z0-9_-]{8}\./);
   });
 });

@@ -7,7 +7,7 @@ import { purgeExpired } from "./privacy.js";
 import { sweepExports } from "./exports.js";
 import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
-import { resealPlaintext, useFieldKey } from "./sealedFields.js";
+import { resealAll, useFieldKey } from "./sealedFields.js";
 import { pruneRecoveryRequests } from "./recovery.js";
 import { pruneSecurityLog } from "./securityLog.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like } from "./store.js";
@@ -80,6 +80,8 @@ export interface Bindings {
    */
   PURSER_OAUTH_CONNECT?: string;
   OAUTH_TOKEN_KEY?: string;
+  /** During a rotation of OAUTH_TOKEN_KEY only: the key before it, which opens what it sealed and seals nothing (./sealed.ts). */
+  OAUTH_TOKEN_KEY_PREVIOUS?: string;
   AIRWALLEX_OAUTH_CLIENT_ID?: string;
   AIRWALLEX_OAUTH_CLIENT_SECRET?: string;
   AIRWALLEX_PARTNER_WEBHOOK_SECRET?: string;
@@ -162,7 +164,7 @@ export function connectOf(b: Bindings): ConnectEnv | undefined {
   const xero = client("xero", b.XERO_OAUTH_CLIENT_ID, b.XERO_OAUTH_CLIENT_SECRET);
   const quickbooks = client("quickbooks", b.QUICKBOOKS_OAUTH_CLIENT_ID, b.QUICKBOOKS_OAUTH_CLIENT_SECRET);
   const exact = client("exact", b.EXACT_OAUTH_CLIENT_ID, b.EXACT_OAUTH_CLIENT_SECRET);
-  return { tokenKey: b.OAUTH_TOKEN_KEY, fetch: (i, init) => fetch(i, init), clients: { ...(airwallex ? { airwallex } : {}), ...(moneybird ? { moneybird } : {}), ...(xero ? { xero } : {}), ...(quickbooks ? { quickbooks } : {}), ...(exact ? { exact } : {}) },
+  return { tokenKey: b.OAUTH_TOKEN_KEY, ...(b.OAUTH_TOKEN_KEY_PREVIOUS ? { tokenKeyPrevious: b.OAUTH_TOKEN_KEY_PREVIOUS } : {}), fetch: (i, init) => fetch(i, init), clients: { ...(airwallex ? { airwallex } : {}), ...(moneybird ? { moneybird } : {}), ...(xero ? { xero } : {}), ...(quickbooks ? { quickbooks } : {}), ...(exact ? { exact } : {}) },
     ...(b.AIRWALLEX_PARTNER_WEBHOOK_SECRET ? { airwallexWebhookSecret: b.AIRWALLEX_PARTNER_WEBHOOK_SECRET } : {}) };
 }
 
@@ -183,7 +185,7 @@ function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
   // The key that seals the webhook secret, alert targets and chat hooks at rest (./sealedFields.ts): the tokens' key.
   // Unset: nothing new of those is stored (the routes say which secret to set); rows written before still work.
-  useFieldKey(b.OAUTH_TOKEN_KEY ?? null);
+  useFieldKey(b.OAUTH_TOKEN_KEY ?? null, b.OAUTH_TOKEN_KEY_PREVIOUS ?? null);
   const assets = b.ASSETS;
   const sql = d1Sql(b.DB);
   const connect = connectOf(b);
@@ -261,7 +263,13 @@ export default {
     };
     // Webhook secrets, alert targets and chat hooks written before they were sealed (30 Nov): sealed now, one row at a
     // time and only if unchanged since read (./sealedFields.ts). Without the key nothing changes.
-    await edge("fields_reseal_failed", () => resealPlaintext(env.sql));
+    // 30 Nov (security review item 3): and every sealed value, the OAuth tokens too, sealed again under the current key
+    // (after a rotation, everything the previous key sealed); one that opens with no key is a security event of its
+    // company and an error here. `left` 0 after a rotation: OAUTH_TOKEN_KEY_PREVIOUS may be deleted.
+    await edge("fields_reseal_failed", async () => {
+      const r = await resealAll(env.sql, new Date());
+      logEvent(r.unopenable ? "error" : "info", "sealed_values_resealed", { fields: r.fields.webhooks + r.fields.alert_targets + r.fields.chat_hooks, tokens: r.tokens, unopenable: r.unopenable, left: r.left, previous_key: Boolean(b.OAUTH_TOKEN_KEY_PREVIOUS) });
+    });
     // The nightly autopilot (cloud/src/edge/autopilot.ts): each company's engine synced and its digest written, once a day.
     if (env.engine && b.AUTOPILOT !== "off") await edge("autopilot_failed", () => runAutopilot(env.sql, env.engine!, { now: new Date() }));
     await edge("autopilot_prune_failed", () => pruneAutopilot(env.sql, new Date()));
