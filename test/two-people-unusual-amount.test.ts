@@ -227,3 +227,21 @@ describe("a second person for an unusual amount: the confirm screen says why", (
     expect(payablesFacts({ ...inbox, two_people: undefined }, "en").warnings.join(" ")).not.toMatch(/usual/);
   });
 });
+
+// 30 Nov: the server's words are a copy of the confirm screen's (the phone page's script stays self-contained, and the
+// relay Worker must not import it): the two say the same thing for every shape of the requirement.
+describe("the two-people words, on the server and on the confirm screen", () => {
+  it("are the same sentence", async () => {
+    const { twoPeopleWords: server } = await import("../src/policy/twoPeopleWords.js");
+    const { twoPeopleWords: screen } = await import("../src/approve/client.js");
+    const cases: Record<string, unknown>[] = [
+      { amount: "9000.00", currency: "EUR", beneficiary_name: "Bergtex Textil GmbH", two_people: { rule: "unusual_amount", usual: "1000.00", currency: "EUR", multiple: "3", median_of: "4" } },
+      { amount: "12345678.90", currency: "USD", vendor: "Liffey Linen", two_people: { usual: "1234.5", multiple: "10", median_of: "6" } },
+      { amount: "5.00", currency: "EUR", two_people: {} },
+      { amount: "5.00", currency: "EUR", two_people: "x" },
+      { amount: "5.00", currency: "EUR" },
+      { amount: "5.00", currency: "EUR", two_people: null },
+    ];
+    for (const t of cases) expect(server(t)).toBe(screen(t));
+  });
+});

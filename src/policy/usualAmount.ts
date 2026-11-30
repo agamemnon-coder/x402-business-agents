@@ -21,7 +21,7 @@
 
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
-import { twoPeopleWords } from "../approve/client.js";
+import { twoPeopleWords } from "./twoPeopleWords.js";
 import { policyValue } from "./rules.js";
 import { paidBefore, samePayee, type Paid, type PaymentTerms } from "./secondKey.js";
 import { plainCents } from "./withinLimit.js";

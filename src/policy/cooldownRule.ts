@@ -1,7 +1,9 @@
 // The cancel window's setting (src/policy/cooldown.ts, 30 Nov), on its own with no imports, so the CFO policy's rules
 // (src/policy/rules.ts) and what loosens them (src/policy/loosens.ts, pure) read it without the window's ledger code.
 
-import type { DB } from "../db/open.js";
+/** The one thing it asks of a ledger (better-sqlite3's handle has it): no import, so the relay Worker, which reads
+ *  loosens.ts, does not type-check the ledger's own code (src/db/open.ts). */
+type DB = { prepare(sql: string): { get(...params: unknown[]): unknown } };
 
 /** The CFO policy setting: minutes an approved payment waits before it runs. "0" (the default) is off. */
 export const COOLDOWN_KEY = "approval.cooldown_minutes";
