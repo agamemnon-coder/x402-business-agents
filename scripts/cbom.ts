@@ -248,7 +248,8 @@ export function buildCbom(): Record<string, unknown> {
   };
   // A serial number from the content: the same code gives the same file, byte for byte.
   const h = createHash("sha256").update(JSON.stringify(body)).digest("hex");
-  return { bomFormat: body.bomFormat, specVersion: body.specVersion, serialNumber: `urn:uuid:${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16]!, 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`, ...body };
+  const { bomFormat, specVersion, ...rest } = body;
+  return { bomFormat, specVersion, serialNumber: `urn:uuid:${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16]!, 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`, ...rest };
 }
 
 function main(argv: string[]): void {
