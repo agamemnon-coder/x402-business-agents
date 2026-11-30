@@ -245,7 +245,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
         if (submitted) return line;
         const why = lineRefusalNow(db, line, now());
         if (why) throw new Error(why);
-        const other = otherPayoutForBill(db, line.terms);
+        const other = otherPayoutForBill(db, line.terms, l.terms_sha256);
         if (other) throw new Error(`${l.proposal_id}: invoice ${line.terms.invoice_no} already has a payout (${other.status}); nothing is sent`);
         return line;
       });

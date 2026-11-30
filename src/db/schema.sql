@@ -416,6 +416,19 @@ WHEN NEW.status <> 'CANCELLED' AND EXISTS (SELECT 1 FROM transfers t WHERE t.sta
     AND lower(trim(a.vendor)) <> lower(trim(b.vendor)) AND a.iban_sha256 <> b.iban_sha256))
 BEGIN SELECT RAISE(ABORT, 'one live payout per bill: this bill already has a payout, as issued or as negotiated'); END;
 
+-- 30 Nov: the company's own key, one per ledger, made with it and never changed. A supplier payout's request id is
+-- derived from it, the bill and the attempt (src/payouts/requestId.ts), so a ledger restored from a backup plans a
+-- payment again under the same request id and Airwallex refuses or adopts the repeat. A backup carries it; another
+-- company's ledger has its own. A ledger made before 30 Nov gets one when it is next opened.
+CREATE TABLE IF NOT EXISTS company_key (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  key TEXT NOT NULL CHECK (length(key) = 64),
+  created_at TEXT NOT NULL
+);
+INSERT OR IGNORE INTO company_key (id, key, created_at) VALUES (1, lower(hex(randomblob(32))), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+CREATE TRIGGER IF NOT EXISTS company_key_fixed BEFORE UPDATE ON company_key
+BEGIN SELECT RAISE(ABORT, 'company_key is fixed: the request ids of earlier payouts depend on it'); END;
+
 -- Supplier payouts (src/executors/supplierPayment.ts): money an approved payment has spoken for that Airwallex's
 -- balances do not show yet (a conversion on its way, a payout not yet written). Counted by freeCents
 -- (src/payouts/plan.ts), so two payments executed at once cannot both take a currency under its floor.

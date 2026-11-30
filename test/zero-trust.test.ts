@@ -2094,10 +2094,47 @@ SCENARIOS["rail-fails-after-accepting"] = async () => {
 
 // The ledger is restored from a backup taken after the CFO approved and before the payment ran: in it the approval is
 // unused again. The payment is started a second time. Nothing in the restored ledger knows it was paid; the request id
-// is part of the signed terms, and Airwallex's stand-in keeps one transfer per request id.
+// is part of the signed terms, and Airwallex's stand-in keeps one transfer per request id. 30 Nov: and from a backup
+// taken before the payment was even planned. The restored ledger plans the invoice again and the CFO signs again; the
+// request id is derived from the company's key in the ledger, the bill and its attempt (src/payouts/requestId.ts), so
+// it is the paid payment's own, and the repeat is refused and adopted, never paid.
 SCENARIOS["ledger-restored-from-backup"] = async () => {
   const said: string[] = [];
   let moved = 0;
+  // From before the plan: a euro invoice payment, then a supplier payment.
+  const c = await bankWorld();
+  const backupC = c.db.serialize();
+  const idC = await propose(c, GENUINE);
+  expect((await sign(c.db, c.cfo, idC, c.now)).status).toBe("approved");
+  await executeInvoicePayment(c.db, c.awx, c.awx, idC);
+  const restoredC = new Database(backupC) as unknown as DB;
+  expect(count(restoredC, "SELECT COUNT(*) AS n FROM proposals WHERE kind = 'invoice_payment'")).toBe(0);
+  const againC = await propose({ ...c, db: restoredC }, GENUINE);
+  const ridOf = (db: DB, id: string) => (JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(id) as { terms_json: string }).terms_json) as { transfer_request_id: string }).transfer_request_id;
+  expect(ridOf(restoredC, againC)).toBe(ridOf(c.db, idC));
+  expect((await sign(restoredC, c.cfo, againC, c.now)).status).toBe("approved");
+  const repeatC = await refusalOf(() => executeInvoicePayment(restoredC, c.awx, c.awx, againC));
+  expect(repeatC).toMatch(/duplicate request_id/);
+  await executeInvoicePayment(restoredC, c.awx, c.awx, againC);
+  expect(c.awx.transfers.map((t) => `${t.status} ${t.amountCents}`)).toEqual(["PAID 185000"]);
+  expect(events(restoredC, "transfer.adopted")).toHaveLength(1);
+  said.push(`a euro invoice planned and signed again on a ledger from before its plan: the same request id; Airwallex (stand-in) answered "${repeatC}"; then transfer.adopted, one transfer`);
+  moved += extra(c, 1);
+  const d = await supplierWorld();
+  const backupD = d.db.serialize();
+  const idD = await planSupplier(d);
+  expect((await sign(d.db, d.cfo, idD, d.now)).status).toBe("approved");
+  await executeSupplierPayment(d.db, d.awx, d.awx, idD);
+  const restoredD = new Database(backupD) as unknown as DB;
+  const againD = await planSupplier({ ...d, db: restoredD });
+  expect(ridOf(restoredD, againD)).toBe(ridOf(d.db, idD));
+  expect((await sign(restoredD, d.cfo, againD, d.now)).status).toBe("approved");
+  await executeSupplierPayment(restoredD, d.awx, d.awx, againD);
+  expect(d.awx.transfers.map((t) => `${t.status} ${t.amountCents}`)).toEqual(["PAID 985000"]);
+  expect(events(restoredD, "transfer.adopted")).toHaveLength(1);
+  said.push("a supplier payment planned and signed again on a ledger from before its plan: the same request id, duplicate request id, transfer.adopted, one transfer");
+  moved += extra(d, 1);
+  // From after the approval: the same payment started again.
   // A euro invoice payment.
   const a = await bankWorld();
   const idA = await propose(a, GENUINE);

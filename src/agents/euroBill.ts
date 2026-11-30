@@ -13,6 +13,7 @@ import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
 import { createProposal, ProposalRefused, type ProposalRow } from "../policy/approvals.js";
+import { planRequestId } from "../payouts/requestId.js";
 import { checkQuoteAgainstFloor, feeReserveCents, feeReserveOverCap, planInvoice, SWIFT_FEE_RESERVE_CAP_CENTS, proposalExpiry, type TreasuryState } from "../policy/treasury.js";
 import { fxMarkupLimitBps, getSetting, setSetting } from "../world/settings.js";
 import { freeEurTargetCents } from "../world/options.js";
@@ -220,11 +221,14 @@ export { invoiceKey };
  * Another live payout (not cancelled) for the same bill as these terms, or undefined: the same invoice however written or
  * filed, or the bill as issued and a negotiation's agreed invoice of it (27 Nov, red team, runner finding 2). The
  * executors ask it before any money moves, so at most one payout per bill is live, original or negotiated.
+ * 30 Nov: two plans of one bill's attempt carry the same derived request id (src/payouts/requestId.ts), so a row under
+ * this very request id that another approval wrote (`approvalSha256`: this payment's signed terms hash) is another
+ * payout too; never taken as this payment's own.
  */
-export function otherPayoutForBill(db: DB, t: { transfer_request_id: string; invoice_no: string; vendor?: string; negotiation?: unknown }): { invoice_no: string; status: string } | undefined {
+export function otherPayoutForBill(db: DB, t: { transfer_request_id: string; invoice_no: string; vendor?: string; negotiation?: unknown }, approvalSha256: string): { invoice_no: string; status: string } | undefined {
   const mine = { no: t.invoice_no, party: { ...partyOf(db, t.invoice_no), ...(t.vendor ? { vendor: t.vendor } : {}) }, original: negotiationOf(t)?.original_invoice_no ?? negotiatedOriginal(db, t.invoice_no) };
-  return (db.prepare("SELECT invoice_no, status FROM transfers WHERE request_id <> ? AND status <> 'CANCELLED'").all(t.transfer_request_id) as { invoice_no: string; status: string }[])
-    .find((r) => sameBill({ no: r.invoice_no, party: partyOf(db, r.invoice_no), original: negotiatedOriginal(db, r.invoice_no) }, mine));
+  return (db.prepare("SELECT invoice_no, status, request_id FROM transfers WHERE (request_id <> ? OR approval_sha256 <> ?) AND status <> 'CANCELLED'").all(t.transfer_request_id, approvalSha256) as { invoice_no: string; status: string; request_id: string }[])
+    .find((r) => r.request_id === t.transfer_request_id || sameBill({ no: r.invoice_no, party: partyOf(db, r.invoice_no), original: negotiatedOriginal(db, r.invoice_no) }, mine));
 }
 
 /** Who the payment ledger says an invoice number is from: its invoices row's supplier and account hash, if any. */
@@ -287,6 +291,14 @@ export async function proposeInvoicePayment(
   if (!entity.ok) {
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: entity.reason, code: refusalCode(entity.reason) }, now);
     return { kind: "escalated", reason: entity.reason };
+  }
+  // The payout's request id (30 Nov): derived from the company's key, the bill and its attempt, never drawn at random,
+  // so a ledger restored from a backup plans this payment under the same id and Airwallex refuses or adopts the repeat
+  // (src/payouts/requestId.ts). Before any call to Airwallex.
+  const rid = planRequestId(db, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null });
+  if (!rid.ok) {
+    audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason: rid.reason }, now);
+    return { kind: "escalated", reason: rid.reason };
   }
   // An earlier payout of this invoice closed with no transfer id (refused at its first create, or closed by the CFO's
   // --close-unsent): before it is planned again, Airwallex is asked by that request_id (re-review, 2 November). A
@@ -408,7 +420,8 @@ export async function proposeInvoicePayment(
     schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: iso(expires),
     invoice_no: inv.invoice_no, vendor: inv.vendor, amount: inv.amount, currency: "EUR", fee_max: fromCents(feeReserve),
     beneficiary_id: check.beneficiaryId, beneficiary_name: check.name, iban_last4: check.ibanLast4, bic: check.bic, method: "SWIFT",
-    reference: inv.reference, reason: document?.reason ?? "professional_business_services", transfer_request_id: randomUUID(),
+    reference: inv.reference, reason: document?.reason ?? "professional_business_services", transfer_request_id: rid.requestId,
+    // A conversion's request id stays one per plan (why: src/payouts/requestId.ts).
     conversion: quote && {
       request_id: randomUUID(), quote_id: quote.quoteId, client_rate: quote.clientRate, valid_to: quote.validTo,
       buy_currency: "EUR", buy_amount: fromCents(quote.buyAmountCents), sell_currency: "USD", sell_amount: fromCents(quote.sellAmountCents),

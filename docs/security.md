@@ -585,10 +585,19 @@ Rate limits, where the docs say them (each asserted in the same test or the test
   names are two human beings. A second name can only be added through an enrolment opened and confirmed on the
   runner, and the enrolment is in the audit log; the phone and the relay cannot add one.
 - **A ledger restored from an old backup can plan a payment again.** A backup taken before a payment was planned no
-  longer knows that payment. Planned again, it gets a new request id, and Airwallex would treat it as a new transfer.
-  The second plan needs the CFO's signature again. A backup taken after the plan carries the request id; in the test
-  harness the Airwallex stand-in then refuses the repeat, and no run record shows the live rail doing so. Compare a
-  restored ledger with Airwallex before paying from it.
+  longer knows that payment. Narrowed on 30 Nov: a supplier payout's request id is no longer random but derived from
+  the company's own key in the ledger (made with it, carried by every backup, different for every company), the bill
+  (supplier and invoice number as the duplicate guard compares them) and the attempt (the bill's closed payouts), in
+  `src/payouts/requestId.ts`. Planned again on the restored ledger, the payment gets the same request id; Airwallex
+  keeps one transfer per request id (the live sandbox refused every repeat on 20 Nov), so the repeat is adopted as
+  the one transfer, or, when Airwallex holds that id as failed or on other terms, refused with nothing sent and the
+  payout left under way for a person (`transfer.left_open` says why). The second plan also needs the CFO's signature
+  again. What remains: payments planned before 30 Nov carry random ids, and so do those planned after a backup taken
+  before the ledger was first opened by that version (it had no key yet); an attempt Airwallex never recorded
+  (refused at create, closed unsent) that the restore forgot makes the restored ledger send that attempt's id again,
+  new to Airwallex unless it keeps request ids it refused; a conversion's request id stays one per plan, so a
+  re-planned conversion can run twice (the company's own money, between its own balances). Compare a restored
+  ledger with Airwallex before paying from it.
 - **No limit per invoice beyond the reserve floors.** An invoice to the allowlisted payee with a larger amount is
   stopped only by the person who reads the amount on the confirm screen before Face ID.
 - **metal-agent runs with zod 4 by override** (it asks for zod 3). The unit tests use fakes. A live `npm run verify`,
