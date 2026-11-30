@@ -71,7 +71,9 @@ describe("Cloudflare's platform behind the cloud (local workerd): the inbox queu
       queues: { producers: [{ queue: "cloud-test-inbox", binding: "INBOX_QUEUE" }], consumers: [{ queue: "cloud-test-inbox", max_batch_size: 5, max_batch_timeout: 1, max_retries: 8 }] },
       d1_databases: [{ binding: config.d1_databases[0]!.binding, database_name: config.d1_databases[0]!.database_name, database_id: "00000000-0000-0000-0000-000000000002" }],
       ...(config.r2_buckets?.length ? { r2_buckets: [{ binding: config.r2_buckets[0]!.binding, bucket_name: config.r2_buckets[0]!.bucket_name }] } : {}),
-      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", MAIL_DOMAIN, SESSION_SECRET, ADMIN_TOKEN_SHA256 },
+      // ENGINE_JURISDICTION global: local workerd throws "Jurisdiction restrictions are not implemented in workerd" (30 Nov);
+      // Cloudflare places the EU objects. The EU path itself is tested in test/cloud-engine-placement*.test.ts.
+      vars: { RP_ID: RP, ORIGIN, ENGINE_MODE: "test_money", ENGINE_JURISDICTION: "global", MAIL_DOMAIN, SESSION_SECRET, ADMIN_TOKEN_SHA256 },
     }));
     workerd = await wrangler.unstable_startWorker({ config: join(dir, "wrangler.json"), dev: { persist: false, watch: false, remote: false, inspector: false, testScheduled: true, logLevel: "error", server: { hostname: "127.0.0.1", port: 0 } } });
     await workerd.ready;
