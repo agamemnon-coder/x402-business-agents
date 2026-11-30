@@ -17,7 +17,8 @@ From `v1.2.0` on, every release is numbered with [Semantic Versioning 2.0.0](htt
 
 The two tags before it, `v1.0-submission` (8 November 2026) and `v1.1-submission` (15 November 2026), are milestone tags
 of the hackathon submission, not SemVer; they stay as submitted and are never moved or re-released. `package.json` and
-`server.json` (the MCP Registry entry) carry the same version as the tag.
+`server.json` (the MCP Registry entry) carry the same version as the tag; release.yml refuses to release a tag that is
+not `v` followed by `package.json`'s version, or when `server.json` says another.
 
 ## Making a release
 
@@ -86,7 +87,9 @@ A new image that a test or the code reads, outside the kept folders, needs its o
 
 Purser is not published to npm or any other package registry: it is run from a checkout or this tarball
 ([install.md](install.md)). The one registry it is listed in is the MCP Registry (`server.json`), published by its own
-workflow (`mcp-publish.yml`, with the MCP publisher's GitHub OIDC login) when a release is published.
+workflow (`mcp-publish.yml`, with the MCP publisher's GitHub OIDC login), which release.yml calls once it has
+published the release (a release published with `GITHUB_TOKEN` starts no other workflow, so its `release: published`
+trigger alone never fired: the registry stayed at v1.3.0 until this call was added).
 
 OpenSSF Scorecard's Packaging check does not count that: it recognises a fixed list of publishing steps (for example
 `npm publish` after `actions/setup-node` with the npm registry, `docker push`, the PyPI publish action, GoReleaser;

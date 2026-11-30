@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![210 tables, each once, by protection level](https://img.shields.io/badge/tables-210_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 19 tables](https://img.shields.io/badge/Secret-19_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 135 tables](https://img.shields.io/badge/Restricted-135_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 56 tables](https://img.shields.io/badge/Internal-56_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![213 tables, each once, by protection level](https://img.shields.io/badge/tables-213_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 19 tables](https://img.shields.io/badge/Secret-19_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 135 tables](https://img.shields.io/badge/Restricted-135_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 59 tables](https://img.shields.io/badge/Internal-59_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,17 +21,17 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 135
-  "Internal" : 56
+  "Internal" : 59
   "Secret" : 19
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 210 tables, each named once; Restricted 135, Internal 56, Secret 19; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 213 tables, each named once; Restricted 135, Internal 59, Secret 19; none Public.</sub>
 
 ### Secret
 
 Credentials and keys, or what would let someone act as a person, a key or Purser: hashes of keys and tokens, sealed partner tokens, webhook signing secrets, alert targets (a webhook URL is a credential), push subscription keys.
 
-- **Encryption**: never stored in the clear. A bearer secret is stored as its SHA-256 only (`cloud/src/auth.ts`); a token Purser must use again is sealed with AES-256-GCM, bound to its company, provider and field (`cloud/src/sealed.ts`). TLS in transit.
+- **Encryption**: never stored in the clear. A bearer secret is stored as its SHA-256 only (`cloud/src/auth.ts`); a token Purser must use again is sealed with AES-256-GCM, bound to its company, provider and field (`cloud/src/sealed.ts`); since 30 November so are the webhook signing secret, the alert targets and the chat hooks' URLs, bound to their table, column, company and row (`cloud/src/sealedFields.ts`; rows written before are sealed by the daily job, and without the key none is stored). Exception: an OIDC sign-in's nonce and PKCE verifier, plain for their ten minutes (`oidc_states`). TLS in transit.
 - **Integrity**: written only by the code that issues it; a key's scope and expiry cannot grow (`cloud/src/auth.ts` `newApiKey`).
 - **Retention**: until revoked or expired, then the hash and dates stay for the audit trail; sealed tokens are deleted with the connection or the company.
 - **Access**: never returned by any API, never exported (`withoutSecret`, `cloud/src/exports.ts`), shown once at creation; alert targets shown masked.
@@ -72,16 +72,16 @@ Each table once. Columns: those that hold personal or financial data or a creden
 
 | Tables | Level | Personal, financial or credential columns | What and where |
 |---|---|---|---|
-| `api_keys`, `enrolments`, `oauth_connections`, `oauth_states`, `oauth_codes`, `oauth_consents`, `webhooks` | Secret | `access_sealed`, `account_ref`, `code_sha256`, `name`, `redirect_uri`, `refresh_sealed`, `secret`, `secret_sha256`, `token_sha256`, `url`, `verifier_sealed` | Credentials of the cloud: key and enrolment hashes, sealed partner tokens, OAuth codes and states, the webhook signing secret; D1 (cloud) |
+| `api_keys`, `enrolments`, `oauth_connections`, `oauth_states`, `oauth_codes`, `oauth_consents`, `webhooks` | Secret | `access_sealed`, `account_ref`, `code_sha256`, `name`, `redirect_uri`, `refresh_sealed`, `secret`, `secret_sha256`, `token_sha256`, `url`, `verifier_sealed` | Credentials of the cloud: key and enrolment hashes, sealed partner tokens, OAuth codes and states, the webhook signing secret (sealed); D1 (cloud) |
 | `agent_tokens` | Secret | `card_id`, `token_sha256` | The agents' payment tokens: each token's SHA-256 only (never the token), its mandate and status (src/policy/agentTokenStore.ts); runner SQLite |
 | `task_tokens` | Secret | `token_sha256` | Task tokens: one agent, one task mandate, at most 24 hours; each token's SHA-256 only (never the token), its mandate, status and expiry (src/policy/taskTokens.ts); runner SQLite, and a Cloud company's engine SQLite (its Durable Object) once a token is checked there |
-| `chat_hooks` | Secret | `url` | Slack and Teams incoming-webhook URLs, one per company and product (a webhook URL is a credential; only its host is ever shown); D1 (cloud) |
+| `chat_hooks` | Secret | `url` | Slack and Teams incoming-webhook URLs, one per company and product (a webhook URL is a credential; only its host is ever shown; sealed at rest); D1 (cloud) |
 | `books_connections`, `oidc_states` | Secret | `access_sealed`, `account_ref`, `refresh_sealed` | Accounting connections' sealed OAuth tokens (Xero, QuickBooks, Exact) and OIDC sign-in states (state hash, nonce, PKCE verifier, browser hash); D1 (cloud) |
 | `try_companies`, `try_salts`, `ts_worlds` | Secret | `addr`, `balance`, `ip`, `salt`, `token_hash`, `visitor_sha256` | The hands-on demo's visitor-token hashes and the day's address salt; D1 (purser-try); relay DO |
 | `principals`, `passkey_enrolments` | Secret | `code_sha256`, `key_sha256` | The runner's principals (key hashes) and passkey enrolment codes; runner SQLite |
 | `principal_identity_keys`, `agent_identity_nonces` | Internal |  | The agents' signing keys, public halves only (never a private key), current or retired, and the nonces of signed agent requests seen in the last ten minutes, by key id (src/policy/agentIdentity.ts, docs/security/agent-identity.md); runner SQLite |
 | `push_subs` | Secret | `auth`, `endpoint`, `p256dh` | Web push subscriptions (endpoint and its keys); relay DO |
-| `alert_targets` | Secret | `target` | Alert targets: phone numbers, e-mail addresses and Slack or Teams webhook URLs (a webhook URL is a credential); D1 (cloud) |
+| `alert_targets` | Secret | `target` | Alert targets: phone numbers, e-mail addresses and Slack or Teams webhook URLs (a webhook URL is a credential; shown masked; sealed at rest); D1 (cloud) |
 | `users`, `credentials`, `sessions`, `challenges`, `tenants`, `awx_accounts`, `security_settings` | Restricted | `account_id`, `business_name`, `display_name`, `email`, `ip`, `name`, `user_agent` | People and their access: names, e-mail, roles, passkeys' public keys, sessions, sign-in challenges; D1 (cloud), relay DO |
 | `identity_links`, `recovery_requests`, `engine_passkey_trust`, `books_pushes` | Restricted | `email`, `subject` | A person's linked Google, Microsoft or Apple account (provider subject and e-mail), owner recoveries two admins approved, the engine's trust in each approval passkey (cooling-off), and which invoices were pushed to the accounting system; D1 (cloud), engine DO |
 | `security_log`, `security_events`, `sec_log`, `sec_counts`, `erasures` | Restricted | `ip`, `subject` | Security logs and events: who, the network, the route; D1 (cloud), relay DO |
@@ -104,9 +104,11 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `authority_maps` | Restricted | `body_json` | The runner's authority map as last pushed, one row per company: per agent what it may pay, its limits, payee kinds and what needs the CFO, an outside agent's display name (cloud/src/authorityMap.ts); D1 (cloud) |
 | `compliance_summaries` | Restricted | `body_json` | The runner's compliance evidence in short as last pushed, one row per company: counts per framework and control and the control map's gaps, no audit row, subject or payload (cloud/src/compliance.ts); D1 (cloud) |
 | `money_loops` | Restricted | `body_json` | The runner's money loop in short as last pushed, one row per company: cash, the forecast, FX and the receivables by invoice number and amount, no customer, contact or payer name and no reminder text (cloud/src/moneyLoop.ts); D1 (cloud) |
+| `engine_audit_checkpoints`, `engine_checkpoint_anchors` | Internal |  | Signed audit checkpoints of a company's engine and its money rows' signed intents, and the latest checkpoint's number and id kept apart from them (30 Nov): row counts, hashes, public keys and signatures, no amount and no name; engine DO, D1 (cloud) |
 | `rate_hits`, `daily_counts`, `engine_companies`, `storage_use`, `push_log`, `push_told`, `ar_calls`, `ar_minute`, `awx_fx_calls`, `mi_calls`, `alta_tx_calls`, `awx_act_spend`, `awx_events`, `awx_routes`, `status_checks`, `locks`, `autopilot_lease`, `autopilot_items`, `autopilot_state`, `agent_claims`, `agent_cursors`, `tokenize_state`, `settings`, `kv`, `cloud_feed_sent` | Internal | `cents`, `endpoint`, `target` | Counters, quotas and limits: no personal data; D1, DO, runner SQLite |
 | `awx_fx_cache`, `mi_cache`, `alta_tx_cache`, `finality_certificates`, `finality_evidence`, `finality_pending`, `tap_agents`, `tap_nonces`, `tap_rail_nonces` | Internal | `body` | Public reference data cached: FX rates, chain reads, finality, TAP keys and nonces; relay DO, runner SQLite |
 | `policy_versions`, `config_snapshots` | Internal | none | Policy and configuration snapshots (no personal data); runner SQLite |
+| `company_key` | Internal | none | The company's own random key, one row made with the ledger and never changed; a supplier payout's request id is derived from it (src/payouts/requestId.ts). Not a credential: it signs and unlocks nothing; runner SQLite, engine DO |
 | `card_designs` | Internal | `logo` | A company's card design for its agents' cards: colour, initials, preset per agent and an optional small raster logo (no personal data, no card numbers, nothing that moves money); written by an owner or admin, purged with a closed company; D1 (cloud) |
 | `try_metrics`, `try_model`, `try_resv`, `try_spend`, `try_stage`, `try_status`, `try_switches`, `try_tally`, `try_admin_log`, `ts_spend`, `ts_talk`, `ts_chain`, `ts_policy`, `ts_proposals`, `ts_agent_runs`, `ts_tricks` | Internal | `amount`, `data` | The hands-on demo's metrics, switches, spend and stage (made-up companies, no visitor data); D1 (purser-try), relay DO |
 | `ask_tally` | Internal | `n` | Ask Purser's hourly counts by kind (questions, refusals, model calls); no question, answer or address is stored; Durable Object of purser-try |

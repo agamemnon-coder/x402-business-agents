@@ -13,6 +13,10 @@ describe("the final review (13 Nov)", () => {
     expect(served).toBeDefined();
     expect(pkg.version).toBe(served);
     expect((JSON.parse(read("package-lock.json")) as { version: string }).version).toBe(pkg.version);
+    // 30 Nov (repo audit): the lockfile's root package, server.json (the MCP Registry entry) and CITATION.cff say it too.
+    expect((JSON.parse(read("package-lock.json")) as { packages: Record<string, { version: string }> }).packages[""]!.version).toBe(pkg.version);
+    expect((JSON.parse(read("server.json")) as { version: string }).version).toBe(pkg.version);
+    expect(/^version: (\S+)$/m.exec(read("CITATION.cff"))?.[1]).toBe(pkg.version);
   });
 
   it("fills vic-4's credential section from its record: F1 and F2, each with its refusal code", () => {

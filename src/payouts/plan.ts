@@ -24,7 +24,9 @@ import { referenceProblem, routeLimitReason, type Method } from "./routes.js";
 import { platformFeeCents, platformPlan } from "../airwallex/binding.js";
 import { withOrigin, type Origin } from "../provenance/origin.js";
 import type { PlanGate } from "./planGate.js";
+import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { planEntity, refusalCode } from "../policy/entities.js";
+import { planRequestId } from "./requestId.js";
 
 export interface SupplierPaymentTerms extends Terms {
   kind: "supplier_payment";
@@ -164,6 +166,8 @@ export async function proposeSupplierPayment(
   /** The negotiated terms this invoice pays (src/negotiate), as for proposeInvoicePayment: checked, guarded on the bill as issued, and signed. */
   negotiated?: NegotiatedPayment,
 ): Promise<SupplierPaymentOutcome> {
+  // 30 Nov: with the CFO's cancel window set (src/policy/cooldown.ts), the terms and their FX quote outlive the wait.
+  const windowPlan = planningFor(cooldownMinutes(db), INVOICE_PROPOSAL_TTL_MS);
   const escalate = (reason: string, extra: Record<string, string> = {}): SupplierPaymentOutcome => {
     audit(db, "treasury", "invoice.escalated", inv.invoice_no, { reason, ...extra }, now);
     return { kind: "escalated", reason };
@@ -202,6 +206,11 @@ export async function proposeSupplierPayment(
   // binding. Both go in the signed terms; the fee counts toward what must be free, like Airwallex's fee reserve.
   const pp = platformPlan(db, now);
   if (!pp.ok) return escalate(`${pp.reason}; nothing is planned`);
+  // The payout's request id (30 Nov): derived from the company's key, the bill and its attempt, never drawn at random,
+  // so a ledger restored from a backup plans this payment under the same id and Airwallex refuses or adopts the repeat
+  // (src/payouts/requestId.ts). Before any call to Airwallex.
+  const rid = planRequestId(db, { invoice_no: inv.invoice_no, vendor: inv.vendor, negotiation: negotiated ?? null });
+  if (!rid.ok) return escalate(rid.reason);
   const paying = pp.paying;
   const feeBps = pp.feeBps;
   const feeTo = pp.feeTo;
@@ -229,7 +238,7 @@ export async function proposeSupplierPayment(
     let market: MarketRate;
     try {
       market = await rail.currentRateAny({ buyCurrency: cur, sellCurrency: funding, buyAmountCents: buy });
-      quote = await rail.createQuoteAny({ buyCurrency: cur, sellCurrency: funding, buyAmountCents: buy, validity: "MIN_15" });
+      quote = await rail.createQuoteAny({ buyCurrency: cur, sellCurrency: funding, buyAmountCents: buy, validity: windowPlan.quoteValidity ?? "MIN_15" });
     } catch (e) {
       if (!(e instanceof AirwallexError) && !(e instanceof AirwallexAmbiguous) && !(e as { code?: string }).code) throw e;
       return escalate(`Airwallex refused the ${funding} to ${cur} rate or quote (${(e as Error).message}); nothing was converted or paid`);
@@ -270,12 +279,13 @@ export async function proposeSupplierPayment(
   }
 
   const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-  const expires = proposalExpiry(now.getTime(), INVOICE_PROPOSAL_TTL_MS, quote ? Date.parse(quote.validTo) : undefined, QUOTE_SAFETY_MS);
+  const expires = proposalExpiry(now.getTime(), windowPlan.ttlMs, quote ? Date.parse(quote.validTo) : undefined, QUOTE_SAFETY_MS);
   const terms: SupplierPaymentTerms = {
     schema: TERMS_SCHEMA, kind: "supplier_payment", proposal_id: PROPOSAL_ID_PENDING, expires_at: iso(expires),
     invoice_no: inv.invoice_no, vendor: inv.vendor, amount: fromCents(amount), currency: cur, method, clearing: ben.details.clearing,
     beneficiary_id: ben.beneficiary_id, beneficiary_name: ben.name, account: ben.details.account, fee_reserve: fromCents(reserve),
-    reference: inv.reference, reason: inv.reason ?? "goods_purchased", transfer_request_id: randomUUID(),
+    reference: inv.reference, reason: inv.reason ?? "goods_purchased", transfer_request_id: rid.requestId,
+    // A conversion's request id stays one per plan (why: src/payouts/requestId.ts).
     conversion: quote && {
       request_id: randomUUID(), quote_id: quote.quoteId, client_rate: quote.clientRate, valid_to: quote.validTo,
       buy_currency: quote.buyCurrency, buy_amount: fromCents(quote.buyAmountCents), sell_currency: quote.sellCurrency, sell_amount: fromCents(quote.sellAmountCents),
@@ -301,5 +311,6 @@ export async function proposeSupplierPayment(
     if (!(e instanceof ProposalRefused)) throw e;
     return escalate(`${e.reason}; a second copy is not paid again (another plan was filed while this one was being prepared)`);
   }
-  return { kind: "proposed", proposal, terms: { ...terms, proposal_id: proposal.proposal_id } };
+  // The terms as filed: with their number, and a second person's requirement when createProposal added one (30 Nov).
+  return { kind: "proposed", proposal, terms: JSON.parse(proposal.terms_json) as SupplierPaymentTerms };
 }

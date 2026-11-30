@@ -102,7 +102,7 @@ describe("the approval sheet follows the CFO's real one", () => {
 });
 
 describe("the page's frame: an opening, six steps, a closing card, one line of disclaimer, \"What's real?\"", () => {
-  const main = block(page, "<main>", "main").whole;
+  const main = block(page, "<main id=\"main\">", "main").whole; // id: the header's skip link (30 Nov)
   const screen = (n: number) => block(main, `<section class="card scr" id="scr-${n}"`, "section").whole;
   // The main buttons a screen shows when it opens (a button with the hidden attribute is not shown).
   const primaries = (html: string) => (html.match(/<(?:button|a) class="btn primary[^"]*"[^>]*>/g) ?? []).filter((b) => !/\shidden(?=[\s>])/.test(b));

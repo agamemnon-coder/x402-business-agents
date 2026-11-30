@@ -21,8 +21,11 @@ import { kindTitle } from "../dashboard/snapshot.js";
 import type { DB } from "../db/open.js";
 import { aloneLimitInForce } from "../policy/aloneLimit.js";
 import { fourEyes } from "../policy/fourEyes.js";
+import { twoPeopleWhy } from "../policy/usualAmount.js";
 import { simulationLine } from "../policy/simulate.js";
 import { aloneDecision } from "../policy/withinLimit.js";
+import { grouped, inert } from "../lib/inert.js";
+import { confirmationOf, confirmationText } from "../policy/cooldown.js";
 
 export const NOTIFY_ENV = { slack: "PURSER_NOTIFY_SLACK_WEBHOOK", teams: "PURSER_NOTIFY_TEAMS_WEBHOOK" } as const;
 export type NotifyChannel = keyof typeof NOTIFY_ENV;
@@ -64,31 +67,8 @@ export function notifyTargetsFromEnv(env: Record<string, string | undefined> = p
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-/**
- * Words from outside Purser as they go into a chat message: one line, no control or direction characters, no link (a
- * URL, a domain, an e-mail address, a markdown link), no markup a chat app acts on (< > * _ ~ ` | [ ] ! \), no mention
- * (@ becomes a full-width ＠), at most `max` characters.
- */
-export function inert(raw: unknown, max = 80): string {
-  const s = String(raw ?? "")
-    .replace(/[\p{Cc}\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu, " ")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1 (link removed)")
-    .replace(/\b(?:https?|ftp|mailto|slack|tel):\/*[^\s<>|)\]]+/gi, "(link removed)")
-    .replace(/\bwww\.[^\s<>|)\]]+/gi, "(link removed)")
-    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "(link removed)")
-    .replace(/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\b(?:\/[^\s<>|)\]]*)?/gi, "(link removed)")
-    .replace(/[<>*_~`|[\]!\\]/g, " ")
-    .replace(/@/g, "＠")
-    .replace(/\s+/g, " ")
-    .trim();
-  return clip(s, max);
-}
-
-/** 1309.00 → 1,309.00, from the string (no float); anything else made inert. */
-function grouped(amount: unknown): string {
-  const m = /^(\d+)(\.\d{2})$/.exec(String(amount ?? ""));
-  return m ? `${m[1]!.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${m[2]}` : inert(amount, 24);
-}
+// inert() and grouped() moved to src/lib/inert.ts (30 Nov), shared with the cancel window's confirmation.
+export { inert };
 
 /** What a notification says: built from the proposal on record; nothing in it can approve. */
 export interface WaitingNotice {
@@ -111,7 +91,13 @@ function paymentWhy(db: DB, p: { proposal_id: string; kind: string; terms_json: 
   const declined = db.prepare("SELECT json_extract(payload_json, '$.why') AS why FROM audit_log WHERE event = 'ap.alone_declined' AND json_extract(payload_json, '$.proposal_id') = ? ORDER BY seq DESC LIMIT 1")
     .get(p.proposal_id) as { why: string | null } | undefined;
   if (declined?.why) return declined.why;
-  try { if (fourEyes(db, p)) return "above the four-eyes threshold: two people sign it"; } catch { /* unreadable terms: the page refuses them */ }
+  try {
+    if (fourEyes(db, p)) {
+      // 30 Nov: far above what the payee is usually paid (src/policy/usualAmount.ts), whatever the threshold.
+      const unusual = twoPeopleWhy(db, p);
+      return unusual ? `${unusual}: two people sign it` : "above the four-eyes threshold: two people sign it";
+    }
+  } catch { /* unreadable terms: the page refuses them */ }
   const limit = aloneLimitInForce(db);
   if (!limit) return "no limit to pay alone is signed, so the CFO signs every payment";
   if (aloneDecision(t.amount, t.currency, limit) !== "within") return `${String(t.currency)} ${String(t.amount)} is above the ${limit.currency} ${limit.amount} the agents may pay alone`;
@@ -207,9 +193,30 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Posts the notice to each channel: one try, and at most one retry when it fails. A result names the channel, never the URL. */
 export async function postNotice(n: WaitingNotice, targets: NotifyTarget[], o: { fetch: NotifyFetch; retryDelayMs?: number }): Promise<NotifyResult[]> {
+  return postEach(targets, (ch) => (ch === "slack" ? slackPayload(n) : teamsPayload(n)), o);
+}
+
+/**
+ * The confirmation of an approval (30 Nov, layer 4: src/policy/cooldown.ts confirmationText), as plain text: Slack's
+ * plain_text blocks and a Teams card with no action. It carries no link, button, token or code.
+ */
+export function confirmationPayload(channel: NotifyChannel, m: { subject: string; text: string }): Record<string, unknown> {
+  if (channel === "slack") {
+    return { text: esc(`${m.subject}\n${m.text}`), unfurl_links: false, unfurl_media: false, blocks: [
+      { type: "section", text: { type: "plain_text", text: clip(m.subject, 3000), emoji: false } },
+      { type: "section", text: { type: "plain_text", text: clip(m.text, 3000), emoji: false } },
+    ] };
+  }
+  return { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", content: {
+    $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.5",
+    body: [{ type: "TextBlock", text: m.subject, weight: "Bolder", wrap: true }, ...m.text.split("\n").map((l) => ({ type: "TextBlock", text: l, wrap: true, spacing: "Small" }))],
+  } }] };
+}
+
+async function postEach(targets: NotifyTarget[], payload: (channel: NotifyChannel) => Record<string, unknown>, o: { fetch: NotifyFetch; retryDelayMs?: number }): Promise<NotifyResult[]> {
   const out: NotifyResult[] = [];
   for (const t of targets) {
-    const body = JSON.stringify(t.channel === "slack" ? slackPayload(n) : teamsPayload(n));
+    const body = JSON.stringify(payload(t.channel));
     let status = 0, attempts = 0;
     while (attempts < 2) {
       attempts += 1;
@@ -270,7 +277,34 @@ export class ApprovalNotifier {
       this.o.log(`${NOTIFY_FAILED} the notification could not be built or recorded (${(e as Error).name}); nothing waits on it`);
     }
   }
+
+  /**
+   * 30 Nov (layer 4): after an approval of a payment, what was signed, from the signed terms (src/policy/cooldown.ts),
+   * with when it runs and how to cancel it on the runner. Once per proposal (confirm.sent or confirm.failed in the audit
+   * trail, which a restarted runner reads). Never throws; a failure blocks nothing.
+   */
+  async confirm(db: DB, proposalId: string, now = new Date()): Promise<void> {
+    try {
+      if (this.confirmed.has(proposalId)) return;
+      this.confirmed.add(proposalId);
+      if (db.prepare("SELECT 1 FROM audit_log WHERE event IN (?, ?) AND subject = ?").get(CONFIRM_SENT, CONFIRM_FAILED, proposalId)) return;
+      const c = confirmationOf(db, proposalId);
+      if (!c) return;
+      const message = confirmationText(c, `on the runner, npm run cancel -- ${proposalId} ${c.terms_sha256.slice(0, 8)}`);
+      for (const r of await postEach(this.o.targets, (ch) => confirmationPayload(ch, message), { fetch: this.o.fetch, ...(this.o.retryDelayMs !== undefined ? { retryDelayMs: this.o.retryDelayMs } : {}) })) {
+        audit(db, "system", r.ok ? CONFIRM_SENT : CONFIRM_FAILED, proposalId, { channel: r.channel, status: r.status, attempts: r.attempts, terms_sha256: c.terms_sha256 }, now);
+        this.o.log(r.ok ? `confirm  ${r.channel} ${proposalId} sent` : `${CONFIRM_FAILED} ${r.channel} ${proposalId}: ${r.status ? `HTTP ${r.status}` : "no answer"} after ${r.attempts} attempts`);
+      }
+    } catch (e) {
+      this.o.log(`${CONFIRM_FAILED} the confirmation could not be built or recorded (${(e as Error).name}); nothing waits on it`);
+    }
+  }
+
+  private readonly confirmed = new Set<string>();
 }
+
+export const CONFIRM_SENT = "confirm.sent";
+export const CONFIRM_FAILED = "confirm.failed";
 
 /** The runner's notifier from the environment, or null when no channel is configured (or each one is refused). */
 export function approvalNotifierFromEnv(env: Record<string, string | undefined>, o: Omit<NotifierOptions, "targets">): ApprovalNotifier | null {

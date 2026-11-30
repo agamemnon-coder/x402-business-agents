@@ -45,6 +45,10 @@ await w.add(DE, "lagerhaus.pdf");
 await w.add(NL, "zeeland.pdf");
 
 // The cloud, served by its own request handler over SQLite and a folder.
+// Since 30 Nov the cloud seals webhook secrets, alert targets and chat hooks with OAUTH_TOKEN_KEY and refuses to store
+// them without it (cloud/src/sealedFields.ts), as a deployed Worker without that secret does: a test value, not a secret,
+// the same one the vitest setup uses (test/support/fieldSealKey.ts).
+process.env.OAUTH_TOKEN_KEY ??= "dml0ZXN0LWZpZWxkLXNlYWwta2V5LW5vdC1zZWNyZXQ=";
 const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "console-check-"));
 /** A cloud on this machine (SQLite in memory, a folder for blobs), served on a port by its own request handler. */
 function cloudEnv(origin: string, blobs: string): CloudEnv {

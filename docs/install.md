@@ -29,7 +29,7 @@ Purser comes in three forms; each installs and uninstalls with its platform's us
 Requirements: Node.js 22.13 or newer (or 24), npm and git.
 
 ```sh
-git clone https://github.com/agamemnon-coder/x402-business-agents.git
+git clone --filter=blob:none https://github.com/agamemnon-coder/x402-business-agents.git   # the history holds old film files: fetch only what you check out
 cd x402-business-agents
 npm ci                       # installs exactly the lockfile's versions
 npm run judge                # serves the recorded demo, the simulated month and the hands-on /try at http://127.0.0.1:4311

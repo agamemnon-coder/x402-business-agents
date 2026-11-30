@@ -186,6 +186,8 @@ const EVENTS: Record<string, Pick> = {
   "proposal.failed": NONE,
   "proposal.expired": NONE,
   "proposal.needs_reapproval": NONE,
+  // 30 Nov (layer 4): an approved payment the CFO cancelled before it ran (src/policy/approvals.ts cancelApproved).
+  "proposal.cancelled": copy("by", "not_before"),
   "proposal.superseded": NONE,
   "approval.too_late": NONE,
   // A CFO policy change applied (src/executors/policyChange.ts): which setting, from what to what. The emergency stop

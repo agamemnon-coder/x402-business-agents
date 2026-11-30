@@ -11,6 +11,7 @@ import { audit } from "../audit/log.js";
 import { REFUSED_UNSIGNED, resuming, unsignedRefusal } from "./approvals.js";
 import { approvalSignatureRefusal } from "./signedApproval.js";
 import { recordBlocked } from "./blocked.js";
+import { cooldownRefusal } from "./cooldown.js";
 
 /**
  * Why the stored terms of `proposalId` are not the terms that were approved, or null when they are: an approval on
@@ -35,7 +36,7 @@ export function signedHashRefusal(db: DB, proposalId: string): string | null {
  * approved one), with an approval on record, and stored terms that hash to the approved hash. Call it first, before
  * any outside call; the messages are the execution guard's own.
  */
-export function hashFirst(db: DB, proposalId: string): void {
+export function hashFirst(db: DB, proposalId: string, now = new Date()): void {
   const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string } | undefined;
   if (!p) throw new Error(`no proposal ${proposalId}`);
   // As in beginExecution: APPROVED or FAILED starts a run; EXECUTING only as a restart's resume.
@@ -51,6 +52,9 @@ export function hashFirst(db: DB, proposalId: string): void {
   // so an approval row nobody signed never reaches Airwallex or the chain either. A restart's resume was checked when it
   // began. The refusal is recorded, as the execution guard records it.
   if (p.status === "EXECUTING") return;
+  // 30 Nov (layer 4): a payment in the CFO's cancel window reaches nothing outside Purser either; a wait, not recorded.
+  const waiting = p.status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;
+  if (waiting) throw new Error(waiting);
   const unsigned = approvalSignatureRefusal(db, proposalId);
   if (unsigned) {
     db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), at: "before any outside call" }); }).immediate();

@@ -1,13 +1,15 @@
 // The sweep (the hands-on deployment's scheduled job, hourly): every visitor's company past its 24 hours is wiped, at
 // most 50 a run. Its engine forgets everything (its ledger, documents and simulated bank), its rows leave every tenant
 // table of the cloud, its documents and archive leave the document store (t/<id>/), and the company is marked swept,
-// so its visitor token and any session it gave answer 410 from then on. Address salts older than 48 hours are deleted.
+// so its visitor token and any session it gave answer 410 from then on. Address salts older than 48 hours are deleted,
+// and feedback older than 180 days (30 Nov; ./feedback.ts pruneFeedback).
 //
 // A company whose engine will not wipe is logged and left for the next run; the others are swept all the same.
 import type { EngineApi } from "../engine/api.js";
 import { logEvent } from "../log.js";
 import type { Blobs, Sql } from "../store.js";
 import { TENANT_TABLES } from "../tenant.js";
+import { pruneFeedback } from "./feedback.js";
 import { dropOldSalts } from "./start.js";
 
 export const SWEEP_BATCH = 50;
@@ -16,7 +18,7 @@ export async function sweepTry(a: {
   sql: Sql; blobs: Blobs; engine?: (tenantId: string) => Pick<EngineApi, "wipe">; now: Date; batch?: number;
   /** Lane A's spend ledger: reservations older than 10 minutes settled at their full amount (cloud/src/engine/spend.ts). */
   settle?: (sql: Sql, now: Date) => Promise<unknown>;
-}): Promise<{ swept: string[]; salts_dropped: number }> {
+}): Promise<{ swept: string[]; salts_dropped: number; feedback_dropped: number }> {
   const { sql, blobs, now } = a;
   const due = await sql.all<{ tenant_id: string }>("SELECT tenant_id FROM try_companies WHERE wiped_at IS NULL AND expires_at <= ? ORDER BY sweep_tries, expires_at LIMIT ?", [now.toISOString(), a.batch ?? SWEEP_BATCH]);
   const swept: string[] = [];
@@ -44,8 +46,11 @@ export async function sweepTry(a: {
     }
   }
   const salts = await dropOldSalts(sql, now);
+  // Feedback past its 180 days; a failure here is logged and never keeps the settlement below from running.
+  let feedback = 0;
+  try { feedback = await pruneFeedback(sql, now); } catch (e) { logEvent("error", "try_feedback_prune_failed", { error: e instanceof Error ? e.message : String(e) }, now); }
   if (a.settle) {
     try { await a.settle(sql, now); } catch (e) { logEvent("error", "try_sweep_settle_failed", { error: e instanceof Error ? e.message : String(e) }, now); }
   }
-  return { swept, salts_dropped: salts };
+  return { swept, salts_dropped: salts, feedback_dropped: feedback };
 }

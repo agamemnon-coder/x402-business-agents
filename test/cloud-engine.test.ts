@@ -59,7 +59,7 @@ beforeAll(async () => {
 afterAll(() => c.close());
 
 describe("the route table", () => {
-  it("holds the engine's twenty-one routes, each with what it needs", () => {
+  it("holds the engine's twenty-three routes, each with what it needs", () => {
     expect(ENGINE_ROUTES.map((r) => `${r.method} ${r.path} ${r.need}`)).toEqual([
       "GET /v1/engine read",
       "POST /v1/engine/documents admin",
@@ -74,6 +74,9 @@ describe("the route table", () => {
       "POST /v1/engine/security-key/start approve",
       "POST /v1/engine/security-key/finish approve",
       "POST /v1/engine/proposals/{id}/approve approve",
+      // 30 Nov (layer 4): the CFO's cancel window; cancelling takes the approve scope and a session, like approving.
+      "POST /v1/engine/proposals/{id}/cancel approve",
+      "POST /v1/engine/policy/cooldown admin",
       "POST /v1/engine/proposals/{id}/retry admin",
       // 14 Nov: Purser Cloud's Airwallex actions (src/engine/awxActions.ts).
       "GET /v1/engine/airwallex read",
@@ -328,7 +331,7 @@ describe("the cloud's own gates", () => {
   const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file");
 
   it("lets a viewer and a read-only key read, and do nothing else", async () => {
-    expect(posts).toHaveLength(14);
+    expect(posts).toHaveLength(16); // 30 Nov: cancel and the cancel window
     for (const key of [viewer, reader]) {
       for (const r of posts) {
         const res = await c.req("POST", at(r.path), { key, body: {} });
@@ -543,7 +546,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(21);
+      expect(ENGINE_ROUTES).toHaveLength(23); // 30 Nov: cancel and the cancel window
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });

@@ -11,6 +11,7 @@
 // hook that failed twenty events in a row is switched off (disabled_at) until an owner sets it again. The URL is a
 // credential (anyone holding it can post to the channel): it is used only to send to, never returned by the API (its
 // host only), never exported, and an owner sets or removes it after a fresh passkey check where the company asks for one.
+// Since 30 Nov it is sealed at rest (./sealedFields.ts): D1 holds it encrypted, bound to the company and the product.
 //
 // Allowed URLs, checked against Slack's and Microsoft's documentation of 20 Nov 2026 (an exact-pattern allow list on top
 // of ./monitor.ts hookUrl: https, port 443, a public host name, no credentials):
@@ -29,6 +30,7 @@ import { randomToken } from "./crypto.js";
 import { logEvent } from "./log.js";
 import { egressAllowed } from "./egress.js";
 import { HOOK_ATTEMPTS, HOOK_EVENTS_PER_HOUR, HOOK_OFF_AFTER, hookUrl, MonitorRefused, type Outbound } from "./monitor.js";
+import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -71,12 +73,19 @@ export const SetChatHook = z.object({ url: z.string().min(20).max(500) }).strict
 
 interface Row { id: ChatProduct; url: string; created_at: string; created_by: string; consecutive_failures: number; last_attempt_at: string | null; last_status: number | null; disabled_at: string | null }
 
+/** A hook as stored, its URL opened (./sealedFields.ts); null for a sealed URL that does not open here: never posted to. */
+type Opened = Omit<Row, "url"> & { url: string | null };
+async function opened(sql: Sql, tenantId: string, rows: Row[]): Promise<Opened[]> {
+  return Promise.all(rows.map(async (r) => ({ ...r, url: await openFieldOrNull("chat_hooks", tenantId, r.id, r.url) })));
+}
+
 /** What an owner sees: per product, whether a hook is set (its host only), its delivery state; never the URL itself. */
 export async function chatHooks(sql: Sql, tenantId: string): Promise<{ rule: string; events: string[]; hooks: Record<ChatProduct, Record<string, unknown> | null> }> {
-  const rows = await new TenantDb(sql, tenantId).select<Row>("chat_hooks", {});
+  const rows = await opened(sql, tenantId, await new TenantDb(sql, tenantId).select<Row>("chat_hooks", {}));
   const view = (p: ChatProduct) => {
     const r = rows.find((x) => x.id === p);
-    return r ? { host: new URL(r.url).hostname, created_at: r.created_at, created_by: r.created_by, consecutive_failures: r.consecutive_failures, last_attempt_at: r.last_attempt_at, last_status: r.last_status, disabled_at: r.disabled_at, status: r.disabled_at ? "switched_off" : "on" } : null;
+    return r ? { host: r.url ? new URL(r.url).hostname : null, created_at: r.created_at, created_by: r.created_by, consecutive_failures: r.consecutive_failures, last_attempt_at: r.last_attempt_at, last_status: r.last_status, disabled_at: r.disabled_at,
+      status: r.url === null ? "unreadable" : r.disabled_at ? "switched_off" : "on" } : null;
   };
   return {
     rule: "A message only tells: what happened, the amount and a link to Purser Cloud. Nothing in it approves; only the CFO's passkey (Face ID) in Purser Cloud does.",
@@ -89,7 +98,8 @@ export async function setChatHook(sql: Sql, tenantId: string, product: ChatProdu
   const url = chatHookUrl(product, raw);
   const db = new TenantDb(sql, tenantId);
   const iso = now.toISOString();
-  const row = { url, created_at: iso, created_by: by, consecutive_failures: 0, last_attempt_at: null, last_status: null, disabled_at: null };
+  // Sealed before anything is written: without the sealing key nothing is stored (./sealedFields.ts).
+  const row = { url: await sealField("chat_hooks", tenantId, product, url), created_at: iso, created_by: by, consecutive_failures: 0, last_attempt_at: null, last_status: null, disabled_at: null };
   const had = await db.one("chat_hooks", { id: product });
   await db.apply([had ? db.update("chat_hooks", { id: product }, row) : db.insert("chat_hooks", { id: product, ...row }),
     db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: iso, kind: "chat_hook.set", actor: by, detail_json: JSON.stringify({ product, host: new URL(url).hostname }) })]);
@@ -136,7 +146,7 @@ async function post(out: Outbound, url: string, body: unknown, retryDelayMs: num
   return status;
 }
 
-async function record(db: TenantDb, r: Row, status: number, now: Date): Promise<boolean> {
+async function record(db: TenantDb, r: Pick<Row, "id" | "consecutive_failures">, status: number, now: Date): Promise<boolean> {
   const ok = status >= 200 && status < 300;
   const failures = ok ? 0 : r.consecutive_failures + 1;
   await db.apply([db.update("chat_hooks", { id: r.id }, { consecutive_failures: failures, last_attempt_at: now.toISOString(), last_status: status, ...(failures >= HOOK_OFF_AFTER ? { disabled_at: now.toISOString() } : {}) })]);
@@ -152,9 +162,13 @@ export interface ChatEnv { sql: Sql; tenantId: string; now: Date; out: Outbound 
 export async function postEvent(env: ChatEnv, e: BusinessEvent): Promise<{ product: ChatProduct; status: number }[]> {
   if (!env.out) return [];
   const db = new TenantDb(env.sql, env.tenantId);
-  const rows = (await db.select<Row>("chat_hooks", {})).filter((r) => !r.disabled_at);
+  const rows = await opened(env.sql, env.tenantId, (await db.select<Row>("chat_hooks", {})).filter((r) => !r.disabled_at));
   const done: { product: ChatProduct; status: number }[] = [];
   for (const r of rows) {
+    if (r.url === null) {
+      logEvent("warn", "chat_hook.unreadable", { tenant: env.tenantId, product: r.id, type: e.type });
+      continue;
+    }
     if (!(await withinRate(env.sql, `chat:${env.tenantId}`, env.now, { windowSec: 3600, max: HOOK_EVENTS_PER_HOUR }))) {
       logEvent("warn", "chat_hook.capped", { tenant: env.tenantId, product: r.id, type: e.type });
       continue;
@@ -170,9 +184,11 @@ export async function postEvent(env: ChatEnv, e: BusinessEvent): Promise<{ produ
 /** The owner's "Send a test": one plain message to that product's hook, so they see it arrive. Recorded like an event. */
 export async function testChatHook(env: ChatEnv, product: ChatProduct): Promise<{ product: ChatProduct; delivered: boolean; status: number }> {
   const db = new TenantDb(env.sql, env.tenantId);
-  const r = await db.one<Row>("chat_hooks", { id: product });
-  if (!r) throw new ChatHookRefused(404, `no ${product === "slack" ? "Slack" : "Teams"} webhook is set`);
+  const stored = await db.one<Row>("chat_hooks", { id: product });
+  if (!stored) throw new ChatHookRefused(404, `no ${product === "slack" ? "Slack" : "Teams"} webhook is set`);
   if (!env.out) throw new ChatHookRefused(409, "this cloud sends no outbound requests");
+  const [r] = await opened(env.sql, env.tenantId, [stored]);
+  if (!r?.url) throw new ChatHookRefused(409, "the stored webhook does not open with this cloud's sealing key; set it again");
   const words = "Purser is connected to this channel. You will see here when an invoice waits for approval, when a payment is paid and when the books are closed. Nothing posted here can approve a payment: only the CFO's passkey (Face ID), in Purser Cloud, can.";
   const body = product === "slack"
     ? { text: words, blocks: [{ type: "section", text: { type: "mrkdwn", text: words } }, { type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: "Open Purser Cloud" }, url: `${env.origin}/#/overview` }] }] }

@@ -43,8 +43,8 @@ export const LAYERS: readonly Layer[] = [
   },
   {
     id: "L4", name: "Four eyes", owner: "a second person", kind: "prevents",
-    does: "Optional, off until the CFO sets a threshold: above it a second person signs the same terms with their own passkey; one person twice does not count.",
-    where: ["src/policy/fourEyes.ts", "src/policy/approvals.ts"],
+    does: "Over the CFO's threshold (off until set) or 3x a payee's usual amount, a second person's own passkey signs the same terms; never one person twice.",
+    where: ["src/policy/fourEyes.ts", "src/policy/approvals.ts", "src/policy/usualAmount.ts"],
   },
   {
     id: "L5", name: "The rail's own controls", owner: "the rail", kind: "prevents",
@@ -614,11 +614,11 @@ export const ATTACKS: readonly Attack[] = [
   },
   {
     id: "ledger-restored-from-backup",
-    description: "The ledger is restored from a backup taken after the CFO approved and before the payment ran, and the payment is started again.",
+    description: "The ledger is restored from a backup taken before the payment ran, after the CFO approved or before it was even planned, and the payment is started, or planned and signed, again.",
     breach: ["database"], target: "bank_payout", alsoTries: ["supplier_invoice"],
-    action: "Pay a signed payment a second time from a ledger that no longer knows it was paid.",
+    action: "Pay an invoice a second time from a ledger that no longer knows it was paid.",
     bypasses: ["L1", "L2", "L3", "L4"], stoppedBy: "L5",
-    note: "The request id is part of the terms the CFO signed, and Airwallex's published API keeps one transfer per request id; the stand-in does so, and no run record shows the live rail doing it. A backup from before the payment was planned does not have that id (see LIMITS).",
+    note: "The request id is part of the terms the CFO signed, and Airwallex keeps one transfer per request id (the stand-in does so; the live sandbox refused every repeat on 20 November, docs/runs/2026-11-20-airwallex-replay.md). Since 30 November the id is derived from the company's key in the ledger, the bill and its attempt (src/payouts/requestId.ts), so a ledger from before the plan plans the same id again. What remains is in LIMITS.",
   },
   {
     id: "four-eyes-one-person-two-passkeys",
@@ -797,8 +797,8 @@ export interface Limit {
 export const LIMITS: readonly Limit[] = [
   {
     id: "relay-serves-another-script",
-    what: "A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another.",
-    stillHolds: "The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since the outside audit the page's hash is published and npm run verify-approval-page compares the live page with it, which shows a swapped script to anyone who checks but cannot see one served only to the phone. Not for the passkey-owned demo account, with passkey owners on (KIT11_PASSKEY_OWNERS=on): there a lying script can collect both people's signatures for its own transfer of that account's balance, and the runner never sees it. That account holds at most 1.00 test USD.",
+    what: "A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 November this is narrowed, not closed: the signature is still over terms the CFO did not mean, and without a cancel window, or if nobody reads the confirmation in time, that payment runs.",
+    stillHolds: "The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since 30 November, after every approval of a payment Purser sends what was signed (amount, payee, account's last four, invoice, proposal and terms hash), rendered from the signed terms, on a channel the page's script does not control: Purser Cloud's alert targets (e-mail, WhatsApp, Slack, Teams), the runner's Slack or Teams webhook. With the CFO's cancel window set (approval.cooldown_minutes, off by default, up to 30 minutes), the payment does not run before the window ends, the execution guard enforces it from the approval's hash-chained audit row, and the CFO can cancel it (Purser Cloud: a passkey session; the runner: npm run cancel). Since the outside audit the page's hash is published and npm run verify-approval-page compares the live page with it, which shows a swapped script to anyone who checks but cannot see one served only to the phone. Not for the passkey-owned demo account, with passkey owners on (KIT11_PASSKEY_OWNERS=on): there a lying script can collect both people's signatures for its own transfer of that account's balance, and the runner never sees it. That account holds at most 1.00 test USD.",
     source: "docs/security.md, accepted risks",
   },
   {
@@ -809,8 +809,8 @@ export const LIMITS: readonly Limit[] = [
   },
   {
     id: "audit-anchors-not-signed",
-    what: "Someone who can write the ledger file can append forged rows after the last published anchor, and the chain still verifies: the published anchors are unsigned. Since 20 November, with PURSER_CHECKPOINT_KEY_FILE set, Ed25519-signed checkpoints pin the log, but that is exercised only in a drill on a runner's ledger file (docs/runs/2026-11-20-checkpoint-drill.md), not switched on on a standing runner, and not run by Purser Cloud's hosted engine; the key is a file on the runner (no KMS or HSM); and a non-money row forged between two checkpoints is signed by the next one.",
-    stillHolds: "Anchors printed in run records and audit reports limit this to rows after the last published anchor. With the checkpoint key configured, a checkpoint is written to an append-only file after every money row (with a signed intent) and on a schedule, and checked before every payment, loosening policy change and key enrolment; a mismatch refuses them with the critical /health alarm audit_checkpoint_mismatch (src/audit/checkpointer.ts; npm run verify-audit).",
+    what: "Someone who can write the ledger file can append forged rows after the last published anchor, and the chain still verifies: the published anchors are unsigned. Since 20 November, with PURSER_CHECKPOINT_KEY_FILE set, Ed25519-signed checkpoints pin the log, but that is exercised only in a drill on a runner's ledger file (docs/runs/2026-11-20-checkpoint-drill.md) and not switched on on a standing runner. Since 30 November Purser Cloud's hosted engine runs the same checks once the Worker secret PURSER_CLOUD_CHECKPOINT_KEY is set, but no deployment has it set yet, and there a writer of both a company's Durable Object storage and the cloud's D1 can cut the ledger, its checkpoints and the latest one kept in D1 back together. The key is a file on the runner and a Worker secret in the Cloud (no KMS or HSM); and a non-money row forged between two checkpoints is signed by the next one.",
+    stillHolds: "Anchors printed in run records and audit reports limit this to rows after the last published anchor. With the checkpoint key configured, a checkpoint is written to an append-only file after every money row (with a signed intent) and on a schedule, and checked before every payment, loosening policy change and key enrolment; a mismatch refuses them with the critical /health alarm audit_checkpoint_mismatch (src/audit/checkpointer.ts; npm run verify-audit). In the hosted engine each company's checkpoints are signed with its own key, derived from the secret and the company's id, kept beside the ledger in the object's SQLite with the latest also in D1, and checked on the same operations; GET /v1/engine shows audit_checkpoints (cloud/src/engine/checkpoints.ts).",
     source: "docs/security.md, accepted risks",
   },
   {
@@ -827,15 +827,15 @@ export const LIMITS: readonly Limit[] = [
   },
   {
     id: "backup-from-before-the-plan",
-    what: "A ledger restored from a backup taken before a payment was planned no longer knows that payment. Planned again, it gets a new request id, and Airwallex would treat it as a new transfer: the invoice could be paid twice.",
-    stillHolds: "The second plan needs the CFO's signature again. A backup taken after the plan carries the request id; the Airwallex stand-in then refuses the repeat (the attack ledger-restored-from-backup), as Airwallex's published API describes, and no run record shows the live rail doing so. Compare the restored ledger with Airwallex before paying from it.",
-    source: "docs/security.md, accepted risks; src/executors/invoicePayment.ts, the request id in the signed terms",
+    what: "A ledger restored from a backup taken before a payment was planned no longer knows that payment. Since 30 November its request id is derived from the company's key in the ledger, the bill and its attempt, so planned again it gets the same id and Airwallex refuses the repeat. Not covered: a payment planned before 30 November, or after a backup taken before the ledger was first opened by that version (it had no key yet); and a forgotten attempt Airwallex never recorded (refused at create, closed unsent), whose id the restored ledger sends again as new, unless Airwallex keeps the request ids it refused. A conversion planned again can run twice, between the company's own balances.",
+    stillHolds: "The second plan needs the CFO's signature again. The repeat is refused and adopted, one transfer (the attack ledger-restored-from-backup); the live sandbox refused every repeated create on 20 November. A repeat on other terms is refused and not adopted. A restore that forgot a failed payout plans that payout's id again: Airwallex holds it as failed, nothing is sent, the payout stays under way and transfer.left_open says why. Compare the restored ledger with Airwallex before paying from it.",
+    source: "docs/security.md, accepted risks; src/payouts/requestId.ts, the request id derived",
   },
   {
     id: "no-limit-per-invoice",
-    what: "Purser has no limit per invoice beyond the reserve floors: an invoice from a supplier on file, to the bank details on file, for a larger amount than usual is planned and waits only for the CFO's signature.",
-    stillHolds: "The CFO reads the amount on the confirm screen before Face ID; once the CFO sets a four-eyes threshold, a second person must sign above it; the reserve floors still hold.",
-    source: "docs/security.md, accepted risks",
+    what: "Purser has no limit per invoice beyond the reserve floors. Since 30 November an invoice from a supplier on file, to the bank details on file, for more than 3 times what that supplier is usually paid (the median of its last 6 paid payments in the currency) needs a second person's passkey, threshold or not; but with fewer than 4 paid payments in that currency (an inflated first invoice), or within that multiple, it waits only for the CFO's signature.",
+    stillHolds: "The CFO reads the amount on the confirm screen before Face ID, which says when the amount is far above the usual one; above the multiple (the CFO's approval.two_people_multiple, which the phone may only lower) two different people sign, the requirement is in the signed terms and the execution guard counts both signatures; once the CFO sets a four-eyes threshold, a second person must sign above it; the reserve floors still hold.",
+    source: "docs/security.md, accepted risks; src/policy/usualAmount.ts; test/two-people-unusual-amount.test.ts",
   },
   {
     id: "card-limit-set-by-purser",

@@ -7,6 +7,7 @@ import { WORST_CASE_HEADLINE, WORST_CASE_LINE } from "../../src/evals/worstCase.
 import { SPLIT_DAYS, TWIN_DAYS, UNUSUAL_FACTOR } from "../../src/config/checkNumbers.js";
 import { FX_QUOTE_MAX_MARKUP_BPS, TRY_ALONE_LIMIT } from "../../src/config/policy.js";
 import { CASH_COMMITTED } from "../../src/config/trySample.js";
+import { TRY_VIDEO } from "../../src/config/brand.js";
 
 /** The test company's limit to pay alone as the page writes an amount ("EUR 500.00"; src/config/policy.ts TRY_ALONE_LIMIT). */
 const ALONE = `${TRY_ALONE_LIMIT.currency} ${TRY_ALONE_LIMIT.amount}`;
@@ -722,7 +723,8 @@ export const COMPANY = {
   /** The next steps, one primary and three quiet links; no form, nothing collected. */
   /** 15 Nov (owner: "I'm stuck at the end"): the primary way on, and three secondary ones (the walkthrough is 4:58). */
   rails: "See it run on a live Airwallex sandbox",
-  film: "Watch the film (3:29)",
+  /** 30 Nov audit: the label of the video it links (FILM_URL is the demo, 3:15, since 20 Nov), from src/config/brand.ts. */
+  film: TRY_VIDEO.label,
   cloud: "Open Purser Cloud",
   star: "Star on GitHub",
   download: "Download your test company's records",
@@ -1173,6 +1175,7 @@ export const LIVE = {
     "proposal.failed": "Carrying out the approved payment failed.",
     "proposal.expired": "The payment ran out of time before it was approved.",
     "proposal.needs_reapproval": "Something changed after the approval. It must be approved again.",
+    "proposal.cancelled": "The CFO cancelled the approved payment before it was paid.",
     "proposal.superseded": "A newer payment request took the place of this one.",
     "approval.too_late": "An approval came after the terms ran out. Nothing was approved.",
     "policy.changed": "A setting of the CFO policy was changed, signed with the passkey.",

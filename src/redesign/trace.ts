@@ -246,7 +246,7 @@ ${all.map(section).join("\n")}
 <p class="backl">Per agent: ${(Object.keys(AGENT_DISPLAY) as (keyof typeof AGENT_DISPLAY)[]).map((id) => `<a href="agents/${id}">${esc(AGENT_DISPLAY[id].name)}</a>`).join("")}</p>
 </main>`;
   return page({
-    title: "Trace any payment · Purser", description: `${headerLine(c)} Each step of the main run's payments, from the record.`, tab: null, css: CSS, body,
+    title: "Trace any payment", description: `${headerLine(c)} Each step of the main run's payments, from the record.`, tab: null, css: CSS, body,
     source: `Source: ${TRACE_FILE} (${t.label}) and docs/demo/main-run.json.`,
   });
 }

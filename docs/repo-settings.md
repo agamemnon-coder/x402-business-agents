@@ -31,7 +31,8 @@ those notes.
 
 ## Branch protection (main)
 
-Suggested, not yet set: require the `ci` workflow's jobs (test, judge, webkit, firefox, secrets, security) to pass
-before merging, and require one review from CODEOWNERS.
-The clicks for a ruleset that does this and blocks force pushes, to set after the judging:
-[security/owner-actions.md](security/owner-actions.md#3-een-ruleset-op-main-na-de-jurering).
+Set on 19 November 2026: the ruleset *main protection* (id 27665711, active, no bypass) blocks deletion and force
+pushes, takes changes only through a pull request, and requires 11 checks: `test`, `judge`, `firefox`, `webkit`,
+`security`, `secrets`, `formal`, `formal-dafny`, `reuse`, `sign-off` (advisory: it never fails) and `threat-model`. Not
+set while there is one maintainer: a required review from CODEOWNERS. What it holds, and what is left:
+[security/owner-actions.md](security/owner-actions.md#3-a-ruleset-on-main-done-19-november).

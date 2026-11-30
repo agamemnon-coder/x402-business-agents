@@ -33,6 +33,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "recovery.completed": "An owner recovery was completed",
   "key.created": "An API key was created",
   "key.revoked": "An API key was revoked",
+  "payment.cancelled": "An approved payment was cancelled before it was paid",
 };
 
 export interface NoticeResult { event_id: string | null; owners: string[]; emails: { owner: string; to: string; status: "sent" | "failed" }[] }

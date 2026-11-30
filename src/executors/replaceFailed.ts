@@ -19,7 +19,7 @@
 // hold the executors check (the emergency stop, a pause or stop, the agent's identity, a blocked or changed payee) and
 // the currency's floor on fresh balances. Every stop is audited (transfer.replace_stopped).
 
-import { createHash } from "node:crypto";
+import { replacementRequestId } from "../payouts/requestId.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
 import { negotiationOf, type InvoicePaymentTerms } from "../agents/euroBill.js";
@@ -98,11 +98,10 @@ function guardRefusal(db: DB, rail: unknown, proposalId: string, t: Terms, now: 
 type Terms = (SupplierPaymentTerms | InvoicePaymentTerms) & PlatformFields;
 type Row = { request_id: string; transfer_id: string | null; status: string; failure_type: string | null };
 
-/** The one request_id a payout's replacement is sent under: derived from the first, so every runner finds the same one. */
-export function replacementRequestId(original: string): string {
-  const h = createHash("sha256").update(`purser:replacement:1:${original}`).digest("hex");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16]!, 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
+// The one request_id a payout's replacement is sent under: derived from the first, so every runner finds the same one.
+// Since 30 Nov it lives with the payout's own (src/payouts/requestId.ts): a new plan after a closed attempt takes the
+// same next id, so a replacement and a re-plan of the bill can never both be sent.
+export { replacementRequestId };
 
 const DONE = new Set(["FAILED", "CANCELLED"]);
 /** The failure type of a replacement row Purser closed before its create because a hold was set. */

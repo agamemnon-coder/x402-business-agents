@@ -22,6 +22,10 @@
 // next one; and a fresh process that is shown a checkpoint file cut back to an old checkpoint, with the ledger rewritten
 // after it, only finds it through the money rows it no longer covers, or a copy of the file kept elsewhere
 // (npm run verify-audit -- --known <copy>). Within a running process the latest checkpoint seen is remembered.
+//
+// 30 Nov: a ledger's host can set its checkpoints up itself (useHostedCheckpoints): Purser Cloud's engine, in a Durable
+// Object whose process.env holds the Worker's bindings. Its key, its store, the keys it trusts and its copy of the latest
+// checkpoint (kept outside the ledger) are the host's; this process's environment counts for nothing for that ledger.
 
 import { createPrivateKey, type KeyObject } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
@@ -54,10 +58,47 @@ export interface CheckpointSigner { key: KeyObject; publicKey: string; keyId: st
 
 const env = (name: string): string | undefined => (typeof process !== "undefined" ? process.env[name] : undefined) || undefined;
 
+/** A ledger's checkpoints as its host sets them up (30 Nov; cloud/src/engine/checkpoints.ts). */
+export interface HostedCheckpoints {
+  /** The key that signs this ledger's checkpoints; null: none for this ledger (off), whatever the environment says. */
+  signer: CheckpointSigner | null;
+  /** Where they go; in memory when not given (never a file). */
+  store?: CheckpointStore;
+  /** The public keys trusted: the signer's alone when not given. */
+  trusted?: string[];
+  /** The latest checkpoint as the host kept it outside the ledger: a store that no longer reaches it was cut back. */
+  known?: { n: number; id: string } | null;
+  /** Told of the checkpoints each write appended. */
+  onWrite?: (written: Checkpoint[]) => void;
+  /** A broken setting: every sensitive operation is refused and the configuration alarm raised, with these words. */
+  error?: string;
+  /** What health says while there is no signer. */
+  off?: string;
+}
+
+const hosted = new WeakMap<DB, HostedCheckpoints>();
+
+/** Sets this ledger's checkpoints up as its host says, instead of this process's environment. Called again, replaces it. */
+export function useHostedCheckpoints(db: DB, h: HostedCheckpoints): void {
+  hosted.set(db, h);
+  if (h.known && h.store) {
+    const hw = highWater.get(h.store.id);
+    if (!hw || hw.n < h.known.n) highWater.set(h.store.id, { n: h.known.n, id: h.known.id });
+  }
+}
+
 let signerCache: { spec: string; signer: CheckpointSigner } | null = null;
 
-/** The configured checkpoint key, or null when none is (checkpoints off). Throws CheckpointConfigError on a bad one. */
-export function checkpointSigner(): CheckpointSigner | null {
+/**
+ * The configured checkpoint key, or null when none is (checkpoints off). Throws CheckpointConfigError on a bad one.
+ * For a ledger whose host set its checkpoints up (useHostedCheckpoints), the host's.
+ */
+export function checkpointSigner(db?: DB): CheckpointSigner | null {
+  const h = db ? hosted.get(db) : undefined;
+  if (h) {
+    if (h.error) throw new CheckpointConfigError(h.error);
+    return h.signer;
+  }
   const file = env(CHECKPOINT_ENV.keyFile);
   const pem = env(CHECKPOINT_ENV.key);
   if (!file && !pem) return null;
@@ -78,8 +119,10 @@ export function checkpointSigner(): CheckpointSigner | null {
   return signer;
 }
 
-/** The pinned public keys: this process's own, and any in PURSER_CHECKPOINT_TRUST (comma-separated). */
-export function trustedKeys(signer: CheckpointSigner | null): string[] {
+/** The pinned public keys: this process's own, and any in PURSER_CHECKPOINT_TRUST (comma-separated); a hosted ledger's: its host's. */
+export function trustedKeys(signer: CheckpointSigner | null, db?: DB): string[] {
+  const h = db ? hosted.get(db) : undefined;
+  if (h) return h.trusted ?? (signer ? [signer.publicKey] : []);
   const pinned = (env(CHECKPOINT_ENV.trust) ?? "").split(",").map((s) => s.trim()).filter(Boolean).map(normalisePublicKey);
   return [...new Set([...(signer ? [signer.publicKey] : []), ...pinned])];
 }
@@ -94,10 +137,15 @@ export interface CheckpointStore { id: string; path: string | null; read(): stri
 const memoryStores = new WeakMap<DB, { id: string; text: string }>();
 let memoryCount = 0;
 
-/** Where this ledger's checkpoints go: PURSER_CHECKPOINT_FILE, beside the ledger file, or in memory for an in-memory ledger. */
+/**
+ * Where this ledger's checkpoints go: PURSER_CHECKPOINT_FILE, beside the ledger file, or in memory for an in-memory
+ * ledger; a hosted ledger's: its host's store, or memory.
+ */
 export function checkpointStore(db: DB): CheckpointStore {
-  const named = env(CHECKPOINT_ENV.file);
-  const path = named ?? (db.memory ? null : `${db.name}.checkpoints.jsonl`);
+  const h = hosted.get(db);
+  if (h?.store) return h.store;
+  const named = h ? undefined : env(CHECKPOINT_ENV.file);
+  const path = named ?? (db.memory || h ? null : `${db.name}.checkpoints.jsonl`);
   if (path !== null) {
     if (!db.memory && resolve(path) === resolve(db.name)) throw new CheckpointConfigError(`${CHECKPOINT_ENV.file} is the ledger itself`);
     return {
@@ -132,7 +180,8 @@ const walked = new Map<string, { text: string; state: ChainState; cps: Checkpoin
 const headsChecked = new WeakMap<DB, Map<string, number>>();
 
 function ownRows(db: DB): Map<number, string> {
-  const path = db.memory ? null : resolve(db.name);
+  // A hosted ledger's name is no file (each company's Durable Object calls its ledger "company"): its rows are its handle's.
+  const path = db.memory || hosted.has(db) ? null : resolve(db.name);
   let m = path === null ? own.get(db) : ownByFile.get(path);
   if (!m) {
     m = new Map();
@@ -154,7 +203,7 @@ interface Evaluation { problems: Problem[]; state: ChainState; text: string; int
 /** The checkpoint file walked (only its new lines, when the rest is unchanged) and the ledger against it. */
 function evaluate(db: DB, store: CheckpointStore, signer: CheckpointSigner): Evaluation {
   const text = store.read();
-  const trusted = trustedKeys(signer);
+  const trusted = trustedKeys(signer, db);
   const cacheKey = `${store.id}\0${trusted.join(",")}`;
   const cached = walked.get(cacheKey);
   const resume = cached && text.startsWith(cached.text) ? cached : null;
@@ -168,6 +217,9 @@ function evaluate(db: DB, store: CheckpointStore, signer: CheckpointSigner): Eva
   if (walk.problem) problems.push(walk.problem);
   if (st.count === 0) {
     if (!walk.problem) problems.push({ code: "no_checkpoint", detail: `no checkpoint yet for this ledger${store.path ? ` (${store.path})` : ""}; after npm run verify, npm run verify-audit -- init signs the first` });
+    // 30 Nov: a store emptied after a checkpoint was seen (or after the one its host kept elsewhere) is not signed afresh.
+    const hw = highWater.get(store.id);
+    if (hw) problems.push({ code: "replay", n: hw.n, detail: `the checkpoints are gone, but checkpoint ${hw.n} was seen before: the store was emptied` });
     return { problems, state: st, text, intents };
   }
   if (!st.trustedSeen) problems.push({ code: "untrusted", detail: `no checkpoint is signed by this runner's key ${signer.keyId} or a key in ${CHECKPOINT_ENV.trust}` });
@@ -216,14 +268,14 @@ export interface WriteOptions {
  */
 export function writeCheckpoint(db: DB, o: WriteOptions = {}): WriteResult {
   let signer: CheckpointSigner | null;
-  try { signer = checkpointSigner(); } catch (e) { return { ok: false, reason: (e as Error).message, problems: [] }; }
+  try { signer = checkpointSigner(db); } catch (e) { return { ok: false, reason: (e as Error).message, problems: [] }; }
   if (!signer) return { ok: false, reason: `no checkpoint key is configured (${CHECKPOINT_ENV.keyFile})`, problems: [] };
   if (db.inTransaction) {
     pending.add(db);
     return { ok: true, checkpoints: [], deferred: true };
   }
   const s = signer;
-  return db.transaction((): WriteResult => {
+  const r = db.transaction((): WriteResult => {
     const store = checkpointStore(db);
     const chain = auditChainRefusal(db);
     if (chain) return { ok: false, reason: chain, problems: [{ code: "chain_broken", detail: chain }] };
@@ -262,6 +314,9 @@ export function writeCheckpoint(db: DB, o: WriteOptions = {}): WriteResult {
     pending.delete(db);
     return { ok: true, checkpoints: written };
   }).immediate();
+  // Told once committed: a host's copy elsewhere never gets ahead of the store.
+  if (r.ok && r.checkpoints.length) hosted.get(db)?.onWrite?.(r.checkpoints);
+  return r;
 }
 
 /**
@@ -272,7 +327,7 @@ export function writeCheckpoint(db: DB, o: WriteOptions = {}): WriteResult {
 export function beforeAuditCommit(db: DB, row: { seq: number; row_hash: string; event: string }): void {
   if (!MONEY_EVENTS.has(row.event)) return;
   try {
-    const signer = checkpointSigner();
+    const signer = checkpointSigner(db);
     if (!signer) return;
     const intent = signIntent({ v: INTENT_SCHEMA, seq: row.seq, row_hash: row.row_hash, ts: new Date().toISOString(), key_id: signer.keyId, public_key: signer.publicKey }, signer.key);
     checkpointStore(db).append(`${JSON.stringify(intent)}\n`);
@@ -285,7 +340,7 @@ export function beforeAuditCommit(db: DB, row: { seq: number; row_hash: string; 
  */
 export function afterAuditAppend(db: DB, row: { seq: number; row_hash: string; event: string }): void {
   let signer: CheckpointSigner | null;
-  try { signer = checkpointSigner(); } catch { return; } // the gates refuse on a bad key; the row itself stands
+  try { signer = checkpointSigner(db); } catch { return; } // the gates refuse on a bad key; the row itself stands
   if (!signer) return;
   ownRows(db).set(row.seq, row.row_hash);
   const due = MONEY_EVENTS.has(row.event) || row.seq === 1;
@@ -331,7 +386,7 @@ export function checkpointRefusal(db: DB, op: SensitiveOp, now = new Date()): st
   let signer: CheckpointSigner | null;
   let store: CheckpointStore;
   try {
-    signer = checkpointSigner();
+    signer = checkpointSigner(db);
     if (!signer) return null;
     store = checkpointStore(db);
   } catch (e) {
@@ -362,14 +417,47 @@ export function ledgerRefusal(db: DB, op: SensitiveOp, now = new Date()): string
 
 /** The /health alarms (src/ops/health.ts): the ledger against its latest checkpoint now, and refusals in the last day. */
 export function checkpointAlerts(db: DB, now = new Date()): Alert[] {
+  return assess(db, now).alerts;
+}
+
+/** Where a ledger's checkpoints stand, for a status page (30 Nov: Purser Cloud's GET /v1/engine). */
+export interface CheckpointHealth {
+  /** off: no key (as before checkpoints); ok: the ledger matches its latest checkpoint; mismatch: it does not; broken: the setting is. */
+  state: "off" | "ok" | "mismatch" | "broken";
+  words: string;
+  /** The signing key's id and public key (base64url): what npm run verify-audit is to trust (PURSER_CHECKPOINT_TRUST). */
+  key_id: string | null;
+  public_key: string | null;
+  latest: { n: number; entries: number; ts: string } | null;
+  alerts: Alert[];
+}
+
+export function checkpointHealth(db: DB, now = new Date()): CheckpointHealth {
+  let signer: CheckpointSigner | null;
+  try { signer = checkpointSigner(db); } catch (e) {
+    return { state: "broken", words: `broken: ${(e as Error).message}`, key_id: null, public_key: null, latest: null, alerts: assess(db, now).alerts };
+  }
+  if (!signer) return { state: "off", words: hosted.get(db)?.off ?? checkpointStatus(db), key_id: null, public_key: null, latest: null, alerts: [] };
+  const a = assess(db, now);
+  const latest = a.latest ? { n: a.latest.n, entries: a.latest.entries, ts: a.latest.ts } : null;
+  const broken = a.alerts.some((x) => x.code === "audit_checkpoint_config");
+  const mismatch = a.alerts.find((x) => x.code === "audit_checkpoint_mismatch");
+  return {
+    state: broken ? "broken" : mismatch ? "mismatch" : "ok",
+    words: mismatch ? mismatch.words : `signed with key ${signer.keyId}${latest ? `; checkpoint ${latest.n} covers ${latest.entries} rows and the ledger matches it` : ""}`,
+    key_id: signer.keyId, public_key: signer.publicKey, latest, alerts: a.alerts,
+  };
+}
+
+function assess(db: DB, now: Date): { alerts: Alert[]; latest: Checkpoint | null } {
   let signer: CheckpointSigner | null;
   let store: CheckpointStore;
   try {
-    signer = checkpointSigner();
-    if (!signer) return [];
+    signer = checkpointSigner(db);
+    if (!signer) return { alerts: [], latest: null };
     store = checkpointStore(db);
   } catch (e) {
-    return [{ code: "audit_checkpoint_config", severity: "critical", since: null, words: `Audit checkpoints are switched on but cannot run: ${(e as Error).message}. Payments, loosening policy changes and key enrolments are refused until it is fixed.` }];
+    return { alerts: [{ code: "audit_checkpoint_config", severity: "critical", since: null, words: `Audit checkpoints are switched on but cannot run: ${(e as Error).message}. Payments, loosening policy changes and key enrolments are refused until it is fixed.` }], latest: null };
   }
   const alerts: Alert[] = [];
   const chain = auditChainRefusal(db);
@@ -384,13 +472,13 @@ export function checkpointAlerts(db: DB, now = new Date()): Alert[] {
   const DAY = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
   const refused = db.prepare("SELECT COUNT(*) AS n, MIN(ts) AS since FROM audit_log WHERE event = 'audit.checkpoint_refused' AND ts > ?").get(DAY) as { n: number; since: string | null };
   if (refused.n > 0) alerts.push({ code: "audit_checkpoint_refused", severity: "critical", since: refused.since, words: `${refused.n} sensitive operation(s) refused in the last day because the audit log did not match its signed checkpoint.` });
-  return alerts;
+  return { alerts, latest: ev?.state.latest ?? null };
 }
 
 /** What the runner says at its start, and its scheduled checkpoint (relay.ts calls checkpointTick every loop). */
 export function checkpointStatus(db: DB): string {
   try {
-    const signer = checkpointSigner();
+    const signer = checkpointSigner(db);
     if (!signer) return `off (no ${CHECKPOINT_ENV.keyFile}): the audit log is hash-chained but not checkpointed`;
     const store = checkpointStore(db);
     return `signed with key ${signer.keyId} to ${store.path ?? "memory"}, after every money action and every ${Math.round(checkpointEveryMs() / 1000)} s`;
@@ -404,7 +492,7 @@ let scheduledAt = 0;
 /** The scheduled checkpoint: one every PURSER_CHECKPOINT_EVERY_MS; null when it is not due or checkpoints are off. */
 export function checkpointTick(db: DB, at = Date.now()): WriteResult | null {
   let signer: CheckpointSigner | null;
-  try { signer = checkpointSigner(); } catch (e) { return { ok: false, reason: (e as Error).message, problems: [] }; }
+  try { signer = checkpointSigner(db); } catch (e) { return { ok: false, reason: (e as Error).message, problems: [] }; }
   if (!signer || at - scheduledAt < checkpointEveryMs()) return null;
   scheduledAt = at;
   return writeCheckpoint(db);

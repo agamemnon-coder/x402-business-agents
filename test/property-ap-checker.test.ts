@@ -4,7 +4,7 @@
 // property names the production change that would make it fail.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { ACTIONS, codeRequires, enforce, fallbackDecision, type CheckerDecision, type Finding, type InvoiceCase } from "../src/ap/checkerCore.js";
+import { ACTIONS, WORDS_FINDINGS, codeRequires, enforce, fallbackDecision, type CheckerDecision, type Finding, type InvoiceCase } from "../src/ap/checkerCore.js";
 import { parseApFallback } from "../src/ap/reading.js";
 import { EN } from "./fakes/apInvoices.js";
 
@@ -109,7 +109,10 @@ describe("enforce, for any decision, findings, total and limit", () => {
       if (e.outcome === d.action) expect(e.overridden_by).toBeNull();
       // 19 Nov, fourth round: or an amount above its contract's or purchase order's (amount_not_expected).
       else if (e.outcome === "hold") expect([...f.filter((x) => x.level !== "warn").map((x) => x.code), "amount_not_expected"]).toContain(e.overridden_by);
-      else expect(["above_alone_limit", "no_alone_limit", "alone_limit_other_currency", "amount_unreadable", "amount_not_expected"]).toContain(e.overridden_by);
+      // 30 Nov (a seed CI drew): or a finding that goes to the CFO however small the amount (possible_split,
+      // text_not_read, unusual_amount since 20 Nov; words a person released), when one is present.
+      else expect(["above_alone_limit", "no_alone_limit", "alone_limit_other_currency", "amount_unreadable", "amount_not_expected",
+        ...f.filter((x) => ["possible_split", "text_not_read", "unusual_amount"].includes(x.code) || (c.released && (WORDS_FINDINGS as readonly string[]).includes(x.code))).map((x) => x.code)]).toContain(e.overridden_by);
     }), RUNS);
   });
 

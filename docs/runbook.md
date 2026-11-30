@@ -134,8 +134,9 @@ Signed audit checkpoints (outside audit 1.4, [security.md](security.md#signed-au
 ledger file with a key made by `keygen` below (`npm run audit:checkpoint-drill`,
 [record](runs/2026-11-20-checkpoint-drill.md): the runner's flows with the gate on, then six attacks, each refused
 before a payment, a loosening policy change and a key enrolment, with the critical alarm, and found by
-`npm run verify-audit`). No standing runner has `PURSER_CHECKPOINT_KEY_FILE` set yet; Purser Cloud's hosted engine
-(Durable Objects) does not run checkpoints.
+`npm run verify-audit`). No standing runner has `PURSER_CHECKPOINT_KEY_FILE` set yet. Purser Cloud's hosted engine
+(Durable Objects) runs them since 30 November once `PURSER_CLOUD_CHECKPOINT_KEY` is set (below, "In Purser Cloud");
+no deployment has it set yet.
 
 **Switching it on** (operator, runner stopped):
 
@@ -179,6 +180,22 @@ before a payment, a loosening policy change and a key enrolment, with the critic
 3. Set `PURSER_CHECKPOINT_KEY_FILE` to the new file, start the runner, destroy the old key. A checkpoint the old key
    signs after this is refused (`rotated_out_key`). Auditors who pinned the old key follow the rotation; give them the
    new public key too.
+
+**In Purser Cloud** (the hosted engine, 30 November; `cloud/src/engine/checkpoints.ts`):
+
+1. Switching it on, per deployment: `openssl rand -base64 32 | worker/node_modules/.bin/wrangler secret put
+   PURSER_CLOUD_CHECKPOINT_KEY -c cloud/wrangler.jsonc` (and `-c cloud/wrangler.try.jsonc` for /try). Nothing to do
+   per company: each company's engine signs its first checkpoint over its ledger as it stands at its next start, and
+   `GET /v1/engine` shows `audit_checkpoints.state: "ok"` with the company's `key_id` and `public_key`.
+2. When a company shows `audit_checkpoints.state: "mismatch"` (its payments, loosening changes and enrolments are
+   refused): pull its emergency stop, read `audit_checkpoints.words` (the same codes as above), and treat `replay`,
+   `rewritten`, `truncated`, `bad_signature`, `unknown_key` or `untrusted` as someone having written the company's
+   Durable Object storage. `key_rotated` or `untrusted` right after the secret changed: the previous secret was not set
+   (Rotating, next).
+3. Rotating: set `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` to the current value and `PURSER_CLOUD_CHECKPOINT_KEY` to a new
+   one; each company's engine hands its chain to its new key at its next start. Remove the previous secret once every
+   company has started since (docs/security/key-management.md, Rotation).
+4. `state: "broken"`: the secret is not one (under 43 characters, or not base64 or hex). Set it again.
 
 ### A leaked key: the first hour (added 2 November)
 

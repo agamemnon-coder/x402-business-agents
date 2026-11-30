@@ -85,13 +85,13 @@ export const ACTIVITIES: readonly Activity[] = [
     basis: "Art. 6(1)(b) contract (an alert the company switched on)", subjects: "The people the company names as alert targets",
     data: "Phone number, e-mail address, chat webhook, push subscription; the alert's message (amount, payee, link)",
     rows: ["alert_targets", "chat_hooks", "push_subs"], recipients: ["resend", "twilio", "slack", "microsoft", "cloudflare"],
-    retention: "until an owner removes them; deleted at offboarding ([Cloud](../privacy/retention.md))",
+    retention: "until an owner removes them, sealed at rest in Purser Cloud; deleted at offboarding, and an e-mail target that is an erased person's own address on erasure ([Cloud](../privacy/retention.md))",
   },
   {
     id: "R8", name: "The hands-on demo", purpose: "Run the public demo with made-up companies and limit its abuse",
     basis: "Art. 6(1)(f) running and protecting a public demo", subjects: "Visitors of the demo",
     data: "A salted hash of the visitor's address for the day, a visitor token's hash, optional feedback (up to 200 characters)",
-    rows: ["try_companies"], recipients: ["cloudflare"], retention: "the demo companies 24 hours; the day's salt a day; feedback has no automatic deletion yet ([Cloud](../privacy/retention.md#open-items))",
+    rows: ["try_companies"], recipients: ["cloudflare"], retention: "the demo companies 24 hours; the day's salt a day; feedback 180 days ([Cloud](../privacy/retention.md))",
   },
   {
     id: "R9", name: "Accounts receivable", purpose: "Send the company's invoices, match the payments that come in, and remind customers who have not paid",

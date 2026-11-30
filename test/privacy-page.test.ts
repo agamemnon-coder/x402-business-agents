@@ -3,7 +3,10 @@
 // the owner asked to publish, says it is not legal advice, carries no founder bio, and stays within its word budget.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ACTIVITIES } from "../src/compliance/gdpr.js";
+import { loadRegister } from "../src/compliance/thirdParties.js";
 import { INVENTORY_DOC, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, privacyPage } from "../src/redesign/privacy.js";
+import { esc } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
 import { PRIVACY_PAGE } from "../src/servers/dashboard.js";
 import { moreLinks } from "../src/ui/more.js";
@@ -37,6 +40,26 @@ describe("/privacy", () => {
     for (const s of SUBPROCESSORS) expect(html).toContain(`<b>${s.name}</b>`);
   });
 
+  // 30 Nov (GDPR layer): the page named 6 services while the record of processing names 17 recipients. The list is now
+  // built from the third-party register: every provider that receives personal data in a processing activity.
+  it("names every recipient of the record of processing, from the third-party register, with what it receives and where", () => {
+    const register = loadRegister();
+    const recipients = new Set(ACTIVITIES.flatMap((a) => a.recipients));
+    expect(SUBPROCESSORS.map((s) => s.id).sort()).toEqual([...recipients].sort());
+    expect(SUBPROCESSORS.length).toBe(17);
+    for (const s of SUBPROCESSORS) {
+      const p = register.providers.find((x) => x.id === s.id)!;
+      expect(p, s.id).toBeDefined();
+      expect(html).toContain(`<b>${esc(p.name)}</b>`);
+      expect(s.where).toBe(p.location.replace(/\s*\(docs\/[^)]*\)/g, ""));
+    }
+  });
+
+  it("says what erasure deletes, as the code does, and that suppliers' bank details stay with the books", () => {
+    expect(text).toMatch(/e-mail, passkeys, sessions and alert address are deleted at once/);
+    expect(text).toMatch(/Suppliers' names and bank details .*sole trader.* seven years/);
+  });
+
   it("gives the published contact, says it is not legal advice, and holds no founder bio", () => {
     expect(html).toContain(`href="mailto:${PRIVACY_CONTACT}"`);
     expect(PRIVACY_CONTACT).toBe("max.geurtsen@outlook.com");
@@ -50,7 +73,8 @@ describe("/privacy", () => {
   // the data lives, the rights and the services' locations in sight (test/site-v4.test.ts holds the same budget).
   it("stays within 340 words in sight, the folds closed", () => {
     expect(visibleWords(html)).toBeLessThanOrEqual(340);
-    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(3);
+    // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names.
+    expect((html.match(/<details class="fold"/g) ?? []).length).toBe(4);
     expect(html).not.toMatch(/<details class="fold" open/);
   });
 });

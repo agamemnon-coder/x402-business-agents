@@ -165,6 +165,60 @@ Each person has one active passkey. Replacing yours leaves the others alone.
 Turning four eyes on, or lowering its threshold, tightens the policy. Turning it off, or raising the threshold, needs a
 proposal and Face ID.
 
+### Two people for an unusual amount (on by default)
+
+Invoice fraud and CEO fraud often use a real supplier on file and its real bank details, and only inflate the amount.
+So since 30 November a supplier payment needs **two different people's** Face ID, whatever the four-eyes threshold
+(also when it is off), when its amount is more than a multiple of what that supplier is usually paid:
+
+| | |
+|---|---|
+| Setting | `approval.two_people_multiple`: off, 2, 3, 4, 5 or 10 times. **Default 3.** |
+| Usual amount | The median of the supplier's last 6 paid payments in the same currency (by its Airwallex beneficiary, else its name). |
+| Minimum history | 4 paid payments in that currency. With fewer, nothing is usual yet and the rule does not apply. |
+| Where it is written | In the terms the passkeys sign (`two_people`: the usual amount, the currency, the multiple, how many paid payments). |
+| What the phone shows | "Two people must approve: EUR 9,000.00 is more than 3 times Bergtex Textil GmbH's usual EUR 1,000.00 (the median of its last 4 paid invoices)". |
+
+- The requirement is written into the terms when the payment is filed, so the passkeys sign it. Editing a row (the
+  policy, the payment history, the terms) cannot drop it: changed terms no longer match the signatures, and the
+  execution guard counts the verifying signatures that the signed terms ask for.
+- A payment filed before the CFO tightened the multiple is read again with the tighter multiple: it needs two people too.
+- An agent never pays such a payment alone, within the limit to pay alone or not.
+- Lowering the multiple, or switching it on, tightens the policy, so the phone may do it. Raising it, or switching it
+  off, loosens it: a proposal from the runner and Face ID.
+- It does not catch an inflated first invoice from a supplier (no history), an amount within the multiple, or a second
+  person who signs without reading. For a first payment, see `approval.anomaly_first_eur` and the second key's
+  new-payee trigger.
+
+## The confirmation and the cancel window
+
+A page that is not Purser's own (a relay or Cloudflare account that serves the phone a different script) could show
+the CFO one payment and have the passkey sign another. Face ID on an iPhone shows only the site, never the amount.
+Two things outside the page narrow this (30 November):
+
+- **The confirmation, always.** After every approval of a payment, Purser sends what was signed to a second channel:
+  in Purser Cloud the company's alert targets (Settings, Alerts: e-mail, WhatsApp, Slack, Teams), on the runner its
+  Slack or Teams webhook (`PURSER_NOTIFY_SLACK_WEBHOOK`, `PURSER_NOTIFY_TEAMS_WEBHOOK`). It is written on the server
+  from the signed terms: amount, payee, the account's last four, the invoice, the proposal and its terms hash, when it
+  runs and how to cancel. It approves nothing. Without an alert target or webhook nothing is sent, and the runner says
+  so when it starts.
+- **The cancel window, off by default.** The CFO policy setting **"Approved payments wait this many minutes before
+  they run"** (`approval.cooldown_minutes`: off, 5, 10, 15 or 30) makes an approved payment wait. In that time the CFO
+  reads the confirmation and can cancel it: in Purser Cloud on the invoice ("Cancel this payment", signed in with the
+  passkey), on the runner with `npm run cancel -- <proposal> <first 8 of its hash>`. A cancelled payment is closed for
+  good; the invoice is planned again and needs a new signature. The execution guard holds the window, not only the
+  pages, and the window an approval started is in its audit row, so a changed policy or approval row does not shorten
+  it. In Purser Cloud the setting is under Settings, Security, "Cancel window"; it is a policy change signed with the
+  passkey like any other.
+
+Turning the window on or lengthening it tightens the policy (the phone may do it); shortening it or switching it off
+needs a proposal and Face ID. While a window is set, a payment's terms live 20 minutes plus the window and an FX quote
+is asked for that long, so the payment can still run when the window ends; one approved so late that its terms run
+out inside the window runs nothing and is planned again. A payment the agents pay alone within the CFO's limit has no
+person's signature to swap and does not wait. What remains is in [security.md](security.md#accepted-risks-and-what-is-out-of-scope):
+a signature over other terms still happens, and without a window, or when nobody reads the message in time, that
+payment runs.
+
 ## Emergency stop and changed bank details
 
 - **Emergency stop.**

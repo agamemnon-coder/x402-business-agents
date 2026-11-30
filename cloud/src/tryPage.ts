@@ -82,7 +82,7 @@ p { margin: 0 0 12px; }
 .band .mode.live { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font-weight: 600; } /* 14 Nov, jury: a neutral pill with an accent dot; the warm colour under "test money" read as an error */
 .band .mode.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: 650 15px/1.2 Inter, system-ui, sans-serif; text-decoration: none; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
-.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--btn-ink, #fff); border-color: var(--accent); } /* 30 Nov audit: dark ink on the light dark-mode accent, as Home's primary button (src/ui/premium.ts --btn-ink); white on #98bfff was 1.86:1 */
 .btn.big { min-height: 52px; padding: 0 24px; font-size: 16px; margin-top: 8px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .55; cursor: progress; }
 .btn.skel { min-height: 46px; border-radius: 14px; border-color: transparent; background: linear-gradient(90deg, var(--sunken) 0%, var(--border) 50%, var(--sunken) 100%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }

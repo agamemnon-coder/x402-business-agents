@@ -46,7 +46,7 @@ stateDiagram-v2
 
 - **Workers**: Worker secrets only (`npx wrangler secret put NAME -c <config>`), encrypted at rest by Cloudflare and write-only. Never in a `wrangler*.jsonc`, a `vars` entry, the repository, a log line or a chat (`cloud/wrangler.jsonc` header).
 - **Runner**: the owner's environment or a `.env` file outside git (`.gitignore`), read once at start; key files under `KIT11_KEYS_DIR`, mode 0600. A deployment with real money moves them to the OS keychain or a secret manager (ASVS V1.6.2, V6.4.1: open).
-- **In the database**: API keys, admin keys and enrolment secrets as SHA-256 only; partner OAuth tokens sealed with AES-256-GCM under `OAUTH_TOKEN_KEY`, bound to their company, provider and field (`cloud/src/sealed.ts`).
+- **In the database**: API keys, admin keys and enrolment secrets as SHA-256 only; partner OAuth tokens sealed with AES-256-GCM under `OAUTH_TOKEN_KEY`, bound to their company, provider and field (`cloud/src/sealed.ts`); since 30 November the webhook signing secret, alert targets and chat hooks' URLs too, under the same key, bound to their table, column, company and row (`cloud/src/sealedFields.ts`).
 - A secret is handed over only through the tool that stores it (the wrangler prompt, the console's one-time display), never by e-mail or chat. gitleaks runs in CI (`.github/workflows/ci.yml`).
 
 ## Use
@@ -61,10 +61,11 @@ Each key's crypto-period is in the inventory below. Rotating:
 - **Worker secret**: `wrangler secret put` the new value; the Worker picks it up on its next request. The session key's rotation ends every session (people sign in again); the sealing key keeps the old key as a second version until every sealed value is sealed again (`cloud/src/sealed.ts` versions).
 - **API key, admin key, connector token**: make the new one, switch to it, revoke the old. A key warns 14 and 3 days before it expires (`cloud/src/keyExpiry.ts`).
 - **Partner credential**: make the new one at the partner, set it, then delete the old one there.
+- **Audit checkpoint secret** (`PURSER_CLOUD_CHECKPOINT_KEY`, since 30 November): never only replaced, or every company's engine refuses payments, loosening policy changes and key enrolments (`audit_checkpoint_mismatch`: its checkpoints are signed by the old key). Set the old value as `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` and the new one as `PURSER_CLOUD_CHECKPOINT_KEY` together; at each company engine's next start the old key signs a checkpoint that hands the company's chain to the new key (`cloud/src/engine/checkpoints.ts`), and `GET /v1/engine` shows the new `audit_checkpoints.key_id`. Delete `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` once every company's engine has started since; a company not started by then is refused until it is, with the previous secret set again.
 
 ## Compromise
 
-On a suspected leak, the key is revoked first and investigated after (`docs/runbook.md`, "A key leaked"): revoke or delete at the source, set a new value, check the security log for its use (`GET /v1/admin/security-log`), and tell the people affected. A leaked session key: rotate it (every session ends). A leaked sealing key: rotate it and reconnect the partner accounts.
+On a suspected leak, the key is revoked first and investigated after (`docs/runbook.md`, "A key leaked"): revoke or delete at the source, set a new value, check the security log for its use (`GET /v1/admin/security-log`), and tell the people affected. A leaked session key: rotate it (every session ends). A leaked sealing key: rotate it and reconnect the partner accounts. A leaked audit checkpoint secret: rotate it as above (the old key then signs nothing that verifies), and treat any company whose ledger may have been written while it leaked as one whose checkpoints prove nothing for that time. A lost one: every company's engine refuses until its checkpoints start afresh; for each company, after a person has checked its ledger, set its row in the D1 table `engine_checkpoint_anchors` to `n = 0` (its stored checkpoints are then dropped and the first new one is signed over the ledger as it stands).
 
 ## Destruction
 
@@ -74,7 +75,7 @@ On a suspected leak, the key is revoked first and investigated after (`docs/runb
 
 ## Algorithms
 
-SHA-256 (hashes of keys, documents, chains), HMAC-SHA256 (sessions, webhooks, export links), ECDSA P-256 / ES256 (passkeys, web push), Ed25519 (the platform's binding signature), AES-256-GCM (sealed tokens). All from WebCrypto or Node's crypto; no algorithm of Purser's own. A change of algorithm is a new key version, never an in-place edit (ASVS V6.2.4 is open for the signed records).
+SHA-256 (hashes of keys, documents, chains), HMAC-SHA256 (sessions, webhooks, export links), ECDSA P-256 / ES256 (passkeys, web push), Ed25519 (the platform's binding signature, signed audit checkpoints), HKDF-SHA256 (each company's checkpoint key from the cloud's checkpoint secret), AES-256-GCM (sealed tokens). All from WebCrypto or Node's crypto; no algorithm of Purser's own. A change of algorithm is a new key version, never an in-place edit (ASVS V6.2.4 is open for the signed records).
 
 ## Inventory
 
@@ -87,7 +88,7 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `SESSION_SECRET` | HMAC-SHA256 key for session tokens, step-up proofs, connector access tokens and export links | Worker secret | maintainer | 1 year; at once on suspicion (ends every session) |
 | `ADMIN_KEYS` | The platform admin keys' ids, scopes, expiries and SHA-256 hashes (never a key) | Worker secret | maintainer; each key its holder | each key 90 days at most |
 | `ADMIN_TOKEN_SHA256` | The legacy shared admin token's hash, to be deleted once `ADMIN_KEYS` is set | Worker secret | maintainer | retire now (owner action) |
-| `OAUTH_TOKEN_KEY` | AES-256-GCM key sealing partner OAuth tokens | Worker secret | maintainer | 1 year, by a new version and re-sealing |
+| `OAUTH_TOKEN_KEY` | AES-256-GCM key sealing partner OAuth tokens and, since 30 November, the webhook signing secret, alert targets and chat hooks (without it none of those is stored) | Worker secret | maintainer | 1 year, by a new version and re-sealing |
 | `AIRWALLEX_OAUTH_CLIENT_SECRET` | Airwallex OAuth client secret (Connect Airwallex) | Worker secret | maintainer | 1 year, or as Airwallex requires |
 | `MONEYBIRD_OAUTH_CLIENT_SECRET` | Moneybird OAuth client secret (Connect Moneybird) | Worker secret | maintainer | 1 year |
 | `AIRWALLEX_PARTNER_WEBHOOK_SECRET` | Checks Airwallex platform webhooks' signatures | Worker secret | maintainer | 1 year, with Airwallex |
@@ -104,6 +105,8 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `OIDC_APPLE_PRIVATE_KEY` | Sign in with Apple: the private key (.p8) that signs the client-secret JWT | Worker secret | maintainer | 1 year, by a new key at Apple |
 | `PASS_KEY_PEM` | Apple Wallet passes: the private key of the company's Pass Type ID certificate, which signs each agent card's pass (cloud/src/walletPass.ts); with `PASS_CERT_PEM`, `PASS_WWDR_PEM`, `PASS_TYPE_ID` and `TEAM_ID` (public) | Worker secret | maintainer | yearly, with the Pass Type ID certificate (Apple: one year) |
 | `OIDC_APPLE_KEY_ID` | Public: the id of that Apple key, named in the JWT's header | Worker secret or var | maintainer | with its private key |
+| `PURSER_CLOUD_CHECKPOINT_KEY` | Signed audit checkpoints in the hosted engine (30 Nov): at least 32 random bytes (`openssl rand -base64 32`); each company's Ed25519 checkpoint key is derived from it with HKDF-SHA256 and the company's id (`cloud/src/engine/checkpoints.ts`), so one company's key signs nothing for another. Unset: checkpoints off, as before. Only in the Worker's env: never in D1, the object's storage or a log | Worker secret | maintainer | 1 year, or at once on suspicion, by `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` (Rotation) |
+| `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` | The checkpoint secret before a rotation, set only during one: each company's old key hands its chain to its new key at the engine's next start | Worker secret | maintainer | removed once every company's engine has started after the rotation |
 | `APPROVAL_KEY_COOLING_HOURS` | Not a secret: the cooling-off before a new approval key may approve (72 h by default) | Worker var | maintainer | not applicable |
 
 ### The site and relay (`kit11`; Worker secrets)

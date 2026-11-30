@@ -419,7 +419,7 @@ ${siteHeader(null)}
 <span class="test" id="testchip" title="${escAttr(tr("en", "test.title"))}">${svg("flask", 14)}<span class="tl" data-t="test.label"> ${tr("en", "test.label")}</span></span></div></div>
 ${SIGNIN_HERO}
 <div class="stopbar" id="stopbar" role="status" hidden><div class="wrap"><p>${svg("octagon-x", 16)}<span data-t="cs.stop.bar">${tr("en", "cs.stop.bar")}</span><a href="#/settings?at=estop" data-t="cs.stop.bar_link">${tr("en", "cs.stop.bar_link")}</a></p></div></div>
-<main><div class="ctop"><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div><button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 15)}<span class="kt">Search</span><kbd>⌘K</kbd></button></div><div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
+<main id="main"><div class="ctop"><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div><button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 15)}<span class="kt">Search</span><kbd>⌘K</kbd></button></div><div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
 <p class="trust"><span data-t="cs.trust_works">${tr("en", "cs.trust_works")}</span><span data-t="cs.trust_test">${tr("en", "cs.trust_test")}</span></p>
 <p class="foot wrap" id="foot">${tr("en", "cs.foot")}</p>
 <p class="foot-awx wrap">${builtOnBadge({ href: `${SITE_ORIGIN}/airwallex`, src: AIRWALLEX_LOGO_SRC })}</p>
@@ -1107,7 +1107,10 @@ function payCard(o){
   const terms=(p)=>{const fs=p.facts||[];return [...(p.warnings||[]).map((w)=>note(w,'warn')),p.second_key?note(p.second_key.message,'warn'):null,awxBankNote(i.id),factsDl(fs.slice(0,4)),
     fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null]};
   const print=(p)=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono'],[t('cs.eng.proposal_id'),p.id,'mono']])]);
+  // 30 Nov (layer 4): an approved payment not paid yet (in the CFO's cancel window) can be cancelled by whoever approves.
+  const cancelBtn=(p)=>{const b=btn(t('cs.eng.cancel_pay'),'','x');act(b,async()=>{await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/cancel',{method:'POST'});draw([note(t('cs.eng.cancelled_pay'),'ok'),said]);await o.moved()});return el('div','acts',[b])};
   function proposal(p){
+    if(o.approve&&p.status==='APPROVED'&&p.kind!=='policy_change'){draw([...terms(p),cancelBtn(p),said,print(p)]);return}
     // Who approves (docs/security/roles.md): the CFO; an owner only in a company with no CFO, and then the card says so.
     if(!o.approve||p.status!=='PENDING_APPROVAL'){draw([...terms(p),p.status==='PENDING_APPROVAL'?note(t('cs.eng.cfo_approves')):null,print(p)]);return}
     if(!hasPasskeys()){draw([...terms(p),note(t('cs.no_passkeys'),'bad'),print(p)]);return}
@@ -1133,6 +1136,7 @@ function payCard(o){
     if(r.status==='second_key'){const q=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id));proposal(q.proposal);said.replaceChildren(note(r.message,'warn'));return}
     // The engine's own words, for a refusal as for an approval.
     if(r.status!=='approved'){said.replaceChildren(note(r.message,'bad'));return}
+    if(r.cooldown_until){draw([note(t('cs.eng.waits_until',{when:stamp(r.cooldown_until)}),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
     const s=r.settled||{};
     draw([note(r.message,'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);
     await o.moved()}
@@ -1417,6 +1421,21 @@ async function securityCard(){
       catch(e){if(!(e instanceof Expired))ruleMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{save.disabled=false}};
     kids.push(...(mayApprove?[el('h2','sub-h',t('cs.sec.key_h')),el('p','',t('cs.sec.key_lede')),el('div','row2',[add]),keyMsg]:[]),
       el('h2','sub-h',t('cs.sec.rule_h')),el('p','',t('cs.sec.rule_lede')),el('div','form-row',[el('div','',[el('label','',t('cs.sec.t_amount')),amount])]),npl,bcl,ncl,el('div','row2',[save]),ruleMsg,note(t('cs.sec.tested')));
+    // 30 Nov (layer 4): the cancel window (approval.cooldown_minutes, off by default), a policy change signed here too.
+    const eng0=await engineStatus().catch(()=>null);const now=eng0&&eng0.cancel_window?eng0.cancel_window.minutes:0;
+    const pick=el('select','field');pick.id='cancel-window';
+    for(const m of [0,5,10,15,30]){const op=el('option','',m?t('cs.sec.window_min',{n:m}):t('cs.sec.window_off'));op.value=String(m);op.selected=m===now;pick.append(op)}
+    const winMsg=el('div','');winMsg.setAttribute('role','status');
+    const winSave=btn(t('cs.sec.rule_save'),'primary','scan-face');winSave.id='cancel-window-save';
+    winSave.onclick=async()=>{winSave.disabled=true;
+      try{const eng=await engineStatus();const mayApprove=(await me()).scopes.includes('approve');const mine=eng&&eng.my_passkey;if(!eng||(mayApprove&&!mine))throw new Error(t('cs.sec.passkey_first'));
+        const r=await engineCall('/v1/engine/policy/cooldown',{method:'POST',body:{minutes:Number(pick.value)}});const p=r.proposal;
+        if(!mayApprove){winMsg.replaceChildren(note(t('cs.sec.rule_waits_cfo'),'ok'));return}
+        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(mine.credential_id)}],userVerification:'required',timeout:120000}});
+        const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}});
+        winMsg.replaceChildren(note(a.status==='approved'?t('cs.sec.rule_saved'):a.message,a.status==='approved'?'ok':'bad'))}
+      catch(e){if(!(e instanceof Expired))winMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{winSave.disabled=false}};
+    kids.push(el('h2','sub-h',t('cs.sec.window_h')),el('p','',t('cs.sec.window_lede')),el('div','form-row',[el('div','',[el('label','',t('cs.sec.window_label')),pick])]),el('div','row2',[winSave]),winMsg);
   }
   card.replaceChildren(...kids);
   return card;

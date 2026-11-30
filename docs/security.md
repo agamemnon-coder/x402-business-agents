@@ -139,7 +139,7 @@ than the limits allow).
 | 10 | Anyone | Double payment | T | Idempotency keys everywhere (below); an executed proposal cannot run again; a lost answer is looked up, never resent | `test/euroBill.test.ts`, `test/adversarial.test.ts` |
 | 11 | Old credential | Pull under a replaced mandate | E | The chain refuses (`mandate_revoked`) | S1 run log |
 | 12 | Internet visitor | Abuse of the relay | D | Same-origin POSTs, size caps, per-address (IPv6 /64) and per-queue limits, five tries per enrolment code; 20 failed viewer-key or webhook-signature attempts per address in ten minutes, then refused (HF1); HSTS on every answer; the relay cannot approve | `test/relay-worker.test.ts` |
-| 13 | Relay or Cloudflare account that changes *data* | Change what the phone shows (terms, names, policy) or replay an older state | T | The runner signs those plus the ledger counter (ES256); the phone checks them against the runner key it pinned from the viewer link (out of band; a later link with a new run's key replaces it only on the person's press, after both fingerprints are shown and only when that key signed what the relay sends; a key no link offered is refused) and refuses an older counter. **This does not hold against a relay that serves a different *script*: see below** | `test/relay-sign.test.ts`, `test/approve-client.test.ts`, `test/approve-runner-key.test.ts`, browser check |
+| 13 | Relay or Cloudflare account that changes *data* | Change what the phone shows (terms, names, policy) or replay an older state | T | The runner signs those plus the ledger counter (ES256); the phone checks them against the runner key it pinned from the viewer link (out of band; a later link with a new run's key replaces it only on the person's press, after both fingerprints are shown and only when that key signed what the relay sends; a key no link offered is refused) and refuses an older counter. **This does not hold against a relay that serves a different *script*: see below** (narrowed since 30 November by the confirmation on a second channel and the CFO's cancel window, not closed) | `test/relay-sign.test.ts`, `test/approve-client.test.ts`, `test/approve-runner-key.test.ts`, browser check, `test/cancel-window.test.ts`, `test/cloud-cancel-window.test.ts` |
 | 13b | Someone who saw the enrolment code, or a relay at enrolment time | Enrol their own passkey | S, E | A new passkey counts only after the person on the runner confirms its 64-bit fingerprint; the first passkey in a window wins and a second closes the window with an alarm; a replaced passkey stays active until then; the relay gets only an HMAC of the code. **Enrolment trusts the page at that moment**: a relay serving a malicious script could show its own key's fingerprint. What limits it: enrol right after a deploy from this repo, with two-factor login on the Cloudflare account; a passkey is bound to the relay's address, so it cannot be enrolled anywhere safer for this address | `test/passkey.test.ts` |
 | 14 | Stolen phone | Approve as the CFO | S | The passkey needs Face ID (user verification is required and checked); revocation means re-enrolment | `src/passkey/webauthn.ts` |
 | 15 | Insider with database access | Edit or truncate the log | T, R | The database refuses updates and deletes; the hash chain detects edits; an anchor printed in the audit report detects truncation or a full rehash. An approval written straight into the database no longer runs (20 November): before money moves the executor re-verifies the stored passkey signatures behind it over the exact terms, and refuses an approval row alone, recording why (`execution.refused_unsigned`). A passkey written into the file signs nothing (outside audit, 20 November): only one the enrolment ceremony sealed, with a key outside the ledger, counts. With a checkpoint key configured (20 November, outside audit 1.4; built and tested locally, not deployed), the log is checked before every payment, loosening policy change and key enrolment against its latest signed checkpoint, which finds a truncation, a full rehash and a forged money row (below). Without one, the chain is unkeyed and not compared with a published anchor before a payment (accepted risks, below) | `test/audit.test.ts`, `test/audit-report.test.ts`, `npm run verify-log`, `npm run verify-audit`, `test/audit-checkpoints.test.ts`, `test/execution-signature.test.ts`, `test/passkey-seal.test.ts`, `test/zero-trust.test.ts` |
@@ -285,8 +285,9 @@ SQLite file can append rows after the last published anchor, or rewrite the chai
 own check (`npm run verify`, the gate before a payment) cannot see either: what is left verifies. **Exercised on 20
 November on a runner's ledger file, through the runner's own code ([checkpoint drill](runs/2026-11-20-checkpoint-drill.md):
 56 of 56 steps; six attacks each refused before a payment, a loosening policy change and a key enrolment, and found by
-`npm run verify-audit`). No standing runner has it switched on yet, and Purser Cloud's hosted engine (Durable Objects)
-does not run it. The key is a file on the runner, not in a KMS or an HSM.**
+`npm run verify-audit`). No standing runner has it switched on yet. Since 30 November Purser Cloud's hosted engine
+(Durable Objects) runs it too, once the Worker secret `PURSER_CLOUD_CHECKPOINT_KEY` is set (below); no deployment has it
+set yet. On the runner the key is a file, in the Cloud a Worker secret; neither is in a KMS or an HSM.**
 
 - **A checkpoint** is one JSON line: its own number `n`, the rows it covers (`entries`), the head hash (`row_hash` of
   the last of them), the time, the key id and public key, and the id of the checkpoint before (`prev`), signed with
@@ -352,6 +353,46 @@ What it does not cover, said plainly:
 - **Rows recorded while the checkpoint file cannot be written** (a full disk) have no intent. The process that wrote
   them covers them with its next checkpoint; if it dies first, the next gate refuses until a person accepts them
   (runbook).
+
+#### In Purser Cloud's hosted engine (30 November)
+
+The same checkpointer runs on each company's ledger in its Durable Object (`cloud/src/engine/checkpoints.ts`), set up
+by the engine for that ledger instead of from the process's environment (`useHostedCheckpoints`). Tested in
+`test/cloud-engine-checkpoints.test.ts` (the engine in its object, in Node) and `test/audit-checkpoints-hosted.test.ts`.
+
+- **Switched on by one Worker secret**, `PURSER_CLOUD_CHECKPOINT_KEY` (`openssl rand -base64 32`). Without it the
+  engine runs exactly as before and `GET /v1/engine` says `audit_checkpoints.state: "off"`. A value shorter than 43
+  characters, or not base64 or hex, is a broken setting: payments, loosening changes and enrolments are refused and the
+  state is `broken`. The cloud's secret has its own name because a Worker's bindings are copied into `process.env`
+  (nodejs_compat), where the runner reads `PURSER_CHECKPOINT_KEY` as a PEM; the engine's ledger ignores those
+  variables either way.
+- **One key per company.** Its Ed25519 seed is HKDF-SHA256 over the secret, salt `purser.cloud-checkpoint/v1`, info
+  the company's id. The engine trusts that key's public half only, derived from the secret, never read from storage, so
+  checkpoints signed for another company (or a whole copy of another company's object) are refused (`untrusted`).
+  `GET /v1/engine` shows the company's `key_id` and `public_key`, which `npm run verify-audit` can pin
+  (`PURSER_CHECKPOINT_TRUST`) on an export of the ledger.
+- **Where they are kept.** The checkpoints and the money rows' signed intents are lines in the table
+  `engine_audit_checkpoints` of the object's SQLite, written in the same transaction as the row they cover. Whoever can
+  write that SQLite can change the ledger and the checkpoints both, but cannot sign; what is left to them is cutting
+  both back to an earlier signed state, or deleting the checkpoints. Against that the number and id of the latest
+  checkpoint are kept in the cloud's D1 (`engine_checkpoint_anchors`), read when the engine starts and written after
+  each action that moved it; a store that no longer reaches it is refused (`replay`), and an emptied store is not signed
+  again from scratch.
+- **The checks** are the runner's, on the engine's own paths: before every payment (an agent's spend and every approved
+  action), every policy change that loosens anything and every key enrolment; a mismatch refuses with
+  `audit_checkpoint_mismatch`, and `GET /v1/engine` returns `audit_checkpoints` (`state` off, ok, mismatch or broken,
+  the latest checkpoint, the alarms) for the console.
+- **The first checkpoint** of a company with neither checkpoints nor an anchor (a new company, or switching the secret
+  on) is signed over the ledger as it stands once its hash chain verifies: trust on first use, without a person
+  looking, unlike the runner's `init`.
+- **Rotation**: `PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS` set to the old secret; at each company engine's next start the
+  old key signs a checkpoint that hands the chain to the new key (`rotate_to`). A new secret without it is refused.
+- **A wipe** (a /try company's sweep) deletes the company's anchor first, then the object's storage.
+
+What it leaves open: a writer of both the object's storage and D1 can cut both back together; a non-money row forged
+between two checkpoints is signed by the next one, as on the runner; rows forged before the secret was set are signed
+into the first checkpoint; and the secret, a Worker secret, is readable by the Worker's own code, so whoever can deploy
+code to the Worker can sign.
 
 ### Purser Cloud's emergency stop, and the proof bundles fuzzed again (26 November)
 
@@ -542,7 +583,35 @@ Rate limits, where the docs say them (each asserted in the same test or the test
     built by code;
   - the phone can only tighten the CFO policy, and the runner enforces that (any loosening is proposed on the
     runner);
-  - every approval is in the audit report.
+  - every approval is in the audit report;
+  - since 30 November (layer 4, "what you see is what you sign"), the confirmation and the cancel window below.
+
+  **The confirmation and the cancel window (30 November).** A browser-rendered confirmation of amount and payee (Secure
+  Payment Confirmation) does not work on iPhone, so the owner chose a mitigation outside the page's script. After every
+  approval of a payment (an invoice payment, a supplier payment, a signed batch of them), Purser sends what was signed,
+  rendered on the server from the signed terms: amount and currency, payee, the account's last four, the invoice number,
+  the proposal and the first characters of its terms hash, when it runs and how to cancel. Purser Cloud sends it to the
+  company's alert targets (e-mail through Resend, WhatsApp through Twilio, Slack, Teams; `cloud/src/alerts.ts`
+  `dispatchConfirmation`); the runner to its Slack or Teams webhook (`src/integrations/approvalNotify.ts`). It is sent
+  whenever such a target exists, whatever the window. With the CFO's cancel window set (`approval.cooldown_minutes`: 5,
+  10, 15 or 30 minutes; off by default, so /try and the demo do not wait), an approved payment does not run before
+  approved_at + the window. The execution guard enforces it (`beginExecution`, and `hashFirst` before any outside
+  call), not only the pages: the window is recorded in the approval's own audit row, which is hash-chained and checked
+  before every payment, and the guard takes the longer of that and the policy's window now and the later of the
+  approval row's time and the audit row's, so editing the approval row or the policy row does not shorten it. In the
+  window the CFO can cancel the payment: in Purser Cloud with a passkey session and the approve scope (a key cannot;
+  `POST /v1/engine/proposals/{id}/cancel`, a button on the invoice), on the runner with `npm run cancel -- <id> <hash
+  prefix>`. A cancellation closes the proposal for good and is audited (`proposal.cancelled`, who and how; Purser Cloud
+  also tells every owner). The phone can only lengthen the window; shortening or switching it off is a loosening
+  proposed on the runner (`src/policy/loosens.ts`). While a window is set, a payment's terms live 20 minutes plus the
+  window, and an FX quote they lock is asked for that long (at most Airwallex's one hour).
+  What it does not do: a swapped script still gets the CFO's signature over terms the CFO did not mean, and the passkey
+  prompt still shows only the site. The CFO now sees the real terms on another channel and, with a window, can cancel
+  before money moves; without a window, or when nobody reads the message before the window ends, the payment runs.
+  Someone who controls both the relay and the second channel (the company's mailbox, its WhatsApp number or its Slack)
+  is not stopped. A payment approved by code within the CFO's limit to pay alone has no person's signature to swap and
+  does not wait. The confirmation is not sent for the passkey-owned demo account's Execute digest (below), which the
+  runner never sees.
   **With passkey owners on (block 1, `KIT11_PASSKEY_OWNERS=on`) this no longer holds for the passkey-owned account**
   (security review, 1 November). The two passkeys are that account's on-chain owners, and the system prompt for Face
   ID shows the site, never the challenge. A lying script can wait for any routine approval, ask Face ID to sign its own
@@ -566,8 +635,11 @@ Rate limits, where the docs say them (each asserted in the same test or the test
   checkpoint key configured signs a checkpoint after every money action and on a schedule, and refuses a payment, a
   loosening policy change or a key enrolment on a ledger that does not match the latest one (above). That is tested and
   exercised in a drill on a runner's ledger file ([record](runs/2026-11-20-checkpoint-drill.md)), not switched on on a
-  standing runner, and not run by Purser Cloud's hosted engine; the key is a file on the runner (no KMS or HSM); a non-money row forged between
-  two checkpoints is still signed by the next one; and the published anchors themselves are still unsigned.
+  standing runner. Since 30 November Purser Cloud's hosted engine runs the same checks once the Worker secret
+  `PURSER_CLOUD_CHECKPOINT_KEY` is set, with a key per company and the latest checkpoint kept in D1; no deployment has
+  it set yet. The key is a file on the runner and a Worker secret in the Cloud (no KMS or HSM); a non-money row forged
+  between two checkpoints is still signed by the next one; a writer of both the object's storage and D1 can cut both
+  back together; and the published anchors themselves are still unsigned.
 - **Whoever can write the ledger file gets past Purser's own layers.** Until 20 November the executor trusted its
   own database: an approval written straight into it, with terms and hashes that agree, was run. Now the executor
   re-verifies the stored passkey signatures behind every approval before money moves, so an approval row alone is
@@ -585,14 +657,40 @@ Rate limits, where the docs say them (each asserted in the same test or the test
   names are two human beings. A second name can only be added through an enrolment opened and confirmed on the
   runner, and the enrolment is in the audit log; the phone and the relay cannot add one.
 - **A ledger restored from an old backup can plan a payment again.** A backup taken before a payment was planned no
-  longer knows that payment. Planned again, it gets a new request id, and Airwallex would treat it as a new transfer.
-  The second plan needs the CFO's signature again. A backup taken after the plan carries the request id; in the test
-  harness the Airwallex stand-in then refuses the repeat, and no run record shows the live rail doing so. Compare a
-  restored ledger with Airwallex before paying from it.
-- **No limit per invoice beyond the reserve floors.** An invoice to the allowlisted payee with a larger amount is
-  stopped only by the person who reads the amount on the confirm screen before Face ID.
+  longer knows that payment. Narrowed on 30 Nov: a supplier payout's request id is no longer random but derived from
+  the company's own key in the ledger (made with it, carried by every backup, different for every company), the bill
+  (supplier and invoice number as the duplicate guard compares them) and the attempt (the bill's closed payouts), in
+  `src/payouts/requestId.ts`. Planned again on the restored ledger, the payment gets the same request id; Airwallex
+  keeps one transfer per request id (the live sandbox refused every repeat on 20 Nov), so the repeat is adopted as
+  the one transfer, or, when Airwallex holds that id as failed or on other terms, refused with nothing sent and the
+  payout left under way for a person (`transfer.left_open` says why). The second plan also needs the CFO's signature
+  again. What remains: payments planned before 30 Nov carry random ids, and so do those planned after a backup taken
+  before the ledger was first opened by that version (it had no key yet); an attempt Airwallex never recorded
+  (refused at create, closed unsent) that the restore forgot makes the restored ledger send that attempt's id again,
+  new to Airwallex unless it keeps request ids it refused; a conversion's request id stays one per plan, so a
+  re-planned conversion can run twice (the company's own money, between its own balances). Compare a restored
+  ledger with Airwallex before paying from it.
+- **No limit per invoice beyond the reserve floors.** Narrowed on 30 November: a supplier payment more than 3 times
+  (the CFO's `approval.two_people_multiple`, which the phone may only lower) the median of the payee's last 6 paid payments
+  in the same currency needs two different people's passkeys, whatever the four-eyes threshold. The requirement and the
+  usual amount are in the signed terms, so the execution guard asks for both signatures and an edited row cannot drop
+  it (src/policy/usualAmount.ts; test/two-people-unusual-amount.test.ts). What remains: a payee with fewer than 4 paid
+  payments in that currency (an inflated first invoice), an amount within the multiple, or a payee that has been paid
+  inflated amounts before is stopped only by the person who reads the amount on the confirm screen before Face ID,
+  and by four eyes once the CFO sets a threshold. A second person who signs without reading, or one person enrolled
+  under two names (above), still gets it through.
 - **metal-agent runs with zod 4 by override** (it asks for zod 3). The unit tests use fakes. A live `npm run verify`,
   which goes through the metal-agent mandate commands, passed after the change, and each rehearsal runs it again.
+- **Purser Cloud's sealed secrets depend on one Worker secret.** The OAuth tokens and, since 30 November, the webhook
+  signing secret, the alert targets (phone numbers, e-mail addresses, Slack and Teams URLs) and the chat hooks' URLs are sealed
+  in D1 with AES-256-GCM under `OAUTH_TOKEN_KEY`, each bound to its company and row (`cloud/src/sealedFields.ts`): a
+  copy of the database alone, or a value moved to another company's row, opens nothing. What remains: whoever holds the
+  Cloudflare account holds both the database and the key; the Worker opens each value in memory to send; rows written
+  before 30 November stay in plain text until the daily job seals them, which it does only once the key is set (without
+  it the cloud stores no new one); an OIDC sign-in's nonce and PKCE verifier are plain for their ten minutes; the
+  company's webhook URL is plain, so a receiver that puts a token in its own URL has it held in the clear. Since the
+  same day Purser Cloud's Workers keep no invocation logs, which would record an OAuth callback's code and state and a
+  signed export link in the URL; the lines kept before stay for the plan's period, and the relay still keeps them.
 - **The viewer key is a bearer key.** Whoever has the viewer link sees the dashboard and can send signatures,
   which still need Max's passkey to count. It is derived from the relay token; rotating that rotates the key.
 - **The *USDZ to Airwallex bridge is simulated:** a sandbox deposit references the sweep's transaction hash. The

@@ -76,16 +76,53 @@ export function formalModel(text: string = repoText(FORMAL_REC)): { states: stri
 }
 
 export const MUTATION_REC = "docs/evidence/mutation-testing.json";
-interface MutationRecord { status: string; proof_verifier: { before: { total: number; killed: number; score: number }; after: { total: number; killed: number; score: number }; survivors_after?: { id: string; verdict: string }[] } }
+interface MutationCounts { killed: number; timeout: number; survived: number; no_coverage: number }
+interface MutationRecord {
+  status: string;
+  unclassified_left?: number;
+  groups?: Record<string, { before: Record<string, MutationCounts>; after: Record<string, MutationCounts>; left_after: { class: string }[] }>;
+  proof_verifier: { before: { total: number; killed: number; score: number }; after: { total: number; killed: number; score: number }; survivors_after?: { id: string; verdict: string }[] };
+}
+const detectedOf = (c: MutationCounts) => c.killed + c.timeout;
+const validOf = (c: MutationCounts) => c.killed + c.timeout + c.survived + c.no_coverage;
+const pct = (n: number, of: number) => (of ? Math.round((1000 * n) / of) / 10 : 0);
 /**
- * The proof verifier's mutation run, before and after the new tests; whether the run as a whole is partial; and why the
- * mutants left alive are left, in the record's words (so "50 of 51" never reads as a bug missed without its reason).
+ * The whole mutation run (30 Nov audit: the page's headline is every group of the record, in place of the proof
+ * verifier alone): the mutants the run detected after the new tests, those left that a named test catches ("uncovered",
+ * each proven at its exact location), and so the mutants that can change what the code does (detected + uncovered + any
+ * real defect left); the equivalent and unreachable ones, which no test can catch, are counted apart. Stryker's own score
+ * over every group, before and after. Then the proof verifier's run, before and after its new tests, and why the mutants
+ * left alive there are left, in the record's words (so its "50 of 51" never reads as a bug missed without its reason).
  */
-export function mutation(r: MutationRecord = json<MutationRecord>(MUTATION_REC)): { killed: number; total: number; score: number; before: number; partial: boolean; left: string[] } {
+export function mutation(r: MutationRecord = json<MutationRecord>(MUTATION_REC)): { caught: number; killable: number; byRun: number; byHand: number; equivalent: number; unreachable: number; groups: number; scoreBefore: number; scoreAfter: number; killed: number; total: number; score: number; before: number; partial: boolean; left: string[] } {
   const a = r.proof_verifier.after, left = r.proof_verifier.survivors_after ?? [];
   if (left.length !== a.total - a.killed) throw new Error(`${MUTATION_REC}: ${a.total - a.killed} mutants survived but ${left.length} are explained`);
-  return { killed: a.killed, total: a.total, score: a.score, before: r.proof_verifier.before.score, partial: r.status.startsWith("partial"), left: left.map((x) => x.verdict) };
+  const groups = Object.entries(r.groups ?? {});
+  if (!groups.length) throw new Error(`${MUTATION_REC}: no groups`);
+  if (r.unclassified_left) throw new Error(`${MUTATION_REC}: ${r.unclassified_left} mutants left without a class`);
+  let byRun = 0, valid = 0, beforeDetected = 0, beforeValid = 0;
+  const classes: Record<string, number> = {};
+  for (const [name, g] of groups) {
+    const after = Object.values(g.after), before = Object.values(g.before);
+    const d = after.reduce((n, c) => n + detectedOf(c), 0), v = after.reduce((n, c) => n + validOf(c), 0);
+    if (g.left_after.length !== v - d) throw new Error(`${MUTATION_REC}: group ${name} left ${v - d} mutants but classes ${g.left_after.length}`);
+    byRun += d; valid += v;
+    beforeDetected += before.reduce((n, c) => n + detectedOf(c), 0); beforeValid += before.reduce((n, c) => n + validOf(c), 0);
+    for (const l of g.left_after) classes[l.class] = (classes[l.class] ?? 0) + 1;
+  }
+  const other = Object.keys(classes).filter((c) => !["uncovered", "equivalent", "unreachable", "real defect"].includes(c));
+  if (other.length) throw new Error(`${MUTATION_REC}: a survivor class the page cannot place: ${other.join(", ")}`);
+  const byHand = classes.uncovered ?? 0, defects = classes["real defect"] ?? 0;
+  return {
+    caught: byRun + byHand, killable: byRun + byHand + defects, byRun, byHand, equivalent: classes.equivalent ?? 0, unreachable: classes.unreachable ?? 0, groups: groups.length,
+    scoreBefore: pct(beforeDetected, beforeValid), scoreAfter: pct(byRun, valid),
+    killed: a.killed, total: a.total, score: a.score, before: r.proof_verifier.before.score, partial: !r.status.startsWith("complete"), left: left.map((x) => x.verdict),
+  };
 }
+/** A count with thousands separators: 4502 as "4,502". */
+const thousands = (n: number): string => n.toLocaleString("en-US");
+/** The whole run's figure, as countOf words it: "All 4,502", or "4,501 of 4,502" if a real defect were left. */
+export const mutationFig = (mu: { caught: number; killable: number }): string => (mu.caught === mu.killable ? `All ${thousands(mu.killable)}` : `${thousands(mu.caught)} of ${thousands(mu.killable)}`);
 /** The survivors' verdicts as a sentence: "The one left is equivalent: …". */
 const leftWords = (left: string[]): string => left.length === 0 ? "" : left.length === 1 ? ` The one left is ${left[0]!.replace(/\.?$/, ".")}` : ` The ${left.length} left: ${left.join("; ").replace(/\.?$/, ".")}`;
 
@@ -191,7 +228,7 @@ export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGr
       fromWall("e-fuzz", "fuzzing", w),
       fromWall("e-tamper", "tamper-matrix", w),
       { id: "e-formal", fig: fm.states, label: "states of the payment state machine checked by TLC (TLA+): no error", note: `${countOf(fm.caught, fm.planted)} planted bugs caught, each with a trace. A model of the code, not the code; offline.`, tag: "test", rec: FORMAL_REC, also: [repoHref("formal/PurserPayment.tla"), "The model"] },
-      { id: "e-mutation", fig: countOf(mu.killed, mu.total), label: "planted bugs caught in the proof verifier (mutation testing)", note: `${mu.score}% after the new tests, ${mu.before}% before.${leftWords(mu.left)}${mu.partial ? " A partial run: most module groups are not measured yet." : ""} Offline.`, tag: "test", rec: "docs/evidence/mutation-testing.md" },
+      { id: "e-mutation", fig: mutationFig(mu), label: `planted bugs that can change what the code does, caught (mutation testing, ${mu.groups} module groups)`, note: `${thousands(mu.byRun)} by the run, ${thousands(mu.byHand)} more by a named test; Stryker's score ${mu.scoreBefore.toFixed(1)}% before the new tests, ${mu.scoreAfter.toFixed(1)}% after. ${thousands(mu.equivalent + mu.unreachable)} left out, each with its reason: no test can catch them (equivalent or unreachable). The proof verifier: ${mu.killed} of ${mu.total}, ${mu.score}% after its new tests, ${mu.before}% before.${leftWords(mu.left)}${mu.partial ? " A partial run: not every module group is measured yet." : ""} Offline.`, tag: "test", rec: "docs/evidence/mutation-testing.md" },
     ] },
     { id: "ev-supply", title: "Supply chain", items: [
       { id: "e-scan", fig: ci.fig, label: ci.label, note: `${ci.note} OSV-Scanner checks every lockfile daily; its ${vx.statements} findings are in CI tooling and test fixtures, none in the product, each with an OpenVEX statement.`, tag: "ci", rec: ".github/workflows/osv-scanner.yml", wall: "ci", go: ci.href, also: [repoHref("docs/security/vex/README.md"), "VEX"] },

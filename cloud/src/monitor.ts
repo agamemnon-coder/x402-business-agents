@@ -1,6 +1,7 @@
 // Monitoring (go-live hardening): the cloud's own health for an uptime monitor, a company's status for its owners, the
 // runner's health as it reports it, and the company's alert webhook: alert events POSTed to a URL an owner sets,
-// signed with HMAC-SHA256, retried three times, capped per hour and turned off after twenty failures in a row.
+// signed with HMAC-SHA256, retried three times, capped per hour and turned off after twenty failures in a row. The
+// signing secret is sealed at rest (30 Nov; ./sealedFields.ts): D1 holds it encrypted, bound to the company.
 
 import { z } from "zod";
 import { withinRate } from "./auth.js";
@@ -8,6 +9,7 @@ import { randomToken } from "./crypto.js";
 import { egressAllowed, egressProblem } from "./egress.js";
 import { logEvent } from "./log.js";
 import { MAIL_QUOTA } from "./mail.js";
+import { openFieldOrNull, sealField } from "./sealedFields.js";
 import type { Blobs, Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -96,7 +98,8 @@ export async function setWebhook(sql: Sql, tenantId: string, url: string, by: st
   const db = new TenantDb(sql, tenantId);
   const clean = hookUrl(url);
   const secret = `whsec_${randomToken(32).replace(/[^A-Za-z0-9_-]/g, "x")}`;
-  const row = { url: clean, secret, created_at: now.toISOString(), created_by: by, consecutive_failures: 0, last_attempt_at: null, last_status: null, disabled_at: null };
+  // Sealed before anything is written: without the sealing key nothing is stored (./sealedFields.ts).
+  const row = { url: clean, secret: await sealField("webhooks", tenantId, "main", secret), created_at: now.toISOString(), created_by: by, consecutive_failures: 0, last_attempt_at: null, last_status: null, disabled_at: null };
   const had = await db.one("webhooks", { id: "main" });
   await db.apply([had ? db.update("webhooks", { id: "main" }, row) : db.insert("webhooks", { id: "main", ...row })]);
   logEvent("info", "webhook.set", { tenant: tenantId, host: new URL(clean).hostname });
@@ -136,13 +139,20 @@ async function deliver(sql: Sql, tenantId: string, event: { type: string; alert?
     logEvent("warn", "webhook.refused_address", { tenant: tenantId, type: event.type });
     return false;
   }
+  // The secret as sealed for this company's row (or a plain one written before 30 Nov). One that does not open here
+  // (another company's, another key's) signs nothing, and nothing is sent.
+  const secret = await openFieldOrNull("webhooks", tenantId, "main", h.secret);
+  if (secret === null) {
+    logEvent("warn", "webhook.secret_unreadable", { tenant: tenantId, type: event.type });
+    return false;
+  }
   if (!(await withinRate(sql, `hook:${tenantId}`, now, { windowSec: 3600, max: HOOK_EVENTS_PER_HOUR }))) {
     logEvent("warn", "webhook.capped", { tenant: tenantId, type: event.type });
     return false;
   }
   const body = JSON.stringify({ id: `evt_${randomToken(12).replace(/[^A-Za-z0-9]/g, "x")}`, type: event.type, created_at: now.toISOString(), ...(event.alert ? { alert: event.alert } : {}), ...(event.data ? { data: event.data } : {}) });
   const t = Math.floor(now.getTime() / 1000);
-  const headers = { "content-type": "application/json", "user-agent": "PurserCloud-Webhook/1", "x-purser-signature": `t=${t},v1=${await hmacHex(h.secret, `${t}.${body}`)}` };
+  const headers = { "content-type": "application/json", "user-agent": "PurserCloud-Webhook/1", "x-purser-signature": `t=${t},v1=${await hmacHex(secret, `${t}.${body}`)}` };
   let status = 0;
   for (let attempt = 1; attempt <= HOOK_ATTEMPTS; attempt++) {
     try {

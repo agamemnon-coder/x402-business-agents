@@ -3,7 +3,8 @@
 // euros: supplierPaymentEur), an FX conversion (in euros: fxConversionEur), and an outside
 // agent's card whose monthly limit is above it (a conversion with the others to its currency one person approved within
 // the split window: fxPartsEurCents); at any amount, a supplier's new bank details and a change of the
-// agents' on-chain mandates (Kit 11's rebalance within the 20.00 total).
+// agents' on-chain mandates (Kit 11's rebalance within the 20.00 total). Since 30 Nov also, threshold or not, an
+// invoice or supplier payment far above what its payee is usually paid (src/policy/usualAmount.ts).
 
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
@@ -12,6 +13,7 @@ import { sodChanges } from "./policySod.js";
 import { policyValue } from "./rules.js";
 import { checkWindows } from "../world/settings.js";
 import { SPLIT_DAYS } from "../config/checkNumbers.js";
+import { twoPeopleReason } from "./usualAmount.js";
 
 export const FOUR_EYES_KEY = "approval.four_eyes_eur";
 
@@ -117,6 +119,9 @@ export function fourEyes(db: DB, p: Pick<ProposalRow, "kind" | "terms_json">, va
     }
     return sum > toCents(v);
   }
+  // 30 Nov (src/policy/usualAmount.ts): a supplier payment far above what its payee is usually paid, whatever the
+  // threshold: from its signed terms (two_people), else read live from the policy and the payee's paid history.
+  if (twoPeopleReason(db, p, value)) return true;
   if (v === "") return false;
   const threshold = toCents(v);
   const t = JSON.parse(p.terms_json) as { amount?: string; card?: { monthly?: string } };

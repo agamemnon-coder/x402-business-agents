@@ -7,6 +7,8 @@
 //   the reader     the parser; with ENGINE_CLAUDE "on", Claude under the caps (./claudeAccess.ts, ./spend.ts)
 //   the archive    the cloud's document store under t/<tenant>/vault/ (./vaultR2.ts): R2, or D1 without R2 (../blobsSql.ts)
 //   the read model the cloud's own applySync on D1 and R2 (./target.ts), fed with what changed
+//   checkpoints    30 Nov: signed audit checkpoints with a key derived from the secret PURSER_CLOUD_CHECKPOINT_KEY per
+//                  company, kept in the object's SQLite with the latest in D1 (./checkpoints.ts); off without the secret
 //
 // This file loads the whole engine. Nothing imports it statically: the object (./object.ts) loads it with import() on
 // a company's first engine call, so the Worker's own start does not pay for it (test/cloud-engine-bundle.test.ts).
@@ -36,6 +38,7 @@ import { d1Sql, r2Blobs, type D1Like, type R2Like } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
 import { tryClaudeAccess } from "./tryClaude.js";
+import { anchoring, companyCheckpoints, type CheckpointSecrets } from "./checkpoints.js";
 import { docChunks } from "./docChunks.js";
 import { SAMPLES } from "./samples.gen.js";
 import { cloudTarget } from "./target.js";
@@ -56,7 +59,7 @@ import { railStop } from "../../../src/policy/emergencyStop.js";
 export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
 /** What the host needs of the Worker's bindings: the cloud's database and document store, and the passkeys' relying party. */
 /** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them (../blobsSql.ts). */
-export interface HostEnv {
+export interface HostEnv extends CheckpointSecrets {
   DB: D1Like; DOCS?: R2Like; RP_ID: string; ORIGIN: string;
   /** "on": the engine may read with Claude, under the caps (./claudeAccess.ts). Unset: the parser reads, as before. */
   ENGINE_CLAUDE?: string;
@@ -114,6 +117,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
 
   const db = doDb(storage, "company");
   prepareDb(db, SCHEMA, LEDGER);
+  // Before the engine writes a row: the company's signed audit checkpoints, or off as before (./checkpoints.ts). The
+  // secrets are read here and nowhere else; the derived key stays in this isolate's memory.
+  const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS } });
   useDocStore(db, docChunks(storage));
   // The object's own table, do_state (./object.ts made it and keeps the company's id in it): the bank and the seed's mark live there too.
   const state = {
@@ -201,6 +207,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     proposeSecondKey: async (changes, by, byId) => host.proposeSecondKey(changes, by, byId),
     emergencyStop: async (stop, by, byId) => host.emergencyStop(stop, by, byId),
     approve: async (a) => kept(acts.approve(a)),
+    proposeCooldown: async (minutes, by, byId) => host.proposeCooldown(minutes, by, byId),
+    cancel: async (proposalId, by) => host.cancel(proposalId, by),
     retry: async (proposalId) => kept(acts.retry(proposalId)),
     sync: async () => kept(host.sync()),
     events: async (after, limit) => host.events(after, limit),
@@ -241,7 +249,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // The object does this itself (it must also forget this host); here for the interface's sake.
     wipe: async () => { await storage.deleteAll(); },
   };
-  return { api };
+  // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too.
+  return { api: anchoring(api, checkpoints) };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

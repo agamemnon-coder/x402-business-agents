@@ -301,6 +301,10 @@ export async function runSoak(d: SoakDeps): Promise<SoakResults> {
   setSetting(db, "treasury", "eur_floor", SOAK_EUR_FLOOR);
   setSetting(db, "treasury", "eur_obligations", "0.00");
   setSetting(db, "treasury", "usd_floor", "0.00");
+  // 30 Nov: the soak signs every payment with one virtual passkey (one person), as the run of 19 Nov did, before a
+  // supplier payment far above its payee's usual amount needed two people (src/policy/usualAmount.ts). Its payments vary
+  // by design, so the rule is off in this ledger only; the run's own checks (hash, read-back, negatives) are unchanged.
+  setSetting(db, "system", "approval.two_people_multiple", "off");
   res.setup.floors = { eur_floor: SOAK_EUR_FLOOR, usd_floor: "0.00", fx_free_eur: SOAK_FX_FREE_EUR };
   const auth = await enrol(db, new Date());
   let counter = 0;

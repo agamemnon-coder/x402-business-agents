@@ -101,7 +101,8 @@ export function figures(html: string): Figure[] {
         token, text: n.text.trim().replace(/\s+/g, " "),
         recs: n.stack.flatMap((e) => (e.attrs["data-rec"] ? e.attrs["data-rec"].split(/\s+/).filter(Boolean) : [])),
         hrefs: n.stack.map((e) => (e.tag === "a" ? e.attrs.href : undefined)).filter((h): h is string => !!h),
-        where: n.stack.filter((e) => e.attrs.id).map((e) => e.attrs.id).join(">"),
+        // The page's <main id="main"> (the header's skip link's target, 30 Nov) is every figure's, so it names no place.
+        where: n.stack.filter((e) => e.attrs.id && !(e.tag === "main" && e.attrs.id === "main")).map((e) => e.attrs.id).join(">"),
       });
     }
   }

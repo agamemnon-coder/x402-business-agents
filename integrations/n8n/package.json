@@ -18,7 +18,7 @@
     "nodes": ["dist/nodes/Purser/Purser.node.js"]
   },
   "devDependencies": {
-    "n8n-workflow": "*",
+    "n8n-workflow": "2.49.7",
     "typescript": "6.0.3"
   },
   "peerDependencies": {

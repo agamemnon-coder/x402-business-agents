@@ -83,6 +83,9 @@ ${PREMIUM_TOKENS}`;
  * --gut; siteHeader.ts gives those to the header alone.
  */
 export const HEADER_CSS = `/* Header: brand, four tabs and "More" (a <details>, no script), nothing else. */
+/* "Skip to content" (30 Nov audit): the first focusable element, out of sight until the keyboard reaches it. */
+a.skip { position: absolute; left: 12px; top: 10px; z-index: 50; display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow); font-weight: 650; font-size: 15px; text-decoration: none; }
+a.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 header.top { position: sticky; top: 0; z-index: 40; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
 header.top .wrap { display: flex; align-items: center; gap: 12px; height: 64px; }
 .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 750; font-size: 18px; letter-spacing: -.02em; text-decoration: none; }
@@ -303,7 +306,9 @@ export function header(current: PageKey | null, links?: HeaderLinks): string {
   // Site audit (19 Nov, docs/evidence/site-quality.md finding 2): the phone's badge line sat outside every landmark
   // (axe "region"). It is a labelled landmark of its own, an <aside> (a block, as the <div> was): it looks the same and
   // does not join the sticky header.
-  return `<header class="top"><div class="wrap"><a class="brand" href="${to("brand", "home")}" aria-label="Purser, home"><span class="mk">${icon("feather", 17)}</span><span class="nm">Purser</span></a>${awx("awx-h")}
+  // "Skip to content" (30 Nov audit): first in the header, to the page's <main id="main"> (page() gives the site's pages
+  // that id; Purser Cloud's pages carry it themselves). A same-page link, never rewritten by `links`.
+  return `<header class="top"><a class="skip" href="#main">Skip to content</a><div class="wrap"><a class="brand" href="${to("brand", "home")}" aria-label="Purser, home"><span class="mk">${icon("feather", 17)}</span><span class="nm">Purser</span></a>${awx("awx-h")}
 <nav class="tabs" aria-label="Main">${TABS.map(([k, label, href]) => `<a href="${to(k, href)}"${k === item ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}${moreHtml(current, links && ((l) => to(l.key, l.href))).replace('<div class="pmenu">', () => `<div class="pmenu">${sheetTop(item, to)}`)}</nav></div></header>
 <aside class="awx-row" aria-label="${AWX_ROW_LABEL}">${awx("awx-m")}</aside>`;
 }
@@ -553,6 +558,8 @@ export const OPEN_TARGET_JS = `(function () {
 
 /** A page around a body: one style, one script, the run's data in a data block ("<" escaped). */
 /** Every <title> is branded "Purser · <Page>" (review, 12 Nov); a title that already starts with Purser stays. */
+/** The page's first <main> gets id="main", the header's skip link's target, unless it has an id of its own. */
+export const withMainId = (body: string): string => body.replace(/<main\b(?![^>]*\sid=)/, '<main id="main"');
 export const pageTitle = (t: string) => (/^Purser\b/.test(t) ? t : `Purser · ${t}`);
 export function page(o: { title: string; description: string; /** The page's one canonical address (Home, served at / and /home). */ canonical?: string; tab: PageKey | null; css: string; body: string; data?: unknown; js?: string; stage?: boolean; source: string; real?: string[]; links?: [string, string][]; /** The partner pages' "Built on" strip (src/redesign/partners.ts builtOnHtml). */ builtOn?: string; /** A page's own footer in place of the site's (/business: one line). */ footer?: string }): string {
   // The judge tour (21 Nov, src/redesign/tour.ts): its bar's style and script on Home and on each stop of the tour that
@@ -581,7 +588,7 @@ ${PREMIUM_CSS}</style>
 </head>
 <body>
 ${header(o.tab)}
-${o.body}
+${withMainId(o.body)}
 ${o.footer ?? footer(o.source, o.real, o.links, o.builtOn)}
 ${script}
 </body>

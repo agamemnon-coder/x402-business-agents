@@ -30,6 +30,9 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(CSS)).toBe(snap.cssSha256);
     expect(sha(NAV_CSS)).toBe(snap.navCssSha256);
     expect(sha(MORE_CSS)).toBe(snap.moreCssSha256);
+    // 30 Nov, later: cssSha256 and pageSha256 renewed: the skip link, once focused, is at least 44 px high (a tap target).
+    // 30 Nov (site audit): header, cssSha256 and pageSha256 renewed: "Skip to content" first in the header (a.skip in
+    // HEADER_CSS, out of sight until focused) and the page's <main id="main">; nothing else in the header moved.
     // 21 Nov, later (review): pageSha256 renewed: a page whose main never names Alta says "Alta (formerly Metal)" at the
     // first mention in its footer (src/ui/formerly.ts).
     // 21 Nov (the owner's concept): header, More, nav and every hash renewed: dark violet tokens, the brand mark in violet,
@@ -49,6 +52,20 @@ describe("the site's header, byte for byte as before", () => {
 
 const CLOUD = "https://purser-try.max-31b.workers.dev/";
 
+describe("the header's skip link (30 Nov, site audit)", () => {
+  it("is the first focusable element of every page, and its target is the page's main", () => {
+    const html = page({ title: "T", description: "D", tab: "home", css: "", body: '<main class="x"><p>Body</p></main>', source: "s" });
+    const body = html.slice(html.indexOf("<body>"));
+    expect(body.indexOf('<a class="skip" href="#main">Skip to content</a>')).toBeGreaterThan(0);
+    expect(body.slice(0, body.indexOf('<a class="skip"'))).not.toMatch(/<(a|button|input|select|textarea|summary)\b/);
+    expect(html).toContain('<main id="main" class="x">');
+    // A main with its own id keeps it.
+    expect(page({ title: "T", description: "D", tab: "home", css: "", body: '<main id="own"></main>', source: "s" })).toContain('<main id="own">');
+    for (const k of ["try", "cloud", null] as const) expect(siteHeader(k).startsWith('<header class="top"><a class="skip" href="#main">Skip to content</a>')).toBe(true);
+    expect(CSS).toContain("a.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }");
+  });
+});
+
 describe("the cloud pages carry the site's header", () => {
   it("reads the site's origin from package.json's homepage", () => {
     const home = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { homepage: string }).homepage;
@@ -61,7 +78,7 @@ describe("the cloud pages carry the site's header", () => {
       const html = siteHeader(k);
       expect(shape(html)).toBe(shape(snap.header[String(k)]!));
       for (const h of hrefs(html)) {
-        if (h === "/try" || (h === "/" && k !== "try") || (h === CLOUD && k === "try") || h === `${CLOUD}try/negotiate`) continue;
+        if (h === "#main" || h === "/try" || (h === "/" && k !== "try") || (h === CLOUD && k === "try") || h === `${CLOUD}try/negotiate`) continue;
         expect(h.startsWith(`${SITE_ORIGIN}/`), h).toBe(true);
       }
     }

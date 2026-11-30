@@ -7,6 +7,7 @@ import worker, { alertsOf, connectOf, oidcOf, type Bindings } from "../cloud/src
 import { ENGINE_MODE } from "../cloud/src/engine/client.js";
 import type { D1Like } from "../cloud/src/store.js";
 import { RECOVERY_REQUESTS_SCHEMA } from "../cloud/src/recovery.js";
+import { isSealed, useFieldKey } from "../cloud/src/sealedFields.js";
 
 type V = string | number | null;
 /** D1's interface over better-sqlite3: bind, all, first, run, a batch in one transaction, exec. */
@@ -172,6 +173,30 @@ describe("the daily job", () => {
     b.DB.db.exec("DROP TABLE daily_counts; CREATE VIEW daily_counts AS SELECT 'x' AS day, 'y' AS metric, 1 AS n");
     await expect(worker.scheduled({}, b)).resolves.toBeUndefined();
     expect(errors.join("\n")).toMatch(/stats_prune_failed/);
+  });
+});
+
+describe("the sealing key for what a company gives the cloud to keep (30 Nov)", () => {
+  // A test key: 32 bytes, base64, not a secret.
+  const KEY = Buffer.from("worker-entry-test-key-not-secret").toString("base64");
+  const plainHook = (b: ReturnType<typeof bindings>) => b.DB.db.prepare("INSERT INTO chat_hooks (tenant_id, id, url, created_at, created_by) VALUES ('t_acme01', 'slack', 'https://hooks.slack.com/services/T0000TEST/B0000TEST/abcdefghijklmnop', '2026-11-01T00:00:00Z', 'u')").run();
+  const stored = (b: ReturnType<typeof bindings>) => (b.DB.db.prepare("SELECT url FROM chat_hooks").get() as { url: string }).url;
+  afterEach(() => useFieldKey(undefined));
+
+  it("comes from OAUTH_TOKEN_KEY, and the daily job seals the rows written before", async () => {
+    const b = bindings({ OAUTH_TOKEN_KEY: KEY });
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    plainHook(b);
+    await worker.scheduled({}, b);
+    expect(isSealed(stored(b))).toBe(true);
+  });
+
+  it("is none without OAUTH_TOKEN_KEY (whatever the process holds): the rows stay as they are", async () => {
+    const b = bindings();
+    await worker.fetch(new Request("https://cloud.test/v1/health"), b);
+    plainHook(b);
+    await worker.scheduled({}, b);
+    expect(stored(b)).toMatch(/^https:\/\/hooks\.slack\.com\//);
   });
 });
 

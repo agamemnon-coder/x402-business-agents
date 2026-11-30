@@ -15,9 +15,13 @@ export function exclusive<T>(fn: () => Promise<T> | T): Promise<T> {
   return run;
 }
 
-/** Holds money for a payment being executed (a conversion on its way, a payout not yet written), under its own key. */
+/**
+ * Holds money for a payment being executed (a conversion on its way, a payout not yet written), under its own key. A
+ * key held before by another proposal becomes this one's (30 Nov: two plans of one bill's attempt share the payout's
+ * request id, src/payouts/requestId.ts), so the hold is counted, and found stuck, by the proposal that holds it now.
+ */
 export function holdPayout(db: DB, proposalId: string, key: string, currency: string, cents: number): void {
-  db.prepare("INSERT INTO payout_reservations (key, proposal_id, currency, cents, status, updated_at) VALUES (?, ?, ?, ?, 'HELD', ?) ON CONFLICT(key) DO UPDATE SET currency = excluded.currency, cents = excluded.cents, status = 'HELD', updated_at = excluded.updated_at")
+  db.prepare("INSERT INTO payout_reservations (key, proposal_id, currency, cents, status, updated_at) VALUES (?, ?, ?, ?, 'HELD', ?) ON CONFLICT(key) DO UPDATE SET proposal_id = excluded.proposal_id, currency = excluded.currency, cents = excluded.cents, status = 'HELD', updated_at = excluded.updated_at")
     .run(key, proposalId, currency, Math.max(0, cents), new Date().toISOString());
 }
 

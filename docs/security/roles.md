@@ -35,6 +35,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | See the exact terms as signed (/try signing view) | `GET /v1/engine/proposals/{id}/terms` | yes | yes | yes | yes | yes | read |
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | never |
+| Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | never |
 | Pay with one's signature (/try) | `POST /v1/engine/proposals/{id}/pay` | no | yes | yes | no | no | never |
 | Reject a held invoice (/try) | `POST /v1/engine/invoices/{id}/reject` | no | yes | yes | no | no | never |
 | Start one's own approval passkey | `POST /v1/engine/passkey/start` | no | yes | yes | no | no | never |
@@ -46,6 +47,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Pay all approved (one batch proposal) | `POST /v1/engine/batch` | yes | yes | no | no | no | admin |
 | Run a failed approved payment again | `POST /v1/engine/proposals/{id}/retry` | yes | yes | no | no | no | admin |
 | Propose the CFO's rule for high-risk payments | `POST /v1/engine/policy/second-key` | yes | yes | no | no | no | admin |
+| Propose the CFO's cancel window | `POST /v1/engine/policy/cooldown` | yes | yes | no | no | no | admin |
 | Add a person | `POST /v1/users` | yes | yes | no | no | no | admin |
 | Start a person's passkey enrolment | `POST /v1/users/{id}/enrolment` | yes | yes | no | no | no | admin |
 | See the company's security events | `GET /v1/security/events` | yes | yes | no | no | no | admin |

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { receiveEmail, slugOf, type InboundEmail } from "../cloud/src/mail.js";
 import { purgeDay, purgeExpired } from "../cloud/src/privacy.js";
+import { recordSession } from "../cloud/src/sessions.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoices } from "../src/ap/store.js";
@@ -22,7 +23,7 @@ const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), s
 const DOMAIN = "in.purser.test";
 
 let c: TestCloud;
-let t: { id: string; key: string; owner: string };
+let t: { id: string; key: string; owner: string; session: string };
 let dir: string;
 let db: DB;
 beforeEach(async () => {
@@ -113,6 +114,28 @@ describe("privacy and retention", () => {
     const last = await c.req("POST", `/v1/users/${t.owner}/erase`, { key: t.key });
     expect(last.status).toBe(409);
     expect(last.json.error).toMatch(/last owner/);
+  });
+
+  // 30 Nov (GDPR layer): erasure used to end the person's sessions (session_gen) but keep their rows (network, user
+  // agent) until the prune, and kept an alert target that was the person's own address. Both go now, in its write.
+  it("erasure deletes the person's session rows and the e-mail alert targets that are their address, and records it", async () => {
+    const u = (await c.req("POST", "/v1/users", { key: t.key, body: { display_name: "Some Accountant", email: "Acc@Example.test", role: "accountant" } })).json.id as string;
+    await recordSession(c.env.sql, { tenantId: t.id, userId: u, userAgent: "Mozilla/5.0 (test)", ip: "198.51.100.7", now: c.clock.now, expiresAt: new Date(c.clock.now.getTime() + 3_600_000) });
+    for (const target of ["acc@example.test", "someone.else@example.test"]) expect((await c.req("POST", "/v1/alerts/targets", { key: t.session, body: { channel: "email", target } })).status).toBe(201);
+    const sessionsOf = async (id: string) => (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE tenant_id = ? AND user_id = ?", [t.id, id]))!.n;
+    const ownerSessions = await sessionsOf(t.owner);
+    expect(ownerSessions).toBeGreaterThan(0);
+    expect(await sessionsOf(u)).toBe(1);
+    const r = await c.req("POST", `/v1/users/${u}/erase`, { key: t.key });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ erased: u, sessions_removed: 1, alert_targets_removed: 1 });
+    expect(await sessionsOf(u)).toBe(0);
+    expect(await sessionsOf(t.owner)).toBe(ownerSessions);
+    const left = (await c.req("GET", "/v1/alerts", { key: t.session })).json.targets as { target: string }[];
+    expect(left.map((x) => x.target)).toEqual(["s***@example.test"]);
+    const detail = (await c.env.sql.first<{ detail: string }>("SELECT detail FROM erasures WHERE tenant_id = ? AND subject = ?", [t.id, u]))!.detail;
+    expect(detail).toMatch(/1 session\(s\) deleted/);
+    expect(detail).toMatch(/1 e-mail alert target\(s\) deleted/);
   });
 
   it("closes a company: access ends at once, records stay until seven full years after the last one, then go", async () => {
