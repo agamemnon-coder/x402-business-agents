@@ -115,7 +115,7 @@ describe("README badges", () => {
     expect(qualityLine).toContain("actions/workflows/github-code-scanning/codeql/badge.svg");
     expect(readme).not.toMatch(/\[!\[SLSA/);
     // 30 Nov (repo audit): mutation testing, every mutant that can change behaviour caught, from its record.
-    const caught = mutationCaught().replace(",", "%2C");
+    const caught = mutationCaught().replaceAll(",", "%2C");
     expect(qualityLine).toContain(`[![${mutationName}](https://img.shields.io/badge/mutation_tests-${caught}_of_${caught}_caught-15803d?style=flat-square&labelColor=0b1730)](docs/evidence/mutation-testing.md)`);
     expect(readFileSync(new URL("../docs/evidence/mutation-testing.md", import.meta.url), "utf8")).toContain(`Every mutant that can change what the code does is caught: ${mutationCaught()} of\n${mutationCaught()}.`);
     // REUSE: reuse lint runs in CI (job reuse) over REUSE.toml.
