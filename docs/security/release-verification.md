@@ -1,0 +1,158 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
+# Release verification: SLSA Build Level 3 and a reproducible build
+
+**Every release since v1.5.0 passes slsa-verifier, and its source tarball rebuilds from the tag byte for byte; both are checked again every night.**
+
+[![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](#slsa-build-level-3)&nbsp;[![reproducible build: source tarball, byte for byte](https://img.shields.io/badge/reproducible_build-source_tarball%2C_byte_for_byte-2563eb?style=flat-square&labelColor=0b1730)](#reproducible-build)&nbsp;[![release-verify](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml)
+
+[SLSA Build L3](#slsa-build-level-3) · [Reproducible build](#reproducible-build) · [The bill of materials](#the-bill-of-materials) · [Every night](#every-night) · [Run it yourself](#run-it-yourself) · [Verify a release](README.md#verify-a-release)
+
+</div>
+
+What a release is: `.github/workflows/release.yml` turns a version tag into a GitHub release with the source tarball
+(`git archive` of the tag), its CycloneDX bill of materials, `SHA256SUMS`, GitHub's Sigstore attestations and, from the
+SLSA project's generic generator, SLSA Build Level 3 provenance (`x402-business-agents-<tag>.slsa3.intoto.jsonl`). This
+page is what was checked on 30 November 2026, on a Linux machine outside CI, and what
+[release-verify.yml](../../.github/workflows/release-verify.yml) checks again every night and after every release run.
+
+```mermaid
+flowchart LR
+  T["Tag vX.Y.Z"] --> R["release.yml<br/>git archive, npm sbom"]
+  R --> G["slsa-github-generator<br/>isolated job, Sigstore"]
+  R --> P["GitHub release<br/>tarball, SBOM, SHA256SUMS"]
+  G --> P
+  P --> V["slsa-verifier<br/>source and tag pinned"]
+  T --> B["Rebuild from the tag<br/>git archive, twice"]
+  B --> C{"Same bytes as<br/>the release?"}
+  P --> C
+```
+
+## SLSA Build Level 3
+
+[slsa-verifier](https://github.com/slsa-framework/slsa-verifier) v2.7.1 (`slsa-verifier-linux-amd64`, SHA-256
+`946dbec729094195e88ef78e1734324a27869f03e2c6bd2f61cbc06bd5350339`, which is the hash the project lists in its
+`SHA256SUM.md`) against each release's files downloaded from GitHub, with the source and the tag pinned:
+
+```sh
+slsa-verifier verify-artifact x402-business-agents-v1.5.4.tar.gz x402-business-agents-v1.5.4.sbom.cdx.json \
+  --provenance-path x402-business-agents-v1.5.4.slsa3.intoto.jsonl \
+  --source-uri github.com/agamemnon-coder/x402-business-agents --source-tag v1.5.4
+```
+
+The output for v1.5.4 (30 November 2026):
+
+```text
+Verified build using builder "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@refs/tags/v2.1.0" at commit 4a089c6ec80552d31633bbb978b1abc239cb5a20
+Verifying artifact x402-business-agents-v1.5.4.tar.gz: PASSED
+
+Verified build using builder "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@refs/tags/v2.1.0" at commit 4a089c6ec80552d31633bbb978b1abc239cb5a20
+Verifying artifact x402-business-agents-v1.5.4.sbom.cdx.json: PASSED
+
+PASSED: SLSA verification passed
+```
+
+| Release | Tarball and bill of materials, tag pinned | `sha256sum -c SHA256SUMS` |
+|---|---|---|
+| v1.3.2 | **FAILED** with `--source-tag v1.3.2`: `verifying tag: invalid ref: "": unexpected ref type: ""`. PASSED without the tag. | OK |
+| v1.4.0 | PASSED | OK |
+| v1.5.0 | PASSED | OK |
+| v1.5.1 | PASSED | OK |
+| v1.5.2 | PASSED | OK |
+| v1.5.3 | PASSED | OK |
+| v1.5.4 (latest) | PASSED | OK |
+
+What it means: the provenance is signed (Sigstore) by the SLSA generator's own reusable workflow, which runs in jobs
+isolated from the build; it names this repository, the ref the release workflow ran on, the commit and the files'
+SHA-256. That is SLSA Build Level 3 for these files, as the SLSA project states it for this generator (its provenance
+format is SLSA provenance v0.2).
+
+v1.3.2 is the exception, and it is stated here: it was built by running release.yml by hand (`workflow_dispatch`) on the
+branch `claude/charming-maxwell-pezr3l`, so its provenance names that branch
+(`refs/heads/claude/charming-maxwell-pezr3l`, commit `09c7b960e`), not the tag; it verifies for this repository but not
+for the tag. v1.2.0 and v1.3.1 have no SLSA provenance (the generator was added after them). The badge is for the
+releases that pass with the tag pinned: v1.4.0 and every release since v1.5.0. The nightly check verifies the latest
+release with the tag pinned, so a release made the way v1.3.2 was would turn it red.
+
+## Reproducible build
+
+The tarball is `git archive --format=tar.gz --prefix=x402-business-agents-<tag>/` of the tag's commit. git writes every
+entry with the commit's time as its time, fixed modes and owner, and gzips it with its own built-in gzip, with no
+timestamp in the gzip header: the same commit gives the same bytes on any machine. No `SOURCE_DATE_EPOCH` is needed;
+the commit's time is the source date. [scripts/release-reproduce.sh](../../scripts/release-reproduce.sh) builds it twice
+from the tag and compares both with the hash in the release's `SHA256SUMS`:
+
+```text
+tag:              v1.5.4 (commit 4a089c6ec80552d31633bbb978b1abc239cb5a20)
+git:              git version 2.43.0
+published SHA-256: 779b7c26be15f35659aa9837347acdb828261f53a89ed9747982cb4b7432981e
+rebuild 1:        779b7c26be15f35659aa9837347acdb828261f53a89ed9747982cb4b7432981e
+rebuild 2:        779b7c26be15f35659aa9837347acdb828261f53a89ed9747982cb4b7432981e
+REPRODUCED: x402-business-agents-v1.5.4.tar.gz rebuilt from the tag is the published file, byte for byte
+```
+
+v1.5.0, v1.5.1, v1.5.2 and v1.5.3 reproduced the same way (30 November 2026). The published files were built on
+GitHub's `ubuntu-24.04` runner; the rebuild here used git 2.43.0 on another Linux machine. What could break it: a git
+whose built-in gzip or tar writer changes its output (none has since git 2.38 made the built-in gzip the default); the
+nightly run would show it.
+
+## The bill of materials
+
+The release's CycloneDX file (`npm sbom --sbom-format cyclonedx --omit dev` on a clean `npm ci` of the tag) is
+reproducible in content, not yet byte for byte: npm writes a random `serialNumber` and the time of the run
+(`metadata.timestamp`) into it. With those two fields set aside, a rebuild with the same npm (10.9.4, the one Node
+22.22.0 ships, as release.yml used for v1.5.4) in a folder of the same name (npm names the root component after the
+folder) is the published file, line for line:
+
+```text
+SAME: 10306 lines, with only serialNumber and metadata.timestamp set aside
+```
+
+A rebuild with another npm (10.9.9) differs in one more line, the tool's version, and in a folder named otherwise, in
+the root component's name; both are expected. [scripts/sbom-reproducible.mjs](../../scripts/sbom-reproducible.mjs)
+compares the two that way (`compare`), and can make the file reproducible byte for byte (`normalise`: the serial
+number derived from the commit, the timestamp from the commit's time). Making the release's bill of materials
+byte-for-byte reproducible needs one change in release.yml, the owner's (below); until then only the tarball's badge
+is claimed.
+
+### The change release.yml needs (owner)
+
+In the job `release`, step "Bill of materials (CycloneDX, runtime dependencies)", after `npm sbom ...`, normalise the
+two fields with the commit and its time, before `SHA256SUMS` is written:
+
+```sh
+npm sbom --sbom-format cyclonedx --omit dev > "$RUNNER_TEMP/sbom.raw.json"
+node scripts/sbom-reproducible.mjs normalise "$RUNNER_TEMP/sbom.raw.json" \
+  "dist/x402-business-agents-$TAG.sbom.cdx.json" "$TAG_COMMIT" "$(git log -1 --format=%ct "$TAG_COMMIT")"
+```
+
+The script must be in the tagged commit (it is, from the first tag after this page is merged). The nightly check then
+compares the bill of materials byte for byte too (replace `compare` with a `normalise` of the rebuild and `cmp`).
+
+## Every night
+
+[release-verify.yml](../../.github/workflows/release-verify.yml), at 02:41 UTC, after every run of release.yml that
+succeeds, and on demand (with a tag):
+
+| Job | What it runs | Fails when |
+|---|---|---|
+| `slsa` | slsa-verifier v2.7.1, downloaded and checked against its SHA-256, on the latest release's tarball and bill of materials | the provenance does not verify for this repository and tag |
+| `reproduce` | the tag checked out where release.yml checks it out; `scripts/release-reproduce.sh` (the tarball, twice); the tag's Node, `npm ci --ignore-scripts`, `npm sbom`, `scripts/sbom-reproducible.mjs compare` | a rebuild differs from the published tarball, or the bill of materials differs in anything but the two random fields |
+
+Read-only: a read token, no credentials kept, nothing uploaded. Every step is pinned (Actions by commit SHA, the
+verifier by SHA-256) and the runner hardened (Harden-Runner, auditing egress).
+
+## Run it yourself
+
+```sh
+gh release download v1.5.4 -R agamemnon-coder/x402-business-agents
+sha256sum -c SHA256SUMS
+slsa-verifier verify-artifact x402-business-agents-v1.5.4.tar.gz --provenance-path x402-business-agents-v1.5.4.slsa3.intoto.jsonl \
+  --source-uri github.com/agamemnon-coder/x402-business-agents --source-tag v1.5.4
+git clone https://github.com/agamemnon-coder/x402-business-agents && cd x402-business-agents
+scripts/release-reproduce.sh v1.5.4
+```
+
+The full steps, with `gh attestation verify` for GitHub's own attestations: [Verify a release](README.md#verify-a-release).

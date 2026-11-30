@@ -1,0 +1,144 @@
+# Release verification (30 November): every night, after every release workflow run and on demand, the latest GitHub
+# release (or the tag named) is checked the way anyone outside can check it, read-only:
+#   slsa:       slsa-verifier (pinned by version and SHA-256) checks the release's SLSA Build Level 3 provenance,
+#               x402-business-agents-<tag>.slsa3.intoto.jsonl from slsa-github-generator, against the tarball and the
+#               bill of materials, for this repository and that tag.
+#   reproduce:  the source tarball is rebuilt from the tag, twice, the way release.yml builds it (git archive), and
+#               must be the published file byte for byte (scripts/release-reproduce.sh); the bill of materials is
+#               rebuilt with the tag's Node and npm in a folder of the same name and must be the published one with only
+#               the two fields npm randomises set aside (scripts/sbom-reproducible.mjs).
+# What each check means and how to run it yourself: docs/security/release-verification.md. Nothing is written: a
+# read-only token, no credentials kept, nothing uploaded but the job summary.
+#
+# A release published by release.yml (with GITHUB_TOKEN) starts no `release: published` workflow, so this one follows
+# the release workflow itself (workflow_run, on a successful run).
+name: release-verify
+on:
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_run:
+    workflows: [release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release tag to verify (default: the latest release)"
+        required: false
+        type: string
+permissions: {}
+# `shell: bash` runs every step with -eo pipefail, so a check piped into tee still fails its step.
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+env:
+  SLSA_VERIFIER_VERSION: v2.7.1
+  # slsa-verifier-linux-amd64 v2.7.1, from the project's own SHA256SUM.md (and checked on a download, 30 Nov 2026).
+  SLSA_VERIFIER_SHA256: 946dbec729094195e88ef78e1734324a27869f03e2c6bd2f61cbc06bd5350339
+jobs:
+  slsa:
+    name: SLSA L3 provenance (slsa-verifier)
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # read the releases
+    env:
+      TAG_INPUT: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Which release
+        run: |
+          tag="${TAG_INPUT:-$(gh api "repos/$REPO/releases/latest" --jq .tag_name)}"
+          printf '%s' "$tag" | grep -Eq '^v[0-9A-Za-z._-]+$' || { echo "::error::not a version tag: $tag"; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: slsa-verifier, pinned by SHA-256
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bin/slsa-verifier" \
+            "https://github.com/slsa-framework/slsa-verifier/releases/download/$SLSA_VERIFIER_VERSION/slsa-verifier-linux-amd64"
+          echo "$SLSA_VERIFIER_SHA256  $RUNNER_TEMP/bin/slsa-verifier" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bin/slsa-verifier"
+          "$RUNNER_TEMP/bin/slsa-verifier" version
+      - name: Download the release
+        run: |
+          mkdir release && cd release
+          gh release download "$TAG" -R "$REPO" \
+            -p SHA256SUMS -p "x402-business-agents-$TAG.tar.gz" -p "x402-business-agents-$TAG.sbom.cdx.json" \
+            -p "x402-business-agents-$TAG.slsa3.intoto.jsonl"
+          sha256sum -c SHA256SUMS
+      - name: Verify the SLSA provenance
+        working-directory: release
+        run: |
+          "$RUNNER_TEMP/bin/slsa-verifier" verify-artifact \
+            "x402-business-agents-$TAG.tar.gz" "x402-business-agents-$TAG.sbom.cdx.json" \
+            --provenance-path "x402-business-agents-$TAG.slsa3.intoto.jsonl" \
+            --source-uri "github.com/$REPO" --source-tag "$TAG" 2>&1 | tee verifier.log
+          echo "$TAG: $(grep -E '^PASSED|^FAILED' verifier.log | tail -1) (slsa-verifier $SLSA_VERIFIER_VERSION)" >> "$GITHUB_STEP_SUMMARY"
+
+  reproduce:
+    name: Reproducible build (tarball and bill of materials)
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the repository with its tags and read the releases
+    env:
+      TAG_INPUT: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Which release
+        run: |
+          tag="${TAG_INPUT:-$(gh api "repos/$REPO/releases/latest" --jq .tag_name)}"
+          printf '%s' "$tag" | grep -Eq '^v[0-9A-Za-z._-]+$' || { echo "::error::not a version tag: $tag"; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      # The tag checked out where release.yml checks it out (the workspace, a folder named x402-business-agents: npm
+      # names the bill of materials' root component after it), with the whole history, so this workflow's own commit
+      # is there too for the two scripts below (an older tag does not have them).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: The verification scripts, from this workflow's commit
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          for f in release-reproduce.sh sbom-reproducible.mjs; do git show "$GITHUB_SHA:scripts/$f" > "$RUNNER_TEMP/tools/$f"; done
+          chmod +x "$RUNNER_TEMP/tools/release-reproduce.sh"
+      - name: Download the published files
+        run: |
+          mkdir -p "$RUNNER_TEMP/published" && cd "$RUNNER_TEMP/published"
+          gh release download "$TAG" -R "$REPO" -p SHA256SUMS -p "x402-business-agents-$TAG.sbom.cdx.json"
+          sha256sum -c --ignore-missing SHA256SUMS
+      - name: Rebuild the source tarball and compare
+        run: |
+          "$RUNNER_TEMP/tools/release-reproduce.sh" "$TAG" "$RUNNER_TEMP/published/SHA256SUMS" | tee "$RUNNER_TEMP/tarball.log"
+          tail -1 "$RUNNER_TEMP/tarball.log" >> "$GITHUB_STEP_SUMMARY"
+      # The bill of materials as release.yml makes it: the tag's Node (.nvmrc, or 22.22.0 for a tag from before it, as
+      # release.yml does; the file written here is not part of the tarball), npm ci without install scripts, npm sbom.
+      - name: Node version (the tag's .nvmrc)
+        run: test -f .nvmrc || echo 22.22.0 > .nvmrc
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Rebuild the bill of materials and compare
+        run: |
+          echo "node $(node --version), npm $(npm --version)"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm sbom --sbom-format cyclonedx --omit dev > "$RUNNER_TEMP/rebuilt.sbom.cdx.json"
+          node "$RUNNER_TEMP/tools/sbom-reproducible.mjs" compare \
+            "$RUNNER_TEMP/published/x402-business-agents-$TAG.sbom.cdx.json" "$RUNNER_TEMP/rebuilt.sbom.cdx.json" | tee "$RUNNER_TEMP/sbom.log"
+          echo "$TAG bill of materials: $(tail -1 "$RUNNER_TEMP/sbom.log")" >> "$GITHUB_STEP_SUMMARY"
