@@ -2,27 +2,32 @@
 // internal ids (sourcing, support, treasury); people see the names below.
 
 import { PRICING_LABEL, PRICING_LINE } from "./pricing.js";
+import { SITE_URL } from "../ui/siteUrl.js";
 
 export const PRODUCT = "Purser";
 
 /**
- * The address for a pilot or a partnership (the owner, 20 Nov: public on purpose), on one line at the very bottom of the
- * site's footer (src/redesign/ui.ts footer) and behind the design-partner link.
+ * The footer's line before its Contact link (the pilot's form, src/redesign/ui.ts footer). 30 Nov, the owner: the
+ * personal address only on /privacy (src/redesign/privacy.ts PRIVACY_CONTACT, the controller's contact); no other page,
+ * README, llms.txt or generated pack carries it, so there is no contact address here any more.
  */
-export const CONTACT_EMAIL = "max.geurtsen@outlook.com";
 export const CONTACT_LINE = "Pilot or partnership?";
 /**
- * Where a company that wants to use Purser goes (review 9 Nov: no call to action anywhere). Empty until Max gives the
- * address; while empty, nothing shows. Once set (an https: or mailto: URL), the link shows on Home, on /try/sign's
- * closing card and, by hand, in the README (its Links; test/design-partner.test.ts keeps the README in step).
- * Set on 20 Nov (the owner): the contact address above.
+ * Where a company that wants to use Purser goes (review 9 Nov: no call to action anywhere). Once set (an https: or
+ * mailto: URL), the link shows on /try/sign's closing card and, by hand, in the README (its Links;
+ * test/design-partner.test.ts keeps the README in step). Set on 20 Nov to a mailto; 30 Nov, the owner: the pilot's form
+ * on /business, by its full address (the README links it; /try/sign and Home use the same form's path, below).
  */
-export const DESIGN_PARTNER_URL = `mailto:${CONTACT_EMAIL}`;
+export const DESIGN_PARTNER_URL = `${SITE_URL}/business#pilot`;
 // 21 Nov (Max): the 30-Day Founding Partner Pilot; its CTA says so everywhere (/business, Home's pilot step, /try/sign, README).
 export const DESIGN_PARTNER_LABEL = "Become a Founding Partner";
-/** The design-partner link as HTML, or "" while there is no valid address. */
+/** Home's Founding Partner link (30 Nov, buyer review): the pilot's form on /business, like Home's other calls to action. */
+export const HOME_PARTNER_HREF = "business#pilot";
+/** /try/sign's (30 Nov): the same form by its path from the site's root (the page is at /try/sign; nothing off-site). */
+export const SIGN_PARTNER_HREF = "/business#pilot";
+/** The design-partner link as HTML (an https: or mailto: URL, or a page of this site), or "" while there is none. */
 export function designPartnerHtml(url: string = DESIGN_PARTNER_URL): string {
-  if (!/^(https:\/\/|mailto:)[^\s"'<>]+$/.test(url)) return "";
+  if (!/^(https:\/\/|mailto:)[^\s"'<>]+$/.test(url) && !/^\/?[a-z][a-z0-9/-]*(#[a-z][a-z0-9-]*)?$/.test(url)) return "";
   return `<p class="partner"><a href="${url.replace(/&/g, "&amp;")}">${DESIGN_PARTNER_LABEL} →</a></p>`;
 }
 /**

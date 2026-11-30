@@ -27,7 +27,7 @@ import { CHROME, checkTaps } from "./tapTargets.js";
 import { ICC_RUN_EXTRA_WORDS, iccRecordIn } from "../../src/redesign/iccBlock.js";
 import { METAL_CSP } from "../../src/servers/dashboard.js";
 import { committedWall } from "../../src/redesign/evidenceWall.js";
-import { pilotMailto } from "../../src/redesign/business.js";
+import { PILOT_CONTACT } from "../../src/redesign/business.js";
 import { receivedLine } from "../../src/business/pilotRequest.js";
 
 const args = process.argv.slice(2);
@@ -974,9 +974,9 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         const f = { name: "Ada Jansen", company: "Northwind B.V.", email: "ada@northwind.example", message: "Pages check" };
         for (const k of ["name", "company", "email", "message"] as const) await page.fill(`#pilot-form [name="${k}"]`, f[k]);
         if (!(await page.evaluate(`document.getElementById("pilot-form").checkValidity()`))) fail(`/business ${tag}: the filled pilot form does not validate`);
-        // The fallback mail the script puts on the link should the post fail: the browser's copy builds the page's own (pilotMailto).
-        const mail = await page.evaluate((form) => { const g = globalThis as unknown as { __purserPilot?: { build(x: typeof form): string } }; return g.__purserPilot ? g.__purserPilot.build(form) : ""; }, f);
-        if (mail !== pilotMailto(f)) fail(`/business ${tag}: the fallback mail is not the page's own (${mail})`);
+        // 30 Nov, the owner: the personal address only on /privacy; the form's fallback is the contact there, no mailto.
+        if (await page.getAttribute("#pilot-contact", "href") !== PILOT_CONTACT) fail(`/business ${tag}: the fallback is not the contact on /privacy`);
+        if (await page.locator('a[href^="mailto:"]').count()) fail(`/business ${tag}: a mailto link on the page`);
         // Once, on the local relay (the Worker's own code): a double click stores one request, and the page says "Received".
         if (judgeBase && relay && !pilotArrived) {
           pilotArrived = true;

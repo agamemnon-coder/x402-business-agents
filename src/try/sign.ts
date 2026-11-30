@@ -23,7 +23,7 @@
 
 import { esc, icon, iconSet, page } from "../redesign/ui.js";
 import { REPO_URL } from "../submission/deck.js";
-import { designPartnerHtml, DESIGN_PARTNER_URL, FILM_URL } from "../config/brand.js";
+import { designPartnerHtml, SIGN_PARTNER_HREF, FILM_URL } from "../config/brand.js";
 import { cfoApproval, recordedQuote, tryLocks } from "./examples.js";
 import { RECEIPT_FORMAT } from "./receipt.js";
 import { AGENTS, MCC_WORDS } from "../config/policy.js";
@@ -1632,7 +1632,7 @@ const euro = (s: string) => { const [i, c] = s.split("."); return `€${i!.repla
 export const trySignCss = () => CSS + DIAGRAM_STEPS + MOTION + STAGE;
 
 /** The page, its links and assets absolute (it answers at /try/sign, one level down). */
-export function trySignPage(partnerUrl: string = DESIGN_PARTNER_URL): string {
+export function trySignPage(partnerUrl: string = SIGN_PARTNER_HREF): string {
   const locks = tryLocks().map((l) => ({ ...l, href: /^https?:\/\//.test(l.href) ? l.href : `/${l.href}` }));
   const W = TRY_SIGN_SCREENS;
   const scr = (n: number, inner: string, extra = "") => `<section class="card scr" id="scr-${n}" data-screen="${n}"${n === 0 ? "" : " hidden"}${extra}>\n${inner}\n</section>`;

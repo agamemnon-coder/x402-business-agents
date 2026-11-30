@@ -1,21 +1,26 @@
-// /watch: the film, as a product page (the owner, 12 Nov: "the watch page needs an upgrade, heavily"). A dark,
-// cinematic hero with the poster (a real frame of the film: Home's hero, src/film/stills/) and its play button; a rail
-// of chapters, each with a thumbnail of its first shot (a plain tile where the chapter opens on footage the owner has
-// not recorded yet), that jump in the film once it is there; a strip of the runs the film shows, each linking its own
-// record; the honest labels; the transcript folded; and the next step, try it yourself. Calm and short.
-// Two states, one constant (src/config/film.ts): no YouTube id, the poster says "Film coming" and the page has no
-// script; with one, the player from youtube-nocookie.com takes the poster's place on click. The site cannot serve the
-// film itself (a Worker answers with at most a few MB; the film is about 30 MB), so there is no hosted-file state.
-// Motion (the poster's slow drift, the play button's pulse, the rail rising in) stops under prefers-reduced-motion
-// (src/redesign/ui.ts). Everything comes from the walkthrough's cut list, so the times and words are the film's own.
+// /watch: the demo, as a product page (the owner, 12 Nov: "the watch page needs an upgrade, heavily"). A dark,
+// cinematic hero with the poster (a real frame of Purser's film: Home's hero, src/film/stills/) and its play button; the
+// honest labels; a strip of runs, each linking its own record; the other published video; and the next step, try it
+// yourself. Calm and short.
+// 30 Nov (buyer review, on the live site): the page said "The film · 4:43", "Film coming" and "Metal" while Home, the
+// README and /proof link the published demo (3:15, YouTube). It now plays that same demo (src/config/brand.ts DEMO_URL),
+// says its length, and names Alta (formerly Metal). The longer walkthrough (src/film/cuts.ts, about 4:43) is not
+// published, so its chapters and transcript are no longer shown here; filmFacts() keeps them for when it is.
+// The site cannot serve the video itself (a Worker answers with at most a few MB), so the player is youtube-nocookie.com's,
+// loaded only on click (the page's CSP allows that frame and its one script, nothing more).
+// Motion (the poster's slow drift, the play button's pulse) stops under prefers-reduced-motion (src/redesign/ui.ts).
 
-import { FILM_YOUTUBE_ID, filmId } from "../config/film.js";
-import { WALKTHROUGH, chapters, clock, narration, resolveCut, total, type Placed } from "../film/cuts.js";
+import { DEMO_URL, PROMO_LINK, PROMO_URL } from "../config/brand.js";
+import { filmId } from "../config/film.js";
+import { WALKTHROUGH, chapters, narration, resolveCut, total, type Placed } from "../film/cuts.js";
 import { LABELS, runsSeen, type RunShown } from "../film/key.js";
 import { filmStills, stillAsset } from "../film/stills.js";
 import { esc, icon, page, TRY_URL } from "./ui.js";
 
 const EMBED = "https://www.youtube-nocookie.com";
+
+/** The published demo /watch plays: the video Home, the README and /proof link (DEMO_URL), and its length. */
+export const WATCH_VIDEO = { id: /youtu\.be\/([A-Za-z0-9_-]{11})/.exec(DEMO_URL)![1]!, url: DEMO_URL, length: "3:15" } as const;
 
 const CSS = `.film { padding: 0 0 48px; }
 .film .wrap { max-width: 1160px; }
@@ -36,26 +41,10 @@ button.poster, a.poster { cursor: pointer; }
 .pb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(238,241,246,.6); animation: ping 2.4s cubic-bezier(.2,.6,.3,1) infinite; }
 @keyframes ping { from { transform: scale(1); opacity: .9; } to { transform: scale(1.65); opacity: 0; } }
 button.poster:hover .pb, button.poster:focus-visible .pb { transform: translate(-50%, -50%) scale(1.06); }
-.soon { display: inline-flex; align-items: center; gap: 8px; padding: 10px 15px; border-radius: 999px; background: rgba(238,241,246,.1); border: 1px solid rgba(238,241,246,.24); font: 650 15px/1 Inter, system-ui, sans-serif; white-space: nowrap; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .len { font: 650 15px/1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; padding: 8px 12px; border-radius: 999px; background: rgba(10,12,17,.6); white-space: nowrap; }
 ul.labels { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; }
 ul.labels li { font: 600 13.5px/1 Inter, system-ui, sans-serif; color: #c3c9d6; padding: 8px 12px; border-radius: 999px; border: 1px solid #2c3242; background: rgba(18,21,29,.7); }
-/* Chapters: a rail of thumbnails, each its first shot. */
-.sec { margin-top: 30px; }
-.sec h2 { font-size: 15px; font-weight: 750; letter-spacing: .04em; color: var(--faint); text-transform: uppercase; margin: 0 0 12px; }
-ol.rail { list-style: none; margin: 0 calc(-1 * var(--gut)); padding: 4px var(--gut) 14px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 248px); gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--gut); scrollbar-width: thin; }
-ol.rail li { scroll-snap-align: start; animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
-${Array.from({ length: 16 }, (_, i) => `ol.rail li:nth-child(${i + 1}) { animation-delay: ${80 + i * 50}ms; }`).join(" ")}
-@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-.ch { display: block; text-decoration: none; color: var(--text); border-radius: 16px; }
-.ch .th { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #12151d; border: 1px solid var(--border); }
-.ch .th img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .35s ease; }
-a.ch:hover .th img, a.ch:focus-visible .th img { transform: scale(1.05); }
-.ch .th time { position: absolute; left: 8px; bottom: 8px; font: 650 13px/1 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #eef1f6; background: rgba(10,12,17,.78); padding: 5px 8px; border-radius: 8px; }
-.ch .tile { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 8px; background: radial-gradient(80% 80% at 70% 20%, #22314a, #12151d 70%); color: #c3c9d6; font: 600 13px/1.2 Inter, system-ui, sans-serif; }
-.ch .tile .i { width: 26px; height: 26px; color: #a0c4ff; }
-.ch b { display: block; margin-top: 9px; font-size: 15.5px; font-weight: 650; line-height: 1.3; }
-/* The runs the film shows, each with its record. */
+/* The runs behind it, each with its record. */
 ul.runs { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
 ul.runs a { display: grid; gap: 6px; height: 100%; padding: 16px 16px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); text-decoration: none; color: var(--text); transition: border-color .2s ease, transform .2s ease; }
 ul.runs a:hover, ul.runs a:focus-visible { border-color: var(--accent); transform: translateY(-2px); }
@@ -64,15 +53,13 @@ ul.runs .rl .i { color: var(--ok); }
 ul.runs .rl time { margin-left: auto; font-weight: 600; color: var(--faint); font-size: 13.5px; }
 ul.runs span.tx { font-size: 15px; color: var(--muted); line-height: 1.45; }
 ul.runs span.go { font: 650 13.5px/1 Inter, system-ui, sans-serif; color: var(--accent); margin-top: auto; padding-top: 4px; }
-details.tr { margin-top: 28px; padding: 4px 20px; }
-details.tr > summary { cursor: pointer; font-weight: 700; font-size: 16.5px; padding: 12px 0; min-height: 44px; display: flex; align-items: center; gap: 8px; }
-ol.lines { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
-ol.lines li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; font-size: 15.5px; line-height: 1.5; }
-ol.lines time { font-variant-numeric: tabular-nums; color: var(--faint); font-size: 14.5px; padding-top: 1px; }
-ol.lines small { display: block; font-size: 13.5px; font-weight: 650; color: var(--faint); letter-spacing: .02em; }
+.sec { margin-top: 30px; }
+.sec h2 { font-size: 15px; font-weight: 750; letter-spacing: .04em; color: var(--faint); text-transform: uppercase; margin: 0 0 12px; }
+.hero .about { color: #c3c9d6; font-size: 16px; line-height: 1.5; margin: 14px 0 0; max-width: 60em; }
+.hero .about a { color: #a0c4ff; }
 .fnext { margin: 26px 0 0; }
 @media (max-width: 640px) {
-  .hero { padding: 24px 0 22px; } .soon, .len { font-size: 13.5px; padding: 8px 11px; }
+  .hero { padding: 24px 0 22px; } .len { font-size: 13.5px; padding: 8px 11px; }
   /* On a phone the labels and the runs are rails too: one row each, swiped, so the page stays short. */
   ul.labels, ul.runs { margin-left: calc(-1 * var(--gut)); margin-right: calc(-1 * var(--gut)); padding: 0 var(--gut) 8px; display: grid; grid-auto-flow: column; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--gut); scrollbar-width: none; }
   ul.labels { grid-auto-columns: max-content; } ul.runs { grid-template-columns: none; grid-auto-columns: 82%; }
@@ -84,13 +71,10 @@ const JS = `(function () {
   function play(t) {
     var f = document.createElement("iframe");
     f.src = "${EMBED}/embed/" + id + "?autoplay=1&rel=0&start=" + Math.max(0, t | 0);
-    f.title = "Purser: the film"; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.setAttribute("allowfullscreen", "");
+    f.title = "Purser: the demo"; f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.setAttribute("allowfullscreen", "");
     box.textContent = ""; box.appendChild(f);
   }
   document.getElementById("play").addEventListener("click", function () { play(0); });
-  document.querySelectorAll("a[data-t]").forEach(function (a) {
-    a.addEventListener("click", function (e) { e.preventDefault(); play(+a.getAttribute("data-t")); box.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); });
-  });
 })();`;
 
 /** A chapter's thumbnail: its first shot's still (the first of its shots that has one), or a tile for the owner's footage. */
@@ -109,40 +93,34 @@ export function filmFacts(placed: Placed[] = resolveCut(WALKTHROUGH), stills: Re
   return { seconds: total(placed), chapters: cards, rows, poster: stillAsset("poster.webp") in stills ? stillAsset("poster.webp") : null };
 }
 
-/** /watch. `id`: the film's YouTube id (default: the configured one); null or invalid: the page without a film. */
+/** /watch. `id`: the YouTube id to play (default: the published demo); null or invalid: the poster links to the demo. */
 export function filmWatchPage(o: { id?: string | null; runs?: RunShown[] } = {}): string {
-  const id = o.id === undefined ? filmId(FILM_YOUTUBE_ID) : o.id === null ? null : filmId(o.id);
+  const id = o.id === undefined ? WATCH_VIDEO.id : o.id === null ? null : filmId(o.id);
   const f = filmFacts();
   const runs = o.runs ?? runsSeen();
-  const len = clock(f.seconds);
+  const len = WATCH_VIDEO.length;
   const img = f.poster ? `<img src="assets/${f.poster}" alt="" width="1600" height="900" fetchpriority="high">` : "";
-  // The frame carries its own title (Home's hero); the poster adds only the length, or that the film is coming.
   const over = (right: string) => `<span class="over">${right}</span>`;
   const poster = id
-    ? `<button class="poster" id="play" type="button" aria-label="Play the film (${len})">${img}<span class="pb">${icon("play", 40)}</span>${over(`<span class="len">${len}</span>`)}</button><noscript><a class="poster" href="https://youtu.be/${id}">${img}${over(`<span class="len">Watch on YouTube ↗</span>`)}</a></noscript>`
-    : `<div class="poster" role="img" aria-label="A frame of the film; the film is coming">${img}${over(`<span class="soon">${icon("clock", 16)}Film coming · ${len}</span>`)}</div>`;
-  const thumb = (c: ChapterCard) => `<span class="th">${c.still ? `<img src="assets/${c.still}" alt="" width="480" height="270" loading="lazy">` : `<span class="tile">${icon(c.tile!.icon, 26)}${esc(c.tile!.label)}</span>`}<time>${clock(c.at)}</time></span><b>${esc(c.title)}</b>`;
-  const rail = f.chapters.map((c) => id
-    ? `<li><a class="ch" href="https://youtu.be/${id}?t=${c.at}" data-t="${c.at}">${thumb(c)}</a></li>`
-    : `<li><span class="ch">${thumb(c)}</span></li>`).join("");
+    ? `<button class="poster" id="play" type="button" aria-label="Play the demo (${len})">${img}<span class="pb">${icon("play", 40)}</span>${over(`<span class="len">${len}</span>`)}</button><noscript><a class="poster" href="https://youtu.be/${id}">${img}${over(`<span class="len">Watch on YouTube ↗</span>`)}</a></noscript>`
+    : `<a class="poster" href="${esc(WATCH_VIDEO.url)}" target="_blank" rel="noopener" aria-label="Watch the demo on YouTube (${len}, opens in a new tab)">${img}${over(`<span class="len">Watch on YouTube ↗</span>`)}</a>`;
   const body = `<main class="film">
 <section class="hero"><div class="wrap">
-  <p class="eyebrow">The film · ${len}</p>
-  <h1>Purser, in under five minutes</h1>
+  <p class="eyebrow">The demo · ${len}</p>
+  <h1>Purser, the demo in ${len}</h1>
   <div class="player" id="player"${id ? ` data-id="${id}"` : ""}>${poster}</div>
   <ul class="labels" aria-label="What is real and what is simulated">${LABELS.map((l) => `<li>${esc(l.text)}</li>`).join("")}</ul>
+  <p class="about">The video in the hackathon submission, the same one Home, /proof and the README link. Also on YouTube: <a href="${esc(PROMO_URL)}" target="_blank" rel="noopener">${esc(PROMO_LINK)}&nbsp;↗</a>.</p>
 </div></section>
 <div class="wrap">
-  <section class="sec" aria-labelledby="h-ch"><h2 id="h-ch">Chapters</h2><ol class="rail">${rail}</ol></section>
-  <section class="sec" aria-labelledby="h-runs"><h2 id="h-runs">What you just saw ran for real</h2><ul class="runs">${runs.map((r) => `<li><a href="${esc(r.href)}" target="_blank" rel="noopener"><span class="rl">${icon("circle-check", 16)}${esc(r.rail)}<time>${esc(r.day)}</time></span><span class="tx">${esc(r.text)}</span><span class="go">The record ↗</span></a></li>`).join("")}</ul></section>
-  <details class="card tr"><summary>${icon("receipt", 18)}The full transcript</summary><ol class="lines">${f.rows.map((r) => `<li><time>${clock(r.at)}</time><span><small>${esc(r.who)}</small>${esc(r.text)}</span></li>`).join("")}</ol></details>
+  <section class="sec" aria-labelledby="h-runs"><h2 id="h-runs">The runs behind it, each with its record</h2><ul class="runs">${runs.map((r) => `<li><a href="${esc(r.href)}" target="_blank" rel="noopener"><span class="rl">${icon("circle-check", 16)}${esc(r.rail)}<time>${esc(r.day)}</time></span><span class="tx">${esc(r.text)}</span><span class="go">The record ↗<span class="vh"> (GitHub, opens in a new tab)</span></span></a></li>`).join("")}</ul></section>
   <p class="fnext"><a class="btn primary nextstep" href="${TRY_URL}" data-next="try">${icon("scan-face", 18)}Now try it yourself</a></p>
 </div>
 </main>`;
   return page({
-    title: "The film", description: `Purser in ${len}: AI agents pay company bills only within limits the CFO signs with Face ID. Chapters, the runs it shows with their records, and the transcript.`,
+    title: "The demo", description: `Purser in ${len}: AI agents pay company bills only within limits the CFO signs with Face ID. The demo, and the runs behind it with their records.`,
     tab: "watch", css: CSS, body, ...(id ? { js: JS, stage: false } : {}),
-    source: "Source: src/film/cuts.ts (the walkthrough's cut list), the run records each line names (src/film/claims.ts), and the film's own frames (src/film/stills/).",
+    source: "Source: the demo on YouTube (src/config/brand.ts DEMO_URL) and the run records each entry links (src/film/key.ts).",
   });
 }
 

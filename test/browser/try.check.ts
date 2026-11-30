@@ -622,6 +622,10 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   await screenChecks(page, `${tag} screen 3 (approve)`, width, 1, false);
   // 14 Nov: the Airwallex card: the quote the terms carry, its id and rate, and a countdown to its valid-to.
   const cv = (L0.terms as unknown as { conversion: { quote_id: string; client_rate: string } | null }).conversion;
+  // 30 Nov (buyer review): the quote id, rate, valid-to, limit and why this amount sit behind "Details", closed at first.
+  const fxClosed = (await page.locator("section.awx details.fxmore:not([open])").count()) === 1 && !(await page.innerText("section.awx")).includes(REC_FX.quote_id);
+  ok(fxClosed, `${tag}: the Airwallex card folds its details (quote id, rate, limit, why this amount) under "${FX_CARD.details}"`);
+  if (await page.locator("section.awx details.fxmore").count()) await page.locator("section.awx details.fxmore > summary").click();
   const awx = (await page.locator("section.awx").count()) ? await page.innerText("section.awx") : "";
   ok(cv?.quote_id === REC_FX.quote_id && (await page.getAttribute("section.awx", "data-awx")) === "live" && awx.includes(FX_CARD.live) && awx.includes(REC_FX.quote_id) && awx.includes(`1 EUR = ${cv.client_rate} USD`) && /\b1[45] min \d{1,2} s\b/.test(awx)
     && awx.includes(FX_CARD.validTo) && awx.includes(FX_CARD.limitLine.replace("{pct}", "0.50")),

@@ -6,7 +6,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CONTACT_EMAIL, CONTACT_LINE, DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL } from "../src/config/brand.js";
+import { CONTACT_LINE, DESIGN_PARTNER_LABEL, DESIGN_PARTNER_URL } from "../src/config/brand.js";
+import { PRIVACY_CONTACT } from "../src/redesign/privacy.js";
+import { SITE_URL } from "../src/ui/siteUrl.js";
 import { HERO_FLOW_CSS } from "../src/redesign/heroFlow.js";
 import { REASSURE, SANDBOX_NOTE, homePage } from "../src/redesign/home.js";
 import { AWX_ROW_LABEL, TOKENS, header } from "../src/redesign/ui.js";
@@ -129,19 +131,30 @@ describe("the pilot and partnership address (the owner, 20 Nov)", () => {
   // 30 Nov (the owner): the footer of every page no longer shows the personal address; "Contact" opens the pilot's form
   // (/business#pilot), and the commit's slot follows it (filled by the Worker). /privacy keeps the controller's address.
   it("is the last line of the footer on every page that shares it, as a Contact link to the pilot's form", () => {
-    expect(CONTACT_EMAIL).toBe("max.geurtsen@outlook.com");
     expect(CONTACT_LINE).toBe("Pilot or partnership?");
     const pages = buildPages();
     for (const html of [pages.home!, pages.proof!, pages.verify!, pages.airwallex!, pages.security!, pages.docs!, pages.privacy!]) {
       const foot = /<footer class="foot">[\s\S]*?<\/footer>/.exec(html)![0];
       expect(foot).toMatch(/<p class="fcontact"><span>Pilot or partnership\? <a href="\/?business#pilot">Contact<\/a><\/span><!--purser:commit--><\/p><\/div><\/footer>$/);
-      expect(foot).not.toContain(CONTACT_EMAIL);
+      expect(foot).not.toContain(PRIVACY_CONTACT);
     }
-    expect(pages.privacy!).toContain(`href="mailto:${CONTACT_EMAIL}"`);
+    expect(pages.privacy!).toContain(`href="mailto:${PRIVACY_CONTACT}"`);
   });
 
-  it("is the design-partner link, so Home shows it", () => {
-    expect(DESIGN_PARTNER_URL).toBe(`mailto:${CONTACT_EMAIL}`);
-    expect(mainOf(homePage())).toContain(`<p class="partner"><a href="mailto:${CONTACT_EMAIL}">${DESIGN_PARTNER_LABEL} →</a></p>`);
+  it("is the design-partner link (/try/sign, README) and Home's: the pilot's form on /business (30 Nov)", () => {
+    // 30 Nov, the owner: the personal address only on /privacy (was a mailto with it).
+    expect(DESIGN_PARTNER_URL).toBe(`${SITE_URL}/business#pilot`);
+    expect(mainOf(homePage())).toContain(`<p class="partner"><a href="business#pilot">${DESIGN_PARTNER_LABEL} →</a></p>`);
+  });
+
+  // 30 Nov, the owner: the personal address only on /privacy (its controller contact). Every page the site and the
+  // relay build, with and without /try/sign, the README, llms.txt and Ask Purser's generated pack: not there.
+  it("appears on no built page but /privacy, nor in the README, llms.txt or the Ask Purser pack", () => {
+    for (const pages of [buildPages(), buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv)]) {
+      const found = Object.entries(pages as unknown as Record<string, unknown>).filter(([k, v]) => k !== "privacy" && JSON.stringify(v).includes(PRIVACY_CONTACT)).map(([k]) => k);
+      expect(found).toEqual([]);
+      expect(pages.privacy!).toContain(PRIVACY_CONTACT);
+    }
+    for (const f of ["README.md", "llms.txt", "cloud/src/ask/pack.gen.ts"]) expect({ f, has: readFileSync(f, "utf8").includes(PRIVACY_CONTACT) }).toEqual({ f, has: false });
   });
 });

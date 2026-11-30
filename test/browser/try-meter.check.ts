@@ -121,6 +121,8 @@ const AUDIT = String.raw`(() => {
       while (box && box !== document.body && !boxed(box)) box = box.parentElement;
       if (!box || box === document.body || !shown(box) || !shown(n.parentElement)) continue;
       if (n.parentElement.closest("input, textarea, select, pre, .pv-hood code")) continue;
+      // Text kept for screen readers only (clipped to 1 px, as the heading under the caption) is not drawn, so it has no box.
+      { let vh = false; for (let e = n.parentElement; e && e !== root; e = e.parentElement) { const c = getComputedStyle(e); const r = e.getBoundingClientRect(); if ((c.overflow === "hidden" || c.clip.startsWith("rect")) && r.width <= 1 && r.height <= 1) { vh = true; break; } } if (vh) continue; }
       const b = box.getBoundingClientRect(), cs = getComputedStyle(box);
       // A step's number in its round badge (about 20 px) is centred, not padded: only outside it counts.
       const round = b.width <= 36 && b.height <= 36;

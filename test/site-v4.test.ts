@@ -41,7 +41,8 @@ export function visibleWords(html: string): number {
   let main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? html;
   // Drawings nest (an icon inside the stage): remove the innermost first, until none is left.
   for (let prev = ""; prev !== main;) { prev = main; main = main.replace(/<svg\b[^>]*>(?:(?!<svg\b)[\s\S])*?<\/svg>/g, " "); }
-  main = main.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ");
+  // 30 Nov: words only a screen reader hears (span.vh, visually hidden: which record a link opens) are not in sight.
+  main = main.replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<span class="vh">[^<]*<\/span>/g, " ");
   // A fold shows only its summary. Folds nest (14 Nov, /visa's "What Visa asks for" holds the flow's own fold): the
   // innermost first, until none is left, so an outer fold's closing tag is never taken for an inner one's.
   for (let prev = ""; prev !== main;) { prev = main; main = main.replace(/<details\b[^>]*>\s*<summary[^>]*>((?:(?!<details\b)[\s\S])*?)<\/summary>(?:(?!<details\b)[\s\S])*?<\/details>/g, " $1 "); }
@@ -131,7 +132,9 @@ describe("the site after v4", () => {
     // compact cards, the pilot's terms, the calculator and the questions folded (349 as built). 120 since 22 Nov, later
     // (Max: "still too much, the demo duplicates Home"): the question, one line, one small animated visual and the pilot's
     // sign-up form (93 as built).
-    Object.assign(budget, { business: 120, onePager: 640 });
+    // 30 Nov (buyer review): +50 for "What you need" and "What we need from you" (three short lines each) and the review
+    // links beside the form (Security, Privacy, the DPA template; 163 as built).
+    Object.assign(budget, { business: 170, onePager: 640 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 

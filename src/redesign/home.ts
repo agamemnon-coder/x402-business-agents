@@ -19,7 +19,7 @@
 import { HOME_PREMIUM_CSS } from "../ui/premium.js";
 import { readFileSync } from "node:fs";
 import { VISA_REUSE_ID } from "./visaStory.js";
-import { FILM_URL, CAVEAT_LINE, CHAIN_TEST, CORE_SENTENCE, DESIGN_PARTNER_URL, designPartnerHtml, BUSINESS_CASE_LINK, BUSINESS_DOCS, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
+import { FILM_URL, CAVEAT_LINE, CHAIN_TEST, CORE_SENTENCE, HOME_PARTNER_HREF, designPartnerHtml, BUSINESS_CASE_LINK, BUSINESS_DOCS, HERO, IDEA, WHY_COMPANY, WHY_COMPANY_NOTE_LAST } from "../config/brand.js";
 import type { Awx1Record } from "../awx/scenario.js";
 import { agentRun, type AgentRun } from "./run.js";
 import { AWX_RUN_FILE, AWX_RUN_STEPS_ID, awxRun } from "./awxRun.js";
@@ -574,7 +574,7 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
   <p class="eyebrow">${esc(AGENTS_EYEBROW)}</p>
   <h2 class="e-h" id="h-agents">${esc(AGENTS_HEAD)}</h2>
   ${agentsHtml()}
-  <div class="e-more e-biz"><a class="btn big" href="${BUSINESS_HREF}">${icon("building-2", 18)}${esc(BUSINESS_BUTTON)}${icon("arrow-right", 18)}</a><span class="e-partner">${designPartnerHtml(opts.partnerUrl ?? DESIGN_PARTNER_URL)}</span></div>
+  <div class="e-more e-biz"><a class="btn big" href="${BUSINESS_HREF}">${icon("building-2", 18)}${esc(BUSINESS_BUTTON)}${icon("arrow-right", 18)}</a><span class="e-partner">${designPartnerHtml(opts.partnerUrl ?? HOME_PARTNER_HREF)}</span></div>
   ${askHtml()}
 </div></section>
 <section class="e-proof" aria-labelledby="h-proof"><div class="wrap">

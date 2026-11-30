@@ -40,7 +40,7 @@ import { tryVerifyPage } from "../try/verify.js";
 import { verifyBundlePage } from "../proof/verifyPage.js";
 import { PROOF_SAMPLES } from "../proof/bundle.js";
 import { watchPage } from "../redesign/watch.js";
-import { filmWatchCsp, filmWatchPage } from "../redesign/filmWatch.js";
+import { WATCH_VIDEO, filmWatchCsp, filmWatchPage } from "../redesign/filmWatch.js";
 import { filmId } from "../config/film.js";
 import { filmStills } from "../film/stills.js";
 import { proofPage } from "../redesign/proof.js";
@@ -396,12 +396,11 @@ export function homeWithTrySign(): { page: string; csp: string } {
 }
 export const WATCH_CSP = cspFor(WATCH_PAGE);
 /**
- * /watch: the film (src/redesign/filmWatch.ts). No script and no frame while there is no film; with its id set
- * (src/config/film.ts), its few lines of script and youtube-nocookie.com's player only. The replay of the main run
- * (WATCH_PAGE above) moved to /replay.
+ * /watch: the published demo (src/redesign/filmWatch.ts WATCH_VIDEO, 30 Nov): its few lines of script and
+ * youtube-nocookie.com's player only. The replay of the main run (WATCH_PAGE above) moved to /replay.
  */
 export const FILM_WATCH_PAGE = filmWatchPage();
-export const FILM_WATCH_CSP = filmWatchCsp(FILM_WATCH_PAGE, filmId() !== null, cspFor, styleOnlyCsp);
+export const FILM_WATCH_CSP = filmWatchCsp(FILM_WATCH_PAGE, filmId(WATCH_VIDEO.id) !== null, cspFor, styleOnlyCsp);
 export const PROOF_CSP = cspFor(PROOF_PAGE);
 /** Old addresses of pages folded into the four tabs: they redirect, so no link a juror has ends in a 404. */
 /** 21 Nov (Max): /pricing (gone since 13 Nov) lands on /business, the 30-Day Founding Partner Pilot. */
