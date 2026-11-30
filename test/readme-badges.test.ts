@@ -89,6 +89,11 @@ describe("README badges", () => {
     expect(Object.keys(colour(proof!))).toHaveLength(7);
     expect(names(standards!)).toEqual(["CodeQL", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "MCP server: read, propose only"]);
     expect(new Set(Object.values(colour(standards!)))).toEqual(new Set(["2563eb"]));
+    // 30 Nov (repo audit): JUDGES.md's badges in the same scheme, each badge the colour of its meaning here.
+    const judges = readFileSync(new URL("../JUDGES.md", import.meta.url), "utf8");
+    const judgesColours = colour(judges);
+    expect(Object.keys(judgesColours)).toHaveLength((judges.match(/img\.shields\.io\/badge\//g) ?? []).length);
+    expect(judgesColours).toEqual({ "Airwallex: sandbox": "475569", "Alta (formerly Metal): testnet": "475569", "Visa via Airi: sandbox": "475569", "T:0: sandbox ledger": "475569", "Test money only": "d97706", "Tests: from docs/assets/test-summary.json": "15803d", "Verify: offline, no keys": "15803d", "License: MIT": "2563eb" });
   });
 
   // 21 Nov, later (Max): "make sure the rest of the badges is there too, underneath"; and the Claude badge without its date.
