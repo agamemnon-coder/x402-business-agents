@@ -180,6 +180,13 @@ checkpoints start afresh by hand, so rotate it only as [key-management.md](key-m
 (`PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS`), never by setting a new value alone. After the next request to a company's
 engine, check that `GET /v1/engine` shows `audit_checkpoints.state: "ok"`.
 
+## The sealing key `OAUTH_TOKEN_KEY` for Purser Cloud (30 November)
+
+Since 30 November the same Worker secret that seals the OAuth tokens also seals each company's webhook signing secret,
+alert targets and chat hooks; without it Purser Cloud stores none of them (it answers 409 and names the secret). The
+step, with what happens without it, is in the privacy checklist:
+[owner-checklist.md](../privacy/owner-checklist.md#on-each-purser-cloud-deployment-purser-cloud-purser-try), step 8.
+
 ## A second platform admin key, for owner recoveries (20 November)
 
 An owner recovery in Purser Cloud now takes two platform admins: one named admin key asks, a different one approves
