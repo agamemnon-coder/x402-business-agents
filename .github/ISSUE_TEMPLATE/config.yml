@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Security report
+  - name: Security report (private)
     url: https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new
-    about: Report a vulnerability privately, not in a public issue.
+    about: Report a vulnerability privately, never in a public issue or discussion. How and what to expect is in SECURITY.md.
+  - name: A question (GitHub Discussions, Q&A)
+    url: https://github.com/agamemnon-coder/x402-business-agents/discussions
+    about: Ask how something works, or share how you use it.
+  - name: Try it first (/try)
+    url: https://kit11.max-31b.workers.dev/try
+    about: Pay a test invoice, sign above the limit with a passkey, and download the proof; test money only.
