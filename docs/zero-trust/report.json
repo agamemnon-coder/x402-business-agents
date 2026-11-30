@@ -3216,8 +3216,14 @@
     {
       "id": "cloud-secrets-in-the-worker",
       "what": "Purser Cloud's sealing key (OAUTH_TOKEN_KEY) and checkpoint secret live in the Worker's environment: whoever controls the Cloudflare account reads them, and with them every sealed token, alert target and webhook secret, and can sign checkpoints. The sealing key's rotation (a key id in each value, a decrypt-only previous key, the daily re-seal) is tested with made-up keys and not yet exercised on a deployment.",
-      "stillHolds": "A value moved to another company's row or field does not open; a value that opens with no key is reported, never silently skipped; tokens and fields are sealed under separate subkeys. A start afresh of a company's checkpoints is now a critical event told to every owner, and each checkpoint goes to the company's own webhook (audit.checkpoint), a copy the Cloudflare account cannot change once delivered.",
+      "stillHolds": "A value moved to another company's row or field does not open; a value that opens with no key is reported, never silently skipped; tokens and fields are sealed under separate subkeys. A start afresh of a company's checkpoints is now a critical event told to every owner, and each checkpoint goes to the company's own webhook (audit.checkpoint) and, where the company set one, to its evidence sink in another account: copies the Cloudflare account cannot change once delivered.",
       "source": "docs/security/key-management.md; cloud/src/sealed.ts; cloud/src/engine/checkpoints.ts; test/cloud-seal-rotation.test.ts; test/cloud-checkpoint-witness.test.ts"
+    },
+    {
+      "id": "cloudflare-account-rewrites-history",
+      "what": "Whoever holds Purser Cloud's Cloudflare account can rewrite a company's history there quietly: its engine's ledger and checkpoints (signed again with the checkpoint secret, which the Worker's own code can read), its security events in D1 and the anchors that guard them; nothing inside that account can tell. The external evidence sink (30 November) only narrows this to the time before the attacker arrived: from then on they can stop the writes (the sink's daily heartbeat goes missing, nothing more), or write objects of their own with the credentials Purser holds. A company without a sink has only what its webhook received, and a sink whose credentials can overwrite or delete, or a bucket without Object Lock, holds nothing the attacker cannot change.",
+      "stillHolds": "With an evidence sink set, every engine checkpoint and every security event was written as it happened to the company's own S3-compatible bucket in another account: one object each, under the SHA-256 of its bytes, with If-None-Match so nothing is overwritten, chained by prev and signed. With Object Lock there, history written before the attack cannot be changed or removed, and a ledger rewritten afterwards no longer matches the checkpoints in the bucket (npm run verify-audit with the bucket's copy as --known). Setting, removing or confirming a sink takes a signed-in owner's fresh passkey assertion, is told to every owner, and a new sink waits out its activation.",
+      "source": "cloud/src/evidenceSink.ts; docs/security.md, external evidence sink; test/cloud-evidence-sink.test.ts"
     },
     {
       "id": "engines-outside-the-eu",
@@ -3246,6 +3252,6 @@
   ],
   "generated": {
     "date": "2026-11-30",
-    "commit": "2240fb1b"
+    "commit": "876dd24d"
   }
 }
