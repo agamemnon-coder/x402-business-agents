@@ -1058,7 +1058,10 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
     await page.waitForSelector(`.btn.primary:has-text("Approve EUR 1,813.00 with your passkey")`, { timeout: 20_000 });
     await page.click(`.btn.primary:has-text("Approve EUR 1,813.00 with your passkey")`);
     await page.waitForSelector(".paidstamp", { timeout: 30_000 });
-    ok((await page.innerText("#main")).includes("1,813.00"), `${tag}: signed with the passkey and paid: EUR 1,813.00`);
+    // The stamp can paint a moment before the paid invoice's amount (30 Nov: one CI run at 1440 read #main in between,
+    // and the next check saw the agreed invoice paid). Wait up to 10 s for the amount; a missing amount still fails.
+    const paidShown = await page.waitForFunction(() => (document.querySelector("#main") as HTMLElement | null)?.innerText.includes("1,813.00") ?? false, null, { timeout: 10_000 }).then(() => true, () => false);
+    ok(paidShown, `${tag}: signed with the passkey and paid: EUR 1,813.00`);
     // The original is superseded, not left open beside the paid agreed invoice (jury run, 15 Nov).
     const all = (await page.evaluate(`fetch("/v1/engine/invoices",{headers:{authorization:"Bearer "+JSON.parse(sessionStorage.getItem("purser.try")).session}}).then((r)=>r.json())`)) as { items?: { invoice_no: string; status: string; status_words: string }[] };
     const orig = (all.items ?? []).find((x) => x.invoice_no === "BTX-2026-21");
