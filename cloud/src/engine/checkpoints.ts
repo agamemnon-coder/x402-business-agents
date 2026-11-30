@@ -30,6 +30,7 @@ import { CheckpointConfigError, checkpointRefusal, useHostedCheckpoints, writeCh
 import type { DB } from "../../../src/db/open.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { logEvent } from "../log.js";
+import { queueEvidence } from "../evidenceSink.js";
 import { notify } from "../monitor.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { recordSecurityEvent } from "../securityLog.js";
@@ -195,8 +196,11 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
       // prev, so a gap shows.
       for (const cp of unpublished.splice(0)) {
         try {
-          await notify(sql, tenantId, "audit.checkpoint", { n: String(cp.n), entries: String(cp.entries), head: cp.head, checkpoint_id: checkpointId(cp), prev: cp.prev, ts: cp.ts, key_id: cp.key_id, public_key: cp.public_key, sig: cp.sig,
-            ...(cp.rotate_to ? { rotate_to_key_id: cp.rotate_to.key_id, rotate_to_public_key: cp.rotate_to.public_key } : {}) }, now(), notice.outbound, notice.retryDelayMs);
+          const data = { n: String(cp.n), entries: String(cp.entries), head: cp.head, checkpoint_id: checkpointId(cp), prev: cp.prev, ts: cp.ts, key_id: cp.key_id, public_key: cp.public_key, sig: cp.sig,
+            ...(cp.rotate_to ? { rotate_to_key_id: cp.rotate_to.key_id, rotate_to_public_key: cp.rotate_to.public_key } : {}) };
+          // The company's evidence sink too (../evidenceSink.ts): queued in D1 here, written to the bucket by the Worker.
+          await queueEvidence(sql, tenantId, "audit.checkpoint", data.checkpoint_id, cp.ts, data);
+          await notify(sql, tenantId, "audit.checkpoint", data, now(), notice.outbound, notice.retryDelayMs);
         } catch (e) {
           logEvent("warn", "engine_checkpoint_not_published", { tenant: tenantId, n: cp.n, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
         }

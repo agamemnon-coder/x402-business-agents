@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Moneybird: run live once, in a sandbox administration, 12 November](https://img.shields.io/badge/Moneybird-run_live_once_%C2%B7_sandbox_%C2%B7_12_Nov-10b981?style=flat-square&labelColor=1f2937)](moneybird.md)&nbsp;[![Exact Online, Business Central and Odoo: not tested against a live system yet](https://img.shields.io/badge/Exact_%C2%B7_Business_Central_%C2%B7_Odoo-not_tested_live_yet-f59e0b?style=flat-square&labelColor=1f2937)](#what-is-needed-to-go-live)&nbsp;[![Each object sent once, never posted twice](https://img.shields.io/badge/sent-once_%C2%B7_never_posted_twice-5996f9?style=flat-square&labelColor=1f2937)](#how-a-sync-behaves)&nbsp;[![No CSV needed](https://img.shields.io/badge/CSV-not_needed-0ea5e9?style=flat-square&labelColor=1f2937)](#erp-connectors)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
 
-[What it does](#what-it-does) · [How a sync behaves](#how-a-sync-behaves) · [A go and a call budget](#a-go-and-a-call-budget) · [Commands](#commands) · [Going live](#what-is-needed-to-go-live) · [What the ledger sends](#what-the-ledger-sends-today) · [Next](#next) · [Moneybird](moneybird.md)
+[What it does](#what-it-does) · [ERP is the master](#erp-is-the-master) · [How a sync behaves](#how-a-sync-behaves) · [A go and a call budget](#a-go-and-a-call-budget) · [Commands](#commands) · [Going live](#what-is-needed-to-go-live) · [What the ledger sends](#what-the-ledger-sends-today) · [Next](#next) · [Moneybird](moneybird.md)
 
 </div>
 
@@ -52,6 +52,31 @@ flowchart LR
 | Payment | `financialtransaction/BankEntries` | `vendorPayments` (in the payment journal; a person posts it) | `account.payment` outbound |
 | Journal entry | `generaljournalentry/GeneralJournalEntries` | `journals({id})/journalLines` | `account.move` `entry` |
 | Paid or not | `cashflow/Payments` | `purchaseInvoices.status` | `account.move.payment_state` |
+
+## ERP is the master
+
+A mode per company (30 November; `src/erp/master.ts`, `test/erp-master.test.ts`). By default Purser keeps its own bills
+and sends them to the ERP (above). A company whose bookkeeper already enters and approves bills in the ERP can turn it
+round: the ERP holds the bills, Purser pays them.
+
+| | |
+|---|---|
+| **Switch** | `npm run erp -- master on --connector moneybird --by <who>` (or `off`): the ledger's setting `erp.master`, audited with who (`setting.changed`, `erp_master.mode`). Off: nothing is pulled, and the ERP is never called for it. |
+| **Pull** | `pullErpBills`: the ERP's bills that are approved and unpaid. Moneybird: `GET documents/purchase_invoices.json?filter=state:open\|late`, then each bill's supplier (`GET contacts/{id}.json`: `sepa_iban`, `sepa_bic`, `sepa_iban_account_name`). The filter only narrows the list; each bill's own state is judged again. |
+| **Never paid** | A draft (`new`, `saved`: unapproved), a bill in a payment run (`pending_payment`), paid, with any payment registered on it already (part-paid counts as paid: a person settles the rest), deleted (void), with no amount, or in a state Purser does not know. Recorded (`erp_master.skipped`), never planned. |
+| **Checks** | The bill becomes an invoice for Purser's own path (`proposeInvoicePayment`): the supplier and its IBAN, BIC and account holder must be the ones on the allowlist; the fraud checks, the duplicate guard, the reserve floors and the FX checks all run. A bill that fails one is escalated (`erp_master.escalated`) and planned again only when the ERP's bill changes. |
+| **Approve** | Every plan waits for the CFO's passkey over its exact terms. Only within the limit the CFO signed for paying alone (`ap.alone_eur`, in force by a signed policy change) does code approve it (`approveWithinLimit`, with its own checks); above it, the CFO signs. |
+| **What is signed** | The bill as Purser read it, as fixed text (`billText`: ERP and bill id, number, supplier, amount, due date, account holder, IBAN, BIC, reference; not its state). Its SHA-256 is the plan's evidence (`type: invoice`), inside the terms the passkey signs. |
+| **Pay** | `payErpBills`: only plans the CFO approved. The bill is read from the ERP again first. Not approved and unpaid any more (paid, in a payment run, back to draft, deleted): refused. Its text no longer hashing to the signed one (another amount, IBAN, supplier, due date or reference): refused. Either way the approval is cancelled (`cancelApproved`; a new plan and a new signature are needed) and `erp_master.refused` says why. Otherwise the executor pays it, with its own check of the stored terms against the signed hash. |
+| **Write back** | Once the ledger holds the transfer as `PAID`: one payment on the bill, `transaction_identifier` the Airwallex transfer's id. Moneybird: `POST documents/purchase_invoices/{id}/payments.json`, after a `GET` of the bill finds no payment with that identifier, so a retry after a lost answer writes nothing twice. A write-back that fails is tried again on the next run. |
+| **Idempotent** | One row per ERP bill in the ledger (`erp_master_bills`, key: connector and the ERP's bill id): a second pull plans nothing again. The payout's request id is derived from the bill (`src/payouts/requestId.ts`), so even a lost row cannot pay it twice: Airwallex refuses or adopts the repeat. |
+| **States** | `proposed` → `paid` → `written_back`; or `escalated`, or `refused`. `npm run erp -- master` lists them. |
+| **Other ERPs** | Any ERP behind `ErpBillSource` (list approved bills, read one, record a payment once by its transaction id). Moneybird is built (its connector ran live in a sandbox on 12 November; this mode has run only against the stand-in). Exact Online, Business Central and Odoo have clients here, but their bill reads (Exact `purchaseentry/PurchaseEntries` with the supplier's `crm/BankAccounts`, Business Central `purchaseInvoices`, Odoo `account.move` `in_invoice` with `res.partner.bank`) and what counts as approved in each are not built yet. |
+
+What it does not do: it does not create or change a bill in the ERP, approve one there, or take a bill the ERP has not
+approved; it does not pay part of a bill; it runs when the runner calls it (no ERP webhooks yet). Tested only against
+the Moneybird stand-in (`test/fakes/moneybird.ts`, every request body checked against Moneybird's OpenAPI schema) and
+Airwallex's stand-in; no live call.
 
 ## How a sync behaves
 

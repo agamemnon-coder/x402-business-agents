@@ -639,3 +639,18 @@ CREATE INDEX IF NOT EXISTS idempotency_keys_expiry ON idempotency_keys (expires_
 -- (the person's id) and when; never a phone number (a call-back says only "on file"), and never an approval.
 CREATE TABLE IF NOT EXISTS invoice_work (tenant_id TEXT NOT NULL, id TEXT NOT NULL, invoice_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('note', 'callback_requested', 'callback_confirmed')), by_user TEXT NOT NULL, at TEXT NOT NULL, text TEXT, PRIMARY KEY (tenant_id, id));
 CREATE INDEX IF NOT EXISTS invoice_work_by_invoice ON invoice_work (tenant_id, invoice_id, at);
+
+-- The company's evidence sink (cloud/src/evidenceSink.ts, 30 Nov): an S3-compatible bucket outside Purser's account
+-- that receives every new audit checkpoint and every security event of the company, one signed JSON object each,
+-- under a content-addressed key, never overwritten (If-None-Match: *). One per company (id 'main'). The bucket's
+-- secret access key and the objects' signing secret are kept sealed in `credential` (cloud/src/sealedFields.ts); the
+-- rest is where to write and how far the chain of objects has come (seq, head: the SHA-256 of the last object written).
+CREATE TABLE IF NOT EXISTS evidence_sinks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, endpoint TEXT NOT NULL, bucket TEXT NOT NULL, region TEXT NOT NULL, prefix TEXT NOT NULL, access_key_id TEXT NOT NULL, credential TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT NOT NULL, seq INTEGER NOT NULL DEFAULT 0, head TEXT, last_attempt_at TEXT, last_status INTEGER, last_key TEXT, consecutive_failures INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (tenant_id, id));
+
+-- What waits to go to a company's evidence sink besides its security events: the audit checkpoints its engine signs
+-- (cloud/src/engine/checkpoints.ts), written by the engine and sent by the Worker. One row per checkpoint, kept until sent.
+CREATE TABLE IF NOT EXISTS evidence_outbox (tenant_id TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, at TEXT NOT NULL, data_json TEXT NOT NULL, PRIMARY KEY (tenant_id, kind, ref));
+
+-- How far each outside copy has come, per company: webhook.events (security events sent to the signed webhook as
+-- security.events), sink.events and sink.outbox (the evidence sink). `upto` is the rowid of the last row sent.
+CREATE TABLE IF NOT EXISTS evidence_cursors (tenant_id TEXT NOT NULL, dest TEXT NOT NULL, upto INTEGER NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, dest));

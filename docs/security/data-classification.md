@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![222 tables, each once, by protection level](https://img.shields.io/badge/tables-222_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 19 tables](https://img.shields.io/badge/Secret-19_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 138 tables](https://img.shields.io/badge/Restricted-138_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 65 tables](https://img.shields.io/badge/Internal-65_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![228 tables, each once, by protection level](https://img.shields.io/badge/tables-228_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 20 tables](https://img.shields.io/badge/Secret-20_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 141 tables](https://img.shields.io/badge/Restricted-141_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 67 tables](https://img.shields.io/badge/Internal-67_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 138
-  "Internal" : 65
-  "Secret" : 19
+  "Restricted" : 141
+  "Internal" : 67
+  "Secret" : 20
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 222 tables, each named once; Restricted 138, Internal 65, Secret 19; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 228 tables, each named once; Restricted 141, Internal 67, Secret 20; none Public.</sub>
 
 ### Secret
 
@@ -82,7 +82,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `principal_identity_keys`, `agent_identity_nonces` | Internal |  | The agents' signing keys, public halves only (never a private key), current or retired, and the nonces of signed agent requests seen in the last ten minutes, by key id (src/policy/agentIdentity.ts, docs/security/agent-identity.md); runner SQLite |
 | `push_subs` | Secret | `auth`, `endpoint`, `p256dh` | Web push subscriptions (endpoint and its keys); relay DO |
 | `alert_targets` | Secret | `target` | Alert targets: phone numbers, e-mail addresses and Slack or Teams webhook URLs (a webhook URL is a credential; shown masked; sealed at rest); D1 (cloud) |
-| `users`, `credentials`, `sessions`, `challenges`, `tenants`, `awx_accounts`, `security_settings` | Restricted | `account_id`, `business_name`, `display_name`, `email`, `ip`, `name`, `user_agent` | People and their access: names, e-mail, roles, passkeys' public keys, sessions, sign-in challenges; D1 (cloud), relay DO |
+| `users`, `users_with_clerk`, `credentials`, `sessions`, `challenges`, `tenants`, `awx_accounts`, `security_settings` | Restricted | `account_id`, `business_name`, `display_name`, `email`, `ip`, `name`, `user_agent` | People and their access: names, e-mail, roles, passkeys' public keys, sessions, sign-in challenges (`users_with_clerk`: users copied once by cloud/migrations/0017_ap_clerk.sql to widen the role, then renamed back to `users`); D1 (cloud), relay DO |
 | `identity_links`, `recovery_requests`, `engine_passkey_trust`, `books_pushes` | Restricted | `email`, `subject` | A person's linked Google, Microsoft or Apple account (provider subject and e-mail), owner recoveries two admins approved, the engine's trust in each approval passkey (cooling-off), and which invoices were pushed to the accounting system; D1 (cloud), engine DO |
 | `security_log`, `security_events`, `sec_log`, `sec_counts`, `erasures` | Restricted | `ip`, `subject` | Security logs and events: who, the network, the route; D1 (cloud), relay DO |
 | `hits`, `try_hits`, `ts_hits` | Restricted | `ip` | Addresses seen by the demo and the relay, cut or kept for limits; relay DO |
@@ -94,6 +94,10 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `beneficiaries`, `payee_adds`, `payee_changes`, `payee_name_checks` | Restricted | `beneficiary_id`, `bic`, `iban`, `iban_last4`, `iban_sha256`, `name`, `new_bic`, `new_iban`, `resolved_name`, `vendor` | Payees and bank details (IBAN, BIC, names) and their checks; runner SQLite, engine DO |
 | `proposals`, `executions`, `batch_lines`, `transfers`, `fx_quotes`, `fx_conversions`, `platform_fees`, `holds`, `payout_reservations`, `velocity_events`, `obligations`, `money_steps`, `awx_batches`, `awx_payouts_v2`, `awx_fx_notes`, `awx_payout_notes`, `awx_notes`, `airwallex_events`, `receipts`, `receivables`, `refunds`, `sweeps` | Restricted | `amount`, `amount_cents`, `applied_cents`, `buy_amount`, `cents`, `customer`, `global_account_id`, `name`, `note`, `paid_cents`, `payer`, `sell_amount`, `terms_json`, `to_address` | Payments in flight: proposals, executions, transfers, FX, fees, holds, reservations; runner SQLite, engine DO, relay DO |
 | `idempotency_keys` | Restricted | `body` | Idempotency-Key on the engine's money routes (pay, batch, deposit): per company and key for 24 hours, the request's fingerprint (SHA-256 of method, path and body) and the first answer replayed (status, content type, body), removed by the daily job (cloud/src/idempotency.ts, migration 0016); D1 (cloud) |
+| `invoice_work` | Restricted | `text` | The AP clerk's work on a held invoice: a note, a supplier call-back asked for or recorded as made on a number already on file; who and when, never a phone number and never an approval (cloud/src/apWork.ts, migration 0017); D1 (cloud) |
+| `erp_master_bills` | Restricted |  | ERP is the master (Moneybird): each bill the ERP approved, by connector and ERP id, with its invoice number, the bill's hash, the proposal, the transfer and the payment written back to the ERP, and why one was refused (src/erp/master.ts); runner SQLite |
+| `evidence_sinks` | Secret | `endpoint` | The company's external evidence sink: an S3-compatible bucket outside Purser's account, its access key id, and its secret access key and the objects' signing secret sealed in `credential`; how far its chain of objects has come (cloud/src/evidenceSink.ts, migration 0018); D1 (cloud) |
+| `evidence_outbox`, `evidence_cursors` | Internal |  | What waits to go to the evidence sink (the engine's signed audit checkpoints: numbers, hashes, signatures) and how far each outside copy has come (a rowid per destination); D1 (cloud) |
 | `ar_invoices`, `ar_payments`, `ar_review`, `ar_dunning` | Restricted | `amount_cents`, `applied_cents`, `contact_email`, `customer`, `draft`, `link_url`, `net_cents`, `paid_cents`, `payer`, `reference`, `suspense_cents`, `written_off_cents` | Receivables (src/receivables/ar.ts): invoices to customers with their payment links, the payments matched to them, the review queue and the reminder drafts (never sent by Purser); the contact address is for the drafts only and never logged; runner SQLite, engine DO |
 | `cards`, `card_transactions`, `agent_cards`, `card_actions`, `card_reads`, `card_edge_runs`, `task_cards`, `external_agents`, `agent_token_uses` | Restricted | `amount_cents`, `body_json`, `card_id`, `cardholder_id`, `display_name`, `last4`, `merchant`, `monthly_cents`, `nickname`, `per_tx_cents` | Agent cards and their transactions, and the uses of the agents' payment tokens; runner SQLite, D1 (cloud) |
 | `sales`, `sale_settlements`, `sale_settlements_v2`, `upstream_purchases`, `x402_payments`, `mandates`, `airi_purchases`, `icc_purchases`, `clearing_ops` | Restricted | `amount`, `body_json`, `budget_cents`, `cap_cents`, `cents`, `description`, `party`, `payer`, `price_cents`, `terms_json` | Sales, purchases and mandates of agents (x402, AIRI, ICC); runner SQLite, relay DO |

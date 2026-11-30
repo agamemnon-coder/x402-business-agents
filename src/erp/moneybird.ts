@@ -61,6 +61,8 @@ export const MONEYBIRD_ENDPOINTS = [
   "GET /{administration_id}/tax_rates{format}",
   "GET /{administration_id}/contacts{format}",
   "GET /{administration_id}/contacts/customer_id/{customer_id}{format}",
+  // ERP-is-the-master mode (src/erp/master.ts, 30 Nov): a bill's supplier, for the bank account Moneybird pays it to.
+  "GET /{administration_id}/contacts/{id}{format}",
   "POST /{administration_id}/contacts{format}",
   "GET /{administration_id}/documents/purchase_invoices{format}",
   "POST /{administration_id}/documents/purchase_invoices{format}",
@@ -90,6 +92,21 @@ interface MbInvoice {
   payments?: { id: string; transaction_identifier: string | null; price: string; payment_date?: string | null }[]; attachments?: unknown[];
   contact_id?: string | null; date?: string | null; due_date?: string | null; currency?: string | null;
   details?: { ledger_account_id?: string | null; tax_rate_id?: string | null; price?: string | null }[];
+}
+
+/** A contact as Moneybird's GET contacts/{id} answers it (only the fields read here). */
+interface MbContact { id: string; company_name?: string | null; firstname?: string | null; lastname?: string | null; sepa_iban?: string | null; sepa_iban_account_name?: string | null; sepa_bic?: string | null; bank_account?: string | null }
+
+/** A purchase invoice and its supplier's bank account as Moneybird holds them, for ERP-is-the-master mode (src/erp/master.ts). */
+export interface MoneybirdBill {
+  id: string; reference: string | null; state: string; date: string | null; dueDate: string | null; currency: string | null;
+  /** Including VAT; null when Moneybird wrote no amount. */
+  grossCents: number | null;
+  /** What Moneybird records as paid on it already, and in how many payments. */
+  paidCents: number; payments: number;
+  contactId: string | null; supplier: string;
+  /** The contact's SEPA IBAN (or its bank account), without spaces; "" when it has none. */
+  iban: string; accountName: string | null; bic: string;
 }
 
 /** A sales invoice as Moneybird's GET sales_invoices answers it (only the fields read here). */
@@ -550,6 +567,57 @@ export class MoneybirdConnector implements ErpConnector {
       attachments: (d.attachments ?? []).length,
       lines: (d.details ?? []).map((x) => ({ ledgerAccountId: x.ledger_account_id ?? null, taxRateId: x.tax_rate_id ?? null, cents: fromMoney(x.price) })),
     };
+  }
+
+  // --- ERP-is-the-master mode (src/erp/master.ts, 30 Nov): bills the administration approved, read; their payment written.
+
+  /**
+   * The purchase invoices Moneybird holds as booked and unpaid (states open and late), every page. The filter only
+   * narrows the list: the caller judges each bill by its own state again, and reads it once more before paying it.
+   */
+  async approvedPurchaseInvoices(): Promise<MoneybirdBill[]> {
+    const rows = await this.list<MbInvoice>(`documents/purchase_invoices.json?filter=${encodeURIComponent("state:open|late")}`);
+    return Promise.all(rows.map((r) => this.billOf(r)));
+  }
+
+  /** One purchase invoice with its supplier's bank account, as Moneybird holds it now; null when it is gone (deleted). */
+  async purchaseBill(externalId: string): Promise<MoneybirdBill | null> {
+    try {
+      const { data } = await this.call("GET", `documents/purchase_invoices/${externalId}.json`);
+      return await this.billOf(data as MbInvoice);
+    } catch (e) {
+      if (e instanceof ErpError && e.kind === "not_found") return null;
+      throw e;
+    }
+  }
+
+  private async billOf(d: MbInvoice): Promise<MoneybirdBill> {
+    let contact: MbContact | null = null;
+    if (d.contact_id && ID.test(String(d.contact_id))) {
+      const { data } = await this.call("GET", `contacts/${d.contact_id}.json`);
+      contact = data as MbContact;
+    }
+    return {
+      id: String(d.id), reference: d.reference ?? null, state: String(d.state ?? ""), date: d.date ?? null, dueDate: d.due_date ?? null, currency: d.currency ?? null,
+      grossCents: fromMoney(d.total_price_incl_tax), paidCents: (d.payments ?? []).reduce((s, x) => s + (fromMoney(x.price) ?? 0), 0), payments: (d.payments ?? []).length,
+      contactId: d.contact_id === null || d.contact_id === undefined ? null : String(d.contact_id),
+      supplier: contact ? (contact.company_name || [contact.firstname, contact.lastname].filter(Boolean).join(" ")).trim() : "",
+      iban: (contact?.sepa_iban || contact?.bank_account || "").replace(/\s+/g, "").toUpperCase(),
+      accountName: contact?.sepa_iban_account_name ?? null, bic: (contact?.sepa_bic ?? "").toUpperCase(),
+    };
+  }
+
+  /**
+   * The payment of a bill Purser paid, written to Moneybird once: a payment on it with this transaction identifier (the
+   * Airwallex transfer's id) already there is the one, and nothing is written again.
+   */
+  async recordBillPayment(externalId: string, p: { transactionId: string; date: string; amountCents: number; currency: string }): Promise<string> {
+    this.sameCurrency(`the payment of purchase invoice ${externalId}`, p.currency);
+    const { data } = await this.call("GET", `documents/purchase_invoices/${externalId}.json`);
+    const had = (data as MbInvoice).payments?.find((x) => x.transaction_identifier === p.transactionId);
+    if (had) return String(had.id);
+    const r = await this.post<{ id: string }>(`documents/purchase_invoices/${externalId}/payments.json`, { payment: { payment_date: p.date, price: toMoney(p.amountCents), transaction_identifier: p.transactionId } });
+    return String(r.id);
   }
 
   // GET documents/purchase_invoices/{id}.json: state is new, saved, open, late, pending_payment or paid; payments lists what was registered.

@@ -104,7 +104,7 @@ describe("rows written before sealing", () => {
     const sig = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(sent[0]!.headers["x-purser-signature"]!)!;
     expect(sig[2]).toBe(createHmac("sha256", "whsec_legacy_plain_secret_0123456789").update(`${sig[1]}.${sent[0]!.body}`).digest("hex"));
 
-    expect(await resealPlaintext(c.env.sql)).toEqual({ webhooks: 1, alert_targets: 1, chat_hooks: 1 });
+    expect(await resealPlaintext(c.env.sql)).toEqual({ webhooks: 1, alert_targets: 1, chat_hooks: 1, evidence_sinks: 0 });
     const w = (await row<{ secret: string }>("SELECT secret FROM webhooks WHERE tenant_id = ?", [t.id]))!.secret;
     const a = (await row<{ target: string }>("SELECT target FROM alert_targets WHERE tenant_id = ?", [t.id]))!.target;
     const h = (await row<{ url: string }>("SELECT url FROM chat_hooks WHERE tenant_id = ?", [t.id]))!.url;
@@ -113,7 +113,7 @@ describe("rows written before sealing", () => {
     expect(await openField("alert_targets", t.id, "at_old", a)).toBe("legacy@example.com");
     expect(await openField("chat_hooks", t.id, "slack", h)).toBe(SLACK);
     // A second run finds nothing left to seal.
-    expect(await resealPlaintext(c.env.sql)).toEqual({ webhooks: 0, alert_targets: 0, chat_hooks: 0 });
+    expect(await resealPlaintext(c.env.sql)).toEqual({ webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0 });
   });
 
   it("a value changed while the job runs is never overwritten: it is sealed on the next run", async () => {
@@ -143,7 +143,7 @@ describe("without the sealing key (OAUTH_TOKEN_KEY)", () => {
     await c.env.sql.run("INSERT INTO chat_hooks (tenant_id, id, url, created_at, created_by) VALUES (?, 'slack', ?, ?, 'u')", [t.id, SLACK, c.clock.now.toISOString()]);
     expect(await postEvent(chat(), { type: "payment.paid", data: { invoice_id: "AP-1" } })).toEqual([{ product: "slack", status: 200 }]);
     // Nothing to seal with: the daily job leaves the plain rows as they are.
-    expect(await resealPlaintext(c.env.sql)).toEqual({ webhooks: 0, alert_targets: 0, chat_hooks: 0 });
+    expect(await resealPlaintext(c.env.sql)).toEqual({ webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0 });
   });
 
   it("refuses a key that is not 32 bytes of base64, as the tokens' sealing does", async () => {

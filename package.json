@@ -105,6 +105,7 @@
     "airwallex:governance-live": "tsx src/cli/airwallexGovernanceLive.ts",
     "airwallex:money-loop-live": "tsx src/cli/moneyLoopLive.ts",
     "audit:checkpoint-drill": "tsx src/cli/auditCheckpointDrill.ts",
+    "drill:restore": "tsx src/cli/restoreDrill.ts",
     "airwallex:replay": "tsx src/cli/airwallexReplay.ts",
     "tamper-matrix": "tsx src/cli/tamperMatrix.ts",
     "mutation": "tsx scripts/mutation.ts",

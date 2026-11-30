@@ -44,11 +44,12 @@ describe("the AP clerk's migration", () => {
     expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users_with_clerk'").all()).toEqual([]);
   });
 
-  // 30 Nov (the merge): two branches each wrote a 0016; the clerk's is 0017, so it runs after the idempotency table.
-  it("is numbered after 0016_idempotency.sql, and no other migration shares either number", () => {
+  // 30 Nov (the merge): three branches each wrote a 0016; they run idempotency, the clerk, then the evidence sink.
+  it("is numbered after 0016_idempotency.sql and before 0018_evidence_sink.sql, each number used once", () => {
     const files = readdirSync("cloud/migrations").filter((f) => f.endsWith(".sql"));
     expect(files.filter((f) => f.startsWith("0016_"))).toEqual(["0016_idempotency.sql"]);
     expect(files.filter((f) => f.startsWith("0017_"))).toEqual(["0017_ap_clerk.sql"]);
+    expect(files.filter((f) => f.startsWith("0018_"))).toEqual(["0018_evidence_sink.sql"]);
   });
 
   // 30 Nov (the merge): the copy, drop and rename of users on D1 itself (npm run test:d1), against a database made with

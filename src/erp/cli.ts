@@ -17,6 +17,10 @@
 //                                                       the sandbox run's test world (src/erp/sandboxWorld.ts); calls
 //                                                       nothing. Only in a ledger of its own, named with KIT11_DB:
 //                                                       never the default ledger, never one that holds other data
+// npm run erp -- master [on --connector moneybird | off] --by <who>
+//                                                       ERP-is-the-master mode (src/erp/master.ts): which ERP this
+//                                                       company's approved bills come from, and each bill's state;
+//                                                       calls nothing (the runner pulls and pays: pullErpBills, payErpBills)
 // The dry run needs no account and no settings: without them it uses example settings and says so.
 // Every --live command needs the owner's go and a call budget (src/erp/callBudget.ts): ERP_LIVE_GO=yes,
 // ERP_CALL_BUDGET and ERP_CALL_LOG. Each request is counted in the log before it is sent; the one over is not sent.
@@ -29,6 +33,7 @@ import { CONNECTOR_NAMES, redactRequest, type ConnectorName, type ErpConnector, 
 import type { MoneybirdConnector } from "./moneybird.js";
 import { reconcile, reconciliationLines, type Reconciliation } from "./readback.js";
 import { dryRunConnector, liveConnector, missingSettings, SETTINGS } from "./registry.js";
+import { erpMaster, masterRows, setErpMaster } from "./master.js";
 import { buildRunRecord, runRecordMarkdown, type RunStep } from "./runRecord.js";
 import { buildSandboxWorld, recodeSandboxInvoice } from "./sandboxWorld.js";
 import { ledgerItems } from "./source.js";
@@ -139,6 +144,19 @@ export async function runErpCli(args: string[], d: CliDeps): Promise<number> {
     }
     const r = recodeSandboxInvoice(d.db);
     d.out(`invoice:${r.ledgerId} moved from account ${r.from} to ${r.to}`);
+    return 0;
+  }
+  if (cmd === "master") {
+    // ERP-is-the-master mode: switched on or off (audited, with who), or shown. Nothing is sent to an ERP here.
+    const what = args[1];
+    if (what === "on" || what === "off") {
+      const by = flag(args, "by");
+      if (!by) throw new Error("say who switches it: --by <name or role>");
+      setErpMaster(d.db, what === "on" ? connectorArg(args) : null, by);
+    }
+    const mode = erpMaster(d.db);
+    d.out(mode ? `ERP is the master: approved bills come from ${mode}; Purser plans, the CFO signs, Purser pays and writes the payment back` : "ERP is the master: off (Purser keeps its own bills)");
+    for (const r of masterRows(d.db)) d.out(`${r.connector.padEnd(9)} ${r.erp_id.padEnd(20)} ${r.number.padEnd(16)} ${r.status.padEnd(12)} ${r.proposal_id ?? "-"}${r.reason ? `  (${r.reason})` : ""}`);
     return 0;
   }
   if (cmd === "resolve") {

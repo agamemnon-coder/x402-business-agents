@@ -22,7 +22,7 @@ import { aadOf, needsReseal, SealError, sealedKeyId, sealKeyring, sealWith, unse
 import type { Sql } from "./store.js";
 
 /** The sealed column of each table. */
-export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url" } as const;
+export const SEALED_FIELDS = { webhooks: "secret", alert_targets: "target", chat_hooks: "url", evidence_sinks: "credential" } as const;
 export type SealedTable = keyof typeof SEALED_FIELDS;
 
 /** Storing a secret was refused: this cloud has no usable sealing key. */
@@ -136,7 +136,7 @@ export interface ResealReport {
  * not open is reported, never dropped. Without a usable key nothing changes.
  */
 export async function resealAll(sql: Sql, now: Date = new Date()): Promise<ResealReport> {
-  const out: ResealReport = { fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0 }, tokens: 0, unopenable: 0, left: 0 };
+  const out: ResealReport = { fields: { webhooks: 0, alert_targets: 0, chat_hooks: 0, evidence_sinks: 0 }, tokens: 0, unopenable: 0, left: 0 };
   let ring: SealKeyring | null;
   try { ring = await fieldKeyring(); } catch { ring = null; }
   if (!ring) return out;
