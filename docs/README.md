@@ -208,6 +208,7 @@ the longer list.
 
 - [evidence/README.md](evidence/README.md): what the organisers answered, in our own words, and the verification reports; the evidence wall's source is [evidence/evidence-wall.json](evidence/evidence-wall.json).
 - [evidence/coverage.md](evidence/coverage.md): test coverage of the whole product (statements and branches), its scope and how it was measured.
+- [badges.md](badges.md): project health: every live badge and chart (the workflows, security, activity, community), each read from its source when you open it, and what the owner can still switch on.
 - [claims.md](claims.md): every number and factual claim, with where it comes from.
 - [agent-evals.md](agent-evals.md) and [model-benchmark.md](model-benchmark.md): the three agents with real models, and which Claude model for which job; [agent-evals-ledger.md](agent-evals-ledger.md): evals of the ledger agents, generated.
 - [agents-autonomy.md](agents-autonomy.md), [agents-autonomy-redteam.md](agents-autonomy-redteam.md) and [variation.md](variation.md): the autonomous agents: variation and safety, the red team, the holdouts.
