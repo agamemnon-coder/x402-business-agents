@@ -109,7 +109,7 @@ describe("Invoices & books: bookings and an invoice's journal", () => {
   it("finds each invoice's accrual and the payment that settled it, and serves its journal lines", async () => {
     const b = (await get("/v1/books/bookings")).json.bookings as Record<string, number[]>;
     expect(b["AP-0004"]).toEqual([45, 47]);
-    expect(b["AP-0005"]).toEqual([50]);
+    expect(b["AP-0005"]).toEqual([51]);
     // Waiting for its new supplier, it is owed already: accrued, nothing paid (the CFO review, 14 Nov).
     expect(b["AP-0006"]).toEqual([52]);
     const j = (await get("/v1/books/invoices/AP-0004/journal")).json.items as J[];

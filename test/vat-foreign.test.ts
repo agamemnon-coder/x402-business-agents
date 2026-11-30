@@ -48,7 +48,7 @@ describe("foreign VAT", () => {
       // The one Dutch supplier's VAT: ZV-4471's 21% (EUR 84.00), accrued while its new supplier waits (the CFO review, 14 Nov).
       expect(v.input_5b_cents).toBe(8400);
       const m = await c.req("POST", "/mcp", { key: "purser-demo-read-only", body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "books_report", arguments: { report: "vat", quarter: "2026Q4" } } }, headers: { origin: "null-omit" } });
-      expect((m.json.result as { content: { text: string }[] }).content[0]!.text).toMatch(/Foreign VAT, outside the Dutch return: EUR 952\.84 on EUR 5,014\.96 \(5 lines/);
+      expect((m.json.result as { content: { text: string }[] }).content[0]!.text).toMatch(/Foreign VAT, outside the Dutch return: EUR 820\.48 on EUR 4,318\.32 \(5 lines/);
     } finally {
       c.close();
     }

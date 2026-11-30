@@ -61,7 +61,7 @@ import { DEAD_SESSIONS_PER_MINUTE, isTryTenant, noteTryFail, TryRefused, type Tr
 import { SwitchRefused } from "./try/switches.js";
 import { noteRequest } from "./try/metrics.js";
 import { stageApproved } from "./try/stage.js";
-import { DEMO_END, DEMO_SLUG, ensureDemoCompany, guestSession, isDemoTenant } from "./guest/guest.js";
+import { demoEnd, DEMO_SLUG, ensureDemoCompany, guestSession, isDemoTenant } from "./guest/guest.js";
 import { dashboard } from "./dashboard.js";
 import { claudeRoutes, isClaudePath, isMcpPath, mcpChallenge } from "./claude/routes.js";
 import type { AwxReadPort } from "./claude/awxCodemode.js";
@@ -840,7 +840,7 @@ export const ROUTES: Route[] = [
       language: !isDemoTenant(c.caller!.tenantId) && (person?.language === "en" || person?.language === "nl") ? person.language : companyLanguage,
       owner_has_passkey: ownerPasskey, airwallex: awx ? { account_id: awx.account_id, status: awx.status } : null, inbox: c.env.mailDomain && t && !isDemoTenant(c.caller!.tenantId) ? `${t.slug}@${c.env.mailDomain}` : null,
       // The guest's demo company (Try as guest): demo data, read only; the console labels every page with it.
-      demo: isDemoTenant(c.caller!.tenantId) ? { as_of: DEMO_END } : null });
+      demo: isDemoTenant(c.caller!.tenantId) ? { as_of: demoEnd(wallClock(c)) } : null });
   } },
   { method: "POST", path: "/v1/company", summary: "Change the company's display name (its address, the slug, stays) or the pages' language for everyone (nl or en).", need: "admin", run: async (c) => {
     const b = await body(c, z.object({ name: z.string().trim().min(1).max(200).optional(), language: z.enum(["nl", "en"]).optional() }).strict().refine((x) => x.name !== undefined || x.language !== undefined, "send a name or a language"));
@@ -1329,7 +1329,6 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       if (caller.purpose === DEMO_API_PURPOSE) {
         if (req.method !== "GET" || !isReadRoute(hit.r)) return err(403, "the demo company's public, read-only key reads the /v1 read API only (GET): it never writes, proposes or pays; make your own key in Purser Cloud");
         if (!(await withinRate(env.sql, `demo-api:${ip}`, now, { windowSec: 60, max: DEMO_API_PER_MINUTE }))) return err(429, "the demo company's public key: too many requests from this address; wait a minute");
-        await ensureDemoCompany(env.sql, env.blobs, now);
       }
       need(caller, hit.r.need);
       // The starter key makes the first owner's passkey and nothing else (red team round 5): who it is, the company's
@@ -1362,7 +1361,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       ctx.db = new TenantDb(env.sql, caller.tenantId);
       // The demo company is a month that ended on DEMO_END: every page and the connector read it as of that day
       // (jury, 13 Nov: the overview, the decisions and what needs attention gave three different days).
-      if (demo) ctx.now = new Date(DEMO_END);
+      // Its dates follow today (./guest/guest.ts): made again on a new day before it is read.
+      if (demo) { await ensureDemoCompany(env.sql, env.blobs, now); ctx.now = new Date(demoEnd(now)); }
     }
     // A company that writes to its engine is in tonight's autopilot (cloud/src/edge/autopilot.ts).
     if (env.engine && ctx.caller && isEngineWrite(req.method, hit.r.path)) await noteEngineCompany(env.sql, ctx.caller.tenantId, now);

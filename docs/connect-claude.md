@@ -192,7 +192,7 @@ outlook*.
 Every answer starts with one plain sentence, then a few short lines, with money written as `EUR 1,793.00`, so it reads
 well in a phone chat; the full record comes along as structured data. There is no tool that approves, pays, changes a
 limit, adds a supplier or writes to the books. A proposal goes into the same queue as one filed in Purser Cloud. Your AI
-never sees the challenge a passkey signs. The demo company is read as of its own last day (12 Nov 2026).
+never sees the challenge a passkey signs. The demo company is read as of its own last day, which follows today.
 
 ## The Claude Code plugin
 
