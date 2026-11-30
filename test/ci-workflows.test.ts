@@ -92,3 +92,32 @@ describe("the README's offline check on Windows", () => {
     expect(win).toContain("Harden-Runner, the first step of every Linux job, supports Linux runners only");
   });
 });
+
+describe("dependency review", () => {
+  const dr = read(`${WF}/dependency-review.yml`);
+  const allowed = new Set(/allow-licenses: >-\n((?: {12}[^\n]+\n)+)/.exec(dr)![1]!.split(",").map((l) => l.trim()).filter(Boolean));
+
+  it("fails on runtime and development dependencies, shows Scorecard, and comments only on a failure", () => {
+    expect(dr).toContain("fail-on-scopes: runtime, development\n");
+    expect(dr).toContain("show-openssf-scorecard: true\n");
+    expect(dr).toContain("warn-on-openssf-scorecard-level: 3\n");
+    expect(dr).toContain("comment-summary-in-pr: on-failure\n");
+    expect(dr).toMatch(/permissions:\n {6}contents: read[^\n]*\n {6}pull-requests: write[^\n]*\n {4}steps:/);
+    for (const l of ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD", "OFL-1.1", "BlueOak-1.0.0", "CC0-1.0", "Python-2.0", "Unlicense"]) expect(allowed).toContain(l);
+  });
+
+  it("allows every licence the npm lockfiles hold today, so no dependency in use is refused", () => {
+    let checked = 0;
+    for (const lock of ["package-lock.json", "worker/package-lock.json", "test/interop/tap-ref-cdn-proxy.package-lock.json"]) {
+      const packages = (JSON.parse(read(lock)) as { packages: Record<string, { license?: string }> }).packages;
+      for (const [name, p] of Object.entries(packages)) {
+        if (!name || !p.license) continue; // our own package, or one that states no licence (dependency review lists those as unknown)
+        for (const id of p.license.replace(/[()]/g, " ").trim().split(/\s+(?:OR|AND)\s+/).map((x) => x.trim())) {
+          checked++;
+          expect({ lock, name, id, allowed: allowed.has(id) }).toEqual({ lock, name, id, allowed: true });
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(500);
+  });
+});

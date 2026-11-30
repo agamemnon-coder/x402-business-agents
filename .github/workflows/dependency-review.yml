@@ -1,10 +1,19 @@
 # Dependency review (19 November): on every pull request, GitHub's dependency-review-action compares the dependency
 # graph of the base and the head and fails the check when the pull request adds a dependency version with a known
-# vulnerability of high or critical severity (GitHub Advisory Database). Moderate and low ones are listed in the job
-# summary, not blocking: the daily OSV-Scanner run (osv-scanner.yml) and npm audit in ci.yml cover what is already in
-# the lockfiles. Only runtime dependencies block (the action's default scope); development-only ones are listed.
-# Read-only: no pull request comment (that would need pull-requests: write), no licence policy here (REUSE.toml and
-# LICENSES/ cover ours). The action is pinned by commit (v5.0.1, read 19 November 2026 with git ls-remote).
+# vulnerability of high or critical severity (GitHub Advisory Database), or under a licence not in the list below.
+# Moderate and low vulnerabilities are listed in the job summary, not blocking: the daily OSV-Scanner run
+# (osv-scanner.yml) and npm audit in ci.yml cover what is already in the lockfiles. Since 30 November both runtime and
+# development dependencies are checked (fail-on-scopes), each added dependency's OpenSSF Scorecard is shown and one
+# below 3 is flagged with a warning, and a failed review is also summarised in a comment on the pull request (that
+# comment is all pull-requests: write is for). The action is pinned by commit (v5.0.1, read 19 November 2026 with git
+# ls-remote).
+#
+# The licences: the permissive ones, plus what the lockfiles already hold, read from them on 30 November (the root's
+# SBOM, worker/package-lock.json, test/interop's lockfile, the Python pins in .semgrep/ and test/interop/), so nothing in
+# use is refused: MPL-2.0 (development only: @ethereumjs/* under solc, lightningcss under vite, and certifi under
+# Semgrep), LGPL-3.0-or-later (development only: the libvips binaries of sharp, under the Worker's wrangler),
+# LGPL-2.1-or-later (Semgrep itself, CI tooling), PSF-2.0 and Python-2.0 (Python's typing_extensions and greenlet) and
+# MIT-0 (cffi). Our own code is MIT (REUSE.toml, LICENSES/).
 name: dependency-review
 on:
   pull_request:
@@ -19,6 +28,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read # read the dependency graph of the base and head commits
+      pull-requests: write # the summary comment on a failed review (comment-summary-in-pr: on-failure)
     steps:
       - name: Harden the runner (audit outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -31,4 +41,10 @@ jobs:
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
-          comment-summary-in-pr: never
+          fail-on-scopes: runtime, development
+          allow-licenses: >-
+            MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, OFL-1.1, BlueOak-1.0.0, CC0-1.0, Python-2.0, Unlicense,
+            MPL-2.0, LGPL-3.0-or-later, LGPL-2.1-or-later, PSF-2.0, MIT-0
+          show-openssf-scorecard: true
+          warn-on-openssf-scorecard-level: 3
+          comment-summary-in-pr: on-failure
