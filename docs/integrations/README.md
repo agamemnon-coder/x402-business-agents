@@ -75,7 +75,7 @@ run on record?**
 | A2A Agent Card | ![READY](badges/ready.svg) | built, not tested live | Served at `/.well-known/agent.json`; no agent has read it on record. |
 | TypeScript and Python SDKs | ![READY](badges/ready.svg) | built, not tested live | Tested in-process ([TypeScript](#typescript-sdk), [Python](#python-sdk)); no run against a deployed cloud on record. |
 | Zapier and Make | ![READY](badges/ready.svg) | built, not tested live | Recipes on the HTTP modules ([no-code.md](no-code.md)); not run in Zapier or Make. |
-| n8n | ![PARTIAL](badges/partial.svg) | built, not tested live | The node's code exists; it is not built or published ([n8n](#n8n)). |
+| n8n | ![PARTIAL](badges/partial.svg) | built, not tested live | Built and packed here (`npm pack`; the tarball's node and credential load as n8n loads them); not published to npm, not yet tried in an n8n instance ([n8n](#n8n)). |
 | Xero | ![READY](badges/ready.svg) | format export; built, not tested live | CSV export, the runner's API and the Purser Cloud connect; needs Xero's OAuth app ([owner-setup.md](owner-setup.md#16-xero)). |
 | QuickBooks Online | ![PARTIAL](badges/partial.svg) | format export; built, not tested live | CSV export and the connect flow; sending bills is planned ([quickbooks-plan.md](quickbooks-plan.md)). |
 | Exact Online | ![READY](badges/ready.svg) | format export; built, not tested live | CSV export, connect and the runner's connector; needs Exact's app ([erp.md](../erp.md#exact-online)). |
@@ -196,7 +196,7 @@ or Make app.
 | Connection | Label | Quickstart | Guide |
 |---|---|---|---|
 | Zapier and Make (HTTP modules) | built, not tested live | GET `https://<host>/v1/engine/invoices`, then POST `/v1/engine/invoices/{id}/pay` with a read+propose key; trigger on Purser's webhook (*Catch Hook*, *Custom webhook*). Written from the OpenAPI document; not run in Zapier or Make. | [no-code.md](no-code.md) |
-| n8n node | built, not tested live | `cd integrations/n8n && npm install && npm run build`, link the folder into n8n, credential: your cloud's URL and a read+propose key. Not yet built or published from here. | [n8n](../../integrations/n8n/README.md) |
+| n8n node | built, not tested live | `cd integrations/n8n && npm ci && npm pack`, install the tarball into n8n, credential: your cloud's URL and a read+propose key. Built and packed here; not published, not yet tried in an n8n instance. | [n8n](../../integrations/n8n/README.md) |
 
 ## Accounting
 
@@ -362,14 +362,15 @@ Safety boundary: each skill reads or proposes (`x-purser.effect`). The card says
 ## n8n
 
 ```
-cd integrations/n8n && npm install && npm run build     # the owner's step; not done in this repository
-n8n: Settings, Community Nodes, install n8n-nodes-purser (once published), or link the built folder
+cd integrations/n8n && npm ci && npm pack              # builds dist/ with tsc and writes n8n-nodes-purser-<version>.tgz
+n8n: Settings, Community Nodes, install n8n-nodes-purser (once published), or install the tarball in ~/.n8n/custom
 Credential "Purser API": your Purser Cloud URL and a read+propose key
 ```
 
 Operations: Invoice (Get Many, Get, Get Payable) and Proposal (Propose Payment, Get Status). See
-[integrations/n8n/README.md](../../integrations/n8n/README.md). Building and publishing the package to npm is the
-owner's step. It has not been built or published from here.
+[integrations/n8n/README.md](../../integrations/n8n/README.md). The package is built with `tsc` and packed here
+(`npm run check-pack` loads the tarball's node and credential as n8n does); publishing it to npm is the owner's step
+([docs/releasing.md](../releasing.md)). It has not been published, or tried in an n8n instance.
 
 Safety boundary: there is no approve operation. The key is stored in n8n's credential store as a password and sent as
 a bearer header. `test/n8n-node.test.ts` checks every request against the OpenAPI document.
