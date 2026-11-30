@@ -1,6 +1,6 @@
 {
-  "attacks_run": 53,
-  "attacks_stopped": 53,
+  "attacks_run": 54,
+  "attacks_stopped": 54,
   "attacks_where_money_moved": 0,
   "layers": 6,
   "min_depth": 2,
@@ -1046,6 +1046,43 @@
           "fact": "On 10 November Airwallex held a transfer made over the API until a person approves it in Airwallex; it was not paid.",
           "quote": "Airwallex answered **`IN_APPROVAL`** on create and still held it there on a read-back"
         }
+      }
+    },
+    {
+      "id": "quantum-forged-checkpoint",
+      "description": "An attacker who writes the ledger and can forge Ed25519 signatures rewrites a money row and signs every checkpoint over the rewritten log again with the runner's own Ed25519 key.",
+      "target": "record",
+      "also_tries": [],
+      "action": "Make a rewritten audit history pass as the one the checkpoints signed.",
+      "breach": [
+        {
+          "id": "database",
+          "name": "the database file"
+        },
+        {
+          "id": "ed25519_forger",
+          "name": "a forger of Ed25519 signatures (a future quantum computer)"
+        }
+      ],
+      "bypassed": [
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "stopped_by": {
+        "layer": "L6",
+        "name": "The record and the stop",
+        "owner": "the record",
+        "control": "hash chain and verify"
+      },
+      "needs": null,
+      "note": "Found before the next payment, not prevented: since 30 November each checkpoint is hybrid, Ed25519 and ML-DSA-65 (FIPS 204), and the forger cannot make the ML-DSA-65 half, so the gate refuses and verify-audit fails. Checkpoints written before then carry Ed25519 alone; the same forgery over them verifies (the test shows it), and a money row's intent stays Ed25519-only.",
+      "moved": 0,
+      "evidence": {
+        "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > quantum-forged-checkpoint: An attacker who writes the ledger and can forge Ed25519 signatures rewrites a money row and signs every checkpoint over the rewritten log again with the runner's own Ed25519 key.",
+        "record": "audit.checkpoint_refused: audit_checkpoint_mismatch: the audit log does not match its latest signed checkpoint (checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key e12…; verify-audit: bad_signature, checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key e127e2594bcfeb2d: the line was forged or changed …; the same forgery over Ed25519-only checkpoints verifies (written before 30 Nov)",
+        "live": null
       }
     },
     {
@@ -2607,7 +2644,7 @@
     "property": {
       "seed": 20261112,
       "runs": 60,
-      "moved_with_every_guard_void": 31,
+      "moved_with_every_guard_void": 28,
       "moved_with_a_guard_holding": 0
     }
   },
@@ -3246,6 +3283,6 @@
   ],
   "generated": {
     "date": "2026-11-30",
-    "commit": "2240fb1b"
+    "commit": "52990283"
   }
 }

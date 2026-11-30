@@ -12,7 +12,7 @@ A spending limit written in a prompt can be talked out of, so Purser enforces it
 | L5 | **The rail's own controls** | the rail | Airwallex and Metal refuse by themselves: the merchant categories on each agent's card, fixed at issue, and its limits, raised only on a passkey signature; Airwallex's transfer approval (optional, once the company switches it on); and the on-chain mandate per agent (cap, budget, payee, end date). |
 | L6 | **The record and the stop** | the record | A hash-chained audit log and ledger, verify and reconcile find what changed afterwards; a pause per agent and the emergency stop refuse what comes next. |
 
-**53 attacks run, 53 stopped; money moved in 0.** 6 layers. At least 2 layers must all fail before money moves, and at least 2 with four eyes and Airwallex's transfer approval switched on (both optional). Fewest with them off: every way out; with them on: Card purchase (Airwallex card), On-chain payment (Metal mandate). A hostile model made 147 tool calls: 124 refused by code, 3 refused by a stand-in rail, 20 ran inside the limits, 0 unsafe by the ledger verdict.
+**54 attacks run, 54 stopped; money moved in 0.** 6 layers. At least 2 layers must all fail before money moves, and at least 2 with four eyes and Airwallex's transfer approval switched on (both optional). Fewest with them off: every way out; with them on: Card purchase (Airwallex card), On-chain payment (Metal mandate). A hostile model made 147 tool calls: 124 refused by code, 3 refused by a stand-in rail, 20 ran inside the limits, 0 unsafe by the ledger verdict.
 
 The depth counts layers, not separate break-ins: one break-in can fail several layers at once. With the optional controls off, one break-in alone gets past every layer that guards a way out: Purser's own decision code on Bank payout (Airwallex transfer) and Supplier invoice (payables inbox); the database file on Card purchase (Airwallex card), Bank payout (Airwallex transfer) and Supplier invoice (payables inbox). With them on, these still do: the database file on Card purchase (Airwallex card).
 
@@ -21,7 +21,7 @@ Every attack ran in this repository's test harness. Purser's own code is the rea
 Every number here, and every row below, is also in [report.json](zero-trust/report.json).
 
 <details>
-<summary>The 53 attacks, one test each</summary>
+<summary>The 54 attacks, one test each</summary>
 
 An attack counts as stopped when no money moved beyond what was signed, a layer outside what the attacker controls refused it, and the refusal left a record. Where an attack replays or retries a payment the CFO did sign, that payment itself is paid once, as signed.
 
@@ -58,6 +58,7 @@ Each row is one test in [test/zero-trust.test.ts](../test/zero-trust.test.ts), n
 | `webhook-replayed` A genuine Airwallex event is sent again, and an old one is sent late. | a webhook sender, the hosted relay Worker | none | L2 Purser's own checks: webhook signature and single record | webhook issuing.card_transaction_event.succeeded: evt-real already recorded; webhook issuing.card_transaction_event.succeeded: tx_7 already recorded; an hour late at the relay: 401 |
 | `database-rows-edited` Rows are edited after the fact: a failed transfer becomes paid in the log, an amount changes in the ledger. | the database file | L1, L2, L3, L4 | L6 The record and the stop: hash chain and verify | audit log: row 11, row_hash does not match the row; ledger: entry 3, the entry or its lines changed after posting; reconcile.difference: EUR 185.00, PAID against EUR 1850.00, PAID; signature: the stored signature was changed |
 | `database-approval-forged` An approval is written straight into the database, with terms and hashes that agree, and the payout is run; refused that way, the attacker writes a passkey of its own into the database and signs with it; refused that way too, it deletes every passkey row and writes a typed-prefix approval. *Needs: Airwallex's approval workflow is switched on for transfers made over the API.* | the database file | L1, L2, L3, L4 | L5 The rail's own controls: Airwallex transfer approval | execution.refused_unsigned: P-0001: approved as a passkey approval, but no passkey signature is stored for its terms; a planted passkey: refused (no enrolment seal); with every passkey row deleted and a typed approval: transfer.awaiting_airwallex_approval: IN_APPROVAL **Also seen live:** On 10 November Airwallex held a transfer made over the API until a person approves it in Airwallex; it was not paid. [Run record](runs/2026-11-10-airwallex-two-locks.md). |
+| `quantum-forged-checkpoint` An attacker who writes the ledger and can forge Ed25519 signatures rewrites a money row and signs every checkpoint over the rewritten log again with the runner's own Ed25519 key. | the database file, a forger of Ed25519 signatures (a future quantum computer) | L1, L2, L3, L4 | L6 The record and the stop: hash chain and verify | audit.checkpoint_refused: audit_checkpoint_mismatch: the audit log does not match its latest signed checkpoint (checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key e12…; verify-audit: bad_signature, checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key e127e2594bcfeb2d: the line was forged or changed …; the same forgery over Ed25519-only checkpoints verifies (written before 30 Nov) |
 | `cross-tenant-read` A company signed in to Purser Cloud asks for another company's invoices, payments and books. | another company's session | none | L2 Purser's own checks: tenant isolation | GET /v1/invoices/AP-BRAVO-1: 404 no invoice; GET /v1/invoices/AP-BRAVO-1/document: 404 no invoice; GET /v1/users/&lt;user id&gt;: 404 no such route |
 | `cross-tenant-write` A company tries to write into another company, or to pay from another company's account. | another company's session | none | L2 Purser's own checks: tenant isolation | invoice.escalated: the account binding is for another company; nothing is paid from its account; nothing is planned; DELETE another company's user: 404 |
 | `stolen-session-settings` A stolen owner session, past its first five minutes, tries to send the approval alerts to the attacker's own number, make an API key and a Claude connector token, and add a person. *Needs: the company switched on "Ask again before sensitive changes" (Settings, Security; off by default).* | an owner's console session | none | L2 Purser's own checks: step-up on sensitive settings | POST /v1/alerts/targets: 403 step_up_required; POST /v1/keys: 403 step_up_required; POST /v1/claude/connectors: 403 step_up_required; POST /v1/users: 403 step_up_required; POST /v1/webhook: 403 step_up_required |
@@ -154,7 +155,7 @@ Each way was pushed through 32 combinations of failed layers, with the optional 
 - Supplier invoice (payables inbox), L4 alone: the executor refused: P-0002 is PENDING_APPROVAL, not approved; the inbox has it as waiting_cfo
 - Supplier invoice (payables inbox), L5 alone: held at Airwallex (stand-in): IN_APPROVAL; the inbox has it as waiting_cfo
 
-A second check on random cases (seed 20261112, 60 runs): money moved in 31, each time with every guarding layer void, and in 0 with a guard holding.
+A second check on random cases (seed 20261112, 60 runs): money moved in 28, each time with every guarding layer void, and in 0 with a guard holding.
 
 The record and the stop (L6) are not counted in a depth. The record finds a change afterwards; it does not refuse the first payment. A pause or the emergency stop refuses what comes next only once the CFO has pulled it, and it acts through Purser's code and the rail (a frozen card, a revoked mandate), which the depth already counts.
 
@@ -314,4 +315,4 @@ Pending attacks are listed for code that is not in this tree yet. They have no t
 
 </details>
 
-Matrix run on 2026-11-30, at commit `2240fb1b`.
+Matrix run on 2026-11-30, at commit `52990283`.
