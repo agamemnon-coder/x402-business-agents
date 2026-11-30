@@ -1,0 +1,112 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
+# Backup, restore and break-glass
+
+**What is backed up today and what is not, the recovery targets, a restore drill that also checks that no payout is sent twice, and the break-glass access a second person must hold.**
+
+[![Targets, not measured](https://img.shields.io/badge/RTO%2FRPO-targets%2C_not_measured-f59e0b?style=flat-square&labelColor=1f2937)](#targets)&nbsp;[![Restore drills: none yet](https://img.shields.io/badge/restore_drills-none_yet-f43f5e?style=flat-square&labelColor=1f2937)](#drill-record)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-16a34a?style=flat-square&labelColor=1f2937)](../go-live.md)
+
+[What is backed up](#what-is-backed-up-today) · [Targets](#targets) · [The drill](#the-restore-drill) · [Break-glass](#break-glass) · [Record](#drill-record)
+
+</div>
+
+## Document control
+
+| Owner | Version | Written | Review by |
+|---|---|---|---|
+| The maintainer | 1.0 | 30 November 2026 | After the first drill, and at least on 30 May 2027 |
+
+> [!IMPORTANT]
+> **Targets, not measurements.** No restore of Purser Cloud's production stores has been rehearsed: the export and
+> import round trip is tested in code (`test/cloud-restore.test.ts`), D1 Time Travel and Durable Object point-in-time
+> recovery have not been tried on the account ([docs/cloud.md](../cloud.md#backups-and-restore),
+> [go-live.md](../go-live.md)). No customer uses Purser Cloud; test money only. The runbook for incidents is
+> [docs/runbook.md](../runbook.md).
+
+## What is backed up today
+
+| Store | Holds | Backed up by | Window | Today |
+|---|---|---|---|---|
+| **D1** `purser-cloud` (and `purser-try`) | Every company's rows: people, keys, invoices, the ledger, the audit chain, security events | Cloudflare **D1 Time Travel**: restore the whole database to any minute | 30 days on Workers Paid, 7 on Free ([Cloudflare's page](https://developers.cloudflare.com/d1/reference/time-travel/), read 30 November 2026) | Automatic; **never rehearsed**. The account's plan, so the window, is not recorded |
+| **R2** documents bucket | Invoice documents, e-mails, the engines' vaults, staged exports | **Nothing.** R2 has no point-in-time restore here and no second copy is made | none | A document is written once under its SHA-256 and never changed, so the risk is deletion, not change. **A gap:** a deleted or lost bucket is not recoverable |
+| **Durable Objects** `CompanyEngine` (SQLite) | Each company's engine: its ledger, approval passkeys, the `company_key` the payout request ids derive from | Cloudflare's **point-in-time recovery** of SQLite-backed objects, per object, through the storage API | 30 days ([Cloudflare's post](https://blog.cloudflare.com/sqlite-in-durable-objects)) | **No code or command uses it yet**: a restore needs a one-off Worker calling the object's bookmark API. Never rehearsed |
+| **Durable Objects** `RelayObject` (the site's Worker) | The approval relay's state; pilot requests | The same point-in-time recovery | 30 days | Not used; never rehearsed |
+| **A company's export** | Every row of every table but secrets, and the document list | The company itself (`POST /v1/export/staged`), and the import (`importTenant`, [cloud/src/restore.ts](../../cloud/src/restore.ts)) | As long as the company keeps it | Tested in code, both hash chains and every document checked before anything is written; **no route or command runs an import in production** |
+| **Worker secrets** (`SESSION_SECRET`, `OAUTH_TOKEN_KEY`, the admin token's hash) | Keys | **Nothing.** Cloudflare does not show a secret again | none | Losing `OAUTH_TOKEN_KEY` means owners connect their accounts and set their alert targets again ([data-inventory.md](../privacy/data-inventory.md#secrets-at-rest-in-purser-cloud)) |
+| **The repository** | Code, docs, the records | GitHub, and each clone | — | Releases signed ([release-verification.md](../security/release-verification.md)) |
+
+## Targets
+
+Stated as **targets**, for real data at the scale of a few pilot companies. Nothing has been measured; the first drill
+records what a restore actually takes.
+
+| | Target | What it rests on |
+|---|---|---|
+| **RPO** (data that may be lost) | **1 hour** for the database and the engines (minutes in principle: Time Travel and point-in-time recovery restore to a minute); **0** for documents already listed in a company's export; anything a gap above leaves is not covered by a target | D1 Time Travel, DO point-in-time recovery |
+| **RTO** (time to serve again) | **4 hours** for Purser Cloud to answer `/v1/health` and sign-in again after a store is lost; **1 working day** to restore one company's data from its export into a fresh company | The drill below, the maintainer's availability |
+| **Payments during an outage** | **None sent twice**, whatever is restored | The derived payout request ids (below) and Airwallex's one transfer per request id |
+
+## The restore drill
+
+Run on a **copy**, never on the production database: a scratch D1 database, a scratch company. Test money only. Each
+step is recorded in the [drill record](#drill-record).
+
+1. **Before.** Note the time, `GET /v1/health` (version, commit), and for one test company: the export's manifest
+   hash, the audit chain's last hash, the ledger's last hash, and one paid supplier invoice: its proposal, the signed
+   terms' `transfer_request_id`, the transfer's id and status at Airwallex (sandbox).
+2. **D1.** Time Travel restores a database **in place** (it overwrites it; the command prints a bookmark that undoes
+   it), so the drill uses a dedicated drill database, never production: create `purser-drill` (`--location weur`),
+   load test companies into it, note the bookmark (`wrangler d1 time-travel info purser-drill`), change and delete some
+   rows, then `wrangler d1 time-travel restore purser-drill --bookmark=<the bookmark>` and check the rows are back.
+   Run the cloud against it. Time it.
+3. **A company from its export.** Import the test company's staged export into a fresh company (`importTenant`). It
+   must refuse to write unless both hash chains verify and every document matches its SHA-256. Compare the reports.
+4. **The engine.** For the test company's `CompanyEngine`, restore a scratch copy to the same point (a one-off Worker
+   using the object's point-in-time bookmark). Check the `company_key` row is the one from before.
+5. **No payout twice** (the derived request id, [src/payouts/requestId.ts](../../src/payouts/requestId.ts)). On the
+   restored engine, for the paid invoice of step 1:
+   - its signed terms still carry the **same `transfer_request_id`**;
+   - plan the same bill again: the new plan derives **the same request id** (same company key, same bill, same attempt
+     count). Send it to the **sandbox**: Airwallex refuses it as `duplicate_request_id`; the executor adopts the
+     existing transfer only if it is exactly this payout, and otherwise **stops for a person**; no second transfer
+     appears in the sandbox;
+   - restore to a point **before** the payout was planned and plan the bill again: the same request id comes out, and
+     the same refusal; `npm run reconcile` reports the transfer Airwallex holds as a difference;
+   - record any case where a new id came out (the known open risk: an attempt Airwallex never recorded, which a restore
+     forgot, leaves the ledger one id behind: [docs/zero-trust.md](../zero-trust.md)).
+6. **After.** `npm run verify` on the restored ledger (both chains), the reports equal to those of step 1, sign-in with
+   a test passkey. Record the times: that is the measured RTO; the bookmark's age is the RPO.
+7. **Clean up.** Delete the scratch database, company and object.
+
+## Break-glass
+
+When the maintainer cannot act (ill, away, locked out), someone else must be able to stop payments and keep the data
+safe. Today **nobody can**: one person holds every role ([incident-response.md](../compliance/incident-response.md#roles)).
+
+**Owner action:** name a **trusted second person** and give them, sealed and stored apart from the maintainer's own:
+
+| What | Lets them | Where it is kept |
+|---|---|---|
+| A second Cloudflare account member with the least role that can roll back a deploy and switch a Worker variable | Switch the agents' payouts off (`awx_act` off), roll back a bad deploy | **[owner to fill: where, never in this repository]** |
+| A second named platform admin key ([docs/cloud.md](../cloud.md)) | Be the second of the two admins an owner recovery needs | **[owner to fill]** |
+| Read access to the Airwallex sandbox (later the production) account | See and freeze payouts at the rail | **[owner to fill]** |
+| This document and [docs/runbook.md](../runbook.md) | Know what to do | The repository |
+
+Rules: the envelope is opened only when the maintainer cannot be reached for **[n hours, owner to set]** during an
+incident, or with the maintainer's consent; every opening is written in the incident record; credentials are rotated
+afterwards. The second person signs a confidentiality undertaking (the
+[DPA template](../compliance/templates/dpa.md#4-confidentiality) names the roles with access).
+
+## Drill record
+
+| Date | Drill | RPO measured | RTO measured | Payout twice? | By | Notes |
+|---|---|---|---|---|---|---|
+| *none yet* | | | | | | |
+
+## See also
+
+- [slo.md](slo.md): service levels and the external monitor.
+- [../cloud.md](../cloud.md#backups-and-restore): the export and import.
+- [../runbook.md](../runbook.md): incidents, an Airwallex outage, `npm run reconcile`.
