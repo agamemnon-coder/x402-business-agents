@@ -371,7 +371,8 @@ export interface ConfirmationMessage { proposal_id: string; terms_sha256: string
 export async function dispatchConfirmation(env: DispatchEnv, c: ConfirmationMessage): Promise<Delivery[]> {
   const db = new TenantDb(env.sql, env.tenantId);
   const message = { subject: c.subject.slice(0, 300), text: c.text.slice(0, 3000) };
-  const targets = await db.select<{ id: string; channel: TargetChannel; target: string }>("alert_targets", {}, { order: ["created_at", "id"] });
+  // Opened from their sealed form (./sealedFields.ts); one that does not open is recorded as failed, never sent to.
+  const targets = await targetsOf(env.sql, env.tenantId);
   const ev = { key: `approval.confirmed|${c.proposal_id}|${c.terms_sha256}|${c.approved_at}`, invoice_id: c.proposal_id, event: "approval.confirmed" };
   const out: Delivery[] = [];
   for (const t of targets) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, message)));
