@@ -804,7 +804,8 @@ export function cosignedLead(t: Obj): string | undefined {
 const REASON_WORDS: Record<string, string> = { goods_purchased: "Goods purchased", professional_business_services: "Professional or business services" };
 /** An Airwallex payout reason code in words ("goods_purchased" reads "Goods purchased"). */
 export function reasonWords(code: string): string {
-  const w = REASON_WORDS[code] ?? code.replace(/_/g, " ");
+  // Own keys only (30 Nov, Jazzer.js): a code such as "constructor" read through the prototype gave a function.
+  const w = Object.prototype.hasOwnProperty.call(REASON_WORDS, code) ? REASON_WORDS[code]! : String(code).replace(/_/g, " ");
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
 
