@@ -387,6 +387,7 @@ How to tell: `npm run health` fails on the RPC or the facilitator; the facilitat
      stopped.
    - Not automated in this build. Production would run Postgres with point-in-time recovery
      ([architecture.md](architecture.md)).
+   - Rehearsed: `npm run drill:restore` ("Restore drill", below).
 
 ## Purser Cloud (added 9 November)
 
@@ -663,3 +664,18 @@ Two layers, different purposes.
   command runs a restore in production yet**: it needs a one-off Worker or a script with the D1 binding.
 - **Documents in R2** are written once under their SHA-256 and never changed; the export lists them, so a lost
   document is found by its hash in any earlier download.
+
+### Restore drill
+
+`npm run drill:restore` runs the runner's backup and restore end to end, locally (`src/e2e/restoreDrill.ts`, no
+network, test money only): a demo company pays one invoice and has a second planned and approved; the backup above is
+taken (the ledger, its `-wal` and its signed checkpoint file, copied with the runner stopped); the runner runs on (the
+second invoice is paid, a third planned and paid); the files are deleted; the backup is copied back and opened by a
+fresh process. It then checks the hash chain and the signed checkpoints, that the checkpoints kept outside since show
+the restored ledger as older (a restore is never silent), that neither invoice paid after the backup is paid again
+(their derived payout request ids, `src/payouts/requestId.ts`: Airwallex's stand-in answers the repeat as the live
+sandbox did, and the ledger adopts the transfer), that the ledger and Airwallex agree, and how long it took.
+`npm run drill:restore -- record` writes the result to [evidence/restore-drill.json](evidence/restore-drill.json) and
+[evidence/restore-drill.md](evidence/restore-drill.md); `test/restore-drill.test.ts` holds the record to the drill's
+output. After a real restore, before paying anything: `npm run verify-audit` (against the outside copy of the checkpoints
+too), `npm run reconcile`, and a person accepts the restored ledger ("The audit log does not match its checkpoint").
