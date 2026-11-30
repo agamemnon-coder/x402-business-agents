@@ -282,9 +282,6 @@ export function renderMarkdown(r: Report): string {
     "",
     `Every number here, and every row below, is also in ${link(REPORT_JSON, "report.json")}.`,
     "",
-    // No digit here: every number on the page is the report's (the algorithms' names carry digits).
-    `Against a future quantum computer: ${link("docs/security/post-quantum.md", "what is post-quantum and what is not")}.`,
-    "",
   ];
 
   // The attacks.
@@ -397,6 +394,9 @@ export function renderMarkdown(r: Report): string {
   // Open risks.
   out.push(...fold(`Open risks: ${r.open_risks.length}, stated plainly`, [
     ...table(["What can still happen", "What still holds", "Where it is written"], r.open_risks.map((l) => [plain(l.what), plain(l.stillHolds), plain(l.source)])),
+    "",
+    // No digit here: every number on the page is the report's (the algorithms' names carry digits).
+    `Against a future quantum computer: ${link("docs/security/post-quantum.md", "what is post-quantum now, and what is not")}.`,
   ]));
 
   // How to run it.
