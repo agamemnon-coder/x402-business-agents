@@ -547,3 +547,5 @@ be0834119cfa621a039aaea54f332f450b99b7fe:docs/runs/2026-11-21-try-concurrent/run
 # 21 Nov: UI copy (the Overview's approval line, EN and NL) read as a generic key by its word "passkey"; no secret.
 160b67112ec04383a202458417a63eae1f02f9b6:src/ui/i18n.ts:generic-api-key:880
 160b67112ec04383a202458417a63eae1f02f9b6:src/ui/i18n.ts:generic-api-key:2565
+# fuzz/corpus/approval-terms/P-0001.json in 2a99b50: the Jazzer.js seed copies test/fixtures/proposals.json; credential_hash is the same public keccak hash of a mandate credential, not a secret.
+2a99b5003ac022926e35891246321015f34f67b6:fuzz/corpus/approval-terms/P-0001.json:generic-api-key:1
