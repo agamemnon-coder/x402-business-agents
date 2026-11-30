@@ -208,7 +208,8 @@ describe("what you need, what we need from you, and the review links (30 Nov, bu
     // The docs they rest on: invoices by e-mail (each PDF filed) and by upload; the API key made in Airwallex (the FAQ).
     const cloud = readFileSync("docs/cloud.md", "utf8");
     expect(cloud).toContain("Inbound invoices by e-mail into the engine");
-    expect(cloud).toContain("`POST /v1/engine/documents` | admin | Upload a supplier invoice");
+    // 30 Nov (the merge): the upload's scope is "ap" since the AP clerk role (an owner, an admin key or the clerk), was "admin".
+    expect(cloud).toContain("`POST /v1/engine/documents` | ap | Upload a supplier invoice");
     expect(BUSINESS_PAGE + ONE_PAGER_PAGE).not.toMatch(/\b\d+\s*(hours?|minutes?)\b[^.]{0,40}\bset ?up\b/i);
   });
 
