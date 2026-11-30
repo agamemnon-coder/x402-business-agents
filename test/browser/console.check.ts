@@ -8,6 +8,7 @@
 import { TRY_DEMO_DEFAULTS } from "../../src/policy/companyDefaults.js";
 import { t as tr } from "../../src/ui/i18n.js";
 import { createHash } from "node:crypto";
+import { approvalChallengeOf } from "../../src/lib/challengeDomain.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
@@ -824,14 +825,15 @@ async function engineApprove(E: EnginePass, proposal: Proposal) {
   const p = E.page;
   const id = E.invoiceId;
   const approveUrl = /\/v1\/engine\/proposals\/[^/]+\/approve$/;
-  const challengeOf = (hex: string) => Buffer.from(hex, "hex").toString("base64url");
-  ok(challengeOf(proposal.terms_sha256) === proposal.challenge, "engine pass: what the passkey signs is the terms hash's 32 bytes");
+  // Scheme v1 (30 Nov): what the passkey signs is SHA-256("purser/approve/v1" followed by the terms hash's 32 bytes).
+  ok(await approvalChallengeOf(proposal.terms_sha256) === proposal.challenge, "engine pass: what the passkey signs is the terms hash's 32 bytes, under the approval tag");
   const other = createHash("sha256").update("other terms").digest("hex");
+  const otherChallenge = await approvalChallengeOf(other);
   ok(other !== proposal.terms_sha256, "engine pass: the other terms' hash is another 64-hex value");
   await p.route("**/v1/engine/invoices", async (r) => {
     const real = await r.fetch();
     const j = (await real.json()) as { items: { id: string; proposal: Proposal | null }[] };
-    for (const i of j.items) if (i.id === id && i.proposal) i.proposal = { ...i.proposal, terms_sha256: other, challenge: challengeOf(other) };
+    for (const i of j.items) if (i.id === id && i.proposal) i.proposal = { ...i.proposal, terms_sha256: other, challenge: otherChallenge };
     await r.fulfill({ response: real, json: j });
   });
   await p.reload();
