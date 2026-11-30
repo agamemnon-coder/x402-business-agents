@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { yamlOperations } from "../cloud/src/apiSpec.js";
-import { OPERATIONS, Purser, PurserError } from "../sdk/typescript/src/index.js";
+import { OPERATIONS, PROPOSAL_STATUSES, Purser, PurserError, RETRYABLE, retryDelay, VERSION } from "../sdk/typescript/src/index.js";
 import { ORIGIN } from "./support/cloud.js";
 import { integrationsWorld, type IntegrationsWorld } from "./support/integrationsWorld.js";
 
@@ -128,5 +128,106 @@ describe("the TypeScript client's paging (invoices())", () => {
     const { ids, error } = await collect(purser);
     expect(ids).toEqual(["AP-0001"]);
     expect(error).toMatchObject({ code: "repeated_page" });
+  });
+});
+
+// 30 Nov: a timeout and the caller's AbortSignal, reads tried again on 429 and 5xx (Retry-After honoured, a POST never
+// tried again), a User-Agent naming the client and its version, the proposal's status as a union, and fromEnv where
+// there is no process (a browser, a Worker).
+describe("the TypeScript client's transport", () => {
+  type Seen = { method: string; ua: string | null };
+  const fake = (answers: (() => Response)[]) => {
+    const seen: Seen[] = [];
+    const fetch = async (_: string, init?: RequestInit) => {
+      seen.push({ method: init?.method ?? "GET", ua: new Headers(init?.headers).get("user-agent") });
+      const next = answers.shift();
+      if (!next) throw new Error("no more answers");
+      return next();
+    };
+    return { fetch, seen };
+  };
+  const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => () => Response.json(body, { status, headers });
+  const ME = { tenant: { id: "t" }, kind: "key", scopes: ["read"], role: null };
+
+  it("sends User-Agent purser-client/<its version>, the package's version", async () => {
+    const pkg = JSON.parse(readFileSync("sdk/typescript/package.json", "utf8")) as { version: string };
+    expect(VERSION).toBe(pkg.version);
+    const { fetch, seen } = fake([json(ME)]);
+    await new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch }).me();
+    expect(seen[0]!.ua).toBe(`purser-client/${pkg.version}`);
+  });
+
+  it("tries a read again after a 429 (waiting as Retry-After says) and a 503, up to its retries", async () => {
+    const { fetch, seen } = fake([json({ error: "slow down", code: "rate_limited" }, 429, { "retry-after": "0" }), json({ error: "x" }, 503, { "retry-after": "0" }), json(ME)]);
+    expect((await new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch }).me()).tenant.id).toBe("t");
+    expect(seen.length).toBe(3);
+    const twice = fake([json({ error: "busy", code: "busy" }, 503, { "retry-after": "0" }), json({ error: "busy", code: "busy" }, 503, { "retry-after": "0" })]);
+    const e = await new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch: twice.fetch, retries: 1 }).me().catch((x: unknown) => x);
+    expect(e).toMatchObject({ status: 503, code: "busy" });
+    expect(twice.seen.length).toBe(2);
+    // A 4xx other than 429 is the answer, never tried again.
+    const once = fake([json({ error: "no", code: "forbidden" }, 403)]);
+    expect(await new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch: once.fetch }).me().catch((x: unknown) => x)).toMatchObject({ status: 403 });
+    expect(once.seen.length).toBe(1);
+  });
+
+  it("never tries filing a payment again (a POST), whatever the answer", async () => {
+    const { fetch, seen } = fake([json({ error: "busy", code: "busy" }, 503, { "retry-after": "0" }), json({ proposal: { id: "P-1" } })]);
+    const e = await new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch }).proposePayment("AP-0001").catch((x: unknown) => x);
+    expect(e).toMatchObject({ status: 503 });
+    expect(seen.map((s) => s.method)).toEqual(["POST"]);
+  });
+
+  it("waits as Retry-After says (seconds or a date, at most a minute), else backs off with jitter", () => {
+    const now = Date.parse("2026-11-30T10:00:00Z");
+    expect(retryDelay(1, "3", now)).toBe(3000);
+    expect(retryDelay(1, "3600", now)).toBe(60_000);
+    expect(retryDelay(1, "Mon, 30 Nov 2026 10:00:05 GMT", now)).toBe(5000);
+    expect(retryDelay(1, "Mon, 30 Nov 2026 09:00:00 GMT", now)).toBe(0);
+    expect(retryDelay(1, null, now, () => 0)).toBe(250);
+    expect(retryDelay(1, "soon", now, () => 1)).toBe(500);
+    expect(retryDelay(3, null, now, () => 1)).toBe(2000);
+    expect(retryDelay(10, null, now, () => 1)).toBe(8000);
+    expect([429, 500, 502, 503, 599].every(RETRYABLE)).toBe(true);
+    expect([200, 400, 401, 403, 404, 409, 600].some(RETRYABLE)).toBe(false);
+  });
+
+  it("gives up a request after timeoutMs, and stops at once when the caller's signal fires", async () => {
+    const hang = (_: string, init?: RequestInit) => new Promise<Response>((_r, reject) => { init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)); });
+    const t0 = Date.now();
+    const e = await new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch: hang, timeoutMs: 50, retries: 0 }).me().catch((x: unknown) => x);
+    expect((e as Error).name).toBe("TimeoutError");
+    expect(Date.now() - t0).toBeLessThan(5_000);
+    const ac = new AbortController();
+    const p = new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch: hang, timeoutMs: 0, signal: ac.signal }).me().catch((x: unknown) => x);
+    ac.abort(new Error("the caller stopped"));
+    expect(((await p) as Error).message).toBe("the caller stopped");
+    // An aborted signal also ends the wait before a retry.
+    const ac2 = new AbortController();
+    const slow = fake([json({ error: "x" }, 503, { "retry-after": "30" })]);
+    const q = new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", fetch: slow.fetch, signal: ac2.signal }).me().catch((x: unknown) => x);
+    await new Promise((r) => setTimeout(r, 20));
+    ac2.abort(new Error("stop waiting"));
+    expect(((await q) as Error).message).toBe("stop waiting");
+    expect(slow.seen.length).toBe(1);
+    expect(() => new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", timeoutMs: -1 })).toThrow(/timeoutMs/);
+    expect(() => new Purser({ baseUrl: ORIGIN, apiKey: "pck_x", retries: 1.5 })).toThrow(/retries/);
+  });
+
+  it("types a proposal's status as the six the API names, and reads the environment only where there is one", () => {
+    expect(PROPOSAL_STATUSES).toEqual(["PENDING_APPROVAL", "APPROVED", "EXECUTED", "FAILED", "REJECTED", "EXPIRED"]);
+    expect(readFileSync("openapi/purser.yaml", "utf8")).toContain('description: "PENDING_APPROVAL, APPROVED, EXECUTED, FAILED, REJECTED or EXPIRED"');
+    const src = readFileSync("sdk/typescript/src/index.ts", "utf8");
+    expect(src).toContain("status: ProposalStatus;");
+    expect(src).toContain("(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}");
+    expect(src).not.toMatch(/= process\.env/);
+    const g = globalThis as { process?: unknown };
+    const saved = g.process;
+    let thrown: unknown;
+    try {
+      delete g.process; // a platform without process (a browser, a Worker)
+      try { Purser.fromEnv(); } catch (e) { thrown = e; }
+    } finally { g.process = saved; }
+    expect(thrown).toBeInstanceOf(TypeError); // new URL(""): no PURSER_URL; not a ReferenceError on process
   });
 });

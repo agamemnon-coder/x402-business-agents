@@ -1,0 +1,1451 @@
+{
+  "major": 1,
+  "tools": [
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "company_overview",
+      "outputSchema": {
+        "properties": {
+          "agents": {
+            "properties": {
+              "by_fallback": {
+                "type": "integer"
+              },
+              "decisions": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "decisions",
+              "by_fallback"
+            ],
+            "type": "object"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cash": {
+            "items": {
+              "properties": {
+                "day": {
+                  "type": "string"
+                },
+                "in": {
+                  "type": "string"
+                },
+                "net": {
+                  "type": "string"
+                },
+                "out": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "day",
+                "in",
+                "out",
+                "net"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "feed": {
+            "items": {
+              "properties": {
+                "at": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "who": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "who",
+                "text"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "invoices": {
+            "type": "object"
+          },
+          "money": {
+            "properties": {
+              "in": {
+                "type": "string"
+              },
+              "net": {
+                "type": "string"
+              },
+              "out": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "in",
+              "out",
+              "net"
+            ],
+            "type": "object"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "spend": {
+            "items": {
+              "properties": {
+                "amount": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "amount",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "currency",
+          "as_of",
+          "since",
+          "money",
+          "cash",
+          "spend",
+          "invoices",
+          "agents",
+          "feed"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "description": "The next_cursor of the previous page, to read on; leave out for the first page",
+            "examples": [
+              "AP-0010"
+            ],
+            "maxLength": 200,
+            "type": "string"
+          },
+          "due_from": {
+            "description": "Only invoices due on or after this day, as YYYY-MM-DD",
+            "examples": [
+              "2026-11-01"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "due_to": {
+            "description": "Only invoices due on or before this day, as YYYY-MM-DD",
+            "examples": [
+              "2026-11-30"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "limit": {
+            "description": "How many at most, 1 to 100 (default 10)",
+            "examples": [
+              10
+            ],
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "status": {
+            "description": "Only invoices with this status, a word like waiting_cfo, needs_vendor, needs_review, blocked or paid",
+            "examples": [
+              "waiting_cfo"
+            ],
+            "pattern": "^[a-z_]{2,40}$",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "list_invoices",
+      "outputSchema": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The invoice's id as Purser shows it, like AP-0004 (list_invoices shows them)",
+            "examples": [
+              "AP-0004"
+            ],
+            "pattern": "^[A-Za-z0-9_.:-]{1,120}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "get_invoice",
+      "outputSchema": {
+        "properties": {
+          "invoice": {
+            "properties": {
+              "currency": {
+                "type": "string"
+              },
+              "due_date": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "invoice_no": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "total": {
+                "type": "string"
+              },
+              "vendor": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "vendor",
+              "invoice_no",
+              "currency",
+              "total",
+              "due_date",
+              "status"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "invoice"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "description": "Only this currency, as its code",
+            "examples": [
+              "EUR"
+            ],
+            "pattern": "^[A-Z]{3,4}$",
+            "type": "string"
+          },
+          "cursor": {
+            "description": "The next_cursor of the previous page, to read on; leave out for the first page",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "from": {
+            "description": "Only movements on or after this day, as YYYY-MM-DD",
+            "examples": [
+              "2026-11-01"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "limit": {
+            "description": "How many at most, 1 to 100 (default 10)",
+            "examples": [
+              10
+            ],
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "rail": {
+            "description": "Only this rail, a word like airwallex_transfer or metal",
+            "examples": [
+              "airwallex_transfer"
+            ],
+            "pattern": "^[a-z_]{2,40}$",
+            "type": "string"
+          },
+          "to": {
+            "description": "Only movements on or before this day, as YYYY-MM-DD",
+            "examples": [
+              "2026-11-30"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "list_transactions",
+      "outputSchema": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "quarter": {
+            "description": "For vat only: the quarter, like 2026Q4 (default: the current one)",
+            "examples": [
+              "2026Q4"
+            ],
+            "pattern": "^\\d{4}Q[1-4]$",
+            "type": "string"
+          },
+          "report": {
+            "description": "Which report: pnl, balance, trial, vat, payables or receivables",
+            "enum": [
+              "pnl",
+              "balance",
+              "trial",
+              "vat",
+              "payables",
+              "receivables"
+            ],
+            "examples": [
+              "pnl"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "type": "object"
+      },
+      "name": "books_report",
+      "outputSchema": {
+        "properties": {
+          "report": {
+            "enum": [
+              "pnl",
+              "balance",
+              "trial",
+              "vat",
+              "payables",
+              "receivables"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "description": "How many entries at most, 1 to 100 (default 20, short enough for a phone)",
+            "examples": [
+              20
+            ],
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "agent_decisions",
+      "outputSchema": {
+        "properties": {
+          "agent_decisions": {
+            "type": "integer"
+          },
+          "by_fallback": {
+            "type": "integer"
+          },
+          "entries_total": {
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "at": {
+                  "type": "string"
+                },
+                "by": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "who": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "who",
+                "text",
+                "by"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "agent_decisions",
+          "by_fallback",
+          "entries_total",
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "what_needs_attention",
+      "outputSchema": {
+        "properties": {
+          "as_of": {
+            "type": "string"
+          },
+          "blocked_by_reason": {
+            "type": "object"
+          },
+          "due_30_days_cents": {
+            "type": "object"
+          },
+          "due_7_days_cents": {
+            "type": "object"
+          },
+          "open_cents": {
+            "type": "object"
+          },
+          "overdue_cents": {
+            "type": "object"
+          },
+          "waiting": {
+            "properties": {
+              "for_a_person": {
+                "type": "integer"
+              },
+              "for_cfo": {
+                "type": "integer"
+              },
+              "for_supplier_check": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "for_cfo",
+              "for_supplier_check",
+              "for_a_person"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "as_of",
+          "open_cents",
+          "due_7_days_cents",
+          "due_30_days_cents",
+          "overdue_cents",
+          "waiting",
+          "blocked_by_reason"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "weeks": {
+            "description": "How many weeks to project, 1 to 13 (default 4)",
+            "examples": [
+              4
+            ],
+            "maximum": 13,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "cash_position",
+      "outputSchema": {
+        "properties": {
+          "as_of": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "cash": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "money_in": {
+            "type": "string"
+          },
+          "money_out": {
+            "type": "string"
+          },
+          "net_cash": {
+            "type": "string"
+          },
+          "net_flow_last_30_days": {
+            "type": "string"
+          },
+          "open": {
+            "properties": {
+              "payables": {
+                "type": "string"
+              },
+              "receivables": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "receivables",
+              "payables"
+            ],
+            "type": "object"
+          },
+          "opening_balance": {
+            "type": "string"
+          },
+          "projection": {
+            "items": {
+              "properties": {
+                "due_out": {
+                  "type": "string"
+                },
+                "expected_in": {
+                  "type": "string"
+                },
+                "net": {
+                  "type": "string"
+                },
+                "projected_net_cash": {
+                  "type": "string"
+                },
+                "week_from": {
+                  "type": "string"
+                },
+                "week_to": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "week_from",
+                "week_to",
+                "expected_in",
+                "due_out",
+                "net",
+                "projected_net_cash"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "currency",
+          "as_of",
+          "cash",
+          "opening_balance",
+          "net_cash",
+          "money_in",
+          "money_out",
+          "net_flow_last_30_days",
+          "open",
+          "projection",
+          "basis"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "pending_approvals",
+      "outputSchema": {
+        "properties": {
+          "how_to_approve": {
+            "type": "string"
+          },
+          "invoices": {
+            "items": {
+              "properties": {
+                "approve_in": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "due_date": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "total": {
+                  "type": "string"
+                },
+                "vendor": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "vendor",
+                "currency",
+                "total",
+                "due_date",
+                "approve_in"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "proposals": {
+            "items": {
+              "properties": {
+                "approve_in": {
+                  "type": "string"
+                },
+                "filed_at": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "filed_at",
+                "approve_in"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "invoices",
+          "proposals",
+          "how_to_approve"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "cfo_policy",
+      "outputSchema": {
+        "properties": {
+          "agent_cards": {
+            "items": {
+              "properties": {
+                "agent": {
+                  "type": "string"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "per_month": {
+                  "type": "string"
+                },
+                "per_purchase": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "agent",
+                "name",
+                "currency",
+                "per_purchase",
+                "per_month"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "decisions": {
+            "properties": {
+              "approved": {
+                "type": "integer"
+              },
+              "expired": {
+                "type": "integer"
+              },
+              "rejected": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "approved",
+              "rejected",
+              "expired"
+            ],
+            "type": "object"
+          },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rules": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rules_source": {
+            "type": "string"
+          },
+          "settings": {
+            "items": {
+              "properties": {
+                "at": {
+                  "type": "string"
+                },
+                "setting": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "setting",
+                "value",
+                "at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rules",
+          "rules_source",
+          "policy_version",
+          "agent_cards",
+          "settings",
+          "decisions"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "description": "Group by agent or by supplier (default agent)",
+            "enum": [
+              "agent",
+              "supplier"
+            ],
+            "examples": [
+              "supplier"
+            ],
+            "type": "string"
+          },
+          "from": {
+            "description": "Only money out on or after this day, as YYYY-MM-DD",
+            "examples": [
+              "2026-11-01"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "to": {
+            "description": "Only money out on or before this day, as YYYY-MM-DD",
+            "examples": [
+              "2026-11-30"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "spend_breakdown",
+      "outputSchema": {
+        "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "amount": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "currency": {
+                  "type": "string"
+                },
+                "declined": {
+                  "type": "integer"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "key",
+                "label",
+                "currency",
+                "amount",
+                "count",
+                "declined"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "by",
+          "items",
+          "totals",
+          "basis"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "quarter": {
+            "description": "The quarter, like 2026Q4 (default: the current one)",
+            "examples": [
+              "2026Q4"
+            ],
+            "pattern": "^\\d{4}Q[1-4]$",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "vat_summary",
+      "outputSchema": {
+        "properties": {
+          "balance_5c_cents": {
+            "type": "integer"
+          },
+          "input_5b_cents": {
+            "type": "integer"
+          },
+          "owed_5a_cents": {
+            "type": "integer"
+          },
+          "quarter": {
+            "type": "string"
+          },
+          "uncoded_lines": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quarter",
+          "owed_5a_cents",
+          "input_5b_cents",
+          "balance_5c_cents",
+          "uncoded_lines"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "A payment id (from list_transactions), an invoice id like AP-0004, or a proposal id like P-0003",
+            "examples": [
+              "AP-0004",
+              "P-0003"
+            ],
+            "pattern": "^[A-Za-z0-9_.:-]{1,120}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "payment_audit_trail",
+      "outputSchema": {
+        "properties": {
+          "approval": {
+            "type": "object"
+          },
+          "books": {
+            "items": {
+              "properties": {
+                "entry_hash": {
+                  "type": "string"
+                },
+                "entry_id": {
+                  "type": "integer"
+                },
+                "posting_date": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "entry_id",
+                "posting_date",
+                "entry_hash"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "payment": {
+            "properties": {
+              "amount": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string"
+              },
+              "counterparty": {
+                "type": "string"
+              },
+              "currency": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "at",
+              "amount",
+              "currency",
+              "counterparty"
+            ],
+            "type": "object"
+          },
+          "steps": {
+            "items": {
+              "properties": {
+                "at": {
+                  "type": "string"
+                },
+                "event": {
+                  "type": "string"
+                },
+                "row_hash": {
+                  "type": "string"
+                },
+                "seq": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "who": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "seq",
+                "at",
+                "who",
+                "event",
+                "text",
+                "row_hash"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "payment",
+          "approval",
+          "steps",
+          "books"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "A payment id (from list_transactions), an invoice id like AP-0004, or a proposal id like P-0003",
+            "examples": [
+              "P-0008",
+              "AP-0004"
+            ],
+            "pattern": "^[A-Za-z0-9_.:-]{1,120}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "explain_payment",
+      "outputSchema": {
+        "properties": {
+          "approval": {
+            "type": "object"
+          },
+          "books": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "explanation": {
+            "properties": {
+              "allowed_by": {
+                "type": "string"
+              },
+              "booked": {
+                "type": "string"
+              },
+              "reconciliation": {
+                "type": "string"
+              },
+              "what": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "what",
+              "allowed_by",
+              "booked",
+              "reconciliation"
+            ],
+            "type": "object"
+          },
+          "payment": {
+            "type": "object"
+          },
+          "steps": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "payment",
+          "explanation",
+          "approval",
+          "steps",
+          "books"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "The amount to pay, as a decimal like 2380.00 (matched to an invoice's total)",
+            "examples": [
+              "2380.00"
+            ],
+            "pattern": "^\\d{1,12}(\\.\\d{1,2})?$",
+            "type": "string"
+          },
+          "currency": {
+            "description": "The currency the payee is paid in, three capital letters",
+            "examples": [
+              "EUR"
+            ],
+            "pattern": "^[A-Z]{3}$",
+            "type": "string"
+          },
+          "invoice_id": {
+            "description": "The invoice's id, if known, like AP-0004",
+            "examples": [
+              "AP-0004"
+            ],
+            "pattern": "^[A-Za-z0-9_.:-]{1,120}$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What was asked: a transfer or payout to a supplier, or an fx_conversion between currencies (default transfer)",
+            "enum": [
+              "transfer",
+              "payout",
+              "fx_conversion"
+            ],
+            "examples": [
+              "transfer"
+            ],
+            "type": "string"
+          },
+          "payee": {
+            "description": "The supplier or beneficiary's name, as the user or Airwallex shows it; matched to the supplier on Purser's invoices",
+            "examples": [
+              "Bergtex GmbH"
+            ],
+            "maxLength": 120,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "route_money_out",
+      "outputSchema": {
+        "properties": {
+          "approval": {
+            "type": "string"
+          },
+          "can_propose": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "matches": {
+            "items": {
+              "properties": {
+                "currency": {
+                  "type": "string"
+                },
+                "due_date": {
+                  "type": "string"
+                },
+                "invoice_id": {
+                  "type": "string"
+                },
+                "invoice_no": {
+                  "type": "string"
+                },
+                "next_tool": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "route": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "total": {
+                  "type": "string"
+                },
+                "vendor": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "invoice_id",
+                "vendor",
+                "invoice_no",
+                "currency",
+                "total",
+                "due_date",
+                "status",
+                "route",
+                "next_tool"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "never": {
+            "type": "string"
+          },
+          "next_tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "route": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "route",
+          "next_tool",
+          "can_propose",
+          "matches",
+          "approval",
+          "never"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "invoice_id": {
+            "description": "The invoice's id, like AP-0004 (list_invoices shows them)",
+            "examples": [
+              "AP-0004"
+            ],
+            "pattern": "^[A-Za-z0-9_.:-]{1,120}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoice_id"
+        ],
+        "type": "object"
+      },
+      "name": "propose_invoice_payment",
+      "outputSchema": {
+        "properties": {
+          "next": {
+            "type": "string"
+          },
+          "paid": {
+            "const": false
+          },
+          "proposal": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "terms_sha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "status",
+              "terms_sha256"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "proposal",
+          "paid",
+          "next"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "proposal_id": {
+            "description": "The proposal's id, like P-0009 (propose_invoice_payment gives it)",
+            "examples": [
+              "P-0009"
+            ],
+            "pattern": "^[A-Za-z0-9_.:-]{1,120}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposal_id"
+        ],
+        "type": "object"
+      },
+      "name": "payment_proposal",
+      "outputSchema": {
+        "properties": {
+          "proposal": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "terms_sha256": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "status",
+              "terms_sha256"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "proposal"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

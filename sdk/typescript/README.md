@@ -79,3 +79,11 @@ console.log(p.status);   // PENDING_APPROVAL, then APPROVED and EXECUTED, or REJ
 - If the CFO set a pay-alone limit (off unless set), a proposal within it is paid under the CFO's own policy, and the
   answer says so in `alone`.
 - Pass `fetch` to use your own (a proxy, a test).
+- Each request is given up after `timeoutMs` (30,000 by default; 0 for none), and `signal` (an `AbortSignal`) stops
+  every request of the client, and any wait before a retry, when it fires.
+- A read (GET) answered 429 or 5xx is tried again up to `retries` times (2 by default), waiting as the answer's
+  `Retry-After` says (at most a minute), else 0.5 s, 1 s, 2 s with jitter. Filing a payment is never tried again by the
+  client: check `getProposal` or `listPayableInvoices` first.
+- Requests carry `User-Agent: purser-client/<version>`. A proposal's `status` is a `ProposalStatus`
+  (`PENDING_APPROVAL`, `APPROVED`, `EXECUTED`, `FAILED`, `REJECTED` or `EXPIRED`). `Purser.fromEnv()` reads
+  `PURSER_URL` and `PURSER_API_KEY` where the platform has `process.env`; elsewhere pass the values.

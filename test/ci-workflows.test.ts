@@ -270,6 +270,25 @@ describe("the release gate", () => {
   });
 });
 
+// 30 Nov: the Python client on every Python its package says it supports.
+describe("the Python client's versions", () => {
+  it("requires Python 3.10 or later, says 1.x is stable, and CI runs its tests on 3.10 to 3.14 with a pinned setup-python", () => {
+    const py = read("sdk/python/pyproject.toml");
+    expect(py).toContain('requires-python = ">=3.10"');
+    expect(py).toContain('"Development Status :: 5 - Production/Stable"');
+    const versions = ["3.10", "3.11", "3.12", "3.13", "3.14"];
+    for (const v of versions) expect(py).toContain(`"Programming Language :: Python :: ${v}"`);
+    expect(read("sdk/python/purser_client/__init__.py")).toMatch(/^__version__ = "1\.\d+\.\d+"$/m);
+    const job = parsed("python-sdk.yml").jobs.python!;
+    expect(job.strategy!.matrix).toEqual({ python: versions });
+    const setup = job.steps!.find((s) => s.uses?.startsWith("actions/setup-python@"))!;
+    expect(setup.uses).toMatch(/^actions\/setup-python@[0-9a-f]{40}$/);
+    expect(setup.with!["python-version"]).toBe("${{ matrix.python }}");
+    expect(job.steps!.at(-1)!.run).toBe("python -B sdk/python/tests/test_client.py -v");
+    expect(job.steps![0]!.with!["egress-policy"]).toBe("block");
+  });
+});
+
 // 30 Nov: the test job split for speed (31 minutes in one runner); its required name stays, and fails with any part.
 describe("ci.yml: the test check in parts, and the browser jobs skipped on documentation-only changes", () => {
   const jobs = parsed("ci.yml").jobs;
@@ -324,6 +343,15 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     const r = spawnSync(process.execPath, ["scripts/ci-changes.ts"], { input: "docs/releasing.md\nCHANGELOG.md\n", encoding: "utf8" });
     expect(r.stdout.trim()).toBe("docs-only=true");
     expect(spawnSync(process.execPath, ["scripts/ci-changes.ts"], { input: "docs/releasing.md\nsrc/a.ts\n", encoding: "utf8" }).stdout.trim()).toBe("docs-only=false");
+  });
+
+  it("checks the published API against the latest release tag with a pinned oasdiff, failing on a breaking change within a major", () => {
+    const step = jobs.static!.steps!.find((s) => s.name?.startsWith("API compatibility"))!;
+    expect(step.env).toEqual({ OASDIFF_VERSION: "1.41.0", OASDIFF_SHA256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(step.run).toContain('echo "${OASDIFF_SHA256}  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c -');
+    expect(step.run).toContain("grep -E '^v[0-9]+\\.[0-9]+\\.[0-9]+$' | sort -V | tail -1");
+    expect(step.run).toContain('openapi/purser.yaml --fail-on ERR');
+    expect(step.run).toContain('if [ "$now" -gt "$was" ]; then');
   });
 
   it("runs WebKit and Firefox in the Playwright image of the lockfile's Playwright, pinned by digest", () => {

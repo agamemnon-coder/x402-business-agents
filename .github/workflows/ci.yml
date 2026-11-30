@@ -90,6 +90,31 @@ jobs:
         run: npm ci && npx tsc --noEmit && npm audit --audit-level=low
       # Root audit: any advisory fails unless listed in .audit-allow.json (development tools only, no patch, with expiry).
       - run: npx tsx scripts/audit-check.ts
+      # The published API (openapi/purser.yaml) against the latest release tag's (30 November): oasdiff's breaking-change
+      # check fails on any error-level change (a path, a parameter, a response field removed or narrowed) unless
+      # package.json's major version is past the tag's, when the changes are listed and allowed. oasdiff is the official
+      # release, pinned by version and by the SHA-256 in that release's checksums.txt. The MCP tools' schemas are held
+      # the same way by test/mcp-tools-snapshot.test.ts.
+      - name: API compatibility (oasdiff breaking, against the latest release tag)
+        env:
+          OASDIFF_VERSION: 1.41.0
+          OASDIFF_SHA256: 96365453163118e6503eb71742643d9ee67f91aedbaadd1a1ce9c6213e3b71c7
+        run: |
+          tag="$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          test -n "$tag"
+          git fetch --quiet --no-tags --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+          git show "$tag:openapi/purser.yaml" > "$RUNNER_TEMP/purser-$tag.yaml"
+          mkdir -p "$RUNNER_TEMP/oasdiff"
+          curl -fsSL --retry 5 --retry-delay 5 -o "$RUNNER_TEMP/oasdiff.tar.gz" "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_VERSION}/oasdiff_${OASDIFF_VERSION}_linux_amd64.tar.gz"
+          echo "${OASDIFF_SHA256}  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/oasdiff.tar.gz" -C "$RUNNER_TEMP/oasdiff" oasdiff
+          now="$(node -p 'require("./package.json").version.split(".")[0]')"; was="${tag#v}"; was="${was%%.*}"
+          echo "openapi/purser.yaml against $tag (major $was; package.json major $now)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$now" -gt "$was" ]; then
+            "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/purser-$tag.yaml" openapi/purser.yaml | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/purser-$tag.yaml" openapi/purser.yaml --fail-on ERR | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
   # The vitest suite (including the adversarial suite in test/adversarial.test.ts) in four shards, side by side; each
   # writes a blob report that the test job merges. With coverage on main and on a run by hand (the floors are checked on
   # the merged coverage, not per shard).
