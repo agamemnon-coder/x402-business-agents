@@ -29,6 +29,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # --ignore-scripts: the verifier imports only node:crypto and node:fs, so no native build (better-sqlite3 has no
+      # Windows build tools here and failed node-gyp), and no dependency's install script runs.
+      - run: npm ci --ignore-scripts
       - name: npm run verify-approval (offline, the README's third command)
         run: npm run verify-approval

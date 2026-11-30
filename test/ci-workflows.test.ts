@@ -81,10 +81,10 @@ describe("Semgrep", () => {
 describe("the README's offline check on Windows", () => {
   const win = read(`${WF}/windows.yml`);
 
-  it("runs npm ci and npm run verify-approval on windows-latest, nothing else, on every push to main and pull request", () => {
+  it("runs npm ci --ignore-scripts and npm run verify-approval on windows-latest, nothing else, on every push to main and pull request", () => {
     expect(win).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
     expect(win).toContain("runs-on: windows-latest");
-    expect([...win.matchAll(/^ +(?:- )?run: ([^\n]+)$/gm)].map((m) => m[1])).toEqual(["npm ci", "npm run verify-approval"]);
+    expect([...win.matchAll(/^ +(?:- )?run: ([^\n]+)$/gm)].map((m) => m[1])).toEqual(["npm ci --ignore-scripts", "npm run verify-approval"]);
     expect(read("README.md")).toContain("npm run verify-approval");
     expect((JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts["verify-approval"]).toMatch(/^tsx src\/cli\/verifyReceipt\.ts docs\/runs\//);
   });
