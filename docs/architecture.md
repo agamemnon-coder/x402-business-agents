@@ -2,23 +2,77 @@
 
 <a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/purser-mark-dark.svg"><img src="assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
 
-# Architecture, tooling and credits
+# Architecture
 
-**Where Purser runs, how its backend answers a bank's questions today, what production would need, and the code map.**
+**How Purser is built: the layers a payment crosses, where each part runs, where the data lives, and the road to production.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Runs on: Cloudflare Workers and a Node runner](https://img.shields.io/badge/runs_on-Cloudflare_Workers_%C2%B7_a_Node_runner-f38020?style=flat-square&labelColor=1f2937)](#where-it-runs)&nbsp;[![Language: TypeScript, strict](https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square&labelColor=1f2937)](../CONTRIBUTING.md#coding-style)&nbsp;[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-ff6b35?style=flat-square&labelColor=1f2937)](airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-0d9488?style=flat-square&labelColor=1f2937)](metal-award.md)&nbsp;[![Claude: Anthropic API](https://img.shields.io/badge/Claude-Anthropic_API-d97757?style=flat-square&labelColor=1f2937)](claude.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-ca8a04?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Runs on: Cloudflare Workers and a Node runner](https://img.shields.io/badge/runs_on-Cloudflare_Workers_%C2%B7_a_Node_runner-2563eb?style=flat-square&labelColor=0b1730)](#where-it-runs)&nbsp;[![TypeScript: strict](https://img.shields.io/badge/TypeScript-strict-2563eb?style=flat-square&labelColor=0b1730)](../CONTRIBUTING.md#coding-style)&nbsp;[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-475569?style=flat-square&labelColor=0b1730)](airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-475569?style=flat-square&labelColor=0b1730)](metal-award.md)&nbsp;[![Claude: Anthropic API](https://img.shields.io/badge/Claude-Anthropic_API-475569?style=flat-square&labelColor=0b1730)](claude.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](../README.md#built-with)
 
-[Where it runs](#where-it-runs) · [Security](#security) · [The backend today](#agentic-banking-backend-what-it-is-now-and-the-road-to-production) · [Code map](#code-map) · [Tooling](#tooling-used) · [Credits](#built-with-claude)
+[At a glance](#at-a-glance) · [One payment](#one-payments-life) · [Where it runs](#where-it-runs) · [Data](#where-the-data-lives) · [Security](#security) · [The backend today](#agentic-banking-backend-what-it-is-now-and-the-road-to-production) · [Code map](#code-map) · [Tooling](#tooling-used)
 
 </div>
 
-Moved from the project README. Back to the [README](../README.md).
+> [!NOTE]
+> **"Now" is in the code on this branch.** Every part below runs on test money: the Airwallex sandbox, Alta (formerly
+> Metal) testnet, Visa via Airwallex's Airi (sandbox). What production would add is said per question, in
+> [the backend table](#agentic-banking-backend-what-it-is-now-and-the-road-to-production). Back to the [README](../README.md).
+
+## At a glance
+
+AI agents propose; they never hold a key or approve. Three layers that do not trust each other can each stop a payment:
+Purser's checks in code, the CFO's passkey over the exact terms above a limit, and the rail's own controls. The
+execution guard sits between the approval and the money: what is sent must hash to what was signed.
+
+```mermaid
+flowchart LR
+  subgraph AG["AI agents · propose only"]
+    A1["Purser's agents<br/>src/agents/"]
+    A2["Your AI over MCP<br/>read and propose only"]
+  end
+  subgraph PU["Purser · code the agents cannot change"]
+    P1["Policy and terms<br/>limits, payee, duplicates;<br/>the exact terms, hashed<br/>src/policy/, src/lib/terms.ts"]
+    P2["Passkey approval<br/>the CFO signs the SHA-256<br/>of the exact terms<br/>src/passkey/"]
+    P3{"Execution guard<br/>sent hash = signed hash?<br/>src/policy/hashFirst.ts,<br/>beginExecution"}
+    P4["Executors<br/>the only code that moves money<br/>src/executors/"]
+  end
+  subgraph RA["Rails · their own limits · test money"]
+    R1["Airwallex sandbox"]
+    R2["Alta testnet"]
+    R3["Visa via Airi, sandbox"]
+  end
+  A1 & A2 --> P1
+  P1 -- "within the limits" --> P3
+  P1 -- "above a limit" --> P2 --> P3
+  P3 -- "yes" --> P4 --> R1 & R2 & R3
+  P3 -- "one cent changed" --> X["Refused<br/>nothing paid"]
+  P4 --> L[("Hash-chained audit log<br/>head anchored on Alta testnet")]
+  classDef purser fill:#246bdd,stroke:#89b5fc,color:#fff
+  classDef agent fill:#356fcd,stroke:#818cf8,color:#fff
+  classDef refused fill:#be123c,stroke:#fb7185,color:#fff
+  classDef testmoney fill:#b45309,stroke:#fbbf24,color:#fff
+  classDef proof fill:#334155,stroke:#94a3b8,color:#fff
+  class A1,A2 agent
+  class P1,P2,P3,P4 purser
+  class R1,R2,R3 testmoney
+  class X refused
+  class L proof
+```
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/architecture-wide-dark.svg"><img src="assets/architecture-wide-light.svg" alt="AI agents propose; three layers that do not trust each other can each stop a payment: Purser's checks in code, the CFO's Face ID over the exact terms above a limit, the rail's own controls; then the ledger. Sandbox and testnet runs, test money." width="100%"></picture>
 
+## One payment's life
+
+One recorded walk through /try (21 November 2026), stage by stage, and the same signature sent with one cent more.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/anim/payment-life-dark.svg"><img src="assets/anim/payment-life-light.svg" alt="One payment's life, from the recorded /try walk of 21 Nov 2026: invoice BTX-2026-21 from Bergtex Textil GmbH, EUR 1,850.00. Proposed: Claude reads the invoice. Checked: three checks pass in Purser's code; above the agent's EUR 500.00 limit the CFO signs. Signed: the CFO's passkey signs the SHA-256 of the exact terms. The execution guard checks that the hash sent is the hash signed. Executed: the Airwallex sandbox payout, PAID. The same signature sent with EUR 1,850.01 is refused at the execution guard: nothing paid. Test money only." width="100%"></picture>
+
+<sub>Drawn by `npm run visuals` (scripts/docs-anim.ts) from the walk's record, [runs/2026-11-21-phone-try/run-1.json](runs/2026-11-21-phone-try/run-1.json); it stops moving for a reader who asks for reduced motion. The proof files of a /try payment: [proof/README.md](proof/README.md).</sub>
+
 ## Where it runs
 
-Two Cloudflare Workers, their Durable Objects, D1, the MCP server and the relay (moved here from the README, 14 Nov).
+One engine, two hosts. The **runner** (Node, `npm run up`) runs it for the live sandbox and testnet runs, with the keys.
+**Purser Cloud** runs the same engine (`src/engine/host.ts`) in a Durable Object per company, behind the console, the
+API and the MCP server. The **site Worker** serves the pages and the relay between the runner and the CFO's phone.
 
 ```mermaid
 flowchart LR
@@ -43,33 +97,45 @@ flowchart LR
   S & E --> CL["Claude · Anthropic API"]
 ```
 
+| Part | Runs on | Can it move money? |
+|---|---|---|
+| Runner (`src/cli`, `npm run up`) | Node, one process, one machine | Yes, through the executors, with the sandbox and testnet keys |
+| Site Worker `kit11` (`worker/`) | Cloudflare Workers; the relay is the `RelayObject` Durable Object | No: it queues proposals and approvals, and can refuse but never approve or pay |
+| Purser Cloud `purser-try` (`cloud/`) | Cloudflare Workers; one `CompanyEngine` Durable Object per company; D1 | Test money only: a stand-in bank; on /try, the same signed payment also goes to the Airwallex sandbox as one transfer, through the site Worker (`AwxFx`), when that switch is on |
+| MCP server (`/mcp`, in `cloud/`) | the same Worker | No: read and propose only; no tool can approve or pay |
+
+## Where the data lives
+
+| Store | Where | What it holds |
+|---|---|---|
+| The runner's ledger | one SQLite file (`src/db/schema.sql`) | proposals, approvals, holds, the step log (`money_steps`), the books and the hash-chained audit log |
+| A company's engine | its `CompanyEngine` Durable Object's own SQLite (`src/db/doSql.ts`) | the same schema as a runner's ledger, and the company's documents |
+| The relay | the `RelayObject` Durable Object's SQLite (`worker/`) | what the runner pushes and what the phone submits |
+| The cloud's read model | D1; R2 where configured (the /try deployment has none and keeps the archive in D1) | what the console shows, the archive, the latest signed audit checkpoint |
+| The audit anchor | Alta testnet | the audit log's head, so an edited log no longer matches |
+
 ## Security
 
-The threat model, the attacks and what stops each one, the limits on every external call, the least-privilege
-Airwallex key and the accepted risks are in [docs/security.md](security.md). `test/adversarial.test.ts` names
-each attack (overspend, forged, replayed or late approval, changed terms, double payment, tampered log, invoice
-fraud, injection, a key reaching a model) and proves it fails safely; CI runs it on every push, with gitleaks on
-every pushed and pull-request commit.
+The threat model, the attacks and what stops each one, the limits on every outside call, the least-privilege Airwallex
+key and the accepted risks: [docs/security.md](security.md). `test/adversarial.test.ts` names each attack (overspend;
+forged, replayed or late approval; changed terms; double payment; tampered log; invoice fraud; injection; a key reaching
+a model) and proves it fails safely; CI runs it on every push, with gitleaks on every pushed and pull-request commit.
 
 ## Agentic banking backend: what it is now, and the road to production
 
-Purser moves money for AI agents, so its backend is held to a bank's questions: can two agents overspend a budget
-together, what happens when the process dies halfway through a payment, which rule held when something was approved,
-who exactly is acting, and who notices when something is wrong. This section says, per question, what the hackathon
-build does today (with the code and the test that prove it), what it does not do, and what production would need.
-Nothing here is a plan presented as done: "now" is in the code on this branch.
+Purser moves money for AI agents, so its backend is held to a bank's questions: can two agents overspend together, what
+happens when the process dies mid-payment, which rule held, who is acting, who notices when something is wrong. Per
+question: what the hackathon build does now (with the code and the test), what it does not, and what production needs.
 
 ### The shape today
 
-One **runner** process (`npm run up`) holds the ledger (one SQLite file), the agents, the executors (the only code that
-moves money) and the keys. A **relay** on Cloudflare (a Worker with a SQLite Durable Object) is the runner's public
-face: the dashboard, the CFO's phone pages and Airwallex's webhooks reach it; it stores what the runner pushes and
-queues what the phone submits, and it can refuse but never approve or pay. Money moves on two rails: Alta (formerly Metal) testnet
-(agent mandates, `mandate pull`, x402) and the Airwallex sandbox (FX, SWIFT payouts, Issuing cards). Every decision is a
-row in a hash-chained audit log; `npm run verify` re-checks it against the chain and Airwallex.
+One **runner** holds the ledger (one SQLite file), the agents, the executors and the keys. The **relay** on Cloudflare
+is its public face: the dashboard, the CFO's phone pages and Airwallex's webhooks reach it. Money moves on two rails:
+Alta testnet (agent mandates, `mandate pull`, x402) and the Airwallex sandbox (FX, SWIFT payouts, Issuing cards). Every
+decision is a row in the hash-chained audit log; `npm run verify` re-checks it against the chain and Airwallex.
 
-Each money action is a state machine, and every outside call a step written before and after it (the row
-"Crash in the middle of a payment" below):
+Each money action is a state machine, and every outside call a step written before and after it (the row "Crash in the
+middle of a payment" below):
 
 ```mermaid
 stateDiagram-v2
@@ -85,10 +151,6 @@ stateDiagram-v2
     STARTED with its idempotency key, then DONE
   end note
 ```
-
-> [!NOTE]
-> **"Now" is in the code on this branch.** Each row says what the hackathon build does today, with the code and the
-> test that prove it, what it does not do, and what production would need. Test money only.
 
 | Question | Now (hackathon) | Not now | Production path |
 |---|---|---|---|
@@ -106,7 +168,7 @@ stateDiagram-v2
 | **Reconciliation** | A light reconciliation, run by the runner, checks every money movement against the system that moved it, by id and amount: Airwallex transfers, card transactions both ways, and each Alta sale, purchase, refund and sweep against its on-chain receipt. Every difference is an alarm (`src/finance/reconcile.ts`). | Not continuous; no formal period close. | Continuous three-way reconciliation (ledger, bank, chain) with a daily close and sign-off. |
 
 What stays test money: Alta testnet and the Airwallex sandbox (deposits from the sweep are simulated, labelled so).
-The compliance view is in [docs/compliance.md](compliance.md), the threat model in [docs/security.md](security.md).
+The compliance view is [docs/compliance.md](compliance.md); the threat model [docs/security.md](security.md).
 
 ## Code map
 
@@ -146,8 +208,8 @@ The compliance view is in [docs/compliance.md](compliance.md), the threat model 
 
 ## Built with Claude
 
-This project is written with Claude (Anthropic) as the developer, directed and reviewed by Max Geurtsen.
+Written with Claude (Anthropic) as the developer, directed and reviewed by Max Geurtsen.
 
 ## Licence
 
-MIT
+MIT ([LICENSE](../LICENSE)).
