@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ANIM_DIR, animations } from "../scripts/docs-anim.js";
+import { demoFigures } from "../scripts/readme-demo-svg.js";
 
 describe("the docs' animations", () => {
   const drawn = animations();
@@ -33,6 +34,21 @@ describe("the docs' animations", () => {
     expect(svg).toContain(`${refused.asked.sha256.slice(0, 8)}…${refused.asked.sha256.slice(-4)}`);
     expect(svg).toContain("EUR 1,850.00");
     expect(svg).toContain("EUR 1,850.0<tspan");
+  });
+
+  // 30 Nov, the owner asked for an animated "one payment's life" on the architecture and contributing docs: every figure
+  // is the recorded /try walk's (scripts/readme-demo-svg.ts demoFigures), a <desc> tells the whole story in words, and the
+  // refusal is drawn as a still (no animation needed to read it).
+  it("one payment's life shows the recorded walk's own figures, with a title and a description", () => {
+    const f = demoFigures();
+    for (const theme of ["light", "dark"] as const) {
+      const svg = drawn[`payment-life-${theme}.svg`]!;
+      expect(svg).toMatch(/<title>[^<]+<\/title>\n<desc>[^<]+Test money only\.<\/desc>/);
+      for (const s of [f.invoice.no, `${f.invoice.currency} ${f.invoice.amount}`, `${f.invoice.currency} ${f.refused.amount}`, f.limit, f.signed.slice(0, 8), f.refused.sent.slice(0, 8), f.paid.status, "Refused at the execution guard"])
+        expect({ theme, s, there: svg.includes(s) }).toEqual({ theme, s, there: true });
+      expect(svg).toContain(`Nothing paid: ${f.refused.transfersBefore} transfers before, ${f.refused.transfersAfter} after.`);
+      expect(f.refused.transfersAfter).toBe(f.refused.transfersBefore);
+    }
   });
 
   it("the emergency stop says what is tested and what is not, as the runbook does", () => {

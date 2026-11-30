@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="300" viewBox="0 0 960 300" role="img" aria-label="One payment's life, from the /try walk of 21 Nov 2026: proposed, checked, signed, executed; one cent more is refused. Test money only.">
+<title>One payment's life, from the /try walk of 21 Nov 2026: proposed, checked, signed, executed; one cent more is refused. Test money only.</title>
+<desc>Invoice BTX-2026-21 from Bergtex Textil GmbH, EUR 1,850.00. 1, proposed: Claude reads &quot;Total due EUR 1,850.00&quot;. 2, checked: Purser's code passes 3 checks (not paid before, bank on file, known supplier); above the agent's EUR 500.00 limit it waits for the CFO. 3, signed: the CFO's passkey signs the SHA-256 of the exact terms, 0c4ce29d…b4b1. 4, the execution guard checks that the hash sent is the hash signed. 5, executed: the Airwallex sandbox payout, PAID. Then the same signature sent with EUR 1,850.01: its terms hash to 92082182…8e03, not the signed hash, so the execution guard refuses it; nothing is paid (2 transfers before, 2 after). Test money only.</desc>
+<style>
+text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.bg{fill:#ffffff}.card{fill:#f6f8fa;stroke:#d1d9e0}.ink{fill:#1f2328}.muted{fill:#59636e}.line{stroke:#d1d9e0;fill:none}.rose{fill:#be123c}
+.t{font-size:15px;font-weight:600}.l{font-size:13px;font-weight:600}.s{font-size:11.5px}.m{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
+.glow{opacity:.16;animation:glow 10s linear infinite}.d0{animation-delay:0.00s}.d1{animation-delay:1.25s}.d2{animation-delay:2.50s}.d3{animation-delay:3.75s}.d4{animation-delay:5.00s}
+@keyframes glow{0%{opacity:.16}3%{opacity:.9}14%{opacity:.16}100%{opacity:.16}}
+.pk{opacity:0;animation:pk 10s linear infinite}
+@keyframes pk{0%{opacity:1;transform:translateX(0)}50%{opacity:1;transform:translateX(748px)}55%,100%{opacity:0;transform:translateX(748px)}}
+.pr{opacity:0;animation:pr 10s linear infinite}
+@keyframes pr{0%,56%{opacity:0;transform:translateX(0)}58%{opacity:1;transform:translateX(0)}74%{opacity:1;transform:translateX(231px)}80%,100%{opacity:0;transform:translateX(231px)}}
+.no{animation:no 10s linear infinite}
+@keyframes no{0%,72%{opacity:.55}76%,94%{opacity:1}100%{opacity:.55}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important}}
+</style>
+<rect class="bg" width="960" height="300" rx="10"/>
+<text class="ink t" x="18" y="30">One payment's life</text>
+<text class="muted s" x="18" y="50">Invoice BTX-2026-21 from Bergtex Textil GmbH, EUR 1,850.00: one recorded walk through /try, 21 Nov 2026</text>
+<path class="line" d="M188 115h10" stroke-width="2"/><path d="M198 111l5 4-5 4z" fill="#d1d9e0"/>
+<path class="line" d="M375 115h10" stroke-width="2"/><path d="M385 111l5 4-5 4z" fill="#d1d9e0"/>
+<path class="line" d="M562 115h10" stroke-width="2"/><path d="M572 111l5 4-5 4z" fill="#d1d9e0"/>
+<path class="line" d="M749 115h10" stroke-width="2"/><path d="M759 111l5 4-5 4z" fill="#d1d9e0"/>
+<rect class="glow d0" x="14" y="74" width="176" height="82" rx="12" fill="#6099f4"/>
+<rect class="card" x="18" y="78" width="168" height="74" rx="9" stroke-width="1.5"/>
+<rect x="18" y="78" width="6" height="74" rx="3" fill="#6099f4"/>
+<text class="ink l" x="34" y="102">1 · Proposed</text>
+<text class="muted s" x="34" y="121">Claude reads the invoice</text>
+<text class="ink s" x="34" y="139">Total due EUR 1,850.00</text>
+<rect class="glow d1" x="201" y="74" width="176" height="82" rx="12" fill="#5996f9"/>
+<rect class="card" x="205" y="78" width="168" height="74" rx="9" stroke-width="1.5"/>
+<rect x="205" y="78" width="6" height="74" rx="3" fill="#5996f9"/>
+<text class="ink l" x="221" y="102">2 · Checked</text>
+<text class="muted s" x="221" y="121">3 checks pass, in code</text>
+<text class="ink s" x="221" y="139">over EUR 500.00: CFO signs</text>
+<rect class="glow d2" x="388" y="74" width="176" height="82" rx="12" fill="#5996f9"/>
+<rect class="card" x="392" y="78" width="168" height="74" rx="9" stroke-width="1.5"/>
+<rect x="392" y="78" width="6" height="74" rx="3" fill="#5996f9"/>
+<text class="ink l" x="408" y="102">3 · Signed</text>
+<text class="muted s" x="408" y="121">CFO's passkey signs</text>
+<text class="ink m" x="408" y="139">SHA-256 0c4ce29d…b4b1</text>
+<rect class="glow d3" x="575" y="74" width="176" height="82" rx="12" fill="#5996f9"/>
+<rect class="card" x="579" y="78" width="168" height="74" rx="9" stroke-width="1.5"/>
+<rect x="579" y="78" width="6" height="74" rx="3" fill="#5996f9"/>
+<text class="ink l" x="595" y="102">4 · Execution guard</text>
+<text class="muted s" x="595" y="121">checks the hash sent</text>
+<text class="ink s" x="595" y="139">is the hash signed: yes</text>
+<rect class="glow d4" x="762" y="74" width="176" height="82" rx="12" fill="#10b981"/>
+<rect class="card" x="766" y="78" width="168" height="74" rx="9" stroke-width="1.5"/>
+<rect x="766" y="78" width="6" height="74" rx="3" fill="#10b981"/>
+<text class="ink l" x="782" y="102">5 · Executed</text>
+<text class="muted s" x="782" y="121">Airwallex sandbox payout</text>
+<text class="ink s" x="782" y="139">EUR 1,850.00 · PAID</text>
+<circle class="pk" cx="102" cy="162" r="5" fill="#5996f9"/>
+<rect class="card" x="18" y="194" width="330" height="64" rx="9" stroke-width="1.5"/>
+<rect x="18" y="194" width="6" height="64" rx="3" fill="#f59e0b"/>
+<text class="ink l" x="34" y="218">The same signature, one cent more</text>
+<text class="ink s" x="34" y="237">EUR 1,850.01 instead of EUR 1,850.00</text>
+<text class="muted m" x="34" y="252">SHA-256 92082182…8e03</text>
+<path class="line" d="M352 226H571" stroke-width="2" stroke-dasharray="5 4"/><path d="M571 222l5 4-5 4z" fill="#d1d9e0"/>
+<path class="line" d="M663 154V192" stroke-width="2" stroke-dasharray="3 4"/>
+<g class="no"><rect x="579" y="194" width="355" height="64" rx="9" fill="#f43f5e" opacity=".14"/>
+<rect x="579" y="194" width="355" height="64" rx="9" fill="none" stroke="#f43f5e" stroke-width="2"/></g>
+<text class="l rose" x="595" y="218">Refused at the execution guard: not the signed hash</text>
+<text class="ink s" x="595" y="238">Nothing paid: 2 transfers before, 2 after.</text>
+<circle class="pr" cx="348" cy="226" r="5" fill="#f43f5e"/>
+<text class="muted s" x="18" y="286">From the walk's record (docs/runs/2026-11-21-phone-try/run-1.json). Test money only: the Airwallex sandbox; settlement simulated.</text>
+</svg>
