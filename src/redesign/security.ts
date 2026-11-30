@@ -190,7 +190,7 @@ ${heroHtml(securityLead(groups), cats)}
   ${limitsHtml()}
 </div></main>`;
   return page({
-    title: "Security and trust", tab: "security",
+    title: "Security and trust", path: "/security", tab: "security",
     description: "How Purser guards company money: the trust boundaries a payment passes, then approval, limits, agents and keys, money movement, testing and data, each figure linked to its record; and what is not in place yet. Sandbox and testnet only.",
     css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}`,
     body, js: SECURITY_WAVE_JS, stage: false,

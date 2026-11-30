@@ -14,9 +14,13 @@
 // (--amb, the console's --warn), sky cash and money moving (--sky), and the agents' own hues (Sourcing indigo, Support
 // teal, Treasury blue: --g0 to --g2). BUSINESS_TONES sets them on the page, light and dark, at the console's values.
 
-/** The headline (Max, 26 Nov: "Ready for the next step?"), and the one line under it: what the pilot is. */
-export const BUSINESS_HEAD = "Ready for the next step?";
-export const BUSINESS_LINE = "A 30-day pilot on test money: AI agents pay the routine, your CFO signs the rest with Face ID.";
+/**
+ * The headline and the one line under it: what the pilot is. 30 Nov (the owner): the pilot's own outcome, "See which
+ * supplier invoices your team can safely automate.", and under it that it runs 30 days in the sandbox and the team
+ * measures its manual checks and the time they take (it was "Ready for the next step?", 26 Nov).
+ */
+export const BUSINESS_HEAD = "See which supplier invoices your team can safely automate.";
+export const BUSINESS_LINE = "A 30-day pilot in the sandbox, on test money: your team measures how many checks it still does by hand, and the time they take.";
 /** The question the page asked from 21 Nov; now only in the page's description for search and link previews. */
 export const BUSINESS_QUESTION = "Would you trust an AI agent with your company's money?";
 

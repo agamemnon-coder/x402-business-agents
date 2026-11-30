@@ -12,6 +12,7 @@ import { isTrySignPath, trySignNotFound, TrySignDesk } from "../../worker/src/tr
 import { METAL_INSPECTOR_PATH, localInspector } from "../../worker/src/metalInspector.js";
 import { isAltaTxPath, localAltaTx } from "../../worker/src/altaTx.js";
 import { AGENT_CARDS_PATH } from "../../worker/src/agentCardsLive.js";
+import { PilotDesk, isPilotPath } from "../../worker/src/pilotDesk.js";
 import type { FxSource } from "../../worker/src/fxQuote.js";
 import type { InvoiceReadSource } from "../try/claude.js";
 import type { AgentAsk } from "../try/world.js";
@@ -44,6 +45,8 @@ export async function startLocalRelay(opts: { port: number; token: string; /** /
   const altaTx = localAltaTx(pages.altaTxTargets ?? []);
   // Live with Airwallex: no key and no webhook here, so the badge is grey and the feed empty (./awxLiveOffline.ts).
   const awxLive = offlineAwxLive();
+  // /business's pilot requests, as on the Worker: their own store (another in-memory database), read with the token.
+  const pilot = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: opts.token });
   let base = "";
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -60,6 +63,7 @@ export async function startLocalRelay(opts: { port: number; token: string; /** /
             ?? (isTrySignPath(path) ? await (trySign ? trySign.fetch(request) : trySignNotFound()) : null)
             ?? (path === METAL_INSPECTOR_PATH ? await metal.fetch(request) : null)
             ?? (isAltaTxPath(path) ? await altaTx.fetch(request) : null)
+            ?? (isPilotPath(path) ? await pilot.fetch(request) : null)
             // /airwallex's live cards: no sandbox key here, said so (worker/src/agentCardsLive.ts).
             ?? (path === AGENT_CARDS_PATH ? Response.json({ source: "unavailable", reason: "no sandbox key on this machine", checked_at: new Date().toISOString() }) : null)
             ?? (awxLive.paths.includes(path) ? await awxLive.fetch(request) : null)

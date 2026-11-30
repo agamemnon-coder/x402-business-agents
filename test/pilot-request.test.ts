@@ -1,0 +1,220 @@
+// A pilot request that arrives (30 Nov, the owner): /business's form posts to the kit11 Worker, which checks it, limits
+// it per network address and per e-mail address, keeps one request for a double click or a resubmit, stores only the
+// four fields with the time and a reference, deletes it after 12 months, and lets only the owner (the relay token) read
+// it back. Over an in-memory SQLite, as the Durable Object's SQL runs it.
+import Database from "better-sqlite3";
+import { describe, expect, it } from "vitest";
+import { sqlOver } from "./support/trySign.js";
+import { DAY_CAP, FAILS_MAX, IDEM_WINDOW_MS, PER_EMAIL_DAY, PilotDesk, RATE_MAX, RATE_WINDOW_MS, isPilotPath } from "../worker/src/pilotDesk.js";
+import { EMAIL_SHAPE, PILOT_LIMITS, PILOT_REPLY_WORKING_DAYS, PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH, PILOT_RETENTION_DAYS, REFERENCE, checkPilotRequest, newReference, receivedLine } from "../src/business/pilotRequest.js";
+import { schemaTables } from "./support/schemaTables.js";
+
+const BASE = "https://kit11.example.workers.dev";
+const TOKEN = "relay-token-for-tests";
+const T0 = new Date("2026-11-30T09:00:00Z");
+const GOOD = { name: "Ada Jansen", company: "Northwind B.V.", email: "Ada@Northwind.example", message: "We pay 300 supplier invoices a month." };
+
+function world() {
+  const db = new Database(":memory:");
+  let clock = T0;
+  const d = new PilotDesk(sqlOver(db), { adminToken: TOKEN, now: () => clock });
+  return { d, db, at: (t: Date) => { clock = t; }, later: (ms: number) => { clock = new Date(clock.getTime() + ms); } };
+}
+let ipN = 0;
+const freshIp = () => `198.51.100.${(++ipN % 250) + 1}`;
+const post = (d: PilotDesk, body: unknown, o: { ip?: string; origin?: string | null; type?: string } = {}) => d.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`, {
+  method: "POST",
+  headers: { "content-type": o.type ?? "application/json", "cf-connecting-ip": o.ip ?? freshIp(), ...(o.origin === null ? {} : { origin: o.origin ?? BASE }) },
+  body: typeof body === "string" ? body : JSON.stringify(body),
+}));
+const read = (d: PilotDesk, token: string | null = TOKEN, ip = "192.0.2.7") => d.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { headers: { "cf-connecting-ip": ip, ...(token === null ? {} : { authorization: `Bearer ${token}` }) } }));
+const rows = (db: Database.Database) => db.prepare("SELECT * FROM pilot_requests").all() as Record<string, unknown>[];
+
+describe("checking a pilot request", () => {
+  it("needs a name, a company and an e-mail address of an e-mail's shape; the message is optional", () => {
+    expect(checkPilotRequest(GOOD)).toEqual({ ok: true, value: { ...GOOD, email: "ada@northwind.example" } });
+    expect(checkPilotRequest({ ...GOOD, message: undefined })).toEqual({ ok: true, value: { ...GOOD, email: "ada@northwind.example", message: "" } });
+    expect(checkPilotRequest({})).toEqual({ ok: false, errors: { name: "required", company: "required", email: "required" } });
+    expect(checkPilotRequest(null)).toMatchObject({ ok: false });
+    for (const bad of ["ada", "ada@", "@northwind.example", "ada@northwind", "ada @northwind.example", "a,b@northwind.example", "ada@northwind.example\nBcc: x@y.z", "<ada@x.example>"]) {
+      expect({ bad, r: checkPilotRequest({ ...GOOD, email: bad }) }).toEqual({ bad, r: { ok: false, errors: { email: expect.any(String) } } });
+    }
+    for (const ok of ["ada@northwind.example", "ada.jansen+pilot@mail.northwind.co.uk", "x@a-b.io"]) expect(EMAIL_SHAPE.test(ok)).toBe(true);
+  });
+
+  it("holds each field to its length, line breaks out of the one-line fields, at most two in the message", () => {
+    expect(PILOT_LIMITS).toEqual({ name: 200, company: 200, email: 254, message: 2000 });
+    expect(checkPilotRequest({ ...GOOD, name: "a".repeat(201) })).toEqual({ ok: false, errors: { name: "at most 200 characters" } });
+    expect(checkPilotRequest({ ...GOOD, company: "c".repeat(201) })).toEqual({ ok: false, errors: { company: "at most 200 characters" } });
+    expect(checkPilotRequest({ ...GOOD, message: "m".repeat(2001) })).toEqual({ ok: false, errors: { message: "at most 2000 characters" } });
+    expect(checkPilotRequest({ ...GOOD, name: "a".repeat(200), message: "m".repeat(2000) }).ok).toBe(true);
+    const v = checkPilotRequest({ ...GOOD, name: " Eve\r\nBcc: x ", message: "one\r\n\r\n\r\n\r\ntwo\u0007" });
+    expect(v).toEqual({ ok: true, value: { ...GOOD, email: "ada@northwind.example", name: "Eve Bcc: x", message: "one\n\ntwo" } });
+    expect(checkPilotRequest({ ...GOOD, name: 42 })).toEqual({ ok: false, errors: { name: "required" } });
+  });
+
+  it("answers with a reference a person can read out, and the working days the team replies in", () => {
+    expect(newReference()).toMatch(REFERENCE);
+    expect(newReference(new Uint8Array(10))).toBe("PR-AAAAAAAAAA");
+    expect(PILOT_REPLY_WORKING_DAYS).toBe(3);
+    expect(receivedLine("PR-ABCDEFGHJK")).toBe("Received — we'll reply within 3 working days. Your reference: PR-ABCDEFGHJK.");
+  });
+});
+
+describe("the Worker's pilot desk", () => {
+  it("stores a good request with only the four fields, the time and its reference, and answers it", async () => {
+    const { d, db } = world();
+    const r = await post(d, { ...GOOD, invoices: "100–500", extra: "x".repeat(50), idempotency_key: "k".repeat(24) });
+    expect(r.status).toBe(201);
+    const b = await r.json() as { received: boolean; reference: string; reply_within_working_days: number; message: string };
+    expect(b.received).toBe(true);
+    expect(b.reference).toMatch(REFERENCE);
+    expect(b).toEqual({ received: true, reference: b.reference, reply_within_working_days: PILOT_REPLY_WORKING_DAYS, message: receivedLine(b.reference) });
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(rows(db)).toEqual([{ ref: b.reference, name: GOOD.name, company: GOOD.company, email: "ada@northwind.example", message: GOOD.message, at: T0.getTime() }]);
+    // Nothing else of the visitor's is kept with it: the table has exactly these columns.
+    expect([...schemaTables().get("pilot_requests")!.columns].sort()).toEqual(["at", "company", "email", "message", "name", "ref"]);
+  });
+
+  it("refuses what is not a good request, and stores nothing", async () => {
+    const { d, db } = world();
+    const bad = await post(d, { ...GOOD, email: "not-an-address" });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ fields: { email: "not an e-mail address" } });
+    expect((await post(d, GOOD, { origin: "https://evil.example" })).status).toBe(403);
+    expect((await post(d, GOOD, { origin: null })).status).toBe(403);
+    expect((await post(d, JSON.stringify(GOOD), { type: "text/plain" })).status).toBe(415);
+    expect((await post(d, "{not json")).status).toBe(400);
+    expect((await post(d, { ...GOOD, message: "m".repeat(17_000) })).status).toBe(413);
+    expect((await d.fetch(new Request(`${BASE}${PILOT_REQUEST_PATH}`))).status).toBe(405);
+    expect(rows(db)).toEqual([]);
+  });
+
+  it("takes a plain form post (no script) and answers it with a plain page and the reference", async () => {
+    const { d, db } = world();
+    const form = new URLSearchParams({ ...GOOD, idempotency_key: "" }).toString();
+    const r = await post(d, form, { type: "application/x-www-form-urlencoded" });
+    expect(r.status).toBe(201);
+    expect(r.headers.get("content-type")).toMatch(/^text\/html/);
+    expect(r.headers.get("content-security-policy")).toBe("default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    const html = await r.text();
+    const ref = String(rows(db)[0]!.ref);
+    expect(html).toContain(`<p>${receivedLine(ref)}</p>`);
+    expect(html).not.toMatch(/<script|<style|<img/);
+    // Its refusals are pages too, never a visitor's words as markup.
+    const bad = await post(d, new URLSearchParams({ ...GOOD, email: "<b>x</b>" }).toString(), { type: "application/x-www-form-urlencoded" });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).not.toContain("<b>x</b>");
+  });
+
+  it("keeps one request for a double click or a resubmit within the window: the same key or the same fields", async () => {
+    const { d, db, later } = world();
+    const key = "pilot_form_key_0123456789";
+    const [a, b] = await Promise.all([post(d, { ...GOOD, idempotency_key: key }), post(d, { ...GOOD, idempotency_key: key })]);
+    const refs = [((await a.json()) as { reference: string }).reference, ((await b.json()) as { reference: string }).reference];
+    expect([a.status, b.status].sort()).toEqual([200, 201]);
+    expect(refs[0]).toBe(refs[1]);
+    // Without a key (a page without script), the same four fields within the window are the same request too.
+    const c = await post(d, { ...GOOD, email: "ada@northwind.example" });
+    expect(c.status).toBe(200);
+    expect(((await c.json()) as { reference: string }).reference).toBe(refs[0]);
+    expect(rows(db)).toHaveLength(1);
+    // A changed message is a new request; after the window the same one is too.
+    expect((await post(d, { ...GOOD, message: "Another question." })).status).toBe(201);
+    later(IDEM_WINDOW_MS + 1);
+    expect((await post(d, GOOD)).status).toBe(201);
+    expect(rows(db)).toHaveLength(3);
+    // The keys go after their window: none outlives it.
+    later(IDEM_WINDOW_MS + 1);
+    d.prune();
+    expect(db.prepare("SELECT COUNT(*) AS n FROM pilot_idem").get()).toEqual({ n: 0 });
+  });
+
+  it("limits each network address in the window, a refused attempt included, and each e-mail address a day", async () => {
+    const { d, db, later } = world();
+    const ip = "203.0.113.50";
+    for (let i = 0; i < RATE_MAX - 1; i++) expect((await post(d, { ...GOOD, email: `p${i}@northwind.example` }, { ip })).status).toBe(201);
+    expect((await post(d, { ...GOOD, email: "bad" }, { ip })).status).toBe(400);
+    expect((await post(d, { ...GOOD, email: "late@northwind.example" }, { ip })).status).toBe(429);
+    // An IPv6 address counts by its /64.
+    for (let i = 0; i < RATE_MAX; i++) await post(d, { ...GOOD, email: `v6-${i}@northwind.example` }, { ip: `2001:db8:1:2::${i + 1}` });
+    expect((await post(d, { ...GOOD, email: "v6-x@northwind.example" }, { ip: "2001:db8:1:2:ffff::9" })).status).toBe(429);
+    later(RATE_WINDOW_MS + 1);
+    expect((await post(d, { ...GOOD, email: "late@northwind.example" }, { ip })).status).toBe(201);
+    // One e-mail address: PER_EMAIL_DAY a day, whatever address it comes from.
+    const one = { ...GOOD, email: "same@northwind.example" };
+    for (let i = 0; i < PER_EMAIL_DAY; i++) expect((await post(d, { ...one, message: `note ${i}` })).status).toBe(201);
+    expect((await post(d, { ...one, message: "one more" })).status).toBe(429);
+    expect(rows(db).filter((r) => r.email === "same@northwind.example")).toHaveLength(PER_EMAIL_DAY);
+    expect(DAY_CAP).toBe(200);
+  });
+
+  it("deletes a request after 12 months, on any request and on the hourly job", async () => {
+    const { d, db, at } = world();
+    await post(d, GOOD);
+    expect(PILOT_RETENTION_DAYS).toBe(365);
+    at(new Date(T0.getTime() + PILOT_RETENTION_DAYS * 86_400_000 - 1));
+    expect(d.prune()).toEqual({ requests: 0 });
+    expect(rows(db)).toHaveLength(1);
+    at(new Date(T0.getTime() + PILOT_RETENTION_DAYS * 86_400_000 + 1));
+    expect(d.prune()).toEqual({ requests: 1 });
+    expect(rows(db)).toEqual([]);
+    // Any request prunes first: the owner's read never shows one past its time.
+    const w = world();
+    await post(w.d, GOOD);
+    w.at(new Date(T0.getTime() + 400 * 86_400_000));
+    expect(((await (await read(w.d)).json()) as { requests: unknown[] }).requests).toEqual([]);
+  });
+
+  it("lets only the owner read the requests back, with the relay token; wrong tokens are counted and then refused", async () => {
+    const { d } = world();
+    const ref = ((await (await post(d, GOOD)).json()) as { reference: string }).reference;
+    expect((await read(d, null)).status).toBe(401);
+    expect((await read(d, "wrong")).status).toBe(401);
+    const ok = await read(d);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("cache-control")).toBe("no-store");
+    expect(await ok.json()).toEqual({ requests: [{ reference: ref, name: GOOD.name, company: GOOD.company, email: "ada@northwind.example", message: GOOD.message, received_at: T0.toISOString() }], kept_days: 365 });
+    // No token configured: nobody reads.
+    const none = new PilotDesk(sqlOver(new Database(":memory:")), { adminToken: "" });
+    expect((await read(none, "")).status).toBe(401);
+    // Guessing is slowed: after FAILS_MAX failures in the window the address is refused, even with the right token.
+    const ip = "192.0.2.99";
+    for (let i = 0; i < FAILS_MAX; i++) await read(d, `guess-${i}`, ip);
+    expect((await read(d, TOKEN, ip)).status).toBe(429);
+    expect((await d.fetch(new Request(`${BASE}${PILOT_REQUESTS_ADMIN_PATH}`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}` } }))).status).toBe(405);
+  });
+
+  // 30 Nov (the owner): a honeypot beside the limits. Filled, the answer has the same status and shape as a stored
+  // request's, a reference included; nothing is stored and nothing counts toward any address's or e-mail's limits.
+  it("answers a filled honeypot as a success, stores nothing and counts nothing; an empty one is a normal request", async () => {
+    const { d, db } = world();
+    const ip = "203.0.113.77";
+    for (let i = 0; i < RATE_MAX + PER_EMAIL_DAY + 2; i++) {
+      const r = await post(d, { ...GOOD, message: `bot ${i}`, website: "https://spam.example" }, { ip });
+      expect(r.status).toBe(201);
+      const b = await r.json() as { received: boolean; reference: string; reply_within_working_days: number; message: string };
+      expect(Object.keys(b)).toEqual(["received", "reference", "reply_within_working_days", "message"]);
+      expect(b.reference).toMatch(REFERENCE);
+      expect(b.message).toBe(receivedLine(b.reference));
+    }
+    expect(rows(db)).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM hits").get()).toEqual({ n: 0 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM pilot_idem").get()).toEqual({ n: 0 });
+    // The same address and e-mail address, with the honeypot empty, are untouched by it.
+    const ok = await post(d, { ...GOOD, website: "" }, { ip });
+    expect(ok.status).toBe(201);
+    expect(rows(db)).toHaveLength(1);
+    expect(Object.keys(rows(db)[0]!)).not.toContain("website");
+    // A plain form post with it filled gets the same page a stored one gets.
+    const form = await post(d, new URLSearchParams({ ...GOOD, website: "x" }).toString(), { type: "application/x-www-form-urlencoded" });
+    expect(form.status).toBe(201);
+    expect(await form.text()).toMatch(/<h1>Received<\/h1><p>Received — we'll reply within 3 working days\. Your reference: PR-[A-Z2-9]{10}\.<\/p>/);
+    expect(rows(db)).toHaveLength(1);
+  });
+
+  it("answers its two paths only", () => {
+    expect([PILOT_REQUEST_PATH, PILOT_REQUESTS_ADMIN_PATH].map(isPilotPath)).toEqual([true, true]);
+    expect(["/api/pilot", "/api/pilot-request/x", "/api/snapshot"].map(isPilotPath)).toEqual([false, false, false]);
+  });
+});

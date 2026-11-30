@@ -55,6 +55,7 @@ function namespace(over: { statusSummary?: () => Promise<unknown>; fetch?: (inst
     },
     statusSummary: over.statusSummary ?? (async () => { rpc.push({ instance, method: "statusSummary" }); return { checks: [], at: "2026-11-19T10:00:00.000Z" }; }),
     statusRun: async () => { rpc.push({ instance, method: "statusRun" }); return { checks: 3, passed: 3 }; },
+    pilotPrune: async () => { rpc.push({ instance, method: "pilotPrune" }); return { requests: 0 }; },
     awxFxQuote: async (a: unknown) => { rpc.push({ instance, method: "awxFxQuote", arg: a }); return { status: "unavailable", reason: "test" }; },
     awxPayoutCreate: async (a: unknown) => { rpc.push({ instance, method: "awxPayoutCreate", arg: a }); return { status: "off" }; },
     awxPayoutSimulate: async (a: unknown) => { rpc.push({ instance, method: "awxPayoutSimulate", arg: a }); return { status: "off" }; },
@@ -198,13 +199,33 @@ describe("/status and /status.json", () => {
     expect(ns.rpc.map((r) => r.method)).toEqual(["statusSummary"]);
   });
 
-  it("the hourly cron runs one round of the checks in the status instance, and waits for it", async () => {
+  // 30 Nov (the owner): the same hour also deletes pilot requests past their 12 months, in the "pilot" instance.
+  it("the hourly cron runs one round of the checks in the status instance, and the pilot requests' deletion, and waits for both", async () => {
     const ns = namespace();
     const waited: Promise<unknown>[] = [];
     await worker.scheduled({} as never, env(ns), { waitUntil: (p: Promise<unknown>) => waited.push(p), passThroughOnException: () => {} } as never);
-    expect(waited).toHaveLength(1);
-    expect(await waited[0]).toBeUndefined();
-    expect(ns.rpc).toEqual([{ instance: "status", method: "statusRun" }]);
+    expect(waited).toHaveLength(2);
+    expect(await Promise.all(waited)).toEqual([undefined, undefined]);
+    expect(ns.rpc).toEqual([{ instance: "status", method: "statusRun" }, { instance: "pilot", method: "pilotPrune" }]);
+  });
+
+  // 30 Nov (the owner): /business's pilot requests go to their own instance, never the relay's; the owner's read too.
+  it("routes the pilot request and the owner's read of them to the pilot instance", async () => {
+    const ns = namespace();
+    for (const [path, method] of [["/api/pilot-request", "POST"], ["/api/pilot-requests", "GET"]] as const) {
+      const r = await worker.fetch(go(path, { method, ...(method === "POST" ? { body: "{}" } : {}) }), env(ns));
+      expect(await r.json()).toEqual({ instance: "pilot" });
+    }
+    expect(ns.calls.map((c) => [c.instance, c.path])).toEqual([["pilot", "/api/pilot-request"], ["pilot", "/api/pilot-requests"]]);
+  });
+
+  // 30 Nov (the owner): the footer's slot shows the commit this Worker runs (GIT_SHA), and nothing without it.
+  it("fills each page's commit slot from GIT_SHA, and leaves it empty without one", async () => {
+    Object.assign(PAGES, { home: "<footer><!--purser:commit--></footer>", csp: { ...(PAGES.csp as object), home: "default-src 'none'" } });
+    const stamped = await (await worker.fetch(go("/home"), env(namespace(), { GIT_SHA: "0123456789ab" }))).text();
+    expect(stamped).toBe('<footer><a class="fcommit" href="https://github.com/agamemnon-coder/x402-business-agents/commit/0123456789ab" target="_blank" rel="noopener">Running commit <code>0123456789ab</code></a></footer>');
+    expect(await (await worker.fetch(go("/home"), env(namespace()))).text()).toBe("<footer><!--purser:commit--></footer>");
+    expect(await (await worker.fetch(go("/home"), env(namespace(), { GIT_SHA: "<b>x</b>" }))).text()).toBe("<footer><!--purser:commit--></footer>");
   });
 });
 

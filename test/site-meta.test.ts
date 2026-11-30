@@ -43,15 +43,41 @@ describe("every page's head (Q5)", () => {
     expect(OG_DESCRIPTION.split(/[.!?](?:\s|$)/).filter(Boolean).length).toBeLessThanOrEqual(2);
     const n = "bm9uY2U=";
     const cloud = [["cloud /try", tryPage(n, { origin: "https://x.test", rpId: "x.test" })], ["cloud console", consolePage(n, { origin: "https://x.test", rpId: "x.test", mailDomain: "x.test" })]] as const;
+    // 30 Nov (the owner): the image, its size and alt, the card and the site's name are the same on every page; the title
+    // and the description are each page's own (below), so only the shared tags are held equal here.
+    const shared = previewTags().filter((t) => !/og:title|og:description|twitter:title|twitter:description/.test(t));
     for (const [name, page] of [...html, ...cloud]) {
       const h = head(page);
-      for (const tag of previewTags()) expect({ name, tag, has: h.includes(tag) }).toEqual({ name, tag, has: true });
+      for (const tag of shared) expect({ name, tag, has: h.includes(tag) }).toEqual({ name, tag, has: true });
       expect({ name, ogTitles: (h.match(/property="og:title"/g) ?? []).length, ogDescs: (h.match(/property="og:description"/g) ?? []).length }).toEqual({ name, ogTitles: 1, ogDescs: 1 });
     }
     // The image: a PNG of 1200×630, the same file as the repository's social preview.
     const og = readFileSync(new URL("../src/ui/brand/og.png", import.meta.url));
     expect([og.readUInt32BE(16), og.readUInt32BE(20)]).toEqual([OG_IMAGE_SIZE.width, OG_IMAGE_SIZE.height]);
     expect(og.equals(readFileSync(new URL("../docs/assets/social-preview.png", import.meta.url)))).toBe(true);
+  });
+
+  // 30 Nov (the owner): a link to Home, Try, Proof, Business, Security or Privacy previews with that page's own title and
+  // words, its canonical address as og:url, and the page says what it is in JSON-LD (Home: the organisation and the
+  // application; elsewhere a WebPage), with no rating, price, review or customer in it.
+  it("gives each main page its own preview, its og:url, and JSON-LD that claims nothing", () => {
+    const n = "bm9uY2U=";
+    const of = (h: string, re: RegExp) => re.exec(head(h))?.[1] ?? null;
+    const want: [string, string, string][] = [["home", "/home", "Purser · AI agents spend. You sign off. Built on Airwallex."], ["proof", "/proof", "Purser · Proof"], ["business", "/business", "30-Day Founding Partner Pilot · Purser"], ["security", "/security", "Purser · Security and trust"], ["privacy", "/privacy", "Purser · Privacy"]];
+    for (const [key, path, title] of want) {
+      const h = (pages as unknown as Record<string, string>)[key]!;
+      expect({ key, title: of(h, /<meta property="og:title" content="([^"]+)">/), url: of(h, /<meta property="og:url" content="([^"]+)">/) }).toEqual({ key, title, url: `https://kit11.max-31b.workers.dev${path}` });
+      const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(h)![1]!) as unknown;
+      const types = (Array.isArray(ld) ? ld : [ld]).map((x) => (x as { "@type": string })["@type"]);
+      expect({ key, types }).toEqual({ key, types: key === "home" ? ["Organization", "SoftwareApplication"] : ["WebPage"] });
+      expect(JSON.stringify(ld)).not.toMatch(/aggregateRating|review|offers|price|customer|award/i);
+    }
+    // Home's own <title> says what Purser does (30 Nov, the owner: descriptive), its preview keeps the brand line.
+    expect(of(pages.home as string, /<title>([^<]+)<\/title>/)).toBe("Purser · AI agents pay supplier invoices, the CFO signs above their limit");
+    // Try is Purser Cloud's page, passed on by the site: its own preview too.
+    const t = tryPage(n, { origin: "https://x.test", rpId: "x.test" });
+    expect(of(t, /<meta property="og:title" content="([^"]+)">/)).toBe("Purser · Try it: a test company's payables, hands-on");
+    expect(of(t, /<meta property="og:url" content="([^"]+)">/)).toBe("https://kit11.max-31b.workers.dev/try");
   });
 
   // The owner, 13 Nov: the dark square with the logo and a tiny tagline looked poor in chat apps. One readable card.

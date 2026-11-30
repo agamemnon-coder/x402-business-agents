@@ -34,7 +34,10 @@ export const ASK_PAGE_COPY = {
   helloHead: "Your read-only finance copilot",
   helloText: "Ask about Purser, or about the demo company's invoices, payments and books.",
   scope: "Read-only · test money · cites sources",
-  privacy: "Read-only · test money · nothing stored · can be wrong",
+  privacy: "Read-only · test money · nothing stored by Purser · can be wrong",
+  // 30 Nov (compliance review): where a question goes when Claude answers it (ENGINE_CLAUDE on; ./attach.ts sends a file
+  // with it), said under the input whenever the live AI is on; src/compliance/gdpr.ts R11 records it.
+  aiNotice: "Your question and any file are sent to Anthropic (Claude) in the United States to answer it; do not upload real personal data or real invoices.",
   placeholder: "Ask about Purser or the demo books",
   label: "Your question",
   send: "Ask",
@@ -853,10 +856,10 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
     + (app ? `<ul class="acts actmenu" id="actmenu" hidden aria-label="${esc(C.actionsLabel)}">${actButtons}</ul>` : "")
     + `<div class="box">`
     + `<div class="att" id="att" hidden>${icon("file", 16)}<span class="fn" id="fname"></span><span class="fs" id="fsize"></span><button class="ib" id="unatt" type="button" aria-label="${esc(C.removeFile)}" title="${esc(C.removeFile)}">${icon("x", 14)}</button></div>`
-    + `<label class="sr" for="q">${esc(C.label)}</label><textarea id="q" name="q" rows="1" maxlength="${QUESTION_MAX}" placeholder="${esc(C.placeholder)}" aria-describedby="foot"></textarea>`
+    + `<label class="sr" for="q">${esc(C.label)}</label><textarea id="q" name="q" rows="1" maxlength="${QUESTION_MAX}" placeholder="${esc(C.placeholder)}" aria-describedby="${live ? "foot ainote" : "foot"}"></textarea>`
     + `<div class="row">${app ? `<button class="ib" id="plus" type="button" aria-label="${esc(C.actionsLabel)}" aria-controls="actmenu" aria-expanded="false">${icon("plus", 18)}</button>` : ""}<button class="ib clip" id="clip" type="button" aria-label="${esc(`${C.attach} (${C.attachHint})`)}" title="${esc(`${C.attach}: ${C.attachHint}`)}">${icon("clip", 18)}</button><input class="sr" type="file" id="file" accept=".pdf,.csv,.txt,${ATTACH_TYPES.join(",")}" tabindex="-1" aria-hidden="true">`
     + `<span class="grow"><span class="count" id="count" aria-live="polite"></span></span>${app ? `<kbd class="kbd" title="⌘K / Ctrl+K">${esc(C.kbd)}</kbd>` : ""}<button class="send" id="send" type="submit" aria-label="${esc(C.send)}" title="${esc(C.send)}">${icon("up", 18)}</button></div></div>`
-    + `<p class="ferr" id="ferr" role="alert" hidden></p><p class="foot" id="foot">${esc(C.privacy)}</p></form>`;
+    + `<p class="ferr" id="ferr" role="alert" hidden></p><p class="foot" id="foot">${esc(C.privacy)}</p>${live ? `<p class="foot" id="ainote">${esc(C.aiNotice)}</p>` : ""}</form>`;
   const icons = (["file", "check", "face", "ext", "x", "eye", "layers", "docs", "swap", "books", "wallet", "clock", "shield", "bot", "trail", "chain", "spark", "arrow"] as const).map((k) => `<template id="ic-${k}">${icon(k, k === "check" ? 14 : 16)}</template>`).join("");
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${ICON_LINKS}

@@ -116,7 +116,9 @@ describe("the site after v4", () => {
     // Privacy 340 since 21 Nov (Max: "It must be better and prettier. Make clear, with GDPR etc., that we are EU compliant"):
     // where the data lives, the rights with their routes, the retention lanes and the services with their locations as
     // the inventory states them, and the company line (335 as built). 120 since 20 Nov (outside audit, finding 3.4): four short cards.
-    Object.assign(budget, { privacy: 340 });
+    // 30 Nov (the owner): +20 for "What this site collects" (the pilot request; test/privacy-page.test.ts, 357 as built).
+    // 30 Nov, review: +30 for the controller said truthfully (no company registered yet) and the Ask Purser line (386 as built).
+    Object.assign(budget, { privacy: 390 });
     // 21 Nov (Max: "commercially strong"): /business carries the problem, who it is for, the calculator (its labels and
     // the example result), the 30-Day Founding Partner Pilot (Max's decision: its card, the four onboarding steps,
     // eligibility, scope and terms), the plans unchanged, and six questions as folded summaries (820 as built); 850 since

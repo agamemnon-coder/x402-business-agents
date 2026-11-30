@@ -7,6 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { loadRegister, type Register } from "./thirdParties.js";
+import { PILOT_BASIS, PILOT_PURPOSE, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 
 export const CLASSIFICATION = "docs/security/data-classification.md";
 
@@ -99,6 +100,25 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "Customers' names and contact e-mail, payers' names and payment references (these on the runner only: Purser Cloud receives invoice numbers and amounts, and a reference to review without the names, accounts and e-mail addresses in it), invoice amounts, payments received and how they were matched, reminders sent",
     rows: ["ar_invoices", "money_loops"], recipients: ["airwallex", "cloudflare"], retention: BOOKS,
   },
+  {
+    // 30 Nov (the owner): /business's form posts to the site's Worker (worker/src/pilotDesk.ts); src/business/pilotRequest.ts
+    // holds the purpose, the basis and the period, which /privacy and the privacy docs say too.
+    id: "R10", name: "Pilot requests", purpose: `${PILOT_PURPOSE} sent from /business`,
+    basis: PILOT_BASIS, subjects: "People who ask for a pilot for their company",
+    data: "Name, company, work e-mail address, an optional message, the time it came in; for ten minutes a key per request against duplicates and the network address against abuse (R6)",
+    rows: ["pilot_requests"], recipients: ["cloudflare"],
+    retention: `${PILOT_RETENTION_WORDS}, then deleted by the hourly job ([inventory](../privacy/data-inventory.md#pilot-requests-the-sites-worker))`,
+  },
+  {
+    // 30 Nov (compliance review): the public demo's Ask Purser (cloud/src/ask/) sends the visitor's question, and a file
+    // they attach (cloud/src/ask/attach.ts), to Claude with ENGINE_CLAUDE on (cloud/wrangler.try.jsonc); the page says so
+    // under its input. Purser keeps neither; no table holds them.
+    id: "R11", name: "Ask Purser on the public demo", purpose: "Answer a visitor's question about Purser and the demo company, from the docs and the demo's records",
+    basis: "Art. 6(1)(f) running a public demo a visitor asks", subjects: "Visitors of the public demo who ask a question",
+    data: "The question's text and any file the visitor attaches (a PDF, CSV, text or picture, up to 5 MB); the visitor is told not to upload real personal data or real invoices",
+    rows: [], recipients: ["cloudflare", "anthropic"],
+    retention: "not stored by Purser (the file only in the request that asks); Anthropic keeps API inputs as its terms say",
+  },
 ];
 
 /** Where each recipient is, from the register: a third country is anything the register does not place in the EU. */
@@ -117,7 +137,8 @@ export function ropaMarkdown(r: Register = loadRegister()): string {
   L.push("| Id | Activity | Purpose | Legal basis | Data subjects | Personal data | Tables (data-classification.md) | Recipients | Kept |", "|---|---|---|---|---|---|---|---|---|");
   for (const a of ACTIVITIES) {
     const tables = a.rows.flatMap((first) => inv.find((x) => x.tables[0] === first)?.tables ?? [first]);
-    L.push(`| ${a.id} | **${cell(a.name)}** | ${cell(a.purpose)} | ${cell(a.basis)} | ${cell(a.subjects)} | ${cell(a.data)} | ${tables.length} tables: ${tables.slice(0, 6).map((t) => `\`${t}\``).join(", ")}${tables.length > 6 ? ", …" : ""} | ${cell(a.recipients.map(name).join(", "))} | ${a.retention} |`);
+    const where = tables.length ? `${tables.length} tables: ${tables.slice(0, 6).map((t) => `\`${t}\``).join(", ")}${tables.length > 6 ? ", …" : ""}` : "none: not stored";
+    L.push(`| ${a.id} | **${cell(a.name)}** | ${cell(a.purpose)} | ${cell(a.basis)} | ${cell(a.subjects)} | ${cell(a.data)} | ${where} | ${cell(a.recipients.map(name).join(", "))} | ${a.retention} |`);
   }
   L.push("", "Transfers outside the EU, per recipient (locations from the [third-party register](third-parties.md)):", "");
   L.push("| Recipient | Location | Outside the EU | Transfer mechanism recorded |", "|---|---|---|---|");

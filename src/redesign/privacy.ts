@@ -8,10 +8,12 @@
 //   - the services (30 Nov): every recipient of the record of processing (src/compliance/gdpr.ts), as the third-party
 //     register (docs/compliance/third-parties.json) describes it, its location verbatim; each also named in the inventory.
 // "Compliant" is not said: nobody has audited it, and the inventory records no data processing agreement yet (the footer
-// says so). The company line is the one the owner confirmed (21 Nov): registered in the Netherlands (KvK).
+// says so). 30 Nov, review: no company is registered yet (docs/compliance/templates/dpa.md), so the page names the
+// controller as it is, the maintainer, a private person in the Netherlands, and claims no KvK registration.
 // No founder bio. The contact address is the one the owner asked to publish. No script.
 
 import { ACTIVITIES } from "../compliance/gdpr.js";
+import { PILOT_FIELDS_WORDS, PILOT_RETENTION_WORDS } from "../business/pilotRequest.js";
 import { REGISTER_FILE, type Register } from "../compliance/thirdParties.js";
 import { foldHtml, outLink, productPage, repoHref, repoText } from "./productPage.js";
 import { esc, icon } from "./ui.js";
@@ -27,12 +29,18 @@ export const PRIVACY_CONTACT = "max.geurtsen@outlook.com";
 /** Said on the page and at the top of both docs. */
 export const NOT_LEGAL_ADVICE = "An engineering inventory, not legal advice";
 /**
- * Who runs Purser, as the owner confirmed it (21 Nov): registered with the Dutch Chamber of Commerce (KvK).
- * TODO(owner): add the legal entity's name and its KvK number here (e.g. "Purser B.V., KvK 12345678"); neither is in
- * the repository, so the page names neither until they are filled in.
+ * Who runs Purser (30 Nov, review: no company is registered yet; it said "registered with the KvK" before): its
+ * maintainer, a private person in the Netherlands, reached at PRIVACY_CONTACT. COMPANY_LEGAL is the switch: once a
+ * company is registered, set its name, address and KvK number there and the page shows them in place of these lines.
+ * TODO(owner): fill COMPANY_LEGAL when the company exists.
  */
-export const COMPANY_LINE = "A company registered in the Netherlands (KvK), EU";
-export const COMPANY_LEGAL: { name: string; kvk: string } | null = null;
+export const COMPANY_LINE = "Run by its maintainer, a private person in the Netherlands (EU)";
+export const COMPANY_PENDING = "No company is registered yet; its name, address and KvK number will appear here once it is.";
+export const COMPANY_LEGAL: { name: string; address: string; kvk: string } | null = null;
+/** The controller in one line, as the page says it: the company once it is set, else the maintainer, truthfully. */
+export function controllerLine(legal: typeof COMPANY_LEGAL = COMPANY_LEGAL): string {
+  return legal ? `Purser: ${legal.name}, ${legal.address}, KvK ${legal.kvk}, the Netherlands (EU).` : `Purser: ${COMPANY_LINE}. ${COMPANY_PENDING}`;
+}
 
 /** One service that receives personal data: its register id, its short name (bold in the inventory), its register name, what it receives, where. */
 export interface Subprocessor { id: string; name: string; full: string; optional: boolean; receives: string; where: string }
@@ -71,7 +79,9 @@ export function residency(cloud = repoText("cloud/wrangler.jsonc"), demo = repoT
     { id: "docs", icon: "folder", what: "Documents", where: "EU jurisdiction", zone: "eu", src: "cloud/wrangler.jsonc" },
     { id: "run", icon: "zap", what: "Demo's code runs", where: "Next to its database (eu-central-1)", zone: "eu", src: "cloud/wrangler.try.jsonc" },
     { id: "engine", icon: "settings-2", what: "Each company's engine, logs", where: "Not pinned to a region yet", zone: "open", src: "cloud/wrangler.jsonc" },
-    { id: "ai", icon: "sparkles", what: "Claude, e-mail and WhatsApp alerts", where: "United States, only when switched on", zone: "out", src: INVENTORY_DOC },
+    // 30 Nov (compliance review): Claude is on for the public demo's Ask Purser (cloud/wrangler.try.jsonc ENGINE_CLAUDE);
+    // for a company's own data, Claude and the alerts only when switched on.
+    { id: "ai", icon: "sparkles", what: "Claude, e-mail and WhatsApp alerts", where: "United States: Claude on for the public demo's Ask Purser; for your company only when switched on", zone: "out", src: INVENTORY_DOC },
   ];
 }
 
@@ -133,6 +143,13 @@ table.pv-sp td.w { color: var(--muted); }
 .pv-contact { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
 .pv-contact p { margin: 0; font-size: 15.5px; }`;
 
+/**
+ * What this site itself collects (30 Nov, the owner): a pilot request from /business, its fields, purpose, basis,
+ * period and recipients as src/business/pilotRequest.ts and the record of processing (R10) hold them.
+ */
+export const PILOT_PRIVACY_LINE = `A pilot request from For companies: your ${PILOT_FIELDS_WORDS}. We use it only to answer you (the steps before a contract, GDPR Art. 6(1)(b)), keep it ${PILOT_RETENTION_WORDS}, then delete it. Stored with Cloudflare; read only by the Purser team.`;
+export const PILOT_PRIVACY_ANCHOR = "#pilot-requests-the-sites-worker";
+
 const sec = (id: string, ic: string, title: string, inner: string) => `<section class="card pv-sec" id="${id}" aria-labelledby="${id}-h"><h2 id="${id}-h"><span class="ic">${icon(ic, 20)}</span>${esc(title)}</h2>${inner}</section>`;
 
 export function privacyPage(): string {
@@ -141,13 +158,14 @@ export function privacyPage(): string {
     if (!text.includes(NOT_LEGAL_ADVICE)) throw new Error(`${doc} no longer says it is ${NOT_LEGAL_ADVICE.toLowerCase()}`);
   }
   if (!inventory.includes("## Subprocessors the code calls")) throw new Error(`${INVENTORY_DOC} no longer lists the subprocessors`);
+  if (!inventory.includes("## Pilot requests (the site's Worker)")) throw new Error(`${INVENTORY_DOC} no longer lists the pilot requests /privacy names`);
   for (const s of SUBPROCESSORS) if (!inventory.includes(`**${s.name}`)) throw new Error(`${INVENTORY_DOC} does not list ${s.name}`);
   for (const r of RIGHTS) {
     const [method, path] = r.route.split(" ");
     if (!app.includes(`{ method: "${method}", path: "${path}"`)) throw new Error(`cloud/src/app.ts no longer serves ${r.route}`);
   }
   if (!/seven years \(Article 2:10 BW, Article 52 AWR\)/.test(retention.replace(/\s+/g, " "))) throw new Error(`${RETENTION_DOC} no longer keeps the books seven years under Article 2:10 BW and Article 52 AWR`);
-  const company = COMPANY_LEGAL ? `${COMPANY_LEGAL.name}, KvK ${COMPANY_LEGAL.kvk}` : "Registered with the KvK, the Dutch Chamber of Commerce";
+  const company = COMPANY_LEGAL ? `${COMPANY_LEGAL.name}, KvK ${COMPANY_LEGAL.kvk}` : "By its maintainer; no company registered yet";
   const trust = `<ul class="pv-trust">
   <li><span class="ic">${icon("globe", 20)}</span><span><b>${esc("Built in the Netherlands (EU)")}</b><span class="t">${esc(company)}</span></span></li>
   <li><span class="ic">${icon("shield-check", 20)}</span><span><b>${esc("GDPR rights in the product")}</b><span class="t">${esc("Access, export and erasure, each a route")}</span></span></li>
@@ -172,13 +190,15 @@ export function privacyPage(): string {
   const services = sec("processors", "building-2", "Who processes it", `${group(false, "Critical or important to Purser:")}${group(true, "Optional, switched on per company:")}
     ${table}
     <div class="links">${outLink(repoHref(REGISTER_FILE), "The register")}${outLink(repoHref(INVENTORY_DOC, SUBPROCESSORS_ANCHOR), "The full list")}${outLink(repoHref(INVENTORY_DOC), "Every table and file")}</div>`);
-  const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${esc(`Purser: ${COMPANY_LEGAL ? `${COMPANY_LEGAL.name}, KvK ${COMPANY_LEGAL.kvk}, the Netherlands (EU)` : COMPANY_LINE}.`)}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div></section>`;
+  const collected = sec("collected", "mail", "What this site collects", `<p>${esc(PILOT_PRIVACY_LINE)}</p>
+    <div class="links">${outLink(repoHref(INVENTORY_DOC, PILOT_PRIVACY_ANCHOR), "Pilot requests, in the data inventory")}</div>`);
+  const contact = `<section class="card pv-sec" id="contact" aria-labelledby="contact-h"><h2 id="contact-h"><span class="ic">${icon("mail", 20)}</span>${esc("Contact")}</h2><div class="pv-contact"><p>${esc(controllerLine())}<br>${esc("A question, or a request about your data:")}</p><a class="btn primary" href="mailto:${esc(PRIVACY_CONTACT)}">${icon("mail", 18)}${esc(PRIVACY_CONTACT)}</a></div></section>`;
   return productPage({
     key: "privacy", title: "Privacy", h1: "Privacy", label: "Test money only",
     lead: `Built for the GDPR: what Purser keeps, where, for how long, and your rights as the product implements them. ${NOT_LEGAL_ADVICE}.`,
     description: "Purser's privacy: built in the Netherlands (EU) for the GDPR. Where data lives, the rights the product implements (access, export, erasure), retention and the services that process it. An engineering inventory, not legal advice.",
     css: PRIVACY_CSS,
-    body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${contact}`,
+    body: `${trust}\n${where}\n${rights}\n${howLong}\n${services}\n${collected}\n${contact}`,
     source: `Source: ${INVENTORY_DOC}, ${RETENTION_DOC}, cloud/wrangler.jsonc, cloud/wrangler.try.jsonc and cloud/src/app.ts.`,
     real: [
       "Test money only: no real company's data is held yet.",

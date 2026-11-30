@@ -39,12 +39,18 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
  * below, cloud/src/brand.ts): Open Graph and the Twitter card, the one title, the one short sentence, the image with its
  * size and its alt text. Tags only: no page's CSP changes.
  */
-export function previewTags(o: { url?: string } = {}): string[] {
+/**
+ * 30 Nov (the owner): a page may give its own title and description (Home, Try, Proof, Business, Security, Privacy and
+ * the other pages of src/redesign/ui.ts `page`), and its canonical address as og:url; without them, the one shared
+ * title and sentence above. The image stays the one card.
+ */
+export function previewTags(o: { url?: string; title?: string; description?: string } = {}): string[] {
+  const title = o.title ?? OG_TITLE, description = o.description ?? OG_DESCRIPTION;
   return [
     '<meta property="og:type" content="website">',
     '<meta property="og:site_name" content="Purser">',
-    `<meta property="og:title" content="${esc(OG_TITLE)}">`,
-    `<meta property="og:description" content="${esc(OG_DESCRIPTION)}">`,
+    `<meta property="og:title" content="${esc(title)}">`,
+    `<meta property="og:description" content="${esc(description)}">`,
     ...(o.url ? [`<meta property="og:url" content="${esc(o.url)}">`] : []),
     `<meta property="og:image" content="${OG_IMAGE}">`,
     '<meta property="og:image:type" content="image/png">',
@@ -52,8 +58,8 @@ export function previewTags(o: { url?: string } = {}): string[] {
     `<meta property="og:image:height" content="${OG_IMAGE_SIZE.height}">`,
     `<meta property="og:image:alt" content="${esc(OG_ALT)}">`,
     '<meta name="twitter:card" content="summary_large_image">',
-    `<meta name="twitter:title" content="${esc(OG_TITLE)}">`,
-    `<meta name="twitter:description" content="${esc(OG_DESCRIPTION)}">`,
+    `<meta name="twitter:title" content="${esc(title)}">`,
+    `<meta name="twitter:description" content="${esc(description)}">`,
     `<meta name="twitter:image" content="${OG_IMAGE}">`,
     `<meta name="twitter:image:alt" content="${esc(OG_ALT)}">`,
   ];

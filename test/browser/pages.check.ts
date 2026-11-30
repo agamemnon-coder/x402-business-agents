@@ -27,7 +27,8 @@ import { CHROME, checkTaps } from "./tapTargets.js";
 import { ICC_RUN_EXTRA_WORDS, iccRecordIn } from "../../src/redesign/iccBlock.js";
 import { METAL_CSP } from "../../src/servers/dashboard.js";
 import { committedWall } from "../../src/redesign/evidenceWall.js";
-import { PILOT_VOLUMES, pilotMailto } from "../../src/redesign/business.js";
+import { pilotMailto } from "../../src/redesign/business.js";
+import { receivedLine } from "../../src/business/pilotRequest.js";
 
 const args = process.argv.slice(2);
 const liveAt = args.indexOf("--live");
@@ -61,6 +62,8 @@ const metalWithRecord = liveAt >= 0 ? null : await (async () => {
 /** /proof's live runs, one row each (src/redesign/proofRuns.ts). */
 const PROOF_RUN_ROWS = proofRuns().reduce((n, g) => n + g.runs.length, 0);
 const failures: string[] = [];
+/** The pilot request is sent once, on the local relay (30 Nov). */
+let pilotArrived = false;
 const fail = (what: string) => { failures.push(what); console.log(`FAIL  ${what}`); };
 /** The menu on every page: the four tabs, then "More" with the pages under it, in this order (src/ui/more.ts). */
 // Watch is a tab only once the film is set (src/config/film.ts WATCH_IN_MENU).
@@ -964,24 +967,27 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       const small = await page.evaluate(`[...document.querySelectorAll("main .card *, main .lead")].filter((e) => e.offsetParent && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => (e.textContent || "").trim().slice(0, 30))`) as string[];
       for (const t of small.slice(0, 5)) fail(`${path} ${tag}: text under 14 px: ${t}`);
       if (path === "/business") {
-        // 22 Nov: the pilot's form. Empty, the browser holds it back; filled, it builds the page's own mail (pilotMailto).
+        // 22 Nov: the pilot's form. Empty, the browser holds it back. 30 Nov (the owner): filled, it posts its four fields to
+        // the site's own Worker; on the local relay (the Worker's code) it is sent once and arrives (below). The judge's
+        // server has no pilot desk, so it is not sent there.
         if (await page.evaluate(`document.getElementById("pilot-form").checkValidity()`)) fail(`/business ${tag}: the empty pilot form passes validation`);
-        const f = { name: "Ada Jansen", company: "Northwind B.V.", email: "ada@northwind.example", invoices: PILOT_VOLUMES[1]!, pay: "AP tool", approver: "", start: "" };
-        await page.fill('#pilot-form [name="name"]', f.name);
-        await page.fill('#pilot-form [name="company"]', f.company);
-        await page.fill('#pilot-form [name="email"]', f.email);
-        await page.locator("#pilot-form details.more > summary").click();
-        await page.selectOption('#pilot-form [name="invoices"]', f.invoices);
-        // 26 Nov: the three questions are chips (radios); one chosen by clicking its chip.
-        await page.locator('#pilot-form .chips label', { hasText: f.pay }).click();
-        if (!(await page.locator('#pilot-form [name="pay"][value="AP tool"]').isChecked())) fail(`/business ${tag}: a question's chip does not choose its answer`);
-        // The form's values go in as an argument, never as code built from a string (CodeQL, 22 Nov).
-        type PilotWin = { document: { getElementById(id: string): { checkValidity(): boolean } }; __purserPilot?: { build(x: typeof f): string } };
-        const got = await page.evaluate((form) => {
-          const w = globalThis as unknown as PilotWin;
-          return { ok: w.document.getElementById("pilot-form").checkValidity(), mail: w.__purserPilot ? w.__purserPilot.build(form) : "" };
-        }, f);
-        if (!got.ok || got.mail !== pilotMailto(f)) fail(`/business ${tag}: the filled pilot form does not validate or build the page's mail (${JSON.stringify(got)})`);
+        const f = { name: "Ada Jansen", company: "Northwind B.V.", email: "ada@northwind.example", message: "Pages check" };
+        for (const k of ["name", "company", "email", "message"] as const) await page.fill(`#pilot-form [name="${k}"]`, f[k]);
+        if (!(await page.evaluate(`document.getElementById("pilot-form").checkValidity()`))) fail(`/business ${tag}: the filled pilot form does not validate`);
+        // The fallback mail the script puts on the link should the post fail: the browser's copy builds the page's own (pilotMailto).
+        const mail = await page.evaluate((form) => { const g = globalThis as unknown as { __purserPilot?: { build(x: typeof form): string } }; return g.__purserPilot ? g.__purserPilot.build(form) : ""; }, f);
+        if (mail !== pilotMailto(f)) fail(`/business ${tag}: the fallback mail is not the page's own (${mail})`);
+        // Once, on the local relay (the Worker's own code): a double click stores one request, and the page says "Received".
+        if (judgeBase && relay && !pilotArrived) {
+          pilotArrived = true;
+          await page.goto(`${judgeBase}/business`, { waitUntil: "load" });
+          for (const k of ["name", "company", "email", "message"] as const) await page.fill(`#pilot-form [name="${k}"]`, f[k]);
+          await page.locator('#pilot-form button[type="submit"]').dblclick();
+          await page.waitForSelector("#pilot-status.ok", { timeout: 5000 }).catch(() => undefined);
+          const said = await page.locator("#pilot-status").innerText(), ref = await page.getAttribute("#pilot-form", "data-ref");
+          const stored = (await (await fetch(`${judgeBase}/api/pilot-requests`, { headers: { authorization: "Bearer pages-check" } })).json()) as { requests: { reference: string }[] };
+          if (!ref || said !== receivedLine(ref) || stored.requests.length !== 1 || stored.requests[0]!.reference !== ref) fail(`/business ${tag}: the pilot request did not arrive once ("${said}", ${JSON.stringify(stored)})`);
+        }
       } else if (!(await page.locator("#print").isVisible())) fail(`/one-pager ${tag}: no "Save as PDF" button`);
       await page.screenshot({ path: join(shots, `${path.slice(1)}-${tag}.png`), fullPage: true });
     }

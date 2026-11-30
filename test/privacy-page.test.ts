@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ACTIVITIES } from "../src/compliance/gdpr.js";
 import { loadRegister } from "../src/compliance/thirdParties.js";
-import { INVENTORY_DOC, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, privacyPage } from "../src/redesign/privacy.js";
+import { COMPANY_LEGAL, controllerLine, INVENTORY_DOC, NOT_LEGAL_ADVICE, PRIVACY_CONTACT, RETENTION_DOC, SUBPROCESSORS, SUBPROCESSORS_ANCHOR, privacyPage } from "../src/redesign/privacy.js";
 import { esc } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
 import { PRIVACY_PAGE } from "../src/servers/dashboard.js";
@@ -71,8 +71,23 @@ describe("/privacy", () => {
 
   // 21 Nov (Max: "It must be better and prettier. Make clear, with GDPR etc., that we are EU compliant"): 340, with where
   // the data lives, the rights and the services' locations in sight (test/site-v4.test.ts holds the same budget).
-  it("stays within 340 words in sight, the folds closed", () => {
-    expect(visibleWords(html)).toBeLessThanOrEqual(340);
+  // 30 Nov (the owner): +20 for "What this site collects", the pilot request's fields, purpose, basis, period and
+  // recipients (357 as built).
+  // 30 Nov, review: no company is registered yet. The page claimed "Registered with the KvK" and "A company registered in
+  // the Netherlands (KvK)"; it now names the controller as it is, and shows a company only once COMPANY_LEGAL is set.
+  it("claims no KvK registration while no company is registered, and names the controller truthfully", () => {
+    expect(COMPANY_LEGAL).toBeNull();
+    expect(html).not.toMatch(/KvK [0-9]|registered with the KvK|registered in the Netherlands|Chamber of Commerce/i);
+    expect(text).toContain("Purser: Run by its maintainer, a private person in the Netherlands (EU). No company is registered yet; its name, address and KvK number will appear here once it is.");
+    expect(controllerLine({ name: "Purser B.V.", address: "Example 1, Amsterdam", kvk: "12345678" })).toBe("Purser: Purser B.V., Example 1, Amsterdam, KvK 12345678, the Netherlands (EU).");
+    // 30 Nov (compliance review): Claude is on for the public demo's Ask Purser, and /privacy says so.
+    expect(text).toContain("United States: Claude on for the public demo's Ask Purser; for your company only when switched on");
+  });
+
+  // 30 Nov, review: +30 for the controller said truthfully (no company registered yet; its details once it is) and the
+  // Ask Purser line in where the data lives (386 as built).
+  it("stays within 390 words in sight, the folds closed", () => {
+    expect(visibleWords(html)).toBeLessThanOrEqual(390);
     // Four since 30 Nov: what each of the 17 services receives, and where, is folded under their names.
     expect((html.match(/<details class="fold"/g) ?? []).length).toBe(4);
     expect(html).not.toMatch(/<details class="fold" open/);

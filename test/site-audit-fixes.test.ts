@@ -33,7 +33,8 @@ describe("6.3: a short sandbox disclosure beside the primary demo button", () =>
       // 21 Nov: the hero's primary button starts the judge tour; the sandbox line, after its shield icon, is right under both.
       // 21 Nov, later (owner: say what competitors advertise): the Workflow label says "Sandbox · no account needed".
       expect(m).not.toContain(SANDBOX_NOTE);
-      expect(m).toMatch(/<div class="ctas"><a class="btn primary big start"[\s\S]*?<\/div>\s*<\/div>\s*<div class="wf"[\s\S]*?Sandbox · no account needed[\s\S]*?Paid · Airwallex sandbox, test money/);
+      // 30 Nov (the owner): the finalist line sits under the buttons, before the Workflow card.
+      expect(m).toMatch(/<div class="ctas"><a class="btn primary big start"[\s\S]*?<\/div>\s*<p class="finalist">Finalist · Airwallex Agentic Banking Hackathon<\/p>\s*<\/div>\s*<div class="wf"[\s\S]*?Sandbox · no account needed[\s\S]*?Paid · Airwallex sandbox, test money/);
       expect(REASSURE).toEqual({ sign: SANDBOX_NOTE, world: SANDBOX_NOTE });
     }
   });
@@ -125,14 +126,18 @@ describe("6.6: images and caching", () => {
 });
 
 describe("the pilot and partnership address (the owner, 20 Nov)", () => {
-  it("is the last line of the footer on every page that shares it, as a mailto link", () => {
+  // 30 Nov (the owner): the footer of every page no longer shows the personal address; "Contact" opens the pilot's form
+  // (/business#pilot), and the commit's slot follows it (filled by the Worker). /privacy keeps the controller's address.
+  it("is the last line of the footer on every page that shares it, as a Contact link to the pilot's form", () => {
     expect(CONTACT_EMAIL).toBe("max.geurtsen@outlook.com");
     expect(CONTACT_LINE).toBe("Pilot or partnership?");
     const pages = buildPages();
-    for (const html of [pages.home!, pages.proof!, pages.verify!, pages.airwallex!, pages.security!, pages.docs!]) {
+    for (const html of [pages.home!, pages.proof!, pages.verify!, pages.airwallex!, pages.security!, pages.docs!, pages.privacy!]) {
       const foot = /<footer class="foot">[\s\S]*?<\/footer>/.exec(html)![0];
-      expect(foot).toMatch(/<p class="fcontact">Pilot or partnership\? <a href="mailto:max\.geurtsen@outlook\.com">max\.geurtsen@outlook\.com<\/a><\/p><\/div><\/footer>$/);
+      expect(foot).toMatch(/<p class="fcontact"><span>Pilot or partnership\? <a href="\/?business#pilot">Contact<\/a><\/span><!--purser:commit--><\/p><\/div><\/footer>$/);
+      expect(foot).not.toContain(CONTACT_EMAIL);
     }
+    expect(pages.privacy!).toContain(`href="mailto:${CONTACT_EMAIL}"`);
   });
 
   it("is the design-partner link, so Home shows it", () => {

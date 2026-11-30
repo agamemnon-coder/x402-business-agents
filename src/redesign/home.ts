@@ -28,7 +28,7 @@ import { heroDemoFacts } from "./heroDemo.js";
 import { VAT_THEN } from "./heroFlow.js";
 import { VIC3_RUN_FILE, VIC4_FILE, vic3Run, type Vic3Record } from "./vic3Run.js";
 import { esc, icon, MAIN_RUN_REAL, page, TRY_URL } from "./ui.js";
-import { SITE_URL } from "../ui/meta.js";
+import { OG_DESCRIPTION, OG_TITLE, SITE_URL } from "../ui/meta.js";
 import { NEGOTIATE_URL, PURSER_CLOUD_MCP, PURSER_CLOUD_URL } from "../ui/more.js";
 import { MONEY_FLOW_RECORDS, moneyFlowFacts, type MoneyFlowFacts } from "./moneyFlow.js";
 import { LOGO_BAND_CSS, LOGO_BAND_JS, logoBandHtml } from "./integrations.js";
@@ -68,6 +68,10 @@ main.ent section.e-hero { position: relative; padding: 88px 0 80px; overflow: hi
 @media (min-width: 1040px) { .e-hero .h-hero { font-size: clamp(54px, 5vw, 72px); } .e-hero .h-hero span { white-space: nowrap; } }
 .e-hero .h-hero span + span { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .e-hero .what { margin: 22px 0 0; font-size: 19.5px; line-height: 1.5; color: var(--muted); max-width: 30em; }
+/* The phone's one line under the heading (30 Nov, the owner): shown only where .what is hidden. */
+.e-hero .what-m { display: none; margin: 14px 0 0; font-size: 16px; line-height: 1.45; color: var(--muted); }
+/* A fact, not an endorsement (30 Nov, the owner): plain text, no logo. */
+.e-hero p.finalist { margin: 18px 0 0; font-size: 14px; line-height: 1.4; color: var(--muted); letter-spacing: .01em; }
 .e-tourgo { margin-top: 28px; }
 /* The hierarchy (Max, 21 Nov): Try the one primary, the film the clear secondary, Pilot a quiet text link. */
 .ctas .btn.pilot { background: none; border-color: transparent; box-shadow: none; padding: 0 10px; color: var(--muted); }
@@ -175,7 +179,7 @@ p.ask a:hover { text-decoration: underline; }
   .e-hero .wrap { gap: 28px; }
   .e-hero p.cloud { margin-bottom: 14px; padding: 5px 11px; font-size: 11px; letter-spacing: .14em; }
   .e-hero .h-hero { font-size: clamp(34px, 9.6vw, 40px); }
-  .e-hero .what { display: none; }
+  .e-hero .what { display: none; } .e-hero .what-m { display: block; }
   ul.hstats { margin-top: 16px; } ul.hstats b { font-size: 24px; }
   .ctas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 18px; }
   .ctas .btn { width: 100%; justify-content: center; }
@@ -256,6 +260,15 @@ export function homeHeadingHtml(): string {
  * sentence opens the README (test/first-screen.test.ts holds the two equal).
  */
 export const HOME_SUB = IDEA;
+/** On a phone, where HOME_SUB is hidden, one short line under the heading instead (30 Nov, the owner). */
+export const HOME_SUB_PHONE = "AI agents pay your supplier invoices; above their limit the CFO signs with Face ID. Test money only.";
+/**
+ * A fact the owner confirmed (30 Nov): Purser is a finalist of the hackathon. Said as it is, in words: no logo, no
+ * endorsement, no ranking beyond "finalist".
+ */
+export const FINALIST_LINE = "Finalist · Airwallex Agentic Banking Hackathon";
+/** Home's <title> (30 Nov, the owner: descriptive), and its link preview's. */
+export const HOME_TITLE = "Purser · AI agents pay supplier invoices, the CFO signs above their limit";
 /** Purser Cloud first (the owner, 20 Nov); 21 Nov (Max: "it's for companies in general"), not only finance teams; the
  * owner's concept (21 Nov): "PURSER CLOUD · FOR COMPANIES", in capitals by its style. */
 export const CLOUD_EYEBROW = "Purser Cloud · for companies";
@@ -518,6 +531,14 @@ export function askHtml(url: string = ASK_URL): string {
   return `<p class="ask">${esc("Questions first?")} <a href="${esc(url)}" target="_blank" rel="noopener">${esc(ASK_LABEL)}${icon("external-link", 16)}</a></p>`;
 }
 
+/** Home's structured data: the organisation and the application, each only what is true of it. */
+export function homeJsonLd(): Record<string, unknown>[] {
+  return [
+    { "@context": "https://schema.org", "@type": "Organization", name: "Purser", url: SITE_URL, logo: `${SITE_URL}/icon.png`, sameAs: [REPO_URL] },
+    { "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Purser", applicationCategory: "BusinessApplication", operatingSystem: "Web", url: `${SITE_URL}/home`, description: HOME_SUB_PHONE },
+  ];
+}
+
 const dayMonth = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(iso));
 
 /**
@@ -535,8 +556,10 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
     <p class="eyebrow cloud">${esc(CLOUD_EYEBROW)}</p>
     ${homeHeadingHtml()}
     <p class="what">${esc(HOME_SUB)}</p>
+    <p class="what-m">${esc(HOME_SUB_PHONE)}</p>
     ${heroStatsHtml()}
     <div class="ctas"><a class="btn primary big start" href="${TRY_URL}">${esc(START)}${icon("arrow-right", 18)}</a><a class="btn big ghost film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(WATCH_BUTTON)}</a><a class="btn big ghost pilot" href="${BUSINESS_HREF}">${esc(PILOT_CTA)}${icon("arrow-right", 16)}</a></div>
+    <p class="finalist">${esc(FINALIST_LINE)}</p>
   </div>
   ${workflowHtml()}
 </div></section>
@@ -583,7 +606,9 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
   ];
   return page({
     // Final jury, 13 Nov: / and /home serve this page; /home is its one canonical address.
-    title: "Purser", description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, tab: "home", css: CSS + HERO_WAVE_CSS + LOGO_BAND_CSS + AI_CSS + TOUR_MAP_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS + WORKFLOW_JS + LOGO_BAND_JS, stage: false,
+    // 30 Nov (the owner): a descriptive <title>; the link preview keeps the brand's one title and sentence; JSON-LD says
+    // what Purser is (an organisation, a web application), nothing it cannot back (no rating, price or customer).
+    title: HOME_TITLE, description: `${HERO} ${CORE_SENTENCE}`, canonical: `${SITE_URL}/home`, og: { title: OG_TITLE, description: OG_DESCRIPTION }, jsonLd: homeJsonLd(), tab: "home", css: CSS + HERO_WAVE_CSS + LOGO_BAND_CSS + AI_CSS + TOUR_MAP_CSS + HOME_PREMIUM_CSS, body, js: JS + HERO_WAVE_JS + WORKFLOW_JS + LOGO_BAND_JS, stage: false,
     // 20 Nov (the owner: "Purser connects to everything and everyone, findable"): the hub of every connection, in the footer.
     links: [[`${REPO_BLOB}${CONNECT_HUB_DOC}`, CONNECT_HUB_LABEL], [NOT_FINISHED[0], NOT_FINISHED[1]]],
     real,
