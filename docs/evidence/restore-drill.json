@@ -1,0 +1,142 @@
+{
+  "run": "restore-drill",
+  "date": "2026-11-30",
+  "command": "npm run drill:restore -- record",
+  "commit": "67eb14877b29135b0f4b4911e20d3ba1eb92f065",
+  "node": "v22.23.5",
+  "platform": "linux x64",
+  "simulated": [
+    "Airwallex is the repository's stand-in (src/redteam/airwallex.ts), answering a repeated request id as the live sandbox did on 20 November (400 duplicate_request_id, docs/runs/2026-11-20-airwallex-replay.md). It lives outside the company's files, as Airwallex does: the disaster does not touch it.",
+    "The customer's payment that comes in after the backup raises the stand-in's EUR balance directly (its own deposits are in USD).",
+    "The CFO's approvals are the runner's CLI approval (typed prefix of the terms hash), not a passkey; the drill is about the ledger, not the signature.",
+    "The backup is the runbook's: the ledger file with its -wal and the signed checkpoint file beside it, copied while the runner is stopped (the database closed). The disaster deletes all three. A fresh runner process opens the restored files (the checkpointer's memory of the old process is cleared, as a restart clears it).",
+    "The checkpoint key is a fresh Ed25519 key made in a temporary directory outside the repository and deleted at the end with every file of the drill; only its key id is in this record."
+  ],
+  "summary": {
+    "steps": 12,
+    "passed": 12,
+    "failed": 0,
+    "pass": true
+  },
+  "started_at": "2026-11-30T18:14:57.980Z",
+  "ended_at": "2026-11-30T18:14:58.415Z",
+  "signer": {
+    "id": "450b2e96ac860f8a"
+  },
+  "company": {
+    "invoices": [
+      "SLL-2026-11",
+      "BTX-2026-11",
+      "BTX-2026-12"
+    ],
+    "audit_rows_at_backup": 17,
+    "audit_rows_at_disaster": 33,
+    "audit_rows_after_restore": 29,
+    "checkpoints_at_backup": 5,
+    "checkpoints_at_disaster": 11
+  },
+  "backup": {
+    "files": [
+      {
+        "name": "ledger.sqlite",
+        "bytes": 827392
+      },
+      {
+        "name": "ledger.sqlite.checkpoints.jsonl",
+        "bytes": 1901
+      }
+    ],
+    "bytes": 829293,
+    "ms": 0.79
+  },
+  "timings": {
+    "restore_files_ms": 0.96,
+    "open_ms": 5.36,
+    "verify_ms": 3.17,
+    "ready_to_pay_ms": 9.5,
+    "settle_ms": 110.78,
+    "rto_ms": 124.1
+  },
+  "airwallex": {
+    "transfers_before_disaster": 3,
+    "transfers_after_restore": 3,
+    "created_after_restore": 0,
+    "adopted_after_restore": 2
+  },
+  "steps": [
+    {
+      "id": "company.before_backup",
+      "what": "a demo company with a payment made and one planned and approved",
+      "pass": true,
+      "detail": "SLL-2026-11 paid (transfer tr_4); BTX-2026-11 approved, not yet paid, request id d866f43d-b0f7-5c9a-9ae3-cc71e1676865"
+    },
+    {
+      "id": "backup.taken",
+      "what": "the ledger and its checkpoint file copied while the runner is stopped",
+      "pass": true,
+      "detail": "ledger.sqlite (827392 bytes), ledger.sqlite.checkpoints.jsonl (1901 bytes) in 0.79 ms",
+      "ms": 0.79
+    },
+    {
+      "id": "company.after_backup",
+      "what": "the runner ran on after the backup: one payment made from the plan in the backup, one planned and paid; a customer paid in",
+      "pass": true,
+      "detail": "BTX-2026-11 and BTX-2026-12 paid; EUR 3700.00 came in from a customer; Airwallex holds 3 transfers; the ledger has 33 audit rows (16 since the backup), 11 checkpoint lines"
+    },
+    {
+      "id": "disaster",
+      "what": "the ledger, its -wal and its checkpoint file deleted",
+      "pass": true,
+      "detail": "nothing of the company is left on the runner"
+    },
+    {
+      "id": "restore.chain",
+      "what": "the restored ledger's hash chain is whole from its genesis",
+      "pass": true,
+      "detail": "17 audit rows, head 117ba905e7890c1f…"
+    },
+    {
+      "id": "restore.checkpoints",
+      "what": "the restored ledger matches its signed checkpoints (npm run verify-audit's check, the key pinned)",
+      "pass": true,
+      "detail": "3 checkpoint(s); latest 3 covers 10 rows, key 450b2e96ac860f8a"
+    },
+    {
+      "id": "restore.seen_from_outside",
+      "what": "against the checkpoints kept outside since, the restored ledger shows as older than the latest one: a restore is never silent",
+      "pass": true,
+      "detail": "replay: the ledger is behind what was signed after the backup, as it must be; a person accepts the restore (docs/runbook.md, \"The audit log does not match its checkpoint\")"
+    },
+    {
+      "id": "pay.planned_before_backup",
+      "what": "BTX-2026-11, planned and approved before the backup and paid after it, is not paid twice",
+      "pass": true,
+      "detail": "the restored ledger ran its approved plan under the same request id d866f43d-b0f7-5c9a-9ae3-cc71e1676865; Airwallex answered duplicate_request_id and the ledger adopted transfer tr_5; Airwallex still holds 3 transfers"
+    },
+    {
+      "id": "pay.planned_after_backup",
+      "what": "BTX-2026-12, planned and paid after the backup, planned again from its document, is not paid twice",
+      "pass": true,
+      "detail": "planned again under the same request id a69794c2-013e-55c9-bd71-23853c65539d; adopted transfer tr_6"
+    },
+    {
+      "id": "pay.reconciled",
+      "what": "the restored ledger and Airwallex agree, transfer for transfer",
+      "pass": true,
+      "detail": "3 paid in the ledger, 3 at Airwallex; 0 transfers created, 2 adopted after the restore"
+    },
+    {
+      "id": "restore.chain_after",
+      "what": "the hash chain is whole after the payments settled",
+      "pass": true,
+      "detail": "29 audit rows"
+    },
+    {
+      "id": "rto",
+      "what": "recovery time measured: from the files gone to a verified ledger, and to every payment settled with Airwallex",
+      "pass": true,
+      "detail": "ready to pay after 9.5 ms (restore 0.96, open 5.36, verify 3.17); every payment settled after 124.1 ms",
+      "ms": 124.1
+    }
+  ]
+}
