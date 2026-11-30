@@ -137,6 +137,8 @@ describe("the knowledge pack", () => {
     };
     expect(Object.keys(about)).toEqual(ASK_JURY.map((x) => x.q));
     for (const [q, re] of Object.entries(about)) expect(retrieve(q).some((x) => re.test(x.title + " " + x.text)), q).toBe(true);
+    // 30 Nov: "in 30 seconds" says how long, not what about; a question about seconds or minutes still finds them.
+    expect(retrieve("How many minutes is the cancel window?")[0]!.title).toMatch(/cancel window/i);
   });
   // 26 Nov (Max: "did you put the new upgrades in, the agents and multi entities?"): the docs skill asks what is new in
   // v1.5.0, and the pack finds the release's own words for it.
