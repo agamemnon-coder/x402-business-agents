@@ -479,6 +479,12 @@ for (const [width, scheme] of [[390, "light"], [1024, "light"], [1440, "dark"]] 
   ok((await page.textContent(".band"))!.includes(BAND.line) && (await page.textContent(".band"))!.includes(BAND.claudeCode), `${tag}: the band says test company, test money, simulated bank, and Purser's code reads today`);
   ok(await page.evaluate(() => document.activeElement?.tagName) === "H1", `${tag}: focus moved to the new heading`);
   await screenChecks(page, `${tag} screen 1 (samples)`, width);
+  // 30 Nov (buyer review, 390 x 844: the next main button sat about 1,369 px down, under the samples): on a phone the
+  // main button is on the screen right after the start, held at its bottom while the rows scroll.
+  if (width <= 640) {
+    const vh = page.viewportSize()!.height, r = await page.locator(".screen.invoice > .btn.primary").boundingBox();
+    ok(!!r && r.y >= 0 && r.y + r.height <= vh, `${tag}: the main button is on the first screen after the start (${r ? Math.round(r.y + r.height) : "none"} ≤ ${vh})`);
+  }
   ok(!(await page.isVisible(".start .partners")) && await page.locator(".prog li.on").count() === 1 && /^\d+:\d\d$/.test((await page.textContent(".band .clock"))!.trim()), `${tag}: after the start: no partners row; the rail lights the current step, the run's clock in the band`);
   ok(await page.getAttribute(".band a.same", "href") === `${PROOF_URL}#run-main-1`, `${tag}: "Same step, live" goes to the same step in a live run on /proof`);
   await shot("1-invoice");

@@ -14,8 +14,7 @@ import type { Page } from "playwright";
 import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
-import { PRESENT_AFTER, PRESENT_BEFORE, PRESENT_MONEY, PRESENT_OUTCOME, PRESENT_TRY } from "../../cloud/src/try/presentMode.js";
-import { BOOKS } from "../../cloud/src/tryCopy.js";
+import { PRESENT_AFTER, PRESENT_BEFORE, PRESENT_MONEY, PRESENT_OUTCOME, PRESENT_TRY, V2_COPY } from "../../cloud/src/try/presentMode.js";
 import { gotoLoaded, launchBrowser } from "./support/browser.js";
 
 const shots = process.argv[2] ?? "";
@@ -127,7 +126,8 @@ try {
     await next(page);
     await page.waitForTimeout(2_500);
   }
-  await page.waitForSelector(`h1:text-is("${BOOKS.heading}")`, { timeout: 30_000 });
+  // 30 Nov: recording mode says the paid step in its own words (V2_COPY.books.heading), not the release's BOOKS.heading.
+  await page.waitForSelector(`h1:text-is("${V2_COPY.books.heading}")`, { timeout: 30_000 });
   await page.waitForSelector(".blk.filed a.file", { timeout: 20_000 }).catch(() => undefined);
   await frame(page, "06-paid");
   // One cent: → opens screen 5's own link; the presenter types the cent; → pays.
