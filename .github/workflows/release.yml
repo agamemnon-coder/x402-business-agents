@@ -56,9 +56,13 @@ jobs:
         with:
           ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
+      # The Node version the tag names in .nvmrc; a tag from before .nvmrc (30 November) has none and was built with
+      # 22.22.0, so that is used for it. The file written here is not in the tarball (git archive of the tag).
+      - name: Node version (the tag's .nvmrc)
+        run: test -f .nvmrc || echo 22.22.0 > .nvmrc
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.22.0
+          node-version-file: .nvmrc
       # The tag's name against the version the tagged commit declares: package.json's version must be the tag without
       # its v, and server.json (the MCP Registry entry) must say the same, or nothing is released. v1.5.1 to v1.5.4
       # were tagged with both still at 1.5.0, so the registry and `npm pkg get version` named an older release.

@@ -236,7 +236,7 @@ What the sandbox taught us: eight things we ran into in Airwallex's API, what we
 
 ## Verify it yourself in 3 commands
 
-The quick start: under 2 minutes, no keys. Needs Node.js 22.13+ (or 23.4+) and git. `npm ci` downloads packages from npm; after that, no network and no keys.
+The quick start: under 2 minutes, no keys. Needs Node.js 22.13+ (or 24+; `.nvmrc` names the version CI uses) and git. `npm ci` downloads packages from npm; after that, no network and no keys.
 
 ```sh
 npm ci                       # under a minute: the exact versions in the lockfile
