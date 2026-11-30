@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="486" viewBox="0 0 960 486" role="img" aria-label="Six layers that do not trust each other: 53 attacks run, 53 stopped, money moved in 0. Test money only.">
-<title>Six layers that do not trust each other: 53 attacks run, 53 stopped, money moved in 0. Test money only.</title>
-<desc>Rings around the money, outermost first, as docs/zero-trust.md numbers them: L1, The agent (the model): trusted by nothing, so it stops nothing; L2, Purser's own checks (Purser's code): 16 stopped, for example injection-invoice; L3, The CFO's signature (the CFO's device): 20 stopped, for example changed-after-signing-at-payment; L4, Four eyes (a second person): 5 stopped, for example supplier-invoice-four-eyes; L5, The rail's own controls (the rail): 8 stopped, for example decision-code-over-card-limit; L6, The record and the stop (the record): 4 stopped, for example database-rows-edited. Each attack drawn crosses the rings it got past and stops at its own; the attacker of database-rows-edited holds the database file, the record itself, so it comes from the inside. 53 attacks run in the repository's test harness, 53 stopped, money moved in 0; from docs/zero-trust/report.json of 30 Nov 2026. Purser's code is the real code; Airwallex, Metal, the model and the phones are stand-ins. Test money only.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="486" viewBox="0 0 960 486" role="img" aria-label="Six layers that do not trust each other: 54 attacks run, 54 stopped, money moved in 0. Test money only.">
+<title>Six layers that do not trust each other: 54 attacks run, 54 stopped, money moved in 0. Test money only.</title>
+<desc>Rings around the money, outermost first, as docs/zero-trust.md numbers them: L1, The agent (the model): trusted by nothing, so it stops nothing; L2, Purser's own checks (Purser's code): 16 stopped, for example injection-invoice; L3, The CFO's signature (the CFO's device): 21 stopped, for example changed-after-signing-at-payment; L4, Four eyes (a second person): 5 stopped, for example supplier-invoice-four-eyes; L5, The rail's own controls (the rail): 8 stopped, for example decision-code-over-card-limit; L6, The record and the stop (the record): 4 stopped, for example database-rows-edited. Each attack drawn crosses the rings it got past and stops at its own; the attacker of database-rows-edited holds the database file, the record itself, so it comes from the inside. 54 attacks run in the repository's test harness, 54 stopped, money moved in 0; from docs/zero-trust/report.json of 30 Nov 2026. Purser's code is the real code; Airwallex, Metal, the model and the phones are stand-ins. Test money only.</desc>
 <style>
 text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .bg{fill:#ffffff}.card{fill:#f6f8fa;stroke:#d1d9e0}.ink{fill:#1f2328}.muted{fill:#59636e}.line{stroke:#d1d9e0;fill:none}.rose{fill:#be123c}
@@ -36,7 +36,7 @@ text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 </style>
 <rect class="bg" width="960" height="486" rx="10"/>
 <text class="ink t" x="18" y="30">Six layers that do not trust each other</text>
-<text class="muted s" x="18" y="48">53 attacks run, 53 stopped; money moved in 0. Each layer, with the attacks it stopped (docs/zero-trust/report.json, 30 Nov 2026).</text>
+<text class="muted s" x="18" y="48">54 attacks run, 54 stopped; money moved in 0. Each layer, with the attacks it stopped (docs/zero-trust/report.json, 30 Nov 2026).</text>
 <circle cx="228" cy="266" r="180" fill="none" stroke="#59636e" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>
 <rect x="215" y="79" width="26" height="14" rx="7" fill="#ffffff" stroke="#59636e"/><text class="ink rl" x="228" y="89.5" text-anchor="middle">L1</text>
 <circle class="ring" cx="228" cy="266" r="154" stroke="#14b8a6" opacity=".26"/>
@@ -71,30 +71,30 @@ text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 <text class="ink l" x="468" y="151">L2 · Purser's own checks<tspan class="muted s"> · Purser's code</tspan></text>
 <text class="muted s" x="468" y="169">e.g. <tspan class="ink code">injection-invoice</tspan></text>
 <text class="ink big" x="876" y="165" text-anchor="end">16</text><text class="muted s" x="882" y="165">stopped</text>
-<rect x="468" y="177" width="105.66" height="3" rx="1.5" fill="#d1d9e0"/><rect class="bar b1" x="468" y="177" width="105.66" height="3" rx="1.5" fill="#14b8a6"/>
+<rect x="468" y="177" width="103.7" height="3" rx="1.5" fill="#d1d9e0"/><rect class="bar b1" x="468" y="177" width="103.7" height="3" rx="1.5" fill="#14b8a6"/>
 <rect class="w2" x="449" y="189" width="496" height="62" rx="11" fill="#3b82f6"/><rect class="card cd" x="452" y="192" width="490" height="56" rx="9" stroke-width="1.2"/>
 <rect x="452" y="192" width="5" height="56" rx="2.5" fill="#3b82f6"/>
 <text class="ink l" x="468" y="213">L3 · The CFO's signature<tspan class="muted s"> · the CFO's device</tspan></text>
 <text class="muted s" x="468" y="231">e.g. <tspan class="ink code">changed-after-signing-at-payment</tspan></text>
-<text class="ink big" x="876" y="227" text-anchor="end">20</text><text class="muted s" x="882" y="227">stopped</text>
-<rect x="468" y="239" width="132.08" height="3" rx="1.5" fill="#d1d9e0"/><rect class="bar b2" x="468" y="239" width="132.08" height="3" rx="1.5" fill="#3b82f6"/>
+<text class="ink big" x="876" y="227" text-anchor="end">21</text><text class="muted s" x="882" y="227">stopped</text>
+<rect x="468" y="239" width="136.11" height="3" rx="1.5" fill="#d1d9e0"/><rect class="bar b2" x="468" y="239" width="136.11" height="3" rx="1.5" fill="#3b82f6"/>
 <rect class="w3" x="449" y="251" width="496" height="62" rx="11" fill="#8b5cf6"/><rect class="card cd" x="452" y="254" width="490" height="56" rx="9" stroke-width="1.2"/>
 <rect x="452" y="254" width="5" height="56" rx="2.5" fill="#8b5cf6"/>
 <text class="ink l" x="468" y="275">L4 · Four eyes<tspan class="muted s"> · a second person</tspan></text>
 <text class="muted s" x="468" y="293">e.g. <tspan class="ink code">supplier-invoice-four-eyes</tspan></text>
 <text class="ink big" x="876" y="289" text-anchor="end">5</text><text class="muted s" x="882" y="289">stopped</text>
-<rect x="468" y="301" width="33.02" height="3" rx="1.5" fill="#d1d9e0"/><rect class="bar b3" x="468" y="301" width="33.02" height="3" rx="1.5" fill="#8b5cf6"/>
+<rect x="468" y="301" width="32.41" height="3" rx="1.5" fill="#d1d9e0"/><rect class="bar b3" x="468" y="301" width="32.41" height="3" rx="1.5" fill="#8b5cf6"/>
 <rect class="w4" x="449" y="313" width="496" height="62" rx="11" fill="#0ea5e9"/><rect class="card cd" x="452" y="316" width="490" height="56" rx="9" stroke-width="1.2"/>
 <rect x="452" y="316" width="5" height="56" rx="2.5" fill="#0ea5e9"/>
 <text class="ink l" x="468" y="337">L5 · The rail's own controls<tspan class="muted s"> · the rail</tspan></text>
 <text class="muted s" x="468" y="355">e.g. <tspan class="ink code">decision-code-over-card-limit</tspan></text>
 <text class="ink big" x="876" y="351" text-anchor="end">8</text><text class="muted s" x="882" y="351">stopped</text>
-<rect x="468" y="363" width="52.83" height="3" rx="1.5" fill="#d1d9e0"/><rect class="bar b4" x="468" y="363" width="52.83" height="3" rx="1.5" fill="#0ea5e9"/>
+<rect x="468" y="363" width="51.85" height="3" rx="1.5" fill="#d1d9e0"/><rect class="bar b4" x="468" y="363" width="51.85" height="3" rx="1.5" fill="#0ea5e9"/>
 <rect class="w5" x="449" y="375" width="496" height="62" rx="11" fill="#f59e0b"/><rect class="card cd" x="452" y="378" width="490" height="56" rx="9" stroke-width="1.2"/>
 <rect x="452" y="378" width="5" height="56" rx="2.5" fill="#f59e0b"/>
 <text class="ink l" x="468" y="399">L6 · The record and the stop<tspan class="muted s"> · the record</tspan></text>
 <text class="muted s" x="468" y="417">e.g. <tspan class="ink code">database-rows-edited</tspan></text>
 <text class="ink big" x="876" y="413" text-anchor="end">4</text><text class="muted s" x="882" y="413">stopped</text>
-<rect x="468" y="425" width="26.42" height="3" rx="1.5" fill="#d1d9e0"/><rect class="bar b5" x="468" y="425" width="26.42" height="3" rx="1.5" fill="#f59e0b"/>
+<rect x="468" y="425" width="25.93" height="3" rx="1.5" fill="#d1d9e0"/><rect class="bar b5" x="468" y="425" width="25.93" height="3" rx="1.5" fill="#f59e0b"/>
 <text class="muted s" x="18" y="473">In the repository's test harness: Purser's code is the real code; Airwallex, Metal, the model and the phones are stand-ins. Test money only.</text>
 </svg>

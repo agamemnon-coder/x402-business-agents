@@ -3231,6 +3231,42 @@
       "source": "src/policy/cardRaise.ts; src/policy/cards.ts, syncOne; test/card-raise-signed.test.ts; test/zero-trust.test.ts, the card's limit goes up only as signed"
     },
     {
+      "id": "who-hears-about-payments",
+      "what": "Since the security review of 30 November, a change to who hears about payments in Purser Cloud (an alert target, the signed webhook, a Slack or Teams hook, the step-up setting) needs a fresh passkey assertion, is told to every owner, and a new or changed target hears nothing for 24 hours unless a second owner confirms it. Not closed: an admin key may still set or replace the signed webhook (it cannot confirm it, and the change waits and is told); a removal takes effect at once (the removed target and every owner are told, nothing waits); a company with one owner waits the full delay; and a webhook replaced by an attacker leaves the company with no webhook for those 24 hours.",
+      "stillHolds": "Nothing in an alert, a confirmation or a webhook event approves anything: approving stays the CFO's passkey over the exact terms. A stolen session alone cannot change who hears (it has no passkey to assert with), and every change is told to every owner by e-mail and on the security log.",
+      "source": "docs/security.md, accepted risks; cloud/src/activation.ts; cloud/src/stepUp.ts, ASSERTION_ROUTES; test/cloud-who-hears.test.ts"
+    },
+    {
+      "id": "confirmation-delivered-not-read",
+      "what": "With the CFO's cancel window set, a payment whose confirmation reached no alert target is held (security review, 30 November); but delivered means a provider accepted it, not that a person read it, and a payment whose confirmation was delivered and not read runs when its window ends. Without a cancel window a payment runs at once, and a confirmation that failed is only an alarm.",
+      "stillHolds": "A confirmation that reached no one, failed or was capped raises an integrity alarm and is told to every owner; confirmations no longer share the ordinary alerts' hourly cap; a held payment runs only after a signed-in approver releases it, or never if cancelled.",
+      "source": "docs/security.md, accepted risks; cloud/src/app.ts, confirmApproval; test/cloud-confirm-hold.test.ts"
+    },
+    {
+      "id": "cloud-secrets-in-the-worker",
+      "what": "Purser Cloud's sealing key (OAUTH_TOKEN_KEY) and checkpoint secret live in the Worker's environment: whoever controls the Cloudflare account reads them, and with them every sealed token, alert target and webhook secret, and can sign checkpoints. The sealing key's rotation (a key id in each value, a decrypt-only previous key, the daily re-seal) is tested with made-up keys and not yet exercised on a deployment.",
+      "stillHolds": "A value moved to another company's row or field does not open; a value that opens with no key is reported, never silently skipped; tokens and fields are sealed under separate subkeys. A start afresh of a company's checkpoints is now a critical event told to every owner, and each checkpoint goes to the company's own webhook (audit.checkpoint), a copy the Cloudflare account cannot change once delivered.",
+      "source": "docs/security/key-management.md; cloud/src/sealed.ts; cloud/src/engine/checkpoints.ts; test/cloud-seal-rotation.test.ts; test/cloud-checkpoint-witness.test.ts"
+    },
+    {
+      "id": "engines-outside-the-eu",
+      "what": "A company engine made before 30 November is a Durable Object without a jurisdiction and stays where Cloudflare put it: moving it into the EU is an export into a new object, not done yet. Companies made since are created in the EU (ENGINE.jurisdiction(\"eu\")). The site's relay Worker keeps its Durable Objects (named singletons) without a jurisdiction.",
+      "stillHolds": "The placement is recorded per company in D1 and never changes silently; a company recorded in the EU is never reached outside it.",
+      "source": "cloud/src/engine/placement.ts; docs/privacy/where-data-is-processed.md; test/cloud-engine-placement.test.ts"
+    },
+    {
+      "id": "invoice-mail-sender",
+      "what": "An invoice e-mailed to a company's Purser address is checked against Cloudflare Email Routing's own SPF, DKIM and DMARC result (security review, 30 November): a fail or no result holds it for a person. It does not catch a supplier's own mailbox taken over (its mail passes), and the header names and authserv-id are from Cloudflare's documentation, not yet seen on live mail (no mail domain is routed). The runner's own mailbox pull does not read these results.",
+      "stillHolds": "Every invoice still goes through Purser's checks (bank details as on file, lookalike suppliers, unusual amounts, fraud phrases), and paying it still takes the CFO's passkey over the exact terms.",
+      "source": "cloud/src/mailAuth.ts; src/ap/inbox.ts, senderFinding; test/cloud-mail-auth.test.ts"
+    },
+    {
+      "id": "mcp-labels-are-advice",
+      "what": "Supplier-written text that Purser's MCP tools return (supplier names, invoice numbers and text, memos) is labelled untrusted in the result and in the server's instructions; a label is advice to the model, and nothing makes a client's model follow it.",
+      "stillHolds": "No MCP tool approves, pays, changes a limit or writes to the books, for any token; a propose-scoped token only files a payment that waits for the CFO's passkey.",
+      "source": "cloud/src/claude/mcp.ts; test/cloud-mcp-untrusted.test.ts"
+    },
+    {
       "id": "optional-controls",
       "what": "Four eyes and Airwallex's transfer approval guard a payout only once the company switches them on.",
       "stillHolds": "Without them a bank payout still needs Purser's checks and the CFO's signature over the exact terms, unless Purser's own decision code or the ledger file is in the attacker's hands: each of those alone gets past both (the attacks decision-code-unsigned-payout and database-approval-forged).",
@@ -3239,6 +3275,6 @@
   ],
   "generated": {
     "date": "2026-11-30",
-    "commit": "432f276e"
+    "commit": "6f9a0d35 with uncommitted changes"
   }
 }
