@@ -12,7 +12,7 @@ import { pageResponse } from "../worker/src/core.js";
 import { PARTNERS_AWX_CSP, PARTNERS_AWX_PAGE } from "../src/servers/dashboard.js";
 
 const html = partnersAirwallexPage();
-const text = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/\s+/g, " ");
+const text = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("/partners/airwallex", () => {
   it("says what Purser adds on top of Airwallex", () => {
@@ -24,7 +24,7 @@ describe("/partners/airwallex", () => {
     const t = apiTrail();
     expect(text).toContain(`${t.calls} calls`);
     expect(text).toContain(`${t.checks.transfers.match} of ${t.checks.transfers.total} transfers`);
-    for (const r of t.runs) expect(text).toContain(r.title.replace(/&/g, "&"));
+    for (const r of t.runs) expect(text).toContain(r.title);
     expect(text).toMatch(/test money/);
   });
 

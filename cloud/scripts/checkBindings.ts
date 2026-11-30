@@ -79,7 +79,7 @@ const WANT: Record<BindingKind, { test: (type: string) => boolean; says: string 
   assets: { test: (t) => /\bfetch\s*\(/.test(t), says: "the assets' fetcher (an object with fetch)" },
   service: { test: (t) => t !== "string" && !/^["']/.test(t), says: "a service binding (an object)" },
   queue: { test: (t) => /Queue\b/.test(t), says: "a queue" },
-  var: { test: (t) => t === "string" || /^(["'][^"']*["']\s*\|?\s*)+$/.test(t), says: "a string" },
+  var: { test: (t) => t === "string" || t.split("|").every((p) => /^\s*(["'])[^"']*\1\s*$/.test(p)), says: "a string" },
 };
 
 /** Each configuration's bindings against the env: what is missing or of another kind, one line each. Empty: all fit. */

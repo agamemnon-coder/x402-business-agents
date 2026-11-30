@@ -73,7 +73,7 @@ beforeEach(async () => {
   bucket = new FakeBucket(SECRET, "eu-central-1");
   hook = [];
   c.env.outbound = async (url, init) => {
-    if (url.startsWith(ENDPOINT)) return bucket.handle(url, init);
+    if (new URL(url).origin === new URL(ENDPOINT).origin) return bucket.handle(url, init);
     if (url === HOOK) hook.push({ body: String(init.body), signature: (init.headers as Record<string, string>)["x-purser-signature"] ?? "" });
     return new Response("{}", { status: 200 });
   };

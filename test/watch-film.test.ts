@@ -24,7 +24,7 @@ const ID = "AbCdEfGhIj_";
 const demo = filmWatchPage();
 const none = filmWatchPage({ id: null });
 const withFilm = filmWatchPage({ id: ID });
-const text = (html: string) => textOutsideTags(withoutBlocks(html, ["script", "style"], " ")).replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
+const text = (html: string) => textOutsideTags(withoutBlocks(html, ["script", "style"], " ")).replace(/&#39;/g, "'").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("/watch plays the published demo (30 Nov)", () => {
   it("is the demo Home, the README and /proof link: its id, its length, its title; no \"Film coming\", no 4:43, no Metal as a name", () => {

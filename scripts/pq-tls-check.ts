@@ -103,9 +103,9 @@ export async function probe(host: string, timeoutMs = 15_000): Promise<HostProbe
     const done = (p: HostProbe) => { clearTimeout(timer); sock?.destroy(); raw.socket.destroy(); resolve(p); };
     const timer = setTimeout(() => done({ ...base, error: "timed out" }), timeoutMs);
     try {
-      // rejectUnauthorized false only so a proxy's re-terminated handshake can be told apart (verified: false) instead
-      // of failing alike; nothing is sent but a GET of a public trace page, and a pass needs verified: true.
-      sock = tlsConnect({ socket: raw.socket, servername: host, ecdhCurve: PQ_GROUP, minVersion: "TLSv1.3", maxVersion: "TLSv1.3", ca: [...rootCertificates], rejectUnauthorized: false, ALPNProtocols: ["http/1.1"] });
+      // The certificate is verified against the public roots (30 Nov, CodeQL): a proxy's re-terminated handshake now
+      // fails here as an error, never a pass; nothing is sent but a GET of a public trace page.
+      sock = tlsConnect({ socket: raw.socket, servername: host, ecdhCurve: PQ_GROUP, minVersion: "TLSv1.3", maxVersion: "TLSv1.3", ca: [...rootCertificates], rejectUnauthorized: true, ALPNProtocols: ["http/1.1"] });
     } catch (e) {
       done({ ...base, error: `this Node cannot offer ${PQ_GROUP} (${(e as Error).message}; it needs OpenSSL 3.5: Node ${process.versions.node}, OpenSSL ${process.versions.openssl})` });
       return;

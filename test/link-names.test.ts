@@ -13,7 +13,8 @@ function links(html: string) {
   const out: { seen: string; name: string; href: string; blank: boolean; label: string | null }[] = [];
   for (const m of html.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)) {
     const attrs = m[1]!, inner = m[2]!;
-    const strip = (s: string) => s.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[↗→]/g, "").replace(/\s+/g, " ").trim();
+    const untag = (s: string) => { let out = s, prev; do { prev = out; out = out.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]*>/g, ""); } while (out !== prev); return out; };
+    const strip = (s: string) => untag(s).replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[↗→]/g, "").replace(/\s+/g, " ").trim();
     const seen = strip(inner.replace(/<span class="vh">[\s\S]*?<\/span>/g, "").replace(/<span[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/span>/g, ""));
     out.push({ seen, name: strip(inner), href: /href="([^"]*)"/.exec(attrs)?.[1] ?? "", blank: /target="_blank"/.test(attrs), label: /aria-label="([^"]*)"/.exec(attrs)?.[1] ?? null });
   }
