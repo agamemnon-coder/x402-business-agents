@@ -538,9 +538,41 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
    most) and checks the baseline security headers; anything else exits non-zero, and the old version is still
    Cloudflare's previous deployment (`npx wrangler rollback -c <config>`).
 
+4. With `GITHUB_TOKEN` or `GH_TOKEN` set (a token that may write deployments on this repository), it records each
+   target as a GitHub Deployment of the full commit (environment `purser-try` or `kit11`) with a success status
+   carrying the Worker's address and, in a workflow, the run's log; the repository's Environments page then shows what
+   is live. Without a token it prints one line saying the deployment was not recorded on GitHub. The token goes to
+   `api.github.com` only and is never printed.
+
 `npm run deploy -- --check-only` runs step 3 alone: which commit is live, and whether it is the one checked out.
+`npm run deploy -- --only purser-try` (or `kit11`) deploys, checks and records that one target.
 It deploys the hands-on deployment and the site only; the product cloud (`cloud/wrangler.jsonc`) keeps its own steps (above, Purser Cloud).
-Tested: `test/deploy-traceable.test.ts` (the refusals, the stamp, the post-deploy check, both health answers).
+Tested: `test/deploy-traceable.test.ts` (the refusals, the stamp, the post-deploy check, both health answers, the
+GitHub Deployment records against a stand-in for GitHub's API, `--only`).
+
+**From GitHub Actions** ([deploy.yml](../.github/workflows/deploy.yml), added 30 November; not yet run): the same
+command, by hand only (Actions, deploy, Run workflow, on `main`). Job `purser-try` runs first, then `kit11`, each in the
+GitHub environment of that name. Each job builds its Worker's bundle with `wrangler deploy --dry-run --outdir`, attests
+it (SLSA build provenance through GitHub's artifact attestations; check a downloaded bundle with
+`gh attestation verify <file> -R agamemnon-coder/x402-business-agents`), keeps it as the run's artifact
+`bundle-purser-try` or `bundle-kit11` for 90 days, and then runs `npm run deploy -- --only <target>` with the job's
+token, which records the deployment (the environments are set `deployment: false`, so GitHub does not add a second
+record of its own). The deploy builds the bundle again from the same tree; the attested one is what that commit builds.
+D1 migrations are still applied by hand first, as in step 2.
+
+The owner's one-time setup for the workflow:
+
+1. Settings, Environments: create `purser-try` and `kit11`. For each: add yourself as a required reviewer, and under
+   Deployment branches and tags choose Selected branches with the rule `main`.
+2. In each environment, add the secrets `CLOUDFLARE_API_TOKEN` (an API token made for this workflow, with the
+   permissions the deploy uses today, Workers Scripts: Edit first; not your wrangler login) and `CLOUDFLARE_ACCOUNT_ID`.
+   Environment secrets reach only jobs in that environment, after your approval.
+3. In `kit11`, add `KIT11_RELAY_TOKEN`: the relay token your runner uses (from your `.env`). Without it the job stops
+   before deploying: a token derived from the workflow's Cloudflare token would replace the Worker's `RELAY_TOKEN` with
+   one your runner does not hold. If your runner derives its token from your own Cloudflare token (no
+   `KIT11_RELAY_TOKEN` in `.env`), set the variable in `.env` first so both sides use the same value.
+4. Nothing else: the deployments are written with the job's own `GITHUB_TOKEN` (`deployments: write`), and the
+   attestations with its OIDC token.
 
 ### Restore
 
