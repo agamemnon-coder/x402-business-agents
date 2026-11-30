@@ -8,7 +8,7 @@ import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startJudge } from "../src/cli/judge.js";
 import { CORE_SENTENCE, DIFFERENTIATORS, HERO, WHAT_IT_IS } from "../src/config/brand.js";
-import { HOME_SUB, CFO_FORWARD_JS, homeHeadingHtml } from "../src/redesign/home.js";
+import { HOME_SUB, HOME_SUB_PHONE, CFO_FORWARD_JS, homeHeadingHtml } from "../src/redesign/home.js";
 import { esc } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
@@ -50,7 +50,8 @@ describe("/ for a guest", () => {
     // The enterprise pass (owner, 12 Nov): the heading, Home's one sentence, then the two buttons, the first to the hands-on
     // demo (again since the product tour went, 13 Nov, evening), the second the proof.
     // 21 Nov: the idea, then the two buttons, the judge tour first, Try second (to the hands-on demo).
-    expect(pages.home).toContain(`${homeHeadingHtml()}\n    <p class="what">${esc(HOME_SUB)}</p>\n    <ul class="hstats">`);
+    // 30 Nov (the owner): on phones one short line under the heading (p.what-m), the desktop sentence hidden there.
+    expect(pages.home).toContain(`${homeHeadingHtml()}\n    <p class="what">${esc(HOME_SUB)}</p>\n    <p class="what-m">${esc(HOME_SUB_PHONE)}</p>\n    <ul class="hstats">`);
     expect(pages.home).toContain('<div class="ctas"><a class="btn primary big start" href="/try">');
     expect(WHAT_IT_IS.length).toBeGreaterThan(0);
     expect(DIFFERENTIATORS.length).toBe(3);
