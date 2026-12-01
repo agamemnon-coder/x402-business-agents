@@ -32,5 +32,6 @@
   "peerDependencies": {
     "n8n-workflow": "^1.0.0 || ^2.0.0"
   },
-  "publishConfig": { "access": "public", "provenance": true }
+  "publishConfig": { "access": "public", "provenance": true },
+  "overrides": { "zod": "4.6.7" }
 }
