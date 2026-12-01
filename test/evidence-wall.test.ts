@@ -10,6 +10,7 @@ import { liveTryRecords, liveTryTotals, nearestRank, type LiveTryRecord } from "
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { tileHtml } from "../src/redesign/proofQuestions.js";
+import { mutation, mutationFig } from "../src/redesign/securityEvidence.js";
 import { countOf } from "../src/redesign/ui.js";
 import { buildPages } from "../src/relay/assets.js";
 
@@ -406,5 +407,26 @@ describe("the evidence of 19 Nov: attacked and broken on purpose, quality and su
     expect(rec.attestations.map((a) => a.predicateType)).toEqual(["https://slsa.dev/provenance/v1", "https://cyclonedx.org/bom"]);
     expect(tiles(w()).some((x) => x.key === "scorecard")).toBe(false); // 20 Nov (owner): the Scorecard score is no longer shown
     expect(tile(w(), "openssf").tag).toBe("external");
+  });
+});
+
+describe("the evidence of 29 and 30 Nov: zero trust, mutation testing, post-quantum TLS, Mozilla Observatory", () => {
+  const w = () => committedWall()!;
+  it("reads each figure from its record and links to it", () => {
+    const zt = json<{ attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number; generated: { date: string } }>("docs/zero-trust/report.json");
+    expect(tile(w(), "zero-trust")).toMatchObject({ fig: countOf(zt.attacks_stopped, zt.attacks_run), tag: "test", rec: "docs/zero-trust/report.json", href: `${REPO_BLOB}docs/zero-trust.md`, asOf: zt.generated.date });
+    expect(tile(w(), "zero-trust").label).toBe(`attacks on the payment path stopped, money moved in ${zt.attacks_where_money_moved}`);
+    // The mutants that can change what the code does, as /security counts them (src/redesign/securityEvidence.ts).
+    expect(tile(w(), "mutation")).toMatchObject({ fig: mutationFig(mutation()), rec: "docs/evidence/mutation-testing.json", href: `${REPO_BLOB}docs/evidence/mutation-testing.md` });
+    // Post-quantum TLS: every host of the record's newest day negotiated the hybrid group (the rows readme-badges.test.ts reads).
+    const pq = read("docs/security/post-quantum.md");
+    const rows = [...pq.matchAll(/^\| (\d{4}-\d{2}-\d{2}) \| `[^`]+` \| `X25519MLKEM768` \| pq-hybrid \|/gm)];
+    expect(rows.length).toBeGreaterThan(0);
+    expect(tile(w(), "post-quantum")).toMatchObject({ fig: countOf(rows.length, rows.length), tag: "site", rec: "docs/security/post-quantum.md", asOf: rows.map((r) => r[1]).sort().at(-1) });
+    expect(tile(w(), "post-quantum").note).toContain("Ed25519 and ML-DSA-65");
+    // Mozilla HTTP Observatory: one row a public site, each graded A+.
+    const ob = [...read("docs/evidence/observatory.md").matchAll(/^\| https:\/\/\S+ [^|]*\| \*\*A\+\*\* \|/gm)];
+    expect(ob.length).toBeGreaterThan(0);
+    expect(tile(w(), "observatory")).toMatchObject({ fig: countOf(ob.length, ob.length), tag: "site", rec: "docs/evidence/observatory.md" });
   });
 });
