@@ -284,8 +284,8 @@ try {
     cli("world.ts", "ridgeline-maintenance");
     const ev = lastEvent("supplier.notice");
     check(ev > before, "Ridgeline Data's maintenance notice reached the Sourcing agent");
-    // nosemgrep: react-insecure-request -- the stand-in supplier on loopback (127.0.0.1) is plain HTTP by design
-    const res = await fetch("http://127.0.0.1:4103/v1/stock-check?seq=1").catch(() => null);
+    // The stand-in supplier on loopback (127.0.0.1) is plain HTTP by design; Semgrep needs the rule's full id to skip it.
+    const res = await fetch("http://127.0.0.1:4103/v1/stock-check?seq=1").catch(() => null); // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
     check(res?.status === 503 && !res.headers.get("payment-required"), `Ridgeline answers ${res?.status ?? "nothing"} with no offer`);
     noticeEvent = ev; noticeFrom = from;
   });
