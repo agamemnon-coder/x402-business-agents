@@ -160,8 +160,9 @@ Every pull request is reviewed before it is merged ([GOVERNANCE.md](GOVERNANCE.m
    change or a reason.
 5. **Merge** (squash or merge commit), by a maintainer, once CI is green, every point holds and the commits are signed off.
 
-While there is one maintainer, the maintainer's own pull requests are reviewed by CI and the maintainer only; a second
-person's review becomes required when a second maintainer joins ([GOVERNANCE.md](GOVERNANCE.md#how-a-second-maintainer-joins)).
+While there is one maintainer, the maintainer's own pull requests are reviewed by CI and the maintainer; from 1 December
+2026 a reviewer ([GOVERNANCE.md](GOVERNANCE.md#roles-and-responsibilities)) reads the ones the maintainer asks him to.
+A second person's review becomes required on every change when a second maintainer joins ([GOVERNANCE.md](GOVERNANCE.md#how-a-second-maintainer-joins)).
 
 ## Small tasks for a first contribution
 
