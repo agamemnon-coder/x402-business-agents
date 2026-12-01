@@ -44,6 +44,12 @@ export interface ReceiptCheck { check: string; ok: boolean; detail: string }
 export interface ReceiptResult { ok: boolean; checks: ReceiptCheck[] }
 
 const B64URL = /^[A-Za-z0-9_-]+$/;
+/**
+ * Base64url in its one spelling: no padding, and the spare bits of the last character zero. Two spellings that differ
+ * only in those bits decode to the same bytes, so a receipt edited that way would still verify (nightly fuzz,
+ * 1 December 2026); the receipt is held to the spelling its bytes give.
+ */
+const canonicalB64u = (v: unknown): v is string => typeof v === "string" && B64URL.test(v) && Buffer.from(v, "base64url").toString("base64url") === v;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const b64u = (s: string) => Buffer.from(s, "base64url");
 const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest();
@@ -72,8 +78,8 @@ export function verifyReceipt(input: unknown): ReceiptResult {
   const pk = isObj(r) ? r.public_key : undefined;
   const shaped = isObj(r) && r.receipt === RECEIPT_FORMAT && isObj(r.terms) && typeof r.terms_sha256 === "string" && /^[0-9a-f]{64}$/.test(r.terms_sha256)
     && typeof r.rp_id === "string" && typeof r.origin === "string" && isObj(a)
-    && [a.authenticatorData, a.clientDataJSON, a.signature].every((x) => typeof x === "string" && B64URL.test(x))
-    && isObj(pk) && pk.kty === "EC" && pk.crv === "P-256" && typeof pk.x === "string" && typeof pk.y === "string";
+    && [a.authenticatorData, a.clientDataJSON, a.signature].every(canonicalB64u)
+    && isObj(pk) && pk.kty === "EC" && pk.crv === "P-256" && canonicalB64u(pk.x) && canonicalB64u(pk.y);
   if (!add("format", shaped, shaped ? RECEIPT_FORMAT : `not a ${RECEIPT_FORMAT} receipt (a field is missing or of the wrong type)`)) return done();
   const R = r as TryReceipt;
 

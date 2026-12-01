@@ -134,3 +134,38 @@ describe("/try/sign's receipt", () => {
     expect(receiptOrigin(null)).toBeNull();
   });
 });
+
+describe("verifyReceipt: base64url written only one way (nightly fuzz, 1 December 2026)", () => {
+  // 32 bytes take 43 base64url characters; the last one carries 4 bits and 2 spare. Two spellings that differ only in
+  // the spare bits decode to the same key, so the signature still verified: the receipt must name one spelling only.
+  const committed = JSON.parse(readFileSync(resolve("docs/runs/2026-11-07-awx-1/receipt-P-0002.json"), "utf8")) as TryReceipt;
+  const sibling = (s: string) => {
+    const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const i = A.indexOf(s.at(-1)!);
+    return s.slice(0, -1) + A[i ^ 1]!;
+  };
+
+  it("the committed receipt verifies as it is", () => {
+    expect(verifyReceipt(committed).ok).toBe(true);
+  });
+
+  for (const field of ["x", "y"] as const) {
+    it(`refuses public_key.${field} spelled with its spare bits set`, () => {
+      const changed = sibling(committed.public_key[field]);
+      expect(Buffer.from(changed, "base64url").equals(Buffer.from(committed.public_key[field], "base64url"))).toBe(true);
+      const r = verifyReceipt({ ...committed, public_key: { ...committed.public_key, [field]: changed } });
+      expect(r.ok).toBe(false);
+      expect(r.checks.find((c) => c.check === "format")?.ok).toBe(false);
+    });
+  }
+
+  for (const field of ["authenticatorData", "clientDataJSON", "signature"] as const) {
+    it(`refuses assertion.${field} not in its one base64url spelling`, () => {
+      const s = committed.assertion[field];
+      const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+      const alt = [...A].map((ch) => s.slice(0, -1) + ch).find((t) => t !== s && Buffer.from(t, "base64url").equals(Buffer.from(s, "base64url")));
+      if (alt === undefined) return; // this field's length leaves no spare bits
+      expect(verifyReceipt({ ...committed, assertion: { ...committed.assertion, [field]: alt } }).ok).toBe(false);
+    });
+  }
+});
