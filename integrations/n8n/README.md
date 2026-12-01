@@ -11,7 +11,7 @@ Status:
 | Operations, requests and credential checked against `openapi/purser.yaml` | Yes: `test/n8n-node.test.ts` |
 | Built with `tsc` and packed with `npm pack` | Yes: `npm run check-pack` unpacks the tarball in an empty folder and loads the node and the credential as n8n loads them (`test/n8n-node.test.ts` runs it where `npm ci` was run here) |
 | Installed and run in a clean n8n instance | **Not yet** |
-| Published to npm | **Not yet**: the owner's step, through `.github/workflows/publish.yml` ([docs/releasing.md](../../docs/releasing.md)) |
+| Published to npm | Yes: `n8n-nodes-purser` 0.2.0, 1 December 2026, by the owner by hand; later versions through `.github/workflows/publish.yml` ([docs/releasing.md](../../docs/releasing.md)) |
 
 Built against `n8n-workflow` 2.49.7 (the version n8n 2.49 uses), pinned with a lockfile; the node imports only its
 types, so the compiled package needs nothing installed at run time.
@@ -42,12 +42,12 @@ npm run check-pack     # npm pack, then load the tarball's node and credential i
 npm pack               # n8n-nodes-purser-<version>.tgz
 ```
 
-To try it in n8n: in `~/.n8n/custom` (create it with `npm init -y` if needed) run
-`npm install /path/to/n8n-nodes-purser-<version>.tgz` and restart n8n. Nobody has done this on record yet.
+To try it in n8n: install it from npm (Settings, Community Nodes, Install, `n8n-nodes-purser`), or, from a build, in
+`~/.n8n/custom` (create it with `npm init -y` if needed) run `npm install /path/to/n8n-nodes-purser-<version>.tgz` and
+restart n8n. Nobody has done either on record yet.
 
-Publishing is the owner's step: `.github/workflows/publish.yml` publishes it to npm with provenance, through npm's
-trusted publishing (no npm token), after the one-time setup in [docs/releasing.md](../../docs/releasing.md). Then anyone
-can install it in n8n (Settings, Community Nodes, Install, `n8n-nodes-purser`), and it can be submitted for n8n's
-verification.
+The first version on npm (0.2.0) was published by the owner by hand, to reserve the name. Later versions come from
+`.github/workflows/publish.yml`, with provenance, through npm's trusted publishing (no npm token), after the one-time
+setup in [docs/releasing.md](../../docs/releasing.md). It can be submitted for n8n's verification.
 
 See also: [all the ways to connect](../../docs/integrations/README.md).

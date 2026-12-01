@@ -75,7 +75,8 @@ through GitHub when the issue affects users.
 No other release branches. The submission tags are lightweight tags on GitHub: `v1.0-submission` names `b704672c0`
 (8 November) and `v1.1-submission` names `a1807f2ef` (15 November, the merge of #400); an earlier annotated
 `v1.1-submission` made on the maintainer's machine named `c431a4689` (#358) and is not the tag on GitHub. Release tags:
-[docs/releasing.md](docs/releasing.md) (only `v1.4.0` is signed).
+[docs/releasing.md](docs/releasing.md) (signed and verified on GitHub: `v1.4.0` and `v1.6.0`, the latest; every release since
+v1.5.0 also carries SLSA Build Level 3 provenance and an attested SBOM).
 
 ## Scope
 
@@ -144,14 +145,14 @@ flowchart LR
   EX -- "terms match" --> AW & AL & VI
   EX --> LOG
   classDef purser fill:#246bdd,stroke:#89b5fc,color:#fff
-  classDef agent fill:#356fcd,stroke:#818cf8,color:#fff
+  classDef agent fill:#356fcd,stroke:#89b5fc,color:#fff
   classDef paid fill:#047857,stroke:#34d399,color:#fff
   classDef refused fill:#be123c,stroke:#fb7185,color:#fff
   classDef testmoney fill:#b45309,stroke:#fbbf24,color:#fff
   classDef proof fill:#334155,stroke:#94a3b8,color:#fff
   style U fill:#be123c1a,stroke:#fb7185
-  style T fill:#6d28d91a,stroke:#89b5fc
-  style P fill:#6d28d91a,stroke:#89b5fc
+  style T fill:#246bdd1a,stroke:#89b5fc
+  style P fill:#246bdd1a,stroke:#89b5fc
   style Q fill:#b453091a,stroke:#fbbf24
 ```
 
@@ -168,7 +169,7 @@ release notes, unless they ask to stay anonymous. Resolved reports, with their c
 
 | Date | Advisory | Reported by |
 |---|---|---|
-| (none yet) | No vulnerability has been reported through this process as of 19 November 2026. | |
+| (none yet) | No vulnerability has been reported through this process as of 1 December 2026. | |
 
 The reviews and sweeps the project ran itself (the security reviews of 1, 8 and 13 November, the sweeps of
 15 November) are in [docs/security.md](docs/security.md) and their tests; they were not outside reports.

@@ -114,9 +114,11 @@ Three client packages are made to be published, by [publish.yml](../.github/work
 | `n8n-nodes-purser` | npm | `integrations/n8n` (the n8n community node, built with `tsc`) | n8n: Settings, Community Nodes |
 | `purser-client` | PyPI | `sdk/python` (standard library only) | `from purser_client import Purser` |
 
-**None of them has been published yet** (30 November 2026). What is tested: `test/sdk-packages.test.ts` packs the npm
-client and imports it from the tarball with plain `node`, and builds the Python wheel and imports it from a fresh
-virtual environment; `test/n8n-node.test.ts` runs `npm run check-pack` for the n8n node. The npm name `purser` is an
+**On npm since 1 December 2026:** `purser-client` 1.6.0 and `n8n-nodes-purser` 0.2.0, published by the owner by hand to
+reserve the names (step 3 below), so these two versions carry no provenance; later versions come from publish.yml, with
+provenance. **PyPI's `purser-client` is not published yet:** its first publish comes with the next release. What is
+tested: `test/sdk-packages.test.ts` packs the npm client and imports it from the tarball with plain `node`, and builds
+the Python wheel and imports it from a fresh virtual environment; `test/n8n-node.test.ts` runs `npm run check-pack` for the n8n node. The npm name `purser` is an
 unrelated project, and so is `purser` on PyPI, which installs its own top-level `purser` package: hence the
 distribution name `purser-client` on both and the import name `purser_client` in Python. The two clients carry one
 version, the release's (`sdk/typescript/package.json` and `__version__` in `sdk/python/purser_client/__init__.py`); the
@@ -153,7 +155,7 @@ Do these once, in this order, signed in as the maintainer with two-factor authen
    secrets go in them.
 2. **Run publish.yml once with `dry_run` on** (the default) and download its `packages` artifact: the first versions,
    built and checked by the workflow.
-3. **npm: reserve the two names.** npm has no pending publishers: a trusted publisher can only be added to a package
+3. **npm: reserve the two names** (done on 1 December 2026). npm has no pending publishers: a trusted publisher can only be added to a package
    that exists (the "chicken-and-egg" question on GitHub's community forum, July 2026). Publish the first version of
    each by hand from the artifact, from your own computer: `npm publish purser-client-<version>.tgz --access public`
    and `npm publish n8n-nodes-purser-<version>.tgz --access public` (npm asks for your second factor). Check first that

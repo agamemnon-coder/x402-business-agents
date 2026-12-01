@@ -25,15 +25,20 @@ sequenceDiagram
 
 Status: tested locally against Purser Cloud in-process. Packaged as `purser-client` (ESM with type declarations):
 `test/sdk-packages.test.ts` packs it with `npm pack`, installs the tarball into an empty project and imports it with
-plain `node`. **Not yet published to npm**; publishing is the owner's step ([docs/releasing.md](../../docs/releasing.md),
-"Packages"). Until then, install it from a clone:
+plain `node`. **On npm** since 1 December 2026 ([docs/releasing.md](../../docs/releasing.md), "Packages"):
+
+```sh
+npm install purser-client
+```
+
+Or build it from a clone:
 
 ```sh
 cd sdk/typescript && npm pack            # builds dist/ and writes purser-client-<version>.tgz (needs the repo's npm ci)
 cd your-project && npm install /path/to/purser-client-<version>.tgz
 ```
 
-Once it is published: `npm install purser-client`. Or use it from this repository (`sdk/typescript/src/index.ts`).
+Or use it from this repository (`sdk/typescript/src/index.ts`).
 
 ## Quickstart
 
