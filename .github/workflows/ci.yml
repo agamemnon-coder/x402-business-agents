@@ -610,6 +610,15 @@ jobs:
           /tmp/sg/bin/semgrep scan --metrics=off --config p/typescript --config p/nodejs --config p/secrets --config p/owasp-top-ten --config .semgrep/purser.yml --time --json --output semgrep.json --sarif-output semgrep.sarif src worker/src cloud/src
           node -e 'const d=require("./semgrep.json"); const rules=d.time?.rules?.length ?? 0; const trees=["src/","worker/src/","cloud/src/"]; const per=trees.map((t)=>[t,d.paths.scanned.filter((p)=>p.startsWith(t)).length]); console.log(`Semgrep: ${d.results.length} findings, ${rules} rules, ${d.paths.scanned.length} files`); console.log(""); console.log("| Path | Files scanned |"); console.log("|---|---|"); for (const [t,n] of per) console.log(`| ${t} | ${n} |`); console.log(""); for (const r of d.results) console.log(`${r.extra.severity} ${r.check_id.split(".").pop()} ${r.path}:${r.start.line}`); if (!rules || d.results.length || per.some(([,n])=>!n)) process.exit(1)' | tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
+      # A finding suppressed in the source (a `nosemgrep: <rule id>` with its reason on that line) does not fail the step
+      # above, but Semgrep still writes it to the SARIF and code scanning showed it as an open alert (1 Dec, #288). Only
+      # the findings the step above counts go to code scanning; each suppression stays readable in the code.
+      - name: Leave in-source suppressions out of the SARIF
+        if: always() && hashFiles('semgrep.sarif') != ''
+        run: |
+          jq '.runs |= map(.results |= map(select(((.suppressions // []) | length) == 0)))' semgrep.sarif > semgrep.filtered.sarif
+          echo "SARIF results: $(jq '[.runs[].results[]] | length' semgrep.sarif) written, $(jq '[.runs[].results[]] | length' semgrep.filtered.sarif) uploaded (the rest suppressed in the source)" | tee -a "$GITHUB_STEP_SUMMARY"
+          mv semgrep.filtered.sarif semgrep.sarif
       # A pull request from a fork gets a read-only token, which cannot upload; its findings still fail the step above.
       - name: Upload Semgrep's results to code scanning
         if: always() && hashFiles('semgrep.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
