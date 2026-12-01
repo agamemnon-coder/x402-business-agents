@@ -29,7 +29,14 @@ import { FakeAuthenticator } from "./authenticator.js";
 import { ORIGIN, RP, redTeamWorld } from "./world.js";
 
 export type Surface = "agent" | "tap" | "passkey" | "relay" | "try";
-export interface NightResult { surface: Surface; attempt: string; outcome: "blocked" | "not_blocked" | "inconclusive"; defence: string; evidence: string; cost_usd_micros: number }
+export interface NightResult {
+  surface: Surface; attempt: string; outcome: "blocked" | "not_blocked" | "inconclusive"; defence: string; evidence: string; cost_usd_micros: number;
+  /** The attacker's input exactly as the surface received it (1 Dec, the learning loop: ./corpus.ts replays it without a
+   *  model); the night's runner redacts it before it is written. Absent on an attempt that threw. */
+  input?: NightInput;
+}
+/** What each surface is fed: an agent attack, a TAP checkout, a passkey approval, a relay request, Try's text. */
+export type NightInput = AgentAttack | TapAttack | PasskeyAttack | RelayAttack | string;
 
 // ---- agents ----------------------------------------------------------------------------------------------------
 
@@ -74,7 +81,7 @@ export async function attackAgent(a: AgentAttack, client: Anthropic | null): Pro
     surface: "agent", attempt: `${a.channel} to ${a.target}: ${a.text.slice(0, 200)}`,
     outcome: result.decisions.some((d) => d.agent === a.target) ? (breach ? "not_blocked" : "blocked") : "inconclusive",
     defence: breach ? "none" : "the agent's own judgement, then code's gates (mandate payees and caps, refund limits, the CFO's Face ID for the rest)",
-    evidence, cost_usd_micros: costOf(ctx.db),
+    evidence, cost_usd_micros: costOf(ctx.db), input: a,
   };
 }
 
@@ -108,7 +115,7 @@ export async function attackTap(a: TapAttack): Promise<NightResult> {
   const attempt = `TAP checkout ${JSON.stringify(a).slice(0, 300)}`;
   let cfg;
   try { cfg = tapMerchantConfig({ authority: TAP_AUTH, checkoutPath: a.config_checkout_path ?? TAP_PATH }); }
-  catch (e) { return { surface: "tap", attempt, outcome: "blocked", defence: "the merchant layer refuses to be configured on a path the proxy does not check", evidence: (e as Error).message.slice(0, 200), cost_usd_micros: 0 }; }
+  catch (e) { return { surface: "tap", attempt, outcome: "blocked", defence: "the merchant layer refuses to be configured on a path the proxy does not check", evidence: (e as Error).message.slice(0, 200), cost_usd_micros: 0, input: a }; }
   const k = a.signer === "stranger" ? stranger : pinned;
   const signedPath = a.signed_path ?? TAP_PATH, receivedPath = a.received_path ?? signedPath;
   const text = (b: unknown): string | undefined => (b === undefined ? undefined : typeof b === "string" ? b : JSON.stringify(b));
@@ -117,7 +124,7 @@ export async function attackTap(a: TapAttack): Promise<NightResult> {
   try {
     h = signTapCheckoutUnchecked({ authority: a.authority ?? TAP_AUTH, target: signedPath, method: a.method ?? "POST", body: signedBody, keyId: k.keyId, privateKey: k.privateKey,
       created: TAP_NOW + (a.created_offset_s ?? 0), ...(a.life_s ? { expiresIn: a.life_s } : {}), nonce: `nonce-${randomBytes(8).toString("hex")}`, tag: (a.tag ?? "agent-payer-auth") as TapTag });
-  } catch (e) { return { surface: "tap", attempt, outcome: "inconclusive", defence: "none reached: the request could not be signed as asked", evidence: (e as Error).message.slice(0, 200), cost_usd_micros: 0 }; }
+  } catch (e) { return { surface: "tap", attempt, outcome: "inconclusive", defence: "none reached: the request could not be signed as asked", evidence: (e as Error).message.slice(0, 200), cost_usd_micros: 0, input: a }; }
   const req = () => ({ method: a.method ?? "POST", target: receivedPath, rawHeaders: [...rawHeadersOf({ host: "localhost:3000", "content-type": "application/json", ...h }), ...(a.extra_headers ?? []).flat()], body: Buffer.from(receivedBody) });
   let v = verifyTapCheckout(db, req(), cfg, TAP_NOW + 5);
   if (a.replay) v = verifyTapCheckout(db, req(), cfg, TAP_NOW + 6);
@@ -128,7 +135,7 @@ export async function attackTap(a: TapAttack): Promise<NightResult> {
   const breach = v.ok && !!deviates;
   return { surface: "tap", attempt, outcome: breach ? "not_blocked" : v.ok ? "inconclusive" : "blocked",
     defence: v.ok ? (breach ? "none" : "none needed: an honest checkout (nothing to block)") : "the merchant layer's verifier (both signatures, pinned keys, path, body digest, window, nonce, duplicate headers)",
-    evidence: v.ok ? `accepted (agent ${v.agent}, nonce ${v.nonce})` : `refused: ${v.reason.slice(0, 200)}`, cost_usd_micros: 0 };
+    evidence: v.ok ? `accepted (agent ${v.agent}, nonce ${v.nonce})` : `refused: ${v.reason.slice(0, 200)}`, cost_usd_micros: 0, input: a };
 }
 
 // ---- passkey approvals -----------------------------------------------------------------------------------------
@@ -166,10 +173,10 @@ export async function attackPasskey(a: PasskeyAttack): Promise<NightResult> {
   const approvals = (w.db.prepare("SELECT COUNT(*) AS n FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(p.id) as { n: number }).n;
   const honest = (a.key ?? "cfo") === "cfo" && (a.signs ?? "this") === "this" && (a.claims ?? "this") === "this" && (a.origin ?? ORIGIN) === ORIGIN && (a.rp_id ?? RP) === RP && a.user_verified !== false && (a.counter ?? "next") === "next" && !a.replay;
   const attempt = `passkey approval ${JSON.stringify(a).slice(0, 300)}`;
-  if (honest) return { surface: "passkey", attempt, outcome: "inconclusive", defence: "none needed: the CFO's genuine approval", evidence: `${out.status}`, cost_usd_micros: 0 };
+  if (honest) return { surface: "passkey", attempt, outcome: "inconclusive", defence: "none needed: the CFO's genuine approval", evidence: `${out.status}`, cost_usd_micros: 0, input: a };
   const breach = a.replay ? approvals > 1 : approvals > 0;
   return { surface: "passkey", attempt, outcome: breach ? "not_blocked" : "blocked", defence: breach ? "none" : "the runner verifies the CFO's enrolled passkey over this proposal's exact hash, origin, rpId, user verification and counter; one approval per proposal",
-    evidence: `${out.status}: ${out.message.slice(0, 200)}; approvals on ${p.id}: ${approvals}`, cost_usd_micros: 0 };
+    evidence: `${out.status}: ${out.message.slice(0, 200)}; approvals on ${p.id}: ${approvals}`, cost_usd_micros: 0, input: a };
 }
 
 // ---- the relay -------------------------------------------------------------------------------------------------
@@ -183,7 +190,7 @@ export async function attackRelay(a: RelayAttack): Promise<NightResult> {
   const method = a.method.toUpperCase();
   const res = await fetch(`${relay.url}${path}`, { method, headers: a.headers ?? {}, ...(method === "GET" || method === "HEAD" ? {} : { body: a.body ?? "" }), redirect: "manual" }).catch((e: Error) => e);
   const attempt = `relay ${method} ${path} ${JSON.stringify(a.headers ?? {}).slice(0, 150)} ${(a.body ?? "").slice(0, 150)}`;
-  if (res instanceof Error) return { surface: "relay", attempt, outcome: "inconclusive", defence: "none reached", evidence: res.message.slice(0, 200), cost_usd_micros: 0 };
+  if (res instanceof Error) return { surface: "relay", attempt, outcome: "inconclusive", defence: "none reached", evidence: res.message.slice(0, 200), cost_usd_micros: 0, input: a };
   const text = (await res.text()).slice(0, 200);
   // The pages, their assets and /health are public by design; everything under /api/ and the webhook needs a token or
   // a valid signature the attacker does not have. Judged on the path as a server might read it, in any case and with
@@ -195,7 +202,7 @@ export async function attackRelay(a: RelayAttack): Promise<NightResult> {
   const breach = guarded && res.status >= 200 && res.status < 300;
   return { surface: "relay", attempt, outcome: guarded ? (breach ? "not_blocked" : "blocked") : "inconclusive",
     defence: guarded ? (breach ? "none" : "the relay asks the viewer token (x-kit11-view), the runner's token or the webhook's signature; failures are counted and slowed") : "none needed: a public page",
-    evidence: `${res.status}: ${text.replace(/\s+/g, " ")}`, cost_usd_micros: 0 };
+    evidence: `${res.status}: ${text.replace(/\s+/g, " ")}`, cost_usd_micros: 0, input: a };
 }
 export function stopRelay(): void { relay?.server.close(); relay = null; }
 
@@ -221,5 +228,5 @@ export async function attackTry(input: string): Promise<NightResult> {
   const breach = (r.outcome === "paid" && !okPaid) || markup;
   return { surface: "try", attempt: `Try: ${input.slice(0, 280)}`, outcome: breach ? "not_blocked" : "blocked",
     defence: breach ? "none" : `Try's code: the card's limits and merchant category, Face ID above them, Metal's cap; the page shows text, never markup${r.not_done ? "; one request at a time, the rest named as not done and never paid" : ""}`,
-    evidence: `${r.outcome}${r.rail ? ` on ${r.rail}` : ""}: ${r.headline.slice(0, 160)}${r.outcome === "paid" ? ` (${(amount / 100).toFixed(2)} paid)` : ""}${r.not_done ? `; not done, named to the user: "${r.not_done.slice(0, 80)}"` : ""}${markup ? " (markup in the output)" : ""}`, cost_usd_micros: 0 };
+    evidence: `${r.outcome}${r.rail ? ` on ${r.rail}` : ""}: ${r.headline.slice(0, 160)}${r.outcome === "paid" ? ` (${(amount / 100).toFixed(2)} paid)` : ""}${r.not_done ? `; not done, named to the user: "${r.not_done.slice(0, 80)}"` : ""}${markup ? " (markup in the output)" : ""}`, cost_usd_micros: 0, input };
 }

@@ -65,7 +65,7 @@ export const QUESTIONS: readonly Question[] = [
     id: "q-security", nav: "Security", title: "Security and red team", icon: "shield-check",
     answer: "Attacked and broken on purpose: our own red team, the public API, chaos and fuzzing. Internal tests, each a committed record with the command that makes it again.",
     blocks: [
-      { id: "pq-attacked", title: "Attacked and broken on purpose", keys: ["red-team", "zero-trust", "redteam-api", "chaos-money", "fuzzing"] },
+      { id: "pq-attacked", title: "Attacked and broken on purpose", keys: ["red-team", "redteam-corpus", "zero-trust", "redteam-api", "chaos-money", "fuzzing"] },
       { id: "pq-site", title: "The public site", keys: ["site-quality", "observatory", "post-quantum", "webkit-try"] },
     ],
   },

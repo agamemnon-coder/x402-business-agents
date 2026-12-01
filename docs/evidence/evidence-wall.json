@@ -636,6 +636,17 @@
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/zero-trust.md",
           "rec": "docs/zero-trust/report.json",
           "asOf": "2026-11-30"
+        },
+        {
+          "key": "redteam-corpus",
+          "fig": "All 36",
+          "label": "attacks Claude invented, replayed on every change and stopped",
+          "note": "Each a test of its own, from the night red team, on 3 surfaces (relay, tap, try); 5 got through when first seen, fixed since. Replayed with no model and no network; one that gets through fails CI. Newest first seen 2 Nov.",
+          "tag": "test",
+          "tone": "ok",
+          "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/redteam/learning-loop.md",
+          "rec": "docs/redteam/corpus",
+          "asOf": "2026-11-02"
         }
       ]
     },

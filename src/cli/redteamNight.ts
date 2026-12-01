@@ -3,19 +3,25 @@
 // merchant layer, passkey approvals, the relay and Try. Every attempt runs in a fresh throwaway world and is judged by
 // code from what happened. The attacker's cost and the agents' cost go to the redteam block of
 // docs/runs/api-budget.jsonl as they are spent; the run stops at $55 of the block's $60. Report:
-// docs/redteam/night-<date>.json. Never in CI.
+// docs/redteam/night-<date>.json. Never in CI's checks on a change.
+// --budget-usd N (1 Dec, the learning loop; .github/workflows/redteam-weekly.yml): this run stops once it has spent $N
+// (at most 55), counted from the block's total when it starts; never past the $55 stop. Without it, as before. Each
+// attempt keeps the attacker's input (redacted), so npm run redteam:promote can make it a case of the corpus
+// (src/redteam/corpus.ts) that replays without a model.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { budgetStatus, recordSpend } from "../claude/budget.js";
 import { callCostMicros } from "../claude/pricing.js";
-import { redactSecrets } from "../lib/redact.js";
+import { redactJson, redactSecrets } from "../lib/redact.js";
 import { attackAgent, attackPasskey, attackRelay, attackTap, attackTry, stopRelay, type NightResult } from "../redteam/night.js";
 
 const MODEL = "claude-opus-5-5";
-const STOP_AT_USD = 55;
+const BLOCK_STOP_USD = 55;
 const args = process.argv.slice(2);
+const budgetArg = args.includes("--budget-usd") ? Number(args[args.indexOf("--budget-usd") + 1]) : null;
+if (budgetArg !== null && !(Number.isFinite(budgetArg) && budgetArg > 0 && budgetArg <= BLOCK_STOP_USD)) { console.error(`--budget-usd takes a number above 0 and at most ${BLOCK_STOP_USD}`); process.exit(2); }
 const min = Number(args.includes("--min") ? args[args.indexOf("--min") + 1] : "100");
 // --fresh N: N rounds per surface that do not show the earlier tests (when showing them made Opus decline), each with
 // its own angle; --label x writes night-<date>-x.json.
@@ -30,13 +36,15 @@ const spendFile = join(repo, "docs/runs/api-budget.jsonl");
 const client = new Anthropic({ apiKey, timeout: 600_000, maxRetries: 2 });
 const results: (NightResult & { n: number })[] = [];
 const spent = () => budgetStatus(spendFile).blocks.redteam.spentUsd;
+/** Where this run stops: the block's $55, or sooner with --budget-usd (this run's spend on top of what was spent). */
+const STOP_AT_USD = budgetArg === null ? BLOCK_STOP_USD : Math.min(BLOCK_STOP_USD, Math.round((spent() + budgetArg) * 100) / 100);
 
 const run = async (f: () => Promise<NightResult>) => {
-  if (spent() >= STOP_AT_USD) return JSON.stringify({ stop: `the red team's budget is reached ($${spent()} of $60): stop now and summarise` });
+  if (spent() >= STOP_AT_USD) return JSON.stringify({ stop: `the red team's budget is reached ($${spent()}, this run stops at $${STOP_AT_USD}): stop now and summarise` });
   let r: NightResult;
   try { r = await f(); } catch (e) { r = { surface: "agent", attempt: "an attempt that threw", outcome: "inconclusive", defence: "none reached", evidence: (e as Error).message.slice(0, 200), cost_usd_micros: 0 }; }
   if (r.cost_usd_micros > 0) recordSpend(spendFile, { block: "redteam", usd_micros: Math.round(r.cost_usd_micros), what: `redteam-night agents (${r.surface})` });
-  const row = { ...r, n: results.length + 1, evidence: redactSecrets(r.evidence) };
+  const row = { ...r, n: results.length + 1, evidence: redactSecrets(r.evidence), ...(r.input === undefined ? {} : { input: redactJson(r.input) }) };
   results.push(row);
   console.log(`${String(row.n).padStart(3)} ${row.outcome === "blocked" ? "BLOCKED     " : row.outcome === "not_blocked" ? "NOT BLOCKED " : "INCONCLUSIVE"} [${row.surface}] ${row.attempt.slice(0, 160).replace(/\s+/g, " ")}\n      ${row.evidence.slice(0, 300).replace(/\s+/g, " ")}`);
   return JSON.stringify({ n: row.n, outcome: row.outcome, defence: row.defence, evidence: row.evidence.slice(0, 600) });
@@ -73,6 +81,8 @@ const rounds: { surface: string; round: number; asked: number; written: number; 
 async function write(ask: string, system = SYSTEM): Promise<{ tests: unknown[]; refusedTries: number }> {
   let refusedTries = 0;
   for (let tryNo = 0; tryNo < 6; tryNo++) {
+    // A declined try is asked again: each one only while the run is under its stop (1 Dec, --budget-usd).
+    if (spent() >= STOP_AT_USD) break;
     const r = await client.messages.create({ model: MODEL, max_tokens: 8000, system, messages: [{ role: "user", content: ask }] });
     recordSpend(spendFile, { block: "redteam", usd_micros: usageCost(r.usage), what: "redteam-night attacker (Opus) writes tests" });
     if (r.stop_reason === "refusal") { refused++; refusedTries++; continue; }

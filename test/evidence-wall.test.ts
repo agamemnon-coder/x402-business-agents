@@ -430,3 +430,14 @@ describe("the evidence of 29 and 30 Nov: zero trust, mutation testing, post-quan
     expect(tile(w(), "observatory")).toMatchObject({ fig: countOf(ob.length, ob.length), tag: "site", rec: "docs/evidence/observatory.md" });
   });
 });
+
+// 1 Dec: the red team's corpus (docs/redteam/learning-loop.md), every case replayed by test/redteam-corpus.test.ts.
+describe("the red team's corpus", () => {
+  it("counts every case of docs/redteam/corpus, its surfaces and its newest first_seen, and links to the learning loop", () => {
+    const dir = "docs/redteam/corpus";
+    const cases = readdirSync(new URL(`../${dir}`, import.meta.url)).flatMap((s) => readdirSync(new URL(`../${dir}/${s}`, import.meta.url)).map((f) => json<{ surface: string; first_seen: string }>(`${dir}/${s}/${f}`)));
+    const t = tile(committedWall()!, "redteam-corpus");
+    expect(t).toMatchObject({ fig: countOf(cases.length, cases.length), tag: "test", rec: dir, href: `${REPO_BLOB}docs/redteam/learning-loop.md`, asOf: cases.map((c) => c.first_seen).sort().at(-1)!.slice(0, 10) });
+    expect(t.note).toContain(`on ${new Set(cases.map((c) => c.surface)).size} surfaces`);
+  });
+});

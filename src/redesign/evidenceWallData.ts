@@ -3,7 +3,7 @@
 // to this. The /try walks' figures add up every recorded series (./liveTry.ts), so a later recording is picked up by
 // running the script again.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { liveTryRecords, liveTryTotals, type LiveTryRecord } from "./liveTry.js";
 import { metalStory, REPO_BLOB } from "./metalStory.js";
 import { agentRun, LONG_RUN_FILE, LONG_RUN_LOG, longRun, longRunRecord, payments } from "./run.js";
@@ -453,6 +453,18 @@ function attacked(): WallTile[] {
   if (ztr?.attacks_run && ztr.attacks?.length && ztr.generated?.date) {
     const zt = zeroTrustTotals(ztr);
     out.push({ key: "zero-trust", fig: whole(zt.stopped, zt.run), label: `attacks on the payment path stopped, money moved in ${zt.moved}`, note: `${zt.layers} layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it${ztr.min_depth ? `; at least ${ztr.min_depth} layers must all fail before money moves` : ""}. Purser's own code, the rails, the model and the phones simulated, on this computer; ${day(`${ztr.generated.date}T12:00:00Z`)}.`, tag: "test", tone: zt.moved ? "" : "ok", href: blob("docs/zero-trust.md"), rec: ZT, asOf: ztr.generated.date });
+  }
+  // 1 Dec: the red team's corpus (docs/redteam/learning-loop.md): every attack Claude invented in a night run whose whole
+  // input is known, a case of its own that test/redteam-corpus.test.ts replays on every change with no model and no
+  // network; a case that gets through fails CI, so the figure is all of them or the change does not merge. Its day is
+  // the newest case's first_seen. No tile without cases.
+  const RC = "docs/redteam/corpus";
+  const rc = (has(RC) ? readdirSync(new URL(RC, ROOT)).flatMap((s) => readdirSync(new URL(`${RC}/${s}`, ROOT)).filter((f) => f.endsWith(".json")).map((f) => json(`${RC}/${s}/${f}`))) : [])
+    .filter((c): c is J => !!c) as unknown as { surface: string; first_seen: string; first_outcome: string }[];
+  if (rc.length) {
+    const surfaces = [...new Set(rc.map((c) => c.surface))], newest = rc.map((c) => c.first_seen).sort().at(-1)!;
+    const found = rc.filter((c) => c.first_outcome === "not_blocked").length;
+    out.push({ key: "redteam-corpus", fig: whole(rc.length, rc.length), label: "attacks Claude invented, replayed on every change and stopped", note: `Each a test of its own, from the night red team, on ${surfaces.length} ${surfaces.length === 1 ? "surface" : "surfaces"} (${surfaces.join(", ")})${found ? `; ${found} got through when first seen, fixed since` : ""}. Replayed with no model and no network; one that gets through fails CI. Newest first seen ${day(newest)}.`, tag: "test", tone: "ok", href: blob("docs/redteam/learning-loop.md"), rec: RC, asOf: newest.slice(0, 10) });
   }
   return out;
 }

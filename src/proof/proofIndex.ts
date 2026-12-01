@@ -34,6 +34,7 @@ export const CHECKS: readonly { test: RegExp; how: string }[] = [
   { test: /^docs\/evals\/autonomy-redteam\.json$/, how: "`npm run autonomy-redteam`" },
   { test: /^docs\/redteam\/report\.json$/, how: "`npm run redteam`" },
   { test: /^docs\/redteam\/night-/, how: "`npm run redteam-night`" },
+  { test: /^docs\/redteam\/corpus(?:\/|$)/, how: "`npm run redteam:replay` (offline, no model)" },
   { test: /^docs\/demo\/reliability\.json$/, how: "`npm run reliability`" },
 ];
 

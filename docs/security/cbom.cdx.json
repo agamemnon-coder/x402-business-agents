@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:78b3dc5b-a315-54cb-b689-5589297c5c15",
+  "serialNumber": "urn:uuid:5c676b9e-a5c3-5560-a35f-3e5210c87c20",
   "version": 1,
   "metadata": {
     "component": {
@@ -225,6 +225,9 @@
           },
           {
             "location": "src/redteam/authenticator.ts"
+          },
+          {
+            "location": "src/redteam/corpus.ts"
           },
           {
             "location": "src/redteam/night.ts"
