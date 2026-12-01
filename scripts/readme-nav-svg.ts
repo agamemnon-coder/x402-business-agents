@@ -145,21 +145,22 @@ const CSS = (d: string) => `<style>
 export const navFile = (slug: string, theme: Theme) => `docs/assets/readme/nav-${slug}-${theme}.svg`;
 export const NAV_HEAD = (theme: Theme) => `docs/assets/readme/nav-head-${theme}.svg`;
 
+/** A chapter's banner, 640 x 132: drawn for a phone first (about 0.6 of its size there), so the number, the title and
+ * the key fact are large and plain; the chapter's picture sits on the right, the line under the title in the list. */
 export function chapterSvg(ch: NavChapter, theme: Theme, i: number): string {
   const c = C[theme];
-  const pillW = Math.round(ch.fact.length * 6.9 + 28);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="920" height="100" viewBox="0 0 920 100" role="img" aria-label="${esc(`${ch.n} ${ch.title}: ${ch.sub}. ${ch.fact}`)}">
+  const pillW = Math.round(ch.fact.length * 9.1 + 40);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="132" viewBox="0 0 640 132" role="img" aria-label="${esc(`${ch.n} ${ch.title}: ${ch.fact}`)}">
 ${CSS((i * 0.5).toFixed(1))}
-<defs><clipPath id="c"><rect x="1" y="1" width="918" height="98" rx="16"/></clipPath><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="${c.accent2}" stop-opacity="0"/><stop offset=".5" stop-color="${c.accent2}"/><stop offset="1" stop-color="${c.accent2}" stop-opacity="0"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c.bg}"/><stop offset="1" stop-color="${c.bg2}"/></linearGradient><radialGradient id="h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${c.glow}" stop-opacity="${c.glowOp}"/><stop offset="1" stop-color="${c.glow}" stop-opacity="0"/></radialGradient><linearGradient id="t" x1="0" x2="1"><stop offset="0" stop-color="${c.t1}"/><stop offset="1" stop-color="${c.t2}"/></linearGradient></defs>
-<rect x="1" y="1" width="918" height="98" rx="16" fill="url(#b)"/>
-<g clip-path="url(#c)"><ellipse class="halo" cx="745" cy="56" rx="230" ry="70" fill="url(#h)"/><path class="wave" d="M300 104C420 60 520 96 620 70S800 20 930 52" ${st(c.dots, 2.2)} stroke-dasharray="0 9" opacity=".55"/><path class="wave2" d="M260 112C400 80 520 110 640 86S820 44 930 70" ${st(c.dots, 1.6)} stroke-dasharray="0 7" opacity=".3"/><rect class="sweep" x="0" y="1" width="200" height="2" fill="url(#g)"/></g>
-<rect x="1" y="1" width="918" height="98" rx="16" fill="none" stroke="${c.border}" stroke-width="1.2"/>
-<text x="30" y="40" font-family="${MONO}" font-size="12" font-weight="700" letter-spacing="2" fill="${c.n}">${ch.n}</text>
-<text x="62" y="41" font-family="${FONT}" font-size="22" font-weight="800" letter-spacing="-.4" fill="url(#t)">${esc(ch.title)}</text>
-<text x="30" y="63" font-family="${FONT}" font-size="12.5" fill="${c.sub}">${esc(ch.sub)}</text>
-<rect x="30" y="72" width="${pillW}" height="19" rx="9.5" fill="${c.chip}" stroke="${c.border}"/><circle cx="41" cy="81.5" r="3" fill="${c.ok}"/><text x="49" y="85.5" font-family="${FONT}" font-size="11.5" font-weight="600" fill="${c.chipText}">${esc(ch.fact)}</text>
-${art(ch.art, c)}
-<g class="chev"><circle cx="896" cy="50" r="12" fill="${c.chip}"/><path d="M891 48l5 5 5-5" ${st(c.accent, 2)}/></g>
+<defs><clipPath id="c"><rect x="1" y="1" width="638" height="130" rx="18"/></clipPath><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="${c.accent2}" stop-opacity="0"/><stop offset=".5" stop-color="${c.accent2}"/><stop offset="1" stop-color="${c.accent2}" stop-opacity="0"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c.bg}"/><stop offset="1" stop-color="${c.bg2}"/></linearGradient><radialGradient id="h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${c.glow}" stop-opacity="${c.glowOp}"/><stop offset="1" stop-color="${c.glow}" stop-opacity="0"/></radialGradient></defs>
+<rect x="1" y="1" width="638" height="130" rx="18" fill="url(#b)"/>
+<g clip-path="url(#c)"><ellipse class="halo" cx="500" cy="70" rx="190" ry="90" fill="url(#h)"/><path class="wave" d="M340 140C420 100 500 128 560 104S620 70 660 80" ${st(c.dots, 2.4)} stroke-dasharray="0 10" opacity=".45"/><rect class="sweep" x="0" y="1" width="200" height="2.5" fill="url(#g)"/><rect x="1" y="1" width="5" height="130" fill="${c.accent}"/></g>
+<rect x="1" y="1" width="638" height="130" rx="18" fill="none" stroke="${c.border}" stroke-width="1.4"/>
+<text x="28" y="44" font-family="${MONO}" font-size="16" font-weight="700" letter-spacing="2" fill="${c.n}">${ch.n}</text>
+<text x="28" y="80" font-family="${FONT}" font-size="31" font-weight="800" letter-spacing="-.5" fill="${c.title}">${esc(ch.title)}</text>
+<rect x="28" y="94" width="${pillW}" height="26" rx="13" fill="${c.chip}" stroke="${c.border}"/><circle cx="43" cy="107" r="4" fill="${c.ok}"/><text x="54" y="112.5" font-family="${FONT}" font-size="15" font-weight="700" fill="${c.chipText}">${esc(ch.fact)}</text>
+<g transform="translate(-120 22) scale(.82)">${art(ch.art, c)}</g>
+<g class="chev"><circle cx="612" cy="28" r="13" fill="${c.chip}" stroke="${c.border}"/><path d="M606.5 26l5.5 5.5 5.5-5.5" ${st(c.accent, 2.4)}/></g>
 </svg>
 `;
 }
@@ -180,7 +181,7 @@ function inPoly(x: number, y: number, p: number[][]): boolean {
  * green pulse at Purser, a layered glow, the dotted wave, and CONTENTS. */
 export function navHeadSvg(theme: Theme): string {
   const c = C[theme];
-  const R = 74, cx = 460, cy = 92, lon0 = -48, lat0 = 24, sl0 = Math.sin(lat0 * RAD), cl0 = Math.cos(lat0 * RAD);
+  const R = 64, cx = 320, cy = 84, lon0 = -48, lat0 = 24, sl0 = Math.sin(lat0 * RAD), cl0 = Math.cos(lat0 * RAD);
   const proj = (lon: number, lat: number, alt = 0): [number, number, number] => {
     const l = (lon - lon0) * RAD, ph = lat * RAD, r = R * (1 + alt);
     return [cx + r * Math.cos(ph) * Math.sin(l), cy - r * (cl0 * Math.sin(ph) - sl0 * Math.cos(ph) * Math.cos(l)), sl0 * Math.sin(ph) + cl0 * Math.cos(ph) * Math.cos(l)];
@@ -208,10 +209,10 @@ export function navHeadSvg(theme: Theme): string {
   const arc = Array.from({ length: 61 }, (_, i) => { const t = i / 60; const [x, y] = proj(A[0] + (S[0] - A[0]) * t, A[1] + (S[1] - A[1]) * t + Math.sin(t * Math.PI) * 16, Math.sin(t * Math.PI) * 0.55); return `${i ? "L" : "M"}${f1(x)} ${f1(y)}`; }).join("");
   const [ax, ay] = proj(...A), [sx, sy] = proj(...S);
   const pill = (x: number, y: number, label: string, dot: string, anchorEnd: boolean) => {
-    const w = Math.round(label.length * 5.6 + 22), x0 = anchorEnd ? x - w : x;
-    return `<rect x="${f1(x0)}" y="${f1(y - 9)}" width="${w}" height="18" rx="9" fill="${c.chip}" stroke="${c.border}"/><circle cx="${f1(x0 + 10)}" cy="${f1(y)}" r="2.6" fill="${dot}"/><text x="${f1(x0 + 17)}" y="${f1(y + 3.6)}" font-family="${FONT}" font-size="10" font-weight="600" fill="${c.chipText}">${esc(label)}</text>`;
+    const w = Math.round(label.length * 7.2 + 26), x0 = anchorEnd ? x - w : x;
+    return `<rect x="${f1(x0)}" y="${f1(y - 11)}" width="${w}" height="22" rx="11" fill="${c.chip}" stroke="${c.border}"/><circle cx="${f1(x0 + 11)}" cy="${f1(y)}" r="3.2" fill="${dot}"/><text x="${f1(x0 + 19)}" y="${f1(y + 4.4)}" font-family="${FONT}" font-size="12.5" font-weight="700" fill="${c.chipText}">${esc(label)}</text>`;
   };
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="920" height="200" viewBox="0 0 920 200" role="img" aria-label="Contents: seven chapters; tap one to open it. A dotted Earth with the line from Purser in the Netherlands to Airwallex, Claude and Visa in San Francisco">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="176" viewBox="0 0 640 176" role="img" aria-label="Contents: seven chapters; tap one to open it. A dotted Earth with the line from Purser in the Netherlands to Airwallex, Claude and Visa in San Francisco">
 <style>.halo{animation:breathe 5s ease-in-out infinite}.fly{animation:dash 2.6s linear infinite}.mover{animation:travel 4.5s ease-in-out infinite}
 .ping{animation:ping 2.4s ease-out infinite;transform-box:fill-box;transform-origin:center}.ping2{animation:ping 2.4s ease-out 1.2s infinite;transform-box:fill-box;transform-origin:center}
 .wave{animation:flow 10s linear infinite}.wave2{animation:flow 14s linear infinite reverse}.run{animation:run 7s linear infinite}.tw{animation:tw 2.8s ease-in-out infinite}
@@ -222,9 +223,9 @@ export function navHeadSvg(theme: Theme): string {
 <radialGradient id="sea" cx=".32" cy=".28" r=".8">${theme === "dark" ? '<stop offset="0" stop-color="#173f86"/><stop offset=".6" stop-color="#0a1d47"/><stop offset="1" stop-color="#050f28"/>' : '<stop offset="0" stop-color="#eef4ff"/><stop offset=".6" stop-color="#dbe7ff"/><stop offset="1" stop-color="#c7d8fb"/>'}</radialGradient>
 <linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="${c.accent2}" stop-opacity="0"/><stop offset=".5" stop-color="${c.accent2}"/><stop offset="1" stop-color="${c.accent2}" stop-opacity="0"/></linearGradient>
 <linearGradient id="t" x1="0" x2="1"><stop offset="0" stop-color="${c.t1}"/><stop offset="1" stop-color="${c.t2}"/></linearGradient>
-<clipPath id="k"><rect x="0" y="182" width="296" height="1.5"/><rect x="624" y="182" width="296" height="1.5"/></clipPath></defs>
-<path class="wave" d="M0 164C150 120 300 174 460 142S760 84 920 124" ${st(c.dots, 2)} stroke-dasharray="0 10" opacity=".35"/><path class="wave2" d="M0 180C170 146 320 186 470 162S770 110 920 148" ${st(c.dots, 1.5)} stroke-dasharray="0 7" opacity=".2"/>
-<ellipse class="halo" cx="${cx}" cy="${cy}" rx="260" ry="96" fill="url(#h)"/>
+<clipPath id="k"><rect x="0" y="162" width="150" height="1.5"/><rect x="490" y="162" width="150" height="1.5"/></clipPath></defs>
+<path class="wave" d="M0 146C110 108 210 152 320 126S530 76 640 108" ${st(c.dots, 2)} stroke-dasharray="0 10" opacity=".35"/><path class="wave2" d="M0 160C120 130 220 164 330 144S540 98 640 128" ${st(c.dots, 1.5)} stroke-dasharray="0 7" opacity=".2"/>
+<ellipse class="halo" cx="${cx}" cy="${cy}" rx="230" ry="88" fill="url(#h)"/>
 <circle cx="${cx}" cy="${cy}" r="${R * 1.3}" fill="url(#h)"/>
 <circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#sea)"/>
 <path d="${grat}" fill="none" stroke="${c.accent}" stroke-width=".7" opacity=".18"/>
@@ -236,10 +237,10 @@ ${land}
 <circle class="ping" cx="${f1(ax)}" cy="${f1(ay)}" r="6" fill="none" stroke="${c.ok}" stroke-width="1.4"/><circle class="ping2" cx="${f1(ax)}" cy="${f1(ay)}" r="6" fill="none" stroke="${c.ok}" stroke-width="1.4"/>
 <circle cx="${f1(ax)}" cy="${f1(ay)}" r="3.6" fill="${c.ok}"/><circle cx="${f1(sx)}" cy="${f1(sy)}" r="3.4" fill="${c.accent2}"/>
 ${pill(ax + 12, ay - 14, "Purser · NL", c.ok, false)}${pill(sx - 12, sy - 14, "Airwallex · Claude · Visa", c.accent2, true)}
-${[[236, 112], [340, 134], [640, 30], [660, 120], [292, 96], [690, 82]].map(([x, y], i) => `<circle class="tw" style="animation-delay:${(i * 0.45).toFixed(2)}s" cx="${x}" cy="${y}" r="${i % 2 ? 1.3 : 1.8}" fill="${c.accent2}"/>`).join("")}
-<rect x="0" y="182" width="296" height="1.5" fill="${c.grid}"/><rect x="624" y="182" width="296" height="1.5" fill="${c.grid}"/>
-<g clip-path="url(#k)"><rect class="run" x="0" y="182" width="220" height="1.5" fill="url(#g)"/></g>
-<text x="${cx}" y="188" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" letter-spacing="5" fill="url(#t)">CONTENTS · TAP A CHAPTER</text>
+${[[120, 110], [200, 140], [470, 30], [520, 124], [150, 60], [560, 80]].map(([x, y], i) => `<circle class="tw" style="animation-delay:${(i * 0.45).toFixed(2)}s" cx="${x}" cy="${y}" r="${i % 2 ? 1.3 : 1.8}" fill="${c.accent2}"/>`).join("")}
+<rect x="0" y="162" width="150" height="1.5" fill="${c.grid}"/><rect x="490" y="162" width="150" height="1.5" fill="${c.grid}"/>
+<g clip-path="url(#k)"><rect class="run" x="0" y="162" width="160" height="1.5" fill="url(#g)"/></g>
+<text x="${cx}" y="168" text-anchor="middle" font-family="${MONO}" font-size="16" font-weight="700" letter-spacing="4" fill="${c.n}">CONTENTS · TAP A CHAPTER</text>
 </svg>
 `;
 }
@@ -253,16 +254,17 @@ export function navSvgs(): Record<string, string> {
   return out;
 }
 
-const pic = (dark: string, light: string, alt: string) =>
-  `<picture><source media="(prefers-color-scheme: dark)" srcset="${dark}"><img src="${light}" alt="${alt}" width="100%"></picture>`;
+const pic = (dark: string, light: string, alt: string, width: string) =>
+  `<picture><source media="(prefers-color-scheme: dark)" srcset="${dark}"><img src="${light}" alt="${alt}" width="${width}"></picture>`;
+const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
-/** The README's contents block: the header strip, then one <details> per chapter, its banner the summary. */
+/** The README's contents block: the header, then one line per chapter (a <details> whose summary is its banner, at 94%
+ * so the disclosure triangle sits beside it), its points a left-aligned list of links. */
 export function navMarkdown(): string {
-  const out = [pic(NAV_HEAD("dark"), NAV_HEAD("light"), "Contents"), ""];
+  const out = [pic(NAV_HEAD("dark"), NAV_HEAD("light"), "Contents", "100%")];
   for (const ch of NAV_CHAPTERS) {
-    out.push(`<details><summary>${pic(navFile(ch.slug, "dark"), navFile(ch.slug, "light"), `${ch.n} · ${ch.title}: ${ch.fact}`)}</summary>`, "");
-    for (const p of ch.points) out.push(`- **[${p.label}](${p.href})** · ${p.note}`);
-    out.push("", "</details>");
+    const items = ch.points.map((p) => `<li><b><a href="${p.href}">${escHtml(p.label)}</a></b> · ${escHtml(p.note)}</li>`).join("");
+    out.push(`<details><summary>${pic(navFile(ch.slug, "dark"), navFile(ch.slug, "light"), `${ch.n} · ${ch.title}: ${ch.fact}`, "94%")}</summary><div align="left"><p><i>${escHtml(ch.sub)}</i></p><ul>${items}</ul></div></details>`);
   }
   return out.join("\n");
 }

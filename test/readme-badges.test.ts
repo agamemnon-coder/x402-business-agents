@@ -4,6 +4,7 @@ import { stripFigures } from "../scripts/readme-proof-strip.js";
 import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
 import { partnerTiles } from "../src/redesign/proofRuns.js";
 import { longRun } from "../src/redesign/run.js";
+import { navMarkdown } from "../scripts/readme-nav-svg.js";
 
 // The README's badges. History: 14 Nov, two rows (the project, the partners); 17 Nov (owner: "one calm, branded set"),
 // only CI and CodeQL with a proof strip; 17 Nov, later (owner: "keep all the badges, tidy and grouped"), three labelled
@@ -194,13 +195,14 @@ describe("README badges", () => {
   // 20 Nov (owner): the demo, /try and /proof on the first screen. 21 Nov 2026 (Max, above): a small demo, then the three
   // steps with it (the video is the first step); "Verify a payment (3 commands)" lower, as its own section.
   it("puts the small demo under the pitch, then the three steps: the video, /try, /proof", () => {
-    expect(lines[12]).toBe(readmeDemoLine());
+    const k = navMarkdown().split("\n").length + 1; // 1 Dec 2026 (owner): the contents sit between the badges and the demo
+    expect(lines[12 + k]).toBe(readmeDemoLine());
     const [pictures, links] = readmeStepLines();
-    expect(lines.slice(13, 17)).toEqual(["", pictures, "", links]);
+    expect(lines.slice(13 + k, 17 + k)).toEqual(["", pictures, "", links]);
     expect([...links.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://kit11.max-31b.workers.dev/try", "https://kit11.max-31b.workers.dev/proof"]);
     expect([...pictures.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://kit11.max-31b.workers.dev/try", "https://kit11.max-31b.workers.dev/proof"]);
     expect(pictures).toContain('<img src="docs/assets/readme/demo-thumb.jpg" alt="1 · Watch the demo: Purser on YouTube (3:15)" width="32%">');
-    expect(lines[18]).toBe("| Sponsor track | What ran live (test money) | Record |");
+    expect(lines[18 + k]).toBe("| Sponsor track | What ran live (test money) | Record |");
     expect(readme).not.toContain("4. [Verify a payment (3 commands)]");
     expect(readme).toContain("\n## Verify it yourself in 3 commands\n");
     expect(readme.split("youtu.be/RXZt1NoXEG4").length - 1).toBe(1); // 29 Nov (owner): the 1.5 film, in the one quiet line under the demo
