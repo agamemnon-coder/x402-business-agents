@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { HERO_RECEIPT_FILE } from "../src/redesign/heroReceipt.js";
+import { navMarkdown } from "../scripts/readme-nav-svg.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const README = read("README.md");
@@ -21,7 +22,7 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
     // +2, #335: the "Built on Airwallex" line under the title. 14 Nov (Max: Airwallex at the centre): today's merged and
     // live Airwallex upgrades and the table of the endpoints called live; the Architecture stub went (389 as built); +1, #332 (not run live).
     // +15 on 15 Nov (the Kit 11 table under the header: the brief's steps, what Purser does, one proof each; 405 as built).
-    expect(README.endsWith("\n") ? lines.length - 1 : lines.length).toBeLessThanOrEqual(405);
+    expect(README.endsWith("\n") ? lines.length - 1 : lines.length).toBeLessThanOrEqual(406 + navMarkdown().split("\n").length); // + the contents since 1 Dec 2026 (owner: clickable chapters that unfold into points)
     // 14 Nov (Max, the README and repo upgrade): two rows, the project's badges and one row of the partners.
     // 17 Nov (owner: "one calm, branded set"): one row, the live CI and CodeQL badges; the rest is the proof strip.
     // 17 Nov, later (owner: keep all the badges, grouped): three rows (build, partners, proof), then the strip.
@@ -35,7 +36,7 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
     expect(lines.indexOf("## The business hypothesis")).toBeGreaterThan(0);
     // Within the first 60 lines until 13 Nov; the README upgrade put the one-line diagram, the judges' 3 minutes and the
     // table of what is live above it, so within the first 90.
-    expect(lines.indexOf("## The business hypothesis")).toBeLessThan(325); // 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes" (+26 lines: one line and the three code blocks; 305 as built); 280 since 17 Nov, owner: strongest proof first (+8 lines: the six-row proof table under the links; the "Built on Airwallex" paragraph moved down, not added; 273 as built); 270 since 17 Nov, later (+10 lines: the For judges table, the submission line, the film's figures dated); 260 since 17 Nov (+7 lines: one engine, two jobs; what the sandbox taught us; three invariants); 250 since 15 Nov (+the invariants table); 240 since 15 Nov (readme-wow: two alerts and the stat strip at the top, the terminal, the sequence diagram and the system map above it; 233 as built); 195 since 15 Nov (the Kit 11 table under the header, 194 as built); 180 since 14 Nov (Max: Airwallex at the centre, the live Airwallex section and its table, 177 as built); 110 since the Visa and Metal Award sections came in; 170 since the README upgrade
+    expect(lines.indexOf("## The business hypothesis")).toBeLessThan(326 + navMarkdown().split("\n").length); // + the contents since 1 Dec 2026 (owner: clickable chapters that unfold); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes" (+26 lines: one line and the three code blocks; 305 as built); 280 since 17 Nov, owner: strongest proof first (+8 lines: the six-row proof table under the links; the "Built on Airwallex" paragraph moved down, not added; 273 as built); 270 since 17 Nov, later (+10 lines: the For judges table, the submission line, the film's figures dated); 260 since 17 Nov (+7 lines: one engine, two jobs; what the sandbox taught us; three invariants); 250 since 15 Nov (+the invariants table); 240 since 15 Nov (readme-wow: two alerts and the stat strip at the top, the terminal, the sequence diagram and the system map above it; 233 as built); 195 since 15 Nov (the Kit 11 table under the header, 194 as built); 180 since 14 Nov (Max: Airwallex at the centre, the live Airwallex section and its table, 177 as built); 110 since the Visa and Metal Award sections came in; 170 since the README upgrade
   });
 
   it("names no run by its code", () => {

@@ -14,6 +14,7 @@ import { metalStory } from "../src/redesign/metalStory.js";
 import { loadRecord } from "../src/redesign/run.js";
 import { readmeFull } from "./readmeFull.js";
 import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
+import { navMarkdown } from "../scripts/readme-nav-svg.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 /** Text as read: tags, Markdown emphasis and link targets gone, entities decoded, white space single. */
@@ -94,17 +95,22 @@ describe("the first screen (section D, 6 Nov)", () => {
     // "Alta (formerly Metal)" at the first mention of Alta (here, the badge row's).
     expect(README.indexOf("Alta (formerly Metal)")).toBe(README.indexOf("Alta"));
     expect(lines.slice(24, 27)).toEqual(["", "</div>", ""]);
+    const o = 0;
     // Under the centred top: the test-money alert, what Purser is, the glossary folded, then "The proof".
-    expect(lines.slice(27, 33)).toEqual(["> [!IMPORTANT]", lines[28]!, "", README_IS, "", "<details><summary><b>Words used here</b></summary>"]);
-    expect(lines[28]).toMatch(/^> \*\*Test money only\.\*\* Live: .* Simulated: /);
-    const glossary = lines.slice(34, lines.indexOf("</details>", 33));
+    expect(lines.slice(27 + o, 33 + o)).toEqual(["> [!IMPORTANT]", lines[28 + o]!, "", README_IS, "", "<details><summary><b>Words used here</b></summary>"]);
+    expect(lines[28 + o]).toMatch(/^> \*\*Test money only\.\*\* Live: .* Simulated: /);
+    const glossary = lines.slice(34 + o, lines.indexOf("</details>", 33 + o));
     expect(glossary.filter((l) => l).map((l) => /^- \*\*([^*]+):\*\* /.exec(l)?.[1])).toEqual(["VIC, Airi", "T:0", "/try/sign", "Purser Cloud"]);
     expect(README).not.toContain("> [!TIP]");
     expect(README).not.toContain("The strongest proof, one click each");
     // "The proof": the proof strip, the wall's line, the judges' table, the six lines of At a glance
     // (test/readme-glance.test.ts), the Kit 11 line, one engine two jobs, what stood at the submission.
     const proof = lines.indexOf("## The proof");
-    expect(proof).toBeGreaterThan(lines.indexOf("</details>", 31));
+    // 1 Dec 2026 (owner: clickable chapters that unfold into points): the contents sit right above "The proof", under
+    // "What is not finished" (scripts/readme-nav-svg.ts, test/readme-nav.test.ts).
+    const nav = navMarkdown().split("\n");
+    expect(lines.slice(proof - nav.length - 1, proof)).toEqual([...nav, ""]);
+    expect(proof).toBeGreaterThan(lines.indexOf("</details>", 31 + o));
     const judges = lines.slice(lines.findIndex((l) => l.startsWith("| **For judges:**")));
     expect(judges[0]!.startsWith("| **For judges:** the four things every entry shows, and where every id is |")).toBe(true);
     expect(judges.slice(2, 7).map((l) => /^\| \*\*([^:]+):/.exec(l)?.[1])).toEqual(["User", "Airwallex action", "Financial context", "Controls", "Proof"]);
@@ -117,7 +123,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(lines[submission]).toContain("(entered for the Founder's Choice Award, the Judges' Choice Award, the Metal Award and the Visa Award)");
     const kit = lines.findIndex((l) => l.startsWith(`**Kit 11, step by step.** ${KIT11_RUN_LINE}`));
     expect(kit).toBeGreaterThan(proof);
-    expect(kit).toBeLessThanOrEqual(72); // 72 since 21 Nov (review: the JUDGES.md line and "What is not finished", 8 lines, above "The proof")
+    expect(kit).toBeLessThanOrEqual(73 + navMarkdown().split("\n").length); // + the contents and their blank line since 1 Dec 2026 (owner: clickable chapters); 72 since 21 Nov (review: the JUDGES.md line and "What is not finished", 8 lines, above "The proof")
     expect(lines.slice(proof + 1, kit).filter((l) => l.startsWith("- **"))).toHaveLength(6);
     expect(README_WHAT).toBe(HOME_SUB);
     // The banner (13 Nov, evening, owner) and the animated flow (15 Nov, Max), one line, now in the gallery.
@@ -151,7 +157,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(README).not.toContain("Text names only");
     expect(TRY_IT).toBe("Try it in 2 minutes.");
     expect(FILM_URL).toBe("https://youtu.be/gEUm8RlhZac");
-    expect(lines.findIndex((l) => l === "## The business hypothesis")).toBeLessThan(325); // 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes", +26 lines (305 as built)
+    expect(lines.findIndex((l) => l === "## The business hypothesis")).toBeLessThan(326 + navMarkdown().split("\n").length); // + the contents since 1 Dec 2026 (owner: clickable chapters); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes", +26 lines (305 as built)
   });
 
   it("opens Home under its heading with the idea, three figures, Try as the one primary button, Watch and Pilot, one sandbox line", () => {
