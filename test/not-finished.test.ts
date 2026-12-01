@@ -8,6 +8,7 @@ import { ASVS_DOC, ASVS_SAYS, NOT_FINISHED, NOT_FINISHED_ID, RED_TEAM_RECORD, ju
 import { securityPage } from "../src/redesign/security.js";
 import { MOVED } from "../src/servers/dashboard.js";
 import { TOUR_START_HREF } from "../src/redesign/tour.js";
+import { navMarkdown } from "../scripts/readme-nav-svg.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const README = read("README.md"), JUDGES = read("JUDGES.md");
@@ -21,7 +22,8 @@ describe("what is not finished", () => {
   it("is the same in the README, near the top, and in JUDGES.md, which the README's top links", () => {
     const at = README.indexOf(notFinishedMarkdown());
     expect(at).toBeGreaterThan(0);
-    expect(README.slice(0, at).split("\n").length).toBeLessThan(50);
+    // + the contents under the badges since 1 Dec 2026 (owner): eight lines, each a picture (scripts/readme-nav-svg.ts).
+    expect(README.slice(0, at).split("\n").length).toBeLessThan(50 + navMarkdown().split("\n").length + 1);
     expect(JUDGES).toContain(notFinishedMarkdown());
     const link = README.indexOf("**For judges:** [JUDGES.md](JUDGES.md)");
     expect(link).toBeGreaterThan(0);

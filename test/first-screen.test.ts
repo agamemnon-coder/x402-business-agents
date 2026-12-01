@@ -65,11 +65,14 @@ describe("the first screen (section D, 6 Nov)", () => {
     // 21 Nov, later (Max): the second row of badges right under the first.
     // Review, 21 Nov: the one-line value right under the first row (CI, OpenSSF, the partners, test money), the rest of
     // the badges under it.
-    expect(lines.slice(0, 18)).toEqual(['<div align="center">', "", lines[2]!, "", `# Purser · ${HERO}`, "", lines[6]!, "", `**${README_WHAT}**`, "", lines[10]!, "", readmeDemoLine(), "", pictures, "", links, ""]);
+    // 1 Dec 2026 (owner): the contents (scripts/readme-nav-svg.ts, test/readme-nav.test.ts) right under the badges.
+    const nav = navMarkdown().split("\n");
+    const k = nav.length + 1;
+    expect(lines.slice(0, 18 + k)).toEqual(['<div align="center">', "", lines[2]!, "", `# Purser · ${HERO}`, "", lines[6]!, "", `**${README_WHAT}**`, "", lines[10]!, "", ...nav, "", readmeDemoLine(), "", pictures, "", links, ""]);
     expect(lines[10]!.startsWith("[![Tests: from docs/assets/test-summary.json]")).toBe(true);
     expect(lines[2]!.includes('srcset="docs/assets/brand/purser-mark-dark.svg"><img src="docs/assets/brand/purser-mark.svg" alt="Purser"')).toBe(true);
     expect(lines[6]!.startsWith("[![CI](")).toBe(true);
-    const tracks = lines.slice(18, 24);
+    const tracks = lines.slice(18 + k, 24 + k);
     expect(tracks[0]).toBe("| Sponsor track | What ran live (test money) | Record |");
     expect(tracks[1]).toBe("|---|---|---|");
     expect(tracks.slice(2).map((l) => /^\| \*\*([^*]+)\*\*/.exec(l)?.[1])).toEqual(["Airwallex", "Visa", "Alta (formerly Metal)", "T:0"]);
@@ -94,8 +97,8 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(tracks.join("\n").replaceAll("Alta (formerly Metal)", "")).not.toMatch(/\bMetal\b/); // "Alta (formerly Metal)", never Metal alone
     // "Alta (formerly Metal)" at the first mention of Alta (here, the badge row's).
     expect(README.indexOf("Alta (formerly Metal)")).toBe(README.indexOf("Alta"));
-    expect(lines.slice(24, 27)).toEqual(["", "</div>", ""]);
-    const o = 0;
+    expect(lines.slice(24 + k, 27 + k)).toEqual(["", "</div>", ""]);
+    const o = k;
     // Under the centred top: the test-money alert, what Purser is, the glossary folded, then "The proof".
     expect(lines.slice(27 + o, 33 + o)).toEqual(["> [!IMPORTANT]", lines[28 + o]!, "", README_IS, "", "<details><summary><b>Words used here</b></summary>"]);
     expect(lines[28 + o]).toMatch(/^> \*\*Test money only\.\*\* Live: .* Simulated: /);
@@ -106,10 +109,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     // "The proof": the proof strip, the wall's line, the judges' table, the six lines of At a glance
     // (test/readme-glance.test.ts), the Kit 11 line, one engine two jobs, what stood at the submission.
     const proof = lines.indexOf("## The proof");
-    // 1 Dec 2026 (owner: clickable chapters that unfold into points): the contents sit right above "The proof", under
-    // "What is not finished" (scripts/readme-nav-svg.ts, test/readme-nav.test.ts).
-    const nav = navMarkdown().split("\n");
-    expect(lines.slice(proof - nav.length - 1, proof)).toEqual([...nav, ""]);
+
     expect(proof).toBeGreaterThan(lines.indexOf("</details>", 31 + o));
     const judges = lines.slice(lines.findIndex((l) => l.startsWith("| **For judges:**")));
     expect(judges[0]!.startsWith("| **For judges:** the four things every entry shows, and where every id is |")).toBe(true);
