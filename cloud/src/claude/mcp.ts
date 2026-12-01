@@ -544,7 +544,26 @@ const PROPOSE_TOOLS: Tool[] = [
 
 /** The tools this caller's token gives: reading always; proposing only with a token made to propose, never in the demo. */
 export function toolsFor(caller: Caller): Tool[] {
-  return caller.purpose === "claude-propose" ? [...READ_TOOLS, ...PROPOSE_TOOLS] : READ_TOOLS;
+  return caller.purpose === "claude-propose" || caller.purpose === PUBLIC_PURPOSE ? [...READ_TOOLS, ...PROPOSE_TOOLS] : READ_TOOLS;
+}
+
+/**
+ * Discovery without a token: an MCP directory or a client lists the tools before anyone signs in. tools/list shows every
+ * tool a token can have (reading, and proposing for a token made to propose), with ping and server/discover. Anything
+ * else, initialize included, still needs a token: a client that gets 401 on its first request starts OAuth, and no
+ * tool is ever called without one. The anonymous caller has no company and no database.
+ */
+export const PUBLIC_PURPOSE = "mcp-public";
+export const PUBLIC_METHODS: ReadonlySet<string> = new Set(["tools/list", "ping", "server/discover"]);
+export async function mcpPublicAnswer(origin: string, text: string, headers: Headers, now: Date): Promise<McpOut | null> {
+  let m: unknown;
+  try { m = JSON.parse(text); } catch { return null; }
+  if (!m || typeof m !== "object" || Array.isArray(m)) return null;
+  const method = (m as Rpc).method;
+  if (typeof method !== "string" || !PUBLIC_METHODS.has(method)) return null;
+  const caller = { tenantId: "", kind: "key", principal: "anonymous", scopes: new Set(), user: null, purpose: PUBLIC_PURPOSE } as unknown as Caller;
+  const db = new Proxy({}, { get() { throw new Error("the public MCP answer reads no database"); } }) as TenantDb;
+  return mcpAnswer({ origin, caller, db, now, company: "your company", engine: null, demo: false }, text, headers);
 }
 
 function instructions(c: McpCtx): string {

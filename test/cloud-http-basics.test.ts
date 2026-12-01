@@ -20,7 +20,7 @@ describe("401, 405 and the request id", () => {
   });
 
   it("/mcp keeps its own challenge (the protected resource metadata)", async () => {
-    const r = await c.req("POST", "/mcp", { body: { jsonrpc: "2.0", id: 1, method: "tools/list" }, headers: { origin: "null-omit" } });
+    const r = await c.req("POST", "/mcp", { body: { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } }, headers: { origin: "null-omit" } });
     expect(r.status).toBe(401);
     expect(r.res.headers.get("www-authenticate")).toMatch(/resource_metadata=/);
   });

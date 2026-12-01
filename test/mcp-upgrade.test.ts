@@ -337,7 +337,7 @@ describe("OAuth: complete metadata, and Client ID Metadata Documents (ChatGPT, C
     expect(as).toMatchObject({ issuer: ORIGIN, authorization_endpoint: `${ORIGIN}/oauth/authorize`, token_endpoint: `${ORIGIN}/oauth/token`, registration_endpoint: `${ORIGIN}/oauth/register`,
       response_types_supported: ["code"], grant_types_supported: ["authorization_code"], code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"],
       authorization_response_iss_parameter_supported: true, client_id_metadata_document_supported: true });
-    const r = await c.req("POST", "/mcp", { key: null, body: { jsonrpc: "2.0", id: 1, method: "tools/list" }, headers: { origin: "null-omit" } });
+    const r = await c.req("POST", "/mcp", { key: null, body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "company_overview", arguments: {} } }, headers: { origin: "null-omit" } });
     expect(r.res.headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource", scope="purser"`);
   });
 
