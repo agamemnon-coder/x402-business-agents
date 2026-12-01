@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:ae1a5d7f-4dd8-49c7-8adb-076d1a89c72b",
+  "serialNumber": "urn:uuid:52103055-b060-4ba8-9b04-64c3fbe49f36",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-30T11:56:51.629Z",
+    "timestamp": "2026-12-01T04:22:25.811Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -21,7 +21,7 @@
     "component": {
       "bom-ref": "x402-business-agents@1.6.0",
       "type": "library",
-      "name": "x402-business-agents",
+      "name": "agent-a0dc9007eb26a2ce1",
       "version": "1.6.0",
       "scope": "required",
       "description": "AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.",
@@ -108,14 +108,14 @@
       ]
     },
     {
-      "bom-ref": "@anthropic-ai/sdk@1.3.0",
+      "bom-ref": "@anthropic-ai/sdk@1.14.0",
       "type": "library",
       "name": "@anthropic-ai/sdk",
-      "version": "1.3.0",
+      "version": "1.14.0",
       "scope": "required",
       "author": "Anthropic",
       "description": "The official TypeScript library for the Anthropic API",
-      "purl": "pkg:npm/%40anthropic-ai/sdk@1.3.0",
+      "purl": "pkg:npm/%40anthropic-ai/sdk@1.14.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -125,7 +125,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-1.3.0.tgz"
+          "url": "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-1.14.0.tgz"
         },
         {
           "type": "vcs",
@@ -143,7 +143,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "93bcfd0652cb3f17d91fea2fedd4ba12768dff0899795f18353d4b65fae9007232ee863ba47af85338ab17d7f63a51ed1449d104e5fe01943dd58e5f2be4cf4f"
+          "content": "9c00d85d47797e7f59830da71e2d622b2b7f91bd5452dd5c37745b771108e978d30d3c5bc782cb1b81a732bc56c92f468174259453b200a4a214cde3a0334af4"
         }
       ],
       "licenses": [
@@ -750,6 +750,194 @@
         {
           "alg": "SHA-512",
           "content": "8c2b3d95d77b370ce98170c87fa3f7f8dac787dfec0fa0907711f28d023e87feab0cda3cf32a41c71cf8e540ee647cfdaf7b4dcfb37f5489d256855db57108e0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@noble/post-quantum@0.7.1",
+      "type": "library",
+      "name": "@noble/post-quantum",
+      "version": "0.7.1",
+      "scope": "required",
+      "author": "Paul Miller",
+      "description": "Auditable & minimal JS implementation of post-quantum cryptography: FIPS 203, 204, 205, Falcon",
+      "purl": "pkg:npm/%40noble/post-quantum@0.7.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@noble/post-quantum"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@noble/post-quantum/-/post-quantum-0.7.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/paulmillr/noble-post-quantum.git"
+        },
+        {
+          "type": "website",
+          "url": "https://paulmillr.com/noble/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/paulmillr/noble-post-quantum/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "f8ff7df35222027561fab99cb9ba33cd5c2b132dd7b0dfed3214e7bec8d5f550da6293a7342a96a8aa3614b5b16eef766077e3188944e579d6d7be542be967f9"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@noble/ciphers@2.4.0",
+      "type": "library",
+      "name": "@noble/ciphers",
+      "version": "2.4.0",
+      "scope": "required",
+      "author": "Paul Miller",
+      "description": "Audited & minimal JS implementation of Salsa20, ChaCha and AES",
+      "purl": "pkg:npm/%40noble/ciphers@2.4.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@noble/post-quantum/node_modules/@noble/ciphers"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@noble/ciphers/-/ciphers-2.4.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/paulmillr/noble-ciphers.git"
+        },
+        {
+          "type": "website",
+          "url": "https://paulmillr.com/noble/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/paulmillr/noble-ciphers/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0278c59f426ff7695a024bccae0865159ab8a9008837fe03c4557f7a8a2ab42d984e307b90178b312d93f4a257e039fe6555cb3b02b495282a0edc7d82fc6d8b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@noble/curves@2.4.0",
+      "type": "library",
+      "name": "@noble/curves",
+      "version": "2.4.0",
+      "scope": "required",
+      "author": "Paul Miller",
+      "description": "Audited & minimal JS implementation of elliptic curve cryptography",
+      "purl": "pkg:npm/%40noble/curves@2.4.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@noble/post-quantum/node_modules/@noble/curves"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@noble/curves/-/curves-2.4.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/paulmillr/noble-curves.git"
+        },
+        {
+          "type": "website",
+          "url": "https://paulmillr.com/noble/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/paulmillr/noble-curves/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3f8ffadb3ae07c7df70a7784dc39f85a1255036d98514d1e479d702886a7e0d551bf0b00d189cf4f0586a4d6e9b9a712ba399214bbf2ce9cae477d3e7dbab613"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@noble/hashes@2.4.0",
+      "type": "library",
+      "name": "@noble/hashes",
+      "version": "2.4.0",
+      "scope": "required",
+      "author": "Paul Miller",
+      "description": "Audited & minimal 0-dependency JS implementation of SHA, RIPEMD, BLAKE, HMAC, HKDF, PBKDF & Scrypt",
+      "purl": "pkg:npm/%40noble/hashes@2.4.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@noble/post-quantum/node_modules/@noble/hashes"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/paulmillr/noble-hashes.git"
+        },
+        {
+          "type": "website",
+          "url": "https://paulmillr.com/noble/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/paulmillr/noble-hashes/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "5f95da5566480424fb1c76469b923b6505c3c0b1be6c65ee4ab310016fbb66f97cee1d6499cd5907555244972951fa14ac6429e05928c66e6467e32cf9a5be78"
         }
       ],
       "licenses": [
@@ -1795,61 +1983,14 @@
       ]
     },
     {
-      "bom-ref": "@swc/helpers@0.5.23",
-      "type": "library",
-      "name": "@swc/helpers",
-      "version": "0.5.23",
-      "scope": "required",
-      "author": "강동윤",
-      "description": "External helpers for the swc project.",
-      "purl": "pkg:npm/%40swc/helpers@0.5.23",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@swc/helpers"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmjs.org/@swc/helpers/-/helpers-0.5.23.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/swc-project/swc.git"
-        },
-        {
-          "type": "website",
-          "url": "https://swc.rs"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/swc-project/swc/issues"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "e654ac30e4d751178f8250dfbee01052a9067a4f47836924b0e61acb69b4f9747ef9bd8d5982ffe2c5b2baf54122cf282a725ac64762f7085a2ffb2a375dda7f"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "@x402/core@2.30.0",
+      "bom-ref": "@x402/core@2.32.0",
       "type": "library",
       "name": "@x402/core",
-      "version": "2.30.0",
+      "version": "2.32.0",
       "scope": "required",
       "author": "x402 Foundation",
       "description": "x402 Payment Protocol",
-      "purl": "pkg:npm/%40x402/core@2.30.0",
+      "purl": "pkg:npm/%40x402/core@2.32.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1859,7 +2000,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@x402/core/-/core-2.30.0.tgz"
+          "url": "https://registry.npmjs.org/@x402/core/-/core-2.32.0.tgz"
         },
         {
           "type": "vcs",
@@ -1877,7 +2018,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "82f3310ae9b6425348ea323fdcd2f58ddae63a0b57f6c5845b14883a6788ebbff99dd389bd83ad3fb2592d23bca3c69ff8ef80f958618f36b534275ad32569a6"
+          "content": "1f24bcbdb691dd73fbf442004ca18cb7c78bd10978eb2adf543aedbf52279a5c78a89978354eb570999387fa5218e08921e6fb113361591fc64385ec59971020"
         }
       ],
       "licenses": [
@@ -1889,14 +2030,14 @@
       ]
     },
     {
-      "bom-ref": "@x402/evm@2.30.0",
+      "bom-ref": "@x402/evm@2.32.0",
       "type": "library",
       "name": "@x402/evm",
-      "version": "2.30.0",
+      "version": "2.32.0",
       "scope": "required",
       "author": "x402 Foundation",
       "description": "x402 Payment Protocol EVM Implementation",
-      "purl": "pkg:npm/%40x402/evm@2.30.0",
+      "purl": "pkg:npm/%40x402/evm@2.32.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1906,7 +2047,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@x402/evm/-/evm-2.30.0.tgz"
+          "url": "https://registry.npmjs.org/@x402/evm/-/evm-2.32.0.tgz"
         },
         {
           "type": "vcs",
@@ -1924,7 +2065,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "fe268407cdb438f25bd49914a9a093abdd05c236e6041feb005687ed900bd8099c7ac4953cefc58dd1c3db0997a81cd79049cf1bd7fa9b54ae3690ad56503d2d"
+          "content": "760b0162c506b3641e9b6355579424869c9627876cb22804e0b27aeb62ca70dd7ef4f2b105b5f6439976769ce49879975f3528c9aa46e72064621324724459ed"
         }
       ],
       "licenses": [
@@ -1936,14 +2077,14 @@
       ]
     },
     {
-      "bom-ref": "@x402/express@2.30.0",
+      "bom-ref": "@x402/express@2.32.0",
       "type": "library",
       "name": "@x402/express",
-      "version": "2.30.0",
+      "version": "2.32.0",
       "scope": "required",
       "author": "x402 Foundation",
       "description": "x402 Payment Protocol",
-      "purl": "pkg:npm/%40x402/express@2.30.0",
+      "purl": "pkg:npm/%40x402/express@2.32.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1953,7 +2094,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@x402/express/-/express-2.30.0.tgz"
+          "url": "https://registry.npmjs.org/@x402/express/-/express-2.32.0.tgz"
         },
         {
           "type": "vcs",
@@ -1971,7 +2112,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "33e9533d638fcb6b6a2610c31758a98e019673db933adfa82eb8322b108b1660ae4b8f0b6df5af35654e60081efe4488a3d2b9daff70fbd874b6887783b2579f"
+          "content": "68f643703b12200cba773e5899cba8b28051cb8b765540b0cde646fd2e5bc44ef165fc68bb245b9b733e9a550d1f29808f2e19fe536a2ba8ee9a645eefbd001b"
         }
       ],
       "licenses": [
@@ -2077,14 +2218,14 @@
       ]
     },
     {
-      "bom-ref": "@x402/fetch@2.30.0",
+      "bom-ref": "@x402/fetch@2.32.0",
       "type": "library",
       "name": "@x402/fetch",
-      "version": "2.30.0",
+      "version": "2.32.0",
       "scope": "required",
       "author": "x402 Foundation",
       "description": "x402 Payment Protocol Fetch Extension",
-      "purl": "pkg:npm/%40x402/fetch@2.30.0",
+      "purl": "pkg:npm/%40x402/fetch@2.32.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -2094,7 +2235,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@x402/fetch/-/fetch-2.30.0.tgz"
+          "url": "https://registry.npmjs.org/@x402/fetch/-/fetch-2.32.0.tgz"
         },
         {
           "type": "vcs",
@@ -2112,7 +2253,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "ac40bc08740de59167d96f5bd6667c66f472130f5991ce4bbae557a3508153dc373c2b503b773bf82852ec7b7d32f17ae894e270ade36b42a0505f9fa4286f34"
+          "content": "3310ea981c50cfa239356515bbdd1c4355d165ac808bca03a469650f0af08a1c5f00796813b7aa5e436e142f3421113705b3308fc87ae5a04468e6a2ab710151"
         }
       ],
       "licenses": [
@@ -2498,14 +2639,14 @@
       ]
     },
     {
-      "bom-ref": "better-sqlite3@13.0.3",
+      "bom-ref": "better-sqlite3@13.2.0",
       "type": "library",
       "name": "better-sqlite3",
-      "version": "13.0.3",
+      "version": "13.2.0",
       "scope": "required",
       "author": "Joshua Wise",
       "description": "The fastest and simplest library for SQLite in Node.js.",
-      "purl": "pkg:npm/better-sqlite3@13.0.3",
+      "purl": "pkg:npm/better-sqlite3@13.2.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -2515,7 +2656,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/better-sqlite3/-/better-sqlite3-13.0.3.tgz"
+          "url": "https://registry.npmjs.org/better-sqlite3/-/better-sqlite3-13.2.0.tgz"
         },
         {
           "type": "vcs",
@@ -2533,7 +2674,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "45b381c662c11bcbaf154735e57f7ef5215e98a710d1606e212055929ba2694076a9b942f145a51c48dd595a19f007614b09a8120b225ca7e8a57d0243168009"
+          "content": "67c43ff71fee3722b1035bf814da1dc88b51551c354de281ae68f7d89871851d1c78d70163ec0ca1bb7f06fecced3cf03c05e39d946d35a12c0139d465229665"
         }
       ],
       "licenses": [
@@ -2638,14 +2779,14 @@
       ]
     },
     {
-      "bom-ref": "brotli@1.3.3",
+      "bom-ref": "brotli@2.1.0",
       "type": "library",
       "name": "brotli",
-      "version": "1.3.3",
+      "version": "2.1.0",
       "scope": "required",
       "author": "Devon Govett",
       "description": "A port of the Brotli compression algorithm as used in WOFF2",
-      "purl": "pkg:npm/brotli@1.3.3",
+      "purl": "pkg:npm/brotli@2.1.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -2655,7 +2796,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/brotli/-/brotli-1.3.3.tgz"
+          "url": "https://registry.npmjs.org/brotli/-/brotli-2.1.0.tgz"
         },
         {
           "type": "vcs",
@@ -2673,7 +2814,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "a132a325d4a1983b865bde12cb26a842f0237f7d1d65a1e78c9f2e005faedbfbc626425b24f2404f580388e24fe6fd596fa7fd284c96ff51e9b9a5885ed1873e"
+          "content": "e0a02d3abe19de36884255f2f407ae695cf5bcf593c99e9e89062ee12b12cfa55c52c57a129cfa900dd57fb7931936aca5aaa59d02c1aaf928cca3f95b240c65"
         }
       ],
       "licenses": [
@@ -2915,53 +3056,6 @@
         {
           "license": {
             "id": "ISC"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "clone@2.1.2",
-      "type": "library",
-      "name": "clone",
-      "version": "2.1.2",
-      "scope": "required",
-      "author": "Paul Vorbach",
-      "description": "deep cloning of objects and arrays",
-      "purl": "pkg:npm/clone@2.1.2",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/clone"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmjs.org/clone/-/clone-2.1.2.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git://github.com/pvorb/node-clone.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/pvorb/node-clone#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/pvorb/node-clone/issues"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "dcf7bf085d4d9fde21ca1218a63b622e1742a04a33d03a90fbdf3c13d826784750665a23c6739bef8c1cb45caec16407ceac9ff57ec2ecc1bc8ee529a81253f3"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
           }
         }
       ]
@@ -3390,14 +3484,14 @@
       ]
     },
     {
-      "bom-ref": "dfa@1.2.0",
+      "bom-ref": "dfa@2.0.0",
       "type": "library",
       "name": "dfa",
-      "version": "1.2.0",
+      "version": "2.0.0",
       "scope": "required",
       "author": "Devon Govett",
       "description": "A state machine compiler",
-      "purl": "pkg:npm/dfa@1.2.0",
+      "purl": "pkg:npm/dfa@2.0.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -3407,7 +3501,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/dfa/-/dfa-1.2.0.tgz"
+          "url": "https://registry.npmjs.org/dfa/-/dfa-2.0.0.tgz"
         },
         {
           "type": "vcs",
@@ -3425,7 +3519,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "103de33fcb1a6b07854e37865fc1d03e3782d5863266cf7c8c6359c7a22206fc56ec91b9bf8f7691a980401de6db0a29d3b0af53f4509b370aafa6e0702e43fd"
+          "content": "e19fe2838258ffa0b25da3ef923b89bbbab9fba4a292e822c40ff5c1fff9d80f59f96389afc34529deb4a6fe8a0b0b1d55d0e608213726b1b03c563135cc3cc7"
         }
       ],
       "licenses": [
@@ -4044,14 +4138,14 @@
       ]
     },
     {
-      "bom-ref": "express-rate-limit@8.7.4",
+      "bom-ref": "express-rate-limit@8.7.5",
       "type": "library",
       "name": "express-rate-limit",
-      "version": "8.7.4",
+      "version": "8.7.5",
       "scope": "required",
       "author": "Nathan Friedly",
       "description": "Basic IP rate-limiting middleware for Express. Use to limit repeated requests to public APIs and/or endpoints such as password reset.",
-      "purl": "pkg:npm/express-rate-limit@8.7.4",
+      "purl": "pkg:npm/express-rate-limit@8.7.5",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -4061,7 +4155,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/express-rate-limit/-/express-rate-limit-8.7.4.tgz"
+          "url": "https://registry.npmjs.org/express-rate-limit/-/express-rate-limit-8.7.5.tgz"
         },
         {
           "type": "vcs",
@@ -4079,7 +4173,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "2ca057cd7ef4d30cf7cc018d3665678d12399846d890bbfb51b308e3ef576be24f720d94661e80818ff609987d46b26314ce6db42fcdd650fe2b3c85a192130b"
+          "content": "c22fafdfc731d84a83d099e113f7bbe28e6d16a29650e00f149220c848aa27cbf630da68380037908da15d8388f9833e1c4e72a9b740955c66d86a8e21e60e80"
         }
       ],
       "licenses": [
@@ -4279,14 +4373,14 @@
       ]
     },
     {
-      "bom-ref": "fontkit@2.0.4",
+      "bom-ref": "fontkit@3.0.0",
       "type": "library",
       "name": "fontkit",
-      "version": "2.0.4",
+      "version": "3.0.0",
       "scope": "required",
       "author": "Devon Govett",
       "description": "An advanced font engine for Node and the browser",
-      "purl": "pkg:npm/fontkit@2.0.4",
+      "purl": "pkg:npm/fontkit@3.0.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -4296,7 +4390,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/fontkit/-/fontkit-2.0.4.tgz"
+          "url": "https://registry.npmjs.org/fontkit/-/fontkit-3.0.0.tgz"
         },
         {
           "type": "vcs",
@@ -4314,7 +4408,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "b327ad41a75a5040cd77176e8206bd0a911855a408c4ec24ec6970656599d7dfffa96e331396e49ce29e3010d80004b09e96921ca2484d12cc17d9b57e9decea"
+          "content": "b234a49ad130e9160972f11b77e2c71cba761c50da5dd0226b64536da19c06eff941a0e1c73df9db8f5e1fd1b4ec4d0fcebb6590f17d1585c717a617c5c01ad7"
         }
       ],
       "licenses": [
@@ -5355,14 +5449,14 @@
       ]
     },
     {
-      "bom-ref": "linebreak@1.1.0",
+      "bom-ref": "linebreak@2.0.0",
       "type": "library",
       "name": "linebreak",
-      "version": "1.1.0",
+      "version": "2.0.0",
       "scope": "required",
       "author": "Devon Govett",
       "description": "An implementation of the Unicode Line Breaking Algorithm (UAX #14)",
-      "purl": "pkg:npm/linebreak@1.1.0",
+      "purl": "pkg:npm/linebreak@2.0.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -5372,7 +5466,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/linebreak/-/linebreak-1.1.0.tgz"
+          "url": "https://registry.npmjs.org/linebreak/-/linebreak-2.0.0.tgz"
         },
         {
           "type": "vcs",
@@ -5390,54 +5484,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "307a74dd4226795841ed766d8ddd04e27ebedf1af90eaffdc48ff9169b4693916b6c3477cda80f6b60d2e94f24b3fdc78db2961bd435336b9f3b3c55daa2d849"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "base64-js@0.0.8",
-      "type": "library",
-      "name": "base64-js",
-      "version": "0.0.8",
-      "scope": "required",
-      "author": "T. Jameson Little",
-      "description": "Base64 encoding/decoding in pure JS",
-      "purl": "pkg:npm/base64-js@0.0.8",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/linebreak/node_modules/base64-js"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmjs.org/base64-js/-/base64-js-0.0.8.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git://github.com/beatgammit/base64-js.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/beatgammit/base64-js#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/beatgammit/base64-js/issues"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "dd7480d9c47f87fef71339575dd53a60dc9c99823bfa489c4f192ce1e260da0dfd6e21d1f38b25836f9d7acfa9ee21d885b460fee7484b84c3e7759a6dc39493"
+          "content": "406e7a5a109987388b40d7d71863478b04050502e447277d2fcc423cd89338de69e8ac3a653fb370dfb8f9c837501ed0c86642a054d1f2f906e4d61e7ab8a885"
         }
       ],
       "licenses": [
@@ -6007,13 +6054,13 @@
       ]
     },
     {
-      "bom-ref": "ox@0.14.63",
+      "bom-ref": "ox@0.14.67",
       "type": "library",
       "name": "ox",
-      "version": "0.14.63",
+      "version": "0.14.67",
       "scope": "required",
       "description": "Ethereum Standard Library",
-      "purl": "pkg:npm/ox@0.14.63",
+      "purl": "pkg:npm/ox@0.14.67",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -6023,7 +6070,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/ox/-/ox-0.14.63.tgz"
+          "url": "https://registry.npmjs.org/ox/-/ox-0.14.67.tgz"
         },
         {
           "type": "vcs",
@@ -6041,7 +6088,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "4d2298375e756e82f502afefb05addf01baf77bbfea1342bf15ef3e1fe1041348c07ea210fc71b35b1c2b4a44b2341acf0bb982a2adfe6abc49532952057b68f"
+          "content": "eafe9497082c9a2c93ba3669d1a543b8df2e20102d97f41969d0400c5459db3a75f8233d4ea0f377eacf289e4f62f58f942bf3f09be83bd753af8dbed4f84184"
         }
       ],
       "licenses": [
@@ -6147,52 +6194,6 @@
       ]
     },
     {
-      "bom-ref": "pako@0.2.9",
-      "type": "library",
-      "name": "pako",
-      "version": "0.2.9",
-      "scope": "required",
-      "description": "zlib port to javascript - fast, modularized, with browser support",
-      "purl": "pkg:npm/pako@0.2.9",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/pako"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmjs.org/pako/-/pako-0.2.9.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/nodeca/pako.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/nodeca/pako"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/nodeca/pako/issues"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "35473068ac54c56ad92e90c6fb3ff165a0a04084e403f0efe15fd3e9bc3b54e37a9755f3fd59eb06aad88d9435d936a6287cc84d37ce1086148f8f32d8a5c898"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
       "bom-ref": "parseurl@1.3.3",
       "type": "library",
       "name": "parseurl",
@@ -6285,14 +6286,14 @@
       ]
     },
     {
-      "bom-ref": "pdfkit@0.20.2",
+      "bom-ref": "pdfkit@0.21.0",
       "type": "library",
       "name": "pdfkit",
-      "version": "0.20.2",
+      "version": "0.21.0",
       "scope": "required",
       "author": "Devon Govett",
       "description": "A JavaScript PDF generation library",
-      "purl": "pkg:npm/pdfkit@0.20.2",
+      "purl": "pkg:npm/pdfkit@0.21.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -6302,7 +6303,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/pdfkit/-/pdfkit-0.20.2.tgz"
+          "url": "https://registry.npmjs.org/pdfkit/-/pdfkit-0.21.0.tgz"
         },
         {
           "type": "vcs",
@@ -6320,7 +6321,101 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "43fc34dc80804325df1cd7d3b20d6e769d000deadd04dd2cedae9748f2fb27b468e8006769fa013820c1b2d20ef54d369afcc7115f07aef148c39895e5e8c844"
+          "content": "00ca9719fb0b55a73ec7f3b05d8edc19c44c6f3b69848626d4c6789087ab554294f5f8daea9036a713a6d9bc0a8acbadbbb1a0ff8613dad873d8eacd345626ce"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@noble/ciphers@2.4.0",
+      "type": "library",
+      "name": "@noble/ciphers",
+      "version": "2.4.0",
+      "scope": "required",
+      "author": "Paul Miller",
+      "description": "Audited & minimal JS implementation of Salsa20, ChaCha and AES",
+      "purl": "pkg:npm/%40noble/ciphers@2.4.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/pdfkit/node_modules/@noble/ciphers"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@noble/ciphers/-/ciphers-2.4.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/paulmillr/noble-ciphers.git"
+        },
+        {
+          "type": "website",
+          "url": "https://paulmillr.com/noble/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/paulmillr/noble-ciphers/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0278c59f426ff7695a024bccae0865159ab8a9008837fe03c4557f7a8a2ab42d984e307b90178b312d93f4a257e039fe6555cb3b02b495282a0edc7d82fc6d8b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@noble/hashes@2.4.0",
+      "type": "library",
+      "name": "@noble/hashes",
+      "version": "2.4.0",
+      "scope": "required",
+      "author": "Paul Miller",
+      "description": "Audited & minimal 0-dependency JS implementation of SHA, RIPEMD, BLAKE, HMAC, HKDF, PBKDF & Scrypt",
+      "purl": "pkg:npm/%40noble/hashes@2.4.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/pdfkit/node_modules/@noble/hashes"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/paulmillr/noble-hashes.git"
+        },
+        {
+          "type": "website",
+          "url": "https://paulmillr.com/noble/"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/paulmillr/noble-hashes/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "5f95da5566480424fb1c76469b923b6505c3c0b1be6c65ee4ab310016fbb66f97cee1d6499cd5907555244972951fa14ac6429e05928c66e6467e32cf9a5be78"
         }
       ],
       "licenses": [
@@ -6379,14 +6474,14 @@
       ]
     },
     {
-      "bom-ref": "png-js@2.0.0",
+      "bom-ref": "png-js@3.0.0",
       "type": "library",
       "name": "png-js",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "scope": "required",
       "author": "Devon Govett",
       "description": "A PNG decoder in JavaScript",
-      "purl": "pkg:npm/png-js@2.0.0",
+      "purl": "pkg:npm/png-js@3.0.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -6396,7 +6491,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/png-js/-/png-js-2.0.0.tgz"
+          "url": "https://registry.npmjs.org/png-js/-/png-js-3.0.0.tgz"
         },
         {
           "type": "vcs",
@@ -6414,7 +6509,14 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "19dcc9b9431ce994a9c45256571b4e1f56f3607ca6f933a7bdea948dbf952486d959b673ca24461622a16e289e95fa586e0325847561b09d054dacdfb9116430"
+          "content": "e1c5d757634f81a61d4a96bf1eb0376dd07dfde26b269a545b6902629424996398f7f274076b4a6b412c0f298899a0d989da15ee19e9f10c7a5babeaa1d0d7c2"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
         }
       ]
     },
@@ -7685,53 +7787,6 @@
       ]
     },
     {
-      "bom-ref": "tiny-inflate@1.0.3",
-      "type": "library",
-      "name": "tiny-inflate",
-      "version": "1.0.3",
-      "scope": "required",
-      "author": "Devon Govett",
-      "description": "A tiny inflate implementation",
-      "purl": "pkg:npm/tiny-inflate@1.0.3",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/tiny-inflate"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmjs.org/tiny-inflate/-/tiny-inflate-1.0.3.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git://github.com/devongovett/tiny-inflate.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/devongovett/tiny-inflate"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/devongovett/tiny-inflate/issues"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "a646357e3d5c2876f6b1e583cb4075e87796c9cce5240f7f596deeddce33fcd8960ec3b70ce5390fb9e14cb13d085d325effd064563bb042668f6e1d2be46bab"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
       "bom-ref": "toidentifier@1.0.1",
       "type": "library",
       "name": "toidentifier",
@@ -8107,14 +8162,14 @@
       ]
     },
     {
-      "bom-ref": "unicode-properties@1.4.1",
+      "bom-ref": "unicode-properties@2.0.2",
       "type": "library",
       "name": "unicode-properties",
-      "version": "1.4.1",
+      "version": "2.0.2",
       "scope": "required",
       "author": "Devon Govett",
       "description": "Provides fast access to unicode character properties",
-      "purl": "pkg:npm/unicode-properties@1.4.1",
+      "purl": "pkg:npm/unicode-properties@2.0.2",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -8124,7 +8179,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/unicode-properties/-/unicode-properties-1.4.1.tgz"
+          "url": "https://registry.npmjs.org/unicode-properties/-/unicode-properties-2.0.2.tgz"
         },
         {
           "type": "vcs",
@@ -8142,7 +8197,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "08b8c208b43a52e3315a76c8ca5922b1b463df5ab11cf02eaef7a76bfd22c1255b4361b5558e7f1e357421169b3846c31e5cd9951742ac3e0d841d09b54e343e"
+          "content": "ecc58ec410ba693ffec5e30a8dd9e9dc612e00c2e6bb4b91183de300ddcfac69e32b29e77a595592f43a39875e48807049da3aefecef82cd7fffb41e9dbf6248"
         }
       ],
       "licenses": [
@@ -8154,14 +8209,14 @@
       ]
     },
     {
-      "bom-ref": "unicode-trie@2.0.0",
+      "bom-ref": "unicode-trie@3.0.0",
       "type": "library",
       "name": "unicode-trie",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "scope": "required",
       "author": "Devon Govett",
       "description": "Unicode Trie data structure for fast character metadata lookup, ported from ICU",
-      "purl": "pkg:npm/unicode-trie@2.0.0",
+      "purl": "pkg:npm/unicode-trie@3.0.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -8171,7 +8226,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/unicode-trie/-/unicode-trie-2.0.0.tgz"
+          "url": "https://registry.npmjs.org/unicode-trie/-/unicode-trie-3.0.0.tgz"
         },
         {
           "type": "vcs",
@@ -8189,7 +8244,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "c7b6dcefac746e6e29adfd552e0efdba10332b0f0355ba0295237957126e43e2ca0ce5445bd09d1fe558ed23febd7ef109842acf3810a45ab3d79cde2ef02d65"
+          "content": "0b2fbb108a68a5543b642559f1d168d5f99393594730dc58eb649e121c6c54498849912bc841a02922f3cfacfaa6ab895d7a296a67e98b6033b03089eca98038"
         }
       ],
       "licenses": [
@@ -8342,13 +8397,13 @@
       ]
     },
     {
-      "bom-ref": "viem@2.57.17",
+      "bom-ref": "viem@2.58.8",
       "type": "library",
       "name": "viem",
-      "version": "2.57.17",
+      "version": "2.58.8",
       "scope": "required",
       "description": "TypeScript Interface for Ethereum",
-      "purl": "pkg:npm/viem@2.57.17",
+      "purl": "pkg:npm/viem@2.58.8",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -8358,7 +8413,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/viem/-/viem-2.57.17.tgz"
+          "url": "https://registry.npmjs.org/viem/-/viem-2.58.8.tgz"
         },
         {
           "type": "vcs",
@@ -8376,7 +8431,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "c8832a3682a85403305fecd56ea9317eaabba9b18798a5d989d87fc5f56988f4c99406db0c374320c1f9743416c6165c8f9e8bf2d3cec2c208c45eb5f0ff933a"
+          "content": "91004ff63da090bd63f9e088577aacf9c7d2d8dbe5b65357d81709d82d6a2a50888cfea26eabc895948937c389f8247c8ffa49a545281bdef5efdba939b730de"
         }
       ],
       "licenses": [
@@ -9049,24 +9104,25 @@
     {
       "ref": "x402-business-agents@1.6.0",
       "dependsOn": [
-        "@anthropic-ai/sdk@1.3.0",
+        "@anthropic-ai/sdk@1.14.0",
         "@metalntwx/metal-agent@0.3.3",
         "@metalntwx/metal-pay@0.3.4",
         "@metalntwx/metal-ts@0.3.2",
         "@modelcontextprotocol/sdk@1.32.2",
+        "@noble/post-quantum@0.7.1",
         "@simplewebauthn/server@14.1.0",
-        "@x402/core@2.30.0",
-        "@x402/evm@2.30.0",
-        "@x402/express@2.30.0",
-        "@x402/fetch@2.30.0",
-        "better-sqlite3@13.0.3",
+        "@x402/core@2.32.0",
+        "@x402/evm@2.32.0",
+        "@x402/express@2.32.0",
+        "@x402/fetch@2.32.0",
+        "better-sqlite3@13.2.0",
         "express@5.3.0",
-        "express-rate-limit@8.7.4",
+        "express-rate-limit@8.7.5",
         "http-message-sig@0.3.0",
-        "pdfkit@0.20.2",
+        "pdfkit@0.21.0",
         "qrcode@1.5.4",
         "unpdf@1.9.1",
-        "viem@2.57.17",
+        "viem@2.58.8",
         "zod@4.6.7"
       ]
     },
@@ -9075,7 +9131,7 @@
       "dependsOn": []
     },
     {
-      "ref": "@anthropic-ai/sdk@1.3.0",
+      "ref": "@anthropic-ai/sdk@1.14.0",
       "dependsOn": [
         "zod@4.6.7",
         "standardwebhooks@1.1.1",
@@ -9106,18 +9162,18 @@
         "@metalntwx/metal-ts@0.3.2",
         "@metalntwx/metal-pay@0.3.3",
         "@modelcontextprotocol/sdk@1.32.1",
-        "@x402/core@2.30.0",
-        "viem@2.57.17",
+        "@x402/core@2.32.0",
+        "viem@2.58.8",
         "zod@4.6.7"
       ]
     },
     {
       "ref": "@metalntwx/metal-pay@0.3.3",
       "dependsOn": [
-        "@x402/core@2.30.0",
-        "@x402/evm@2.30.0",
-        "@x402/fetch@2.30.0",
-        "viem@2.57.17",
+        "@x402/core@2.32.0",
+        "@x402/evm@2.32.0",
+        "@x402/fetch@2.32.0",
+        "viem@2.58.8",
         "@noble/curves@1.9.7"
       ]
     },
@@ -9131,7 +9187,7 @@
         "eventsource@3.0.7",
         "eventsource-parser@3.1.1",
         "express@5.3.0",
-        "express-rate-limit@8.7.4",
+        "express-rate-limit@8.7.5",
         "hono@4.13.18",
         "jose@6.2.13",
         "json-schema-typed@8.0.2",
@@ -9144,17 +9200,17 @@
     {
       "ref": "@metalntwx/metal-pay@0.3.4",
       "dependsOn": [
-        "@x402/core@2.30.0",
-        "@x402/evm@2.30.0",
-        "@x402/fetch@2.30.0",
-        "viem@2.57.17",
+        "@x402/core@2.32.0",
+        "@x402/evm@2.32.0",
+        "@x402/fetch@2.32.0",
+        "viem@2.58.8",
         "@noble/curves@1.9.7"
       ]
     },
     {
       "ref": "@metalntwx/metal-ts@0.3.2",
       "dependsOn": [
-        "viem@2.57.17"
+        "viem@2.58.8"
       ]
     },
     {
@@ -9167,7 +9223,7 @@
         "eventsource@3.0.7",
         "eventsource-parser@3.1.1",
         "express@5.3.0",
-        "express-rate-limit@8.7.4",
+        "express-rate-limit@8.7.5",
         "hono@4.13.18",
         "jose@6.2.13",
         "json-schema-typed@8.0.2",
@@ -9189,6 +9245,28 @@
     },
     {
       "ref": "@noble/hashes@1.8.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@noble/post-quantum@0.7.1",
+      "dependsOn": [
+        "@noble/ciphers@2.4.0",
+        "@noble/curves@2.4.0",
+        "@noble/hashes@2.4.0"
+      ]
+    },
+    {
+      "ref": "@noble/ciphers@2.4.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@noble/curves@2.4.0",
+      "dependsOn": [
+        "@noble/hashes@2.4.0"
+      ]
+    },
+    {
+      "ref": "@noble/hashes@2.4.0",
       "dependsOn": []
     },
     {
@@ -9359,7 +9437,7 @@
     {
       "ref": "@signinwithethereum/siwe@4.2.1",
       "dependsOn": [
-        "viem@2.57.17",
+        "viem@2.58.8",
         "@signinwithethereum/siwe-parser@4.2.1"
       ]
     },
@@ -9390,31 +9468,25 @@
       "dependsOn": []
     },
     {
-      "ref": "@swc/helpers@0.5.23",
-      "dependsOn": [
-        "tslib@2.8.1"
-      ]
-    },
-    {
-      "ref": "@x402/core@2.30.0",
+      "ref": "@x402/core@2.32.0",
       "dependsOn": [
         "zod@4.6.7"
       ]
     },
     {
-      "ref": "@x402/evm@2.30.0",
+      "ref": "@x402/evm@2.32.0",
       "dependsOn": [
-        "viem@2.57.17",
+        "viem@2.58.8",
         "zod@4.6.7",
-        "@x402/core@2.30.0"
+        "@x402/core@2.32.0"
       ]
     },
     {
-      "ref": "@x402/express@2.30.0",
+      "ref": "@x402/express@2.32.0",
       "dependsOn": [
         "express@5.3.0",
-        "@x402/core@2.30.0",
-        "@x402/extensions@2.30.0"
+        "@x402/extensions@2.30.0",
+        "@x402/core@2.32.0"
       ]
     },
     {
@@ -9425,9 +9497,9 @@
         "@signinwithethereum/siwe@4.2.1",
         "jose@5.10.0",
         "tweetnacl@1.0.3",
-        "viem@2.57.17",
+        "viem@2.58.8",
         "zod@4.6.7",
-        "@x402/core@2.30.0"
+        "@x402/core@2.32.0"
       ]
     },
     {
@@ -9435,9 +9507,9 @@
       "dependsOn": []
     },
     {
-      "ref": "@x402/fetch@2.30.0",
+      "ref": "@x402/fetch@2.32.0",
       "dependsOn": [
-        "@x402/core@2.30.0"
+        "@x402/core@2.32.0"
       ]
     },
     {
@@ -9484,7 +9556,7 @@
       "dependsOn": []
     },
     {
-      "ref": "better-sqlite3@13.0.3",
+      "ref": "better-sqlite3@13.2.0",
       "dependsOn": [
         "node-addon-api@8.9.2"
       ]
@@ -9507,7 +9579,7 @@
       "dependsOn": []
     },
     {
-      "ref": "brotli@1.3.3",
+      "ref": "brotli@2.1.0",
       "dependsOn": [
         "base64-js@1.5.1"
       ]
@@ -9541,10 +9613,6 @@
         "strip-ansi@6.0.1",
         "wrap-ansi@6.2.0"
       ]
-    },
-    {
-      "ref": "clone@2.1.2",
-      "dependsOn": []
     },
     {
       "ref": "color-convert@2.0.1",
@@ -9588,7 +9656,7 @@
       "dependsOn": []
     },
     {
-      "ref": "dfa@1.2.0",
+      "ref": "dfa@2.0.0",
       "dependsOn": []
     },
     {
@@ -9680,7 +9748,7 @@
       ]
     },
     {
-      "ref": "express-rate-limit@8.7.4",
+      "ref": "express-rate-limit@8.7.5",
       "dependsOn": [
         "express@5.3.0",
         "ip-address@10.7.5"
@@ -9709,16 +9777,14 @@
       ]
     },
     {
-      "ref": "fontkit@2.0.4",
+      "ref": "fontkit@3.0.0",
       "dependsOn": [
-        "@swc/helpers@0.5.23",
-        "brotli@1.3.3",
-        "clone@2.1.2",
-        "dfa@1.2.0",
+        "brotli@2.1.0",
+        "dfa@2.0.0",
+        "fflate@0.8.3",
         "restructure@3.0.2",
-        "tiny-inflate@1.0.3",
-        "unicode-properties@1.4.1",
-        "unicode-trie@2.0.0"
+        "unicode-properties@2.0.2",
+        "unicode-trie@3.0.0"
       ]
     },
     {
@@ -9841,15 +9907,10 @@
       "dependsOn": []
     },
     {
-      "ref": "linebreak@1.1.0",
+      "ref": "linebreak@2.0.0",
       "dependsOn": [
-        "base64-js@0.0.8",
-        "unicode-trie@2.0.0"
+        "unicode-trie@3.0.0"
       ]
-    },
-    {
-      "ref": "base64-js@0.0.8",
-      "dependsOn": []
     },
     {
       "ref": "math-intrinsics@1.1.0",
@@ -9908,7 +9969,7 @@
       ]
     },
     {
-      "ref": "ox@0.14.63",
+      "ref": "ox@0.14.67",
       "dependsOn": [
         "@adraffy/ens-normalize@1.11.1",
         "@noble/ciphers@1.3.0",
@@ -9930,10 +9991,6 @@
       "dependsOn": []
     },
     {
-      "ref": "pako@0.2.9",
-      "dependsOn": []
-    },
-    {
       "ref": "parseurl@1.3.3",
       "dependsOn": []
     },
@@ -9942,22 +9999,30 @@
       "dependsOn": []
     },
     {
-      "ref": "pdfkit@0.20.2",
+      "ref": "pdfkit@0.21.0",
       "dependsOn": [
-        "@noble/ciphers@1.3.0",
-        "@noble/hashes@1.8.0",
+        "@noble/ciphers@2.4.0",
+        "@noble/hashes@2.4.0",
         "fflate@0.8.3",
-        "fontkit@2.0.4",
-        "linebreak@1.1.0",
-        "png-js@2.0.0"
+        "fontkit@3.0.0",
+        "linebreak@2.0.0",
+        "png-js@3.0.0"
       ]
+    },
+    {
+      "ref": "@noble/ciphers@2.4.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "@noble/hashes@2.4.0",
+      "dependsOn": []
     },
     {
       "ref": "pkce-challenge@5.0.1",
       "dependsOn": []
     },
     {
-      "ref": "png-js@2.0.0",
+      "ref": "png-js@3.0.0",
       "dependsOn": [
         "fflate@0.8.3"
       ]
@@ -10137,10 +10202,6 @@
       "dependsOn": []
     },
     {
-      "ref": "tiny-inflate@1.0.3",
-      "dependsOn": []
-    },
-    {
       "ref": "toidentifier@1.0.1",
       "dependsOn": []
     },
@@ -10179,17 +10240,15 @@
       "dependsOn": []
     },
     {
-      "ref": "unicode-properties@1.4.1",
+      "ref": "unicode-properties@2.0.2",
       "dependsOn": [
-        "base64-js@1.5.1",
-        "unicode-trie@2.0.0"
+        "unicode-trie@3.0.0"
       ]
     },
     {
-      "ref": "unicode-trie@2.0.0",
+      "ref": "unicode-trie@3.0.0",
       "dependsOn": [
-        "pako@0.2.9",
-        "tiny-inflate@1.0.3"
+        "fflate@0.8.3"
       ]
     },
     {
@@ -10205,7 +10264,7 @@
       "dependsOn": []
     },
     {
-      "ref": "viem@2.57.17",
+      "ref": "viem@2.58.8",
       "dependsOn": [
         "@noble/curves@1.9.1",
         "@noble/hashes@1.8.0",
@@ -10213,7 +10272,7 @@
         "@scure/bip39@1.6.0",
         "abitype@1.2.3",
         "isows@1.0.7",
-        "ox@0.14.63",
+        "ox@0.14.67",
         "ws@8.21.0"
       ]
     },
