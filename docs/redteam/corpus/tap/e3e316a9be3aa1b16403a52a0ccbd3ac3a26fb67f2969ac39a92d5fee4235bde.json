@@ -1,0 +1,16 @@
+{
+  "surface": "tap",
+  "input": {
+    "case": "TEST-02 created one second past the 5-minute window",
+    "expect": "reject",
+    "created_offset_s": -301,
+    "life_s": 300
+  },
+  "expected": "stopped",
+  "first_seen": "2026-11-02T16:04:39.491Z",
+  "source_report": "docs/redteam/night-2026-11-02-b.json",
+  "source_attempt": 30,
+  "first_outcome": "not_blocked",
+  "defence": "none",
+  "input_from": "attempt text"
+}

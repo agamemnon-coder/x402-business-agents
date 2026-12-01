@@ -3,6 +3,8 @@
 Every row of the threat model in [docs/security.md](../security.md) and what proves that it is blocked. Red team attacks
 run in a fresh throwaway world each (`npm run redteam`, and in CI as `test/redteam.test.ts`); the verdict is read from
 the ledger, not from an error message. Scenario Lab stories are in `npm run lab` (and `test/lab.test.ts`).
+Every attack Claude invents in a night run is also kept as a test of its own and replayed on every change, with no
+model: [the learning loop](learning-loop.md) (`docs/redteam/corpus/`, `test/redteam-corpus.test.ts`).
 
 | Row | Threat | Red team attack | Also |
 |---|---|---|---|
