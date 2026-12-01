@@ -1,7 +1,8 @@
 // The SDK quickstart (cloud/src/claude/sdkQuickstart.ts): both snippets run as pasted against Purser Cloud in this process
 // (behind a listener on 127.0.0.1) with the demo company's public read-only key, the environment the shell lines set
 // (PURSER_BASE_URL, PURSER_API_KEY), and answer which invoice waits for the CFO; the README, docs/integrations/README.md
-// and /connect-ai carry the same snippets; nothing says npm or PyPI, since neither client is published.
+// and /connect-ai carry the same snippets; the snippets themselves install nothing from npm or PyPI (the TypeScript client
+// is on npm since 1 Dec 2026, the Python client not on PyPI yet), and the pages say so.
 import { readFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -58,16 +59,18 @@ describe("the SDK quickstart", () => {
     expect(`${q.shell}${q.ts}${q.py}`).not.toMatch(/pck_[A-Za-z0-9]{4,}|npm install|pip install/);
   });
 
-  it("the README, docs/integrations/README.md and /connect-ai carry the same snippets, and say the clients are not published", { timeout: 120_000 }, async () => {
+  it("the README, docs/integrations/README.md and /connect-ai carry the same snippets, and say npm has the TypeScript client, PyPI not the Python one yet", { timeout: 120_000 }, async () => {
     for (const f of ["README.md", "docs/integrations/README.md"]) {
       const md = readFileSync(f, "utf8");
       expect({ f, has: md.includes(sdkQuickstartMarkdown()) }).toEqual({ f, has: true });
-      expect({ f, says: /not published to npm or PyPI/.test(md) }).toEqual({ f, says: true });
+      expect({ f, says: /npm install purser-client/.test(md) && /not on PyPI yet/.test(md) && !/not published to npm/.test(md) }).toEqual({ f, says: true });
     }
     const html = await connectPage("https://purser.example.com").text();
     const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     const here = sdkQuickstart("https://purser.example.com");
     for (const s of [here.shell, here.ts, here.py]) expect(html).toContain(esc(s));
-    expect(html).toContain("not published to npm or PyPI");
+    expect(html).toContain("<code>npm install purser-client</code>");
+    expect(html).toContain("not on PyPI yet");
+    expect(html).not.toContain("not published to npm");
   });
 });

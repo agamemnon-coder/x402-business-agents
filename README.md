@@ -100,7 +100,7 @@ flowchart LR
   RAIL --> BK["Books<br/>T:0 · Moneybird (sandboxes)"]:::proof
   BK --> LOG["Hash-chained audit log"]:::proof --> ANC["Head anchored on Alta testnet<br/>npm run verify-all"]:::proof
   classDef purser fill:#246bdd,stroke:#89b5fc,color:#fff
-  classDef agent fill:#356fcd,stroke:#818cf8,color:#fff
+  classDef agent fill:#356fcd,stroke:#89b5fc,color:#fff
   classDef paid fill:#047857,stroke:#34d399,color:#fff
   classDef refused fill:#be123c,stroke:#fb7185,color:#fff
   classDef testmoney fill:#b45309,stroke:#fbbf24,color:#fff
@@ -296,7 +296,7 @@ The full suite, `npm test` (about 8 to 9 min on a laptop): **10239 tests passing
 2. **Look around a company:** [Purser Cloud as a guest](https://purser-try.max-31b.workers.dev/), then *Try as guest*: the demo company's dashboard and books, read-only, made-up data, test money.
 3. **Ask your own AI:** add the remote MCP server `https://purser-try.max-31b.workers.dev/mcp` and choose the demo company (public token `purser-demo-read-only`): ask "what's waiting for the CFO?". It reads; it cannot approve or pay ([Connect any AI](#more)). Everything else Purser connects to, each labelled: [Connect Purser to anything](docs/integrations/README.md).
 
-**From code, the same question:** the TypeScript and Python clients ([sdk/typescript](sdk/typescript/README.md), [sdk/python](sdk/python/README.md)), no dependencies, run from a clone: not published to npm or PyPI. As pasted they read purser-try's demo company; your own key needs the read scope. Neither can approve.
+**From code, the same question:** the TypeScript and Python clients ([sdk/typescript](sdk/typescript/README.md), [sdk/python](sdk/python/README.md)), no dependencies. TypeScript: `npm install purser-client`; Python: not on PyPI yet, so the snippets run from a clone. As pasted they read purser-try's demo company; your own key needs the read scope. Neither can approve.
 
 ```sh
 git clone --filter=blob:none https://github.com/agamemnon-coder/x402-business-agents purser && cd purser   # the history holds old films: fetch only what you check out

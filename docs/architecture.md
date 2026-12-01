@@ -51,7 +51,7 @@ flowchart LR
   P3 -- "one cent changed" --> X["Refused<br/>nothing paid"]
   P4 --> L[("Hash-chained audit log<br/>head anchored on Alta testnet")]
   classDef purser fill:#246bdd,stroke:#89b5fc,color:#fff
-  classDef agent fill:#356fcd,stroke:#818cf8,color:#fff
+  classDef agent fill:#356fcd,stroke:#89b5fc,color:#fff
   classDef refused fill:#be123c,stroke:#fb7185,color:#fff
   classDef testmoney fill:#b45309,stroke:#fbbf24,color:#fff
   classDef proof fill:#334155,stroke:#94a3b8,color:#fff

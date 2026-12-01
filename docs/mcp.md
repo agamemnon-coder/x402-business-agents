@@ -6,7 +6,7 @@
 
 **Connect any MCP client to Purser Cloud: every tool, resource, prompt and error code; read and propose only.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![MCP 2026-07-28, and 2025-11-25 back to 2024-11-05](https://img.shields.io/badge/MCP-2026--07--28_%C2%B7_back_to_2024--11--05-6099f4?style=flat-square&labelColor=1f2937)](#connect)&nbsp;[![Tools: 15 read, 2 for a token made to propose](https://img.shields.io/badge/tools-15_read_%C2%B7_2_propose-5996f9?style=flat-square&labelColor=1f2937)](#tools)&nbsp;[![Approve or pay over MCP: never, for any token](https://img.shields.io/badge/approve_or_pay_over_MCP-never%2C_for_any_token-f43f5e?style=flat-square&labelColor=1f2937)](#the-safety-model)&nbsp;[![Sign-in: OAuth 2.1 with PKCE, or a bearer token](https://img.shields.io/badge/sign--in-OAuth_2.1_%2B_PKCE-0ea5e9?style=flat-square&labelColor=1f2937)](#connect)&nbsp;[![MCP Registry: server.json describes it; not published](https://img.shields.io/badge/MCP_Registry-described%2C_not_published-f59e0b?style=flat-square&labelColor=1f2937)](#the-mcp-registry)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![MCP 2026-07-28, and 2025-11-25 back to 2024-11-05](https://img.shields.io/badge/MCP-2026--07--28_%C2%B7_back_to_2024--11--05-6099f4?style=flat-square&labelColor=1f2937)](#connect)&nbsp;[![Tools: 15 read, 2 for a token made to propose](https://img.shields.io/badge/tools-15_read_%C2%B7_2_propose-5996f9?style=flat-square&labelColor=1f2937)](#tools)&nbsp;[![Approve or pay over MCP: never, for any token](https://img.shields.io/badge/approve_or_pay_over_MCP-never%2C_for_any_token-f43f5e?style=flat-square&labelColor=1f2937)](#the-safety-model)&nbsp;[![Sign-in: OAuth 2.1 with PKCE, or a bearer token](https://img.shields.io/badge/sign--in-OAuth_2.1_%2B_PKCE-0ea5e9?style=flat-square&labelColor=1f2937)](#connect)&nbsp;[![MCP Registry: listed as io.github.agamemnon-coder/purser](https://img.shields.io/badge/MCP_Registry-listed-10b981?style=flat-square&labelColor=1f2937)](#the-mcp-registry)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
 
 [Connect](#connect) · [Tools](#tools) · [Resources and prompts](#resources-and-prompts) · [Errors](#errors) · [Safety model](#the-safety-model) · [A proposal](#how-a-proposal-reaches-the-cfo) · [Registry](#the-mcp-registry) · [Tests](#the-tests-that-hold-this-page)
 
@@ -63,6 +63,8 @@ deployed last. Live checks, dated:
 - 13 November 2026, 06:57 UTC: `tools/list` on the hosted cloud with the demo token answered the 7 read tools deployed
   then. The same morning the owner added Purser as a connector in the Claude iOS app.
 - 14 November 2026, 14:44 UTC: `tools/list` there answered HTTP 200 with 14 read tools, each marked read-only.
+- 1 December 2026, 11:01 UTC: with the demo token, `initialize` answered server version 1.6.0, `tools/list` the 15
+  read tools of the table below, each marked read-only, and `prompts/list` the five prompts.
 
 The error codes and the `purser://connection` resource below were added on 19 November 2026. They are checked by the
 tests listed at the end, on a cloud in the test process, not against the hosted cloud.
@@ -212,8 +214,8 @@ The list is `ERROR_CODES` in [`cloud/src/claude/mcp.ts`](../cloud/src/claude/mcp
    `propose_invoice_payment` and `payment_proposal`. No token gets a tool that approves, pays, changes a limit, adds a
    supplier or writes to the books: such a tool does not exist. A call to one by name (`approve_payment`,
    `pay_invoice`, `set_card_limit` …) is refused with `not_available_over_mcp`, and the refusal says why. A name about
-  moving money or currency (`create_transfer`, `convert_currency`, `propose_fx` …) also carries
-  `data.next_tool: "route_money_out"`.
+   moving money or currency (`create_transfer`, `convert_currency`, `propose_fx` …) also carries
+   `data.next_tool: "route_money_out"`.
 2. **The CFO's passkey is the only approval.** Approving a payment is a WebAuthn signature, by the CFO's passkey, over
    the payment's exact terms. No token can make one, and an AI never sees the challenge the passkey signs.
 3. **The demo company proposes nothing.** Its public token reads made-up data.
@@ -271,9 +273,10 @@ Registry and is described in [agent-api.md](agent-api.md).
 
 [`server.json`](../server.json) describes this server for the official MCP Registry (schema 2025-12-11):
 `io.github.agamemnon-coder/purser`, a remote-only server at the hosted cloud's `/mcp`, its `Authorization` header
-optional and secret, filled from one secret variable (`Bearer {connector_token}`). It is not published; publishing is
-a step for the owner ([connect-claude.md](connect-claude.md#the-mcp-registry)). Its `version` and
-the server's `SERVER_VERSION` are held equal by a test.
+optional and secret, filled from one secret variable (`Bearer {connector_token}`). It is listed in the registry: 1.1.0
+first (13 November 2026), 1.6.0 the latest (1 December 2026), as the registry's API answered on 1 December. Each
+release publishes it through `mcp-publish.yml` ([connect-claude.md](connect-claude.md#the-mcp-registry)). Its `version`
+and the server's `SERVER_VERSION` are held equal by a test.
 
 ## The tests that hold this page
 

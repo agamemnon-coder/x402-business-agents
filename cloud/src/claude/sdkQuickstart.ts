@@ -1,7 +1,7 @@
 // The SDK quickstart, one source for /connect-ai, the README and docs/integrations/README.md (test/sdk-quickstart.test.ts
 // checks the two documents carry it word for word and runs both snippets against Purser Cloud in-process). One question:
-// which invoices wait for the CFO. The clients (sdk/typescript, sdk/python) are not published to npm or PyPI: they run
-// from a clone of the repository.
+// which invoices wait for the CFO. The TypeScript client is on npm (purser-client, since 1 Dec 2026); the Python client
+// is not on PyPI yet, so the snippets run from a clone of the repository.
 //
 // The snippets run as pasted against the public demo: the demo company's public read-only API key (cloud/src/auth.ts
 // DEMO_API_KEY: GET on the read API only, made-up data). On your own Purser Cloud, a pck_ key with the read scope.

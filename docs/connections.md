@@ -115,7 +115,7 @@ and switches a hook back on. Only Slack's and Microsoft's documented hosts are a
 Purser Cloud's own link; never an approve action, a secret or a bank detail. The URL is never shown again or exported.
 A team can still relay the signed webhook into chat itself with `chatMessage(event, "slack" | "teams")` in
 `cloud/src/connections.ts`. The buttons only open Purser Cloud; there is nothing to approve in chat.
-Approval alerts (docs/cloud.md, Approval alerts) post the same formats straight to a Slack or Teams incoming webhook an
+Approval alerts ([cloud.md](cloud.md#approval-alerts)) post the same formats straight to a Slack or Teams incoming webhook an
 owner sets in Connections, Alerts, with the payee and why the payment waits added; built and tested with stand-ins, not
 yet sent live.
 

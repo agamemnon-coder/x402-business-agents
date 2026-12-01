@@ -6,8 +6,8 @@ of a line or two and a link to its guide. Purser Cloud shows the same list (its 
 `GET /v1/connections` (`cloud/src/connections.ts`), and `test/connections-hub.test.ts` holds this page to it.
 
 **The rule behind all of them.** An agent or an integration may **read** and **propose**. Only the CFO's **passkey**
-approves money: a signed-in person in Purser Cloud signs the exact terms: one changed cent and the approval no longer matches the terms. No
-key, agent, integration, webhook or chat message can approve. The approve route refuses every API key
+approves money: a signed-in person in Purser Cloud signs the exact terms; one changed cent and the approval no
+longer matches the terms. No key, agent, integration, webhook or chat message can approve. The approve route refuses every API key
 (`POST /v1/engine/proposals/{id}/approve` needs a signed-in person's session). If the CFO set a pay-alone limit
 (`ap.alone_eur`, off unless set), a proposal within it is paid under the CFO's own policy, and the answer says so in
 `alone`. Test money only until a company goes live.
@@ -73,9 +73,9 @@ run on record?**
 | Airwallex sandbox in Code Mode (MCP) | ![READY](badges/ready.svg) | built, not tested live | Tested against a stand-in gateway; no live read on record ([codemode.md](../codemode.md)). |
 | Read API (REST), Webhooks, Full export | ![READY](badges/ready.svg) | live | Served by Purser Cloud; no dated outside run on record yet ([connections.md](../connections.md)). |
 | A2A Agent Card | ![READY](badges/ready.svg) | built, not tested live | Served at `/.well-known/agent.json`; no agent has read it on record. |
-| TypeScript and Python SDKs | ![READY](badges/ready.svg) | built, not tested live | Tested in-process ([TypeScript](#typescript-sdk), [Python](#python-sdk)); no run against a deployed cloud on record. |
+| TypeScript and Python SDKs | ![READY](badges/ready.svg) | built, not tested live | Tested in-process ([TypeScript](#typescript-sdk), [Python](#python-sdk)); TypeScript on npm (`purser-client`), Python not on PyPI yet; no run against a deployed cloud on record. |
 | Zapier and Make | ![READY](badges/ready.svg) | built, not tested live | Recipes on the HTTP modules ([no-code.md](no-code.md)); not run in Zapier or Make. |
-| n8n | ![PARTIAL](badges/partial.svg) | built, not tested live | Built and packed here (`npm pack`; the tarball's node and credential load as n8n loads them); not published to npm, not yet tried in an n8n instance ([n8n](#n8n)). |
+| n8n | ![READY](badges/ready.svg) | built, not tested live | On npm as `n8n-nodes-purser` since 1 Dec (the tarball's node and credential load as n8n loads them); not yet tried in an n8n instance ([n8n](#n8n)). |
 | Xero | ![READY](badges/ready.svg) | format export; built, not tested live | CSV export, the runner's API and the Purser Cloud connect; needs Xero's OAuth app ([owner-setup.md](owner-setup.md#16-xero)). |
 | QuickBooks Online | ![PARTIAL](badges/partial.svg) | format export; built, not tested live | CSV export and the connect flow; sending bills is planned ([quickbooks-plan.md](quickbooks-plan.md)). |
 | Exact Online | ![READY](badges/ready.svg) | format export; built, not tested live | CSV export, connect and the runner's connector; needs Exact's app ([erp.md](../erp.md#exact-online)). |
@@ -163,7 +163,7 @@ Purser calls; no endorsement implied.
 
 ## AI agents over MCP
 
-One remote MCP server per Purser Cloud, at `/mcp`: 14 read tools, resources and prompts; with a token made to propose,
+One remote MCP server per Purser Cloud, at `/mcp`: 15 read tools, resources and prompts; with a token made to propose,
 it can file a payment for the CFO. No tool approves or pays. Each client's exact config for your cloud's address is on
 its `/connect-ai` page.
 
@@ -196,7 +196,7 @@ or Make app.
 | Connection | Label | Quickstart | Guide |
 |---|---|---|---|
 | Zapier and Make (HTTP modules) | built, not tested live | GET `https://<host>/v1/engine/invoices`, then POST `/v1/engine/invoices/{id}/pay` with a read+propose key; trigger on Purser's webhook (*Catch Hook*, *Custom webhook*). Written from the OpenAPI document; not run in Zapier or Make. | [no-code.md](no-code.md) |
-| n8n node | built, not tested live | `cd integrations/n8n && npm ci && npm pack`, install the tarball into n8n, credential: your cloud's URL and a read+propose key. Built and packed here; not published, not yet tried in an n8n instance. | [n8n](../../integrations/n8n/README.md) |
+| n8n node | built, not tested live | In n8n: Settings, Community Nodes, install `n8n-nodes-purser`; credential: your cloud's URL and a read+propose key. On npm since 1 Dec; not yet tried in an n8n instance. | [n8n](../../integrations/n8n/README.md) |
 
 ## Accounting
 
@@ -292,7 +292,8 @@ Safety boundary: each operation names the scope it needs (`x-purser-needs`). Pro
 
 ## SDK quickstart: which invoices wait for the CFO
 
-Both clients run from a clone of the repository: not published to npm or PyPI. As pasted they read purser-try's demo
+The TypeScript client is on npm (`npm install purser-client`); the Python client is not on PyPI yet, so both snippets
+run from a clone of the repository. As pasted they read purser-try's demo
 company with its public read-only key (GET only, made-up data); yours take a key with the read scope. Both snippets run against Purser Cloud
 in-process in `test/sdk-quickstart.test.ts`, and `/connect-ai` shows the same.
 
@@ -322,7 +323,7 @@ for i in purser.invoices(status="waiting_cfo"):
 ## TypeScript SDK
 
 ```ts
-import { Purser } from "./sdk/typescript/src/index.js";   // no dependencies; the platform's fetch
+import { Purser } from "purser-client";                   // npm install purser-client; no dependencies, the platform's fetch
 const purser = Purser.fromEnv();                          // PURSER_URL, PURSER_API_KEY
 const { proposal } = await purser.proposePayment("AP-0004"); console.log(proposal.status); // PENDING_APPROVAL
 ```
@@ -361,15 +362,15 @@ Safety boundary: each skill reads or proposes (`x-purser.effect`). The card says
 ## n8n
 
 ```
-cd integrations/n8n && npm ci && npm pack              # builds dist/ with tsc and writes n8n-nodes-purser-<version>.tgz
-n8n: Settings, Community Nodes, install n8n-nodes-purser (once published), or install the tarball in ~/.n8n/custom
+n8n: Settings, Community Nodes, install n8n-nodes-purser   # from npm
+or:  cd integrations/n8n && npm ci && npm pack            # builds dist/ with tsc; install the tarball in ~/.n8n/custom
 Credential "Purser API": your Purser Cloud URL and a read+propose key
 ```
 
 Operations: Invoice (Get Many, Get, Get Payable) and Proposal (Propose Payment, Get Status). See
 [integrations/n8n/README.md](../../integrations/n8n/README.md). The package is built with `tsc` and packed here
-(`npm run check-pack` loads the tarball's node and credential as n8n does); publishing it to npm is the owner's step
-([docs/releasing.md](../releasing.md)). It has not been published, or tried in an n8n instance.
+(`npm run check-pack` loads the tarball's node and credential as n8n does). It is on npm as `n8n-nodes-purser` (0.2.0,
+published 1 December 2026; [docs/releasing.md](../releasing.md#packages)). It has not yet been tried in an n8n instance.
 
 Safety boundary: there is no approve operation. The key is stored in n8n's credential store as a password and sent as
 a bearer header. `test/n8n-node.test.ts` checks every request against the OpenAPI document.
