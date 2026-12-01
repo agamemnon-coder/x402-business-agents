@@ -64,6 +64,20 @@ describe("connector tokens", () => {
     const r = await rpc(null, "initialize");
     expect(r.status).toBe(401);
     expect(r.res.headers.get("www-authenticate")).toBe(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource", scope="purser"`);
+    for (const m of ["tools/call", "resources/list", "prompts/list"]) expect((await rpc(null, m, m === "tools/call" ? { name: "company_overview", arguments: {} } : {})).status).toBe(401);
+  });
+
+  it("without a token, tools/list, ping and server/discover answer for MCP directories; no tool runs", async () => {
+    const list = await rpc(null, "tools/list");
+    expect(list.status).toBe(200);
+    const names = (list.json.result!.tools as { name: string }[]).map((t) => t.name);
+    expect(names).toEqual(await toolNames(proposer));
+    expect(names).toContain("propose_invoice_payment");
+    expect((await rpc(null, "ping")).status).toBe(200);
+    const d = await rpc(null, "server/discover");
+    expect(d.status).toBe(200);
+    expect(JSON.stringify(d.json.result)).toMatch(/cannot approve, pay/);
+    expect((await c.req("POST", "/mcp", { key: null, body: [{ jsonrpc: "2.0", id: 1, method: "tools/list" }], headers: { origin: "null-omit" } })).status).toBe(401);
   });
 });
 
@@ -133,7 +147,7 @@ describe("failed sign-ins", () => {
   it("count a wrong token against its address, but not a client's first call without one (claude.ai's servers share addresses)", async () => {
     const strict = testCloud({ rate: { perMinute: 1000, signInPerMinute: 1000, failedAuthPerMinute: 3 } });
     try {
-      const ping = (key: string | null) => strict.req("POST", "/mcp", { key, body: { jsonrpc: "2.0", id: 1, method: "ping" }, headers: { origin: "null-omit", "cf-connecting-ip": "203.0.113.9" } });
+      const ping = (key: string | null) => strict.req("POST", "/mcp", { key, body: { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } }, headers: { origin: "null-omit", "cf-connecting-ip": "203.0.113.9" } });
       for (let i = 0; i < 6; i++) expect((await ping(null)).status).toBe(401);
       expect((await ping(DEMO_CONNECTOR_TOKEN)).status).toBe(200);
       for (let i = 0; i < 3; i++) expect((await ping("pck_kAAAAAAAAAAAA_" + "x".repeat(43))).status).toBe(401);

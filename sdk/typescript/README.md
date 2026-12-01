@@ -25,7 +25,7 @@ sequenceDiagram
 
 Status: tested locally against Purser Cloud in-process. Packaged as `purser-client` (ESM with type declarations):
 `test/sdk-packages.test.ts` packs it with `npm pack`, installs the tarball into an empty project and imports it with
-plain `node`. **On npm** since 1 December 2026 ([docs/releasing.md](../../docs/releasing.md), "Packages"):
+plain `node`. **On npm** as [`purser-client`](https://www.npmjs.com/package/purser-client) (this repository's client; not the Go project `go-steer/purser`) since 1 December 2026 ([docs/releasing.md](../../docs/releasing.md), "Packages"):
 
 ```sh
 npm install purser-client

@@ -120,7 +120,9 @@ Most clients take a JSON config of this shape. The key for the address varies by
 ```
 
 A client without a header finds Purser's sign-in on the first `401` (RFC 9728 metadata at
-`/.well-known/oauth-protected-resource`). Every Purser Cloud also serves `/connect-ai`, a tab per client with the exact
+`/.well-known/oauth-protected-resource`): `initialize`, `tools/call` and every other method need a token. Only
+`tools/list`, `ping` and `server/discover` answer without one (60 a minute per address), so an MCP directory can list
+the tools before anyone signs in; no tool runs without a token. Every Purser Cloud also serves `/connect-ai`, a tab per client with the exact
 config for that cloud's address. To look before connecting an AI, list the tools with the MCP Inspector:
 
 ```

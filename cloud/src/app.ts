@@ -44,7 +44,7 @@ import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, recei
 import type { EngineApi } from "./engine/api.js";
 import { ENGINE_BODIES, engineRoutes } from "./engine/routes.js";
 import { API_SCHEMAS, INTERNAL_TAGS, isInternal, operationIdOf, SDK_OPERATIONS, TAG_DESCRIPTIONS, tagOf } from "./apiSpec.js";
-import { SERVER_VERSION } from "./claude/mcp.js";
+import { mcpPublicAnswer, SERVER_VERSION } from "./claude/mcp.js";
 import { discoveryRoutes, isDiscoveryPath } from "./discovery.js";
 import { isEngineWrite, noteEngineCompany } from "./edge/autopilot.js";
 import { edgeRoutes } from "./edge/routes.js";
@@ -82,6 +82,8 @@ import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
 import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
 import { billsCsv, connectionsCatalogue, CSV_FORMATS, type CsvFormat, eventsOf, journalsCsv, statusesBefore } from "./connections.js";
+/** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
+const MCP_PUBLIC_PER_MINUTE = 60;
 
 export interface CloudEnv {
   sql: Sql;
@@ -1324,6 +1326,16 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     } else {
       // Failed keys and sessions are counted per address; past the limit the request is turned away before any lookup.
       if (await failedAuthBlocked(env.sql, ip, now, rate.failedAuthPerMinute ?? 20)) return err(429, "too many failed sign-ins from this address; wait a minute");
+      // /mcp without a token: tools/list, ping and server/discover answer for MCP directories (./claude/mcp.ts
+      // mcpPublicAnswer); anything else falls through to the 401 that starts a client's OAuth.
+      if (hit.r.path === "/mcp" && req.method === "POST" && !req.headers.get("authorization")) {
+        const text = await readCapped(req, 100_000);
+        const pub = await mcpPublicAnswer(env.origin, text, req.headers, now);
+        if (pub) {
+          if (!(await withinRate(env.sql, `mcp-public:${ip}`, now, { windowSec: 60, max: MCP_PUBLIC_PER_MINUTE }))) return err(429, "too many requests; wait a minute");
+          return pub.status === 202 ? new Response(null, { status: 202 }) : json(pub.status, pub.body);
+        }
+      }
       let caller: Caller;
       try {
         caller = await callerOf(env.sql, env.sessionSecret, req.headers.get("authorization"), now);
