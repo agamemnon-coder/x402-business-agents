@@ -65,10 +65,10 @@ describe("the first screen (section D, 6 Nov)", () => {
     // 21 Nov, later (Max): the second row of badges right under the first.
     // Review, 21 Nov: the one-line value right under the first row (CI, OpenSSF, the partners, test money), the rest of
     // the badges under it.
-    // 1 Dec 2026 (owner): the contents (scripts/readme-nav-svg.ts, test/readme-nav.test.ts) right under the badges.
+    // 1 Dec 2026 (owner): the contents (scripts/readme-nav-svg.ts, test/readme-nav.test.ts) right under the demo and the three steps.
     const nav = navMarkdown().split("\n");
     const k = nav.length + 1;
-    expect(lines.slice(0, 18 + k)).toEqual(['<div align="center">', "", lines[2]!, "", `# Purser · ${HERO}`, "", lines[6]!, "", `**${README_WHAT}**`, "", lines[10]!, "", ...nav, "", readmeDemoLine(), "", pictures, "", links, ""]);
+    expect(lines.slice(0, 18 + k)).toEqual(['<div align="center">', "", lines[2]!, "", `# Purser · ${HERO}`, "", lines[6]!, "", `**${README_WHAT}**`, "", lines[10]!, "", readmeDemoLine(), "", pictures, "", links, "", ...nav, ""]);
     expect(lines[10]!.startsWith("[![Tests: from docs/assets/test-summary.json]")).toBe(true);
     expect(lines[2]!.includes('srcset="docs/assets/brand/purser-mark-dark.svg"><img src="docs/assets/brand/purser-mark.svg" alt="Purser"')).toBe(true);
     expect(lines[6]!.startsWith("[![CI](")).toBe(true);

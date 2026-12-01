@@ -195,10 +195,10 @@ describe("README badges", () => {
   // 20 Nov (owner): the demo, /try and /proof on the first screen. 21 Nov 2026 (Max, above): a small demo, then the three
   // steps with it (the video is the first step); "Verify a payment (3 commands)" lower, as its own section.
   it("puts the small demo under the pitch, then the three steps: the video, /try, /proof", () => {
-    const k = navMarkdown().split("\n").length + 1; // 1 Dec 2026 (owner): the contents sit between the badges and the demo
-    expect(lines[12 + k]).toBe(readmeDemoLine());
+    const k = navMarkdown().split("\n").length + 1; // 1 Dec 2026 (owner): the contents sit under the three steps, above the sponsor tracks
+    expect(lines[12]).toBe(readmeDemoLine());
     const [pictures, links] = readmeStepLines();
-    expect(lines.slice(13 + k, 17 + k)).toEqual(["", pictures, "", links]);
+    expect(lines.slice(13, 17)).toEqual(["", pictures, "", links]);
     expect([...links.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://kit11.max-31b.workers.dev/try", "https://kit11.max-31b.workers.dev/proof"]);
     expect([...pictures.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://kit11.max-31b.workers.dev/try", "https://kit11.max-31b.workers.dev/proof"]);
     expect(pictures).toContain('<img src="docs/assets/readme/demo-thumb.jpg" alt="1 · Watch the demo: Purser on YouTube (3:15)" width="32%">');
