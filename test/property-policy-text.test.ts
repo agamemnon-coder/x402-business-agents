@@ -148,6 +148,15 @@ function looser(key: string, from: string, to: string): boolean {
   if (key.startsWith("approval.second_key_")) return from === "on" && to !== "on";
   // The cancel window (30 Nov): fewer minutes, off, or anything that is not a number of minutes loosens.
   if (key === "approval.cooldown_minutes") return !/^\d+$/.test(to) || (/^\d+$/.test(from) && Number(to) < Number(from));
+  // 30 Nov: opting out of the confirmation channel, device-bound keys switched off, or an allowlist of key models
+  // emptied (any model) or given a model it did not have, loosens. Not amounts, so before the amount rule below.
+  if (key === "approval.confirmation") return from !== "opted_out" && to === "opted_out";
+  if (key === "approval.device_bound") return from === "on" && to !== "on";
+  if (key === "approval.aaguids") {
+    const list = (v: string) => v.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const [was, now] = [list(from), list(to)];
+    return was.length > 0 && (now.length === 0 || now.some((x) => !was.includes(x)));
+  }
   if (key.startsWith("approval.")) return c(to)! > c(from)!;
   if (key.endsWith("_floor")) return c(from) !== null && (c(to) === null || c(to)! < c(from)!);
   throw new Error(`no oracle for ${key}`);
