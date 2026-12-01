@@ -3,7 +3,7 @@
 // to this. The /try walks' figures add up every recorded series (./liveTry.ts), so a later recording is picked up by
 // running the script again.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { liveTryRecords, liveTryTotals, type LiveTryRecord } from "./liveTry.js";
 import { metalStory, REPO_BLOB } from "./metalStory.js";
 import { agentRun, LONG_RUN_FILE, LONG_RUN_LOG, longRun, longRunRecord, payments } from "./run.js";
@@ -24,6 +24,7 @@ import { T0_JOURNAL_RECORD, t0Journal } from "./t0Page.js";
 import { T0_READBACK_FILE } from "../accounting/t0Readback.js";
 import { newestDate } from "../proof/recordDate.js";
 import { heldOutLine } from "./heldOutWords.js";
+import { mutation, zeroTrustTotals } from "./securityEvidence.js";
 
 const ROOT = new URL("../../", import.meta.url);
 const has = (p: string) => existsSync(new URL(p, ROOT));
@@ -443,6 +444,28 @@ function attacked(): WallTile[] {
     const t = fz.totals;
     out.push({ key: "fuzzing", fig: whole(t.passed, t.properties), label: `fuzzed properties held${t.failed ? `; ${t.failed} findings open` : ""}`, note: `${fmt(t.runs)} runs with fast-check, in process.${t.failed ? ` The ${t.failed} findings are not fixed yet; each is shrunk and kept with the seed that replays it.` : ""}`, tag: "test", tone: t.failed ? "" : "ok", href: blob("docs/evidence/fuzzing.md"), rec: FZ });
   }
+  // 1 Dec: the zero-trust harness's report of 30 Nov (npm run zero-trust; the defence-layers animation draws the same
+  // file): every attack on the payment path, each starting with part of the system already in the attacker's hands,
+  // counted as /security counts it (./securityEvidence.ts zeroTrustTotals), the least depth from the record too. Its day
+  // is the report's own (generated.date), a field recordDate does not read.
+  const ZT = "docs/zero-trust/report.json";
+  const ztr = json(ZT) as (Parameters<typeof zeroTrustTotals>[0] & { min_depth?: number }) | null;
+  if (ztr?.attacks_run && ztr.attacks?.length && ztr.generated?.date) {
+    const zt = zeroTrustTotals(ztr);
+    out.push({ key: "zero-trust", fig: whole(zt.stopped, zt.run), label: `attacks on the payment path stopped, money moved in ${zt.moved}`, note: `${zt.layers} layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it${ztr.min_depth ? `; at least ${ztr.min_depth} layers must all fail before money moves` : ""}. Purser's own code, the rails, the model and the phones simulated, on this computer; ${day(`${ztr.generated.date}T12:00:00Z`)}.`, tag: "test", tone: zt.moved ? "" : "ok", href: blob("docs/zero-trust.md"), rec: ZT, asOf: ztr.generated.date });
+  }
+  // 1 Dec: the red team's corpus (docs/redteam/learning-loop.md): every attack Claude invented in a night run whose whole
+  // input is known, a case of its own that test/redteam-corpus.test.ts replays on every change with no model and no
+  // network; a case that gets through fails CI, so the figure is all of them or the change does not merge. Its day is
+  // the newest case's first_seen. No tile without cases.
+  const RC = "docs/redteam/corpus";
+  const rc = (has(RC) ? readdirSync(new URL(RC, ROOT)).flatMap((s) => readdirSync(new URL(`${RC}/${s}`, ROOT)).filter((f) => f.endsWith(".json")).map((f) => json(`${RC}/${s}/${f}`))) : [])
+    .filter((c): c is J => !!c) as unknown as { surface: string; first_seen: string; first_outcome: string }[];
+  if (rc.length) {
+    const surfaces = [...new Set(rc.map((c) => c.surface))], newest = rc.map((c) => c.first_seen).sort().at(-1)!;
+    const found = rc.filter((c) => c.first_outcome === "not_blocked").length;
+    out.push({ key: "redteam-corpus", fig: whole(rc.length, rc.length), label: "attacks Claude invented, replayed on every change and stopped", note: `Each a test of its own, from the night red team, on ${surfaces.length} ${surfaces.length === 1 ? "surface" : "surfaces"} (${surfaces.join(", ")})${found ? `; ${found} got through when first seen, fixed since` : ""}. Replayed with no model and no network; one that gets through fails CI. Newest first seen ${day(newest)}.`, tag: "test", tone: "ok", href: blob("docs/redteam/learning-loop.md"), rec: RC, asOf: newest.slice(0, 10) });
+  }
   return out;
 }
 
@@ -458,6 +481,29 @@ function quality(): WallTile[] {
     const critical = sq.axe.reduce((n, x) => n + x.counts.critical, 0);
     const serious = [...new Set(sq.axe.flatMap((x) => x.violations.filter((v) => v.impact === "serious").map((v) => `${v.id} on ${x.path}`)))];
     out.push({ key: "site-quality", fig: String(a11y), label: `accessibility score on ${a11y === 100 ? "all " : ""}${pages.length} public pages, ${presets.length === 2 ? "mobile and desktop" : presets.join(", ")}`, note: `Lighthouse ${sq.tools?.lighthouse}, median of ${sq.lighthouse_runs_per_page}; lowest performance ${low.median.performance} (${low.path}, ${low.preset}). axe: ${critical} critical${serious.length ? `, serious: ${serious.join(", ")}` : ""}. Read-only, ${day(sq.measured_at!)}.`, tag: "site", tone: "ok", href: blob("docs/evidence/site-quality.md"), rec: SQ });
+  }
+  // 1 Dec: Mozilla HTTP Observatory's grade of both public sites (30 Nov), from the record's row for each site
+  // (test/readme-badges.test.ts reads the same rows for the README's badge); observatory.yml scans them again nightly.
+  const OB = "docs/evidence/observatory.md";
+  const obRows = has(OB) ? [...readFileSync(new URL(OB, ROOT), "utf8").matchAll(/^\| https:\/\/([a-z0-9.-]+) [^|]*\| \*\*([A-F][+-]?)\*\* \| (\d+) \| (\d+) \| (\d+) \|/gm)].map((m) => ({ host: m[1]!, grade: m[2]!, score: Number(m[3]), passed: Number(m[4]), failed: Number(m[5]) })) : [];
+  const obDay = obRows.length ? newestDate(OB) : null;
+  if (obRows.length && obDay) {
+    const top = obRows.filter((r) => r.grade === "A+").length, scores = [...new Set(obRows.map((r) => r.score))];
+    const tests = [...new Set(obRows.map((r) => `${whole(r.passed, r.passed + r.failed).toLowerCase()} tests passed`))];
+    out.push({ key: "observatory", fig: whole(top, obRows.length), label: "public sites graded A+ by Mozilla HTTP Observatory", note: `${obRows.map((r) => `${r.host.split(".")[0]} ${r.grade}`).join(", ")}: score ${scores.join(" and ")} (above 100 from bonus points); ${tests.join(", ")}. Mozilla's own read-only scan of each front page, ${day(`${obDay}T12:00:00Z`)}; scanned again every night.`, tag: "site", tone: top === obRows.length ? "ok" : "", href: blob(OB), rec: OB });
+  }
+  // 1 Dec: post-quantum (30 Nov): the TLS key exchange scripts/pq-tls-check.ts measured on each public host (the hybrid
+  // group offered alone; the certificate and Cloudflare's trace both checked), the newest day's rows, and the audit
+  // checkpoints' hybrid signature, each read from the table of docs/security/post-quantum.md that records it.
+  const PQ = "docs/security/post-quantum.md";
+  const pqText = has(PQ) ? readFileSync(new URL(PQ, ROOT), "utf8") : "";
+  const pqRows = [...pqText.matchAll(/^\| (\d{4}-\d{2}-\d{2}) \| `([^`]+)` \| `([A-Za-z0-9]+)` \| ([a-z-]+) \|/gm)].map((m) => ({ date: m[1]!, host: m[2]!, group: m[3]!, result: m[4]! }));
+  const pqDay = pqRows.map((r) => r.date).sort().at(-1), pqHosts = pqRows.filter((r) => r.date === pqDay);
+  const pqHybrid = pqHosts.filter((r) => r.result === "pq-hybrid"), pqGroup = pqHybrid[0]?.group;
+  const cpSince = /^\| Audit checkpoints [^|]*\| Ed25519 \*\*and\*\* ML-DSA-65 [^|]*both must verify \| Post-quantum hybrid since (\d+ \w+) 20\d\d/m.exec(pqText)?.[1];
+  const passkeysClassical = /^\| Passkeys [^\n]*\| \*\*Classical\*\*/m.test(pqText);
+  if (pqDay && pqGroup && pqHybrid.every((r) => r.group === pqGroup)) {
+    out.push({ key: "post-quantum", fig: whole(pqHybrid.length, pqHosts.length), label: `public hosts negotiated post-quantum hybrid TLS (${pqGroup})`, note: `Each offered ${pqGroup} alone, the certificate checked against public roots and Cloudflare's trace agreeing; ${day(`${pqDay}T12:00:00Z`)}. A client that does not offer it gets classical TLS.${cpSince ? ` Audit checkpoints signed with Ed25519 and ML-DSA-65 since ${cpSince}, both must verify.` : ""}${passkeysClassical ? " Passkeys stay classical (ES256)." : ""}`, tag: "site", tone: pqHybrid.length === pqHosts.length ? "ok" : "", href: blob(`${PQ}#tls-key-exchange`), rec: PQ, asOf: pqDay });
   }
   // The /try walk in WebKit (Safari's engine): a browser check, out of the band and of the walks' sums above (scale.ts NOT_IN_BAND).
   const WK = "docs/runs/2026-11-19-webkit-try";
@@ -488,6 +534,15 @@ function quality(): WallTile[] {
   const cv = json(CV) as { measured_on?: string; scopes?: { product?: { before?: Pct; after?: Pct } } } | null;
   const prod = cv?.scopes?.product;
   if (prod?.after) out.push({ key: "coverage", fig: `${prod.after.statements.pct}%`, label: `of the product's statements covered by tests; branches ${prod.after.branches.pct}%`, note: `V8 coverage over src, cloud/src and worker/src${cv?.measured_on ? `, ${day(`${cv.measured_on}T12:00:00Z`)}` : ""}.${prod.before ? ` The previous coverage run: ${prod.before.statements.pct}% of statements, ${prod.before.branches.pct}% of branches.` : ""}`, tag: "measured", tone: "ok", href: blob("docs/evidence/coverage.md"), rec: CV });
+  // 1 Dec: mutation testing of 29 Nov, every module group of the record, counted as /security counts
+  // it (./securityEvidence.ts mutation): the mutants that can change what the code does, caught by the run or by a named
+  // test; the equivalent and unreachable ones, which no test can catch, said apart. A partial run is not shown.
+  const MU = "docs/evidence/mutation-testing.json";
+  const mur = json(MU) as (Parameters<typeof mutation>[0] & { measured?: string }) | null;
+  if (mur?.groups && mur.proof_verifier && mur.measured) {
+    const mu = mutation(mur);
+    if (!mu.partial) out.push({ key: "mutation", fig: whole(mu.caught, mu.killable), label: "planted bugs that change what the code does, caught by the tests", note: `Stryker's mutation testing over ${mu.groups} module groups: ${fmt(mu.byRun)} caught by the run, ${fmt(mu.byHand)} more by a named test; score ${mu.scoreBefore.toFixed(1)}% before the new tests, ${mu.scoreAfter.toFixed(1)}% after. ${fmt(mu.equivalent + mu.unreachable)} left out, each with its reason: equivalent or unreachable, no test can catch them. Offline, ${day(`${mur.measured}T12:00:00Z`)}.`, tag: "measured", tone: mu.caught === mu.killable ? "ok" : "", href: blob("docs/evidence/mutation-testing.md"), rec: MU });
+  }
   const FP = "docs/evidence/formal-proofs.json";
   const fp = json(FP) as { date?: string; totals?: { verified: number; errors: number; lemmas: number; files: number } } | null;
   if (fp?.totals?.verified) out.push({ key: "formal-dafny", fig: String(fp.totals.verified), label: `Dafny proof obligations verified, ${fp.totals.errors} errors`, note: `${fp.totals.lemmas} lemmas in ${fp.totals.files} files about the code that guards money: the signed terms' bytes, cents and amounts${fp.date ? `; ${day(`${fp.date}T12:00:00Z`)}` : ""}. npm run formal:dafny runs them again.`, tag: "check", tone: "ok", href: blob("docs/evidence/formal-proofs.md"), rec: FP });

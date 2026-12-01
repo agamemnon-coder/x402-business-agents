@@ -625,6 +625,28 @@
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/fuzzing.md",
           "rec": "docs/evidence/fuzzing.json",
           "asOf": "2026-11-28"
+        },
+        {
+          "key": "zero-trust",
+          "fig": "All 55",
+          "label": "attacks on the payment path stopped, money moved in 0",
+          "note": "6 layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it; at least 2 layers must all fail before money moves. Purser's own code, the rails, the model and the phones simulated, on this computer; 30 Nov.",
+          "tag": "test",
+          "tone": "ok",
+          "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/zero-trust.md",
+          "rec": "docs/zero-trust/report.json",
+          "asOf": "2026-11-30"
+        },
+        {
+          "key": "redteam-corpus",
+          "fig": "All 36",
+          "label": "attacks Claude invented, replayed on every change and stopped",
+          "note": "Each a test of its own, from the night red team, on 3 surfaces (relay, tap, try); 5 got through when first seen, fixed since. Replayed with no model and no network; one that gets through fails CI. Newest first seen 2 Nov.",
+          "tag": "test",
+          "tone": "ok",
+          "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/redteam/learning-loop.md",
+          "rec": "docs/redteam/corpus",
+          "asOf": "2026-11-02"
         }
       ]
     },
@@ -694,6 +716,28 @@
           "asOf": "2026-11-19"
         },
         {
+          "key": "observatory",
+          "fig": "Both",
+          "label": "public sites graded A+ by Mozilla HTTP Observatory",
+          "note": "kit11 A+, purser-try A+: score 135 (above 100 from bonus points); all 12 tests passed. Mozilla's own read-only scan of each front page, 30 Nov; scanned again every night.",
+          "tag": "site",
+          "tone": "ok",
+          "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/observatory.md",
+          "rec": "docs/evidence/observatory.md",
+          "asOf": "2026-11-30"
+        },
+        {
+          "key": "post-quantum",
+          "fig": "Both",
+          "label": "public hosts negotiated post-quantum hybrid TLS (X25519MLKEM768)",
+          "note": "Each offered X25519MLKEM768 alone, the certificate checked against public roots and Cloudflare's trace agreeing; 30 Nov. A client that does not offer it gets classical TLS. Audit checkpoints signed with Ed25519 and ML-DSA-65 since 30 Nov, both must verify. Passkeys stay classical (ES256).",
+          "tag": "site",
+          "tone": "ok",
+          "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/post-quantum.md#tls-key-exchange",
+          "rec": "docs/security/post-quantum.md",
+          "asOf": "2026-11-30"
+        },
+        {
           "key": "webkit-try",
           "fig": "Both",
           "label": "/try walks in WebKit (Safari's engine): all 21 steps passed",
@@ -747,6 +791,17 @@
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/coverage.md",
           "rec": "docs/evidence/coverage.json",
           "asOf": "2026-11-20"
+        },
+        {
+          "key": "mutation",
+          "fig": "All 4,502",
+          "label": "planted bugs that change what the code does, caught by the tests",
+          "note": "Stryker's mutation testing over 16 module groups: 4,404 caught by the run, 98 more by a named test; score 83.9% before the new tests, 95.0% after. 132 left out, each with its reason: equivalent or unreachable, no test can catch them. Offline, 29 Nov.",
+          "tag": "measured",
+          "tone": "ok",
+          "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/mutation-testing.md",
+          "rec": "docs/evidence/mutation-testing.json",
+          "asOf": "2026-11-29"
         },
         {
           "key": "formal-dafny",

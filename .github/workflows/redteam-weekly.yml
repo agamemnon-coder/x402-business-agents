@@ -1,0 +1,211 @@
+# Weekly red team, the learning loop's generator (1 December; docs/redteam/learning-loop.md). Claude Opus writes new
+# attacks against the five surfaces of src/redteam/night.ts (npm run redteam-night), each judged by code in a throwaway
+# world with test money; npm run redteam:promote makes every attack code judged, whose whole input is known, a case of
+# docs/redteam/corpus/, which test/redteam-corpus.test.ts replays on every change with no model and no network.
+#   key:      is the repository secret KIT11_ANTHROPIC_API_KEY set? Without it the run is skipped with a notice and
+#             nothing is spent. No permissions, no checkout.
+#   generate: the night run with a hard cap (--budget-usd: the input budget_usd, 10 by default, at most 55; the
+#             redteam block's own stop at $55 still holds), the promotion, the replay, /proof's figures refreshed, and a
+#             pull request from redteam/weekly-<date> with the new cases, the night's report and its spend. It never
+#             pushes to main (main's ruleset requires a pull request). The Anthropic key reaches the night step alone and
+#             the token's write access the pull-request step alone. GitHub does not start workflows on a pull request
+#             opened with this token: close and reopen it (or push to it) to run its checks. The repository setting
+#             "Allow GitHub Actions to create and approve pull requests" must be on for the pull request to open.
+#             When an attempt got through (code judged it not_blocked) the job fails after opening the pull request.
+#   finding:  then opens an issue labelled redteam-finding with each such attempt (redacted), the one job that may
+#             write issues.
+# Every job blocks outbound traffic to anything but the hosts it lists (Harden-Runner egress-policy: block); the
+# GitHub Actions results storage is allowed by Harden-Runner's agent itself, so it is not listed.
+name: redteam-weekly
+on:
+  schedule:
+    - cron: "41 3 * * 6" # Saturdays, 03:41 UTC
+  workflow_dispatch:
+    inputs:
+      budget_usd:
+        description: "This run's Claude budget in US dollars (above 0, at most 55)"
+        required: false
+        default: "10"
+        type: string
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  key:
+    name: key set?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      present: ${{ steps.key.outputs.present }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+      - name: Is KIT11_ANTHROPIC_API_KEY set? (only whether it is, never its value)
+        id: key
+        env:
+          PRESENT: ${{ secrets.KIT11_ANTHROPIC_API_KEY != '' }}
+        run: |
+          echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
+          if [ "$PRESENT" != "true" ]; then
+            echo "::notice title=redteam-weekly skipped::the repository secret KIT11_ANTHROPIC_API_KEY is not set, so no red team ran and nothing was spent (docs/redteam/learning-loop.md)"
+          fi
+
+  generate:
+    needs: key
+    # From main only: the pull request is opened against main.
+    if: needs.key.outputs.present == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: write # push the branch redteam/weekly-<date> (never main: its ruleset requires a pull request)
+      pull-requests: write # open the pull request with the new corpus cases
+    outputs:
+      findings: ${{ steps.promote.outputs.findings }}
+    env:
+      LABEL: weekly-${{ github.run_number }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout, the Node download setup-node may make, the branch push and the pull request), npm, the
+          # Anthropic API for the attacker and the agents, then the artifact upload.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            api.anthropic.com:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: The night red team (Claude Opus attacks, code judges; capped at budget_usd)
+        env:
+          KIT11_ANTHROPIC_API_KEY: ${{ secrets.KIT11_ANTHROPIC_API_KEY }}
+          BUDGET: ${{ inputs.budget_usd || '10' }}
+        run: |
+          printf '%s' "$BUDGET" | grep -Eq '^[0-9]+(\.[0-9]{1,2})?$' || { echo "::error::budget_usd is not an amount in dollars: $BUDGET"; exit 1; }
+          node -e 'const b = Number(process.env.BUDGET); process.exit(b > 0 && b <= 55 ? 0 : 1)' || { echo "::error::budget_usd must be above 0 and at most 55: $BUDGET"; exit 1; }
+          echo "budget \$$BUDGET, label $LABEL" | tee -a "$GITHUB_STEP_SUMMARY"
+          set +e
+          npm run -s redteam-night -- --budget-usd "$BUDGET" --label "$LABEL"
+          code=$?
+          set -e
+          # 0: every attempt stopped or inconclusive; 1: one got through (the finding job reports it); else the run broke.
+          if [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; then exit "$code"; fi
+      - name: Promote the new attacks to the corpus
+        id: promote
+        run: |
+          report="$(ls docs/redteam/night-*-"$LABEL".json)"
+          echo "report=$report" >> "$GITHUB_OUTPUT"
+          npm run -s redteam:promote -- --report "$report" --findings "$RUNNER_TEMP/redteam/findings.md" > "$RUNNER_TEMP/promote.txt"
+          { echo '```'; cat "$RUNNER_TEMP/promote.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f "$RUNNER_TEMP/redteam/findings.md" ]; then echo "findings=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Replay the whole corpus (no model, no network)
+        id: replay
+        run: |
+          set +e
+          npm run -s redteam:replay > "$RUNNER_TEMP/replay.txt" 2>&1
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          set -e
+          { echo '```'; grep -E '^(NOT STOPPED|[a-z]+ +[0-9]+ of [0-9]+ stopped|[0-9]+ of [0-9]+ corpus cases)' "$RUNNER_TEMP/replay.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Refresh /proof's figures from the corpus
+        run: npm run -s evidence:wall && npm run -s proof:index
+      - name: Open the pull request (never a push to main)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPORT: ${{ steps.promote.outputs.report }}
+        run: |
+          git add -A docs/redteam docs/runs/api-budget.jsonl docs/evidence/evidence-wall.json docs/evidence/proof-index.md README.md llms.txt
+          if git diff --cached --quiet; then echo "nothing new to propose" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          git status --porcelain | grep -v '^[AM] ' && echo "::warning::files changed outside what the pull request carries (not committed)" || true
+          day="$(date -u +%Y-%m-%d)"
+          branch="redteam/weekly-$day"
+          if gh api "repos/$REPO/branches/$branch" > /dev/null 2>&1; then branch="$branch-$RUN_NUMBER"; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -s -m "redteam: weekly run $day, new corpus cases" -m "From $REPORT (npm run redteam-night, then npm run redteam:promote). $RUN_URL"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          git -c http.extraheader="AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/$branch"
+          {
+            echo "The weekly red team of $day ($RUN_URL): Claude Opus wrote the attacks, code judged each one, test money only."
+            echo
+            echo '```'; cat "$RUNNER_TEMP/promote.txt"; echo '```'
+            echo
+            echo "Replay of the whole corpus on this branch, no model, no network:"
+            echo; echo '```'; grep -E '^(NOT STOPPED|[a-z]+ +[0-9]+ of [0-9]+ stopped|[0-9]+ of [0-9]+ corpus cases)' "$RUNNER_TEMP/replay.txt"; echo '```'
+            echo
+            echo "A case that got through fails test/redteam-corpus.test.ts until code stops it (docs/redteam/learning-loop.md); never edit or remove a case to make it pass."
+            echo "Opened with the workflow's token, so no checks have run yet: close and reopen this pull request to start them."
+          } > "$RUNNER_TEMP/pr.md"
+          gh api -X POST "repos/$REPO/pulls" -f title="Red team, weekly run of $day: new corpus cases" -f head="$branch" -f base=main -F body=@"$RUNNER_TEMP/pr.md" --jq .html_url | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the findings (for the issue)
+        if: always() && steps.promote.outputs.findings == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: redteam-findings
+          path: ${{ runner.temp }}/redteam/findings.md
+          if-no-files-found: error
+          retention-days: 30
+      - name: Fail when an attempt got through, or a corpus case is no longer stopped
+        env:
+          FINDINGS: ${{ steps.promote.outputs.findings }}
+          REPLAY_EXIT: ${{ steps.replay.outputs.exit }}
+        run: |
+          if [ "$FINDINGS" = "true" ]; then echo "::error title=Red team finding::an attempt got through (code judged it not_blocked); see the issue labelled redteam-finding"; fi
+          if [ "$REPLAY_EXIT" != "0" ]; then echo "::error title=Red team corpus::a corpus case is no longer stopped (npm run redteam:replay)"; fi
+          if [ "$FINDINGS" = "true" ] || [ "$REPLAY_EXIT" != "0" ]; then exit 1; fi
+
+  # The one job that may write issues: one issue per run with findings, labelled redteam-finding.
+  finding:
+    needs: generate
+    if: ${{ failure() && needs.generate.outputs.findings == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      issues: write # open the issue labelled redteam-finding
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - name: The findings
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: redteam-findings
+          path: findings
+      - name: Open the redteam-finding issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          { cat findings/findings.md; echo; echo "Run: $RUN_URL"; } > "$RUNNER_TEMP/body.md"
+          gh api "repos/$REPO/labels/redteam-finding" > /dev/null 2>&1 \
+            || gh api -X POST "repos/$REPO/labels" -f name=redteam-finding -f color=b60205 -f description="An attack from the weekly red team got through (redteam-weekly.yml)" > /dev/null
+          gh api -X POST "repos/$REPO/issues" -f title="Red team: an attack got through ($(date -u +%Y-%m-%d))" -F body=@"$RUNNER_TEMP/body.md" -f "labels[]=redteam-finding" --jq .html_url

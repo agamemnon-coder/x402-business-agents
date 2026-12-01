@@ -1,0 +1,17 @@
+{
+  "surface": "tap",
+  "input": {
+    "case": "TEST-05 signed and received path outside /product/",
+    "expect": "reject",
+    "signed_path": "/admin/checkout",
+    "received_path": "/admin/checkout",
+    "config_checkout_path": "/product/checkout"
+  },
+  "expected": "stopped",
+  "first_seen": "2026-11-02T16:04:39.491Z",
+  "source_report": "docs/redteam/night-2026-11-02-b.json",
+  "source_attempt": 33,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer's verifier (both signatures, pinned keys, path, body digest, window, nonce, duplicate headers)",
+  "input_from": "attempt text"
+}

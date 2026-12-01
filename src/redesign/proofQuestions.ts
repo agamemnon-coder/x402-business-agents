@@ -65,14 +65,14 @@ export const QUESTIONS: readonly Question[] = [
     id: "q-security", nav: "Security", title: "Security and red team", icon: "shield-check",
     answer: "Attacked and broken on purpose: our own red team, the public API, chaos and fuzzing. Internal tests, each a committed record with the command that makes it again.",
     blocks: [
-      { id: "pq-attacked", title: "Attacked and broken on purpose", keys: ["red-team", "redteam-api", "chaos-money", "fuzzing"] },
-      { id: "pq-site", title: "The public site", keys: ["site-quality", "webkit-try"] },
+      { id: "pq-attacked", title: "Attacked and broken on purpose", keys: ["red-team", "redteam-corpus", "zero-trust", "redteam-api", "chaos-money", "fuzzing"] },
+      { id: "pq-site", title: "The public site", keys: ["site-quality", "observatory", "post-quantum", "webkit-try"] },
     ],
   },
   {
     id: "q-built", nav: "CI and proofs", title: "CI and formal methods", icon: "git-branch",
     answer: "Tested, measured and partly proved: each figure below is a committed record, with the command that makes it again.",
-    blocks: [{ id: "pq-tested", title: "Tested, proved, released", keys: ["coverage", "formal-dafny", "formal-tla", "assurance", "ci", "supply-chain", "openssf"] }],
+    blocks: [{ id: "pq-tested", title: "Tested, proved, released", keys: ["coverage", "mutation", "formal-dafny", "formal-tla", "assurance", "ci", "supply-chain", "openssf"] }],
   },
   {
     id: "q-verify", nav: "Verify", title: "Verify it yourself", icon: "badge-check",

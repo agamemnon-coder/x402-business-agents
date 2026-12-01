@@ -12,6 +12,9 @@ const IBAN_SEPARATOR = /[\s.\-_/]/;
 /** Where an IBAN can start: a country's two letters, not inside a word. */
 const IBAN_START = /(?<![\p{L}\p{N}])[A-Za-z]{2}/gu;
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+/** A passkey's fingerprint (src/approve/passkey.ts): 16 hex digits in four groups of four. One that starts with "BE" and two
+ *  digits has a Belgian IBAN's length; it is an account only when it passes the mod-97 check (1 Dec, CI on main). */
+const FINGERPRINT = /^[0-9A-Fa-f]{4}(?:-[0-9A-Fa-f]{4}){3}$/;
 
 /**
  * Every IBAN in the text, by where it starts and ends (separators inside it included). It is read on a compacted copy:
@@ -37,6 +40,7 @@ function ibanSpans(s: string, strict: boolean): { start: number; end: number; fl
     if (flat.length !== len || (end < s.length && LETTER_OR_DIGIT.test(s[end]!))) continue;
     if (!/^[A-Za-z]{2}\d{2}/.test(flat) || !/(?:\D*\d){6}/.test(flat)) continue;
     if (strict && /[a-z]/.test(flat) && !ibanValid(flat)) continue;
+    if (FINGERPRINT.test(s.slice(start, end)) && !ibanValid(flat)) continue;
     out.push({ start, end, flat });
   }
   return out;

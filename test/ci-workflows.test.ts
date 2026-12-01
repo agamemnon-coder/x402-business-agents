@@ -368,6 +368,9 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     const step = jobs.static!.steps!.find((s) => s.name?.startsWith("API compatibility"))!;
     expect(step.env).toEqual({ OASDIFF_VERSION: "1.41.0", OASDIFF_SHA256: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect(step.run).toContain('echo "${OASDIFF_SHA256}  $RUNNER_TEMP/oasdiff.tar.gz" | sha256sum -c -');
+    // 1 Dec: when GitHub's release download fails, the same version from the Go module proxy (checked by sum.golang.org).
+    expect(step.run).toContain('go install "github.com/oasdiff/oasdiff@v${OASDIFF_VERSION}"');
+    expect(step.run).toContain('"$RUNNER_TEMP/oasdiff/oasdiff" --version | grep -qF "${OASDIFF_VERSION}"');
     expect(step.run).toContain("grep -E '^v[0-9]+\\.[0-9]+\\.[0-9]+$' | sort -V | tail -1");
     expect(step.run).toContain('openapi/purser.yaml --fail-on ERR');
     expect(step.run).toContain('if [ "$now" -gt "$was" ]; then');

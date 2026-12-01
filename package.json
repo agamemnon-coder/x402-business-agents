@@ -250,6 +250,8 @@
     "variation": "tsx src/cli/variation.ts",
     "variation-live": "tsx src/cli/variationLive.ts",
     "redteam-night": "tsx src/cli/redteamNight.ts",
+    "redteam:promote": "tsx --require ./test/support/no-network.cjs src/cli/redteamPromote.ts",
+    "redteam:replay": "tsx --require ./test/support/no-network.cjs src/cli/redteamReplay.ts",
     "holdouts": "tsx src/cli/holdouts.ts",
     "blind-holdouts": "tsx src/cli/blindHoldouts.ts",
     "reliability": "tsx src/cli/reliability.ts",

@@ -86,4 +86,15 @@ describe("the shapes of personal data (src/lib/personalData.ts)", () => {
       expect(withoutAccountsOrAddresses(s), s).toBe(s);
     }
   });
+
+  // 1 Dec (CI on main): a passkey's fingerprint is 16 hex digits in four groups; one that began "BE" and two digits was
+  // read as a Belgian IBAN (16 characters) and the audit log kept only "…748D". A real one written that way still goes.
+  it("leaves a passkey fingerprint that looks like a Belgian IBAN, and still masks a real one in the same shape", () => {
+    for (const fp of ["BE37-F313-31D2-748D", "BE00-0000-0000-0000", "be12-abcd-ef01-2345"]) {
+      expect(accountsMaskedJson({ fingerprint: fp }), fp).toEqual({ fingerprint: fp });
+      expect(accountsMasked(`confirmed ${fp} on the runner`), fp).toBe(`confirmed ${fp} on the runner`);
+    }
+    expect(accountsMasked("BE68-5390-0754-7034")).toBe("…7034");
+    expect(accountsMaskedJson({ note: "pay BE68 5390 0754 7034" })).toEqual({ note: "pay …7034" });
+  });
 });
