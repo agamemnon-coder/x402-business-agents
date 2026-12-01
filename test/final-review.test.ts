@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { readmeFull } from "./readmeFull.js";
+import { navSvgs } from "../scripts/readme-nav-svg.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
@@ -83,6 +84,7 @@ describe("the final review (13 Nov)", () => {
       "proof-strip-dark.svg", "proof-strip-light.svg" /* 17 Nov (owner): the proof strip under the title, drawn by scripts/readme-proof-strip.ts */,
       "refusal.webp" /* 19 Nov: the refusal clip, captured live on /try by scripts/readme-refusal-webp.ts */, "promo.webp" /* 16 Nov (Max): the animated payment story at 30 fps, rendered from scripts/readme-promo.html with the live /try run's values */,
       /* 19 Nov 2026 (the owner): the animated evidence map under the demo; gone, 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far fewer headings" */
+      ...Object.keys(navSvgs()).map((f) => f.replace("docs/assets/readme/", "")) /* 1 Dec 2026 (owner): the contents' header and chapter banners, drawn by scripts/readme-nav-svg.ts */,
       ...["demo-light.svg", "demo-dark.svg", "demo-narrow-light.svg", "demo-narrow-dark.svg", "step-try.svg", "step-proof.svg"] /* 21 Nov 2026, Max: "tags and logo on top, a small demo, the 3 steps; the second architecture animation can go; far fewer headings": drawn by scripts/readme-demo-svg.ts from a recorded /try walk */];
     const shots = [...readme.matchAll(/(?:src|srcset)="docs\/assets\/readme\/([\w-]+\.(?:webp|gif|png|svg))"/g)].map((m) => m[1]!);
     const script = read("scripts/readme-shots.ts");

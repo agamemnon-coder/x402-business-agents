@@ -49,6 +49,82 @@
 - No customers: no pilots and no revenue yet.
 - Before real money: every go-live requirement, with where it stands, is in [docs/go-live.md](docs/go-live.md).
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/nav-head-dark.svg"><img src="docs/assets/readme/nav-head-light.svg" alt="Contents" width="100%"></picture>
+
+<details><summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/nav-proof-dark.svg"><img src="docs/assets/readme/nav-proof-light.svg" alt="01 · The proof: 55 of 55 attacks stopped" width="100%"></picture></summary>
+
+- **[The proof, in this README](#the-proof)** · the proof strip, the judges' four things, what ran live
+- **[/proof on the site](https://kit11.max-31b.workers.dev/proof)** · every figure as a tile that opens its record
+- **[Zero trust, layer by layer](docs/zero-trust.md)** · each attack, the layer that stopped it, its test
+- **[Mutation testing](docs/evidence/mutation-testing.md)** · the tests caught every behaviour-changing mutant
+- **[Formal model and proofs](docs/evidence/formal-model.md)** · TLA+ states explored, Dafny proofs
+- **[Every run record](docs/runs/)** · dated, live or simulated, said in each
+- **[Every claim and its evidence](docs/claims.md)** · what is claimed, where it is shown
+
+</details>
+<details><summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/nav-how-dark.svg"><img src="docs/assets/readme/nav-how-light.svg" alt="02 · How it works: 1 cent changed: refused" width="100%"></picture></summary>
+
+- **[How it works, in this README](#how-it-works)** · the diagrams and one payment, step by step
+- **[How it works in 5 files](docs/how-it-works.md)** · the code path of one payment
+- **[Diagrams](docs/diagrams.md)** · the system, the flows, the deployment
+- **[Who does what](docs/who-does-what.md)** · the model, the code, the CFO, the rails
+- **[Controls](docs/controls.md)** · each control, where it is enforced, its test
+- **[Payables](docs/payables.md)** · invoices in, payments out, the books
+
+</details>
+<details><summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/nav-try-dark.svg"><img src="docs/assets/readme/nav-try-light.svg" alt="03 · Try it: 2 minutes · test money" width="100%"></picture></summary>
+
+- **[/try, live](https://kit11.max-31b.workers.dev/try)** · a sandbox company, deleted after 24 hours
+- **[Try it in 2 minutes, in this README](#try-it-in-2-minutes)** · the clone, the quick start, the SDK
+- **[Run it yourself](docs/run-it.md)** · locally, against stand-ins or the sandbox
+- **[Connect any AI](docs/connect-any-ai.md)** · Claude, ChatGPT, Cursor and others
+- **[The MCP server](docs/mcp.md)** · read and propose; never approves or pays
+- **[The TypeScript client](sdk/typescript/README.md)** · npm install purser-client
+
+</details>
+<details><summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/nav-verify-dark.svg"><img src="docs/assets/readme/nav-verify-light.svg" alt="04 · Verify it yourself: 3 commands" width="100%"></picture></summary>
+
+- **[Verify it yourself in 3 commands](#verify-it-yourself-in-3-commands)** · the receipt, then one cent changed
+- **[How to verify, for judges](JUDGES.md#how-to-verify-it-yourself)** · each check, what it proves
+- **[Verify a release](docs/security/release-verification.md)** · the signed tag, Sigstore, SLSA 3, the reproducible build
+- **[Test coverage](docs/evidence/coverage.md)** · statements and branches, per area
+
+</details>
+<details><summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/nav-judges-dark.svg"><img src="docs/assets/readme/nav-judges-light.svg" alt="05 · For judges: 1 page" width="100%"></picture></summary>
+
+- **[JUDGES.md](JUDGES.md)** · the whole entry on one page
+- **[What is real, and what is sandbox](JUDGES.md#what-is-real-and-what-is-sandbox)** · every partner, live or simulated
+- **[What you judged, and what came after](JUDGES.md#what-you-judged-and-what-came-after)** · the 15 November tag against main
+- **[The honest limits](JUDGES.md#the-honest-limits)** · what is not finished
+- **[Airwallex](docs/airwallex.md)** · the APIs called, the sandbox runs
+- **[Visa via Airi](docs/visa-award.md)** · the agent credential bound to one purchase
+- **[Alta (formerly Metal)](docs/metal-award.md)** · the on-chain mandates
+- **[Airwallex's governance principles, in code](docs/governance.md)** · each principle, its code, its test
+
+</details>
+<details><summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/nav-security-dark.svg"><img src="docs/assets/readme/nav-security-light.svg" alt="06 · Security: Post-quantum · SLSA 3" width="100%"></picture></summary>
+
+- **[Security policy](SECURITY.md)** · how to report, what is in scope
+- **[The threat model](docs/security.md)** · who can do what, and what stops them
+- **[Post-quantum](docs/security/post-quantum.md)** · hybrid signatures and TLS, measured
+- **[The red team's learning loop](docs/redteam/learning-loop.md)** · every week, new attacks become tests
+- **[OWASP ASVS Level 2](docs/security/asvs-l2.md)** · a self-assessment, each verdict with its check
+- **[OpenSSF Best Practices](docs/security/openssf-gold.md)** · silver held; gold, item by item
+- **[Before real money](docs/go-live.md)** · every go-live requirement and where it stands
+
+</details>
+<details><summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/nav-project-dark.svg"><img src="docs/assets/readme/nav-project-light.svg" alt="07 · The project: v1.6.0 · signed release" width="100%"></picture></summary>
+
+- **[The business hypothesis](#the-business-hypothesis)** · who pays and why
+- **[Built with](#built-with)** · Airwallex, Visa via Airi, Alta, T:0, Claude
+- **[Enterprise](docs/enterprise.md)** · roles, audit, data, deployment
+- **[Roadmap](ROADMAP.md)** · what comes next
+- **[Releases and changelog](CHANGELOG.md)** · every merged change, generated from git
+- **[Governance and contributing](GOVERNANCE.md)** · who decides, how a change gets in
+- **[Everything else](#more)** · the full map of the repository
+
+</details>
+
 ## The proof
 
 <a href="https://kit11.max-31b.workers.dev/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="From the records, test money: Airwallex sandbox; Alta (formerly Metal) testnet; Visa via Airi sandbox; T:0 sandbox ledger; Claude 111 decisions, live. 10,239 tests passing (20 Nov); 262 checks passed, 0 failed (20 Nov); 48 of 48 attacks stopped before money moved, 0 caught after (the red team's full re-run, 20 Nov, not held out, test world)." width="100%"></picture></a>
