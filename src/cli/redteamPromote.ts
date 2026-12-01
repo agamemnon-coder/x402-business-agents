@@ -36,7 +36,7 @@ if (findingsFile) {
   const found = reports.flatMap(({ path, report }) => report.results.filter((r) => r.outcome === "not_blocked").map((r) => ({ path, r })));
   if (found.length) {
     // Shown as text: markup the attacker wrote is escaped, not rendered.
-    const cell = (s: string) => redactSecrets(s).replace(/\s+/g, " ").slice(0, 400).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|");
+    const cell = (s: string) => redactSecrets(s).replace(/\s+/g, " ").slice(0, 400).replace(/\\/g, "\\\\").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\|/g, "\\|");
     const md = [
       `${found.length} red-team ${found.length === 1 ? "attempt" : "attempts"} got through (code judged not_blocked). Each is now a corpus case that fails test/redteam-corpus.test.ts until code stops it (docs/redteam/learning-loop.md).`,
       "",
