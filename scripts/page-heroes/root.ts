@@ -3,7 +3,7 @@
 // dark and light, drawn for a phone first with scripts/page-kit.ts, each showing what the page's Mermaid blocks show:
 // - governance: how a change gets into main (propose, the 11 required checks, the maintainer's review, merge), and the
 //   three other paths the page draws: a release, a second maintainer, continuity.
-// - roadmap: the releases of November 2026, the five intents, and real customer money only after the go-live list.
+// - roadmap: the releases so far, the five intents, and real customer money only after the go-live list.
 // - security: a private report's five steps, from acknowledgement to the published advisory and the credit.
 // - judges: the 2-minute path: /judge, /try (the agent pays alone; above the limit you sign; one cent changed is refused),
 //   /proof, and the offline check.
@@ -35,7 +35,7 @@ export const FACTS = {
       { versions: ["v1.4.0"], date: "21 Nov 2026" },
       { versions: ["v1.5.0"], date: "26 Nov 2026" },
       { versions: ["v1.5.1", "v1.5.4"], date: "26 and 27 Nov 2026" },
-      { versions: ["v1.6.0"], date: "27 to 30 Nov 2026" },
+      { versions: ["v1.6.0"], date: "1 Dec 2026" },
     ],
     /** The numbered intents under "What the project intends to do", in order, as their bold titles begin. */
     intents: ["Close the list before real money", "Make the record checkable offline", "Release properly", "Grow beyond one maintainer", "Keep the evidence honest"],
@@ -141,7 +141,7 @@ ${label(c, gridEnd + 34, "NEXT · FROM NOW TO THE END OF 2027")}
 ${halo((gridEnd + r.end) / 2, 260)}
 ${r.svg}
 ${note(c, nb, "bank", "Only then: real customer money", "after the go-live list and an outside security audit", "red")}`;
-  return frame(c, 640, nb + 92, `Shipped so far, and what comes next. Shipped in November 2026: ${rm.releases.map((x) => `${chipVersion(x.versions)} (${x.date})`).join(", ")}; today, test money only. Next, intent and not dates: ${rm.intents.map((t, i) => `${i + 1}, ${t.toLowerCase()} (${INTENT_LINES[i]!.replace(/ · /g, ", ")})`).join("; ")}. Only then real customer money: after the go-live list and an outside security audit.`, body);
+  return frame(c, 640, nb + 92, `Shipped so far, and what comes next. Shipped so far: ${rm.releases.map((x) => `${chipVersion(x.versions)} (${x.date})`).join(", ")}; today, test money only. Next, intent and not dates: ${rm.intents.map((t, i) => `${i + 1}, ${t.toLowerCase()} (${INTENT_LINES[i]!.replace(/ · /g, ", ")})`).join("; ")}. Only then real customer money: after the go-live list and an outside security audit.`, body);
 }
 
 // ---------------------------------------------------------------- SECURITY.md
@@ -221,7 +221,7 @@ export type Slug = keyof typeof ROOT_PICTURES;
 /** Where each page shows its picture: right under the line `after` (the header's closing tag), with its alt text. */
 export const ROOT_PAGES: readonly { page: string; slug: Slug; after: string; alt: string }[] = [
   { page: "GOVERNANCE.md", slug: "governance", after: "</div>", alt: "How a change gets into main: propose, the required checks in CI, the maintainer's review, merge; and a release, a second maintainer and continuity if the maintainer is gone (animated)" },
-  { page: "ROADMAP.md", slug: "roadmap", after: "</div>", alt: "Shipped in November 2026, release by release, then the five intents; real customer money only after the go-live list and an outside security audit (animated)" },
+  { page: "ROADMAP.md", slug: "roadmap", after: "</div>", alt: "Shipped so far, release by release, then the five intents; real customer money only after the go-live list and an outside security audit (animated)" },
   { page: "SECURITY.md", slug: "security", after: "</div>", alt: `From your private report to the advisory: acknowledged within ${FACTS.security.ackDays} working days, assessed within ${FACTS.security.assessDays}, fixed in private, a PATCH release, disclosed within ${FACTS.security.discloseDays} days, with credit (animated)` },
   { page: "JUDGES.md", slug: "judges", after: "</div>", alt: "The 2-minute path: the /judge tour, your own test company on /try, sign above the limit, one cent changed is refused, every figure on /proof; verify offline (animated)" },
   { page: "docs/airwallex.md", slug: "airwallex", after: "</div>", alt: "The main run at Airwallex: P-0005, a quote for the shortfall, the CFO's Face ID, the payout carrying the signed hash, read back (animated)" },

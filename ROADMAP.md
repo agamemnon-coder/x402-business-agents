@@ -12,7 +12,7 @@
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/roadmap-dark.svg"><img src="docs/assets/pages/roadmap-light.svg" alt="Shipped in November 2026, release by release, then the five intents; real customer money only after the go-live list and an outside security audit (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/roadmap-dark.svg"><img src="docs/assets/pages/roadmap-light.svg" alt="Shipped so far, release by release, then the five intents; real customer money only after the go-live list and an outside security audit (animated)" width="100%"></picture>
 
 > [!IMPORTANT]
 > **Intent, not dates.** The maintainer's intent from November 2026 to the end of 2027, not a promise. Nothing under
