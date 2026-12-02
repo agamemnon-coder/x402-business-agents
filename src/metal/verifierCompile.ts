@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import type { Abi, Hex } from "viem";
+import { pinnedSolc } from "../lib/solc.js";
 
 const require = createRequire(import.meta.url);
 export const VERIFIER_ARTIFACT = new URL("../../contracts/ERC7913WebAuthnVerifier.json", import.meta.url);
@@ -17,7 +18,7 @@ const OZ = "@openzeppelin/contracts/utils/cryptography/verifiers/ERC7913WebAuthn
 export interface VerifierArtifact { contract: string; source: string; openzeppelin: string; compiler: string; evmVersion: string; optimizer: { enabled: boolean; runs: number }; abi: Abi; bytecode: Hex; bytecode_sha256: string }
 
 export function compileVerifier(): VerifierArtifact {
-  const solc = require("solc") as { version: () => string; compile: (input: string, cb: { import: (p: string) => { contents: string } | { error: string } }) => string };
+  const solc = pinnedSolc();
   const ozRoot = dirname(dirname(dirname(require.resolve("@openzeppelin/contracts/package.json")))); // node_modules
   const ozVersion = (JSON.parse(readFileSync(join(ozRoot, "@openzeppelin/contracts/package.json"), "utf8")) as { version: string }).version;
   const settings = { evmVersion: "cancun", optimizer: { enabled: true, runs: 200 }, outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } } };

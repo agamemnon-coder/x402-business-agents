@@ -50,6 +50,18 @@ export function failureOf(suite: string, reports: [string, string][], o: { seed:
       const replay = /^- Replay: `(npm run fuzz -- [^`]+)`/m.exec(m[2]!)?.[1];
       if (replay) out.replays.push(`${replay} --out /tmp/nightly`);
     }
+  } else if (suite === "properties") {
+    // vitest's JSON report (properties.json): each failed test, and its file alone with the night's seed.
+    out.replays.push(`FC_SEED=${seed} npm run test:properties`);
+    const json = reports.find(([p]) => p.includes(`nightly-${suite}`) && p.endsWith("properties.json"))?.[1];
+    let parsed: { testResults?: { name: string; assertionResults?: { fullName: string; status: string }[] }[] } = {};
+    try { parsed = json ? JSON.parse(json) as typeof parsed : {}; } catch { /* a run that died mid-write: the whole run's replay only */ }
+    for (const f of parsed.testResults ?? []) {
+      const file = f.name.split("\\").join("/").replace(/^.*?(?=test\/)/, "");
+      const failed = (f.assertionResults ?? []).filter((a) => a.status === "failed");
+      for (const a of failed) out.findings.push(`${file}: ${a.fullName}`);
+      if (failed.length) out.replays.push(`FC_SEED=${seed} npx vitest run ${file}`);
+    }
   } else if (suite === "redteam-api") {
     out.replays.push("npm run redteam:api -- --out /tmp/nightly");
     for (const m of own.matchAll(/^(?:FAIL|ERROR)\s+(.*)$/gm)) out.findings.push(m[1]!.trim());

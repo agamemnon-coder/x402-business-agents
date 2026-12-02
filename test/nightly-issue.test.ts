@@ -48,6 +48,17 @@ describe("the nightly failure issue (scripts/nightly-issue.ts)", () => {
     expect(failureOf("chaos-money", [], { seed: "20261126", chaosCount: "3000", fuzzScale: "5" }).replays).toEqual(["npm run chaos:money -- --seed 20261126 --count 3000 --out /tmp/nightly"]);
   });
 
+  it("replays the property tests with the night's seed, and names each failed test from vitest's report", () => {
+    const json = JSON.stringify({ testResults: [{ name: "/w/test/property-policy-text.test.ts", assertionResults: [
+      { fullName: "policy from plain words from the phone, nothing it keeps loosens the policy", status: "failed" }, { fullName: "reads amounts", status: "passed" }] }] });
+    const own: [string, string][] = [["reports/nightly-properties/properties.json", json], ["reports/nightly-properties/seed.txt", "20261202\n"]];
+    expect(seedOf("properties", own, "20261130")).toBe("20261202");
+    const f = failureOf("properties", own, { seed: "20261202", chaosCount: "3000", fuzzScale: "5" });
+    expect(f.findings).toEqual(["test/property-policy-text.test.ts: policy from plain words from the phone, nothing it keeps loosens the policy"]);
+    expect(f.replays).toEqual(["FC_SEED=20261202 npm run test:properties", "FC_SEED=20261202 npx vitest run test/property-policy-text.test.ts"]);
+    expect(failureOf("properties", [["reports/nightly-properties/properties.json", "not json"]], { seed: "1", chaosCount: "", fuzzScale: "" }).replays).toEqual(["FC_SEED=1 npm run test:properties"]);
+  });
+
   it("replays a browser check, and the red team, by their commands", () => {
     expect(failureOf("browser (pwa)", [], { seed: null, chaosCount: "", fuzzScale: "" }).replays).toEqual(["npx tsx test/browser/pwa.check.ts test-results/pwa"]);
     expect(failureOf("redteam-api", [], { seed: null, chaosCount: "", fuzzScale: "" }).replays).toEqual(["npm run redteam:api -- --out /tmp/nightly"]);
@@ -99,6 +110,15 @@ describe("nightly-evidence.yml's report and browser jobs", () => {
   it("each suite keeps its seed with its reports", () => {
     const run = wf.jobs.evidence!.steps.find((s) => s.name?.startsWith("Run the suite"))!.run!;
     expect(run).toContain('mkdir -p "$OUT" && echo "$seed" > "$OUT/seed.txt"');
+  });
+
+  it("runs every fast-check property test each night with that night's seed (a pull request's run uses the fixed one)", () => {
+    const j = wf.jobs.evidence! as unknown as { strategy: { matrix: { suite: string[] } }; steps: { name?: string; run?: string }[] };
+    expect(j.strategy.matrix.suite).toContain("properties");
+    const run = j.steps.find((s) => s.name?.startsWith("Run the suite"))!.run!;
+    expect(run).toContain('properties)  FC_SEED="$seed" npm run -s test:properties -- --reporter=default --reporter=json --outputFile.json="$OUT/properties.json" ;;');
+    const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> };
+    expect(pkg.scripts["test:properties"]).toBe("tsx scripts/test-properties.ts");
   });
 
   it("browser-extended runs each listed check, every one a file in test/browser, and keeps test-results/ on failure", () => {

@@ -42,6 +42,14 @@ function visibleWords(html: string): number {
 }
 
 const ON = homePage(undefined, { trySign: true }), OFF = homePage();
+// The site's pages, built once per environment for the whole file: each build takes 1-2 s, and six of them, one per test,
+// ran a test past CI's 5 s on a busy runner (28 Nov). The tests only read them.
+const built = new Map<string, ReturnType<typeof buildPages>>();
+const pagesFor = (env: Record<string, string | undefined>) => {
+  const k = JSON.stringify(env);
+  if (!built.has(k)) built.set(k, buildPages(env as NodeJS.ProcessEnv));
+  return built.get(k)!;
+};
 const AWX = JSON.parse(read("docs/demo/airwallex-run.json")) as {
   cards: { agent: string; read_back: { per_tx: string; monthly: string; currency: string; last4: string; status: string } }[];
   card_transactions: { id: string; agent: string; amount: string; currency: string; approved: boolean; decline_code: string | null }[];
@@ -83,8 +91,8 @@ describe("Home, 21 Nov: one short story", () => {
     for (const html of [ON, OFF]) expect(section(html, "e-tour")).toContain(`<a class="btn big tour" href="${TOUR_START_HREF}" data-tour-start>`);
     for (const html of [ON, OFF]) expect(mainOf(html).match(/class="btn primary/g)).toHaveLength(1);
     expect(homePage(undefined, { verifyUrl: "" })).not.toContain(VERIFY_BUTTON);
-    expect(mainOf(buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv).home!)).toBe(mainOf(ON));
-    expect(buildPages({} as NodeJS.ProcessEnv).home).toBe(OFF);
+    expect(mainOf(pagesFor({ TRY_SIGN_ENABLED: "on" }).home!)).toBe(mainOf(ON));
+    expect(pagesFor({}).home).toBe(OFF);
     for (const html of [ON, OFF]) expect(html).not.toMatch(/href="\/?(pricing|judge)"/);
   });
 
@@ -194,7 +202,7 @@ describe("Home, 21 Nov: one short story", () => {
       expect(script).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource/);
       expect(html).not.toMatch(/ style="/);
     }
-    for (const env of [{ TRY_SIGN_ENABLED: "on" }, {}]) expect(buildPages(env as NodeJS.ProcessEnv).csp.home).toContain("connect-src 'none'");
+    for (const env of [{ TRY_SIGN_ENABLED: "on" }, {}]) expect(pagesFor(env).csp.home).toContain("connect-src 'none'");
   });
 
   it("A10: the headline is two sentences on two lines, every amount has its currency, and no award wording", () => {
@@ -265,7 +273,7 @@ describe("The agents, on Home", () => {
     expect(tiles.map((t) => t.id)).toEqual(["sourcing", "payables", "treasury", "support"]);
     expect(tiles.map((t) => t.href)).toEqual([NEGOTIATE_URL, TRY_URL, `${REPO_BLOB}${STOP_DRILL_DOC}`, "agents/support"]);
     expect(existsSync(new URL(`../${STOP_DRILL_DOC}`, import.meta.url))).toBe(true);
-    expect(Object.keys((buildPages({} as NodeJS.ProcessEnv) as unknown as { agents: Record<string, unknown> }).agents)).toContain("support");
+    expect(Object.keys((pagesFor({}) as unknown as { agents: Record<string, unknown> }).agents)).toContain("support");
     // The negotiation is /try/negotiate's own page (cloud/src/try/negotiatePage.ts), linked at the end of /try too, and
     // out of the menu since 15 Nov (Max: it read as unprofessional there).
     expect(MORE_LINKS.map((l) => l.href)).not.toContain(NEGOTIATE_URL);
@@ -356,7 +364,7 @@ describe("The judge tour, on Home and its stops", () => {
   });
 
   it("puts its bar's script on Home and on each stop on the site, inside the page's one hashed script, and on no other page", () => {
-    const pages = buildPages({} as NodeJS.ProcessEnv) as unknown as Record<string, string> & { csp: Record<string, string> };
+    const pages = pagesFor({}) as unknown as Record<string, string> & { csp: Record<string, string> };
     const marker = 'K = "purser.tour"';
     for (const key of ["home", "metal", "visa", "books", "proof"]) {
       expect({ key, bar: pages[key]!.includes(marker) }).toEqual({ key, bar: true });
@@ -380,7 +388,7 @@ describe("Works where your AI already works, on Home", () => {
     expect(AI_STEPS.map((s) => s.title)).toEqual(["Your AI", "Purser", "The money", "The books"]);
     expect(AI_STEPS[1]!.tags).toEqual(["Limits in code", "Your passkey above"]);
     // The site's images, built once: built per mark and per page, this test ran past CI's 5 s under coverage (28 Nov).
-    const served = Object.keys(buildPages({} as NodeJS.ProcessEnv).images);
+    const served = Object.keys(pagesFor({}).images);
     for (const html of [ON, OFF]) {
       const s = section(html, "e-ai");
       // No jargon in its heading or line: no MCP, x402, SHA-256 or hash.

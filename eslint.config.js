@@ -4,11 +4,12 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["node_modules/", "worker/", "coverage/", "test-results/", "docs/", "**/*.gen.ts"] },
+  // The relay Worker's source is linted since 2 December (its own dependencies and build output are not source).
+  { ignores: ["node_modules/", "worker/node_modules/", "worker/.wrangler/", "coverage/", "test-results/", "docs/", "**/*.gen.ts"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["src/**/*.ts", "test/**/*.ts", "examples/**/*.ts"],
+    files: ["src/**/*.ts", "test/**/*.ts", "examples/**/*.ts", "worker/src/**/*.ts"],
     rules: {
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none" }],

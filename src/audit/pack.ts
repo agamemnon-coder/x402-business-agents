@@ -25,7 +25,7 @@
 import { createPublicKey, sign as edSign, verify as edVerify, type KeyObject } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import type { DB } from "../db/open.js";
-import { REFUSAL_EVENTS } from "../dashboard/snapshot.js";
+import { REFUSAL_EVENTS } from "./refusalEvents.js";
 import { verifyLedger } from "../ledger/core.js";
 import { sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { WITHIN_LIMIT } from "../policy/signedApproval.js";

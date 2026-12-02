@@ -209,6 +209,20 @@ describe("awx-1 on the stand-ins", () => {
     expect(Object.keys(bodies[0] as object).sort()).toEqual(["card_id", "merchant_category_code", "merchant_info", "transaction_amount", "transaction_currency"]);
   });
 
+  // 2 Dec, a flaky failure on a loaded machine: "P-0002 approved names policy v3, which was not recorded before it".
+  // The invoice was planned on the machine's clock (planInvoice called proposeInvoicePayment without the run's clock),
+  // so the policy version it recorded was later than the approval signed on the run's clock whenever the machine's
+  // clock ran ahead of the run's. One clock for the whole run, however far behind the machine's it is.
+  it("keeps the run's one clock: an injected clock behind the machine's still verifies every policy version", async () => {
+    const db: DB = openDb(":memory:");
+    let t = Date.now() - 600_000;
+    const now = () => new Date((t += 1000));
+    const w = await standInDeps(db, { client: routerClient(declineAgent), now });
+    await runAwx1(w.deps);
+    const verify = await verifyLines(db, standInGet(w.awx));
+    expect(verify.filter((l) => l.level === "FAIL")).toEqual([]);
+  });
+
   it("goes through the runner's own handler when no relay is in between (the CLI's stand-in path)", async () => {
     const db: DB = openDb(":memory:");
     let t = t0;

@@ -7,8 +7,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import type { Abi, Hex } from "viem";
+import { pinnedSolc } from "../lib/solc.js";
 
 const SOURCE = new URL("../../contracts/ComplianceSendPolicy.sol", import.meta.url);
 export const ARTIFACT = new URL("../../contracts/ComplianceSendPolicy.json", import.meta.url);
@@ -16,7 +16,7 @@ export const ARTIFACT = new URL("../../contracts/ComplianceSendPolicy.json", imp
 export interface Artifact { contract: string; compiler: string; evmVersion: string; optimizer: { enabled: boolean; runs: number }; source_sha256: string; abi: Abi; bytecode: Hex }
 
 export function compileSendPolicy(): Artifact {
-  const solc = createRequire(import.meta.url)("solc") as { version: () => string; compile: (input: string) => string };
+  const solc = pinnedSolc();
   const source = readFileSync(SOURCE, "utf8");
   const settings = { evmVersion: "paris", optimizer: { enabled: true, runs: 200 }, outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } } };
   const out = JSON.parse(solc.compile(JSON.stringify({ language: "Solidity", sources: { "ComplianceSendPolicy.sol": { content: source } }, settings }))) as {

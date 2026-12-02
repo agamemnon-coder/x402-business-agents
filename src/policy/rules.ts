@@ -13,7 +13,7 @@ import { cardControlOf, cardHoursProblem, cardHoursWords, currencyListProblem, m
 import { airiRailOn, airiRuleDefs } from "../airi/policy.js";
 import { payableCurrency, SWIFT_CURRENCIES } from "../payouts/routes.js";
 import { SEPA_FEE_ESTIMATE_EUR_CENTS } from "../payouts/sepa.js";
-import { FEE_BPS_CAP, platformFeeOn } from "../airwallex/platform.js";
+import { FEE_BPS_CAP, platformFeeOn } from "../lib/platformFee.js";
 import { payFromRule, payFromRules } from "./entities.js";
 import { aloneGate } from "./aloneGate.js";
 import { COOLDOWN_CHOICES, COOLDOWN_KEY } from "./cooldownRule.js";

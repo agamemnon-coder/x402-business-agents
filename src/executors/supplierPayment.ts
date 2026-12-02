@@ -27,7 +27,7 @@ import { step } from "../policy/saga.js";
 import { stopped } from "../policy/velocity.js";
 import { originJson } from "../provenance/origin.js";
 import { freeCents, type PlatformFields, type SupplierPaymentTerms } from "../payouts/plan.js";
-import { platformFeeOn } from "../airwallex/platform.js";
+import { platformFeeOn } from "../lib/platformFee.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 import { entityRefusal } from "../policy/entities.js";
 import { REFUSED_AT_CREATE } from "./invoicePayment.js";

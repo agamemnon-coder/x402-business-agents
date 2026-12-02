@@ -57,7 +57,7 @@ const FAIL = {
   none: "delete window.PublicKeyCredential;",
   refused: "if (navigator.credentials) { navigator.credentials.create = () => Promise.reject(new DOMException('The operation is not allowed in this context.', 'NotAllowedError')); navigator.credentials.get = navigator.credentials.create; }",
   cancelled: "if (navigator.credentials) { navigator.credentials.create = () => new Promise((_, no) => setTimeout(() => no(new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError')), 2500)); navigator.credentials.get = navigator.credentials.create; }",
-  hangs: "if (navigator.credentials) { navigator.credentials.create = (o) => new Promise((_, no) => { const s = o && o.signal; if (s) s.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError'))); }); navigator.credentials.get = navigator.credentials.create; }",
+  hangs: "if (navigator.credentials) { navigator.credentials.create = (o) => new Promise((_, no) => { window.__promptOpen = true; const s = o && o.signal; if (s) s.addEventListener('abort', () => no(new DOMException('aborted', 'AbortError'))); }); navigator.credentials.get = navigator.credentials.create; }",
 } as const;
 
 const errors: string[] = [];
@@ -85,6 +85,10 @@ for (const [kind, script] of Object.entries(FAIL) as [keyof typeof FAIL, string]
   page.on("console", (m) => { if (m.type() === "error") errors.push(`${kind}: ${m.text()}`); });
   const shot = async (name: string) => { if (shots) await page.screenshot({ path: join(shots, `${kind}-${name}.png`), fullPage: true }); };
   const copyRow = page.locator(".openl");
+  // A prompt that never answers is given up after 120 s by the page's own timer (cloud/src/tryPage.ts, passkeyTimer):
+  // the page's clock is Playwright's here, running at its normal pace, and moved on past those 120 s below instead of
+  // waiting them out (2 Dec: this one wait was 121 of the check's 146 s in CI).
+  if (kind === "hangs") await page.clock.install();
 
   await page.goto(`${ORIGIN}/try?v=1`);
   ok(!(await page.locator("main").innerText()).includes("WhatsApp"), `${kind}: the start screen names no messaging app`);
@@ -102,7 +106,8 @@ for (const [kind, script] of Object.entries(FAIL) as [keyof typeof FAIL, string]
 
   if (kind !== "none") {
     await page.getByRole("button", { name: APPROVE.create }).click();
-    if (kind === "hangs") await page.waitForTimeout(121_000);
+    // Once the prompt is open (the page's timer starts with it), past the page's 120 s.
+    if (kind === "hangs") { await page.waitForFunction(() => (window as { __promptOpen?: boolean }).__promptOpen === true, undefined, { timeout: 30_000 }); await page.clock.fastForward(121_000); }
     if (kind === "cancelled") await page.waitForTimeout(3_000);
     await page.locator('[role="status"] .note, [role="status"] p').first().waitFor({ timeout: 40_000 });
   }

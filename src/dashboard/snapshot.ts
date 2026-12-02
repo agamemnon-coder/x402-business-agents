@@ -3,6 +3,7 @@
 // Every text it returns is plain text; the page renders it with textContent only.
 
 import { describeOrigin } from "../provenance/describe.js";
+import { REFUSAL_EVENTS } from "../audit/refusalEvents.js";
 import { MONEY_EVENTS, parseOrigin } from "../provenance/origin.js";
 import { flowEvents, type FlowEvent } from "./flows.js";
 import { agentStats, type AgentStats, agentChat, type ChatLine } from "./agentStats.js";
@@ -1192,14 +1193,7 @@ function counts(db: DB, rows: AuditRow[], waiting: number): Snapshot["counts"] {
   };
 }
 
-export const REFUSAL_EVENTS = new Set([
-  "upstream.refused", "upstream.in_doubt", "sale.settle_failed", "claude.rejected", "proposal.rejected", "proposal.failed",
-  "proposal.needs_reapproval", "proposal.expired", "approval.too_late", "refund.refused", "refund.held", "sweep.refused",
-  "sweep.held", "invoice.escalated", "dispute.escalated", "invoice.fraud_suspected", "document.injection_flagged", "transfer.fee_over_ceiling", "passkey.refused", "passkey.enrol_refused",
-  "transfer.refused", "transfer.retry_stopped", "transfer.held_before_create", "transfer.row_conflict", "transfer.found_after_close", "transfer.payee_unconfirmed", "transfer.left_open",
-  "card.charge_declined", "card.charge_reversed", "sale.prepaid_undelivered", "velocity.tripped", "reconcile.difference",
-  "execution.blocked",
-]);
+export { REFUSAL_EVENTS } from "../audit/refusalEvents.js";
 
 export const REFUSAL_WHAT: Record<string, string> = {
   "velocity.tripped": "Agent stopped: velocity limit",
