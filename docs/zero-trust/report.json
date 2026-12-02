@@ -1662,7 +1662,11 @@
       "evidence": {
         "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > rail-fails-after-accepting: Airwallex accepts a transfer and the answer is lost, or the runner stops right then, and the payment is tried again.",
         "record": "the answer lost (euro payment): transfer.adopted, paid once; the answer lost (supplier payment): transfer.adopted, paid once; the request never arrived: transfer.left_open, then sent once; the runner died right after Airwallex accepted the transfer: proposal.resumed, the transfer adopted, paid once; the runner died after the payment was begun, before its payout row was written: proposal.resumed, the transfer sent, paid once",
-        "live": null
+        "live": {
+          "path": "docs/runs/2026-12-02-airwallex-lost-answer.md",
+          "fact": "On 2 December Airwallex's sandbox accepted a EUR 1.00 transfer whose answer was kept from Purser; run again, Purser looked its request id up and adopted that transfer, sent no second create, and one transfer was paid.",
+          "quote": "Run again, Purser looked the request id up at Airwallex and adopted the transfer it held. It sent no second create."
+        }
       }
     },
     {
@@ -3155,6 +3159,14 @@
         "attack expired-approval",
         "attack expiry-edges"
       ]
+    },
+    {
+      "path": "docs/runs/2026-12-02-airwallex-lost-answer.md",
+      "fact": "On 2 December Airwallex's sandbox accepted a EUR 1.00 transfer whose answer was kept from Purser; run again, Purser looked its request id up and adopted that transfer, sent no second create, and one transfer was paid.",
+      "quote": "Run again, Purser looked the request id up at Airwallex and adopted the transfer it held. It sent no second create.",
+      "cited_by": [
+        "attack rail-fails-after-accepting"
+      ]
     }
   ],
   "fixes": [
@@ -3317,7 +3329,7 @@
     }
   ],
   "generated": {
-    "date": "2026-11-30",
-    "commit": "22c3e6e7 with uncommitted changes"
+    "date": "2026-12-02",
+    "commit": "937af492 with uncommitted changes"
   }
 }

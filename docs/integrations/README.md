@@ -1,4 +1,18 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Connect Purser to anything
+
+**Every way in and out of Purser, each with its honest label and a quickstart; integrations read and propose, only the CFO's passkey approves.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![purser-client on npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=1f2937&color=5996f9&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)&nbsp;[![MCP: 17 tools, 5 prompts](https://img.shields.io/badge/MCP-17_tools_%C2%B7_5_prompts-5996f9?style=flat-square&labelColor=1f2937)](#mcp-claude-and-other-ai-clients)&nbsp;[![Webhooks: HMAC-SHA256 signed](https://img.shields.io/badge/webhooks-HMAC--SHA256_signed-5996f9?style=flat-square&labelColor=1f2937)](#webhooks-out)&nbsp;[![API: OpenAPI 3.1](https://img.shields.io/badge/API-OpenAPI_3.1-5996f9?style=flat-square&labelColor=1f2937)](#rest-and-openapi)&nbsp;[![Approve: the CFO's passkey only](https://img.shields.io/badge/approve-the_CFO%27s_passkey_only-15803d?style=flat-square&labelColor=1f2937)](#at-a-glance)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#at-a-glance)
+
+[Build today](#what-you-can-build-today) · [Coming](#what-is-coming) · [At a glance](#at-a-glance) · [Rails](#payment-rails) · [MCP](#ai-agents-over-mcp) · [API](#the-api-and-webhooks) · [SDKs](#typescript-sdk) · [Webhooks](#webhooks-out)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/docs/hub-flow-dark.svg"><img src="../assets/docs/hub-flow-light.svg" alt="Build on Purser: set the policy, call the MCP tools, receive signed events, build with SDKs; keys read and propose, only the CFO's passkey approves (animated)" width="100%"></picture>
 
 Every way into Purser and out of it, on one page: the payment rails, AI agents over MCP, the API and its webhooks,
 no-code tools, accounting packages, Peppol, ISO 20022, chat and the full export. Each has its honest label, a quickstart
@@ -23,6 +37,39 @@ label here is stronger than its record.
 connected, not connected, or not available yet). What the platform registers once (OAuth apps, redirect URIs, secrets,
 costs, reviews): [owner-setup.md](owner-setup.md). Invoices by e-mail from Gmail or Outlook:
 [email-forwarding.md](email-forwarding.md). QuickBooks bills, planned: [quickbooks-plan.md](quickbooks-plan.md).
+
+## What you can build today
+
+Six things teams wire up in an afternoon. Each one reads or proposes; the CFO's passkey still signs every payment.
+
+| Build this | How | Uses |
+|---|---|---|
+| **Invoices by e-mail, paid after Face ID** | Forward supplier invoices to the company's own inbox address; Purser reads and checks each one and files the payment for the CFO | [the e-mail inbox](email-forwarding.md) (once the mail domain is set up) |
+| **"What needs my Face ID?" in Claude or ChatGPT** | Add `/mcp` as a remote MCP server and ask; the `needs_face_id` prompt lists what waits for you | [MCP](#mcp-claude-and-other-ai-clients) |
+| **A Monday CFO brief in Slack** | An n8n schedule, the Purser node (invoices, proposals) and a Slack message | [n8n](#n8n), [Slack and Teams](#slack-and-microsoft-teams-approval-notifications) |
+| **Page the CFO when an approval waits** | Point the `approval.needed` webhook at your pager or chat; check its HMAC-SHA256 signature first | [Webhooks out](#webhooks-out) |
+| **Post paid payments to your ledger** | Take `payment.paid` (and `books.closed`) from the webhook and write them to your ERP | [Webhooks out](#webhooks-out), [Accounting](#accounting) |
+| **Your own agent files payments** | `listPayableInvoices()`, then `proposePayment(id)`, then `getProposal(id)` until the CFO signs | [TypeScript SDK](#typescript-sdk) (`npm i purser-client`) |
+
+```ts
+import { Purser } from "purser-client";                 // a key with read and propose, from the environment
+const p = new Purser({ baseUrl: process.env.PURSER_URL!, apiKey: process.env.PURSER_API_KEY! });
+const ready = (await p.listPayableInvoices()).filter((i) => i.payable);
+const { proposal } = await p.proposePayment(ready[0]!.id); // filed for the CFO, never paid by the key
+console.log((await p.getProposal(proposal.id)).status);   // PENDING_APPROVAL until the CFO signs with Face ID
+```
+
+## What is coming
+
+Planned, not built yet: each is in [ROADMAP.md](../../ROADMAP.md) and [roadmap-v2.md](../roadmap-v2.md) with its first step.
+
+| Next | What it gives a builder |
+|---|---|
+| **Policies as code, checked before the CFO signs** | Approval matrices written as policy (Cedar) and proven free of contradictions and gaps by a solver |
+| **Portable agent mandates** | An outside agent carries a short-lived mandate (SD-JWT signed by the CFO's passkey) and presents it over RFC 9421 HTTP signatures |
+| **A native signer app** | The CFO signs on a phone app that shows the parsed terms itself, with hardware attestation |
+| **A transparency log** | Every invoice and refusal gets an inclusion proof in a Merkle-tree log, checkable offline |
+| **QuickBooks bills** | Bills from QuickBooks, as the ERP-is-the-master mode does today | 
 
 ## At a glance
 

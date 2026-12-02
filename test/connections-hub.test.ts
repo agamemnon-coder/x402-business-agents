@@ -51,7 +51,8 @@ describe("the hub, docs/integrations/README.md", () => {
   const rows = hubRows();
 
   it("is titled 'Connect Purser to anything', with its groups in order, each a table", () => {
-    expect(HUB.split("\n")[0]).toBe("# Connect Purser to anything");
+    // The page opens with a centred header (mark, title, badges), like docs/mcp.md; its first H1 is the title.
+    expect(HUB.split("\n").find((l) => l.startsWith("# "))).toBe("# Connect Purser to anything");
     const at = CONNECTION_GROUPS.map((g) => HUB.indexOf(`\n${SECTION[g]}\n`));
     expect(at.every((i) => i > 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);

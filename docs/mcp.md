@@ -12,6 +12,8 @@
 
 </div>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/ai-flow-dark.svg"><img src="assets/docs/ai-flow-light.svg" alt="From AI request to payment in five steps: connect with OAuth, the AI proposes, Purser checks in code, the CFO signs with Face ID, the rail pays once; on a timeout Purser looks the request_id up and never pays twice (animated)" width="100%"></picture>
+
 The reference for any MCP client (Claude, other assistants, agent frameworks): how to connect, every tool with its
 annotations, the resources and prompts, the error codes, and the safety model. **Read and propose only.** No tool
 approves, pays, changes a limit or writes to the books, for any token. Every payment needs the CFO's passkey (Face ID)
@@ -21,6 +23,23 @@ the Alta (formerly Metal) testnet.
 Per-client steps (ChatGPT, Cursor, VS Code, Gemini CLI, Windsurf), OAuth and token security:
 [connect-claude.md](connect-claude.md). The code: [`cloud/src/claude/mcp.ts`](../cloud/src/claude/mcp.ts) and
 [`cloud/src/claude/resources.ts`](../cloud/src/claude/resources.ts).
+
+## Ask it anything about the books
+
+What to ask, and the tool or prompt that answers (demo company: made-up data, test money):
+
+| Ask | Answered by |
+|---|---|
+| "What needs my Face ID this week?" | `needs_face_id` prompt, `pending_approvals` |
+| "Give me the CFO weekly brief" | `cfo_weekly_brief` prompt |
+| "Why was invoice AP-0404 held?" | `get_invoice`, `explain_payment` |
+| "How much cash do we have, and what goes out in 30 days?" | `cash_position`, `cash_outlook` prompt |
+| "Spend by supplier this month" | `spend_breakdown` |
+| "Prepare the payment for this invoice" | `propose_invoice_payment` (a token made to propose): filed for the CFO |
+| "Pay it now" | `route_money_out`: says why it can't, and who can (the CFO, with Face ID) |
+
+Coming, planned: agents from other companies carrying a portable mandate the CFO signed (an SD-JWT over RFC 9421 HTTP
+signatures), and a native signer app ([roadmap-v2.md](roadmap-v2.md)).
 
 ```mermaid
 flowchart LR

@@ -630,12 +630,12 @@
           "key": "zero-trust",
           "fig": "All 55",
           "label": "attacks on the payment path stopped, money moved in 0",
-          "note": "6 layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it; at least 2 layers must all fail before money moves. Purser's own code, the rails, the model and the phones simulated, on this computer; 30 Nov.",
+          "note": "6 layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it; at least 2 layers must all fail before money moves. Purser's own code, the rails, the model and the phones simulated, on this computer; 2 Dec.",
           "tag": "test",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/zero-trust.md",
           "rec": "docs/zero-trust/report.json",
-          "asOf": "2026-11-30"
+          "asOf": "2026-12-02"
         },
         {
           "key": "redteam-corpus",
