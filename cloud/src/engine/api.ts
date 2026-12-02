@@ -25,7 +25,7 @@ export interface EngineStatus {
   mode: "test_money";
   passkey: { credential_id: string; label: string } | null;
   /** Every active approval key: whose (the cloud's id for the person), how it was authorised, until when it cools off (src/engine/host.ts). */
-  passkeys?: { credential_id: string; label: string; person: string | null; how: "first" | "endorsed" | "cosigned" | "recovery"; cooling_until: string | null }[];
+  passkeys?: { credential_id: string; label: string; person: string | null; how: "first" | "endorsed" | "cosigned" | "recovery" | "restart"; cooling_until: string | null }[];
   balances: Record<string, string>;
   chains: { audit: boolean; ledger: boolean };
   /** The CFO's emergency stop (src/policy/emergencyStop.ts): on, nothing of this company is paid; since when, by which proposal. */
@@ -55,8 +55,12 @@ export interface EngineApi {
   /** Within the company's limit to pay alone, the agent's payment also runs: `alone` and `settled` say so (src/engine/host.ts propose). */
   propose(invoiceId: string): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; airwallex_payout?: PayoutNote; alone_declined?: AloneDeclined } | { ok: false; reason: string }>;
   proposal(id: string): Promise<ProposalView | null>;
-  /** `rp`: the relying party of the request's host (cloud/src/hostOrigin.ts); without it, the engine's own. */
-  passkeyStart(rp?: { rpId: string; origin: string }): Promise<{ challenge: string; code: string; exclude: string[] }>;
+  /**
+   * `rp`: the relying party of the request's host (cloud/src/hostOrigin.ts); without it, the engine's own. `add`: one more
+   * key of this person beside theirs (a security key for the company safe, a second device), at most
+   * MAX_APPROVAL_KEYS_PER_PERSON (src/engine/host.ts); without it the new key replaces the one under the person's name.
+   */
+  passkeyStart(rp?: { rpId: string; origin: string }, add?: { person: string }): Promise<{ challenge: string; code: string; exclude: string[] }>;
   /**
    * label: the person's name, shown; person: the cloud's id for them, by which forgetPasskey finds the passkey. While
    * another key is active the new one needs `endorsement` (an active key's signature, checked by the engine), or the
@@ -104,8 +108,16 @@ export interface EngineApi {
   vaultFiles(): Promise<VaultFile[]>;
   /** A file's bytes, only for a path the archive's index lists. */
   vaultFile(path: string): Promise<Uint8Array | null>;
-  /** A person erased by the cloud, by the id passkeyFinish was given: their passkeys are revoked and their name leaves them; safe to repeat. */
-  forgetPasskey(person: string): Promise<{ revoked: number }>;
+  /**
+   * A person erased by the cloud, by the id passkeyFinish was given: their passkeys are revoked and their name leaves them;
+   * safe to repeat. `voided`: what they signed that had not run, sent back for a new signature (src/engine/host.ts).
+   */
+  forgetPasskey(person: string): Promise<{ revoked: number; voided?: string[] }>;
+  /**
+   * An approval key stops (2 Dec, docs/security/approver-continuity.md): `veto`, a key in its cooling-off stopped by
+   * another person; `own`, its own person drops it while keeping a trusted key. What it signed that has not run goes back.
+   */
+  revokeKey(a: { credential_id: string; by: string; mode: "veto" | "own" }): Promise<{ ok: true; credential_id: string; person: string | null; how: string; voided: string[] } | { ok: false; reason: string }>;
   /** Forgets everything this company's engine holds (its ledger, its documents, its stand-in bank). */
   wipe(): Promise<void>;
 
@@ -170,4 +182,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "addSupplier", "proposeBatch", "depositIn", "airwallex"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "addSupplier", "proposeBatch", "depositIn", "airwallex"] as const);
