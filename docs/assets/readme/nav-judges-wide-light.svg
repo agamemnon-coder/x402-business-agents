@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="96" viewBox="0 0 880 96" role="img" aria-label="05 For judges: 1 page. 8 points: JUDGES.md, What is real, and what is sandbox, What you judged, and what came after, The honest limits, Airwallex, Visa via Airi, Alta (formerly Metal), Airwallex's governance principles, in code">
+<style>
+.sweep{animation:sweep 6s ease-in-out 2.0s infinite}.chev{animation:nudge 2.4s ease-in-out 2.0s infinite}
+.a-bar{transform-box:fill-box;transform-origin:bottom;animation:rise 4s ease-out infinite}
+.a-line{animation:draw 4s ease-out infinite}.a-pay{animation:pay 4s ease-in-out infinite}
+.a-face{animation:pulse 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}.a-ok{animation:pop 2.6s ease-out infinite}
+.a-type{animation:type 4s steps(1) infinite}.a-caret{animation:blink 1s steps(1) infinite}
+.a-row{animation:row 4.5s ease-out infinite}.a-ring{animation:ring 3s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.a-grow{animation:draw2 5s ease-out infinite}
+.wave{animation:flow 9s linear infinite}.wave2{animation:flow 13s linear infinite reverse}.halo{animation:breathe 5s ease-in-out infinite}
+@keyframes sweep{0%{transform:translateX(-200px);opacity:0}10%{opacity:1}45%{transform:translateX(920px);opacity:1}46%,100%{transform:translateX(920px);opacity:0}}
+@keyframes flow{to{stroke-dashoffset:-180}}
+@keyframes breathe{0%,100%{opacity:.75}50%{opacity:1}}
+@keyframes nudge{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
+@keyframes rise{0%{transform:scaleY(.15)}35%,100%{transform:scaleY(1)}}
+@keyframes draw{0%,20%{stroke-dashoffset:230}60%,100%{stroke-dashoffset:0}}
+@keyframes draw2{0%{stroke-dashoffset:236}60%,100%{stroke-dashoffset:0}}
+@keyframes pay{0%{transform:translateX(0);opacity:0}8%{opacity:1}30%{transform:translateX(64px)}55%{transform:translateX(128px)}85%{transform:translateX(212px);opacity:1}100%{transform:translateX(212px);opacity:0}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(.9)}}
+@keyframes pop{0%,40%{opacity:0}55%,100%{opacity:1}}
+@keyframes type{0%{opacity:0}35%,100%{opacity:1}}
+@keyframes blink{0%{opacity:1}50%{opacity:0}}
+@keyframes row{0%{opacity:.25}30%,100%{opacity:1}}
+@keyframes ring{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.25);opacity:0}}
+@media (prefers-reduced-motion: reduce){.wave,.wave2,.halo,.sweep,.chev,.a-bar,.a-line,.a-pay,.a-face,.a-ok,.a-type,.a-caret,.a-row,.a-ring,.a-grow{animation:none}.sweep,.a-ring{opacity:0}.a-line,.a-grow{stroke-dashoffset:0}}
+</style>
+<defs><clipPath id="c"><rect x="1" y="1" width="878" height="94" rx="14"/></clipPath><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#367ef1" stop-opacity="0"/><stop offset=".5" stop-color="#367ef1"/><stop offset="1" stop-color="#367ef1" stop-opacity="0"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7f6fb"/><stop offset="1" stop-color="#ffffff"/></linearGradient><radialGradient id="h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#246bdd" stop-opacity=".22"/><stop offset="1" stop-color="#246bdd" stop-opacity="0"/></radialGradient></defs>
+<rect x="1" y="1" width="878" height="94" rx="14" fill="url(#b)"/>
+<g clip-path="url(#c)"><ellipse class="halo" cx="740" cy="48" rx="250" ry="70" fill="url(#h)"/><path class="wave" d="M470 104C570 86 650 100 730 92S830 82 890 88" fill="none" stroke="#5292fa" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0 10" opacity=".4"/><rect class="sweep" x="0" y="1" width="200" height="2.5" fill="url(#g)"/><rect x="1" y="1" width="4" height="94" fill="#2469db"/></g>
+<rect x="1" y="1" width="878" height="94" rx="14" fill="none" stroke="rgba(14,11,26,.10)" stroke-width="1.2"/>
+<rect x="22" y="20" width="56" height="56" rx="12" fill="#ebf3ff" stroke="#2469db" stroke-opacity=".45"/><text x="50" y="55.5" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="21" font-weight="700" fill="#246bdd">05</text>
+<text x="98" y="44" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="23" font-weight="800" letter-spacing="-.3" fill="#0e0b1a">For judges</text>
+<text x="99" y="71" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" fill="#57536b">JUDGES.md<tspan fill="#2469db"> · </tspan>What is real, and what is sandbox<tspan fill="#2469db"> · </tspan>What you judged, and what came after</text>
+<rect x="732" y="22" width="86" height="24" rx="12" fill="rgba(255,255,255,.85)" stroke="rgba(14,11,26,.10)"/><circle cx="745" cy="34" r="3.6" fill="#0b7d43"/><text x="755" y="38.6" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#1e4fa8">1 page</text>
+<text x="818" y="71" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="12" letter-spacing=".5" fill="#57536b">8 points</text>
+<g class="chev"><circle cx="852" cy="48" r="13" fill="rgba(255,255,255,.85)" stroke="rgba(14,11,26,.10)"/><path d="M846.5 46l5.5 5.5 5.5-5.5" fill="none" stroke="#2469db" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>
