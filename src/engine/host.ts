@@ -900,7 +900,10 @@ export class EngineHost {
         const others = (db.prepare("SELECT credential_id FROM passkeys WHERE status = 'ACTIVE' AND credential_id != ? ORDER BY enrolled_at, credential_id").all(id) as { credential_id: string }[]).map((r) => r.credential_id);
         // A window that adds a key beside the person's own (passkeyStart's add): it replaces nothing, within the cap.
         const adding = (db.prepare("SELECT adds FROM passkey_enrolments WHERE window_id = ?").get(waiting.window_id) as { adds: number } | undefined)?.adds === 2;
-        if (adding && a.person !== undefined && this.keysOf(a.person).length >= MAX_APPROVAL_KEYS_PER_PERSON) return { ok: false, reason: `this person already holds ${MAX_APPROVAL_KEYS_PER_PERSON} approval keys: remove one before adding another` };
+        // The cap holds for a replacement too: one under a label none of the person's keys carries (their display name
+        // changed) replaces nothing of theirs.
+        const stays = a.person === undefined ? [] : this.keysOf(a.person).filter((k) => adding || k.label !== waiting.label);
+        if (stays.length >= MAX_APPROVAL_KEYS_PER_PERSON) return { ok: false, reason: `this person already holds ${MAX_APPROVAL_KEYS_PER_PERSON} approval keys: remove one before adding another` };
         let how: KeyHow = "first";
         let by: string | null = null;
         // No key is active, but the company had approval keys before (every one revoked): a restart, which cools off.

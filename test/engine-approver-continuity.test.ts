@@ -109,6 +109,9 @@ describe("a second approval key of the same person", () => {
     expect(await enrol(w, keys[0]!, CARLA)).toMatchObject({ ok: true });
     for (const k of keys.slice(1)) expect(await enrol(w, k, CARLA, { add: true, by: keys[0]!, coolingOffMs: 0 })).toMatchObject({ ok: true });
     await expect(w.host.passkeyStart(undefined, { person: "u_carla" })).rejects.toThrow(/already holds 3 approval keys/);
+    // Nor past it by a "replacement" under a name none of her keys carries (her display name changed, say).
+    const renamed = await enrol(w, new FakeAuthenticator(), { label: "Carla Lindqvist", person: "u_carla" }, { by: keys[0]!, coolingOffMs: 0 });
+    expect(renamed).toMatchObject({ ok: false, reason: expect.stringMatching(/already holds 3 approval keys/) as string });
   });
 
   it("a lost phone is replaced with the help of the key in the safe: the replacement takes the phone's place, the safe's key stays", async () => {
