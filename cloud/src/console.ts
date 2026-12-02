@@ -38,6 +38,7 @@ import { AWX_CSS, AWX_JS } from "./awxActUi.js";
 import { AWX_UI_CSS, AWX_UI_JS } from "./awxUi.js";
 import { CONNECTIONS_LOGOS_JS, CONNECTIONS_VIEW_JS } from "./connectionsView.js";
 import { OFFBOARDING_VIEW_JS } from "./offboardingView.js";
+import { APPROVAL_ANSWER_JS } from "./approvalAnswer.js";
 import { PARTNER_VIEW_CSS, PARTNER_VIEW_JS } from "./partnerView.js";
 import { t0CloseLine } from "./t0Close.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
@@ -503,8 +504,9 @@ async function api(path,o){
   if(NL&&j&&typeof j==='object'){if(r.ok&&(!o.method||o.method==='GET')&&NL_DATA_PATHS.test(path))j=nxAll(j,nlFields(path));else if(typeof j.error==='string')j.error=nx(j.error)}
   // The server asks for the passkey again: one Face ID prompt, then the same request once more.
   if(r.status===403&&j.code==='step_up_required'&&!o.token&&!o.stepped&&S){await stepUp();return api(path,Object.assign({},o,{stepped:true}))}
-  // The answer's code and body go with the error (a new approval key's endorsement asks for a second step).
-  if(!r.ok){const x=new Error(j.error||r.statusText);x.code=j.code;x.body=j;throw x}
+  // The answer's code, body and status go with the error (a new approval key's endorsement asks for a second step; a
+  // gateway's 5xx is an answer that did not arrive, cloud/src/approvalAnswer.ts).
+  if(!r.ok){const x=new Error(j.error||r.statusText);x.code=j.code;x.body=j;x.status=r.status;throw x}
   return j}
 // The passkey check before a sensitive setting (alert targets, keys, people, connector tokens): the person's own passkey
 // signs a fresh challenge; the step-up token lasts five minutes and works with this session only.
@@ -1102,7 +1104,7 @@ function payCard(o){
   const said=el('div','');said.setAttribute('role','status');
   const draw=(kids)=>box.replaceChildren(el('h2','',t('cs.eng.pay_h')),...kids.filter(Boolean));
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
-    try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e.message,'bad'))}
+    try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?note(t('cs.eng.cancelled'),'bad'):answerLost(e)?note(t('cs.eng.no_answer'),'warn'):note(e.message,'bad'))}
     finally{if(b.isConnected){b.disabled=false;b.replaceChildren(...kids)}}}};
   // The terms as the engine gives them (the phone page's facts): the first four in view and the rest in a fold, as the
   // phone page shows first and details; the stand-in bank beside them; the fingerprint (hash and request id) last.
@@ -1134,7 +1136,14 @@ function payCard(o){
     if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
     try{c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:allow,userVerification:'required',timeout:120000}})}
     catch(e){if(e&&e.name==='NotAllowedError')throw new Error(t('cs.eng.cancelled')+' '+t('cs.eng.other_device',{name:mine.label}));throw e}
-    const r=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}});
+    // An answer that did not arrive, or a second tap's "already": the proposal is read again (a few times, bounded) and the
+    // card says where the payment stands, calmly; never the browser's "Failed to fetch" (cloud/src/approvalAnswer.ts).
+    const x=await sendApproval({send:()=>engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}}),
+      read:async()=>(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal,wait:(ms)=>new Promise((ok)=>setTimeout(ok,ms)),quiet:(e)=>e instanceof Expired,
+      checking:(why)=>said.replaceChildren(note(why==='lost'?t('cs.eng.lost_check'):t('cs.eng.already_check'),'info'))});
+    if(!x.answer){const w=whereWords(x,t);said.replaceChildren();if(!w.settled){said.replaceChildren(note(w.text,w.tone));return}
+      draw([note(w.text,w.tone),['approved','executing','paid','failed'].includes(x.state)?el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]):print(p),said]);await o.moved();return}
+    const r=x.answer;
     // One key of a high-risk payment: the page says why and asks for the other one.
     if(r.status==='second_key'){const q=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id));proposal(q.proposal);said.replaceChildren(note(r.message,'warn'));return}
     // The engine's own words, for a refusal as for an approval.
@@ -2073,7 +2082,7 @@ export function consolePage(n: string, cfg: { origin: string; rpId: string; mail
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + PARTNER_VIEW_JS);
+  const script = SCRIPT.replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + PARTNER_VIEW_JS + APPROVAL_ANSWER_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

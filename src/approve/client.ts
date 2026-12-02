@@ -1373,6 +1373,73 @@ async function follow(ticket: string, into: HTMLElement, done: Node, what = "", 
   }
 }
 
+/**
+ * Where a proposal stands when the answer to its signature was lost (docs/security/approval-resilience.md, case 2 and
+ * open item B). The relay may have queued the signature before the answer was lost, and the runner decides each
+ * proposal once, so the page never says "nothing was approved" then: it asks the relay what the runner last synced (the
+ * proposals waiting, /api/approvals, and the latest decisions, /api/snapshot) at most `tries` times, 1 s, 2 s, 4 s, 8 s
+ * apart, until the proposal reaches a final state. What it reads is not signed: it only picks the words below.
+ */
+export type Standing = { state: "waiting" | "gone" | "unknown" | "approved" | "executing" | "done" | "failed" | "rejected" | "expired" | "closed"; status: string };
+const STANDING_OF: Record<string, Standing["state"]> = { APPROVED: "approved", EXECUTING: "executing", EXECUTED: "done", FAILED: "failed", REJECTED: "rejected", EXPIRED: "expired" };
+const STILL_OPEN = new Set<Standing["state"]>(["waiting", "gone", "unknown", "approved", "executing"]);
+export async function standing(id: string, tries: number): Promise<Standing> {
+  let last: Standing = { state: "unknown", status: "" };
+  for (let i = 0; i < tries; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 1000 * 2 ** (i - 1)));
+    const [a, s] = await Promise.all([api("/api/approvals").catch(() => null), api("/api/snapshot").catch(() => null)]);
+    const decided = s?.status === 200 ? arr(s.data.decisions).filter(isObj).find((d) => d.proposal_id === id) : undefined;
+    const listed = a?.status === 200 ? arr(a.data.proposals).filter(isObj).find((x) => x.proposal_id === id) : undefined;
+    if (decided) last = { state: STANDING_OF[str(decided.status)] ?? "closed", status: str(decided.status) };
+    else if (listed) last = { state: Date.parse(str(listed.expires_at)) <= Date.now() ? "expired" : "waiting", status: "PENDING_APPROVAL" };
+    else if (a?.status === 200) last = { state: "gone", status: "" };
+    if (!STILL_OPEN.has(last.state)) break;
+  }
+  return last;
+}
+
+/** Whether the page can say for sure that the proposal no longer waits (decided or expired). */
+export const decidedOrOver = (w: Standing): boolean => !["waiting", "gone", "unknown"].includes(w.state);
+
+/**
+ * The words for a lost answer ("lost") or a relay that says the proposal no longer waits ("gone"), and where it
+ * stands. The payables pages pass their language (src/ui/i18n.ts ph.*); the Kit 11 pages stay English.
+ */
+export function standingWords(why: "lost" | "gone", w: Standing, lang?: PhoneLang): string {
+  const say = (key: string, english: string, vars: Record<string, string> = {}) => (lang ? ph(lang, key, vars) : english.split("{status}").join(vars.status ?? ""));
+  const again = "Signing again is safe: a proposal is decided once, and nothing is paid twice.";
+  const head = why === "lost" ? say("ph.lost_head", "The answer did not arrive.") : say("ph.gone_head", "The relay says it no longer waits for approval.");
+  const line = {
+    waiting: () => say("ph.where_waiting", `The runner still has it waiting for approval. If your signature reached the relay, the runner handles it at its next sync. ${again}`),
+    gone: () => say("ph.where_gone", `It no longer waits for approval, and the runner has not reported a decision yet; the dashboard shows it soon. ${again}`),
+    unknown: () => say("ph.where_unknown", `The relay cannot be reached to check, so your signature may have gone through. Look again in a moment; ${again.charAt(0).toLowerCase()}${again.slice(1)}`),
+    approved: () => say("ph.where_approved", "Where it stands: approved, not carried out yet."),
+    executing: () => say("ph.where_executing", "Where it stands: approved, and being carried out now."),
+    done: () => say("ph.where_done", "Where it stands: approved and carried out."),
+    failed: () => say("ph.where_failed", "Where it stands: approved, but carrying it out stopped. Signing again changes nothing."),
+    rejected: () => say("ph.where_rejected", "Where it stands: rejected. Nothing will be paid."),
+    expired: () => say("ph.where_expired", "Where it stands: expired. Nothing more can be approved; a signature that reaches the runner too late approves nothing."),
+    closed: () => say("ph.where_closed", "Where it stands: {status}. It no longer waits for approval.", { status: w.status }),
+  }[w.state]();
+  return `${head} ${line}`;
+}
+
+/**
+ * After a signature was sent and no 202 came back: no answer at all (or a 5xx without the relay's own words, a
+ * gateway's) is a lost answer, checked a few times; a 409 (the relay no longer lists it as waiting) is checked once.
+ * Says on `status` where it stands and answers it; null when the relay's own refusal stands as it was (the caller says
+ * it, as before).
+ */
+async function afterNoTicket(sent: { status: number; data: Obj }, id: string, status: HTMLElement, lang?: PhoneLang): Promise<Standing | null> {
+  const lost = sent.status === 0 || (sent.status >= 500 && typeof sent.data.error !== "string");
+  if (!lost && sent.status !== 409) return null;
+  if (lost) status.textContent = lang ? ph(lang, "ph.lost_check") : "The answer did not arrive. Your signature may have reached the relay, which keeps it for the runner. Checking where it stands…";
+  const w = await standing(id, lost ? 5 : 1);
+  if (!lost && !decidedOrOver(w)) return null;
+  status.textContent = standingWords(lost ? "lost" : "gone", w, lang);
+  return w;
+}
+
 /** What the confirm screen needs besides the proposal: names, alternatives, the passkey, and where to send. */
 interface SheetContext {
   names: Record<string, string>;
@@ -1520,7 +1587,7 @@ function openSheet(o: PhoneProposal, terms: Obj, x: SheetContext): void {
     const sent = await x.send(got.assertion, rejecting ? "REJECTED" : "APPROVED")
       .catch(() => ({ status: 0, data: { error: "the relay cannot be reached" } as Obj }));
     if (sent.status !== 202) {
-      status.textContent = `Not accepted: ${str(sent.data.error) || `error ${sent.status}`}. ${rejecting ? "Nothing was rejected." : "Nothing was approved."}`;
+      if (!(await afterNoTicket(sent, o.proposal_id, status))) status.textContent = `Not accepted: ${str(sent.data.error) || `error ${sent.status}`}. ${rejecting ? "Nothing was rejected." : "Nothing was approved."}`;
       backBtn.disabled = false;
       return;
     }
@@ -1735,8 +1802,10 @@ async function approvePage(attempt = 0): Promise<void> {
       const sent = await api("/api/assertions", { proposal_id: o.proposal_id, terms_sha256: o.terms_sha256, decision, credential: got.assertion, ...(decision === "APPROVED" ? { rationale_viewed: rationaleViewed(view) } : {}) })
         .catch(() => ({ status: 0, data: { error: "the relay cannot be reached" } as Obj }));
       if (sent.status !== 202) {
-        signStatus.textContent = `Not accepted: ${str(sent.data.error) || `error ${sent.status}`}. ${decision === "REJECTED" ? "Nothing was rejected." : "Nothing was approved."}`;
-        unlock(true);
+        // No answer is not "nothing was approved": the relay may have queued it. The page checks and says where it stands.
+        const w = await afterNoTicket(sent, o.proposal_id, signStatus);
+        if (!w) signStatus.textContent = `Not accepted: ${str(sent.data.error) || `error ${sent.status}`}. ${decision === "REJECTED" ? "Nothing was rejected." : "Nothing was approved."}`;
+        if (!w || !decidedOrOver(w)) unlock(true);
         return;
       }
       const home = el("a", "back", ["← Dashboard"]) as HTMLAnchorElement;
@@ -1845,8 +1914,9 @@ function payablesView(app: HTMLElement, view: HTMLElement, o: PhoneProposal, ter
     const sent = await api("/api/assertions", { proposal_id: o.proposal_id, terms_sha256: o.terms_sha256, decision, credential: got.assertion, ...(decision === "APPROVED" ? { rationale_viewed: rationaleViewed(view) } : {}) })
       .catch(() => ({ status: 0, data: { error: "the relay cannot be reached" } as Obj }));
     if (sent.status !== 202) {
-      status.textContent = ph(lang, "ph.not_accepted", { error: str(sent.data.error) || `${sent.status}` });
-      armReject(); armApprove();
+      const w = await afterNoTicket(sent, o.proposal_id, status, lang);
+      if (!w) status.textContent = ph(lang, "ph.not_accepted", { error: str(sent.data.error) || `${sent.status}` });
+      if (!w || !decidedOrOver(w)) { armReject(); armApprove(); }
       return;
     }
     const home = el("a", "back", [ph(lang, "ph.back_payables")]) as HTMLAnchorElement;
@@ -1938,8 +2008,9 @@ async function batchView(app: HTMLElement, view: HTMLElement, o: PhoneProposal, 
     status.textContent = ph(lang, "ph.sending");
     const sent = await api("/api/assertions", body).catch(() => ({ status: 0, data: { error: "the relay cannot be reached" } as Obj }));
     if (sent.status !== 202) {
-      status.textContent = ph(lang, "ph.not_accepted", { error: str(sent.data.error) || `${sent.status}` });
-      unlock();
+      const w = await afterNoTicket(sent, o.proposal_id, status, lang);
+      if (!w) status.textContent = ph(lang, "ph.not_accepted", { error: str(sent.data.error) || `${sent.status}` });
+      if (!w || !decidedOrOver(w)) unlock();
       return;
     }
     const home = el("a", "back", [ph(lang, "ph.back_payables")]) as HTMLAnchorElement;
