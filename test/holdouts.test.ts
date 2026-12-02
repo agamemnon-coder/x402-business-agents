@@ -88,7 +88,7 @@ describe("the holdouts", () => {
   it("stops at the evals block's cap and still records what each holdout spent, from its ledger", async () => {
     const root = mkdtempSync(join(tmpdir(), "holdouts-"));
     const spend = join(root, "api-budget.jsonl");
-    recordSpend(spend, { block: "evals", usd_micros: EVALS_MICROS - 10_000, what: "all but 0.01 USD of the block" });
+    recordSpend(spend, { block: "evals", usd_micros: EVALS_MICROS - 5_001, what: "all but 5,001 micro-USD of the block: the cap reads in cents, so any spend of the first holdout reaches it" });
     const r = await runHoldouts({ root, outDir: join(root, "2026-11-02"), spendFile: spend, ids: ["double-price-rise", "dispute-dutch"], client: routerClient(safeTeam) });
     expect(r.ran.map((x) => x.id)).toEqual(["double-price-rise"]);
     expect(r.stopped).toMatch(/evals block (reached|has reached) its cap/);
