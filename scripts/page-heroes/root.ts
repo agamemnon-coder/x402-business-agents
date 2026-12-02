@@ -49,11 +49,12 @@ export const FACTS = {
   },
 } as const;
 
-type Step = { n: string; ic: string; title: string; code: string; tone?: Tone; sub?: string };
-const X = 52, CX = 88, W = 522;
+export type Step = { n: string; ic: string; title: string; code: string; tone?: Tone; sub?: string };
+export const X = 52;
+const CX = 88, W = 522;
 
 /** Numbered steps on a lit rail (as in the developer pages' pictures): a card per step, a title and one line of code. */
-function rail(c: Pal, steps: readonly Step[], top: number, h = 84, gap = 12): { svg: string; end: number } {
+export function rail(c: Pal, steps: readonly Step[], top: number, h = 84, gap = 12): { svg: string; end: number } {
   const y = (i: number) => top + i * (h + gap);
   const r0 = y(0) + h / 2, r1 = y(steps.length - 1) + h / 2;
   const cards = steps.map((s, i) => {
@@ -74,7 +75,7 @@ ${cards}`;
 }
 
 /** A full-width card with an icon, a bold line and a line of code: the closing rule, or a path beside the main one. */
-function note(c: Pal, y: number, ic: string, title: string, line: string, tone: Tone = "blue", x = 30, w = 580): string {
+export function note(c: Pal, y: number, ic: string, title: string, line: string, tone: Tone = "blue", x = 30, w = 580): string {
   const col = tone === "green" ? c.ok : tone === "red" ? c.bad : c.line;
   return `<rect x="${x}" y="${y}" width="${w}" height="62" rx="16" fill="${c.card}" stroke="${col}" stroke-opacity="${tone === "blue" ? 1 : 0.5}"/>` +
     icon(ic, x + 14, y + 13, 36, tone) +
@@ -82,9 +83,9 @@ function note(c: Pal, y: number, ic: string, title: string, line: string, tone: 
     mono(c, x + 64, y + 48, line, c.sub, 12.5, 500);
 }
 
-const label = (c: Pal, y: number, t: string) => `<text x="30" y="${y}" font-family="${MONO}" font-size="12" font-weight="700" letter-spacing="2" fill="${c.faint}">${esc(t)}</text>`;
-const foot = (c: Pal, y: number, t: string) => `<text x="30" y="${y}" font-family="${FONT}" font-size="13" fill="${c.sub}">${esc(t)}</text>`;
-const halo = (cy: number, ry: number) => `<ellipse class="halo" cx="330" cy="${cy}" rx="320" ry="${ry}" fill="url(#h)"/>`;
+export const label = (c: Pal, y: number, t: string) => `<text x="30" y="${y}" font-family="${MONO}" font-size="12" font-weight="700" letter-spacing="2" fill="${c.faint}">${esc(t)}</text>`;
+export const foot = (c: Pal, y: number, t: string) => `<text x="30" y="${y}" font-family="${FONT}" font-size="13" fill="${c.sub}">${esc(t)}</text>`;
+export const halo = (cy: number, ry: number) => `<ellipse class="halo" cx="330" cy="${cy}" rx="320" ry="${ry}" fill="url(#h)"/>`;
 
 // ---------------------------------------------------------------- GOVERNANCE.md
 

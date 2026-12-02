@@ -11,7 +11,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { chromium } from "playwright";
-import { APPROVE, BOOKS, PAY, TAMPER, VERIFY_YOURSELF, WORK } from "../cloud/src/tryCopy.js";
+import { V2_COPY } from "../cloud/src/try/presentMode.js";
+import { APPROVE, BOOKS, INVOICE as INVOICE_V1, PAY as PAY_V1, TAMPER, VERIFY_YOURSELF, WORK as WORK_V1 } from "../cloud/src/tryCopy.js";
+
+// 2 Dec: /try has been the product frame since 16 Nov, its words V2_COPY merged over tryCopy's (cloud/src/tryPage.ts);
+// the walk below still clicked the release page's buttons (now at ?v=1) and timed out on the first one.
+const INVOICE = { ...INVOICE_V1, ...V2_COPY.invoice }, WORK = { ...WORK_V1, ...V2_COPY.work }, PAY = { ...PAY_V1, ...V2_COPY.pay };
 import { verifyProofBundle } from "../src/proof/bundle.js";
 
 const TRY = "https://purser-try.max-31b.workers.dev/try";
@@ -56,31 +61,34 @@ for (let i = 1; i <= runs; i++) {
       break;
     }
     await page.locator(".samples .btn:not(.skel)").first().waitFor();
-    await page.getByRole("button", { name: "A supplier's invoice", exact: true }).click();
-    await page.getByRole("button", { name: "File this invoice" }).click();
-    await page.locator(".result .btn.primary").waitFor({ timeout: 60_000 });
-    await page.getByRole("button", { name: WORK.pay }).click();
+    await page.getByRole("button", { name: INVOICE.send }).click();
+    await page.locator(".result .payrow").waitFor({ timeout: 60_000 });
+    await page.locator(".result .payrow .btn", { hasText: WORK.pay }).click();
     await page.getByRole("button", { name: APPROVE.create }).click({ timeout: 30_000 });
-    const approve = page.getByRole("button", { name: /^Approve EUR 1,850\.00 with/ });
+    const approve = page.getByRole("button", { name: /EUR 1,850\.00 with/ });
     await approve.waitFor({ timeout: 30_000 });
     await approve.click();
     await page.locator(".paidstamp").waitFor({ timeout: 60_000 });
     r.start_to_paid_ms = Math.round(performance.now() - t0);
     const take = async (click: () => Promise<void>) => { const dl = page.waitForEvent("download"); await click(); return JSON.parse(readFileSync(await (await dl).path(), "utf8")) as unknown; };
+    // The product frame offers the paid proof's download only at the finish, after the one-cent screen (left null here
+    // when it is not on screen within 3 s); the release page offers it under the Paid stamp.
     const dlPaid = page.getByRole("button", { name: VERIFY_YOURSELF.download });
-    await dlPaid.waitFor({ timeout: 20_000 });
-    r.paid_bundle_valid = (await verifyProofBundle(await take(() => dlPaid.click()))).ok;
+    if (await dlPaid.first().waitFor({ timeout: 3_000 }).then(() => true, () => false)) r.paid_bundle_valid = (await verifyProofBundle(await take(() => dlPaid.first().click()))).ok;
 
-    await page.click(`button.cheat:has-text("${BOOKS.cheat}")`);
-    await page.waitForFunction(() => (document.querySelector("#p-amt") as HTMLInputElement | null)?.value === "1850.00", undefined, { timeout: 20_000 });
+    // The product frame opens the one-cent screen by itself, the amount already one cent more; the release page needs the click.
+    if (!(await page.locator("#p-amt").isVisible())) await page.click(`button.cheat:has-text("${BOOKS.cheat}")`);
+    await page.waitForFunction(() => /^1850[.,]0[01]$/.test((document.querySelector("#p-amt") as HTMLInputElement | null)?.value ?? ""), undefined, { timeout: 20_000 });
     await page.fill("#p-amt", "1850,01");
     const t1 = performance.now();
     await page.getByRole("button", { name: PAY.button }).click();
     await page.locator(".why .head").waitFor({ timeout: 30_000 });
     r.refusal_round_trip_ms = Math.round(performance.now() - t1);
     r.refusal_head = (await page.locator(".why .head").textContent()) ?? null;
-    if (r.refusal_head !== TAMPER.head) r.stopped = `the refusal's heading was not the expected one: ${r.refusal_head}`;
-    const dlRefused = page.locator(".why").getByRole("button", { name: VERIFY_YOURSELF.download });
+    if (!r.refusal_head?.includes(TAMPER.head)) r.stopped = `the refusal's heading was not the expected one: ${r.refusal_head}`;
+    // The refusal's proof: under the refusal (.why) on the release page, at the finish (.finishdl) in the product frame.
+    const dlRefused = page.locator(".why, .acts.more").getByRole("button", { name: VERIFY_YOURSELF.download }).first();
+    await dlRefused.waitFor({ timeout: 20_000 });
     r.refused_bundle_valid = (await verifyProofBundle(await take(() => dlRefused.click()))).ok;
   } catch (e) {
     r.stopped = `the walk failed: ${(e as Error).message.split("\n")[0]}`;
@@ -92,7 +100,7 @@ for (let i = 1; i <= runs; i++) {
 }
 await browser.close();
 writeFileSync(out, `${JSON.stringify({
-  what: "Timed runs of the deployed /try, 15 Nov 2026, by scripts/try-timed.ts: Chromium (headless) with a virtual passkey, at bot speed, from a cloud sandbox. Test company and test money only.",
+  what: `Timed runs of the deployed /try, ${new Date(results[0]?.started_at ?? Date.now()).toISOString().slice(0, 10)}, by scripts/try-timed.ts: Chromium (headless) with a virtual passkey, at bot speed, from a cloud sandbox. Test company and test money only.`,
   url: TRY,
   asked: runs,
   stopped: stoppedBy,

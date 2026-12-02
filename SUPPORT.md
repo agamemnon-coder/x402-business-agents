@@ -6,11 +6,13 @@
 
 **Where to ask about Purser, what to expect back, and what is out of scope.**
 
-[![Issues: GitHub](https://img.shields.io/badge/bugs_and_ideas-GitHub_issues-2563eb?style=flat-square&labelColor=0b1730)](https://github.com/agamemnon-coder/x402-business-agents/issues/new/choose)&nbsp;[![Questions: GitHub Discussions](https://img.shields.io/badge/questions-GitHub_Discussions-2563eb?style=flat-square&labelColor=0b1730)](https://github.com/agamemnon-coder/x402-business-agents/discussions)&nbsp;[![Vulnerabilities: privately](https://img.shields.io/badge/vulnerabilities-privately-be123c?style=flat-square&labelColor=0b1730)](SECURITY.md)&nbsp;[![Support: best effort, one maintainer](https://img.shields.io/badge/support-best_effort%2C_one_maintainer-475569?style=flat-square&labelColor=0b1730)](#what-to-expect)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](README.md#built-with)
+[![Bugs and ideas: GitHub issues](https://img.shields.io/badge/bugs_and_ideas-GitHub_issues-2563eb?style=flat-square&labelColor=1f2937)](https://github.com/agamemnon-coder/x402-business-agents/issues/new/choose)&nbsp;[![Questions: GitHub Discussions](https://img.shields.io/badge/questions-GitHub_Discussions-2563eb?style=flat-square&labelColor=1f2937)](https://github.com/agamemnon-coder/x402-business-agents/discussions)&nbsp;[![Vulnerabilities: privately](https://img.shields.io/badge/vulnerabilities-privately-be123c?style=flat-square&labelColor=1f2937)](SECURITY.md)&nbsp;[![Security and conduct reports: acknowledged within 3 working days](https://img.shields.io/badge/acknowledged-within_3_working_days-15803d?style=flat-square&labelColor=1f2937)](#what-to-expect)&nbsp;[![Support: best effort, one maintainer](https://img.shields.io/badge/support-best_effort%2C_one_maintainer-475569?style=flat-square&labelColor=1f2937)](#what-to-expect)&nbsp;[![Money: test only, sandbox and testnet](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](README.md#built-with)
 
 [Read first](#read-first) · [Where to ask](#where-to-ask) · [What to expect](#what-to-expect) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 </div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/support-dark.svg"><img src="docs/assets/pages/support-light.svg" alt="Where to ask: a bug or a feature in a GitHub issue, a question in Discussions, best effort; a vulnerability or a conduct problem privately, acknowledged within 3 working days; real money out of scope (animated)" width="100%"></picture>
 
 Purser is a hackathon project with one maintainer. It moves test money only (the Airwallex sandbox and Alta (formerly
 Metal) testnet). There is no paid support and no service-level agreement.

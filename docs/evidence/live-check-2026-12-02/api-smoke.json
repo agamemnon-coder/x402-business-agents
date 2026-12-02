@@ -1,0 +1,210 @@
+{
+ "what": "API smoke of both live hosts at main 43a423c8, read-only",
+ "at": "2026-12-02T15:17:07.115Z",
+ "checks": [
+  {
+   "what": "Purser Cloud /v1/health",
+   "url": "https://purser-try.max-31b.workers.dev/v1/health",
+   "method": "GET",
+   "status": 200,
+   "content_type": "application/json; charset=utf-8",
+   "pass": true,
+   "seen": {
+    "ok": true,
+    "version": "43a423c87acb",
+    "d1": "ok",
+    "r2": "ok",
+    "mail_queued": 0,
+    "build": {
+     "sha": "43a423c87acb",
+     "built_at": "2026-12-02T14:41:36.477Z"
+    },
+    "security": {
+     "ok": false
+    }
+   }
+  },
+  {
+   "what": "site /health",
+   "url": "https://kit11.max-31b.workers.dev/health",
+   "method": "GET",
+   "status": 200,
+   "content_type": "application/json; charset=utf-8",
+   "pass": true,
+   "seen": {
+    "status": "recorded_demo",
+    "build": {
+     "sha": "43a423c87acb",
+     "built_at": "2026-12-02T14:41:36.477Z"
+    },
+    "security": {
+     "ok": true
+    }
+   }
+  },
+  {
+   "what": "the served OpenAPI",
+   "url": "https://purser-try.max-31b.workers.dev/openapi.json",
+   "method": "GET",
+   "status": 200,
+   "content_type": "application/json; charset=utf-8",
+   "pass": true,
+   "seen": {
+    "openapi": "3.1.0",
+    "version": "1.7.0",
+    "paths": 196
+   }
+  },
+  {
+   "what": "GET /mcp, Accept text/html: the help page",
+   "url": "https://purser-try.max-31b.workers.dev/mcp",
+   "method": "GET",
+   "status": 200,
+   "content_type": "text/html; charset=utf-8",
+   "pass": true,
+   "seen": {
+    "bytes": 3253,
+    "title": "Purser MCP server"
+   }
+  },
+  {
+   "what": "POST /mcp tools/list without a token",
+   "url": "https://purser-try.max-31b.workers.dev/mcp",
+   "method": "POST",
+   "status": 200,
+   "content_type": "application/json; charset=utf-8",
+   "pass": true,
+   "seen": {
+    "tools": 17,
+    "names": [
+     "company_overview",
+     "list_invoices",
+     "get_invoice",
+     "list_transactions",
+     "books_report",
+     "agent_decisions",
+     "what_needs_attention",
+     "cash_position",
+     "pending_approvals",
+     "cfo_policy",
+     "spend_breakdown",
+     "vat_summary",
+     "payment_audit_trail",
+     "explain_payment",
+     "route_money_out",
+     "propose_invoice_payment",
+     "payment_proposal"
+    ]
+   }
+  },
+  {
+   "what": "POST /mcp tools/call without a token: 401 with the OAuth challenge",
+   "url": "https://purser-try.max-31b.workers.dev/mcp",
+   "method": "POST",
+   "status": 401,
+   "content_type": "application/json; charset=utf-8",
+   "pass": true,
+   "seen": {
+    "www_authenticate": "Bearer resource_metadata=\"https://purser-try.max-31b.workers.dev/.well-known/oauth-protected-resource\", scope=\"purser\""
+   }
+  },
+  {
+   "what": "A2A agent card: unsigned, and says so",
+   "url": "https://purser-try.max-31b.workers.dev/.well-known/agent-card.json",
+   "method": "GET",
+   "status": 200,
+   "content_type": "application/json; charset=utf-8",
+   "pass": true,
+   "seen": {
+    "name": "Purser",
+    "version": "43a423c87acb",
+    "signatures": null,
+    "note": "unsigned: PURSER_CLOUD_CARD_KEY is not set on this deployment"
+   }
+  },
+  {
+   "what": "http to https: purser-try.max-31b.workers.dev/try",
+   "url": "http://purser-try.max-31b.workers.dev/try",
+   "method": "GET",
+   "status": 301,
+   "pass": true,
+   "seen": {
+    "status": 301,
+    "location": "https://purser-try.max-31b.workers.dev/try"
+   }
+  },
+  {
+   "what": "http to https: kit11.max-31b.workers.dev/try",
+   "url": "http://kit11.max-31b.workers.dev/try",
+   "method": "GET",
+   "status": 301,
+   "pass": true,
+   "seen": {
+    "status": 301,
+    "location": "https://kit11.max-31b.workers.dev/try"
+   }
+  },
+  {
+   "what": "http to https: purser-try.max-31b.workers.dev/v1/health",
+   "url": "http://purser-try.max-31b.workers.dev/v1/health",
+   "method": "GET",
+   "status": 301,
+   "pass": true,
+   "seen": {
+    "status": 301,
+    "location": "https://purser-try.max-31b.workers.dev/v1/health"
+   }
+  },
+  {
+   "what": "http to https: kit11.max-31b.workers.dev/",
+   "url": "http://kit11.max-31b.workers.dev/",
+   "method": "GET",
+   "status": 301,
+   "pass": true,
+   "seen": {
+    "status": 301,
+    "location": "https://kit11.max-31b.workers.dev/"
+   }
+  },
+  {
+   "what": "HEAD https://purser-try.max-31b.workers.dev/icon.png",
+   "url": "https://purser-try.max-31b.workers.dev/icon.png",
+   "method": "HEAD",
+   "status": 200,
+   "pass": true,
+   "seen": {
+    "content_type": "image/png"
+   }
+  },
+  {
+   "what": "HEAD https://purser-try.max-31b.workers.dev/favicon.ico",
+   "url": "https://purser-try.max-31b.workers.dev/favicon.ico",
+   "method": "HEAD",
+   "status": 200,
+   "pass": true,
+   "seen": {
+    "content_type": "image/vnd.microsoft.icon"
+   }
+  },
+  {
+   "what": "HEAD https://kit11.max-31b.workers.dev/favicon.ico",
+   "url": "https://kit11.max-31b.workers.dev/favicon.ico",
+   "method": "HEAD",
+   "status": 200,
+   "pass": true,
+   "seen": {
+    "content_type": "image/x-icon"
+   }
+  },
+  {
+   "what": "HEAD https://kit11.max-31b.workers.dev/assets/logo-airwallex.png",
+   "url": "https://kit11.max-31b.workers.dev/assets/logo-airwallex.png",
+   "method": "HEAD",
+   "status": 200,
+   "pass": true,
+   "seen": {
+    "content_type": "image/png"
+   }
+  }
+ ]
+}
