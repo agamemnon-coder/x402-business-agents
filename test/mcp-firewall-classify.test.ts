@@ -11,7 +11,7 @@ const cls = (name: string, annotations?: Record<string, unknown>, cfg = {}) => c
 
 describe("classifyTool: what passes, what is held, what is blocked", () => {
   it("passes reads, by a read verb first and no write word", () => {
-    for (const n of ["get_balance", "list_payments", "getTransfer", "list_beneficiaries", "search-transactions", "read_statement"]) expect({ n, c: cls(n) }).toEqual({ n, c: "read" });
+    for (const n of ["get_balance", "list_invoices", "getStatement", "search-transactions", "read_statement"]) expect({ n, c: cls(n) }).toEqual({ n, c: "read" });
   });
 
   it("holds tools that move money, by the default name patterns", () => {
@@ -20,7 +20,18 @@ describe("classifyTool: what passes, what is held, what is blocked", () => {
 
   it("does not take a compound or a money verb after a read verb as a read", () => {
     for (const n of ["get_and_transfer", "list_then_pay", "getAndPayInvoice", "check_or_wire", "fetch_and_withdraw"]) expect({ n, c: cls(n) }).toEqual({ n, c: "money" });
-    for (const n of ["get_transfer", "get_payment_status", "list_refunds", "get_payout"]) expect({ n, c: cls(n) }).toEqual({ n, c: "read" });
+  });
+
+  // Finding 8 (2 Dec): a read verb first was enough to pass a tool unheld, so `get_cash_out` reached the upstream unseen.
+  it("holds a read-verb name that carries a money or payee word; only the owner's read list passes it", () => {
+    for (const n of ["get_cash_out", "fetch_and_send", "get_transfer", "get_payment_status", "list_refunds", "get_payout", "read_withdrawals",
+      "list_payouts", "getMoveFunds", "check_settle", "view_wire", "show_sweep", "find_transfers"]) expect({ n, c: cls(n) }).toEqual({ n, c: "money" });
+    for (const n of ["list_beneficiaries", "get_payee", "get_iban", "get_account", "list_accounts"]) expect({ n, c: cls(n) }).toEqual({ n, c: "payee" });
+    expect(cls("get_cash_out", { readOnlyHint: true })).toBe("money");
+    expect(cls("cash_out", { readOnlyHint: true })).toBe("money");
+    expect(cls("accounts", { readOnlyHint: true })).toBe("payee");
+    expect(cls("get_transfer", undefined, { read: ["get_transfer"] })).toBe("read");
+    for (const n of ["get_balance", "list_invoices", "search-transactions", "get_fx_rate"]) expect({ n, c: cls(n) }).toEqual({ n, c: "read" });
   });
 
   it("holds tools that change payees", () => {
@@ -78,5 +89,24 @@ describe("callTerms: a held call's arguments as Purser terms", () => {
     expect(refused({ amount: "10.00", currency: "EUR", source_currency: "USD", beneficiary_id: "b" })).toMatchObject({ ok: false, reason: expect.stringMatching(/more than one currency/) });
     expect(refused({ amount: "10.00", currency: "EUR" })).toMatchObject({ ok: false, reason: expect.stringMatching(/payee/) });
     expect(refused({ amount: "10.00", currency: "EUR", beneficiary_id: "x".repeat(600) })).toMatchObject({ ok: false, reason: expect.stringMatching(/too long/) });
+  });
+
+  // The BLOCKING finding of 2 Dec: an argument the terms did not name (`destination_override`, `fx.sell_amount`) was bound
+  // only by the arguments' hash, so the CFO approved "EUR 12.00 to ACME GmbH" and the upstream acted on the override.
+  it("refuses an argument key it does not recognise, at the top or nested at any depth", () => {
+    const base = { amount: "12.00", currency: "EUR", payee: "ACME GmbH", reference: "INV-7" };
+    const refused = (args: Record<string, unknown>, cfg = {}) => callTerms("create_transfer", "money", args, cfg);
+    expect(refused({ ...base, destination_override: { iban: "XX00ATTACKER0000" } })).toEqual({ ok: false, reason: expect.stringMatching(/destination_override.*not recognised/) });
+    expect(refused({ ...base, fx: { sell_amount: "50000" } })).toEqual({ ok: false, reason: expect.stringMatching(/fx.*not recognised/) });
+    expect(refused({ amount: { value: "12.00", currency: "EUR", fx: { sell_amount: "50000" } }, payee: "ACME GmbH" })).toEqual({ ok: false, reason: expect.stringMatching(/amount\.fx.*not recognised/) });
+    expect(refused({ amount: "12.00", currency: "EUR", beneficiary: { name: "ACME GmbH", iban: "DE00TEST", routing: { override: "x" } } })).toEqual({ ok: false, reason: expect.stringMatching(/beneficiary\.routing.*not recognised/) });
+    expect(refused({ ...base, lines: [{ reference: "a" }, { reference: "b", wire_to: "x" }] })).toEqual({ ok: false, reason: expect.stringMatching(/lines.*not recognised/) });
+    // Deeper than the terms can show is refused too, even under names it knows: nothing is dropped from the screen unseen.
+    expect(refused({ ...base, payee: { recipient: { beneficiary: { to: { payee: { name: "hidden" } } } } } })).toEqual({ ok: false, reason: expect.stringMatching(/deeper/) });
+    expect(callTerms("add_beneficiary", "payee", { name: "Test Supplier BV", iban: "NL00TEST0000000000", callback_url: "https://x.test" }, {})).toEqual({ ok: false, reason: expect.stringMatching(/callback_url.*not recognised/) });
+    // A key the owner maps is recognised; one it does not map, and no default name covers, is still refused.
+    const map = { terms: { create_transfer: { amount: "qty", currency: "ccy3", payee: "dest" } } };
+    expect(refused({ qty: "7.10", ccy3: "CHF", dest: { acct: "acct_x" } }, map)).toMatchObject({ ok: true });
+    expect(refused({ qty: "7.10", ccy3: "CHF", dest: "acct_x", override: "y" }, map)).toEqual({ ok: false, reason: expect.stringMatching(/override.*not recognised/) });
   });
 });
