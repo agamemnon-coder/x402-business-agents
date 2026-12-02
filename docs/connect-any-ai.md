@@ -1,5 +1,7 @@
 # Connect any AI
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/ai-flow-dark.svg"><img src="assets/docs/ai-flow-light.svg" alt="Any AI connects through /mcp with OAuth and reads or proposes in Purser; only the CFO's Face ID over the exact terms lets a rail pay; no tool approves or pays (animated)" width="100%"></picture>
+
 Moved from the [README](../README.md) on 15 November, to keep it short.
 
 Use your own AI assistant with a Purser company: Claude (claude.ai, the Claude apps, Claude Code), ChatGPT, Cursor, VS Code's agent mode, Gemini CLI, Windsurf, or any client that speaks MCP to a remote server. It reads the books and can propose an invoice's payment; **it can never approve or pay**: every payment still needs the CFO's passkey over the exact terms.

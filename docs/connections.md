@@ -12,6 +12,8 @@
 
 </div>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/hub-flow-dark.svg"><img src="assets/docs/hub-flow-light.svg" alt="Purser in the middle: AI over MCP, the REST API, webhooks, no-code tools, Slack and Teams, accounting exports, Peppol and ISO 20022 around it; money goes out to the payment rails only after the CFO's Face ID (animated)" width="100%"></picture>
+
 Every connection on this page reads, notifies or exports. **None moves money, approves a payment, changes a limit or
 writes to Purser's books;** an accounting system receives drafts or entries a person there checks. Every payment needs the
 CFO's Face ID in Purser Cloud. `GET /v1/connections` returns these from the code (`cloud/src/connections.ts`), with the

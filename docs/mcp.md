@@ -12,6 +12,8 @@
 
 </div>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/ai-flow-dark.svg"><img src="assets/docs/ai-flow-light.svg" alt="Any AI connects through /mcp with OAuth and reads or proposes in Purser; only the CFO's Face ID over the exact terms lets a rail pay; no tool approves or pays (animated)" width="100%"></picture>
+
 The reference for any MCP client (Claude, other assistants, agent frameworks): how to connect, every tool with its
 annotations, the resources and prompts, the error codes, and the safety model. **Read and propose only.** No tool
 approves, pays, changes a limit or writes to the books, for any token. Every payment needs the CFO's passkey (Face ID)
