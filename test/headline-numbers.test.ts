@@ -16,7 +16,7 @@ import { heroStats } from "../src/redesign/heroWave.js";
 import { longRun } from "../src/redesign/run.js";
 import { builtOnItems } from "../src/redesign/partners.js";
 import { committedWall } from "../src/redesign/evidenceWall.js";
-import { mutation } from "../src/redesign/securityEvidence.js";
+import { mutation, supplyChain } from "../src/redesign/securityEvidence.js";
 import { READ_TOOLS } from "../cloud/src/claude/mcp.js";
 import { connectionsCatalogue } from "../cloud/src/connections.js";
 
@@ -89,6 +89,10 @@ describe("one set of headline numbers", () => {
     const fuzzWords = `${fz.properties} properties, ${fz.runs.toLocaleString("en-US")} runs, ${fz.passed} held, ${fz.failed} failed`;
     expect(ev).toContain(fuzzWords);
     expect(read("docs/security/SECURITY-MAPPING.md")).toContain(`${fz.runs.toLocaleString("en-US")} runs, ${fz.passed} properties held, ${fz.failed} failed`);
+    // C16 counts Harden-Runner as the workflows have it (it said "every CI job (egress audit, not block)").
+    const sc = supplyChain(), blocking = readdirSync(new URL("../.github/workflows/", import.meta.url)).filter((f) => /\.ya?ml$/.test(f))
+      .reduce((n, f) => n + (read(`.github/workflows/${f}`).match(/^\s*egress-policy:\s*block\b/gm) ?? []).length, 0);
+    expect(read("docs/security/SECURITY-MAPPING.md")).toContain(`| C16 | Harden-Runner on ${sc.hardened} of ${sc.jobs} CI jobs (not on Windows): egress blocked to a list of hosts in ${blocking}, audited in the rest |`);
     const mu = mutation();
     expect(ev).toContain(`every behaviour change caught, ${mu.caught.toLocaleString("en-US")} of ${mu.killable.toLocaleString("en-US")}`);
   });
