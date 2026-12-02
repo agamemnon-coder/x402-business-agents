@@ -1,4 +1,18 @@
+<div align="center">
+
+<a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/purser-mark-dark.svg"><img src="assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Payables: the invoice inbox
+
+**Supplier invoices in as PDFs: read, checked in code, paid after the CFO's Face ID and booked, every step in the audit log.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Models: Claude Haiku labels, Sonnet reads, Opus writes the note](https://img.shields.io/badge/models-Haiku_%C2%B7_Sonnet_%C2%B7_Opus-5996f9?style=flat-square&labelColor=1f2937)](#what-happens-to-an-invoice)&nbsp;[![21 currencies paid](https://img.shields.io/badge/currencies-21_paid-0ea5e9?style=flat-square&labelColor=1f2937)](#paying-suppliers-abroad)&nbsp;[![Up to 50 invoices per Face ID](https://img.shields.io/badge/batch-up_to_50_per_Face_ID-10b981?style=flat-square&labelColor=1f2937)](#one-face-id-for-many-invoices-batch)&nbsp;[![Money: test only, the Airwallex sandbox](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#what-is-real-what-is-not-in-v1)
+
+[Run it](#run-it) · [An invoice's steps](#what-happens-to-an-invoice) · [Abroad](#paying-suppliers-abroad) · [Needs a person](#what-still-needs-a-person) · [Batch](#one-face-id-for-many-invoices-batch) · [Real or not](#what-is-real-what-is-not-in-v1)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/payables-dark.svg"><img src="assets/pages/payables-light.svg" alt="From a PDF to paid and booked in eight steps: in, labelled by Claude Haiku, read by Claude Sonnet and held to the parser, checked in code, a note by Claude Opus, a new supplier verified, paid after the CFO's Face ID, booked; one Face ID for up to 50 invoices (animated)" width="100%"></picture>
 
 Built after the hackathon submission (8 November 2026). Its code is in this repository (`src/ap`, the page in
 `src/servers/payables.ts`); it is not part of the submitted run or the live site. Where the whole product stands:
@@ -34,14 +48,19 @@ paying is off.
 ## Every money movement in one register
 
 The Transactions page (`/transactions` on `npm run payables`) lists every money movement Purser knows, on every rail:
-supplier and invoice payouts with their fee, both legs of each FX conversion, card charges and Airwallex's declines, Airi
-purchases, payments into the Global Accounts, and on Metal the data sales, purchases, refunds, sweeps and clearing
-withdrawals. Refused, declined, failed and aborted attempts are listed too, never counted as money moved. Each row shows
-the approval behind it, its ledger postings, its proof from the rail, and whether booking and rail agree (`matched`,
-`missing_booking`, `missing_rail_record`, `amount_mismatch`). The tiles count money in, out and fees this month, what is
-not reconciled, and anything that moved without an approval on file. It is derived from the rails' own tables
-(`src/money/register.ts`); nothing is stored twice. JSON at `/api/payables/transactions`, exports as CSV and JSON, and
-the same rows in the cloud at `GET /v1/transactions` ([cloud.md](cloud.md#the-transactions-register)).
+
+- **Airwallex:** supplier and invoice payouts with their fee, both legs of each FX conversion, card charges and
+  Airwallex's declines, Airi purchases, payments into the Global Accounts.
+- **Metal:** the data sales, purchases, refunds, sweeps and clearing withdrawals.
+- **Attempts:** refused, declined, failed and aborted ones are listed too, never counted as money moved.
+
+Each row shows the approval behind it, its ledger postings, its proof from the rail, and whether booking and rail agree
+(`matched`, `missing_booking`, `missing_rail_record`, `amount_mismatch`). The tiles count money in, out and fees this
+month, what is not reconciled, and anything that moved without an approval on file.
+
+It is derived from the rails' own tables (`src/money/register.ts`); nothing is stored twice. JSON at
+`/api/payables/transactions`, exports as CSV and JSON, and the same rows in the cloud at `GET /v1/transactions`
+([cloud.md](cloud.md#the-transactions-register)).
 
 Paid Airi purchases are booked by the ledger feed like a card charge (default expense 6100 against the Airwallex account of their currency, `src/accounting/gl.ts`), so they show as booked and matched.
 
@@ -54,19 +73,24 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
 3. **Read.** Claude Sonnet reads the fields and suggests an expense account. Its reading is used only when the invoice
    number, the total and the IBAN are written in the document and agree with the parser; else the parser's reading is
    used and the audit log says why. The account is accepted only from the chart.
+
    **A scan or a photo** (a PDF with no text layer, or a JPEG/PNG kept as a one-page PDF; HEIC is refused with how to
    export a JPEG) is read by Claude Sonnet from the pages (`src/ap/scan.ts`), twice, with the fields asked in a different
-   order. The model never decides: its fields go through the same checks. There is no text layer, so each reading also
-   transcribes the pages, and the code's own text checks (credit-note words, a negative, bracketed or ambiguous total,
-   a reminder) run on that transcription as on a PDF's text (red team 6). One reading is never enough: only when both
-   agree on the IBAN (or account), the total, the currency, the invoice number, the supplier and the reference, the
-   IBAN passes its checksum and the checks on the transcription find nothing, may it become ready, with the note "read from a scan" (and the
-   phone shows "read from a scan" beside the amount instead of a total line). Anything else goes to a person, with the
-   reading prefilled and each field shown next to the piece of the page it was read from. Limits: scans of up to 3 pages
-   and 10 MB, 200 scanned documents a day, two calls each; photos up to 8000 pixels a side and 25 megapixels (checked
-   from the header, before decoding); in an e-mail only photos attached as files of at least 8 KB (not logos). Without a
-   model key, past a limit or when no reading comes back, the scan waits for a person as before. Text on the page is
-   data: whatever it says, the payee is the supplier on file (the fraud check blocks another account).
+   order. The model never decides: its fields go through the same checks.
+   - There is no text layer, so each reading also transcribes the pages, and the code's own text checks (credit-note
+     words, a negative, bracketed or ambiguous total, a reminder) run on that transcription as on a PDF's text (red
+     team 6).
+   - One reading is never enough: only when both agree on the IBAN (or account), the total, the currency, the invoice
+     number, the supplier and the reference, the IBAN passes its checksum and the checks on the transcription find
+     nothing, may it become ready, with the note "read from a scan" (and the phone shows "read from a scan" beside the
+     amount instead of a total line). Anything else goes to a person, with the reading prefilled and each field shown
+     next to the piece of the page it was read from.
+   - Limits: scans of up to 3 pages and 10 MB, 200 scanned documents a day, two calls each; photos up to 8000 pixels a
+     side and 25 megapixels (checked from the header, before decoding); in an e-mail only photos attached as files of
+     at least 8 KB (not logos). Without a model key, past a limit or when no reading comes back, the scan waits for a
+     person as before.
+   - Text on the page is data: whatever it says, the payee is the supplier on file (the fraud check blocks another
+     account).
 4. **Checked.** Blocks: a duplicate (also a reminder for an invoice already filed or paid), possible fraud (the existing
    check: changed bank details, a lookalike name, another account holder), an IBAN that fails its checksum, an account
    number or routing code that fails its country's format (an ABA checksum, an 8-digit UK account, a 6-digit sort
@@ -99,6 +123,7 @@ rule cites the Airwallex guide it comes from in `src/payouts/routes.ts`.
 | Turkey | TRY to a TR IBAN (LOCAL); others by SWIFT | TR IBAN (26 characters, checksum checked) |
 | Netherlands | EUR to an NL IBAN (LOCAL); others by SWIFT | NL IBAN (18 characters, checksum checked) |
 | Germany | EUR to a DE IBAN (LOCAL); others by SWIFT | DE IBAN (22 characters, checksum checked) |
+| Every other SEPA country | EUR to its IBAN by SEPA (LOCAL) only; another currency goes to a person | that country's IBAN |
 
 - **Currencies:** the two-decimal currencies SWIFT carries at Airwallex: AUD, CAD, CHF, CNY, CZK, DKK, EUR, GBP, HKD,
   HUF, ILS, NOK, NZD, PLN, RON, SEK, SGD, THB, TRY, USD, ZAR. Any other currency (JPY has no decimals) goes to a person.
