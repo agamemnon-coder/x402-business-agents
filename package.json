@@ -107,6 +107,7 @@
     "audit:checkpoint-drill": "tsx src/cli/auditCheckpointDrill.ts",
     "drill:restore": "tsx src/cli/restoreDrill.ts",
     "airwallex:replay": "tsx src/cli/airwallexReplay.ts",
+    "airwallex:lost-answer": "tsx src/cli/airwallexLostAnswer.ts",
     "tamper-matrix": "tsx src/cli/tamperMatrix.ts",
     "mutation": "tsx scripts/mutation.ts",
     "e2e:live": "tsx src/cli/e2eLive.ts",

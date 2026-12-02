@@ -1,4 +1,16 @@
+<div align="center">
+
+<a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/purser-mark-dark.svg"><img src="assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Connect any AI
+
+**Claude, ChatGPT, Cursor, VS Code or any MCP client: it reads the books and proposes, and it can never approve or pay.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![MCP 2026-07-28, back to 2024-11-05](https://img.shields.io/badge/MCP-2026--07--28_%C2%B7_back_to_2024--11--05-6099f4?style=flat-square&labelColor=1f2937)](mcp.md#connect)&nbsp;[![Tools: 15 read, 2 propose](https://img.shields.io/badge/tools-15_read_%C2%B7_2_propose-5996f9?style=flat-square&labelColor=1f2937)](mcp.md#tools)&nbsp;[![Prompts: 5](https://img.shields.io/badge/prompts-5-5996f9?style=flat-square&labelColor=1f2937)](#ask-it-anything-about-the-books)&nbsp;[![Approve or pay: never, for any token](https://img.shields.io/badge/approve_or_pay-never%2C_for_any_token-15803d?style=flat-square&labelColor=1f2937)](mcp.md#the-safety-model)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#ask-it-anything-about-the-books)
+
+[Ask it anything](#ask-it-anything-about-the-books) · [MCP reference](mcp.md) · [Every integration](integrations/README.md)
+
+</div>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/ai-flow-dark.svg"><img src="assets/docs/ai-flow-light.svg" alt="From AI request to payment in five steps: connect with OAuth, the AI proposes, Purser checks in code, the CFO signs with Face ID, the rail pays once; on a timeout Purser looks the request_id up and never pays twice (animated)" width="100%"></picture>
 

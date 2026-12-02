@@ -171,9 +171,9 @@ export function heroPicture(kind: "ai" | "hub", fromDir: string, alt: string): s
 
 /** Where each page shows which picture, and the line it follows. */
 export const HERO_PAGES = [
-  { page: "docs/connect-any-ai.md", kind: "ai", after: "# Connect any AI" },
+  { page: "docs/connect-any-ai.md", kind: "ai", after: "</div>" },
   { page: "docs/mcp.md", kind: "ai", after: "</div>" },
-  { page: "docs/integrations/README.md", kind: "hub", after: "# Connect Purser to anything" },
+  { page: "docs/integrations/README.md", kind: "hub", after: "</div>" },
   { page: "docs/connections.md", kind: "hub", after: "</div>" },
 ] as const;
 export const HERO_ALT = {

@@ -1,4 +1,16 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Connect Purser to anything
+
+**Every way in and out of Purser, each with its honest label and a quickstart; integrations read and propose, only the CFO's passkey approves.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![purser-client on npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=1f2937&color=5996f9&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)&nbsp;[![MCP: 17 tools, 5 prompts](https://img.shields.io/badge/MCP-17_tools_%C2%B7_5_prompts-5996f9?style=flat-square&labelColor=1f2937)](#mcp-claude-and-other-ai-clients)&nbsp;[![Webhooks: HMAC-SHA256 signed](https://img.shields.io/badge/webhooks-HMAC--SHA256_signed-5996f9?style=flat-square&labelColor=1f2937)](#webhooks-out)&nbsp;[![API: OpenAPI 3.1](https://img.shields.io/badge/API-OpenAPI_3.1-5996f9?style=flat-square&labelColor=1f2937)](#rest-and-openapi)&nbsp;[![Approve: the CFO's passkey only](https://img.shields.io/badge/approve-the_CFO%27s_passkey_only-15803d?style=flat-square&labelColor=1f2937)](#at-a-glance)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#at-a-glance)
+
+[Build today](#what-you-can-build-today) · [Coming](#what-is-coming) · [At a glance](#at-a-glance) · [Rails](#payment-rails) · [MCP](#ai-agents-over-mcp) · [API](#the-api-and-webhooks) · [SDKs](#typescript-sdk) · [Webhooks](#webhooks-out)
+
+</div>
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/docs/hub-flow-dark.svg"><img src="../assets/docs/hub-flow-light.svg" alt="Build on Purser: set the policy, call the MCP tools, receive signed events, build with SDKs; keys read and propose, only the CFO's passkey approves (animated)" width="100%"></picture>
 

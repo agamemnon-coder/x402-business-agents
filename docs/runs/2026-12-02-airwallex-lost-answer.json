@@ -1,0 +1,245 @@
+{
+  "run": "2026-12-02-airwallex-lost-answer",
+  "ran_at": "2026-12-02T06:14:02.507Z",
+  "finished_at": "2026-12-02T06:14:18.924Z",
+  "sandbox": true,
+  "test_money": true,
+  "made_by": "npm run airwallex:lost-answer -- live (src/cli/airwallexLostAnswer.ts, src/proof/awxLostAnswer.ts)",
+  "question": "The CFO signs, the transfer call times out, and the agent can't tell whether money moved. Is a retry reconciled instead of paying twice?",
+  "payee": {
+    "name": "Bergtex Textil GmbH",
+    "beneficiary_id": "2abfa3ba-0786-44f7-b828-9d7c8e2da883"
+  },
+  "payment": {
+    "invoice_no": "BTX-LA-061402",
+    "amount": "1.00",
+    "currency": "EUR",
+    "proposal_id": "P-0001",
+    "terms_sha256": "95f85134fd7acef04f1feba7d120fac618ad98701315f847969007921496f073",
+    "request_id": "f9f333f5-6671-52c2-a01d-b419320d798c",
+    "request_id_derived": true,
+    "signed_by": "lost-answer virtual test passkey"
+  },
+  "summary": {
+    "creates_sent": 2,
+    "creates_accepted": 1,
+    "creates_by_purser": 1,
+    "transfers_under_request_id": 1,
+    "row_submitting_after_first_attempt": true,
+    "adopted_on_retry": true,
+    "paid_once": true,
+    "repeat_refused": true,
+    "repeat_code": "duplicate_request_id"
+  },
+  "first_attempt": {
+    "create_http": 201,
+    "withheld_transfer_id": "fe9b4d5b-f696-494d-93d2-0ccc7db0f18a",
+    "create_reported_as": "AirwallexAmbiguous: Airwallex /transfers/create: no answer; outcome unknown",
+    "purser_said": "no answer: the network to Airwallex is down (the lost-answer check)",
+    "stopped_by_outage": [
+      "GET /transfers",
+      "GET /transfers",
+      "GET /transfers",
+      "GET /transfers",
+      "GET /transfers"
+    ],
+    "proposal_status": "FAILED",
+    "row": {
+      "status": "SUBMITTING",
+      "transfer_id": null
+    }
+  },
+  "retry": {
+    "outcome": "finished",
+    "error": null,
+    "adopted": true,
+    "transfer_id": "fe9b4d5b-f696-494d-93d2-0ccc7db0f18a",
+    "same_as_withheld": true,
+    "status": "PAID",
+    "proposal_status": "EXECUTED",
+    "row": {
+      "status": "PAID",
+      "transfer_id": "fe9b4d5b-f696-494d-93d2-0ccc7db0f18a"
+    }
+  },
+  "repeat": {
+    "http": 400,
+    "code": "duplicate_request_id",
+    "trace_id": "40ceefb6143f4887b3316542e61f10eb",
+    "transfer_id": null
+  },
+  "lookup": {
+    "listed": 1,
+    "id": "fe9b4d5b-f696-494d-93d2-0ccc7db0f18a",
+    "amount": "1.00",
+    "status": "PAID",
+    "error": null
+  },
+  "events": [
+    {
+      "event": "passkey.enrolment_opened",
+      "subject": "E-d1c41fe0"
+    },
+    {
+      "event": "passkey.pending",
+      "subject": "1FYH0r9SB-zuf1aXAKWOAA"
+    },
+    {
+      "event": "passkey.enrolled",
+      "subject": "1FYH0r9SB-zuf1aXAKWOAA"
+    },
+    {
+      "event": "proposal.created",
+      "subject": "P-0001"
+    },
+    {
+      "event": "proposal.approved",
+      "subject": "P-0001"
+    },
+    {
+      "event": "proposal.executing",
+      "subject": "P-0001"
+    },
+    {
+      "event": "proposal.failed",
+      "subject": "P-0001"
+    },
+    {
+      "event": "proposal.executing",
+      "subject": "P-0001"
+    },
+    {
+      "event": "transfer.adopted",
+      "subject": "fe9b4d5b-f696-494d-93d2-0ccc7db0f18a"
+    },
+    {
+      "event": "transfer.status",
+      "subject": "fe9b4d5b-f696-494d-93d2-0ccc7db0f18a"
+    },
+    {
+      "event": "transfer.status",
+      "subject": "fe9b4d5b-f696-494d-93d2-0ccc7db0f18a"
+    },
+    {
+      "event": "transfer.fee",
+      "subject": "fe9b4d5b-f696-494d-93d2-0ccc7db0f18a"
+    },
+    {
+      "event": "proposal.executed",
+      "subject": "P-0001"
+    }
+  ],
+  "budget": {
+    "approved": 30,
+    "used": 15
+  },
+  "calls": [
+    {
+      "at": "2026-12-02T06:14:02.531Z",
+      "method": "POST",
+      "endpoint": "/authentication/login",
+      "status": 201,
+      "phase": "plan"
+    },
+    {
+      "at": "2026-12-02T06:14:03.485Z",
+      "method": "GET",
+      "endpoint": "/beneficiaries",
+      "status": 200,
+      "phase": "plan"
+    },
+    {
+      "at": "2026-12-02T06:14:04.137Z",
+      "method": "GET",
+      "endpoint": "/balances/current",
+      "status": 200,
+      "phase": "plan"
+    },
+    {
+      "at": "2026-12-02T06:14:04.529Z",
+      "method": "GET",
+      "endpoint": "/balances/current",
+      "status": 200,
+      "phase": "first attempt"
+    },
+    {
+      "at": "2026-12-02T06:14:04.897Z",
+      "method": "POST",
+      "endpoint": "/transfers/create",
+      "status": 201,
+      "phase": "first attempt"
+    },
+    {
+      "at": "2026-12-02T06:14:13.841Z",
+      "method": "GET",
+      "endpoint": "/balances/current",
+      "status": 200,
+      "phase": "retry"
+    },
+    {
+      "at": "2026-12-02T06:14:14.225Z",
+      "method": "GET",
+      "endpoint": "/transfers",
+      "status": 200,
+      "phase": "retry"
+    },
+    {
+      "at": "2026-12-02T06:14:14.571Z",
+      "method": "GET",
+      "endpoint": "/transfers/{id}",
+      "status": 200,
+      "phase": "retry"
+    },
+    {
+      "at": "2026-12-02T06:14:14.998Z",
+      "method": "POST",
+      "endpoint": "/simulation/transfers/{id}/transition",
+      "status": 200,
+      "phase": "retry"
+    },
+    {
+      "at": "2026-12-02T06:14:15.863Z",
+      "method": "GET",
+      "endpoint": "/transfers/{id}",
+      "status": 200,
+      "phase": "retry"
+    },
+    {
+      "at": "2026-12-02T06:14:16.411Z",
+      "method": "POST",
+      "endpoint": "/simulation/transfers/{id}/transition",
+      "status": 200,
+      "phase": "retry"
+    },
+    {
+      "at": "2026-12-02T06:14:17.199Z",
+      "method": "GET",
+      "endpoint": "/transfers/{id}",
+      "status": 200,
+      "phase": "retry"
+    },
+    {
+      "at": "2026-12-02T06:14:17.509Z",
+      "method": "GET",
+      "endpoint": "/balances/current",
+      "status": 200,
+      "phase": "retry"
+    },
+    {
+      "at": "2026-12-02T06:14:17.841Z",
+      "method": "POST",
+      "endpoint": "/transfers/create",
+      "status": 400,
+      "code": "duplicate_request_id",
+      "phase": "repeat on purpose"
+    },
+    {
+      "at": "2026-12-02T06:14:18.616Z",
+      "method": "GET",
+      "endpoint": "/transfers",
+      "status": 200,
+      "phase": "look-up"
+    }
+  ],
+  "errors": []
+}
