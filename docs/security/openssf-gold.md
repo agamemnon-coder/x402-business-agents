@@ -113,8 +113,8 @@ below. Click **Save** per section.
 ## What blocks gold (30 November 2026)
 
 Read again on 30 November 2026, with the repository's settings read through GitHub's read-only API (the ruleset
-*main protection*, id 27665711: active, no bypass actors, a pull request required with **0 approving reviews**, 11
-required checks). The blockers have not changed since 19 November, and none of them can be closed by a commit:
+*main protection*, id 27665711: active, no bypass actors, a pull request required with **0 approving reviews**, 13
+required checks as read again on 2 December 2026). The blockers have not changed since 19 November, and none of them can be closed by a commit:
 
 | Blocker | Gold criteria it keeps Unmet | Today | What closes it |
 |---|---|---|---|

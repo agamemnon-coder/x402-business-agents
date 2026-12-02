@@ -3,8 +3,8 @@
   "@id": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/vex/purser.openvex.json",
   "author": "Purser maintainers",
   "role": "Document creator",
-  "timestamp": "2026-11-19T18:30:00Z",
-  "version": 2,
+  "timestamp": "2026-12-02T10:00:00Z",
+  "version": 3,
   "tooling": "OSV-Scanner 2.7.1 (scan source, 2026-11-19); statements generated from its JSON output, then read one by one",
   "statements": [
     {

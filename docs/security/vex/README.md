@@ -34,5 +34,9 @@ runner's loopback, with a test key made per run. They are reported here, not hid
 3. A finding in CI tooling or test fixtures is reported, never blocking. It gets a statement here naming where the package is installed.
 4. Each change to the document raises `version` and `timestamp`. Statements are never deleted; a fixed one changes to `fixed`.
 
-Not done yet: the document is not checked with `vexctl` in CI, and OSV-Scanner does not read OpenVEX, so the
-tooling scan is kept non-blocking instead of being filtered by these statements.
+Checked on every change since v1.7.0: `test/vex-document.test.ts` (in CI's `test` job) holds the document to OpenVEX
+v0.2.0's required fields, each status to what it requires (`not_affected` a justification from the spec's list and an
+impact statement, `affected` an action statement), one statement per vulnerability and product, and the document's
+`timestamp` to be no older than its newest statement (version 3 and 2 December 2026 since the `http-proxy-middleware`
+statements turned `fixed`). It is a structure check, not `vexctl`, which would be a download to pin. OSV-Scanner does
+not read OpenVEX, so the tooling scan is kept non-blocking instead of being filtered by these statements.

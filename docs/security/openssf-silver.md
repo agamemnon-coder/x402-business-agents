@@ -80,7 +80,7 @@ that; the plan is in [GOVERNANCE.md](../../GOVERNANCE.md#continuity-if-the-maint
 - Turn on **Dependabot alerts**, if that has not happened yet: [owner-actions.md](owner-actions.md), step 1. Private
   vulnerability reporting is already on (checked again on 30 November).
 - **The ruleset on `main`**: done on 19 November ([owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)),
-  with 11 required checks. The check `sign-off` (`.github/workflows/dco.yml`) is among them but stays advisory as long
+  with 13 required checks (the list: [owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november), read on 2 December 2026). The check `sign-off` (`.github/workflows/dco.yml`) is among them but stays advisory as long
   as `BLOCKING: "false"` ([GOVERNANCE.md](../../GOVERNANCE.md#legal-the-developer-certificate-of-origin)).
 
 ### 5. Filling in the form
