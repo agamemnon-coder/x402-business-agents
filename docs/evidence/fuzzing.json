@@ -1,13 +1,13 @@
 {
   "format": "purser.fuzzing/v1",
-  "checked": "2026-11-28",
+  "checked": "2026-12-02",
   "how": "npm run fuzz: fast-check properties (src/fuzz/properties.ts) at high run counts, each within a time limit, with a fixed seed per property; a failure is shrunk to a small counterexample and kept with the seed and path that replay it. In process, no network.",
   "totals": {
     "properties": 17,
     "runs": 315300,
     "passed": 17,
     "failed": 0,
-    "ms": 107514
+    "ms": 77410
   },
   "artifacts": {
     "bundles": [
@@ -184,11 +184,11 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 0,
-      "ms": 5588,
+      "ms": 3533,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261119,
-      "notes": "slowest single read 51.5 ms"
+      "notes": "slowest single read 10.1 ms"
     },
     {
       "id": "parser-compose-roundtrip",
@@ -198,7 +198,7 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 107950,
-      "ms": 7902,
+      "ms": 4507,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261120
@@ -211,7 +211,7 @@
       "runs_asked": 300,
       "runs_done": 300,
       "skipped": 1792,
-      "ms": 3682,
+      "ms": 1640,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261121
@@ -224,7 +224,7 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 0,
-      "ms": 522,
+      "ms": 236,
       "time_limit_ms": 90000,
       "interrupted": false,
       "seed": 20261122
@@ -237,7 +237,7 @@
       "runs_asked": 50000,
       "runs_done": 50000,
       "skipped": 4312,
-      "ms": 12824,
+      "ms": 7732,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261123
@@ -250,7 +250,7 @@
       "runs_asked": 30000,
       "runs_done": 30000,
       "skipped": 0,
-      "ms": 7421,
+      "ms": 5101,
       "time_limit_ms": 90000,
       "interrupted": false,
       "seed": 20261124
@@ -263,7 +263,7 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 0,
-      "ms": 2084,
+      "ms": 1786,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261125
@@ -276,7 +276,7 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 0,
-      "ms": 4874,
+      "ms": 3356,
       "time_limit_ms": 60000,
       "interrupted": false,
       "seed": 20261126
@@ -289,7 +289,7 @@
       "runs_asked": 20000,
       "runs_done": 20000,
       "skipped": 0,
-      "ms": 6931,
+      "ms": 3682,
       "time_limit_ms": 60000,
       "interrupted": false,
       "seed": 20261127
@@ -302,7 +302,7 @@
       "runs_asked": 10000,
       "runs_done": 10000,
       "skipped": 285,
-      "ms": 16568,
+      "ms": 14400,
       "time_limit_ms": 180000,
       "interrupted": false,
       "seed": 20261128
@@ -315,7 +315,7 @@
       "runs_asked": 10000,
       "runs_done": 10000,
       "skipped": 458,
-      "ms": 13930,
+      "ms": 12730,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261129
@@ -328,7 +328,7 @@
       "runs_asked": 10000,
       "runs_done": 10000,
       "skipped": 0,
-      "ms": 6946,
+      "ms": 7106,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261130
@@ -341,7 +341,7 @@
       "runs_asked": 10000,
       "runs_done": 10000,
       "skipped": 365,
-      "ms": 5769,
+      "ms": 3748,
       "time_limit_ms": 120000,
       "interrupted": false,
       "seed": 20261131
@@ -354,7 +354,7 @@
       "runs_asked": 50000,
       "runs_done": 50000,
       "skipped": 15,
-      "ms": 1601,
+      "ms": 980,
       "time_limit_ms": 90000,
       "interrupted": false,
       "seed": 20261132
@@ -367,7 +367,7 @@
       "runs_asked": 10000,
       "runs_done": 10000,
       "skipped": 913,
-      "ms": 771,
+      "ms": 385,
       "time_limit_ms": 90000,
       "interrupted": false,
       "seed": 20261133
@@ -380,7 +380,7 @@
       "runs_asked": 10000,
       "runs_done": 10000,
       "skipped": 0,
-      "ms": 8194,
+      "ms": 5584,
       "time_limit_ms": 150000,
       "interrupted": false,
       "seed": 20261134
@@ -393,7 +393,7 @@
       "runs_asked": 5000,
       "runs_done": 5000,
       "skipped": 0,
-      "ms": 1907,
+      "ms": 904,
       "time_limit_ms": 150000,
       "interrupted": false,
       "seed": 20261135
@@ -482,13 +482,6 @@
       {
         "kind": "bundle",
         "change": "delete",
-        "path": "made_at",
-        "artifacts": 151,
-        "covered": "context"
-      },
-      {
-        "kind": "bundle",
-        "change": "delete",
         "path": "note",
         "artifacts": 151,
         "covered": "context"
@@ -540,13 +533,6 @@
         "change": "edit",
         "path": "decision.transfers_after",
         "artifacts": 76,
-        "covered": "context"
-      },
-      {
-        "kind": "bundle",
-        "change": "edit",
-        "path": "made_at",
-        "artifacts": 151,
         "covered": "context"
       },
       {
@@ -671,13 +657,6 @@
       {
         "kind": "receipt",
         "change": "edit",
-        "path": "assertion.signature",
-        "artifacts": 1,
-        "covered": "same bytes"
-      },
-      {
-        "kind": "receipt",
-        "change": "edit",
         "path": "credential_id",
         "artifacts": 2,
         "covered": "context"
@@ -694,13 +673,6 @@
         "change": "edit",
         "path": "note",
         "artifacts": 2,
-        "covered": "context"
-      },
-      {
-        "kind": "receipt",
-        "change": "edit",
-        "path": "verified_by_server_at",
-        "artifacts": 1,
         "covered": "context"
       },
       {
