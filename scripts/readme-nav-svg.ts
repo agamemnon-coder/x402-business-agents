@@ -42,7 +42,7 @@ export const NAV_CHAPTERS: NavChapter[] = [
   { slug: "verify", n: "04", title: "Verify it yourself", sub: "Check the approval and the release offline: no keys, no account, no trust in us", fact: "3 commands", art: "terminal", points: [
     { label: "Verify it yourself in 3 commands", href: "#verify-it-yourself-in-3-commands", note: "the receipt, then one cent changed" },
     { label: "How to verify, for judges", href: "JUDGES.md#how-to-verify-it-yourself", note: "each check, what it proves" },
-    { label: "Verify a release", href: "docs/security/release-verification.md", note: "the signed tag, Sigstore, SLSA 3, the reproducible build" },
+    { label: "Verify a release", href: "docs/security/release-verification.md", note: "Sigstore, SLSA 3, the reproducible build" },
     { label: "Test coverage", href: "docs/evidence/coverage.md", note: "statements and branches, per area" },
   ] },
   { slug: "judges", n: "05", title: "For judges", sub: "One page: the 2-minute path, real versus sandbox, and the honest limits", fact: "1 page", art: "checklist", points: [
@@ -64,7 +64,7 @@ export const NAV_CHAPTERS: NavChapter[] = [
     { label: "OpenSSF Best Practices", href: "docs/security/openssf-gold.md", note: "silver held; gold, item by item" },
     { label: "Before real money", href: "docs/go-live.md", note: "every go-live requirement and where it stands" },
   ] },
-  { slug: "project", n: "07", title: "The project", sub: "Why it is a business, what it is built with, where it goes, and how to join", fact: "v1.6.0 · signed release", art: "releases", points: [
+  { slug: "project", n: "07", title: "The project", sub: "Why it is a business, what it is built with, where it goes, and how to join", fact: "v1.6.1 · attested release", art: "releases", points: [
     { label: "The business hypothesis", href: "#the-business-hypothesis", note: "who pays and why" },
     { label: "Built with", href: "#built-with", note: "Airwallex, Visa via Airi, Alta, T:0, Claude" },
     { label: "Enterprise", href: "docs/enterprise.md", note: "roles, audit, data, deployment" },
