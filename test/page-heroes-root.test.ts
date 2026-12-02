@@ -36,7 +36,7 @@ const badges = (head: string) => [...head.matchAll(/\[!\[([^\]]+)\]\((https:\/\/
 const jumps = (head: string) => [...head.trim().split("\n").at(-1)!.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].map((m) => ({ text: m[1]!, href: m[2]! }));
 /** Where a link in a page leads: a file, and a heading in it (if any). */
 function resolves(page: string, href: string): boolean {
-  if (/^https:\/\//.test(href)) return /^https:\/\/(github\.com\/agamemnon-coder\/x402-business-agents\/|www\.bestpractices\.dev\/projects\/16923$)/.test(href);
+  if (/^https:\/\//.test(href)) return /^https:\/\/(github\.com\/agamemnon-coder\/x402-business-agents\/|www\.bestpractices\.dev\/projects\/16923$|scorecard\.dev\/viewer\/\?uri=github\.com\/agamemnon-coder\/x402-business-agents$)/.test(href);
   const [file, anchor] = href.split("#", 2) as [string, string | undefined];
   const dest = file ? posix.join(posix.dirname(page), file) : page;
   if (!exists(dest)) return false;
