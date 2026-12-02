@@ -3,7 +3,7 @@
 openapi: "3.1.0"
 info:
   title: Purser Cloud API
-  version: "1.6.0"
+  version: "1.6.1"
   description: "Everything a company's finance runs on, in one place: invoices, documents, suppliers, payments, the ledger and its reports. Test money only until a company goes live."
 servers:
   - url: "https://{host}"
