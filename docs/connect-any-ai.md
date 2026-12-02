@@ -1,6 +1,6 @@
 # Connect any AI
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/ai-flow-dark.svg"><img src="assets/docs/ai-flow-light.svg" alt="One payment, every message on the wire: MCP initialize and OAuth with PKCE, tools/list, tools/call propose_invoice_payment, the engine's checks and terms hash, the signed approval.needed webhook, the CFO's WebAuthn signature over the exact terms, transfers/create with request_id and approval_sha256, the lookup after a timeout, the signed audit checkpoint (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/ai-flow-dark.svg"><img src="assets/docs/ai-flow-light.svg" alt="From AI request to payment in five steps: connect with OAuth, the AI proposes, Purser checks in code, the CFO signs with Face ID, the rail pays once; on a timeout Purser looks the request_id up and never pays twice (animated)" width="100%"></picture>
 
 Moved from the [README](../README.md) on 15 November, to keep it short.
 

@@ -12,7 +12,7 @@
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/hub-flow-dark.svg"><img src="assets/docs/hub-flow-light.svg" alt="Build on Purser: the CFO's policy keys, the MCP tools and prompts, the signed events, the SDKs and APIs, and the boundary that keys read and propose while only the CFO's passkey approves (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/hub-flow-dark.svg"><img src="assets/docs/hub-flow-light.svg" alt="Build on Purser: set the policy, call the MCP tools, receive signed events, build with SDKs; keys read and propose, only the CFO's passkey approves (animated)" width="100%"></picture>
 
 Every connection on this page reads, notifies or exports. **None moves money, approves a payment, changes a limit or
 writes to Purser's books;** an accounting system receives drafts or entries a person there checks. Every payment needs the
