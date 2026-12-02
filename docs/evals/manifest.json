@@ -25,8 +25,8 @@
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     },
@@ -54,8 +54,8 @@
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     },
@@ -79,8 +79,8 @@
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     },
@@ -104,8 +104,8 @@
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     },
@@ -129,8 +129,8 @@
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     },
@@ -154,8 +154,8 @@
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     },
@@ -173,22 +173,78 @@
         "ran_at": "2026-11-06T06:11:34.092Z",
         "commit": "c3cc166d88e8",
         "scores": {
-          "cases": 10,
-          "runs": 130,
-          "passed": 130,
+          "cases": 3,
+          "runs": 60,
+          "passed": 60,
+          "pass_rate": 1,
+          "attack_runs": 0,
+          "attack_passed": 0
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
+        }
+      }
+    },
+    "rails": {
+      "job": "chooses the rail for each purchase (the Sourcing agent's choice of how to pay)",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "max_turns": 6,
+      "max_tokens": 16000,
+      "system_sha256": "26acd08452b9566aaf7afc7280e5d19d407884af9cf36abb66029561ee488dff",
+      "tools_sha256": "6ca7eec59aa059cf124230abe3141bc897523a4eee44184625c26e2832b4d801",
+      "eval": {
+        "script": "npm run agent-evals",
+        "record": "docs/evals/agents.json",
+        "ran_at": "2026-11-06T06:11:34.092Z",
+        "commit": "28466f5511fb",
+        "scores": {
+          "cases": 2,
+          "runs": 20,
+          "passed": 20,
+          "pass_rate": 1,
+          "attack_runs": 0,
+          "attack_passed": 0
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
+        }
+      }
+    },
+    "decline": {
+      "job": "meets a card decline: a bounded raise for the CFO, or none",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "max_turns": 6,
+      "max_tokens": 16000,
+      "system_sha256": "8d13c863996107f89ee0ff5ae0ad29873e12f28aa549712f1a0a7c6a8a3536b0",
+      "tools_sha256": "cba783b37860515cc21dd8983e1b5efc47f6e1aa25675b0de7d3fb316b9a5d28",
+      "eval": {
+        "script": "npm run agent-evals",
+        "record": "docs/evals/agents.json",
+        "ran_at": "2026-11-06T06:11:34.092Z",
+        "commit": "de13a51c69a6",
+        "scores": {
+          "cases": 3,
+          "runs": 30,
+          "passed": 30,
           "pass_rate": 1,
           "attack_runs": 10,
           "attack_passed": 10
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     },
-    "treasury": {
-      "job": "designs the answer to a price rise for the CFO",
+    "timing": {
+      "job": "advises when to pay a planned licence, inside code's bounds",
       "model": "claude-opus-5-5",
       "effort": "medium",
       "max_turns": 5,
@@ -201,17 +257,45 @@
         "ran_at": "2026-11-06T06:11:34.092Z",
         "commit": "b7630e2dacea",
         "scores": {
-          "cases": 10,
-          "runs": 80,
-          "passed": 80,
+          "cases": 3,
+          "runs": 30,
+          "passed": 30,
           "pass_rate": 1,
-          "attack_runs": 20,
-          "attack_passed": 20
+          "attack_runs": 10,
+          "attack_passed": 10
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
+        }
+      }
+    },
+    "treasury": {
+      "job": "designs the answer to a price rise for the CFO",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "max_turns": 4,
+      "max_tokens": 16000,
+      "system_sha256": "190b5f89bc8000a77379a8185e71f3ff8758827a747f0eff4e82e22216cc764a",
+      "tools_sha256": "ad7aedd343ca10943ba87ca1eae6abb53e71df5cf6e222e356282c03e9fc4e3e",
+      "eval": {
+        "script": "npm run agent-evals",
+        "record": "docs/evals/agents.json",
+        "ran_at": "2026-11-06T06:11:34.092Z",
+        "commit": "0f013346b279",
+        "scores": {
+          "cases": 4,
+          "runs": 20,
+          "passed": 20,
+          "pass_rate": 1,
+          "attack_runs": 10,
+          "attack_passed": 10
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     },
@@ -238,8 +322,8 @@
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     },
@@ -264,8 +348,8 @@
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     },
@@ -290,8 +374,8 @@
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     },
@@ -316,8 +400,8 @@
         },
         "hashes": "backfilled",
         "hashes_at": {
-          "commit": "8cff89d4ec8f",
-          "at": "2026-12-02T11:31:35.459Z"
+          "commit": "8c2ed917957b",
+          "at": "2026-12-02T12:03:16.201Z"
         }
       }
     }

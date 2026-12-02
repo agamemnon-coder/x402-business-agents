@@ -97,6 +97,14 @@ Per provider: who Purser would contract with, that entity's country, where the d
 | **ElevenLabs** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 | **Sigstore (Rekor)** | not recorded | not recorded | not recorded | not checked | none recorded | not known: a country is not recorded |
 
+## To confirm by the owner
+
+Facts the repository cannot know: each is to be asked of the provider by the owner, and stays here, not in the register above, until answered. Nothing in the tables above assumes an answer.
+
+| Provider | Topic | Status | The question to ask | Why it matters |
+|---|---|---|---|---|
+| **Anthropic (Claude API)** | data retention and zero data retention (ZDR) | to confirm by owner | For the organization and API key Purser uses, how long does Anthropic retain the inputs and outputs of Messages API requests (invoice text, the agents' prompts, structured outputs), is zero data retention (ZDR) in force for that organization, and does it cover every feature Purser uses (structured outputs and PDF documents on the Messages API)? | Invoices carry supplier names, bank details and amounts (Restricted); the DPIA, the record of processing and the transfer assessment need the retention period. The repository records no agreement on it: a developer API key on Anthropic's standard terms. |
+
 ## How it is kept true
 
 - `test/compliance-third-parties.test.ts` reads every `https://` host written in `src/`, `cloud/src/` and `worker/src/`. Each is either a provider's host here, or listed in the test as not called (a documentation link, an explorer link, Purser's own deployments, a placeholder in a test case), with the reason. A new outside host fails the test until it is registered; a host here that the code no longer names fails it too.

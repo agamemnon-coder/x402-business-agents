@@ -228,6 +228,7 @@
     "data-qa": "tsx src/cli/dataQa.ts",
     "evals": "tsx src/cli/evals.ts",
     "evals:manifest": "tsx --require ./test/support/no-network.cjs scripts/evals-manifest.ts",
+    "system-card": "tsx --require ./test/support/no-network.cjs scripts/system-card.ts",
     "model-bench": "tsx src/cli/modelBench.ts",
     "autonomy-redteam": "tsx src/cli/autonomyRedteam.ts",
     "dashboard-vs-chain": "tsx src/cli/dashboardVsChain.ts",

@@ -103,5 +103,5 @@ writeFileSync(outPath, JSON.stringify(out, null, 2) + "\n");
 
 writeDoc(out);
 // The change gate (docs/evals/manifest.json): the hashes of the request this run measured, its date and scores.
-await recordEvalRun(["sourcing", "treasury", "support"], COMMIT);
+await recordEvalRun(["sourcing", "rails", "decline", "timing", "treasury", "support"], COMMIT);
 console.log(`\ncheapest passing: ${agents.map((a) => `${a} ${cheapest[a] ?? "none"}`).join(", ")}`);

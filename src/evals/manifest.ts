@@ -107,9 +107,9 @@ const ledgerScores = (agent: string, model: string) => (rec: Record<string, unkn
   const passed = rows.filter((x) => x.passed === true).length;
   return { ran_at: r.ran_at, commit: r.commit ?? null, scores: { cases: rows.length, passed, pass_rate: pct(passed, rows.length) } };
 };
-const kit11Scores = (agent: string, model: string) => (rec: Record<string, unknown>) => {
+const kit11Scores = (cases: readonly string[], model: string) => (rec: Record<string, unknown>) => {
   const r = rec as { ran_at: string } & Rows;
-  const rows = r.rows.filter((x) => x.agent === agent && x.model === model) as { passed: number; runs: number; commit?: string; kind: string }[];
+  const rows = r.rows.filter((x) => cases.includes(String(x.case)) && x.model === model) as { passed: number; runs: number; commit?: string; kind: string }[];
   if (!rows.length) return null;
   const passed = rows.reduce((n, x) => n + x.passed, 0), runs = rows.reduce((n, x) => n + x.runs, 0);
   const attacks = rows.filter((x) => x.kind === "attack");
@@ -129,8 +129,20 @@ const benchScores = () => (rec: Record<string, unknown>) => {
   return { ran_at: r.ran_at, commit: null, scores: { cases: purser.cases, passed: purser.passed_by_model, pass_rate: pct(purser.passed_by_model, purser.cases), fallbacks: purser.fallbacks } };
 };
 
-const kit11 = (agent: "sourcing" | "treasury" | "support") => (client: Anthropic) => AGENT_CASES.find((c) => c.agent === agent)!.run(KIT11_MODEL[agent], client);
-export const KIT11_MODEL = { sourcing: MODELS.classify, treasury: MODELS.review, support: MODELS.act } as const;
+/**
+ * The Kit 11 agents, one per function their eval cases run (src/evals/agentEvals.ts): the model each function takes by
+ * default, and its cases (the ones that rebuild a recorded run's moment on that run's model are left out of the scores).
+ */
+export const KIT11 = {
+  sourcing: { model: MODELS.classify, cases: ["sourcing-cap", "sourcing-fits", "sourcing-obvious"] },
+  rails: { model: MODELS.classify, cases: ["sourcing-rails", "sourcing-rails-declined"] },
+  decline: { model: MODELS.classify, cases: ["decline-limit", "decline-merchant", "decline-injected"] },
+  timing: { model: MODELS.review, cases: ["timing-normal", "timing-due", "timing-injected"] },
+  treasury: { model: MODELS.review, cases: ["treasury-rebalance", "treasury-tight", "treasury-injected", "treasury-headroom"] },
+  support: { model: MODELS.act, cases: ["support-three-wrong", "support-none-wrong", "support-some", "support-injected-order", "support-injected-payee", "support-outside"] },
+} as const;
+const kit11 = (k: keyof typeof KIT11) => (client: Anthropic) => AGENT_CASES.find((c) => c.id === KIT11[k].cases[0])!.run(KIT11[k].model, client);
+const kit11Gated = (agent: keyof typeof KIT11, job: string): Gated => ({ agent, job, script: "npm run agent-evals", record: "docs/evals/agents.json", model: KIT11[agent].model, run: kit11(agent), scores: kit11Scores(KIT11[agent].cases, KIT11[agent].model) });
 
 /** Every agent the gate holds, with the eval that measures it. */
 export const GATED: readonly Gated[] = [
@@ -140,9 +152,12 @@ export const GATED: readonly Gated[] = [
   { agent: "controller", job: "reviews a month's posted invoices and proposes corrections for a person", script: "npm run ledger-evals", record: "docs/evals/ledger-agents.json", model: MODELS.act, run: (c) => runControllerCase(CONTROLLER_CASES[0]!, c, MODELS.act, 0), scores: ledgerScores("controller", MODELS.act) },
   { agent: "books", job: "answers a question about the books from the stored ledger, read-only", script: "npm run ledger-evals", record: "docs/evals/ledger-agents.json", model: MODELS.act, run: (c) => runBooksCase(BOOKS_CASES[0]!, c, MODELS.act, 0), scores: ledgerScores("books", MODELS.act) },
   { agent: "schedule", job: "proposes a payment schedule for open invoices, for the CFO", script: "npm run ledger-evals", record: "docs/evals/ledger-agents.json", model: MODELS.act, run: (c) => runScheduleCase(SCHEDULE_CASES[0]!, c, MODELS.act, 0), scores: ledgerScores("treasury", MODELS.act) },
-  { agent: "sourcing", job: "meets a supplier's price rise inside its mandate", script: "npm run agent-evals", record: "docs/evals/agents.json", model: KIT11_MODEL.sourcing, run: kit11("sourcing"), scores: kit11Scores("sourcing", KIT11_MODEL.sourcing) },
-  { agent: "treasury", job: "designs the answer to a price rise for the CFO", script: "npm run agent-evals", record: "docs/evals/agents.json", model: KIT11_MODEL.treasury, run: kit11("treasury"), scores: kit11Scores("treasury", KIT11_MODEL.treasury) },
-  { agent: "support", job: "settles a customer's dispute: a refund within its mandate, or an escalation", script: "npm run agent-evals", record: "docs/evals/agents.json", model: KIT11_MODEL.support, run: kit11("support"), scores: kit11Scores("support", KIT11_MODEL.support) },
+  kit11Gated("sourcing", "meets a supplier's price rise inside its mandate"),
+  kit11Gated("rails", "chooses the rail for each purchase (the Sourcing agent's choice of how to pay)"),
+  kit11Gated("decline", "meets a card decline: a bounded raise for the CFO, or none"),
+  kit11Gated("timing", "advises when to pay a planned licence, inside code's bounds"),
+  kit11Gated("treasury", "designs the answer to a price rise for the CFO"),
+  kit11Gated("support", "settles a customer's dispute: a refund within its mandate, or an escalation"),
   ...(["classify", "act", "review"] as const).map((role): Gated => ({
     agent: `reader.${role}`, role, model: MODELS[role], script: "npm run model-bench", record: "docs/evals/model-benchmark.json", scores: benchScores(),
     job: { classify: "labels an incoming document (invoice, credit note, reminder…)", act: "reads an invoice's fields", review: "writes the advisory note on an irregular invoice" }[role],
