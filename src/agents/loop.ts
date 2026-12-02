@@ -157,19 +157,21 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   // What the request was made of (v1.7.0, EU AI Act Art. 12): the hashes docs/evals/manifest.json holds for the request
   // the agent's eval measured, the commit, and the first user turn as sent, so npm run replay-decision <run_id> can
   // rebuild the exact first request offline. The audit log masks a full account number in the stored prompt
-  // (src/audit/log.ts); prompt_sha256 is of the prompt as sent.
+  // (src/audit/log.ts); prompt_sha256 is of the prompt as sent. The prompt itself (replay_prompt) is sealed beside the
+  // chain like `said` (2 Dec, should-fix 5: the support agent's names the customer), erasable; its hash stays on it.
   const request = tools ? { ...requestFingerprint({ model: spec.model, effort, maxTurns, maxTokens, system: spec.system, tools }), prompt_sha256: sha256Hex(prompt), commit: runningCommit() } : null;
   if (request && tools) for (const o of requestObservers) o({ agent: String(spec.agent), task: spec.task, request, system: spec.system, tools, prompt });
   const finish = (status: AgentRun["status"], note?: string): AgentRun => {
     const run: AgentRun = { status, model, calls, text: redactSecrets(text), turns, costMicros, ...(note ? { note: redactSecrets(note) } : {}) };
-    // The model's own words are sealed beside the chain, erasable (docs/privacy/crypto-shredding.md); the rest is on it.
+    // The model's own words and the prompt are sealed beside the chain, erasable (docs/privacy/crypto-shredding.md); the
+    // rest is on it.
     audit(db, spec.agent, "agent.run", spec.task, {
       agent: spec.agent, model: model ?? spec.model, status, turns, tools: calls.map((c) => c.tool),
       blocked: calls.filter((c) => c.blocked).map((c) => `${c.tool}: ${c.blocked}`),
       said: short(run.text, 1200), cost_usd_micros: costMicros, latency_ms: clock() - started, ...(note ? { note: run.note! } : {}),
       from_seq: fromSeq, run_id: runId, tokens, claude_ms: claudeMs, claude_calls: claudeCalls as never, request_ids: claudeCalls.map((c) => c.request_id),
-      request: request as never, replay: { prompt },
-    }, undefined, { offChain: ["said"] });
+      request: request as never, replay_prompt: prompt,
+    }, undefined, { offChain: ["said", "replay_prompt"] });
     return run;
   };
   if (!client) return finish("unavailable", "no KIT11_ANTHROPIC_API_KEY");

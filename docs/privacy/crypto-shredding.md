@@ -13,6 +13,7 @@ Since 2 December 2026, a new audit row keeps these fields **beside** the chain, 
 | Event | Field | Whose words |
 |---|---|---|
 | `agent.run` | `said` | the agent's (the model's) final answer ([src/agents/loop.ts](../../src/agents/loop.ts)) |
+| `agent.run` | `replay_prompt` | the first user turn as sent, for `npm run replay-decision` (the Support agent's names the customer); its SHA-256 stays on the chain (`request.prompt_sha256`), and replay says `[erased]` once it is erased |
 | `card.decline_met` | `said` | the agent's ([src/agents/declineAgent.ts](../../src/agents/declineAgent.ts)) |
 | `dispute.settled_by_agent` | `said` | the Support agent's ([src/agents/supportAgent.ts](../../src/agents/supportAgent.ts), [src/agents/disputeDecision.ts](../../src/agents/disputeDecision.ts)) |
 | `agent.message` | `text` | one agent to another ([src/autonomy/bus.ts](../../src/autonomy/bus.ts)) |

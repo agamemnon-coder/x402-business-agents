@@ -142,4 +142,18 @@ describe("the agent loop seals what Claude said", () => {
     expect(agentTraces(db)[0]?.said).toBe("[erased]");
     expect(verifyAuditChain(db).ok).toBe(true);
   });
+
+  it("writes the run's prompt off the chain too (the support agent's names the customer); its hash stays on it (should-fix 5)", async () => {
+    const db = openDb(":memory:");
+    const prompt = `A dispute from ${NAME} <marit@example.test> about order 7.`;
+    await runAgent(db, { agent: "support", task: "t", model: "claude-haiku-5-5", system: "s", prompt, tools: [tool] }, client({ content: [{ type: "text", text: "Looked at it." }], stop_reason: "end_turn" }));
+    expect(everything(db)).not.toContain(NAME);
+    expect(everything(db)).not.toContain("marit@example.test");
+    const p = JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = 'agent.run'").get() as { payload_json: string }).payload_json) as { replay_prompt: { erasable: string }; request: { prompt_sha256: string } };
+    expect(readAuditText(db, p.replay_prompt)).toBe(prompt);
+    expect(p.request.prompt_sha256).toMatch(/^[0-9a-f]{64}$/);
+    eraseAuditText(db, { blob: p.replay_prompt.erasable }, { by: "owner", reason: "Art. 17 request" });
+    expect(readAuditText(db, p.replay_prompt)).toBe("[erased]");
+    expect(verifyAuditChain(db).ok).toBe(true);
+  });
 });

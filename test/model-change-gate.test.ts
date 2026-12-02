@@ -11,6 +11,7 @@ import { z } from "zod";
 import { runAgent, type AgentTool } from "../src/agents/loop.js";
 import { EVALUATED_MODELS } from "../src/claude/models.js";
 import { ClaudeReader } from "../src/claude/reader.js";
+import { eraseAuditText, isErasableRef, readAuditText } from "../src/audit/erasable.js";
 import { openDb } from "../src/db/open.js";
 import { CONTRACT_FIELDS, contractOf, gateDiffs, GATED, MANIFEST, readManifest, type Manifest } from "../src/evals/manifest.js";
 import { sha256Hex } from "../src/lib/terms.js";
@@ -63,7 +64,10 @@ describe("the request's hashes in the audit rows (Art. 12)", () => {
     expect(row.request).toMatchObject({ model: "claude-haiku-5-5", effort: "low", max_turns: 5, max_tokens: 900, system_sha256: sha256Hex("You check."), prompt_sha256: sha256Hex("Check AP-1.") });
     expect(row.request.tools_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(row.request.commit === null || /^[0-9a-f]{7,40}$/.test(row.request.commit)).toBe(true);
-    expect(row.replay).toEqual({ prompt: "Check AP-1." });
+    // The prompt is sealed beside the chain (should-fix 5), its hash on it.
+    expect(row).not.toHaveProperty("replay");
+    expect(isErasableRef(row.replay_prompt)).toBe(true);
+    expect(readAuditText(db, row.replay_prompt)).toBe("Check AP-1.");
   });
 
   it("claude.read carries the system and schema hashes, the effort and the commit", async () => {
@@ -99,5 +103,26 @@ describe("replay-decision", () => {
     expect(old.lines.join("\n")).toMatch(/system prompt: DIFFERS.*check out 0123456789ab/);
 
     expect((await replayDecision(db, "run-nope")).lines.join("\n")).toMatch(/no agent\.run row/);
+  }, 120_000);
+
+  it("keeps the prompt off the chain (it may name a customer); replay still prints it, and says when it was erased (should-fix 5)", async () => {
+    const db = openDb(":memory:");
+    const email = "marit.jansen@example.test";
+    const fake = { beta: { messages: { create: async (p: { model: string }) => ({ content: [{ type: "text", text: "Done." }], stop_reason: "end_turn", model: p.model, usage: { input_tokens: 1, output_tokens: 1 } }) } } } as unknown as Anthropic;
+    const prompt = `A dispute from ${email} about order 7.`;
+    await runAgent(db, { agent: "checker", task: "t", model: "claude-haiku-5-5", system: "You check.", prompt, tools: [] }, fake);
+    expect(JSON.stringify(db.prepare("SELECT * FROM audit_log").all())).not.toContain(email);
+    const row = JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = 'agent.run'").get() as { payload_json: string }).payload_json) as { run_id: string; request: { prompt_sha256: string }; replay_prompt: { erasable: string } };
+    expect(row.request.prompt_sha256).toBe(sha256Hex(prompt));
+    const out = await replayDecision(db, row.run_id);
+    expect(out.request).toMatchObject({ messages: [{ role: "user", content: prompt }] });
+    expect(out.lines.join("\n")).toMatch(/first user turn: matches/);
+
+    eraseAuditText(db, { blob: row.replay_prompt.erasable }, { by: "owner", reason: "Art. 17 request" });
+    const erased = await replayDecision(db, row.run_id);
+    expect(erased.ok).toBe(false);
+    expect(erased.request).toMatchObject({ messages: [{ role: "user", content: "[erased]" }] });
+    expect(erased.lines.join("\n")).toMatch(/first user turn: \[erased\]/);
+    expect(JSON.stringify(erased)).not.toContain(email);
   }, 120_000);
 });
