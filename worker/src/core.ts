@@ -565,7 +565,7 @@ export class Relay {
     }
   }
 
-  /** Alarms raised in the last 24 hours, in all and per rule: on /health (counts only). */
+  /** Alarms raised in the last 24 hours, in all and per rule: /api/security (viewer key); /health says only none or some. */
   private securityAlarms(): { alarms_24h: number; rules: Record<string, number> } {
     const since = new Date(this.now().getTime() - 86_400_000).toISOString();
     const rows = this.sql.exec("SELECT detail_json FROM sec_log WHERE kind = 'alarm.raised' AND at > ? ORDER BY seq", since).toArray() as { detail_json: string }[];
@@ -757,10 +757,11 @@ export class Relay {
       const h = path === "/health/live" ? publicHealth(ok, info?.age_ms ?? null) : publicStatus(ok, info?.age_ms ?? null, { liveRun: this.opts.liveRun, lastSync: info?.synced_at ?? null });
       // Section 6 (Max, 7 Nov): today's spend on /try/sign's live agents, against its daily budget, on /health.
       const live = path === "/health" ? await this.liveAgentsToday() : null;
-      // The security log's alarms of the last 24 hours (counts per rule, no address): an uptime monitor can watch it.
+      // Whether a security alarm was raised in the last 24 hours, as one boolean (v1.7.0): counts per rule told anyone
+      // how near a threshold their own attempts were. The counts are behind the viewer key (/api/security).
       // Which commit runs here and when it was built (scripts/deploy.ts stamps them; ASVS V1.14.4).
       const build = { sha: this.opts.build?.sha ?? null, built_at: this.opts.build?.built_at ?? null };
-      return json(h.status, { ...h.body, ...(live ? { live_agents_today: live } : {}), build, security: this.securityAlarms() });
+      return json(h.status, { ...h.body, ...(live ? { live_agents_today: live } : {}), build, security: { ok: this.securityAlarms().alarms_24h === 0 } });
     }
     // The live Airwallex events feed: public, read-only, four fields of each verified webhook (./awxEvents.ts).
     if (path === AWX_EVENTS_PATH) {
@@ -783,6 +784,8 @@ export class Relay {
       return error(401, "this relay needs its viewer link: open the link from the runner once on this device");
     }
     if (route("GET", "/api/snapshot")) return this.snapshot();
+    // The security alarms of the last 24 hours, in all and per rule (no address): the CFO's, behind the viewer key.
+    if (route("GET", "/api/security")) return json(200, this.securityAlarms());
     if (route("GET", "/api/approvals")) return this.approvals(req);
     if (route("GET", /^\/api\/tickets\/[^/]+$/)) return this.ticket(path.slice("/api/tickets/".length));
     // Web Push: the public key the phone subscribes with; 404 when this relay has none (no VAPID secrets).
