@@ -10,6 +10,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { continuityOf, vetoRefusal, type VetoCaller } from "../cloud/src/continuity.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { addPerson, issueRecovery, ORIGIN, RP, stepUpHeaders, testCloud, twoRecoveryAdmins, type TestCloud } from "./support/cloud.js";
+import { EN } from "./fakes/apInvoices.js";
+import { pdfOf } from "./fakes/pdf.js";
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
 afterAll(() => { vi.useRealTimers(); });
@@ -207,6 +209,36 @@ describe("the veto during a key's cooling-off", () => {
       expect(ok.json).toMatchObject({ mode: "own" });
       expect((await engine(c, t.session)).my_passkeys.map((k) => k.credential_id)).toEqual([safe.credentialId]);
       expect((await events(c, t.session)).some((e) => e.kind === "approval_key.removed" && e.detail.reason === "removed by its own person")).toBe(true);
+    } finally { c.close(); }
+  });
+
+  // 2 Dec (money-path review, refused finding): the lost phone had given the Face ID half of a high-risk payment.
+  it("the lost key had given the first key of a high-risk payment: the payment goes back (voided), and her security key afterwards pays nothing", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      const t = await c.tenant("halfsigned");
+      c.env.approvalKeyCoolingHours = 0;
+      expect((await c.req("POST", "/v1/company", { key: t.session, body: { language: "en" } })).status).toBe(200);
+      const phone = new FakeAuthenticator(), safe = new FakeAuthenticator(), yubi = new FakeAuthenticator("cross-platform");
+      expect((await enrol(c, t.session, phone)).status).toBe(200);
+      expect((await enrol(c, t.session, safe, { add: true, by: phone })).status).toBe(200);
+      const s = await c.req("POST", "/v1/engine/security-key/start", { key: t.session });
+      expect((await c.req("POST", "/v1/engine/security-key/finish", { key: t.session, body: { credential: yubi.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).json).toEqual({ credential_id: yubi.credentialId });
+      type P = { id: string; status: string; terms_sha256: string; challenge: string };
+      const approve = (p: P, k: FakeAuthenticator) => c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: t.session, body: { terms_sha256: p.terms_sha256, credential: sign(k, p.challenge) } });
+      const statusOf = async (id: string) => ((await c.req("GET", `/v1/engine/proposals/${id}`, { key: t.session })).json.proposal as P).status;
+      const rule = (await c.req("POST", "/v1/engine/policy/second-key", { key: t.session, body: { changes: [{ key: "approval.second_key_eur", to: "1000.00" }] } })).json.proposal as P;
+      expect((await approve(rule, phone)).json).toMatchObject({ status: "approved" });
+      expect((await c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "bergtex.pdf", mime: "application/pdf", base64: Buffer.from(await pdfOf(EN)).toString("base64") } })).status).toBe(200);
+      const p = (await c.req("POST", "/v1/engine/invoices/AP-0001/pay", { key: t.session })).json.proposal as P;
+      expect((await approve(p, phone)).json).toMatchObject({ status: "second_key" });
+      const h = await stepUpHeaders(c, t.session, t.ownerPasskey);
+      const out = await c.req("POST", `/v1/engine/passkeys/${encodeURIComponent(phone.credentialId)}/revoke`, { key: t.session, headers: h });
+      expect(out.status, JSON.stringify(out.json)).toBe(200);
+      expect(out.json).toMatchObject({ mode: "own", voided: [p.id] });
+      expect(await statusOf(p.id)).toBe("NEEDS_REAPPROVAL");
+      expect((await approve(p, yubi)).json.status).not.toBe("approved");
+      expect(await statusOf(p.id)).toBe("NEEDS_REAPPROVAL");
     } finally { c.close(); }
   });
 });

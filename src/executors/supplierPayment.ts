@@ -216,7 +216,7 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
   const notThis = (found: Transfer, cause?: unknown) => new Error(`Airwallex holds transfer ${found.id} under this request_id, but not for this payout; nothing is sent, a person checks it (npm run reconcile)`, cause ? { cause } : undefined);
   const adopt = async (found: Transfer) => {
     // Adopted once: a webhook's adoption (src/payouts/webhookAdopt.ts) that wrote this transfer first is not adopted again.
-    if (await record(db, t, found)) audit(db, "awx-executor", "transfer.adopted", found.id, { request_id: t.transfer_request_id, amount: `${t.currency} ${t.amount}`, our_beneficiary_id: t.beneficiary_id, payee_confirmed: found.beneficiaryId != null, status: found.status, approval_sha256: sha });
+    if (await record(db, t, found, sha)) audit(db, "awx-executor", "transfer.adopted", found.id, { request_id: t.transfer_request_id, amount: `${t.currency} ${t.amount}`, our_beneficiary_id: t.beneficiary_id, payee_confirmed: found.beneficiaryId != null, status: found.status, approval_sha256: sha });
     return found;
   };
   // Written before but never answered (a lost answer, a crash): Airwallex may hold it. Looked up, never resent blind.
@@ -277,20 +277,30 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
     }
     return adopt(found);
   }
-  await record(db, t, tr);
+  await record(db, t, tr, sha);
   audit(db, "awx-executor", "transfer.created", tr.id, { request_id: t.transfer_request_id, amount: `${t.currency} ${t.amount}`, method: t.method, beneficiary_id: t.beneficiary_id, status: tr.status, approval_sha256: sha });
   return tr;
 }
 
 /**
- * The transfer id and status on the row, together with every other payment's reading of the balances it changed. True
- * unless the row already held this very transfer (recorded by another path, such as a webhook's adoption).
+ * The transfer id and status on the row, together with every other payment's reading of the balances it changed: a
+ * compare-and-set, as invoicePayment's recordTransfer (2 Dec, money-path review). Written only while the row is still
+ * SUBMITTING with no id. A row that changed meanwhile (closed, or holding another transfer) is never overwritten: money
+ * may have left while the ledger says otherwise, so it is an alarm (transfer.row_conflict) and a stop for a person. True
+ * when this call wrote it; false when the row already held this very transfer (another path, such as a webhook's
+ * adoption, recorded it first).
  */
-function record(db: DB, t: SupplierPaymentTerms, tr: Transfer): Promise<boolean> {
+function record(db: DB, t: SupplierPaymentTerms, tr: Transfer, sha: string): Promise<boolean> {
   return exclusive(() => {
-    const before = transferRow(db, t)?.transfer_id;
-    db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ?").run(tr.id, tr.status, new Date().toISOString(), t.transfer_request_id);
-    return before !== tr.id;
+    const r = db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ? AND status = 'SUBMITTING' AND transfer_id IS NULL")
+      .run(tr.id, tr.status, new Date().toISOString(), t.transfer_request_id);
+    if (r.changes === 1) return true;
+    const row = transferRow(db, t);
+    if (row?.transfer_id === tr.id) return false; // the same transfer, already recorded by another path
+    audit(db, "awx-executor", "transfer.row_conflict", tr.id, {
+      request_id: t.transfer_request_id, row_status: row?.status ?? null, row_transfer_id: row?.transfer_id ?? null, status: tr.status, amount: `${t.currency} ${t.amount}`, approval_sha256: sha,
+    });
+    throw new Error(`Airwallex holds transfer ${tr.id} (${tr.status}) under ${t.transfer_request_id}, but the ledger's payout row is ${row?.status ?? "missing"}; nothing more is sent, a person checks it now`);
   });
 }
 

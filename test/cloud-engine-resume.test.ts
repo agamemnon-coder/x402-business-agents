@@ -189,6 +189,18 @@ describe("the engine's resume (src/engine/host.ts resume)", () => {
     expect(ledger.prepare("SELECT status, transfer_id FROM transfers").all()).toEqual([{ status: "PAID", transfer_id: c.bank.transfers[0]!.id }]);
   });
 
+  it("EXECUTING when the approver's key is revoked (approver continuity): the money may be moving, so it is finished, adopted, never left half-done", async () => {
+    const c = company();
+    const p = await waitingForCfo(c);
+    const ledger = await diedAt(c, "transfer:after-create", p);
+    // The execution guard refuses a revoked key's signature only before a payment begins (src/policy/signedApproval.ts).
+    ledger.prepare("UPDATE passkeys SET status = 'REVOKED'").run();
+    const after = c.hostOver(ledger, c.bank);
+    expect((await after.host.resume()).resumed).toEqual([{ id: p.id, outcome: "EXECUTED" }]);
+    expect(c.bank.transfers).toHaveLength(1);
+    expect(count(ledger, "SELECT COUNT(*) AS n FROM audit_log WHERE event = 'transfer.adopted'")).toBe(1);
+  });
+
   it("racing itself, a retry and a new Face ID: one action at a time, so one transfer", async () => {
     const c = company();
     const p = await waitingForCfo(c);

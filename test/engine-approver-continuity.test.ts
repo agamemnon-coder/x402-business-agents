@@ -5,13 +5,14 @@
 // someone else (never its own person); a person can drop a lost key while keeping a trusted one. And when a key stops
 // (its person erased, the key replaced or stopped), what it signed that has not run yet goes back for a new signature:
 // nothing it signed is paid afterwards, nothing is deleted.
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDocStore, type DocStore } from "../src/ap/docStore.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { EngineHost, endorsementChallenge, MAX_APPROVAL_KEYS_PER_PERSON, parserOnly } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
 import { assertionSha256 } from "../src/passkey/storedSignature.js";
 import { beginExecution } from "../src/policy/approvals.js";
+import { approvalSignatureRefusal } from "../src/policy/signedApproval.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -253,5 +254,139 @@ describe("what a key signed that has not run, once the key stops", () => {
     expect((await approveWith(w, carla, p)).status).toBe("approved");
     expect(await w.host.forgetPasskey("u_dirk")).toEqual({ revoked: 1 });
     expect(proposalStatus(w.db, p.id)).toBe("APPROVED");
+  });
+});
+
+// 2 Dec (money-path review, refused finding): the first key of a high-risk payment (src/policy/secondKey.ts) is kept in
+// second_factors while the proposal still waits. A key that stops after giving it must take it back: otherwise the
+// person's security key alone completes the pair with a revoked key's signature, and the guard paid it.
+async function securityKey(w: World, key: FakeAuthenticator, label: string) {
+  const s = await w.host.securityKeyStart({ label });
+  if (!s.ok) throw new Error(s.reason);
+  const out = await w.host.securityKeyFinish({ label, credential: key.register({ challenge: s.challenge, origin: ORIGIN, rpId: RP }) });
+  if (!out.ok) throw new Error(out.reason);
+}
+const paid = (w: World) => audits(w.db, "proposal.executed").length;
+/** The executor reads the system clock: held at the world's (before the sample invoice is due), so what is approved is paid. */
+function worldClock() {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); vi.setSystemTime(new Date("2026-11-10T09:00:00Z")); });
+  afterEach(() => { vi.useRealTimers(); });
+}
+
+describe("the first key of a high-risk payment, once that key stops", () => {
+  worldClock();
+  /** Carla: her phone, a second approval key in the safe (past its cooling-off) and a security key; the new-payee trigger on. */
+  async function carlaHighRisk() {
+    const w = world();
+    const phone = new FakeAuthenticator(), safe = new FakeAuthenticator(), yubi = new FakeAuthenticator("cross-platform");
+    await enrol(w, phone, CARLA);
+    await enrol(w, safe, CARLA, { add: true, by: phone, coolingOffMs: 0 });
+    await securityKey(w, yubi, CARLA.label);
+    setting(w, "approval.second_key_new_payee", "on");
+    const p = await waiting(w);
+    expect((await approveWith(w, phone, p)).status).toBe("second_key");
+    return { w, phone, safe, yubi, p };
+  }
+
+  it("removed by its own person (a lost phone): the payment goes back (NEEDS_REAPPROVAL, audited); her security key then approves and pays nothing", async () => {
+    const { w, phone, yubi, p } = await carlaHighRisk();
+    const out = await w.host.revokeKey({ credential_id: phone.credentialId, by: "u_carla", mode: "own" });
+    expect(out).toMatchObject({ ok: true, voided: [p.id] });
+    expect(proposalStatus(w.db, p.id)).toBe("NEEDS_REAPPROVAL");
+    expect(JSON.parse(audits(w.db, "proposal.needs_reapproval").at(-1)!.payload_json)).toMatchObject({ from: "PENDING_APPROVAL", key_stopped: "removed by its own person" });
+    // Nothing is deleted: the factor it gave stays on record, it just no longer counts.
+    expect(w.db.prepare("SELECT credential_id FROM second_factors WHERE proposal_id = ?").all(p.id)).toEqual([{ credential_id: phone.credentialId }]);
+    expect((await approveWith(w, yubi, p)).status).not.toBe("approved");
+    expect(proposalStatus(w.db, p.id)).toBe("NEEDS_REAPPROVAL");
+    expect(paid(w)).toBe(0);
+  });
+
+  it("replaced (passkey/finish): the payment goes back; her security key then approves and pays nothing", async () => {
+    const { w, phone, safe, yubi, p } = await carlaHighRisk();
+    const out = await enrol(w, new FakeAuthenticator(), CARLA, { by: safe });
+    expect(out).toMatchObject({ ok: true, replaced: phone.credentialId, voided: [p.id] });
+    expect(proposalStatus(w.db, p.id)).toBe("NEEDS_REAPPROVAL");
+    expect((await approveWith(w, yubi, p)).status).not.toBe("approved");
+    expect(proposalStatus(w.db, p.id)).toBe("NEEDS_REAPPROVAL");
+    expect(paid(w)).toBe(0);
+  });
+
+  it("its person erased: the payment goes back", async () => {
+    const { w, p } = await carlaHighRisk();
+    expect(await w.host.forgetPasskey("u_carla")).toEqual({ revoked: 2, voided: [p.id] });
+    expect(proposalStatus(w.db, p.id)).toBe("NEEDS_REAPPROVAL");
+  });
+
+  it("with four eyes too: her security key and both of Dirk's keys afterwards approve and pay nothing", async () => {
+    const w = world();
+    const phone = new FakeAuthenticator(), safe = new FakeAuthenticator(), yubi = new FakeAuthenticator("cross-platform");
+    const dirk = new FakeAuthenticator(), dirkYubi = new FakeAuthenticator("cross-platform");
+    await enrol(w, phone, CARLA);
+    await enrol(w, safe, CARLA, { add: true, by: phone, coolingOffMs: 0 });
+    await enrol(w, dirk, DIRK, { cosigned: "u_carla", coolingOffMs: 0 });
+    await securityKey(w, yubi, CARLA.label);
+    await securityKey(w, dirkYubi, DIRK.label);
+    setting(w, "approval.second_key_new_payee", "on");
+    setting(w, "approval.four_eyes_eur", "1.00");
+    const p = await waiting(w);
+    expect((await approveWith(w, phone, p)).status).toBe("second_key");
+    expect(await w.host.revokeKey({ credential_id: phone.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: true, voided: [p.id] });
+    for (const k of [yubi, dirk, dirkYubi]) expect((await approveWith(w, k, p)).status).not.toBe("approved");
+    expect(proposalStatus(w.db, p.id)).toBe("NEEDS_REAPPROVAL");
+    expect(paid(w)).toBe(0);
+  });
+
+  it("a factor whose key is no longer active does not count, even if nothing sent the payment back (the key revoked straight in the ledger)", async () => {
+    const { w, phone, yubi, p } = await carlaHighRisk();
+    w.db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(phone.credentialId);
+    expect((await approveWith(w, yubi, p)).status).toBe("second_key");
+    expect(proposalStatus(w.db, p.id)).toBe("PENDING_APPROVAL");
+    expect(paid(w)).toBe(0);
+  });
+});
+
+describe("the execution guard and a key that is no longer active (even if voidSignedBy were skipped)", () => {
+  worldClock();
+  it("refuses an approved payment whose passkey was revoked before it began", async () => {
+    const w = world();
+    const carla = new FakeAuthenticator();
+    await enrol(w, carla, CARLA);
+    const p = await waiting(w);
+    expect((await w.host.approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: sign(w, carla, p.challenge), hold: true })).held).toBe(true);
+    expect(approvalSignatureRefusal(w.db, p.id)).toBeNull();
+    w.db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(carla.credentialId);
+    expect(approvalSignatureRefusal(w.db, p.id)).toMatch(/revoked/);
+    expect(() => beginExecution(w.db, p.id, () => {}, w.clock.now)).toThrow(/execution_refused_unsigned: .*revoked/);
+    expect(proposalStatus(w.db, p.id)).toBe("APPROVED");
+    expect(paid(w)).toBe(0);
+  });
+
+  it("refuses a high-risk payment whose first key (the passkey) or second (the security key) was revoked before it began", async () => {
+    for (const which of ["passkey", "security key"] as const) {
+      const w = world();
+      const phone = new FakeAuthenticator(), yubi = new FakeAuthenticator("cross-platform");
+      await enrol(w, phone, CARLA);
+      await securityKey(w, yubi, CARLA.label);
+      setting(w, "approval.second_key_new_payee", "on");
+      const p = await waiting(w);
+      expect((await approveWith(w, phone, p)).status).toBe("second_key");
+      expect((await w.host.approve({ proposal_id: p.id, terms_sha256: p.terms_sha256, credential: sign(w, yubi, p.challenge), hold: true })).held).toBe(true);
+      expect(approvalSignatureRefusal(w.db, p.id)).toBeNull();
+      if (which === "passkey") w.db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(phone.credentialId);
+      else w.db.prepare("UPDATE security_keys SET status = 'REVOKED' WHERE credential_id = ?").run(yubi.credentialId);
+      expect(() => beginExecution(w.db, p.id, () => {}, w.clock.now), which).toThrow(/execution_refused_unsigned: .*revoked/);
+      expect(paid(w)).toBe(0);
+    }
+  });
+
+  it("a payment paid before its key was revoked still verifies: what ran stays on record as signed", async () => {
+    const w = world();
+    const carla = new FakeAuthenticator();
+    await enrol(w, carla, CARLA);
+    const p = await waiting(w);
+    expect((await approveWith(w, carla, p)).status).toBe("approved");
+    expect(proposalStatus(w.db, p.id)).toBe("EXECUTED");
+    w.db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(carla.credentialId);
+    expect(approvalSignatureRefusal(w.db, p.id)).toBeNull();
   });
 });
