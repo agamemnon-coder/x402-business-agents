@@ -110,6 +110,35 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
    transit, 1590, with the rate and quote in the memo), and the fee Airwallex charged, in the currency it was charged
    in. Debits equal credits in every entry and in every currency.
 
+### Who sent an invoice e-mail (SPF, DKIM, DMARC)
+
+Anyone can e-mail a company's payables address, and the From line is whatever the sender typed. So an invoice that comes
+in by e-mail is checked for who sent it, from the results the receiving mail server wrote into the message
+(`Authentication-Results`, RFC 8601, and `ARC-Authentication-Results`, RFC 8617). Purser does no DNS lookup of its own:
+it reads what the receiving server found. One implementation, `src/ap/mailAuth.ts`, serves Purser Cloud's Worker
+(`cloud/src/mailAuth.ts` re-exports it) and the runner's intake (`ingestEmail` in `src/ap/inbox.ts`).
+
+- **Whose result counts.** The newest result only: the highest ARC instance, else the topmost Authentication-Results.
+  It counts as a pass only when a trusted receiving server wrote it: Cloudflare Email Routing (`mx.cloudflare.net`)
+  always, plus the servers the company names in `PURSER_MAIL_AUTHSERV` (comma-separated authserv-ids, for example its
+  own mail server, or `mx.google.com` for a Gmail mailbox). A result a sender wrote lower down, or one in another
+  server's name, never counts as a pass.
+- **Pass.** DMARC passed, or SPF and DKIM both passed where the domain publishes no DMARC policy. A pass lowers no
+  other check: the verdict only ever adds a finding, so every other check runs and holds as before (the test files a
+  duplicate and a changed account with a pass: both are still held, `test/ap-mail-auth.test.ts`).
+- **Fail.** Anything else a trusted server said, and an explicit `fail`, `softfail` or `permerror` from any server
+  (a fail only adds care). The invoice gets the finding `sender_unverified` and waits for a person, who checks with
+  the supplier on a number already on file. It is never paid alone.
+- **No result.** Mail the runner pulls from Purser Cloud (`npm run cloud -- mail`) and mail into Purser Cloud's engine
+  is held as a fail: Cloudflare writes its results into every message it routes. Elsewhere (a mailbox, a saved .eml)
+  a message without a result is checked as before, unless `PURSER_MAIL_AUTH=required` holds those too.
+- **Recorded.** Each document filed from the e-mail keeps the result in `ap_documents.meta_json`: `mail_auth` in words,
+  and `mail_auth_by`, `mail_spf`, `mail_dkim`, `mail_dmarc` and `mail_auth_trusted` when the message carried a result.
+
+Tested with header fixtures only (`test/ap-mail-auth.test.ts`, `test/cloud-mail-auth.test.ts`): no mail domain is
+routed yet, so this has not been checked against live mail. The header names and Cloudflare's authserv-id are from
+Cloudflare's documentation and the RFCs. Test money only.
+
 ## Paying suppliers abroad
 
 Design: [superpowers/specs/2026-11-08-fx-payouts-design.md](archive/superpowers/specs/2026-11-08-fx-payouts-design.md). Each
