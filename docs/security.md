@@ -6,26 +6,30 @@
 
 **What Purser protects, who might attack it and how, what stops each attack, and what is out of scope.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![CodeQL](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql)&nbsp;[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)&nbsp;[![Threat model: STRIDE](https://img.shields.io/badge/threat_model-STRIDE-367ef1?style=flat-square&labelColor=1f2937)](#attackers-and-attacks)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-ca8a04?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)&nbsp;[![Threat model: STRIDE, 40 attacks in the table, each with its proof](https://img.shields.io/badge/threat_model-STRIDE_%C2%B7_40_attacks-367ef1?style=flat-square&labelColor=1f2937)](#attackers-and-attacks)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper%20matrix-894%2F894%20refused-16a34a?style=flat-square&labelColor=1f2937)](evidence/tamper-matrix.md)&nbsp;[![Chaos: from badges/chaos.json](https://img.shields.io/badge/chaos%20invariants%20broken-0%20in%20317%20scenarios-16a34a?style=flat-square&labelColor=1f2937)](evidence/chaos-money.md)&nbsp;[![Dafny: from badges/dafny.json](https://img.shields.io/badge/Dafny-172%20verified%2C%200%20errors-16a34a?style=flat-square&labelColor=1f2937)](evidence/formal-proofs.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-ca8a04?style=flat-square&labelColor=1f2937)](../README.md#built-with)
 
-[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper%20matrix-894%2F894%20refused-16a34a?style=flat-square&labelColor=1f2937)](evidence/tamper-matrix.md)&nbsp;[![Fuzzing: from badges/fuzz.json](https://img.shields.io/badge/fuzz%20runs-315%2C300%20%C2%B7%200%2F17%20properties%20failed-16a34a?style=flat-square&labelColor=1f2937)](evidence/fuzzing.md)&nbsp;[![Chaos: from badges/chaos.json](https://img.shields.io/badge/chaos%20invariants%20broken-0%20in%20317%20scenarios-16a34a?style=flat-square&labelColor=1f2937)](evidence/chaos-money.md)&nbsp;[![Dafny: from badges/dafny.json](https://img.shields.io/badge/Dafny-172%20verified%2C%200%20errors-16a34a?style=flat-square&labelColor=1f2937)](evidence/formal-proofs.md)
-
-[Assets](#what-we-protect) · [Trust boundaries](#trust-boundaries) · [Zero trust](#zero-trust-layer-by-layer) · [Attacks](#attackers-and-attacks) · [Headers and rate limits](#security-headers-and-rate-limits-checked-2-november) · [External calls](#limits-on-every-external-call) · [Least privilege](#least-privilege) · [Accepted risks](#accepted-risks-and-what-is-out-of-scope) · [Checks](#checks)
+[Trust boundaries](#trust-boundaries) · [Zero trust](#zero-trust-layer-by-layer) · [Attacks](#attackers-and-attacks) · [Least privilege](#least-privilege) · [Accepted risks](#accepted-risks-and-what-is-out-of-scope) · [Checks](#checks)
 
 </div>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/security-trust-dark.svg"><img src="assets/pages/security-trust-light.svg" alt="Trust boundaries: three untrusted zones (outside documents, the models, the relay) feed the runner, the only trusted zone, which holds the keys and checks everything in code; the CFO's phone signs the exact terms, the rails keep their own limits (animated)" width="100%"></picture>
+
 The system lets AI agents buy, sell, refund and pay bills on their own, within limits, and asks a person for
 everything else. This page lists what we protect, who might attack it and how, what stops each attack, and what is
-out of scope. It covers our own system only. Every claim below points to code or to a test. Updated on 2 November for
-what was added since 30 October: the autonomous agents, D24 origins, MFA sessions, the TAP plan and test-money
-recycling (rows 31 to 38), and the headers and rate limits as the code serves them. The controls in SOC 2 form, with
-their evidence and what is not in place: [controls.md](controls.md). Corrected on 12 November from the zero-trust
-matrix (rows 8, 9, 15, 19 and 23, and the accepted risks). The rows have not been re-read in full since 12 November:
-their content is as of that date. The pinned versions and the bill of materials are in
-[security/README.md](security/README.md), updated on 19 November. Hardened on 19 November (row 17, least privilege, and the public demo's bot check):
-[security/2026-11-19-hardening.md](security/2026-11-19-hardening.md). Re-checked on 20 November after an independent
-review (rows 7, 15 and 23, the accepted risks, and "Execution re-checks the signature" below): money no longer moves
-on an approval row alone, and the limit an agent may pay alone up to counts only when the CFO signed it.
+out of scope. It covers our own system only. Every claim below points to code or to a test.
+
+- **Updated on 2 November** for what was added since 30 October: the autonomous agents, D24 origins, MFA sessions,
+  the TAP plan and test-money recycling (rows 31 to 38), and the headers and rate limits as the code serves them.
+- **Corrected on 12 November** from the zero-trust matrix (rows 8, 9, 15, 19 and 23, and the accepted risks). The rows
+  have not been re-read in full since 12 November: their content is as of that date.
+- **Hardened on 19 November** (row 17, least privilege, and the public demo's bot check):
+  [security/2026-11-19-hardening.md](security/2026-11-19-hardening.md). The pinned versions and the bill of materials
+  are in [security/README.md](security/README.md), updated on 19 November.
+- **Re-checked on 20 November** after an independent review (rows 7, 15 and 23, the accepted risks, and "Execution
+  re-checks the signature" below): money no longer moves on an approval row alone, and the limit an agent may pay
+  alone up to counts only when the CFO signed it.
+
+The controls in SOC 2 form, with their evidence and what is not in place: [controls.md](controls.md).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/payment-life-wide-dark.svg"><img src="assets/payment-life-wide-light.svg" alt="One payment's life: invoice, read by Claude, checked by Purser's code, the exact terms hashed, signed by the CFO's Face ID, checked again by the rail's own control, paid, booked. Sandbox and testnet runs, test money." width="100%"></picture>
 
@@ -60,7 +64,8 @@ through a fixed set of tools per agent; code checks every call, and the zero-tru
 offered a hostile model.
 
 The same boundaries as a diagram (added 19 November; GitHub draws it from Mermaid). Each box is one trust zone; an
-arrow that crosses a box's edge is a boundary, and its label says what crosses and what checks it.
+arrow that crosses a box's edge is a boundary, and its label says what crosses and what checks it. The GitHub app,
+which shows Mermaid as code, has the same six zones in the picture at the top of this page.
 
 ```mermaid
 flowchart LR
