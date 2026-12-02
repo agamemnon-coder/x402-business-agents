@@ -6,6 +6,8 @@
 //
 // Only types are imported here: nothing of the engine reaches the Worker's bundle through this file.
 import type { EngineEvent } from "../../../src/engine/events.js";
+import type { ProposeVia } from "../../../src/engine/requestedBy.js";
+export type { ProposeVia } from "../../../src/engine/requestedBy.js";
 import type { InvoiceView, NegotiatedFacts, PaySignedResult, ProposalView, Settled, TermsView, UploadResult, VaultFile } from "../../../src/engine/host.js";
 import type { ComposeInput, ComposeRefusal, SupplierOnFile } from "../../../src/engine/tryWorld.js";
 import type { NameCheckView, PasskeyFinished } from "../../../src/engine/host.js";
@@ -53,7 +55,8 @@ export interface EngineApi {
   invoice(id: string): Promise<InvoiceView | null>;
   /** Files the invoice's payment for approval; a reason not to comes back in the engine's words, and no proposal is made. */
   /** Within the company's limit to pay alone, the agent's payment also runs: `alone` and `settled` say so (src/engine/host.ts propose). */
-  propose(invoiceId: string): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; airwallex_payout?: PayoutNote; alone_declined?: AloneDeclined } | { ok: false; reason: string }>;
+  /** `via` (v1.7.0, agent identity): an outside agent's channel and key id, recorded on the proposal (src/engine/requestedBy.ts). */
+  propose(invoiceId: string, via?: ProposeVia): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; airwallex_payout?: PayoutNote; alone_declined?: AloneDeclined } | { ok: false; reason: string }>;
   proposal(id: string): Promise<ProposalView | null>;
   /**
    * `rp`: the relying party of the request's host (cloud/src/hostOrigin.ts); without it, the engine's own. `add`: one more

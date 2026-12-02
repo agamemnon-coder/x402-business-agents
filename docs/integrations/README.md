@@ -406,6 +406,13 @@ there would name an MCP address the site does not serve.
 Safety boundary: each skill reads or proposes (`x-purser.effect`). The card says `approves_payments: false`, and
 `test/a2a-agent-card.test.ts` checks the required fields and that no skill approves.
 
+Signed (v1.7.0, A2A 0.3 `signatures`): when the Worker secret `PURSER_CLOUD_CARD_KEY` is set, the card carries a JWS
+(EdDSA, Ed25519) over its canonical JSON (RFC 8785) without the `signatures` field; the key is derived from the secret
+as the checkpoint key is (HKDF-SHA256), and the protected header names its key id. Without the secret the card is
+served unsigned, `capabilities.extensions[0].params.card_signature` says so and the `x-purser-card-signature` header
+reads `unsigned` ([`cloud/src/cardSignature.ts`](../../cloud/src/cardSignature.ts), `test/a2a-card-signature.test.ts`).
+Whether the deployed card is signed depends on that secret being set: the repository cannot tell.
+
 ## n8n
 
 ```

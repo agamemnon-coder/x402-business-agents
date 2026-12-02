@@ -4,6 +4,7 @@
 // (screenshot pass S5, seam review L2). The full account stays in the ledger and on the CFO's phone for a new supplier.
 
 import { ibanSha } from "../agents/invoice.js";
+import { reviewIsAi } from "../lib/aiMark.js";
 import { accountKey, payableCurrency } from "../payouts/routes.js";
 import { bankFromReading } from "./bank.js";
 import type { ApReading } from "./reading.js";
@@ -30,6 +31,8 @@ export function maskedReading(r: ApReading): ApReading & { account_sha256: strin
  * An inbox invoice as the JSON routes and the cloud receive it: the reading masked, the status in plain words, and
  * whether Purser can pay it now (ready, in any currency it pays: supplier payments pay more than EUR; S4).
  */
-export function publicInvoice(inv: ApInvoiceRow): Omit<ApInvoiceRow, "reading"> & { reading: ApReading & { account_sha256: string }; status_words: string; payable: boolean } {
-  return { ...inv, reading: maskedReading(inv.reading), status_words: STATUS_WORDS[inv.status] ?? inv.status.replace(/_/g, " "), payable: inv.status === "ready" && inv.doc_kind !== "credit_note" && payableCurrency(inv.currency) };
+export function publicInvoice(inv: ApInvoiceRow): Omit<ApInvoiceRow, "reading"> & { reading: ApReading & { account_sha256: string }; status_words: string; payable: boolean; ai_generated: boolean } {
+  return { ...inv, reading: maskedReading(inv.reading), status_words: STATUS_WORDS[inv.status] ?? inv.status.replace(/_/g, " "), payable: inv.status === "ready" && inv.doc_kind !== "credit_note" && payableCurrency(inv.currency),
+    // EU AI Act Art. 50(2) (v1.7.0): whether the review note is a model's text (src/lib/aiMark.ts).
+    ai_generated: !!inv.review_note && reviewIsAi(inv.review_by) };
 }

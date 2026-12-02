@@ -98,6 +98,8 @@ export interface CloudEnv {
   adminTokenSha256: string;
   /** The platform admin keys (the Worker secret ADMIN_KEYS; ./adminKeys.ts): named, scoped, expiring; only their hashes. */
   adminKeys?: string;
+  /** The Worker secret PURSER_CLOUD_CARD_KEY that signs the A2A Agent Card (./cardSignature.ts); absent: served unsigned. */
+  agentCardKey?: string;
   /** The passkey relying party: the cloud's own host and origin. */
   rpId: string;
   origin: string;

@@ -165,6 +165,7 @@ flowchart LR
 - [agents.md](agents.md): the Kit 11 agents: Claude decides inside the mandate, the rails enforce it.
 - [claude.md](claude.md): how Purser uses Claude.
 - [ai-engineering.md](ai-engineering.md): Claude in the product and around the code (the security review on every pull request, `@claude`, the weekly AI audit), and each one's limits.
+- [system-card.md](system-card.md): each Claude agent's model, effort, turns, prompt hash, tools, what it cannot do, its eval and date, and what is sent to Anthropic, generated from the code and [evals/manifest.json](evals/manifest.json) (the change gate); [compliance/iso42001-soa.md](compliance/iso42001-soa.md): the ISO/IEC 42001 Statement of Applicability.
 - [learning.md](learning.md): how the agents learn from the CFO's past decisions (in-context precedent; no model is trained).
 - [ask-purser.md](ask-purser.md): a card for one task, from one sentence.
 - [autopilot.md](autopilot.md): pending invoices one step forward, until a person is needed.

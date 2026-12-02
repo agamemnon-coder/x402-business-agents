@@ -21,7 +21,7 @@ export const FACTS = {
     scheme: "ed25519+ml-dsa-65", noble: "0.7.1", sigBytes: 3309, pubKeyBytes: 1952, tlsGroup: "X25519MLKEM768",
     tlsHosts: ["kit11", "purser-try"], contexts: ["purser.checkpoint/v1", "purser.signed-manifest/v1"], cbom: "CycloneDX 1.6",
   },
-  governance: { principles: 7, held: 5, partly: 2, frameworks: 9, requirements: 119, agents: ["Reader", "Checker", "Sourcing", "Support", "Treasury"] },
+  governance: { principles: 7, held: 5, partly: 2, frameworks: 9, requirements: 125, agents: ["Reader", "Checker", "Sourcing", "Support", "Treasury"] },
   diagrams: {
     mermaid: 5, workers: { kit11: "worker/wrangler.jsonc", "purser-try": "cloud/wrangler.try.jsonc" }, objects: ["RelayObject", "CompanyEngine"], binding: "TRY_ENGINE",
     /** The run of 12 November (docs/runs/2026-11-12-faceid-onchain.md): each phrase is in the record. */

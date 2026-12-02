@@ -9,6 +9,7 @@ import { ROBOTS_TXT, SITEMAP_XML, canonicalUrl, isIndexable } from "../../src/li
 import { DAY_CACHE, IMMUTABLE_CACHE } from "../../src/ui/assetVersions.js";
 import { verifyAssertion, type PublicKeyXY } from "./webauthn.js";
 import { normalizeCode } from "../../src/passkey/code.js";
+import { AI_GENERATED_HEADER } from "../../src/lib/aiMark.js";
 import { approvalChallengeOf, signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { publicHealth, publicStatus, type Health } from "../../src/ops/publicHealth.js";
 import type { RecordedAgents } from "../../src/try/recorded.js";
@@ -199,6 +200,12 @@ export const PAGE_HEADERS: Record<string, string> = {
 };
 
 /** Every JSON answer is data, never a page (ASVS V14.4.2): a browser that opens one saves it. */
+/** Whether any proposal the relay hands the phone carries text a model wrote: a review or an agent's advice with a model. */
+export function approvalsHoldAiText(approvals: unknown): boolean {
+  const list = (approvals as { proposals?: { review?: { model?: unknown } | null; agent_advice?: { model?: unknown } | null }[] } | null)?.proposals ?? [];
+  return list.some((p) => !!p.review?.model || !!p.agent_advice?.model);
+}
+
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="api.json"' } });
 }
@@ -945,7 +952,11 @@ export class Relay {
     const open = s.enrolment !== null && Date.parse(s.enrolment.expires_at) > this.now().getTime();
     // D20: whether this device has a live passkey session, so the page signs in before the CFO's actions.
     const session = this.opts.mfa ? { session_active: await this.sessionOk(req) } : {};
-    return json(200, { ...s.approvals, generated_at: s.generated_at, relay: this.relayInfo(s), enrolment_open: open, ...session });
+    const res = json(200, { ...s.approvals, generated_at: s.generated_at, relay: this.relayInfo(s), enrolment_open: open, ...session });
+    // EU AI Act Art. 50(2) (v1.7.0): the header says whether the answer holds a model's text (a review or an agent's
+    // advice on a proposal), as Ask Purser's answers do (src/lib/aiMark.ts).
+    res.headers.set(AI_GENERATED_HEADER, approvalsHoldAiText(s.approvals) ? "true" : "false");
+    return res;
   }
 
   private ticket(id: string): Response {

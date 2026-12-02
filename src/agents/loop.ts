@@ -153,7 +153,7 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   let tools: Anthropic.Beta.BetaTool[] | null = null;
   try {
     tools = spec.tools.map((t) => ({ name: t.name, description: t.description, strict: true, input_schema: apiInputSchema(t.input) as Anthropic.Beta.BetaTool.InputSchema }));
-  } catch { tools = null; }
+  } catch { /* left null: the run's row then carries no request hashes, and the loop meets the same error below */ }
   // What the request was made of (v1.7.0, EU AI Act Art. 12): the hashes docs/evals/manifest.json holds for the request
   // the agent's eval measured, the commit, and the first user turn as sent, so npm run replay-decision <run_id> can
   // rebuild the exact first request offline. The audit log masks a full account number in the stored prompt

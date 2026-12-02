@@ -13,6 +13,7 @@
 // This file loads the whole engine. Nothing imports it statically: the object (./object.ts) loads it with import() on
 // a company's first engine call, so the Worker's own start does not pay for it (test/cloud-engine-bundle.test.ts).
 import * as pdfkit from "pdfkit";
+import { recordRequestedBy } from "../../../src/engine/requestedBy.js";
 import Helvetica from "pdfkit/standard-fonts/Helvetica";
 import HelveticaBold from "pdfkit/standard-fonts/HelveticaBold";
 import HelveticaOblique from "pdfkit/standard-fonts/HelveticaOblique";
@@ -214,7 +215,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     invoice: async (id) => host.invoice(id),
     // 16 Nov: the agent's own payment within the limit, once paid on the simulated bank, also asked of the Airwallex
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
-    propose: async (invoiceId) => withAlonePayout(await kept(acts.propose(invoiceId)), (id) => host.terms(id),
+    propose: async (invoiceId, via) => withAlonePayout(await kept(acts.propose(invoiceId).then((o) => { if (o.ok) recordRequestedBy(db, o.proposal.id, invoiceId, via); return o; })), (id) => host.terms(id),
       (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms })),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.

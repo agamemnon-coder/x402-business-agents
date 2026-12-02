@@ -5,25 +5,25 @@
       "name": "approve",
       "path": "/approve/*",
       "served_by": "relay",
-      "sha256": "ad413f44acd1e2053be48e54ef32c44dac199f4f156035f84de8c73a6861221a",
-      "csp": "default-src 'none'; script-src 'sha256-hSPOf4e5MiYkHFy+T0v5pAwIKtk+7hT0S4P4nuR+An0='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-      "build": "7CAA-B1C3-1C51"
+      "sha256": "88f5c218b66bcea36e08fbad421b478d03d89754689f9b462407f5d18ad95bfd",
+      "csp": "default-src 'none'; script-src 'sha256-Mmj1CBW8Y+eT8nUtMo/o3vOHBcesQh5Ty+O8L4NVYS4='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "build": "8F71-B003-FF9D"
     },
     {
       "name": "enrol",
       "path": "/enrol",
       "served_by": "relay",
-      "sha256": "da453c184926b7446e12c973e94e31483a1f34a5859dcb3a2bff0bc2509c9b81",
-      "csp": "default-src 'none'; script-src 'sha256-hSPOf4e5MiYkHFy+T0v5pAwIKtk+7hT0S4P4nuR+An0='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-      "build": "06B8-4446-5F18"
+      "sha256": "4a86ca66c734ade76a46423fb82e4418da0c11716ec9d0f4e4fab0200ff99531",
+      "csp": "default-src 'none'; script-src 'sha256-Mmj1CBW8Y+eT8nUtMo/o3vOHBcesQh5Ty+O8L4NVYS4='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "build": "990D-5CF4-1F1F"
     },
     {
       "name": "policy",
       "path": "/policy",
       "served_by": "relay",
-      "sha256": "61bf10b7dacd53896ed9233ee5058fae7946ff916caa2eebb782fd3134e76a76",
-      "csp": "default-src 'none'; script-src 'sha256-hSPOf4e5MiYkHFy+T0v5pAwIKtk+7hT0S4P4nuR+An0='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-      "build": "2CAB-D111-CAFF"
+      "sha256": "a6be96632dfe3e63a5e3fe10ea9cfdac6b61cd56e2ba9aa47228b82f8812eb61",
+      "csp": "default-src 'none'; script-src 'sha256-Mmj1CBW8Y+eT8nUtMo/o3vOHBcesQh5Ty+O8L4NVYS4='; style-src 'sha256-iY13ZWX5J5hpngC423J1adFyRKZdUlAPEfzy/Rr1t1o='; connect-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "build": "022A-926E-D782"
     },
     {
       "name": "cloud-console",
