@@ -554,3 +554,5 @@ be0834119cfa621a039aaea54f332f450b99b7fe:docs/runs/2026-11-21-try-concurrent/run
 67eb14877b29135b0f4b4911e20d3ba1eb92f065:src/cli/restoreDrill.ts:generic-api-key:14
 # test/device-bound-keys.test.ts in b9f65ef: a YubiKey model's public AAGUID (an authenticator model id from the FIDO metadata), not a key.
 b9f65ef9fe0b211b3f0302a9c20a8f272d0dba5d:test/device-bound-keys.test.ts:generic-api-key:25
+# scripts/page-heroes/ai.ts in 534bfab: the NAME of the repository secret the workflows read (KIT11_ANTHROPIC_API_KEY), a string the page states; no key value is in the file.
+534bfabfaa61085395830c22a3f2648c36b0bac9:scripts/page-heroes/ai.ts:generic-api-key:19
