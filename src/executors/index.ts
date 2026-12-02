@@ -70,6 +70,9 @@ async function executeApproved(db: DB, proposalId: string, rails?: Rails): Promi
   const row = db.prepare("SELECT kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string } | undefined;
   if (!row) throw new Error(`no proposal ${proposalId}`);
   if (row.kind === "dev_test") return executeDevTest(db, proposalId);
+  // A call held by the MCP approval firewall (src/mcpFirewall/firewall.ts): only the firewall holds the upstream and the
+  // call's arguments, so the runner (a relay approval, a restart's resume) runs nothing for it and changes no status.
+  if (row.kind === "mcp_firewall_call") throw new Error(`${proposalId} is forwarded by the MCP approval firewall when the AI client calls the same tool again with the same arguments; the runner runs nothing for it`);
   if (row.kind === "policy_change") {
     const terms = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as PolicyChangeTerms;
     if (touchesPause(terms)) {

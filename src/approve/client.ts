@@ -706,6 +706,27 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
     };
   }
 
+  if (kind === "mcp_firewall_call") {
+    // A call to another finance MCP server, held by Purser's approval firewall (src/mcpFirewall/firewall.ts): every line
+    // from the hashed terms; the full arguments are bound by their SHA-256. Approvable only when the amount is readable.
+    const moves = str(t.action) === "money_out";
+    const amountOk = moves ? /^\d+\.\d{2}$/.test(str(t.amount)) && /^[A-Z]{3}$/.test(str(t.currency)) : t.amount === null && t.currency === null;
+    const amount = moves ? `${str(t.currency)} ${money(t.amount)}` : "0.00 (nothing moves now)";
+    return {
+      approvable: amountOk && str(t.payee) !== "" && /^[0-9a-f]{64}$/.test(str(t.arguments_sha256)),
+      title: moves ? `Pay through ${str(t.tool)}` : `Change a payee through ${str(t.tool)}`,
+      sentence: `An AI client asked ${str(t.upstream)} to run ${str(t.tool)}; Purser's approval firewall held it. With your Face ID it is forwarded once, with exactly these arguments, and never again.`,
+      amount, margin: null, recipient: str(t.payee),
+      rows: [["Tool", str(t.tool)], ["Upstream", str(t.upstream)], ["Payee", str(t.payee)], ...(t.reference === null ? [] : [["Reference", str(t.reference)] as [string, string]]),
+        ["Arguments (SHA-256)", str(t.arguments_sha256)]],
+      short: `the held ${str(t.tool)} call`,
+      warnings: [...(amountOk ? [] : ["The amount cannot be read; this cannot be signed"]),
+        ...(moves ? [] : ["Changed payee details are how payment fraud works. Approve only if the payee matches what they told you on a number you already had."])],
+      ...(moves ? {} : { amountLabel: "Moves now" }),
+      label: "MCP firewall", big: moves ? money(t.amount) : "0.00", unit: moves ? str(t.currency) : "nothing moves now",
+    };
+  }
+
   if (kind === "dev_test") {
     return {
       approvable: true, title: str(t.label), sentence: `${str(t.purpose)}. Approving it records the approval and moves no money.`,
@@ -767,6 +788,7 @@ export function whyYou(t: Obj, policy: { key: string; value: string }[] = [], fo
     : kind === "agent_onboard" ? "An outside agent gets a company card only with your Face ID."
     : kind === "owners_execute" ? "The business account on chain runs this only with both owners' passkeys."
     : kind === "dev_test" ? "It checks Face ID on this phone; nothing moves."
+    : kind === "mcp_firewall_call" ? "The MCP approval firewall forwards a call that moves money or changes a payee only with your Face ID."
     : "This kind of proposal cannot be approved on the phone.";
   if (!fourEyes) return why;
   const so = fourEyes.approved_by.length ? ` Approved so far: ${fourEyes.approved_by.join(", ")}.` : "";

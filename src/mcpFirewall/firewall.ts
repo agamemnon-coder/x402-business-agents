@@ -1,0 +1,264 @@
+// The approval firewall for third-party finance MCP servers (docs/mcp-firewall.md): an MCP server that sits between an
+// AI client and another finance MCP server (a bank's, a spend platform's) and forwards only what the CFO allowed.
+//   - A read (src/mcpFirewall/classify.ts) passes through unchanged.
+//   - A tool that moves money or changes a payee is NOT forwarded: its arguments become Purser terms (amount, currency,
+//     payee, reference, src/mcpFirewall/terms.ts, and the SHA-256 of the full arguments), filed as a proposal in the
+//     ledger like any payment: the CFO's passkey signs SHA-256 of those exact terms (src/policy/approvals.ts).
+//   - Once approved, the same call (identical arguments) is forwarded once: the execution guard re-checks the hash, the
+//     signature and the window first (hashFirst, beginExecution), the stored call is marked FORWARDING before the
+//     upstream is called, and the call carries an idempotency key derived from the terms hash in its _meta. The
+//     proposal then ends EXECUTED (or NEEDS_REAPPROVAL when the upstream refused it): a second forward is refused.
+//   - An answer lost on the way is never resent: the call stays FORWARDING and the proposal EXECUTING for a person to
+//     check at the upstream (a generic MCP server offers no look-up to adopt it by).
+//   - Anything else write-looking is blocked, and so is a held call whose terms cannot be read for certain.
+// What it does not do: it guards only calls that go through it. A client with the upstream's own credentials, or
+// another route to the upstream, is not stopped by it.
+
+import { createHash } from "node:crypto";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from "@modelcontextprotocol/sdk/types.js";
+import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
+import { audit } from "../audit/log.js";
+import type { DB } from "../db/open.js";
+import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
+import { beginExecution, createProposal, finishExecution, ProposalRefused } from "../policy/approvals.js";
+import { hashFirst } from "../policy/hashFirst.js";
+import { approvalOrigin } from "../executors/index.js";
+import { withOrigin } from "../provenance/origin.js";
+import { classifyTool, type FirewallConfig, type ToolClass } from "./classify.js";
+import { callTerms } from "./terms.js";
+
+/** The kind of proposal a held call is filed as; no other executor runs it (src/executors/index.ts says so). */
+export const FIREWALL_KIND = "mcp_firewall_call";
+/** How long the CFO has to approve a held call (the terms' expiry). */
+export const HELD_TTL_MS = 60 * 60 * 1000;
+const ACTOR = "ext:mcp-firewall" as const;
+
+export interface FirewallTerms extends Terms {
+  kind: typeof FIREWALL_KIND;
+  action: "money_out" | "payee_change";
+  upstream: string;
+  upstream_sha256: string;
+  tool: string;
+  arguments_sha256: string;
+  amount: string | null;
+  currency: string | null;
+  payee: string;
+  reference: string | null;
+  forwarded: string;
+}
+
+/** What the firewall needs of the upstream: the MCP SDK's Client is one. */
+export interface Upstream {
+  listTools(params?: { cursor?: string }): Promise<{ tools: Tool[]; nextCursor?: string }>;
+  callTool(params: { name: string; arguments?: Record<string, unknown>; _meta?: Record<string, unknown> }): Promise<unknown>;
+}
+
+export interface FirewallOptions {
+  db: DB;
+  upstream: Upstream;
+  /** The --upstream given (a URL or a stdio command); hashed into the terms, shown only as its label. */
+  upstreamId: string;
+  config?: FirewallConfig;
+  ttlMs?: number;
+  now?: () => Date;
+}
+
+export interface ToolResult { content: { type: "text"; text: string }[]; isError?: boolean; structuredContent?: Record<string, unknown>; [k: string]: unknown }
+
+const TABLE = `CREATE TABLE IF NOT EXISTS mcp_firewall_calls (
+  proposal_id TEXT PRIMARY KEY REFERENCES proposals(proposal_id),
+  call_sha256 TEXT NOT NULL,
+  upstream_sha256 TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  arguments_json TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  state TEXT NOT NULL CHECK (state IN ('HELD', 'FORWARDING', 'FORWARDED', 'REFUSED_UPSTREAM')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mcp_firewall_calls_by_call ON mcp_firewall_calls (call_sha256, created_at)`;
+
+interface CallRow { proposal_id: string; call_sha256: string; upstream_sha256: string; tool: string; arguments_json: string; idempotency_key: string; state: string }
+
+/** The idempotency key a forwarded call carries: a v5-shaped UUID of SHA-256 over the terms hash. */
+export function forwardKey(termsSha256: string): string {
+  const h = createHash("sha256").update(`purser:mcp-firewall:forward:1:${termsSha256}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16]!, 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/** How the upstream is named in the terms: a URL without its query or credentials, or a command's program. */
+export function upstreamLabel(id: string): string {
+  try {
+    const u = new URL(id);
+    if (u.protocol === "http:" || u.protocol === "https:") return `${u.origin}${u.pathname}`;
+  } catch { /* a command */ }
+  const program = id.trim().split(/\s+/)[0] ?? "";
+  return `stdio: ${program.split("/").pop()}`;
+}
+
+const argsSha = (args: Record<string, unknown>) => sha256Hex(jcs(args as Json));
+const text = (t: string, extra: Partial<ToolResult> = {}): ToolResult => ({ content: [{ type: "text", text: t }], ...extra });
+const refused = (t: string, structured?: Record<string, unknown>): ToolResult => text(t, { isError: true, ...(structured ? { structuredContent: structured } : {}) });
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export function mcpFirewall(o: FirewallOptions) {
+  const { db, upstream } = o;
+  const cfg = o.config ?? {};
+  const now = o.now ?? (() => new Date());
+  const upstreamSha = sha256Hex(o.upstreamId);
+  const label = upstreamLabel(o.upstreamId);
+  db.exec(TABLE);
+  let known: Tool[] | null = null;
+
+  async function upstreamTools(): Promise<Tool[]> {
+    const all: Tool[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 100; page++) {
+      const r = await upstream.listTools(cursor ? { cursor } : undefined);
+      all.push(...r.tools);
+      if (!r.nextCursor) break;
+      cursor = r.nextCursor;
+    }
+    known = all;
+    return all;
+  }
+
+  /** The tools the AI client sees: reads as they are, held tools marked (their output schema dropped), blocked ones left out. */
+  async function listTools(): Promise<Tool[]> {
+    const out: Tool[] = [];
+    for (const t of await upstreamTools()) {
+      const c = classifyTool(t, cfg);
+      if (c === "blocked") continue;
+      if (c === "read") { out.push(t); continue; }
+      const { outputSchema: _dropped, ...rest } = t;
+      out.push({ ...rest, description: `Held by Purser's approval firewall: ${c === "money" ? "this moves money" : "this changes a payee"}, so a call is not forwarded until the CFO approves its exact terms with a passkey in Purser; then call it again with the same arguments and it is forwarded once. ${t.description ?? ""}`.trim() });
+    }
+    return out;
+  }
+
+  async function classOf(name: string): Promise<ToolClass> {
+    let t = known?.find((x) => x.name === name);
+    if (!t) t = (await upstreamTools()).find((x) => x.name === name);
+    return classifyTool(t ?? { name }, cfg);
+  }
+
+  async function callTool(name: string, rawArgs: unknown): Promise<ToolResult> {
+    const args = (rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {}) as Record<string, unknown>;
+    const c = await classOf(name);
+    if (c === "read") return (await upstream.callTool({ name, arguments: args })) as ToolResult;
+    if (c === "blocked") {
+      return refused(`Blocked by Purser's approval firewall: ${name} looks like it writes, and it is not a read, a payment or a payee change the firewall can hold for the CFO. Nothing was forwarded. The owner can list it in the firewall's configuration.`, { forwarded: false, blocked: true });
+    }
+    return held(name, c, args);
+  }
+
+  async function held(name: string, c: "money" | "payee", args: Record<string, unknown>): Promise<ToolResult> {
+    const fields = callTerms(name, c, args, cfg);
+    if (!fields.ok) return refused(`Blocked by Purser's approval firewall: ${name} moves money or changes a payee, and its terms cannot be read for certain (${fields.reason}). Nothing was forwarded or filed.`, { forwarded: false, blocked: true });
+    let aSha: string;
+    try { aSha = argsSha(args); } catch (e) { return refused(`Blocked by Purser's approval firewall: the arguments cannot be canonicalised (${message(e)}). Nothing was forwarded or filed.`, { forwarded: false, blocked: true }); }
+    const callSha = sha256Hex(`purser:mcp-firewall:call:1\n${upstreamSha}\n${name}\n${aSha}`);
+    const at = now();
+    const row = db.prepare("SELECT * FROM mcp_firewall_calls WHERE call_sha256 = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(callSha) as CallRow | undefined;
+    if (row) {
+      const p = db.prepare("SELECT status, terms_sha256, expires_at FROM proposals WHERE proposal_id = ?").get(row.proposal_id) as { status: string; terms_sha256: string; expires_at: string };
+      const live = Date.parse(p.expires_at) > at.getTime();
+      if (p.status === "PENDING_APPROVAL" && live) return heldAnswer(row.proposal_id, p.terms_sha256, p.status);
+      if (p.status === "APPROVED") return forward(row);
+      if (p.status === "EXECUTED" || row.state === "FORWARDED") {
+        return refused(`Refused by Purser's approval firewall: this exact call was already forwarded once under ${row.proposal_id} (idempotency key ${row.idempotency_key}); a replay is never forwarded. Change the call (a new reference) to file a new payment for the CFO.`, { forwarded: false, replay: true, proposal_id: row.proposal_id });
+      }
+      if (p.status === "EXECUTING" || p.status === "FAILED" || row.state === "FORWARDING") {
+        return refused(`Refused by Purser's approval firewall: ${row.proposal_id} was being forwarded and its outcome is not known. It is never resent; a person checks the upstream.`, { forwarded: false, proposal_id: row.proposal_id, status: p.status });
+      }
+      // Rejected, expired, superseded or closed: this call needs new terms and a new signature.
+    }
+    return file(name, c, args, aSha, callSha, fields.fields, at);
+  }
+
+  function file(name: string, c: "money" | "payee", args: Record<string, unknown>, aSha: string, callSha: string, f: { amount: string | null; currency: string | null; payee: string; reference: string | null }, at: Date): ToolResult {
+    const terms: FirewallTerms = {
+      schema: TERMS_SCHEMA, kind: FIREWALL_KIND, proposal_id: "", expires_at: new Date(at.getTime() + (o.ttlMs ?? HELD_TTL_MS)).toISOString().replace(/\.\d{3}Z$/, "Z"),
+      action: c === "money" ? "money_out" : "payee_change", upstream: label, upstream_sha256: upstreamSha, tool: name, arguments_sha256: aSha,
+      amount: f.amount, currency: f.currency, payee: f.payee, reference: f.reference,
+      forwarded: "once, after this approval, with identical arguments and an idempotency key derived from this hash",
+    };
+    try {
+      const p = db.transaction(() => {
+        const row = createProposal(db, { terms, createdBy: ACTOR, explanation: `${name} on ${label}, held by the MCP approval firewall`, assignId: true }, at);
+        db.prepare("INSERT INTO mcp_firewall_calls (proposal_id, call_sha256, upstream_sha256, tool, arguments_json, idempotency_key, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'HELD', ?, ?)")
+          .run(row.proposal_id, callSha, upstreamSha, name, JSON.stringify(args), forwardKey(row.terms_sha256), at.toISOString(), at.toISOString());
+        return row;
+      }).immediate();
+      return heldAnswer(p.proposal_id, p.terms_sha256, p.status);
+    } catch (e) {
+      const why = e instanceof ProposalRefused ? e.reason : message(e);
+      return refused(`Blocked by Purser's approval firewall: Purser did not file ${name} (${why}). Nothing was forwarded.`, { forwarded: false, blocked: true });
+    }
+  }
+
+  function heldAnswer(id: string, hash: string, status: string): ToolResult {
+    return refused(`Not forwarded: Purser's approval firewall holds this call as ${id} for the CFO. Nothing is sent to the upstream until the CFO approves these exact terms (SHA-256 ${hash.slice(0, 8)}…) with a passkey in Purser; then call this tool again with the same arguments and it is forwarded once. Tell your user it waits for the CFO.`,
+      { forwarded: false, status, proposal_id: id, terms_sha256: hash });
+  }
+
+  async function forward(row: CallRow): Promise<ToolResult> {
+    const id = row.proposal_id;
+    const at = now();
+    let terms: FirewallTerms;
+    try {
+      // Hash first: nothing reaches the upstream for terms that no longer hash to what was signed, or nobody signed.
+      hashFirst(db, id, at);
+      terms = beginExecution<FirewallTerms>(db, id, (t) => {
+        const cur = db.prepare("SELECT * FROM mcp_firewall_calls WHERE proposal_id = ?").get(id) as CallRow | undefined;
+        if (!cur || cur.state !== "HELD") throw new Error(`${id} is not a held call that waits to be forwarded`);
+        if (t.kind !== FIREWALL_KIND || t.tool !== cur.tool || t.upstream_sha256 !== upstreamSha || cur.upstream_sha256 !== upstreamSha) throw new Error(`${id} was signed for another tool or upstream`);
+        let stored: string;
+        try { stored = argsSha(JSON.parse(cur.arguments_json) as Record<string, unknown>); } catch { stored = ""; }
+        if (stored !== t.arguments_sha256) throw new Error(`${id}: the stored arguments are not the ones the CFO signed; nothing is forwarded`);
+      }, at);
+    } catch (e) {
+      return refused(`Refused by Purser's approval firewall: ${message(e)}. Nothing was forwarded.`, { forwarded: false, proposal_id: id });
+    }
+    const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
+    const key = forwardKey(p.terms_sha256);
+    const origin = approvalOrigin(db, id);
+    const run = <T>(f: () => T): T => (origin ? withOrigin(origin, f) : f());
+    // The call is marked FORWARDING before the upstream is called: a crash after this point never forwards it again.
+    run(() => db.transaction(() => {
+      const r = db.prepare("UPDATE mcp_firewall_calls SET state = 'FORWARDING', updated_at = ? WHERE proposal_id = ? AND state = 'HELD'").run(at.toISOString(), id);
+      if (r.changes !== 1) throw new Error(`${id} is no longer held`);
+      audit(db, "system", "mcp_firewall.forwarding", id, { tool: terms.tool, upstream: terms.upstream, terms_sha256: p.terms_sha256, idempotency_key: key }, at);
+    }).immediate());
+    const args = JSON.parse(row.arguments_json) as Record<string, unknown>;
+    let result: ToolResult;
+    try {
+      result = (await upstream.callTool({ name: terms.tool, arguments: args, _meta: { "purser/idempotency_key": key, "purser/terms_sha256": p.terms_sha256 } })) as ToolResult;
+    } catch (e) {
+      run(() => audit(db, "system", "mcp_firewall.left_open", id, { tool: terms.tool, idempotency_key: key, error: message(e).slice(0, 300) }, now()));
+      return refused(`Purser's approval firewall forwarded ${id} once, and the upstream's answer was lost (${message(e).slice(0, 200)}): its outcome is not known. It is never resent; a person checks the upstream for idempotency key ${key}.`, { forwarded: true, outcome: "unknown", proposal_id: id, idempotency_key: key });
+    }
+    const upstreamRefused = result?.isError === true;
+    run(() => {
+      db.prepare("UPDATE mcp_firewall_calls SET state = ?, updated_at = ? WHERE proposal_id = ?").run(upstreamRefused ? "REFUSED_UPSTREAM" : "FORWARDED", now().toISOString(), id);
+      finishExecution(db, id, upstreamRefused ? "NEEDS_REAPPROVAL" : "EXECUTED", { tool: terms.tool, idempotency_key: key, ...(upstreamRefused ? { upstream_refused: true } : {}) }, now());
+    });
+    if (!upstreamRefused) return result;
+    return { ...result, content: [...(Array.isArray(result.content) ? result.content : []), { type: "text", text: `Purser's approval firewall forwarded ${id} once and the upstream refused it; the approval is used up. Calling again files new terms for the CFO.` }] };
+  }
+
+  return { listTools, callTool };
+}
+
+/** The firewall as an MCP server: connect it to a transport (stdio in `npm run mcp:firewall`, in memory in the tests). */
+export function firewallServer(o: FirewallOptions): Server {
+  const fw = mcpFirewall(o);
+  const server = new Server({ name: "purser-mcp-firewall", version: "1.0.0" }, {
+    capabilities: { tools: { listChanged: false } },
+    instructions: "Purser's approval firewall in front of a finance MCP server. Reads pass through. A tool that moves money or changes a payee is held until the CFO approves its exact terms with a passkey in Purser; you cannot approve. After approval, call it again with the same arguments: it is forwarded once. Unknown write-looking tools are blocked.",
+  });
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: await fw.listTools() }));
+  server.setRequestHandler(CallToolRequestSchema, async (req) => fw.callTool(req.params.name, req.params.arguments));
+  return server;
+}
