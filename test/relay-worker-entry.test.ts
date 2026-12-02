@@ -119,7 +119,7 @@ describe("the Worker routes each outside path to its own instance", () => {
   it("sends plain http to https first, before any instance is reached (v1.7.0); never a local host", async () => {
     const ns = namespace();
     for (const [p, method, code] of [["/", "GET", 301], ["/api/approve", "POST", 308], ["/health", "HEAD", 301]] as const) {
-      const res = await worker.fetch(new Request(`http://kit11.example.workers.dev${p}?q=1`, { method }), env(ns));
+      const res = await worker.fetch(new Request(`http://kit11.example.workers.dev${p}?q=1`, { method, headers: { "x-forwarded-proto": "http" } }), env(ns));
       expect({ p, status: res.status, location: res.headers.get("location") }).toEqual({ p, status: code, location: `${BASE}${p}?q=1` });
     }
     expect(ns.calls).toEqual([]);
