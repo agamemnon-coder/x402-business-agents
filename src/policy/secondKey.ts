@@ -16,6 +16,9 @@
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { fxConversionEur, fxPartsEurCents, supplierPaymentEur } from "./fourEyes.js";
+import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
+
+export { paymentOf, PAYMENT_KINDS };
 
 export const SECOND_KEY_EUR = "approval.second_key_eur";
 export const SECOND_KEY_NEW_PAYEE = "approval.second_key_new_payee";
@@ -83,7 +86,7 @@ export interface PaymentTerms { kind?: string; vendor?: string; amount?: string;
 export type Paid = PaymentTerms & { first_at: string };
 
 /** The bank details a payment names, as one comparable string. */
-const bankOf = (t: PaymentTerms) => (t.kind === "invoice_payment" ? `${t.iban_last4 ?? ""}|${t.bic ?? ""}` : `${t.account ?? ""}|${t.clearing ?? ""}`);
+const bankOf = (t: PaymentTerms) => (t.kind === "invoice_payment" || t.kind === "bank_file_payment" ? `${t.iban_last4 ?? ""}|${t.bic ?? ""}` : t.kind === "mcp_firewall_call" ? "" : `${t.account ?? ""}|${t.clearing ?? ""}`);
 /** The payee's country: from the BIC (letters 5 and 6) or the beneficiary's recorded details. */
 function countryOf(db: DB, t: PaymentTerms): string | null {
   if (t.bic && /^[A-Z]{4}[A-Z]{2}/.test(t.bic)) return t.bic.slice(4, 6);
@@ -96,11 +99,18 @@ function countryOf(db: DB, t: PaymentTerms): string | null {
 }
 export const samePayee = (a: PaymentTerms, b: PaymentTerms) => (a.beneficiary_id && b.beneficiary_id ? a.beneficiary_id === b.beneficiary_id : !!a.vendor && a.vendor === b.vendor);
 
-/** Every payment that was paid (EXECUTED), with when it was approved, oldest first. */
+/**
+ * Every payment that was paid (EXECUTED), with when it was approved, oldest first: on every rail (PAYMENT_KINDS), each
+ * read as one payment (paymentOf), so a payee paid by invoice payment and by bank file has one history.
+ */
 export function paidBefore(db: DB): Paid[] {
-  const rows = db.prepare(`SELECT p.terms_json, COALESCE(MIN(a.created_at), p.created_at) AS first_at FROM proposals p LEFT JOIN approvals a ON a.proposal_id = p.proposal_id AND a.decision = 'APPROVED'
-    WHERE p.status = 'EXECUTED' AND p.kind IN ('invoice_payment', 'supplier_payment') GROUP BY p.proposal_id ORDER BY first_at`).all() as { terms_json: string; first_at: string }[];
-  return rows.map((r) => ({ ...(JSON.parse(r.terms_json) as PaymentTerms), first_at: r.first_at }));
+  const kinds = [...PAYMENT_KINDS];
+  const rows = db.prepare(`SELECT p.kind, p.terms_json, COALESCE(MIN(a.created_at), p.created_at) AS first_at FROM proposals p LEFT JOIN approvals a ON a.proposal_id = p.proposal_id AND a.decision = 'APPROVED'
+    WHERE p.status = 'EXECUTED' AND p.kind IN (${kinds.map(() => "?").join(", ")}) GROUP BY p.proposal_id ORDER BY first_at`).all(...kinds) as { kind: string; terms_json: string; first_at: string }[];
+  return rows.flatMap((r) => {
+    const t = paymentOf(r.kind, JSON.parse(r.terms_json) as Record<string, unknown>);
+    return t ? [{ ...t, first_at: r.first_at }] : [];
+  });
 }
 
 /** Why one payment is high-risk, in words for the approval page; empty when it is not (or the rule is off). */
@@ -148,7 +158,12 @@ export function paymentSecondKeyReasons(db: DB, t: PaymentTerms, now: Date, paid
 export function secondKeyReasons(db: DB, p: { kind: string; terms_json: string }, now = new Date()): string[] {
   if (!secondKeyOn(db)) return [];
   const paid = paidBefore(db);
-  if (p.kind === "invoice_payment" || p.kind === "supplier_payment") return reasonsOfPayment(db, JSON.parse(p.terms_json) as PaymentTerms, now, paid);
+  // A payment on any rail (PAYMENT_KINDS: an invoice or supplier payment, a bank file, a firewall call that pays) gets
+  // the reasons an invoice payment gets, read from its own terms (paymentOf).
+  if (PAYMENT_KINDS.has(p.kind)) {
+    const t = paymentOf(p.kind, JSON.parse(p.terms_json) as Record<string, unknown>);
+    return t ? reasonsOfPayment(db, t, now, paid) : [];
+  }
   // An FX conversion (27 Nov, red team, runner finding 3): its value in euros (fxConversionEur); a pair without EUR
   // states none and counts as over, as a payment does. It has no payee, so only the amount applies.
   if (p.kind === "fx_conversion") {
@@ -161,7 +176,10 @@ export function secondKeyReasons(db: DB, p: { kind: string; terms_json: string }
   }
   if (p.kind === "payment_batch") {
     const lines = (JSON.parse(p.terms_json) as { lines?: { kind: string; terms: PaymentTerms }[] }).lines ?? [];
-    return [...new Set(lines.flatMap((l) => (l.kind === "invoice_payment" || l.kind === "supplier_payment" ? reasonsOfPayment(db, { ...l.terms, kind: l.kind }, now, paid) : [])))];
+    return [...new Set(lines.flatMap((l) => {
+      const t = PAYMENT_KINDS.has(l.kind) ? paymentOf(l.kind, l.terms as Record<string, unknown>) : null;
+      return t ? reasonsOfPayment(db, t, now, paid) : [];
+    }))];
   }
   return [];
 }

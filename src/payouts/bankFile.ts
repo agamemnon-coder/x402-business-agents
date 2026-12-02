@@ -10,7 +10,12 @@
 //     (src/policy/approvals.ts) re-hash the stored terms against the approved hash, verify the stored passkey signature
 //     over them, refuse an expired approval, wait out the CFO's cancel window, and refuse a no_match or stale payee check;
 //     then this file's own preconditions: the payee on file, the IBAN from the invoice hashing to the signed hash, no
-//     hold, and no other live payout of the same bill (the one-live-payout-per-bill index guards it in the ledger too);
+//     hold (bankFileHoldReason: the invoice payment's own, the treasury velocity stop, a pause, a revoked agent and the
+//     paying entity included), and no other live payout of the same bill (the one-live-payout-per-bill index guards it
+//     in the ledger too);
+//   - the CFO's policy asks of it what it asks of an invoice payment of the same money (2 Dec): the four-eyes threshold,
+//     the second key, two people for an amount far above what the payee is usually paid, one payee history across
+//     both rails (src/policy/paymentOf.ts);
 //   - never paid twice: the payout row is written SUBMITTING under the bill's request id (src/payouts/requestId.ts),
 //     then FILED with the file, in one transaction; the file is stored, and a second request returns the same bytes.
 //     MsgId, PmtInfId and EndToEndId are derived from the terms hash, CreDtTm is the approval's time and the full hash is
@@ -33,7 +38,10 @@ import { beginExecution, createProposal, finishExecution, ProposalRefused, type 
 import { cooldownMinutes, planningFor } from "../policy/cooldownRule.js";
 import { STOP_WORDS } from "../policy/emergencyStop.js";
 import { hashFirst } from "../policy/hashFirst.js";
-import { counterpartyAllowed, frozen } from "../policy/rules.js";
+import { entityRefusal } from "../policy/entities.js";
+import { authorize } from "../policy/principals.js";
+import { counterpartyAllowed, frozen, paused } from "../policy/rules.js";
+import { stopped } from "../policy/velocity.js";
 import { planRequestId } from "./requestId.js";
 
 export const BANK_FILE_KIND = "bank_file_payment";
@@ -127,6 +135,9 @@ export function proposeBankFilePayment(db: DB, a: { invoiceNo: string; payeeChec
   if (pc) return no(pc);
   const debtor = bankFileDebtor(db);
   if (!debtor.ok) return no(debtor.reason);
+  // A bank file names no paying legal entity: a company that holds entities is refused here, as its executor refuses it.
+  const entity = entityRefusal(db, {}, "treasury");
+  if (entity) return no(entity);
   const rid = planRequestId(db, { invoice_no: inv.invoice_no, vendor: inv.vendor });
   if (!rid.ok) return no(rid.reason);
   let read: { reference?: unknown } = {};
@@ -208,6 +219,25 @@ export function bankFileOf(db: DB, proposalId: string): BankFile | null {
 }
 
 /**
+ * Why nothing may be filed now, or null: the holds the invoice payment's executor checks before money moves
+ * (src/executors/invoicePayment.ts holdReason; 2 Dec, the bank file rail skipped four of them): a payee the CFO blocked,
+ * the emergency stop, the treasury agent stopped by its velocity limit or paused by the CFO, its identity revoked or
+ * expired, and the paying legal entity (src/policy/entities.ts: a company that holds entities pays only from one the CFO
+ * lets the treasury agent pay from; a bank file names none, so it is refused there until it can).
+ */
+export function bankFileHoldReason(db: DB, t: BankFileTerms, at: Date): string | null {
+  if (!counterpartyAllowed(db, t.creditor.name)) return `${t.creditor.name} is blocked by the CFO policy; nothing is filed`;
+  if (frozen(db)) return STOP_WORDS;
+  if (stopped(db, "treasury")) return "the treasury agent was stopped automatically (velocity limit); nothing is filed until the CFO lifts the stop";
+  if (paused(db, "treasury")) return "the treasury agent is paused by the CFO; nothing is filed until the CFO resumes it with Face ID";
+  // The treasury agent's identity (B5): still active, and allowed to pay a bank beneficiary in euros.
+  const denied = authorize(db, "treasury", { currency: "EUR", payee: "beneficiaries" }, at);
+  if (denied) return `${denied}; nothing is filed`;
+  const entity = entityRefusal(db, t, "treasury");
+  return entity ? `${entity}; nothing is filed` : null;
+}
+
+/**
  * Executes an approved bank_file_payment: the execution guard, then the payout row SUBMITTING and FILED with the file in
  * one transaction, then the proposal EXECUTED. Asked again, it returns the file it made (again: true) and makes nothing.
  */
@@ -226,8 +256,8 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
   const terms = beginExecution<BankFileTerms>(db, proposalId, (t) => {
     if (t.kind !== BANK_FILE_KIND || t.rail !== "bank_file" || t.format !== BANK_FILE_FORMAT) throw new Error(`${proposalId} is not a bank file payment`);
     if (t.currency !== "EUR") throw new Error(`${proposalId}: a SEPA credit transfer is in EUR, not ${String(t.currency)}`);
-    if (frozen(db)) throw new Error(STOP_WORDS);
-    if (!counterpartyAllowed(db, t.creditor.name)) throw new Error(`${t.creditor.name} is blocked by the CFO policy; nothing is filed`);
+    const held = bankFileHoldReason(db, t, now);
+    if (held) throw new Error(held);
     const b = db.prepare("SELECT status, iban_sha256, bic FROM beneficiaries WHERE beneficiary_id = ?").get(t.creditor.beneficiary_id) as { status: string; iban_sha256: string; bic: string } | undefined;
     if (!b || b.status !== "ACTIVE" || b.iban_sha256 !== t.creditor.iban_sha256 || b.bic !== t.creditor.bic) throw new Error(`the approved account of ${t.creditor.name} is no longer the one on file; nothing is filed (a new proposal pays it)`);
     const other = otherPayoutForBill(db, t, termsSha);

@@ -149,8 +149,12 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
   its calls are blocked, not filed on a guess. A tool that moves money under a neutral name needs to be listed as
   `money` (until then it is blocked, unless the upstream marks it read only).
 - **Runner ledger only.** Held calls go to the runner's ledger (`KIT11_DB`); Purser Cloud does not take them yet (planned).
-  The cancel window, the confirmation channel and the pay-alone limit apply to supplier payments and do not apply to
-  this kind: every held call needs the CFO's passkey, at any amount.
+  Every held call needs the CFO's passkey, at any amount, and the CFO's policy asks of it what it asks of the same money
+  filed directly (2 Dec): a held payment, by the amount, currency and payee the call shows, meets the four-eyes
+  threshold (in EUR by its amount; in any other currency always), the second key and two people for an amount far above
+  what that payee on that upstream is usually paid; a held payee change needs two people as a `payee_change` does; and
+  an approved call waits out the CFO's cancel window, which the CFO can cancel it in, before it is forwarded. The
+  confirmation channel and the pay-alone limit do not apply to this kind.
 - **A lost answer needs a person.** A generic MCP server offers no look-up by idempotency key, so the firewall cannot
   adopt the outcome itself.
 - **Test money only.** Point it at a sandbox upstream.
@@ -162,6 +166,8 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
   stored terms or the stored arguments is refused; a replay is refused; a payee change is held; an unknown write tool and
   unreadable terms are blocked; a lost answer is not resent; an upstream refusal uses up the approval; the runner runs
   nothing for it; the phone shows the exact terms.
+- `test/mcp-firewall-policy.test.ts`: the CFO's policy on held calls: four eyes on a payment and a payee change, the
+  second key, two people for an unusual amount, the cancel window.
 - `test/mcp-firewall-classify.test.ts`: the classes and the terms, the refusals included.
 - `test/mcp-firewall-cli.test.ts`: the command line, the strict configuration, and that Purser's own keys never reach a
   stdio upstream's process.
