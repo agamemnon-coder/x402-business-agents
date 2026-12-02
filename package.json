@@ -54,6 +54,7 @@
     "site:quality": "tsx scripts/site-quality.ts",
     "test:shim": "vitest run --config vitest.shim.config.ts",
     "test:properties": "tsx scripts/test-properties.ts",
+    "check:changed": "tsx scripts/check-changed.ts",
     "test:coverage": "vitest run --coverage && tsx test/coverage-areas.ts",
     "typecheck": "tsc --noEmit",
     "cloud:typecheck": "tsc --noEmit -p cloud && tsx cloud/scripts/checkBindings.ts",

@@ -66,6 +66,8 @@ npm ci
 npm run typecheck            # TypeScript, strict
 npm run lint                 # ESLint
 npm test                     # the whole suite (vitest); npm run test:coverage adds coverage per area
+npm run check:changed        # before a push: typecheck, lint on the changed files, the tests they reach (vitest --changed)
+npm run test:properties      # the fast-check properties alone; FC_SEED=<n> runs them from another seed
 npx playwright install chromium   # only for the browser checks in test/browser/*.check.ts
 ```
 
@@ -75,7 +77,10 @@ The relay Worker has its own lockfile: `cd worker && npm ci`. What a pull reques
 ### In a dev container or Codespaces
 
 [`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json) describes the same environment as a container:
-Microsoft's TypeScript image with Node 22, pinned by digest, and no extra features. Creating it runs `npm ci`; each time
+Microsoft's TypeScript image with Node 22, pinned by digest, and no extra features. Creating it runs `npm ci`, then
+[`.devcontainer/tools.sh`](../.devcontainer/tools.sh): Playwright's Chromium (the browser checks), OPA (the policy's
+Rego test) and xmllint, at the same pins as CI (since 2 December; Dafny and TLC download their own pinned releases the
+first time `npm run formal:dafny` or `npm run formal` runs; on another Debian or Ubuntu machine the same script works, with sudo); each time
 an editor attaches, it runs `npm run judge -- --check` (every page of the offline demo built once). Then
 `npm run judge` serves the demo on port 4311, which the editor forwards. No key or secret is needed or used.
 
