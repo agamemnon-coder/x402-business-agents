@@ -1,6 +1,6 @@
 # Connect Purser to anything
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/docs/hub-flow-dark.svg"><img src="../assets/docs/hub-flow-light.svg" alt="Purser in the middle: AI over MCP, the REST API, webhooks, no-code tools, Slack and Teams, accounting exports, Peppol and ISO 20022 around it; money goes out to the payment rails only after the CFO's Face ID (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/docs/hub-flow-dark.svg"><img src="../assets/docs/hub-flow-light.svg" alt="Build on Purser: the CFO's policy keys, the MCP tools and prompts, the signed events, the SDKs and APIs, and the boundary that keys read and propose while only the CFO's passkey approves (animated)" width="100%"></picture>
 
 Every way into Purser and out of it, on one page: the payment rails, AI agents over MCP, the API and its webhooks,
 no-code tools, accounting packages, Peppol, ISO 20022, chat and the full export. Each has its honest label, a quickstart

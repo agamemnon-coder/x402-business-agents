@@ -64,15 +64,6 @@ type Tone = "blue" | "green" | "red";
 const icon = (name: string, x: number, y: number, size = 40, tone: Tone = "blue") =>
   `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${(size * 0.28).toFixed(1)}" fill="url(#${tone === "green" ? "icg" : tone === "red" ? "icr" : "ic"})"/>` +
   `<g transform="translate(${(x + size * 0.2).toFixed(1)} ${(y + size * 0.2).toFixed(1)}) scale(${((size * 0.6) / 24).toFixed(3)})"><path d="${ICON[name]}" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g>`;
-const chips = (c: Pal, x: number, y: number, items: readonly string[], green = false) => {
-  let cx = x; let out = "";
-  for (const t of items) {
-    const w = Math.round(t.length * 7.3 + 22);
-    out += `<rect x="${cx}" y="${y}" width="${w}" height="24" rx="12" fill="${green ? c.okSoft : c.chip}" stroke="${green ? c.ok : c.chipLine}" stroke-opacity="${green ? 0.5 : 1}"/><text x="${cx + w / 2}" y="${y + 16.5}" text-anchor="middle" font-family="${FONT}" font-size="12.5" font-weight="600" fill="${green ? c.ok : c.accent}">${esc(t)}</text>`;
-    cx += w + 8;
-  }
-  return out;
-};
 const frame = (c: Pal, w: number, h: number, label: string, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}">
 ${CSS}
@@ -87,89 +78,106 @@ const eyebrow = (c: Pal, text: string, title: string) =>
   `<circle cx="34" cy="38" r="4" fill="${c.ok}"/><text x="46" y="43" font-family="${MONO}" font-size="13" font-weight="700" letter-spacing="2.5" fill="${c.accent}">${esc(text)}</text>` +
   `<text x="30" y="74" font-family="${FONT}" font-size="23" font-weight="800" letter-spacing="-.3" fill="${c.title}">${esc(title)}</text>`;
 
-/** The request path as numbered steps on a lit rail, and the barred path under it. */
+/** What the pictures name, each checked against the code by test/docs-hero.test.ts. */
+export const SHOWN = {
+  policy: ["ap.alone_eur", "approval.four_eyes_eur", "approval.two_people_multiple", "approval.device_bound", "approval.aaguids", "approval.cooldown_minutes"],
+  tools: ["company_overview", "pending_approvals", "explain_payment", "payment_audit_trail", "route_money_out", "propose_invoice_payment"],
+  prompts: ["cfo_weekly_brief", "needs_face_id", "cash_outlook"],
+  events: ["approval.needed", "payment.paid", "books.closed"],
+} as const;
+
+const mono = (c: Pal, x: number, y: number, t: string, col: string, size = 13, weight = 500) => `<text x="${x}" y="${y}" font-family="${MONO}" font-size="${size}" font-weight="${weight}" fill="${col}">${esc(t)}</text>`;
+const tag = (c: Pal, x: number, y: number, t: string, col: string) => { const w = Math.round(t.length * 7.4 + 16); return { w, svg: `<rect x="${x}" y="${y}" width="${w}" height="20" rx="6" fill="${c.chip}" stroke="${col}" stroke-opacity=".55"/><text x="${x + w / 2}" y="${y + 14}" text-anchor="middle" font-family="${MONO}" font-size="11.5" font-weight="700" fill="${col}">${esc(t)}</text>` }; };
+
+/** The protocol, as a trace: every message from the AI client to the rail, grouped by phase, on a lit rail. */
 export function aiSvg(theme: Theme): string {
   const c = C[theme];
-  const X = 58, CARD = 92, W = 516, H = 104, GAP = 20, TOP = 104;
-  const steps = [
-    { n: "1", icon: "ai", title: "Your AI asks", sub: "Claude, ChatGPT, Cursor, VS Code, any MCP client", tags: ["read", "propose"] },
-    { n: "2", icon: "plug", title: "/mcp signs it in", sub: "OAuth with PKCE, a token scoped to one company", tags: [`${HERO_FACTS.readTools} read tools`, `${HERO_FACTS.proposeTools} propose tools`] },
-    { n: "3", icon: "shield", title: "Purser checks it in code", sub: "limits, payee on file, duplicates, fraud, reserves", tags: ["proposal filed"] },
-    { n: "4", icon: "face", title: "The CFO signs with Face ID", sub: "a passkey over the SHA-256 of the exact terms", tags: ["1 cent changed: refused"], green: true },
-    { n: "5", icon: "bank", title: "The rail pays, once", sub: "Airwallex · Visa via Airi · Alta, test money", tags: ["one request id, one transfer"], green: true },
+  type Row = { lane: string; msg: string; res: string; green?: boolean; red?: boolean };
+  const phases: { name: string; rows: Row[] }[] = [
+    { name: "CONNECT", rows: [
+      { lane: "client → /mcp", msg: `POST /mcp {"method":"initialize"}`, res: `← 401 WWW-Authenticate: Bearer resource_metadata=…` },
+      { lane: "client → oauth", msg: "/oauth/register · /authorize (PKCE S256) · /token", res: "← access token · read, or read + propose" },
+      { lane: "client → /mcp", msg: `tools/list · prompts/list`, res: `← ${HERO_FACTS.tools} tools (${HERO_FACTS.readTools} read, ${HERO_FACTS.proposeTools} propose) · ${HERO_FACTS.prompts} prompts` },
+    ] },
+    { name: "PROPOSE", rows: [
+      { lane: "client → /mcp", msg: `tools/call propose_invoice_payment {invoice_id}`, res: "← proposal P-… filed, never paid by a tool" },
+      { lane: "engine", msg: "limits · payee on file · duplicate · fraud · floors", res: "→ terms_sha256 = SHA-256(canonical terms)" },
+    ] },
+    { name: "SIGN", rows: [
+      { lane: "engine → CFO", msg: "webhook approval.needed · x-purser-signature", res: "HMAC-SHA256 over t.body, no secret inside" },
+      { lane: "CFO device", msg: `WebAuthn get(), challenge = SHA-256(`, res: `  "purser/approve/v1" ‖ terms_sha256 )  · 1¢ off: refused`, green: true },
+    ] },
+    { name: "PAY", rows: [
+      { lane: "engine → rail", msg: "POST /api/v1/transfers/create", res: "{ request_id, metadata.approval_sha256 }", green: true },
+      { lane: "timeout", msg: "no answer: row stays SUBMITTING", res: "retry looks request_id up · adopts · never resends blind", red: true },
+    ] },
+    { name: "PROVE", rows: [
+      { lane: "engine", msg: "audit checkpoint · sig_scheme ed25519+ml-dsa-65", res: "→ webhook payment.paid · /verify offline", green: true },
+    ] },
   ];
-  const y = (i: number) => TOP + i * (H + GAP);
-  const railTop = y(0) + H / 2, railBot = y(4) + H / 2;
-  const cards = steps.map((s, i) => {
-    const yy = y(i), g = !!s.green;
-    return `<g filter="url(#sh)"><rect x="${CARD}" y="${yy}" width="${W}" height="${H}" rx="18" fill="${c.card}" stroke="${g ? c.ok : c.line}" stroke-opacity="${g ? 0.45 : 1}" stroke-width="1.3"/></g>` +
-      icon(s.icon, CARD + 18, yy + 18, 44, g ? "green" : "blue") +
-      `<text x="${CARD + 76}" y="${yy + 36}" font-family="${FONT}" font-size="18.5" font-weight="800" fill="${c.title}">${esc(s.title)}</text>` +
-      `<text x="${CARD + 76}" y="${yy + 58}" font-family="${FONT}" font-size="13.5" fill="${c.sub}">${esc(s.sub)}</text>` +
-      chips(c, CARD + 76, yy + 68, s.tags, g) +
-      `<circle cx="${X}" cy="${yy + H / 2}" r="16" fill="${c.card2}" stroke="${g ? c.ok : c.accent}" stroke-width="2"/>` +
-      `<text x="${X}" y="${yy + H / 2 + 5}" text-anchor="middle" font-family="${MONO}" font-size="14" font-weight="800" fill="${g ? c.ok : c.accent}">${s.n}</text>`;
-  }).join("");
-  const barY = y(4) + H + 22;
+  const X = 40, L = 70, RH = 66, PH = 34;
+  let y = 108; let rows = ""; let rail0 = 0, rail1 = 0;
+  for (const p of phases) {
+    rows += mono(c, L, y + 14, p.name, c.faint, 11.5, 700);
+    rows += `<path d="M${L + p.name.length * 8 + 10} ${y + 10} H610" stroke="${c.line}" stroke-width="1"/>`;
+    y += PH - 8;
+    for (const r of p.rows) {
+      const col = r.red ? c.bad : r.green ? c.ok : c.accent;
+      if (!rail0) rail0 = y + 22;
+      rail1 = y + 22;
+      const t = tag(c, L, y + 6, r.lane, col);
+      rows += `<rect x="${L - 8}" y="${y}" width="${610 - L + 8}" height="${RH - 10}" rx="12" fill="${c.card}" stroke="${r.red ? c.bad : c.line}" stroke-opacity="${r.red ? 0.5 : 1}" ${r.red ? 'stroke-dasharray="5 4"' : ""}/>` +
+        `<circle cx="${X}" cy="${y + 22}" r="6" fill="${c.card2}" stroke="${col}" stroke-width="2"/>` + t.svg +
+        mono(c, L + t.w + 10, y + 20, r.msg, c.title, 12.5, 600) + mono(c, L, y + 44, r.res, r.red ? c.bad : r.green ? c.ok : c.sub, 12, 500);
+      y += RH;
+    }
+    y += 6;
+  }
   const body = `
-${eyebrow(c, "ANY AI · ONE PATH TO MONEY", "How an AI request becomes a payment")}
-<ellipse class="halo" cx="330" cy="${(railTop + railBot) / 2}" rx="320" ry="300" fill="url(#h)"/>
-<path d="M${X} ${railTop} V${railBot}" stroke="url(#rl)" stroke-width="2.5" opacity=".35"/>
-<path class="rail" d="M${X} ${railTop} V${railBot}" stroke="url(#rl)" stroke-width="2.5"/>
-<circle class="pkt" r="6" fill="${c.ok}" style="offset-path:path('M${X} ${railTop} V${railBot}')"/>
-${cards}
-<circle class="ping" cx="${X}" cy="${railBot}" r="16" fill="none" stroke="${c.ok}" stroke-width="1.6"/>
-<g class="lock"><rect x="${CARD}" y="${barY}" width="${W}" height="56" rx="16" fill="${c.badSoft}" stroke="${c.bad}" stroke-opacity=".5" stroke-dasharray="5 5"/></g>
-${icon("lock", CARD + 14, barY + 10, 36, "red")}
-<text x="${CARD + 64}" y="${barY + 25}" font-family="${FONT}" font-size="15.5" font-weight="800" fill="${c.bad}">No tool approves or pays</text>
-<text x="${CARD + 64}" y="${barY + 45}" font-family="${FONT}" font-size="13" fill="${c.sub}">for any token: from step 1 to step 5 only through the CFO's passkey</text>`;
-  return frame(c, 640, barY + 86, `How an AI request becomes a payment: 1, your AI asks (Claude, ChatGPT, Cursor, VS Code); 2, /mcp signs it in with OAuth (${HERO_FACTS.readTools} read tools, ${HERO_FACTS.proposeTools} propose tools); 3, Purser checks limits, payee, duplicates and fraud in code and files a proposal; 4, the CFO signs the exact terms with Face ID, and one changed cent is refused; 5, the rail (Airwallex, Visa via Airi, Alta, test money) pays once. No tool approves or pays.`, body);
+${eyebrow(c, "MCP · OAUTH · WEBAUTHN · AIRWALLEX", "One payment, every message on the wire")}
+<ellipse class="halo" cx="330" cy="${(rail0 + rail1) / 2}" rx="330" ry="${(rail1 - rail0) / 2 + 60}" fill="url(#h)"/>
+<path d="M${X} ${rail0} V${rail1}" stroke="url(#rl)" stroke-width="2.4" opacity=".35"/>
+<path class="rail" d="M${X} ${rail0} V${rail1}" stroke="url(#rl)" stroke-width="2.4"/>
+<circle class="pkt" r="5.5" fill="${c.ok}" style="offset-path:path('M${X} ${rail0} V${rail1}')"/>
+${rows}
+<text x="30" y="${y + 18}" font-family="${FONT}" font-size="13" fill="${c.sub}">No tool approves, pays or changes a limit, for any token. Test money only.</text>`;
+  return frame(c, 640, y + 44, `One payment, every message: the client calls POST /mcp initialize and gets 401 with the OAuth resource metadata; it registers, authorizes with PKCE S256 and gets a token for read and propose; tools/list gives ${HERO_FACTS.tools} tools (${HERO_FACTS.readTools} read, ${HERO_FACTS.proposeTools} propose) and ${HERO_FACTS.prompts} prompts; tools/call propose_invoice_payment files a proposal; the engine checks limits, payee, duplicates, fraud and floors and hashes the canonical terms; a signed webhook approval.needed reaches the CFO, whose WebAuthn assertion signs SHA-256("purser/approve/v1" ‖ terms_sha256), and one changed cent is refused; the engine calls POST /api/v1/transfers/create with the request_id and metadata.approval_sha256; on a timeout the row stays SUBMITTING and a retry looks the request_id up and adopts the transfer, never resending blind; an audit checkpoint is signed ed25519+ml-dsa-65 and payment.paid goes out. No tool approves or pays.`, body);
 }
 
-/** Three layers: your systems in, Purser's controls, the money out through the CFO's Face ID. */
-export const HUB_IN = [
-  { icon: "ai", label: "AI over MCP" }, { icon: "api", label: "REST API · SDKs" }, { icon: "bolt", label: "Webhooks" },
-  { icon: "flow", label: "n8n · Zapier · Make" }, { icon: "chat", label: "Slack · Teams" }, { icon: "book", label: "Accounting" },
-  { icon: "doc", label: "Peppol · ISO 20022" }, { icon: "log", label: "Full export" },
-] as const;
-export const HUB_CORE = ["Limits and policy", "Payee and fraud checks", "Duplicate guard", "Signed audit log"] as const;
-export const HUB_RAILS = ["Airwallex sandbox", "Visa via Airi", "Alta testnet"] as const;
-
+/** What developers and AI tools can set, call and build on, in code cards with the names the code uses. */
 export function hubSvg(theme: Theme): string {
   const c = C[theme];
-  const tileW = 284, tileH = 52, tx = [30, 326], ty0 = 132;
-  const tiles = HUB_IN.map((t, i) => {
-    const x = tx[i % 2]!, y = ty0 + Math.floor(i / 2) * (tileH + 12);
-    return `<rect x="${x}" y="${y}" width="${tileW}" height="${tileH}" rx="14" fill="${c.card}" stroke="${c.line}" stroke-width="1.2"/>${icon(t.icon, x + 10, y + 9, 34)}<text x="${x + 56}" y="${y + 32}" font-family="${FONT}" font-size="15" font-weight="700" fill="${c.title}">${esc(t.label)}</text>`;
-  }).join("");
-  const l1Bot = ty0 + 4 * (tileH + 12) - 12;
-  const cy = l1Bot + 52, ch = 170;
-  const core = HUB_CORE.map((t, i) => {
-    const x = 54 + (i % 2) * 280, y = cy + 82 + Math.floor(i / 2) * 38;
-    return `<circle cx="${x + 6}" cy="${y + 13}" r="4.5" fill="${c.ok}"/><text x="${x + 20}" y="${y + 18}" font-family="${FONT}" font-size="15" font-weight="600" fill="${c.title}">${esc(t)}</text>`;
-  }).join("");
-  const gy = cy + ch + 30, ry = gy + 74;
-  const rw = Math.round((580 - 16) / 3);
-  const rails = HUB_RAILS.map((t, i) => { const x = 30 + i * (rw + 8); return `<rect x="${x}" y="${ry}" width="${rw}" height="52" rx="14" fill="${c.card}" stroke="${c.ok}" stroke-opacity=".5" stroke-width="1.3"/>${icon("bank", x + 10, ry + 9, 34, "green")}<text x="${x + 52}" y="${ry + 31}" font-family="${FONT}" font-size="13.5" font-weight="700" fill="${c.title}">${esc(t)}</text>`; }).join("");
-  const flowIn = [120, 240, 400, 520].map((x) => `<path class="in" d="M${x} ${l1Bot + 6} V${cy - 6}" stroke="${c.accent}" stroke-width="2" stroke-linecap="round"/>`).join("");
+  type Card = { title: string; sub: string; ic: string; lines: string[]; green?: boolean };
+  const cards: Card[] = [
+    { title: "Policy as code", sub: "the CFO's limits, read by every agent", ic: "shield", lines: SHOWN.policy.map((k) => `${k}`) },
+    { title: `MCP · ${HERO_FACTS.tools} tools · ${HERO_FACTS.prompts} prompts`, sub: "any MCP client, OAuth or a scoped token", ic: "ai", lines: [...SHOWN.tools.map((t) => `${t}()`), ...SHOWN.prompts.map((p) => `/${p}`)] },
+    { title: "Events out", sub: "one HTTPS URL per company, signed", ic: "bolt", lines: [...SHOWN.events, "x-purser-signature:", "  t=<s>,v1=HMAC-SHA256(t.body)"] },
+    { title: "SDKs and APIs", sub: "build your own agent or connector", ic: "api", lines: ["npm i purser-client", "REST · OpenAPI 3.1", "Python client", "A2A Agent Card", "n8n node"] },
+  ];
+  const colW = 284, x0 = [30, 326];
+  let out = ""; const top = 108; let maxY = top;
+  const colY = [top, top];
+  for (const [i, k] of cards.entries()) {
+    const col = i % 2, x = x0[col]!, y = colY[col]!;
+    const h = 76 + k.lines.length * 21 + 14;
+    out += `<g filter="url(#sh)"><rect x="${x}" y="${y}" width="${colW}" height="${h}" rx="16" fill="${c.card}" stroke="${c.line}" stroke-width="1.3"/></g>` +
+      `<rect x="${x}" y="${y}" width="${colW}" height="58" rx="16" fill="${c.card2}"/><rect x="${x}" y="${y + 42}" width="${colW}" height="16" fill="${c.card2}"/>` +
+      icon(k.ic, x + 12, y + 11, 36) +
+      `<text x="${x + 58}" y="${y + 27}" font-family="${FONT}" font-size="15" font-weight="800" fill="${c.title}">${esc(k.title)}</text>` +
+      `<text x="${x + 58}" y="${y + 45}" font-family="${FONT}" font-size="11.5" fill="${c.sub}">${esc(k.sub)}</text>` +
+      k.lines.map((l, j) => mono(c, x + 16, y + 82 + j * 21, l, l.startsWith("/") ? c.ok : l.startsWith(" ") || l.endsWith(":") ? c.sub : c.accent, 12.5, 600)).join("");
+    colY[col] = y + h + 14; maxY = Math.max(maxY, colY[col]!);
+  }
+  const by = maxY + 4;
   const body = `
-${eyebrow(c, "EVERY WAY IN · ONE WAY OUT", "Connect anything. Money moves one way.")}
-<text x="30" y="${ty0 - 14}" font-family="${MONO}" font-size="11.5" font-weight="700" letter-spacing="2" fill="${c.faint}">YOUR SYSTEMS · READ, PROPOSE, NOTIFY, EXPORT</text>
-${tiles}
-${flowIn}
-<ellipse class="halo" cx="320" cy="${cy + ch / 2}" rx="300" ry="130" fill="url(#h)"/>
-<g filter="url(#sh)"><rect x="30" y="${cy}" width="580" height="${ch}" rx="20" fill="${c.card}" stroke="${c.accent}" stroke-opacity=".55" stroke-width="1.6"/></g>
-${icon("shield", 50, cy + 18, 44)}
-<text x="108" y="${cy + 38}" font-family="${FONT}" font-size="21" font-weight="800" fill="${c.title}">Purser</text>
-<text x="108" y="${cy + 59}" font-family="${FONT}" font-size="13.5" fill="${c.sub}">the control layer between agents and money, in code</text>
-${core}
-<path d="M320 ${cy + ch} V${ry - 6}" stroke="${c.ok}" stroke-width="2.5"/>
-<circle class="pkt" r="6" fill="${c.ok}" style="offset-path:path('M320 ${cy + ch} V${ry}')"/>
-<rect x="196" y="${gy}" width="248" height="40" rx="20" fill="${c.card2}" stroke="${c.ok}" stroke-width="1.6"/>
-${icon("face", 204, gy + 6, 28, "green")}<text x="242" y="${gy + 25}" font-family="${FONT}" font-size="14.5" font-weight="800" fill="${c.ok}">CFO's Face ID, exact terms</text>
-<text x="30" y="${ry - 12}" font-family="${MONO}" font-size="11.5" font-weight="700" letter-spacing="2" fill="${c.faint}">THE MONEY · TEST MONEY ONLY</text>
-${rails}`;
-  return frame(c, 640, ry + 84, `Connect anything, money moves one way. Your systems (AI over MCP, the REST API and SDKs, webhooks, n8n, Zapier and Make, Slack and Teams, accounting, Peppol and ISO 20022, the full export) read, propose, notify or export. Purser enforces limits and policy, payee and fraud checks, the duplicate guard and a signed audit log in code. Money goes out to the rails (Airwallex sandbox, Visa via Airi, Alta testnet) only after the CFO's Face ID over the exact terms.`, body);
+${eyebrow(c, "BUILD ON PURSER", "What you can set, call and build")}
+<ellipse class="halo" cx="320" cy="${(top + by) / 2}" rx="330" ry="${(by - top) / 2 + 40}" fill="url(#h)"/>
+${out}
+<g class="lock"><rect x="30" y="${by}" width="580" height="60" rx="16" fill="${c.badSoft}" stroke="${c.bad}" stroke-opacity=".5" stroke-dasharray="5 5"/></g>
+${icon("lock", 44, by + 12, 36, "red")}
+<text x="94" y="${by + 26}" font-family="${FONT}" font-size="15" font-weight="800" fill="${c.bad}">The boundary nothing here crosses</text>
+<text x="94" y="${by + 46}" font-family="${MONO}" font-size="12" fill="${c.sub}">keys read and propose · only the CFO's passkey approves</text>`;
+  return frame(c, 640, by + 90, `Build on Purser. Policy as code, the CFO's limits every agent reads: ${SHOWN.policy.join(", ")}. MCP with ${HERO_FACTS.tools} tools and ${HERO_FACTS.prompts} prompts, among them ${SHOWN.tools.join(", ")} and the prompts ${SHOWN.prompts.join(", ")}. Events out, signed with HMAC-SHA256: ${SHOWN.events.join(", ")}. SDKs and APIs: purser-client on npm, REST with OpenAPI 3.1, a Python client, an A2A Agent Card and an n8n node. The boundary: keys read and propose; only the CFO's passkey approves.`, body);
 }
 
 export const heroFile = (kind: "ai" | "hub", theme: Theme) => `docs/assets/docs/${kind}-flow-${theme}.svg`;
@@ -194,8 +202,8 @@ export const HERO_PAGES = [
   { page: "docs/connections.md", kind: "hub", after: "</div>" },
 ] as const;
 export const HERO_ALT = {
-  ai: "Any AI connects through /mcp with OAuth and reads or proposes in Purser; only the CFO's Face ID over the exact terms lets a rail pay; no tool approves or pays (animated)",
-  hub: "Purser in the middle: AI over MCP, the REST API, webhooks, no-code tools, Slack and Teams, accounting exports, Peppol and ISO 20022 around it; money goes out to the payment rails only after the CFO's Face ID (animated)",
+  ai: "One payment, every message on the wire: MCP initialize and OAuth with PKCE, tools/list, tools/call propose_invoice_payment, the engine's checks and terms hash, the signed approval.needed webhook, the CFO's WebAuthn signature over the exact terms, transfers/create with request_id and approval_sha256, the lookup after a timeout, the signed audit checkpoint (animated)",
+  hub: "Build on Purser: the CFO's policy keys, the MCP tools and prompts, the signed events, the SDKs and APIs, and the boundary that keys read and propose while only the CFO's passkey approves (animated)",
 } as const;
 
 if (import.meta.url === `file://${process.argv[1]}`) {

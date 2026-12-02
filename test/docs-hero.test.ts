@@ -4,7 +4,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
-import { HERO_ALT, HERO_FACTS, HERO_PAGES, heroPicture, heroSvgs } from "../scripts/docs-hero-svg.js";
+import { HERO_ALT, HERO_FACTS, HERO_PAGES, SHOWN, heroPicture, heroSvgs } from "../scripts/docs-hero-svg.js";
+import { execFileSync } from "node:child_process";
 import { PROMPTS, READ_TOOLS, toolsFor } from "../cloud/src/claude/mcp.js";
 import type { Caller } from "../cloud/src/auth.js";
 
@@ -28,6 +29,15 @@ describe("the developer pages' architecture pictures", () => {
   it("state the MCP server's own counts", () => {
     const all = toolsFor({ purpose: "claude-propose" } as unknown as Caller);
     expect(HERO_FACTS).toEqual({ tools: all.length, readTools: READ_TOOLS.length, proposeTools: all.length - READ_TOOLS.length, prompts: PROMPTS.length });
+  });
+
+  it("name only what the code has: policy keys, tools, prompts and events", () => {
+    const tools = toolsFor({ purpose: "claude-propose" } as unknown as Caller).map((t) => t.name);
+    for (const t of SHOWN.tools) expect(tools).toContain(t);
+    for (const p of SHOWN.prompts) expect(PROMPTS.map((x) => x.name)).toContain(p);
+    const grep = (needle: string, dirs: string[]) => execFileSync("git", ["grep", "-l", "-F", `"${needle}"`, "--", ...dirs], { encoding: "utf8" }).trim().length > 0;
+    for (const k of SHOWN.policy) expect({ k, inPolicy: grep(k, ["src/policy"]) }).toEqual({ k, inPolicy: true });
+    for (const e of SHOWN.events) expect({ e, inCloud: grep(e, ["cloud/src"]) }).toEqual({ e, inCloud: true });
   });
 
   it("have no script, nothing outside, an animation reduced motion stops, valid attributes, and stay small", () => {

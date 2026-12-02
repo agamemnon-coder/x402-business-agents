@@ -12,7 +12,7 @@
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/ai-flow-dark.svg"><img src="assets/docs/ai-flow-light.svg" alt="Any AI connects through /mcp with OAuth and reads or proposes in Purser; only the CFO's Face ID over the exact terms lets a rail pay; no tool approves or pays (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/docs/ai-flow-dark.svg"><img src="assets/docs/ai-flow-light.svg" alt="One payment, every message on the wire: MCP initialize and OAuth with PKCE, tools/list, tools/call propose_invoice_payment, the engine's checks and terms hash, the signed approval.needed webhook, the CFO's WebAuthn signature over the exact terms, transfers/create with request_id and approval_sha256, the lookup after a timeout, the signed audit checkpoint (animated)" width="100%"></picture>
 
 The reference for any MCP client (Claude, other assistants, agent frameworks): how to connect, every tool with its
 annotations, the resources and prompts, the error codes, and the safety model. **Read and propose only.** No tool
