@@ -16,7 +16,7 @@ export const SLUG = "ai-engineering";
 /** What the page and its picture state; test/ai-engineering.test.ts reads each from the workflows and the code. */
 export const FACTS = {
   model: "claude-opus-5-5",
-  key: "KIT11_ANTHROPIC_API_KEY",
+  envName: "KIT11_ANTHROPIC_API_KEY",
   /** The payables agents under src/ap (read.ts, checkerAgent.ts, coderAgent.ts, payerAgent.ts). */
   payablesAgents: ["Reader", "Checker", "Coder", "Payer"],
   /** .github/workflows/claude.yml: who may start @claude (the event's author_association), its turns and minutes. */

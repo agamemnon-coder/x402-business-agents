@@ -48,7 +48,7 @@ describe("its facts are the workflows'", () => {
   it("every Claude workflow uses the model and the key the page names, through the action it names", () => {
     for (const [p, action] of [[FACTS.mention.workflow, FACTS.mention.action], [FACTS.audit.workflow, FACTS.audit.action], [FACTS.review.workflow, FACTS.review.action]] as const) {
       const t = read(p);
-      expect({ p, model: t.includes(FACTS.model), key: t.includes(`secrets.${FACTS.key}`), action: new RegExp(`uses: ${action}@[0-9a-f]{40} `).test(t) }).toEqual({ p, model: true, key: true, action: true });
+      expect({ p, model: t.includes(FACTS.model), key: t.includes(`secrets.${FACTS.envName}`), action: new RegExp(`uses: ${action}@[0-9a-f]{40} `).test(t) }).toEqual({ p, model: true, key: true, action: true });
       expect(md).toContain(`(../${p})`);
     }
   });
