@@ -12,6 +12,8 @@ import type { NameCheckView, PasskeyFinished } from "../../../src/engine/host.js
 import type { AloneDeclined, PaidAlone } from "../../../src/ap/pay.js";
 import type { AwxView } from "../../../src/engine/awxActions.js";
 import type { CheckpointHealth } from "../../../src/audit/checkpointer.js";
+import type { PaymentDossier } from "../../../src/dossier/dossier.js";
+import type { ShadowReport } from "../../../src/shadow/replay.js";
 import type { ConfirmationMessage } from "../alerts.js";
 
 export type { AwxView, NameCheckView, PasskeyFinished };
@@ -167,6 +169,15 @@ export interface EngineApi {
   exportBatch(): Promise<{ format: "purser.cloud-sync/v1"; company: string; made_at: string; batches: Record<string, unknown>[] }>;
   /** The same records as an A4 PDF a person reads (src/engine/recordsPdf.ts). */
   exportPdf(): Promise<Uint8Array>;
+  /** A payment's authorisation dossier (src/dossier/dossier.ts), for an auditor or a bank dispute: read only; null when the engine holds no such payment. */
+  dossier(id: string): Promise<PaymentDossier | null>;
+  /** The same dossier as an A4 PDF (src/dossier/pdf.ts); null when the engine holds no such payment. */
+  dossierPdf(id: string): Promise<Uint8Array | null>;
+  /**
+   * Shadow mode (src/shadow/replay.ts): a CSV of past paid invoices replayed through the checks under this company's CFO
+   * policy in force (aloneLimit: for this replay only). Code only: no model, no rail, nothing written.
+   */
+  shadow(csv: string, o: { aloneLimit?: string | null }): Promise<{ ok: true; report: ShadowReport } | { ok: false; reason: string }>;
 }
 
 /**
@@ -182,4 +193,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "addSupplier", "proposeBatch", "depositIn", "airwallex"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow"] as const);

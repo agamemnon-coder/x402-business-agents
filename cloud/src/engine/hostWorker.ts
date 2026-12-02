@@ -267,6 +267,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     airwallex: async () => acts.view(),
     exportBatch: async () => host.exportBatch(),
     exportPdf: async () => host.exportPdf(),
+    dossier: async (id) => host.dossier(id),
+    dossierPdf: async (id) => host.dossierPdf(id),
+    shadow: async (csv, o) => host.shadow(csv, o),
     // The object does this itself (it must also forget this host); here for the interface's sake.
     wipe: async () => { await storage.deleteAll(); },
   };

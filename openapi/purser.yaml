@@ -3860,6 +3860,35 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/proposals/{id}/dossier":
+    get:
+      operationId: getPaymentDossier
+      tags:
+        - Engine (payments)
+      summary: "One payment's authorisation dossier, for an auditor or a bank dispute (a proposal's id, or its invoice's): the payee and amount, the exact terms and their hash, who signed them (passkey id and label) and when, the CFO policy in force when filed and signed, the checks that ran and their results, the rail's transfer id and status, the audit rows with the chain head and the latest signed checkpoint, and how to check it offline (npm run dossier -- --verify). Answers { dossier }; ?format=pdf answers it as an A4 PDF. Read only. Test money only."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/passkey/start":
     post:
       operationId: startApprovalPasskey
@@ -4563,6 +4592,29 @@ paths:
       tags:
         - Engine (payments)
       summary: "One file of the archive, ?path= as the list gives it; 404 for a path the archive's index does not list."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/shadow":
+    post:
+      operationId: runShadowMode
+      tags:
+        - Engine (payments)
+      summary: "Shadow mode, the back-test: past paid supplier invoices as a CSV body (Content-Type: text/csv, at most 2 MB; the columns and their variants: docs/shadow/README.md) replayed oldest first through Purser's checks under the company's CFO policy in force: for each row what Purser would have done (paid alone within the limit, sent to the CFO, held for a person) and why, and a summary (duplicates, IBAN changes, amounts above usual, totals by outcome). ?alone_limit=<EUR amount> or none sets the limit for this replay only. Answers { report }; ?format=md or html answers the report as a page. Code only: no model, no rail, nothing written. A file it cannot read: 400 with the line. Test money only."
       security:
         - bearer:
             - read

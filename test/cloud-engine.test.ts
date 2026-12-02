@@ -59,7 +59,7 @@ beforeAll(async () => {
 afterAll(() => c.close());
 
 describe("the route table", () => {
-  it("holds the engine's twenty-nine routes, each with what it needs", () => {
+  it("holds the engine's thirty-one routes, each with what it needs", () => {
     expect(ENGINE_ROUTES.map((r) => `${r.method} ${r.path} ${r.need}`)).toEqual([
       "GET /v1/engine read",
       // 30 Nov: the AP clerk (docs/security/roles.md) uploads too; admin covers ap. The exceptions queue and the clerk's work.
@@ -71,6 +71,8 @@ describe("the route table", () => {
       "GET /v1/engine/invoices read",
       "POST /v1/engine/invoices/{id}/pay propose",
       "GET /v1/engine/proposals/{id} read",
+      // v1.7.0: a payment's authorisation dossier, read only (src/dossier/dossier.ts).
+      "GET /v1/engine/proposals/{id}/dossier read",
       "POST /v1/engine/passkey/start approve",
       "POST /v1/engine/passkey/finish approve",
       // 2 Dec (approver continuity): stopping an approval key; the route checks who (an owner, or an approver past their
@@ -97,6 +99,8 @@ describe("the route table", () => {
       "GET /v1/engine/events read",
       "GET /v1/engine/vault read",
       "GET /v1/engine/vault/file read",
+      // v1.7.0: shadow mode, past paid invoices replayed through the checks; code only, nothing written (src/shadow/).
+      "POST /v1/engine/shadow read",
     ]);
     // One block: nothing else stands between them.
     const first = ROUTES.indexOf(ENGINE_ROUTES[0]!);
@@ -336,7 +340,8 @@ describe("try again: a payment whose execution failed, run once more over HTTP",
 });
 
 describe("the cloud's own gates", () => {
-  const posts = ENGINE_ROUTES.filter((r) => r.method === "POST");
+  // Shadow mode is a POST that reads (a CSV in, a report out; test/cloud-engine-dossier-shadow.test.ts runs it with a read key and a viewer).
+  const posts = ENGINE_ROUTES.filter((r) => r.method === "POST" && r.path !== "/v1/engine/shadow");
   // The file route answers 404 without a path; every other read answers by itself.
   const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file");
 
@@ -556,7 +561,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(29); // 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(31); // v1.7.0: the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });
