@@ -67,7 +67,10 @@ export const diskRepo = (root = "."): Repo => ({
 const MAX_FIELD = 4000;
 /** Claude's text, bounded and with no HTML comment to hide text in. */
 export function clean(s: unknown, max = MAX_FIELD): string {
-  const t = String(s ?? "").replace(/\r/g, "").replace(/<!--|-->/g, "").trim();
+  let t = String(s ?? "").replace(/\r/g, "");
+  // Until none is left: removing one marker can join the halves of another ("<!-<!---->-" leaves "<!--").
+  for (let prev = ""; prev !== t; ) { prev = t; t = t.replace(/<!--|--!?>/g, ""); }
+  t = t.trim();
   return t.length > max ? `${t.slice(0, max)} …(cut)` : t;
 }
 const oneLine = (s: unknown, max = 200) => clean(s, max).replace(/\s+/g, " ");

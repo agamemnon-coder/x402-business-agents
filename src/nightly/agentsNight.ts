@@ -565,7 +565,7 @@ export const exitCode = (r: Pick<NightRecord, "status">): number => (r.status ==
 
 // ── The record in words ──
 
-const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+const cell = (s: string) => s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\n/g, " ");
 const usd = (n: number) => `$${n.toFixed(4)}`;
 
 /** The record as Markdown: the same bytes for the same record (test/agents-night.test.ts holds the committed one to it). */

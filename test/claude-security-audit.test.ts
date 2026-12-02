@@ -177,6 +177,8 @@ describe("scripts/ai-audit-sarif.ts", () => {
   it("bounds each field and hides nothing in an HTML comment", () => {
     expect(clean("a <!-- hidden --> b")).toBe("a  hidden  b");
     expect(clean("x".repeat(5000)).length).toBeLessThan(4100);
+    // Nested and the "--!>" end: no HTML comment marker survives, however they are split (CodeQL js/incomplete-multi-character-sanitization).
+    for (const s of ["<!-<!---->- x", "a <!-- b --!> c", "<<!--!--a--!-->>"]) expect({ s, left: /<!--|--!?>/.test(clean(s)) }).toEqual({ s, left: false });
   });
 
   it("reads the structured output from the action's execution file (the last result), never from an env value", () => {
