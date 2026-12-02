@@ -11,6 +11,9 @@
 //     that limit, the policy change's own signature (finding 7);
 //   - a typed hash prefix (cli, web, telegram): only while no passkey is enrolled, as decide() allows it.
 // One signature check per signer, per execution; the audit chain is not hashed again for it.
+// Since 2 Dec (approver continuity, money-path review) a signature counts before a proposal begins only while its key
+// (passkey or security key) is still ACTIVE: a key revoked, replaced or erased signs nothing that has not run. An
+// EXECUTING or EXECUTED proposal keeps the signatures it began on (a resume finishes it; verify reads it as signed).
 // Since the outside audit (finding 1.3) a passkey row counts only with its enrolment seal (src/passkey/seal.ts), a MAC
 // with a key outside the ledger, so a public key written into the database signs nothing here. What this does not close:
 // whoever can write the database file can still change the policy rows that decide how many people must sign, and,
@@ -60,8 +63,14 @@ function named(approver: string): { people: string[]; securityKey: boolean } {
   return { people, securityKey: /\(passkey and security key\)/.test(approver) };
 }
 
-/** Each stored signature of `table` for these exact terms that verifies against its own pinned key: whose key it is. */
-function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_assertions", p: Proposal, signed: string, keyOf: (id: string) => (PinnedKey & { label: string; enrolled_at: string }) | string | null): { labels: Set<string>; problem: string | null; rows: number } {
+/**
+ * Each stored signature of `table` for these exact terms that verifies against its own pinned key: whose key it is.
+ * `live` (2 Dec, approver continuity): the proposal has not begun (approved, held, blocked, failed before it paid), so a
+ * signature counts only while its key is still ACTIVE: a key revoked, replaced or erased since signs nothing that has not
+ * run, even if nothing sent the proposal back (src/engine/host.ts voidSignedBy). Once a payment is EXECUTING or EXECUTED
+ * its signatures stand as they were made: a resume finishes it, and verify still reads what ran as signed.
+ */
+function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_assertions", p: Proposal, signed: string, keyOf: (id: string) => (PinnedKey & { label: string; enrolled_at: string; status?: string }) | string | null, live: boolean): { labels: Set<string>; problem: string | null; rows: number } {
   const where = table === "passkey_assertions" ? "AND outcome = 'APPROVED'" : "";
   let stored: { assertion_sha256: string; credential_id: string; assertion_json: string; verified_at: string }[];
   try {
@@ -76,6 +85,7 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
     let why: string | null;
     if (typeof key === "string") why = `signed by ${s.credential_id.slice(0, 8)}, but ${key}`;
     else if (!key) why = `signed by a key that is not enrolled (${s.credential_id.slice(0, 8)})`;
+    else if (live && key.status !== "ACTIVE") why = `signed by ${s.credential_id.slice(0, 8)}, whose key was revoked before the payment began: a signature counts only while its key is active`;
     else if (Date.parse(key.enrolled_at) > Date.parse(s.verified_at)) why = "signed before the key was enrolled";
     else {
       let response: AuthenticationResponseJSON | null = null;
@@ -95,7 +105,7 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
 }
 
 /** Why `p`'s passkey approval is not backed by verifying signatures over its exact terms, or null when it is. */
-function passkeyRefusal(db: DB, filed: Proposal, a: Approval, depth = 0): string | null {
+function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, depth = 0): string | null {
   const id = filed.proposal_id;
   if (!intact(filed, a)) return `${id}: the stored terms do not hash to the approved hash`;
   // The kind inside the signed terms, not the column beside them (which the hash does not cover).
@@ -114,10 +124,10 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, depth = 0): string
   const own = verifiedSigners(db, "passkey_assertions", p, signed, (cid) => {
     const pk = passkeyById(db, cid);
     return pk ? sealRefusal(db, pk) ?? pk : null;
-  });
+  }, live);
   if (own.labels.size === 0 && own.rows === 0 && depth === 0) {
     // A line of a signed batch has no signature of its own: the CFO signed the batch, whose terms list this line's hash.
-    const viaBatch = batchRefusal(db, p);
+    const viaBatch = batchRefusal(db, p, live);
     if (viaBatch === null) return null;
     if (viaBatch !== "not in a batch") return viaBatch;
   }
@@ -125,15 +135,15 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, depth = 0): string
   if (own.labels.size < needs) return `${id}: needs the passkey signatures of ${needs} different people, and ${own.labels.size} verif${own.labels.size === 1 ? "ies" : "y"}${own.problem ? ` (${own.problem})` : ""}`;
   if (securityKey) {
     const sk = verifiedSigners(db, "security_key_assertions", p, signed, (cid) => {
-      try { return (db.prepare("SELECT * FROM security_keys WHERE credential_id = ?").get(cid) as (PinnedKey & { label: string; enrolled_at: string }) | undefined) ?? null; } catch { return null; }
-    });
+      try { return (db.prepare("SELECT * FROM security_keys WHERE credential_id = ?").get(cid) as (PinnedKey & { label: string; enrolled_at: string; status: string }) | undefined) ?? null; } catch { return null; }
+    }, live);
     if (!people.some((person) => sk.labels.has(person) && own.labels.has(person))) return `${id}: approved with a passkey and a security key, but no stored security key signature of the same person verifies over its exact terms${sk.problem ? ` (${sk.problem})` : ""}`;
   }
   return null;
 }
 
 /** Null when `line` is in a batch the CFO signed (verifying signatures) whose signed terms list it with its exact hash. */
-function batchRefusal(db: DB, line: Proposal): string | null {
+function batchRefusal(db: DB, line: Proposal, live: boolean): string | null {
   const batches = db.prepare("SELECT batch_id FROM batch_lines WHERE proposal_id = ? AND terms_sha256 = ? ORDER BY batch_id DESC").all(line.proposal_id, line.terms_sha256) as { batch_id: string }[];
   if (batches.length === 0) return "not in a batch";
   let last = `${line.proposal_id}: no batch it is in was signed`;
@@ -147,7 +157,7 @@ function batchRefusal(db: DB, line: Proposal): string | null {
         .some((l) => l.proposal_id === line.proposal_id && l.terms_sha256 === line.terms_sha256);
     } catch { listed = false; }
     if (!listed) { last = `${line.proposal_id}: batch ${batch_id}'s signed terms do not list it with these terms`; continue; }
-    const why = passkeyRefusal(db, b, ba, 1);
+    const why = passkeyRefusal(db, b, ba, live, 1);
     if (why === null) return null;
     last = `${line.proposal_id} is a line of batch ${batch_id}: ${why}`;
   }
@@ -187,7 +197,8 @@ export function policyApprovalCheck(db: DB, proposalId: string, opts: { signatur
   if (opts.signature && limit.source.kind === "signed") {
     const lp = proposalOf(db, limit.source.proposal_id);
     const la = approvalOf(db, limit.source.proposal_id);
-    const why = lp && la ? passkeyRefusal(db, lp, la) : `${limit.source.proposal_id} has no approval`;
+    // The limit is a policy change that ran: its signature stands as it was made (not `live`).
+    const why = lp && la ? passkeyRefusal(db, lp, la, false) : `${limit.source.proposal_id} has no approval`;
     if (why) return no(`the limit to pay alone it stood on is not signed: ${why}`);
   }
   return { ok: true, limit };
@@ -201,7 +212,11 @@ export function approvalSignatureRefusal(db: DB, proposalId: string): string | n
   const p = proposalOf(db, proposalId);
   const a = approvalOf(db, proposalId);
   if (!p || !a) return `${proposalId} has no approval`;
-  if (a.method === "passkey") return passkeyRefusal(db, p, a);
+  if (a.method === "passkey") {
+    // Not begun yet (approved, held, blocked, failed before it paid): only active keys' signatures count (verifiedSigners).
+    const status = (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
+    return passkeyRefusal(db, p, a, status !== "EXECUTING" && status !== "EXECUTED");
+  }
   if (a.method === POLICY_METHOD) {
     const c = policyApprovalCheck(db, proposalId, { signature: true });
     return c.ok ? null : c.reason;

@@ -17,6 +17,7 @@ import { approveWithinLimit, beginExecution, closeAsStale, closeBlocked, createP
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { createBatch } from "../src/policy/batch.js";
 import { blockedApprovals } from "../src/policy/blocked.js";
+import { ensureSecondKeyTables, factorsOf } from "../src/policy/secondKey.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
 
 const T0 = new Date("2026-11-20T10:00:00Z");
@@ -476,6 +477,13 @@ describe("a high-risk payment (the second key) in decide()", () => {
     return db;
   };
   const RISK = ["amount at or above EUR 100.00", "new payee (never paid before)"];
+  /** Max's keys as the ledger holds them: a factor counts only from an active key (2 Dec, approver continuity). */
+  const keysOfMax = (db: DB) => {
+    ensureSecondKeyTables(db);
+    const at = ALONE_AT.toISOString();
+    db.prepare("INSERT INTO passkeys (credential_id, public_key, counter, rp_id, origin, label, registration_json, enrolled_at, status) VALUES ('cred-face', 'pk', 0, 'rp', 'o', 'max', '{}', ?, 'ACTIVE')").run(at);
+    db.prepare("INSERT INTO security_keys (credential_id, public_key, counter, rp_id, origin, label, registration_json, enrolled_at, status) VALUES ('cred-yubi', 'sk', 0, 'rp', 'o', 'max', '{}', ?, 'ACTIVE')").run(at);
+  };
 
   it("refuses a typed approval even with a credential handed in, naming every reason", () => {
     const db = highRiskWorld();
@@ -487,6 +495,7 @@ describe("a high-risk payment (the second key) in decide()", () => {
 
   it("records the passkey (the default factor) as one of two keys, and approves with the security key", () => {
     const db = highRiskWorld();
+    keysOfMax(db);
     const p = payment(db, "P-0001");
     expect(byPasskey(db, p.id, p.hash, "max", "cred-face")).toBe("PENDING_APPROVAL");
     expect(payload(db, "proposal.factor_signed", p.id)).toEqual([["human", {
@@ -495,6 +504,24 @@ describe("a high-risk payment (the second key) in decide()", () => {
     }]]);
     expect(byPasskey(db, p.id, p.hash, "max", "cred-yubi", { factor: "security_key" })).toBe("APPROVED");
     expect(db.prepare("SELECT approver FROM approvals WHERE proposal_id = ?").get(p.id)).toEqual({ approver: "max (passkey and security key)" });
+  });
+
+  it("a factor counts only while its key is active: a revoked key's factor is refused, and one revoked after it signed no longer completes the pair", () => {
+    const db = highRiskWorld();
+    keysOfMax(db);
+    const p = payment(db, "P-0001");
+    expect(byPasskey(db, p.id, p.hash, "max", "cred-face")).toBe("PENDING_APPROVAL");
+    db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = 'cred-face'").run();
+    expect(factorsOf(db, p.id, p.hash, "max")).toEqual({ passkey: null, securityKey: null });
+    expect(byPasskey(db, p.id, p.hash, "max", "cred-yubi", { factor: "security_key" })).toBe("PENDING_APPROVAL");
+    expect(status(db, p.id)).toBe("PENDING_APPROVAL");
+    // The factor rows stay on record; only active keys' count.
+    expect(db.prepare("SELECT credential_id FROM second_factors WHERE proposal_id = ? ORDER BY credential_id").all(p.id)).toEqual([{ credential_id: "cred-face" }, { credential_id: "cred-yubi" }]);
+    const q = payment(db, "P-0002");
+    db.prepare("UPDATE security_keys SET status = 'REVOKED' WHERE credential_id = 'cred-yubi'").run();
+    expect(thrown(() => byPasskey(db, q.id, q.hash, "max", "cred-yubi", { factor: "security_key" }))).toBe("this security key is not an active key: it signs nothing for P-0002");
+    expect(thrown(() => byPasskey(db, q.id, q.hash, "max", "cred-face"))).toBe("this passkey is not an active key: it signs nothing for P-0002");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM second_factors WHERE proposal_id = ?").get(q.id)).toEqual({ n: 0 });
   });
 
   it("is rejected with a typed prefix; and any payment may be rejected with a security key alone", () => {

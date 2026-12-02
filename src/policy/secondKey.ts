@@ -182,19 +182,34 @@ export function secondKeyMessage(reasons: string[], has: { passkey: boolean; sec
   return `${why} It needs your Face ID and your security key.`;
 }
 
-/** What a person has signed so far for these exact terms. */
+/**
+ * A second_factors row (aliased f) whose key is still ACTIVE (2 Dec, approver continuity): a passkey in passkeys, a
+ * security key in security_keys. A factor given by a key revoked, replaced or erased since then no longer counts; the
+ * row stays on record (src/engine/host.ts voidSignedBy also sends such a payment back).
+ */
+export const ACTIVE_FACTOR = `((f.factor = 'passkey' AND EXISTS (SELECT 1 FROM passkeys k WHERE k.credential_id = f.credential_id AND k.status = 'ACTIVE'))
+  OR (f.factor = 'security_key' AND EXISTS (SELECT 1 FROM security_keys s WHERE s.credential_id = f.credential_id AND s.status = 'ACTIVE')))`;
+
+/** Whether this key is an ACTIVE key of its kind (a passkey, or a security key). */
+function keyActive(db: DB, credentialId: string, factor: "passkey" | "security_key"): boolean {
+  return !!db.prepare(`SELECT 1 FROM ${factor === "passkey" ? "passkeys" : "security_keys"} WHERE credential_id = ? AND status = 'ACTIVE'`).get(credentialId);
+}
+
+/** What a person has signed so far for these exact terms, with keys that are still active. */
 export function factorsOf(db: DB, proposalId: string, termsSha256: string, person: string): { passkey: string | null; securityKey: string | null } {
   ensureSecondKeyTables(db);
-  const rows = db.prepare("SELECT credential_id, factor FROM second_factors WHERE proposal_id = ? AND terms_sha256 = ? AND person = ?").all(proposalId, termsSha256, person) as { credential_id: string; factor: string }[];
+  const rows = db.prepare(`SELECT f.credential_id, f.factor FROM second_factors f WHERE f.proposal_id = ? AND f.terms_sha256 = ? AND f.person = ? AND ${ACTIVE_FACTOR}`).all(proposalId, termsSha256, person) as { credential_id: string; factor: string }[];
   return { passkey: rows.find((r) => r.factor === "passkey")?.credential_id ?? null, securityKey: rows.find((r) => r.factor === "security_key")?.credential_id ?? null };
 }
 
 /**
  * One factor of a high-risk approval, inside decide()'s transaction: refused when this credential already counted for
- * these terms (one key never counts twice); true once the person has both, each from a different credential.
+ * these terms (one key never counts twice) or is not an active key; true once the person has both, each from a
+ * different credential whose key is still active (factorsOf).
  */
 export function recordFactor(db: DB, a: { proposalId: string; termsSha256: string; person: string; credentialId: string; factor: "passkey" | "security_key"; assertionSha256: string }, now: Date): boolean {
   ensureSecondKeyTables(db);
+  if (!keyActive(db, a.credentialId, a.factor)) throw new Error(`this ${a.factor === "passkey" ? "passkey" : "security key"} is not an active key: it signs nothing for ${a.proposalId}`);
   if (db.prepare("SELECT 1 FROM second_factors WHERE proposal_id = ? AND terms_sha256 = ? AND credential_id = ?").get(a.proposalId, a.termsSha256, a.credentialId)) {
     throw new Error(`this key already signed ${a.proposalId}; a high-risk payment needs your other key (Face ID and a security key, two different keys)`);
   }

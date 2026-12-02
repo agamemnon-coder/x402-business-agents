@@ -42,7 +42,7 @@ import { confirmPasskey, activePasskey, openEnrolment, passkeyById, pendingPassk
 import { sealRefusal } from "../passkey/seal.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, startSecurityKey } from "../passkey/securityKey.js";
-import { ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
+import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { policyValue } from "../policy/rules.js";
 import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
@@ -736,7 +736,8 @@ export class EngineHost {
     let second_key: ProposalView["second_key"];
     if (reasons.length) {
       ensureSecondKeyTables(this.deps.db);
-      const rows = this.deps.db.prepare("SELECT factor FROM second_factors WHERE proposal_id = ? AND terms_sha256 = ?").all(p.proposal_id, p.terms_sha256) as { factor: string }[];
+      // Only factors whose key is still active count, as decide() counts them (factorsOf).
+      const rows = this.deps.db.prepare(`SELECT f.factor FROM second_factors f WHERE f.proposal_id = ? AND f.terms_sha256 = ? AND ${ACTIVE_FACTOR}`).all(p.proposal_id, p.terms_sha256) as { factor: string }[];
       const signed = { passkey: rows.some((r) => r.factor === "passkey"), security_key: rows.some((r) => r.factor === "security_key") };
       const keys = (this.deps.db.prepare("SELECT credential_id FROM security_keys WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string }[]).map((r) => r.credential_id);
       second_key = { reasons, message: secondKeyMessage(reasons, { passkey: signed.passkey, securityKey: signed.security_key }), security_keys: keys, signed };
@@ -955,9 +956,14 @@ export class EngineHost {
         // with the help of the security key in the safe, which stays.
         const going = adding ? [] : (db.prepare("SELECT credential_id FROM passkeys WHERE status = 'ACTIVE' AND label = ? AND credential_id != ? ORDER BY enrolled_at, credential_id").all(waiting.label, id) as { credential_id: string }[]).map((r) => r.credential_id);
         replaced = going[0] ?? null;
-        try { confirmPasskey(db, waiting.fingerprint, now); } catch (e) { return { ok: false, reason: message(e) }; }
-        // What the replaced key signed that has not run goes back for a new signature (voidSignedBy).
-        if (going.length) voided = this.voidSignedBy(going, "the key was replaced by a new one", now);
+        // The new key (the ledger revokes the replaced one) and what the replaced key signed that has not run going back
+        // for a new signature (voidSignedBy), in one transaction.
+        try {
+          voided = db.transaction((): string[] => {
+            confirmPasskey(db, waiting.fingerprint, now);
+            return going.length ? this.voidSignedBy(going, "the key was replaced by a new one", now) : [];
+          })();
+        } catch (e) { return { ok: false, reason: message(e) }; }
         const ms = how === "first" ? 0 : Number.isFinite(a.coolingOffMs) && a.coolingOffMs! >= 0 ? Math.floor(a.coolingOffMs!) : APPROVAL_KEY_COOLING_OFF_MS;
         const cooling = ms > 0 ? new Date(now.getTime() + ms).toISOString() : null;
         db.prepare("INSERT INTO engine_passkey_trust (credential_id, how, by, enrolled_at, cooling_until) VALUES (?, ?, ?, ?, ?) ON CONFLICT(credential_id) DO UPDATE SET how = excluded.how, by = excluded.by, enrolled_at = excluded.enrolled_at, cooling_until = excluded.cooling_until")
@@ -1020,14 +1026,15 @@ export class EngineHost {
       const now = this.now();
       db.exec(PASSKEY_PEOPLE);
       const rows = db.prepare(`SELECT k.credential_id, k.status FROM passkeys k JOIN engine_passkey_people p ON p.credential_id = k.credential_id WHERE p.person = ?`).all(person) as { credential_id: string; status: string }[];
-      db.transaction(() => {
+      const voided = db.transaction((): string[] => {
         for (const r of rows) {
           db.prepare("UPDATE passkeys SET status = 'REVOKED', label = '[erased]' WHERE credential_id = ?").run(r.credential_id);
           if (r.status === "ACTIVE") audit(db, "human", "passkey.revoked", r.credential_id, { reason: "the person was erased" }, now);
         }
+        // 2 Dec (approver continuity): what they signed that has not run goes back for someone still at the company, in
+        // the same transaction as the revocation.
+        return this.voidSignedBy(rows.map((r) => r.credential_id), "the person was erased", now);
       })();
-      // 2 Dec (approver continuity): what they signed that has not run goes back for someone still at the company.
-      const voided = this.voidSignedBy(rows.map((r) => r.credential_id), "the person was erased", now);
       return { revoked: rows.filter((r) => r.status === "ACTIVE").length, ...(voided.length ? { voided } : {}) };
     });
   }
@@ -1051,28 +1058,38 @@ export class EngineHost {
    * 2 Dec (approver continuity): an approval key stops before what it signed has run. A signature counts only while
    * its key is active, until the money moves: every proposal one of these keys approved that has not begun (approved,
    * waiting in the cancel window, held, blocked, or failed before it paid), a signed batch with its lines, and every
-   * first signature of two that still waits, is closed (NEEDS_REAPPROVAL, terminal, audited as
-   * proposal.needs_reapproval with the reason). Nothing is paid and nothing is deleted: the invoice can be filed again
-   * and someone whose key is active signs it. One that is executing is left alone (the money may be moving). Answers
-   * the proposals closed.
+   * first signature of two that still waits, and (2 Dec, money-path review) every first key of a high-risk payment
+   * that still waits for its second (second_factors, src/policy/secondKey.ts), is closed (NEEDS_REAPPROVAL, terminal,
+   * audited as proposal.needs_reapproval with the reason). Nothing is paid and nothing is deleted: the factor and
+   * signature rows stay on record, the invoice can be filed again and someone whose key is active signs it. One that is
+   * executing is left alone (the money may be moving). One transaction, which the caller's revoke joins (a nested one).
+   * Answers the proposals closed.
    */
   private voidSignedBy(credentialIds: string[], why: string, now: Date): string[] {
     const { db } = this.deps;
     if (!credentialIds.length) return [];
+    ensureSecondKeyTables(db);
     const marks = credentialIds.map(() => "?").join(", ");
-    const approved = (db.prepare(`SELECT DISTINCT p.proposal_id FROM proposals p JOIN passkey_assertions a ON a.proposal_id = p.proposal_id AND a.terms_sha256 = p.terms_sha256
-      WHERE a.outcome = 'APPROVED' AND a.credential_id IN (${marks}) AND p.status IN ('APPROVED', 'FAILED') ORDER BY p.proposal_id`).all(...credentialIds) as { proposal_id: string }[]).map((r) => r.proposal_id);
-    const firsts = (db.prepare(`SELECT DISTINCT p.proposal_id FROM proposals p JOIN cosignatures c ON c.proposal_id = p.proposal_id AND c.terms_sha256 = p.terms_sha256
-      WHERE c.credential_id IN (${marks}) AND p.status = 'PENDING_APPROVAL' ORDER BY p.proposal_id`).all(...credentialIds) as { proposal_id: string }[]).map((r) => r.proposal_id);
-    const closed: string[] = [];
-    const detail = { error: `signed by an approval key that stopped before it ran (${why}); a person whose key is active signs it again`, key_stopped: why };
-    for (const id of [...new Set([...approved, ...firsts])]) {
-      if (closeAsStale(db, id, detail, {}, now)) closed.push(id);
-      // A signed batch's lines were approved with it: they go back with it.
-      const lines = (db.prepare("SELECT bl.proposal_id FROM batch_lines bl JOIN proposals l ON l.proposal_id = bl.proposal_id WHERE bl.batch_id = ? AND l.status IN ('APPROVED', 'FAILED') ORDER BY bl.position").all(id) as { proposal_id: string }[]).map((r) => r.proposal_id);
-      for (const line of lines) if (closeAsStale(db, line, { ...detail, batch: id }, {}, now)) closed.push(line);
-    }
-    return closed;
+    const ids = (sql: string) => (db.prepare(sql).all(...credentialIds) as { proposal_id: string }[]).map((r) => r.proposal_id);
+    return db.transaction((): string[] => {
+      // Approved (not begun) by its signature; or still waiting with its signature counted: a first factor of a
+      // high-risk payment and a first signature of two are both stored as APPROVED assertions while it waits.
+      const signed = ids(`SELECT DISTINCT p.proposal_id FROM proposals p JOIN passkey_assertions a ON a.proposal_id = p.proposal_id AND a.terms_sha256 = p.terms_sha256
+        WHERE a.outcome = 'APPROVED' AND a.credential_id IN (${marks}) AND p.status IN ('APPROVED', 'FAILED', 'PENDING_APPROVAL') ORDER BY p.proposal_id`);
+      const firsts = ids(`SELECT DISTINCT p.proposal_id FROM proposals p JOIN cosignatures c ON c.proposal_id = p.proposal_id AND c.terms_sha256 = p.terms_sha256
+        WHERE c.credential_id IN (${marks}) AND p.status = 'PENDING_APPROVAL' ORDER BY p.proposal_id`);
+      const factors = ids(`SELECT DISTINCT p.proposal_id FROM proposals p JOIN second_factors f ON f.proposal_id = p.proposal_id AND f.terms_sha256 = p.terms_sha256
+        WHERE f.credential_id IN (${marks}) AND p.status = 'PENDING_APPROVAL' ORDER BY p.proposal_id`);
+      const closed: string[] = [];
+      const detail = { error: `signed by an approval key that stopped before it ran (${why}); a person whose key is active signs it again`, key_stopped: why };
+      for (const id of [...new Set([...signed, ...firsts, ...factors])].sort()) {
+        if (closeAsStale(db, id, detail, {}, now)) closed.push(id);
+        // A signed batch's lines were approved with it: they go back with it.
+        const lines = (db.prepare("SELECT bl.proposal_id FROM batch_lines bl JOIN proposals l ON l.proposal_id = bl.proposal_id WHERE bl.batch_id = ? AND l.status IN ('APPROVED', 'FAILED') ORDER BY bl.position").all(id) as { proposal_id: string }[]).map((r) => r.proposal_id);
+        for (const line of lines) if (closeAsStale(db, line, { ...detail, batch: id }, {}, now)) closed.push(line);
+      }
+      return closed;
+    })();
   }
 
   /**
@@ -1102,11 +1119,12 @@ export class EngineHost {
         if (!trusted.length) return { ok: false as const, reason: "this is your last approval key that is not cooling off: add another one first (a security key in the company safe, say); nothing changed" };
       }
       const reason = a.mode === "veto" ? `stopped in its cooling-off by another person (${HOW_WORDS[how]})` : "removed by its own person, who keeps another active key";
-      db.transaction(() => {
+      // The key and what it signed that has not run go together, in one transaction (voidSignedBy).
+      const voided = db.transaction((): string[] => {
         db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ? AND status = 'ACTIVE'").run(a.credential_id);
         audit(db, "human", "passkey.revoked", a.credential_id, { reason, by: a.by.slice(0, 120), mode: a.mode, how, ...(cooling ? { cooling_until: cooling.until } : {}) }, now);
+        return this.voidSignedBy([a.credential_id], a.mode === "veto" ? "stopped in its cooling-off" : "removed by its own person", now);
       })();
-      const voided = this.voidSignedBy([a.credential_id], a.mode === "veto" ? "stopped in its cooling-off" : "removed by its own person", now);
       return { ok: true as const, credential_id: a.credential_id, person, how, voided };
     });
   }
