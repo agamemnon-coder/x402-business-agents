@@ -264,12 +264,12 @@ describe("the hub gate (HUB_DECISIONS_ENABLED=on)", () => {
     const id = proposal(devTerms, { createdBy: "system" });
     await consultHub(db, id, { ...deps(fakeHub({ decisions: { [runId(id)]: { decision: "approve", at: "2026-11-04T10:00:05Z" } } })), now: () => T0 });
     beginExecution(db, id, () => {}, T0);
-    resuming.add(id);
+    resuming.add(db, id);
     try {
       // Fails if: a resume is gated again (a half-done payment could then never finish).
       expect(beginExecution(db, id, () => {}, new Date(T0.getTime() + 10 * CONSULT_FRESH_MS))).toMatchObject({ proposal_id: id });
     } finally {
-      resuming.delete(id);
+      resuming.delete(db, id);
     }
   });
 

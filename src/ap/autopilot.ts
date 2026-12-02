@@ -277,7 +277,7 @@ async function execute(ctx: Ctx, proposalId: string, resume: boolean): Promise<D
   const mark = `${RUNNING}${proposalId}`;
   db.prepare(`INSERT INTO autopilot_items (item, step, state, attempts, updated_at) VALUES (?, 'execute', 'executing', 0, ?)
     ON CONFLICT(item) DO NOTHING`).run(mark, ctx.now().toISOString());
-  if (resume) resuming.add(proposalId);
+  if (resume) resuming.add(db, proposalId);
   let othersRun = false;
   try {
     await ctx.deps.execute(db, proposalId);
@@ -287,7 +287,7 @@ async function execute(ctx: Ctx, proposalId: string, resume: boolean): Promise<D
     othersRun = !resume && String((e as Error)?.message ?? "").includes(`${proposalId} is EXECUTING, not approved`);
     if (!othersRun) throw e;
   } finally {
-    if (resume) resuming.delete(proposalId);
+    if (resume) resuming.delete(db, proposalId);
     // Still executing (an outside answer that is not known yet): the mark stays, and the next pass finishes it.
     if (othersRun || proposalStatus(db, proposalId) !== "EXECUTING") db.prepare("DELETE FROM autopilot_items WHERE item = ? AND state = 'executing'").run(mark);
   }

@@ -263,9 +263,9 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
   }
   const events = (db: DB, name: string) => (db.prepare("SELECT payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(name) as { payload_json: string }[]).map((r) => JSON.parse(r.payload_json) as Record<string, unknown>);
   /** A restart's resume, as src/policy/saga.ts runs it. */
-  async function resume<T>(run: () => Promise<T>): Promise<T> {
-    resuming.add("P-0001");
-    try { return await run(); } finally { resuming.delete("P-0001"); }
+  async function resume<T>(db: DB, run: () => Promise<T>): Promise<T> {
+    resuming.add(db, "P-0001");
+    try { return await run(); } finally { resuming.delete(db, "P-0001"); }
   }
   const afterDeadline = new Date("2026-11-01T10:17:00Z");
 
@@ -300,7 +300,7 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
     await expect(executeOwnersExecute(db, "P-0001", { send: async () => { sends++; return TX; }, wait: async () => { throw new NoReceiptYet(TX); } }, t0)).rejects.toThrow(/no receipt yet.*stays executing.*nothing is sent twice/);
     expect(status(db)).toBe("EXECUTING");
     expect(events(db, "owners.waiting")).toEqual([expect.objectContaining({ tx: TX })]);
-    const r = await resume(() => executeOwnersExecute(db, "P-0001", { send: async () => { sends++; return `0x${"00".repeat(32)}` as Hex; }, wait: async (h) => h === TX }, t0));
+    const r = await resume(db, () => executeOwnersExecute(db, "P-0001", { send: async () => { sends++; return `0x${"00".repeat(32)}` as Hex; }, wait: async (h) => h === TX }, t0));
     expect(r.tx).toBe(TX);
     expect(sends).toBe(1);
     expect(status(db)).toBe("EXECUTED");
@@ -309,7 +309,7 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
   it("a recorded send is past the deadline check: a restart after the deadline still reads how it ended", async () => {
     const { db } = await approved();
     await expect(executeOwnersExecute(db, "P-0001", { send: async () => TX, wait: async () => { throw new Error("the runner was stopped"); } }, t0)).rejects.toThrow(/stopped/);
-    const r = await resume(() => executeOwnersExecute(db, "P-0001", { send: async () => { throw new Error("must not send"); }, wait: async () => true }, afterDeadline));
+    const r = await resume(db, () => executeOwnersExecute(db, "P-0001", { send: async () => { throw new Error("must not send"); }, wait: async () => true }, afterDeadline));
     expect(r.tx).toBe(TX);
     expect(status(db)).toBe("EXECUTED");
   });
@@ -317,7 +317,7 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
   it("after the signed deadline, a send with no receipt can no longer run: the proposal fails and says so", async () => {
     const { db } = await approved();
     await expect(executeOwnersExecute(db, "P-0001", { send: async () => TX, wait: async () => { throw new NoReceiptYet(TX); } }, t0)).rejects.toThrow();
-    await expect(resume(() => executeOwnersExecute(db, "P-0001", { send: async () => { throw new Error("must not send"); }, wait: async () => { throw new NoReceiptYet(TX); } }, afterDeadline))).rejects.toThrow(/no receipt and the signed deadline has passed/);
+    await expect(resume(db, () => executeOwnersExecute(db, "P-0001", { send: async () => { throw new Error("must not send"); }, wait: async () => { throw new NoReceiptYet(TX); } }, afterDeadline))).rejects.toThrow(/no receipt and the signed deadline has passed/);
     expect(status(db)).toBe("FAILED");
   });
 
@@ -326,7 +326,7 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
     await expect(executeOwnersExecute(db, "P-0001", { send: async () => TX, wait: async () => { throw new NoReceiptYet(TX); } }, t0)).rejects.toThrow();
     // Ten seconds before the deadline: too late to send anything new, not too late for what was sent.
     const justBefore = new Date((EXP + 60 - 10) * 1000);
-    await expect(resume(() => executeOwnersExecute(db, "P-0001", { send: async () => { throw new Error("must not send"); }, wait: async () => { throw new NoReceiptYet(TX); } }, justBefore))).rejects.toThrow(/no receipt yet.*stays executing/);
+    await expect(resume(db, () => executeOwnersExecute(db, "P-0001", { send: async () => { throw new Error("must not send"); }, wait: async () => { throw new NoReceiptYet(TX); } }, justBefore))).rejects.toThrow(/no receipt yet.*stays executing/);
     expect(status(db)).toBe("EXECUTING");
   });
 
@@ -348,14 +348,14 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
     // It lands, in time; the runner starts again after the deadline and the node shows no receipt for it yet.
     node.mine(recorded);
     receiptsLag = true;
-    await expect(resume(() => executeOwnersExecute(db, "P-0001", relay(), afterDeadline))).rejects.toThrow(new RegExp(`no receipt yet for ${recorded}.*the sender's nonce has moved past it.*P-0001 stays executing: it may have landed, so nothing is settled and nothing was sent again; a person looks ${recorded} up`));
+    await expect(resume(db, () => executeOwnersExecute(db, "P-0001", relay(), afterDeadline))).rejects.toThrow(new RegExp(`no receipt yet for ${recorded}.*the sender's nonce has moved past it.*P-0001 stays executing: it may have landed, so nothing is settled and nothing was sent again; a person looks ${recorded} up`));
     expect(status(db)).toBe("EXECUTING");
     expect(node.sent().map((t) => t.hash)).toEqual([recorded]);
     expect(events(db, "owners.waiting").at(-1)).toMatchObject({ tx: recorded, why: expect.stringMatching(/nonce has moved past it/) });
     expect(events(db, "owners.sent")).toHaveLength(1);
     // The receipt shows: the next start reads it, and the proposal is what the chain says it is.
     receiptsLag = false;
-    const r = await resume(() => executeOwnersExecute(db, "P-0001", relay(), afterDeadline));
+    const r = await resume(db, () => executeOwnersExecute(db, "P-0001", relay(), afterDeadline));
     expect(r.tx).toBe(recorded);
     expect(status(db)).toBe("EXECUTED");
   });
@@ -373,7 +373,7 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
     node.state.receiptAfter = Infinity;
     await expect(executeOwnersExecute(db, "P-0001", relay(), t0)).rejects.toThrow(/no receipt yet/);
     const recorded = events(db, "owners.sent").at(-1)!.tx as Hex;
-    await expect(resume(() => executeOwnersExecute(db, "P-0001", relay(), afterDeadline))).rejects.toThrow(/no receipt and the signed deadline has passed/);
+    await expect(resume(db, () => executeOwnersExecute(db, "P-0001", relay(), afterDeadline))).rejects.toThrow(/no receipt and the signed deadline has passed/);
     expect(status(db)).toBe("FAILED");
     expect(node.sent().map((t) => t.hash)).toEqual([recorded]);
   });
@@ -382,7 +382,7 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
     const { db } = await approved();
     await expect(executeOwnersExecute(db, "P-0001", { send: async () => { throw new Error("the network is down"); }, wait: async () => true }, t0)).rejects.toThrow(/network is down/);
     expect(status(db)).toBe("EXECUTING");
-    await expect(resume(() => executeOwnersExecute(db, "P-0001", { send: async () => TX, wait: async () => true }, afterDeadline))).rejects.toThrow(/deadline has passed/);
+    await expect(resume(db, () => executeOwnersExecute(db, "P-0001", { send: async () => TX, wait: async () => true }, afterDeadline))).rejects.toThrow(/deadline has passed/);
     expect(status(db)).toBe("FAILED");
   });
 
@@ -392,7 +392,7 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
     expect(status(db)).toBe("EXECUTING");
     expect(events(db, "owners.unsent")).toEqual([expect.objectContaining({ tx: TX })]);
     const NEXT = `0x${"cd".repeat(32)}` as Hex;
-    const r = await resume(() => executeOwnersExecute(db, "P-0001", { send: async () => NEXT, wait: async (h) => h === NEXT }, t0));
+    const r = await resume(db, () => executeOwnersExecute(db, "P-0001", { send: async () => NEXT, wait: async (h) => h === NEXT }, t0));
     expect(r.tx).toBe(NEXT);
   });
 
@@ -437,7 +437,7 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
     expect(node.sent()[0]).toMatchObject({ from: sponsor.address, data: signedCallOf(db, "P-0001").data });
     expect(node.sent()[0]!.to.toLowerCase()).toBe(ACCOUNT.toLowerCase());
     node.mine(recorded);
-    const r = await resume(() => executeOwnersExecute(db, "P-0001", relay(), t0));
+    const r = await resume(db, () => executeOwnersExecute(db, "P-0001", relay(), t0));
     expect(r.tx).toBe(recorded);
     expect(node.methods()).toEqual(["eth_estimateGas", "eth_getTransactionCount", "eth_sendRawTransaction", "eth_getTransactionReceipt", "eth_getTransactionReceipt", "eth_getTransactionReceipt"]);
     expect(readOwnersCalls(file).map((c) => c.step)).toEqual(Array(6).fill("execute P-0001"));
@@ -465,7 +465,7 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
     const recorded = events(db, "owners.sent").at(-1)!;
     expect(recorded).toMatchObject({ from: sponsor.address, nonce: 0 });
     revertOnSend = true;
-    await expect(resume(() => executeOwnersExecute(db, "P-0001", relay(), t0))).rejects.toThrow(`the account reverted executeSigned (${String(recorded.tx)}): AlreadyExpired()`);
+    await expect(resume(db, () => executeOwnersExecute(db, "P-0001", relay(), t0))).rejects.toThrow(`the account reverted executeSigned (${String(recorded.tx)}): AlreadyExpired()`);
     // One transaction, the recorded one, sent once; its revert is the proposal's failure.
     expect(node.sent().map((t) => [t.hash, t.nonce, t.ok])).toEqual([[recorded.tx, 0, false]]);
     expect(events(db, "owners.sent")).toHaveLength(1);
@@ -487,7 +487,7 @@ describe("relaying an owners_execute: recorded first, never twice, behind the bu
     expect(node.requests).toEqual([]);
     expect(status(db)).toBe("EXECUTING");
     node.state.reverts.set(ACCOUNT.toLowerCase(), encodeErrorResult({ abi: mandateBindingAbi, errorName: "PrefixTaken" }));
-    await expect(resume(() => executeOwnersExecute(db, "P-0001", relay(30), t0))).rejects.toThrow(/would refuse the account call: PrefixTaken\(\)/);
+    await expect(resume(db, () => executeOwnersExecute(db, "P-0001", relay(30), t0))).rejects.toThrow(/would refuse the account call: PrefixTaken\(\)/);
     expect(node.methods()).toEqual(["eth_estimateGas"]);
     expect(status(db)).toBe("FAILED");
   });

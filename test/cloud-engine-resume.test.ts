@@ -357,6 +357,61 @@ describe("what the resume never pays", () => {
     expect(await after.host.resume()).toMatchObject({ resumed: [], stuck: [] });
     expect(after.bank.transfers).toHaveLength(0);
   });
+
+  it("retry after a restart holds a windowed approval whose confirmation was never recorded, as the resume does: not paid; released by a person, paid once", async () => {
+    const c = company();
+    await c.host.seed();
+    setPolicy(c.db, COOLDOWN_KEY, "30");
+    const p = await waitingForCfo(c);
+    await approvedThenDied(c, p);
+    later(31 * 60_000);
+    const after = c.hostOver(c.db);
+    // The first thing after the restart is a person's retry (the console's button), before any resume ran.
+    const r = await after.host.retry(p.id);
+    expect(r).toMatchObject({ status: "nothing_to_retry", settled: null });
+    expect(r.message).toMatch(/held/);
+    expect(after.bank.transfers).toHaveLength(0);
+    expect(statusOf(c.db, p.id)).toBe("APPROVED");
+    expect((await after.host.status()).cancel_window.held).toEqual([expect.objectContaining({ proposal_id: p.id, state: "held" })]);
+    expect(count(c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE event = 'payment.held_unconfirmed' AND subject = ?", p.id)).toBe(1);
+    // Again, and a resume: still held, audited once.
+    expect(await after.host.retry(p.id)).toMatchObject({ status: "nothing_to_retry" });
+    expect(await after.host.resume()).toMatchObject({ resumed: [], stuck: [] });
+    expect(count(c.db, "SELECT COUNT(*) AS n FROM audit_log WHERE event = 'payment.held_unconfirmed'")).toBe(1);
+    expect(after.bank.transfers).toHaveLength(0);
+
+    expect(await after.host.releaseHold({ proposal_id: p.id, by: "Test CFO" })).toMatchObject({ ok: true });
+    expect(await after.host.retry(p.id)).toMatchObject({ status: "retried", settled: { transfer_status: "PAID" } });
+    expect(await after.host.retry(p.id)).toMatchObject({ status: "nothing_to_retry" });
+    expect(after.bank.transfers).toHaveLength(1);
+    expect(creates(after.bank)).toBe(1);
+  });
+});
+
+describe("a restart's resume is one ledger's, never another company's (src/policy/approvals.ts resuming)", () => {
+  it("two companies in one process, both with P-0001 EXECUTING: while one is resumed, the other's P-0001 is not begun again without its checks", async () => {
+    const one = company(), two = company();
+    const p1 = await waitingForCfo(one), p2 = await waitingForCfo(two);
+    expect([p1.id, p2.id]).toEqual(["P-0001", "P-0001"]);
+    const ledger1 = await diedAt(one, "transfer:after-insert", p1);
+    const ledger2 = await diedAt(two, "transfer:after-insert", p2);
+    expect([statusOf(ledger1, "P-0001"), statusOf(ledger2, "P-0001")]).toEqual(["EXECUTING", "EXECUTING"]);
+    const { beginExecution } = await import("../src/policy/approvals.js");
+    const { hashFirst } = await import("../src/policy/hashFirst.js");
+    const { resumeInterrupted } = await import("../src/policy/saga.js");
+
+    // While company one's P-0001 is being resumed, company two's P-0001 (same id, its own ledger) asks the guard.
+    const seen: string[] = [];
+    await resumeInterrupted(ledger1, async (_d, id) => {
+      for (const [what, f] of [["beginExecution", () => beginExecution(ledger2, id)], ["hashFirst", () => hashFirst(ledger2, id)]] as const) {
+        try { f(); seen.push(`${what}: ran`); } catch (e) { seen.push(`${what}: ${(e as Error).message}`); }
+      }
+      // Its own ledger is resuming: the guard lets it finish.
+      expect(() => beginExecution(ledger1, id)).not.toThrow();
+    });
+    expect(seen).toEqual(["beginExecution: P-0001 is EXECUTING, not approved", "hashFirst: P-0001 is EXECUTING, not approved"]);
+    expect(statusOf(ledger2, "P-0001")).toBe("EXECUTING");
+  });
 });
 
 // ---- The Durable Object (cloud/src/engine/object.ts): when the resume runs --------------------------------------------
