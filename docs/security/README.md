@@ -102,7 +102,9 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 
 Also: what happens when the approval or the payment is interrupted (lost connection, closed tab, expired page, a double tap, a
 lost bank answer, a debit Purser missed), each case with its proof and what is still open
-([approval-resilience.md](approval-resilience.md)); the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix
+([approval-resilience.md](approval-resilience.md)); when the approver's passkey breaks or the approver is gone: a
+second passkey per approver instead of recovery codes, the continuity check, the 72-hour veto, and what a stopped key
+signed goes back ([approver-continuity.md](approver-continuity.md)); the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix
 ([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)).
 
 ## How to verify

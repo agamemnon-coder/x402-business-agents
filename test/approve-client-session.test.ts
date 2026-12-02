@@ -231,7 +231,7 @@ describe("the passkey's words and wire form", () => {
     const c = await load();
     vi.stubGlobal("PURSER_PHRASES", { nl: { "ph.cancelled": "Geannuleerd." }, en: { "ph.cancelled": "Cancelled (en)." } });
     const err = (name: string, message = "m") => Object.assign(new Error(message), { name });
-    expect(c.passkeyError(err("NotAllowedError"))).toBe("Cancelled. Nothing was signed.");
+    expect(c.passkeyError(err("NotAllowedError"))).toBe("Not signed: the passkey was cancelled, timed out or did not recognise you. Nothing was paid. Try again; if Face ID keeps failing, use your phone's passcode when it asks, or your second key (a security key over USB or NFC).");
     expect(c.passkeyError(err("AbortError"), "nl")).toBe("Geannuleerd.");
     expect(c.passkeyError(err("NotAllowedError"), "en")).toBe("Cancelled (en).");
     expect(c.passkeyError(err("InvalidStateError"))).toBe("This phone already has a passkey for this site.");

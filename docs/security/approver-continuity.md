@@ -118,9 +118,11 @@ What the pages ask (no page sets `hints`):
   keys are tightening-only: switching them off or widening the list is a loosening, which needs a passkey-signed change
   and, above the segregation threshold, a second person (`src/policy/loosens.ts`).
 
-**Error texts when a ceremony is cancelled or fails** (not changed here: another change edits these pages):
+**Error texts when a ceremony is cancelled or fails.** Since 2 December the phone page's `ph.cancelled`, the console's
+`cs.eng.cancelled` and the step-up's `cs.stepup.cancelled` (English and Dutch, `src/ui/i18n.ts`) say the passcode and
+the second key are the way out; the runner's enrolment text is still the old one. The table keeps what was there before:
 
-| Where | Today | Suggested |
+| Where | Before | Now |
 |---|---|---|
 | Runner phone page, `src/approve/client.ts` line 1314 (`passkeyError`, `NotAllowedError`/`AbortError`) and line 1440; text `ph.cancelled`, `src/ui/i18n.ts` line 1438 (NL 3355) | "Cancelled. Nothing was signed." | "Not signed: the passkey was cancelled, timed out, or did not recognise you. Nothing was paid. Try again. If Face ID keeps failing, use your phone's passcode when it asks. You can also use your second key (a security key over USB or NFC). If your passkey is on another phone, open this page on that phone." NL: "Niet getekend: de passkey is geannuleerd, verlopen of herkende je niet. Er is niets betaald. Probeer het opnieuw. Blijft Face ID weigeren, gebruik dan de toegangscode van je telefoon als die erom vraagt. Je kunt ook je tweede sleutel gebruiken (een beveiligingssleutel via USB of NFC). Staat je passkey op een andere telefoon, open deze pagina dan op die telefoon." |
 | Runner enrolment, `src/approve/client.ts` line 2041 | "Cancelled. No passkey was created." | "No passkey was created: it was cancelled or timed out. Try again; a security key over USB or NFC works too." |

@@ -1311,7 +1311,7 @@ export function serializeRegistration(c: PublicKeyCredential): Obj {
 
 export function passkeyError(e: unknown, lang?: PhoneLang): string {
   const name = e instanceof Error ? e.name : "";
-  if (name === "NotAllowedError" || name === "AbortError") return lang ? ph(lang, "ph.cancelled") : "Cancelled. Nothing was signed.";
+  if (name === "NotAllowedError" || name === "AbortError") return lang ? ph(lang, "ph.cancelled") : "Not signed: the passkey was cancelled, timed out or did not recognise you. Nothing was paid. Try again; if Face ID keeps failing, use your phone's passcode when it asks, or your second key (a security key over USB or NFC).";
   if (name === "InvalidStateError") return "This phone already has a passkey for this site.";
   if (name === "SecurityError") return "The passkey cannot be used on this address.";
   return `The passkey did not answer: ${e instanceof Error ? e.message : String(e)}`;
@@ -1504,7 +1504,7 @@ async function askPasskey(o: PhoneProposal, terms: Obj, decision: "APPROVED" | "
     return { assertion: null, retry: true };
   }
   if (!cred) {
-    status.textContent = say("ph.cancelled", "Cancelled. Nothing was signed.");
+    status.textContent = say("ph.cancelled", "Not signed: the passkey was cancelled, timed out or did not recognise you. Nothing was paid. Try again; if Face ID keeps failing, use your phone's passcode when it asks, or your second key (a security key over USB or NFC).");
     return { assertion: null, retry: true };
   }
   return { assertion: serializeAssertion(cred) };

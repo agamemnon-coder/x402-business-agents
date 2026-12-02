@@ -294,12 +294,12 @@ describe("the approval page: one proposal", () => {
     await settle(900);
     credentialsGet.mockRejectedValueOnce(Object.assign(new Error("no"), { name: "NotAllowedError" }));
     await press(byId("approve"));
-    expect(textOf(byId("sign-status"))).toBe("Cancelled. Nothing was signed.");
+    expect(textOf(byId("sign-status"))).toBe("Not signed: the passkey was cancelled, timed out or did not recognise you. Nothing was paid. Try again; if Face ID keeps failing, use your phone's passcode when it asks, or your second key (a security key over USB or NFC).");
     expect(calls.some((c) => c.path === "/api/assertions")).toBe(false);
     expect(byId("approve").disabled).toBe(false);
     credentialsGet.mockResolvedValueOnce(null);
     await press(byId("approve"));
-    expect(textOf(byId("sign-status"))).toBe("Cancelled. Nothing was signed.");
+    expect(textOf(byId("sign-status"))).toBe("Not signed: the passkey was cancelled, timed out or did not recognise you. Nothing was paid. Try again; if Face ID keeps failing, use your phone's passcode when it asks, or your second key (a security key over USB or NFC).");
     await press(byId("reject"));
     expect(textOf(byId("sign-status"))).toBe("Not accepted: already decided. Nothing was rejected.");
     expect(byId("reject").disabled).toBe(false);
