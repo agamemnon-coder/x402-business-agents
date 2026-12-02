@@ -179,6 +179,7 @@ flowchart LR
 - [connect-claude.md](connect-claude.md): every client's steps (Claude, ChatGPT, Cursor, VS Code, Gemini CLI, Windsurf), OAuth and token security; the short version is [connect-any-ai.md](connect-any-ai.md).
 - [agent-api.md](agent-api.md): outside agents on the runner (the agent API, a separate MCP server for an agent's own company card) and the ERP export.
 - [connections.md](connections.md): the webhooks, the chat formats and the accounting exports in detail, each labelled live or format export.
+- v1.7.0, files only (no live bank, DATEV or KSeF connection): [integrations/bank-file.md](integrations/bank-file.md), a signed payment as one SEPA pain.001.001.09 file through the execution guard, with Verification of Payee in the signed terms (v2); [integrations/datev.md](integrations/datev.md), a month's supplier payments as a DATEV Buchungsstapel; KSeF FA(2) invoices read from their XML without the model, in [integrations/peppol.md](integrations/peppol.md#ksef-fa2-invoices-v170).
 
 ### Purser Cloud, payables and the books (built after the kit)
 

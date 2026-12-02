@@ -273,6 +273,8 @@ or Make app.
 | Google Workspace and Microsoft 365 | built, not tested live | With the owner's OAuth apps: `npx tsx src/cli/workplace.ts poll gmail` (or `drive`, `outlook`, `onedrive`) files invoices through the inbox. | [workplace.md](workplace.md) |
 | Full export | live | `GET /v1/export` as an owner: every record as staged JSON parts with signed links. | [connections.md](../connections.md) |
 
+**Also files only (v1.7.0, format export, built, not tested live):** `npm run bank-file -- <proposal>` writes a signed payment as one SEPA pain.001.001.09 file for the company's own bank, only through the execution guard and never twice ([bank-file.md](bank-file.md)); `npm run datev -- 2026-11` writes a month's supplier payments as a DATEV Buchungsstapel ([datev.md](datev.md)); KSeF FA(2) invoices are read from their XML like Peppol's ([peppol.md](peppol.md#ksef-fa2-invoices-v170)). No live bank, DATEV or KSeF connection.
+
 ## Build your own connector
 
 Four things are enough for anything not listed above.

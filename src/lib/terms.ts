@@ -5,9 +5,19 @@ import { createHash } from "node:crypto";
 import { jcs, type Json, type JsonObject } from "@metalntwx/metal-pay/mandates";
 
 export const TERMS_SCHEMA = "kit11.approval-terms/v1";
+/**
+ * Terms v2 (v1.7.0): v1 plus `payee_check`, the Verification of Payee answer the CFO signs over (src/policy/payeeCheck.ts
+ * refuses execution on a no_match or a check older than the policy allows). v1 is unchanged: terms filed and receipts
+ * signed under it canonicalise, hash and verify exactly as before. v2 terms without a well-formed payee_check are refused.
+ */
+export const TERMS_SCHEMA_V2 = "kit11.approval-terms/v2";
+export const PAYEE_CHECK_RESULTS = ["match", "close_match", "no_match", "not_checked"] as const;
+export type PayeeCheckResult = (typeof PAYEE_CHECK_RESULTS)[number];
+/** What a Verification of Payee provider answered for the payee's name and account, signed into v2 terms. */
+export type PayeeCheck = { result: PayeeCheckResult; checked_at: string; provider_ref: string; name_returned?: string };
 
 export type Terms = JsonObject & {
-  schema: typeof TERMS_SCHEMA;
+  schema: typeof TERMS_SCHEMA | typeof TERMS_SCHEMA_V2;
   kind: string;
   proposal_id: string;
   expires_at: string;
@@ -27,8 +37,26 @@ function assertNoNumbers(value: Json, path: string): void {
   }
 }
 
+/** Why `v` is not a well-formed payee_check of v2 terms, or null when it is. */
+export function payeeCheckProblem(v: unknown): string | null {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return "v2 terms carry payee_check {result, checked_at, provider_ref}";
+  const c = v as Record<string, unknown>;
+  const allowed = new Set(["result", "checked_at", "provider_ref", "name_returned"]);
+  const extra = Object.keys(c).find((k) => !allowed.has(k));
+  if (extra !== undefined) return `payee_check has an unknown member: ${extra}`;
+  if (typeof c.result !== "string" || !(PAYEE_CHECK_RESULTS as readonly string[]).includes(c.result)) return `payee_check.result must be one of ${PAYEE_CHECK_RESULTS.join(", ")}`;
+  if (typeof c.checked_at !== "string" || !ISO_UTC.test(c.checked_at)) return "payee_check.checked_at must be UTC ISO-8601 with Z";
+  if (typeof c.provider_ref !== "string" || c.provider_ref.length < 1 || c.provider_ref.length > 120) return "payee_check.provider_ref must be a string of 1 to 120 characters";
+  if (c.name_returned !== undefined && (typeof c.name_returned !== "string" || c.name_returned.length > 140)) return "payee_check.name_returned must be a string of at most 140 characters";
+  return null;
+}
+
 export function canonicalTerms(terms: Terms): string {
-  if (terms.schema !== TERMS_SCHEMA) throw new Error(`unknown terms schema: ${terms.schema}`);
+  if (terms.schema !== TERMS_SCHEMA && terms.schema !== TERMS_SCHEMA_V2) throw new Error(`unknown terms schema: ${terms.schema}`);
+  if (terms.schema === TERMS_SCHEMA_V2) {
+    const why = payeeCheckProblem((terms as JsonObject).payee_check);
+    if (why) throw new Error(why);
+  }
   // A string, not anything that coerces to one: RegExp.test(["2026-11-19T10:00:00Z"]) is true (found while modelling
   // canonicalTerms in formal/dafny/Terms.dfy, 19 November).
   if (typeof terms.expires_at !== "string" || !ISO_UTC.test(terms.expires_at)) throw new Error(`expires_at must be UTC ISO-8601 with Z: ${String(terms.expires_at)}`);

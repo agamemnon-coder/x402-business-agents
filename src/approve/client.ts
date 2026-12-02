@@ -214,6 +214,29 @@ function platformWarnings(t: Obj): string[] {
   return !Number.isInteger(bps) || bps > FEE_CAP_BPS ? [`Purser's fee here is ${str(t.platform_fee.bps)} basis points, above its cap of ${FEE_CAP_BPS} (1.00%); do not approve`] : [];
 }
 
+/**
+ * v1.7.0: the payee check (Verification of Payee) signed into v2 terms, in words: the row the CFO reads and the warning
+ * for anything but a match. Nothing for v1 terms, which carry none. Execution refuses a no_match and a stale check
+ * (src/policy/payeeCheck.ts); the page says so before the signature, and a no_match is not approvable here.
+ */
+export function payeeCheckFacts(t: Obj): { row: [string, string] | null; warning: string | null; blocks: boolean } {
+  if (!isObj(t.payee_check)) return { row: null, warning: null, blocks: false };
+  const c = t.payee_check;
+  const result = str(c.result);
+  const named = str(c.name_returned);
+  const said: Record<string, string> = { match: "the name matches the account", close_match: `close match${named ? `: the bank holds "${named}"` : ""}`, no_match: "no match: the name does not belong to the account", not_checked: "not checked" };
+  const row: [string, string] = ["Payee check", `${said[result] ?? result} (Verification of Payee, ${str(c.checked_at)}, ref ${str(c.provider_ref)})`];
+  const payee = str(t.beneficiary_name) || str(isObj(t.creditor) ? t.creditor.name : "") || "the payee";
+  const warning = result === "match" ? null
+    : result === "no_match" ? "The payee's bank says the name does not match the account (no_match); do not approve: Purser refuses to pay it"
+      : result === "close_match" ? `The payee's bank answered close_match${named ? ` ("${named}")` : ""}: the name on the account is not exactly ${payee}`
+        : result === "not_checked" ? "The payee's name and account were not checked (Verification of Payee); approve only if you know this account"
+          : `Unknown payee check result: ${result}; do not approve`;
+  return { row, warning, blocks: result === "no_match" || !["match", "close_match", "not_checked"].includes(result) };
+}
+const payeeCheckRows = (t: Obj): [string, string][] => { const r = payeeCheckFacts(t).row; return r ? [r] : []; };
+const payeeCheckWarnings = (t: Obj): string[] => { const w = payeeCheckFacts(t).warning; return w ? [w] : []; };
+
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const shortAddr = (a: string) => (ADDRESS.test(a) ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 
@@ -395,6 +418,7 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
       ["After payment", `EUR free above the floor ${money(after.eur_free)}, USD ${money(after.usd_available)}`],
       // The supplier's own words beside the amount (payables inbox): a mismatch with the amount or currency above is visible.
       ...(t.document_total_line !== undefined ? [["On the invoice", `"${str(t.document_total_line).slice(0, 120)}" (currency read from that line: ${str(t.document_currency) || "none code knows"})`] as [string, string]] : []),
+      ...payeeCheckRows(t),
     ];
     const docWarn = [
       ...(t.document_total_line !== undefined && str(t.document_currency) !== cur ? [`The invoice's own total line reads ${str(t.document_currency) || "no currency code knows"}, not ${cur}`] : []),
@@ -402,7 +426,7 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
     ];
     return {
       // Purser's fee rides on this route too (screenshot pass, 9 November): above its cap nothing is signable here.
-      approvable: platformWarnings(t).length === 0,
+      approvable: platformWarnings(t).length === 0 && !payeeCheckFacts(t).blocks,
       title: `Pay invoice ${str(t.invoice_no)}`,
       sentence: `Pay ${str(t.vendor)} ${cur} ${money(t.amount)} for invoice ${str(t.invoice_no)} by ${str(t.method) || "SWIFT"}${fx ? `, after converting ${fx}` : ", from free EUR"}.`,
       amount: `${cur} ${money(t.amount)}`,
@@ -410,7 +434,39 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
       recipient,
       rows,
       short: `pay ${cur} ${money(t.amount)} to ${str(t.beneficiary_name)}`,
-      warnings: [...(str(t.vendor) && str(t.vendor) !== str(t.beneficiary_name) ? [`The account holder (${str(t.beneficiary_name)}) is not the vendor on the invoice (${str(t.vendor)})`] : []), ...docWarn, ...platformWarnings(t)],
+      warnings: [...(str(t.vendor) && str(t.vendor) !== str(t.beneficiary_name) ? [`The account holder (${str(t.beneficiary_name)}) is not the vendor on the invoice (${str(t.vendor)})`] : []), ...docWarn, ...platformWarnings(t), ...payeeCheckWarnings(t)],
+      label: `Invoice ${str(t.invoice_no)}`,
+      big: money(t.amount),
+      unit: cur,
+    };
+  }
+
+  if (kind === "bank_file_payment") {
+    // v1.7.0: a SEPA credit transfer the company's own bank executes from a file (pain.001.001.09, src/payouts/bankFile.ts).
+    const cur = str(t.currency) || "EUR";
+    const cr = isObj(t.creditor) ? t.creditor : {};
+    const dr = isObj(t.debtor) ? t.debtor : {};
+    const recipient = `${str(cr.name)}, IBAN …${str(cr.iban_last4)}, BIC ${str(cr.bic)}`;
+    return {
+      approvable: !payeeCheckFacts(t).blocks,
+      title: `Pay invoice ${str(t.invoice_no)} by bank file`,
+      sentence: `Pay ${str(t.vendor)} ${cur} ${money(t.amount)} for invoice ${str(t.invoice_no)} by SEPA credit transfer from ${str(dr.name)}'s account ${str(dr.iban)}, in one pain.001 file the company's own bank executes.`,
+      amount: `${cur} ${money(t.amount)}`,
+      margin: null,
+      recipient,
+      rows: [
+        ["Amount", `${cur} ${money(t.amount)}`],
+        ["Pays", recipient],
+        ["Paid from", `${str(dr.name)}, IBAN ${str(dr.iban)}${str(dr.bic) ? `, BIC ${str(dr.bic)}` : ""}`],
+        ["Invoice", `${str(t.invoice_no)} from ${str(t.vendor)}, reference ${str(t.reference)}`],
+        ["Rail", `bank file (${str(t.format) || "pain.001.001.09"}), requested execution ${str(t.requested_execution_date)}: Purser writes the file once, the company's bank sends it`],
+        ...payeeCheckRows(t),
+      ],
+      short: `file ${cur} ${money(t.amount)} to ${str(cr.name)}`,
+      warnings: [
+        ...(str(t.vendor) && str(t.vendor) !== str(cr.name) ? [`The account holder (${str(cr.name)}) is not the vendor on the invoice (${str(t.vendor)})`] : []),
+        ...payeeCheckWarnings(t),
+      ],
       label: `Invoice ${str(t.invoice_no)}`,
       big: money(t.amount),
       unit: cur,
@@ -420,7 +476,7 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
   if (kind === "supplier_payment") {
     // A supplier paid in the invoice's own currency on its route (src/payouts/plan.ts).
     const cur = str(t.currency);
-    const overCap = platformWarnings(t).length > 0;
+    const overCap = platformWarnings(t).length > 0 || payeeCheckFacts(t).blocks;
     const c = isObj(t.conversion) ? t.conversion : null;
     const fx = c ? `${str(c.sell_currency)} ${money(c.sell_amount)} into ${str(c.buy_currency)} ${money(c.buy_amount)}` : null;
     const recipient = `${str(t.beneficiary_name)}, ${str(t.account)}`;
@@ -445,6 +501,7 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
         ["Conversion", fx ? `${fx} at rate ${str(c!.client_rate)}, quote valid until ${str(c!.valid_to)}` : `none: paid from the ${cur} balance`],
         // The supplier's own words beside the amount (payables inbox): a mismatch with the amount or currency above is visible.
         ...(t.document_total_line !== undefined ? [["On the invoice", `"${str(t.document_total_line).slice(0, 120)}" (currency read from that line: ${str(t.document_currency) || "none code knows"})`] as [string, string]] : []),
+        ...payeeCheckRows(t),
       ],
       short: `pay ${cur} ${money(t.amount)} to ${str(t.beneficiary_name)}`,
       warnings: [
@@ -452,6 +509,7 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
         ...(t.document_total_line !== undefined && str(t.document_currency) !== cur ? [`The invoice's own total line reads ${str(t.document_currency) || "no currency code knows"}, not ${cur}`] : []),
         ...amountNotInLine(t, cur),
         ...platformWarnings(t),
+        ...payeeCheckWarnings(t),
       ],
       label: `Invoice ${str(t.invoice_no)}`,
       big: money(t.amount),
@@ -875,6 +933,12 @@ export function payablesFacts(t: Obj, lang: PhoneLang): PayablesFacts {
   if (t.document_total_line !== undefined && str(t.document_currency) !== cur) warnings.push(ph(lang, "ph.w_line_currency", { found: str(t.document_currency) || ph(lang, "ph.w_no_currency"), cur }));
   if (amountNotInLine(t, cur).length) warnings.push(ph(lang, "ph.w_amount_not_in_line", { amount: mon(cur, t.amount) }));
   if (platformWarnings(t).length) warnings.push(ph(lang, "ph.w_fee_cap", { bps: str(isObj(t.platform_fee) ? t.platform_fee.bps : "") }));
+  // v1.7.0: the payee check signed into v2 terms (Verification of Payee); anything but a match is a warning.
+  if (isObj(t.payee_check)) {
+    const pc = t.payee_check;
+    first.push([ph(lang, "ph.payee_check"), `${ph(lang, `ph.payee_check.${str(pc.result)}`)} (${str(pc.checked_at)}, ${str(pc.provider_ref)})`]);
+    if (str(pc.result) !== "match") warnings.push(ph(lang, "ph.w_payee_check", { result: str(pc.result) }));
+  }
   // 30 Nov: far above what this payee is usually paid, so two people sign it (the signed terms' two_people).
   if (twoPeopleWords(t)) {
     const tp = isObj(t.two_people) ? t.two_people : {};

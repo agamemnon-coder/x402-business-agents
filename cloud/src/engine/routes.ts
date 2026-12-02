@@ -268,6 +268,10 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const proposal = await e.proposal(c.params[0]!);
       return proposal ? json(200, { proposal }) : err(404, "no proposal");
     }) },
+    { method: "GET", path: "/v1/engine/proposals/{id}/bank-file", summary: "The SEPA credit transfer file (ISO 20022 pain.001.001.09) an approved bank file payment was executed as: { bank_file: { proposal_id, request_id, terms_sha256, msg_id, format, xml, xml_sha256, filed_at } }; 404 when none was filed. Reads only: the file is made once, by execution after the CFO's passkey over the exact terms, and every read returns the same bytes. Purser sends it to no bank; test money only.", need: "read", run: on(async (c, e) => {
+      const bankFile = await e.bankFile(c.params[0]!);
+      return bankFile ? json(200, { bank_file: bankFile }) : err(404, "no bank file for this proposal");
+    }) },
     { method: "POST", path: "/v1/engine/passkey/start", summary: "Start the approval passkey of the signed-in person (a session only, never a key): the challenge and code of a short enrolment window, the relying party, the person, and the passkeys to exclude. Optional body { add: true }: one more approval key beside the person's own (a security key kept in the company safe, a second device; at most three each), which replaces nothing; without it the new key replaces the one under the person's name. Either way the new key needs an active key's endorsement or a second owner, and cools off before it approves. 409 when the person already holds three.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const name = await displayName(c, user);
