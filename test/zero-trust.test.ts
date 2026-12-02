@@ -3375,7 +3375,7 @@ describe("the report: docs/zero-trust.md and docs/zero-trust/report.json", () =>
     expect(page).not.toMatch(/independent layers/);
     // Two minutes for a CFO: the part that is not folded stays short.
     // The prose under the header (2 December: the header and its picture, scripts/page-heroes/trust.ts, are navigation, not reading).
-    expect(words(first.slice(first.indexOf("</picture>"))), "the first screen, in words").toBeLessThanOrEqual(520);
+    expect(words(first.slice(first.indexOf("</picture>", first.indexOf("</div>")))), "the first screen, in words").toBeLessThanOrEqual(520);
     // Below it everything is folded: outside the folds only the line that says when the matrix was run.
     // Since 2 December each fold has a heading the header's jump links land on (scripts/page-heroes/trust.ts).
     const outside = unfolded(page.slice(first.length)).split("\n").filter((l) => !l.startsWith("## ")).join("\n").trim();
@@ -3385,7 +3385,7 @@ describe("the report: docs/zero-trust.md and docs/zero-trust/report.json", () =>
     // Plain words: nothing gendered for an anonymous person, and no record's placeholder read as a tag.
     expect(page).not.toMatch(/\b(he|she|his|her|him)\b/i);
     // The header and its picture (HTML since 2 December, scripts/page-heroes/trust.ts) aside.
-    expect(strayTags(uncommented(page.slice(page.indexOf("</picture>") + "</picture>".length)))).toEqual([]);
+    expect(strayTags(uncommented(page.slice(page.indexOf("</picture>", page.indexOf("</div>")) + "</picture>".length)))).toEqual([]);
   });
 
   it("escapes a backslash in a table cell before the pipe, so a text cannot break out of its cell", (ctx) => {
