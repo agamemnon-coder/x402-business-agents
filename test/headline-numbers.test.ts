@@ -21,7 +21,7 @@ const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "u
 const zt = JSON.parse(read("docs/zero-trust/report.json")) as { attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number };
 const lr = longRun()!;
 const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style[^>]*>/gi, " ").replace(/<[^>]+>/g, " ")
-  .replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&nbsp;|\u00a0/g, " ").replace(/\s+/g, " ");
+  .replace(/&nbsp;|\u00a0/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " "); // &amp; last: nothing decoded twice
 // /proof's chart of every red-team run is that suite's history, titled as such; its table cells run into each other here.
 const withoutRedTeamChart = (html: string) => html.replace(/<figure[^>]*id="chart-redteam"[\s\S]*?<\/figure>/, " ");
 const PAGES: [string, string][] = [["home", text(homePage())], ["proof", text(withoutRedTeamChart(proofPage()))], ["security", text(securityPage())], ["README", read("README.md").replace(/\s+/g, " ")]];

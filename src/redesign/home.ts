@@ -68,7 +68,7 @@ main.ent section.e-hero { position: relative; padding: 88px 0 80px; overflow: hi
 @media (min-width: 1040px) { .e-hero .h-hero { font-size: clamp(54px, 5vw, 72px); } .e-hero .h-hero span { white-space: nowrap; } }
 .e-hero .h-hero span + span { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .e-hero .what { margin: 22px 0 0; font-size: 19.5px; line-height: 1.5; color: var(--muted); max-width: 30em; }
-.e-hero p.finalist a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.e-hero p.finalist a { color: inherit; text-decoration: underline; text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; } /* a 44 px tap target (pages check) */
 /* A fact, not an endorsement (30 Nov, the owner): plain text, no logo. */
 .e-hero p.finalist { margin: 18px 0 0; font-size: 14px; line-height: 1.4; color: var(--muted); letter-spacing: .01em; }
 .e-tourgo { margin-top: 28px; }
