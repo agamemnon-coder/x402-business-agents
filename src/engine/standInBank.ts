@@ -39,27 +39,3 @@ export function standInBank(store: BankStore): FakeAirwallex {
   const kept = store.load();
   return kept ? bankFromText(kept) : new FakeAirwallex();
 }
-
-/**
- * The stand-in bank kept as it acts, as a bank outside the host keeps what it did (2 December, found in real workerd by
- * test/cloud-engine-resume-workerd.test.ts): each of its calls is saved to the store when it settles, before its
- * answer reaches the caller, also when it throws after acting (a lost answer). Saved only after a payment, a host that
- * died inside one (a Durable Object's crash) came back with a bank that had forgotten a conversion the ledger recorded,
- * and its resume found EUR under its floor and paid nothing. Fields read and set go to the bank itself.
- */
-export function keptAsItActs(bank: FakeAirwallex, store: BankStore): FakeAirwallex {
-  const save = () => store.save(bankToText(bank));
-  return new Proxy(bank, {
-    get: (t, k) => {
-      const v = (t as unknown as Fields)[k as string];
-      if (typeof v !== "function" || k === "constructor") return v;
-      return (...a: unknown[]) => {
-        let out: unknown;
-        try { out = (v as (...x: unknown[]) => unknown).apply(t, a); } catch (e) { save(); throw e; }
-        if (out instanceof Promise) return out.finally(save);
-        save();
-        return out;
-      };
-    },
-  });
-}

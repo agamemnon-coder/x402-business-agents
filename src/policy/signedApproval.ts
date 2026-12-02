@@ -29,7 +29,6 @@ import { BATCH_KIND } from "./batchLines.js";
 import { fourEyes } from "./fourEyes.js";
 import { aloneDecision } from "./withinLimit.js";
 import { signedTwoPeople } from "./usualAmount.js";
-import { personName } from "../lib/personName.js";
 
 interface Proposal { proposal_id: string; kind: string; terms_json: string; terms_sha256: string }
 interface Approval { approved_sha256: string; approver: string; method: string; created_at: string }
@@ -56,7 +55,7 @@ function intact(p: Proposal, a: Approval): boolean {
 
 /** The people an approval names ("max (passkey …) + anna (passkey …)": two) and whether it names a security key. */
 function named(approver: string): { people: string[]; securityKey: boolean } {
-  const people = approver.split(" + ").map((x) => personName(x));
+  const people = approver.split(" + ").map((x) => x.split(" (")[0]!.trim());
   return { people, securityKey: /\(passkey and security key\)/.test(approver) };
 }
 
@@ -86,9 +85,7 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
         why = v.ok ? null : v.reason;
       }
     }
-    // Whose key, as four eyes reads a name (src/lib/personName.ts): a person's added key in Purser Cloud is labelled on
-    // their name ("Carla CFO (key 2)", 2 Dec), and two keys of one person are one person here too.
-    if (why === null && key && typeof key !== "string") labels.add(personName(key.label));
+    if (why === null && key && typeof key !== "string") labels.add(key.label);
     else problem ??= why;
   }
   return { labels, problem, rows: stored.length };

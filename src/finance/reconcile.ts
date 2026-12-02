@@ -7,16 +7,12 @@
 //   Metal: each sale, supplier purchase, refund and sweep the ledger calls paid has a receipt with exactly that *USDZ
 //   transfer, from the payer to the payee.
 // A difference is an alarm: an audit row each (reconcile.difference) and a red band on the dashboard. Nothing is fixed
-// automatically; a person looks. One thing is asked (open item E of docs/security/approval-resilience.md): a payout the
-// ledger has as PAID that Airwallex has as FAILED or CANCELLED (a late return whose webhook was lost) gets the same
-// transfer.recheck_requested row the webhook writes, once while it waits, so the next follow-up (src/payouts/follow.ts)
-// reads Airwallex and records the return. That only asks; nothing is paid, and nothing is ever sent again for it here.
+// automatically; a person looks.
 
 import { audit } from "../audit/log.js";
 import type { CardTransaction } from "../airwallex/issuing.js";
 import type { DB } from "../db/open.js";
-import { fromCents } from "../lib/money.js";
-import { askRecheck, compareTransfers, transferRows, type Difference, type Returned } from "./reconcileTransfers.js";
+import { fromCents, toCents } from "../lib/money.js";
 import { pullDeposits, type Deposit } from "../airwallex/deposits.js";
 import { financialTxOn, reconcileLedgerAtAirwallex, type FtBySource } from "./awxFinancialTx.js";
 import { resolveSettlements, type AuthorizationUsed, type ResolvedSettlement, type SettlementLookup } from "./settlements.js";
@@ -43,7 +39,12 @@ export interface ReconcileSources {
   deposits?: (w: { from: string; to: string }) => Promise<Deposit[]>;
 }
 
-export type { Difference } from "./reconcileTransfers.js";
+export interface Difference {
+  area: "airwallex transfer" | "airwallex ledger" | "card" | "metal";
+  ref: string;
+  ledger: string;
+  outside: string;
+}
 
 export interface Reconciliation {
   at: string;
@@ -66,18 +67,42 @@ export async function reconcile(db: DB, src: ReconcileSources, now = new Date())
   const differences: Difference[] = [];
   const skipped: string[] = [];
   let checked = 0;
-  /** Payouts the ledger has as PAID that Airwallex has as FAILED or CANCELLED: a late return, asked to be read again. */
-  let returned: Returned[] = [];
 
-  // Airwallex transfers (src/finance/reconcileTransfers.ts, which Purser Cloud's engine runs too): every row with a
-  // transfer id; and every row without one, SUBMITTING, always; closed (refused at create, or by the CFO's
-  // --close-unsent) during its first 7 days, the window in which a transfer Airwallex made after all would show up.
+  // Airwallex transfers.
   if (src.transfer) {
-    const since = new Date(now.getTime() - CLOSED_LOOKUP_DAYS * 24 * 3600_000).toISOString();
-    const t = await compareTransfers({ transfer: src.transfer, ...(src.transferByRequestId ? { transferByRequestId: src.transferByRequestId } : {}) }, transferRows(db, since));
-    checked += t.checked;
-    differences.push(...t.differences);
-    returned = t.returned;
+    const rows = db.prepare("SELECT transfer_id, amount, status FROM transfers WHERE transfer_id IS NOT NULL").all() as { transfer_id: string; amount: string; status: string }[];
+    for (const r of rows) {
+      checked++;
+      const t = await src.transfer(r.transfer_id);
+      if (t.amountCents !== toCents(r.amount) || t.status !== r.status) {
+        differences.push({ area: "airwallex transfer", ref: r.transfer_id, ledger: `EUR ${r.amount}, ${r.status}`, outside: `${t.currency} ${fromCents(t.amountCents)}, ${t.status}` });
+      }
+    }
+    if (src.transferByRequestId) {
+      // Every row without a transfer id: SUBMITTING, always; closed (refused at create, or by the CFO's --close-unsent)
+      // during its first 7 days, the window in which a transfer Airwallex made after all would show up.
+      const since = new Date(now.getTime() - CLOSED_LOOKUP_DAYS * 24 * 3600_000).toISOString();
+      const open = (db.prepare("SELECT request_id, invoice_no, amount, status, failure_type, updated_at FROM transfers WHERE transfer_id IS NULL AND status IN ('SUBMITTING', 'CANCELLED')").all() as { request_id: string; invoice_no: string; amount: string; status: string; failure_type: string | null; updated_at: string }[])
+        .filter((r) => r.status === "SUBMITTING" || Date.parse(r.updated_at) >= Date.parse(since));
+      for (const r of open) {
+        checked++;
+        let t: Awaited<ReturnType<NonNullable<ReconcileSources["transferByRequestId"]>>>;
+        try {
+          t = await src.transferByRequestId(r.request_id);
+        } catch (e) {
+          // A look-up that cannot be confirmed (an unfiltered list, has_more, an error) is never read as "no transfer".
+          differences.push({ area: "airwallex transfer", ref: r.request_id, ledger: `no transfer for invoice ${r.invoice_no} (EUR ${r.amount}, ${r.status})`, outside: `the look-up by request_id could not be confirmed: ${(e as Error).message.slice(0, 160)}` });
+          continue;
+        }
+        if (t) {
+          differences.push({
+            area: "airwallex transfer", ref: r.request_id,
+            ledger: `no transfer for invoice ${r.invoice_no} (EUR ${r.amount}, ${r.status === "SUBMITTING" ? "never answered" : r.failure_type === "closed_unsent" ? "closed by the CFO as never sent" : "closed as refused at create"})`,
+            outside: `transfer ${t.id}: ${t.currency} ${fromCents(t.amountCents)}, ${t.status}`,
+          });
+        }
+      }
+    }
   } else skipped.push("Airwallex transfers (no Airwallex keys)");
 
   // Airwallex's own ledger (on since 13 November): each payout and conversion against the financial transactions
@@ -174,8 +199,6 @@ export async function reconcile(db: DB, src: ReconcileSources, now = new Date())
   const at = now.toISOString();
   db.transaction(() => {
     for (const d of differences) audit(db, "system", "reconcile.difference", d.ref, { ...d }, now);
-    // The webhook's ask, written once (src/finance/reconcileTransfers.ts askRecheck).
-    askRecheck(db, returned, now);
     audit(db, "system", "reconcile.done", null, { checked, differences: differences.length + charged.length, skipped, ...(held.length ? { held } : {}), ...(s.resolved.length ? { settlements: s.resolved } : {}) }, now);
   }).immediate();
   return { at, checked, skipped, differences: [...differences, ...charged], ...(held.length ? { held } : {}), ...(s.resolved.length ? { settlements: s.resolved } : {}) };

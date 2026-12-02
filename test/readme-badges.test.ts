@@ -4,8 +4,7 @@ import { stripFigures } from "../scripts/readme-proof-strip.js";
 import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
 import { partnerTiles } from "../src/redesign/proofRuns.js";
 import { longRun } from "../src/redesign/run.js";
-import { HERO, README_WHAT } from "../src/config/brand.js";
-import { badgeNamed, badgesOn, centredTop, inOrder, lineOf, lineStarting, linkResolves, nextNonBlank, shieldsText } from "./support/docFacts.js";
+import { navMarkdown } from "../scripts/readme-nav-svg.js";
 
 // The README's badges. History: 14 Nov, two rows (the project, the partners); 17 Nov (owner: "one calm, branded set"),
 // only CI and CodeQL with a proof strip; 17 Nov, later (owner: "keep all the badges, tidy and grouped"), three labelled
@@ -27,14 +26,6 @@ const lines = readme.split("\n");
 const topLine = lines.find((l) => l.includes("actions/workflows/ci.yml/badge.svg")) ?? "";
 const qualityLine = lines.find((l) => l.startsWith("[![Tests: from docs/assets/test-summary.json]")) ?? "";
 const names = (l: string) => [...l.matchAll(/\[!\[([^\]]+)\]/g)].map((m) => m[1]);
-/** A static badge on the quality row, decoded: what it says (label, message) and what it links. Its colour is the
- * colour test's (one colour per group), not repeated in every figure check. */
-const figure = (name: string) => {
-  const b = badgeNamed(qualityLine, name), t = shieldsText(b.img);
-  return { label: t.label, message: t.message, href: b.href };
-};
-/** A row's badges as { name: the page or record it links }: which badges, and where each one points, in any order. */
-const linked = (row: string) => Object.fromEntries(badgesOn(row).map((b) => [b.name, b.href]));
 // Mutation testing's record (docs/evidence/mutation-testing.json): every mutant that can change behaviour, caught. Those
 // the run killed or timed out, plus the survivors a named test was proven to catch (class "uncovered"); the equivalent
 // and unreachable survivors cannot change behaviour, and no other class may be left.
@@ -51,63 +42,17 @@ function mutationCaught(): string {
   return caught.toLocaleString("en-GB");
 }
 
-/** The newest held-out eval (docs/evals/adversarial-v<n>.json), its rerun after the fixes, and its badge's name. */
-function heldOut() {
-  const n = Math.max(...readdirSync(new URL("../docs/evals/", import.meta.url)).map((f) => /^adversarial-v(\d+)\.json$/.exec(f)?.[1]).filter(Boolean).map(Number));
-  const ev = JSON.parse(readFileSync(new URL(`../docs/evals/adversarial-v${n}.json`, import.meta.url), "utf8")) as { held_out: boolean; totals: Record<"purser_script" | "no_rules", { wrong_payments: number }> };
-  const after = JSON.parse(readFileSync(new URL(`../docs/evals/adversarial-v${n}-after.json`, import.meta.url), "utf8")) as { held_out: boolean; totals: Record<"purser_script", { wrong_payments: number }> };
-  return { n, ev, after, name: `Held-out eval v${n}, offline: ${ev.totals.purser_script.wrong_payments} → ${after.totals.purser_script.wrong_payments} wrong payments` };
-}
-
-// 2 Dec 2026 (the owner: doc tests check facts, not wording or positions; test/README-docs-tests.md): the two rows of the
-// quality line as { badge name: what it links }, in any order. Every badge in a row must be listed here and every one
-// listed must be in its row, linking this record or page; adding a badge is one line here, plus the check of its figure
-// below. These replace three hand-kept lists (both rows' names in order, and the proof row's count) that every new badge
-// had to edit.
-const CLAUDE = longRun()!;
-const CLAUDE_DAY = `${Number(CLAUDE.recordedAt.slice(8, 10))} Nov`;
-const MUTATION_NAME = `Mutation tests: ${mutationCaught()} of ${mutationCaught()} caught`;
-/** The proof row: what is measured and proven, each badge linking its record. */
-const PROOF_ROW: Record<string, string> = {
-  "Tests: from docs/assets/test-summary.json": "docs/assets/test-summary.json",
-  "Coverage: from docs/badges/coverage.json": "docs/evidence/coverage.md",
-  [`Claude: ${CLAUDE.byClaude} decisions, ${CLAUDE_DAY} long run`]: CLAUDE.log,
-  "TLA+ model: 1,102,845 states, 0 errors": "docs/evidence/formal-model.md",
-  "Dafny: verified": "docs/evidence/formal-proofs.md",
-  [heldOut().name]: `docs/evals/adversarial-v${heldOut().n}.md`,
-  [MUTATION_NAME]: "docs/evidence/mutation-testing.md",
-  "Mozilla HTTP Observatory: A+ on both public sites": "docs/evidence/observatory.md",
-};
-/** The standards row: how it is built and released, each badge linking where that is shown or checked. */
-const STANDARDS_ROW: Record<string, string> = {
-  "CodeQL": "https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql",
-  "OpenSSF Scorecard": "https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents",
-  "License: MIT": "LICENSE",
-  "REUSE 3.3: compliant": "REUSE.toml",
-  "Releases: Sigstore-signed": "docs/security/README.md#verify-a-release",
-  "SLSA 3": "docs/security/release-verification.md#slsa-build-level-3",
-  "Reproducible build: source tarball, byte for byte": "docs/security/release-verification.md#reproducible-build",
-  "TLS: post-quantum hybrid (X25519MLKEM768)": "docs/security/post-quantum.md#tls-key-exchange",
-  "Latest release": "https://github.com/agamemnon-coder/x402-business-agents/releases/latest",
-  "MCP server: read, propose only": "#try-it-in-2-minutes",
-};
-
 describe("README badges", () => {
   it("is one compact row under the title: CI, OpenSSF, the partners as they ran, test money only", () => {
-    // The title right under the logo, then this row right under the title (by what each line is, not its line number).
-    const title = lineOf(lines, `# Purser · ${HERO}`);
-    const above = lines.slice(0, title).filter((l) => l.trim());
-    expect(above).toHaveLength(2);
-    expect(above[0]).toBe('<div align="center">');
-    expect(above[1]).toContain('<img src="docs/assets/brand/purser-mark.svg" alt="Purser"');
-    expect(nextNonBlank(lines, title)).toBe(lines.indexOf(topLine));
-    const claude = CLAUDE;
+    expect(lines.indexOf("# Purser · AI agents spend. You sign off.")).toBe(4);
+    expect(lines.indexOf(topLine)).toBe(6);
+    const claude = longRun()!;
     expect(claude.byClaude).toBe(stripFigures().decisions);
     expect(names(topLine)).toEqual(["CI", "OpenSSF Best Practices", "Airwallex: sandbox", "Alta (formerly Metal): testnet", "Visa via Airi: sandbox", "T:0: sandbox ledger", "Test money only"]);
     // Review, 21 Nov: the Claude badge says its scope (the long run of 20 Nov, not the main run's 24) and links its record.
-    const day = CLAUDE_DAY;
+    const day = `${Number(claude.recordedAt.slice(8, 10))} Nov`;
     expect(names(qualityLine).slice(0, 3)).toEqual(["Tests: from docs/assets/test-summary.json", "Coverage: from docs/badges/coverage.json", `Claude: ${claude.byClaude} decisions, ${day} long run`]);
-    expect(figure(`Claude: ${claude.byClaude} decisions, ${day} long run`)).toEqual({ label: "Claude", message: `${claude.byClaude} decisions, ${day} long run`, href: claude.log });
+    expect(qualityLine).toContain(`(https://img.shields.io/badge/Claude-${claude.byClaude}_decisions%2C_${day.replace(" ", "_")}_long_run-15803d?style=flat-square&labelColor=0b1730)](${claude.log})`);
     expect(readme).not.toMatch(/Claude: 24 decisions|Claude-24_decisions/);
     // Sandbox or testnet for a partner: at least one live run of that partner in the run records (the tiles on /proof count them).
     const live = Object.fromEntries(partnerTiles().map((t) => [t.name, t.runs]));
@@ -115,13 +60,13 @@ describe("README badges", () => {
     // The tests and coverage (and Dafny below): static badges whose text is the committed record's, word for word (24 Nov:
     // shields.io could no longer fetch raw.githubusercontent.com, so badges read from the repository at view time showed
     // as broken images). The test count is the last full run's (test-summary.json); coverage names its own, separate run.
+    const enc = (t: string) => encodeURIComponent(t.replace(/-/g, "--").replace(/_/g, "__"));
     const summary = JSON.parse(readFileSync(new URL("../docs/assets/test-summary.json", import.meta.url), "utf8")) as { passed: number };
     const covBadge = JSON.parse(readFileSync(new URL("../docs/badges/coverage.json", import.meta.url), "utf8")) as { label: string; message: string };
     const dafnyBadge = JSON.parse(readFileSync(new URL("../docs/badges/dafny.json", import.meta.url), "utf8")) as { label: string; message: string };
-    // Each badge says its record's words and links its record; the colour is checked once, per group, below.
-    expect(figure("Tests: from docs/assets/test-summary.json")).toEqual({ label: "tests, last full run", message: `${summary.passed} passing`, href: "docs/assets/test-summary.json" });
-    expect(figure("Coverage: from docs/badges/coverage.json")).toEqual({ label: covBadge.label, message: covBadge.message, href: "docs/evidence/coverage.md" });
-    expect(figure("Dafny: verified")).toEqual({ label: dafnyBadge.label, message: dafnyBadge.message, href: "docs/evidence/formal-proofs.md" });
+    expect(qualityLine).toContain(`(https://img.shields.io/badge/${enc("tests, last full run")}-${enc(`${summary.passed} passing`)}-15803d?style=flat-square&labelColor=0b1730)](docs/assets/test-summary.json)`);
+    expect(qualityLine).toContain(`(https://img.shields.io/badge/${enc(covBadge.label)}-${enc(covBadge.message)}-15803d?style=flat-square&labelColor=0b1730)](docs/evidence/coverage.md)`);
+    expect(readme).toContain(`(https://img.shields.io/badge/${enc(dafnyBadge.label)}-${enc(dafnyBadge.message)}-15803d?style=flat-square&labelColor=0b1730)`);
     // No badge asks shields.io to fetch a file from the repository at view time. The one kind of dynamic badge allowed
     // reads build.sha from a live Worker's health answer (the commit that is live, scripts/deploy.ts), nothing else.
     const LIVE_HEALTH = new Set(["https://purser-try.max-31b.workers.dev/v1/health", "https://kit11.max-31b.workers.dev/health"]);
@@ -135,10 +80,9 @@ describe("README badges", () => {
     expect(readme).toContain(`The coverage badge is from a separate, earlier coverage run on commit \`${cov.run.commit}\` (${r.passed.toLocaleString("en-GB")} passed, ${r.failed} failed`);
     expect(readme).toContain(`, ${r.skipped} skipped: [coverage.md](docs/evidence/coverage.md))`);
     for (const l of [topLine, qualityLine]) for (const u of l.matchAll(/img\.shields\.io\/[^)]+/g)) expect(u[0]).toContain("style=flat-square");
-    // The one-line value right under it (Home's words, src/config/brand.ts), then the rest of the badges.
-    const pitch = nextNonBlank(lines, lines.indexOf(topLine));
-    expect(lines[pitch]).toBe(`**${README_WHAT}**`);
-    expect(nextNonBlank(lines, pitch)).toBe(lines.indexOf(qualityLine));
+    // The one-line value right under it, then the rest of the badges, then the demo.
+    expect(lines.slice(7, 12)).toEqual(["", lines[8]!, "", qualityLine, ""]);
+    expect(lines[8]!.startsWith("**AI agents pay your suppliers.")).toBe(true);
   });
 
   // 29 Nov (Max: "the colours tight and well ordered, it is a bit too much, only blue"): one colour per meaning, one
@@ -150,11 +94,8 @@ describe("README badges", () => {
     const [proof, standards] = qualityLine.split("<br>");
     expect(qualityLine.split("<br>")).toHaveLength(2);
     expect(new Set(Object.values(colour(proof!)))).toEqual(new Set(["15803d"]));
-    // Every badge of the proof row is a static badge in that green (none escapes the colour check), and each row holds
-    // exactly the badges listed above (PROOF_ROW, STANDARDS_ROW), each linking its record.
-    expect(Object.keys(colour(proof!)).sort()).toEqual(badgesOn(proof!).map((b) => b.name).sort());
-    expect(linked(proof!)).toEqual(PROOF_ROW);
-    expect(linked(standards!)).toEqual(STANDARDS_ROW);
+    expect(Object.keys(colour(proof!))).toHaveLength(8); // 30 Nov, evening: + the Observatory badge, static (see below)
+    expect(names(standards!)).toEqual(["CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "SLSA 3", "Reproducible build: source tarball, byte for byte", "TLS: post-quantum hybrid (X25519MLKEM768)", "Latest release", "MCP server: read, propose only"]);
     expect(new Set(Object.values(colour(standards!)))).toEqual(new Set(["2563eb"]));
     // 30 Nov (repo audit): JUDGES.md's badges in the same scheme, each badge the colour of its meaning here.
     const judges = readFileSync(new URL("../JUDGES.md", import.meta.url), "utf8");
@@ -166,14 +107,15 @@ describe("README badges", () => {
   // 21 Nov, later (Max): "make sure the rest of the badges is there too, underneath"; and the Claude badge without its date.
   it("keeps the rest in one row under the one-line value, each badge saying what its record says", () => {
     expect(qualityLine).not.toBe("");
-    expect(nextNonBlank(lines, lineOf(lines, `**${README_WHAT}**`))).toBe(lines.indexOf(qualityLine));
-    const { n, ev, after } = heldOut();
+    expect(lines.indexOf(qualityLine)).toBe(10);
+    const n = Math.max(...readdirSync(new URL("../docs/evals/", import.meta.url)).map((f) => /^adversarial-v(\d+)\.json$/.exec(f)?.[1]).filter(Boolean).map(Number));
+    const ev = JSON.parse(readFileSync(new URL(`../docs/evals/adversarial-v${n}.json`, import.meta.url), "utf8")) as { held_out: boolean; totals: Record<"purser_script" | "no_rules", { wrong_payments: number }> };
+    const after = JSON.parse(readFileSync(new URL(`../docs/evals/adversarial-v${n}-after.json`, import.meta.url), "utf8")) as { held_out: boolean; totals: Record<"purser_script", { wrong_payments: number }> };
     expect([ev.held_out, after.held_out]).toEqual([true, false]);
-    // 22 Nov (the owner: "14 → 0"): the blind run → the same cases after the fixes, each from its record: the badge's
-    // name (heldOut().name) is a key of PROOF_ROW, and the rows' badges and links are checked in the colour test above.
-    const mutationName = MUTATION_NAME;
-    // Every record and page a badge of the row links is there (the file, and its heading for a #anchor).
-    for (const href of [...Object.values(PROOF_ROW), ...Object.values(STANDARDS_ROW)]) expect({ href, resolves: linkResolves("README.md", href, read) }).toEqual({ href, resolves: true });
+    // 22 Nov (the owner: "14 → 0"): the blind run → the same cases after the fixes, each from its record.
+    const evalName = `Held-out eval v${n}, offline: ${ev.totals.purser_script.wrong_payments} → ${after.totals.purser_script.wrong_payments} wrong payments`;
+    const mutationName = `Mutation tests: ${mutationCaught()} of ${mutationCaught()} caught`;
+    expect(names(qualityLine).slice(3)).toEqual(["TLA+ model: 1,102,845 states, 0 errors", "Dafny: verified", evalName, mutationName, "Mozilla HTTP Observatory: A+ on both public sites", "CodeQL", "OpenSSF Scorecard", "License: MIT", "REUSE 3.3: compliant", "Releases: Sigstore-signed", "SLSA 3", "Reproducible build: source tarball, byte for byte", "TLS: post-quantum hybrid (X25519MLKEM768)", "Latest release", "MCP server: read, propose only"]);
     expect(qualityLine).toContain(`-${ev.totals.purser_script.wrong_payments}_%E2%86%92_${after.totals.purser_script.wrong_payments}_wrong_payments-`);
     expect(qualityLine).toContain(`](docs/evals/adversarial-v${n}.md)`);
     expect(readme).not.toMatch(/worst-case AI[^\n]*0 wrong payments|worst--case_AI/);
@@ -238,7 +180,11 @@ describe("README badges", () => {
     expect(formal).toContain("**1,102,845 distinct states**");
     expect(formal).toContain("**No error.**");
     expect(qualityLine).toContain("(docs/evidence/formal-model.md)");
-    // The Dafny badge's words are its record's (docs/badges/dafny.json): checked with the tests and coverage badges above.
+    {
+      const enc = (t: string) => encodeURIComponent(t.replace(/-/g, "--").replace(/_/g, "__"));
+      const d = JSON.parse(readFileSync(new URL("../docs/badges/dafny.json", import.meta.url), "utf8")) as { label: string; message: string };
+      expect(qualityLine).toContain(`[![Dafny: verified](https://img.shields.io/badge/${enc(d.label)}-${enc(d.message)}-15803d?style=flat-square&labelColor=0b1730)](docs/evidence/formal-proofs.md)`);
+    }
     // The proof strip heads "The proof", under the centred top.
     const stripAt = lines.findIndex((l) => l.startsWith('<a href="https://kit11.max-31b.workers.dev/proof"><picture>'));
     expect(stripAt).toBe(lines.indexOf("## The proof") + 2);
@@ -249,21 +195,14 @@ describe("README badges", () => {
   // 20 Nov (owner): the demo, /try and /proof on the first screen. 21 Nov 2026 (Max, above): a small demo, then the three
   // steps with it (the video is the first step); "Verify a payment (3 commands)" lower, as its own section.
   it("puts the small demo under the pitch, then the three steps: the video, /try, /proof", () => {
-    // 2 Dec 2026: by what each block is, not its line number (the contents moved twice on 1 Dec, each move shifting
-    // every line below it). The demo under the pitch and the badges, the three steps right under the demo, the sponsor
-    // tracks after them, all in the centred top (the first screen, above every section).
-    const top = centredTop(lines);
-    const demo = lineOf(lines, readmeDemoLine());
+    const k = navMarkdown().split("\n").length + 1; // 1 Dec 2026 (owner): the contents sit under the three steps, above the sponsor tracks
+    expect(lines[12]).toBe(readmeDemoLine());
     const [pictures, links] = readmeStepLines();
-    expect(inOrder([lineOf(lines, `**${README_WHAT}**`), lines.indexOf(qualityLine), demo, top.end])).toBe(true);
-    expect(nextNonBlank(lines, demo)).toBe(lineOf(lines, pictures));
-    expect(nextNonBlank(lines, lineOf(lines, pictures))).toBe(lineOf(lines, links));
+    expect(lines.slice(13, 17)).toEqual(["", pictures, "", links]);
     expect([...links.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://kit11.max-31b.workers.dev/try", "https://kit11.max-31b.workers.dev/proof"]);
     expect([...pictures.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://kit11.max-31b.workers.dev/try", "https://kit11.max-31b.workers.dev/proof"]);
     expect(pictures).toContain('<img src="docs/assets/readme/demo-thumb.jpg" alt="1 · Watch the demo: Purser on YouTube (3:15)" width="32%">');
-    const tracks = lineStarting(lines, "| Sponsor track |");
-    expect(inOrder([lineOf(lines, links), tracks, top.end])).toBe(true);
-    expect(lines[tracks]).toContain("(test money)"); // the honesty label on the table of what ran live
+    expect(lines[18 + k]).toBe("| Sponsor track | What ran live (test money) | Record |");
     expect(readme).not.toContain("4. [Verify a payment (3 commands)]");
     expect(readme).toContain("\n## Verify it yourself in 3 commands\n");
     expect(readme.split("youtu.be/RXZt1NoXEG4").length - 1).toBe(1); // 29 Nov (owner): the 1.5 film, in the one quiet line under the demo
@@ -280,12 +219,10 @@ describe("README badges", () => {
   // badge (the rule above): shields.io could not fetch raw.githubusercontent.com on 24 Nov. shieldcn can, so its badges
   // that read a file are on docs/badges.md (test/badges-page.test.ts).
   it("has one project-health row under More, live from GitHub, linked to docs/badges.md", () => {
-    // The row's own line right under "## More", saying live and linking the full set; the row right under it.
-    const at = lineStarting(lines, "**Project health**");
-    expect(nextNonBlank(lines, lineOf(lines, "## More"))).toBe(at);
-    expect(lines[at]).toMatch(/\blive\b/);
-    expect(lines[at]).toContain("](docs/badges.md)");
-    const row = lines[nextNonBlank(lines, at)]!;
+    const at = lines.indexOf("**Project health**, live ([every badge and chart](docs/badges.md)):");
+    expect(at).toBe(lines.indexOf("## More") + 2);
+    const row = lines[at + 2]!;
+    expect(lines.filter((l) => l.startsWith("**Project health**"))).toHaveLength(1);
     expect(names(row)).toEqual(["OSV-Scanner: live", "Nightly evidence: live", "Dependabot updates: live", "Last commit: live", "Commit activity: live", "Open issues: live", "Open pull requests: live", "Top language: live", "Node.js: package.json engines"]);
     const imgs = [...row.matchAll(/\]\((https:\/\/img\.shields\.io\/[^)]+)\)/g)].map((m) => m[1]!);
     expect(imgs).toHaveLength(9);

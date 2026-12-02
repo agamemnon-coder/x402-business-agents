@@ -80,24 +80,20 @@ export function moneyActionState(db: DB, proposalId: string, now = new Date()): 
 /**
  * On start: every action a crash left EXECUTING is run again by its executor, which resumes after its last DONE
  * step. Returns what happened to each, for the log.
- *
- * `held` (Purser Cloud's engine, src/engine/host.ts resume): why an APPROVED action is not to be begun now, or null.
- * One it names is left as it is and not listed: an approval held on purpose for its Pay step, one in its cancel window,
- * a line of a signed batch. An action EXECUTING is always finished. The runner passes none, so it runs as before.
  */
-export async function resumeInterrupted(db: DB, run: (db: DB, proposalId: string) => Promise<void>, now = new Date(), held?: (proposalId: string) => string | null): Promise<{ id: string; outcome: string }[]> {
+export async function resumeInterrupted(db: DB, run: (db: DB, proposalId: string) => Promise<void>, now = new Date()): Promise<{ id: string; outcome: string }[]> {
   const ids = (db.prepare("SELECT proposal_id FROM proposals WHERE status = 'EXECUTING' ORDER BY proposal_id").all() as { proposal_id: string }[]).map((r) => r.proposal_id);
   const out: { id: string; outcome: string }[] = [];
   for (const id of ids) {
     audit(db, "system", "proposal.resumed", id, { after: "a restart; the executor resumes after its last finished step" }, now);
-    resuming.add(db, id);
+    resuming.add(id);
     try {
       await run(db, id);
       out.push({ id, outcome: (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status });
     } catch (e) {
       out.push({ id, outcome: `error: ${(e as Error).message}` });
     } finally {
-      resuming.delete(db, id);
+      resuming.delete(id);
     }
   }
   // Approved, but the process died before the executor began (dry-6: killed right after the CFO's Face ID). Its
@@ -107,7 +103,6 @@ export async function resumeInterrupted(db: DB, run: (db: DB, proposalId: string
   // tried again at each start; it stays blocked, on the dashboard and in /health, until it expires or a person closes it.
   const blocked = new Map(blockedApprovals(db, now).map((b) => [b.proposal_id, b]));
   for (const id of approved) {
-    if (held?.(id)) continue;
     const b = blocked.get(id);
     if (b) {
       out.push({ id, outcome: `${BLOCKED_STATUS}: ${b.reason} (since ${b.since}); not tried again, a person decides` });
