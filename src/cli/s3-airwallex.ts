@@ -39,7 +39,9 @@ export async function planInvoice(
   db: DB, rest: AirwallexRail, s: Awaited<ReturnType<typeof seedTreasury>>, fixture: string,
   // The Claude client for the reads, the review and the timing advice: the environment's by default; null runs code's
   // own parser with no model (the stand-ins, src/awx/standIn.ts, never reach Claude whatever the environment holds).
-  o: { claude?: Anthropic | null; agents?: boolean } = {},
+  // now: the run's clock (the stand-in runs inject one; 2 Dec: the proposal was filed on the machine's clock instead, so
+  // its policy version could post-date an approval signed on the run's clock); the machine's clock by default.
+  o: { claude?: Anthropic | null; agents?: boolean; now?: () => Date } = {},
 ): Promise<void> {
   const path = resolve(import.meta.dirname, `../../fixtures/${fixture}`);
   const text = readFileSync(path, "utf8");
@@ -59,7 +61,7 @@ export async function planInvoice(
     console.log(`                 ${pending.proposal_id} is ${pending.status}; nothing new to plan`);
     return;
   }
-  const out = await proposeInvoicePayment(db, rest, inv, text);
+  const out = await proposeInvoicePayment(db, rest, inv, text, (o.now ?? (() => new Date()))());
   if (out.kind === "escalated") {
     console.log(`ESCALATION       ${out.reason}`);
     return;
