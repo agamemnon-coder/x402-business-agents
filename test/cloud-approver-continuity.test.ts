@@ -58,7 +58,7 @@ describe("more than one approval key per person", () => {
       // The key the console signs with first: one past its cooling-off.
       expect(st.my_passkey).toMatchObject({ credential_id: phone.credentialId });
       // Every owner is told of the added key.
-      expect((await events(c, t.session)).filter((e) => e.kind === "approval_key.added").at(-1)!.detail).toMatchObject({ how: "endorsed" });
+      expect((await events(c, t.session)).some((e) => e.kind === "approval_key.added" && e.detail.how === "endorsed" && e.detail.credential === safe.credentialId.slice(0, 12))).toBe(true);
       // Not past the cap of three: the fourth is refused before any ceremony.
       expect((await enrol(c, t.session, new FakeAuthenticator(), { add: true, by: phone })).status).toBe(200);
       const fourth = await c.req("POST", "/v1/engine/passkey/start", { key: t.session, body: { add: true } });
