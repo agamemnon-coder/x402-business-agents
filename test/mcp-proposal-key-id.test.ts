@@ -23,7 +23,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const caller: Caller = { tenantId: T, kind: "key", principal: "k_agent42", scopes: new Set(["read", "propose"]) as Caller["scopes"], user: null, purpose: "claude-propose" };
 
 describe("the key id on an MCP proposal", () => {
-  it("is handed to the engine with the proposal, and given back in the tool's answer", async () => {
+  it("is handed to the engine with the proposal; the tool's answer keeps its 1.x schema (no new field)", async () => {
     const seen: (ProposeVia | undefined)[] = [];
     const proposal = { id: "P-0042", kind: "supplier_payment", status: "PENDING_APPROVAL", terms_sha256: "d".repeat(64), challenge: "c", facts: [], warnings: [] };
     const engine = {
@@ -33,7 +33,8 @@ describe("the key id on an MCP proposal", () => {
     const c: McpCtx = { origin: "https://cloud.test", company: "Key Co", demo: false, engine, now: new Date("2026-12-02T10:00:00Z"), db: new TenantDb(sql, T), caller };
     const r = await mcpAnswer(c, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "propose_invoice_payment", arguments: { invoice_id: "AP-0001" } } }), new Headers()) as { body: { result: { structuredContent: Record<string, unknown> } } };
     expect(seen).toEqual([{ channel: "mcp", key_id: "k_agent42" }]);
-    expect(r.body.result.structuredContent).toMatchObject({ proposal: { id: "P-0042" }, requested_by: { channel: "mcp", key_id: "k_agent42" }, paid: false });
+    expect(r.body.result.structuredContent).toMatchObject({ proposal: { id: "P-0042" }, paid: false });
+    expect(r.body.result.structuredContent).not.toHaveProperty("requested_by");
   });
 
   it("is written on the proposal's own row in the company's ledger, and only for a proposal that exists", () => {

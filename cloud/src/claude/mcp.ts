@@ -511,7 +511,7 @@ const PROPOSE_TOOLS: Tool[] = [
     title: "Propose an invoice's payment",
     description: "File a supplier invoice's payment for the CFO's approval: the one tool that adds anything, and only a proposal. Nothing is paid: the CFO approves the exact terms with a passkey (Face ID) in Purser Cloud, or it expires. Purser refuses an invoice that is held, already waiting or paid, and says why. You cannot approve. Needs a token made to propose; never on the demo company.",
     inputSchema: obj({ invoice_id: idProp("The invoice's id, like AP-0004 (list_invoices shows them)", ["AP-0004"]) }, ["invoice_id"]),
-    outputSchema: shape({ proposal: shape({ id: S, kind: S, status: S, terms_sha256: S }), requested_by: shape({ channel: S, key_id: S }), paid: { const: false }, next: S }),
+    outputSchema: shape({ proposal: shape({ id: S, kind: S, status: S, terms_sha256: S }), paid: { const: false }, next: S }),
     args: z.object({ invoice_id: ID }).strict(),
     readOnly: false,
     run: async (c, a) => {
@@ -519,12 +519,13 @@ const PROPOSE_TOOLS: Tool[] = [
       if (!c.engine) return refuse("runner_only", NO_ENGINE);
       const id = a.invoice_id as string;
       if (!(await c.engine.invoice(id))) return refuse("not_found", `There is no invoice ${id} in ${c.company}'s Purser.`, { next_tool: "list_invoices" });
-      // v1.7.0 (agent identity): the proposal records the key it was filed with (src/engine/requestedBy.ts).
+      // v1.7.0 (agent identity): the proposal records the key it was filed with (src/engine/requestedBy.ts), in the audit
+      // log; the tool's answer keeps its 1.x schema (fixtures/mcp-tools/schemas.json), so no MCP client sees a change.
       const via = { channel: "mcp" as const, key_id: c.caller.principal };
       const out = await c.engine.propose(id, via);
       if (!out.ok) return refuse("refused", `Purser did not file ${id}: ${out.reason}. Nothing was proposed.`, { next: "Tell your user why; check where it stands with get_invoice or pending_approvals." });
       return answer(`Filed ${out.proposal.id} for the CFO. Nothing is paid until the CFO approves these exact terms with Face ID in Purser Cloud; tell your user so.`,
-        { proposal: proposalOut(out.proposal), requested_by: via, paid: false, next: "The CFO approves or lets it expire in Purser Cloud (Invoices). Call payment_proposal to see its status." },
+        { proposal: proposalOut(out.proposal), paid: false, next: "The CFO approves or lets it expire in Purser Cloud (Invoices). Call payment_proposal to see its status." },
         [...out.proposal.facts.map(([k, v]) => `- ${k}: ${v}`), ...out.proposal.warnings.map((w) => `Warning: ${w}`)]);
     },
   },

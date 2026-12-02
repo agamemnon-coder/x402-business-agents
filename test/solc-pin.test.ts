@@ -20,7 +20,7 @@ describe("solc, pinned once", () => {
   });
 
   it("loads the installed compiler only when it is that version, and says what to do otherwise", () => {
-    expect(pinnedSolc().version()).toMatch(new RegExp(`^${SOLC_VERSION.replace(/\./g, "\\.")}\\+commit\\.`));
+    expect(pinnedSolc().version()).toMatch(new RegExp(`^${SOLC_VERSION.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}\\+commit\\.`));
     const other = { version: () => "0.8.39+commit.ce47f2c8.Emscripten.clang", compile: () => "{}" };
     expect(() => pinnedSolc(() => other)).toThrow(`solc 0.8.39+commit.ce47f2c8.Emscripten.clang is installed, but the contracts are pinned to solc ${SOLC_VERSION}`);
     expect(() => pinnedSolc(() => other)).toThrow(/npm ci/);
