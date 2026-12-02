@@ -9,7 +9,8 @@
 #   night:  the run with a hard cap (inputs max_usd, 2 by default, at most 10, and max_calls, 120 by default), the record
 #           kept as an artifact (as nightly-evidence.yml keeps its reports), and a pull request from
 #           agents/nightly-<date> with the record (docs/runs/agents-nightly/latest.json and .md), its shields endpoint
-#           badge (docs/badges/agents-nightly.json) and its card (docs/assets/pages/agents-nightly-*.svg), as
+#           badge (docs/badges/agents-nightly.json), its card (docs/assets/pages/agents-nightly-*.svg) and the static
+#           badge on README.md and docs/README.md where one is shown, as
 #           redteam-weekly.yml proposes its corpus. It never pushes to main (main's ruleset requires a pull request). The
 #           Anthropic key reaches the night step alone and the token's write access the pull-request step alone. GitHub
 #           does not start workflows on a pull request opened with this token: close and reopen it to run its checks. The
@@ -139,7 +140,7 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          git add -A docs/runs/agents-nightly docs/badges/agents-nightly.json docs/assets/pages/agents-nightly-dark.svg docs/assets/pages/agents-nightly-light.svg
+          git add -A docs/runs/agents-nightly docs/badges/agents-nightly.json docs/assets/pages/agents-nightly-dark.svg docs/assets/pages/agents-nightly-light.svg README.md docs/README.md
           if git diff --cached --quiet; then echo "nothing new to propose" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           git status --porcelain | grep -v '^[AM] ' && echo "::warning::files changed outside what the pull request carries (not committed)" || true
           day="$(date -u +%Y-%m-%d)"

@@ -71,7 +71,9 @@ badge and the card say **stand-in, no model**, and no model id is claimed. The t
 [.github/workflows/agents-nightly.yml](../../.github/workflows/agents-nightly.yml), every night at 02:37 UTC and on
 demand. Without the repository secret `KIT11_ANTHROPIC_API_KEY` it is skipped with a notice. With it, the night runs
 with the key in that one step, keeps the record as an artifact, and opens a pull request from `agents/nightly-<date>`
-with the record, its Markdown, the badge and the card; it never pushes to `main`.
+with the record, its Markdown, the badge and the card; it never pushes to `main`. A page that shows the night's static
+shields badge (`README.md`, `docs/README.md`; they show no endpoint badge) gets that night's figures in the same pull
+request, so the badge never says more than the record.
 
 ```sh
 npm run agents:night                       # live, when KIT11_ANTHROPIC_API_KEY is set; else the stand-in

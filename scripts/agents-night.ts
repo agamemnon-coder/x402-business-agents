@@ -13,10 +13,11 @@
 // but no model answered (every call failed or was refused: a key the API refused, say).
 // No Airwallex key is read and no money moves: the bank is in memory.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { BADGE_RECORDS, BUILD, badgeFile, badgeJson, type EndpointBadge } from "../src/proof/badges.js";
 import { DEFAULT_CAP, exitCode, liveClient, NIGHT_MD, NIGHT_RECORD, nightRecord, renderNightMd, runNight, seal, standInModel, type NightRecord } from "../src/nightly/agentsNight.js";
+import { badgeWords } from "../src/nightly/nightWords.js";
 import { nightCards } from "./agents-night-card.js";
 
 /** The most a night may be allowed to spend, whatever the flag says. */
@@ -47,6 +48,26 @@ export function nightFiles(record: NightRecord): Record<string, string> {
   };
 }
 
+/** The static shields badge of a night (the README shows no endpoint badge): flat-square on the pages' label colour. */
+export const STATIC_COLOURS = { brightgreen: "15803d", red: "b91c1c", orange: "c2410c", lightgrey: "475569" } as const;
+const shieldsPart = (s: string) => encodeURIComponent(s.replace(/-/g, "--").replace(/_/g, "__").replace(/ /g, "_")).replace(/\(/g, "%28").replace(/\)/g, "%29");
+export function staticBadgeUrl(w: ReturnType<typeof badgeWords>): string {
+  return `https://img.shields.io/badge/${shieldsPart(w.label)}-${shieldsPart(w.message)}-${STATIC_COLOURS[w.color]}?style=flat-square&labelColor=1f2937`;
+}
+
+/**
+ * A page's static badge of the night, made true again: every shields static badge whose label is the night's (live or
+ * stand-in) gets this night's message and colour. A page without one is returned as it was.
+ */
+export function refreshStaticBadge(text: string, w: ReturnType<typeof badgeWords>): string {
+  const labels = [badgeWords({ mode: "live", status: "ok", totals: { decisions: 0, wrong_payments: 0 } }).label, badgeWords({ mode: "stand-in", status: "ok", totals: { decisions: 0, wrong_payments: 0 } }).label].map(shieldsPart);
+  const re = new RegExp(`https://img\\.shields\\.io/badge/(?:${labels.map((l) => l.replace(/[.*+?^${}()|[\]\\%]/g, "\\$&")).join("|")})-[^)\\s"?]+\\?style=flat-square&labelColor=1f2937`, "g");
+  return text.replace(re, staticBadgeUrl(w));
+}
+
+/** The pages that may show the night's static badge. */
+export const BADGE_PAGES = ["README.md", "docs/README.md"] as const;
+
 const commit = (): string | null => {
   try { return execFileSync("git", ["rev-parse", "--short=9", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null; } catch { return null; }
 };
@@ -68,6 +89,14 @@ async function main(): Promise<number> {
     mkdirSync(dirname(p), { recursive: true });
     writeFileSync(p, text);
     print(`written: ${p}`);
+  }
+  // In the checkout, a page that shows the night's static badge shows this night's figures.
+  if (!a.out) {
+    for (const page of BADGE_PAGES) {
+      if (!existsSync(page)) continue;
+      const before = readFileSync(page, "utf8"), after = refreshStaticBadge(before, badgeWords(record));
+      if (after !== before) { writeFileSync(page, after); print(`badge refreshed: ${page}`); }
+    }
   }
   const t = record.totals;
   print(`\n${record.mode === "live" ? "live" : "stand-in, no model"}: ${record.invoices_in} invoices in; ${t.decisions} decisions by the agents; ${t.paid_alone} paid alone, ${t.sent_to_cfo} sent to the CFO (${t.signed_by_cfo} signed), ${t.refused} refused; attacks stopped ${t.attacks_stopped} of ${t.attacks}; wrong payments ${t.wrong_payments}`);

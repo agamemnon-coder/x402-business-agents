@@ -12,7 +12,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { svgRules } from "../scripts/page-kit.js";
 import { nightCards } from "../scripts/agents-night-card.js";
-import { nightArgs, nightFiles } from "../scripts/agents-night.js";
+import { nightArgs, nightFiles, refreshStaticBadge, staticBadgeUrl } from "../scripts/agents-night.js";
 import { verifyAuditChain } from "../src/audit/log.js";
 import {
   ATTACK_KINDS, NIGHT_MD, NIGHT_MONTH, NIGHT_RECORD, STAND_IN_MODEL, exitCode, nightRecord, renderNightMd, runNight, seal, sealHolds, standInModel, wrongPayments,
@@ -199,6 +199,20 @@ describe("the command line", () => {
     expect(nightArgs([], new Date("2026-12-02T03:00:00Z"))).toEqual({ maxCalls: 120, maxUsd: 2, day: "2026-12-02", standIn: false, out: null });
     expect(nightArgs(["--max-usd", "0.5", "--max-calls", "30", "--stand-in", "--out", "x"])).toMatchObject({ maxCalls: 30, maxUsd: 0.5, standIn: true, out: "x" });
     for (const bad of [["--max-usd", "11"], ["--max-usd", "0"], ["--max-usd", "two"], ["--max-calls", "0"], ["--max-calls", "1.5"], ["--day", "2026-13-01"]]) expect(nightArgs(bad)).toHaveProperty("error");
+  });
+});
+
+describe("the README's static badge of the night", () => {
+  it("is rewritten to each night's figures (live or stand-in label), and a page without it is left as it was", () => {
+    const standIn = badgeWords({ mode: "stand-in", status: "ok", totals: { decisions: 23, wrong_payments: 0 } });
+    const live = badgeWords({ mode: "live", status: "wrong_payments", totals: { decisions: 41, wrong_payments: 1 } });
+    const page = `x [![AI agents](${staticBadgeUrl(standIn)})](docs/runs/agents-nightly.md) y`;
+    expect(staticBadgeUrl(standIn)).toBe("https://img.shields.io/badge/AI_agents%2C_last_night_%28stand--in%2C_no_model%29-23_decisions_%C2%B7_0_wrong_payments-475569?style=flat-square&labelColor=1f2937");
+    const next = refreshStaticBadge(page, live);
+    expect(next).toBe(`x [![AI agents](${staticBadgeUrl(live)})](docs/runs/agents-nightly.md) y`);
+    expect(staticBadgeUrl(live)).toContain("-41_decisions_%C2%B7_1_wrong_payments-b91c1c?");
+    expect(refreshStaticBadge(next, standIn)).toBe(page);
+    expect(refreshStaticBadge("no badge here", live)).toBe("no badge here");
   });
 });
 
