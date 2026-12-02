@@ -42,9 +42,9 @@ Frameworks and versions used (ids and names checked on 19 November 2026 against 
 | C13 | SBOM (CycloneDX), locked installs, every Action pinned by SHA, Dependabot | `docs/security/sbom.cdx.json`, `.github/workflows/`, `.github/dependabot.yml` | [README.md](README.md) |
 | C14 | Signed releases: build provenance and SBOM attestations through Sigstore, `SHA256SUMS` | `.github/workflows/release.yml` | Ran for v1.2.0 (19 Nov 2026): [record](../evidence/release-v1.2.0.json) |
 | C15 | OSV-Scanner daily and on lockfile changes, with OpenVEX statements | `.github/workflows/osv-scanner.yml`, `docs/security/vex/` | [vex/README.md](vex/README.md): 0 in the product's lockfiles, 51 in CI tooling and test fixtures |
-| C16 | Harden-Runner on every CI job (egress audit, not block) | `.github/workflows/*.yml` | Runs in CI (audit mode) on every job that has it |
+| C16 | Harden-Runner on 55 of 57 CI jobs (not on Windows): egress blocked to a list of hosts in 20, audited in the rest | `.github/workflows/*.yml` | Runs in CI on every job that has it (`supplyChain()` in `src/redesign/securityEvidence.ts` counts them) |
 | C17 | Chaos for money movement: the real executor against a faulty Airwallex stand-in, crashes and webhook storms | `src/chaos/`, `npm run chaos:money` | [chaos-money.md](../evidence/chaos-money.md): 317 scenarios, 0 invariants broken |
-| C18 | Fuzzing of the reader, canonical terms, verifiers, webhook signatures, MCP schemas | `src/fuzz/`, `npm run fuzz` | [fuzzing.md](../evidence/fuzzing.md): 275,756 runs, 13 properties held, 4 failed (open) |
+| C18 | Fuzzing of the reader, canonical terms, verifiers, webhook signatures, MCP schemas | `src/fuzz/`, `npm run fuzz` | [fuzzing.md](../evidence/fuzzing.md): 315,300 runs, 17 properties held, 0 failed (2 Dec) |
 | C19 | Formal model of the payment state machine, model-checked with TLC, with planted bugs it must catch | `formal/`, `npm run formal`, CI job `formal` | [formal-model.md](../evidence/formal-model.md) |
 | C20 | Red team of the public API, the agents and the payables flow | `src/redteamApi/`, `src/redteam/` | [redteam-api.md](../evidence/redteam-api.md), [agents-autonomy-redteam.md](../agents-autonomy-redteam.md) |
 | C21 | Threat model (STRIDE, trust zones), assurance case, zero-trust matrix | `docs/security.md`, `docs/assurance.md`, `docs/zero-trust.md` | the documents themselves |
@@ -72,7 +72,7 @@ pie showData
 | PO.2 Implement roles and responsibilities | Named roles for security | `.github/CODEOWNERS`, [runbook.md](../runbook.md#who-and-what) | partial: one maintainer; **gap**: no separate security role or training record |
 | PO.3 Implement supporting toolchains | Tools that check security, configured and kept | C11, C12, C13, C15, C16, C19 | mapped |
 | PO.4 Define and use criteria for software security checks | Checks that block on failure | C11, C12 (Semgrep blocks), C15 (product scan blocks), C19 (formal job blocks) | mapped |
-| PO.5 Implement and maintain secure environments | Separated, hardened build environments | GitHub-hosted runners, least token permissions per workflow, C16 | partial: **gap**: Harden-Runner only audits egress (the ruleset on `main`, since 19 Nov, requires a pull request and 11 checks: [owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)) |
+| PO.5 Implement and maintain secure environments | Separated, hardened build environments | GitHub-hosted runners, least token permissions per workflow, C16 | partial: **gap**: Harden-Runner only audits egress outside the 20 jobs that block it (the ruleset on `main`, since 19 Nov, requires a pull request and, read on 2 Dec, 13 checks: [owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)) |
 | PS.1 Protect all forms of code from unauthorized access and tampering | Code under access control | GitHub, C11, C13 (pinned Actions) | partial: **gap**: no signed commits; the ruleset on `main` (since 19 Nov) requires a pull request and 11 checks, but no review |
 | PS.2 Provide a mechanism for verifying software release integrity | Hashes and signatures for releases | C14 ([README.md, Verify a release](README.md#verify-a-release)) | mapped; ran for v1.2.0 |
 | PS.3 Archive and protect each software release | Kept releases and provenance | C14, C13 (SBOM per release) | mapped; not run yet |
@@ -128,8 +128,8 @@ pie showData
 3. No signed commits yet, and the ruleset on `main` (since 19 Nov: a pull request and, read on 2 Dec, 13 required checks) asks for no review while there is one maintainer ([owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)).
 4. Harden-Runner blocks egress (an explicit list of hosts per job) only where releases, packages and deploys are made, and in the nightly report and the Python client's CI (since 30 Nov); every other CI job, and publish.yml's pypi job until its hosts are known, audits only.
 5. Closed on 19 Nov 2026: the release workflow attested v1.2.0 ([record](../evidence/release-v1.2.0.json)) and Harden-Runner runs in CI (audit mode).
-6. Fuzzing found 4 open property failures ([fuzzing.md](../evidence/fuzzing.md)).
-7. 51 known vulnerabilities in CI tooling and test fixtures (not in the product): [vex/README.md](vex/README.md).
+6. Closed by 2 Dec 2026: the 4 property failures fuzzing found; its 17 properties hold, 0 failed ([fuzzing.md](../evidence/fuzzing.md)).
+7. 34 open known vulnerabilities in CI tooling and test fixtures (not in the product): [vex/README.md](vex/README.md).
 8. No incident classification or authority reporting, no register of third-party providers, no exit plans, no recorded restore test.
 9. No test that poisons the precedent store on purpose.
 10. The formal model is an abstraction of the code, not a proof of the code ([formal-model.md](../evidence/formal-model.md)).
