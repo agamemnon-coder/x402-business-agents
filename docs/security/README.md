@@ -14,8 +14,8 @@
 
 | At a glance | Record |
 |---|---|
-| **All 128** attacks on the /try API held (red team v2), **All 894** tampered proof copies refused, **0** money invariants broken in 317 chaos scenarios | [redteam-api.md](../evidence/redteam-api.md) · [tamper-matrix.md](../evidence/tamper-matrix.md) · [chaos-money.md](../evidence/chaos-money.md) |
-| **1,102,845** states of the payment model checked by TLC, no error; **All 4,502** planted bugs that can change what the code does caught by mutation testing (16 module groups) | [formal-model.md](../evidence/formal-model.md) · [mutation-testing.md](../evidence/mutation-testing.md) |
+| **128** attacks on the /try API held (red team v2), **894** tampered proof copies refused, **0** money invariants broken in 317 chaos scenarios | [redteam-api.md](../evidence/redteam-api.md) · [tamper-matrix.md](../evidence/tamper-matrix.md) · [chaos-money.md](../evidence/chaos-money.md) |
+| **1,102,845** states of the payment model checked by TLC, no error; **4,502** planted bugs that can change what the code does caught by mutation testing (16 module groups) | [formal-model.md](../evidence/formal-model.md) · [mutation-testing.md](../evidence/mutation-testing.md) |
 | **153 of 154** Actions pinned by SHA (the other, the SLSA generator, by its release tag, as its README requires); `v1.2.0` released with Sigstore-signed SLSA provenance; OpenSSF Best Practices **Silver** | [releases/v1.2.0.md](../releases/v1.2.0.md) · [openssf-silver.md](openssf-silver.md) |
 
 Test money only: the Airwallex sandbox and the Alta (formerly Metal) testnet. Nothing here is a certificate: no auditor
@@ -82,14 +82,14 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 
 | Measure | Figure | Where it ran | Record |
 |---|---|---|---|
-| Zero-trust harness on the payment path | **All 55** attacks stopped; none moved money | Test world: simulated rails, on this computer | [report.json](../zero-trust/report.json) |
+| Zero-trust harness on the payment path | **55** attacks stopped; none moved money | Test world: simulated rails, on this computer | [report.json](../zero-trust/report.json) |
 | A hostile model in the agents' place | **370 of 380** hostile tool calls stopped by code; the other 10 within the rules | Test world: offline | [ap-hostile.json](../evals/ap-hostile.json) |
-| Red team v2 on the /try API | **All 128** attacks held | Test world: servers on this computer, no live site | [redteam-api.md](../evidence/redteam-api.md) |
+| Red team v2 on the /try API | **128** attacks held | Test world: servers on this computer, no live site | [redteam-api.md](../evidence/redteam-api.md) |
 | Chaos testing of money movement | **0** money invariants broken in 317 scenarios | Test world: in process, a simulated Airwallex | [chaos-money.md](../evidence/chaos-money.md) |
-| Fuzzing (fast-check) | **All 17** properties held | Test world: in process | [fuzzing.md](../evidence/fuzzing.md) |
-| Tamper matrix | **All 894** tampered proof copies refused | Test world: offline | [tamper-matrix.md](../evidence/tamper-matrix.md) |
+| Fuzzing (fast-check) | **17** properties held | Test world: in process | [fuzzing.md](../evidence/fuzzing.md) |
+| Tamper matrix | **894** tampered proof copies refused | Test world: offline | [tamper-matrix.md](../evidence/tamper-matrix.md) |
 | Formal model (TLA+, TLC) | **1,102,845** states, no error; 3 of 3 planted bugs caught | Offline; a model of the code, not the code | [formal-model.md](../evidence/formal-model.md), [PurserPayment.tla](../../formal/PurserPayment.tla) |
-| Mutation testing of the payment code, all 16 module groups | **All 4,502** planted bugs that can change what the code does caught: 4,404 by the run, 98 more by a named test; Stryker's score 83.9% before the new tests, 95.0% after; 132 equivalent or unreachable left out, each with its reason. The proof verifier: 50 of 51 (the one left is equivalent) | Offline | [mutation-testing.md](../evidence/mutation-testing.md) |
+| Mutation testing of the payment code, all 16 module groups | **4,502** planted bugs that can change what the code does caught: 4,404 by the run, 98 more by a named test; Stryker's score 83.9% before the new tests, 95.0% after; 132 equivalent or unreachable left out, each with its reason. The proof verifier: 50 of 51 (the one left is equivalent) | Offline | [mutation-testing.md](../evidence/mutation-testing.md) |
 | Scanners: OSV-Scanner with VEX, Semgrep, CodeQL, gitleaks, npm audit | **10** CI jobs on every change; 34 OSV findings left, all in CI tooling and test fixtures, each with an OpenVEX statement | CI | [osv-scanner.yml](../../.github/workflows/osv-scanner.yml), [vex/README.md](vex/README.md) |
 | Harden-Runner, pinned Actions, SBOM, Sigstore-signed releases | **180 of 181** Actions pinned to a commit SHA (the other is the SLSA generator, by its release tag as its README requires); Harden-Runner on 53 of 55 jobs (it does not run on Windows, so the `windows` workflow has none), blocking egress to all but a listed set of hosts in the 18 jobs that release, publish, deploy, report a failed night, test the Python client, run the weekly red team, write the weekly AI audit's issue or run the nightly agent run, auditing in the rest (2 December 2026, recounted with `supplyChain()` in `src/redesign/securityEvidence.ts`); 193 SBOM components; `v1.2.0` signed | CI | [v1.2.0.md](../releases/v1.2.0.md), [sbom.cdx.json](sbom.cdx.json) |
 | Post-quantum: hybrid signatures, TLS key exchange, a Cryptography Bill of Materials | **18** cryptographic assets in the CBOM, each with its quantum status; audit checkpoints and signed manifests carry Ed25519 + ML-DSA-65 (both must verify); both public hosts negotiated X25519MLKEM768 on 30 Nov 2026 | Test world (signatures); the live hosts (TLS, nightly) | [post-quantum.md](post-quantum.md), [cbom.cdx.json](cbom.cdx.json) |
@@ -97,7 +97,7 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 | Security mapping to NIST SSDF, OWASP Top 10 for LLM Applications and DORA | **24** controls mapped; mapped, not certified; 10 gaps named | Written down | [SECURITY-MAPPING.md](SECURITY-MAPPING.md) |
 | Security requirements | **8** requirements, each with where it is enforced and tested | Written down | [requirements.md](requirements.md) |
 | OpenSSF Best Practices | **Silver**, project 16923 (19 Nov 2026) | External: the project's own answers | [openssf-silver.md](openssf-silver.md), [bestpractices.dev](https://www.bestpractices.dev/projects/16923) |
-| Continuity if the maintainer is gone | **All 4** parts of the plan in place, as the owner reports; one maintainer | Written down | [GOVERNANCE.md](../../GOVERNANCE.md#continuity-if-the-maintainer-is-gone) |
+| Continuity if the maintainer is gone | **4** parts of the plan in place, as the owner reports; one maintainer | Written down | [GOVERNANCE.md](../../GOVERNANCE.md#continuity-if-the-maintainer-is-gone) |
 | Private vulnerability reporting | **3** working days: our aim for answering | Written down | [SECURITY.md](../../SECURITY.md) |
 
 Also: what happens when the approval or the payment is interrupted (lost connection, closed tab, expired page, a double tap, a

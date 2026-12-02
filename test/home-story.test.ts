@@ -51,6 +51,9 @@ const MAIN = JSON.parse(read("docs/demo/main-run.json")) as { snapshot: { agents
 const SAMPLE = JSON.parse(read(TRY_SAMPLE_RECORD)) as { mode: { reader: string; bank: string; money: string }; invoice: { supplier: string; number: string; currency: string; total: string; due: string; account_ending: string }; signed: { terms_hash_prefix: string }; booked: { account: string; debit: string | null; credit: string | null }[] };
 const DRILL = JSON.parse(read(STOP_DRILL_RECORD)) as { test_money: boolean; cards: unknown[]; passes: { stopped: unknown; timings: { fully_blocked_ms: number } | null; steps: { id: string; pass: boolean; facts: { changed?: string[]; failure_reason?: string } | null }[] }[] };
 
+/** The due date as the Workflow card says it (2 Dec): "30 Nov 2026". */
+const dueWords = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
+
 describe("Home, 21 Nov: one short story", () => {
   // The owner's concept (21 Nov), then Max: "How to start ... just remove it"; the Workflow card the one demo.
   it("is six parts in this order, each with one heading at most: the hero, the band, the AI flow, the agents, the proof, the judge tour", () => {
@@ -138,7 +141,8 @@ describe("Home, 21 Nov: one short story", () => {
       expect(main).toContain(`<a href="#real" data-real>${WHATS_REAL}</a>`);
       // 21 Nov (jury check): the due date says which run it is from, since /try's sample today has a later one.
       // Outside audit, 22 November: each hero figure says its record's day beside it ("262 checks passed, 20 Nov").
-      expect(text(outsideFold(main)).match(DATE)).toEqual([...heroStats().flatMap((s) => (s.day ? [s.day] : [])), SAMPLE.invoice.due, "13 Nov"]);
+      // 2 Dec (site audit): the card names its recorded run first, then the due date in words, as it was in that run.
+      expect(text(outsideFold(main)).match(DATE)).toEqual([...heroStats().flatMap((s) => (s.day ? [s.day] : [])), "13 Nov", dueWords(SAMPLE.invoice.due)]);
     }
     expect(ON).toContain('document.querySelectorAll("[data-real]")');
   });
@@ -171,7 +175,7 @@ describe("Home, 21 Nov: one short story", () => {
       const card = /<div class="wf"[\s\S]*?<p class="wf-note">/.exec(mainOf(html))![0];
       expect(card).toContain(`data-rec="${TRY_SAMPLE_RECORD} ${WORKFLOW_RECORD}"`);
       const t = text(card);
-      for (const v of [SAMPLE.invoice.supplier, `Invoice ${SAMPLE.invoice.number}`, money(SAMPLE.invoice.total), SAMPLE.invoice.due, `…${SAMPLE.invoice.account_ending}`, ...BOOKED.map((b) => `${b.account}`), ...SAMPLE.booked.map((b) => money((b.debit ?? b.credit)!)),
+      for (const v of [SAMPLE.invoice.supplier, SAMPLE.invoice.number, money(SAMPLE.invoice.total), dueWords(SAMPLE.invoice.due), `…${SAMPLE.invoice.account_ending}`, ...BOOKED.map((b) => `${b.account}`), ...SAMPLE.booked.map((b) => money((b.debit ?? b.credit)!)),
         "Proposed by agent", "Held → sent to the CFO", "Approved with a passkey", "Paid · Airwallex sandbox", "Booked", "Refused · nothing paid", "Claude reader",
         `sha256 ${signed.approval_sha256.slice(0, 8)}…`, "SCHEDULED → PAID", `signed ${RUN.refusal.signed_sha256.slice(0, 8)}… ≠ sent ${RUN.refusal.sent_sha256.slice(0, 8)}…`, "+EUR 0.01"]) expect({ v, found: t.includes(v) }).toEqual({ v, found: true });
       const fold = text(/<details class="real"[\s\S]*?<\/details>/.exec(html)![0]);

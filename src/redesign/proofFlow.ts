@@ -124,8 +124,8 @@ export function partial(fig: string): boolean {
   const m = /^([\d,]+) of ([\d,]+)$/.exec(fig.trim());
   return !!m && Number(m[1]!.replace(/,/g, "")) < Number(m[2]!.replace(/,/g, ""));
 }
-/** A figure that is all of its whole ("All 60", "Both"): its chip is green. */
-export const whole = (fig: string): boolean => /^(?:All [\d,]+|Both)$/.test(fig.trim());
+/** A figure that is all of its whole (the tile's `whole`, or "Both"; "All 60" in an older wall): its chip is green. */
+export const whole = (t: { fig: string; whole?: true }): boolean => !!t.whole || /^(?:All [\d,]+|Both)$/.test(t.fig.trim());
 
 export interface PlacedStep { step: FlowStep; tiles: WallTile[] }
 /** Each step with the wall's tiles it names (the tiles /proof shows, and the ones only in its folds). */
@@ -206,7 +206,7 @@ export function flowHtml(w: EvidenceWall | null = committedWall()): string {
   const row = (p: PlacedStep) => {
     const h = p.tiles[0];
     // The row chooses the stage; its figure is a link of its own, to the head tile's record (Max, 21 Nov: no dead zones).
-    return `<li class="ps-row ${p.step.tone}${p.step.id === first ? " on" : ""}"><a class="ps-sel" href="#${esc(p.step.id)}" data-stage="${esc(p.step.id)}"><span class="ps-dot" aria-hidden="true"></span><span class="ps-t"><span class="ps-n" aria-hidden="true"></span>${esc(p.step.title)}</span>${h ? `<span class="ps-line">${esc(h.label.charAt(0).toUpperCase() + h.label.slice(1))}</span>` : ""}</a>${h ? `<a class="ps-chip${whole(h.fig) ? " all" : ""}" href="${esc(recordHref(h))}" title="${esc(h.note)}" data-rec="${esc(h.rec || WALL_FILE)}"${target(h.href)}>${esc(h.fig)}</a>` : ""}</li>`;
+    return `<li class="ps-row ${p.step.tone}${p.step.id === first ? " on" : ""}"><a class="ps-sel" href="#${esc(p.step.id)}" data-stage="${esc(p.step.id)}"><span class="ps-dot" aria-hidden="true"></span><span class="ps-t"><span class="ps-n" aria-hidden="true"></span>${esc(p.step.title)}</span>${h ? `<span class="ps-line">${esc(h.label.charAt(0).toUpperCase() + h.label.slice(1))}</span>` : ""}</a>${h ? `<a class="ps-chip${whole(h) ? " all" : ""}" href="${esc(recordHref(h))}" title="${esc(h.note)}" data-rec="${esc(h.rec || WALL_FILE)}"${target(h.href)}>${esc(h.fig)}</a>` : ""}</li>`;
   };
   return `<section class="pstage" id="${FLOW_ID}" aria-labelledby="ps-h" data-rec="${WALL_FILE}">
 <h2 class="vh" id="ps-h">${esc("The stages of one payment")}</h2>

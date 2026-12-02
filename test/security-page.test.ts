@@ -138,11 +138,11 @@ describe("What we did, with evidence: every figure from the wall or its own reco
       expect(i.note.startsWith(t.note)).toBe(true);
     }
     // The owner's list, as the wall states it.
-    expect(byId["e-redteam"]!.fig).toBe("All 128");
+    expect(byId["e-redteam"]!.fig).toBe("128"); // 2 Dec: no "All N"
     expect(byId["e-chaos"]!.fig).toBe("0");
     expect(byId["e-chaos"]!.label).toBe("money invariants broken in 317 chaos scenarios");
-    expect(byId["e-fuzz"]!.fig).toBe("All 17");
-    expect(byId["e-tamper"]!.fig).toBe("All 894");
+    expect(byId["e-fuzz"]!.fig).toBe("17"); // 2 Dec: no "All N"
+    expect(byId["e-tamper"]!.fig).toBe("894");
     expect(byId["e-openssf"]!.fig).toBe("Silver");
   });
 
@@ -161,7 +161,7 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     const left = Object.values(rec.groups).flatMap((g) => g.left_after.map((l) => l.class));
     const byRun = all("after", det), byHand = left.filter((c) => c === "uncovered").length, defects = left.filter((c) => c === "real defect").length;
     const n = (x: number) => x.toLocaleString("en-US");
-    expect(byId["e-mutation"]!.fig).toBe(defects ? `${n(byRun + byHand)} of ${n(byRun + byHand + defects)}` : `All ${n(byRun + byHand)}`);
+    expect(byId["e-mutation"]!.fig).toBe(defects ? `${n(byRun + byHand)} of ${n(byRun + byHand + defects)}` : n(byRun + byHand));
     expect(byId["e-mutation"]!.label).toContain(`mutation testing, ${Object.keys(rec.groups).length} module groups`);
     expect(byId["e-mutation"]!.note).toContain(`${n(byRun)} by the run, ${n(byHand)} more by a named test`);
     expect(byId["e-mutation"]!.note).toContain(`Stryker's score ${(Math.round((1000 * all("before", det)) / all("before", val)) / 10).toFixed(1)}% before the new tests, ${(Math.round((1000 * byRun) / all("after", val)) / 10).toFixed(1)}% after.`);
@@ -199,7 +199,7 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     expect(byId["e-mapping"]!.fig).toBe(String((read("docs/security/SECURITY-MAPPING.md").match(/^\| C\d+ \|/gm) ?? []).length));
     expect(byId["e-mapping"]!.note.startsWith("Mapped, not certified")).toBe(true);
     expect(byId["e-requirements"]!.fig).toBe(String((read("docs/security/requirements.md").match(/^\| SR\d+ \|/gm) ?? []).length));
-    expect(byId["e-continuity"]!.fig).toBe(`All ${(read("GOVERNANCE.md").match(/\| In place since/g) ?? []).length}`);
+    expect(byId["e-continuity"]!.fig).toBe(String((read("GOVERNANCE.md").match(/\| In place since/g) ?? []).length));
     expect(byId["e-report"]!.fig).toBe(`${/Within (\d+) working days of the report \| We acknowledge it/.exec(read("SECURITY.md").replace(/\s+/g, " "))![1]}`);
   });
 

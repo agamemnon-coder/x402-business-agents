@@ -24,8 +24,9 @@ describe("no N/N fraction on any page", () => {
 });
 
 describe("countOf", () => {
-  it("says all, both, or the partial count", () => {
-    expect([countOf(24, 24), countOf(2, 2), countOf(3, 4), countOf(130, 130, true), countOf(2, 2, true)]).toEqual(["All 24", "Both", "3 of 4", "all 130", "both"]);
+  it("says the number, both, or the partial count", () => {
+    // 2 Dec (site audit): a whole count as a figure is the number alone, never "All 24"; in a sentence "all 130".
+    expect([countOf(24, 24), countOf(2, 2), countOf(3, 4), countOf(130, 130, true), countOf(2, 2, true)]).toEqual(["24", "Both", "3 of 4", "all 130", "both"]);
     expect([countWords("5 of 5", true), countWords("3 of 4"), countWords("PAID")]).toEqual(["all 5", "3 of 4", "PAID"]);
   });
 });

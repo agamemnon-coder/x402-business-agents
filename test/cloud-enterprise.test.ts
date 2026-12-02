@@ -203,7 +203,8 @@ describe("the console", () => {
   // "Purser Cloud is…" box (the older Overview's, no longer drawn) is gone with it, so the phone header stays short.
   it("says on the Overview's header whose figures they are and as of when, with no 'Purser Cloud is…' box", () => {
     expect(html).not.toContain("whatCloud(");
-    expect(html).toContain("const hero=head(t('cs.nav.overview'),sw('as_of',{name:m.tenant.name||'',day:dday(new Date(now).toISOString())}),m.demo?[ovNet()]:null)");
+    // 2 Dec (site audit): on a phone the rails card (its globe) goes below the work; wider, beside the header as before.
+    expect(html).toContain("const hero=head(t('cs.nav.overview'),sw('as_of',{name:m.tenant.name||'',day:dday(new Date(now).toISOString())}),net&&!phone?[net]:null)");
   });
   it("labels the demo's fallback decisions as a simulated month, from its own count (jury, 13 Nov)", async () => {
     expect((await get("/v1/dashboard")).json.agents).toEqual({ decisions: 33, by_fallback: 8 });

@@ -52,7 +52,7 @@ describe("/security: security and trust, current only (21 Nov)", () => {
     expect(securityLead()).toContain(`${rt.fig.toLowerCase()} attacks on the public API held`);
     expect(text).toContain(securityLead());
     const report = JSON.parse(read("docs/zero-trust/report.json")) as { attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number };
-    expect(zt.fig).toBe(report.attacks_stopped === report.attacks_run ? `All ${report.attacks_run}` : `${report.attacks_stopped} of ${report.attacks_run}`);
+    expect(zt.fig).toBe(report.attacks_stopped === report.attacks_run ? String(report.attacks_run) : `${report.attacks_stopped} of ${report.attacks_run}`); // 2 Dec: no "All N"
     expect(zt.note.startsWith(report.attacks_where_money_moved === 0 ? "None moved money" : `${report.attacks_where_money_moved} moved money`)).toBe(true);
   });
 
@@ -110,10 +110,11 @@ describe("the page on the site, and the one that went", () => {
     expect(pageResponse(new Request("https://x.test/security"), older as Pages)).toBeNull();
   });
 
-  it("is marked in the menu as the page the reader is on, under More", () => {
+  // 2 Dec (site audit): Security is a tab of its own, so it marks itself, not More.
+  it("is marked in the menu as the page the reader is on, its own tab", () => {
     for (const [key, html] of [["security", SECURITY_PAGE]] as const) {
       const nav = /<nav class="tabs" aria-label="Main">([\s\S]*?)<\/nav>/.exec(html)![1]!;
-      expect({ key, more: /<details class="pmore"><summary class="on">More<\/summary>/.test(nav), here: nav.includes(`<a href="${key}" aria-current="page">`), tabs: (nav.match(/class="on" aria-current="page"/g) ?? []).length }).toEqual({ key, more: true, here: true, tabs: 0 });
+      expect({ key, more: /<details class="pmore"><summary class="on">More<\/summary>/.test(nav), here: nav.includes(`<a href="${key}" class="on" aria-current="page">`), tabs: (nav.match(/class="on" aria-current="page"/g) ?? []).length }).toEqual({ key, more: false, here: true, tabs: 1 });
     }
     // Elsewhere "More" is not marked, and the dropdown is closed until the reader opens it.
     const home = /<nav class="tabs" aria-label="Main">([\s\S]*?)<\/nav>/.exec(pages.home!)![1]!;
@@ -146,7 +147,7 @@ describe("the page on the site, and the one that went", () => {
     // The product tour and Pricing went on 13 Nov, evening (owner): neither is under More.
     expect(menuItemOf("tour")).toBeNull();
     expect(menuItemOf("pricing")).toBeNull();
-    expect(menuItemOf("security")).toBe("more");
+    expect(menuItemOf("security")).toBe("security"); // 2 Dec: a tab of its own
     expect(menuItemOf("proof")).toBe("proof");
     expect(menuItemOf(null)).toBeNull();
   });

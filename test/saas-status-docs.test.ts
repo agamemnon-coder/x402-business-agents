@@ -635,7 +635,8 @@ describe("/status on the site", () => {
     for (const [html, built] of [[on.status!, STATUS_PAGE], [on.docs!, DOCS_PAGE]] as const) {
       // The Try tab opens the hands-on demo (TRY_URL, the owner, 12 Nov) whatever the bundle carries; at most an in-page
       // "next" link turns to /try/sign.
-      expect(nav(html)).toContain(`<a href="${TRY_URL}">Try</a>`);
+      // 2 Dec (site audit): Try is a button of its own after the menu, the hands-on demo either way.
+      expect(html).toContain(`</nav><a class="hdr-try" href="${TRY_URL}">Try it</a>`);
       expect(html.replace(/href="try\/sign" data-next="try"/g, 'href="try" data-next="try"')).toBe(built);
     }
   });
@@ -662,7 +663,7 @@ describe("/status on the site", () => {
   it("is no longer in the menu or the footer (12 Nov, owner); the page itself still answers", () => {
     for (const html of [STATUS_PAGE, STATUS_PAGE_OFFLINE]) expect(nav(html)).not.toContain('href="status"');
     // 21 Nov, redesign: "For companies" is a tab ("Business"); the phone's sheet (.pm-m) repeats the tabs and is left out here.
-    expect([...nav(pages.home!).replace(/<div class="pm-m">[\s\S]*?<\/div>/g, "").matchAll(/<div class="pmenu">([\s\S]*?)<\/div>/g)].flatMap((m) => [...m[1]!.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((a) => a[1]))).toEqual(["Security", "Docs", "Books", "Privacy", "Airwallex", "Alta", "Visa", "Claude"]);
+    expect([...nav(pages.home!).replace(/<div class="pm-m">[\s\S]*?<\/div>/g, "").matchAll(/<div class="pmenu">([\s\S]*?)<\/div>/g)].flatMap((m) => [...m[1]!.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((a) => a[1]))).toEqual(["Docs", "Books", "Privacy", "Airwallex", "Alta", "Visa", "Claude"]); // 2 Dec: Security a tab of its own
     expect(nav(pages.home!)).not.toMatch(/>Status</); // 21 Nov: Purser Cloud is the "Cloud" tab; T:0 lives on /books; "For companies" (/business) leads the list
     expect(/<footer class="foot">[\s\S]*?<\/footer>/.exec(pages.home!)![0]).not.toMatch(/href="status"/);
   });

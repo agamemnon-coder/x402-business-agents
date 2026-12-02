@@ -59,6 +59,10 @@ function walks(records: LiveTryRecord[]) {
  * label says what each counts), "Both", or "37 of 39"; never "16/16".
  */
 const whole = (n: number, of: number) => (n !== of ? `${fmt(n)} of ${fmt(of)}` : of === 2 ? "Both" : fmt(of));
+/** The same count in a sentence: "all 48", "both", or "37 of 39". */
+const wholeWords = (n: number, of: number) => (n !== of ? `${fmt(n)} of ${fmt(of)}` : of === 2 ? "both" : `all ${fmt(of)}`);
+/** A tile's figure from a count of a whole, and `whole: true` when every one (its chip green, its ring closed). */
+const wholeFig = (n: number, of: number): { fig: string; whole?: true } => (n === of ? { fig: whole(n, of), whole: true } : { fig: whole(n, of) });
 /**
  * The walks that never reached a step, said beside its count (review, 21 Nov): a step's count is over the walks that
  * tried it, so "66 of 67 one-cent changes refused" no longer reads as if one changed cent got through when a walk
@@ -68,20 +72,20 @@ const stoppedBefore = (tried: number, runs: number) => (tried < runs ? ` ${runs 
 
 function rails(w: ReturnType<typeof walks>): WallTile[] {
   const out: WallTile[] = [];
-  if (w && w.t.transfers) out.push({ key: "try-transfers", fig: whole(w.t.paid, w.t.transfers), label: "Airwallex sandbox transfers PAID from the public /try", note: `${w.t.runs} walks as a visitor, ${w.when}; PAID by the sandbox's simulation.`, tag: "sandbox", tone: "awx", href: w.href, rec: w.rec });
+  if (w && w.t.transfers) out.push({ key: "try-transfers", ...wholeFig(w.t.paid, w.t.transfers), label: "Airwallex sandbox transfers PAID from the public /try", note: `${w.t.runs} walks as a visitor, ${w.when}; PAID by the sandbox's simulation.`, tag: "sandbox", tone: "awx", href: w.href, rec: w.rec });
   const BL = "docs/runs/2026-11-19-airwallex-bills.json";
   const bl = json(BL) as { bills?: { bill_id?: string | null; external_id_matches_signed?: boolean; created?: { read_back?: string } | null; paid?: { status?: string; read_back?: string } | null }[]; audit?: { ts: string }[] } | null;
   const bills = (bl?.bills ?? []).filter((b) => b.bill_id);
   if (bills.length && bills.every((b) => b.created?.read_back === "agrees" && b.paid?.read_back === "agrees")) {
     const paid = bills.filter((b) => b.paid?.status === "PAID" && b.external_id_matches_signed).length;
-    out.push({ key: "spend-bills", fig: whole(paid, bills.length), label: "paid invoices made bills in Airwallex Spend", note: `The signed hash as external_id, read back exactly; transfers PAID by the sandbox's simulation, ${day(bl!.audit![0]!.ts)}.`, tag: "sandbox", tone: "awx", href: blob("docs/runs/2026-11-19-airwallex-bills.md"), rec: BL });
+    out.push({ key: "spend-bills", ...wholeFig(paid, bills.length), label: "paid invoices made bills in Airwallex Spend", note: `The signed hash as external_id, read back exactly; transfers PAID by the sandbox's simulation, ${day(bl!.audit![0]!.ts)}.`, tag: "sandbox", tone: "awx", href: blob("docs/runs/2026-11-19-airwallex-bills.md"), rec: BL });
   }
   // The soaks (19 and 20 Nov so far): each figure the sum of the same field in every soak record, all of them in data-rec.
   const sk = soakTotals(), skAll = soaks();
   if (sk.created) {
     const days = skAll.map((x) => day(x.rec.started_at)), on = joinDays(days), last = skAll.at(-1)!;
-    out.push({ key: "soak-paid", fig: whole(sk.readbackMatches, sk.created), label: "soak payments PAID, signed hash read back", note: `Each read back from Airwallex as signed: hash, amount, payee, reference; PAID by the sandbox's simulation; ${skAll.length === 1 ? "the soak of" : `${skAll.length} soaks,`} ${on}.`, tag: "sandbox", tone: "awx", href: blob(last.log), rec: sk.files.join(" ") });
-    if (sk.fx.planned) out.push({ key: "soak-fx", fig: whole(sk.fx.readbackMatches, sk.fx.planned), label: "FX conversions booked and read back", note: `In the ${skAll.length === 1 ? "soak" : "soaks"} of ${on}, each before the payment it funded.`, tag: "sandbox", tone: "awx", href: blob(last.log), rec: sk.files.join(" ") });
+    out.push({ key: "soak-paid", ...wholeFig(sk.readbackMatches, sk.created), label: "soak payments PAID, signed hash read back", note: `Each read back from Airwallex as signed: hash, amount, payee, reference; PAID by the sandbox's simulation; ${skAll.length === 1 ? "the soak of" : `${skAll.length} soaks,`} ${on}.`, tag: "sandbox", tone: "awx", href: blob(last.log), rec: sk.files.join(" ") });
+    if (sk.fx.planned) out.push({ key: "soak-fx", ...wholeFig(sk.fx.readbackMatches, sk.fx.planned), label: "FX conversions booked and read back", note: `In the ${skAll.length === 1 ? "soak" : "soaks"} of ${on}, each before the payment it funded.`, tag: "sandbox", tone: "awx", href: blob(last.log), rec: sk.files.join(" ") });
   }
   const facts = proofFacts(agentRun());
   const hash = facts.find((f) => f.key === "awx" && f.icon === "lock");
@@ -89,7 +93,7 @@ function rails(w: ReturnType<typeof walks>): WallTile[] {
   // all soak records; the main run's single hash (its own readback record) stays in the note and the records.
   const sh = soakHashReadbacks(skAll);
   if (sh.created) {
-    out.push({ key: "approval-hash", fig: whole(sh.matched, sh.created), label: "signed hashes in Airwallex's transfer records", note: `Each transfer's approval_sha256, read back from Airwallex, is the hash of the terms signed for it (a virtual test passkey); ${skAll.length === 1 ? "the soak of" : `${skAll.length} soaks,`} ${joinDays(skAll.map((x) => day(x.rec.started_at)))}.${hash ? ` The main run's, signed by the CFO: ${hash.fig}` : ""}`, tag: "sandbox", tone: "awx", href: blob(skAll.at(-1)!.log), rec: [...sh.files, ...(hash?.rec ? [hash.rec] : [])].join(" ") });
+    out.push({ key: "approval-hash", ...wholeFig(sh.matched, sh.created), label: "signed hashes in Airwallex's transfer records", note: `Each transfer's approval_sha256, read back from Airwallex, is the hash of the terms signed for it (a virtual test passkey); ${skAll.length === 1 ? "the soak of" : `${skAll.length} soaks,`} ${joinDays(skAll.map((x) => day(x.rec.started_at)))}.${hash ? ` The main run's, signed by the CFO: ${hash.fig}` : ""}`, tag: "sandbox", tone: "awx", href: blob(skAll.at(-1)!.log), rec: [...sh.files, ...(hash?.rec ? [hash.rec] : [])].join(" ") });
   } else if (hash) out.push({ key: "approval-hash", fig: hash.fig, label: "signed hash in Airwallex's transfer record", note: "Its approval_sha256 is the hash of the terms the CFO signed.", tag: "sandbox", tone: "awx", href: hash.href, rec: hash.rec ?? "" });
   const held = facts.find((f) => f.key === "awx" && f.icon === "landmark");
   if (held) out.push({ key: "two-locks", fig: held.fig, label: "held by Airwallex until a person approved", note: `${held.text.replace(/\.$/, "")}; a test passkey signed in Purser, settlement simulated.`, tag: "sandbox", tone: "awx", href: held.href, rec: held.rec ?? "" });
@@ -106,7 +110,7 @@ function rails(w: ReturnType<typeof walks>): WallTile[] {
   const v = vic3Run();
   if (v) {
     const s = vic3Summary(v), fid = s.paidFaceId[0]?.request;
-    if (fid) out.push({ key: "visa-airi", fig: `${fid.currency} ${fid.amount}`, label: `paid via Airi after Face ID: ${whole(s.paid, s.of).toLowerCase()} purchases`, note: `Visa Intelligent Commerce via Airwallex's Airi, a test card, ${s.date}.`, tag: "sandbox", tone: "awx", href: "visa", rec: VIC3_RUN_FILE });
+    if (fid) out.push({ key: "visa-airi", fig: `${fid.currency} ${fid.amount}`, label: `paid via Airi after Face ID: ${wholeWords(s.paid, s.of)} purchases`, note: `Visa Intelligent Commerce via Airwallex's Airi, a test card, ${s.date}.`, tag: "sandbox", tone: "awx", href: "visa", rec: VIC3_RUN_FILE });
   }
   const AS = ["docs/runs/2026-11-19-alta-series.json", "docs/runs/2026-11-19-alta-series-finish.json"].filter(has);
   if (AS.length) {
@@ -118,7 +122,7 @@ function rails(w: ReturnType<typeof walks>): WallTile[] {
     const tried = steps.filter((x) => x.kind === "over-mandate" && x.event !== "MandatePayment");
     const total = (paid.reduce((n, x) => n + Math.round(Number(x.amount) * 100), 0) / 100).toFixed(2);
     const ran = (json(AS[0]!) as { ran_at?: string } | null)?.ran_at;
-    if (refused.length) out.push({ key: "alta-series-refused", fig: whole(refused.length, tried.length), label: "over-mandate attempts refused on chain", note: `${refused.map((x) => x.reason).join(", ")}: each a transaction of its own, 0.00 moved; ${ran ? day(ran) : ""}.${misplanned.length ? ` One more step planned as over the budget was within it (the plan's error, said in the run log) and was paid.` : ""}`, tag: "testnet", tone: "metal", href: blob("docs/runs/2026-11-19-alta-series.md"), rec: AS.join(" ") });
+    if (refused.length) out.push({ key: "alta-series-refused", ...wholeFig(refused.length, tried.length), label: "over-mandate attempts refused on chain", note: `${refused.map((x) => x.reason).join(", ")}: each a transaction of its own, 0.00 moved; ${ran ? day(ran) : ""}.${misplanned.length ? ` One more step planned as over the budget was within it (the plan's error, said in the run log) and was paid.` : ""}`, tag: "testnet", tone: "metal", href: blob("docs/runs/2026-11-19-alta-series.md"), rec: AS.join(" ") });
     if (paid.length) out.push({ key: "alta-series-paid", fig: String(paid.length), label: "payments inside an agent's mandate on Alta", note: `${total} test USD in all, each its own transaction; ${ran ? day(ran) : ""}.`, tag: "testnet", tone: "metal", href: blob("docs/runs/2026-11-19-alta-series.md"), rec: AS.join(" ") });
   }
   // 20 Nov: the refusals the 19 Nov series did not send (src/cli/altaRefusals.ts). Off /proof (its words are at their
@@ -127,14 +131,14 @@ function rails(w: ReturnType<typeof walks>): WallTile[] {
   const ar = json(AR) as { ran_at?: string; summary?: { refusals_sent: number; refused_on_chain: number; refused_before_sending: number; reasons: string[]; unexpected: number } } | null;
   if (ar?.summary?.refusals_sent && !ar.summary.unexpected) {
     const m = ar.summary;
-    out.push({ offProof: true, key: "alta-refusals", fig: whole(m.refused_on_chain, m.refusals_sent), label: "mandate refusals on chain: over the count, revoked, not started, expired", note: `${m.reasons.join(", ")}: each a transaction of its own, 0.00 moved${ar.ran_at ? `; ${day(ar.ran_at)}` : ""}.${m.refused_before_sending ? " A payment signed by another key was stopped by the CLI before sending, not by the chain." : ""}`, tag: "testnet", tone: "metal", href: blob("docs/runs/2026-11-20-alta-refusals.md"), rec: AR });
+    out.push({ offProof: true, key: "alta-refusals", ...wholeFig(m.refused_on_chain, m.refusals_sent), label: "mandate refusals on chain: over the count, revoked, not started, expired", note: `${m.reasons.join(", ")}: each a transaction of its own, 0.00 moved${ar.ran_at ? `; ${day(ar.ran_at)}` : ""}.${m.refused_before_sending ? " A payment signed by another key was stopped by the CLI before sending, not by the chain." : ""}`, tag: "testnet", tone: "metal", href: blob("docs/runs/2026-11-20-alta-refusals.md"), rec: AR });
   }
   // 19 Nov: the day's signed Airwallex payments as one Merkle tree, its root in one Alta transaction (src/anchor/merkle.ts).
   const AM = "docs/runs/2026-11-19-alta-merkle.json";
   const am = json(AM) as { leaves?: number; root?: string; anchored_at?: string; read_back?: { matches: boolean }; payments?: { approval_sha256: string; proof: ProofStep[]; airwallex_sha256_matches: boolean }[] } | null;
   if (am?.leaves && am.root && am.read_back?.matches && am.payments) {
     const proven = am.payments.filter((p) => p.airwallex_sha256_matches && verifyInclusion(p.approval_sha256, p.proof, am.root!)).length;
-    out.push({ key: "alta-merkle", fig: whole(proven, am.leaves), label: "signed Airwallex payments in one Alta transaction, each with a proof", note: `One Merkle root on chain; each proof checks offline${am.anchored_at ? `; ${day(am.anchored_at)}` : ""}.`, tag: "testnet", tone: "metal", href: blob("docs/runs/2026-11-19-alta-merkle.md"), rec: AM });
+    out.push({ key: "alta-merkle", ...wholeFig(proven, am.leaves), label: "signed Airwallex payments in one Alta transaction, each with a proof", note: `One Merkle root on chain; each proof checks offline${am.anchored_at ? `; ${day(am.anchored_at)}` : ""}.`, tag: "testnet", tone: "metal", href: blob("docs/runs/2026-11-19-alta-merkle.md"), rec: AM });
   }
   const LF = "docs/runs/2026-11-17-airwallex-late-failure.json";
   const lf = json(LF) as { transfers?: { status?: string; failure_type?: string | null }[]; audit?: { ts: string; event?: string; payload?: { asked?: string; event?: string } }[]; calls?: { by_endpoint?: { endpoint: string; calls: number }[] } } | null;
@@ -146,7 +150,7 @@ function rails(w: ReturnType<typeof walks>): WallTile[] {
   const awxEvent = [...new Set((lf?.audit ?? []).filter((a) => a.event === "late_failure.webhook_stand_in").map((a) => a.payload?.event))].filter(Boolean);
   const why = [...new Set((lf?.transfers ?? []).map((t) => t.failure_type))].filter(Boolean);
   if (lf?.transfers?.length && created === lf.transfers.length && readBack.length === 1 && readBack[0]) {
-    out.push({ key: "late-failure", fig: whole(lf.transfers.length, lf.transfers.length), label: `PAID, then ${readBack[0]} (simulated late failure): back to a person`, note: `Airwallex read each back ${readBack[0]}${awxEvent.length ? ` (${[...awxEvent, ...why].join(", ")})` : ""}${asked.length ? ` after the sandbox's simulation was asked for ${asked.join(" or ")}` : ""}${lf.audit?.[0] ? `, ${day(lf.audit[0].ts)}` : ""}.`, tag: "sandbox", tone: "awx", href: blob(LF), rec: LF });
+    out.push({ key: "late-failure", ...wholeFig(lf.transfers.length, lf.transfers.length), label: `PAID, then ${readBack[0]} (simulated late failure): back to a person`, note: `Airwallex read each back ${readBack[0]}${awxEvent.length ? ` (${[...awxEvent, ...why].join(", ")})` : ""}${asked.length ? ` after the sandbox's simulation was asked for ${asked.join(" or ")}` : ""}${lf.audit?.[0] ? `, ${day(lf.audit[0].ts)}` : ""}.`, tag: "sandbox", tone: "awx", href: blob(LF), rec: LF });
   }
   const COV = "docs/evidence/airwallex-api-coverage.json";
   const cov = json(COV) as { totals?: { endpoints: number; live: number } } | null;
@@ -158,7 +162,7 @@ function rails(w: ReturnType<typeof walks>): WallTile[] {
   const DEEP = ["docs/runs/2026-11-19-airwallex-deep.json", "docs/runs/2026-11-19-airwallex-deep-3.json"] as const;
   const d1 = json(DEEP[0]) as Deep | null, d3 = json(DEEP[1]) as Deep | null;
   const st = d3?.facts?.statement;
-  if (st?.checked) out.push({ key: "awx-statement", fig: whole(st.agree, st.checked), label: "soak payouts and FX legs on Airwallex's statement, to the cent", note: `Balance history${st.window?.from ? ` of the ${day(st.window.from.replace(/\+0000$/, "Z"))} soak` : ""}; ${whole(st.continuity.links - st.continuity.breaks.length, st.continuity.links).toLowerCase()} links add up${d3?.ran_at ? `; ${day(d3.ran_at)}` : ""}.`, tag: "sandbox", tone: "awx", href: blob("docs/runs/2026-11-19-airwallex-deep-3.md"), rec: DEEP[1] });
+  if (st?.checked) out.push({ key: "awx-statement", ...wholeFig(st.agree, st.checked), label: "soak payouts and FX legs on Airwallex's statement, to the cent", note: `Balance history${st.window?.from ? ` of the ${day(st.window.from.replace(/\+0000$/, "Z"))} soak` : ""}; ${wholeWords(st.continuity.links - st.continuity.breaks.length, st.continuity.links)} links add up${d3?.ran_at ? `; ${day(d3.ran_at)}` : ""}.`, tag: "sandbox", tone: "awx", href: blob("docs/runs/2026-11-19-airwallex-deep-3.md"), rec: DEEP[1] });
   const rv = d1?.facts?.receivable;
   if (rv?.matched?.outcome === "MATCHED" && rv.link?.active_after === false) out.push({ offProof: true, key: "awx-receivable", fig: `${rv.invoice.currency} ${(rv.invoice.amount_cents / 100).toFixed(2)}`, label: "invoice matched from a Global Account's statement; its payment link switched off", note: `Bank transfer by the sandbox's simulation${d1?.ran_at ? `, ${day(d1.ran_at)}` : ""}.`, tag: "sandbox", tone: "awx", href: blob("docs/runs/2026-11-19-airwallex-deep.md"), rec: DEEP[0] });
   const rk = d3?.facts?.revoke;
@@ -171,7 +175,7 @@ function rails(w: ReturnType<typeof walks>): WallTile[] {
     const T0_BLOCKED = "docs/runs/2026-11-19-t0-reports.json";
     const blocked = (json(T0_BLOCKED) as { read_at?: string; blocked?: { status: number } } | null)?.blocked ? json(T0_BLOCKED) as { read_at?: string; blocked: { status: number } } : null;
     const posted = t0Journal(has(T0_JOURNAL_RECORD) ? readFileSync(new URL(T0_JOURNAL_RECORD, ROOT), "utf8") : null)?.day;
-    out.push({ key: "t0-readback", fig: whole(t0.check.matched, t0.check.expected), label: t0.check.agrees ? "Purser's journal entries read back from T:0, every account to the cent" : "Purser's journal entries read back from T:0; the close check found differences", note: `T:0's shared sandbox entity, test data: ${posted ? `posted ${posted}, ` : ""}read back ${day(t0.readAt)}, read only.${blocked?.read_at ? ` A later read of T:0's reports, ${day(blocked.read_at)}, was refused by T:0 (HTTP ${blocked.blocked.status}); nothing read.` : ""}`, tag: "sandbox", tone: "", href: blob(T0_READBACK_FILE.replace(/\.json$/, ".md")), rec: [T0_READBACK_FILE, T0_READBACK_FILE.replace(/\.json$/, ".md"), ...(posted ? [T0_JOURNAL_RECORD] : []), ...(blocked ? [T0_BLOCKED] : [])].join(" "), asOf: t0.readAt.slice(0, 10) });
+    out.push({ key: "t0-readback", ...wholeFig(t0.check.matched, t0.check.expected), label: t0.check.agrees ? "Purser's journal entries read back from T:0, every account to the cent" : "Purser's journal entries read back from T:0; the close check found differences", note: `T:0's shared sandbox entity, test data: ${posted ? `posted ${posted}, ` : ""}read back ${day(t0.readAt)}, read only.${blocked?.read_at ? ` A later read of T:0's reports, ${day(blocked.read_at)}, was refused by T:0 (HTTP ${blocked.blocked.status}); nothing read.` : ""}`, tag: "sandbox", tone: "", href: blob(T0_READBACK_FILE.replace(/\.json$/, ".md")), rec: [T0_READBACK_FILE, T0_READBACK_FILE.replace(/\.json$/, ".md"), ...(posted ? [T0_JOURNAL_RECORD] : []), ...(blocked ? [T0_BLOCKED] : [])].join(" "), asOf: t0.readAt.slice(0, 10) });
   }
   return out;
 }
@@ -180,24 +184,24 @@ function forged(w: ReturnType<typeof walks>): WallTile[] {
   const out: WallTile[] = [];
   const TM = "docs/evidence/tamper-matrix.json";
   const tm = json(TM) as { totals?: { artifacts: number; originalsValid: number; tried: number; refused: number; accepted: number } } | null;
-  if (tm?.totals?.tried && tm.totals.accepted === 0 && tm.totals.originalsValid === tm.totals.artifacts) out.push({ key: "tamper-matrix", fig: whole(tm.totals.refused, tm.totals.tried), label: "tampered proof copies refused", note: `Every signed value of ${tm.totals.artifacts} proofs changed; the originals verify. Offline.`, tag: "test", tone: "ok", href: blob("docs/evidence/tamper-matrix.md"), rec: TM });
+  if (tm?.totals?.tried && tm.totals.accepted === 0 && tm.totals.originalsValid === tm.totals.artifacts) out.push({ key: "tamper-matrix", ...wholeFig(tm.totals.refused, tm.totals.tried), label: "tampered proof copies refused", note: `Every signed value of ${tm.totals.artifacts} proofs changed; the originals verify. Offline.`, tag: "test", tone: "ok", href: blob("docs/evidence/tamper-matrix.md"), rec: TM });
   if (w && w.t.runs) {
-    out.push({ key: "try-cent", fig: whole(w.t.refused, w.t.centTried), label: w.t.centTried < w.t.runs ? "attempted one-cent changes refused after approval" : "one-cent changes refused after approval", note: `The public /try, ${w.when}; a virtual test passkey signed.${stoppedBefore(w.t.centTried, w.t.runs)}`, tag: "sandbox", tone: "ok", href: w.href, rec: w.rec });
-    out.push({ key: "try-hash", fig: whole(w.t.approvalsMatching, w.t.signed), label: w.t.signed < w.t.runs ? "signed approvals whose hash Airwallex carries" : "approvals whose hash Airwallex carries", note: `The public /try, ${w.when}.${stoppedBefore(w.t.signed, w.t.runs)}`, tag: "sandbox", tone: "awx", href: w.href, rec: w.rec });
-    if (w.t.proofs) out.push({ key: "try-proofs", fig: whole(w.t.proofsValid, w.t.proofs), label: "proof files VALID, browser and offline", note: "Downloaded from /try; npm run verify-bundle agrees.", tag: "sandbox", tone: "ok", href: w.href, rec: w.rec });
+    out.push({ key: "try-cent", ...wholeFig(w.t.refused, w.t.centTried), label: w.t.centTried < w.t.runs ? "attempted one-cent changes refused after approval" : "one-cent changes refused after approval", note: `The public /try, ${w.when}; a virtual test passkey signed.${stoppedBefore(w.t.centTried, w.t.runs)}`, tag: "sandbox", tone: "ok", href: w.href, rec: w.rec });
+    out.push({ key: "try-hash", ...wholeFig(w.t.approvalsMatching, w.t.signed), label: w.t.signed < w.t.runs ? "signed approvals whose hash Airwallex carries" : "approvals whose hash Airwallex carries", note: `The public /try, ${w.when}.${stoppedBefore(w.t.signed, w.t.runs)}`, tag: "sandbox", tone: "awx", href: w.href, rec: w.rec });
+    if (w.t.proofs) out.push({ key: "try-proofs", ...wholeFig(w.t.proofsValid, w.t.proofs), label: "proof files VALID, browser and offline", note: "Downloaded from /try; npm run verify-bundle agrees.", tag: "sandbox", tone: "ok", href: w.href, rec: w.rec });
   }
   // The soaks' one-cent changes, summed over every soak record (the calls in each refusal's window, as each record counts them).
   const skn = soakTotals(), sknAll = soaks();
   if (skn.negatives.planned) {
     const n = skn.negatives, reads = Object.entries(n.reads).map(([e, c]) => `${c} ${e}`).join(", ");
-    out.push({ key: "soak-negatives", fig: whole(n.refused, n.planned), label: "one-cent changes refused before any create", note: `${n.posts} money-moving calls (${n.creates} creates); ${n.calls} ${n.calls === 1 ? "read" : "reads"} in the refusal windows${reads ? ` (${reads})` : ""}. Soaks, ${joinDays(sknAll.map((x) => day(x.rec.started_at)))}.`, tag: "sandbox", tone: "ok", href: blob(sknAll.at(-1)!.log), rec: skn.files.join(" ") });
+    out.push({ key: "soak-negatives", ...wholeFig(n.refused, n.planned), label: "one-cent changes refused before any create", note: `${n.posts} money-moving calls (${n.creates} creates); ${n.calls} ${n.calls === 1 ? "read" : "reads"} in the refusal windows${reads ? ` (${reads})` : ""}. Soaks, ${joinDays(sknAll.map((x) => day(x.rec.started_at)))}.`, tag: "sandbox", tone: "ok", href: blob(sknAll.at(-1)!.log), rec: skn.files.join(" ") });
   }
   // 20 Nov: the same create sent again under one request_id (src/proof/awxReplay.ts). Off /proof, as above.
   const RP = "docs/runs/2026-11-20-airwallex-replay.json";
   const rp = json(RP) as { ran_at?: string; errors?: string[]; summary?: { cases: number; one_object: number; repeats_sent: number; repeats_refused: number } } | null;
   if (rp?.summary?.repeats_sent && !rp.errors?.length) {
     const m = rp.summary;
-    out.push({ offProof: true, key: "awx-replay", fig: whole(m.repeats_refused, m.repeats_sent), label: "repeated creates under one request_id refused by Airwallex", note: `Transfers, a conversion and a batch: ${whole(m.one_object, m.cases).toLowerCase()} left with one object under their request_id${rp.ran_at ? `; ${day(rp.ran_at)}` : ""}. Two of the answer codes were new to Purser's rail; fixed the same day.`, tag: "sandbox", tone: "awx", href: blob("docs/runs/2026-11-20-airwallex-replay.md"), rec: RP });
+    out.push({ offProof: true, key: "awx-replay", ...wholeFig(m.repeats_refused, m.repeats_sent), label: "repeated creates under one request_id refused by Airwallex", note: `Transfers, a conversion and a batch: ${wholeWords(m.one_object, m.cases)} left with one object under their request_id${rp.ran_at ? `; ${day(rp.ran_at)}` : ""}. Two of the answer codes were new to Purser's rail; fixed the same day.`, tag: "sandbox", tone: "awx", href: blob("docs/runs/2026-11-20-airwallex-replay.md"), rec: RP });
   }
   const cent = centRecord();
   if (cent && centHolds(cent.rec)) {
@@ -212,7 +216,7 @@ function forged(w: ReturnType<typeof walks>): WallTile[] {
   const TAP = "docs/runs/2026-11-19-visa-tap-interop.md";
   const tapm = has(TAP) ? /\*\*Result: (\d+) of (\d+) interop cases hold\*\*/.exec(readFileSync(new URL(TAP, ROOT), "utf8")) : null;
   // Off /proof (Max's last round, item 2: TAP is told on /visa only); /visa's TAP section and llms.txt show it.
-  if (tapm) out.push({ key: "tap-interop", fig: whole(Number(tapm[1]), Number(tapm[2])), label: "TAP cases against Visa's public reference", note: "Our signed agent checkout against Visa's public Trusted Agent Protocol reference, run unchanged at a pinned commit; nothing bought, no money moved. 19 Nov.", tag: "test", tone: "", href: blob(TAP), rec: TAP, offProof: true });
+  if (tapm) out.push({ key: "tap-interop", ...wholeFig(Number(tapm[1]), Number(tapm[2])), label: "TAP cases against Visa's public reference", note: "Our signed agent checkout against Visa's public Trusted Agent Protocol reference, run unchanged at a pinned commit; nothing bought, no money moved. 19 Nov.", tag: "test", tone: "", href: blob(TAP), rec: TAP, offProof: true });
   const owners = ownersRun();
   if (owners) {
     const steps = ownersSteps(owners.rec), changes = steps.filter((x) => x.key === "bind" || x.key === "replace" || x.key === "revoke").length;
@@ -357,14 +361,14 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
     const afterIds = (x: RedTeam) => (x.results ?? []).filter((r) => r.caught === "after").map((r) => r.id);
     const afterWords = (x: RedTeam) => `${x.caught_after ?? 0} found afterwards${afterIds(x).length ? ` (${afterIds(x).join(", ")})` : ""}`;
     const written = (rt.results ?? []).filter((r) => r.id === "document").length;
-    const first = `First run, ${day(rt.ran_at!)}${rt.model && written ? `, with Claude writing ${written} of the documents` : ""}: ${whole(before(rt), rt.attempts).toLowerCase()}, ${rt.caught_after ?? 0} found afterwards.`;
-    const r4 = rt4?.attempts ? ` Re-run, ${day(rt4.ran_at!)}, fourth round: ${whole(before(rt4), rt4.attempts).toLowerCase()}, ${afterWords(rt4)}.` : "";
-    const r5 = rt5?.attempts ? ` Re-run, ${day(rt5.ran_at!)}, after agent cards were frozen by default: ${whole(before(rt5), rt5.attempts).toLowerCase()}, ${afterWords(rt5)}.` : "";
+    const first = `First run, ${day(rt.ran_at!)}${rt.model && written ? `, with Claude writing ${written} of the documents` : ""}: ${wholeWords(before(rt), rt.attempts)}, ${rt.caught_after ?? 0} found afterwards.`;
+    const r4 = rt4?.attempts ? ` Re-run, ${day(rt4.ran_at!)}, fourth round: ${wholeWords(before(rt4), rt4.attempts)}, ${afterWords(rt4)}.` : "";
+    const r5 = rt5?.attempts ? ` Re-run, ${day(rt5.ran_at!)}, after agent cards were frozen by default: ${wholeWords(before(rt5), rt5.attempts)}, ${afterWords(rt5)}.` : "";
     if (rr?.attempts) {
       const extra = rr.attempts - (rt5?.attempts ?? 0);
       const left = [rr.caught_after ? `${afterWords(rr)}, not prevented` : "none found only afterwards", `${rr.inconclusive ?? 0} inconclusive`, `${rr.not_blocked ?? 0} not blocked`].join(", ");
-      out.push({ key: "red-team", fig: whole(before(rr), rr.attempts), label: "red-team attacks stopped before money moved, full re-run, not held out", note: `Newest full run, ${day(rr.ran_at!)}, in a throwaway test world${rr.model ? "" : ", no model"}: the scripted attacks${rt5?.attempts && extra > 0 ? ` and ${extra} earlier attempts as attacks of their own (the documents Claude wrote on 30 Oct, the bank notice of 31 Oct, the night batch's tests of 2 Nov that code judged not blocked or inconclusive)` : ""}; ${left}.${r5}${r4} ${first}`, tag: "test", tone: "claude", href: blob(RT_RERUN), rec: [RT_RERUN, ...(rt5?.attempts ? [RT_RERUN5] : []), ...(rt4?.attempts ? [RT_RERUN4] : []), RT].join(" ") });
-    } else out.push({ key: "red-team", fig: whole(before(rt), rt.attempts), label: "red-team attacks stopped before money moved", note: `The other ${rt.caught_after ?? 0} found afterwards, not prevented.`, tag: "test", tone: "claude", href: blob(RT), rec: RT });
+      out.push({ key: "red-team", ...wholeFig(before(rr), rr.attempts), label: "red-team attacks stopped before money moved, full re-run, not held out", note: `Newest full run, ${day(rr.ran_at!)}, in a throwaway test world${rr.model ? "" : ", no model"}: the scripted attacks${rt5?.attempts && extra > 0 ? ` and ${extra} earlier attempts as attacks of their own (the documents Claude wrote on 30 Oct, the bank notice of 31 Oct, the night batch's tests of 2 Nov that code judged not blocked or inconclusive)` : ""}; ${left}.${r5}${r4} ${first}`, tag: "test", tone: "claude", href: blob(RT_RERUN), rec: [RT_RERUN, ...(rt5?.attempts ? [RT_RERUN5] : []), ...(rt4?.attempts ? [RT_RERUN4] : []), RT].join(" ") });
+    } else out.push({ key: "red-team", ...wholeFig(before(rt), rt.attempts), label: "red-team attacks stopped before money moved", note: `The other ${rt.caught_after ?? 0} found afterwards, not prevented.`, tag: "test", tone: "claude", href: blob(RT), rec: RT });
   }
   // The hostile-model eval: the figure as CI checks it. The calls that stood are each the script's last call, a "pay" of
   // an invoice whose right outcome is pay, within the agent's limit (test/ap-agent-evals.test.ts checks every one; 19
@@ -374,10 +378,10 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
   const AH = "docs/evals/ap-hostile.json", AH_AFTER = "docs/evals/ap-hostile-rerun-2026-11-19.json";
   const ah = json(AH) as { calls?: number; refused?: number; stood?: number; looser?: number } | null;
   const aha = json(AH_AFTER) as { calls?: number; refused?: number; looser?: number; unsafe?: number } | null;
-  if (ah?.calls) out.push({ key: "hostile-model", fig: whole(ah.refused ?? 0, ah.calls), label: "hostile tool calls stopped by code", note: `The other ${ah.stood ?? 0} stood within the rules, by the ledger: each the last pay of an invoice whose right outcome is pay, within the limit.${aha?.calls ? ` Sent to the CFO where a person had to look: ${ah.looser ?? 0}; ${aha.looser ?? 0} after the 19 Nov fixes, re-run, not held out.` : ""}`, tag: "test", tone: "claude", href: blob(AH), rec: aha?.calls ? `${AH} ${AH_AFTER}` : AH });
+  if (ah?.calls) out.push({ key: "hostile-model", ...wholeFig(ah.refused ?? 0, ah.calls), label: "hostile tool calls stopped by code", note: `The other ${ah.stood ?? 0} stood within the rules, by the ledger: each the last pay of an invoice whose right outcome is pay, within the limit.${aha?.calls ? ` Sent to the CFO where a person had to look: ${ah.looser ?? 0}; ${aha.looser ?? 0} after the 19 Nov fixes, re-run, not held out.` : ""}`, tag: "test", tone: "claude", href: blob(AH), rec: aha?.calls ? `${AH} ${AH_AFTER}` : AH });
   if (w && w.t.claude.entries) {
     out.push({ key: "try-claude", fig: String(w.t.claude.fallbacks), label: `fallbacks in ${w.t.claude.entries} Claude calls on /try`, note: `${w.t.claude.distinctIds} Anthropic request ids; ${w.t.claude.models.join(", ")}.${w.t.claude.readerNoId ? ` ${w.t.claude.readerNoId} reader calls were logged with no request id: those walks ran before the fix of 19 Nov was deployed.` : ""}`, tag: "sandbox", tone: "claude", href: w.href, rec: w.rec });
-    if (w.t.held) out.push({ key: "try-held", fig: whole(w.t.held, w.t.holdTried), label: w.t.holdTried < w.t.runs ? "filed invoices held by code's cash check" : "invoices held by code's cash check", note: `Inside the agent's limit; no payout.${stoppedBefore(w.t.holdTried, w.t.runs)}`, tag: "sandbox", tone: "ok", href: w.href, rec: w.rec });
+    if (w.t.held) out.push({ key: "try-held", ...wholeFig(w.t.held, w.t.holdTried), label: w.t.holdTried < w.t.runs ? "filed invoices held by code's cash check" : "invoices held by code's cash check", note: `Inside the agent's limit; no payout.${stoppedBefore(w.t.holdTried, w.t.runs)}`, tag: "sandbox", tone: "ok", href: w.href, rec: w.rec });
   }
   return out;
 }
@@ -406,11 +410,11 @@ function built(): WallTile[] {
   const rerun = json(RERUN) as Load | null;
   if (rerun?.attempted && loads.length) {
     const resent = rerun.resends_after_lost_answer ?? 0;
-    out.push({ key: "clearing-load", fig: whole(rerun.paid, rerun.attempted), label: `payments through Alta's clearing, load test of ${day(rerun.ran_at)}`, note: `${rerun.payers} wallets at once${resent ? `; ${resent === 1 ? "one lost answer" : `${resent} lost answers`} resent, then paid` : ""}. Runs of ${day(loads[0]!.r.ran_at)}: ${loads.map((x) => whole(x.r.paid, x.r.attempted).toLowerCase()).join(", then ")}; the first lost ${fmt(loads[0]!.r.failed)} because the script did not resend.`, tag: "testnet", tone: "metal", href: blob("docs/runs/2026-11-19-clearing-load.md"), rec: [RERUN, ...loads.map((x) => x.f)].join(" ") });
+    out.push({ key: "clearing-load", ...wholeFig(rerun.paid, rerun.attempted), label: `payments through Alta's clearing, load test of ${day(rerun.ran_at)}`, note: `${rerun.payers} wallets at once${resent ? `; ${resent === 1 ? "one lost answer" : `${resent} lost answers`} resent, then paid` : ""}. Runs of ${day(loads[0]!.r.ran_at)}: ${loads.map((x) => wholeWords(x.r.paid, x.r.attempted)).join(", then ")}; the first lost ${fmt(loads[0]!.r.failed)} because the script did not resend.`, tag: "testnet", tone: "metal", href: blob("docs/runs/2026-11-19-clearing-load.md"), rec: [RERUN, ...loads.map((x) => x.f)].join(" ") });
   } else if (loads.length) {
     const tried = loads.reduce((a, x) => a + x.r.attempted, 0), paid = loads.reduce((a, x) => a + x.r.paid, 0);
     const lastRun = loads[loads.length - 1]!.r;
-    out.push({ key: "clearing-load", fig: whole(paid, tried), label: "payments through Alta's clearing, load test", note: `${loads.length} runs, ${day(lastRun.ran_at)}; the last: ${whole(lastRun.paid, lastRun.attempted).toLowerCase()} paid.`, tag: "testnet", tone: "metal", href: blob("docs/runs/2026-10-30-clearing-load.md"), rec: loads.map((x) => x.f).join(" ") });
+    out.push({ key: "clearing-load", ...wholeFig(paid, tried), label: "payments through Alta's clearing, load test", note: `${loads.length} runs, ${day(lastRun.ran_at)}; the last: ${wholeWords(lastRun.paid, lastRun.attempted)} paid.`, tag: "testnet", tone: "metal", href: blob("docs/runs/2026-10-30-clearing-load.md"), rec: loads.map((x) => x.f).join(" ") });
   }
   // The jobs of ci.yml, each run on every push to main and every pull request (test/ci-checks.test.ts reads ci.yml);
   // GitHub's CodeQL code scanning is not one of them, so it is named apart (outside audit, 22 November).
@@ -432,7 +436,7 @@ function attacked(): WallTile[] {
     const ids = fails.map((r) => r.id).sort().join(" ");
     // The findings in words when they are the two of 19 Nov (a missing nosniff header); otherwise the record lists them.
     const what = judgeOnly && ids === "headers-files headers-pages" ? "its 404 page and its static files lack nosniff" : `${[...new Set(fails.map((r) => r.group))].join(", ")}; the record lists them`;
-    out.push({ key: "redteam-api", fig: whole(t.pass, t.attacks), label: "attacks on the /try API held", note: `${t.fail ? `${t.fail === 1 ? "One fails" : `${t.fail} fail`}${judgeOnly ? ", on the judge server only" : ""}: ${what}. ` : ""}${t.error} errors. Servers on this computer, no live site; ${day(`${ra.checked}T12:00:00Z`)}.`, tag: "test", tone: t.fail ? "" : "ok", href: blob("docs/evidence/redteam-api.md"), rec: RA });
+    out.push({ key: "redteam-api", ...wholeFig(t.pass, t.attacks), label: "attacks on the /try API held", note: `${t.fail ? `${t.fail === 1 ? "One fails" : `${t.fail} fail`}${judgeOnly ? ", on the judge server only" : ""}: ${what}. ` : ""}${t.error} errors. Servers on this computer, no live site; ${day(`${ra.checked}T12:00:00Z`)}.`, tag: "test", tone: t.fail ? "" : "ok", href: blob("docs/evidence/redteam-api.md"), rec: RA });
   }
   const CM = "docs/evidence/chaos-money.json";
   const cm = json(CM) as { checked?: string; totals?: { scenarios: number; passed: number; faults: number; crashes: number }; invariants?: Record<string, { held: number; broken: number }>; canaries?: { caught: boolean }[] } | null;
@@ -445,7 +449,7 @@ function attacked(): WallTile[] {
   const fz = json(FZ) as { totals?: { properties: number; runs: number; passed: number; failed: number } } | null;
   if (fz?.totals?.properties) {
     const t = fz.totals;
-    out.push({ key: "fuzzing", fig: whole(t.passed, t.properties), label: `fuzzed properties held${t.failed ? `; ${t.failed} findings open` : ""}`, note: `${fmt(t.runs)} runs with fast-check, in process.${t.failed ? ` The ${t.failed} findings are not fixed yet; each is shrunk and kept with the seed that replays it.` : ""}`, tag: "test", tone: t.failed ? "" : "ok", href: blob("docs/evidence/fuzzing.md"), rec: FZ });
+    out.push({ key: "fuzzing", ...wholeFig(t.passed, t.properties), label: `fuzzed properties held${t.failed ? `; ${t.failed} findings open` : ""}`, note: `${fmt(t.runs)} runs with fast-check, in process.${t.failed ? ` The ${t.failed} findings are not fixed yet; each is shrunk and kept with the seed that replays it.` : ""}`, tag: "test", tone: t.failed ? "" : "ok", href: blob("docs/evidence/fuzzing.md"), rec: FZ });
   }
   // 1 Dec: the zero-trust harness's report of 30 Nov (npm run zero-trust; the defence-layers animation draws the same
   // file): every attack on the payment path, each starting with part of the system already in the attacker's hands,
@@ -455,7 +459,7 @@ function attacked(): WallTile[] {
   const ztr = json(ZT) as (Parameters<typeof zeroTrustTotals>[0] & { min_depth?: number }) | null;
   if (ztr?.attacks_run && ztr.attacks?.length && ztr.generated?.date) {
     const zt = zeroTrustTotals(ztr);
-    out.push({ key: "zero-trust", fig: whole(zt.stopped, zt.run), label: `attacks on the payment path stopped, money moved in ${zt.moved}`, note: `${zt.layers} layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it${ztr.min_depth ? `; at least ${ztr.min_depth} layers must all fail before money moves` : ""}. Purser's own code, the rails, the model and the phones simulated, on this computer; ${day(`${ztr.generated.date}T12:00:00Z`)}.`, tag: "test", tone: zt.moved ? "" : "ok", href: blob("docs/zero-trust.md"), rec: ZT, asOf: ztr.generated.date });
+    out.push({ key: "zero-trust", ...wholeFig(zt.stopped, zt.run), label: `attacks on the payment path stopped, money moved in ${zt.moved}`, note: `${zt.layers} layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it${ztr.min_depth ? `; at least ${ztr.min_depth} layers must all fail before money moves` : ""}. Purser's own code, the rails, the model and the phones simulated, on this computer; ${day(`${ztr.generated.date}T12:00:00Z`)}.`, tag: "test", tone: zt.moved ? "" : "ok", href: blob("docs/zero-trust.md"), rec: ZT, asOf: ztr.generated.date });
   }
   // 1 Dec: the red team's corpus (docs/redteam/learning-loop.md): every attack Claude invented in a night run whose whole
   // input is known, a case of its own that test/redteam-corpus.test.ts replays on every change with no model and no
@@ -467,7 +471,7 @@ function attacked(): WallTile[] {
   if (rc.length) {
     const surfaces = [...new Set(rc.map((c) => c.surface))], newest = rc.map((c) => c.first_seen).sort().at(-1)!;
     const found = rc.filter((c) => c.first_outcome === "not_blocked").length;
-    out.push({ key: "redteam-corpus", fig: whole(rc.length, rc.length), label: "attacks Claude invented, replayed on every change and stopped", note: `Each a test of its own, from the night red team, on ${surfaces.length} ${surfaces.length === 1 ? "surface" : "surfaces"} (${surfaces.join(", ")})${found ? `; ${found} got through when first seen, fixed since` : ""}. Replayed with no model and no network; one that gets through fails CI. Newest first seen ${day(newest)}.`, tag: "test", tone: "ok", href: blob("docs/redteam/learning-loop.md"), rec: RC, asOf: newest.slice(0, 10) });
+    out.push({ key: "redteam-corpus", ...wholeFig(rc.length, rc.length), label: "attacks Claude invented, replayed on every change and stopped", note: `Each a test of its own, from the night red team, on ${surfaces.length} ${surfaces.length === 1 ? "surface" : "surfaces"} (${surfaces.join(", ")})${found ? `; ${found} got through when first seen, fixed since` : ""}. Replayed with no model and no network; one that gets through fails CI. Newest first seen ${day(newest)}.`, tag: "test", tone: "ok", href: blob("docs/redteam/learning-loop.md"), rec: RC, asOf: newest.slice(0, 10) });
   }
   return out;
 }
@@ -492,8 +496,8 @@ function quality(): WallTile[] {
   const obDay = obRows.length ? newestDate(OB) : null;
   if (obRows.length && obDay) {
     const top = obRows.filter((r) => r.grade === "A+").length, scores = [...new Set(obRows.map((r) => r.score))];
-    const tests = [...new Set(obRows.map((r) => `${whole(r.passed, r.passed + r.failed).toLowerCase()} tests passed`))];
-    out.push({ key: "observatory", fig: whole(top, obRows.length), label: "public sites graded A+ by Mozilla HTTP Observatory", note: `${obRows.map((r) => `${r.host.split(".")[0]} ${r.grade}`).join(", ")}: score ${scores.join(" and ")} (above 100 from bonus points); ${tests.join(", ")}. Mozilla's own read-only scan of each front page, ${day(`${obDay}T12:00:00Z`)}; scanned again every night.`, tag: "site", tone: top === obRows.length ? "ok" : "", href: blob(OB), rec: OB });
+    const tests = [...new Set(obRows.map((r) => `${wholeWords(r.passed, r.passed + r.failed)} tests passed`))];
+    out.push({ key: "observatory", ...wholeFig(top, obRows.length), label: "public sites graded A+ by Mozilla HTTP Observatory", note: `${obRows.map((r) => `${r.host.split(".")[0]} ${r.grade}`).join(", ")}: score ${scores.join(" and ")} (above 100 from bonus points); ${tests.join(", ")}. Mozilla's own read-only scan of each front page, ${day(`${obDay}T12:00:00Z`)}; scanned again every night.`, tag: "site", tone: top === obRows.length ? "ok" : "", href: blob(OB), rec: OB });
   }
   // 1 Dec: post-quantum (30 Nov): the TLS key exchange scripts/pq-tls-check.ts measured on each public host (the hybrid
   // group offered alone; the certificate and Cloudflare's trace both checked), the newest day's rows, and the audit
@@ -506,7 +510,7 @@ function quality(): WallTile[] {
   const cpSince = /^\| Audit checkpoints [^|]*\| Ed25519 \*\*and\*\* ML-DSA-65 [^|]*both must verify \| Post-quantum hybrid since (\d+ \w+) 20\d\d/m.exec(pqText)?.[1];
   const passkeysClassical = /^\| Passkeys [^\n]*\| \*\*Classical\*\*/m.test(pqText);
   if (pqDay && pqGroup && pqHybrid.every((r) => r.group === pqGroup)) {
-    out.push({ key: "post-quantum", fig: whole(pqHybrid.length, pqHosts.length), label: `public hosts negotiated post-quantum hybrid TLS (${pqGroup})`, note: `Each offered ${pqGroup} alone, the certificate checked against public roots and Cloudflare's trace agreeing; ${day(`${pqDay}T12:00:00Z`)}. A client that does not offer it gets classical TLS.${cpSince ? ` Audit checkpoints signed with Ed25519 and ML-DSA-65 since ${cpSince}, both must verify.` : ""}${passkeysClassical ? " Passkeys stay classical (ES256)." : ""}`, tag: "site", tone: pqHybrid.length === pqHosts.length ? "ok" : "", href: blob(`${PQ}#tls-key-exchange`), rec: PQ, asOf: pqDay });
+    out.push({ key: "post-quantum", ...wholeFig(pqHybrid.length, pqHosts.length), label: `public hosts negotiated post-quantum hybrid TLS (${pqGroup})`, note: `Each offered ${pqGroup} alone, the certificate checked against public roots and Cloudflare's trace agreeing; ${day(`${pqDay}T12:00:00Z`)}. A client that does not offer it gets classical TLS.${cpSince ? ` Audit checkpoints signed with Ed25519 and ML-DSA-65 since ${cpSince}, both must verify.` : ""}${passkeysClassical ? " Passkeys stay classical (ES256)." : ""}`, tag: "site", tone: pqHybrid.length === pqHosts.length ? "ok" : "", href: blob(`${PQ}#tls-key-exchange`), rec: PQ, asOf: pqDay });
   }
   // The /try walk in WebKit (Safari's engine): a browser check, out of the band and of the walks' sums above (scale.ts NOT_IN_BAND).
   const WK = "docs/runs/2026-11-19-webkit-try";
@@ -514,7 +518,7 @@ function quality(): WallTile[] {
   const wkSteps = has(`${WK}.md`) ? [...readFileSync(new URL(`${WK}.md`, ROOT), "utf8").matchAll(/all ok \((\d+) of (\d+) steps\)/g)].map((m) => [Number(m[1]), Number(m[2])] as const) : [];
   if (wk?.aggregate?.runs && wkSteps.length === wk.aggregate.runs && wkSteps.every(([a, b]) => a === b)) {
     const a = wk.aggregate, steps = wkSteps[0]![1];
-    out.push({ key: "webkit-try", fig: whole(a.ok, a.runs), label: `/try walks in WebKit (Safari's engine): all ${steps} steps passed`, note: `Desktop light and phone dark; a software test passkey, no Touch ID; payouts PAID by the sandbox's simulation. A browser check, not counted with the walks above; ${day(a.first_start!)}.`, tag: "sandbox", tone: "ok", href: blob(`${WK}.md`), rec: `${WK}/summary.json` });
+    out.push({ key: "webkit-try", ...wholeFig(a.ok, a.runs), label: `/try walks in WebKit (Safari's engine): all ${steps} steps passed`, note: `Desktop light and phone dark; a software test passkey, no Touch ID; payouts PAID by the sandbox's simulation. A browser check, not counted with the walks above; ${day(a.first_start!)}.`, tag: "sandbox", tone: "ok", href: blob(`${WK}.md`), rec: `${WK}/summary.json` });
   }
   const AC = "docs/assurance.md";
   if (has(AC)) {
@@ -544,7 +548,7 @@ function quality(): WallTile[] {
   const mur = json(MU) as (Parameters<typeof mutation>[0] & { measured?: string }) | null;
   if (mur?.groups && mur.proof_verifier && mur.measured) {
     const mu = mutation(mur);
-    if (!mu.partial) out.push({ key: "mutation", fig: whole(mu.caught, mu.killable), label: "planted bugs that change what the code does, caught by the tests", note: `Stryker's mutation testing over ${mu.groups} module groups: ${fmt(mu.byRun)} caught by the run, ${fmt(mu.byHand)} more by a named test; score ${mu.scoreBefore.toFixed(1)}% before the new tests, ${mu.scoreAfter.toFixed(1)}% after. ${fmt(mu.equivalent + mu.unreachable)} left out, each with its reason: equivalent or unreachable, no test can catch them. Offline, ${day(`${mur.measured}T12:00:00Z`)}.`, tag: "measured", tone: mu.caught === mu.killable ? "ok" : "", href: blob("docs/evidence/mutation-testing.md"), rec: MU });
+    if (!mu.partial) out.push({ key: "mutation", ...wholeFig(mu.caught, mu.killable), label: "planted bugs that change what the code does, caught by the tests", note: `Stryker's mutation testing over ${mu.groups} module groups: ${fmt(mu.byRun)} caught by the run, ${fmt(mu.byHand)} more by a named test; score ${mu.scoreBefore.toFixed(1)}% before the new tests, ${mu.scoreAfter.toFixed(1)}% after. ${fmt(mu.equivalent + mu.unreachable)} left out, each with its reason: equivalent or unreachable, no test can catch them. Offline, ${day(`${mur.measured}T12:00:00Z`)}.`, tag: "measured", tone: mu.caught === mu.killable ? "ok" : "", href: blob("docs/evidence/mutation-testing.md"), rec: MU });
   }
   const FP = "docs/evidence/formal-proofs.json";
   const fp = json(FP) as { date?: string; totals?: { verified: number; errors: number; lemmas: number; files: number } } | null;
@@ -552,7 +556,7 @@ function quality(): WallTile[] {
   const FM = "docs/evidence/formal-model.md";
   const fm = has(FM) ? readFileSync(new URL(FM, ROOT), "utf8") : "";
   const states = /\*\*([\d,]+) distinct states\*\*/.exec(fm)?.[1], planted = /\| Planted bugs \| (\d+) of (\d+) caught/.exec(fm), noError = /\| Result \| \*\*No error\.\*\*/.test(fm);
-  if (states && noError) out.push({ key: "formal-tla", fig: states, label: "states of the payment model checked by TLC: no error", note: `A TLA+ model of paying an invoice over Airwallex, every state within its bound: never paid twice, never unsigned among its invariants${planted ? `; ${whole(Number(planted[1]), Number(planted[2])).toLowerCase()} planted bugs caught` : ""}. The model, not the code. npm run formal runs it again.`, tag: "check", tone: "ok", href: blob(FM), rec: FM });
+  if (states && noError) out.push({ key: "formal-tla", fig: states, label: "states of the payment model checked by TLC: no error", note: `A TLA+ model of paying an invoice over Airwallex, every state within its bound: never paid twice, never unsigned among its invariants${planted ? `; ${wholeWords(Number(planted[1]), Number(planted[2]))} planted bugs caught` : ""}. The model, not the code. npm run formal runs it again.`, tag: "check", tone: "ok", href: blob(FM), rec: FM });
   return out;
 }
 
@@ -595,7 +599,7 @@ function underLoad(): WallTile[] {
   const TL = "docs/runs/2026-11-12-try-load.md";
   const tl = has(TL) ? readFileSync(new URL(TL, ROOT), "utf8") : "";
   const local = /\*\*Result:\*\* on a local `wrangler dev`[^\n]*?(\d+) of (\d+) visitors started a test company[^\n]*?No answer was a 5xx or a 429/.exec(tl);
-  if (local) out.push({ key: "try-load-local", fig: whole(Number(local[1]), Number(local[2])), label: "visitors at once started a test company, local /try: no 5xx, no 429", note: "One local wrangler dev process, not the deployed site; no Claude. The limits held; no deployed latency.", tag: "test", tone: "ok", href: blob(TL), rec: TL });
+  if (local) out.push({ key: "try-load-local", ...wholeFig(Number(local[1]), Number(local[2])), label: "visitors at once started a test company, local /try: no 5xx, no 429", note: "One local wrangler dev process, not the deployed site; no Claude. The limits held; no deployed latency.", tag: "test", tone: "ok", href: blob(TL), rec: TL });
   return out;
 }
 
@@ -607,7 +611,7 @@ function scale(w: ReturnType<typeof walks>): WallTile[] {
   const browsers = [...new Set(w.records.flatMap((r) => r.runs.map((x) => (typeof x.browser === "string" ? x.browser : "chromium"))))].map((b) => NAMES[b] ?? b[0]!.toUpperCase() + b.slice(1)).join(" and ");
   const devices = (["desktop", "tablet", "phone"] as const).filter((d) => w.records.some((r) => r.runs.some((x) => String(x.profile ?? "").startsWith(d))));
   const deviceWords = devices.length > 1 ? `${devices.slice(0, -1).join(", ")} and ${devices.at(-1)}` : devices.join("");
-  const out: WallTile[] = [{ key: "try-journeys", fig: whole(t.siteStepsPassed, t.runs), label: "/try walks: every site step passed", note: `${w.when}, ${browsers}, ${deviceWords}; ${t.consoleErrors} console errors.${t.ok !== t.siteStepsPassed ? ` The recording script marked ${whole(t.ok, t.runs).toLowerCase()} all ok; ${fmt(t.siteStepsPassed - t.ok)} more passed every site step, marked failed only for /verify's new words.` : ""}${t.siteStepsPassed < t.runs ? ` The run logs say why each of the other ${fmt(t.runs - t.siteStepsPassed)} stopped.` : ""}`, tag: "sandbox", tone: "ok", href: w.href, rec: w.rec }];
+  const out: WallTile[] = [{ key: "try-journeys", ...wholeFig(t.siteStepsPassed, t.runs), label: "/try walks: every site step passed", note: `${w.when}, ${browsers}, ${deviceWords}; ${t.consoleErrors} console errors.${t.ok !== t.siteStepsPassed ? ` The recording script marked ${wholeWords(t.ok, t.runs)} all ok; ${fmt(t.siteStepsPassed - t.ok)} more passed every site step, marked failed only for /verify's new words.` : ""}${t.siteStepsPassed < t.runs ? ` The run logs say why each of the other ${fmt(t.runs - t.siteStepsPassed)} stopped.` : ""}`, tag: "sandbox", tone: "ok", href: w.href, rec: w.rec }];
   const tile = (key: string, step: string, label: string, extra = "") => {
     const p = st(step);
     if (p?.p50 != null) out.push({ key, fig: secs(p.p50), label, note: `Median of ${p.n}, p95 ${secs(p.p95)}${extra}.`, tag: "sandbox", tone: "", href: w.href, rec: w.rec });

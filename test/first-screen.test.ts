@@ -216,7 +216,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     // Without /try/sign in the bundle the button leads to /try, never to a dead link, and the line under it says what /try is.
     expect(homePage()).not.toContain('href="try/sign"');
     expect(hero(homePage())).toContain('<a class="btn primary big start" href="/try">');
-    expect(words(hero(homePage()))).toContain(`${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} ${WORKFLOW_HEAD}`); // the finalist line since 30 Nov (the owner)
+    expect(words(hero(homePage()))).toContain(`${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} · What is not finished ${WORKFLOW_HEAD}`); // the finalist line since 30 Nov (the owner)
     // No link to Pricing or /judge, both gone (13 Nov, evening).
     expect(homePage()).not.toMatch(/href="\/?(tour|pricing)"/);
     expect(homePage()).not.toMatch(/href="\/?judge"/);

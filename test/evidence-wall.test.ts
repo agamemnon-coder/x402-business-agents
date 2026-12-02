@@ -47,7 +47,7 @@ describe("the evidence wall's file", () => {
   it("reads each figure from its record", () => {
     const w = committedWall()!;
     const tm = json<{ totals: { tried: number; refused: number } }>("docs/evidence/tamper-matrix.json").totals;
-    expect(tile(w, "tamper-matrix").fig).toBe(tm.refused === tm.tried ? `All ${tm.tried.toLocaleString("en-GB")}` : `${tm.refused.toLocaleString("en-GB")} of ${tm.tried.toLocaleString("en-GB")}`);
+    expect(tile(w, "tamper-matrix").fig).toBe(tm.refused === tm.tried ? tm.tried.toLocaleString("en-GB") : `${tm.refused.toLocaleString("en-GB")} of ${tm.tried.toLocaleString("en-GB")}`);
     const cov = json<{ totals: { live: number; endpoints: number } }>("docs/evidence/airwallex-api-coverage.json").totals;
     expect(tile(w, "awx-endpoints").fig).toBe(String(cov.live));
     // The /try walks: every recorded series added up (src/redesign/liveTry.ts; 19 Nov: the morning's 8 and the mega run's 17),
@@ -75,7 +75,7 @@ describe("the evidence wall's file", () => {
     expect(files).toEqual(["docs/runs/2026-11-19-airwallex-soak.json", "docs/runs/2026-11-20-airwallex-soak.json"]);
     const all = files.map((f) => json<Sk>(f).summary), sum = (f: (s: Sk["summary"]) => number) => all.reduce((n, s) => n + f(s), 0);
     expect(tile(w, "soak-paid").fig).toBe(countOf(sum((s) => s.readback_matches), sum((s) => s.created)));
-    expect(tile(w, "soak-paid").fig).toBe("All 60");
+    expect(tile(w, "soak-paid").fig).toBe("60");
     expect(tile(w, "soak-fx").fig).toBe(countOf(sum((s) => s.conversions.readback_matches), sum((s) => s.conversions.planned)));
     expect(tile(w, "soak-negatives").fig).toBe(countOf(sum((s) => s.negatives.refused), sum((s) => s.negatives.planned)));
     expect(tile(w, "soak-negatives").note).toMatch(new RegExp(`^${sum((s) => s.negatives.posts_in_window)} money-moving calls .*; ${sum((s) => s.negatives.calls_in_window)} reads in the refusal windows`));
@@ -135,7 +135,7 @@ describe("the evidence wall's file", () => {
     const pays = files.flatMap((f) => json<{ payments: Pay[] }>(f).payments.filter((p) => p.transfer_id));
     const same = pays.filter((p) => p.readback?.approval_sha256 === p.terms_sha256 && p.readback.match.approval_sha256).length;
     expect(tile(w, "approval-hash").fig).toBe(countOf(same, pays.length));
-    expect(tile(w, "approval-hash").fig).toBe("All 60");
+    expect(tile(w, "approval-hash").fig).toBe("60");
     expect(tile(w, "approval-hash").rec.split(" ").slice(0, 4)).toEqual(files.flatMap((f) => [f, f.replace(/\.json$/, ".md")]));
     // 20 Nov: the newest verify-all report, its failures said.
     const vfile = readdirSync(new URL("../docs/evidence/", import.meta.url)).filter((n) => /^verification-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().at(-1)!;
@@ -186,8 +186,8 @@ describe("the /try walks, added up over every recorded series", () => {
     const b = series("docs/runs/x-b", "2026-11-19T09:00:00.000Z", [5000, 5100, 5200]);
     const one = evidenceWall([a]), two = evidenceWall([a, b]);
     expect(tile(one, "try-journeys").fig).toBe("Both");
-    expect(tile(two, "try-journeys").fig).toBe("All 5");
-    expect(tile(two, "try-transfers").fig).toBe("All 10");
+    expect(tile(two, "try-journeys").fig).toBe("5"); // 2 Dec: no "All N" figure
+    expect(tile(two, "try-transfers").fig).toBe("10");
     expect(tile(two, "try-cost").fig).toBe("USD 0.0050");
     expect(tile(one, "try-journeys").href).toBe(`${REPO_BLOB}docs/runs/x-a.md`);
     // Review, 21 Nov: a record, never the folder of runs.
