@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shadow mode report</title>
+<style>
+:root{--bg:#ffffff;--fg:#111827;--muted:#6b7280;--line:#e5e7eb;--card:#f9fafb;--ok:#047857;--cfo:#b45309;--held:#b91c1c;--note:#fef3c7}
+@media (prefers-color-scheme: dark){:root{--bg:#0b1220;--fg:#e5e7eb;--muted:#9ca3af;--line:#1f2937;--card:#111827;--ok:#34d399;--cfo:#fbbf24;--held:#f87171;--note:#3b2f0b}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 16px}
+h1{font-size:24px;margin:0 0 8px}h2{font-size:18px;margin:28px 0 8px}
+.note{background:var(--note);border-radius:8px;padding:10px 12px}
+.muted{color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.card .n{font-size:28px;font-weight:700}.card.paid_alone .n{color:var(--ok)}.card.to_cfo .n{color:var(--cfo)}.card.held .n{color:var(--held)}
+.card .t{color:var(--muted);font-size:13px}
+.caught{display:flex;flex-wrap:wrap;gap:8px;padding:0;list-style:none}.caught li{border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.num{text-align:right;white-space:nowrap}
+.pill{border-radius:999px;padding:2px 8px;font-size:12px;white-space:nowrap;border:1px solid currentColor}.pill.paid_alone{color:var(--ok)}.pill.to_cfo{color:var(--cfo)}.pill.held{color:var(--held)}
+code{font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>Shadow mode: what Purser would have done</h1>
+<p class="note">Shadow mode replays past invoices through Purser&#39;s checks: nothing is paid, proposed or booked, no bank is called, and no model is asked unless --with-agents is given. Test money only.</p>
+<p class="muted">File: <code>sample-paid-invoices.csv</code> (SHA-256 <code>ccd3fdf580d3c9dc…</code>). Limit to pay alone: EUR 2000.00 (set for this replay only (--alone-limit): not signed by the CFO). Agents: off (code&#39;s checks only, no model).</p>
+<h2>Summary</h2>
+<p>23 paid invoices replayed, 3 rows refused.</p>
+<div class="cards"><div class="card paid_alone"><div class="n">6</div><div class="l">Paid alone, within the limit</div><div class="t">EUR 6499.50</div></div><div class="card to_cfo"><div class="n">12</div><div class="l">Sent to the CFO</div><div class="t">EUR 29954.00</div></div><div class="card held"><div class="n">5</div><div class="l">Held for a person</div><div class="t">EUR 5170.00</div></div></div>
+<ul class="caught"><li>Duplicates: <strong>1</strong></li><li>Possible duplicates: <strong>1</strong></li><li>IBAN changes: <strong>1</strong></li><li>Lookalike names: <strong>1</strong></li><li>Above usual: <strong>2</strong></li><li>Invalid IBANs: <strong>1</strong></li></ul>
+<h2>Each invoice</h2>
+<div class="wrap"><table><thead><tr><th class="num">Line</th><th>Supplier</th><th>Invoice</th><th>Date</th><th class="num">Amount</th><th>Account</th><th>Purser would have</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td class="num">4</td><td>Bergtex Textil GmbH</td><td>BTX-2026-01</td><td>2026-01-06</td><td class="num">EUR 1850.00</td><td>…3000</td><td><span class="pill to_cfo">to the CFO</span></td><td>first payment to Bergtex Textil GmbH above EUR 250.00 (Bergtex Textil GmbH is first seen in this file (line 4): taken as a supplier on file with the account ending 3000)</td></tr>
+<tr><td class="num">5</td><td>Zeeland Verpakkingen B.V.</td><td>ZV-4401</td><td>2026-01-08</td><td class="num">EUR 484.00</td><td>…4300</td><td><span class="pill to_cfo">to the CFO</span></td><td>first payment to Zeeland Verpakkingen B.V. above EUR 250.00 (Zeeland Verpakkingen B.V. is first seen in this file (line 5): taken as a supplier on file with the account ending 4300)</td></tr>
+<tr><td class="num">6</td><td>Gebouw Beheer B.V.</td><td>GB-2026-01</td><td>2026-01-01</td><td class="num">EUR 3250.00</td><td>…4567</td><td><span class="pill to_cfo">to the CFO</span></td><td>EUR 3250.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides (Gebouw Beheer B.V. is first seen in this file (line 6): taken as a supplier on file with the account ending 4567)</td></tr>
+<tr><td class="num">7</td><td>Lagerhaus Nord GmbH</td><td>LN-2026-0101</td><td>2026-01-12</td><td class="num">EUR 620.00</td><td>…5030</td><td><span class="pill to_cfo">to the CFO</span></td><td>first payment to Lagerhaus Nord GmbH above EUR 250.00 (Lagerhaus Nord GmbH is first seen in this file (line 7): taken as a supplier on file with the account ending 5030)</td></tr>
+<tr><td class="num">8</td><td>Studio Kaai BVBA</td><td>SK-118</td><td>2026-01-15</td><td class="num">EUR 1200.00</td><td>…7034</td><td><span class="pill to_cfo">to the CFO</span></td><td>first payment to Studio Kaai BVBA above EUR 250.00 (Studio Kaai BVBA is first seen in this file (line 8): taken as a supplier on file with the account ending 7034)</td></tr>
+<tr><td class="num">9</td><td>Gebouw Beheer B.V.</td><td>GB-2026-02</td><td>2026-02-01</td><td class="num">EUR 3250.00</td><td>…4567</td><td><span class="pill to_cfo">to the CFO</span></td><td>EUR 3250.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides</td></tr>
+<tr><td class="num">10</td><td>Bergtex Textil GmbH</td><td>BTX-2026-02</td><td>2026-02-05</td><td class="num">EUR 1790.00</td><td>…3000</td><td><span class="pill to_cfo">to the CFO</span></td><td>new payee (first paid less than 30 days ago) above EUR 1000.00</td></tr>
+<tr><td class="num">11</td><td>Zeeland Verpakkingen B.V.</td><td>ZV-4433</td><td>2026-02-09</td><td class="num">EUR 512.00</td><td>…4300</td><td><span class="pill paid_alone">paid alone</span></td><td>EUR 512.00 is within the EUR 2000.00 the agent may pay alone</td></tr>
+<tr><td class="num">12</td><td>Lagerhaus Nord GmbH</td><td>LN-2026-0201</td><td>2026-02-10</td><td class="num">EUR 620.00</td><td>…5030</td><td><span class="pill held">held</span></td><td>line 7 from the same supplier has the same total EUR 620.00 within 45 days; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)</td></tr>
+<tr><td class="num">13</td><td>Bergtex Textil GmbH</td><td>BTX-2026-02</td><td>2026-02-26</td><td class="num">EUR 1790.00</td><td>…3000</td><td><span class="pill held">held</span></td><td>line 10 is the same invoice BTX-2026-02 from Bergtex Textil GmbH (paid); a second copy is never paid</td></tr>
+<tr><td class="num">14</td><td>Gebouw Beheer B.V.</td><td>GB-2026-03</td><td>2026-03-01</td><td class="num">EUR 3250.00</td><td>…4567</td><td><span class="pill to_cfo">to the CFO</span></td><td>EUR 3250.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides</td></tr>
+<tr><td class="num">15</td><td>Zeeland Verpakkingen B.V.</td><td>ZV-4470</td><td>2026-03-09</td><td class="num">EUR 497.50</td><td>…4300</td><td><span class="pill paid_alone">paid alone</span></td><td>EUR 497.50 is within the EUR 2000.00 the agent may pay alone</td></tr>
+<tr><td class="num">16</td><td>Lagerhaus Nord GmbH</td><td>LN-2026-0301</td><td>2026-03-10</td><td class="num">EUR 640.00</td><td>…2051</td><td><span class="pill held">held</span></td><td>possible invoice fraud: the invoice asks for IBAN ...2051 (DE); on file: IBAN ...5030. Nothing is paid until a person checks with the supplier on a number already on file</td></tr>
+<tr><td class="num">17</td><td>Bergtex Textil GmbH</td><td>BTX-2026-03</td><td>2026-03-12</td><td class="num">EUR 1880.00</td><td>…3000</td><td><span class="pill paid_alone">paid alone</span></td><td>EUR 1880.00 is within the EUR 2000.00 the agent may pay alone</td></tr>
+<tr><td class="num">18</td><td>Studio Kaai BVBA</td><td>SK-131</td><td>2026-03-16</td><td class="num">EUR 1150.00</td><td>…7034</td><td><span class="pill paid_alone">paid alone</span></td><td>EUR 1150.00 is within the EUR 2000.00 the agent may pay alone</td></tr>
+<tr><td class="num">19</td><td>Bergtex Textll GmbH</td><td>BTX-2026-04</td><td>2026-04-02</td><td class="num">EUR 1880.00</td><td>…3201</td><td><span class="pill held">held</span></td><td>possible invoice fraud: &quot;Bergtex Textll GmbH&quot; is not the allowlisted &quot;Bergtex Textil GmbH&quot; but looks like it (1 letter differs); the invoice asks for IBAN ...3201 (AT); on file: IBAN ...3000. Nothing is paid until a person checks with the supplier on a number already on file</td></tr>
+<tr><td class="num">20</td><td>Gebouw Beheer B.V.</td><td>GB-2026-04</td><td>2026-04-01</td><td class="num">EUR 3250.00</td><td>…4567</td><td><span class="pill to_cfo">to the CFO</span></td><td>EUR 3250.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides</td></tr>
+<tr><td class="num">21</td><td>Zeeland Verpakkingen B.V.</td><td>ZV-4512</td><td>2026-04-08</td><td class="num">EUR 2960.00</td><td>…4300</td><td><span class="pill to_cfo">to the CFO</span></td><td>EUR 2960.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides</td></tr>
+<tr><td class="num">22</td><td>Lagerhaus Nord GmbH</td><td>LN-2026-0401</td><td>2026-04-10</td><td class="num">EUR 620.00</td><td>…5030</td><td><span class="pill paid_alone">paid alone</span></td><td>EUR 620.00 is within the EUR 2000.00 the agent may pay alone</td></tr>
+<tr><td class="num">23</td><td>Kantoorhuis Delta B.V.</td><td>KD-9001</td><td>2026-04-14</td><td class="num">EUR 240.00</td><td>…4568</td><td><span class="pill held">held</span></td><td>the IBAN ending 4568 fails its checksum: a typing error or a forged number; nothing is paid to it</td></tr>
+<tr><td class="num">25</td><td>Bergtex Textil GmbH</td><td>BTX-2026-05</td><td>2026-05-05</td><td class="num">EUR 1840.00</td><td>…3000</td><td><span class="pill paid_alone">paid alone</span></td><td>EUR 1840.00 is within the EUR 2000.00 the agent may pay alone</td></tr>
+<tr><td class="num">27</td><td>Gebouw Beheer B.V.</td><td>GB-2026-05</td><td>2026-05-01</td><td class="num">EUR 3250.00</td><td>…4567</td><td><span class="pill to_cfo">to the CFO</span></td><td>EUR 3250.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides</td></tr>
+<tr><td class="num">29</td><td>Studio Kaai BVBA</td><td>SK-152</td><td>2026-05-18</td><td class="num">EUR 4800.00</td><td>…7034</td><td><span class="pill to_cfo">to the CFO</span></td><td>EUR 4800.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides</td></tr>
+</tbody></table></div>
+<h2>Rows refused</h2><p>Not replayed: each is listed with its line in the file and why.</p><table><thead><tr><th class="num">Line</th><th>Why</th></tr></thead><tbody><tr><td class="num">24</td><td>no amount</td></tr><tr><td class="num">26</td><td>the amount &quot;-120.00&quot; is negative: a credit, not a paid invoice</td></tr><tr><td class="num">28</td><td>the paid date &quot;31-05-2026x&quot; is not a day</td></tr></tbody></table>
+<h2>The CFO policy used</h2>
+<div class="wrap"><table><tbody><tr><td><code>ap.alone_eur</code></td><td>2000.00</td></tr><tr><td><code>approval.four_eyes_eur</code></td><td>(not set)</td></tr><tr><td><code>approval.two_people_multiple</code></td><td>3</td></tr><tr><td><code>approval.anomaly_multiple</code></td><td>3</td></tr><tr><td><code>approval.anomaly_history</code></td><td>5</td></tr><tr><td><code>approval.anomaly_first_eur</code></td><td>250.00</td></tr><tr><td><code>approval.anomaly_new_payee_eur</code></td><td>1000.00</td></tr><tr><td><code>approval.second_key_eur</code></td><td>(not set)</td></tr><tr><td><code>approval.second_key_new_payee</code></td><td>off</td></tr><tr><td><code>approval.second_key_bank_changed</code></td><td>off</td></tr><tr><td><code>approval.second_key_new_country</code></td><td>off</td></tr></tbody></table></div>
+<h2>What a replay cannot know</h2>
+<ul><li>Only the CSV&#39;s fields are checked: what an invoice&#39;s own text says (words that try to steer its reader, another account named in a footer, lines that do not add up) is not in the file, so those checks do not run.</li><li>Each supplier&#39;s first account in the file is taken as on file (as if it had been verified before); with --new-suppliers wait, each supplier&#39;s first invoice waits to be added instead.</li><li>A finding that holds a row is counted once; in real use a person clears a recurring pair (monthly rent for the same amount) once and it is not asked again.</li><li>Rows are replayed oldest first by invoice date: the history each check sees is the rows before it in the file, nothing from outside it.</li></ul>
+<p class="muted">Made with <code>npm run shadow</code> (docs/shadow/README.md).</p>
+</main>
+</body>
+</html>

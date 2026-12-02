@@ -77,6 +77,7 @@
     "audit:export": "tsx src/cli/auditExport.ts",
     "audit:report": "tsx src/cli/auditReport.ts",
     "audit-pack": "tsx src/cli/auditPack.ts",
+    "shadow": "tsx src/cli/shadow.ts",
     "verify-audit-pack": "tsx src/cli/verifyAuditPack.ts",
     "compliance-evidence": "tsx src/cli/complianceEvidence.ts",
     "verify-compliance-evidence": "tsx src/cli/verifyComplianceEvidence.ts",
