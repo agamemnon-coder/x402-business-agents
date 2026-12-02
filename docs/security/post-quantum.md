@@ -1,12 +1,29 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Post-quantum: what holds now, and what does not
+
+**What a future quantum computer would break here, what Purser already signs and encrypts against it, measured, and where it stops.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Audit signatures: Ed25519 and ML-DSA-65, both must verify](https://img.shields.io/badge/signatures-Ed25519_%2B_ML--DSA--65-10b981?style=flat-square&labelColor=1f2937)](#hybrid-signatures-on-the-record)&nbsp;[![TLS: X25519MLKEM768 measured on 2 of 2 public hosts](https://img.shields.io/badge/TLS-X25519MLKEM768_%C2%B7_2_of_2_hosts-2563eb?style=flat-square&labelColor=1f2937)](#tls-key-exchange)&nbsp;[![Passkeys: classical, ES256](https://img.shields.io/badge/passkeys-classical_(ES256)-f43f5e?style=flat-square&labelColor=1f2937)](#passkeys-not-post-quantum-yet)&nbsp;[![Cryptography Bill of Materials: CycloneDX 1.6](https://img.shields.io/badge/CBOM-CycloneDX_1.6-0ea5e9?style=flat-square&labelColor=1f2937)](cbom.cdx.json)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+
+[Hybrid signatures](#hybrid-signatures-on-the-record) · [TLS](#tls-key-exchange) · [Passkeys](#passkeys-not-post-quantum-yet) · [Harvest now, decrypt later](#harvest-now-decrypt-later) · [Verify it](#verify-it-yourself)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/post-quantum-dark.svg"><img src="../assets/pages/post-quantum-light.svg" alt="What holds against a quantum computer: audit checkpoints signed with Ed25519 and ML-DSA-65, both must verify; TLS with the hybrid X25519MLKEM768; sealed data AES-256-GCM; a money row's intent and the passkeys still classical (animated)" width="100%"></picture>
 
 *30 November 2026. Test money only.*
 
 A large quantum computer running Shor's algorithm would break the public-key algorithms most software signs and
 agrees keys with today (Ed25519, ECDSA, RSA, ECDH, X25519). None is known to exist. Two risks matter before one does:
-**harvest now, decrypt later** (traffic recorded today, opened later) and **forgery later** (an old signature forged
-once the key can be broken, to rewrite history). This page says what Purser does about each, measured, and where it
-stops. It claims nothing more: nothing here is "quantum-proof".
+
+- **Harvest now, decrypt later:** traffic recorded today, opened later.
+- **Forgery later:** an old signature forged once the key can be broken, to rewrite history.
+
+This page says what Purser does about each, measured, and where it stops. It claims nothing more: nothing here is
+"quantum-proof".
 
 | | Now | Status |
 |---|---|---|
@@ -83,15 +100,18 @@ the evidence): `test/audit-checkpoint-pq.test.ts`, `test/audit-pack-pq.test.ts`.
 ### The library
 
 [`@noble/post-quantum@0.7.1`](https://www.npmjs.com/package/@noble/post-quantum), pinned exactly in `package.json` and
-the lockfile, MIT licence; pure JavaScript, no native code, the same in Node and in a Cloudflare Worker. It implements
-ML-DSA from FIPS 204 (final, August 2024), checked against NIST's ACVP vectors and Wycheproof, as its README states.
-**Audit status, in its own words: "The library has not been independently audited yet"; version 0.6.1 was self-audited
-by its author in April 2026**, and 0.7.1 has changes since. Its README also says it does not claim constant-time
-execution (JavaScript cannot promise it): signing runs only in our own runner process and in our own Durable Object, never
-for an outside caller to time. It depends on `@noble/hashes`, `@noble/curves` and `@noble/ciphers` 2.4.0, pinned by it.
-It is loaded lazily: a dynamic import where Purser Cloud sets a company's checkpoints up, and in Node a synchronous
-load the first time a checkpoint is signed or a hybrid record verified; nothing else imports it
-(`test/verify-receipt-deps.test.ts`).
+the lockfile, MIT licence.
+
+- **What it is:** pure JavaScript, no native code, the same in Node and in a Cloudflare Worker. It implements ML-DSA
+  from FIPS 204 (final, August 2024), checked against NIST's ACVP vectors and Wycheproof, as its README states.
+- **Audit status, in its own words: "The library has not been independently audited yet"; version 0.6.1 was
+  self-audited by its author in April 2026**, and 0.7.1 has changes since.
+- **Timing:** its README does not claim constant-time execution (JavaScript cannot promise it). Signing runs only in
+  our own runner process and in our own Durable Object, never for an outside caller to time.
+- **Dependencies:** `@noble/hashes`, `@noble/curves` and `@noble/ciphers` 2.4.0, pinned by it.
+- **Loaded lazily:** a dynamic import where Purser Cloud sets a company's checkpoints up, and in Node a synchronous
+  load the first time a checkpoint is signed or a hybrid record verified; nothing else imports it
+  (`test/verify-receipt-deps.test.ts`).
 
 ### Size and CPU
 

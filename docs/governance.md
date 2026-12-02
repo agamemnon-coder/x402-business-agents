@@ -1,13 +1,22 @@
-<a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/purser-mark-dark.svg"><img src="assets/brand/purser-mark.svg" alt="Purser" width="36" height="36"></picture></a>
+<div align="center">
+
+<a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/purser-mark-dark.svg"><img src="assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
 
 # Governance: Airwallex's principles, held in code
 
-Each principle of Airwallex's "Agentic banking starts with governance", with the code that holds it, the test that proves it and the live record.
+**Each principle of Airwallex's "Agentic banking starts with governance", with the code that holds it, the test that proves it and the live record.**
 
-| At a glance | Record |
-|---|---|
-| **7 principles** from the article, each mapped to a file and line, a test and, where one ran, a live record (sandbox and testnet) | [The mapping](#the-mapping) |
-| **5 held** in full; **2 partly**, with what is still open said in their row | [What is not done](#what-is-not-done) |
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![7 principles, each mapped to code, a test and a record](https://img.shields.io/badge/principles-7_mapped-5996f9?style=flat-square&labelColor=1f2937)](#the-mapping)&nbsp;[![5 held in full, 2 partly](https://img.shields.io/badge/status-5_held_%C2%B7_2_partly-10b981?style=flat-square&labelColor=1f2937)](#what-is-not-done)&nbsp;[![9 frameworks, 119 requirements mapped](https://img.shields.io/badge/frameworks-9_%C2%B7_119_requirements-0ea5e9?style=flat-square&labelColor=1f2937)](#the-controls-mapped-to-nine-frameworks)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+
+[Trust boundaries](#the-trust-boundaries) · [The mapping](#the-mapping) · [Not done](#what-is-not-done) · [Who signs](#who-can-change-what-and-with-which-signature) · [Frameworks](#the-controls-mapped-to-nine-frameworks)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/governance-boundaries-dark.svg"><img src="assets/pages/governance-boundaries-light.svg" alt="A prompt is not a financial control: untrusted input and Claude agents above the line, with no key; below it Purser's code, the CFO's passkey, each rail's own limit and proof anyone can check (animated)" width="100%"></picture>
+
+**7 principles** from the article, each mapped to a file and line, a test and, where one ran, a live record (sandbox
+and testnet): [the mapping](#the-mapping). **5 held** in full; **2 partly**, with what is still open said in their row
+and in [what is not done](#what-is-not-done).
 
 Source: Dan Kim, ["Agentic banking starts with governance"](https://www.airwallex.com/en-eu/blog/agentic-banking-governance),
 Airwallex, 5 October 2026 (read again on 26 November 2026). The principles below are quoted from it; the mapping is
@@ -144,7 +153,10 @@ Said plainly, so no row above reads as more than it is.
   `pay_from.<entity>.<agent>` allowed ([src/policy/entities.ts](../src/policy/entities.ts)); refusals are tested. The
   sandbox run of 26 November ([record](runs/2026-11-26-entities-live.md)) used two accounts, the sandbox's connected
   account (entity A) and the platform account (entity B), which are not two independent companies; it paid from A and
-  only refused funding from B. On the runner, entities are kept without editing a setting: `npm run entities -- list`, `add <id> --name "<legal name>" --country NL --account acct_…` (`--currency` where the country does not say it), and `allow <entity> <agent>`, which files `pay_from.<entity>.<agent>` allowed as a policy change that counts only once the CFO approves it with the passkey ([src/cli/entities.ts](../src/cli/entities.ts), [test/entities-cli.test.ts](../test/entities-cli.test.ts)). An invoice's page on the runner names the paying entity and its account from the payment's signed terms, and "Why it was paid this way" says which entity's balance paid. The runner's payables inbox (Pay on an invoice) does not choose an entity yet, and with entities held the planner escalates a payment that names none (`entity_missing`, tested in [test/entities.test.ts](../test/entities.test.ts)). No screen in Purser Cloud chooses the entity yet.
+  only refused funding from B.
+  - On the runner, entities are kept without editing a setting: `npm run entities -- list`, `add <id> --name "<legal name>" --country NL --account acct_…` (`--currency` where the country does not say it), and `allow <entity> <agent>`, which files `pay_from.<entity>.<agent>` allowed as a policy change that counts only once the CFO approves it with the passkey ([src/cli/entities.ts](../src/cli/entities.ts), [test/entities-cli.test.ts](../test/entities-cli.test.ts)).
+  - An invoice's page on the runner names the paying entity and its account from the payment's signed terms, and "Why it was paid this way" says which entity's balance paid.
+  - Not done: the runner's payables inbox (Pay on an invoice) does not choose an entity yet, and with entities held the planner escalates a payment that names none (`entity_missing`, tested in [test/entities.test.ts](../test/entities.test.ts)). No screen in Purser Cloud chooses the entity yet.
 - **No second human approver yet (principle b).** Where a run shows a second approver it is a labelled test passkey,
   not a second person ([main run](runs/2026-11-03-main-run.md)).
 - **An agent may pay alone within its limit (principle d).** The article says a person still approves anything that
@@ -166,13 +178,15 @@ Every change that touches money, limits, the record or the code needs a signatur
 policy ([compliance/ai-policy.md](compliance/ai-policy.md)) sets the roles; the dashboard
 ([compliance/README.md](compliance/README.md#who-signs-what)) lists each change with the audit event it leaves.
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/governance-signers-dark.svg"><img src="assets/pages/governance-signers-light.svg" alt="Who signs what: the CFO's passkey, a second person's passkey, a maintainer, the audit checkpoint key; Claude agents only propose and never sign (animated)" width="100%"></picture>
+
 ```mermaid
 flowchart TB
   subgraph Sign["Who signs"]
     CFO["CFO<br/>passkey, Face ID"]
     TWO["Second person<br/>own passkey"]
     MNT["Maintainer<br/>merge, signed release"]
-    KEY["Audit checkpoint key<br/>Ed25519"]
+    KEY["Audit checkpoint key<br/>Ed25519 + ML-DSA-65"]
   end
   subgraph Change["What changes"]
     PAY["A payment above the limits"]
