@@ -100,7 +100,9 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 | Continuity if the maintainer is gone | **All 4** parts of the plan in place, as the owner reports; one maintainer | Written down | [GOVERNANCE.md](../../GOVERNANCE.md#continuity-if-the-maintainer-is-gone) |
 | Private vulnerability reporting | **3** working days: our aim for answering | Written down | [SECURITY.md](../../SECURITY.md) |
 
-Also: the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix
+Also: what happens when the approval or the payment is interrupted (lost connection, closed tab, expired page, a double tap, a
+lost bank answer, a debit Purser missed), each case with its proof and what is still open
+([approval-resilience.md](approval-resilience.md)); the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix
 ([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)).
 
 ## How to verify
