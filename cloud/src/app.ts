@@ -65,7 +65,7 @@ import { noteRequest } from "./try/metrics.js";
 import { stageApproved } from "./try/stage.js";
 import { demoEnd, DEMO_SLUG, ensureDemoCompany, guestSession, isDemoTenant } from "./guest/guest.js";
 import { dashboard } from "./dashboard.js";
-import { claudeRoutes, isClaudePath, isMcpPath, mcpChallenge } from "./claude/routes.js";
+import { claudeRoutes, ICON_PATHS, isClaudePath, isMcpPath, mcpChallenge } from "./claude/routes.js";
 import { mcpHelpPage, wantsHtml } from "./claude/connectPage.js";
 import type { AwxReadPort } from "./claude/awxCodemode.js";
 import { agentsOf, bookingsOf, journalOf, tokenisation } from "./consoleData.js";
@@ -1326,6 +1326,12 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // A browser opening /mcp gets a short help page (./claude/connectPage.ts mcpHelpPage), not a JSON download; an MCP
       // client's GET (it accepts text/event-stream or JSON, never text/html) keeps the 405 below.
       if (req.method === "GET" && isMcpPath(url.pathname) && wantsHtml(req.headers.get("accept"))) return mcpHelpPage(env.origin, url.pathname);
+      // HEAD on Purser's icons (a browser's or a checker's favicon probe, site audit 2 Dec): the GET's headers, no body.
+      const icon = req.method === "HEAD" && ICON_PATHS.includes(url.pathname) ? candidates.find((x) => x.r.method === "GET" && x.r.need === "public") : undefined;
+      if (icon) {
+        const got = await icon.r.run({ env, req, url, now, params: icon.p!, caller: null, db: null, audit } as Ctx);
+        return new Response(null, { status: got.status, headers: got.headers });
+      }
       // Allow (RFC 9110 section 15.5.6): the methods this path takes.
       const methods = [...new Set(candidates.map((x) => x.r.method))];
       const refused = err(405, `use ${methods.join(" or ")}`);

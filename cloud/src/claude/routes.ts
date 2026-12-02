@@ -48,7 +48,7 @@ export const AWX_MCP_PATH = "/mcp/airwallex";
 export const isClaudePath = (p: string): boolean => isMcpPath(p) || p === "/connect-ai" || p.startsWith("/oauth/") || p.startsWith("/.well-known/oauth-") || ICON_PATHS.includes(p);
 
 /** Purser's mark (src/ui/brand/icons.gen.ts, the site header's, the same bytes the site serves): what a browser tab, a home screen and a connector show. */
-const ICON_PATHS = ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/icon.png"];
+export const ICON_PATHS = ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/icon.png"];
 const bytes = (b64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
 const icon = (body: string | Uint8Array<ArrayBuffer>, type: string) => new Response(body, { status: 200, headers: { "content-type": type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
 export { iconsOf } from "../brand.js";
