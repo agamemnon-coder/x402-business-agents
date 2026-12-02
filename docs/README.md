@@ -154,6 +154,7 @@ flowchart LR
 - [enterprise.md](enterprise.md): what a finance team gets beyond the demo, each with where to check it.
 - [who-does-what.md](who-does-what.md): who does what: Purser, the rails and Claude, each with its part.
 - [governance.md](governance.md): each principle of Airwallex's "Agentic banking starts with governance", with the code line that holds it, the test that proves it and the live record; what is not done, said plainly; the trust boundaries as a diagram.
+- [agentic-banking.md](agentic-banking.md): **agentic banking, built**: what it needs (agent identity, mandates and limits, policy in code, the CFO's signature on the exact terms, rails, proof, the AI threats, the protocols) and where Purser does each, linked to code, tests and run records; AP2, a portable mandate and Visa ICC direct labelled planned.
 - [cfo-policy.md](cfo-policy.md): the CFO policy.
 - [policy-opa.md](policy-opa.md): the CFO policy as OPA/Rego for teams on Open Policy Agent, held to Purser's own decisions by a test in CI.
 - [phone-approval.md](phone-approval.md): the dashboard and approval on a phone.
