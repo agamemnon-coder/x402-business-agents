@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:d5a41537-93bf-4de1-9150-1e4d39a28c0c",
+  "serialNumber": "urn:uuid:df2044ba-de72-4fe4-8110-af815f40f9fd",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-02T11:53:26.209Z",
+    "timestamp": "2026-12-02T12:22:54.085Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -2124,14 +2124,14 @@
       ]
     },
     {
-      "bom-ref": "@x402/extensions@2.30.0",
+      "bom-ref": "@x402/extensions@2.32.0",
       "type": "library",
       "name": "@x402/extensions",
-      "version": "2.30.0",
+      "version": "2.32.0",
       "scope": "required",
       "author": "x402 Foundation",
       "description": "x402 Payment Protocol Extensions",
-      "purl": "pkg:npm/%40x402/extensions@2.30.0",
+      "purl": "pkg:npm/%40x402/extensions@2.32.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -2141,7 +2141,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@x402/extensions/-/extensions-2.30.0.tgz"
+          "url": "https://registry.npmjs.org/@x402/extensions/-/extensions-2.32.0.tgz"
         },
         {
           "type": "vcs",
@@ -2159,7 +2159,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "2eabbc8589050088736ab59af15d76ef6b72a251405bb5a31ebc50ef07b93f47c467ca0c5ceab58676b65f415741eb59a0e173043c1258104cb2ba84f19cef71"
+          "content": "6ef86a36a0a39942e48c2a633357c9bc37e82fcb73a7520570c4d737b4094f0a8cdb6b9c35ef01e1479f29e40e0a98c9dedb8811ba7c93d0347d1d02898b63ad"
         }
       ],
       "licenses": [
@@ -9112,7 +9112,6 @@
         "@noble/post-quantum@0.7.1",
         "@simplewebauthn/server@14.1.0",
         "@x402/core@2.32.0",
-        "@x402/evm@2.32.0",
         "@x402/express@2.32.0",
         "@x402/fetch@2.32.0",
         "better-sqlite3@13.2.0",
@@ -9485,12 +9484,12 @@
       "ref": "@x402/express@2.32.0",
       "dependsOn": [
         "express@5.3.0",
-        "@x402/extensions@2.30.0",
+        "@x402/extensions@2.32.0",
         "@x402/core@2.32.0"
       ]
     },
     {
-      "ref": "@x402/extensions@2.30.0",
+      "ref": "@x402/extensions@2.32.0",
       "dependsOn": [
         "@noble/curves@1.9.7",
         "@scure/base@1.2.6",

@@ -1,7 +1,8 @@
 // The README's "How it works in 5 files" (Max's last round, item 3): each of the five places that enforce the limits and
-// the approval is linked to the exact line that defines it. This test reads every such link and checks that the file
-// exists and that the linked line still defines the symbol the link names, so a later edit that moves a function
-// breaks this test instead of the README's anchors. It also checks the diagram (hand-written SVG: no script, no
+// the approval is named and linked to the file that defines it. This test reads every such link and checks that the
+// file exists and still defines the symbol the link names. Since 2 December the links name the file, not a line
+// (#L<n>): a line anchor broke the README whenever code above it moved (26 Nov: twice in a day, with nothing wrong),
+// and the symbol, checked here, is what a reader looks for. It also checks the diagram (hand-written SVG: no script, no
 // external font or link, readable in light and dark) and the commands the section asks a judge to run.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -19,9 +20,9 @@ const start = README.indexOf(HEADING);
 const end = README.indexOf("\n## ", start + HEADING.length);
 const SECTION = start < 0 ? "" : README.slice(start, end < 0 ? undefined : end);
 
-/** Each [`symbol`](path#Lnn) link in a piece of markdown. */
-function lineLinks(md: string): { symbol: string; path: string; line: number }[] {
-  return [...md.matchAll(/\[`([A-Za-z_$][\w$]*)`\]\(([^)#\s]+)#L(\d+)\)/g)].map((m) => ({ symbol: m[1]!, path: m[2]!, line: Number(m[3]) }));
+/** Each [`symbol`](path.ts) link in a piece of markdown: a source file named by the symbol it defines. */
+function symbolLinks(md: string): { symbol: string; path: string }[] {
+  return [...md.matchAll(/\[`([A-Za-z_$][\w$]*)`\]\(([^)#\s]+\.ts)\)/g)].map((m) => ({ symbol: m[1]!, path: m[2]! }));
 }
 
 /** Whether a source line defines `symbol` (a function, const, class or type of that exact name). */
@@ -30,12 +31,10 @@ function defines(sourceLine: string, symbol: string): boolean {
   return forms.some((f) => sourceLine.indexOf(f) >= 0);
 }
 
-/** Why a link does not hold, or null when the file exists and its line defines the symbol. */
-function brokenAnchor(l: { symbol: string; path: string; line: number }, exists: (p: string) => boolean, lines: (p: string) => string[]): string | null {
+/** Why a link does not hold, or null when the file exists and one of its lines defines the symbol. */
+function brokenLink(l: { symbol: string; path: string }, exists: (p: string) => boolean, lines: (p: string) => string[]): string | null {
   if (!exists(l.path)) return `${l.path} does not exist`;
-  const src = lines(l.path)[l.line - 1];
-  if (src === undefined) return `${l.path} has no line ${l.line}`;
-  if (!defines(src, l.symbol)) return `${l.path}#L${l.line} does not define ${l.symbol}: ${src.trim().slice(0, 80)}`;
+  if (!lines(l.path).some((src) => defines(src, l.symbol))) return `${l.path} does not define ${l.symbol}`;
   return null;
 }
 
@@ -53,7 +52,9 @@ describe("README: How it works in 5 files", () => {
 
   it("names five numbered places, linked to the symbols that enforce the limits and the approval", () => {
     expect(SECTION.match(/^\d\. \*\*/gm)?.length).toBe(5);
-    expect(lineLinks(SECTION).map((l) => `${l.path} ${l.symbol}`)).toEqual([
+    expect(symbolLinks(SECTION).map((l) => `${l.path} ${l.symbol}`)).toEqual([
+      // The CFO's worst case, named in the section's opening (checked like the five).
+      "src/policy/exposure.ts exposureOf",
       "src/policy/holds.ts reserveSpend",
       "src/lib/terms.ts termsHash",
       "src/passkey/webauthn.ts verifyApprovalSignature",
@@ -63,23 +64,23 @@ describe("README: How it works in 5 files", () => {
     ]);
   });
 
-  it("every line link points at a file that exists and a line that still defines the named symbol", () => {
-    const links = lineLinks(SECTION);
+  it("every symbol link points at a file that exists and still defines the named symbol, with no line anchor", () => {
+    const links = symbolLinks(SECTION);
     expect(links.length).toBeGreaterThanOrEqual(5);
-    expect(links.map((l) => brokenAnchor(l, exists, sourceLines)).filter(Boolean)).toEqual([]);
+    expect(links.map((l) => brokenLink(l, exists, sourceLines)).filter(Boolean)).toEqual([]);
+    // No line anchors into source files: they break whenever code above them moves.
+    expect(SECTION.match(/\.ts#L\d+/g) ?? []).toEqual([]);
   });
 
-  it("the check itself catches a moved line, a renamed symbol and a missing file", () => {
+  it("the check itself catches a renamed symbol and a missing file, wherever the definition moved in the file", () => {
     const files: Record<string, string[]> = { "a.ts": ["// x", "export function reserveSpend(db) {", "export const audit = 1;"] };
     const has = (p: string) => p in files;
     const get = (p: string) => files[p]!;
-    expect(brokenAnchor({ symbol: "reserveSpend", path: "a.ts", line: 2 }, has, get)).toBeNull();
-    expect(brokenAnchor({ symbol: "audit", path: "a.ts", line: 3 }, has, get)).toBeNull();
-    expect(brokenAnchor({ symbol: "reserveSpend", path: "a.ts", line: 1 }, has, get)).toMatch(/does not define reserveSpend/);
-    expect(brokenAnchor({ symbol: "reserve", path: "a.ts", line: 2 }, has, get)).toMatch(/does not define reserve:/);
-    expect(brokenAnchor({ symbol: "reserveSpend", path: "a.ts", line: 9 }, has, get)).toMatch(/has no line 9/);
-    expect(brokenAnchor({ symbol: "x", path: "b.ts", line: 1 }, has, get)).toMatch(/does not exist/);
-    expect(lineLinks("[`a`](x.ts#L3) [`b c`](y.ts#L1) [a](z.ts#L2)")).toEqual([{ symbol: "a", path: "x.ts", line: 3 }]);
+    expect(brokenLink({ symbol: "reserveSpend", path: "a.ts" }, has, get)).toBeNull();
+    expect(brokenLink({ symbol: "audit", path: "a.ts" }, has, get)).toBeNull();
+    expect(brokenLink({ symbol: "reserve", path: "a.ts" }, has, get)).toMatch(/does not define reserve$/);
+    expect(brokenLink({ symbol: "x", path: "b.ts" }, has, get)).toMatch(/does not exist/);
+    expect(symbolLinks("[`a`](x.ts) [`b c`](y.ts) [a](z.ts) [`d`](w.ts#L2)")).toEqual([{ symbol: "a", path: "x.ts" }]);
   });
 
   it("every other relative link in the section exists", () => {

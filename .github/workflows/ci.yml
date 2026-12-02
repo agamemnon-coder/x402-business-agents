@@ -25,10 +25,12 @@ concurrency:
 # the one check the ruleset requires: static (typecheck, lint, the relay Worker's type check, the audits), test-shard
 # (the vitest suite in four shards, each writing a blob report), test-extra (the engine through the Durable Object
 # handle, the hostile-model eval, the cloud on local D1) and then test itself, which merges the four shards' reports
-# into the run's summary (with coverage, per area and against its floors, on main and on a run by hand) and fails
+# into the run's summary (with coverage, per area and against its floors, on every run, pull requests too since 2 Dec) and fails
 # unless every part passed. The browser jobs (judge, try-walk, webkit, firefox) are skipped when a pull request
 # changes documentation only (job changes, scripts/ci-changes.ts); a job skipped by its `if:` reports itself as passed,
-# so their required checks still report, and when changes fails they run anyway.
+# so their required checks still report, and when changes fails they run anyway. Since 2 December judge's browser checks
+# run in three groups side by side (judge-browser) and the job named judge passes when they did, or were skipped for
+# documentation only.
 jobs:
   # Documentation only? Read from the pull request's file list by the base branch's copy of scripts/ci-changes.ts (the
   # pull request cannot change the rule that skips its own checks). A push to main or a run by hand runs everything.
@@ -127,8 +129,9 @@ jobs:
             "$RUNNER_TEMP/oasdiff/oasdiff" breaking "$RUNNER_TEMP/purser-$tag.yaml" openapi/purser.yaml --fail-on ERR | tee -a "$GITHUB_STEP_SUMMARY"
           fi
   # The vitest suite (including the adversarial suite in test/adversarial.test.ts) in four shards, side by side; each
-  # writes a blob report that the test job merges. With coverage on main and on a run by hand (the floors are checked on
-  # the merged coverage, not per shard).
+  # writes a blob report that the test job merges. With coverage on every run (pull requests too since 2 December: about
+  # 15% more per shard, off the critical path once judge runs in groups); the floors are checked on the merged coverage,
+  # not per shard.
   test-shard:
     name: test (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-24.04
@@ -138,7 +141,7 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     env:
-      COVERAGE: ${{ github.event_name != 'pull_request' && '--coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0' || '' }}
+      COVERAGE: --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0
     steps:
       - name: Harden the runner (audit outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -227,7 +230,7 @@ jobs:
       - name: Cloud tests on local D1
         run: npm run test:d1
   # The required check: the shards' reports merged into one (the run's summary, and the coverage per area with its
-  # floors on main), and a failure unless static, every shard and test-extra passed. It runs whatever they did (unless
+  # floors), and a failure unless static, every shard and test-extra passed. It runs whatever they did (unless
   # the run was cancelled), so a failed part always shows here as a failed test.
   test:
     needs: [static, test-shard, test-extra]
@@ -256,14 +259,9 @@ jobs:
         env:
           # vitest also writes its JSON report here, for the summary below (vitest.config.ts).
           VITEST_JSON_REPORT: test-results/vitest.json
-          WITH_COVERAGE: ${{ github.event_name != 'pull_request' }}
         run: |
           test "$(ls vitest-blob | wc -l)" = 4
-          if [ "$WITH_COVERAGE" = true ]; then
-            npx vitest run --merge-reports=vitest-blob --coverage && npx tsx test/coverage-areas.ts
-          else
-            npx vitest run --merge-reports=vitest-blob
-          fi
+          npx vitest run --merge-reports=vitest-blob --coverage && npx tsx test/coverage-areas.ts
       # The run's page shows the tests passed, failed and skipped, and the coverage, from the two reports; also when a
       # test failed.
       - name: Test summary (on the run's page)
@@ -277,28 +275,39 @@ jobs:
           echo "$RESULTS" | node -e 'const n=JSON.parse(require("fs").readFileSync(0,"utf8")); const bad=Object.entries(n).filter(([,v])=>v.result!=="success"); for (const [k,v] of Object.entries(n)) console.log(`${k}: ${v.result}`); if (bad.length) { console.log(`::error::not passed: ${bad.map(([k,v])=>`${k} (${v.result})`).join(", ")}`); process.exit(1); }'
   # A juror's first run: a fresh clone, no keys, no network beyond npm. `npm run judge` must serve the recorded demo
   # and the month, and the guest pages must render cleanly in Chromium at phone and laptop width, light and dark.
-  judge:
+  # Since 2 December in parallel groups (judge-browser): in one runner these checks took 22-26 minutes, the longest job
+  # of every run (the guest pages alone ~10). Each check runs in exactly one group, named in its step's `if:`; a group's
+  # steps not in it are skipped. The groups by their measured time on main (2 Dec, run 46836898128): pages ~10 min,
+  # signing (/try/sign, the CFO's phone pages, /try when the passkey fails) ~7, console and the rest ~6.
+  judge-browser:
+    name: judge (${{ matrix.group }})
     needs: changes
     # Skipped when a pull request changes documentation only; when changes fails or is cancelled, it runs.
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs-only != 'true') }}
     runs-on: ubuntu-24.04
-    # The pages, console and connector checks together take ~15 min when runners are busy.
-    timeout-minutes: 30
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [console, signing, pages]
     steps:
       - name: Harden the runner (audit outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: npm run judge (no keys, no ledger)
+        if: matrix.group == 'console'
         run: npm run judge -- --check
       # Chromium comes from a cache keyed on the lockfile (Playwright's version is pinned there). The browser checks below
-      # are never skipped.
+      # are never skipped: each runs in its group.
       - name: Playwright browsers (cache)
         id: pw-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -313,38 +322,75 @@ jobs:
       # added nine font packages (CJK, unifont; 21 MB) that no check uses, from a mirror that was slow several times on
       # 6 November. WebKit runs in its own job (webkit, below), and every browser check still runs.
       - name: Guest pages in Chromium (/, /demo, /month at 390 and 1440 px)
+        if: matrix.group == 'pages'
         run: npx tsx test/browser/pages.check.ts test-results/pages
       - name: Agent trace in Chromium (390 and 1440 px, light and dark)
+        if: matrix.group == 'console'
         run: npx tsx test/browser/trace.check.ts test-results/trace
       - name: /try/sign in Chromium (360, 390 and 1440 px, light and dark; layout after signing and after the tamper)
+        if: matrix.group == 'signing'
         run: npx tsx test/browser/trysign.check.ts test-results/trysign
       - name: The CFO's phone pages in Chromium (enrol, approve in every state, policy; 390 and 1440 px, light and dark)
+        if: matrix.group == 'signing'
         run: npx tsx test/browser/approve-design.check.ts test-results/approve-design
       - name: Purser Cloud's console in Chromium (first run and sign-in with a virtual passkey, every page at 1440 and 390 px)
+        if: matrix.group == 'console'
         run: npx tsx test/browser/console.check.ts test-results/console
       - name: Live with Airwallex in Chromium (/proof's badge and events, Home's badge, the Cloud tab's events card; 1440 and 390 px)
+        if: matrix.group == 'console'
         run: npx tsx test/browser/awx-proof.check.ts test-results/awx-proof && npx tsx test/browser/awx-live.check.ts test-results/awx-live
       - name: /try when the passkey fails (no WebAuthn, refused, cancelled, a silent prompt) in Chromium at phone size
+        if: matrix.group == 'signing'
         run: npx tsx test/browser/try-passkey.check.ts test-results/try-passkey
       - name: /try after Back, Forward and a reload (the agent's background payment, Send to CFO again) in Chromium
+        if: matrix.group == 'console'
         run: npx tsx test/browser/try-nav.check.ts test-results/try-nav
       - name: /try's Live engine rail beside the steps at 1280 px (also ?present=1&phone=0) and a drawer on a phone, in Chromium
+        if: matrix.group == 'console'
         run: npx tsx test/browser/try-rail.check.ts test-results/try-rail
       - name: npm run judge's hands-on /try, offline, in Chromium (EUR 120 by the agent, EUR 1,850 with a virtual passkey, one cent refused, the proof downloaded and VALID)
+        if: matrix.group == 'console'
         run: npx tsx test/browser/judge-try.check.ts test-results/judge-try
       - name: Connect Claude end to end (registration, a cross-site redirect into the consent page, PKCE, MCP with the token; the MCP SDK's own client)
+        if: matrix.group == 'console'
         run: npx tsx test/browser/connector.check.ts test-results/connector
       - name: /visa's live credential check and /t0's close check in Chromium (390 and 1440 px)
+        if: matrix.group == 'console'
         run: npx tsx test/browser/partner-live.check.ts test-results/partner-live
       # The screenshots and logs the checks wrote, kept when one failed (a week).
       - name: Keep test-results/ (on failure)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-results-judge
+          name: test-results-judge-${{ matrix.group }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
+  # The required check judge (its name unchanged, docs/repo-settings.md): passes when every group of judge-browser
+  # passed, or when they were skipped because changes said documentation only; fails otherwise. It runs whatever they
+  # did (unless the run was cancelled), so a failed group always shows here as a failed judge. No checkout: it reads
+  # only the results.
+  judge:
+    needs: [changes, judge-browser]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Every group passed (or documentation only)
+        env:
+          RESULT: ${{ needs.judge-browser.result }}
+          CHANGES: ${{ needs.changes.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs-only }}
+        run: |
+          echo "judge-browser: $RESULT; changes: $CHANGES, documentation only: ${DOCS_ONLY:-unknown}"
+          if [ "$RESULT" = success ]; then exit 0; fi
+          if [ "$RESULT" = skipped ] && [ "$CHANGES" = success ] && [ "$DOCS_ONLY" = true ]; then exit 0; fi
+          echo "::error::judge's browser checks did not pass: $RESULT"
+          exit 1
 
   # 26 Nov: /try's full walk and the proof bundles' check, in their own job beside judge (which already takes ~22 of its
   # 30 minutes). Neither ran in CI before, so both had gone stale against the page's copy without anyone seeing it.

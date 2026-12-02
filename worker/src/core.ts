@@ -481,17 +481,6 @@ interface StoredState {
   enrolment: null | { window_id: string; challenge: string; user_id: string; user_name: string; code_mac: string; rp_id: string; expires_at: string };
 }
 
-interface TicketRow {
-  ticket: string;
-  kind: string;
-  proposal_id: string | null;
-  body: string;
-  received_at: string;
-  status: string;
-  message: string | null;
-  updated_at: string;
-}
-
 export class Relay {
   private readonly now: () => Date;
   /** The live Airwallex events feed (./awxEvents.ts): four fields of each verified webhook, the last 50. */

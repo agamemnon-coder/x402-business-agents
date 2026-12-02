@@ -21,7 +21,7 @@ export const FACTS = {
     statements: { covered: 71_994, total: 75_739 },
     branches: { covered: 54_817, total: 63_720 },
     floor: { statements: 91, branches: 80 },
-    areas: 9,
+    areas: 13,
     areaFloor: 90,
   },
   formal: {

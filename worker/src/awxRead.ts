@@ -58,7 +58,7 @@ export class AwxReadUnavailable extends Error {
 }
 
 /** The query value a key may carry: short, plain characters (dates, numbers, currency codes). */
-const QUERY_VALUE = /^[A-Za-z0-9:+.\-]{1,40}$/;
+const QUERY_VALUE = /^[A-Za-z0-9:+.-]{1,40}$/;
 
 /** The URL for a call, only if the table has it, on the sandbox host, over HTTPS, with only its own query keys; else it throws. */
 export function readAllowedUrl(method: string, url: string): URL {

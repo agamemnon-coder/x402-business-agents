@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
+import { fileTimeouts } from "./test/support/slowFiles.js";
 
 // The relay Worker's pages are baked in by npm run relay:build (worker/src/pages.gen.ts, git-ignored). Without a build,
 // the Worker's entry point (worker/src/index.ts) imports an empty set of pages here, which a test fills with only what it
@@ -43,7 +44,13 @@ export default defineConfig({
     // With an enrolment seal key, as the runner has one (test/support/sealKey.ts); with PURSER_CHECKPOINT_FIXTURE=on,
     // signed audit checkpoints are on for the whole suite (test/support/checkpointFixture.ts). With Purser Cloud's
     // sealing key, as a deployed Worker has it (test/support/fieldSealKey.ts).
-    setupFiles: ["test/support/noNetwork.ts", "test/support/sealKey.ts", "test/support/checkpointFixture.ts", "test/support/fieldSealKey.ts"],
+    // Every fast-check property runs from one seed, fixed unless FC_SEED names another (test/support/fastCheckSeed.ts);
+    // the slow kinds of test file get their longer timeout (test/support/fileTimeout.ts, from fileTimeouts below).
+    setupFiles: ["test/support/noNetwork.ts", "test/support/sealKey.ts", "test/support/checkpointFixture.ts", "test/support/fieldSealKey.ts", "test/support/fastCheckSeed.ts", "test/support/fileTimeout.ts"],
+    // A test file that starts tsx or node as a child process (60 s), or runs fast-check properties (30 s), found from its
+    // source (test/support/slowFiles.ts): its default timeout is set here once, not test by test (1 Dec: CI shards timed
+    // out at 5 s in both kinds on a busy runner).
+    provide: { fileTimeouts: fileTimeouts(ROOT) },
     // Windows laptops start child processes and read files slower than CI's Linux runners: 30 s per test there
     // (16 Nov, the owner's laptop: six page builds took over 5 s). Linux keeps the default 5 s.
     ...(process.platform === "win32" ? { testTimeout: 30_000, hookTimeout: 60_000 } : {}),

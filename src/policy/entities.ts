@@ -15,7 +15,7 @@
 import type { DB } from "../db/open.js";
 import { agentName } from "../config/brand.js";
 import { AGENTS } from "../config/policy.js";
-import { ACCOUNT_ID, platformOn } from "../airwallex/platform.js";
+import { ACCOUNT_ID, platformOn } from "../lib/platformFee.js";
 import { setSetting } from "../world/settings.js";
 import { signedPolicyChange } from "./aloneLimit.js";
 import type { Rule } from "./rules.js";

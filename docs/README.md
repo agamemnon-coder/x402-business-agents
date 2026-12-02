@@ -247,6 +247,7 @@ the longer list.
 - [runs/2026-11-03-main-run.md](runs/2026-11-03-main-run.md): the main run of 3 November, the one the site replays.
 - [runs/agents-nightly.md](runs/agents-nightly.md): the nightly agent run: every night the AI agents take a test company's month of invoices, attacks included, and every figure of [its record](runs/agents-nightly/latest.md) is read back from the ledger.
 - [runs/](runs/): every run log, dated. Dated records are history: they keep the figures of their day.
+- Run logs the table above does not list, by kind: Airwallex [three products switched on](runs/2026-11-13-airwallex-switch-on.md) and [deeper, 19 Nov](runs/2026-11-19-airwallex-deep-2.md); the [Alta testnet runbook](runs/RUNBOOK-alta-2026-11-15.md); the agents: [ledger agents](runs/2026-11-12-ledger-agents.md), [AP chain soak](runs/2026-11-12-chain-soak.md), [holdouts](runs/holdouts/2026-11-02/summary.md) and the [variation after the fix](runs/variation-after-fix/2026-11-02/summary.md); the partner rails, passes [1](runs/2026-11-20-partner-rails-pass1.md), [2](runs/2026-11-20-partner-rails-pass2.md), [3](runs/2026-11-20-partner-rails-pass3.md) and [4](runs/2026-11-20-partner-rails-pass4.md), and [T:0's reports](runs/2026-11-19-t0-reports.md) (blocked); data QA of [agent run 1](runs/2026-11-02-agent-run-1-data-qa.md); the [re-check during judging](runs/2026-11-18-recheck.md); dry runs [dry-180](runs/2026-11-03-dry-180.md) and [31 Oct](runs/2026-10-31-dry-run-2.md).
 - [proof/README.md](proof/README.md): the proof bundles /try hands over, so anyone can check a payment without trusting the server; [demo/](demo/): the run records the site's pages read.
 
 ### Evidence and evaluations
@@ -259,6 +260,7 @@ the longer list.
 - [agents-autonomy.md](agents-autonomy.md), [agents-autonomy-redteam.md](agents-autonomy-redteam.md) and [variation.md](variation.md): the autonomous agents: variation and safety, the red team, the holdouts.
 - [/claude](https://kit11.max-31b.workers.dev/claude), measured, not asserted: the simulated worlds of the [night batch](runs/2026-11-02-night-batch.md), the [blind holdouts](runs/holdouts/2026-11-03-blind/results.md), each model on each agent ([evals/agents.json](evals/agents.json)) and the agent interface over MCP ([one session](runs/2026-11-12-mcp-transcript.json)).
 - [redteam/report.json](redteam/report.json): the red team's report; [evals/](evals/): every evaluation's record.
+- Reviews and evidence pages: [regression tests with their bug fixes](evidence/regression-tests.md); the [security and bug sweep of 15 November](audit/security-sweep-2026-11-15.md); the [VIC work against Visa's best-practices skill](visa/vic-best-practices-review.md); the [Visa TAP design](plans/d25-tap-design.md) (design only); before and after: [/try fixes](evidence/try-fixes/README.md), [/try polish](evidence/try-polish-2026-11-15/README.md), [the partner pages](evidence/partner-pages-1112/README.md) and [the console's enterprise pass](assets/screens/cloud-enterprise/README.md).
 
 ### The hackathon submission
 
@@ -268,6 +270,7 @@ the longer list.
 - [rules.md](rules.md): the prize and judging rules, as checked on 29 October.
 - The latest Airi run (Visa Intelligent Commerce, 14 November) is [runs/2026-11-14-vic-5.md](runs/2026-11-14-vic-5.md), the first [runs/2026-11-07-vic-1.md](runs/2026-11-07-vic-1.md).
 - [video/README.md](video/README.md): the film's edit guide, its scenes and where each figure comes from; [video-script.md](video-script.md): which script, voice-over text and subtitles belong to the film.
+- For Demo Day: the [cheat sheet](submission/cheat-sheet.md), the [recording kit](finals/demo-recording.md), and one sheet per jury company: [Anthropic](submission/jury/anthropic.md), [AWS](submission/jury/aws.md), [Base44](submission/jury/base44.md), [Coinbase](submission/jury/coinbase.md), [Metal](submission/jury/metal.md), [Visa](submission/jury/visa.md); the films' making: [v9](video/film-v9.md) and the [short cut's script](film/under-the-hood/script-short.md); the submission's [release notes](submission/release-notes.md).
 
 ## Operations
 
@@ -275,6 +278,7 @@ the longer list.
 - [run-it.md](run-it.md): running it live, with sandbox keys and an Alta RPC.
 - [runbook.md](runbook.md): incidents, the emergency stop, key rotation, recovery.
 - [releasing.md](releasing.md): version numbers (SemVer from v1.2.0), signed tags, the attested release artefacts, how to verify them and how to upgrade; the release notes are [releases/v1.2.0.md](releases/v1.2.0.md) and [releases/v1.1-submission.md](releases/v1.1-submission.md).
+- [dependencies.md](dependencies.md): every override in package.json, why it is there and when to look at it again.
 - [repo-settings.md](repo-settings.md): the repository's settings on GitHub (About, social preview, releases, branch protection on main), for the owner to set by hand.
 
 ## Contributing
@@ -292,7 +296,7 @@ the longer list.
 ## History
 
 - Dated records, kept where other documents cite them: [data-qa.md](data-qa.md) (the data check of the recorded run of 30 October; the main run's is [runs/2026-11-03-main-run-data-qa.md](runs/2026-11-03-main-run-data-qa.md)) and [metal-qa-2026-11-01-week.md](metal-qa-2026-11-01-week.md) (the Metal QA of 1 November).
-- [archive/](archive/): kept for history; each file says what replaced it. Working files moved out of the docs root on
+- [archive/](archive/) ([its index](archive/README.md)): kept for history; each file says what replaced it. Working files moved out of the docs root on
   13 November, kept as evidence because a test, a script or a run log still cites them:
   - [archive/superpowers/specs/](archive/superpowers/specs/): the design specs of 8 November for what was built after the kit.
   - [archive/readme-v2-draft.md](archive/readme-v2-draft.md): a generated draft of the README's structure (`npm run readme-draft`), not the README.

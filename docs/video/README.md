@@ -290,6 +290,6 @@ edges), text only, no logos. Every text colour is WCAG AA over the brightest poi
 test computes it), and the corner credits 4.6:1 on the black bar.
 
 The earlier drafts and their review left the tree on 12 November 2026 (git history keeps them); the premiere replaced
-them. One draft stays, `hybrid-script.md`, because the requirements review of 1 November cites it as its source.
+them. One draft is kept, `hybrid-script.md`, because the requirements review of 1 November cites it as its source; since 2 December it is in [../archive/video/hybrid-script.md](../archive/video/hybrid-script.md), with that review.
 The earlier animated film of the 30 October recording still renders with `npm run video -- --film` (into
 `out/video/film/`); it is not the submission video.

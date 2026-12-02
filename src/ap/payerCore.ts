@@ -18,7 +18,7 @@ import { addDays, adviceBounds, REASON_MAX_CHARS, SWIFT_DAYS } from "../agents/t
 import { apiInputSchema } from "../agents/toolSchema.js";
 import { fromCents } from "../lib/money.js";
 import type { Method, Route } from "../payouts/routes.js";
-import { dayForms, moneyForPeople, strayIn, timeForms, type Given } from "../../worker/src/agentLine.js";
+import { dayForms, moneyForPeople, strayIn, timeForms, type Given } from "./lineFacts.js";
 import { limitRule, money, plainCents, reasonShape, type LimitRule, type ToolCall } from "./checkerCore.js";
 
 // ── The case ──

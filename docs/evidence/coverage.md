@@ -6,7 +6,7 @@
 
 **How much of the product the tests run, statement by statement and branch by branch, from which run, and the floor CI holds.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Statements: 95.1%, 71,994 of 75,739, from coverage.json](https://img.shields.io/badge/statements-95.1%25_(71%2C994_of_75%2C739)-15803d?style=flat-square&labelColor=1f2937)](coverage.json)&nbsp;[![Branches: 86.0%, 54,817 of 63,720, from coverage.json](https://img.shields.io/badge/branches-86.0%25_(54%2C817_of_63%2C720)-15803d?style=flat-square&labelColor=1f2937)](coverage.json)&nbsp;[![Coverage run on 7d42f9209, 880 files](https://img.shields.io/badge/coverage_run-7d42f9209_%C2%B7_880_files-2563eb?style=flat-square&labelColor=1f2937)](#which-run-these-figures-are-from)&nbsp;[![Floor in vitest.config.ts: 91% of statements, 80% of branches](https://img.shields.io/badge/floor-91%25_statements_%C2%B7_80%25_branches-2563eb?style=flat-square&labelColor=1f2937)](../../vitest.config.ts)&nbsp;[![9 areas held at 90% of lines by test/coverage-areas.ts](https://img.shields.io/badge/areas-9_held_at_90%25_of_lines-2563eb?style=flat-square&labelColor=1f2937)](../../test/coverage-areas.ts)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Statements: 95.1%, 71,994 of 75,739, from coverage.json](https://img.shields.io/badge/statements-95.1%25_(71%2C994_of_75%2C739)-15803d?style=flat-square&labelColor=1f2937)](coverage.json)&nbsp;[![Branches: 86.0%, 54,817 of 63,720, from coverage.json](https://img.shields.io/badge/branches-86.0%25_(54%2C817_of_63%2C720)-15803d?style=flat-square&labelColor=1f2937)](coverage.json)&nbsp;[![Coverage run on 7d42f9209, 880 files](https://img.shields.io/badge/coverage_run-7d42f9209_%C2%B7_880_files-2563eb?style=flat-square&labelColor=1f2937)](#which-run-these-figures-are-from)&nbsp;[![Floor in vitest.config.ts: 91% of statements, 80% of branches](https://img.shields.io/badge/floor-91%25_statements_%C2%B7_80%25_branches-2563eb?style=flat-square&labelColor=1f2937)](../../vitest.config.ts)&nbsp;[![13 areas held at 90% of lines by test/coverage-areas.ts](https://img.shields.io/badge/areas-13_held_at_90%25_of_lines-2563eb?style=flat-square&labelColor=1f2937)](../../test/coverage-areas.ts)
 
 [Which run](#which-run-these-figures-are-from) · [How it was measured](#how-it-was-measured) · [The figures](#the-figures) · [By area](#by-area) · [Largest gaps](#the-largest-gaps-left-in-the-measured-scope) · [Limits](#limits-of-these-figures)
 
@@ -70,7 +70,9 @@ As for the run on `8d50fc19c`; the later runs used the same tool, scope and floo
 - **A floor:** `vitest.config.ts` fails the run below 91% of statements or 80% of branches over the measured scope,
   one point under the 20 November figure of 92.0% and 81.9%, rounded down (earlier floors: 90% and 79%, 89% and 79%
   after the late evening's record of 19 November, 88% and 78% after the evening's, 85% and 75% before it), and
-  `test/coverage-areas.ts` still holds each of its nine areas (money among them) at 90% of lines.
+  `test/coverage-areas.ts` still holds each of its nine areas (money among them) at 90% of lines; thirteen since
+  2 December, with Purser Cloud's engine, the payouts, the relay Worker's payout and gateway, and the terms with the
+  passkey challenge's domain, each 97.8% or more that day.
 - **No line is left out by hand:** no `istanbul ignore` or `c8 ignore` was added; every figure is what the tool reports.
 
 ## The figures

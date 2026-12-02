@@ -105,7 +105,7 @@ async function stepF(d: Awx1Deps, step: "f1" | "f2", fixture: string): Promise<v
   // f1 seeds (once per world: the seed deposit is looked up, the floors calibrated, the payees found); f2 reads the
   // balance as it is now, after f1's payout. Either way the EUR Airwallex holds decides: from EUR, or FX for the shortfall.
   const s = step === "f1" ? await seedTreasury(d.db, d.awx, d.awx) : treasuryState(d.db, await snapshot(d.db, d.awx, `awx1:${step}`));
-  await planInvoice(d.db, d.awx, s, fixture, { ...(d.claude === undefined ? {} : { claude: d.claude }), ...(d.agents === undefined ? {} : { agents: d.agents }) });
+  await planInvoice(d.db, d.awx, s, fixture, { ...(d.claude === undefined ? {} : { claude: d.claude }), ...(d.agents === undefined ? {} : { agents: d.agents }), ...(d.now ? { now: d.now } : {}) });
   const no = invoiceNoOf(fixture);
   const p = invoiceProposal(d.db, no);
   if (!p) throw new Error(`invoice ${no} was not planned (see the ledger's invoice.escalated)`);

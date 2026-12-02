@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import type { Abi, Hex } from "viem";
+import { pinnedSolc } from "../lib/solc.js";
 
 const require = createRequire(import.meta.url);
 export type ContractName = "PurserInvoiceToken" | "TestUsdStandIn";
@@ -19,7 +20,7 @@ export const artifactUrl = (n: ContractName) => new URL(`../../contracts/${n}.js
 export interface TokenArtifact { contract: string; compiler: string; evmVersion: string; optimizer: { enabled: boolean; runs: number }; openzeppelin: string; source_sha256: string; abi: Abi; bytecode: Hex }
 
 export function compileContract(name: ContractName): TokenArtifact {
-  const solc = require("solc") as { version: () => string; compile: (input: string, cb: { import: (p: string) => { contents: string } | { error: string } }) => string };
+  const solc = pinnedSolc();
   const nodeModules = dirname(dirname(dirname(require.resolve("@openzeppelin/contracts/package.json"))));
   const oz = (JSON.parse(readFileSync(join(nodeModules, "@openzeppelin/contracts/package.json"), "utf8")) as { version: string }).version;
   const source = readFileSync(sourceUrl(name), "utf8");

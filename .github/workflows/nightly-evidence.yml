@@ -8,6 +8,10 @@
 #   redteam-api:  npm run redteam:api (src/cli/redteamApi.ts), all 128 attacks on the judge's offline server and the
 #                 edge stand-in on this runner's loopback (docs/evidence/redteam-api.md). The set is fixed; it does not
 #                 scale.
+#   properties:   npm run test:properties (scripts/test-properties.ts), every vitest file with fast-check properties,
+#                 with FC_SEED set to the night's seed (2 December): a pull request's run uses one fixed seed
+#                 (test/support/fastCheckSeed.ts), so a new seed each night looks where pull requests do not, and the
+#                 seed in the summary and in seed.txt replays what it finds (FC_SEED=<seed> npx vitest run <file>).
 # Each CLI exits 1 on a broken invariant, a failed property, an uncaught canary or an attack that is FAIL or ERROR, and
 # the job fails with it. The reports go to an artifact (--out), never into docs/evidence: this workflow commits nothing
 # (read-only token, credentials not kept) and checks at the end that the checkout is unchanged. A finding is replayed
@@ -49,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [chaos-money, fuzz, redteam-api]
+        suite: [chaos-money, fuzz, redteam-api, properties]
     env:
       SUITE: ${{ matrix.suite }}
       SEED_INPUT: ${{ inputs.seed }}
@@ -82,6 +86,7 @@ jobs:
             chaos-money) npm run -s chaos:money -- --seed "$seed" --count "$CHAOS_COUNT" --out "$OUT" ;;
             fuzz)        npm run -s fuzz -- --seed "$seed" --scale "$FUZZ_SCALE" --out "$OUT" ;;
             redteam-api) npm run -s redteam:api -- --out "$OUT" ;;
+            properties)  FC_SEED="$seed" npm run -s test:properties -- --reporter=default --reporter=json --outputFile.json="$OUT/properties.json" ;;
           esac
       - name: Headline into the job summary
         if: always()

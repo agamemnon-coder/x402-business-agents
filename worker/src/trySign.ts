@@ -289,13 +289,13 @@ export function checkPayment(amount: string, bal: Balances = TEST_BALANCES, rule
   const plan = planInvoice(cents(amount), s, SWIFT_FEE_MAX_EUR_CENTS);
   const numbers: PlanNumbers = { needed: money(plan.needEurCents), fee_max: FEE_MAX, free: money(Math.max(0, plan.freeEurCents)), shortfall: money(Math.max(0, plan.needEurCents - Math.max(0, plan.freeEurCents))), buy: null, sell: null, rate_from: null };
   if (plan.kind === "underfunded") return { check: "fail", rule: `Reserve floor: the EUR balance is already below its floor of ${eur(rules.reserve_floor)}, so nothing more is paid.`, plan: numbers };
-  let buy = 0, sell = 0;
+  let buy = 0;
   if (plan.kind === "convert_shortfall") {
     buy = plan.buyEurCents;
     // What to convert is the plan's (the shortfall), with or without a rate: a missing rate leaves only the USD unknown.
     numbers.buy = money(buy);
     const q = fx.quote && /^\d+\.\d{2}$/.test(fx.quote.buy_amount) && cents(fx.quote.buy_amount) === buy && /^\d+\.\d{2}$/.test(fx.quote.sell_amount) ? fx.quote : null;
-    let from: string;
+    let from: string, sell: number;
     if (q) { sell = cents(q.sell_amount); from = "its quote"; }
     else if (fx.rate) { sell = Math.ceil(buy * Number(fx.rate.usdPerEur)); from = fx.rate.from; }
     else return { check: "fail", rule: `No rate to plan the conversion: it needs ${eur(numbers.needed)}, ${eur(numbers.free)} is free above the EUR floor, and there is no quote or recorded rate for the ${eur(money(buy))} short.`, plan: numbers };
@@ -971,7 +971,7 @@ export class TrySignDesk {
       return "says" in c ? c : { bad: c.bad === "shape" ? "its reason was not one or two plain sentences" : "an amount in its reason was not one of code's numbers" };
     };
     const adviceOf = (a: { timing: string; date: string | null }) => (a.timing === "wait_until" ? `wait_until ${a.date}` : "pay_now");
-    let unavailable: string | null = null;
+    let unavailable: string | null;
     let rejected: { timing: string; date: string | null; reason: string } | null = null;
     if ("advice" in live) {
       for (const c of live.calls) state.calls.push(this.callOf(c));
@@ -1427,7 +1427,7 @@ export class TrySignDesk {
     const sha = await sha256Hex(terms);
     // What the signature was made for: the challenge is SHA-256("purser/approve/v1" ‖ terms hash) (30 Nov), so it is
     // named only when it is this proposal's own stored terms (a visitor who signed, then changed the terms).
-    let signed: string | null = null;
+    let signed: string | null;
     try {
       const cd = JSON.parse(new TextDecoder().decode(fromB64u(String(r.clientDataJSON ?? "")))) as { challenge?: unknown };
       signed = typeof cd.challenge === "string" && cd.challenge === await approvalChallengeOf(p.sha) ? p.sha : null;
