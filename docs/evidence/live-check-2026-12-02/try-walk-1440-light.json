@@ -1,0 +1,91 @@
+{
+ "at": "2026-12-02T15:10:49.462Z",
+ "url": "https://purser-try.max-31b.workers.dev/try",
+ "width": 1440,
+ "scheme": "light",
+ "steps": [
+  {
+   "step": "open /try",
+   "ms": 1274,
+   "ok": true
+  },
+  {
+   "step": "start a test company",
+   "ms": 4493,
+   "ok": true
+  },
+  {
+   "step": "send the sample invoice (read and check)",
+   "ms": 7448,
+   "ok": true,
+   "note": "Above the agent's limit · CFO approval requiredChecks passed. Waiting for your approval.Not paid before (same supplier and number)Bank details match the ones on"
+  },
+  {
+   "step": "propose the payment",
+   "ms": 6936,
+   "ok": true,
+   "note": "EUR 1,850.00"
+  },
+  {
+   "step": "make the approval passkey",
+   "ms": 1893,
+   "ok": true
+  },
+  {
+   "step": "sign the exact terms and pay (simulated bank)",
+   "ms": 7527,
+   "ok": true,
+   "note": "Sealed by your passkey · any change breaks the sealSigned & paid · test money"
+  },
+  {
+   "step": "one cent more with the same signature: refused",
+   "ms": 4682,
+   "ok": true,
+   "note": "Payment refused. Nothing was paid."
+  }
+ ],
+ "api": [
+  "201 POST /v1/try/start",
+  "200 GET /v1/engine/samples",
+  "200 GET /v1/engine/events",
+  "200 GET /v1/engine/suppliers",
+  "200 GET /v1/engine",
+  "200 GET /v1/engine/events",
+  "200 GET /v1/engine/events",
+  "200 GET /v1/engine/events",
+  "200 GET /v1/engine/events",
+  "200 POST /v1/engine/samples/clean",
+  "200 GET /v1/engine",
+  "200 GET /v1/engine/events",
+  "200 GET /v1/engine/events",
+  "200 GET /v1/engine/events",
+  "200 POST /v1/engine/invoices/AP-0002/pay",
+  "200 GET /v1/engine/events",
+  "200 GET /v1/engine/proposals/P-0001/terms",
+  "200 GET /v1/engine/suppliers",
+  "200 GET /v1/engine/events",
+  "200 POST /v1/engine/passkey/start",
+  "200 POST /v1/engine/passkey/finish",
+  "200 GET /v1/engine",
+  "200 POST /v1/engine/proposals/P-0001/approve",
+  "200 GET /v1/engine/proposals/P-0001/terms",
+  "200 GET /v1/engine/events",
+  "200 GET /v1/engine/events",
+  "200 GET /v1/engine/events",
+  "200 POST /v1/engine/proposals/P-0001/pay",
+  "200 GET /v1/engine/events",
+  "200 GET /v1/payments",
+  "200 GET /v1/transactions",
+  "200 GET /v1/engine/invoices",
+  "200 GET /v1/ledger/entries",
+  "200 GET /v1/engine/invoices",
+  "200 GET /v1/engine/vault",
+  "200 GET /v1/engine/vault/file",
+  "200 GET /v1/engine/vault/file",
+  "200 POST /v1/engine/proposals/P-0001/payout/simulate",
+  "200 GET /v1/engine/proposals/P-0001/terms",
+  "200 POST /v1/engine/proposals/P-0001/pay"
+ ],
+ "console_errors": [],
+ "overflow_px": 0
+}

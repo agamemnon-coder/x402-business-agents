@@ -1,0 +1,1112 @@
+{
+ "what": "Verification report: every verifier of this repository on the committed records it is built for, every Alta testnet transaction the site links to read from the chain, every figure on /proof that a record backs recomputed and compared with the deployed page, and timed runs of the deployed /try. Test money only. Made by npm run verify-all (src/cli/verifyAll.ts); run it again to check.",
+ "rerun": "npm ci && npm run verify-all   (METAL_RPC_URL, an Alta testnet RPC endpoint, for the chain checks; without it they say could not run here)",
+ "started_at": "2026-12-02T15:04:08.868Z",
+ "finished_at": "2026-12-02T15:04:15.785Z",
+ "commit": "43a423c8",
+ "site": "https://kit11.max-31b.workers.dev",
+ "summary": "138 checks passed, 5 could not run here, 0 failed",
+ "counts": {
+  "passed": 138,
+  "could_not_run_here": 5,
+  "failed": 0
+ },
+ "failures": [],
+ "transactions": {
+  "read_from_chain": 138,
+  "found": 0,
+  "not_found": [],
+  "reverted_as_the_pages_say": 0,
+  "compared_with_a_record": 0
+ },
+ "try_timing": {
+  "today": {
+   "source": "docs/evidence/try-timed-2026-11-15.json",
+   "stopped": null,
+   "start_to_paid": {
+    "n": 10,
+    "median_ms": 21015,
+    "p90_ms": 22590,
+    "worst_ms": 25714,
+    "values_ms": [
+     22590,
+     21157,
+     22273,
+     25714,
+     19872,
+     19700,
+     17900,
+     21403,
+     19451,
+     20873
+    ]
+   },
+   "refusal_round_trip": {
+    "n": 10,
+    "median_ms": 840.5,
+    "p90_ms": 866,
+    "worst_ms": 1815,
+    "values_ms": [
+     866,
+     814,
+     845,
+     864,
+     1815,
+     829,
+     835,
+     836,
+     866,
+     819
+    ]
+   }
+  },
+  "before": {
+   "source": "docs/evidence/live-measurement-2026-11-15.json",
+   "note": "the 5 runs measured earlier on 15 Nov, read as they are (not changed); their steps are timed differently from the two times of the timed runs (docs/evidence/try-timed-2026-11-15.json), so they are shown next to them, not pooled",
+   "passkey_to_paid": {
+    "n": 5,
+    "median_ms": 7696,
+    "p90_ms": 8176,
+    "worst_ms": 8176,
+    "values_ms": [
+     8117,
+     8176,
+     7696,
+     7192,
+     7180
+    ]
+   },
+   "one_cent_refusal": {
+    "n": 5,
+    "median_ms": 1669,
+    "p90_ms": 1678,
+    "worst_ms": 1678,
+    "values_ms": [
+     1678,
+     1672,
+     1669,
+     1668,
+     1659
+    ]
+   },
+   "total_start_to_finish": {
+    "n": 5,
+    "median_ms": 29411,
+    "p90_ms": 31969,
+    "worst_ms": 31969,
+    "values_ms": [
+     28351,
+     31217,
+     31969,
+     25763,
+     29411
+    ]
+   }
+  },
+  "method": "median: the middle value (the mean of the two middle ones for an even count); p90: nearest rank; worst: the largest. From the raw values listed only."
+ },
+ "checks": [
+  {
+   "group": "the site",
+   "status": "pass",
+   "what": "GET https://kit11.max-31b.workers.dev/proof",
+   "seen": "200, 544115 bytes",
+   "source": "the deployed site"
+  },
+  {
+   "group": "the site",
+   "status": "pass",
+   "what": "GET https://kit11.max-31b.workers.dev/",
+   "seen": "200, 156138 bytes",
+   "source": "the deployed site"
+  },
+  {
+   "group": "the site",
+   "status": "pass",
+   "what": "GET https://kit11.max-31b.workers.dev/alta",
+   "seen": "200, 151805 bytes",
+   "source": "the deployed site"
+  },
+  {
+   "group": "the site",
+   "status": "pass",
+   "what": "GET https://kit11.max-31b.workers.dev/runs",
+   "seen": "200, 269977 bytes",
+   "source": "the deployed site"
+  },
+  {
+   "group": "the site",
+   "status": "pass",
+   "what": "GET https://kit11.max-31b.workers.dev/airwallex",
+   "seen": "200, 143476 bytes",
+   "source": "the deployed site"
+  },
+  {
+   "group": "the site",
+   "status": "pass",
+   "what": "GET https://kit11.max-31b.workers.dev/visa",
+   "seen": "200, 153378 bytes",
+   "source": "the deployed site"
+  },
+  {
+   "group": "verifiers",
+   "status": "pass",
+   "what": "npm run verify-bundle -- docs/proof/try-paid.json",
+   "seen": "11 check lines pass, 0 fail; VALID: docs/proof/try-paid.json",
+   "source": "docs/proof/try-paid.json"
+  },
+  {
+   "group": "verifiers",
+   "status": "pass",
+   "what": "npm run verify-bundle -- docs/proof/try-refused.json",
+   "seen": "11 check lines pass, 0 fail; VALID: docs/proof/try-refused.json",
+   "source": "docs/proof/try-refused.json"
+  },
+  {
+   "group": "verifiers",
+   "status": "pass",
+   "what": "npm run verify-approval",
+   "seen": "11 check lines ok, 0 fail; VALID",
+   "source": "docs/runs/2026-11-07-awx-1/receipt-P-0002.json"
+  },
+  {
+   "group": "verifiers",
+   "status": "pass",
+   "what": "npm run verify-receipt -- docs/runs/2026-11-10-platform-e2e/receipt-SANDBOXTEST-P-0002.json",
+   "seen": "13 check lines ok, 0 fail; VALID",
+   "source": "docs/runs/2026-11-10-platform-e2e/receipt-SANDBOXTEST-P-0002.json"
+  },
+  {
+   "group": "verifiers",
+   "status": "pass",
+   "what": "npm run verify-log -- --jsonl docs/audit/friday-1-audit.jsonl --anchor 194:ee07…3618",
+   "seen": "ok chain 194 rows from docs/audit/friday-1-audit.jsonl, each hash recomputed and linked; head ee0732445a717f7386b4c6ccd94c0f5459b515e1d3e0869833c10d328fd83618; ok anchor row 194 still has hash ee0732445a71…: nothing up to it was changed or removed",
+   "source": "docs/audit/friday-1-audit.jsonl"
+  },
+  {
+   "group": "verifiers",
+   "status": "could not run here",
+   "what": "npm run verify-anchor",
+   "seen": "METAL_RPC_URL is not set: the anchor transaction cannot be read from Alta testnet",
+   "source": "docs/runs/2026-11-13-anchor.json"
+  },
+  {
+   "group": "verifiers",
+   "status": "pass",
+   "what": "npm run judge -- --check",
+   "seen": "33 pages served with 200, 0 failed, offline from the main run's record",
+   "source": "docs/demo/main-run.json"
+  },
+  {
+   "group": "verifiers",
+   "status": "could not run here",
+   "what": "npm run verify",
+   "seen": "needs the full ledger (KIT11_DB, a SQLite file), which is not committed; on an empty ledger it compares nothing, so running it here would prove nothing; its committed audit log is checked by verify-log above",
+   "source": "docs/audit/README.md"
+  },
+  {
+   "group": "verifiers",
+   "status": "could not run here",
+   "what": "npm run reconcile",
+   "seen": "needs the full ledger (KIT11_DB, a SQLite file), which is not committed; on an empty ledger it compares nothing, so running it here would prove nothing; it also reads Airwallex with sandbox keys",
+   "source": "src/cli/reconcile.ts"
+  },
+  {
+   "group": "verifiers",
+   "status": "could not run here",
+   "what": "npm run reconcile-books",
+   "seen": "needs the full ledger (KIT11_DB, a SQLite file), which is not committed; on an empty ledger it compares nothing, so running it here would prove nothing; it also needs the outside books' settings",
+   "source": "src/cli/reconcileBooks.ts"
+  },
+  {
+   "group": "Alta transactions",
+   "status": "could not run here",
+   "what": "138 distinct transactions linked from /proof, /alta, /runs and the README",
+   "seen": "METAL_RPC_URL is not set: the chain cannot be read here",
+   "source": "the pages, read live"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: tests passing",
+   "seen": "page 10239, record 10239",
+   "source": "docs/assets/test-summary.json (passed)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "the last full test run had no failure",
+   "seen": "failed 0",
+   "source": "docs/assets/test-summary.json"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: sandbox and testnet runs",
+   "seen": "page 40, record 40",
+   "source": "/runs' rows (src/redesign/runs.ts liveRunCount)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: Airwallex sandbox API calls in the run records",
+   "seen": "page 953, record 953",
+   "source": "the Airwallex API trail of the run records (src/airwallex/apiTrail.ts, listed on /airwallex/calls)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: Alta testnet transactions",
+   "seen": "page 312, record 312",
+   "source": "distinct explorer links in docs/runs and docs/demo, counted here"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: Claude calls with request ids",
+   "seen": "page 2097, record 2097",
+   "source": "distinct req_011… ids in docs/**/*.json(l), counted here"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: refusals on record",
+   "seen": "page 85, record 85",
+   "source": "audit rows of a refusal, decline, rejection or fraud stop in docs/runs and docs/demo, counted here"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-transfers",
+   "seen": "page 132, record 132",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: spend-bills",
+   "seen": "page 3, record 3",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-airwallex-bills.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: soak-paid",
+   "seen": "page 60, record 60",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-airwallex-soak.json docs/runs/2026-11-19-airwallex-soak.md docs/runs/2026-11-20-airwallex-soak.json docs/runs/2026-11-20-airwallex-soak.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: soak-fx",
+   "seen": "page 12, record 12",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-airwallex-soak.json docs/runs/2026-11-19-airwallex-soak.md docs/runs/2026-11-20-airwallex-soak.json docs/runs/2026-11-20-airwallex-soak.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: approval-hash",
+   "seen": "page 60, record 60",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-airwallex-soak.json docs/runs/2026-11-19-airwallex-soak.md docs/runs/2026-11-20-airwallex-soak.json docs/runs/2026-11-20-airwallex-soak.md docs/runs/airwallex-transfer-approval-2026-11-06.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: two-locks",
+   "seen": "page EUR 240.00, record EUR 240.00",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-12-airwallex-two-locks-paid.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: alta-refusal",
+   "seen": "page #18, record #18",
+   "source": "docs/evidence/evidence-wall.json (from docs/demo/long-run.json docs/runs/2026-11-20-long-run.md docs/demo/main-run.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: alta-payments",
+   "seen": "page 204, record 204",
+   "source": "docs/evidence/evidence-wall.json (from docs/demo/long-run.json docs/runs/2026-11-20-long-run.md docs/demo/main-run.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: visa-airi",
+   "seen": "page EUR 45.00, record EUR 45.00",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-14-vic-5.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: alta-series-refused",
+   "seen": "page 3, record 3",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-alta-series.json docs/runs/2026-11-19-alta-series-finish.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: alta-series-paid",
+   "seen": "page 21, record 21",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-alta-series.json docs/runs/2026-11-19-alta-series-finish.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: alta-merkle",
+   "seen": "page 33, record 33",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-alta-merkle.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: late-failure",
+   "seen": "page Both, record Both",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-17-airwallex-late-failure.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: awx-endpoints",
+   "seen": "page 71, record 71",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/airwallex-api-coverage.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: awx-statement",
+   "seen": "page 42, record 42",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-airwallex-deep-3.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: t0-readback",
+   "seen": "page 95, record 95",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-14-t0-readback.json docs/runs/2026-11-14-t0-readback.md docs/runs/2026-11-10-t0-journal-sandbox.md docs/runs/2026-11-19-t0-reports.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: tamper-matrix",
+   "seen": "page 894, record 894",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/tamper-matrix.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-cent",
+   "seen": "page 66, record 66",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-hash",
+   "seen": "page 66, record 66",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-proofs",
+   "seen": "page 130, record 130",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: soak-negatives",
+   "seen": "page 10, record 10",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-airwallex-soak.json docs/runs/2026-11-19-airwallex-soak.md docs/runs/2026-11-20-airwallex-soak.json docs/runs/2026-11-20-airwallex-soak.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: card-cent",
+   "seen": "page EUR 30.01, record EUR 30.01",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/airwallex-card-cent-2026-11-15.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: visa-refused",
+   "seen": "page 4, record 4",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-14-vic-5.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: passkeys-onchain",
+   "seen": "page 3, record 3",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-12-faceid-onchain.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: claude-main",
+   "seen": "page 111, record 111",
+   "source": "docs/evidence/evidence-wall.json (from docs/demo/long-run.json docs/runs/2026-11-20-long-run.md docs/demo/main-run.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: worst-case",
+   "seen": "page 0 vs 35, record 0 vs 35",
+   "source": "docs/evidence/evidence-wall.json (from docs/evals/worst-case-summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: eval-v17",
+   "seen": "page 14 → 0, record 14 → 0",
+   "source": "docs/evidence/evidence-wall.json (from docs/evals/adversarial-v17.json docs/evals/adversarial-v17-after.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: red-team",
+   "seen": "page 48, record 48",
+   "source": "docs/evidence/evidence-wall.json (from docs/redteam/rerun-2026-11-20.json docs/redteam/rerun-2026-11-19b.json docs/redteam/rerun-2026-11-19.json docs/redteam/report.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: hostile-model",
+   "seen": "page 370 of 380, record 370 of 380",
+   "source": "docs/evidence/evidence-wall.json (from docs/evals/ap-hostile.json docs/evals/ap-hostile-rerun-2026-11-19.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-claude",
+   "seen": "page 0, record 0",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-held",
+   "seen": "page 65, record 65",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: redteam-api",
+   "seen": "page 128, record 128",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/redteam-api.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: chaos-money",
+   "seen": "page 0, record 0",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/chaos-money.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: fuzzing",
+   "seen": "page 17, record 17",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/fuzzing.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: zero-trust",
+   "seen": "page 55, record 55",
+   "source": "docs/evidence/evidence-wall.json (from docs/zero-trust/report.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: redteam-corpus",
+   "seen": "page 36, record 36",
+   "source": "docs/evidence/evidence-wall.json (from docs/redteam/corpus)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: verify-all",
+   "seen": "page 262, record 262",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/verification-2026-11-20.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: anchor",
+   "seen": "page 731, record 731",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-anchor.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: clearing-load",
+   "seen": "page 2,000, record 2,000",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-clearing-load.json docs/runs/clearing-load-1.json docs/runs/clearing-load-2.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: ci",
+   "seen": "page 10, record 10",
+   "source": "docs/evidence/evidence-wall.json (from .github/workflows/ci.yml)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: site-quality",
+   "seen": "page 100, record 100",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/site-quality.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: observatory",
+   "seen": "page Both, record Both",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/observatory.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: post-quantum",
+   "seen": "page Both, record Both",
+   "source": "docs/evidence/evidence-wall.json (from docs/security/post-quantum.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: webkit-try",
+   "seen": "page Both, record Both",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-webkit-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: assurance",
+   "seen": "page 6, record 6",
+   "source": "docs/evidence/evidence-wall.json (from docs/assurance.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: openssf",
+   "seen": "page Silver, record Silver",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/openssf-best-practices.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: supply-chain",
+   "seen": "page v1.2.0, record v1.2.0",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/release-v1.2.0.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: coverage",
+   "seen": "page 95.05%, record 95.05%",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/coverage.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: mutation",
+   "seen": "page 4,502, record 4,502",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/mutation-testing.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: formal-dafny",
+   "seen": "page 172, record 172",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/formal-proofs.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: formal-tla",
+   "seen": "page 1,102,845, record 1,102,845",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/formal-model.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-journeys",
+   "seen": "page 65 of 67, record 65 of 67",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-sign-paid",
+   "seen": "page 6.3 s, record 6.3 s",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-autopay",
+   "seen": "page 10.2 s, record 10.2 s",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-refusal",
+   "seen": "page 0.69 s, record 0.69 s",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-verify",
+   "seen": "page 0.10 s, record 0.10 s",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-cost",
+   "seen": "page USD 0.0048, record USD 0.0048",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-at-once",
+   "seen": "page 10, record 10",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-21-try-concurrent/concurrency.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-at-once-poll",
+   "seen": "page 0.40 s, record 0.40 s",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-21-try-concurrent/concurrency.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: clearing-rate",
+   "seen": "page 4.15 a second, record 4.15 a second",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-clearing-load.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: soak-latency",
+   "seen": "page 3.1 s, record 3.1 s",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-airwallex-soak.json docs/runs/2026-11-19-airwallex-soak.md docs/runs/2026-11-20-airwallex-soak.json docs/runs/2026-11-20-airwallex-soak.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: holds-at-once",
+   "seen": "page 128, record 128",
+   "source": "docs/evidence/evidence-wall.json (from test/holds-concurrency.test.ts)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof evidence wall: try-load-local",
+   "seen": "page 50, record 50",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-12-try-load.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/airwallex strip: soak-paid",
+   "seen": "page 60, record 60",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-airwallex-soak.json docs/runs/2026-11-19-airwallex-soak.md docs/runs/2026-11-20-airwallex-soak.json docs/runs/2026-11-20-airwallex-soak.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/airwallex strip: try-transfers",
+   "seen": "page 132, record 132",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-live-try/summary.json docs/runs/2026-11-19-mega-run/summary.json docs/runs/2026-11-21-phone-try/summary.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/airwallex strip: spend-bills",
+   "seen": "page 3, record 3",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-airwallex-bills.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/airwallex strip: soak-fx",
+   "seen": "page 12, record 12",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-airwallex-soak.json docs/runs/2026-11-19-airwallex-soak.md docs/runs/2026-11-20-airwallex-soak.json docs/runs/2026-11-20-airwallex-soak.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/airwallex strip: awx-endpoints",
+   "seen": "page 71, record 71",
+   "source": "docs/evidence/evidence-wall.json (from docs/evidence/airwallex-api-coverage.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/airwallex strip: late-failure",
+   "seen": "page Both, record Both",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-17-airwallex-late-failure.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/alta strip: alta-series-paid",
+   "seen": "page 21, record 21",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-alta-series.json docs/runs/2026-11-19-alta-series-finish.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/alta strip: alta-series-refused",
+   "seen": "page 3, record 3",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-alta-series.json docs/runs/2026-11-19-alta-series-finish.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/alta strip: alta-refusal",
+   "seen": "page #18, record #18",
+   "source": "docs/evidence/evidence-wall.json (from docs/demo/long-run.json docs/runs/2026-11-20-long-run.md docs/demo/main-run.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/alta strip: alta-payments",
+   "seen": "page 204, record 204",
+   "source": "docs/evidence/evidence-wall.json (from docs/demo/long-run.json docs/runs/2026-11-20-long-run.md docs/demo/main-run.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/alta strip: passkeys-onchain",
+   "seen": "page 3, record 3",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-12-faceid-onchain.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/alta strip: clearing-load",
+   "seen": "page 2,000, record 2,000",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-clearing-load.json docs/runs/clearing-load-1.json docs/runs/clearing-load-2.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/visa strip: visa-airi",
+   "seen": "page EUR 45.00, record EUR 45.00",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-14-vic-5.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/visa strip: visa-refused",
+   "seen": "page 4, record 4",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-14-vic-5.json)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/visa strip: tap-interop",
+   "seen": "page 22, record 22",
+   "source": "docs/evidence/evidence-wall.json (from docs/runs/2026-11-19-visa-tap-interop.md)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: the partner tiles add up to the note's count",
+   "seen": "page 38, record 38",
+   "source": "the tiles: Airwallex 19, Visa via Airi 4, Alta 12, T:0 2, Moneybird 1"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: live runs = tiles + the main run + on /visa",
+   "seen": "page 40, record 40",
+   "source": "/proof"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: the note's live runs = the band's",
+   "seen": "page 40, record 40",
+   "source": "/proof"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: decisions by Claude (main run)",
+   "seen": "page 24, record 24",
+   "source": "docs/demo/main-run.json agent_stats (by_claude)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: fallbacks (main run)",
+   "seen": "page 0, record 0",
+   "source": "docs/demo/main-run.json agent_stats (fallback)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: calls to Claude, each logged",
+   "seen": "page 50, record 50",
+   "source": "docs/demo/main-run.json agent_stats (claude_calls)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "main run: every Claude call has a request id",
+   "seen": "0 calls without one",
+   "source": "docs/demo/main-run.json agent_stats"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: sourcing agent's decisions, fallbacks, calls, cost",
+   "seen": "page 11/11 0 26 0.0088, record 11/11 0 26 0.0088",
+   "source": "docs/demo/main-run.json agent_stats (sourcing)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: support agent's decisions, fallbacks, calls, cost",
+   "seen": "page 4/4 0 7 0.0500, record 4/4 0 7 0.0500",
+   "source": "docs/demo/main-run.json agent_stats (support)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: treasury agent's decisions, fallbacks, calls, cost",
+   "seen": "page 9/9 0 17 0.2582, record 9/9 0 17 0.2582",
+   "source": "docs/demo/main-run.json agent_stats (treasury)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: Alta payments (main run)",
+   "seen": "page 86, record 86",
+   "source": "docs/demo/main-run-trace.json payments (rail metal)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: card charges (main run)",
+   "seen": "page 1, record 1",
+   "source": "docs/demo/main-run-trace.json payments (rail airwallex_card)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: sales + purchases + refunds + sweep",
+   "seen": "page 41 41 3 1, record 41 41 3 1",
+   "source": "docs/demo/main-run-trace.json payments by kind"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: stops (main run): total, buy rule, Alta, CFO, planted",
+   "seen": "page 16 12 2 1 1, record 16 12 2 1 1",
+   "source": "docs/demo/main-run.json snapshot.refusals and proof.chain_refusals"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: decisions signed with Face ID",
+   "seen": "page 5, record 5",
+   "source": "docs/demo/main-run.json snapshot.decisions (by … Face ID)"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: Face ID count = the record's proof.face_id",
+   "seen": "page 5, record 5",
+   "source": "docs/demo/main-run.json"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: orders disputed",
+   "seen": "page 12, record 12",
+   "source": "docs/demo/main-run.json ledger.disputes[0].claims.sale_refs"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: disputed orders refunded (wrong data)",
+   "seen": "page 3, record 3",
+   "source": "docs/demo/main-run-trace.json refunds on Alta"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: disputed orders proven valid",
+   "seen": "page 9, record 9",
+   "source": "disputed minus refunded"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "/proof: audit rows (main run)",
+   "seen": "page 412, record 412",
+   "source": "docs/demo/main-run.json snapshot.audit.rows"
+  },
+  {
+   "group": "figures on the pages",
+   "status": "pass",
+   "what": "main run: the audit chain is recorded intact",
+   "seen": "intact true",
+   "source": "docs/demo/main-run.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 1: paid, and its proof bundle verifies",
+   "seen": "start to paid 22590 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 1: one cent more refused, and its proof bundle verifies",
+   "seen": "refusal round trip 866 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 2: paid, and its proof bundle verifies",
+   "seen": "start to paid 21157 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 2: one cent more refused, and its proof bundle verifies",
+   "seen": "refusal round trip 814 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 3: paid, and its proof bundle verifies",
+   "seen": "start to paid 22273 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 3: one cent more refused, and its proof bundle verifies",
+   "seen": "refusal round trip 845 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 4: paid, and its proof bundle verifies",
+   "seen": "start to paid 25714 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 4: one cent more refused, and its proof bundle verifies",
+   "seen": "refusal round trip 864 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 5: paid, and its proof bundle verifies",
+   "seen": "start to paid 19872 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 5: one cent more refused, and its proof bundle verifies",
+   "seen": "refusal round trip 1815 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 6: paid, and its proof bundle verifies",
+   "seen": "start to paid 19700 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 6: one cent more refused, and its proof bundle verifies",
+   "seen": "refusal round trip 829 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 7: paid, and its proof bundle verifies",
+   "seen": "start to paid 17900 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 7: one cent more refused, and its proof bundle verifies",
+   "seen": "refusal round trip 835 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 8: paid, and its proof bundle verifies",
+   "seen": "start to paid 21403 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 8: one cent more refused, and its proof bundle verifies",
+   "seen": "refusal round trip 836 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 9: paid, and its proof bundle verifies",
+   "seen": "start to paid 19451 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 9: one cent more refused, and its proof bundle verifies",
+   "seen": "refusal round trip 866 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 10: paid, and its proof bundle verifies",
+   "seen": "start to paid 20873 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  },
+  {
+   "group": "timed /try runs",
+   "status": "pass",
+   "what": "/try run 10: one cent more refused, and its proof bundle verifies",
+   "seen": "refusal round trip 819 ms; bundle VALID",
+   "source": "docs/evidence/try-timed-2026-11-15.json"
+  }
+ ],
+ "transaction_rows": []
+}
