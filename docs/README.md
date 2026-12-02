@@ -272,6 +272,7 @@ the longer list.
 - [run-it.md](run-it.md): running it live, with sandbox keys and an Alta RPC.
 - [runbook.md](runbook.md): incidents, the emergency stop, key rotation, recovery.
 - [releasing.md](releasing.md): version numbers (SemVer from v1.2.0), signed tags, the attested release artefacts, how to verify them and how to upgrade; the release notes are [releases/v1.2.0.md](releases/v1.2.0.md) and [releases/v1.1-submission.md](releases/v1.1-submission.md).
+- [dependencies.md](dependencies.md): every override in package.json, why it is there and when to look at it again.
 - [repo-settings.md](repo-settings.md): the repository's settings on GitHub (About, social preview, releases, branch protection on main), for the owner to set by hand.
 
 ## Contributing

@@ -282,7 +282,6 @@
     "@noble/post-quantum": "0.7.1",
     "@simplewebauthn/server": "14.1.0",
     "@x402/core": "2.32.0",
-    "@x402/evm": "2.32.0",
     "@x402/express": "2.32.0",
     "@x402/fetch": "2.32.0",
     "better-sqlite3": "13.2.0",
@@ -326,7 +325,6 @@
     "@x402/evm": "2.32.0",
     "@x402/fetch": "2.32.0",
     "@x402/express": "2.32.0",
-    "@x402/extensions": "2.30.0",
     "@metalntwx/metal-agent": {
       "zod": "4.6.7"
     },
