@@ -1,18 +1,28 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/brand/purser-mark-dark.svg"><img src="../../docs/assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Purser Python client
 
-A small client for Purser Cloud's API, standard library only (`urllib`, Python 3.10 or later; CI runs its tests on 3.10 to 3.14). It lists invoices,
-proposes an invoice's payment for the CFO's approval and reads a proposal's status. It calls only the operations of
-[`openapi/purser.yaml`](../../openapi/purser.yaml), under their `operationId`s (`test/sdk-python.test.ts` checks every
-one).
+**List invoices, propose a payment and read its status from Python; standard library only, and no method approves.**
 
-**It cannot approve.** Approving a payment is the CFO's passkey over the exact terms, in Purser Cloud. The API refuses
-every key there, and this client has no method for it. Test money only until a company goes live.
+[![python-sdk](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/python-sdk.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/python-sdk.yml?query=branch%3Amain)&nbsp;[![Python 3.10 to 3.14](https://img.shields.io/badge/python-3.10_%E2%80%93_3.14-3776ab?style=flat-square&labelColor=1f2937)](pyproject.toml)&nbsp;[![Dependencies: standard library only](https://img.shields.io/badge/dependencies-standard_library_only-10b981?style=flat-square&labelColor=1f2937)](pyproject.toml)&nbsp;[![PyPI: not published yet](https://img.shields.io/badge/PyPI-not_published_yet-6b7280?style=flat-square&labelColor=1f2937)](../../docs/releasing.md#packages)&nbsp;[![Approve: no method; only the CFO's passkey](https://img.shields.io/badge/approve-no_method-f43f5e?style=flat-square&labelColor=1f2937)](#it-cannot-approve)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#it-cannot-approve)
 
-Status: tested locally, against a local mock (`tests/test_client.py`) and against Purser Cloud in-process. Packaged as
-the distribution `purser-client` ([pyproject.toml](pyproject.toml), no runtime dependencies): `test/sdk-packages.test.ts`
-builds the wheel, installs it into a fresh virtual environment and imports it. **Not yet published to PyPI**;
-publishing is the owner's step ([docs/releasing.md](../../docs/releasing.md), "Packages"). Until then, install it from a
-clone, or put `sdk/python` on your path:
+[Install](#install) · [Quickstart](#quickstart) · [It cannot approve](#it-cannot-approve) · [Notes](#notes)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pages/sdk-python-dark.svg"><img src="../../docs/assets/pages/sdk-python-light.svg" alt="Purser's Python client in four steps: list_invoices, propose_payment to PENDING_APPROVAL with terms_sha256, the CFO signs the SHA-256 of the exact terms in Purser Cloud, get_proposal to APPROVED and EXECUTED; no method approves (animated)" width="100%"></picture>
+
+A small client for Purser Cloud's API, standard library only (`urllib`, Python 3.10 or later; CI runs its tests on 3.10
+to 3.14). It lists invoices, proposes an invoice's payment for the CFO's approval and reads a proposal's status. It
+calls only the operations of [`openapi/purser.yaml`](../../openapi/purser.yaml), under their `operationId`s
+(`test/sdk-python.test.ts` checks every one).
+
+## Install
+
+**Not yet published to PyPI**; publishing is the owner's step ([docs/releasing.md](../../docs/releasing.md),
+"Packages"). Until then, install it from a clone, or put `sdk/python` on your path:
 
 ```sh
 python3 -m pip install ./sdk/python       # from a clone; once published: pip install purser-client
@@ -20,6 +30,10 @@ python3 -m pip install ./sdk/python       # from a clone; once published: pip in
 
 The import name is `purser_client`, not `purser`: the name `purser` on PyPI is an unrelated project that installs its
 own top-level `purser` package, and two packages of one name in one environment overwrite each other.
+
+Status: tested locally, against a local mock (`tests/test_client.py`) and against Purser Cloud in-process. Packaged as
+the distribution `purser-client` ([pyproject.toml](pyproject.toml), no runtime dependencies): `test/sdk-packages.test.ts`
+builds the wheel, installs it into a fresh virtual environment and imports it.
 
 ## Quickstart
 
@@ -53,6 +67,11 @@ if payable:
 print(purser.get_proposal("P-0009")["status"])   # PENDING_APPROVAL, then APPROVED and EXECUTED, or REJECTED or EXPIRED
 ```
 
+## It cannot approve
+
+Approving a payment is the CFO's passkey over the exact terms, in Purser Cloud. The API refuses every key there, and
+this client has no method for it (the picture at the top shows the flow). Test money only until a company goes live.
+
 ## Notes
 
 - `base_url` must be https (http only for localhost). The key is sent as `Authorization: Bearer`, and `repr()` never
@@ -63,7 +82,7 @@ print(purser.get_proposal("P-0009")["status"])   # PENDING_APPROVAL, then APPROV
   again, it raises `PurserError` (`repeated_cursor`, `repeated_page`) before yielding that page, instead of reading
   the same invoices for ever.
 - Every POST carries an `Idempotency-Key`: a new UUID, or yours (`propose_payment(id, idempotency_key=...)`); Purser
-  Cloud answers the same key and request within 24 hours with the first answer. A read, or a POST with its key, answered
-  429 or 5xx is tried again up to `retries` times (2 by default), as `Retry-After` says; with `idempotency_keys=False`
-  a POST carries no key and is never tried again.
+  Cloud answers the same key and request within 24 hours with the first answer.
+- A read, or a POST with its key, answered 429 or 5xx is tried again up to `retries` times (2 by default), as
+  `Retry-After` says; with `idempotency_keys=False` a POST carries no key and is never tried again.
 - Tests: `python3 sdk/python/tests/test_client.py`.

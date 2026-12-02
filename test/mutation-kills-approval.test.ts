@@ -64,7 +64,7 @@ describe("the execution guard: expiry", () => {
     const db = withTestDefaults(openDb(":memory:"));
     approved(db);
     beginExecution(db, "P-0001", () => {}, T0);
-    resuming.add("P-0001");
+    resuming.add(db, "P-0001");
     const late = new Date("2026-11-20T11:00:00Z");
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, late))).toBeNull();
     expect(status(db)).toBe("EXECUTING");
@@ -89,7 +89,7 @@ describe("the execution guard: the run itself", () => {
     expect(status(db)).toBe("EXECUTING");
     expect(events(db, "proposal.executing").map((e) => [e.actor, JSON.parse(e.payload_json)])).toEqual([["system", { terms_sha256: p.hash }]]);
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, T0))).toBe("P-0001 is EXECUTING, not approved");
-    resuming.add("P-0001");
+    resuming.add(db, "P-0001");
     let checked = false;
     expect(beginExecution(db, "P-0001", () => { checked = true; }, T0)).toEqual(p.terms);
     expect(checked).toBe(true); // a resume still runs the executor's preconditions
@@ -137,7 +137,7 @@ describe("the execution guard: the audit log", () => {
     db.exec("DROP TRIGGER audit_log_no_update");
     db.prepare("UPDATE audit_log SET payload_json = '{}' WHERE seq = 1").run();
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, T0))).toMatch(/ledger_tampered|EXECUTING, not approved/);
-    resuming.add("P-0001");
+    resuming.add(db, "P-0001");
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, T0))).toBeNull();
   });
 });
@@ -352,7 +352,7 @@ describe("the hub gate in the execution guard (HUB_DECISIONS_ENABLED)", () => {
     expect(blockedApprovals(db, T0)).toEqual([]);
     // EXECUTED is refused by the guard as not approved, before the hub is asked; a restart's resume is not gated again.
     expect(thrown(() => beginExecution(db, "P-0002", () => {}, T0))).toBe("P-0002 is EXECUTED, not approved");
-    resuming.add("P-0003");
+    resuming.add(db, "P-0003");
     expect(thrown(() => beginExecution(db, "P-0003", () => {}, T0))).toBeNull();
     // A failed run's retry is gated like a first run, and its refusal recorded.
     expect(thrown(() => beginExecution(db, "P-0004", () => {}, T0))).toMatch(/^hub gate: /);
@@ -378,7 +378,7 @@ describe("the checkpoint gate in the execution guard", () => {
     expect(writeCheckpoint(db)).toMatchObject({ ok: true });
     cut(db);
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, T0))).toMatch(/^P-0001: audit_checkpoint_mismatch: .*payment/);
-    resuming.add("P-0002");
+    resuming.add(db, "P-0002");
     expect(thrown(() => beginExecution(db, "P-0002", () => {}, T0))).toBeNull();
   });
   it("checks a policy change that loosens any one of its changes, and runs one that only tightens", () => {

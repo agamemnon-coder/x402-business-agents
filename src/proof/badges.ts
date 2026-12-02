@@ -4,6 +4,7 @@
 // mutation score: no mutation record is committed, so there is no mutation badge).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { badgeWords, NIGHT_RECORD, type NightBadgeFacts } from "../nightly/nightWords.js";
 
 export const BADGE_DIR = "docs/badges";
 
@@ -26,6 +27,8 @@ export const BADGE_RECORDS = {
   "coverage": "docs/evidence/coverage.json",
   "mutation": "docs/evidence/mutation.json",
   "dafny": "docs/evidence/formal-proofs.json",
+  // The nightly agent run's latest record (npm run agents:night, docs/runs/agents-nightly.md).
+  "agents-nightly": NIGHT_RECORD,
 } as const;
 
 export type BadgeName = keyof typeof BADGE_RECORDS;
@@ -93,6 +96,8 @@ export const BUILD: Record<BadgeName, (r: Json) => Omit<EndpointBadge, "schemaVe
     const s = ratio("statements"), b = ratio("branches");
     return { label: `coverage, run on ${commit}`, message: `${s.toFixed(1)}% statements · ${b.toFixed(1)}% branches`, color: s >= 90 && b >= 80 ? "brightgreen" : s >= 80 ? "green" : s >= 60 ? "yellow" : "red" };
   },
+  // The decisions the agents made last night and the wrong payments, from the night's record; a stand-in night says so.
+  "agents-nightly": (r) => badgeWords(r as unknown as NightBadgeFacts),
   "mutation": (r) => {
     const score = r.score;
     if (typeof score !== "number" || score < 0 || score > 100) throw new Error("mutation: no score between 0 and 100");

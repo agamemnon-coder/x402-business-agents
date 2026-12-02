@@ -1,8 +1,22 @@
+<div align="center">
+
+<a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/purser-mark-dark.svg"><img src="assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Purser in five diagrams
 
-Mermaid, so GitHub draws them from this text. Each names the file that does the step;
-[How it works in 5 files](how-it-works.md) links the exact lines. Test money only: the Airwallex
-sandbox and Alta (formerly Metal) testnet.
+**The system, one payment, the mandate on Alta and where it runs: each a picture for the phone and a Mermaid diagram that names the code.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![5 Mermaid diagrams](https://img.shields.io/badge/diagrams-5_%C2%B7_Mermaid-5996f9?style=flat-square&labelColor=1f2937)](#0-in-one-line)&nbsp;[![2 Cloudflare Workers: kit11 and purser-try](https://img.shields.io/badge/Workers-2_%C2%B7_kit11%2C_purser--try-0ea5e9?style=flat-square&labelColor=1f2937)](#4-where-it-runs)&nbsp;[![Rails: the Airwallex sandbox, the Alta testnet, Visa via Airi](https://img.shields.io/badge/rails-Airwallex_%C2%B7_Alta_%C2%B7_Visa_via_Airi-10b981?style=flat-square&labelColor=1f2937)](#1-architecture-who-holds-which-limit)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+
+[In one line](#0-in-one-line) · [Architecture](#1-architecture-who-holds-which-limit) · [One payment](#2-one-payment-beyond-the-limit-end-to-end) · [The mandate](#3-the-mandate-on-alta-bound-refused-raised-revoked) · [Where it runs](#4-where-it-runs)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/diagrams-dark.svg"><img src="assets/pages/diagrams-light.svg" alt="Purser in one line: an invoice comes in, Claude reads it, Purser's code checks it, the CFO's policy decides, above the limit the CFO signs the exact terms, a changed cent is refused, the rail pays, the books and the audit log record it (animated)" width="100%"></picture>
+
+Each diagram comes twice: a picture, which the GitHub app on a phone shows, and the Mermaid text below it, which
+GitHub draws on the web and which names the file that does each step. [How it works in 5 files](how-it-works.md)
+links the exact lines. Test money only: the Airwallex sandbox and Alta (formerly Metal) testnet.
 
 ## 0. In one line
 
@@ -32,6 +46,8 @@ flowchart LR
 ```
 
 ## 1. Architecture: who holds which limit
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/architecture-tall-dark.svg"><img src="assets/architecture-tall-light.svg" alt="Who holds which limit: Claude agents (Sourcing, Support, Treasury) propose; three layers that do not trust each other, Purser's checks in code, the CFO's Face ID and the rail's own controls (Airwallex, Alta, Visa via Airi), each can stop a payment; then the ledger and the archive. Sandbox and testnet runs, test money." width="100%"></picture>
 
 ```mermaid
 flowchart LR
@@ -67,6 +83,8 @@ flowchart LR
 
 ## 2. One payment beyond the limit, end to end
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/anim/payment-life-dark.svg"><img src="assets/anim/payment-life-light.svg" alt="One payment's life, from the recorded /try walk: proposed, checked, signed with the CFO's passkey, the execution guard, executed on the Airwallex sandbox; the same signature with one cent more is refused at the guard and nothing is paid (animated)" width="100%"></picture>
+
 ```mermaid
 sequenceDiagram
   autonumber
@@ -92,6 +110,8 @@ sequenceDiagram
 From the run of 12 November ([record](runs/2026-11-12-faceid-onchain.md)): a passkey account with two owners, the
 CFO's passkey and a labelled virtual test passkey, threshold 2.
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/diagrams-mandate-dark.svg"><img src="assets/pages/diagrams-mandate-light.svg" alt="The mandate on the Alta testnet, 12 November 2026: bound with two passkeys, a payment inside the cap paid, one over it refused on chain, the cap raised, the same payment paid, the mandate revoked (animated)" width="100%"></picture>
+
 ```mermaid
 sequenceDiagram
   autonumber
@@ -111,6 +131,8 @@ sequenceDiagram
 
 The two Cloudflare Workers (`worker/wrangler.jsonc`, `cloud/wrangler.try.jsonc`), their Durable Objects, the D1
 database, the MCP server and the relay. The live runs are made by the runner (Node, `src/cli`), not by a Worker.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/diagrams-deploy-dark.svg"><img src="assets/pages/diagrams-deploy-light.svg" alt="Where it runs: Worker kit11 with the site and the relay, Worker purser-try with the console, /mcp, one CompanyEngine per company and D1, and the runner that makes the live runs on the rails (animated)" width="100%"></picture>
 
 ```mermaid
 flowchart LR

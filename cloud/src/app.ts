@@ -6,7 +6,8 @@ import { withBaseline } from "./baseHeaders.js";
 import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
-import { approveRecovery, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
+import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
+import { vetoRefusal } from "./continuity.js";
 import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
@@ -419,6 +420,14 @@ async function tellRemoved(c: Ctx, channel: "whatsapp" | "email" | "slack" | "te
   logEvent(r?.ok ? "info" : "warn", "alert.removed_told", { tenant: c.caller!.tenantId, channel, to: maskTarget(channel, target), status: r ? r.status : "no_provider" });
 }
 
+/** Who may see and stop the company's recoveries (GET /v1/recovery, POST /v1/recovery/{request}/cancel); throws when not. */
+async function mayStopRecovery(c: Ctx): Promise<void> {
+  const caller = c.caller!;
+  const keys = caller.role !== "owner" && caller.kind === "session" && caller.scopes.has("approve") && c.env.engine ? (await c.env.engine(caller.tenantId).status()).passkeys ?? [] : [];
+  const no = vetoRefusal(caller, keys);
+  if (no) throw new AuthError(403, no);
+}
+
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
   // Every owner, not only whoever made the change (outside audit, finding 1.3): ./ownerNotice.ts.
   await tellEveryOwner(c.env, c.caller!.tenantId, { kind, actor: c.caller!.principal, detail, hook: `security.${kind.replace(/\./g, "_")}` }, c.now);
@@ -718,6 +727,21 @@ export const ROUTES: Route[] = [
     await tellEveryOwner(c.env, tenantId, { kind: "recovery.issued", actor: `platform:${by}`, hook: "security.recovery_issued",
       detail: { owner: req.owner_id, recovery_key: key.id, request: c.params[1]!, check: req.check, requested_by: req.requested_by, approved_by: by, expires_at: key.expires_at } }, c.now);
     return json(201, { recovery_key: key.key, key_id: key.id, owner_id: req.owner_id, requested_by: req.requested_by, approved_by: by, expires_at: key.expires_at, note: "shown once; good for one day and one passkey enrolment of this owner; give it to the owner over the channel that was checked" });
+  } },
+
+  // 2 Dec (approver continuity, docs/security/approver-continuity.md): a recovery is stopped from inside the company, by an
+  // owner (the owner being recovered too: they are best placed to see a recovery they did not ask for) or an approver whose
+  // own key is past its cooling-off (./continuity.ts vetoRefusal), with a fresh passkey assertion.
+  { method: "GET", path: "/v1/recovery", summary: "The company's owner recoveries that can still be stopped: each request waiting for its second platform admin (awaiting_second_admin) or approved with its one-day recovery key not redeemed yet (issued_not_redeemed); who asked, how the owner was checked, until when. An owner, or an approver whose own approval key is past its cooling-off; never a key.", need: "read", run: async (c) => {
+    await mayStopRecovery(c);
+    return json(200, { items: await companyRecoveries(c.env.sql, c.caller!.tenantId, c.now) });
+  } },
+  { method: "POST", path: "/v1/recovery/{request}/cancel", summary: "Cancel an owner recovery from inside the company, after a fresh passkey assertion (x-purser-step-up): a request still waiting for its second admin can no longer be approved; an issued recovery key not redeemed yet is revoked, with any invite it started. An owner, or an approver whose own approval key is past its cooling-off; never a key. Every owner and the webhook are told. Answers { cancelled, owner_id, was, recovery_key_revoked }; 409 when it can no longer be stopped here (expired, cancelled or redeemed: a recovered approval key cools off, and POST /v1/engine/passkeys/{credential}/revoke stops it).", need: "read", run: async (c) => {
+    await mayStopRecovery(c);
+    if (!(await freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }))) throw new StepUpRequired();
+    const r = await cancelRecovery(c.env.sql, { tenantId: c.caller!.tenantId, id: c.params[0]!, by: c.caller!.user!, now: c.now });
+    await tellOwners(c, "recovery.cancelled", { request: c.params[0]!, owner: r.owner_id, was: r.was, recovery_key_revoked: r.recovery_key_revoked ? "yes" : "no" });
+    return json(200, { cancelled: c.params[0]!, owner_id: r.owner_id, was: r.was, recovery_key_revoked: r.recovery_key_revoked });
   } },
 
   { method: "POST", path: "/v1/auth/challenge", summary: "Start a passkey sign-in: a one-time challenge for the company.", need: "public", run: async (c) => {
@@ -1098,6 +1122,8 @@ export const ROUTES: Route[] = [
       try {
         const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id);
         if (gone.revoked) await tellOwners(c, "approval_key.removed", { person: id, reason: "erased", revoked: String(gone.revoked) });
+        // What they signed that had not run went back for a new signature by someone still at the company.
+        if (gone.voided?.length) await tellOwners(c, "approval.voided", { person: id, reason: "erased", proposals: gone.voided.join(" ") });
       } catch (e) {
         engineFailed = true;
         logEvent("error", "erase_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);

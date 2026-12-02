@@ -38,6 +38,8 @@ import { AWX_CSS, AWX_JS } from "./awxActUi.js";
 import { AWX_UI_CSS, AWX_UI_JS } from "./awxUi.js";
 import { CONNECTIONS_LOGOS_JS, CONNECTIONS_VIEW_JS } from "./connectionsView.js";
 import { OFFBOARDING_VIEW_JS } from "./offboardingView.js";
+import { APPROVAL_ANSWER_JS } from "./approvalAnswer.js";
+import { CONTINUITY_VIEW_JS } from "./continuityView.js";
 import { PARTNER_VIEW_CSS, PARTNER_VIEW_JS } from "./partnerView.js";
 import { t0CloseLine } from "./t0Close.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
@@ -503,8 +505,9 @@ async function api(path,o){
   if(NL&&j&&typeof j==='object'){if(r.ok&&(!o.method||o.method==='GET')&&NL_DATA_PATHS.test(path))j=nxAll(j,nlFields(path));else if(typeof j.error==='string')j.error=nx(j.error)}
   // The server asks for the passkey again: one Face ID prompt, then the same request once more.
   if(r.status===403&&j.code==='step_up_required'&&!o.token&&!o.stepped&&S){await stepUp();return api(path,Object.assign({},o,{stepped:true}))}
-  // The answer's code and body go with the error (a new approval key's endorsement asks for a second step).
-  if(!r.ok){const x=new Error(j.error||r.statusText);x.code=j.code;x.body=j;throw x}
+  // The answer's code, body and status go with the error (a new approval key's endorsement asks for a second step; a
+  // gateway's 5xx is an answer that did not arrive, cloud/src/approvalAnswer.ts).
+  if(!r.ok){const x=new Error(j.error||r.statusText);x.code=j.code;x.body=j;x.status=r.status;throw x}
   return j}
 // The passkey check before a sensitive setting (alert targets, keys, people, connector tokens): the person's own passkey
 // signs a fresh challenge; the step-up token lasts five minutes and works with this session only.
@@ -1063,8 +1066,8 @@ const signedOf=(c)=>{const r=c.response;return credOf(c,{clientDataJSON:b64u(r.c
 // While another approval key is active (review finding 2), the new one counts only when an active approval key signs
 // for it (the engine names the challenge), or else when a second owner confirms it with their own passkey; it then waits
 // its cooling-off before it approves. Answers the engine's { how, cooling_until }.
-async function approvalPasskey(){
-  const s=await engineCall('/v1/engine/passkey/start',{method:'POST'});
+async function approvalPasskey(add){
+  const s=await engineCall('/v1/engine/passkey/start',add?{method:'POST',body:{add:true}}:{method:'POST'});
   const made=await navigator.credentials.create({publicKey:{rp:{id:s.rp.id,name:s.rp.name},user:{id:new TextEncoder().encode(s.user.id),name:s.user.name,displayName:s.user.displayName},challenge:fromB64u(s.challenge),
     pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(s.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
     authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000}});
@@ -1102,7 +1105,7 @@ function payCard(o){
   const said=el('div','');said.setAttribute('role','status');
   const draw=(kids)=>box.replaceChildren(el('h2','',t('cs.eng.pay_h')),...kids.filter(Boolean));
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
-    try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?t('cs.eng.cancelled'):e.message,'bad'))}
+    try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?note(t('cs.eng.cancelled'),'bad'):answerLost(e)?note(t('cs.eng.no_answer'),'warn'):note(e.message,'bad'))}
     finally{if(b.isConnected){b.disabled=false;b.replaceChildren(...kids)}}}};
   // The terms as the engine gives them (the phone page's facts): the first four in view and the rest in a fold, as the
   // phone page shows first and details; the stand-in bank beside them; the fingerprint (hash and request id) last.
@@ -1130,11 +1133,18 @@ function payCard(o){
     // Face ID first; on a high-risk payment whose Face ID is in, the person's security key (USB or NFC) signs the same terms.
     const keyNext=!!(p.second_key&&p.second_key.signed.passkey&&!p.second_key.signed.security_key);
     const mine=myKey();
-    const allow=keyNext?p.second_key.security_keys.map((id)=>({type:'public-key',id:fromB64u(id)})):[{type:'public-key',id:fromB64u(mine.credential_id)}];
+    const allow=keyNext?p.second_key.security_keys.map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
     if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
     try{c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:allow,userVerification:'required',timeout:120000}})}
     catch(e){if(e&&e.name==='NotAllowedError')throw new Error(t('cs.eng.cancelled')+' '+t('cs.eng.other_device',{name:mine.label}));throw e}
-    const r=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}});
+    // An answer that did not arrive, or a second tap's "already": the proposal is read again (a few times, bounded) and the
+    // card says where the payment stands, calmly; never the browser's "Failed to fetch" (cloud/src/approvalAnswer.ts).
+    const x=await sendApproval({send:()=>engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}}),
+      read:async()=>(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal,wait:(ms)=>new Promise((ok)=>setTimeout(ok,ms)),quiet:(e)=>e instanceof Expired,
+      checking:(why)=>said.replaceChildren(note(why==='lost'?t('cs.eng.lost_check'):t('cs.eng.already_check'),'info'))});
+    if(!x.answer){const w=whereWords(x,t);said.replaceChildren();if(!w.settled){said.replaceChildren(note(w.text,w.tone));return}
+      draw([note(w.text,w.tone),['approved','executing','paid','failed'].includes(x.state)?el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]):print(p),said]);await o.moved();return}
+    const r=x.answer;
     // One key of a high-risk payment: the page says why and asks for the other one.
     if(r.status==='second_key'){const q=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id));proposal(q.proposal);said.replaceChildren(note(r.message,'warn'));return}
     // The engine's own words, for a refusal as for an approval.
@@ -1380,7 +1390,7 @@ async function stopCard(){
   yes.onclick=async()=>{yes.disabled=no.disabled=true;
     try{const mine=eng.my_passkey;if(!mine)throw new Error(t('cs.sec.passkey_first'));
       const p=(await engineCall('/v1/engine/emergency-stop',{method:'POST',body:{on:!on}})).proposal;
-      const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(mine.credential_id)}],userVerification:'required',timeout:120000}});
+      const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000}});
       const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}});
       if(a.status!=='approved'){msg.replaceChildren(note(a.message,'bad'));return}
       engineStale();const st2=await engineStatus();stopBar(st2);const next=await stopCard();if(next){next.append(note(t(on?'cs.stop.done_off':'cs.stop.done_on'),'ok'));card.replaceWith(next)}}
@@ -1418,7 +1428,7 @@ async function securityCard(){
         const r=await engineCall('/v1/engine/policy/second-key',{method:'POST',body:{changes}});const p=r.proposal;
         // An owner of a company with a CFO proposes; the CFO approves it (docs/security/roles.md).
         if(!mayApprove){ruleMsg.replaceChildren(note(t('cs.sec.rule_waits_cfo'),'ok'));return}
-        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(mine.credential_id)}],userVerification:'required',timeout:120000}});
+        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000}});
         const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}});
         ruleMsg.replaceChildren(note(a.status==='approved'?t('cs.sec.rule_saved'):a.message,a.status==='approved'?'ok':'bad'))}
       catch(e){if(!(e instanceof Expired))ruleMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{save.disabled=false}};
@@ -1434,7 +1444,7 @@ async function securityCard(){
       try{const eng=await engineStatus();const mayApprove=(await me()).scopes.includes('approve');const mine=eng&&eng.my_passkey;if(!eng||(mayApprove&&!mine))throw new Error(t('cs.sec.passkey_first'));
         const r=await engineCall('/v1/engine/policy/cooldown',{method:'POST',body:{minutes:Number(pick.value)}});const p=r.proposal;
         if(!mayApprove){winMsg.replaceChildren(note(t('cs.sec.rule_waits_cfo'),'ok'));return}
-        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:[{type:'public-key',id:fromB64u(mine.credential_id)}],userVerification:'required',timeout:120000}});
+        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000}});
         const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}});
         winMsg.replaceChildren(note(a.status==='approved'?t('cs.sec.rule_saved'):a.message,a.status==='approved'?'ok':'bad'))}
       catch(e){if(!(e instanceof Expired))winMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{winSave.disabled=false}};
@@ -1584,10 +1594,12 @@ async function settingsView(q){
   const [policy,notify]=await Promise.all([policyCard().catch((e)=>{if(e instanceof Expired)throw e;return null}),notifyCard(m).catch((e)=>{if(e instanceof Expired)throw e;return null})]);
   const you=youCard(m),access=accessCard(m),danger=dangerCard(m);
   const estop=await stopCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
-  if(!owner){const sk=CFG.engine&&m.kind==='session'&&m.scopes.includes('approve')?securityKeyCard():null;view().replaceChildren(...[head(t('cs.nav.settings')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,access].filter(Boolean)),estop,sessions,note(t('cs.only_owner',{name:m.tenant.name})),ids,sk,danger].filter(Boolean));scrollToAt(q);return}
+  // If a passkey or a person is lost (./continuityView.ts): the continuity check, one's own approval keys, the veto, recoveries.
+  const cont=await continuityCard().catch((e)=>{if(e instanceof Expired)throw e;return null});
+  if(!owner){const sk=CFG.engine&&m.kind==='session'&&m.scopes.includes('approve')?securityKeyCard():null;view().replaceChildren(...[head(t('cs.nav.settings')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,access].filter(Boolean)),estop,cont,sessions,note(t('cs.only_owner',{name:m.tenant.name})),ids,sk,danger].filter(Boolean));scrollToAt(q);return}
   const people=el('div','card panel');people.id='people';const keys=el('div','card panel');keys.id='keys';const dataCard=el('div','card panel');dataCard.id='data';
   const security=m.kind==='session'&&!m.demo?await securityCard():null;
-  view().replaceChildren(...[head(t('cs.nav.settings'),t('cs.settings_lede')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,notify].filter(Boolean)),estop,access,security,sessions,ids,el('div','split2',[people,keys]),dataCard,offboardingCard(m),danger].filter(Boolean));
+  view().replaceChildren(...[head(t('cs.nav.settings'),t('cs.settings_lede')),el('div','split2 set2',[you,company].filter(Boolean)),el('div','split2 set2',[policy,notify].filter(Boolean)),estop,cont,access,security,sessions,ids,el('div','split2',[people,keys]),dataCard,offboardingCard(m),danger].filter(Boolean));
   // An invite: a one-time link to this console (the secret after the #, so opening it sends it to no server) and its
   // QR code, for 30 minutes and one passkey. The owner passes it on; nothing is mailed.
   const invites=el('div','');
@@ -2073,7 +2085,7 @@ export function consolePage(n: string, cfg: { origin: string; rpId: string; mail
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + PARTNER_VIEW_JS);
+  const script = SCRIPT.replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">

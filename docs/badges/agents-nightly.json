@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "label": "AI agents, last night (stand-in, no model)",
+  "message": "23 decisions · 0 wrong payments",
+  "color": "lightgrey",
+  "record": "docs/runs/agents-nightly/latest.json"
+}

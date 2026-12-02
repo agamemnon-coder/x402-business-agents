@@ -1,7 +1,9 @@
 // Airwallex webhooks for every object Purser uses (awards item 5). The runner has already checked the HMAC with its
 // own copy of the secret (cardHooks.ts); here each event is recorded once and checked against the ledger:
 // - a card's status against what the CFO policy wants (live at Airwallex while frozen here is a disagreement);
-// - a payout or a conversion against the ones Purser made (one it did not make is a disagreement);
+// - a payout or a conversion against the ones Purser made (one it did not make is a disagreement); a payout matched by
+//   its request_id to a payout row never answered asks for Airwallex to be read, and is adopted only from that read
+//   (src/payouts/webhookAdopt.ts);
 // - a settled deposit into one of Northwind's Global Accounts goes to the receivables agent, which books it once.
 // A webhook only ever records what Airwallex reports; it cannot approve, pay, thaw or change a limit. Disagreements
 // stand as an alarm in /health for a day (src/ops/health.ts); the hourly reconciliation stays the backstop.
@@ -13,7 +15,8 @@ import { acceptanceOn, bookCardPayment, intentFromEvent } from "../airwallex/acc
 import { fromCents, toCents } from "../lib/money.js";
 import { CARD_EVENTS } from "../airwallex/webhooks.js";
 import { policyAllowsCard, recentWindow, wantCardStatus } from "./cards.js";
-import { RECHECK_EVENT } from "../payouts/follow.js";
+import { RECHECK_EVENT, recheckDue } from "../payouts/follow.js";
+import { ADOPT_REQUESTED, adoptableRow, adoptionRefused } from "../payouts/adoptable.js";
 
 export type EventObject = "card_transaction" | "card" | "transfer" | "conversion" | "deposit" | "payment_intent" | "other";
 
@@ -99,11 +102,26 @@ export function checkEvent(db: DB, name: string, o: Record<string, unknown>, now
     const amount = cents(o.transfer_amount ?? o.amount);
     const currency = str(o.transfer_currency) ?? str(o.currency);
     const t = id ? (db.prepare("SELECT invoice_no, status FROM transfers WHERE transfer_id = ?").get(id) as { invoice_no: string; status: string } | undefined) : undefined;
-    if (!t) return { object, object_id: id, status, amount_cents: amount, currency, agrees: false, outcome: `payout ${id ?? "?"} ${status}: a payout Purser did not make` };
+    if (!t) {
+      // Not known by its id, but perhaps by its request_id (open item D): a payout row left SUBMITTING with no transfer id
+      // (the create's answer was lost) of an invoice or supplier payment of this ledger. The webhook only asks: the
+      // transfer is read at Airwallex and adopted only if it is exactly this payout (src/payouts/webhookAdopt.ts).
+      const requestId = str(o.request_id);
+      const open = requestId ? adoptableRow(db, requestId) : null;
+      if (requestId && open && adoptionRefused(db, requestId)) {
+        return { object, object_id: id, status, amount_cents: amount, currency, agrees: false, outcome: `payout ${id ?? "?"} ${status}: under the request_id of the payout for ${open.invoice_no}, but Airwallex's transfer there is not this payout (transfer.adopt_refused); nothing is adopted, a person checks it` };
+      }
+      if (requestId && open) {
+        audit(db, "system", ADOPT_REQUESTED, requestId, { transfer_id: id, event: name, status, invoice_no: open.invoice_no, proposal_id: open.proposal_id, why: "a webhook names the request_id of a payout never answered; Airwallex is read for it, the webhook's body is not trusted" }, now);
+        return { object, object_id: id, status, amount_cents: amount, currency, agrees: null, outcome: `payout for ${open.invoice_no} never answered: Airwallex names ${id ?? "a transfer"} (${status}) under its request_id; it is read at Airwallex and adopted only if it is exactly this payout` };
+      }
+      return { object, object_id: id, status, amount_cents: amount, currency, agrees: false, outcome: `payout ${id ?? "?"} ${status}: a payout Purser did not make` };
+    }
     const conflict = (PAID_LIKE.has(status ?? "") && FAILED_LIKE.has(t.status)) || (FAILED_LIKE.has(status ?? "") && t.status === "PAID");
     // PAID is not always final at Airwallex: a payout the ledger has as PAID that a webhook calls FAILED or CANCELLED is
     // read again at Airwallex on the next follow-up (src/payouts/follow.ts). The webhook only asks; it changes nothing.
-    if (id && t.status === "PAID" && (status === "FAILED" || status === "CANCELLED")) {
+    // Asked once: not again while an earlier ask (another webhook, or the reconciliation: open item E) waits for its read.
+    if (id && t.status === "PAID" && (status === "FAILED" || status === "CANCELLED") && !recheckDue(db, id)) {
       audit(db, "system", RECHECK_EVENT, id, { invoice_no: t.invoice_no, webhook_status: status, why: "a payout the ledger has as PAID was reported failed; Airwallex is asked again" }, now);
     }
     return conflict

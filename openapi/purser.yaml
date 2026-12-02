@@ -1398,6 +1398,58 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/recovery":
+    get:
+      operationId: listRecoveries
+      tags:
+        - Access
+      summary: "The company's owner recoveries that can still be stopped: each request waiting for its second platform admin (awaiting_second_admin) or approved with its one-day recovery key not redeemed yet (issued_not_redeemed); who asked, how the owner was checked, until when. An owner, or an approver whose own approval key is past its cooling-off; never a key."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/recovery/{request}/cancel":
+    post:
+      operationId: cancelRecovery
+      tags:
+        - Access
+      summary: "Cancel an owner recovery from inside the company, after a fresh passkey assertion (x-purser-step-up): a request still waiting for its second admin can no longer be approved; an issued recovery key not redeemed yet is revoked, with any invite it started. An owner, or an approver whose own approval key is past its cooling-off; never a key. Every owner and the webhook are told. Answers { cancelled, owner_id, was, recovery_key_revoked }; 409 when it can no longer be stopped here (expired, cancelled or redeemed: a recovered approval key cools off, and POST /v1/engine/passkeys/{credential}/revoke stops it)."
+      parameters:
+        - name: request
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/auth/challenge":
     post:
       operationId: startSignIn
@@ -3813,7 +3865,17 @@ paths:
       operationId: startApprovalPasskey
       tags:
         - Engine (payments)
-      summary: "Start the approval passkey of the signed-in person (a session only, never a key): the challenge and code of a short enrolment window, the relying party, the person, and the passkeys to exclude."
+      summary: "Start the approval passkey of the signed-in person (a session only, never a key): the challenge and code of a short enrolment window, the relying party, the person, and the passkeys to exclude. Optional body { add: true }: one more approval key beside the person's own (a security key kept in the company safe, a second device; at most three each), which replaces nothing; without it the new key replaces the one under the person's name. Either way the new key needs an active key's endorsement or a second owner, and cools off before it approves. 409 when the person already holds three."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                add:
+                  type: boolean
+              additionalProperties: false
       security:
         - bearer:
             - approve
@@ -3896,6 +3958,35 @@ paths:
             - approve
       x-purser-needs: approve
       x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkeys/{credential}/revoke":
+    post:
+      operationId: revokeApprovalKey
+      tags:
+        - Engine (payments)
+      summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so."
+      parameters:
+        - name: credential
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK

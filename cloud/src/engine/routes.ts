@@ -12,7 +12,10 @@
 // Worker's bundle through this file.
 import { z } from "zod";
 import { verifyAssertion } from "../../../worker/src/webauthn.js";
-import { AuthError, type Caller } from "../auth.js";
+import { AuthError, companyHasCfo, type Caller } from "../auth.js";
+import { continuityOf, vetoRefusal } from "../continuity.js";
+import { cancelRecoveriesOf } from "../recovery.js";
+import { freshPasskey, StepUpRequired } from "../stepUp.js";
 import { BadRequest } from "../read.js";
 import type { TenantDb } from "../tenant.js";
 import type { Sql } from "../store.js";
@@ -23,7 +26,7 @@ import type { ConfirmationMessage } from "../alerts.js";
 
 /** What a handler needs of the request's context (cloud/src/app.ts Ctx is one). */
 export interface EngineCtx {
-  env: { engine?: (tenantId: string) => EngineApi; rpId: string; origin: string; approvalKeyCoolingHours?: number; production?: boolean; sql?: Sql; storageQuota?: StorageQuota };
+  env: { engine?: (tenantId: string) => EngineApi; rpId: string; origin: string; approvalKeyCoolingHours?: number; production?: boolean; sql?: Sql; storageQuota?: StorageQuota; sessionSecret?: string };
   req: Request;
   url: URL;
   params: string[];
@@ -92,6 +95,8 @@ const Assertion = z.object({ authenticatorData: z.string().max(4000), clientData
 const PasskeyFinish = z.object({ code: z.string().min(1).max(32), credential: Credential, endorsement: Credential.optional(),
   cosign: z.object({ credential_id: z.string().min(8).max(400), assertion: Assertion }).strict().optional() }).strict();
 const Approve = z.object({ terms_sha256: z.string().regex(/^[0-9a-f]{64}$/, "the SHA-256 of the terms, in hex"), credential: Credential }).strict();
+/** `add` (2 Dec): one more approval key beside the person's own (a security key for the company safe, a second device). */
+const PasskeyStart = z.object({ add: z.boolean().optional() }).strict();
 
 const Supplier = z.object({
   how: z.string().trim().min(20, "say how the account was confirmed: who you called, on which number from your own records").max(300),
@@ -108,7 +113,7 @@ const Cooldown = z.object({ minutes: z.union([z.literal(0), z.literal(5), z.lite
 
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
-  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve,
+  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown,
 };
@@ -205,11 +210,17 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
   };
   return [
     { method: "GET", path: "/v1/engine", summary: "Where the company's engine stands: the mode (test_money: it pays on a stand-in bank), the approval passkey, the stand-in bank's balances, and whether the audit and ledger chains verify. 404 on every /v1/engine route when the cloud runs no engine.", need: "read", run: on(async (c, e) => {
-      // The caller's own approval key, and how long a new one waits here (review finding 2).
+      // The caller's own approval keys (2 Dec: a person may hold more than one), the one to sign with first (past its
+      // cooling-off), and how long a new one waits here (review finding 2).
       const st = await e.status();
-      const mine = (st.passkeys ?? []).find((p) => p.person === c.caller!.user) ?? null;
+      const keys = st.passkeys ?? [];
+      const mineAll = keys.filter((p) => p.person === c.caller!.user);
+      const mine = mineAll.find((p) => !p.cooling_until) ?? mineAll[0] ?? null;
       const ms = coolingOffMs(c.env, c.caller!.tenantId);
-      return json(200, { ...st, my_passkey: mine, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
+      // Can approvals survive the loss of one passkey and of one person? A warning, never a block (../continuity.ts).
+      const people = (await c.db!.select<{ id: string; display_name: string; role: string; erased_at: string | null }>("users", {}, { order: ["id"] })).filter((p) => !p.erased_at);
+      const continuity = continuityOf(people, keys, { hasCfo: c.env.sql ? await companyHasCfo(c.env.sql, c.caller!.tenantId) : false });
+      return json(200, { ...st, my_passkey: mine, my_passkeys: mineAll, continuity, cooling_off: { hours: ms / 3_600_000, ...(ms === 0 ? { note: TRY_COOLING_NOTE } : {}) } });
     }) },
     { method: "POST", path: "/v1/engine/documents", summary: "Upload a supplier invoice to the engine: { filename (1 to 200 characters), mime?, base64 }, at most 15 MB once decoded. It is filed, read and checked; answers { kind, sha256, invoice }. The same file again answers kind duplicate_document. An owner, an admin key or the AP clerk (the ap scope).", need: "ap", run: on(async (c, e) => {
       const b = await kit.body(c, Upload, UPLOAD_BODY_MAX_BYTES);
@@ -257,11 +268,17 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const proposal = await e.proposal(c.params[0]!);
       return proposal ? json(200, { proposal }) : err(404, "no proposal");
     }) },
-    { method: "POST", path: "/v1/engine/passkey/start", summary: "Start the approval passkey of the signed-in person (a session only, never a key): the challenge and code of a short enrolment window, the relying party, the person, and the passkeys to exclude.", need: "approve", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/passkey/start", summary: "Start the approval passkey of the signed-in person (a session only, never a key): the challenge and code of a short enrolment window, the relying party, the person, and the passkeys to exclude. Optional body { add: true }: one more approval key beside the person's own (a security key kept in the company safe, a second device; at most three each), which replaces nothing; without it the new key replaces the one under the person's name. Either way the new key needs an active key's endorsement or a second owner, and cools off before it approves. 409 when the person already holds three.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const name = await displayName(c, user);
+      const add = c.req.headers.get("content-type") ? (await kit.body(c, PasskeyStart, 1_000)).add === true : false;
       // The relying party is this request's (../hostOrigin.ts): a passkey made on the site's /try is bound to the site.
-      const s = await e.passkeyStart({ rpId: c.env.rpId, origin: c.env.origin });
+      let s: { challenge: string; code: string; exclude: string[] };
+      try { s = await e.passkeyStart({ rpId: c.env.rpId, origin: c.env.origin }, add ? { person: user } : undefined); } catch (x) {
+        const said = x instanceof Error ? x.message : String(x);
+        if (add && /already holds \d+ approval keys/.test(said)) return err(409, said);
+        throw x;
+      }
       return json(200, { challenge: s.challenge, code: s.code, rp: { id: c.env.rpId, name: "Purser" }, user: { id: user, name, displayName: name }, exclude: s.exclude });
     }) },
     { method: "POST", path: "/v1/engine/passkey/finish", summary: "Finish the approval passkey (a session only; the approve scope): { code, credential } with the passkey the browser made for the challenge; it is labelled with the signed-in person's name. Answers { credential_id, how, cooling_until }. The company's first key needs nothing more; while another approval key is active, the first answer is 409 endorsement_required with the challenge (endorse), and the same request again must carry endorsement (an active approval key's assertion over it) or cosign { credential_id, assertion } (another owner's passkey over it); a recovered owner's first new key needs neither. 403 endorsement_refused for a bad one. Such a key approves nothing before cooling_until (72 hours; 0 on a /try test company, said in cooling_note). 409 with the engine's reason when it is refused otherwise.", need: "approve", run: on(async (c, e) => {
@@ -297,7 +314,27 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       // audit, finding 1.3; ../ownerNotice.ts), not only to whoever enrolled it.
       await tell("approval_key.added", { person: user, how: out.how, by: out.by, cooling_until: out.cooling_until, credential: out.credential_id.slice(0, 12) });
       if (out.replaced) await tell("approval_key.replaced", { person: user, how: out.how, credential: out.credential_id.slice(0, 12), replaced: out.replaced.slice(0, 12), cooling_until: out.cooling_until });
+      // What the replaced key signed that had not run went back for a new signature (src/engine/host.ts voidSignedBy).
+      if (out.voided?.length) await tell("approval.voided", { person: user, reason: "replaced", proposals: out.voided.join(" ") });
       return json(200, { credential_id: out.credential_id, how: out.how, cooling_until: out.cooling_until, ...(out.how !== "first" && ms === 0 ? { cooling_note: TRY_COOLING_NOTE } : {}) });
+    }) },
+    { method: "POST", path: "/v1/engine/passkeys/{credential}/revoke", summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so.", need: "read", run: on(async (c, e) => {
+      const user = signedIn(c);
+      if (c.caller!.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to stop a key");
+      // A fresh passkey assertion, always (a stolen session alone stops nobody's key).
+      if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }))) throw new StepUpRequired();
+      const keys = (await e.status()).passkeys ?? [];
+      const key = keys.find((k) => k.credential_id === c.params[0]);
+      if (!key) return err(404, "no active approval key with this id");
+      const own = key.person === user;
+      if (!own) { const no = vetoRefusal(c.caller!, keys); if (no) throw new AuthError(403, no); }
+      const out = await e.revokeKey({ credential_id: key.credential_id, by: user, mode: own ? "own" : "veto" });
+      if (!out.ok) return err(409, out.reason);
+      // The veto stops that person's recovery too, while it can still be stopped (../recovery.ts).
+      const recoveries = !own && key.person && c.env.sql ? await cancelRecoveriesOf(c.env.sql, { tenantId: c.caller!.tenantId, ownerId: key.person, by: user, now: c.now }) : [];
+      await kit.tellOwners?.(c, own ? "approval_key.removed" : "approval_key.vetoed", { person: key.person, credential: key.credential_id.slice(0, 12), label: key.label, how: out.how,
+        reason: own ? "removed by its own person" : "stopped in its cooling-off", voided: out.voided.join(" ") || null, recoveries_cancelled: recoveries.join(" ") || null });
+      return json(200, { revoked: key.credential_id, person: key.person, mode: own ? "own" : "veto", how: out.how, voided: out.voided, recoveries_cancelled: recoveries });
     }) },
     { method: "POST", path: "/v1/engine/policy/second-key", summary: "Propose the CFO's rule for high-risk payments (off by default): { changes: [{ key, to }] } of approval.second_key_eur (an amount or \"\"), approval.second_key_new_payee, approval.second_key_bank_changed, approval.second_key_new_country (on or off). Answers { proposal }, a policy change the CFO approves with Face ID (POST /v1/engine/proposals/{id}/approve); nothing changes before that.", need: "admin", run: on(async (c, e) => {
       const user = signedIn(c);

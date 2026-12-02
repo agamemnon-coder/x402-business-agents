@@ -66,7 +66,7 @@ class GuardRefusal extends Error {
  */
 function stopped(db: DB, proposalId: string, facts: Facts, err: GuardRefusal): void {
   const reason = err.message;
-  const resume = resuming.has(proposalId);
+  const resume = resuming.has(db, proposalId);
   // Never closed as "not run" once a step ran or may have (a DONE or STARTED execution row: a FAILED retry, a resume
   // after a crash mid-step), nor on a read that proves nothing: the refusal is recorded, the proposal stays as it is
   // (still holding while open) for a person or a later run. Review 2 of fix-dry179.

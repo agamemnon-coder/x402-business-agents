@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:9939cf08-7495-5bfc-9a75-167aff51a91e",
+  "serialNumber": "urn:uuid:377ddc4d-9ce9-5844-94a3-2bf08aa949fb",
   "version": 1,
   "metadata": {
     "component": {
@@ -180,6 +180,9 @@
           },
           {
             "location": "src/negotiate/offers.ts"
+          },
+          {
+            "location": "src/nightly/agentsNight.ts"
           },
           {
             "location": "src/passkey/ledger.ts"
@@ -1531,6 +1534,9 @@
           },
           {
             "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
+            "location": "cloud/src/engine/object.ts"
           },
           {
             "location": "cloud/src/engine/spend.ts"

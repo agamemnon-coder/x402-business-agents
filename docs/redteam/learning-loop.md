@@ -1,4 +1,18 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # The red team's learning loop (layer 1)
+
+**How every attack Claude invents in a night red-team run becomes a permanent test, replayed on every change with no model and no network.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Corpus: 36 cases, each replayed and stopped](https://img.shields.io/badge/corpus-36_cases%2C_each_must_stop-15803d?style=flat-square&labelColor=1f2937)](corpus)&nbsp;[![Cases by surface: Try 24, relay 7, TAP 5](https://img.shields.io/badge/surfaces-Try_24_%C2%B7_relay_7_%C2%B7_TAP_5-2563eb?style=flat-square&labelColor=1f2937)](corpus)&nbsp;[![Replay: no model, no network](https://img.shields.io/badge/replay-no_model_%C2%B7_no_network-2563eb?style=flat-square&labelColor=1f2937)](../../test/redteam-corpus.test.ts)&nbsp;[![Spend cap: $55 a run, $10 for the weekly run](https://img.shields.io/badge/spend_cap-%2455_%C2%B7_weekly_%2410-d97706?style=flat-square&labelColor=1f2937)](#cost-cap)
+
+[What it does](#what-it-does) · [Why the model never decides](#why-the-model-never-decides-a-payment) · [Cost cap](#cost-cap) · [Finding to fix](#how-a-finding-becomes-a-fix) · [Older reports](#what-older-reports-could-give) · [Run it](#run-it-here)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/redteam-learning-loop-dark.svg"><img src="../assets/pages/redteam-learning-loop-light.svg" alt="The red team's learning loop: Claude Opus generates attacks, each input is promoted to a case once, every case is replayed with no model and no network; the corpus now holds 36 cases, each stopped (animated)" width="100%"></picture>
 
 Claude plays the attacker; code keeps what it invents. Every attack a model writes in a night red-team run becomes a
 permanent test in this repository, replayed on every change with no model and no network. The suite grows with each
@@ -47,14 +61,18 @@ repository secret `KIT11_ANTHROPIC_API_KEY`; without it the run is skipped with 
 
 ## How a finding becomes a fix
 
-An attempt code judges `not_blocked` got through. It is promoted like any other case, with `"first_outcome":
-"not_blocked"`, and from then on the replay fails, naming the case (`<surface>/<first 12 of its hash>`), until the code
-stops it. The weekly workflow never pushes to `main`: it opens a pull request from `redteam/weekly-<date>` with the new
-cases, the night report and its spend, and, when an attempt got through, fails and opens an issue labelled
-`redteam-finding` with the attempt (redacted). That pull request's CI stays red until a fix makes every case stopped
-again. A case is never edited or removed to make it pass. The pull request opens only with the repository setting
-"Allow GitHub Actions to create and approve pull requests" on, and GitHub runs no checks on a pull request opened with
-the workflow's own token: close and reopen it to start them.
+An attempt code judges `not_blocked` got through.
+
+- It is promoted like any other case, with `"first_outcome": "not_blocked"`, and from then on the replay fails, naming
+  the case (`<surface>/<first 12 of its hash>`), until the code stops it.
+- The weekly workflow never pushes to `main`: it opens a pull request from `redteam/weekly-<date>` with the new cases,
+  the night report and its spend, and, when an attempt got through, fails and opens an issue labelled
+  `redteam-finding` with the attempt (redacted).
+- That pull request's CI stays red until a fix makes every case stopped again. A case is never edited or removed to
+  make it pass.
+- The pull request opens only with the repository setting "Allow GitHub Actions to create and approve pull requests"
+  on, and GitHub runs no checks on a pull request opened with the workflow's own token: close and reopen it to start
+  them.
 
 The five attempts of 2 November that got through (one TAP checkout past its window, four Try requests) are in the corpus
 with `first_outcome: "not_blocked"`; each was fixed in November and each is stopped now.

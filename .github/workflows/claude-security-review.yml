@@ -1,0 +1,55 @@
+# AI security review (2 December 2026, owner: "AI finds vulnerabilities a human eye misses; integrate it fully"). Claude
+# reads every pull request's diff in context and leaves review comments on the lines it judges vulnerable, beside
+# CodeQL, Semgrep, OSV-Scanner and gitleaks (docs/security/ai-security-review.md). It uses Anthropic's own action,
+# anthropics/claude-code-security-review, pinned by commit like every action here, with Purser's own instructions:
+# what to look for first (.github/claude-security/scan-instructions.txt: the money path, the signed terms, idempotency,
+# tenant isolation, passkeys) and what not to report (.github/claude-security/false-positives.txt).
+#
+# The action is not hardened against prompt injection (its README says so), so it runs only on pull requests from this
+# repository's own branches, never from a fork: a fork's diff never reaches the model or the key. It needs the
+# repository secret KIT11_ANTHROPIC_API_KEY (the key the live runs use); until that is set, the job says so and passes, so it never turns CI red.
+# It is advisory: not a required check, and nothing merges or deploys on its say-so.
+name: claude-security-review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write # the review comments on the lines it flags
+    env:
+      HAS_KEY: ${{ secrets.KIT11_ANTHROPIC_API_KEY != '' }}
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: No key yet
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::KIT11_ANTHROPIC_API_KEY is not set as a repository secret, so the AI security review is skipped (docs/security/ai-security-review.md)."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_KEY == 'true'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Claude security review
+        if: env.HAS_KEY == 'true'
+        uses: anthropics/claude-code-security-review@0c6a49f1fa56a1d472575da86a94dbc1edb78eda # main, 11 Feb 2026
+        with:
+          claude-api-key: ${{ secrets.KIT11_ANTHROPIC_API_KEY }}
+          claude-model: claude-opus-5-5
+          comment-pr: true
+          upload-results: true
+          claudecode-timeout: 25
+          exclude-directories: docs/assets,docs/evidence,docs/runs,node_modules,fuzz/corpus
+          custom-security-scan-instructions: .github/claude-security/scan-instructions.txt
+          false-positive-filtering-instructions: .github/claude-security/false-positives.txt

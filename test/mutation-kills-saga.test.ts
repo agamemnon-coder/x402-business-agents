@@ -123,13 +123,13 @@ describe("the resume after a restart", () => {
     proposal(db, "P-0005", "PENDING_APPROVAL");
     const ran: { id: string; resuming: boolean }[] = [];
     const out = await resumeInterrupted(db, async (d, id) => {
-      ran.push({ id, resuming: resuming.has(id) });
+      ran.push({ id, resuming: resuming.has(d, id) });
       if (id === "P-0001") throw new Error("Airwallex did not answer");
       d.prepare("UPDATE proposals SET status = 'EXECUTED' WHERE proposal_id = ?").run(id);
     }, NOW);
     expect(ran).toEqual([{ id: "P-0001", resuming: true }, { id: "P-0003", resuming: true }, { id: "P-0002", resuming: false }]);
     expect(out).toEqual([{ id: "P-0001", outcome: "error: Airwallex did not answer" }, { id: "P-0003", outcome: "EXECUTED" }, { id: "P-0002", outcome: "EXECUTED" }]);
-    expect(resuming.size).toBe(0);
+    expect(["P-0001", "P-0002", "P-0003"].map((id) => resuming.has(db, id))).toEqual([false, false, false]);
     const audit = db.prepare("SELECT actor, subject, payload_json, ts FROM audit_log WHERE event = 'proposal.resumed' ORDER BY seq").all() as { actor: string; subject: string; payload_json: string; ts: string }[];
     expect(audit.map((a) => [a.actor, a.subject, JSON.parse(a.payload_json).after])).toEqual([
       ["system", "P-0001", "a restart; the executor resumes after its last finished step"],

@@ -40,7 +40,7 @@ export function hashFirst(db: DB, proposalId: string, now = new Date()): void {
   const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string } | undefined;
   if (!p) throw new Error(`no proposal ${proposalId}`);
   // As in beginExecution: APPROVED or FAILED starts a run; EXECUTING only as a restart's resume.
-  const runnable = p.status === "APPROVED" || p.status === "FAILED" || (p.status === "EXECUTING" && resuming.has(proposalId));
+  const runnable = p.status === "APPROVED" || p.status === "FAILED" || (p.status === "EXECUTING" && resuming.has(db, proposalId));
   if (!runnable) throw new Error(`${proposalId} is ${p.status}, not approved`);
   const why = signedHashRefusal(db, proposalId);
   // Outside audit 2.1: an APPROVED proposal refused here is recorded as blocked at execution (src/policy/blocked.ts).

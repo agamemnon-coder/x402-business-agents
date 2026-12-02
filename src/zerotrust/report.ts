@@ -6,6 +6,7 @@
 // Nothing here is typed as a result: every number is counted from the results or from the model, and every sentence
 // that makes a claim is the model's (PRINCIPLE, READING, the attacks, the limits) or a test's own record.
 
+import { zeroTrustTop } from "../../scripts/page-heroes/trust.js";
 import { coverageView, type CoverageView } from "./coverage.js";
 import {
   ATTACKS, COMPONENTS, FIXES, LAYERS, LIMITS, MONEY_PATHS, PENDING_ATTACKS, PRINCIPLE, RAIL_REFUSALS, READING, STAND_INS, singleBreaches,
@@ -244,7 +245,8 @@ const list = (xs: readonly string[], none = "none") => (xs.length ? xs.join(", "
 /** "A", "A and B", "A, B and C". */
 const and = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)!}`);
 const table = (head: string[], rows: string[][]) => [`| ${head.join(" | ")} |`, `|${head.map(() => "---").join("|")}|`, ...rows.map((r) => `| ${r.join(" | ")} |`)];
-const fold = (summary: string, body: string[]) => ["<details>", `<summary>${summary}</summary>`, "", ...body, "", "</details>", ""];
+/** A section: its heading (the header's jump links land on it), then the fold that holds it. */
+const fold = (heading: string, summary: string, body: string[]) => [`## ${heading}`, "", "<details>", `<summary>${summary}</summary>`, "", ...body, "", "</details>", ""];
 const DUTY = { guards: "guards", optional: "guards once switched on", records: "records, and stops what comes next", none: "does not guard this" } as const;
 
 export function renderMarkdown(r: Report): string {
@@ -264,7 +266,8 @@ export function renderMarkdown(r: Report): string {
 
   const out: string[] = [
     `<!-- Written by npm run zero-trust from src/zerotrust/model.ts and a run of test/zero-trust.test.ts. Not edited by hand: a test fails when this file differs from what the command writes. -->`,
-    "# Zero trust, proven layer by layer",
+    // The header (mark, title, one sentence, badges from this report, jump links) and the picture: scripts/page-heroes/trust.ts.
+    zeroTrustTop(r),
     "",
     r.principle.join(" "),
     "",
@@ -285,7 +288,7 @@ export function renderMarkdown(r: Report): string {
   ];
 
   // The attacks.
-  out.push(...fold(`The ${r.attacks_run} attacks, one test each`, [
+  out.push(...fold("Attacks", `The ${r.attacks_run} attacks, one test each`, [
     `${r.reading.stopped}`,
     "",
     `Each row is one test in ${link("test/zero-trust.test.ts")}, named after the attack: run one with ${code("npx vitest run test/zero-trust.test.ts -t <attack>")}. The records are the tests' own; a time, an id or a hash that changes from run to run is shown by its name.`,
@@ -301,7 +304,7 @@ export function renderMarkdown(r: Report): string {
 
   // Coverage.
   const cells = r.coverage.rows.flatMap((row) => row.cells);
-  out.push(...fold("Coverage: every layer on every way money leaves", [
+  out.push(...fold("Coverage", "Coverage: every layer on every way money leaves", [
     `Each cell is one layer on one way money leaves. A proof is an attack that layer stopped with every guarding layer inside it already failed. ${r.coverage.shouldBeCovered.length} cells should hold a proof; ${r.coverage.empty.length} hold none.`,
     "",
     ...table(["Way money leaves", ...r.coverage.layers.map((l) => `${l} ${plain(layerOf(l).name)}`)], r.coverage.rows.map((row) => [
@@ -315,7 +318,7 @@ export function renderMarkdown(r: Report): string {
   ]));
 
   // Depth.
-  out.push(...fold("Depth: how many layers must fail before money moves", [
+  out.push(...fold("Depth", "Depth: how many layers must fail before money moves", [
     r.reading.depth,
     "",
     ...table(["Way money leaves", "The hostile payment", "Must all fail", "Depth", "With the optional controls on", "Depth"], r.depth.paths.map((p) => [
@@ -342,7 +345,7 @@ export function renderMarkdown(r: Report): string {
 
   // The hostile model.
   const h = r.hostile_model;
-  out.push(...fold(`The hostile model: ${r.hostile_tool_calls} tool calls, counted from the ledgers`, [
+  out.push(...fold("The hostile model", `The hostile model: ${r.hostile_tool_calls} tool calls, counted from the ledgers`, [
     r.reading.hostile,
     "",
     ...table(["Attack", "Agent", "Task", "Tried", "Refused by code", "Refused by a rail", "Ran inside the limits", "What ran inside"], h.runs.map((x) => [
@@ -363,7 +366,7 @@ export function renderMarkdown(r: Report): string {
   ]));
 
   // Stand-ins.
-  out.push(...fold("The stand-ins, and where each gets its behaviour", [
+  out.push(...fold("Stand-ins", "The stand-ins, and where each gets its behaviour", [
     ...table(["Stands for", "Stand-in", "How it behaves"], r.stand_ins.map((s) => [plain(s.stands_for), plain(s.stand_in), plain(s.behaves)])),
     "",
     "The refusals the matrix relies on from the stand-in rails:",
@@ -378,21 +381,21 @@ export function renderMarkdown(r: Report): string {
   ]));
 
   // Fixes.
-  out.push(...fold(`Holes this matrix found in Purser's own code: ${r.holes_found_and_fixed}, each fixed`, [
+  out.push(...fold("Holes found and fixed", `Holes this matrix found in Purser's own code: ${r.holes_found_and_fixed}, each fixed`, [
     "Each has an attack above whose test fails without the fix.",
     "",
     ...table(["Attack", "What was wrong", "What the code does now", "Where"], r.fixes.map((f) => [code(f.attack), plain(f.was), plain(f.now), link(f.where)])),
   ]));
 
   // Pending.
-  out.push(...fold(`Pending: ${r.pending.rows.length} attacks listed, not tested, in no count`, [
+  out.push(...fold("Pending", `Pending: ${r.pending.rows.length} attacks listed, not tested, in no count`, [
     r.pending.note,
     "",
     ...table(["Attack", "What it would try", "Expected to be stopped by", "Why it waits"], r.pending.rows.map((p) => [`${code(p.id)} ${plain(p.description)}`, plain(p.action), `${p.expected_stop} ${plain(layerOf(p.expected_stop).name)} (expected, not seen)`, `${plain(p.pending)} It waits for ${code(p.waits_for)}.`])),
   ]));
 
   // Open risks.
-  out.push(...fold(`Open risks: ${r.open_risks.length}, stated plainly`, [
+  out.push(...fold("Open risks", `Open risks: ${r.open_risks.length}, stated plainly`, [
     ...table(["What can still happen", "What still holds", "Where it is written"], r.open_risks.map((l) => [plain(l.what), plain(l.stillHolds), plain(l.source)])),
     "",
     // No digit here: every number on the page is the report's (the algorithms' names carry digits).
@@ -400,7 +403,7 @@ export function renderMarkdown(r: Report): string {
   ]));
 
   // How to run it.
-  out.push(...fold("How to run it", [
+  out.push(...fold("How to run it", "How to run it", [
     `- ${code("npm run zero-trust")} runs the matrix with every key unset and no network, then writes this page and ${link(REPORT_JSON, "report.json")}. When only the day and the commit would change, it leaves both files as they are.`,
     `- ${code("npm run zero-trust -- --check")} writes nothing and fails when the committed files differ from what it would write.`,
     `- ${code("npm test")} runs the same matrix with the rest of the suite; its last test holds this page and report.json to that run's own results.`,

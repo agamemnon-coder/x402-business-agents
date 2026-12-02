@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "purser-demo": {
+      "type": "stdio",
+      "command": "npm",
+      "args": ["run", "-s", "mcp:demo"]
+    },
+    "purser-try": {
+      "type": "http",
+      "url": "https://purser-try.max-31b.workers.dev/mcp",
+      "headers": { "Authorization": "Bearer purser-demo-read-only" }
+    }
+  }
+}

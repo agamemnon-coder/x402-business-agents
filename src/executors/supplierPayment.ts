@@ -197,7 +197,7 @@ function refuseIfHeld(db: DB, t: SupplierPaymentTerms, sha: string, before: "con
 }
 
 /** This payout's own transfer: our request_id, amount, currency and payee. */
-function isThis(found: Transfer, t: SupplierPaymentTerms): boolean {
+export function isThis(found: Transfer, t: SupplierPaymentTerms): boolean {
   return found.requestId === t.transfer_request_id && found.amountCents === toCents(t.amount) && found.currency === t.currency
     && (found.beneficiaryId == null || found.beneficiaryId === t.beneficiary_id);
 }
@@ -215,8 +215,8 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
   if (existing?.status === "CANCELLED") throw closedError(t);
   const notThis = (found: Transfer, cause?: unknown) => new Error(`Airwallex holds transfer ${found.id} under this request_id, but not for this payout; nothing is sent, a person checks it (npm run reconcile)`, cause ? { cause } : undefined);
   const adopt = async (found: Transfer) => {
-    await record(db, t, found);
-    audit(db, "awx-executor", "transfer.adopted", found.id, { request_id: t.transfer_request_id, amount: `${t.currency} ${t.amount}`, our_beneficiary_id: t.beneficiary_id, payee_confirmed: found.beneficiaryId != null, status: found.status, approval_sha256: sha });
+    // Adopted once: a webhook's adoption (src/payouts/webhookAdopt.ts) that wrote this transfer first is not adopted again.
+    if (await record(db, t, found)) audit(db, "awx-executor", "transfer.adopted", found.id, { request_id: t.transfer_request_id, amount: `${t.currency} ${t.amount}`, our_beneficiary_id: t.beneficiary_id, payee_confirmed: found.beneficiaryId != null, status: found.status, approval_sha256: sha });
     return found;
   };
   // Written before but never answered (a lost answer, a crash): Airwallex may hold it. Looked up, never resent blind.
@@ -282,10 +282,15 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
   return tr;
 }
 
-/** The transfer id and status on the row, together with every other payment's reading of the balances it changed. */
-function record(db: DB, t: SupplierPaymentTerms, tr: Transfer): Promise<void> {
+/**
+ * The transfer id and status on the row, together with every other payment's reading of the balances it changed. True
+ * unless the row already held this very transfer (recorded by another path, such as a webhook's adoption).
+ */
+function record(db: DB, t: SupplierPaymentTerms, tr: Transfer): Promise<boolean> {
   return exclusive(() => {
+    const before = transferRow(db, t)?.transfer_id;
     db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ?").run(tr.id, tr.status, new Date().toISOString(), t.transfer_request_id);
+    return before !== tr.id;
   });
 }
 

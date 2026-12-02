@@ -6,11 +6,13 @@
 
 **Each of the 23 gold criteria checked against the repository, with an answer ready to paste and what still stands in the way.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Gold criteria: 20 Met, 3 Unmet, 0 N/A](https://img.shields.io/badge/gold_criteria-20_Met_%C2%B7_3_Unmet_%C2%B7_0_N%2FA-5996f9?style=flat-square&labelColor=1f2937)](#every-criterion)&nbsp;[![Gold not reachable yet: three MUSTs need a second, unaffiliated person](https://img.shields.io/badge/gold-not_reachable_yet_%C2%B7_one_maintainer-f59e0b?style=flat-square&labelColor=1f2937)](#still-unmet-and-why)&nbsp;[![SLSA Build Level 3 provenance from the next release on](https://img.shields.io/badge/SLSA_Build_Level_3-from_the_next_release_on-0ea5e9?style=flat-square&labelColor=1f2937)](#slsa-build-level-3-from-the-next-release-on)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Gold criteria: 20 Met, 3 Unmet, 0 N/A](https://img.shields.io/badge/gold_criteria-20_Met_%C2%B7_3_Unmet_%C2%B7_0_N%2FA-5996f9?style=flat-square&labelColor=1f2937)](#every-criterion)&nbsp;[![Gold not reachable yet: three MUSTs need a second, unaffiliated person](https://img.shields.io/badge/gold-not_reachable_yet_%C2%B7_one_maintainer-f59e0b?style=flat-square&labelColor=1f2937)](#still-unmet-and-why)&nbsp;[![SLSA Build Level 3: slsa-verifier passes, checked every night](https://img.shields.io/badge/SLSA_Build_Level_3-verified_%C2%B7_checked_nightly-0ea5e9?style=flat-square&labelColor=1f2937)](release-verification.md#slsa-build-level-3)
 
-[For the owner](#for-the-owner-what-you-need-to-do) · [Still Unmet](#still-unmet-and-why) · [SLSA Build L3](#slsa-build-level-3-from-the-next-release-on) · [Every criterion](#every-criterion) · [Silver](openssf-silver.md) · [Security index](README.md)
+[What blocks gold](#what-blocks-gold-30-november-2026) · [Still Unmet](#still-unmet-and-why) · [For the owner](#for-the-owner-what-you-need-to-do) · [SLSA Build L3](#slsa-build-level-3-from-the-next-release-on) · [Every criterion](#every-criterion) · [Silver](openssf-silver.md)
 
 </div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/openssf-gold-dark.svg"><img src="../assets/pages/openssf-gold-light.svg" alt="OpenSSF Best Practices: passing and silver met, gold not yet; 20 of the 23 gold criteria Met, 3 Unmet (bus_factor, contributors_unassociated, two_person_review), each needing a second person (animated)" width="100%"></picture>
 
 Purser is project [16923](https://www.bestpractices.dev/projects/16923) on bestpractices.dev, at the *silver* level
 since 19 November 2026 ([openssf-silver.md](openssf-silver.md)). This page checks each of the 23 gold criteria against
@@ -146,6 +148,10 @@ What changed since 19 November and is no longer in the way:
 | `two_person_review` | MUST | The maintainer's own pull requests are merged without a second person's review; CI is the only second check. | A second maintainer reviews at least half of the changes before release; the ruleset on `main` then requires an approving review. |
 
 ## SLSA Build Level 3: from the next release on
+
+> [!NOTE]
+> Done since 30 November 2026: the releases pass `slsa-verifier` with their tag pinned, checked again every night
+> ([release-verification.md](release-verification.md)). This section is the plan as written on 19 November.
 
 On 19 November 2026 the owner chose the SLSA project's generic generator
 (`slsa-framework/slsa-github-generator`, `generator_generic_slsa3.yml`) for SLSA Build Level 3 provenance, accepting

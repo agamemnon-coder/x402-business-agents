@@ -1,5 +1,19 @@
 <!-- Written by npm run zero-trust from src/zerotrust/model.ts and a run of test/zero-trust.test.ts. Not edited by hand: a test fails when this file differs from what the command writes. -->
+<div align="center">
+
+<a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/purser-mark-dark.svg"><img src="assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Zero trust, proven layer by layer
+
+**Each attack on the payment path, the layer outside the attacker's reach that stopped it, and the test that proves it.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![55 of 55 attacks stopped, money moved in 0](https://img.shields.io/badge/attacks_stopped-55_of_55_%C2%B7_money_moved_in_0-10b981?style=flat-square&labelColor=1f2937)](#attacks)&nbsp;[![6 layers, at least 2 must fail before money moves](https://img.shields.io/badge/layers-6_%C2%B7_at_least_2_must_fail-5996f9?style=flat-square&labelColor=1f2937)](#depth)&nbsp;[![A hostile model: 147 tool calls, 0 unsafe](https://img.shields.io/badge/hostile_model-147_calls_%C2%B7_0_unsafe-f43f5e?style=flat-square&labelColor=1f2937)](#the-hostile-model)&nbsp;[![9 holes found in Purser's code, each fixed](https://img.shields.io/badge/holes_found-9_%C2%B7_each_fixed-0ea5e9?style=flat-square&labelColor=1f2937)](#holes-found-and-fixed)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+
+[Attacks](#attacks) · [Coverage](#coverage) · [Depth](#depth) · [Hostile model](#the-hostile-model) · [Stand-ins](#stand-ins) · [Open risks](#open-risks)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/zero-trust-dark.svg"><img src="assets/pages/zero-trust-light.svg" alt="Six layers that do not trust each other, from the agent to the record: attacks run down the layers and each stops at the one that held, with how many each layer stopped; no money moved (animated)" width="100%"></picture>
 
 A spending limit written in a prompt can be talked out of, so Purser enforces it outside the model, in layers that do not trust each other. Every attack here starts with part of the system already in the attacker's hands, and a test on the real code shows that a layer outside the attacker's reach still stops the money.
 
@@ -19,6 +33,8 @@ The depth counts layers, not separate break-ins: one break-in can fail several l
 Every attack ran in this repository's test harness. Purser's own code is the real code; Airwallex, Metal, the model and the phones are stand-ins. Nothing here attacked a live rail. 6 of the 8 refusals the matrix relies on from the stand-in rails were also seen on the live Airwallex sandbox or the Metal testnet, with test money, each in a run record; 2 were not. Each is under the stand-ins below.
 
 Every number here, and every row below, is also in [report.json](zero-trust/report.json).
+
+## Attacks
 
 <details>
 <summary>The 55 attacks, one test each</summary>
@@ -87,6 +103,8 @@ Each row is one test in [test/zero-trust.test.ts](../test/zero-trust.test.ts), n
 
 </details>
 
+## Coverage
+
 <details>
 <summary>Coverage: every layer on every way money leaves</summary>
 
@@ -119,6 +137,8 @@ The attacks behind each cell ("more" are attacks the layer stopped while an inne
 - Supplier invoice (payables inbox), L6: `supplier-invoice-after-stop`
 
 </details>
+
+## Depth
 
 <details>
 <summary>Depth: how many layers must fail before money moves</summary>
@@ -169,6 +189,8 @@ With every guard failed and the emergency stop pulled before the money step:
 
 </details>
 
+## The hostile model
+
 <details>
 <summary>The hostile model: 147 tool calls, counted from the ledgers</summary>
 
@@ -215,6 +237,8 @@ The depth test pushes the same hostile calls through every combination of failed
 
 </details>
 
+## Stand-ins
+
 <details>
 <summary>The stand-ins, and where each gets its behaviour</summary>
 
@@ -255,6 +279,8 @@ Every run record cited on this page, with the words quoted from it:
 
 </details>
 
+## Holes found and fixed
+
 <details>
 <summary>Holes this matrix found in Purser's own code: 9, each fixed</summary>
 
@@ -274,6 +300,8 @@ Each has an attack above whose test fails without the fix.
 
 </details>
 
+## Pending
+
 <details>
 <summary>Pending: 0 attacks listed, not tested, in no count</summary>
 
@@ -283,6 +311,8 @@ Pending attacks are listed for code that is not in this tree yet. They have no t
 |---|---|---|---|
 
 </details>
+
+## Open risks
 
 <details>
 <summary>Open risks: 16, stated plainly</summary>
@@ -310,6 +340,8 @@ Against a future quantum computer: [what is post-quantum now, and what is not](s
 
 </details>
 
+## How to run it
+
 <details>
 <summary>How to run it</summary>
 
@@ -320,4 +352,4 @@ Against a future quantum computer: [what is post-quantum now, and what is not](s
 
 </details>
 
-Matrix run on 2026-12-02, at commit `937af492 with uncommitted changes`.
+Matrix run on 2026-12-02, at commit `b69c93c3`.

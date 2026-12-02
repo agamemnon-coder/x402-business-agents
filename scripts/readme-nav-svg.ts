@@ -2,6 +2,8 @@
 // that unfold into smaller points ... enterprise, high-end fintech grade"): a header strip and seven chapters. Each
 // chapter is a <details> whose <summary> is a wide animated banner (its own picture: a chart, the payment pipeline, a
 // passkey, a terminal, a checklist, a shield, a release line), and which unfolds into its points, each a link.
+// 2 Dec 2026 (owner, on a laptop: "it is not clear that this is the table of contents"): the header titled "Contents",
+// and wider than 600 pixels each chapter is one compact line of an index (chapterWideSvg); a phone keeps its banners.
 // GitHub shows the banners in an <img>: no script, nothing outside loads, CSS animation that prefers-reduced-motion
 // stops. `npx tsx scripts/readme-nav-svg.ts` writes them and prints the README block; test/readme-nav.test.ts holds the
 // files to this script, the README to the block, every link to a target that exists, and each figure to its record.
@@ -24,7 +26,7 @@ export const NAV_CHAPTERS: NavChapter[] = [
     { label: "Every claim and its evidence", href: "docs/claims.md", note: "what is claimed, where it is shown" },
   ] },
   { slug: "how", n: "02", title: "How it works", sub: "The architecture: an agent asks, code checks, a person signs, a rail pays", fact: "1 cent changed: refused", art: "pipeline", points: [
-    { label: "How it works, in this README", href: "#how-it-works", note: "the diagrams and one payment, step by step" },
+    { label: "The architecture map, in this README", href: "#how-it-works", note: "the live map, then one payment, step by step" },
     { label: "How it works in 5 files", href: "docs/how-it-works.md", note: "the code path of one payment" },
     { label: "Diagrams", href: "docs/diagrams.md", note: "the system, the flows, the deployment" },
     { label: "Who does what", href: "docs/who-does-what.md", note: "the model, the code, the CFO, the rails" },
@@ -144,6 +146,9 @@ const CSS = (d: string) => `<style>
 
 export const navFile = (slug: string, theme: Theme) => `docs/assets/readme/nav-${slug}-${theme}.svg`;
 export const NAV_HEAD = (theme: Theme) => `docs/assets/readme/nav-head-${theme}.svg`;
+/** The laptop's pictures (2 Dec 2026): a wider header and one line of an index per chapter, wider than 600 pixels. */
+export const navWideFile = (slug: string, theme: Theme) => `docs/assets/readme/nav-${slug}-wide-${theme}.svg`;
+export const NAV_HEAD_WIDE = (theme: Theme) => `docs/assets/readme/nav-head-wide-${theme}.svg`;
 
 /** A chapter's banner, 640 x 132: drawn for a phone first (about 0.6 of its size there), so the number, the title and
  * the key fact are large and plain; the chapter's picture sits on the right, the line under the title in the list. */
@@ -175,13 +180,23 @@ function inPoly(x: number, y: number, p: number[][]): boolean {
   return c;
 }
 
+/** Where the header's parts sit: for a phone (640 wide, shown at about 0.55) and for a laptop (960 wide, about 0.85).
+ * The title on the left, the globe on the right, one line under the title, the chapters' numbers, a rule. */
+interface HeadLayout { w: number; h: number; R: number; cx: number; cy: number; title: number; ty: number; sub: number; sy: number; chip: number; cy0: number; rule: number }
+const HEAD_AT: Record<"phone" | "wide", HeadLayout> = {
+  phone: { w: 640, h: 204, R: 58, cx: 532, cy: 84, title: 64, ty: 84, sub: 25, sy: 126, chip: 0, cy0: 0, rule: 196 },
+  wide: { w: 960, h: 168, R: 62, cx: 790, cy: 80, title: 56, ty: 70, sub: 21, sy: 104, chip: 14, cy0: 122, rule: 162 },
+};
+
 /** The header, as the GitHub social preview draws it (docs/media/social-preview-github.html, the land of
- * src/ui/globe.ts): a dotted Earth turned to the Atlantic with its graticule and lit rim, the flight line from Purser in
- * the Netherlands to Airwallex, Claude and Visa in San Francisco (dashes flowing, a light travelling along it), the
- * green pulse at Purser, a layered glow, the dotted wave, and CONTENTS. */
-export function navHeadSvg(theme: Theme): string {
-  const c = C[theme];
-  const R = 64, cx = 320, cy = 84, lon0 = -48, lat0 = 24, sl0 = Math.sin(lat0 * RAD), cl0 = Math.cos(lat0 * RAD);
+ * src/ui/globe.ts): "Contents" as the page's title, with what to do under it and the seven chapters' numbers, beside a
+ * dotted Earth turned to the Atlantic with its graticule and lit rim, the flight line from Purser in the Netherlands to
+ * Airwallex, Claude and Visa in San Francisco (dashes flowing, a light travelling along it), the green pulse at Purser,
+ * a layered glow and the dotted wave. 2 Dec 2026 (owner: "it is not clear that this is the table of contents"): the
+ * title large, where the small "CONTENTS · TAP A CHAPTER" under the globe was. */
+export function navHeadSvg(theme: Theme, at: "phone" | "wide" = "phone"): string {
+  const c = C[theme], L = HEAD_AT[at];
+  const { R, cx, cy, w: W, h: H } = L, k = R / 64, lon0 = -48, lat0 = 24, sl0 = Math.sin(lat0 * RAD), cl0 = Math.cos(lat0 * RAD);
   const proj = (lon: number, lat: number, alt = 0): [number, number, number] => {
     const l = (lon - lon0) * RAD, ph = lat * RAD, r = R * (1 + alt);
     return [cx + r * Math.cos(ph) * Math.sin(l), cy - r * (cl0 * Math.sin(ph) - sl0 * Math.cos(ph) * Math.cos(l)), sl0 * Math.sin(ph) + cl0 * Math.cos(ph) * Math.cos(l)];
@@ -193,14 +208,14 @@ export function navHeadSvg(theme: Theme): string {
     const step = 3.5 / Math.max(0.2, Math.cos(lat * RAD));
     for (let lon = -180; lon < 180; lon += step) {
       if (!LAND.some((poly) => inPoly(lon, lat, poly))) continue;
-      const [x, y, k] = proj(lon, lat);
-      if (k <= 0.02) continue;
-      bands[k > 0.66 ? 2 : k > 0.33 ? 1 : 0]!.push(`M${f1(x)} ${f1(y)}h0`);
+      const [x, y, kk] = proj(lon, lat);
+      if (kk <= 0.02) continue;
+      bands[kk > 0.66 ? 2 : kk > 0.33 ? 1 : 0]!.push(`M${f1(x)} ${f1(y)}h0`);
     }
   }
-  const land = bands.map((d, i) => `<path d="${d.join("")}" fill="none" stroke="${i === 2 ? c.t1 : c.dots}" stroke-width="${[1.5, 1.9, 2.2][i]}" stroke-linecap="round" opacity="${[0.4, 0.7, 0.95][i]}"/>`).join("");
+  const land = bands.map((d, i) => `<path d="${d.join("")}" fill="none" stroke="${i === 2 ? c.t1 : c.dots}" stroke-width="${f1([1.5, 1.9, 2.2][i]! * k)}" stroke-linecap="round" opacity="${[0.4, 0.7, 0.95][i]}"/>`).join("");
   // The graticule, front side only.
-  const line = (pts: [number, number, number][]) => { let d = "", on = false; for (const [x, y, k] of pts) { if (k > 0) { d += `${on ? "L" : "M"}${f1(x)} ${f1(y)}`; on = true; } else on = false; } return d; };
+  const line = (pts: [number, number, number][]) => { let d = "", on = false; for (const [x, y, kk] of pts) { if (kk > 0) { d += `${on ? "L" : "M"}${f1(x)} ${f1(y)}`; on = true; } else on = false; } return d; };
   let grat = "";
   for (let lat = -60; lat <= 80; lat += 20) grat += line(Array.from({ length: 121 }, (_, i) => proj(-180 + i * 3, lat)));
   for (let lon = -180; lon < 180; lon += 20) grat += line(Array.from({ length: 54 }, (_, i) => proj(lon, -80 + i * 3)));
@@ -208,25 +223,31 @@ export function navHeadSvg(theme: Theme): string {
   const A: [number, number] = [4.9, 52.37], S: [number, number] = [-122.42, 37.77];
   const arc = Array.from({ length: 61 }, (_, i) => { const t = i / 60; const [x, y] = proj(A[0] + (S[0] - A[0]) * t, A[1] + (S[1] - A[1]) * t + Math.sin(t * Math.PI) * 16, Math.sin(t * Math.PI) * 0.55); return `${i ? "L" : "M"}${f1(x)} ${f1(y)}`; }).join("");
   const [ax, ay] = proj(...A), [sx, sy] = proj(...S);
+  // A label in a pill, kept inside the picture. On a phone the title takes the left, so San Francisco's label sits under the globe.
   const pill = (x: number, y: number, label: string, dot: string, anchorEnd: boolean) => {
-    const w = Math.round(label.length * 7.2 + 26), x0 = anchorEnd ? x - w : x;
+    const w = Math.round(label.length * 7.2 + 26), x0 = Math.min(W - w - 2, Math.max(2, anchorEnd ? x - w : x));
     return `<rect x="${f1(x0)}" y="${f1(y - 11)}" width="${w}" height="22" rx="11" fill="${c.chip}" stroke="${c.border}"/><circle cx="${f1(x0 + 11)}" cy="${f1(y)}" r="3.2" fill="${dot}"/><text x="${f1(x0 + 19)}" y="${f1(y + 4.4)}" font-family="${FONT}" font-size="12.5" font-weight="700" fill="${c.chipText}">${esc(label)}</text>`;
   };
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="176" viewBox="0 0 640 176" role="img" aria-label="Contents: seven chapters; tap one to open it. A dotted Earth with the line from Purser in the Netherlands to Airwallex, Claude and Visa in San Francisco">
+  const tx = at === "phone" ? 26 : 30;
+  // The chapters' numbers under the line, on a laptop: the index at a glance (the chapters themselves are the banners below).
+  const cw = Math.round(L.chip * 2.9), gap = Math.round(L.chip * 0.6);
+  const chips = !L.chip ? "" : NAV_CHAPTERS.map((ch, i) => { const x = tx + i * (cw + gap); return `<rect x="${x}" y="${L.cy0}" width="${cw}" height="${Math.round(L.chip * 1.7)}" rx="${Math.round(L.chip * 0.85)}" fill="${c.chip}" stroke="${c.border}"/><text x="${x + cw / 2}" y="${f1(L.cy0 + L.chip * 1.2)}" text-anchor="middle" font-family="${MONO}" font-size="${L.chip}" font-weight="700" fill="${c.n}">${ch.n}</text>`; }).join("");
+  const waveY = (y: number) => Math.round((y * H) / 176);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Contents: ${NAV_CHAPTERS.length} chapters; tap one to open its points. A dotted Earth with the line from Purser in the Netherlands to Airwallex, Claude and Visa in San Francisco">
 <style>.halo{animation:breathe 5s ease-in-out infinite}.fly{animation:dash 2.6s linear infinite}.mover{animation:travel 4.5s ease-in-out infinite}
 .ping{animation:ping 2.4s ease-out infinite;transform-box:fill-box;transform-origin:center}.ping2{animation:ping 2.4s ease-out 1.2s infinite;transform-box:fill-box;transform-origin:center}
 .wave{animation:flow 10s linear infinite}.wave2{animation:flow 14s linear infinite reverse}.run{animation:run 7s linear infinite}.tw{animation:tw 2.8s ease-in-out infinite}
 @keyframes breathe{0%,100%{opacity:.75}50%{opacity:1}}@keyframes dash{to{stroke-dashoffset:-22}}@keyframes travel{0%{stroke-dashoffset:0;opacity:0}10%{opacity:1}85%{opacity:1}100%{stroke-dashoffset:-330;opacity:0}}
-@keyframes ping{0%{transform:scale(.4);opacity:.9}100%{transform:scale(2.6);opacity:0}}@keyframes flow{to{stroke-dashoffset:-180}}@keyframes run{0%{transform:translateX(-220px)}100%{transform:translateX(1140px)}}@keyframes tw{0%,100%{opacity:.15}50%{opacity:.9}}
+@keyframes ping{0%{transform:scale(.4);opacity:.9}100%{transform:scale(2.6);opacity:0}}@keyframes flow{to{stroke-dashoffset:-180}}@keyframes run{0%{transform:translateX(-220px)}100%{transform:translateX(${W + 500}px)}}@keyframes tw{0%,100%{opacity:.15}50%{opacity:.9}}
 @media (prefers-reduced-motion: reduce){.halo,.fly,.mover,.ping,.ping2,.wave,.wave2,.run,.tw{animation:none}.run,.ping,.ping2{opacity:0}}</style>
 <defs><radialGradient id="h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${c.glow}" stop-opacity="${c.glowOp}"/><stop offset=".55" stop-color="${c.glow}" stop-opacity="${(Number(c.glowOp) * 0.35).toFixed(2)}"/><stop offset="1" stop-color="${c.glow}" stop-opacity="0"/></radialGradient>
 <radialGradient id="sea" cx=".32" cy=".28" r=".8">${theme === "dark" ? '<stop offset="0" stop-color="#173f86"/><stop offset=".6" stop-color="#0a1d47"/><stop offset="1" stop-color="#050f28"/>' : '<stop offset="0" stop-color="#eef4ff"/><stop offset=".6" stop-color="#dbe7ff"/><stop offset="1" stop-color="#c7d8fb"/>'}</radialGradient>
 <linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="${c.accent2}" stop-opacity="0"/><stop offset=".5" stop-color="${c.accent2}"/><stop offset="1" stop-color="${c.accent2}" stop-opacity="0"/></linearGradient>
 <linearGradient id="t" x1="0" x2="1"><stop offset="0" stop-color="${c.t1}"/><stop offset="1" stop-color="${c.t2}"/></linearGradient>
-<clipPath id="k"><rect x="0" y="162" width="150" height="1.5"/><rect x="490" y="162" width="150" height="1.5"/></clipPath></defs>
-<path class="wave" d="M0 146C110 108 210 152 320 126S530 76 640 108" ${st(c.dots, 2)} stroke-dasharray="0 10" opacity=".35"/><path class="wave2" d="M0 160C120 130 220 164 330 144S540 98 640 128" ${st(c.dots, 1.5)} stroke-dasharray="0 7" opacity=".2"/>
-<ellipse class="halo" cx="${cx}" cy="${cy}" rx="230" ry="88" fill="url(#h)"/>
-<circle cx="${cx}" cy="${cy}" r="${R * 1.3}" fill="url(#h)"/>
+<clipPath id="k"><rect x="0" y="${L.rule}" width="${W}" height="1.5"/></clipPath></defs>
+<path class="wave" d="M0 ${waveY(146)}C${W * 0.17} ${waveY(108)} ${W * 0.33} ${waveY(152)} ${W * 0.5} ${waveY(126)}S${W * 0.83} ${waveY(76)} ${W} ${waveY(108)}" ${st(c.dots, 2)} stroke-dasharray="0 10" opacity=".3"/><path class="wave2" d="M0 ${waveY(160)}C${W * 0.19} ${waveY(130)} ${W * 0.34} ${waveY(164)} ${W * 0.52} ${waveY(144)}S${W * 0.84} ${waveY(98)} ${W} ${waveY(128)}" ${st(c.dots, 1.5)} stroke-dasharray="0 7" opacity=".18"/>
+<ellipse class="halo" cx="${cx}" cy="${cy}" rx="${Math.round(R * 3.4)}" ry="${Math.round(R * 1.4)}" fill="url(#h)"/>
+<circle cx="${cx}" cy="${cy}" r="${f1(R * 1.3)}" fill="url(#h)"/>
 <circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#sea)"/>
 <path d="${grat}" fill="none" stroke="${c.accent}" stroke-width=".7" opacity=".18"/>
 ${land}
@@ -236,11 +257,45 @@ ${land}
 <path class="mover" d="${arc}" fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="1 600" stroke-dashoffset="0"/>
 <circle class="ping" cx="${f1(ax)}" cy="${f1(ay)}" r="6" fill="none" stroke="${c.ok}" stroke-width="1.4"/><circle class="ping2" cx="${f1(ax)}" cy="${f1(ay)}" r="6" fill="none" stroke="${c.ok}" stroke-width="1.4"/>
 <circle cx="${f1(ax)}" cy="${f1(ay)}" r="3.6" fill="${c.ok}"/><circle cx="${f1(sx)}" cy="${f1(sy)}" r="3.4" fill="${c.accent2}"/>
-${pill(ax + 12, ay - 14, "Purser · NL", c.ok, false)}${pill(sx - 12, sy - 14, "Airwallex · Claude · Visa", c.accent2, true)}
-${[[120, 110], [200, 140], [470, 30], [520, 124], [150, 60], [560, 80]].map(([x, y], i) => `<circle class="tw" style="animation-delay:${(i * 0.45).toFixed(2)}s" cx="${x}" cy="${y}" r="${i % 2 ? 1.3 : 1.8}" fill="${c.accent2}"/>`).join("")}
-<rect x="0" y="162" width="150" height="1.5" fill="${c.grid}"/><rect x="490" y="162" width="150" height="1.5" fill="${c.grid}"/>
-<g clip-path="url(#k)"><rect class="run" x="0" y="162" width="160" height="1.5" fill="url(#g)"/></g>
-<text x="${cx}" y="168" text-anchor="middle" font-family="${MONO}" font-size="16" font-weight="700" letter-spacing="4" fill="${c.n}">CONTENTS · TAP A CHAPTER</text>
+${pill(ax + 12, ay - 14, "Purser · NL", c.ok, false)}${at === "phone" ? pill(cx + R, cy + R + 18, "Airwallex · Claude · Visa", c.accent2, true) : pill(sx - 12, sy - 14, "Airwallex · Claude · Visa", c.accent2, true)}
+${[[0.2, 0.62], [0.33, 0.8], [0.62, 0.16], [0.57, 0.7], [0.45, 0.3], [0.96, 0.85]].map(([x, y], i) => `<circle class="tw" style="animation-delay:${(i * 0.45).toFixed(2)}s" cx="${Math.round(x! * W)}" cy="${Math.round(y! * H)}" r="${i % 2 ? 1.3 : 1.8}" fill="${c.accent2}"/>`).join("")}
+<text x="${tx}" y="${L.ty}" font-family="${FONT}" font-size="${L.title}" font-weight="800" letter-spacing="-1" fill="url(#t)">Contents</text>
+<text x="${tx + 2}" y="${L.sy}" font-family="${FONT}" font-size="${L.sub}" fill="${c.sub}"><tspan font-weight="700" fill="${c.title}">${NAV_CHAPTERS.length} chapters</tspan> · tap one to open its points</text>
+${chips}
+<rect x="0" y="${L.rule}" width="${W}" height="1.5" fill="${c.grid}"/>
+<g clip-path="url(#k)"><rect class="run" x="0" y="${L.rule}" width="160" height="1.5" fill="url(#g)"/></g>
+</svg>
+`;
+}
+
+/** The first point names of a chapter, as many as fit in about `room` characters, for the laptop banner's second line. */
+export function glance(ch: NavChapter, room = 88): string[] {
+  const names = ch.points.map((p) => p.label.replace(/, in this README$/, "").replace(/, live$/, "")).filter((l) => l !== ch.title);
+  const out: string[] = [];
+  for (const n of names) { if ([...out, n].join(" · ").length > room) break; out.push(n); }
+  return out;
+}
+
+/** A chapter's banner for a laptop, 880 x 96 (shown at about 0.85): a line of an index, not a card. The number in its
+ * tile, the title with the chapter's first points under it, and on the right the key fact and how many points it opens
+ * to; the same ground, glow, sweep and wave as the phone's banner. 2 Dec 2026 (owner: "it is not clear that this is the
+ * table of contents"; on a laptop the phone's banners were very large cards). */
+export function chapterWideSvg(ch: NavChapter, theme: Theme, i: number): string {
+  const c = C[theme];
+  const names = glance(ch), pillW = Math.round(ch.fact.length * 7.3 + 42), px = 818 - pillW;
+  const line = names.map((n, j) => `${j ? `<tspan fill="${c.accent}"> · </tspan>` : ""}${esc(n)}`).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="880" height="96" viewBox="0 0 880 96" role="img" aria-label="${esc(`${ch.n} ${ch.title}: ${ch.fact}. ${ch.points.length} points: ${ch.points.map((p) => p.label).join(", ")}`)}">
+${CSS((i * 0.5).toFixed(1))}
+<defs><clipPath id="c"><rect x="1" y="1" width="878" height="94" rx="14"/></clipPath><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="${c.accent2}" stop-opacity="0"/><stop offset=".5" stop-color="${c.accent2}"/><stop offset="1" stop-color="${c.accent2}" stop-opacity="0"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c.bg}"/><stop offset="1" stop-color="${c.bg2}"/></linearGradient><radialGradient id="h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${c.glow}" stop-opacity="${c.glowOp}"/><stop offset="1" stop-color="${c.glow}" stop-opacity="0"/></radialGradient></defs>
+<rect x="1" y="1" width="878" height="94" rx="14" fill="url(#b)"/>
+<g clip-path="url(#c)"><ellipse class="halo" cx="740" cy="48" rx="250" ry="70" fill="url(#h)"/><path class="wave" d="M470 104C570 86 650 100 730 92S830 82 890 88" ${st(c.dots, 2.2)} stroke-dasharray="0 10" opacity=".4"/><rect class="sweep" x="0" y="1" width="200" height="2.5" fill="url(#g)"/><rect x="1" y="1" width="4" height="94" fill="${c.accent}"/></g>
+<rect x="1" y="1" width="878" height="94" rx="14" fill="none" stroke="${c.border}" stroke-width="1.2"/>
+<rect x="22" y="20" width="56" height="56" rx="12" fill="${c.iconBg}" stroke="${c.accent}" stroke-opacity=".45"/><text x="50" y="55.5" text-anchor="middle" font-family="${MONO}" font-size="21" font-weight="700" fill="${c.n}">${ch.n}</text>
+<text x="98" y="44" font-family="${FONT}" font-size="23" font-weight="800" letter-spacing="-.3" fill="${c.title}">${esc(ch.title)}</text>
+<text x="99" y="71" font-family="${FONT}" font-size="14" fill="${c.sub}">${line}</text>
+<rect x="${px}" y="22" width="${pillW}" height="24" rx="12" fill="${c.chip}" stroke="${c.border}"/><circle cx="${px + 13}" cy="34" r="3.6" fill="${c.ok}"/><text x="${px + 23}" y="38.6" font-family="${FONT}" font-size="13" font-weight="700" fill="${c.chipText}">${esc(ch.fact)}</text>
+<text x="818" y="71" text-anchor="end" font-family="${MONO}" font-size="12" letter-spacing=".5" fill="${c.sub}">${ch.points.length} points</text>
+<g class="chev"><circle cx="852" cy="48" r="13" fill="${c.chip}" stroke="${c.border}"/><path d="M846.5 46l5.5 5.5 5.5-5.5" ${st(c.accent, 2.4)}/></g>
 </svg>
 `;
 }
@@ -249,22 +304,24 @@ export function navSvgs(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const th of ["dark", "light"] as const) {
     out[NAV_HEAD(th)] = navHeadSvg(th);
-    NAV_CHAPTERS.forEach((ch, i) => { out[navFile(ch.slug, th)] = chapterSvg(ch, th, i); });
+    out[NAV_HEAD_WIDE(th)] = navHeadSvg(th, "wide");
+    NAV_CHAPTERS.forEach((ch, i) => { out[navFile(ch.slug, th)] = chapterSvg(ch, th, i); out[navWideFile(ch.slug, th)] = chapterWideSvg(ch, th, i); });
   }
   return out;
 }
 
-const pic = (dark: string, light: string, alt: string, width: string) =>
-  `<picture><source media="(prefers-color-scheme: dark)" srcset="${dark}"><img src="${light}" alt="${alt}" width="${width}"></picture>`;
+// Wider than 600 pixels (a laptop) the wide picture, else the phone's; dark or light as the reader's GitHub is.
+const pic = (wide: (t: Theme) => string, phone: (t: Theme) => string, alt: string, width: string) =>
+  `<picture><source media="(min-width:601px) and (prefers-color-scheme:dark)" srcset="${wide("dark")}"><source media="(min-width:601px)" srcset="${wide("light")}"><source media="(prefers-color-scheme:dark)" srcset="${phone("dark")}"><img src="${phone("light")}" alt="${alt}" width="${width}"></picture>`;
 const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 /** The README's contents block: the header, then one line per chapter (a <details> whose summary is its banner, at 94%
  * so the disclosure triangle sits beside it), its points a left-aligned list of links. */
 export function navMarkdown(): string {
-  const out = [pic(NAV_HEAD("dark"), NAV_HEAD("light"), "Contents", "100%")];
+  const out = [pic(NAV_HEAD_WIDE, NAV_HEAD, "Contents", "100%")];
   for (const ch of NAV_CHAPTERS) {
     const items = ch.points.map((p) => `<li><b><a href="${p.href}">${escHtml(p.label)}</a></b> · ${escHtml(p.note)}</li>`).join("");
-    out.push(`<details><summary>${pic(navFile(ch.slug, "dark"), navFile(ch.slug, "light"), `${ch.n} · ${ch.title}: ${ch.fact}`, "94%")}</summary><div align="left"><p><i>${escHtml(ch.sub)}</i></p><ul>${items}</ul></div></details>`);
+    out.push(`<details><summary>${pic((t) => navWideFile(ch.slug, t), (t) => navFile(ch.slug, t), `${ch.n} · ${ch.title}: ${ch.fact}`, "94%")}</summary><div align="left"><p><i>${escHtml(ch.sub)}</i></p><ul>${items}</ul></div></details>`);
   }
   return out.join("\n");
 }

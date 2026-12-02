@@ -29,7 +29,7 @@ import { prepareDb } from "../../../src/db/migrate.js";
 import SCHEMA from "../../../src/db/schema.sql";
 import { feedCloud } from "../../../src/engine/feed.js";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
-import { bankToText, standInBank } from "../../../src/engine/standInBank.js";
+import { bankToText, keptAsItActs, standInBank } from "../../../src/engine/standInBank.js";
 // The full task-mandate gate (src/policy/aloneGate.ts), installed as the runner's ledger installs it (src/db/open.ts):
 // a mandate the CFO signed scopes what the agent pays alone here too, instead of the stand-in that refuses every one.
 // About 5.5 KB gzipped in the Worker's bundle (test/cloud-engine-bundle.test.ts; test/cloud-task-mandates.test.ts).
@@ -38,6 +38,7 @@ import { sqlBlobs } from "../blobsSql.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
+import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, checkpointResets, companyCheckpoints, type CheckpointSecrets } from "./checkpoints.js";
 import { resendEmail } from "../alerts.js";
@@ -115,7 +116,7 @@ function prepareRuntime(): void {
   runtimeReady = true;
 }
 
-export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Promise<{ api: EngineApi }> {
+export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Promise<EngineHandle> {
   prepareRuntime();
   const { storage } = ctx;
   const sql = d1Sql(env.DB);
@@ -136,8 +137,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     get: (key: string): string | null => (storage.sql.exec("SELECT value FROM do_state WHERE key = ?", key).toArray()[0]?.value as string | undefined) ?? null,
     set: (key: string, value: string): void => { storage.sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value); },
   };
-  // The stand-in bank: the one this object kept, when it has been here before.
-  const bank = standInBank({ load: () => state.get("bank"), save: (text) => state.set("bank", text) });
+  // The stand-in bank: the one this object kept, when it has been here before; kept as it acts (2 Dec), so an object
+  // that dies inside a payment comes back with the bank that did what the ledger recorded, as a bank outside would.
+  const bankStore = { load: () => state.get("bank"), save: (text: string) => state.set("bank", text) };
+  const bank = keptAsItActs(standInBank(bankStore), bankStore);
   const keepBank = () => state.set("bank", bankToText(bank));
   const blobs = env.DOCS ? r2Blobs(env.DOCS) : sqlBlobs(sql);
   const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date());
@@ -185,7 +188,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     ...withClaude(env, sql, tenantId),
     // The hands-on demo: the sample invoices, and a visitor's test company holds at most 8 documents.
     // Speed (12 Nov): on Pay no Claude review note for a try company; code writes it (the Payer agent's reason is on screen).
-    samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: 8, reviewNoteOnPay: false, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, companyDefaults: TRY_DEMO_DEFAULTS } : { companyDefaults: env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS }),
+    // Open item A: a try company's approvals are held for its Pay step (cloud/src/engine/routes.ts), so its resume never begins one.
+    samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: 8, reviewNoteOnPay: false, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, companyDefaults: TRY_DEMO_DEFAULTS, approvalsHeldForPay: true } : { companyDefaults: env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS }),
     // Speed (13 Nov, the owner's yes): the Payer proposes while the invoice is filed; Pay reads that answer when it is
     // finished and the plan is the same case. Its calls count against the same caps, and it runs only with room to spare.
     earlyPayer: true,
@@ -214,7 +218,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
       (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms })),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
-    passkeyStart: async (rp) => host.passkeyStart(rp && rpAllowed(rp, own) ? { rpId: rp.rpId, origin: rp.origin } : undefined),
+    passkeyStart: async (rp, add) => host.passkeyStart(rp && rpAllowed(rp, own) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined),
     passkeyFinish: async (a) => host.passkeyFinish(a),
     securityKeyStart: async (a) => host.securityKeyStart({ label: a.label, ...(a.rp && rpAllowed(a.rp, own) ? { rp: { rpId: a.rp.rpId, origin: a.rp.origin } } : {}) }),
     securityKeyFinish: async (a) => host.securityKeyFinish(a),
@@ -231,6 +235,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     vaultFiles: async () => host.vaultFiles(),
     vaultFile: async (path) => host.vaultFile(path),
     forgetPasskey: async (person) => host.forgetPasskey(person),
+    revokeKey: async (a) => host.revokeKey(a),
     samples: async () => host.samples(),
     uploadSample: async (key) => host.uploadSample(key),
     clearHold: async (id) => host.clearHold(id),
@@ -265,8 +270,16 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // The object does this itself (it must also forget this host); here for the interface's sake.
     wipe: async () => { await storage.deleteAll(); },
   };
+  // Open item A: a restart's resume, for the object's alarm only (not one of the actions the Worker may ask for): each
+  // proposal at the bank it was planned at (src/engine/awxActions.ts), the bank kept after it, its checkpoint anchored.
+  // Items D and E in the Cloud: the hourly reconciliation of the payouts open at Airwallex, for the object's alarm only,
+  // reads only (src/payouts/reconcileOpen.ts through src/engine/awxActions.ts); the simulated bank is never read.
+  const restart = anchoring({
+    resume: async () => kept(acts.resume()),
+    reconcile: async () => ({ adopted: (await acts.reconcile()).adopted.filter((a) => a.outcome === "adopted").length }),
+  }, checkpoints);
   // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too.
-  return { api: anchoring(api, checkpoints) };
+  return { api: anchoring(api, checkpoints), resume: restart.resume, pending: () => host.resumable(), reconcile: restart.reconcile, reconcilable: () => acts.reconcilable() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */
