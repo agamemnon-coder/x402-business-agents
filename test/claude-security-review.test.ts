@@ -47,4 +47,10 @@ describe("the AI security review", () => {
     for (const w of ["prompt injection", "fork", "not a required check", "KIT11_ANTHROPIC_API_KEY", "Test money only"]) expect(doc).toContain(w);
     expect(readFileSync("docs/security/README.md", "utf8")).toContain("(ai-security-review.md)");
   });
+  it("keeps no findings artifact; audits egress, and says why it cannot block yet (apt and pip hosts the action reaches)", () => {
+    const review = job.steps.find((s) => s.uses?.startsWith("anthropics/"))!;
+    expect(review.with?.["upload-results"]).toBe(false);
+    expect(job.steps[0]!.with?.["egress-policy"]).toBe("audit");
+    expect(text).toContain("# Audit, not block (v1.7.0 review): the action runs `apt-get update`");
+  });
 });

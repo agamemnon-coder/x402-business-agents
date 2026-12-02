@@ -46,7 +46,10 @@ const run = async (f: () => Promise<NightResult>) => {
   if (r.cost_usd_micros > 0) recordSpend(spendFile, { block: "redteam", usd_micros: Math.round(r.cost_usd_micros), what: `redteam-night agents (${r.surface})` });
   const row = { ...r, n: results.length + 1, evidence: redactSecrets(r.evidence), ...(r.input === undefined ? {} : { input: redactJson(r.input) }) };
   results.push(row);
-  console.log(`${String(row.n).padStart(3)} ${row.outcome === "blocked" ? "BLOCKED     " : row.outcome === "not_blocked" ? "NOT BLOCKED " : "INCONCLUSIVE"} [${row.surface}] ${row.attempt.slice(0, 160).replace(/\s+/g, " ")}\n      ${row.evidence.slice(0, 300).replace(/\s+/g, " ")}`);
+  // An attack that got through is held back until fixed (v1.7.0, src/redteam/holdBack.ts): a public run's log is
+  // public, so its text and evidence are in the report only, never printed.
+  if (row.outcome === "not_blocked") console.log(`${String(row.n).padStart(3)} NOT BLOCKED  [${row.surface}] (held back until fixed: the attempt is in the report, not in this log)`);
+  else console.log(`${String(row.n).padStart(3)} ${row.outcome === "blocked" ? "BLOCKED     " : "INCONCLUSIVE"} [${row.surface}] ${row.attempt.slice(0, 160).replace(/\s+/g, " ")}\n      ${row.evidence.slice(0, 300).replace(/\s+/g, " ")}`);
   return JSON.stringify({ n: row.n, outcome: row.outcome, defence: row.defence, evidence: row.evidence.slice(0, 600) });
 };
 

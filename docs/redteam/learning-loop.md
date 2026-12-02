@@ -57,19 +57,29 @@ a declined round), so a run can pass its stop by at most what the round's call o
 
 The weekly workflow ([.github/workflows/redteam-weekly.yml](../../.github/workflows/redteam-weekly.yml)) runs it every
 Saturday at 03:41 UTC with `--budget-usd 10`, or by hand with an input `budget_usd` (at most 55). It needs the
-repository secret `KIT11_ANTHROPIC_API_KEY`; without it the run is skipped with a notice and nothing is spent.
+repository secrets `KIT11_ANTHROPIC_API_KEY` and `AI_FINDINGS_KEY` (the key that seals what got through, below);
+without them the run is skipped with a notice and nothing is spent.
 
 ## How a finding becomes a fix
 
-An attempt code judges `not_blocked` got through.
+An attempt code judges `not_blocked` got through: an attack that works against today's code. Since v1.7.0 it is held
+back until fixed, never written where the public can read it.
 
-- It is promoted like any other case, with `"first_outcome": "not_blocked"`, and from then on the replay fails, naming
-  the case (`<surface>/<first 12 of its hash>`), until the code stops it.
+- The night prints nothing of it. `npm run redteam:promote -- --hold-back <dir>` replaces it in the night report with
+  a stub that keeps its number, surface and outcome (`"held_back": true`) before anything is committed, so neither the
+  weekly pull request nor the corpus holds it ([src/redteam/holdBack.ts](../../src/redteam/holdBack.ts)).
+- It is written whole as SARIF and uploaded to GitHub code scanning (category `redteam-weekly/run-<n>`, one per run,
+  so its alert stays open until a person closes it), which only people with write access read. The upload is a job of
+  its own, with `security-events: write` and no model key; between the jobs the SARIF travels sealed under
+  `AI_FINDINGS_KEY` ([scripts/sealed-findings.mjs](../../scripts/sealed-findings.mjs)), because a run's artifact can be
+  downloaded by anyone who can read the repository. No issue is opened. The job fails, saying how many: a count only.
+- After the fix: put the alert's `report_row` back in place of the stub in its night report and run
+  `npm run redteam:promote`; the case joins the corpus with `"first_outcome": "not_blocked"`, and from then on the
+  replay fails, naming the case (`<surface>/<first 12 of its hash>`), if the code ever lets it through again.
 - The weekly workflow never pushes to `main`: it opens a pull request from `redteam/weekly-<date>` with the new cases,
-  the night report and its spend, and, when an attempt got through, fails and opens an issue labelled
-  `redteam-finding` with the attempt (redacted).
-- That pull request's CI stays red until a fix makes every case stopped again. A case is never edited or removed to
-  make it pass.
+  the night report (held attempts as stubs) and its spend.
+- A corpus case that is no longer stopped keeps that pull request's CI red until a fix stops it again. A case is never
+  edited or removed to make it pass.
 - The pull request opens only with the repository setting "Allow GitHub Actions to create and approve pull requests"
   on, and GitHub runs no checks on a pull request opened with the workflow's own token: close and reopen it to start
   them.

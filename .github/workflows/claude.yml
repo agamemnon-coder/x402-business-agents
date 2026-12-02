@@ -8,13 +8,25 @@
 # Who can start it: only a comment or an issue whose author is the repository's OWNER, a MEMBER of its organisation or
 # a COLLABORATOR (the event's author_association). A stranger's text never starts a run: a model that can push code
 # must not take instructions from just anyone (prompt injection). The action checks write access again itself, refuses
-# bots, and skips a pull request from a fork (allow_fork_prs: "false").
+# bots, and skips a pull request from a fork (allow_fork_prs: "false"). A trusted trigger can still carry untrusted
+# text: of the thread, Claude reads earlier comments only from the maintainer and its own App (include_comments_by_actor),
+# but the issue's or pull request's own title and body are read whoever wrote them, so a maintainer who writes @claude
+# under a stranger's issue hands Claude that stranger's text (docs/ai-engineering.md).
+#
+# What it may run without asking: fixed commands that run no code from the checkout, `npm ci --ignore-scripts` (no
+# lifecycle scripts) and `npx tsc --noEmit -p .`. Not `npm run lint` or the tests: package.json, eslint.config.js and
+# every test file are files Claude can edit, so running them would run whatever it wrote, in the job that holds the
+# key and the App's token. The lint and the tests run in CI on the pull request, which holds no secret.
 #
 # Tokens: this job's own token only reads (the checkout, and the pull request's CI results). id-token: write lets the
 # action trade the run's OIDC token for a short-lived token of the Claude GitHub App, which must be installed on this
 # repository (https://github.com/apps/claude); that token pushes Claude's branch and writes its comment, and the action
 # revokes it when the run ends. The App has no workflows permission, so Claude cannot change these files, and main's
 # ruleset requires a pull request, so it cannot push to main.
+# Egress is blocked but for the hosts the action needs, read in its source at the pinned SHA: Bun's release on GitHub
+# (oven-sh/setup-bun), the action's packages (bun install: npm), Claude Code (claude.ai/install.sh, then
+# downloads.claude.ai), the Anthropic API (the model and the App token exchange), the run's OIDC token, GitHub's API
+# and git; with setup-node's download (nodejs.org, GitHub) and npm for `npm ci`.
 # Bounded: claude-opus-5-5, at most 40 turns, 30 minutes. It needs the repository secret KIT11_ANTHROPIC_API_KEY;
 # until that is set the job says so and passes. Advisory, like every AI here: people review and merge.
 name: claude
@@ -45,10 +57,23 @@ jobs:
     env:
       HAS_KEY: ${{ secrets.KIT11_ANTHROPIC_API_KEY != '' }}
     steps:
-      - name: Harden the runner (audit outbound calls)
+      - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            claude.ai:443
+            downloads.claude.ai:443
+            api.anthropic.com:443
+            pipelines.actions.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
       - name: No key yet
         if: env.HAS_KEY != 'true'
         run: echo "::notice::KIT11_ANTHROPIC_API_KEY is not set as a repository secret, so @claude does not answer (docs/ai-engineering.md)."
@@ -69,8 +94,10 @@ jobs:
           trigger_phrase: "@claude"
           branch_prefix: "claude/"
           allow_fork_prs: "false"
-          # The repository's own checks (CLAUDE.md), so Claude runs them before it pushes; nothing else is pre-approved.
+          # Earlier comments in the thread only from the maintainer (GOVERNANCE.md) and Claude's own App.
+          include_comments_by_actor: "agamemnon-coder,claude[bot]"
+          # Fixed commands that run no code from the checkout (see the top); nothing else is pre-approved.
           claude_args: |
             --model claude-opus-5-5
             --max-turns 40
-            --allowedTools "Bash(npm ci),Bash(npx tsc --noEmit -p .),Bash(npm run lint),Bash(npx vitest run:*)"
+            --allowedTools "Bash(npm ci --ignore-scripts),Bash(npx tsc --noEmit -p .)"

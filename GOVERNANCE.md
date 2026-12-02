@@ -16,7 +16,9 @@
 
 > [!NOTE]
 > **One maintainer today.** Every final decision, merge and release is the maintainer's. AI coding assistants draft in
-> branches and never merge, hold a key or change a setting. The bus factor is 1; this page says where that falls short.
+> branches and never merge or change a setting; during a run, a short-lived GitHub token and the Anthropic API key are
+> in their job ([docs/ai-engineering.md](docs/ai-engineering.md)). The bus factor is 1; this page says where that falls
+> short.
 > Written 19 November 2026; the conduct role added 30 November 2026.
 
 ## The model: a single maintainer
@@ -39,7 +41,7 @@ Purser (`agamemnon-coder/x402-business-agents`) has one maintainer, the reposito
 | **Conduct moderator** | the maintainer | Receives code of conduct reports in private, acknowledges them within 3 working days, decides and hears appeals ([CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md#how-a-report-is-handled)). No second moderator yet. |
 | **Release manager** | the maintainer | Cuts versions as [docs/releasing.md](docs/releasing.md) says: SemVer from `v1.2.0`, a signed tag, attested artefacts, release notes. |
 | **Contributor** | anyone | Opens issues and pull requests that follow [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md): checks green, tests with the change, commits signed off. |
-| **AI coding assistant** | Claude sessions the maintainer starts | Drafts code, tests and docs in a branch on the maintainer's instructions; never merges, holds a key or changes a setting. |
+| **AI coding assistant** | Claude sessions the maintainer starts, and `@claude` in issues and pull requests | Drafts code, tests and docs in a branch on the maintainer's instructions; never merges or changes a setting. It keeps no key: during a run, a short-lived GitHub token and the Anthropic API key are in its job, and gone when the run ends ([docs/ai-engineering.md](docs/ai-engineering.md)). |
 | **Second maintainer** | vacant | Once filled: reviews and merges, shares triage, security response and conduct moderation, holds the continuity access below ([how to get there](#how-a-second-maintainer-joins)). |
 
 [.github/CODEOWNERS](.github/CODEOWNERS) (20 November 2026) names the code owner of the money-moving, approval and
