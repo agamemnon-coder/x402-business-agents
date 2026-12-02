@@ -5,7 +5,8 @@
 import { createPublicKey, verify } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
-import { CARD_SECRET, CARD_SIGNATURE_HEADER, cardSigner, verifyAgentCard } from "../cloud/src/cardSignature.js";
+import { CARD_SECRET, CARD_SIGNATURE_HEADER, cardSigner, keyIdOf, rawPublicKey, verifyAgentCard } from "../cloud/src/cardSignature.js";
+import * as checkpoint from "../src/audit/checkpoint.js";
 import { agentCard, discoveryRoutes } from "../cloud/src/discovery.js";
 
 const SECRET = "c2VjcmV0LWZvci10aGUtYWdlbnQtY2FyZC1vbmx5LWEtdGVzdA==";
@@ -29,6 +30,12 @@ describe("the A2A Agent Card's signature", () => {
     // One changed word and it no longer verifies; nor with another key.
     expect(verifyAgentCard({ ...card, description: `${String(card.description)}!` }, signer.publicKey)).toBe(false);
     expect(verifyAgentCard(card, cardSigner(`${SECRET}x`)!.publicKey)).toBe(false);
+  });
+
+  it("names its key as the checkpoints name theirs (the same key id and raw public key)", () => {
+    const s = cardSigner(SECRET)!;
+    expect(rawPublicKey(s.key)).toBe(checkpoint.rawPublicKey(s.key));
+    expect(keyIdOf(s.publicKey)).toBe(checkpoint.keyIdOf(s.publicKey));
   });
 
   it("is absent without the secret, or with one too short to be a key: the card says it is unsigned", () => {

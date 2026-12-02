@@ -7,9 +7,15 @@
 // The protected header carries the key id (the first 16 hex characters of SHA-256 of the raw public key, as for
 // checkpoints) and the public key as a JWK: a verifier pins the key id it trusts, never the key the card brings.
 
-import { createPrivateKey, createPublicKey, hkdfSync, sign, verify, type KeyObject } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, hkdfSync, sign, verify, type KeyObject } from "node:crypto";
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
-import { keyIdOf, rawPublicKey } from "../../src/audit/checkpoint.js";
+
+// The Worker's route table must not reach src/audit (test/cloud-engine.test.ts): the key id and the raw public key are
+// worked out here as src/audit/checkpoint.ts works them out (test/a2a-card-signature.test.ts holds the two equal).
+/** The raw public key of an Ed25519 key, base64url. */
+export const rawPublicKey = (key: KeyObject): string => String(createPublicKey(key).export({ format: "jwk" }).x);
+/** The first 16 hex characters of SHA-256 of the raw public key. */
+export const keyIdOf = (publicKey: string): string => createHash("sha256").update(Buffer.from(publicKey, "base64url")).digest("hex").slice(0, 16);
 
 export const CARD_SECRET = "PURSER_CLOUD_CARD_KEY";
 export const CARD_SIGNATURE_HEADER = "x-purser-card-signature";
