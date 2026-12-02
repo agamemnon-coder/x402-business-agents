@@ -68,7 +68,7 @@ describe("the hub, docs/integrations/README.md", () => {
       else expect({ name: r.name, label: c?.kind ?? "not in cloud/src/connections.ts" }).toEqual({ name: r.name, label: r.label });
       expect({ name: r.name, quickstart: r.quickstart.length > 10, guide: /\]\(/.test(r.guide) }).toEqual({ name: r.name, quickstart: true, guide: true });
     }
-    expect(rows.filter((r) => r.label === "planned").map((r) => r.name)).toEqual(["Peppol network (an Access Point)"]);
+    expect(rows.filter((r) => r.label === "planned").map((r) => r.name)).toEqual(["Open banking payment initiation (PSD2)", "Peppol network (an Access Point)"]);
   });
 
   it("holds every catalogue entry once, under its group's section", () => {

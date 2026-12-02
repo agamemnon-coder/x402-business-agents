@@ -178,6 +178,7 @@ flowchart LR
 - [agentos.md](agentos.md): Purser alongside Airwallex AgentOS (not an official integration): AgentOS reads and prepares, leaves transfers and FX to people; Purser's `route_money_out` and the CFO's passkey govern the money out.
 - [connect-claude.md](connect-claude.md): every client's steps (Claude, ChatGPT, Cursor, VS Code, Gemini CLI, Windsurf), OAuth and token security; the short version is [connect-any-ai.md](connect-any-ai.md).
 - [agent-api.md](agent-api.md): outside agents on the runner (the agent API, a separate MCP server for an agent's own company card) and the ERP export.
+- [mcp-firewall.md](mcp-firewall.md): the approval firewall, a proxy MCP server in front of another finance MCP server (`npm run mcp:firewall`): reads pass, money and payee changes wait for the CFO's passkey over their exact terms and are forwarded once; tested against a fake upstream only.
 - [connections.md](connections.md): the webhooks, the chat formats and the accounting exports in detail, each labelled live or format export.
 
 ### Purser Cloud, payables and the books (built after the kit)
@@ -204,6 +205,7 @@ the longer list.
 - [metal-award.md](metal-award.md): what Purser uses from Alta, and the proof on Alta testnet. [metal-review.md](metal-review.md): does Purser use metal-agent and metal-pay the way Alta intends?
 - [t0.md](t0.md): Purser's books in T:0's ledger; the posting of 10 November is [runs/2026-11-10-t0-journal-sandbox.md](runs/2026-11-10-t0-journal-sandbox.md).
 - [visa-award.md](visa-award.md): Visa Intelligent Commerce through Airwallex's Airi, in the sandbox; [visa-icc.md](visa-icc.md): Visa Intelligent Commerce Connect from public docs (access not granted, not used); [visa/](visa/) (the VIC work reviewed against Visa's published best practices) and [plans/](plans/) (design notes and research).
+- [integrations/README.md#open-banking-payment-initiation-planned-stand-in-only](integrations/README.md#open-banking-payment-initiation-planned-stand-in-only): open banking payment initiation (PSD2), planned: the rail adapter's shape, built against an in-memory stand-in; needs an aggregator contract, not connected.
 - [feedback-for-metal-and-airwallex.md](feedback-for-metal-and-airwallex.md): feedback for Alta and Airwallex.
 
 ### Business
