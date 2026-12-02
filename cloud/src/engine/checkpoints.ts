@@ -41,6 +41,9 @@ import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { recordSecurityEvent } from "../securityLog.js";
 import type { Sql } from "../store.js";
 
+/** A /try visitor's test company (cloud/src/try/start.ts TRY_PREFIX; not imported, to keep the engine free of /try). */
+const TRY_TENANT_PREFIX = "t_try_";
+
 export const CHECKPOINT_SECRET = "PURSER_CLOUD_CHECKPOINT_KEY";
 export const CHECKPOINT_SECRET_PREVIOUS = "PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS";
 
@@ -83,7 +86,10 @@ async function recordReset(sql: Sql, tenantId: string, r: { reason: CheckpointRe
   try {
     await sql.exec(RESETS_TABLE);
     await sql.run("INSERT OR IGNORE INTO engine_checkpoint_resets (tenant_id, id, at, reason, stored, key_id, told_at) VALUES (?, ?, ?, ?, ?, ?, NULL)", [tenantId, id, iso, r.reason, r.stored, r.keyId]);
-    await recordSecurityEvent(sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: "audit_checkpoint_reset", reason: r.reason, stored: r.stored, key_id: r.keyId } }, now, alarmRules(undefined));
+    // A /try visitor's new test company starts its checkpoints on every visit: recorded and told, but no alarm (v1.7.0;
+    // it filled the live demo's alarm count). Any other start afresh, on any company, still raises one.
+    const expected = r.reason === "first_use" && tenantId.startsWith(TRY_TENANT_PREFIX);
+    await recordSecurityEvent(sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", detail: { what: "audit_checkpoint_reset", reason: r.reason, stored: r.stored, key_id: r.keyId, ...(expected ? { alarm: "no: a /try company's first use is expected" } : {}) } }, now, expected ? [] : alarmRules(undefined));
     const told = await tellEveryOwner({ sql, ...notice }, tenantId, { kind: "audit.checkpoint_reset", actor: "purser", detail: { reason: r.reason, stored_checkpoints: String(r.stored), key_id: r.keyId }, hook: "security.audit_checkpoint_reset" }, now);
     if (told.event_id) await sql.run("UPDATE engine_checkpoint_resets SET told_at = ? WHERE tenant_id = ? AND id = ?", [iso, tenantId, id]);
   } catch (e) {

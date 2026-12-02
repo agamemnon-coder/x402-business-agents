@@ -33,6 +33,7 @@ import type { AwxReadBinding } from "./awxLive.js";
 import type { AwxReadPort } from "./claude/awxCodemode.js";
 import type { CardsPort } from "./agentCards.js";
 import { passConfigFrom } from "./walletPass.js";
+import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
 
 export interface Bindings {
   DB: D1Like;
@@ -216,6 +217,9 @@ function envOf(b: Bindings): CloudEnv {
 
 export default {
   async fetch(req: Request, b: Bindings, ctx?: Waits): Promise<Response> {
+    // Plain http goes to https before anything else (v1.7.0; never a local host: ../../src/lib/httpsRedirect.ts).
+    const toHttps = httpsRedirect(req);
+    if (toHttps) return toHttps;
     // The passkeys' relying party and the same-origin check follow the request's host when it is allowed (./hostOrigin.ts).
     const env = forRequest(envOf(b), req);
     // Work that may finish after the answer (approval alerts after a runner's push, final review S4).

@@ -599,6 +599,11 @@ jobs:
         run: |
           npm sbom --sbom-format cyclonedx --omit dev > sbom.cdx.json
           node -e 'const d=require("./sbom.cdx.json"); if (d.bomFormat !== "CycloneDX" || !d.components.length) process.exit(1); console.log(d.components.length, "components")' | tee -a "$GITHUB_STEP_SUMMARY"
+      # v1.7.0: the committed SBOM is the lockfile's. Only serialNumber and the timestamp, which npm randomises, are set
+      # aside; any other difference fails. Fix: npm run sbom, in a checkout whose folder is named x402-business-agents
+      # (npm writes the folder's name for the root, and CI's checkout has that name).
+      - name: The committed SBOM matches the lockfile (docs/security/sbom.cdx.json)
+        run: node scripts/sbom-reproducible.mjs compare docs/security/sbom.cdx.json sbom.cdx.json
       # The three code trees: the runner (src), the relay Worker (worker/src) and Purser Cloud (cloud/src, since 30
       # November; its first scan found nothing). The summary gives the files scanned per tree, and the job fails if one
       # of them had none, as it does on any finding or with no rules loaded. A SARIF copy goes to code scanning.

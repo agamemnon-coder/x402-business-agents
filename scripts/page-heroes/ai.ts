@@ -21,8 +21,8 @@ export const FACTS = {
   payablesAgents: ["Reader", "Checker", "Coder", "Payer"],
   /** .github/workflows/claude.yml: who may start @claude (the event's author_association), its turns and minutes. */
   mention: { workflow: ".github/workflows/claude.yml", action: "anthropics/claude-code-action", associations: ["OWNER", "MEMBER", "COLLABORATOR"], turns: 40, minutes: 30, app: "https://github.com/apps/claude" },
-  /** .github/workflows/claude-security-audit.yml: when it runs, its label, its turns and minutes, its tools. */
-  audit: { workflow: ".github/workflows/claude-security-audit.yml", action: "anthropics/claude-code-action", cron: "23 5 * * 1", label: "ai-security-audit", turns: 50, minutes: 40, tools: ["Read", "Grep", "Glob"] },
+  /** .github/workflows/claude-security-audit.yml: when it runs, its code scanning category, its turns and minutes, its tools. */
+  audit: { workflow: ".github/workflows/claude-security-audit.yml", action: "anthropics/claude-code-action", cron: "23 5 * * 1", category: "claude-security-audit", turns: 50, minutes: 40, tools: ["Read", "Grep", "Glob"] },
   /** .github/workflows/claude-security-review.yml. */
   review: { workflow: ".github/workflows/claude-security-review.yml", action: "anthropics/claude-code-security-review" },
   /** .github/workflows/redteam-weekly.yml: the weekly red team's day. */
@@ -40,7 +40,7 @@ export const PRODUCT: Card[] = [
 export const AROUND: Card[] = [
   { n: "5", ic: "api", title: "Security review on every PR", code: "claude-code-security-review · own branches" },
   { n: "6", ic: "chat", title: "@claude in issues and PRs", code: `${FACTS.mention.associations.join(" · ")} only` },
-  { n: "7", ic: "log", title: "A weekly AI security audit", code: `read-only · one issue: ${FACTS.audit.label}` },
+  { n: "7", ic: "log", title: "A weekly AI security audit", code: "read-only · to code scanning, not public" },
   { n: "8", ic: "shield", title: "CodeQL, Semgrep, OSV, gitleaks", code: "the pattern scanners beside the model" },
 ];
 export const MIDDLE = { title: "People decide", code: "the CFO signs the money · a maintainer merges" } as const;
@@ -98,7 +98,7 @@ ${cards(c, AROUND, top2)}
   return frame(c, 640, end2 + 58, ALT, body);
 }
 
-export const ALT = `Claude in the product and around the code. In the product: 1, agents propose and code checks (${FACTS.payablesAgents.join(", ")}, under src/ap); 2, the MCP server reads the books for any MCP client and cannot approve or pay; 3, a hostile model, a script in Claude's place, on every change, and code refuses its calls; 4, the red team, Claude Opus attacking weekly with each attack kept as a test, and held-out evals. In the middle, people decide: the CFO signs the money and a maintainer merges the code; the AI advises. Around the code: 5, Claude's security review on every pull request from the repository's own branches; 6, @claude in issues and pull requests, for ${FACTS.mention.associations.join(", ")} only; 7, a weekly read-only AI security audit that keeps one issue, labelled ${FACTS.audit.label}; 8, CodeQL, Semgrep, OSV-Scanner and gitleaks beside the model. Forks never reach a model, the key is a repository secret, test money only.`;
+export const ALT = `Claude in the product and around the code. In the product: 1, agents propose and code checks (${FACTS.payablesAgents.join(", ")}, under src/ap); 2, the MCP server reads the books for any MCP client and cannot approve or pay; 3, a hostile model, a script in Claude's place, on every change, and code refuses its calls; 4, the red team, Claude Opus attacking weekly with each attack kept as a test, and held-out evals. In the middle, people decide: the CFO signs the money and a maintainer merges the code; the AI advises. Around the code: 5, Claude's security review on every pull request from the repository's own branches; 6, @claude in issues and pull requests, for ${FACTS.mention.associations.join(", ")} only; 7, a weekly read-only AI security audit whose findings go to code scanning (category ${FACTS.audit.category}), for people with write access only; 8, CodeQL, Semgrep, OSV-Scanner and gitleaks beside the model. Forks never reach a model, the key is a repository secret, test money only.`;
 
 /** The pictures this script draws: the page's dark and light SVG. */
 export const aiSvgs = (): Record<string, string> => ({ [pageFile(SLUG, "dark")]: aiSvg("dark"), [pageFile(SLUG, "light")]: aiSvg("light") });
@@ -110,7 +110,7 @@ export const HEADER = pageHeader(PAGE, "AI engineering: Claude in the product an
     "[![claude-security-review](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/claude-security-review.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/claude-security-review.yml)",
     badge("model", FACTS.model, "d97757", `Model: ${FACTS.model}`, "#the-ai-around-the-code"),
     badge("@claude", FACTS.mention.associations.join(" · "), "5996f9", `@claude: ${FACTS.mention.associations.join(", ")} only`, "#claude-in-issues-and-pull-requests"),
-    badge("weekly audit", "read-only · one issue", "0ea5e9", "The weekly AI security audit: read-only, one issue", "#the-weekly-ai-security-audit"),
+    badge("weekly audit", "read-only · code scanning", "0ea5e9", "The weekly AI security audit: read-only, findings to code scanning", "#the-weekly-ai-security-audit"),
     badge("money", "test only", "f59e0b", "Test money only", "../README.md#built-with")],
   [["In the product", "#the-ai-in-the-product"], ["Around the code", "#the-ai-around-the-code"], ["@claude", "#claude-in-issues-and-pull-requests"], ["Weekly audit", "#the-weekly-ai-security-audit"], ["Limits", "#the-limits-said-plainly"], ["Set up", "#what-the-owner-sets-up-once"]]);
 export const TOP = `${HEADER}\n\n${pagePicture(SLUG, dirname(PAGE), ALT)}`;

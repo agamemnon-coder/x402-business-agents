@@ -79,11 +79,13 @@ describe("the root group's page pictures", () => {
 });
 
 describe("what the pictures and the badges state is the code's and the records'", () => {
-  it("GOVERNANCE.md: the 11 required checks are CI jobs, one code owner, the DCO check advisory, the second maintainer vacant", () => {
+  it("GOVERNANCE.md: the 13 required checks are CI jobs, one code owner, the DCO check advisory, the second maintainer vacant", () => {
     const md = read("GOVERNANCE.md").replace(/\s+/g, " ");
     const g = FACTS.governance;
     expect(md).toContain(`requires ${g.requiredChecks.length} checks: ${g.requiredChecks.slice(0, -1).map((c) => `\`${c}\``).join(", ")} and \`${g.requiredChecks.at(-1)}\``);
-    const jobs = ["ci", "dco", "threat-model"].flatMap((w) => [...read(`.github/workflows/${w}.yml`).matchAll(/^ {2}([a-z0-9_-]+):\s*$/gm)].map((m) => m[1]!));
+    // A check is named by its job's id, or by its name: where one is set (dependency-review.yml's "Dependency review").
+    const jobs = ["ci", "dco", "threat-model", "dependency-review", "windows"].flatMap((w) => [...read(`.github/workflows/${w}.yml`).matchAll(/^ {2}([a-z0-9_-]+):\s*$|^ {4}name: (.+)$/gm)].map((m) => (m[1] ?? m[2])!.trim()));
+    expect(g.requiredChecks).toHaveLength(13);
     for (const c of g.requiredChecks) expect({ c, job: jobs.includes(c) }).toEqual({ c, job: true });
     const owners = new Set(read(".github/CODEOWNERS").split("\n").filter((l) => l.trim() && !l.startsWith("#")).flatMap((l) => l.trim().split(/\s+/).slice(1)));
     expect([...owners]).toEqual([g.owner]);

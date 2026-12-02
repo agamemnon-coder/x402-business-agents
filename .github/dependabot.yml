@@ -18,12 +18,18 @@
 #   new compiler is a deliberate change by a person, with the bytecode recompiled and the records updated.
 # - test/interop/tap-ref-cdn-proxy.package-lock.json has no package.json beside it (it is copied into Visa's reference
 #   proxy at run time), so Dependabot cannot read it; OSV-Scanner checks it daily (osv-scanner.yml).
+#
+# Since v1.7.0 also the fuzzer's npm (fuzz/) and the Python client's build tools (sdk/python/build-requirements.txt,
+# hashed), and every entry waits five days after a release before proposing it (cooldown; Dependabot's own default is
+# three): a release pulled for being malicious is usually pulled within days. Security updates do not wait.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     open-pull-requests-limit: 5
     groups:
       npm-minor-and-patch:
@@ -35,6 +41,8 @@ updates:
     directory: /worker
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     open-pull-requests-limit: 5
     groups:
       worker-minor-and-patch:
@@ -43,6 +51,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     groups:
       actions:
         patterns: ["*"]
@@ -50,6 +60,8 @@ updates:
     directory: /test/interop
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     open-pull-requests-limit: 3
     groups:
       tap-interop-python:
@@ -58,7 +70,29 @@ updates:
     directory: /integrations/n8n
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 5
     open-pull-requests-limit: 3
     groups:
       n8n-node:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /fuzz
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      fuzz:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /sdk/python
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      python-client-build:
         patterns: ["*"]

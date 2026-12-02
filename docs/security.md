@@ -527,7 +527,8 @@ Seven findings of a security review of Purser Cloud, each fixed with a test that
   confirmation reached at least one alert target; reaching none (failed, capped, no target, or the dispatch never
   finishing) leaves it held past its window, shown in `GET /v1/engine` (`cancel_window.held`). A confirmation that
   reached no one, or any that failed or was capped, is an `integrity.alarm` (one raises an alarm) and is told to every
-  owner. A signed-in approver releases a held payment (`POST /v1/engine/proposals/{id}/release`) or cancels it.
+  owner; on a /try visitor's test company, which has no alert target, one that reached no target is recorded and told
+  but raises no alarm (v1.7.0; `test/try-integrity-noise.test.ts`). A signed-in approver releases a held payment (`POST /v1/engine/proposals/{id}/release`) or cancels it.
 - **The sealing key rotates** (`cloud/src/sealed.ts`, `cloud/src/sealedFields.ts`; `test/cloud-seal-rotation.test.ts`).
   Values are sealed as `v2.<key id>.<iv>.<ciphertext>` under an HKDF-SHA256 subkey per purpose (OAuth tokens, the
   company's fields); `v1` values still open. `OAUTH_TOKEN_KEY_PREVIOUS` opens and never seals; the daily job seals every
@@ -539,7 +540,9 @@ Seven findings of a security review of Purser Cloud, each fixed with a test that
   owner set to 0, an anchor missing while checkpoints are stored) is a critical `integrity.alarm`, an
   `audit.checkpoint_reset` event told to every owner, and listed in `GET /v1/engine` (`audit_checkpoints.resets`). Each
   new checkpoint goes to the company's signed webhook as `audit.checkpoint` (number, hash, previous, signature, public
-  key), a copy the customer keeps outside Purser; `GET /v1/audit/checkpoint-keys` lists the public keys.
+  key), a copy the customer keeps outside Purser; `GET /v1/audit/checkpoint-keys` lists the public keys. A /try
+  visitor's new test company starts its checkpoints on every visit: that first use is recorded and told but raises no
+  alarm (v1.7.0); any other start afresh on it still does.
 - **Company engines made from now on live in the EU** (`cloud/src/engine/placement.ts`, `cloud/src/engine/client.ts`;
   `test/cloud-engine-placement.test.ts`). A company made now is recorded in D1 (`engine_placements`) and its Durable
   Object made through `ENGINE.jurisdiction("eu")` (`ENGINE_JURISDICTION`, `eu` unless set to `global`). A company made

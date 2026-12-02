@@ -44,10 +44,11 @@ Links point to `main`; they resolve once this page is merged.
    approving reviews. This needs a second person with review rights (the same blocker as gold's `two_person_review`,
    [openssf-gold.md](openssf-gold.md#what-blocks-gold-30-november-2026)). Answer Not met.
 3. **Not met, `OSPS-VM-05.03` (level 3): every change checked against a policy for known-vulnerable and malicious
-   dependencies, and blocked.** `npm audit` (in the required job `test`) blocks known vulnerabilities, but the
-   dependency-review check (high and critical, licences) is not among the ruleset's required checks, and nothing
-   checks for malicious packages separately from the advisory database. To meet it: add `Dependency review` to the
-   required checks of the ruleset *main protection*. Then answer Met.
+   dependencies, and blocked.** `npm audit` (in the required job `test`) blocks known vulnerabilities, and the
+   dependency-review check (high and critical, licences) is a required check of the ruleset *main protection* (read
+   from GitHub's API on 2 December 2026). What is left: nothing checks for malicious packages separately from the
+   advisory database. To meet it: a check for malicious packages on every change (for example OSV-Scanner's
+   malicious-package data, or a package firewall), blocking. Then answer Met.
 4. **Owner checks** (a session cannot read these settings):
    - `OSPS-AC-01.01`: two-factor authentication on your GitHub account (checked by you on 19 November 2026,
      [openssf-gold.md](openssf-gold.md#2-check-two-factor-authentication-require_2fa-secure_2fa)); confirm it is still on.
@@ -101,7 +102,7 @@ Links point to `main`; they resolve once this page is merged.
 | `OSPS-GV-01.02` roles and responsibilities | Met | [GOVERNANCE.md](../../GOVERNANCE.md#roles-and-responsibilities). |
 | `OSPS-GV-03.02` requirements for acceptable contributions | Met | [CONTRIBUTING.md](../../CONTRIBUTING.md#the-rules-this-repository-keeps), [Code review](../../CONTRIBUTING.md#code-review). |
 | `OSPS-LE-01.01` contributors assert authorisation on every commit | **Not met** | The DCO is asked for ([CONTRIBUTING.md](../../CONTRIBUTING.md#sign-off-developer-certificate-of-origin)) but the check is advisory and most commits carry no sign-off. Owner action 1. |
-| `OSPS-QA-03.01` status checks pass before commits reach main | Met | The ruleset requires 11 checks (`test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`, `formal-dafny`, `reuse`, `sign-off`, `threat-model`). |
+| `OSPS-QA-03.01` status checks pass before commits reach main | Met | The ruleset requires 13 checks (`test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`, `formal-dafny`, `reuse`, `sign-off`, `threat-model`, `Dependency review`, `verify-windows`; read from GitHub's API on 2 December 2026). |
 | `OSPS-QA-06.01` an automated test suite before a change is accepted | Met | The full suite runs in the required job `test` on every pull request ([ci.yml](../../.github/workflows/ci.yml)). |
 | `OSPS-SA-01.01` design documentation | Met | [docs/architecture.md](../architecture.md), [docs/how-it-works.md](../how-it-works.md). |
 | `OSPS-SA-02.01` external interfaces | Met | [docs/agent-api.md](../agent-api.md), [openapi/](../../openapi/), [docs/mcp.md](../mcp.md). |
@@ -132,6 +133,6 @@ Links point to `main`; they resolve once this page is merged.
 | `OSPS-VM-04.02` VEX for vulnerabilities that do not affect the project | Met | [vex/purser.openvex.json](vex/purser.openvex.json). |
 | `OSPS-VM-05.01` remediation threshold for SCA findings | Met | [docs/security/README.md](README.md#the-supply-chain-details): high and critical runtime advisories fail dependency review; any `npm audit` advisory fails CI unless `.audit-allow.json` accepts it (development tools only, with an expiry). |
 | `OSPS-VM-05.02` SCA violations addressed before release | Met | A release is tagged from `main`, where `npm audit` (job `test`) must be green; release notes list every vulnerability fixed ([docs/releasing.md](../releasing.md#making-a-release)). |
-| `OSPS-VM-05.03` changes checked against known-vulnerable and malicious dependencies, and blocked | **Not met** | `npm audit` blocks (required job `test`); dependency review is not a required check. Owner action 3. |
+| `OSPS-VM-05.03` changes checked against known-vulnerable and malicious dependencies, and blocked | **Not met** | `npm audit` blocks (required job `test`) and `Dependency review` is a required check (2 December 2026); no separate check for malicious packages. Owner action 3. |
 | `OSPS-VM-06.01` remediation threshold for SAST findings | Met | Semgrep is blocking: any finding fails the required job `security` ([docs/security/README.md](README.md#the-supply-chain-details), "Static analysis"). |
 | `OSPS-VM-06.02` changes checked against SAST policy, and blocked | Met | Semgrep in the required job `security`, with the project's own rules (`.semgrep/purser.yml`); CodeQL in code scanning. |

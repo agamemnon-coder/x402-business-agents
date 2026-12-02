@@ -4,6 +4,7 @@
 // the Claude GitHub App's short-lived token), Harden-Runner first, no kept credentials, bounded, and a job that passes
 // with a notice when the key is not set. CLAUDE.md gives it the repository's rules.
 import { existsSync, readFileSync } from "node:fs";
+const read = (p: string) => readFileSync(p, "utf8");
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
@@ -77,8 +78,32 @@ describe("@claude in issues and pull requests", () => {
     expect(job["timeout-minutes"]).toBeLessThanOrEqual(30);
     expect(wf.concurrency["cancel-in-progress"]).toBe(false);
     const allowed = /--allowedTools "([^"]+)"/.exec(args)![1]!.split(",");
-    expect(allowed).toEqual(["Bash(npm ci)", "Bash(npx tsc --noEmit -p .)", "Bash(npm run lint)", "Bash(npx vitest run:*)"]);
-    expect(args).not.toMatch(/bypassPermissions|dangerously/);
+    // Fixed commands only, none of which runs code from the checkout: no wildcard, no lifecycle scripts (npm ci
+    // --ignore-scripts), no package.json script or test file Claude could have edited itself (npm run lint, vitest);
+    // the tests and the lint run in CI on the pull request, which holds no secret.
+    expect(allowed).toEqual(["Bash(npm ci --ignore-scripts)", "Bash(npx tsc --noEmit -p .)"]);
+    for (const a of allowed) expect(a).not.toMatch(/[*:]\)$|:\*/);
+    expect(args).not.toMatch(/vitest|npm run|bypassPermissions|dangerously/);
+  });
+
+  it("blocks egress but for the hosts the action needs, read in its source at the pinned SHA", () => {
+    const h = job.steps[0]!;
+    expect(h.with?.["egress-policy"]).toBe("block");
+    const hosts = String(h.with?.["allowed-endpoints"]).trim().split(/\s+/).sort();
+    expect(hosts).toEqual([
+      "api.anthropic.com:443", "api.github.com:443", "claude.ai:443", "downloads.claude.ai:443", "github.com:443", "nodejs.org:443",
+      "objects.githubusercontent.com:443", "pipelines.actions.githubusercontent.com:443", "raw.githubusercontent.com:443",
+      "registry.npmjs.org:443", "release-assets.githubusercontent.com:443", "token.actions.githubusercontent.com:443",
+    ]);
+    for (const x of ["api.anthropic.com:443", "github.com:443", "api.github.com:443", "registry.npmjs.org:443", "objects.githubusercontent.com:443"]) expect(hosts).toContain(x);
+    expect(text).not.toMatch(/allowed-endpoints: \|/);
+  });
+
+  it("reads earlier comments in the thread only from the maintainer and Claude's own App; says the rest is still read", () => {
+    expect(action.with?.include_comments_by_actor).toBe("agamemnon-coder,claude[bot]");
+    expect(read("GOVERNANCE.md")).toContain("**[@agamemnon-coder](https://github.com/agamemnon-coder)**");
+    expect(text).toContain("the issue's or pull request's own title and body are read whoever wrote them");
+    expect(read("docs/ai-engineering.md")).toContain("A trusted trigger can still carry untrusted text");
   });
 
   it("puts no event text inside a script: no run step reads the comment, the issue or the pull request", () => {
@@ -91,6 +116,9 @@ describe("@claude in issues and pull requests", () => {
     for (const w of ["terms_sha256", "Test money only", "never push to `main`", "npm ci", "npx tsc --noEmit -p .", "npm run lint", "npx vitest run", "npm run proof:index", "npm run cloud:ask-pack", "HMAC", "tenant id"]) {
       expect({ w, in: md.includes(w) }).toEqual({ w, in: true });
     }
+    // Said as it is: Dependabot's and forks' pull requests get no AI review, and without the key the review passes.
+    expect(md.replace(/\s+/g, " ")).toContain("Every pull request goes through CI; those from this repository's own branches, except Dependabot's, also through the AI security review, which passes without running while the key is not set (forks never reach it)");
+    expect(md).not.toContain("Every\npull request goes through CI and the AI security review");
     for (const f of ["src/policy/approvals.ts", "src/policy/signedApproval.ts", "src/payouts/requestId.ts", "docs/assurance.md", "docs/ai-engineering.md"]) expect({ f, there: existsSync(f) }).toEqual({ f, there: true });
   });
 });

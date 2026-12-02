@@ -40,7 +40,7 @@ describe("docs/ai-engineering.md's picture and header", () => {
     }
     expect(modelName(FACTS.model)).toBe("Claude Opus 5.5");
     expect(ALT).toContain(FACTS.mention.associations.join(", "));
-    expect(ALT).toContain(FACTS.audit.label);
+    expect(ALT).toContain(FACTS.audit.category);
   });
 });
 
@@ -62,7 +62,7 @@ describe("its facts are the workflows'", () => {
     expect(md).toContain(FACTS.mention.app);
   });
 
-  it("the audit: when, its label, its tools, its turns and minutes", () => {
+  it("the audit: when, its code scanning category, its tools, its turns and minutes", () => {
     const w = wf(FACTS.audit.workflow);
     expect((w.on.schedule as { cron: string }[])[0]!.cron).toBe(FACTS.audit.cron);
     expect(md).toContain("every Monday at\n05:23 UTC");
@@ -70,7 +70,8 @@ describe("its facts are the workflows'", () => {
     expect(turns(FACTS.audit.workflow)).toBe(FACTS.audit.turns);
     expect(w.jobs.audit!["timeout-minutes"]).toBe(FACTS.audit.minutes);
     expect(md).toContain(`at most ${FACTS.audit.turns} turns and ${FACTS.audit.minutes} minutes`);
-    expect(md).toContain(`\`${FACTS.audit.label}\``);
+    expect(md).toContain(`\`${FACTS.audit.category}\``);
+    expect(read(FACTS.audit.workflow)).toContain(`category: ${FACTS.audit.category}\n`);
     expect((wf(FACTS.redteam.workflow).on.schedule as { cron: string }[])[0]!.cron).toBe(FACTS.redteam.cron);
   });
 });

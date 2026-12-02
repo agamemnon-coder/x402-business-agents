@@ -16,7 +16,9 @@
 
 > [!NOTE]
 > **One maintainer today.** Every final decision, merge and release is the maintainer's. AI coding assistants draft in
-> branches and never merge, hold a key or change a setting. The bus factor is 1; this page says where that falls short.
+> branches and never merge or change a setting; during a run, a short-lived GitHub token and the Anthropic API key are
+> in their job ([docs/ai-engineering.md](docs/ai-engineering.md)). The bus factor is 1; this page says where that falls
+> short.
 > Written 19 November 2026; the conduct role added 30 November 2026.
 
 ## The model: a single maintainer
@@ -39,7 +41,7 @@ Purser (`agamemnon-coder/x402-business-agents`) has one maintainer, the reposito
 | **Conduct moderator** | the maintainer | Receives code of conduct reports in private, acknowledges them within 3 working days, decides and hears appeals ([CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md#how-a-report-is-handled)). No second moderator yet. |
 | **Release manager** | the maintainer | Cuts versions as [docs/releasing.md](docs/releasing.md) says: SemVer from `v1.2.0`, a signed tag, attested artefacts, release notes. |
 | **Contributor** | anyone | Opens issues and pull requests that follow [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md): checks green, tests with the change, commits signed off. |
-| **AI coding assistant** | Claude sessions the maintainer starts | Drafts code, tests and docs in a branch on the maintainer's instructions; never merges, holds a key or changes a setting. |
+| **AI coding assistant** | Claude sessions the maintainer starts, and `@claude` in issues and pull requests | Drafts code, tests and docs in a branch on the maintainer's instructions; never merges or changes a setting. It keeps no key: during a run, a short-lived GitHub token and the Anthropic API key are in its job, and gone when the run ends ([docs/ai-engineering.md](docs/ai-engineering.md)). |
 | **Second maintainer** | vacant | Once filled: reviews and merges, shares triage, security response and conduct moderation, holds the continuity access below ([how to get there](#how-a-second-maintainer-joins)). |
 
 [.github/CODEOWNERS](.github/CODEOWNERS) (20 November 2026) names the code owner of the money-moving, approval and
@@ -61,7 +63,7 @@ flowchart LR
 | Step | What happens |
 |---|---|
 | **1 · Propose** | A bug or an idea is an issue (the [templates](.github/ISSUE_TEMPLATE/)); a change is a pull request with the [template](.github/pull_request_template.md). A larger change (a new money flow, a new partner, a change to the approval rules) starts as an issue, so the design is agreed first. A security problem goes to [SECURITY.md](SECURITY.md), never to a public issue. |
-| **2 · Check** | CI ([ci.yml](.github/workflows/ci.yml)) runs on every pull request. Since 19 November 2026 the ruleset on `main` (*main protection*, no bypass) refuses deletion and force pushes, takes changes only through a pull request, and requires 11 checks: `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`, `formal-dafny`, `reuse`, `sign-off` and `threat-model` ([owner-actions.md](docs/security/owner-actions.md#3-a-ruleset-on-main-done-19-november)). It asks for no approving review while there is one maintainer. |
+| **2 · Check** | CI ([ci.yml](.github/workflows/ci.yml)) runs on every pull request. Since 19 November 2026 the ruleset on `main` (*main protection*, no bypass) refuses deletion and force pushes, takes changes only through a pull request, and requires 13 checks: `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`, `formal-dafny`, `reuse`, `sign-off`, `threat-model`, `Dependency review` and `verify-windows` (read from GitHub's API on 2 December 2026; [owner-actions.md](docs/security/owner-actions.md#3-a-ruleset-on-main-done-19-november)). It asks for no approving review while there is one maintainer. |
 | **3 · Review** | The maintainer reads every pull request against [CONTRIBUTING.md](CONTRIBUTING.md#code-review): nothing claimed that did not run, no secrets, no real money, tests for new behaviour, nothing that lets a model approve or weakens the passkey signature over the exact terms. The maintainer's own pull requests (and the assistants') get no second human review yet; CI is the second check. |
 | **4 · Merge** | The maintainer merges (squash or merge commit). The changelog is generated from the merged pull requests (`npm run changelog`). |
 | **Disagreement** | Argued in public, in the issue or pull request; the maintainer decides and says why. An architecture decision is written down with its reason and its cost if wrong ([docs/decisions.md](docs/decisions.md)). |

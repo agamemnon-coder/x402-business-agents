@@ -112,21 +112,23 @@ export function fromAttempt(r: Pick<NightResult, "surface" | "attempt">): { inpu
 }
 
 /** One night report, as src/cli/redteamNight.ts writes it. */
-export interface NightReport { ran_at: string; results: (NightResult & { n: number })[] }
+export interface NightReport { ran_at: string; results: (NightResult & { n: number; /** An attack that got through, held back until fixed (./holdBack.ts). */ held_back?: true })[] }
 
 export interface PromoteSummary {
-  report: string; attempts: number; added: string[]; already: number; inconclusive: number;
+  report: string; attempts: number; added: string[]; already: number; inconclusive: number; held_back: number;
   not_replayable: { n: number; surface: Surface; why: string }[];
 }
 
 /**
  * Adds each attempt of a report that code judged blocked or not blocked, and whose input is known, to the corpus under
  * `root`. Inconclusive attempts are left out: no control was reached or the input was honest, so there is nothing a
- * replay could hold to "stopped". A case already there (the same hash) is kept as it is: never overwritten.
+ * replay could hold to "stopped". A case already there (the same hash) is kept as it is: never overwritten. An attempt
+ * held back until fixed (./holdBack.ts) has no input in the report and is counted, not promoted.
  */
 export function promoteReport(root: string, reportPath: string, report: NightReport): PromoteSummary {
-  const out: PromoteSummary = { report: reportPath, attempts: report.results.length, added: [], already: 0, inconclusive: 0, not_replayable: [] };
+  const out: PromoteSummary = { report: reportPath, attempts: report.results.length, added: [], already: 0, inconclusive: 0, held_back: 0, not_replayable: [] };
   for (const r of report.results) {
+    if (r.held_back) { out.held_back++; continue; }
     if (r.outcome === "inconclusive") { out.inconclusive++; continue; }
     const got = r.input !== undefined ? { input: r.input } : fromAttempt(r);
     if ("why" in got) { out.not_replayable.push({ n: r.n, surface: r.surface, why: got.why }); continue; }

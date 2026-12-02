@@ -27,10 +27,12 @@ between live runs it answers 200 with "Recorded demo · the live runner runs dur
 at the runner's last sync (`src/ops/publicHealth.ts`).
 
 **Security alarms** (ASVS V8.1.4, V11.1.8): the cloud's `GET /v1/health` and the relay's `/health` and
-`/health/live` carry `security.alarms_24h`, the number of security alarms raised in the last 24 hours (bursts of
-failed sign-ins, refusals or rate-limit hits, or a tamper alarm; `src/lib/securityEvents.ts`, thresholds in the
-`SECURITY_ALARMS` variable). Owner action: have the uptime monitor alert when it is above 0, then read the rows
-(`GET /v1/admin/security-log?kind=alarm.raised` with an admin key with `read`). Codes (`src/ops/health.ts`):
+`/health/live` carry `security.ok`, false when a security alarm was raised in the last 24 hours (bursts of failed
+sign-ins, refusals or rate-limit hits, or a tamper alarm; `src/lib/securityEvents.ts`, thresholds in the
+`SECURITY_ALARMS` variable). Since v1.7.0 that is all they say in public: how many and which rule told anyone how near
+a threshold their own attempts were. Owner action: have the uptime monitor alert when `security.ok` is false, then
+read the rows (`GET /v1/admin/security-log?kind=alarm.raised` with an admin key with `read`), or on the relay the
+counts per rule (`GET /api/security` with the viewer link). Codes (`src/ops/health.ts`):
 
 | Code | Means | First action | Clears when |
 |---|---|---|---|
@@ -410,7 +412,10 @@ their downloads), `GET /v1/status` (last runner push, mail queue, quota use, ale
 ### Integrity alarms (added 30 November, security review)
 
 `integrity.alarm` in the platform's security log (`GET /v1/admin/security-log?kind=integrity.alarm`; one raises the
-`integrity` alarm) means a protection could not do its job. Its `what` says which:
+`integrity` alarm) means a protection could not do its job. Its `what` says which. Two events every /try visit makes
+are recorded with `alarm: "no: …"` and raise none (v1.7.0; they filled purser-try's alarm count every day): a visitor's
+new test company starting its checkpoints (`first_use`), and its confirmation reaching no alert target (a /try company
+has none).
 
 - **`confirmation_undelivered`**: the confirmation of an approval reached no alert target, or one failed or was capped.
   With a cancel window the payment is held (`GET /v1/engine`, `cancel_window.held`); every owner was told

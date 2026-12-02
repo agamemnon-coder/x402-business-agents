@@ -32,7 +32,8 @@ those notes.
 ## Branch protection (main)
 
 Set on 19 November 2026: the ruleset *main protection* (id 27665711, active, no bypass) blocks deletion and force
-pushes, takes changes only through a pull request, and requires 11 checks: `test`, `judge`, `firefox`, `webkit`,
-`security`, `secrets`, `formal`, `formal-dafny`, `reuse`, `sign-off` (advisory: it never fails) and `threat-model`. Not
+pushes, takes changes only through a pull request, and requires 13 checks (read from GitHub's API on 2 December 2026): `test`, `judge`, `firefox`,
+`webkit`, `security`, `secrets`, `formal`, `formal-dafny`, `reuse`, `sign-off` (advisory: it never fails),
+`threat-model`, `Dependency review` and `verify-windows`. Not
 set while there is one maintainer: a required review from CODEOWNERS. What it holds, and what is left:
 [security/owner-actions.md](security/owner-actions.md#3-a-ruleset-on-main-done-19-november).

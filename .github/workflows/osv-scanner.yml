@@ -2,9 +2,12 @@
 # every pull request that changes a lockfile, and on demand. Results go to GitHub code scanning as SARIF.
 #   Product: package-lock.json and worker/package-lock.json, the code that runs and moves (test) money. Any known
 #            vulnerability fails the job.
-#   Tooling: the CI-only Semgrep install (.semgrep/requirements.txt) and the TAP interop test's copy of a third-party
-#            reference (test/interop/). Reported to code scanning, never blocking: none of it ships or runs in the
-#            payment path. Each such finding has an OpenVEX statement in docs/security/vex/ (see its README).
+#   Tooling: the CI-only Semgrep install (.semgrep/requirements.txt), the TAP interop test's copy of a third-party
+#            reference (test/interop/), and since v1.7.0 the fuzzer (fuzz/package-lock.json), the n8n node
+#            (integrations/n8n/package-lock.json, its own package) and the Python client's build tools
+#            (sdk/python/build-requirements.txt). Reported to code scanning, never blocking: none of it ships or runs in
+#            the payment path. Each such finding has an OpenVEX statement in docs/security/vex/ (see its README).
+# test/dependency-scanning.test.ts finds the lockfiles on disk and holds this list to all of them.
 # The scanner action is google/osv-scanner-action pinned by commit, with osv-scanner 2.7.1 inside its image.
 name: osv-scanner
 on:
@@ -16,6 +19,7 @@ on:
       - "**/*package-lock.json"
       - ".semgrep/requirements.txt"
       - "test/interop/tap-ref-requirements.txt"
+      - "sdk/python/build-requirements.txt"
       - ".github/workflows/osv-scanner.yml"
   push:
     branches: [main]
@@ -66,6 +70,9 @@ jobs:
             --lockfile=package-lock.json:test/interop/tap-ref-cdn-proxy.package-lock.json
             --lockfile=requirements.txt:test/interop/tap-ref-requirements.txt
             --lockfile=requirements.txt:.semgrep/requirements.txt
+            --lockfile=fuzz/package-lock.json
+            --lockfile=integrations/n8n/package-lock.json
+            --lockfile=requirements.txt:sdk/python/build-requirements.txt
       # osv-scanner exits non-zero both on findings and on a failed scan; a failed scan writes no SARIF.
       - name: Both scans completed
         run: |

@@ -381,12 +381,23 @@ async function confirmApproval(c: Ctx, confirmation: ConfirmationMessage, cooldo
       }
     }
     if (verdict.delivered && !verdict.failed && !verdict.capped) return;
-    const detail = { what: "confirmation_undelivered", proposal: confirmation.proposal_id, sent: String(verdict.sent), failed: String(verdict.failed), capped: String(verdict.capped), held: held ? "yes" : "no", reason: verdict.reason };
-    await recordSecurityEvent(c.env.sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", route: null, status: null, ip: null, detail }, c.now, alarmRules(c.env.securityAlarms));
+    const alarm = confirmationRaisesAlarm(tenantId, verdict, error);
+    const detail = { what: "confirmation_undelivered", proposal: confirmation.proposal_id, sent: String(verdict.sent), failed: String(verdict.failed), capped: String(verdict.capped), held: held ? "yes" : "no", reason: verdict.reason, ...(alarm ? {} : { alarm: "no: a /try company has no alert target" }) };
+    await recordSecurityEvent(c.env.sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", route: null, status: null, ip: null, detail }, c.now, alarm ? alarmRules(c.env.securityAlarms) : []);
     await tellEveryOwner(c.env, tenantId, { kind: verdict.delivered ? "confirmation.partly_undelivered" : "confirmation.undelivered", actor: "purser", detail: { proposal: confirmation.proposal_id, sent: detail.sent, failed: detail.failed, capped: detail.capped, held: detail.held }, hook: "security.confirmation_undelivered" }, c.now);
   })();
   if (c.env.waitUntil) c.env.waitUntil(work);
   else await work;
+}
+
+/**
+ * Whether an undelivered confirmation raises an alarm: always, except on a /try visitor's test company that has no
+ * alert target at all, where it is what every approval does (v1.7.0: it filled the live demo's alarm count). A delivery
+ * that failed or was capped, or an error, is an alarm on any company.
+ */
+export function confirmationRaisesAlarm(tenantId: string, verdict: { sent: number; failed: number; capped: number }, error: string | null): boolean {
+  const noTarget = !error && verdict.sent === 0 && verdict.failed === 0 && verdict.capped === 0;
+  return !(noTarget && isTryTenant(tenantId));
 }
 
 /** What a confirmation's deliveries add up to: delivered when at least one target got it. */
@@ -464,11 +475,12 @@ async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string
 }
 
 export const ROUTES: Route[] = [
-  { method: "GET", path: "/v1/health", summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and the security alarms raised in the last 24 hours per rule (security.alarms_24h; no company's data); 503 when something is down.", need: "public", run: async (c) => {
+  { method: "GET", path: "/v1/health", summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and whether any security alarm was raised in the last 24 hours (security.ok: false when one was, or when the database does not answer; how many and which rule only in the platform operator's security log); 503 when something is down.", need: "public", run: async (c) => {
     const h = await cloudHealth(c.env.sql, c.env.blobs, c.env.version ?? "dev");
-    // The security log's alarms of the last 24 hours (./securityLog.ts): counts per rule, no company, no address.
-    let security: Record<string, unknown> = { alarms_24h: null };
-    try { const a = await securityAlarms(c.env.sql, c.now); security = { alarms_24h: a.last_24h, rules: a.rules }; } catch { /* the database is down: d1 says so */ }
+    // The security log's alarms of the last 24 hours (./securityLog.ts), as one boolean (v1.7.0): counts per rule told
+    // anyone how near a threshold their own attempts were. The rows stay behind the platform admin's key.
+    let security = { ok: false };
+    try { security = { ok: (await securityAlarms(c.env.sql, c.now)).last_24h === 0 }; } catch { /* the database is down: d1 says so */ }
     // Which commit runs here and when it was built (scripts/deploy.ts stamps them; ASVS V1.14.4).
     return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security });
   } },

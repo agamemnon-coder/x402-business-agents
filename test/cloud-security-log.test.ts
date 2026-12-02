@@ -150,17 +150,18 @@ describe("the D1 migration", () => {
 });
 
 describe("alarms (V8.1.4, V11.1.8)", () => {
-  it("raise once per window when failures cross the threshold, and show on /v1/health as a count", async () => {
+  it("raise once per window when failures cross the threshold; /v1/health says only whether any was raised (v1.7.0)", async () => {
     c.env.securityAlarms = "auth_failures=3";
-    expect((await c.req("GET", "/v1/health")).json.security).toEqual({ alarms_24h: 0, rules: {} });
+    expect((await c.req("GET", "/v1/health")).json.security).toEqual({ ok: true });
     for (let i = 0; i < 5; i++) await c.req("GET", "/v1/me", { key: "pck_kAAAAAAAAAAAA_" + "A".repeat(43), headers: from(`192.0.2.${i}`) });
     const alarms = await rows("alarm.raised");
     expect(alarms).toHaveLength(1);
     expect(JSON.parse(alarms[0]!.detail_json)).toMatchObject({ rule: "auth_failures", threshold: 3 });
     const h = await c.req("GET", "/v1/health");
     expect(h.status).toBe(200);
-    expect(h.json.security).toEqual({ alarms_24h: 1, rules: { auth_failures: 1 } });
-    expect(JSON.stringify(h.json)).not.toMatch(/acme|192\.0\.2/);
+    // Public: a boolean, never how many or which rule (it told an attacker how close they were to a threshold).
+    expect(h.json.security).toEqual({ ok: false });
+    expect(JSON.stringify(h.json)).not.toMatch(/acme|192\.0\.2|alarms_24h|auth_failures|rules/);
   });
 
   it("a runner newly reporting tampered terms is a tamper alarm, raised at once (threshold 1)", async () => {

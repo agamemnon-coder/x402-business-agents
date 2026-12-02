@@ -193,7 +193,8 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     // Since 30 November the release, publish and deploy jobs block egress, so the note no longer says it blocks nothing.
     expect(wf).toMatch(/egress-policy: block/);
     expect(byId["e-pinned"]!.note).not.toContain("it blocks nothing yet");
-    expect(byId["e-pinned"]!.note).toContain(`${json<{ components: unknown[] }>("docs/security/sbom.cdx.json").components.length} components; v1.2.0 released with Sigstore-signed SLSA provenance`);
+    expect(byId["e-pinned"]!.note).toContain(`${json<{ components: unknown[] }>("docs/security/sbom.cdx.json").components.length} components; v1.2.0 the first release with Sigstore-signed attestations, SLSA Build Level 3 provenance on every release after it`);
+    expect(read("docs/security/README.md")).toContain("SLSA Build Level 3 provenance, for releases after `v1.2.0` only");
     expect(read("docs/security/openssf-silver.md")).toContain("First signed release: https://github.com/agamemnon-coder/x402-business-agents/releases/tag/v1.2.0");
     expect(byId["e-stride"]!.fig).toBe(String(read("docs/security.md").split("\n").filter((l) => /^\| \d+[a-z]? \| .* \| [STRIDE](, [STRIDE])* \| /.test(l)).length));
     expect(byId["e-mapping"]!.fig).toBe(String((read("docs/security/SECURITY-MAPPING.md").match(/^\| C\d+ \|/gm) ?? []).length));

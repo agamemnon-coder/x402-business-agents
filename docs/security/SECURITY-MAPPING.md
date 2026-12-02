@@ -125,7 +125,7 @@ pie showData
 
 1. No independent audit, certification or threat-led penetration test.
 2. One maintainer: no separate security role, and most changes have no second human reviewer.
-3. No signed commits yet, and the ruleset on `main` (since 19 Nov: a pull request and 11 required checks) asks for no review while there is one maintainer ([owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)).
+3. No signed commits yet, and the ruleset on `main` (since 19 Nov: a pull request and, read on 2 Dec, 13 required checks) asks for no review while there is one maintainer ([owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)).
 4. Harden-Runner blocks egress (an explicit list of hosts per job) only where releases, packages and deploys are made, and in the nightly report and the Python client's CI (since 30 Nov); every other CI job, and publish.yml's pypi job until its hosts are known, audits only.
 5. Closed on 19 Nov 2026: the release workflow attested v1.2.0 ([record](../evidence/release-v1.2.0.json)) and Harden-Runner runs in CI (audit mode).
 6. Fuzzing found 4 open property failures ([fuzzing.md](../evidence/fuzzing.md)).

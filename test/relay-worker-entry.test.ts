@@ -116,6 +116,16 @@ describe("the Worker routes each outside path to its own instance", () => {
     expect(ns.calls).toEqual([]);
   });
 
+  it("sends plain http to https first, before any instance is reached (v1.7.0); never a local host", async () => {
+    const ns = namespace();
+    for (const [p, method, code] of [["/", "GET", 301], ["/api/approve", "POST", 308], ["/health", "HEAD", 301]] as const) {
+      const res = await worker.fetch(new Request(`http://kit11.example.workers.dev${p}?q=1`, { method }), env(ns));
+      expect({ p, status: res.status, location: res.headers.get("location") }).toEqual({ p, status: code, location: `${BASE}${p}?q=1` });
+    }
+    expect(ns.calls).toEqual([]);
+    expect((await worker.fetch(new Request("http://localhost:8787/api/try"), env(ns))).status).not.toBe(301);
+  });
+
   it("answers a plain 404 when the bundle has no not-found page", async () => {
     delete PAGES.notFound;
     const res = await worker.fetch(go("/nowhere"), env());

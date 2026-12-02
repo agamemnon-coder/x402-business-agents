@@ -19,7 +19,7 @@ import { C, esc, FONT, frame, eyebrow, icon, mono, MONO, pageFile, type Pal, typ
 export const FACTS = {
   governance: {
     /** The checks the ruleset on main requires (GOVERNANCE.md), each a job in .github/workflows. */
-    requiredChecks: ["test", "judge", "firefox", "webkit", "security", "secrets", "formal", "formal-dafny", "reuse", "sign-off", "threat-model"],
+    requiredChecks: ["test", "judge", "firefox", "webkit", "security", "secrets", "formal", "formal-dafny", "reuse", "sign-off", "threat-model", "Dependency review", "verify-windows"],
     /** The one code owner in .github/CODEOWNERS. */
     owner: "@agamemnon-coder",
     /** dco.yml's BLOCKING. */
