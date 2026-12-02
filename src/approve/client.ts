@@ -1030,6 +1030,17 @@ export function b64urlToBytes(s: string): Uint8Array<ArrayBuffer> {
 
 // ── The pages ──
 
+/**
+ * EU AI Act Art. 50(2) (v1.7.0): an element holding text a model wrote says so for machines, data-ai-generated="true";
+ * code's own text says "false". The page takes no imports: the attribute is src/lib/aiMark.ts AI_GENERATED_ATTR, and
+ * test/ai-marking-pages.test.ts holds the two equal.
+ */
+const AI_GENERATED_ATTR = "data-ai-generated";
+function aiMarked(box: HTMLElement, byModel: boolean): HTMLElement {
+  box.setAttribute(AI_GENERATED_ATTR, byModel ? "true" : "false");
+  return box;
+}
+
 function el(tag: string, cls?: string, kids: (Node | string | null | false | undefined)[] = []): HTMLElement {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -1635,9 +1646,9 @@ function openSheet(o: PhoneProposal, terms: Obj, x: SheetContext): void {
       txt("dt", "", "Hash"), hashCell(o.terms_sha256),
     ]),
     nots.length ? el("div", "nots", [txt("p", "eyebrow", "This is not"), el("ul", "", nots.map((n) => txt("li", "", n)))]) : null,
-    o.agent_advice ? el("div", "review", [txt("p", "eyebrow", `${o.agent_advice.agent}${o.agent_advice.model ? ` (${modelWord(o.agent_advice.model)})` : ""}, advisory: ${o.agent_advice.verdict ?? (o.agent_advice.recommends ? "recommends this option" : "recommends the other option")}`), txt("p", "", o.agent_advice.text)]) : null,
+    o.agent_advice ? aiMarked(el("div", "review", [txt("p", "eyebrow", `${o.agent_advice.agent}${o.agent_advice.model ? ` (${modelWord(o.agent_advice.model)})` : ""}, advisory: ${o.agent_advice.verdict ?? (o.agent_advice.recommends ? "recommends this option" : "recommends the other option")}`), txt("p", "", o.agent_advice.text)]), !!o.agent_advice.model) : null,
     simulationBox(o),
-    o.review ? el("div", "review", [txt("p", "eyebrow", o.review.recommendation === "drafted" ? "Drafted by Opus from your words, each rule checked by code" : reviewLabel(o.review)), txt("p", "", o.review.text)]) : null,
+    o.review ? aiMarked(el("div", "review", [txt("p", "eyebrow", o.review.recommendation === "drafted" ? "Drafted by Opus from your words, each rule checked by code" : reviewLabel(o.review)), txt("p", "", o.review.text)]), !!o.review.model) : null,
     el("details", "all", [txt("summary", "", "All terms (exactly what is hashed)"), el("dl", "rows", f.rows.flatMap(([k, v]) => [txt("dt", "", k), txt("dd", "", v)])), termsTable(terms)]),
   ]);
   const status = el("div", "sheet-status");
@@ -1857,9 +1868,9 @@ async function approvePage(attempt = 0): Promise<void> {
         txt("dt", "", "Proposal"), txt("dd", "mono", o.proposal_id),
       ]),
       nots.length ? el("div", "nots", [txt("p", "eyebrow", "This is not"), el("ul", "", nots.map((n) => txt("li", "", n)))]) : null,
-      o.agent_advice ? el("div", "review", [txt("p", "eyebrow", `${o.agent_advice.agent}${o.agent_advice.model ? ` (${modelWord(o.agent_advice.model)})` : ""}, advisory: ${o.agent_advice.verdict ?? (o.agent_advice.recommends ? "recommends this option" : "recommends the other option")}`), txt("p", "", o.agent_advice.text)]) : null,
+      o.agent_advice ? aiMarked(el("div", "review", [txt("p", "eyebrow", `${o.agent_advice.agent}${o.agent_advice.model ? ` (${modelWord(o.agent_advice.model)})` : ""}, advisory: ${o.agent_advice.verdict ?? (o.agent_advice.recommends ? "recommends this option" : "recommends the other option")}`), txt("p", "", o.agent_advice.text)]), !!o.agent_advice.model) : null,
       simulationBox(o),
-      o.review ? el("div", "review", [txt("p", "eyebrow", o.review.recommendation === "drafted" ? "Drafted by Opus from your words, each rule checked by code" : reviewLabel(o.review)), txt("p", "", o.review.text)]) : null,
+      o.review ? aiMarked(el("div", "review", [txt("p", "eyebrow", o.review.recommendation === "drafted" ? "Drafted by Opus from your words, each rule checked by code" : reviewLabel(o.review)), txt("p", "", o.review.text)]), !!o.review.model) : null,
       f ? el("details", "all", [txt("summary", "", "All terms (exactly what is hashed)"), el("dl", "rows", f.rows.flatMap(([k, v]) => [txt("dt", "", k), txt("dd", "", v)])), termsTable(terms)]) : null,
       // Block 1: an owners_execute is signed by its on-chain digest, not by the terms hash; the fine print says which.
       txt("p", "fineprint", str(terms.kind) === "owners_execute"
@@ -1975,7 +1986,7 @@ function payablesView(app: HTMLElement, view: HTMLElement, o: PhoneProposal, ter
   const cd2 = el("span", "countdown big");
   cd2.dataset.expires = o.expires_at;
   cd2.dataset.lang = lang;
-  const review = o.review ? el("div", "review", [txt("p", "eyebrow", o.review.model ? ph(lang, "ph.review_model", { model: modelWord(o.review.model) }) : ph(lang, "ph.review_code")), txt("p", "", o.review.text)]) : null;
+  const review = o.review ? aiMarked(el("div", "review", [txt("p", "eyebrow", o.review.model ? ph(lang, "ph.review_model", { model: modelWord(o.review.model) }) : ph(lang, "ph.review_code")), txt("p", "", o.review.text)]), !!o.review.model) : null;
   view.replaceChildren(...[essentials, ...alarms, el("div", against ? "actions against" : "actions", against ? [reject, approve, status] : [approve, reject, status]),
     watchRationale(el("details", "more", [
       txt("summary", "", ph(lang, "ph.details")),

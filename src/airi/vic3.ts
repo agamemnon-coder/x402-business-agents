@@ -26,6 +26,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hostname } from "node:os";
 import type Anthropic from "@anthropic-ai/sdk";
+import { isStandIn, markStandIn } from "../claude/models.js";
 import type { Json } from "@metalntwx/metal-pay/mandates";
 import { z } from "zod";
 import { audit } from "../audit/log.js";
@@ -111,17 +112,21 @@ export function budgeted<T extends object>(target: T, budget: Budget): T {
 
 /** An Anthropic client whose every messages.create takes one from the budget first. withOptions keeps the count. */
 export function budgetedClaude(client: Anthropic, budget: Budget): Anthropic {
-  const wrap = (c: Anthropic): Anthropic => ({
-    withOptions: (o: unknown) => wrap(c.withOptions ? (c.withOptions as (o: unknown) => Anthropic)(o) : c),
-    beta: { messages: { create: (params: unknown) => { budget.take("messages.create"); return (c.beta.messages.create as (p: unknown) => unknown)(params); } } },
-  }) as unknown as Anthropic;
+  const wrap = (c: Anthropic): Anthropic => {
+    const w = {
+      withOptions: (o: unknown) => wrap(c.withOptions ? (c.withOptions as (o: unknown) => Anthropic)(o) : c),
+      beta: { messages: { create: (params: unknown) => { budget.take("messages.create"); return (c.beta.messages.create as (p: unknown) => unknown)(params); } } },
+    };
+    // The budget wraps the stand-in too: it stays a stand-in (src/claude/models.ts markStandIn).
+    return (isStandIn(c) ? markStandIn(w) : w) as unknown as Anthropic;
+  };
   return wrap(client);
 }
 
 /** The stand-in model of a dry run: it names the Airi rail, says it is a stand-in, and is not Claude. */
 export function standInClaude(): Anthropic {
   let n = 0;
-  return {
+  return markStandIn({
     withOptions() { return this; },
     beta: { messages: { create: async () => {
       n += 1;
@@ -129,7 +134,7 @@ export function standInClaude(): Anthropic {
         usage: { input_tokens: 0, output_tokens: 0 },
         content: [{ type: "tool_use", id: `standin-tu-${n}`, name: "pay", input: { rail: AIRI_RAIL, reason: "STAND-IN answer, not Claude: the merchant takes only the Airi rail" } }] };
     } } },
-  } as unknown as Anthropic;
+  }) as unknown as Anthropic;
 }
 
 export const HTTP_BUDGET_SPENT = "the approved Airwallex call budget (AIRWALLEX_CALL_BUDGET, counted per HTTP request) is spent";

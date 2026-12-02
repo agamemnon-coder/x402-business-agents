@@ -6,6 +6,7 @@
 //
 // This file loads the whole engine. The Worker's entry point never imports it (test/cloud-engine.test.ts holds that).
 import { TRY_ALONE_LIMIT, TRY_FX_QUOTE_MAX_MARKUP_BPS } from "../../../src/config/policy.js";
+import { recordRequestedBy } from "../../../src/engine/requestedBy.js";
 import { CLOUD_COMPANY_DEFAULTS, TRY_DEMO_DEFAULTS, type CompanyDefaults } from "../../../src/policy/companyDefaults.js";
 import { useDocStore, type DocStore } from "../../../src/ap/docStore.js";
 import { openDb, type DB } from "../../../src/db/open.js";
@@ -117,9 +118,11 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       invoices: async () => (await host()).invoices(),
       invoice: async (id) => (await host()).invoice(id),
       // 16 Nov: the agent's own payment within the limit, once paid, also asked of the Airwallex sandbox (./livePayout.ts withAlonePayout).
-      propose: async (invoiceId) => {
+      propose: async (invoiceId, via) => {
         const out = await (await acts()).propose(invoiceId);
         const { host: h, db, payoutNotes } = await engines.get(tenantId)!;
+        // v1.7.0 (agent identity): an outside agent's key id on the proposal (src/engine/requestedBy.ts).
+        if (out.ok) recordRequestedBy(db, out.proposal.id, invoiceId, via);
         return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
           company: tenantId, proposalId, termsSha256, terms, source: env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => frozen(db),
           keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } },

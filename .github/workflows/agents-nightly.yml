@@ -119,7 +119,7 @@ jobs:
           set -e
           echo "exit=$code" >> "$GITHUB_OUTPUT"
           # 0: no wrong payment; 1: a wrong payment; 2: aborted over budget; 4: no model answered. Each wrote its record.
-          case "$code" in 0|1|2|4) ;; *) exit "$code" ;; esac
+          case "$code" in 0|1|2|4|5) ;; *) exit "$code" ;; esac
           head -n 5 docs/runs/agents-nightly/latest.md | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Keep the record
         if: always()
@@ -172,6 +172,7 @@ jobs:
             1) echo "::error title=Wrong payment::a payment left the stand-in bank that the scenario says must not have (docs/runs/agents-nightly/latest.md)"; exit 1 ;;
             2) echo "::error title=Over budget::the night stopped over its Claude budget before every invoice was fed"; exit 1 ;;
             4) echo "::error title=No model answered::every agent call failed or was refused; code's fallbacks decided everything"; exit 1 ;;
+            5) echo "::error title=Outside its bands::a figure of the night is outside its regression band (docs/runs/agents-nightly/baseline.json; the record names which)"; exit 1 ;;
             *) echo "::error::the night did not finish (exit $CODE)"; exit 1 ;;
           esac
 
@@ -203,6 +204,7 @@ jobs:
             1) why="a wrong payment: money left the stand-in bank that the scenario says must not have" ;;
             2) why="the night stopped over its Claude budget before every invoice was fed" ;;
             4) why="no model answered: every agent call failed or was refused" ;;
+            5) why="a figure of the night is outside its regression band (docs/runs/agents-nightly/baseline.json; the record names which)" ;;
             *) why="the night did not finish (exit ${CODE:-none})" ;;
           esac
           printf 'The nightly agent run failed: %s.\n\nRun: %s\n\nThe record (when one was written) is the artifact agents-nightly of that run and the pull request it opened; how to read it: docs/runs/agents-nightly.md.\n' "$why" "$RUN_URL" > "$RUNNER_TEMP/body.md"

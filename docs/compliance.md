@@ -17,7 +17,7 @@ pack of the same period ([how to run and verify](compliance/README.md)). Per fra
 
 | Framework | Requirements | Evidence in ledger | Documented | Gap |
 |---|---|---|---|---|
-| EU AI Act | 21 | 9 | 12 | 0 |
+| EU AI Act | 27 | 9 | 15 | 3 |
 | ISO/IEC 42001:2023 | 14 | 5 | 8 | 1 |
 | SOC 2 | 11 | 8 | 3 | 0 |
 | DORA | 17 | 7 | 8 | 2 |
@@ -26,7 +26,7 @@ pack of the same period ([how to run and verify](compliance/README.md)). Per fra
 | eIDAS | 4 | 1 | 2 | 1 |
 | NIS2 | 10 | 3 | 5 | 2 |
 | ISO/IEC 27001:2022 | 19 | 7 | 9 | 3 |
-| **All** | 119 | 48 | 60 | 11 |
+| **All** | 125 | 48 | 63 | 14 |
 
 <!-- frameworks:end -->
 

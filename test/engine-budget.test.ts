@@ -123,14 +123,16 @@ describe("the reader's options for the engine (budget, maxTokens, announce)", ()
     expect(1_000_000 - budget.left()).toBeLessThanOrEqual(worstCaseMicros(MODELS.act, 4_000, 100_000));
   });
 
-  it("asks for no server-side fallback under a budget (a second, dearer attempt the ceiling cannot see); a runner keeps it", async () => {
+  // v1.7.0 (AI-governance review): no server-side fallback on any decision path, with or without a budget.
+  it("asks for no server-side fallback under a budget (a second, dearer attempt the ceiling cannot see), nor on a runner", async () => {
     const budgeted = standIn();
     await new ClaudeReader(openDb(":memory:"), budgeted.client, Date.now, {}, { budget: actionBudget(1_000_000) }).ask(ask, fallback);
     expect(budgeted.seen[0]).toMatchObject({ fallbacks: undefined });
     expect(budgeted.seen[0]!.beta ?? "").not.toMatch(/server-side-fallback/);
     const runner = standIn();
     await new ClaudeReader(openDb(":memory:"), runner.client).ask(ask, fallback);
-    expect(runner.seen[0]).toMatchObject({ fallbacks: "default" });
+    expect(runner.seen[0]).toMatchObject({ fallbacks: undefined });
+    expect(runner.seen[0]!.beta ?? "").not.toMatch(/server-side-fallback/);
   });
 
   it("bounds a scan by its pages, not its bytes: a small PDF of 3 pages is counted at 3 pages' worth", async () => {

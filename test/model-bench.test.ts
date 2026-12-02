@@ -18,8 +18,8 @@ function recordingClient(seen: { model: string; betas?: string[] }[], reply: unk
 }
 
 describe("a model per role, chosen for the benchmark", () => {
-  // Breaks if the override is ignored, or if Haiku is sent the server-side fallback it does not support.
-  it("uses the override's model for a role, and sends Haiku no server-side fallback", async () => {
+  // Breaks if the override is ignored, or if a server-side fallback is sent (none on any model since v1.7.0).
+  it("uses the override's model for a role, and sends no model a server-side fallback", async () => {
     const db = openDb(":memory:");
     const seen: { model: string; betas?: string[] }[] = [];
     const reader = new ClaudeReader(db, recordingClient(seen, { kind: "invoice", confidence: "high" }), Date.now, { classify: MODELS.review, act: MODELS.classify });
@@ -28,7 +28,7 @@ describe("a model per role, chosen for the benchmark", () => {
     await reader.ask({ task: "t1", role: "classify", actor: "system", schema, instruction: "i", document: "x" }, fallback);
     await reader.ask({ task: "t2", role: "act", actor: "system", schema, instruction: "i", document: "y" }, fallback);
     expect(seen.map((s) => s.model)).toEqual([MODELS.review, MODELS.classify]);
-    expect(seen[0]!.betas).toEqual(["server-side-fallback-2026-07-01"]);
+    expect(seen[0]!.betas).toBeUndefined();
     expect(seen[1]!.betas).toBeUndefined();
   });
 

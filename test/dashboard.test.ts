@@ -111,7 +111,7 @@ describe("dashboard snapshot", () => {
     expect(summarize("mandate_replace", JSON.stringify({ option: "B", query_price: "0.07", margin: "0.03", upstream_price: "0.04", total_budget: "20.00", steps: [{ agent: "treasury", cap: "4.00", budget: "4.00" }] })))
       .toBe("Option B: sell at 0.07 (margin 0.03 on 0.04); treasury cap 4.00, budget 4.00; total 20.00");
     expect(summarize("invoice_payment", "{not json")).toBe("terms unreadable");
-    expect(parseReview("plain note")).toEqual({ model: null, recommendation: "note", text: "plain note" });
+    expect(parseReview("plain note")).toEqual({ model: null, recommendation: "note", text: "plain note", ai_generated: false });
   });
 
   it("lists refusals newest first in plain words and keeps hostile text as text", () => {

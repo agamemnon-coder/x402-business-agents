@@ -104,9 +104,14 @@ How a person uses them: [instructions-for-use.md](instructions-for-use.md#4-the-
 
 ### (f) Changes decided in advance
 
-The system does not learn in use. A model is changed only by a pull request that runs its eval on the cases of
-[agent-evals.md](../agent-evals.md) ([ai-policy.md](ai-policy.md#acceptable-use-of-claude-agents)); a change that lets
-a model approve, or weakens the signature over the exact terms, is refused in review ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
+The system does not learn in use. A model, an effort, a turn limit, a system prompt or a tool schema is changed only by
+a pull request that runs its eval on the cases of [agent-evals.md](../agent-evals.md)
+([ai-policy.md](ai-policy.md#acceptable-use-of-claude-agents)). The eval scripts write
+[docs/evals/manifest.json](../evals/manifest.json) with those values and SHA-256 hashes; `test/model-change-gate.test.ts`
+works the hashes out from the code, offline, and fails on any difference, so a change without its eval run fails CI.
+Each `agent.run` and `claude.read` row carries the same hashes, the effort and the commit, and
+`npm run replay-decision <run_id>` rebuilds a run's first request from them. A change that lets a model approve, or
+weakens the signature over the exact terms, is refused in review ([CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
 ### (g) Validation and testing
 

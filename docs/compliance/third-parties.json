@@ -76,6 +76,9 @@
       "substitutes": "Reading falls back to the plain parser (claude.fallback); the agents can be switched off and every payment proposed by a person; another model provider behind src/claude/",
       "exit_plan": "exit-plans.md#anthropic",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "US", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "open_questions": [
+        { "topic": "data retention and zero data retention (ZDR)", "status": "to confirm by owner", "question": "For the organization and API key Purser uses, how long does Anthropic retain the inputs and outputs of Messages API requests (invoice text, the agents' prompts, structured outputs), is zero data retention (ZDR) in force for that organization, and does it cover every feature Purser uses (structured outputs and PDF documents on the Messages API)?", "why": "Invoices carry supplier names, bank details and amounts (Restricted); the DPIA, the record of processing and the transfer assessment need the retention period. The repository records no agreement on it: a developer API key on Anthropic's standard terms." }
+      ],
       "code": ["src/claude/", "cloud/src/ask/model.ts"]
     },
     {

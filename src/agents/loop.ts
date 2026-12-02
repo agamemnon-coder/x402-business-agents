@@ -9,7 +9,11 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { audit, type Actor } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
-import { callCostMicros, PRICES, type Usage } from "../claude/pricing.js";
+import { callCostMicros, costMicrosAtWorst, PRICES, type Usage } from "../claude/pricing.js";
+import { isStandIn, unexpectedModel } from "../claude/models.js";
+import { requestFingerprint, runningCommit, type RequestFingerprint } from "../claude/fingerprint.js";
+import "../lib/codeCommit.js";
+import { sha256Hex } from "../lib/terms.js";
 import type { DB } from "../db/open.js";
 import { redactJson, redactSecrets } from "../lib/redact.js";
 import { randomBytes } from "node:crypto";
@@ -82,6 +86,11 @@ export interface AgentSpec {
   timeoutMs?: number;
   /** max_tokens per turn (default 16000). */
   maxTokens?: number;
+  /**
+   * The models whose answer this run may use (default: EVALUATED_MODELS, src/claude/models.ts). An answer from any other
+   * model, or from a model other than spec.model, is not used: claude.model_unexpected, and the run ends unavailable.
+   */
+  evaluatedModels?: readonly string[];
 }
 
 /** A failure worth one retry: rate limit, server error, timeout or a dropped connection. */
@@ -106,6 +115,22 @@ function overCap(db: DB, agent: string, nowMs: number): string | null {
   return null;
 }
 
+/** A run's request as it starts: its fingerprint, and the system prompt, tools and first user turn it is made of. */
+export interface ObservedRequest {
+  agent: string; task: string;
+  request: RequestFingerprint & { prompt_sha256: string; commit: string | null };
+  system: string; tools: Anthropic.Beta.BetaTool[]; prompt: string;
+}
+const requestObservers = new Set<(r: ObservedRequest) => void>();
+/**
+ * Sees every run's request as it starts (before any call). The eval manifest (src/evals/manifest.ts) and npm run
+ * replay-decision read each agent's system prompt and tools through it, from the code, offline. Returns the unsubscribe.
+ */
+export function observeAgentRequests(f: (r: ObservedRequest) => void): () => void {
+  requestObservers.add(f);
+  return () => { requestObservers.delete(f); };
+}
+
 const short = (s: string, n = 600) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null = claudeClient(), clock: () => number = Date.now): Promise<AgentRun> {
@@ -119,6 +144,22 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   const claudeMs: number[] = [];
   const claudeCalls: { request_id: string | null; model: string; tokens: Usage; ms: number; cost_usd_micros: number; retried?: boolean }[] = [];
   let turns = 0, costMicros = 0, model: string | null = null, text = "";
+  // The prompt carries ledger text (a refusal reason, another agent's message): redacted like everything else.
+  const prompt = redactSecrets(spec.prompt);
+  const maxTurns = spec.maxTurns ?? 8;
+  const maxTokens = spec.maxTokens ?? 16000;
+  const effort = spec.effort ?? "medium";
+  // The tools as sent; a schema the API's form cannot take is the loop's own error once a client is there, as before.
+  let tools: Anthropic.Beta.BetaTool[] | null = null;
+  try {
+    tools = spec.tools.map((t) => ({ name: t.name, description: t.description, strict: true, input_schema: apiInputSchema(t.input) as Anthropic.Beta.BetaTool.InputSchema }));
+  } catch { /* left null: the run's row then carries no request hashes, and the loop meets the same error below */ }
+  // What the request was made of (v1.7.0, EU AI Act Art. 12): the hashes docs/evals/manifest.json holds for the request
+  // the agent's eval measured, the commit, and the first user turn as sent, so npm run replay-decision <run_id> can
+  // rebuild the exact first request offline. The audit log masks a full account number in the stored prompt
+  // (src/audit/log.ts); prompt_sha256 is of the prompt as sent.
+  const request = tools ? { ...requestFingerprint({ model: spec.model, effort, maxTurns, maxTokens, system: spec.system, tools }), prompt_sha256: sha256Hex(prompt), commit: runningCommit() } : null;
+  if (request && tools) for (const o of requestObservers) o({ agent: String(spec.agent), task: spec.task, request, system: spec.system, tools, prompt });
   const finish = (status: AgentRun["status"], note?: string): AgentRun => {
     const run: AgentRun = { status, model, calls, text: redactSecrets(text), turns, costMicros, ...(note ? { note: redactSecrets(note) } : {}) };
     audit(db, spec.agent, "agent.run", spec.task, {
@@ -126,20 +167,15 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       blocked: calls.filter((c) => c.blocked).map((c) => `${c.tool}: ${c.blocked}`),
       said: short(run.text, 1200), cost_usd_micros: costMicros, latency_ms: clock() - started, ...(note ? { note: run.note! } : {}),
       from_seq: fromSeq, run_id: runId, tokens, claude_ms: claudeMs, claude_calls: claudeCalls as never, request_ids: claudeCalls.map((c) => c.request_id),
+      request: request as never, replay: { prompt },
     });
     return run;
   };
   if (!client) return finish("unavailable", "no KIT11_ANTHROPIC_API_KEY");
 
   const byName = new Map(spec.tools.map((t) => [t.name, t]));
-  const tools = spec.tools.map((t) => ({
-    name: t.name, description: t.description, strict: true,
-    input_schema: apiInputSchema(t.input) as Anthropic.Beta.BetaTool.InputSchema,
-  }));
-  // The prompt carries ledger text (a refusal reason, another agent's message): redacted like everything else.
-  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: redactSecrets(spec.prompt) }];
-  const maxTurns = spec.maxTurns ?? 8;
-  const maxTokens = spec.maxTokens ?? 16000;
+  if (!tools) tools = spec.tools.map((t) => ({ name: t.name, description: t.description, strict: true, input_schema: apiInputSchema(t.input) as Anthropic.Beta.BetaTool.InputSchema }));
+  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: prompt }];
   let nudged = false;
 
   while (turns < maxTurns) {
@@ -149,8 +185,10 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
     if (cap) return finish("unavailable", cap);
     if (spec.runCapMicros !== undefined) {
       // The most the next turn can cost (review of 12 Nov): every byte of what is sent as a token (a token is never less
-      // than one byte) plus the API's own tool instructions, at the dearest input rate (a cache write), and a full answer;
-      // when a server-side fallback may answer, at the dearest model's price.
+      // than one byte) plus the API's own tool instructions, at the dearest input rate (a cache write), and a full answer.
+      // No server-side fallback is asked for (v1.7.0), but a model other than the one asked for may still answer one
+      // turn before code refuses it (claude.model_unexpected), billed at its own price: so, for Sonnet and Opus, at the
+      // dearest model's price.
       const bytes = Buffer.byteLength(JSON.stringify([spec.system, tools, messages]), "utf8") + 2000;
       const models = spec.model.startsWith("claude-haiku") ? [spec.model] : [spec.model, ...Object.keys(PRICES)];
       const ceiling = Math.max(...models.map((m) => callCostMicros(m, { input: 0, output: maxTokens, cache_read: 0, cache_write: bytes }) ?? Number.POSITIVE_INFINITY));
@@ -174,8 +212,8 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
         tools,
         messages,
         output_config: { effort: spec.effort ?? "medium" },
-        // Haiku has no server-side fallback; Sonnet 5.5 and Opus 5.5 take the "default" routing.
-        ...(spec.model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
+        // No server-side fallback (v1.7.0, AI-governance review): a refusal ends the run and code's labelled fallback
+        // decides, so no model Purser has not evaluated answers on a decision path.
         } as Anthropic.Beta.MessageCreateParamsNonStreaming);
         break;
       } catch (err) {
@@ -193,11 +231,19 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
     const u = res.usage;
     const usage: Usage = { input: u.input_tokens, output: u.output_tokens, cache_read: u.cache_read_input_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0 };
     tokens.input += usage.input; tokens.output += usage.output; tokens.cache_read += usage.cache_read; tokens.cache_write += usage.cache_write;
-    const callCost = callCostMicros(res.model, usage) ?? 0;
+    // A model without a known price is priced at the dearest one, never at 0 (src/claude/pricing.ts costMicrosAtWorst).
+    const callCost = costMicrosAtWorst(res.model, usage);
     costMicros += callCost;
     // Proof per call (D19): the API's request id, tokens, cache hits, latency and cost, in the run's audit row.
     const requestId = (res as { _request_id?: string | null })._request_id ?? null;
     claudeCalls.push({ request_id: requestId, model: res.model, tokens: usage, ms: clock() - asked, cost_usd_micros: callCost, ...(retried ? { retried: true } : {}) });
+    // The model that answered must be the evaluated model asked for: any other answer is not used (no tool runs on it).
+    // A stand-in script built in code (markStandIn) answers under its own label, never a model's: not held to the list.
+    const unexpected = isStandIn(client) ? null : unexpectedModel(spec.model, res.model, spec.evaluatedModels);
+    if (unexpected) {
+      audit(db, spec.agent, "claude.model_unexpected", spec.task, { agent: spec.agent, path: "agent", asked: spec.model, served: res.model, request_id: requestId, run_id: runId, reason: unexpected, cost_usd_micros: callCost });
+      return finish("unavailable", `model unexpected: ${unexpected}`);
+    }
     if (res.stop_reason === "refusal") {
       const cat = (res.stop_details as { category?: string } | null | undefined)?.category ?? "no category";
       return finish("unavailable", `refused (${cat})`);

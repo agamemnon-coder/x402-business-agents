@@ -44,6 +44,8 @@ export interface Bindings {
   ADMIN_TOKEN_SHA256: string;
   /** The platform admin keys: "id:sha256:scopes:last-day" entries (npm run cloud:admin-key), set with wrangler secret put ADMIN_KEYS. */
   ADMIN_KEYS?: string;
+  /** v1.7.0: signs the A2A Agent Card (./cardSignature.ts); absent, the card is served unsigned and says so. */
+  PURSER_CLOUD_CARD_KEY?: string;
   RP_ID: string;
   ORIGIN: string;
   MAIL_DOMAIN?: string;
@@ -199,7 +201,7 @@ function envOf(b: Bindings): CloudEnv {
   const connect = connectOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
-  return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}),
+  return { ...(walletPass ? { walletPass } : {}), sql, blobs: b.DOCS ? r2Blobs(b.DOCS) : sqlBlobs(sql), sessionSecret: b.SESSION_SECRET, adminTokenSha256: b.ADMIN_TOKEN_SHA256 ?? "", ...(b.ADMIN_KEYS ? { adminKeys: b.ADMIN_KEYS } : {}), ...(b.PURSER_CLOUD_CARD_KEY ? { agentCardKey: b.PURSER_CLOUD_CARD_KEY } : {}), rpId: b.RP_ID, origin: b.ORIGIN, mailDomain: b.MAIL_DOMAIN ?? "", ...(b.SECURITY_ALARMS ? { securityAlarms: b.SECURITY_ALARMS } : {}),
     version: b.GIT_SHA ?? b.VERSION ?? "dev", build: { sha: b.GIT_SHA ?? null, built_at: b.BUILT_AT ?? null }, outbound: (url: string, init: RequestInit) => fetch(url, init),
     ...(assets || b.SITE ? { asset: async (path: string) => {
       // The console's font comes from the site Worker (the same file it serves); everything else from this Worker's assets.

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:e2f57163-1a51-5bd0-9e2f-a7daec462858",
+  "serialNumber": "urn:uuid:377a1f36-e1be-5614-bafe-841446280600",
   "version": 1,
   "metadata": {
     "component": {
@@ -329,6 +329,9 @@
             "location": "cloud/src/awxPlatform.ts"
           },
           {
+            "location": "cloud/src/cardSignature.ts"
+          },
+          {
             "location": "cloud/src/claude/oauth.ts"
           },
           {
@@ -584,13 +587,13 @@
             "location": "src/icc/auth.ts"
           },
           {
+            "location": "src/lib/relayKeys.ts"
+          },
+          {
             "location": "src/passkey/seal.ts"
           },
           {
             "location": "src/policy/cardHooks.ts"
-          },
-          {
-            "location": "src/relay/config.ts"
           },
           {
             "location": "src/relay/state.ts"
@@ -658,6 +661,9 @@
         "occurrences": [
           {
             "location": "src/audit/pq.ts"
+          },
+          {
+            "location": "cloud/src/cardSignature.ts"
           },
           {
             "location": "cloud/src/engine/checkpoints.ts"
@@ -861,6 +867,9 @@
           },
           {
             "location": "cloud/src/awxPlatform.ts"
+          },
+          {
+            "location": "cloud/src/cardSignature.ts"
           }
         ]
       },

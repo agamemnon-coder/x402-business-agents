@@ -6,6 +6,7 @@
 // The same handlers can later sit behind the authenticated agent API.
 
 import { payApInvoices } from "../ap/batchPay.js";
+import { AI_GENERATED_HEADER } from "../lib/aiMark.js";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import express from "express";
@@ -189,16 +190,23 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
   app.get("/assets/inter.woff2", (_req, res) => { res.setHeader("Cache-Control", "private, max-age=86400"); res.type("font/woff2").send(FONT); });
   app.get("/assets/pdfjs.mjs", (_req, res) => { res.setHeader("Cache-Control", "private, max-age=86400"); res.type("text/javascript").send(PDFJS); });
 
-  app.get("/api/payables/invoices", (_req, res) => { res.json(apInvoices(db).map(publicInvoice)); });
+  // EU AI Act Art. 50(2) (v1.7.0): each answer's header says whether it holds a model's text (a review note), and each
+  // invoice its ai_generated field (src/lib/aiMark.ts).
+  const aiHeader = (res: { setHeader(k: string, v: string): unknown }, invs: { ai_generated: boolean }[]) => res.setHeader(AI_GENERATED_HEADER, invs.some((i) => i.ai_generated) ? "true" : "false");
+  app.get("/api/payables/invoices", (_req, res) => { const all = apInvoices(db).map(publicInvoice); aiHeader(res, all); res.json(all); });
   app.get("/api/payables/invoices/:id", (req, res) => {
     const inv = apInvoice(db, String(req.params.id));
     if (!inv) { res.status(404).json({ error: `no payables invoice ${req.params.id}` }); return; }
-    res.json(publicInvoice(inv));
+    const pub = publicInvoice(inv);
+    aiHeader(res, [pub]);
+    res.json(pub);
   });
   app.get("/api/payables/invoices/:id/detail", async (req, res) => {
     try {
       const d = await invoiceDetail(db, String(req.params.id));
       if (!d) { res.status(404).json({ error: `no payables invoice ${req.params.id}` }); return; }
+      const inv = apInvoice(db, String(req.params.id));
+      aiHeader(res, inv ? [publicInvoice(inv)] : []);
       res.json(d);
     } catch (e) { fail(res, e); }
   });

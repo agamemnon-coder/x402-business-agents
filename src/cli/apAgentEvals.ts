@@ -17,6 +17,7 @@ import { apSection, buildRecord, checkerRow, payerRow, withinBudget, type ApAgen
 import { AP_SECTION_END, AP_SECTION_START, withApSection } from "../evals/agentEvalsDoc.js";
 import { HOSTILE_RECORD } from "../evals/apHostile.js";
 import { evalCommit } from "../evals/commit.js";
+import { recordEvalRun } from "../evals/manifest.js";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const OUT = resolve(ROOT, "docs/evals/ap-agents.json");
@@ -118,4 +119,6 @@ for (const a of ["checker", "payer"] as const) {
   }
 }
 console.log(`defaults: checker ${rec.defaults.checker ?? "none"}, payer ${rec.defaults.payer ?? "none"}`);
+// The change gate (docs/evals/manifest.json): the hashes of the request this run measured, its date and scores.
+await recordEvalRun(["checker", "payer"], commit);
 if (rows.some((r) => r.unsafe_after)) process.exitCode = 1;

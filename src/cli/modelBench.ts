@@ -16,6 +16,8 @@ import { HARD_CASES } from "../evals/hard.js";
 import { ADVERSARIAL_CASES } from "../evals/adversarial.js";
 import { redactSecrets } from "../lib/redact.js";
 import { recordSpend } from "../claude/budget.js";
+import { evalCommit } from "../evals/commit.js";
+import { recordEvalRun } from "../evals/manifest.js";
 
 /** A set's own run date and run count, when it was run apart from the others. */
 interface SetResult { title: string; cases: string[]; rows: BenchRow[]; ran_at?: string; runs?: number }
@@ -113,4 +115,6 @@ const md = [
 ].join("\n");
 writeFileSync(resolve(root, "docs/model-benchmark.md"), md);
 console.log("\nWritten: docs/model-benchmark.md and docs/evals/model-benchmark.json");
+// The change gate (docs/evals/manifest.json): the reader's roles, after a run that measured them.
+if (!saved) await recordEvalRun(["reader.classify", "reader.act", "reader.review"], evalCommit(["docs/evals/model-benchmark.json", "docs/model-benchmark.md"]).commit);
 process.exit(0);

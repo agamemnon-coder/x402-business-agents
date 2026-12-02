@@ -6,7 +6,7 @@
 
 **Each principle of Airwallex's "Agentic banking starts with governance", with the code that holds it, the test that proves it and the live record.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![7 principles, each mapped to code, a test and a record](https://img.shields.io/badge/principles-7_mapped-5996f9?style=flat-square&labelColor=1f2937)](#the-mapping)&nbsp;[![5 held in full, 2 partly](https://img.shields.io/badge/status-5_held_%C2%B7_2_partly-10b981?style=flat-square&labelColor=1f2937)](#what-is-not-done)&nbsp;[![9 frameworks, 119 requirements mapped](https://img.shields.io/badge/frameworks-9_%C2%B7_119_requirements-0ea5e9?style=flat-square&labelColor=1f2937)](#the-controls-mapped-to-nine-frameworks)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![7 principles, each mapped to code, a test and a record](https://img.shields.io/badge/principles-7_mapped-5996f9?style=flat-square&labelColor=1f2937)](#the-mapping)&nbsp;[![5 held in full, 2 partly](https://img.shields.io/badge/status-5_held_%C2%B7_2_partly-10b981?style=flat-square&labelColor=1f2937)](#what-is-not-done)&nbsp;[![9 frameworks, 125 requirements mapped](https://img.shields.io/badge/frameworks-9_%C2%B7_125_requirements-0ea5e9?style=flat-square&labelColor=1f2937)](#the-controls-mapped-to-nine-frameworks)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
 
 [Trust boundaries](#the-trust-boundaries) · [The mapping](#the-mapping) · [Not done](#what-is-not-done) · [Who signs](#who-can-change-what-and-with-which-signature) · [Frameworks](#the-controls-mapped-to-nine-frameworks)
 
@@ -225,7 +225,7 @@ customer authentication, the GDPR, eIDAS, NIS2 and ISO/IEC 27001, with what each
 
 | Framework | Requirements | Evidence in ledger | Documented | Gap |
 |---|---|---|---|---|
-| EU AI Act | 21 | 9 | 12 | 0 |
+| EU AI Act | 27 | 9 | 15 | 3 |
 | ISO/IEC 42001:2023 | 14 | 5 | 8 | 1 |
 | SOC 2 | 11 | 8 | 3 | 0 |
 | DORA | 17 | 7 | 8 | 2 |
@@ -234,7 +234,7 @@ customer authentication, the GDPR, eIDAS, NIS2 and ISO/IEC 27001, with what each
 | eIDAS | 4 | 1 | 2 | 1 |
 | NIS2 | 10 | 3 | 5 | 2 |
 | ISO/IEC 27001:2022 | 19 | 7 | 9 | 3 |
-| **All** | 119 | 48 | 60 | 11 |
+| **All** | 125 | 48 | 63 | 14 |
 
 <!-- frameworks:end -->
 

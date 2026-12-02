@@ -457,6 +457,18 @@ describe("the approval page: a payables payment in the company's language", () =
     document_total_line: "Totaal te betalen € 302,50", document_currency: "EUR", test_money: true, source: "payables_inbox", ...extra,
   });
 
+  // EU AI Act Art. 50(2) (v1.7.0): the review a model wrote is marked for machines, code's is marked as code's.
+  it("marks the review for machines: data-ai-generated true for a model's, false for code's, on each kind of page", async () => {
+    const marks = async (p: PhoneProposal) => {
+      await open({ page: "approve" }, () => relay("/api/approvals", { status: 200, body: approvals({ proposals: [p] }) }));
+      return app().querySelectorAll("div.review").map((e) => e.getAttribute("data-ai-generated"));
+    };
+    expect(await marks(await proposal(supplier(), { review: { model: "claude-opus-5-5", recommendation: "approve", text: "Klopt." } }))).toContain("true");
+    expect(await marks(await proposal(supplier(), { review: { model: null, recommendation: "reject", text: "Mismatch." } }))).toEqual(["false"]);
+    expect(await marks(await proposal(refundTerms(), { review: { model: "claude-opus-5-5", recommendation: "approve", text: "Charged twice." } }))).toContain("true");
+    expect(await marks(await proposal(refundTerms(), { review: { model: null, recommendation: "reject", text: "Sale 8 was never charged." } }))).toEqual(["false"]);
+  });
+
   it("draws a Dutch first screen with the paying account and the fee, and Goedkeuren signs the terms hash", async () => {
     const p = await proposal(supplier(), { four_eyes: { approved_by: ["anna"] }, review: { model: "claude-opus-5-5", recommendation: "approve", text: "Klopt." } });
     await open({ page: "approve" }, () => {

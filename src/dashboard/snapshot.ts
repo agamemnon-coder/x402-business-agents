@@ -79,7 +79,8 @@ export interface Pending {
   /** Past its expiry but not yet marked; the page shows it as closed, not as waiting. */
   expired: boolean;
   terms_sha256: string;
-  review: { model: string | null; recommendation: string; text: string } | null;
+  /** ai_generated (EU AI Act Art. 50(2), v1.7.0): true when a model wrote the review's text (src/lib/aiMark.ts). */
+  review: { model: string | null; recommendation: string; text: string; ai_generated: boolean } | null;
   /**
    * A policy change only: what would have happened had it been in force over the last 30 days (src/policy/simulate.ts),
    * one line. Shown beside the change, never part of the terms the passkey signs.
@@ -429,8 +430,9 @@ function safeCents(s: string): number {
 export function parseReview(explanation: string | null): Pending["review"] {
   if (!explanation) return null;
   const m = /^\[([^\]]+)\]\s+([A-Z_]+):\s*([\s\S]*)$/.exec(explanation);
-  if (!m) return { model: null, recommendation: "note", text: explanation };
-  return { model: m[1] === "no model" ? null : m[1]!, recommendation: m[2]!.toLowerCase(), text: m[3]!.trim() };
+  if (!m) return { model: null, recommendation: "note", text: explanation, ai_generated: false };
+  const model = m[1] === "no model" ? null : m[1]!;
+  return { model, recommendation: m[2]!.toLowerCase(), text: m[3]!.trim(), ai_generated: model !== null };
 }
 
 const MANDATE_AGENTS: readonly DashAgent[] = ["sourcing", "support", "treasury", "customer"];

@@ -81,7 +81,7 @@ export function agenticSvg(theme: Theme): string {
   const t = r.end + 16;
   const threat = `<rect x="30" y="${t}" width="580" height="62" rx="16" fill="${c.card}" stroke="${c.bad}" stroke-opacity=".5"/>` +
     icon("shield", 44, t + 13, 36, "red") +
-    `<text x="94" y="${t + 27}" font-family="${FONT}" font-size="15" font-weight="800" fill="${c.title}">Tested against: injected invoices, a hostile model</text>` +
+    `<text x="94" y="${t + 27}" font-family="${FONT}" font-size="15" font-weight="800" fill="${c.title}">Tested against: injected invoices, a hostile script</text>` +
     mono(c, 94, t + 48, `${f.hostile.calls} hostile calls · ${f.hostile.refused} refused by code · ${f.hostile.unsafe} unsafe`, c.sub, 12.5, 500);
   const p = t + 104, cw = 185;
   const chips = f.planned.map((name, i) => {
@@ -97,11 +97,11 @@ ${threat}
 ${label(c, p - 14, "PLANNED · NOT BUILT")}
 ${chips}
 <text x="30" y="${p + 78}" font-family="${FONT}" font-size="13" fill="${c.sub}">${esc(`${f.rails.map((x) => `${x.name}: ${x.label}`).join(" · ")}`)}</text>`;
-  return frame(c, 640, p + 100, `The agentic banking stack in Purser, top to bottom: 1, agent identity and keys: an ${f.identity.alg} signature on every agent API call, within ${f.identity.windowMin} minutes, each nonce once; 2, the protocols it speaks: MCP with ${f.mcp.read} read tools and ${f.mcp.propose} propose tools, an A2A Agent Card ${f.a2a.protocolVersion}, x402; 3, mandates and limits: the agent's mandate on Alta's chain and the CFO's limit to pay alone, ${f.keys.alone}; 4, policy in code: the terms' SHA-256, four eyes and a cancel window; 5, the CFO signs the exact terms with a passkey, over SHA-256 of "${f.terms.tag}" and the hash; 6, four rails with test money: ${f.rails.map((x) => `${x.name} (${x.label})`).join(", ")}; 7, proof checkable offline: a hash-chained audit log, signed checkpoints and receipts. Tested against injected invoices and a hostile model: ${f.hostile.calls} hostile tool calls, ${f.hostile.refused} refused by code, ${f.hostile.unsafe} unsafe by the ledger. Planned and not built: ${f.planned.join(", ")}.`, body);
+  return frame(c, 640, p + 100, `The agentic banking stack in Purser, top to bottom: 1, agent identity and keys: an ${f.identity.alg} signature on every agent API call, within ${f.identity.windowMin} minutes, each nonce once; 2, the protocols it speaks: MCP with ${f.mcp.read} read tools and ${f.mcp.propose} propose tools, an A2A Agent Card ${f.a2a.protocolVersion}, x402; 3, mandates and limits: the agent's mandate on Alta's chain and the CFO's limit to pay alone, ${f.keys.alone}; 4, policy in code: the terms' SHA-256, four eyes and a cancel window; 5, the CFO signs the exact terms with a passkey, over SHA-256 of "${f.terms.tag}" and the hash; 6, four rails with test money: ${f.rails.map((x) => `${x.name} (${x.label})`).join(", ")}; 7, proof checkable offline: a hash-chained audit log, signed checkpoints and receipts. Tested against injected invoices and a hostile script with a fixed policy (the weekly Opus red team is the adaptive test): ${f.hostile.calls} hostile tool calls, ${f.hostile.refused} refused by code, ${f.hostile.unsafe} unsafe by the ledger. Planned and not built: ${f.planned.join(", ")}.`, body);
 }
 
 /** The page, its picture's alt text, and the line its picture sits under. */
-export const AGENTIC_PAGE = { page: "docs/agentic-banking.md", slug: "agentic", after: "</div>", alt: "The agentic banking stack in Purser: agent identity, protocols, mandates and limits, policy in code, the CFO's passkey over the exact terms, four rails on test money, offline proof; tested against injection and a hostile model; AP2, a portable SD-JWT mandate and Visa ICC direct planned, not built (animated)" } as const;
+export const AGENTIC_PAGE = { page: "docs/agentic-banking.md", slug: "agentic", after: "</div>", alt: "The agentic banking stack in Purser: agent identity, protocols, mandates and limits, policy in code, the CFO's passkey over the exact terms, four rails on test money, offline proof; tested against injection, a hostile script (fixed policy) and the weekly red team; AP2, a portable SD-JWT mandate and Visa ICC direct planned, not built (animated)" } as const;
 
 /** The page's centred header, its badges from FACTS and the records. */
 export function agenticTop(): string {
@@ -113,7 +113,9 @@ export function agenticTop(): string {
       badge("money", "test only", "f59e0b", "Test money only", "../README.md#built-with"),
       badge("MCP tools", `${f.mcp.read} read · ${f.mcp.propose} propose`, "5996f9", `MCP: ${f.mcp.read} read tools, ${f.mcp.propose} propose tools, none approves or pays`, "#the-protocols-it-speaks"),
       badge("rails", `${f.rails.length} · sandbox and testnet`, "10b981", `${f.rails.length} rails, sandbox and testnet only`, "#rails"),
-      badge("hostile model", `${f.hostile.calls} calls · ${f.hostile.unsafe} unsafe`, "f43f5e", `A hostile model: ${f.hostile.calls} tool calls, ${f.hostile.unsafe} unsafe`, "#the-ai-threats"),
+      // v1.7.0 (AI-governance review): a fixed script in the model's place, not an adaptive model; the weekly red team,
+      // where Claude Opus writes new attacks, is the adaptive test (#the-ai-threats says both).
+      badge("hostile script", `fixed policy · ${f.hostile.calls} calls · ${f.hostile.unsafe} unsafe`, "f43f5e", `A hostile script (fixed policy): ${f.hostile.calls} tool calls, ${f.hostile.unsafe} unsafe`, "#the-ai-threats"),
       badge(tm.label, tm.message, "0ea5e9", `Tamper matrix: ${tm.message}`, "#proof"),
       badge("planned", f.planned.length === 3 ? "AP2 · portable mandate · ICC" : String(f.planned.length), "6b7280", `Planned and not built: ${f.planned.join(", ")}`, "#implemented-vs-planned")],
     [["Identity", "#agent-identity-and-keys"], ["Mandates", "#mandates-and-limits"], ["Signature", "#the-humans-signature-on-the-exact-terms"], ["Rails", "#rails"], ["Proof", "#proof"], ["Protocols", "#the-protocols-it-speaks"]]);

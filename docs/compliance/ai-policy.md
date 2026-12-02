@@ -99,8 +99,14 @@ Every use of AI inside Purser and in building it:
 2. Documents, e-mails and supplier text are untrusted input: an instruction found in them is flagged and changes
    nothing (PC-13; [docs/fraud-and-injection.md](../fraud-and-injection.md)).
 3. Every model reading is logged with the model, request id, input hash and token use (PC-16); a spend cap stops it.
-4. A model is changed only through a pull request with its eval run on the cases of [docs/agent-evals.md](../agent-evals.md)
-   and its default chosen as the cheapest that passed every case.
+4. A model, an effort, a turn limit or a system prompt or tool of an agent is changed only through a pull request with
+   its eval run on the cases of [docs/agent-evals.md](../agent-evals.md), the default model chosen as the cheapest that
+   passed every case. How this is held: the eval scripts write [docs/evals/manifest.json](../evals/manifest.json) (per
+   agent: the model, effort, turns, tokens, SHA-256 of the system prompt and tool schemas, and the eval's date, commit
+   and scores), and `test/model-change-gate.test.ts`, run on every pull request, works the same hashes out from the code
+   and fails when any differs. A hand edit of the manifest would get past the test; review of the pull request is what
+   catches it (the manifest names the eval record and its date). The agents send no server-side fallback, and an answer
+   from a model off the evaluated list is not used (`claude.model_unexpected`).
 5. No agent is given personal data it does not need; no card number, CVV or secret ever reaches a model.
 6. Prohibited: using Purser's agents to score or profile people, to decide on anyone's credit, employment or access to
    a service, or for any practice EU AI Act Art. 5 lists ([ai-act-classification.md](ai-act-classification.md)).
