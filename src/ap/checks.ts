@@ -24,14 +24,7 @@ import { accountOfReading, codeFindings, payableAccount, statusOf, type ApStatus
 import { handledInLedger } from "./ledgerKey.js";
 import type { ApReading } from "./reading.js";
 
-export { statusOf, TWIN_DAYS, UNUSUAL_FACTOR } from "./checkerCore.js";
-
-/**
- * Whether Purser pays this currency (src/payouts/routes.ts: a currency SWIFT carries, with two decimals). EUR invoices
- * to suppliers on file from the Kit 11 payees still go through the invoice_payment path; the rest through
- * supplier_payment (src/payouts/plan.ts).
- */
-export const paysCurrency = payableCurrency;
+export { statusOf } from "./checkerCore.js";
 
 export interface CheckContext {
   docSha: string;

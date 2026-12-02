@@ -14,7 +14,7 @@ import { getContractAddress, keccak256, parseTransaction, recoverTransactionAddr
 import { CHAIN_ID } from "../metal/network.js";
 import type { Receipt, Request } from "./client.js";
 
-export type { Receipt, Request };
+export type { Request };
 
 export interface LocalChain {
   request: Request;

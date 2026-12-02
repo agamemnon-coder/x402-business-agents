@@ -4,8 +4,6 @@
 import { PRICING_LABEL, PRICING_LINE } from "./pricing.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 
-export const PRODUCT = "Purser";
-
 /**
  * The footer's line before its Contact link (the pilot's form, src/redesign/ui.ts footer). 30 Nov, the owner: the
  * personal address only on /privacy (src/redesign/privacy.ts PRIVACY_CONTACT, the controller's contact); no other page,
@@ -30,14 +28,6 @@ export function designPartnerHtml(url: string = DESIGN_PARTNER_URL): string {
   if (!/^(https:\/\/|mailto:)[^\s"'<>]+$/.test(url) && !/^\/?[a-z][a-z0-9/-]*(#[a-z][a-z0-9-]*)?$/.test(url)) return "";
   return `<p class="partner"><a href="${url.replace(/&/g, "&amp;")}">${DESIGN_PARTNER_LABEL} →</a></p>`;
 }
-/**
- * Where the public demo of the product for small companies lives (an invoice inbox with the same Face ID control;
- * its code is in this repository, docs/after-the-kit.md). Empty until it has a public address; while empty, Home says
- * nothing about it. Once set (an https: URL), Home shows one line and one link under its last button
- * (src/redesign/home.ts NEXT_NEXT; test/home-story.test.ts holds both states).
- */
-export const SMALL_COMPANY_DEMO_URL = "";
-export const TAGLINE = "Give every AI agent its own company card, with limits the CFO sets.";
 
 /**
  * "Visa (VIC via Airi)" (text, never a logo) in Home's "Built on", since 12 Nov (jury panel): the Visa entry is the
@@ -73,8 +63,6 @@ export const VISA_CLAIM = "Visa: the Sourcing agent signs its card checkout with
  * Airwallex at the centre (Max, 14 Nov): what is new and live today, said the same on Home and /proof, linked to /try.
  * Only what is merged and live (#333): the sandbox quote is real, the conversion and the payment are on a simulated bank.
  */
-/** Home's shorter form: Home says "live" only on its button, "simulated" once, and no new date (test/home-story.test.ts). */
-export const AWX_HOME_LINE = "In /try, the Airwallex sandbox quotes the FX inside the terms you sign.";
 /** /proof's line (20 Nov: no date in it, "New on 14 Nov" had no record; its record is the recorded /try walk, LIVE_FX_RECORD). */
 export const AWX_LIVE_LINE = "In /try, the Airwallex sandbox quotes the FX live, and the quote is part of the terms you sign. The conversion runs on a simulated bank; the payment also goes to the Airwallex sandbox as one transfer when the deployment allows it.";
 /** The one name /visa gives the card credential Airi hands out (partner scan, 14 Nov): what it is, and that it is a test card. */
@@ -217,8 +205,6 @@ export const FILM_URL = DEMO_URL;
 export const FILM_LINK = "Watch the demo (3:15)";
 /** The film, "Purser, under the hood" (15 Nov, 3:29): no longer linked from the site (20 Nov). */
 export const UNDER_THE_HOOD_URL = "https://youtu.be/PNLuqhRzVfE";
-/** The walkthrough (film v10, YouTube, 13 Nov; AI voice and music: ElevenLabs): kept as the longer tour. */
-export const WALKTHROUGH_URL = "https://youtu.be/mp9fmOYfBWc";
 /** The Purser Cloud 1.5 film (29 Nov, 1:54; a synthetic voice, some scenes animated, test money): it replaces the trailer
  * of 14 Nov (youtu.be/n3HLVGROJc4, 1:30), which stays on YouTube unlinked. The demo stays the main video. */
 export const PROMO_URL = "https://youtu.be/RXZt1NoXEG4";
@@ -232,7 +218,6 @@ export const KIT11_RUN_LINE = "The Kit 11 scenario, run live on 3 November.";
  * list is Home's "What's real?" (the footer) and the long description's "What is real and what is simulated".
  */
 export const CAVEAT_LINE = "Test money. Simulated: customer, supplier, settlement, second approver.";
-export const CAVEAT_LINK = "Details →";
 /**
  * The purchase let through to Alta, framed as what it was (jury review, 6 Nov, #8): a test of the layer under Purser.
  * Both layers, in order: Purser refuses first; with that check off once, Alta refused anyway. Said wherever that

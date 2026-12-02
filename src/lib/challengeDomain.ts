@@ -68,11 +68,6 @@ async function sha256(b: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(b)));
 }
 
-/** v0, the raw hash as base64url: legacy approvals, and an owners_execute's on-chain digest. */
-export function rawChallengeOf(hashHex: string): string {
-  return toB64u(hexBytes(hashHex));
-}
-
 /** v1: what a passkey signs to approve (or reject, or take a line out of) the decision over `hashHex`. */
 export async function approvalChallengeOf(hashHex: string): Promise<string> {
   return toB64u(await sha256(taggedBytes(APPROVE_TAG, hexBytes(hashHex))));

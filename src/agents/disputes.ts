@@ -75,17 +75,6 @@ export function salesFound(db: DB, seqs: number[], payer?: string): { sales: Sal
   return { sales, missing };
 }
 
-export function salesBySeq(db: DB, seqs: number[]): SaleRow[] {
-  const stmt = db.prepare(
-    "SELECT sale_id, CAST(json_extract(request_params_json, '$.seq') AS INTEGER) AS seq, price_cents, payer, tx_hash, signed_offer, body_json, requirements_json FROM sales WHERE status = 'DELIVERED' AND CAST(json_extract(request_params_json, '$.seq') AS INTEGER) = ?",
-  );
-  return seqs.map((s) => {
-    const rows = stmt.all(s) as SaleRow[];
-    if (rows.length !== 1) throw new Error(`stock check #${s}: expected one delivered sale, found ${rows.length}`);
-    return rows[0]!;
-  });
-}
-
 export interface OrderEvidence {
   sale_id: number;
   seq: number;

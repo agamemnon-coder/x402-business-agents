@@ -12,8 +12,6 @@ import { createHash, createPublicKey, verify as cryptoVerify, type KeyObject } f
 import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 
 export const REKOR_URL = "https://rekor.sigstore.dev";
-/** The checkpoint origin of Rekor's public production log (its signed notes start "rekor.sigstore.dev - <tree id>"). */
-export const REKOR_ORIGIN = "rekor.sigstore.dev";
 
 export interface HashedRekordBody {
   apiVersion: "0.0.1";

@@ -6,7 +6,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { keyPath } from "../metal/agentCli.js";
-import { enrolmentSealKey, SEAL_KEY_ENV, useEnrolmentSealKey } from "./seal.js";
+import { SEAL_KEY_ENV, useEnrolmentSealKey } from "./seal.js";
 
 export const SEAL_KEY_FILE = "passkey-seal.key";
 
@@ -21,4 +21,3 @@ export function loadRunnerSealKey(env: NodeJS.ProcessEnv = process.env, path = k
   return path;
 }
 
-export { enrolmentSealKey };

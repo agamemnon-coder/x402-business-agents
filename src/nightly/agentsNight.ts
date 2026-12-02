@@ -37,10 +37,10 @@ import { FakeAuthenticator } from "../redteam/authenticator.js";
 import type { FakeAirwallex } from "../redteam/airwallex.js";
 import { setSetting } from "../world/settings.js";
 import { READER_MAX_TOKENS, READER_MODELS } from "../../cloud/src/engine/claudeAccess.js";
-import { badgeWords, NIGHT_DIR, NIGHT_MD, NIGHT_RECORD, STAND_IN_LABEL } from "./nightWords.js";
+import { NIGHT_MD, NIGHT_RECORD, STAND_IN_LABEL } from "./nightWords.js";
 
 export const NIGHT_SCHEMA = "purser.agents-night/v1";
-export { NIGHT_DIR, NIGHT_MD, NIGHT_RECORD, STAND_IN_LABEL, badgeWords };
+export { NIGHT_MD, NIGHT_RECORD, STAND_IN_LABEL };
 export const COMPANY = "Nightly Agents Test Co (test company)";
 const RP = "agents-night.invalid", ORIGIN = `https://${RP}`;
 /** The company's limit to pay alone: the /try test company's (src/config/policy.ts), a system default the CFO did not sign. */

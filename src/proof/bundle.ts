@@ -19,9 +19,6 @@ export const PROOF_SAMPLES = { paid: "try-paid.json", refused: "try-refused.json
 export const PROOF_SAMPLE_DIR = "/verify/samples/";
 export const proofSamplePath = (which: keyof typeof PROOF_SAMPLES): string => `${PROOF_SAMPLE_DIR}${PROOF_SAMPLES[which]}`;
 
-/** The bundle's file name as /try offers it. */
-export const PROOF_FILE = "purser-proof.json";
-
 /** What a valid bundle proves, and what it does not, word for word on /verify and in the command line. */
 export const PROOF_MEANS = [
   "Proves: the holder of this public key signed exactly these terms, with user verification, for this site (its rpId).",

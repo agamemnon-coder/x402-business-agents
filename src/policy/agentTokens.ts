@@ -22,7 +22,6 @@ import { cardLimits } from "./rules.js";
 import { cardHoursRefusal } from "./cardHoursGate.js";
 import { tokenRows, tokenTables, type AgentTokenRow } from "./agentTokenStore.js";
 
-export { revokeAgentTokens, tokenRows } from "./agentTokenStore.js";
 
 /** How long a token works from issue, at most (and never past the card's own end date). */
 export const TOKEN_DAYS = 30;

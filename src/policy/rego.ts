@@ -17,7 +17,6 @@ import { aloneDecision } from "./withinLimit.js";
 
 /** Where the rules live in this repository, and the package they declare. */
 export const REGO_PATH = new URL("../../policy/purser.rego", import.meta.url);
-export const REGO_PACKAGE = "purser.policy";
 /** The query that gives the decision, and the one that gives one decision per input of a batch ({cases: [...]}) . */
 export const REGO_QUERY = "data.purser.policy.decision";
 export const REGO_BATCH_QUERY = "[d | some c in input.cases; d := data.purser.policy.decision with input as c]";

@@ -29,7 +29,6 @@ export const RECORDED_LABEL = "Recorded negotiation: these turns were written in
 export const CHANGED_IBAN = "DE44500105175407324931";
 
 const BERGTEX = SEEDED_SUPPLIERS.find((s) => s.key === "bergtex")!;
-export const SUPPLIER_KEY = BERGTEX.key;
 
 const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 

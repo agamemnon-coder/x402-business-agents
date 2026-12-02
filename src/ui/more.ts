@@ -67,13 +67,10 @@ export const MORE_LINKS: readonly MoreLink[] = [
 
 /** The links under "More": every page of the list that the site serves, except the one that is a tab of its own. */
 export const moreLinks = (): MoreLink[] => MORE_LINKS.filter((l) => l.built !== false && !l.tab);
-/** The tabs the list adds after Home, Try and Proof (21 Nov: "Business", "Cloud"), each with its short label. */
-export const CLOUD_TAB_LABEL = "Cloud";
 export const tabLabel = (l: MoreLink): string => l.tabLabel ?? l.label;
 export const tabLinks = (): MoreLink[] => MORE_LINKS.filter((l) => l.built !== false && l.tab);
 /** The footer repeats the product pages only (Purser Cloud among them); the partner pages are reached from Proof and from "More". */
 export const footerLinks = (): MoreLink[] => MORE_LINKS.filter((l) => l.built !== false && l.group === "product");
-export const isMoreKey = (key: string | null): key is MoreKey => MORE_LINKS.some((l) => l.key === key);
 /** A page listed under "More" (not a tab of its own). */
 const underMore = (key: string | null): boolean => MORE_LINKS.some((l) => l.key === key && !l.tab);
 

@@ -122,9 +122,6 @@ const COUNTRIES: Record<string, Country> = {
   ...Object.fromEntries(Object.keys(SEPA_IBAN_LENGTH).filter((c) => !["NL", "DE", "GB"].includes(c)).map((c) => [c, { doc: SEPA_DOC, local: [{ currency: "EUR", clearing: "SEPA", needs: ["iban"] }], swift: { needs: ["iban"] } } as Country])),
 };
 
-/** The countries Purser can pay (those whose guide it has read). */
-export const PAYOUT_COUNTRIES = Object.keys(COUNTRIES);
-
 /** A currency Purser can pay: one SWIFT carries, with two decimals. */
 export function payableCurrency(currency: string): boolean {
   return (SWIFT_CURRENCIES as readonly string[]).includes(currency) && !ZERO_DECIMALS.has(currency);

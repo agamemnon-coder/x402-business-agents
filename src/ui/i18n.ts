@@ -7,7 +7,6 @@
 // value still goes on the page as text, never as HTML.
 
 export type Lang = "nl" | "en";
-export const LANGS: readonly Lang[] = ["nl", "en"];
 export const DEFAULT_LANG: Lang = "nl";
 export const isLang = (v: unknown): v is Lang => v === "nl" || v === "en";
 

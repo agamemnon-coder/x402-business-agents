@@ -62,7 +62,6 @@ export function der(tag: number, ...content: (Buffer | Uint8Array)[]): Buffer {
 export const seq = (...c: Buffer[]) => der(TAG.SEQUENCE, ...c);
 export const set = (...c: Buffer[]) => der(TAG.SET, ...c.slice().sort(Buffer.compare)); // DER sorts a SET OF
 export const octets = (b: Uint8Array) => der(TAG.OCTET_STRING, b);
-export const nullDer = () => der(TAG.NULL);
 export const bool = (v: boolean) => der(TAG.BOOLEAN, Buffer.from([v ? 0xff : 0]));
 export const utf8 = (s: string) => der(TAG.UTF8, Buffer.from(s, "utf8"));
 export const bitString = (b: Uint8Array) => der(TAG.BIT_STRING, Buffer.from([0]), b);

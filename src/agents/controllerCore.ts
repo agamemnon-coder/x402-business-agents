@@ -144,7 +144,6 @@ export function fallbackReview(c: ControllerCase): Proposal[] {
 
 // ── The agent's tools ──
 
-export const CONTROLLER_MODEL_ROLE = "act" as const;
 export const CONTROLLER_MAX_TURNS = 12;
 export const CONTROLLER_EFFORT = "medium" as const;
 export const CONTROLLER_MAX_TOKENS = 6000;

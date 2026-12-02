@@ -28,7 +28,7 @@ import { cooldownMinutes } from "./cooldownRule.js";
 import type { Confirmation, ConfirmedLine } from "./confirmText.js";
 
 export { COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, planningFor } from "./cooldownRule.js";
-export { confirmationText, type Confirmation, type ConfirmedLine } from "./confirmText.js";
+export { confirmationText, type Confirmation } from "./confirmText.js";
 
 /** The kinds that pay a supplier: an invoice's payment, a supplier payment, and a signed batch of them. */
 export const COOLDOWN_KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", BATCH_KIND]);
