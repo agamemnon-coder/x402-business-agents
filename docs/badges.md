@@ -180,7 +180,8 @@ Their status badges go in once each has run on `main` (push, then run each once 
 - Release downloads (109): it counts every fetch of a release file, including the project's own jobs and bots, so it
   would read as users.
 - Branches (435), repository size, code size: true, but they say nothing about health.
-- The version in package.json (v1.6.0): not released yet, beside the latest release v1.5.4 it would confuse.
+- The version in package.json: from the version bump until the tag it names a release that is not out yet (v1.6.0
+  beside v1.5.4 on 30 November), which beside the latest release would confuse.
 - The OpenSSF Best Practices percentage from shields.io (it showed "239%").
 - From awesome-github-badges: AppVeyor, Codeship, Semaphore CI and Travis CI (not used here: CI is GitHub Actions),
   Grunt (not used), JavaScript Standard Style (the code is linted with ESLint, not `standard`), RubyGems, NodeICO and

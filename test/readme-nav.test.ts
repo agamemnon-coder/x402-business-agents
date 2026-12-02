@@ -39,7 +39,9 @@ describe("the README's contents", () => {
     expect(NAV_CHAPTERS.find((c) => c.slug === "verify")!.fact).toBe("3 commands");
     expect(README).toContain("\n## Verify it yourself in 3 commands\n");
     const version = (JSON.parse(read("package.json")) as { version: string }).version;
-    expect(NAV_CHAPTERS.find((c) => c.slug === "project")!.fact).toBe(`v${version} · signed release`);
+    // v1.6.1 (2 Dec 2026): its tag is annotated but not signed (made without the maintainer's key); the release's files
+    // are still attested with Sigstore and SLSA provenance, so the banner says "attested", not "signed".
+    expect(NAV_CHAPTERS.find((c) => c.slug === "project")!.fact).toBe(`v${version} · attested release`);
     expect(read("SECURITY.md")).toContain("v1.6.0");
   });
 

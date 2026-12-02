@@ -13,7 +13,7 @@ authors:
 repository-code: "https://github.com/agamemnon-coder/x402-business-agents"
 url: "https://kit11.max-31b.workers.dev"
 license: MIT
-version: 1.6.0
+version: 1.6.1
 keywords:
   - ai-agents
   - agentic-payments

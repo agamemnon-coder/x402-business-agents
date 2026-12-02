@@ -716,6 +716,23 @@ Rate limits, where the docs say them (each asserted in the same test or the test
   allowlist would be added as well, as Airwallex recommends
   ([API key best practices](https://www.airwallex.com/docs/developer-tools/api/api-key-best-practices)).
 
+## What three strong-sounding controls do not prove
+
+Said here so nobody has to find it out:
+
+- **A passkey is not proof of hardware.** Purser enrols passkeys with attestation "none": the authenticator's model
+  (AAGUID) and its backup flag are the authenticator's own word, not a certificate chain checked against the FIDO
+  Metadata Service. `approval.device_bound` refuses keys that say they are synced, and `approval.aaguids` an unlisted
+  model, but a modified authenticator could claim either. What a signature does prove is that the key enrolled for that
+  person signed SHA-256 of the exact terms.
+- **The ML-DSA-65 signatures are not audited or constant-time.** The ML-DSA-65 half of the hybrid signatures comes
+  from the `@noble` ML-DSA library (0.7.1), whose README says it "has not been independently audited yet" and does not claim
+  constant-time execution in JavaScript. Ed25519 must verify as well, so the hybrid is never weaker than Ed25519 alone
+  ([the details](security/post-quantum.md)).
+- **TLA+ and Dafny check models, not the TypeScript.** TLC explores the payment model and Dafny verifies its functions;
+  neither reads the code that runs. They show the design holds its invariants; the tests, the mutation runs and the
+  fuzzing are what tie the code to it ([evidence/formal-model.md](evidence/formal-model.md)).
+
 ## If the approver is unavailable
 
 1. **Away or out of reach:** nothing above the limits is paid. The payment waits for the signature and expires unsigned; payments inside the limits go on. (`src/policy/approvals.ts`)

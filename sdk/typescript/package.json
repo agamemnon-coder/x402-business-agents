@@ -1,6 +1,6 @@
 {
   "name": "purser-client",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Purser's TypeScript client: read the books, propose an invoice's payment, read a proposal's status. It cannot approve: only the CFO's passkey does.",
   "keywords": ["purser", "accounts-payable", "payments", "x402"],
   "license": "MIT",

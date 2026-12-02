@@ -75,7 +75,7 @@ describe("purser-client for PyPI (sdk/python)", () => {
     cpSync(join(ROOT, "sdk/python"), join(work, "src"), { recursive: true, filter: (p) => !/__pycache__|\.egg-info|[/\\]build$|[/\\]dist$/.test(p) });
     await exec(PYTHON, ["-m", "pip", "wheel", "--no-build-isolation", "--no-deps", "--no-index", "--disable-pip-version-check", "-q", "-w", join(work, "wheels"), join(work, "src")], { encoding: "utf8", timeout: 180_000 });
     const wheels = readdirSync(join(work, "wheels"));
-    expect(wheels).toEqual(["purser_client-1.6.0-py3-none-any.whl"]);
+    expect(wheels).toEqual(["purser_client-1.6.1-py3-none-any.whl"]); // the clients carry the release's version: 1.6.1 since 2 Dec 2026
 
     await exec(PYTHON, ["-m", "venv", join(work, "venv")], { encoding: "utf8", timeout: 120_000 });
     const py = join(work, "venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
@@ -88,6 +88,6 @@ print(json.dumps({"version": purser_client.__version__, "installed": purser_clie
   "name": m["Name"], "meta_version": m["Version"], "license": m["License-Expression"], "python": m["Requires-Python"],
   "requires": md.requires("purser-client"), "ops": len(purser_client.OPERATIONS), "repr": repr(purser_client.Purser("https://purser.example.com", "pck_test"))}))
 `], { cwd: work, encoding: "utf8", env: bareEnv(), timeout: 60_000 });
-    expect(JSON.parse(out.stdout)).toEqual({ version: "1.6.0", installed: true, name: "purser-client", meta_version: "1.6.0", license: "MIT", python: ">=3.8", requires: null, ops: 6, repr: "Purser('https://purser.example.com')" });
+    expect(JSON.parse(out.stdout)).toEqual({ version: "1.6.1", installed: true, name: "purser-client", meta_version: "1.6.1", license: "MIT", python: ">=3.8", requires: null, ops: 6, repr: "Purser('https://purser.example.com')" });
   });
 });

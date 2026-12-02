@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:5c676b9e-a5c3-5560-a35f-3e5210c87c20",
+  "serialNumber": "urn:uuid:9939cf08-7495-5bfc-9a75-167aff51a91e",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "bom-ref": "purser",
       "name": "x402-business-agents",
-      "version": "1.6.0"
+      "version": "1.6.1"
     },
     "tools": {
       "components": [
