@@ -37,6 +37,8 @@ reaches. Both run on every change.
 - **The Scorecard.** OpenSSF Scorecard's Code-Review check counts approvals on merged pull requests. An AI's comments
   do not raise it.
 
+The AI around the code as a whole (this review, `@claude` in issues and pull requests, the weekly AI security audit) and the AI in the product, each with its limits: [ai-engineering.md](../ai-engineering.md).
+
 ## Where it sits among the other checks
 
 | Check | Finds | Runs |
