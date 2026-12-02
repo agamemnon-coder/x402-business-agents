@@ -2,8 +2,10 @@
 // The arguments come from an AI client, so they are data: read by name, never interpreted. Anything that cannot be read
 // for certain is refused, and the call is blocked, never filed on a guess: no amount, more than one different amount
 // or currency, an amount with more than two decimals (or a float that is not exactly one), no payee, a value too long
-// to show. The full arguments are bound to the terms too (their SHA-256, src/mcpFirewall/firewall.ts), so whatever is
-// not shown here still cannot change after the signature.
+// to show, an argument key at any depth that neither a default name below nor the owner's map covers (a
+// `destination_override` or an `fx.sell_amount` the terms would not name, the BLOCKING finding of 2 Dec), and
+// arguments nested deeper than the terms can show. The full arguments are signed into the terms as well, in canonical
+// form, and shown to the CFO line by line (src/mcpFirewall/firewall.ts, src/approve/client.ts).
 
 import type { ArgMap, FirewallConfig, ToolClass } from "./classify.js";
 
@@ -24,6 +26,12 @@ const CURRENCY_KEYS = new Set(["currency", "currency_code", "ccy", "transfer_cur
 const PAYEE_KEYS = new Set(["payee", "payee_id", "beneficiary", "beneficiary_id", "recipient", "recipient_id", "counterparty", "counterparty_id",
   "creditor", "creditor_name", "creditor_account", "to", "to_account", "destination", "destination_account", "iban", "account_number"]);
 const REFERENCE_KEYS = new Set(["reference", "memo", "description", "note", "remittance_information", "remittance_info", "purpose", "reason", "message"]);
+/** What may describe a payee inside a payee argument (`beneficiary: {name, iban}`), or as a payee change's arguments. */
+const PAYEE_DETAIL_KEYS = new Set(["id", "name", "first_name", "last_name", "full_name", "company_name", "business_name", "legal_name", "nickname",
+  "display_name", "email", "phone", "type", "entity_type", "bic", "swift", "swift_code", "bank_code", "branch_code", "routing_number", "sort_code",
+  "account_name", "account_holder", "account_holder_name", "account_type", "account_currency", "bank_name", "bank_country", "bank_country_code",
+  "bank_details", "bank_account", "country", "country_code", "address", "address_line1", "address_line2", "street", "street_address", "city",
+  "state", "region", "postcode", "postal_code", "zip", "zip_code"]);
 const MAX_TEXT = 500;
 const DEPTH = 4;
 
@@ -59,6 +67,37 @@ function byNames(args: Record<string, unknown>) {
   return out;
 }
 
+const knownName = (key: string) => AMOUNT_KEYS.has(key) || MINOR_KEYS.has(key) || CURRENCY_KEYS.has(key) || PAYEE_KEYS.has(key) || REFERENCE_KEYS.has(key);
+
+/**
+ * Why the arguments cannot all be shown for certain, or null: the first key, at any depth, that no default name and no
+ * path in the owner's map covers (inside a payee also a payee detail, inside an amount object its `value`), or a nesting
+ * deeper than the terms show. Fail closed: an argument nobody named is never forwarded on a signature that did not name it.
+ */
+function unrecognised(args: Record<string, unknown>, cls: "money" | "payee", map: ArgMap | undefined): string | null {
+  const mapped = map ? [map.amount, map.currency, ...[map.payee ?? []].flat(), map.reference].filter((p): p is string => typeof p === "string" && p !== "") : [];
+  const isMapped = (p: string) => mapped.some((m) => p === m || m.startsWith(`${p}.`) || p.startsWith(`${m}.`) || p.startsWith(`${m}[`));
+  type Ctx = "top" | "amount" | "payee";
+  const visit = (v: unknown, path: string, depth: number, ctx: Ctx): string | null => {
+    if (!Array.isArray(v) && !isObj(v)) return null;
+    if (depth > DEPTH) return `the arguments nest deeper than ${DEPTH} levels (at ${path.slice(0, 200)}), deeper than the CFO's screen shows`;
+    if (Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) { const r = visit(v[i], `${path}[${i}]`, depth + 1, ctx); if (r) return r; }
+      return null;
+    }
+    for (const k of Object.keys(v).sort()) {
+      const p = path ? `${path}.${k}` : k, key = keyOf(k);
+      const ok = isMapped(p) || knownName(key) || (ctx === "payee" && PAYEE_DETAIL_KEYS.has(key)) || (ctx === "amount" && key === "value");
+      if (!ok) return `the argument ${p.slice(0, 200)} is not recognised: no default argument name covers it and the firewall's configuration does not map it`;
+      const r = visit(v[k], p, depth + 1, ctx === "payee" || PAYEE_KEYS.has(key) ? "payee" : AMOUNT_KEYS.has(key) ? "amount" : "top");
+      if (r) return r;
+    }
+    return null;
+  };
+  // A payee change without a map describes the payee with all its arguments: each one must be a payee detail.
+  return visit(args, "", 0, cls === "payee" && !map ? "payee" : "top");
+}
+
 function at(args: Record<string, unknown>, path: string): unknown {
   let v: unknown = args;
   for (const part of path.split(".")) v = isObj(v) ? v[part] : undefined;
@@ -87,6 +126,8 @@ const text = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" 
 
 export function callTerms(tool: string, cls: Extract<ToolClass, "money" | "payee">, args: Record<string, unknown>, cfg: FirewallConfig): CallTermsResult {
   const map: ArgMap | undefined = cfg.terms?.[tool];
+  const unknown = unrecognised(args, cls, map);
+  if (unknown) return { ok: false, reason: unknown };
   const amounts: string[] = [];
   let currencies: string[] = [], payee: Leaf[] = [], reference: Leaf[] = [];
   let badAmount: Leaf | null = null;

@@ -48,7 +48,8 @@ Point the AI client at the firewall instead of the upstream, for example in `.mc
 
 Held calls are filed in the ledger `KIT11_DB` names, the runner's. The CFO approves them where every proposal is
 approved: Face ID on the phone through the relay (the approval page shows the tool, the upstream, the amount, the payee,
-the reference and the arguments' SHA-256).
+the reference, and on its first screen every argument that would be forwarded, nested ones included, as text, from the
+signed terms; the page checks those arguments hash to the signed `arguments_sha256` before it lets Face ID sign).
 
 ## What happens to a call
 
@@ -63,7 +64,7 @@ sequenceDiagram
   FW->>UP: get_balance (unchanged)
   UP-->>AI: the answer
   AI->>FW: create_transfer {amount, currency, beneficiary, reference}
-  FW->>L: proposal mcp_firewall_call (terms + SHA-256 of the arguments)
+  FW->>L: proposal mcp_firewall_call (terms + every argument, canonical, + their SHA-256)
   FW-->>AI: not forwarded: held as P-0001 for the CFO
   CFO->>L: passkey over SHA-256 of the exact terms
   AI->>FW: create_transfer (same arguments)
@@ -76,13 +77,19 @@ sequenceDiagram
 
 In order, for a held call (`src/mcpFirewall/firewall.ts`):
 
-1. The arguments are read into terms (below). If that fails, the call is blocked and nothing is filed.
+1. The arguments are read into terms (below). If that fails, or an argument key at any depth is not recognised, the
+   call is blocked, nothing is filed, and the refusal is audited (`mcp_firewall.refused`: the tool, why, the arguments'
+   hash).
 2. A call is known by SHA-256 of the upstream, the tool and the canonical (RFC 8785) arguments. Asked again while its
    proposal waits, the same proposal is returned; nothing new is filed.
 3. Once the proposal is approved, the same call starts the forward: `hashFirst`, then the execution guard
    (`beginExecution`, `src/policy/approvals.ts`) re-checks the terms hash, the stored passkey signature and the window,
-   and checks that the stored arguments still hash to the signed `arguments_sha256`. The call row is marked `FORWARDING`
-   before the upstream is called.
+   and checks that the stored arguments still hash to the signed `arguments_sha256` and are exactly the signed
+   `arguments` the CFO was shown: terms that omit them, or show others, are never forwarded. In the same transaction it
+   checks the holds the executors check before paying: the emergency stop, the treasury agent stopped (velocity) or
+   paused by the CFO, and a payee the CFO blocked (any name or id the call carries). A hold refuses the forward, is
+   audited (`mcp_firewall.held_before_forward`), and keeps the approval: called again once the hold is lifted, the call
+   is forwarded once. The call row is marked `FORWARDING` before the upstream is called.
 4. The upstream gets the stored arguments, which are the client's, unchanged, and `_meta` with
    `purser/idempotency_key` (a UUID derived from the terms hash, `forwardKey`) and `purser/terms_sha256`.
 5. An answer: the proposal ends `EXECUTED`. An `isError` answer (the upstream refused): `NEEDS_REAPPROVAL`, so it is
@@ -100,11 +107,14 @@ By name, unless the configuration says otherwise (`src/mcpFirewall/classify.ts`)
 
 | The name | Class | Examples |
 |---|---|---|
-| a read verb first (get, list, search, read, find, show …), no write word, no second action (`and`, `then`) and no money verb (pay, wire …) after it | **read**: passes | `get_balance`, `list_payments`, `list_beneficiaries` |
+| on the configuration's `read` list | **read**: passes | anything the owner lists |
+| a read verb first (get, list, search, read, find, show …), no write word, no second action (`and`, `then`), and no money or payee word anywhere (the money and payee words below, and cash, out, send, move, settle, sweep, iban, account, plurals included) | **read**: passes | `get_balance`, `list_invoices`, `get_fx_rate` |
+| a read verb first with a money or payee word | **money** or **payee**: held (finding 8, 2 Dec) | `get_cash_out`, `fetch_and_send`, `get_transfer`, `list_beneficiaries`, `get_account` |
 | a money word (transfer, payout, payment, pay, wire, remit, disburse, withdraw, refund) | **money**: held | `create_transfer`, `pay_invoice`, `initiate_payment` |
 | a payee word (beneficiary, payee, recipient, counterparty, creditor) | **payee**: held | `add_beneficiary`, `update_payee` |
 | any other write word (create, update, delete, close, freeze, approve …) | **blocked** | `close_account`, `update_limits` |
-| a neutral name | read only if the upstream marks it `readOnlyHint`, else **blocked** | `balances` |
+| a neutral name with a money or payee word | **money** or **payee**: held, whatever the upstream's annotations say | `cash_out`, `accounts` |
+| any other neutral name | read only if the upstream marks it `readOnlyHint`, else **blocked** | `balances` |
 
 The upstream's annotations come from the server being guarded, so they only make a read stricter (`readOnlyHint: false`
 or `destructiveHint: true` blocks a read-named tool); they never make a money or payee tool a read. Blocked tools are
@@ -123,8 +133,12 @@ The configuration (`--config`, JSON, parsed strictly) decides first: `block`, th
 object's `value`, `amount_minor`/`amount_cents` as cents; `currency`, `source_currency` …; `beneficiary_id`,
 `recipient`, `iban` …; `reference`, `memo`, `description` …), or by the paths `terms` gives for that tool. It refuses
 rather than guesses: no amount, two different amounts or currencies, more than two decimals, a float that is not exactly
-a decimal (`0.1 + 0.2`), no payee, a payee or reference over 500 characters. For a payee change, every argument
-describes the payee and there is no amount.
+a decimal (`0.1 + 0.2`), no payee, a payee or reference over 500 characters, arguments over 4,000 characters in
+canonical form, nesting deeper than four levels, and any argument key, at any depth, that is neither one of those names
+(inside a payee also a payee detail such as `name`, `bic` or `address`; inside an `amount` object its `value`) nor a
+path the configuration maps for that tool. The last closes the BLOCKING finding of 2 Dec: a `create_transfer` with
+`destination_override: {iban}` or `fx: {sell_amount}` was filed as "EUR 12.00 to ACME GmbH" with the extra keys bound
+only by their hash. For a payee change, every argument describes the payee and there is no amount.
 
 The terms (kind `mcp_firewall_call`) the CFO signs:
 
@@ -132,7 +146,8 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
 |---|---|
 | `action` | `money_out` or `payee_change` |
 | `upstream`, `upstream_sha256` | the upstream's URL without query, or `stdio: <program>`; the hash of the full `--upstream` |
-| `tool`, `arguments_sha256` | the tool, and SHA-256 of its canonical arguments: whatever the terms do not show still cannot change |
+| `tool` | the tool |
+| `arguments`, `arguments_sha256` | every argument, canonical JSON (RFC 8785), exactly what is forwarded and shown to the CFO line by line as untrusted text (control, bidirectional and zero-width characters written out); and its SHA-256 |
 | `amount`, `currency`, `payee`, `reference` | as read above |
 | `expires_at` | one hour after filing (`HELD_TTL_MS`) |
 
@@ -141,7 +156,9 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
 - **It guards only calls that go through it.** An AI client (or a person, or a script) that also has the upstream's own
   credentials, or another route to it, is not stopped. Give the AI client the firewall and nothing else.
 - **It trusts the upstream to do what its tool names say.** A `get_balance` that moves money is not stopped; nor is a
-  neutral name the upstream marks read only. List such tools under `block` (or `money`) in the configuration.
+  neutral name without a money or payee word that the upstream marks read only. List such tools under `block` (or
+  `money`) in the configuration. A read whose name carries a money or payee word (`get_transfer`, `list_accounts`) is
+  held until the owner lists it under `read`.
 - **The idempotency key is a request, not a guarantee from the upstream.** It travels in `_meta`; an upstream that does
   not read it will not deduplicate on it. Purser's own guarantee is its ledger: it forwards an approved call once and
   never resends a lost one.
@@ -160,8 +177,15 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
 - `test/mcp-firewall.test.ts`: end to end over MCP with the fake upstream: a read passes; a transfer is held and filed
   once; approved, it is forwarded once with identical arguments and the derived key; one changed cent in the call, the
   stored terms or the stored arguments is refused; a replay is refused; a payee change is held; an unknown write tool and
-  unreadable terms are blocked; a lost answer is not resent; an upstream refusal uses up the approval; the runner runs
-  nothing for it; the phone shows the exact terms.
-- `test/mcp-firewall-classify.test.ts`: the classes and the terms, the refusals included.
+  unreadable terms are blocked; an unrecognised argument key, at the top or nested, is refused, audited, and nothing is
+  filed or forwarded; the signed terms carry every argument and the phone shows each, nested ones included; terms that
+  omit the arguments or show others are refused by the execution guard and fail the phone's check; an approved call is
+  not forwarded while the emergency stop is on, the treasury agent is stopped or paused, or the payee is blocked (each
+  refused and recorded, then forwarded once lifted); a lost answer is not
+  resent; an upstream refusal uses up the approval; the runner runs nothing for it; the phone shows the exact terms.
+- `test/mcp-firewall-classify.test.ts`: the classes and the terms, the refusals included (`get_cash_out` and
+  `fetch_and_send` held; unrecognised keys at any depth refused).
+- `test/approve-client-pages.test.ts`: the approval page draws every argument of a held call on its first screen, as
+  text, and will not arm Approve for terms that do not carry them.
 - `test/mcp-firewall-cli.test.ts`: the command line, the strict configuration, and that Purser's own keys never reach a
   stdio upstream's process.

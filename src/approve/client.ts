@@ -159,6 +159,10 @@ export async function checkOption(p: PhoneProposal): Promise<OptionCheck> {
   if ((await sha256Hex(p.canonical)) !== p.terms_sha256) return bad("the terms do not hash to the hash shown");
   if (terms.proposal_id !== p.proposal_id) return bad(`these terms belong to ${str(terms.proposal_id)}, not ${p.proposal_id}`);
   if (terms.expires_at !== p.expires_at) return bad("the expiry shown is not the one in the terms");
+  // A call held by the MCP approval firewall: the arguments shown are the ones whose hash the terms bind.
+  if (terms.kind === "mcp_firewall_call" && (typeof terms.arguments !== "string" || (await sha256Hex(terms.arguments)) !== terms.arguments_sha256)) {
+    return bad("the arguments shown do not hash to the arguments hash in the terms");
+  }
   return { ok: true, terms, problem: null };
 }
 
@@ -766,19 +770,22 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
 
   if (kind === "mcp_firewall_call") {
     // A call to another finance MCP server, held by Purser's approval firewall (src/mcpFirewall/firewall.ts): every line
-    // from the hashed terms; the full arguments are bound by their SHA-256. Approvable only when the amount is readable.
+    // from the hashed terms, every argument it would forward included (signed into the terms in canonical form, checked
+    // against their SHA-256 in checkOption, shown as text). Approvable only when the amount and the arguments are readable.
     const moves = str(t.action) === "money_out";
     const amountOk = moves ? /^\d+\.\d{2}$/.test(str(t.amount)) && /^[A-Z]{3}$/.test(str(t.currency)) : t.amount === null && t.currency === null;
     const amount = moves ? `${str(t.currency)} ${money(t.amount)}` : "0.00 (nothing moves now)";
+    const args = firewallArguments(t);
     return {
-      approvable: amountOk && str(t.payee) !== "" && /^[0-9a-f]{64}$/.test(str(t.arguments_sha256)),
+      approvable: amountOk && args !== null && str(t.payee) !== "" && /^[0-9a-f]{64}$/.test(str(t.arguments_sha256)),
       title: moves ? `Pay through ${str(t.tool)}` : `Change a payee through ${str(t.tool)}`,
-      sentence: `An AI client asked ${str(t.upstream)} to run ${str(t.tool)}; Purser's approval firewall held it. With your Face ID it is forwarded once, with exactly these arguments, and never again.`,
-      amount, margin: null, recipient: str(t.payee),
-      rows: [["Tool", str(t.tool)], ["Upstream", str(t.upstream)], ["Payee", str(t.payee)], ...(t.reference === null ? [] : [["Reference", str(t.reference)] as [string, string]]),
-        ["Arguments (SHA-256)", str(t.arguments_sha256)]],
+      sentence: `An AI client asked ${str(t.upstream)} to run ${str(t.tool)}; Purser's approval firewall held it. With your Face ID it is forwarded once, with exactly the arguments listed here, every argument and nothing else, and never again.`,
+      amount, margin: null, recipient: shownText(str(t.payee)),
+      rows: [["Tool", str(t.tool)], ["Upstream", str(t.upstream)], ["Payee", shownText(str(t.payee))], ...(t.reference === null ? [] : [["Reference", shownText(str(t.reference))] as [string, string]]),
+        ...(args ?? []), ["Arguments (exactly as forwarded)", shownText(str(t.arguments))], ["Arguments (SHA-256)", str(t.arguments_sha256)]],
       short: `the held ${str(t.tool)} call`,
       warnings: [...(amountOk ? [] : ["The amount cannot be read; this cannot be signed"]),
+        ...(args !== null ? [] : ["The arguments that would be forwarded are not in the signed terms in a form this page can show; this cannot be signed"]),
         ...(moves ? [] : ["Changed payee details are how payment fraud works. Approve only if the payee matches what they told you on a number you already had."])],
       ...(moves ? {} : { amountLabel: "Moves now" }),
       label: "MCP firewall", big: moves ? money(t.amount) : "0.00", unit: moves ? str(t.currency) : "nothing moves now",
@@ -900,11 +907,50 @@ export function isTestMoney(t: Obj): boolean {
  * carries a reason too (src/agents/euroBill.ts), and its first screen stays payee, agent and why (docs/phone-approval.md).
  */
 export function firstScreenFacts(t: Obj): [string, string][] {
+  // A call held by the MCP approval firewall: every argument it would forward, before Face ID (finding of 2 Dec).
+  if (str(t.kind) === "mcp_firewall_call") return firewallArguments(t) ?? [];
   if (!isPayablesPayment(t)) return [];
   return [
     ...(t.document_total_line !== undefined ? [["On the invoice", `\u201c${str(t.document_total_line).slice(0, 120)}\u201d`] as [string, string]] : []),
     ...(str(t.reason) ? [["Reason", reasonWords(str(t.reason))] as [string, string]] : []),
   ];
+}
+
+/** The longest canonical arguments the page shows; the firewall files nothing longer (src/mcpFirewall/firewall.ts). */
+const MAX_FIREWALL_ARGUMENTS = 4000;
+
+/**
+ * Untrusted text as it is shown: control, bidirectional, zero-width and separator characters written out as \u{…},
+ * so nothing an AI client wrote can reorder, hide or break a line the CFO reads. Always drawn as text, never as HTML.
+ */
+function shownText(s: string): string {
+  const hidden = (n: number) => n <= 0x1f || (n >= 0x7f && n <= 0x9f) || n === 0xad || n === 0x61c || n === 0x180e || (n >= 0x200b && n <= 0x200f)
+    || (n >= 0x2028 && n <= 0x202e) || (n >= 0x2060 && n <= 0x206f) || n === 0xfeff || (n >= 0xfff9 && n <= 0xfffb);
+  let out = "";
+  for (const c of s) { const n = c.codePointAt(0)!; out += hidden(n) ? `\\u{${n.toString(16).toUpperCase().padStart(4, "0")}}` : c; }
+  return out;
+}
+
+/**
+ * Every argument of a call held by the MCP approval firewall, from its signed terms (`arguments`, canonical JSON), as
+ * [`Argument <path>`, JSON value] lines, nested ones included; null when the terms do not carry readable, canonical
+ * arguments (then the call cannot be signed here).
+ */
+function firewallArguments(t: Obj): [string, string][] | null {
+  const a = t.arguments;
+  if (typeof a !== "string" || a.length > MAX_FIREWALL_ARGUMENTS) return null;
+  let v: unknown;
+  try { v = JSON.parse(a); if (canonicalize(v) !== a) return null; } catch { return null; }
+  if (!isObj(v)) return null;
+  const seg = (k: string) => (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(k) ? k : JSON.stringify(k));
+  const out: [string, string][] = [];
+  const walk = (x: unknown, path: string): void => {
+    if (Array.isArray(x) && x.length) { x.forEach((y, i) => walk(y, `${path}[${i}]`)); return; }
+    if (isObj(x) && Object.keys(x).length) { for (const k of Object.keys(x).sort()) walk(x[k], path ? `${path}.${seg(k)}` : seg(k)); return; }
+    out.push([`Argument ${shownText(path)}`, shownText(canonicalize(x))]);
+  };
+  walk(v, "");
+  return out;
 }
 
 /** A payment the payables inbox filed (its signed terms say so, or carry the invoice's own total line). */
@@ -1819,7 +1865,8 @@ async function approvePage(attempt = 0): Promise<void> {
       f ? el("dl", "key-facts", [
         txt("dt", "", "Payee"), el("dd", "lines", f.recipient.split("; ").map((r) => txt("span", "", r))),
         // Rows only for a payment the payables inbox filed, should one ever be drawn here (it has its own view,
-        // above): a Kit 11 approval gets none, so its first screen stays payee, agent and why.
+        // above), and for a call held by the MCP approval firewall (every argument it would forward): a Kit 11
+        // approval gets none, so its first screen stays payee, agent and why.
         ...firstScreenFacts(terms).flatMap(([k, v]) => [txt("dt", "", k), txt("dd", k === "On the invoice" ? "invoice-line" : "", v)]),
         txt("dt", "", "Agent"), txt("dd", "", agentOf(o.created_by, terms)),
         txt("dt", "", "Why you"), txt("dd", "why", whyYou(terms, a.policy ?? [], o.four_eyes)),

@@ -403,6 +403,38 @@ describe("the approval page: one proposal", () => {
     expect(credentialsGet).not.toHaveBeenCalled();
   });
 
+  // The BLOCKING finding of 2 Dec: a call held by the MCP approval firewall showed tool, payee, amount and a hash, and
+  // said "with exactly these arguments" without showing them. Every argument is on the first screen now, as text.
+  it("a call held by the MCP approval firewall shows every argument it would forward on the first screen, nested ones too, as text", async () => {
+    const args = { amount: "12.00", currency: "EUR", payee: "ACME GmbH", reference: "INV-7", destination: { iban: "DE00TEST0000000000", note: "<img src=x onerror=alert(1)>" } };
+    const argumentsJcs = canonicalize(args);
+    const t = {
+      schema: "kit11.approval-terms/v1", kind: "mcp_firewall_call", proposal_id: "P-0001", expires_at: inAnHour(), action: "money_out", upstream: "https://bank.test/mcp",
+      upstream_sha256: "ab".repeat(32), tool: "create_transfer", arguments: argumentsJcs, arguments_sha256: await sha256Hex(argumentsJcs), amount: "12.00", currency: "EUR",
+      payee: "destination.iban: DE00TEST0000000000; destination.note: <img src=x onerror=alert(1)>; payee: ACME GmbH", reference: "INV-7", forwarded: "once",
+    };
+    const p = await proposal(t);
+    await open({ page: "approve" }, () => relay("/api/approvals", { status: 200, body: approvals({ proposals: [p] }) }));
+    const first = textOf(app().querySelector("dl.key-facts")!);
+    for (const line of ["Argument amount", '"12.00"', "Argument currency", '"EUR"', "Argument payee", '"ACME GmbH"', "Argument reference", '"INV-7"',
+      "Argument destination.iban", '"DE00TEST0000000000"', "Argument destination.note", '"<img src=x onerror=alert(1)>"']) expect(first).toContain(line);
+    expect(app().querySelectorAll("img")).toEqual([]);
+    await settle(900);
+    expect(byId("approve").disabled).toBe(false);
+  });
+
+  it("a call held by the MCP approval firewall whose signed terms do not carry its arguments cannot be approved", async () => {
+    const t = {
+      schema: "kit11.approval-terms/v1", kind: "mcp_firewall_call", proposal_id: "P-0001", expires_at: inAnHour(), action: "money_out", upstream: "https://bank.test/mcp",
+      upstream_sha256: "ab".repeat(32), tool: "create_transfer", arguments_sha256: "cd".repeat(32), amount: "12.00", currency: "EUR", payee: "payee: ACME GmbH", reference: "INV-7", forwarded: "once",
+    };
+    const p = await proposal(t);
+    await open({ page: "approve" }, () => relay("/api/approvals", { status: 200, body: approvals({ proposals: [p] }) }));
+    expect(textOf(app())).toMatch(/arguments/);
+    await settle(900);
+    expect(byId("approve").disabled).toBe(true);
+  });
+
   it("a runner that has not picked the signature up after 20 s says the signature waits for it", async () => {
     const p = await proposal(refundTerms());
     await open({ page: "approve" }, () => {

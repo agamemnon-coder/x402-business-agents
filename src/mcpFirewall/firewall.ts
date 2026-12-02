@@ -2,10 +2,15 @@
 // AI client and another finance MCP server (a bank's, a spend platform's) and forwards only what the CFO allowed.
 //   - A read (src/mcpFirewall/classify.ts) passes through unchanged.
 //   - A tool that moves money or changes a payee is NOT forwarded: its arguments become Purser terms (amount, currency,
-//     payee, reference, src/mcpFirewall/terms.ts, and the SHA-256 of the full arguments), filed as a proposal in the
-//     ledger like any payment: the CFO's passkey signs SHA-256 of those exact terms (src/policy/approvals.ts).
+//     payee, reference, src/mcpFirewall/terms.ts, the full arguments in canonical form, shown to the CFO line by line,
+//     and their SHA-256), filed as a proposal in the ledger like any payment: the CFO's passkey signs SHA-256 of those
+//     exact terms (src/policy/approvals.ts). A call carrying an argument the terms do not recognise, at any depth, is
+//     refused and audited, never filed (the BLOCKING finding of 2 Dec: an unshown `destination_override` rode along).
 //   - Once approved, the same call (identical arguments) is forwarded once: the execution guard re-checks the hash, the
-//     signature and the window first (hashFirst, beginExecution), the stored call is marked FORWARDING before the
+//     signature and the window first (hashFirst, beginExecution), and that the signed terms carry exactly the stored
+//     arguments, so terms that omit them or show others are never forwarded; and that no hold is set now (the emergency
+//     stop, the treasury agent stopped or paused, a blocked payee: holdReason, as the executors check before paying; the
+//     refusal is audited and the approval kept for when the hold is lifted); the stored call is marked FORWARDING before the
 //     upstream is called, and the call carries an idempotency key derived from the terms hash in its _meta. The
 //     proposal then ends EXECUTED (or NEEDS_REAPPROVAL when the upstream refused it): a second forward is refused.
 //   - An answer lost on the way is never resent: the call stays FORWARDING and the proposal EXECUTING for a person to
@@ -23,6 +28,9 @@ import type { DB } from "../db/open.js";
 import { sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
 import { beginExecution, createProposal, finishExecution, ProposalRefused } from "../policy/approvals.js";
 import { hashFirst } from "../policy/hashFirst.js";
+import { counterpartyAllowed, frozen, paused } from "../policy/rules.js";
+import { STOP_WORDS } from "../policy/emergencyStop.js";
+import { stopped } from "../policy/velocity.js";
 import { approvalOrigin } from "../executors/index.js";
 import { withOrigin } from "../provenance/origin.js";
 import { classifyTool, type FirewallConfig, type ToolClass } from "./classify.js";
@@ -30,6 +38,8 @@ import { callTerms } from "./terms.js";
 
 /** The kind of proposal a held call is filed as; no other executor runs it (src/executors/index.ts says so). */
 export const FIREWALL_KIND = "mcp_firewall_call";
+/** The longest canonical arguments a held call may carry: all of them are signed and shown, never cut. */
+export const MAX_ARGUMENTS = 4000;
 /** How long the CFO has to approve a held call (the terms' expiry). */
 export const HELD_TTL_MS = 60 * 60 * 1000;
 const ACTOR = "ext:mcp-firewall" as const;
@@ -40,6 +50,8 @@ export interface FirewallTerms extends Terms {
   upstream: string;
   upstream_sha256: string;
   tool: string;
+  /** The full arguments, canonical JSON (RFC 8785 JCS), exactly what is forwarded: shown to the CFO line by line. */
+  arguments: string;
   arguments_sha256: string;
   amount: string | null;
   currency: string | null;
@@ -97,10 +109,34 @@ export function upstreamLabel(id: string): string {
   return `stdio: ${program.split("/").pop()}`;
 }
 
-const argsSha = (args: Record<string, unknown>) => sha256Hex(jcs(args as Json));
+const canonicalArgs = (args: Record<string, unknown>) => jcs(args as Json);
 const text = (t: string, extra: Partial<ToolResult> = {}): ToolResult => ({ content: [{ type: "text", text: t }], ...extra });
 const refused = (t: string, structured?: Record<string, unknown>): ToolResult => text(t, { isError: true, ...(structured ? { structuredContent: structured } : {}) });
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** A hold set when an approved call would be forwarded: the call is not forwarded and its approval is kept. */
+class HeldNow extends Error {}
+
+/** Every string an argument holds, at any depth: a payee is blocked when any of them is a name the CFO blocked. */
+function strings(v: unknown): string[] {
+  if (typeof v === "string") return [v];
+  if (Array.isArray(v)) return v.flatMap(strings);
+  if (v !== null && typeof v === "object") return Object.values(v).flatMap(strings);
+  return [];
+}
+
+/**
+ * Why an approved call must not be forwarded now, or null: the same holds the executors check before they pay
+ * (src/executors/invoicePayment.ts holdReason): the emergency stop, the treasury agent stopped (velocity) or paused by
+ * the CFO, and a payee the CFO blocked (by any name or id the call carries).
+ */
+function holdReason(db: DB, args: Record<string, unknown>): string | null {
+  if (frozen(db)) return STOP_WORDS;
+  if (stopped(db, "treasury")) return "the treasury agent was stopped automatically (velocity limit); nothing is forwarded until the CFO lifts the stop";
+  if (paused(db, "treasury")) return "the treasury agent is paused by the CFO; nothing is forwarded until the CFO resumes it with Face ID";
+  const blocked = [...new Set(strings(args).map((x) => x.trim()))].find((x) => x !== "" && !counterpartyAllowed(db, x));
+  return blocked === undefined ? null : `${blocked.slice(0, 120)} is blocked by the CFO policy; nothing is forwarded`;
+}
 
 export function mcpFirewall(o: FirewallOptions) {
   const { db, upstream } = o;
@@ -153,11 +189,22 @@ export function mcpFirewall(o: FirewallOptions) {
     return held(name, c, args);
   }
 
+  /** A held call refused before anything is filed: audited (the tool, why, the arguments' hash; never the arguments). */
+  function refuseHeld(name: string, why: string, words: string, aSha: string | null): ToolResult {
+    audit(db, "system", "mcp_firewall.refused", null, { tool: name, upstream: label, reason: why.slice(0, 400), arguments_sha256: aSha }, now());
+    return refused(`Blocked by Purser's approval firewall: ${words}. Nothing was forwarded or filed.`, { forwarded: false, blocked: true });
+  }
+
   async function held(name: string, c: "money" | "payee", args: Record<string, unknown>): Promise<ToolResult> {
+    let canonical: string;
+    try { canonical = canonicalArgs(args); } catch (e) { return refuseHeld(name, `not canonical JSON: ${message(e)}`, `the arguments cannot be canonicalised (${message(e)})`, null); }
+    const aSha = sha256Hex(canonical);
     const fields = callTerms(name, c, args, cfg);
-    if (!fields.ok) return refused(`Blocked by Purser's approval firewall: ${name} moves money or changes a payee, and its terms cannot be read for certain (${fields.reason}). Nothing was forwarded or filed.`, { forwarded: false, blocked: true });
-    let aSha: string;
-    try { aSha = argsSha(args); } catch (e) { return refused(`Blocked by Purser's approval firewall: the arguments cannot be canonicalised (${message(e)}). Nothing was forwarded or filed.`, { forwarded: false, blocked: true }); }
+    if (!fields.ok) return refuseHeld(name, fields.reason, `${name} moves money or changes a payee, and its terms cannot be read for certain (${fields.reason})`, aSha);
+    if (canonical.length > MAX_ARGUMENTS) {
+      const why = `the arguments are too long to show the CFO in full (over ${MAX_ARGUMENTS} characters)`;
+      return refuseHeld(name, why, `${name} moves money or changes a payee, and ${why}`, aSha);
+    }
     const callSha = sha256Hex(`purser:mcp-firewall:call:1\n${upstreamSha}\n${name}\n${aSha}`);
     const at = now();
     // The look-up and the filing in one write lock: two firewalls on one ledger never file the same call twice.
@@ -177,15 +224,15 @@ export function mcpFirewall(o: FirewallOptions) {
         }
         // Rejected, expired, superseded or closed: this call needs new terms and a new signature.
       }
-      return file(name, c, args, aSha, callSha, fields.fields, at);
+      return file(name, c, args, canonical, aSha, callSha, fields.fields, at);
     }).immediate();
     return decided ?? forward(toForward!);
   }
 
-  function file(name: string, c: "money" | "payee", args: Record<string, unknown>, aSha: string, callSha: string, f: { amount: string | null; currency: string | null; payee: string; reference: string | null }, at: Date): ToolResult {
+  function file(name: string, c: "money" | "payee", args: Record<string, unknown>, canonical: string, aSha: string, callSha: string, f: { amount: string | null; currency: string | null; payee: string; reference: string | null }, at: Date): ToolResult {
     const terms: FirewallTerms = {
       schema: TERMS_SCHEMA, kind: FIREWALL_KIND, proposal_id: "", expires_at: new Date(at.getTime() + (o.ttlMs ?? HELD_TTL_MS)).toISOString().replace(/\.\d{3}Z$/, "Z"),
-      action: c === "money" ? "money_out" : "payee_change", upstream: label, upstream_sha256: upstreamSha, tool: name, arguments_sha256: aSha,
+      action: c === "money" ? "money_out" : "payee_change", upstream: label, upstream_sha256: upstreamSha, tool: name, arguments: canonical, arguments_sha256: aSha,
       amount: f.amount, currency: f.currency, payee: f.payee, reference: f.reference,
       forwarded: "once, after this approval, with identical arguments and an idempotency key derived from this hash",
     };
@@ -219,11 +266,21 @@ export function mcpFirewall(o: FirewallOptions) {
         const cur = db.prepare("SELECT * FROM mcp_firewall_calls WHERE proposal_id = ?").get(id) as CallRow | undefined;
         if (!cur || cur.state !== "HELD") throw new Error(`${id} is not a held call that waits to be forwarded`);
         if (t.kind !== FIREWALL_KIND || t.tool !== cur.tool || t.upstream_sha256 !== upstreamSha || cur.upstream_sha256 !== upstreamSha) throw new Error(`${id} was signed for another tool or upstream`);
-        let stored: string;
-        try { stored = argsSha(JSON.parse(cur.arguments_json) as Record<string, unknown>); } catch { stored = ""; }
-        if (stored !== t.arguments_sha256) throw new Error(`${id}: the stored arguments are not the ones the CFO signed; nothing is forwarded`);
+        let stored: string | null;
+        try { stored = canonicalArgs(JSON.parse(cur.arguments_json) as Record<string, unknown>); } catch { stored = null; }
+        if (stored === null || sha256Hex(stored) !== t.arguments_sha256) throw new Error(`${id}: the stored arguments are not the ones the CFO signed; nothing is forwarded`);
+        // The CFO's screen shows the arguments from the signed terms: forwarded only when they are exactly these.
+        if (typeof t.arguments !== "string" || t.arguments !== stored) throw new Error(`${id}: the signed terms do not carry the exact arguments to forward, so the CFO did not see them; nothing is forwarded`);
+        // In the same transaction as the status change: a hold set now is never raced past.
+        const hold = holdReason(db, JSON.parse(cur.arguments_json) as Record<string, unknown>);
+        if (hold) throw new HeldNow(hold);
       }, at);
     } catch (e) {
+      if (e instanceof HeldNow) {
+        const tool = (db.prepare("SELECT tool FROM mcp_firewall_calls WHERE proposal_id = ?").get(id) as { tool: string }).tool;
+        audit(db, "system", "mcp_firewall.held_before_forward", id, { tool, upstream: label, reason: e.message }, now());
+        return refused(`Refused by Purser's approval firewall: ${id} is approved, and is held now: ${e.message}. Nothing was forwarded; the approval is kept, and calling again forwards it once the hold is lifted.`, { forwarded: false, held: true, proposal_id: id });
+      }
       return refused(`Refused by Purser's approval firewall: ${message(e)}. Nothing was forwarded.`, { forwarded: false, proposal_id: id });
     }
     const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
