@@ -416,6 +416,19 @@ WHEN NEW.status <> 'CANCELLED' AND EXISTS (SELECT 1 FROM transfers t WHERE t.sta
     AND lower(trim(a.vendor)) <> lower(trim(b.vendor)) AND a.iban_sha256 <> b.iban_sha256))
 BEGIN SELECT RAISE(ABORT, 'one live payout per bill: this bill already has a payout, as issued or as negotiated'); END;
 
+-- The bank file rail (v1.7.0, src/payouts/bankFile.ts): the SEPA credit transfer file (pain.001.001.09) an approved
+-- bank_file_payment was executed as, one per proposal and per payout row (FILED in transfers). A second request
+-- returns these bytes; nothing is ever filed twice.
+CREATE TABLE IF NOT EXISTS bank_files (
+  proposal_id TEXT PRIMARY KEY REFERENCES proposals(proposal_id),
+  request_id TEXT NOT NULL UNIQUE REFERENCES transfers(request_id),
+  terms_sha256 TEXT NOT NULL,
+  msg_id TEXT NOT NULL UNIQUE,
+  xml TEXT NOT NULL,
+  xml_sha256 TEXT NOT NULL,
+  filed_at TEXT NOT NULL
+);
+
 -- 30 Nov: the company's own key, one per ledger, made with it and never changed. A supplier payout's request id is
 -- derived from it, the bill and the attempt (src/payouts/requestId.ts), so a ledger restored from a backup plans a
 -- payment again under the same request id and Airwallex refuses or adopts the repeat. A backup carries it; another

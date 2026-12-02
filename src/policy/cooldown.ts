@@ -31,7 +31,8 @@ export { COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, planningFor } from "./
 export { confirmationText, type Confirmation, type ConfirmedLine } from "./confirmText.js";
 
 /** The kinds that pay a supplier: an invoice's payment, a supplier payment, and a signed batch of them. */
-export const COOLDOWN_KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", BATCH_KIND]);
+// v1.7.0: and a bank file payment (src/payouts/bankFile.ts): its file waits out the window like any payout.
+export const COOLDOWN_KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", BATCH_KIND]);
 /** How every refusal for a payment still in its window begins: a wait, never recorded as a block. */
 export const CANCEL_WINDOW = "cancel window";
 /** The audit row of a cancellation. */

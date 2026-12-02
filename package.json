@@ -211,6 +211,8 @@
     "autonomy-variation": "tsx src/cli/autonomyVariation.ts",
     "contracts": "tsx src/compliance/compile.ts",
     "iso20022": "tsx src/cli/iso20022.ts",
+    "bank-file": "tsx src/cli/bankFile.ts",
+    "datev": "tsx src/cli/datev.ts",
     "clearing-load": "tsx src/cli/clearingLoad.ts",
     "compliance-policy": "tsx src/cli/compliancePolicy.ts",
     "visa": "tsx src/cli/visa.ts",

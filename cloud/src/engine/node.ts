@@ -184,6 +184,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       airwallex: async () => (await acts()).view(),
       exportBatch: async () => (await host()).exportBatch(),
       exportPdf: async () => (await host()).exportPdf(),
+      bankFile: async (id) => (await host()).bankFile(id),
       wipe: async () => {
         const e = engines.get(tenantId);
         engines.delete(tenantId);

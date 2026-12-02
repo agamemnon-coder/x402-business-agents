@@ -29,6 +29,7 @@ import { ANOMALY_HELD, anomalyReasons } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
+import { payeeCheckRefusal } from "./payeeCheck.js";
 import { personName, samePerson } from "../lib/personName.js";
 import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
 
@@ -550,6 +551,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         if (why) throw new Error(why);
         const wait = p.status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;
         if (wait) throw new Error(wait);
+        // v1.7.0: terms v2 carry the payee check the CFO signed; a no_match, or one older than the policy allows, never
+        // runs (src/policy/payeeCheck.ts). v1 terms carry none and run as before.
+        const payee = payeeCheckRefusal(db, terms, now);
+        if (payee) throw new Error(`${proposalId}: ${payee}`);
       }
       preconditions(terms);
       if (resume) return { terms };

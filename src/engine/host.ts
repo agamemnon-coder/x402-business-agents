@@ -60,6 +60,7 @@ import { BILL_TO_SAMPLE, CASH_COMMITTED, CASH_SAMPLE, CLEAN, CLEAN_SAMPLE, check
 import { ibanSha } from "../agents/invoice.js";
 import { canonicalTerms, sha256Hex, termsHash, type Terms } from "../lib/terms.js";
 import { proofBundle } from "./proofBundle.js";
+import { BANK_FILE_FORMAT, bankFileOf } from "../payouts/bankFile.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { beginExecution, cancelApproved, closeAsStale } from "../policy/approvals.js";
@@ -1884,7 +1885,19 @@ export class EngineHost {
     const bytes = await recordsPdf(this.exportBatch(), `${this.deps.rp.origin}/try`);
     return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
+
+  /**
+   * v1.7.0, the bank file rail (src/payouts/bankFile.ts): the SEPA credit transfer file an approved bank_file_payment was
+   * executed as, read only; null when none was filed. Reading it makes nothing: the file is made only by execution.
+   */
+  bankFile(proposalId: string): BankFileView | null {
+    const f = bankFileOf(this.deps.db, proposalId);
+    return f ? { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at } : null;
+  }
 }
+
+/** A filed bank file as the cloud's read route answers it. */
+export interface BankFileView { proposal_id: string; request_id: string; terms_sha256: string; msg_id: string; format: string; xml: string; xml_sha256: string; filed_at: string }
 
 /** The last row of the audit log (0 for none). */
 function lastSeq(db: DB): number {

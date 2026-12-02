@@ -139,6 +139,13 @@ async function executeApproved(db: DB, proposalId: string, rails?: Rails): Promi
     if (out.status === "unconfirmed") throw new Error(`the ${out.step} call's outcome is not known (${out.reason}); nothing is retried`);
     return;
   }
+  if (row.kind === "bank_file_payment") {
+    // v1.7.0, the bank file rail (src/payouts/bankFile.ts): the approved payment as one SEPA credit transfer file
+    // (pain.001.001.09), through the same execution guard; no Airwallex rail and no outside call. Asked again, the same file.
+    const { executeBankFile } = await import("../payouts/bankFile.js");
+    await executeBankFile(db, proposalId);
+    return;
+  }
   if (row.kind === "agent_onboard") {
     const issuing = issuingFromEnv(db);
     if (!issuing) throw new Error("Airwallex sandbox keys are not set; the card cannot be issued");

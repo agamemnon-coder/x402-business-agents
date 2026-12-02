@@ -17,6 +17,7 @@ import { FEE_BPS_CAP, platformFeeOn } from "../airwallex/platform.js";
 import { payFromRule, payFromRules } from "./entities.js";
 import { aloneGate } from "./aloneGate.js";
 import { COOLDOWN_CHOICES, COOLDOWN_KEY } from "./cooldownRule.js";
+import { PAYEE_CHECK_AGE_CHOICES, PAYEE_CHECK_AGE_DEFAULT, PAYEE_CHECK_AGE_KEY } from "./payeeCheckRule.js";
 import { aaguidListProblem } from "./deviceBoundWords.js";
 
 /** The secure defaults of the first-payment and new-payee rules (30 Nov, security review finding 2). */
@@ -28,7 +29,7 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | "approval.policy_sod_eur" | "treasury.fx_threshold_eur"
   | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | "approval.anomaly_new_payee_eur" | `task_mandate.${string}`
   | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids"
-  | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count";
+  | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY;
 
 export interface Rule {
   key: PolicyKey;
@@ -76,6 +77,9 @@ const STATIC: Rule[] = [
   // The cancel window (src/policy/cooldown.ts, 30 Nov): an approved payment waits this many minutes before it runs, so
   // the CFO can cancel it after reading the confirmation on another channel. Off (0) by default.
   { key: COOLDOWN_KEY, label: "Approved payments wait this many minutes before they run (cancel window)", unit: "", kind: "choice", choices: [...COOLDOWN_CHOICES], fallback: "0" },
+  // Verification of Payee in the signed terms (v1.7.0, src/policy/payeeCheck.ts): terms v2 carry the payee check; one
+  // older than this is refused at execution (a no_match always is). A day by default.
+  { key: PAYEE_CHECK_AGE_KEY, label: "A signed payee check (Verification of Payee) is good for this many hours at execution", unit: "", kind: "choice", choices: [...PAYEE_CHECK_AGE_CHOICES], fallback: PAYEE_CHECK_AGE_DEFAULT },
   // High-risk payments need Face ID and a security key (src/policy/secondKey.ts); every trigger is off until set.
   { key: "approval.second_key_eur", label: "High-risk payments need Face ID and a security key: at or above this amount", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
   { key: "approval.second_key_new_payee", label: "High-risk payments need Face ID and a security key: a payee first paid less than 30 days ago", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },

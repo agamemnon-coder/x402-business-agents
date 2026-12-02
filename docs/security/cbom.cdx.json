@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:9f15283b-f2bc-57a6-84eb-d7212e119e2a",
+  "serialNumber": "urn:uuid:17bbf509-579d-55d8-aed7-95c24c9907df",
   "version": 1,
   "metadata": {
     "component": {
@@ -195,6 +195,9 @@
           },
           {
             "location": "src/passkey/storedSignature.ts"
+          },
+          {
+            "location": "src/payouts/bankFile.ts"
           },
           {
             "location": "src/payouts/requestId.ts"

@@ -180,6 +180,7 @@ flowchart LR
 - [agent-api.md](agent-api.md): outside agents on the runner (the agent API, a separate MCP server for an agent's own company card) and the ERP export.
 - [mcp-firewall.md](mcp-firewall.md): the approval firewall, a proxy MCP server in front of another finance MCP server (`npm run mcp:firewall`): reads pass, money and payee changes wait for the CFO's passkey over their exact terms and are forwarded once; tested against a fake upstream only.
 - [connections.md](connections.md): the webhooks, the chat formats and the accounting exports in detail, each labelled live or format export.
+- v1.7.0, files only (no live bank, DATEV or KSeF connection): [integrations/bank-file.md](integrations/bank-file.md), a signed payment as one SEPA pain.001.001.09 file through the execution guard, with Verification of Payee in the signed terms (v2); [integrations/datev.md](integrations/datev.md), a month's supplier payments as a DATEV Buchungsstapel; KSeF FA(2) invoices read from their XML without the model, in [integrations/peppol.md](integrations/peppol.md#ksef-fa2-invoices-v170).
 
 ### Purser Cloud, payables and the books (built after the kit)
 
