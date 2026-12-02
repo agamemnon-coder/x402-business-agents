@@ -94,7 +94,7 @@ describe("the build group's page pictures and headers", () => {
       node: pkg.engines.node,
       t0Entries: Number(/\| Posted \| (\d+) of \1\./.exec(read("docs/runs/2026-11-10-t0-journal-sandbox.md"))![1]),
       clientOperations: Object.keys(OPERATIONS).length,
-      npmVersion: sdk.version,
+      npmPublished: FACTS.npmPublished,
       python: [matrix[0], matrix[matrix.length - 1]],
     });
     expect(sdk.engines.node).toBe(FACTS.node);
@@ -102,7 +102,9 @@ describe("the build group's page pictures and headers", () => {
     for (const id of Object.keys(OPERATIONS)) expect({ id, py: py.includes(`"${id}": (`) }).toEqual({ id, py: true });
     expect((/OPERATIONS[^=]*= \{([\s\S]*?)\n\}/.exec(py)![1]!.match(/^ {4}"/gm) ?? []).length).toBe(FACTS.clientOperations);
     // What the badges say: on npm at this version, PyPI not yet, no dependencies, Python from 3.10.
-    expect(read("docs/releasing.md")).toContain(`\`purser-client\` ${FACTS.npmVersion} and`);
+    expect(read("docs/releasing.md")).toContain(`\`purser-client\` ${FACTS.npmPublished} and`);
+    // The badge reads npm live, so it never names a version the package file has and npm does not.
+    expect(read("sdk/typescript/README.md")).toContain("https://img.shields.io/npm/v/purser-client");
     expect(read("docs/releasing.md")).toContain("PyPI's `purser-client` is not published yet");
     expect(sdk.dependencies).toBeUndefined();
     expect(pyproject).toMatch(/^dependencies = \[\]$/m);

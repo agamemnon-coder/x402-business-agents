@@ -30,8 +30,8 @@ export const FACTS = {
   t0Entries: 95,
   /** The operations each client calls (OPERATIONS in sdk/typescript/src/index.ts and sdk/python/purser_client). */
   clientOperations: 6,
-  /** sdk/typescript/package.json version, on npm since 1 December 2026 (docs/releasing.md, "Packages"). */
-  npmVersion: "1.6.0",
+  /** The last purser-client version published to npm by hand (docs/releasing.md, "Packages"); the badge reads npm live. */
+  npmPublished: "1.6.0",
   /** sdk/python/pyproject.toml requires-python and .github/workflows/python-sdk.yml's matrix. */
   python: ["3.10", "3.14"],
 } as const;
@@ -225,7 +225,7 @@ export const PAGES = [
     sentence: "List invoices, propose a payment and read its status from TypeScript; no dependencies, and no method approves.",
     badges: [
       CI_BADGE,
-      badge("npm", `purser-client ${FACTS.npmVersion}`, "cb3837", `On npm: purser-client ${FACTS.npmVersion}`, "https://www.npmjs.com/package/purser-client"),
+      "[![purser-client on npm, read from npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=1f2937&color=cb3837&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)",
       badge("dependencies", "none", "10b981", "Dependencies: none", "package.json"),
       badge("operations", `${FACTS.clientOperations} of openapi/purser.yaml`, "5996f9", `${FACTS.clientOperations} operations of openapi/purser.yaml`, "../../openapi/purser.yaml"),
       badge("approve", "no method", "f43f5e", "Approve: no method; only the CFO's passkey", "#it-cannot-approve"),
