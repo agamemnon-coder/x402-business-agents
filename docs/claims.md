@@ -1,8 +1,31 @@
+<div align="center">
+
+<a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/purser-mark-dark.svg"><img src="assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Claims and their proof
 
+**Every number and factual claim Purser makes, with the record it comes from and where it is said.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![282 claims in 15 tables](https://img.shields.io/badge/claims-282_in_15_tables-5996f9?style=flat-square&labelColor=1f2937)](#how-to-read-this-page)&nbsp;[![The opening table: 13 rows, each held to its record by test/claims-opening.test.ts](https://img.shields.io/badge/opening_table-13_rows%2C_held_by_a_test-10b981?style=flat-square&labelColor=1f2937)](../test/claims-opening.test.ts)&nbsp;[![Last checked: 26 Nov 2026](https://img.shields.io/badge/last_checked-26_Nov_2026-0ea5e9?style=flat-square&labelColor=1f2937)](#the-main-run-3-november-and-the-site-as-it-stands)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+
+[How to read this page](#how-to-read-this-page) · [The main run](#the-main-run-3-november-and-the-site-as-it-stands) · [Controls and tests](#controls-and-tests) · [Separate live runs](#things-that-happened-in-separate-live-runs-not-in-the-recorded-one) · [Removed or softened](#removed-or-softened-after-the-audits-summary) · [Test count history](#the-test-count-earlier-values)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/claims-dark.svg"><img src="assets/pages/claims-light.svg" alt="How a claim is held to its record: a page says 87 payments within the limits, its row here names the main run's snapshot.counts.alone, the record holds 87, and test/claims-opening.test.ts fails CI on a different number (animated)" width="100%"></picture>
+
+## How to read this page
+
 Every number and factual claim on the public pages, in the film, the video script, the README and compliance.md, with
-where it comes from. It opens with the main run of 3 November and the site as it stands; the sections after that keep
-each earlier check as it was.
+where it comes from.
+
+- **The opening table is now.** "The main run (3 November) and the site as it stands" holds what the pages say today,
+  each number against its run record or the code; `test/claims-opening.test.ts` reads every one.
+- **The sections after it are the archive.** Each earlier check stays as it was, dated in its heading.
+- **The columns.** *Claim* is what is said; *Value* the figure; *Run and record*, *Proof* or *Source* where it comes
+  from; *Where it is said* or *Said where* the page that says it; *Changed* what an audit removed or softened.
+- **To check one claim,** open the record its row names (a run log in `docs/runs/`, a record in `docs/demo/`), or run
+  the test it names.
 
 ## The main run (3 November) and the site as it stands
 

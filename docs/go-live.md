@@ -6,16 +6,25 @@
 
 **Every item the reviews named before real customers and real money, with where it stands and who does it.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Items before real money: 19; 6 done, 9 partly, 4 open](https://img.shields.io/badge/items-19_%C2%B7_6_done%2C_9_partly%2C_4_open-5996f9?style=flat-square&labelColor=1f2937)](#the-items)&nbsp;[![Nothing here is in production](https://img.shields.io/badge/in_production-nothing-f43f5e?style=flat-square&labelColor=1f2937)](cloud.md)&nbsp;[![The public test preview: test companies, test money on a simulated bank](https://img.shields.io/badge/preview-test_companies_%C2%B7_simulated_bank-0ea5e9?style=flat-square&labelColor=1f2937)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Items before real money: 19; 6 done, 9 partly, 4 open](https://img.shields.io/badge/items-19_%C2%B7_6_done%2C_9_partly%2C_4_open-5996f9?style=flat-square&labelColor=1f2937)](#the-items)&nbsp;[![Nothing here is in production](https://img.shields.io/badge/in_production-nothing-f43f5e?style=flat-square&labelColor=1f2937)](#how-to-read-it)&nbsp;[![The public test preview: test companies, test money on a simulated bank](https://img.shields.io/badge/preview-test_companies_%C2%B7_simulated_bank-0ea5e9?style=flat-square&labelColor=1f2937)](https://purser-try.max-31b.workers.dev/try)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
 
-[The items](#the-items) · [Purser Cloud](cloud.md) · [Runbook](runbook.md) · [Enterprise](enterprise.md) · [Security](security.md) · [Controls](controls.md)
+[How to read it](#how-to-read-it) · [The items](#the-items) · [Runbook](runbook.md) · [Purser Cloud](cloud.md) · [Security](security.md) · [Controls](controls.md)
 
 </div>
 
-Every item the reviews named before real customers and real money, with where it stands. **Done** means built and
-tested in this repo, with the evidence. **Partly** says what is missing. **Who** is Max (an account, a contract, a
-setting only the owner can make) or code. The cloud is not live: Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an
-access key), no customer uses it, and nothing here is in production.
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/go-live-dark.svg"><img src="assets/pages/go-live-light.svg" alt="Before real money: 19 items, 6 done, 9 partly, 4 open, and the open ones with who does them; nothing is in production (animated)" width="100%"></picture>
+
+## How to read it
+
+Every item the reviews named before real customers and real money, with where it stands.
+
+- **Done** means built and tested in this repo, with the evidence.
+- **Partly** says what is missing.
+- **Who** is Max (an account, a contract, a setting only the owner can make) or code.
+
+The cloud is not live: Purser Cloud runs publicly as a test preview at purser-try.max-31b.workers.dev/try: test
+companies, test money on a simulated bank. Its console's hosted preview exists but is private (behind an access key),
+no customer uses it, and nothing here is in production.
 
 The rows are as written on 9 November, except "Live sandbox confirmation of fees and field limits" and "Airwallex
 accounts through Purser (platform)", which carry the sandbox runs of 10 November

@@ -1,20 +1,41 @@
+<div align="center">
+
+<a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/purser-mark-dark.svg"><img src="assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Metal Award checklist
+
+**Purser's entry for the Metal Award: what it uses from Alta (formerly Metal), and each proof on Alta testnet.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Alta (formerly Metal): testnet only, no mainnet](https://img.shields.io/badge/Alta_(formerly_Metal)-testnet_only-6099f4?style=flat-square&labelColor=1f2937)](#7-what-we-do-not-use-and-why)&nbsp;[![The main run of 3 November: 86 Alta testnet transactions](https://img.shields.io/badge/main_run%2C_3_Nov-86_Alta_transactions-10b981?style=flat-square&labelColor=1f2937)](runs/2026-11-03-main-run.md)&nbsp;[![Mandates: 4 bound on chain, 2 replaced after the CFO's Face ID](https://img.shields.io/badge/mandates-4_bound_%C2%B7_2_replaced_after_Face_ID-5996f9?style=flat-square&labelColor=1f2937)](#2-mandates-each-agents-limits-enforced-by-the-account)&nbsp;[![Over the cap: purchase #24 refused by Alta and recorded on chain](https://img.shields.io/badge/over_the_cap-refused_on_chain_(%2324)-f43f5e?style=flat-square&labelColor=1f2937)](runs/2026-11-12-metal-inspector.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+
+[What it uses](#what-it-uses) · [Why this wins](#why-this-wins) · [Mandates](#2-mandates-each-agents-limits-enforced-by-the-account) · [x402](#3-x402-on-alta-agents-pay-per-request) · [Enterprise controls](#8-enterprise-controls-on-alta-30-october-evening) · [How a judge checks it](#10-how-a-judge-checks-it)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/metal-award-dark.svg"><img src="assets/pages/metal-award-light.svg" alt="How Purser uses Alta in the main run, on testnet: a mandate per agent on chain, x402 payments per request, purchase #24 refused over the cap on chain, mandates replaced after the CFO's Face ID, refunds and the sweep as pulls; 86 transactions (animated)" width="100%"></picture>
 
 What this build uses from Alta (formerly Metal), where it runs, and the proof on Alta testnet, told from **the main run of
 3 November 2026** ([run log](runs/2026-11-03-main-run.md), [record](demo/main-run.json), every payment checked
-against the chain one by one in [the data check](runs/2026-11-03-main-run-data-qa.md)). Explorer:
-https://testnet.metalntwx.com. Packages: `@metalntwx/metal-pay` 0.3.4, `@metalntwx/metal-agent` 0.3.3,
-`@metalntwx/metal-ts` 0.3.2.
+against the chain one by one in [the data check](runs/2026-11-03-main-run-data-qa.md)).
+
+- **Explorer:** https://testnet.metalntwx.com.
+- **Packages:** `@metalntwx/metal-pay` 0.3.4, `@metalntwx/metal-agent` 0.3.3, `@metalntwx/metal-ts` 0.3.2.
 
 ## What it uses
 
-From Alta, in the main run of 3 November: a smart account for the business and one for the customer; a **mandate per
-agent** on chain (a cap per payment, a total budget, one payee, an end date), bound with `metal-agent mandate bind` and
-replaced with `mandate replace`; **x402 `exact`** payments with signed orders through Alta's hosted facilitator;
-**mandate pulls** for refunds and the earnings sweep; Alta's **`MandateRefused`** event for a payment over the cap;
-and the Mandate Binding's `mandates(ref)` view, to read each mandate back. Sections 1 to 3 cite the main run's
-transactions. The features that ran in separate worlds (sections 4, 5, 5b and 8) are dated, each with its own record;
-the rehearsals and the Friday runs before the main run are in [the appendix](#appendix-earlier-runs-dated).
+From Alta, in the main run of 3 November:
+
+- a smart account for the business and one for the customer;
+- a **mandate per agent** on chain (a cap per payment, a total budget, one payee, an end date), bound with
+  `metal-agent mandate bind` and replaced with `mandate replace`;
+- **x402 `exact`** payments with signed orders through Alta's hosted facilitator;
+- **mandate pulls** for refunds and the earnings sweep;
+- Alta's **`MandateRefused`** event for a payment over the cap;
+- and the Mandate Binding's `mandates(ref)` view, to read each mandate back.
+
+Sections 1 to 3 cite the main run's transactions. The features that ran in separate worlds (sections 4, 5, 5b and 8)
+are dated, each with its own record; the rehearsals and the Friday runs before the main run are in
+[the appendix](#appendix-earlier-runs-dated).
 
 | What | Proof on Alta testnet |
 |---|---|
