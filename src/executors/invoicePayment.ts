@@ -273,8 +273,8 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
   const made = found && sameTransfer(found, req(t, sha)) ? found : undefined;
   if (found && !made) throw new Error(`Airwallex holds a transfer under ${t.transfer_request_id} that is not this payout; nothing is sent, a person checks it`);
   if (made) {
-    recordTransfer(db, t, made, sha);
-    auditAdopted(db, t, made, sha);
+    // Adopted once: a webhook's adoption (src/payouts/webhookAdopt.ts) that wrote the row first is not adopted again here.
+    if (recordTransfer(db, t, made, sha)) auditAdopted(db, t, made, sha);
     return made;
   }
   // A later run's resend (a re-run or a resume, nothing found under the request_id): money leaves now, so the EUR floor
@@ -363,8 +363,8 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
   }
   // A crash here: Airwallex has the payout, the ledger only its SUBMITTING row. The retry adopts it by request_id.
   await checkpoint("transfer:after-create");
-  recordTransfer(db, t, tr, sha);
-  if (adopted) auditAdopted(db, t, tr, sha);
+  const wrote = recordTransfer(db, t, tr, sha);
+  if (adopted) { if (wrote) auditAdopted(db, t, tr, sha); }
   else audit(db, "awx-executor", "transfer.created", tr.id, { request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, beneficiary_id: t.beneficiary_id, status: tr.status, approval_sha256: sha });
   return tr;
 }
@@ -374,10 +374,10 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
  * whether Airwallex's answer stated it (payee_confirmed). Unconfirmed is an alarm (transfer.payee_unconfirmed): a red
  * line on the dashboard and a missed objective in System health, until a person checks the payee at Airwallex.
  */
-function auditAdopted(db: DB, t: InvoicePaymentTerms, tr: Transfer, sha: string): void {
+export function auditAdopted(db: DB, t: InvoicePaymentTerms, tr: Transfer, sha: string, extra: { via?: "webhook" } = {}): void {
   const confirmed = tr.beneficiaryId != null;
   audit(db, "awx-executor", "transfer.adopted", tr.id, {
-    request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, our_beneficiary_id: t.beneficiary_id, payee_confirmed: confirmed, status: tr.status, approval_sha256: sha,
+    request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, our_beneficiary_id: t.beneficiary_id, payee_confirmed: confirmed, status: tr.status, approval_sha256: sha, ...extra,
   });
   if (!confirmed) {
     audit(db, "awx-executor", "transfer.payee_unconfirmed", tr.id, {
@@ -417,14 +417,15 @@ function awxFacts(err: unknown): { code: string | null; trace_id: string | null;
 /**
  * Writes the transfer Airwallex holds into its own payout row, only while that row is still SUBMITTING with no id. A row
  * that changed meanwhile (closed, or holding another id) is never overwritten: money may have left while the ledger
- * says otherwise, so it is an alarm and a stop for a person, never a silent write.
+ * says otherwise, so it is an alarm and a stop for a person, never a silent write. True when this call wrote it; false
+ * when the row already held this very transfer (another path, such as a webhook's adoption, recorded it first).
  */
-function recordTransfer(db: DB, t: InvoicePaymentTerms, tr: Transfer, sha: string): void {
+function recordTransfer(db: DB, t: InvoicePaymentTerms, tr: Transfer, sha: string): boolean {
   const r = db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ? AND status = 'SUBMITTING' AND transfer_id IS NULL")
     .run(tr.id, tr.status, new Date().toISOString(), t.transfer_request_id);
-  if (r.changes === 1) return;
+  if (r.changes === 1) return true;
   const row = db.prepare("SELECT transfer_id, status FROM transfers WHERE request_id = ?").get(t.transfer_request_id) as { transfer_id: string | null; status: string } | undefined;
-  if (row?.transfer_id === tr.id) return; // the same transfer, already recorded by another path
+  if (row?.transfer_id === tr.id) return false; // the same transfer, already recorded by another path
   audit(db, "awx-executor", "transfer.row_conflict", tr.id, {
     request_id: t.transfer_request_id, row_status: row?.status ?? null, row_transfer_id: row?.transfer_id ?? null, status: tr.status, amount: `EUR ${t.amount}`, approval_sha256: sha,
   });
@@ -455,8 +456,11 @@ export function sameTransfer(found: Transfer, want: NewTransfer, live = false): 
     && (found.beneficiaryId == null || found.beneficiaryId === want.beneficiaryId) && (!live || (found.status !== "FAILED" && found.status !== "CANCELLED"));
 }
 
+/** Whether a transfer Airwallex holds is exactly this approved invoice payment's payout: sameTransfer on its own create. */
+export const isThisInvoicePayout = (found: Transfer, t: InvoicePaymentTerms, sha: string): boolean => sameTransfer(found, req(t, sha));
+
 /** A transfer from the list without its payee is read back by its id (GET /transfers/{id}, a UUID only), which is then judged. */
-async function withPayee(rail: AirwallexRail, found: Transfer): Promise<Transfer> {
+export async function withPayee(rail: Pick<AirwallexRail, "getTransfer">, found: Transfer): Promise<Transfer> {
   if (found.beneficiaryId != null || !UUID.test(found.id)) return found;
   return rail.getTransfer(found.id);
 }
