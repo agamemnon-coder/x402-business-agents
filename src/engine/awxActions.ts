@@ -197,6 +197,14 @@ export function airwallexActions(d: ActDeps) {
       return out;
     },
 
+    /**
+     * A restart's resume (EngineHost.resume, open item A): each proposal it runs at the bank it was planned at, and only
+     * there, as approve and retry run it.
+     */
+    resume() {
+      return host.resume((proposalId, fn) => rail.within(execBank(proposalId), fn));
+    },
+
     async addSupplier(invoiceId: string, v: { by: string; how: string; address: { street: string; city: string; postcode: string } }) {
       return rail.within((await guard.blocked()) ? "simulated" : "airwallex", () => host.addSupplier(invoiceId, v));
     },

@@ -38,6 +38,7 @@ import { sqlBlobs } from "../blobsSql.js";
 import { d1Sql, r2Blobs, type D1Like, type R2Like } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
+import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, checkpointResets, companyCheckpoints, type CheckpointSecrets } from "./checkpoints.js";
 import { resendEmail } from "../alerts.js";
@@ -115,7 +116,7 @@ function prepareRuntime(): void {
   runtimeReady = true;
 }
 
-export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Promise<{ api: EngineApi }> {
+export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Promise<EngineHandle> {
   prepareRuntime();
   const { storage } = ctx;
   const sql = d1Sql(env.DB);
@@ -185,7 +186,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     ...withClaude(env, sql, tenantId),
     // The hands-on demo: the sample invoices, and a visitor's test company holds at most 8 documents.
     // Speed (12 Nov): on Pay no Claude review note for a try company; code writes it (the Payer agent's reason is on screen).
-    samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: 8, reviewNoteOnPay: false, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, companyDefaults: TRY_DEMO_DEFAULTS } : { companyDefaults: env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS }),
+    // Open item A: a try company's approvals are held for its Pay step (cloud/src/engine/routes.ts), so its resume never begins one.
+    samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: 8, reviewNoteOnPay: false, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, companyDefaults: TRY_DEMO_DEFAULTS, approvalsHeldForPay: true } : { companyDefaults: env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS }),
     // Speed (13 Nov, the owner's yes): the Payer proposes while the invoice is filed; Pay reads that answer when it is
     // finished and the plan is the same case. Its calls count against the same caps, and it runs only with room to spare.
     earlyPayer: true,
@@ -265,8 +267,11 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // The object does this itself (it must also forget this host); here for the interface's sake.
     wipe: async () => { await storage.deleteAll(); },
   };
+  // Open item A: a restart's resume, for the object's alarm only (not one of the actions the Worker may ask for): each
+  // proposal at the bank it was planned at (src/engine/awxActions.ts), the bank kept after it, its checkpoint anchored.
+  const restart = anchoring({ resume: async () => kept(acts.resume()) }, checkpoints);
   // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too.
-  return { api: anchoring(api, checkpoints) };
+  return { api: anchoring(api, checkpoints), resume: restart.resume, pending: () => host.resumable() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */
