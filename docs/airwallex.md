@@ -8,15 +8,16 @@
 
 [![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-ff6b35?style=flat-square&labelColor=1f2937)](#airwallex-in-purser)&nbsp;[![Airwallex endpoints: from badges/airwallex-endpoints.json](https://img.shields.io/badge/Airwallex%20endpoints%20live%20%28sandbox%29-71%2F72-16a34a?style=flat-square&labelColor=1f2937)](evidence/airwallex-api-coverage.md)&nbsp;[![Approval hash: in metadata.approval_sha256](https://img.shields.io/badge/approval_hash-metadata.approval__sha256-367ef1?style=flat-square&labelColor=1f2937)](#the-hash-the-cfo-signed-in-airwallexs-own-record-main-run-3-november)&nbsp;[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-ca8a04?style=flat-square&labelColor=1f2937)](../README.md#built-with)
 
-[Runs](#the-runs-of-record) · [The signed hash](#the-hash-the-cfo-signed-in-airwallexs-own-record-main-run-3-november) · [Issuing](#issuing) · [Webhooks](#webhooks) · [FX](#fx-rates-quotes-with-expiry-conversions) · [Transfers](#transfers-swift-status-to-paid) · [Connected accounts](#connected-accounts-and-application-fees) · [The scoped key](#the-scoped-key)
+[Runs](#the-runs-of-record) · [The signed hash](#the-hash-the-cfo-signed-in-airwallexs-own-record-main-run-3-november) · [Issuing](#issuing) · [FX](#fx-rates-quotes-with-expiry-conversions) · [Transfers](#transfers-swift-status-to-paid) · [The scoped key](#the-scoped-key)
 
 </div>
 
-This page lists every Airwallex API that Purser calls: the method and path as the code (`src/airwallex/`) and the run logs show them, what Purser uses it for, why that is a necessary financial action, and the run that proves it. After the kit, also: [airwallex-platform.md](airwallex-platform.md), [airwallex-approvals.md](airwallex-approvals.md).
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/airwallex-dark.svg"><img src="assets/pages/airwallex-light.svg" alt="The main run at Airwallex: P-0005, a quote for the shortfall, the CFO's Face ID, the payout carrying the signed hash, read back (animated)" width="100%"></picture>
 
-All calls go to the Airwallex sandbox (`https://api.sandbox.airwallex.com/api/v1`), with test money. The client refuses any other base URL (`src/airwallex/client.ts`).
+Each Airwallex call Purser makes: its method and path as the code (`src/airwallex/`) and the run logs show them, what it is for, why it is a necessary financial action, and the run that proves it. After the kit, also: [airwallex-platform.md](airwallex-platform.md), [airwallex-approvals.md](airwallex-approvals.md).
 
-**Sandbox only** marks a call that simulates what the sandbox cannot do by itself: a merchant's charge, a settlement, a deposit, an account's activation. These calls sit behind separate interfaces (`SandboxSim`, `IssuingSim`), so no production path can reach them.
+- **Sandbox, test money.** Every call goes to `https://api.sandbox.airwallex.com/api/v1`; the client refuses any other base URL (`src/airwallex/client.ts`).
+- **Sandbox only** marks a call that simulates what the sandbox cannot do itself: a merchant's charge, a settlement, a deposit, an account's activation. These sit behind separate interfaces (`SandboxSim`, `IssuingSim`), out of reach of any production path.
 
 ## The runs of record
 
@@ -33,7 +34,7 @@ All calls go to the Airwallex sandbox (`https://api.sandbox.airwallex.com/api/v1
 | 17 Nov | A payout that does not stay paid: PAID, then CANCELLED (simulated late failure) | [record](runs/2026-11-17-airwallex-late-failure.json) |
 | 19 Nov | Paid invoices as bills in Airwallex Spend (accounts payable) | [log](runs/2026-11-19-airwallex-bills.md), [record](runs/2026-11-19-airwallex-bills.json) |
 
-Runs of 29 and 30 October are cited only where no later run shows the step, each with its date. Every live run: [docs/runs/README.md](runs/README.md).
+Runs of 29 and 30 October are cited, with their date, only where no later run shows the step. Every live run: [docs/runs/README.md](runs/README.md).
 
 ## Three more Airwallex capabilities (12 November; sandbox, test money; each behind its own flag, off by default)
 
@@ -87,7 +88,7 @@ Match: the same hash. Anyone who can read Airwallex's record can check that this
 
 **FX for the shortfall only, with the quote inside the signed terms.** The payment needed EUR 260.00 (240.00 plus a fee ceiling of 20.00). Free EUR was 150.00, so only EUR 110.00 was bought, for USD 124.29. The signed terms in the record hold `conversion.quote_id` `f6a63046-6e8c-3eee-9098-e3c605832015` and `conversion.valid_to` 2026-11-03T11:45:31Z, and the proposal itself expired 30 seconds earlier. A new quote would mean a new hash and a new Face ID. Conversion `3ca88196-05da-4d88-9caa-796f03704636` was booked before the transfer was created.
 
-Simulated in this run: SENT and PAID were set through the sandbox's simulation API.
+Simulated: SENT and PAID, set through the sandbox's simulation API.
 
 ```mermaid
 sequenceDiagram
@@ -118,8 +119,7 @@ Not shown: a real card or a real shop. The credential comes from Airi's test car
 
 ## How Purser talks to Airwallex
 
-- One client holds the client id, the API key and the bearer token.
-- `POST /authentication/login` sends `x-client-id` and `x-api-key` as headers and gets a 30-minute token. The client refreshes it five minutes early.
+- One client holds the client id, the API key and the bearer token. `POST /authentication/login` sends `x-client-id` and `x-api-key` as headers for a 30-minute token, refreshed five minutes early.
 - Calls run one at a time, at most one per 200 ms: half of the sandbox limit per endpoint. A 429 is retried with backoff (up to 4 times).
 - A `POST` that gets no answer is never resent blindly. It becomes "ambiguous" and is looked up by its `request_id` or its nickname.
 - Amounts are major units at the API. Purser turns them into integer cents at one boundary (`src/airwallex/adapter.ts`).
@@ -127,7 +127,7 @@ Not shown: a real card or a real shop. The credential comes from Airi's test car
 
 ## Issuing
 
-Each agent has a DELEGATE cardholder and one virtual Visa card. The CFO policy sets the card's limits. Airwallex enforces them. Agents never see the card number or CVV, and no call asks for them.
+Each agent has a DELEGATE cardholder and one virtual Visa card, with limits the CFO policy sets and Airwallex enforces. Agents never see the card number or CVV; no call asks for them.
 
 Run of record: [the Airwallex-only run](runs/2026-11-07-awx-1.md). The main run's cards were read back on 6 November with the controls Airwallex holds ([read-back](runs/airwallex-cards-2026-11-06.json)).
 

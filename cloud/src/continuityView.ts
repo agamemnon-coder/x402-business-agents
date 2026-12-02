@@ -1,0 +1,90 @@
+// Settings, "If a passkey or a person is lost" (2 Dec 2026, approver continuity; docs/security/approver-continuity.md):
+// the console's card for what GET /v1/engine already says (continuity, my_passkeys, passkeys), GET /v1/recovery and the
+// routes that act on them. It adds no rule of its own:
+//   - the continuity check's warnings in plain words (a deputy approver; a second passkey such as a security key kept
+//     in the company safe); it warns, it never blocks;
+//   - the signed-in approver's own approval keys, each shown, with "Add a second key" (POST /v1/engine/passkey/start
+//     { add: true }, then the usual endorsement by an active key and the cooling-off) and "Remove" on a key past its
+//     cooling-off while another such key stays (a lost phone);
+//   - other people's keys in their cooling-off, with "Stop this key" (the veto), for an owner or an approver whose own key
+//     is past its cooling-off; never one's own;
+//   - recoveries still in progress (waiting for their second platform admin, or issued and not redeemed), with Cancel.
+// Each of those actions is a fresh passkey assertion: the API asks for it (step_up_required) and the page's api() asks
+// for Face ID once, as for any sensitive setting. A refusal is shown word for word.
+//
+// One implementation serves the console and its test, as ./offboardingView.ts: CONTINUITY_VIEW_JS is plain script the
+// console carries as it is, and test/console-continuity.test.ts runs continuityViewOf with stand-ins for el(), btn()
+// and the actions. It builds elements only through el() and btn(), sets text as text, and reaches the network and the
+// passkey only through the actions it is handed (the console's wiring below them, CONT_ACTS and continuityCard).
+
+export const CONTINUITY_VIEW_JS = String.raw`
+// --- Settings, If a passkey or a person is lost (approver continuity) --------------------------------------------------
+// Who sees it: a person signed in with their passkey, in a company whose engine answers (not the demo company).
+function continuityShown(m,eng){return !!(m&&m.kind==='session'&&m.signed_in_with==='passkey'&&!m.demo&&eng&&eng.continuity)}
+// The card's contents, or null. recs: GET /v1/recovery's items (empty for whoever may not see them). a: addKey() ->
+// {how,cooling_until}; revoke(id); cancelRecovery(id); quiet(e): an error the page already handled; reload(). f: stamp(iso).
+function continuityViewOf(m,eng,recs,t,el,btn,a,f){
+  if(!continuityShown(m,eng))return null;
+  const c=eng.continuity,me=m.user&&m.user.id,scopes=[].concat(m.scopes||[]);
+  const say=(box,text,tone)=>{box.replaceChildren(el('p','note-'+(tone||'info'),text))};
+  const fail=(box,e)=>{if(!a.quiet(e))say(box,(e&&e.message)||String(e),'bad')};
+  const status=()=>{const d=el('div','');d.setAttribute('role','status');return d};
+  const words=(w)=>t('cs.cont.w.'+w.code,{name:w.name||'',until:w.until?f.stamp(w.until):''});
+  const kids=[el('h2','',t('cs.cont.title')),el('p','',t('cs.cont.lede')),
+    ...(c.ready?[el('p','note-ok',t('cs.cont.ready'))]:(c.warnings||[]).map((w)=>el('p','note-warn',words(w))))];
+  // The signed-in approver's own keys.
+  const mayApprove=scopes.includes('approve');
+  const mine=eng.my_passkeys||[];
+  const ready=mine.filter((k)=>!k.cooling_until);
+  if(mayApprove){
+    const msg=status();
+    const list=el('ul','',mine.map((k)=>{
+      const li=el('li','',[el('span','',k.label+' · '+(k.cooling_until?t('cs.cont.cooling',{when:f.stamp(k.cooling_until)}):t('cs.cont.active')))]);
+      if(!k.cooling_until&&ready.length>1){const rm=btn(t('cs.cont.remove'),'','x');rm.id='cont-remove-'+k.credential_id;
+        rm.onclick=async()=>{rm.disabled=true;try{await a.revoke(k.credential_id);say(msg,t('cs.cont.removed'),'ok');a.reload()}catch(e){rm.disabled=false;fail(msg,e)}};li.append(' ',rm)}
+      return li}));
+    const add=btn(t('cs.cont.add'),'primary','key-round');add.id='cont-add';add.disabled=!mine.length||mine.length>=3;
+    add.onclick=async()=>{add.disabled=true;say(msg,t('cs.cont.adding'));
+      try{const r=await a.addKey();say(msg,r&&r.cooling_until?t('cs.cont.added_cooling',{when:f.stamp(r.cooling_until)}):t('cs.cont.added'),'ok');a.reload()}
+      catch(e){fail(msg,e)}finally{add.disabled=false}};
+    kids.push(el('h2','sub-h',t('cs.cont.mine_h')),mine.length?list:el('p','sub',t('cs.cont.none')),el('p','sub',t('cs.cont.add_lede')),el('div','row2',[add]),msg);
+  }
+  // Other people's keys in their cooling-off: the veto, for an owner or an approver past their own cooling-off.
+  const mayVeto=m.role==='owner'||(mayApprove&&ready.length>0);
+  const others=(eng.passkeys||[]).filter((k)=>k.cooling_until&&k.person!==me);
+  if(mayVeto&&others.length){
+    const msg=status();
+    kids.push(el('h2','sub-h',t('cs.cont.veto_h')),el('p','',t('cs.cont.veto_lede')),el('ul','',others.map((k)=>{
+      const stop=btn(t('cs.cont.stop'),'danger','x');stop.id='cont-stop-'+k.credential_id;
+      stop.onclick=async()=>{stop.disabled=true;try{await a.revoke(k.credential_id);say(msg,t('cs.cont.stopped',{name:k.label}),'ok');a.reload()}catch(e){stop.disabled=false;fail(msg,e)}};
+      return el('li','',[el('span','',t('cs.cont.cooling_of',{name:k.label,when:f.stamp(k.cooling_until)})),' ',stop])})),msg);
+  }
+  // Recoveries in progress, which an owner or an approver can still stop.
+  if(mayVeto&&recs&&recs.length){
+    const msg=status();
+    kids.push(el('h2','sub-h',t('cs.cont.rec_h')),el('ul','',recs.map((r)=>{
+      const x=btn(t('cs.cont.rec_cancel'),'danger','x');x.id='cont-rec-'+r.id;
+      x.onclick=async()=>{x.disabled=true;try{await a.cancelRecovery(r.id);say(msg,t('cs.cont.rec_cancelled'),'ok');a.reload()}catch(e){x.disabled=false;fail(msg,e)}};
+      return el('li','',[el('span','',t(r.status==='issued_not_redeemed'?'cs.cont.rec_issued':'cs.cont.rec_open',{owner:r.owner_id,check:r.check,when:f.stamp(r.expires_at)})),' ',x])})),msg);
+  }
+  kids.push(el('p','sub',t('cs.cont.no_codes')));
+  return kids;
+}
+// The console's wiring: the actions on this page's own api() (which asks for Face ID when the API wants a fresh passkey
+// check) and approval ceremony, and the card for Settings.
+const CONT_ACTS={
+  addKey:()=>approvalPasskey(true),
+  revoke:(id)=>api('/v1/engine/passkeys/'+encodeURIComponent(id)+'/revoke',{method:'POST'}),
+  cancelRecovery:(id)=>api('/v1/recovery/'+encodeURIComponent(id)+'/cancel',{method:'POST'}),
+  quiet:(e)=>e instanceof Expired,
+  reload:()=>{engineStale();const old=document.getElementById('continuity');if(old)continuityCard().then((n)=>{if(n)old.replaceWith(n)},()=>{})},
+};
+async function continuityCard(){
+  const m=await me();const eng=await engineStatus();if(!continuityShown(m,eng))return null;
+  const mayVeto=m.role==='owner'||[].concat(m.scopes||[]).includes('approve');
+  const recs=mayVeto?await api('/v1/recovery').then((r)=>r.items||[],(e)=>{if(e instanceof Expired)throw e;return []}):[];
+  const card=el('div','card panel continuity');card.id='continuity';card.replaceChildren(...continuityViewOf(m,eng,recs,t,el,btn,CONT_ACTS,{stamp}));return card}
+// Which of the signed-in person's keys the browser may offer for an approval: every one past its cooling-off (a person
+// may hold more than one: the phone, a security key from the safe), else all of theirs, else the one the card knows.
+function myAllow(eng,mine){const ks=(eng&&eng.my_passkeys)||[];const ok=ks.filter((k)=>!k.cooling_until);const use=ok.length?ok:ks.length?ks:mine?[mine]:[];return use.map((k)=>({type:'public-key',id:fromB64u(k.credential_id)}))}
+`;

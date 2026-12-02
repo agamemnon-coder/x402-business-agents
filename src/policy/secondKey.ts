@@ -16,6 +16,9 @@
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { fxConversionEur, fxPartsEurCents, supplierPaymentEur } from "./fourEyes.js";
+import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
+
+export { paymentOf, PAYMENT_KINDS };
 
 export const SECOND_KEY_EUR = "approval.second_key_eur";
 export const SECOND_KEY_NEW_PAYEE = "approval.second_key_new_payee";
@@ -24,14 +27,6 @@ export const SECOND_KEY_NEW_COUNTRY = "approval.second_key_new_country";
 export const SECOND_KEY_KEYS = [SECOND_KEY_EUR, SECOND_KEY_NEW_PAYEE, SECOND_KEY_BANK_CHANGED, SECOND_KEY_NEW_COUNTRY] as const;
 /** A payee is new for this long after its first payment. */
 export const NEW_PAYEE_DAYS = 30;
-
-/** What /security says about it, word for word (src/redesign/security.ts reads it from here). */
-export const SECOND_KEY_COPY = {
-  title: "Optional: a second key for high-risk payments",
-  line: "Off by default; switched on, a high-risk payment needs Face ID and a security key.",
-  how: "The CFO picks the triggers (an amount, a new payee, bank details changed, a new country); the same approver then signs the same terms hash with their passkey and a security key, two different keys, or the payment keeps waiting.",
-  tested: "Tested with a virtual security key (Chromium's WebAuthn test authenticator and a software one); no physical YubiKey was tested live.",
-} as const;
 
 /** The tables, made where they are first needed (the runner's ledger and an engine's Durable Object alike). */
 export const SECOND_KEY_TABLES = `
@@ -91,7 +86,7 @@ export interface PaymentTerms { kind?: string; vendor?: string; amount?: string;
 export type Paid = PaymentTerms & { first_at: string };
 
 /** The bank details a payment names, as one comparable string. */
-const bankOf = (t: PaymentTerms) => (t.kind === "invoice_payment" ? `${t.iban_last4 ?? ""}|${t.bic ?? ""}` : `${t.account ?? ""}|${t.clearing ?? ""}`);
+const bankOf = (t: PaymentTerms) => (t.kind === "invoice_payment" || t.kind === "bank_file_payment" ? `${t.iban_last4 ?? ""}|${t.bic ?? ""}` : t.kind === "mcp_firewall_call" ? "" : `${t.account ?? ""}|${t.clearing ?? ""}`);
 /** The payee's country: from the BIC (letters 5 and 6) or the beneficiary's recorded details. */
 function countryOf(db: DB, t: PaymentTerms): string | null {
   if (t.bic && /^[A-Z]{4}[A-Z]{2}/.test(t.bic)) return t.bic.slice(4, 6);
@@ -104,11 +99,18 @@ function countryOf(db: DB, t: PaymentTerms): string | null {
 }
 export const samePayee = (a: PaymentTerms, b: PaymentTerms) => (a.beneficiary_id && b.beneficiary_id ? a.beneficiary_id === b.beneficiary_id : !!a.vendor && a.vendor === b.vendor);
 
-/** Every payment that was paid (EXECUTED), with when it was approved, oldest first. */
+/**
+ * Every payment that was paid (EXECUTED), with when it was approved, oldest first: on every rail (PAYMENT_KINDS), each
+ * read as one payment (paymentOf), so a payee paid by invoice payment and by bank file has one history.
+ */
 export function paidBefore(db: DB): Paid[] {
-  const rows = db.prepare(`SELECT p.terms_json, COALESCE(MIN(a.created_at), p.created_at) AS first_at FROM proposals p LEFT JOIN approvals a ON a.proposal_id = p.proposal_id AND a.decision = 'APPROVED'
-    WHERE p.status = 'EXECUTED' AND p.kind IN ('invoice_payment', 'supplier_payment') GROUP BY p.proposal_id ORDER BY first_at`).all() as { terms_json: string; first_at: string }[];
-  return rows.map((r) => ({ ...(JSON.parse(r.terms_json) as PaymentTerms), first_at: r.first_at }));
+  const kinds = [...PAYMENT_KINDS];
+  const rows = db.prepare(`SELECT p.kind, p.terms_json, COALESCE(MIN(a.created_at), p.created_at) AS first_at FROM proposals p LEFT JOIN approvals a ON a.proposal_id = p.proposal_id AND a.decision = 'APPROVED'
+    WHERE p.status = 'EXECUTED' AND p.kind IN (${kinds.map(() => "?").join(", ")}) GROUP BY p.proposal_id ORDER BY first_at`).all(...kinds) as { kind: string; terms_json: string; first_at: string }[];
+  return rows.flatMap((r) => {
+    const t = paymentOf(r.kind, JSON.parse(r.terms_json) as Record<string, unknown>);
+    return t ? [{ ...t, first_at: r.first_at }] : [];
+  });
 }
 
 /** Why one payment is high-risk, in words for the approval page; empty when it is not (or the rule is off). */
@@ -156,7 +158,12 @@ export function paymentSecondKeyReasons(db: DB, t: PaymentTerms, now: Date, paid
 export function secondKeyReasons(db: DB, p: { kind: string; terms_json: string }, now = new Date()): string[] {
   if (!secondKeyOn(db)) return [];
   const paid = paidBefore(db);
-  if (p.kind === "invoice_payment" || p.kind === "supplier_payment") return reasonsOfPayment(db, JSON.parse(p.terms_json) as PaymentTerms, now, paid);
+  // A payment on any rail (PAYMENT_KINDS: an invoice or supplier payment, a bank file, a firewall call that pays) gets
+  // the reasons an invoice payment gets, read from its own terms (paymentOf).
+  if (PAYMENT_KINDS.has(p.kind)) {
+    const t = paymentOf(p.kind, JSON.parse(p.terms_json) as Record<string, unknown>);
+    return t ? reasonsOfPayment(db, t, now, paid) : [];
+  }
   // An FX conversion (27 Nov, red team, runner finding 3): its value in euros (fxConversionEur); a pair without EUR
   // states none and counts as over, as a payment does. It has no payee, so only the amount applies.
   if (p.kind === "fx_conversion") {
@@ -169,7 +176,10 @@ export function secondKeyReasons(db: DB, p: { kind: string; terms_json: string }
   }
   if (p.kind === "payment_batch") {
     const lines = (JSON.parse(p.terms_json) as { lines?: { kind: string; terms: PaymentTerms }[] }).lines ?? [];
-    return [...new Set(lines.flatMap((l) => (l.kind === "invoice_payment" || l.kind === "supplier_payment" ? reasonsOfPayment(db, { ...l.terms, kind: l.kind }, now, paid) : [])))];
+    return [...new Set(lines.flatMap((l) => {
+      const t = PAYMENT_KINDS.has(l.kind) ? paymentOf(l.kind, l.terms as Record<string, unknown>) : null;
+      return t ? reasonsOfPayment(db, t, now, paid) : [];
+    }))];
   }
   return [];
 }
@@ -182,19 +192,34 @@ export function secondKeyMessage(reasons: string[], has: { passkey: boolean; sec
   return `${why} It needs your Face ID and your security key.`;
 }
 
-/** What a person has signed so far for these exact terms. */
+/**
+ * A second_factors row (aliased f) whose key is still ACTIVE (2 Dec, approver continuity): a passkey in passkeys, a
+ * security key in security_keys. A factor given by a key revoked, replaced or erased since then no longer counts; the
+ * row stays on record (src/engine/host.ts voidSignedBy also sends such a payment back).
+ */
+export const ACTIVE_FACTOR = `((f.factor = 'passkey' AND EXISTS (SELECT 1 FROM passkeys k WHERE k.credential_id = f.credential_id AND k.status = 'ACTIVE'))
+  OR (f.factor = 'security_key' AND EXISTS (SELECT 1 FROM security_keys s WHERE s.credential_id = f.credential_id AND s.status = 'ACTIVE')))`;
+
+/** Whether this key is an ACTIVE key of its kind (a passkey, or a security key). */
+function keyActive(db: DB, credentialId: string, factor: "passkey" | "security_key"): boolean {
+  return !!db.prepare(`SELECT 1 FROM ${factor === "passkey" ? "passkeys" : "security_keys"} WHERE credential_id = ? AND status = 'ACTIVE'`).get(credentialId);
+}
+
+/** What a person has signed so far for these exact terms, with keys that are still active. */
 export function factorsOf(db: DB, proposalId: string, termsSha256: string, person: string): { passkey: string | null; securityKey: string | null } {
   ensureSecondKeyTables(db);
-  const rows = db.prepare("SELECT credential_id, factor FROM second_factors WHERE proposal_id = ? AND terms_sha256 = ? AND person = ?").all(proposalId, termsSha256, person) as { credential_id: string; factor: string }[];
+  const rows = db.prepare(`SELECT f.credential_id, f.factor FROM second_factors f WHERE f.proposal_id = ? AND f.terms_sha256 = ? AND f.person = ? AND ${ACTIVE_FACTOR}`).all(proposalId, termsSha256, person) as { credential_id: string; factor: string }[];
   return { passkey: rows.find((r) => r.factor === "passkey")?.credential_id ?? null, securityKey: rows.find((r) => r.factor === "security_key")?.credential_id ?? null };
 }
 
 /**
  * One factor of a high-risk approval, inside decide()'s transaction: refused when this credential already counted for
- * these terms (one key never counts twice); true once the person has both, each from a different credential.
+ * these terms (one key never counts twice) or is not an active key; true once the person has both, each from a
+ * different credential whose key is still active (factorsOf).
  */
 export function recordFactor(db: DB, a: { proposalId: string; termsSha256: string; person: string; credentialId: string; factor: "passkey" | "security_key"; assertionSha256: string }, now: Date): boolean {
   ensureSecondKeyTables(db);
+  if (!keyActive(db, a.credentialId, a.factor)) throw new Error(`this ${a.factor === "passkey" ? "passkey" : "security key"} is not an active key: it signs nothing for ${a.proposalId}`);
   if (db.prepare("SELECT 1 FROM second_factors WHERE proposal_id = ? AND terms_sha256 = ? AND credential_id = ?").get(a.proposalId, a.termsSha256, a.credentialId)) {
     throw new Error(`this key already signed ${a.proposalId}; a high-risk payment needs your other key (Face ID and a security key, two different keys)`);
   }

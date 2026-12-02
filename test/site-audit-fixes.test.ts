@@ -36,7 +36,7 @@ describe("6.3: a short sandbox disclosure beside the primary demo button", () =>
       // 21 Nov, later (owner: say what competitors advertise): the Workflow label says "Sandbox · no account needed".
       expect(m).not.toContain(SANDBOX_NOTE);
       // 30 Nov (the owner): the finalist line sits under the buttons, before the Workflow card.
-      expect(m).toMatch(/<div class="ctas"><a class="btn primary big start"[\s\S]*?<\/div>\s*<p class="finalist">Finalist · Airwallex Agentic Banking Hackathon<\/p>\s*<\/div>\s*<div class="wf"[\s\S]*?Sandbox · no account needed[\s\S]*?Paid · Airwallex sandbox, test money/);
+      expect(m).toMatch(/<div class="ctas"><a class="btn primary big start"[\s\S]*?<\/div>\s*<p class="finalist">Finalist · Airwallex Agentic Banking Hackathon · <a href="security#not-finished">What is not finished<\/a><\/p>\s*<\/div>\s*<div class="wf"[\s\S]*?Sandbox · no account needed[\s\S]*?Paid · Airwallex sandbox, test money/);
       expect(REASSURE).toEqual({ sign: SANDBOX_NOTE, world: SANDBOX_NOTE });
     }
   });

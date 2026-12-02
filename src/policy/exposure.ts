@@ -178,4 +178,3 @@ export function exposureWords(x: Exposure, p: ExposurePolicy, rate: RecordedRate
     form: `${head}: the agents together can spend at most ${moneyShort("EUR", month.eurCents)}${counted ? " (cards and task cards)" : ""} and ${moneyShort("USD", month.usdCents)} (test USD) a month; everything above waits for the CFO.`,
   };
 }
-export type ExposureWords = ReturnType<typeof exposureWords>;

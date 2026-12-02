@@ -34,6 +34,11 @@ export interface FuzzProperty {
   timeLimitMs: number;
   /** Measured while it runs (the slowest single call, for the reader): reported beside the result. */
   notes?: () => string;
+  /**
+   * Counterexamples a run found before (the nightly's, with --scale 5), run first on every run before any generated
+   * value, so a finding stays checked on every pull request once fixed (test/fuzz-nightly-findings.test.ts).
+   */
+  examples?: unknown[][];
   make(ctx: FuzzContext): Promise<fc.IRawProperty<unknown[], boolean>> | fc.IRawProperty<unknown[], boolean>;
 }
 
@@ -172,7 +177,7 @@ const pvCbor = new Function(`${PROOF_VERIFY_JS}\nreturn pvCbor;`)() as (u: Uint8
  * changed unseen.
  */
 const SIGNED_CORE = /^(terms(\.|\[|$)|terms_sha256$|rp_id$|origin$|assertion\.(authenticatorData|clientDataJSON|signature)$|public_key\.(cose|kty|crv|x|y)$)/;
-const BUNDLE_CONTEXT = /^(canonical$|asked\.canonical$|decision\.((outcome|signed_sha256|sent_sha256|signature\.verified|executor\.accepted)$|changed(\[|$))|ledger\.(entries(\[|$)|head$|count$))/;
+export const BUNDLE_CONTEXT = /^(canonical$|asked\.canonical$|decision\.((outcome|signed_sha256|sent_sha256|signature\.verified|executor\.accepted)$|changed(\[|$))|ledger\.(entries(\[|$)|head$|count$))/;
 
 /** The entry numbers /verify's "ledger chain" says are not in the file ("not in this file: #1–#2, #7"). */
 function notInFile(detail: string): Set<number> {
@@ -347,10 +352,15 @@ export const PROPERTIES: FuzzProperty[] = [
     id: "bundle-context", target: "verifyProofBundle: the context a bundle carries beside the signature (the engine's decision, the ledger entries of the payment and the ledger's head)",
     what: "the decision the engine recorded, the canonical texts, and the ledger's entries, head and count cannot be changed without a check failing; an entry the signed terms name (the payment's transfer, invoice and conversion) cannot be dropped; dropping another entry passes only where /verify's \"ledger chain\" says that entry is not in the file and that the file holding all of them is the engine's record",
     runs: 10_000, timeLimitMs: 120_000,
+    // The nightly's finding, 20-28 Nov (fixed 30 Nov): record.json with ledger.entries replaced by [] still verified.
+    examples: [[0, { pick: 9, op: "replace", at: 0, ch: "x", junk: [] }], [0, { pick: 1599414309, op: "replace", at: 0, ch: "x", junk: [] }]],
     make: (ctx) => {
-      const named = new Map<string, Promise<Set<number>>>();
+      // The entries each bundle's signed terms name, by bundle (not by file: one file can hold two bundles, the paid and
+      // the refused one of a run, and the refused one's names are not the paid one's; 2 Dec).
+      const named = new Map<number, Promise<Set<number>>>();
       return fc.asyncProperty(fc.nat(), MUTATION, async (which, m) => {
-        const orig = ctx.bundles[which % ctx.bundles.length]!;
+        const at = which % ctx.bundles.length;
+        const orig = ctx.bundles[at]!;
         const x = mutate(orig.value, m, (p) => BUNDLE_CONTEXT.test(p));
         fc.pre(x !== null);
         let r;
@@ -361,9 +371,9 @@ export const PROPERTIES: FuzzProperty[] = [
         const drop = x!.op === "delete" ? /^ledger\.entries\[(\d+)\]$/.exec(x!.path) : null;
         if (drop) {
           const id = (orig.value as { ledger: { entries: { entry_id: number }[] } }).ledger.entries[Number(drop[1])]!.entry_id;
-          if (!named.has(orig.file)) named.set(orig.file, verifyProofBundle(orig.value).then((o) => new Set([...detailOf(o, "ledger payment").matchAll(/#(\d+)/g)].map((n) => Number(n[1])))));
+          if (!named.has(at)) named.set(at, verifyProofBundle(orig.value).then((o) => new Set([...detailOf(o, "ledger payment").matchAll(/#(\d+)/g)].map((n) => Number(n[1])))));
           const chain = detailOf(r, "ledger chain");
-          if (!(await named.get(orig.file)!).has(id) && notInFile(chain).has(id) && chain.includes("is the engine's record, not checked here")) return true;
+          if (!(await named.get(at)!).has(id) && notInFile(chain).has(id) && chain.includes("is the engine's record, not checked here")) return true;
         }
         throw new Error(`${orig.file}: ${x!.op} at ${x!.path} and it still verifies`);
       });
@@ -393,6 +403,13 @@ export const PROPERTIES: FuzzProperty[] = [
     id: "receipt-mutations", target: "verifyReceipt (src/try/receipt.ts: /try/verify and npm run verify-receipt), on the committed receipts",
     what: "a change to anything the signature covers (the terms and their hash, rp_id, origin, the assertion, the public key) is never valid, and any input at all is answered without throwing",
     runs: 10_000, timeLimitMs: 120_000,
+    // The nightly's finding, 21 Nov - 1 Dec (fixed 1 Dec): public_key.y with its last base64url character changed (the
+    // same bytes, another spelling) still verified.
+    examples: [
+      [0, { pick: 2147483618, op: "edit", at: 2035216788, ch: "Z", junk: false }, undefined],
+      [0, { pick: 1712017334, op: "edit", at: 1685126053, ch: "Z", junk: {} }, 0],
+      [0, { pick: 493915570, op: "edit", at: 1554570915, ch: "Z", junk: null }, []],
+    ],
     make: (ctx) => fc.property(fc.nat(), MUTATION, fc.anything(), (which, m, junk) => {
       let j;
       try { j = verifyReceipt(junk); } catch (e) { throw new Error(`threw on junk: ${(e as Error).message}`, { cause: e }); }

@@ -172,6 +172,17 @@ describe("the store (the 'status' Durable Object's SQLite) under a fake clock", 
     expect(desk.summary().checks).toBe(12);
   });
 
+  it("on a phone the table does not clip (site audit, 2 Dec): each cell names its column, and the page stacks the rows", () => {
+    const s = summarize([{ at: "2026-11-23T08:41:00.000Z", target: "home", status: 200, ms: 100, ok: true, error: null }], Date.parse("2026-11-23T09:00:00.000Z"));
+    const html = checksHtml(s);
+    const heads = [...html.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map((m) => m[1]!).slice(1);
+    const cells = [...html.matchAll(/<td data-label="([^"]+)">/g)].map((m) => m[1]!);
+    expect(cells.slice(0, heads.length)).toEqual(heads);
+    expect(html).not.toMatch(/<td>/);
+    const css = /<style>([\s\S]*?)<\/style>/.exec(statusPage())![1]!;
+    expect(css).toMatch(/@media \(max-width: 640px\) \{[^@]*table\.ck, table\.ck tbody, table\.ck tr[^{]*\{[^}]*display: block[^@]*table\.ck td::before \{[^}]*content: attr\(data-label\)/);
+  });
+
   it("says when the first check came after the day the checks were added, instead of claiming the earlier date", () => {
     const s = summarize([{ at: "2026-11-23T08:41:00.000Z", target: "home", status: 200, ms: 100, ok: true, error: null }], Date.parse("2026-11-23T09:00:00.000Z"));
     expect(checksHtml(s)).toContain("Hourly checks, added on 19 Nov 2026; first check on record 23 Nov 2026, 08:41 UTC.");

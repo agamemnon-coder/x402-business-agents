@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:9939cf08-7495-5bfc-9a75-167aff51a91e",
+  "serialNumber": "urn:uuid:555473bd-f0ff-5425-9e6b-ea74c5d1edc9",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "bom-ref": "purser",
       "name": "x402-business-agents",
-      "version": "1.6.1"
+      "version": "1.7.0"
     },
     "tools": {
       "components": [
@@ -101,6 +101,9 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/audit/seal.ts"
+          },
+          {
             "location": "src/cli/judge.ts"
           },
           {
@@ -125,7 +128,7 @@
             "location": "src/dashboard/health.ts"
           },
           {
-            "location": "src/e2e/platformRun.ts"
+            "location": "src/dossier/verify.ts"
           },
           {
             "location": "src/e2e/receiptChain.ts"
@@ -167,7 +170,7 @@
             "location": "src/lib/terms.ts"
           },
           {
-            "location": "src/metal/passkeyOwner.ts"
+            "location": "src/mcpFirewall/firewall.ts"
           },
           {
             "location": "src/metal/pull.ts"
@@ -182,10 +185,19 @@
             "location": "src/negotiate/offers.ts"
           },
           {
+            "location": "src/nightly/agentsNight.ts"
+          },
+          {
+            "location": "src/openBanking/pis.ts"
+          },
+          {
             "location": "src/passkey/ledger.ts"
           },
           {
             "location": "src/passkey/storedSignature.ts"
+          },
+          {
+            "location": "src/payouts/bankFile.ts"
           },
           {
             "location": "src/payouts/requestId.ts"
@@ -230,6 +242,9 @@
             "location": "src/redteam/corpus.ts"
           },
           {
+            "location": "src/redteam/holdBack.ts"
+          },
+          {
             "location": "src/redteam/night.ts"
           },
           {
@@ -255,6 +270,9 @@
           },
           {
             "location": "src/servers/payables.ts"
+          },
+          {
+            "location": "src/shadow/files.ts"
           },
           {
             "location": "src/smoke/sandbox.ts"
@@ -306,6 +324,9 @@
           },
           {
             "location": "cloud/src/awxPlatform.ts"
+          },
+          {
+            "location": "cloud/src/cardSignature.ts"
           },
           {
             "location": "cloud/src/claude/oauth.ts"
@@ -563,13 +584,13 @@
             "location": "src/icc/auth.ts"
           },
           {
+            "location": "src/lib/relayKeys.ts"
+          },
+          {
             "location": "src/passkey/seal.ts"
           },
           {
             "location": "src/policy/cardHooks.ts"
-          },
-          {
-            "location": "src/relay/config.ts"
           },
           {
             "location": "src/relay/state.ts"
@@ -639,6 +660,9 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "cloud/src/cardSignature.ts"
+          },
+          {
             "location": "cloud/src/engine/checkpoints.ts"
           },
           {
@@ -690,6 +714,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/audit/seal.ts"
+          },
           {
             "location": "src/icc/auth.ts"
           },
@@ -840,6 +867,9 @@
           },
           {
             "location": "cloud/src/awxPlatform.ts"
+          },
+          {
+            "location": "cloud/src/cardSignature.ts"
           }
         ]
       },
@@ -932,6 +962,9 @@
         "occurrences": [
           {
             "location": "src/approve/client.ts"
+          },
+          {
+            "location": "src/dossier/dossier.ts"
           },
           {
             "location": "src/e2e/finish.ts"
@@ -1371,6 +1404,9 @@
             "location": "src/approve/client.ts"
           },
           {
+            "location": "src/audit/seal.ts"
+          },
+          {
             "location": "src/business/pilotRequest.ts"
           },
           {
@@ -1426,6 +1462,9 @@
           },
           {
             "location": "src/negotiate/offers.ts"
+          },
+          {
+            "location": "src/openBanking/standIn.ts"
           },
           {
             "location": "src/ops/runnerLock.ts"
@@ -1531,6 +1570,9 @@
           },
           {
             "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
+            "location": "cloud/src/engine/object.ts"
           },
           {
             "location": "cloud/src/engine/spend.ts"

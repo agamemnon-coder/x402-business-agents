@@ -1,13 +1,29 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Formal model of the payment state machine (TLA+, TLC)
+
+**A TLA+ model of paying an invoice over Airwallex, checked by TLC in every interleaving within a stated bound, and what it leaves out.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![TLA+ model: 1,102,845 distinct states, 0 errors](https://img.shields.io/badge/TLA%2B_model-1%2C102%2C845_states%2C_0_errors-15803d?style=flat-square&labelColor=1f2937)](#result)&nbsp;[![4 invariants and 2 temporal properties hold](https://img.shields.io/badge/checked-4_invariants_%C2%B7_2_properties-15803d?style=flat-square&labelColor=1f2937)](#the-properties)&nbsp;[![Planted bugs: 3 of 3 caught](https://img.shields.io/badge/planted_bugs-3_of_3_caught-15803d?style=flat-square&labelColor=1f2937)](#planted-bugs-the-model-can-fail)&nbsp;[![TLC 2.19 from tlaplus v1.7.4, its SHA-256 pinned in scripts/formal.sh](https://img.shields.io/badge/TLC-2.19_%C2%B7_tlaplus_v1.7.4%2C_SHA--256_pinned-2563eb?style=flat-square&labelColor=1f2937)](../../scripts/formal.sh)
+
+[Result](#result) · [Properties](#the-properties) · [Actions and code](#each-action-and-the-code-it-models) · [What it leaves out](#what-the-model-leaves-out-and-its-assumptions) · [Planted bugs](#planted-bugs-the-model-can-fail) · [Run it](#run-it)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/evidence-formal-model-dark.svg"><img src="../assets/pages/evidence-formal-model-light.svg" alt="The formal model: the spec formal/PurserPayment.tla and its bound; TLC walks every state, 1,102,845 distinct states, no error; four invariants and two properties must hold; three planted bugs must be caught (animated)" width="100%"></picture>
 
 A model of how Purser pays an invoice over Airwallex, checked exhaustively by TLC for a stated bound. Run on
 19 November 2026 on a Linux machine, offline after the download of the model checker. `npm run formal` runs it again.
 
-**The model is an abstraction of the code, not the code.** TLC checks the model. It does not read TypeScript. A bug in
-the code that the model leaves out is not found here. The table below names the function each action stands for, so a
-reader can check the model against the code line by line. The chaos tests ([chaos-money.md](chaos-money.md)) run the
-real executor against the same five invariants; the model covers every interleaving within its bound, the chaos tests
-the real code on 317 sampled runs.
+**The model is an abstraction of the code, not the code.**
+
+- TLC checks the model. It does not read TypeScript. A bug in the code that the model leaves out is not found here.
+- [The table below](#each-action-and-the-code-it-models) names the function each action stands for, so a reader can
+  check the model against the code line by line.
+- The chaos tests ([chaos-money.md](chaos-money.md)) run the real executor against the same five invariants: the model
+  covers every interleaving within its bound, the chaos tests the real code on 317 sampled runs.
 
 ## Result
 

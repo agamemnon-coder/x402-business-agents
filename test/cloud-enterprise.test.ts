@@ -9,6 +9,7 @@ import { feedLine } from "../cloud/src/dashboard.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import TOKENIZE from "../docs/runs/2026-11-12-tokenize.json" with { type: "json" };
+import { pageConst, scriptCalls } from "./support/consoleScript.js";
 
 let c: TestCloud, guest: string, A: TestTenant;
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -137,10 +138,16 @@ describe("the demo company's balance sheet", () => {
     }
     expect(b.EUR!.result_cents).not.toBe(0);
   });
+  // 2 Dec: these read what the page's script does (its functions run here, its calls read from its syntax), not its
+  // minified text: a reformatting no longer breaks them, a change of behaviour still does.
   it("is shown with the result, and 'Balanced' only when the shown figures add up", () => {
-    expect(html).toContain("row('cs.books.result',v.result_cents,'k4')");
-    expect(html).toContain("sides.balanced&&v.balanced?");
-    expect(html).toContain("const sheetSides=(v)=>{const right=(v.liabilities_cents||0)+(v.equity_cents||0)+(v.result_cents||0)");
+    expect(scriptCalls(html, "row").some((args) => args[0] === "'cs.books.result'" && args[1] === "v.result_cents")).toBe(true);
+    expect(MESSAGES.en["cs.books.result"]).toBeTruthy();
+    const sheetSides = pageConst<(v: Record<string, number>) => { left: number; right: number; balanced: boolean }>(html, "sheetSides");
+    expect(sheetSides({ assets_cents: 1000, liabilities_cents: 300, equity_cents: 200, result_cents: 500 })).toEqual({ left: 1000, right: 1000, balanced: true });
+    // This year's result left out, the sides do not meet: never "Balanced".
+    expect(sheetSides({ assets_cents: 1000, liabilities_cents: 300, equity_cents: 200 }).balanced).toBe(false);
+    expect(html).toMatch(/sides\.balanced\s*&&\s*v\.balanced\s*\?/);
   });
   it("dates the opening balances before the run's first entry", async () => {
     const es = [] as { posting_date: string; source_key: string | null }[];
@@ -153,13 +160,19 @@ describe("the demo company's balance sheet", () => {
   });
   // QA, 14 Nov: the Books tab offers the books as one PDF, through the browser's print (no PDF code in the Worker).
   it("offers the books as a PDF through the browser's print, with every journal entry", () => {
-    expect(html).toContain("pdfBtn.onclick=()=>{if(typeof drawAll==='function')drawAll();setTimeout(()=>window.print(),50)}");
-    expect(html).toContain("drawAll=()=>drawJournal(all.length)");
+    // The button draws every entry first, then opens the browser's print.
+    const onPdf = /pdfBtn\.onclick\s*=\s*\(\)\s*=>\s*\{([^}]*)\}/.exec(html)?.[1] ?? "";
+    expect(onPdf).toMatch(/drawAll\(\)/);
+    expect(onPdf.indexOf("drawAll()")).toBeLessThan(onPdf.indexOf("window.print()"));
+    expect(html).toMatch(/drawAll\s*=\s*\(\)\s*=>\s*drawJournal\(all\.length\)/);
     expect(html).not.toContain("/v1/books/statement.pdf");
   });
   it("lists every ledger entry in the journal, by date, newest first", () => {
-    expect(html).toContain("const all=await everyPage('/v1/ledger/entries')");
-    expect(html).toContain("const byDateNewest=(es)=>es.slice().sort((a,b)=>String(b.posting_date).localeCompare(String(a.posting_date))||b.entry_id-a.entry_id)");
+    expect(scriptCalls(html, "everyPage")).toContainEqual(["'/v1/ledger/entries'"]);
+    const byDateNewest = pageConst<(es: { posting_date: string; entry_id: number }[]) => { entry_id: number }[]>(html, "byDateNewest");
+    const es = [{ posting_date: "2026-10-01", entry_id: 1 }, { posting_date: "2026-10-03", entry_id: 2 }, { posting_date: "2026-10-03", entry_id: 3 }, { posting_date: "2026-10-02", entry_id: 4 }];
+    expect(byDateNewest(es).map((e) => e.entry_id)).toEqual([3, 2, 4, 1]);
+    expect(es.map((e) => e.entry_id)).toEqual([1, 2, 3, 4]); // a sorted copy, the list itself untouched
   });
 });
 
@@ -181,7 +194,7 @@ describe("the console", () => {
   it("keeps the live run's sandbox cards apart from the demo company's simulated ones (judge check, 13 Nov)", () => {
     expect(MESSAGES.en["cs.tok.cards"]).toBe("Agents' cards in the Airwallex sandbox (live run, 6 Nov)");
     expect(MESSAGES.en["cs.tok.cards_note"]).toBe("Real sandbox cards from the live run; the demo company's cards on Agents are simulated.");
-    expect(html).toContain("el('p','',el('b','',t('cs.tok.cards_note')))");
+    expect(scriptCalls(html, "t")).toContainEqual(["'cs.tok.cards_note'"]);
   });
   it("adds no inline script beyond the one with the page's nonce, and no write call for agents", () => {
     expect([...html.matchAll(/<script\b[^>]*>/gi)].map((m) => m[0])).toEqual([`<script type="module" nonce="n0nce">`]);
@@ -190,12 +203,14 @@ describe("the console", () => {
   it("names a VAT code in words where Purser knows it, keeps the account, and says the runner sent the last update (jury, 13 Nov)", () => {
     expect(MESSAGES.en["cs.vat.PF_DE19"]).toBe("German 19%, reclaimed from Germany");
     expect(MESSAGES.nl["cs.vat.PF_DE19"]).toBeTruthy();
-    expect(html).toContain("l.account+(ACCT[l.account]?' '+ACCT[l.account]:'')+(l.vat_code?' · '+vatWord(l.vat_code):'')");
+    // The journal line shows the account, its name from the chart and the VAT code in words.
+    expect(scriptCalls(html, "vatWord")).toContainEqual(["l.vat_code"]);
+    expect(html).toMatch(/ACCT\[l\.account\]/);
     // The account's name from the chart beside its number (the CFO review, 14 Nov).
     // 27 Nov: in both languages, the page's own picked once its language is known ("2100 Crediteuren" in Dutch).
     expect(html).toMatch(/const ACCOUNTS=\{"en":\{[^}]*"2100":"Accounts payable"/);
     expect(html).toMatch(/"nl":\{[^}]*"2100":"Crediteuren"/);
-    expect(html).toContain("const ACCT=ACCOUNTS[L.lang]||ACCOUNTS.en;");
+    expect(html).toMatch(/const ACCT\s*=\s*ACCOUNTS\[L\.lang\]\s*\|\|\s*ACCOUNTS\.en/);
     expect(html).not.toContain("l.vat_code?' · '+l.vat_code");
     expect(MESSAGES.en["cs.last_update"]).toBe("Last update from the runner");
   });
@@ -203,7 +218,11 @@ describe("the console", () => {
   // "Purser Cloud is…" box (the older Overview's, no longer drawn) is gone with it, so the phone header stays short.
   it("says on the Overview's header whose figures they are and as of when, with no 'Purser Cloud is…' box", () => {
     expect(html).not.toContain("whatCloud(");
-    expect(html).toContain("const hero=head(t('cs.nav.overview'),sw('as_of',{name:m.tenant.name||'',day:dday(new Date(now).toISOString())}),m.demo?[ovNet()]:null)");
+    const hero = scriptCalls(html, "head").find((args) => args[0] === "t('cs.nav.overview')");
+    expect(hero?.[1]).toMatch(/^sw\('as_of',\s*\{\s*name:\s*m\.tenant\.name/);
+    expect(hero?.[1]).toMatch(/day:\s*dday\(/);
+    // 2 Dec (site audit): on a phone the rails card (its globe) goes below the work; wider, beside the header as before.
+    expect(hero?.[2]).toMatch(/^net\s*&&\s*!phone\s*\?\s*\[net\]\s*:\s*null$/);
   });
   it("labels the demo's fallback decisions as a simulated month, from its own count (jury, 13 Nov)", async () => {
     expect((await get("/v1/dashboard")).json.agents).toEqual({ decisions: 33, by_fallback: 8 });

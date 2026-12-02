@@ -2,7 +2,7 @@
 // the verdicts sent to the phone, and log lines (security review M1). viem, for one, quotes the RPC URL in its
 // errors, and the Metal RPC URL is a credential.
 
-import { relayToken, viewKey, viewKeyWeekly } from "../relay/config.js";
+import { relayToken, viewKey, viewKeyWeekly } from "./relayKeys.js";
 
 /** Environment values that are credentials. Only values of 8 characters or more are matched. */
 const SECRET_ENV = [

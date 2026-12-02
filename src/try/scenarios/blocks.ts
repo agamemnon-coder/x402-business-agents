@@ -7,7 +7,6 @@
 import { ALLOWLISTED_PAYEES } from "../../agents/euroBill.js";
 
 export type Lang = "en" | "nl" | "de";
-export { COMPANIES } from "./seed.js";
 
 export interface Supplier { name: string; street: string; city: string; iban: string; bic: string; vatId: string }
 const onFile = (i: number, vatId: string): Supplier => {

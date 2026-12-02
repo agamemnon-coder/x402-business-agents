@@ -128,8 +128,6 @@ export const TRY_SIGN_SCREENS = {
   },
 } as const;
 
-/** 1.4: screen 5's worst case in words a CFO reads at once, from the rule in force (Max, 7 Nov). */
-export const worstAloneLine = (alone: string, perDay: number) => `Worst case in your test world: the agent may pay up to ${euro(alone)} alone, at most ${perDay} times a day.`;
 /** Why the main run's figure is far lower: there the agents may pay nothing alone. */
 export const mainRunWorst = (): string => `The main run's worst case is ${README_WORST.figure}: there the agents may pay nothing alone.`;
 
@@ -183,8 +181,6 @@ export const LOCK_CHANNELS = {
   metal: { short: "On-chain", long: "On-chain payments" },
 } as const;
 
-/** Screens 4 and 5 say the worst case as one line, and whom it counts: all three agents' cards and mandates. */
-export const allAgents = (headline: string) => headline.replace(`${TRY_WORLD_WORST_HEAD}:`, "Worst case, all agents:");
 /** The worst case before a world opens: the starting policy's, as the README and the CFO's view show it. */
 // The test world's opening figure (Max, 7 Nov): Purser's policy plus what its Treasury agent may pay alone, by the code
 // the Worker uses (exposurePolicyOfWorld), with the main run's rate; the page shows it before the world answers.

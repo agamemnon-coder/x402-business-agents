@@ -6,6 +6,7 @@ import { AwxGatewayDesk, type GatewayEnv } from "./awxGateway.js";
 import type { GatewayAnswer, GatewayRequest } from "../../src/airwallex/gatewayRules.js";
 import { COMMON_HEADERS, notFoundResponse, pageResponse, Relay } from "./core.js";
 import { goResponse } from "./go.js";
+import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
 import { TryDesk } from "./try.js";
 import { isTrySignPath, trySignNotFound, trySignRoute, TrySignDesk } from "./trySign.js";
 import { SandboxQuotes } from "./fxQuote.js";
@@ -335,6 +336,9 @@ export default {
     ctx.waitUntil(env.RELAY.get(env.RELAY.idFromName("pilot")).pilotPrune().then(() => undefined));
   },
   async fetch(req, env): Promise<Response> {
+    // Plain http goes to https before anything else (v1.7.0; never a local host: ../../src/lib/httpsRedirect.ts).
+    const toHttps = httpsRedirect(req);
+    if (toHttps) return toHttps;
     // /go: the short URL under the QR code, 302 to the hands-on demo (TRY_GO_URL, or its default).
     const go = goResponse(req, env.TRY_GO_URL);
     if (go) return go;
@@ -380,7 +384,7 @@ async function statusResponse(req: Request, env: Env): Promise<Response | null> 
   if (req.method !== "GET" && req.method !== "HEAD") return null;
   const path = new URL(req.url).pathname;
   if (path !== "/status" && path !== "/status.json") return null;
-  let summary: StatusSummary | null = null;
+  let summary: StatusSummary | null;
   try {
     summary = await env.RELAY.get(env.RELAY.idFromName("status")).statusSummary();
   } catch {

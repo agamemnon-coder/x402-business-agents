@@ -16,7 +16,10 @@ import type { DB } from "../db/open.js";
 import { AirwallexAmbiguous } from "../airwallex/client.js";
 import { FakePayeeNames, type AccountToCheck, type NameCheck, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { failureWords, type ActGuard, type Bank, type RouteRow, type RouteStore, type RoutedRail } from "../airwallex/routedRail.js";
-import type { EngineHost, NameCheckView, ProposalView, Settled } from "./host.js";
+import type { EngineHost, ProposalView, Settled } from "./host.js";
+import { proposeViaRefusal, type ProposeVia } from "./requestedBy.js";
+import type { AdoptRail } from "../payouts/webhookAdopt.js";
+import type { OpenReconciliation, PayoutFilter } from "../payouts/reconcileOpen.js";
 
 /** One line of what happened at which bank, for the invoice and the Airwallex panel. */
 export interface ActNote { at: string; ref: string; what: string; bank: Bank; label: string }
@@ -153,14 +156,28 @@ export function airwallexActions(d: ActDeps) {
     return t.beneficiary_id ? rail.bankOfId("ben", t.beneficiary_id) : "simulated";
   };
 
+  /**
+   * A payout row made at Airwallex (by its request_id's route, else its transfer id): only those are reconciled. The
+   * simulated bank (the stand-in, /try's bank) is the object's own state, kept with the ledger: nothing there to compare.
+   */
+  const atAirwallex: PayoutFilter = (r) => (rail.routeOf(`req:${r.request_id}`)?.bank ?? (r.transfer_id ? rail.bankOfId("tr", r.transfer_id) : null)) === "airwallex";
+  /** The reconciliation's rail: the two GETs, at Airwallex, and nothing else (no create can be reached through it). */
+  const reads: AdoptRail = {
+    findTransferByRequestIdStrict: (requestId) => rail.within("airwallex", () => rail.findTransferByRequestIdStrict(requestId)),
+    getTransfer: (id) => rail.within("airwallex", () => rail.getTransfer(id)),
+  };
+
   const after = (proposalId: string, bank: Bank, out: { settled?: Settled | null }, failure: string | null) => {
     if (out.settled?.error && failure) note(proposalId, "payment", bank, `stopped at the ${bank === "airwallex" ? "Airwallex sandbox" : "simulated bank"}: ${failure}. Nothing is sent twice; try again, or Pay again for a new plan`);
   };
 
   return {
-    async propose(invoiceId: string): Promise<Propose> {
+    async propose(invoiceId: string, via?: ProposeVia): Promise<Propose> {
+      // Checked before the bank is chosen or anything planned (should-fix 6); recorded with the proposal by the engine.
+      const refused = proposeViaRefusal(via);
+      if (refused) return { ok: false, reason: refused };
       const vendor = invoiceVendor(invoiceId);
-      return twoTries(invoiceId, "planned", await planBank(vendor ? [vendor] : []), () => host.propose(invoiceId), (o) => (o.ok ? o.proposal.id : null));
+      return twoTries(invoiceId, "planned", await planBank(vendor ? [vendor] : []), () => host.propose(invoiceId, via), (o) => (o.ok ? o.proposal.id : null));
     },
 
     async proposeBatch(ids: string[]) {
@@ -195,6 +212,31 @@ export function airwallexActions(d: ActDeps) {
       const { out, failure } = await at(bank, () => host.retry(proposalId));
       after(proposalId, bank, out, failure);
       return out;
+    },
+
+    /**
+     * A restart's resume (EngineHost.resume, open item A): each proposal it runs at the bank it was planned at, and only
+     * there, as approve and retry run it.
+     */
+    resume() {
+      return host.resume((proposalId, fn) => rail.within(execBank(proposalId), fn));
+    },
+
+    /**
+     * Items D and E in Purser Cloud (src/payouts/reconcileOpen.ts): the payouts open at Airwallex compared with Airwallex,
+     * reads only, inside the engine's queue. Nothing is read when there is none, or while Airwallex may not be used (the
+     * admin's switches, /try's own switch): they stay open for the next time.
+     */
+    async reconcile(): Promise<OpenReconciliation & { settled: Settled | null }> {
+      if (!host.reconcilable(atAirwallex)) return { checked: 0, adopted: [], asked: [], differences: [], settled: null };
+      const why = await guard.blocked();
+      if (why) return { checked: 0, adopted: [], asked: [], differences: [], settled: null, skipped: why };
+      return host.reconcile(reads, atAirwallex);
+    },
+
+    /** How many payouts at Airwallex the reconciliation would read now (read only, no call). */
+    reconcilable(): number {
+      return host.reconcilable(atAirwallex);
     },
 
     async addSupplier(invoiceId: string, v: { by: string; how: string; address: { street: string; city: string; postcode: string } }) {
@@ -252,4 +294,3 @@ function depositViews(db: DB, store: ActStore): AwxView["deposits"] {
     .map((r) => ({ deposit_id: r.deposit_id, bank: store.get(`dep:${r.deposit_id}`)?.bank ?? "simulated", amount: (r.amount_cents / 100).toFixed(2), currency: r.currency, outcome: r.outcome, received_at: r.received_at }));
 }
 
-export type { NameCheckView };

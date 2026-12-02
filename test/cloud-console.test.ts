@@ -209,8 +209,10 @@ describe("the console of a cloud with an engine", () => {
     expect(js).toMatch(/navigator\.credentials\.create\(\{publicKey:\{rp:\{id:s\.rp\.id,name:s\.rp\.name\},user:\{id:new TextEncoder\(\)\.encode\(s\.user\.id\)/);
     expect(js).toContain("attestation:'none'");
     expect(js).toContain("excludeCredentials:(s.exclude||[]).map(");
-    // The approver's own key (GET /v1/engine my_passkey): each approver signs with their own (docs/security/roles.md).
-    expect(js).toContain("allowCredentials:[{type:'public-key',id:fromB64u(mine.credential_id)}]");
+    // The approver's own keys (GET /v1/engine my_passkeys; 2 Dec: a person may hold more than one, the phone and a security
+    // key from the safe): each approver signs with their own (docs/security/roles.md), never another person's.
+    expect(js).toContain("allowCredentials:myAllow(eng,mine)");
+    expect(js).toContain("function myAllow(eng,mine){const ks=(eng&&eng.my_passkeys)||[];");
     expect(js.match(/userVerification:'required'/g)!.length).toBeGreaterThanOrEqual(4);
     // What the passkey signed is sent as @simplewebauthn/server reads it.
     expect(js).toContain("clientExtensionResults:c.getClientExtensionResults()");
@@ -303,7 +305,7 @@ describe("the console's language, mark and first run", () => {
     expect(brand).toMatch(/<span class="nm">Purser<\/span><\/a>/);
     // 21 Nov (owner: "simple and tight"): Purser Cloud is the menu's "Cloud" tab, here its own address; the console
     // still marks no item (cloud-review, 13 Nov).
-    expect(markup).toContain('<a href="/">Cloud</a>');
+    expect(markup).toContain('<a href="/">Purser Cloud</a>'); // 2 Dec: the tab says the page's one name
     expect(markup).not.toContain('<summary class="on">More</summary>');
     expect(svg("feather", 17)).toContain("<path");
     // Inline, through the page's own icons: the policy stays what it was.

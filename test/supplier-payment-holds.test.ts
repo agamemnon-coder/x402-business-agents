@@ -118,3 +118,40 @@ describe("the quote a conversion was approved on", () => {
     expect(awx.conversions).toHaveLength(0);
   });
 });
+
+// 2 Dec (money-path review, non-blocking): the transfer Airwallex made is written into its payout row only while that
+// row is still SUBMITTING with no id, as invoicePayment's recordTransfer does. A row that changed meanwhile (closed, or
+// holding another transfer) is never overwritten: an alarm (transfer.row_conflict) and a stop for a person.
+describe("recording the transfer Airwallex made (a compare-and-set on the payout row)", () => {
+  const conflicts = () => (db.prepare("SELECT payload_json FROM audit_log WHERE event = 'transfer.row_conflict' ORDER BY seq").all() as { payload_json: string }[]).map((r) => JSON.parse(r.payload_json) as Record<string, unknown>);
+  /** The payout row changed by someone else between the create and the write of its answer. */
+  function changeRowAfterCreate(terms: SupplierPaymentTerms, set: string) {
+    const create = awx.createPayoutTransfer.bind(awx);
+    awx.createPayoutTransfer = async (x) => {
+      const tr = await create(x);
+      db.prepare(`UPDATE transfers SET ${set} WHERE request_id = ?`).run(terms.transfer_request_id);
+      return tr;
+    };
+  }
+
+  for (const [what, set, row] of [
+    ["a row closed meanwhile is not overwritten", "status = 'CANCELLED'", { status: "CANCELLED", transfer_id: null }],
+    ["a row holding another transfer is not overwritten", "transfer_id = 'tr-other', status = 'SENT'", { status: "SENT", transfer_id: "tr-other" }],
+  ] as const) {
+    it(what, async () => {
+      const { id, terms } = await approvedPayment(US);
+      changeRowAfterCreate(terms, set);
+      await expect(executeSupplierPayment(db, awx, awx, id)).rejects.toThrow(/but the ledger's payout row is (CANCELLED|SENT); nothing more is sent, a person checks it now/);
+      expect(awx.transfers).toHaveLength(1);
+      expect(db.prepare("SELECT status, transfer_id FROM transfers WHERE request_id = ?").get(terms.transfer_request_id)).toEqual(row);
+      expect(conflicts()).toEqual([expect.objectContaining({ request_id: terms.transfer_request_id, row_status: row.status, row_transfer_id: row.transfer_id, amount: `${terms.currency} ${terms.amount}` })]);
+    });
+  }
+
+  it("the row still SUBMITTING with no id is written once; no conflict", async () => {
+    const { id, terms } = await approvedPayment(US);
+    await executeSupplierPayment(db, awx, awx, id);
+    expect(db.prepare("SELECT transfer_id FROM transfers WHERE request_id = ?").get(terms.transfer_request_id)).toEqual({ transfer_id: awx.transfers[0]!.id });
+    expect(conflicts()).toEqual([]);
+  });
+});

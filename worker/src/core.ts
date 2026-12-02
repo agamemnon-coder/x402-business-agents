@@ -9,6 +9,7 @@ import { ROBOTS_TXT, SITEMAP_XML, canonicalUrl, isIndexable } from "../../src/li
 import { DAY_CACHE, IMMUTABLE_CACHE } from "../../src/ui/assetVersions.js";
 import { verifyAssertion, type PublicKeyXY } from "./webauthn.js";
 import { normalizeCode } from "../../src/passkey/code.js";
+import { AI_GENERATED_HEADER } from "../../src/lib/aiMark.js";
 import { approvalChallengeOf, signInChallengeOf } from "../../src/lib/challengeDomain.js";
 import { publicHealth, publicStatus, type Health } from "../../src/ops/publicHealth.js";
 import type { RecordedAgents } from "../../src/try/recorded.js";
@@ -199,6 +200,12 @@ export const PAGE_HEADERS: Record<string, string> = {
 };
 
 /** Every JSON answer is data, never a page (ASVS V14.4.2): a browser that opens one saves it. */
+/** Whether any proposal the relay hands the phone carries text a model wrote: a review or an agent's advice with a model. */
+export function approvalsHoldAiText(approvals: unknown): boolean {
+  const list = (approvals as { proposals?: { review?: { model?: unknown } | null; agent_advice?: { model?: unknown } | null }[] } | null)?.proposals ?? [];
+  return list.some((p) => !!p.review?.model || !!p.agent_advice?.model);
+}
+
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="api.json"' } });
 }
@@ -481,17 +488,6 @@ interface StoredState {
   enrolment: null | { window_id: string; challenge: string; user_id: string; user_name: string; code_mac: string; rp_id: string; expires_at: string };
 }
 
-interface TicketRow {
-  ticket: string;
-  kind: string;
-  proposal_id: string | null;
-  body: string;
-  received_at: string;
-  status: string;
-  message: string | null;
-  updated_at: string;
-}
-
 export class Relay {
   private readonly now: () => Date;
   /** The live Airwallex events feed (./awxEvents.ts): four fields of each verified webhook, the last 50. */
@@ -565,7 +561,7 @@ export class Relay {
     }
   }
 
-  /** Alarms raised in the last 24 hours, in all and per rule: on /health (counts only). */
+  /** Alarms raised in the last 24 hours, in all and per rule: /api/security (viewer key); /health says only none or some. */
   private securityAlarms(): { alarms_24h: number; rules: Record<string, number> } {
     const since = new Date(this.now().getTime() - 86_400_000).toISOString();
     const rows = this.sql.exec("SELECT detail_json FROM sec_log WHERE kind = 'alarm.raised' AND at > ? ORDER BY seq", since).toArray() as { detail_json: string }[];
@@ -757,10 +753,11 @@ export class Relay {
       const h = path === "/health/live" ? publicHealth(ok, info?.age_ms ?? null) : publicStatus(ok, info?.age_ms ?? null, { liveRun: this.opts.liveRun, lastSync: info?.synced_at ?? null });
       // Section 6 (Max, 7 Nov): today's spend on /try/sign's live agents, against its daily budget, on /health.
       const live = path === "/health" ? await this.liveAgentsToday() : null;
-      // The security log's alarms of the last 24 hours (counts per rule, no address): an uptime monitor can watch it.
+      // Whether a security alarm was raised in the last 24 hours, as one boolean (v1.7.0): counts per rule told anyone
+      // how near a threshold their own attempts were. The counts are behind the viewer key (/api/security).
       // Which commit runs here and when it was built (scripts/deploy.ts stamps them; ASVS V1.14.4).
       const build = { sha: this.opts.build?.sha ?? null, built_at: this.opts.build?.built_at ?? null };
-      return json(h.status, { ...h.body, ...(live ? { live_agents_today: live } : {}), build, security: this.securityAlarms() });
+      return json(h.status, { ...h.body, ...(live ? { live_agents_today: live } : {}), build, security: { ok: this.securityAlarms().alarms_24h === 0 } });
     }
     // The live Airwallex events feed: public, read-only, four fields of each verified webhook (./awxEvents.ts).
     if (path === AWX_EVENTS_PATH) {
@@ -783,6 +780,8 @@ export class Relay {
       return error(401, "this relay needs its viewer link: open the link from the runner once on this device");
     }
     if (route("GET", "/api/snapshot")) return this.snapshot();
+    // The security alarms of the last 24 hours, in all and per rule (no address): the CFO's, behind the viewer key.
+    if (route("GET", "/api/security")) return json(200, this.securityAlarms());
     if (route("GET", "/api/approvals")) return this.approvals(req);
     if (route("GET", /^\/api\/tickets\/[^/]+$/)) return this.ticket(path.slice("/api/tickets/".length));
     // Web Push: the public key the phone subscribes with; 404 when this relay has none (no VAPID secrets).
@@ -945,7 +944,11 @@ export class Relay {
     const open = s.enrolment !== null && Date.parse(s.enrolment.expires_at) > this.now().getTime();
     // D20: whether this device has a live passkey session, so the page signs in before the CFO's actions.
     const session = this.opts.mfa ? { session_active: await this.sessionOk(req) } : {};
-    return json(200, { ...s.approvals, generated_at: s.generated_at, relay: this.relayInfo(s), enrolment_open: open, ...session });
+    const res = json(200, { ...s.approvals, generated_at: s.generated_at, relay: this.relayInfo(s), enrolment_open: open, ...session });
+    // EU AI Act Art. 50(2) (v1.7.0): the header says whether the answer holds a model's text (a review or an agent's
+    // advice on a proposal), as Ask Purser's answers do (src/lib/aiMark.ts).
+    res.headers.set(AI_GENERATED_HEADER, approvalsHoldAiText(s.approvals) ? "true" : "false");
+    return res;
   }
 
   private ticket(id: string): Response {

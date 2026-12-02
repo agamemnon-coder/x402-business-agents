@@ -49,7 +49,7 @@ describe("the README's small demo", () => {
     expect(wall).toContain(`"fig": "${f.wall.cent}"`);
     // Review, 21 Nov: over the walks that tried the cent step, never "66 of 67" as if one changed cent got through.
     expect(f.wall.centLabel).toMatch(/^(attempted )?one-cent changes refused after approval$/);
-    expect(f.wall.cent).toMatch(/^All /);
+    expect(f.wall.cent).toMatch(/^\d[\d,]*$/); // 2 Dec: a whole count is the number alone, never "All N"
   });
 
   it("says test money and sandbox in every picture, and in the README's alt text what the picture shows", () => {

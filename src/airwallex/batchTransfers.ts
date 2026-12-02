@@ -19,9 +19,6 @@ import { fromCents } from "../lib/money.js";
 export const BATCH_TRANSFER_FLAG = "AIRWALLEX_BATCH_TRANSFER";
 export const batchTransferOn = (env: Record<string, string | undefined> = process.env): boolean => env[BATCH_TRANSFER_FLAG] !== "off";
 
-/** The batch statuses Airwallex documents (batch-transfer-statuses). */
-export const BATCH_STATUSES = ["DRAFTING", "IN_APPROVAL", "APPROVAL_RECALLED", "APPROVAL_REJECTED", "APPROVAL_BLOCKED", "SCHEDULED", "OVERDUE", "BOOKING", "PARTIALLY_BOOKED", "BOOKED", "FAILED", "CANCELLED", "CANCELLATION_REQUESTED"] as const;
-
 /** One payout of a batch, in our terms. */
 export interface BatchItemIn {
   requestId: string;

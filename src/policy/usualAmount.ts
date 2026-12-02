@@ -30,12 +30,11 @@ import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
 import { twoPeopleWords } from "./twoPeopleWords.js";
 import { policyValue } from "./rules.js";
+import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { paidBefore, samePayee, type Paid, type PaymentTerms } from "./secondKey.js";
 import { plainCents } from "./withinLimit.js";
 
 export const TWO_PEOPLE_KEY = "approval.two_people_multiple";
-/** The default multiple (the rule's fallback in src/policy/rules.ts). */
-export const TWO_PEOPLE_MULTIPLE = "3";
 /** The median is over the payee's last this many paid payments in the currency. */
 export const USUAL_LAST_PAID = 6;
 /** With fewer paid payments than this in the currency, nothing is usual yet and the rule does not apply. */
@@ -64,8 +63,13 @@ export function usualBaseline(paid: { cents: number; at: string | undefined }[],
   return best;
 }
 
-/** The kinds the rule covers: a supplier's payment. */
-export const USUAL_KINDS = new Set(["invoice_payment", "supplier_payment"]);
+/**
+ * The kinds the rule covers: a supplier's payment on any rail (src/policy/secondKey.ts PAYMENT_KINDS): an invoice or
+ * supplier payment, a bank file payment, and a call the MCP approval firewall holds as a payment (2 Dec: the bank file
+ * and the firewall asked one passkey where an invoice payment of the same money asked two people). Each is read as one
+ * payment (paymentOf), against one payee history across the rails.
+ */
+export const USUAL_KINDS: ReadonlySet<string> = PAYMENT_KINDS;
 
 /** The requirement as the signed terms carry it: strings only (the terms are canonical JSON without numbers). */
 export interface TwoPeople { rule: "unusual_amount"; usual: string; currency: string; multiple: string; median_of: string }
@@ -104,7 +108,8 @@ export function signedTwoPeople(t: { two_people?: unknown }): boolean {
  */
 export function twoPeopleReason(db: DB, p: { kind: string; terms_json: string }, value: (key: string) => string = (key) => policyValue(db, key)): TwoPeople | true | null {
   if (!USUAL_KINDS.has(p.kind)) return null;
-  const t = JSON.parse(p.terms_json) as PaymentTerms & { proposal_id?: string; two_people?: unknown };
+  const t = paymentOf(p.kind, JSON.parse(p.terms_json) as Record<string, unknown>) as (PaymentTerms & { proposal_id?: string; two_people?: unknown }) | null;
+  if (!t) return null;
   if (signedTwoPeople(t)) return isTwoPeople(t.two_people) ? t.two_people : true;
   return usualAmountRule(t, paidBefore(db), twoPeopleMultiple(value));
 }
@@ -122,7 +127,9 @@ function isTwoPeople(v: unknown): v is TwoPeople {
  */
 export function withTwoPeople<T extends { kind?: unknown; two_people?: unknown }>(db: DB, terms: T, now?: Date): T {
   if (typeof terms.kind !== "string" || !USUAL_KINDS.has(terms.kind) || signedTwoPeople(terms)) return terms;
-  const why = usualAmountRule(terms as PaymentTerms, paidBefore(db), twoPeopleMultiple((key) => policyValue(db, key)), now);
+  const t = paymentOf(terms.kind, terms as Record<string, unknown>);
+  if (!t) return terms;
+  const why = usualAmountRule(t, paidBefore(db), twoPeopleMultiple((key) => policyValue(db, key)), now);
   return why ? { ...terms, two_people: why } : terms;
 }
 

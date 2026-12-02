@@ -4,7 +4,9 @@
 // agent's card whose monthly limit is above it (a conversion with the others to its currency one person approved within
 // the split window: fxPartsEurCents); at any amount, a supplier's new bank details and a change of the
 // agents' on-chain mandates (Kit 11's rebalance within the 20.00 total). Since 30 Nov also, threshold or not, an
-// invoice or supplier payment far above what its payee is usually paid (src/policy/usualAmount.ts).
+// invoice or supplier payment far above what its payee is usually paid (src/policy/usualAmount.ts); since 2 Dec the same
+// for a bank file payment and a payment held by the MCP approval firewall, which also meets the threshold by its amount,
+// and a payee change held by the firewall as a payee_change.
 
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
@@ -143,6 +145,16 @@ export function fourEyes(db: DB, p: Pick<ProposalRow, "kind" | "terms_json">, va
   }
   if (p.kind === "agent_onboard") return over(t.card?.monthly);
   if (p.kind === "task_card") return over(t.amount);
+  // v1.7.0: a bank file payment (src/payouts/bankFile.ts) is in EUR: its amount against the threshold.
+  if (p.kind === "bank_file_payment") return over(t.amount);
+  // 2 Dec: a call the MCP approval firewall holds (src/mcpFirewall/firewall.ts). One that pays, by the amount and
+  // currency the call shows, as a supplier payment: in EUR against the threshold, in any other currency (no euro value
+  // in the terms) always. One that changes a payee, as a payee_change: at any amount.
+  if (p.kind === "mcp_firewall_call") {
+    const f = JSON.parse(p.terms_json) as { action?: unknown; currency?: unknown };
+    if (f.action !== "money_out") return true;
+    return f.currency !== "EUR" || over(t.amount) || !/^\d+\.\d{2}$/.test(String(t.amount));
+  }
   // 4.2 Resuming a paused agent binds a mandate again: a change of its mandate, so two people. Pausing only takes away.
   if (p.kind === "policy_change") return ((JSON.parse(p.terms_json) as { changes?: { key: string; from: string; to: string }[] }).changes ?? []).some((c) => c.key.startsWith("pause.") && c.from === "on" && c.to !== "on");
   return p.kind === "payee_change" || p.kind === "payee_add" || p.kind === "mandate_replace";

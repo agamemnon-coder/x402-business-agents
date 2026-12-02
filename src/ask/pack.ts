@@ -75,13 +75,15 @@ function cap(text: string, max = CHUNK_MAX): string {
   return (end > max * 0.5 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" "))).trim() + " …";
 }
 
-/** One file's passages: a passage per heading (levels 1 to 3), outside code fences. */
+/** One file's passages: a passage per heading (levels 1 to 3), outside code fences. A page's contents (a heading
+ * "Contents", 2 Dec 2026: the README's text contents and its chapters' links) are where to look, not what is there:
+ * no passage. */
 export function chunksOf(path: string, md: string, label: string, max: number): Omit<AskChunk, "id">[] {
   const out: Omit<AskChunk, "id">[] = [];
   let title = label, anchor = "", buf: string[] = [], fence = false;
   const flush = () => {
     const text = cap(cleanMarkdown(buf.join("\n")));
-    if (text.length >= CHUNK_MIN) out.push({ doc: path, title: title === label ? label : `${label}: ${title}`, url: `${REPO_BLOB}${path}${anchor ? `#${anchor}` : ""}`, text });
+    if (text.length >= CHUNK_MIN && !/^(table of )?contents$/i.test(title)) out.push({ doc: path, title: title === label ? label : `${label}: ${title}`, url: `${REPO_BLOB}${path}${anchor ? `#${anchor}` : ""}`, text });
     buf = [];
   };
   for (const line of md.split("\n")) {

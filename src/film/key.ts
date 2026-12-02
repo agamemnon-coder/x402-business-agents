@@ -4,7 +4,7 @@
 // heading. The rest rests on the claims list (src/film/claims.ts); test/watch-film.test.ts checks each one holds.
 // Beside it, the honest labels: what is test money and what is simulated.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ROOT } from "./cuts.js";
 
@@ -57,6 +57,3 @@ export function runsSeen(files: string[] = readdirSync(resolve(ROOT, "docs/runs"
     return [{ rail: r.rail, day: DAY(day), text, href: REPO_BLOB + file, file }];
   });
 }
-
-/** Does a record file exist in this repository (for the tests). */
-export const recordHere = (p: string) => existsSync(resolve(ROOT, p));

@@ -927,7 +927,8 @@ screen('invoice',{heading:C.invoice.heading,draw(box,arg){
   // both fields are a skeleton, so a quick click cannot meet empty required fields.
   let ready=false;let gateFields=[];
   // The samples (H3, 12 Nov): until they are in, the button is off (aria-disabled, so a tap still lands) and the cards
-  // are a skeleton; a tap meanwhile is kept and files the first sample once they arrive.
+  // are a skeleton; a tap meanwhile is kept and files the first sample once they arrive. The landing card's sample is the
+  // first and is picked, so after Start one tap reads it (2 Dec: filing it unasked skipped "Write your own", reverted).
   let samplesIn=false,queued=false;
   const gate=()=>{send.disabled=writing&&!ready;const off=!writing&&!samplesIn;if(off)send.setAttribute('aria-disabled','true');else send.removeAttribute('aria-disabled');send.classList.toggle('queued',off&&queued);for(const f of gateFields)f.classList.toggle('loading',!ready)};
   const choose=(w)=>{writing=w;tA.setAttribute('aria-selected',String(!w));tB.setAttribute('aria-selected',String(w));pick.hidden=w;write.hidden=!w;gate()};

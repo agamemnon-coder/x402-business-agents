@@ -212,9 +212,10 @@ describe("the frame and the start", () => {
     // row left the start (their proof is on /proof, /airwallex, /alta and /visa, linked from the key numbers).
     expect(COPY.START.fine).toBe("Sandbox · test money · no account needed · deleted after 24 hours");
     expect(COPY.START.text).toBe("An AI agent reads a supplier's invoice, you approve it with Face ID, then change one cent and Purser blocks it.");
-    expect(COPY.START.card.rows.map((r) => r.h)).toEqual(["Read the invoice", "Check it against your policy", "Approve with Face ID", "Change one cent (test)"]);
+    // 2 Dec (site audit): one set of step names on every screen (test/try-one-flow.test.ts).
+    expect(COPY.START.card.rows.map((r) => r.h)).toEqual(["Read and check", "Approve", "Pay", "Change one cent"]);
     // EUR 1,850.00 is above the agent's limit: the check row says so, never "within limits".
-    expect(COPY.START.card.rows[1]!.r).toBe("Above your EUR 500.00 limit: needs your approval");
+    expect(COPY.START.card.rows[0]!.r).toBe("Claude, or Purser's code, reads it; above your EUR 500.00 limit it needs your approval");
     expect(`Alta ${COPY.START.formerly}`).toBe("Alta (formerly Metal)");
     expect(COPY.VISIBLE.start.every((state) => state.includes(COPY.START.fine) && state.includes(COPY.START.card.rows[3]!.h))).toBe(true);
   });

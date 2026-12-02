@@ -28,7 +28,9 @@ import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, anomalyReasons } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
+import { requestedInside } from "../engine/requestedBy.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
+import { payeeCheckRefusal } from "./payeeCheck.js";
 import { personName, samePerson } from "../lib/personName.js";
 import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
 
@@ -119,6 +121,9 @@ export function createProposal(
       terms.expires_at, now.toISOString(), policy.version,
     );
     audit(db, args.createdBy, "proposal.created", terms.proposal_id, { kind: terms.kind, terms_sha256: sha, policy_version: policy.version, origin: (origin as Json | null) ?? null, ...(terms.two_people !== undefined && terms.two_people !== args.terms.two_people ? { two_people: terms.two_people } : {}) }, now);
+    // 2 Dec (should-fix 6): an outside agent's key id (the engine's propose, src/engine/requestedBy.ts withRequester), in
+    // this same transaction: the proposal and who asked for it are written together, or neither. Last, so nothing after it fails.
+    requestedInside(db, terms.proposal_id);
     return get(db, terms.proposal_id);
   }).immediate();
 }
@@ -424,8 +429,30 @@ function decideBatchLines(db: DB, batch: ProposalRow, decision: Decision, approv
  * approval is unused, the proposal has not expired, and the caller's precondition check still holds.
  * Returns the terms; the executor must build every payload from these and nothing else.
  */
-/** Actions a restart is resuming (src/policy/saga.ts): only these may be begun again while EXECUTING. */
-export const resuming = new Set<string>();
+let resumingBy = new WeakMap<DB, Set<string>>();
+/**
+ * Actions a restart is resuming (src/policy/saga.ts): only these may be begun again while EXECUTING. Kept per ledger
+ * (its handle), not per proposal id alone: several companies' engines share one process (Purser Cloud's Durable
+ * Objects in one isolate), each with its own P-0001, and one company's resume must never let another company's
+ * EXECUTING proposal of the same id take the resume branch and skip its checks (open item A).
+ */
+export const resuming = {
+  add(db: DB, proposalId: string): void {
+    const ids = resumingBy.get(db) ?? new Set<string>();
+    ids.add(proposalId);
+    resumingBy.set(db, ids);
+  },
+  delete(db: DB, proposalId: string): void {
+    resumingBy.get(db)?.delete(proposalId);
+  },
+  has(db: DB, proposalId: string): boolean {
+    return resumingBy.get(db)?.has(proposalId) ?? false;
+  },
+  /** Tests: forgets every ledger's. */
+  clear(): void {
+    resumingBy = new WeakMap();
+  },
+};
 
 export function beginExecution<T extends Terms>(db: DB, proposalId: string, preconditions: (terms: T) => void = () => {}, now = new Date()): T {
   // Expiry is committed on its own, so the EXPIRED status survives the error thrown below.
@@ -444,7 +471,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     const p = get(db, proposalId);
     // The kind the CFO signed (inside the hashed terms, checked below), not the column beside it.
     const kind = String((JSON.parse(p.terms_json) as { kind?: unknown }).kind);
-    if (kind === "policy_change" || (p.status === "EXECUTING" && resuming.has(proposalId))) return null;
+    if (kind === "policy_change" || (p.status === "EXECUTING" && resuming.has(db, proposalId))) return null;
     const why = auditChainRefusal(db);
     if (why) audit(db, "system", "execution.refused_ledger_tampered", proposalId, { reason: why, kind }, now);
     return why;
@@ -459,7 +486,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   // another process can finish the checkpoint of a payment it has just made. A restart's resume is not checked again.
   const unanchored = (() => {
     const p = get(db, proposalId);
-    if (p.status === "EXECUTING" && resuming.has(proposalId)) return null;
+    if (p.status === "EXECUTING" && resuming.has(db, proposalId)) return null;
     const t = JSON.parse(p.terms_json) as { kind?: unknown; changes?: unknown };
     if (t.kind !== "policy_change") return checkpointRefusal(db, "payment", now);
     const changes = Array.isArray(t.changes) ? (t.changes as { key?: unknown; from?: unknown; to?: unknown }[]) : [];
@@ -472,7 +499,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   // restart's resume is not a new execution: it was gated when it began.
   const hubRefused = hubDecisionsEnabled() && db.transaction(() => {
     const p = get(db, proposalId);
-    if (p.status === "EXECUTING" && resuming.has(proposalId)) return null;
+    if (p.status === "EXECUTING" && resuming.has(db, proposalId)) return null;
     if (p.status !== "APPROVED" && p.status !== "FAILED") return null;
     const why = hubGateRefusal(db, p, now);
     if (why) audit(db, "system", "hub.gate_refused", proposalId, { reason: why, terms_sha256: p.terms_sha256 }, now);
@@ -505,7 +532,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     return db.transaction((): { terms: T } | { unsigned: string } => {
       const p = get(db, proposalId);
       // A restart resumes an action a crash left EXECUTING: same hash checks and preconditions, no new transition.
-      const resume = p.status === "EXECUTING" && resuming.has(proposalId);
+      const resume = p.status === "EXECUTING" && resuming.has(db, proposalId);
       if (p.status !== "APPROVED" && p.status !== "FAILED" && !resume) throw new Error(`${proposalId} is ${p.status}, not approved`);
       const terms = JSON.parse(p.terms_json) as T;
       const approval = db.prepare("SELECT approved_sha256, decision FROM approvals WHERE proposal_id = ?").get(proposalId) as
@@ -528,6 +555,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         if (why) throw new Error(why);
         const wait = p.status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;
         if (wait) throw new Error(wait);
+        // v1.7.0: terms v2 carry the payee check the CFO signed; a no_match, or one older than the policy allows, never
+        // runs (src/policy/payeeCheck.ts). v1 terms carry none and run as before.
+        const payee = payeeCheckRefusal(db, terms, now);
+        if (payee) throw new Error(`${proposalId}: ${payee}`);
       }
       preconditions(terms);
       if (resume) return { terms };

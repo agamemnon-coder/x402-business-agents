@@ -33,8 +33,6 @@ export const UBL_NS = {
 } as const;
 /** BT-24 for Peppol BIS Billing 3.0 (PEPPOL-EN16931-R004). */
 export const BIS3_CUSTOMIZATION = "urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0";
-/** BT-23 for the billing process (PEPPOL-EN16931-R001 requires one; R007 its form). */
-export const BIS3_PROFILE = "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0";
 /** The size a Peppol document may have here: far above an invoice with an embedded PDF of a few pages. */
 export const PEPPOL_MAX_BYTES = 8 * 1024 * 1024;
 const LIMITS: XmlLimits = { maxBytes: PEPPOL_MAX_BYTES, maxDepth: 32, maxElements: 20_000, maxAttrs: 16, maxNameLength: 128, maxTextLength: PEPPOL_MAX_BYTES };

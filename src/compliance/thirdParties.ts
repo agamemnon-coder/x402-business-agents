@@ -34,8 +34,15 @@ export interface Provider {
   exit_plan?: string;
   /** GDPR Chapter V, per provider (30 Nov, compliance review item 5): what the repository records, "not recorded" or "not checked" where it does not. */
   transfer?: Transfer;
+  /**
+   * v1.7.0 (AI-governance review): facts only the provider can confirm, each "to confirm by owner" with the exact question
+   * to ask; rendered in their own section, never as a fact.
+   */
+  open_questions?: OpenQuestion[];
   code: string[];
 }
+
+export interface OpenQuestion { topic: string; status: "to confirm by owner"; question: string; why: string }
 
 /**
  * Who Purser would contract with and where the data goes: the contracting entity and its country (an ISO 3166 code, or
@@ -131,6 +138,14 @@ export function registerMarkdown(r: Register = loadRegister()): string {
     L.push(t ? `| **${cell(p.name)}** | ${cell(t.contracting_entity)} | ${cell(t.entity_country)} | ${cell(t.data_country)} | ${cell(t.dpf_checked)} | ${cell(t.mechanism)} | ${CH5[chapterV(p)]} |` : `| **${cell(p.name)}** | not recorded | not recorded | not recorded | not checked | none recorded | ${CH5["not-recorded"]} |`);
   }
   L.push("");
+  const open = r.providers.flatMap((p) => (p.open_questions ?? []).map((q) => ({ p, q })));
+  if (open.length) {
+    L.push("## To confirm by the owner", "");
+    L.push("Facts the repository cannot know: each is to be asked of the provider by the owner, and stays here, not in the register above, until answered. Nothing in the tables above assumes an answer.", "");
+    L.push("| Provider | Topic | Status | The question to ask | Why it matters |", "|---|---|---|---|---|");
+    for (const { p, q } of open) L.push(`| **${cell(p.name)}** | ${cell(q.topic)} | ${q.status} | ${cell(q.question)} | ${cell(q.why)} |`);
+    L.push("");
+  }
   L.push("## How it is kept true", "");
   L.push("- `test/compliance-third-parties.test.ts` reads every `https://` host written in `src/`, `cloud/src/` and `worker/src/`. Each is either a provider's host here, or listed in the test as not called (a documentation link, an explorer link, Purser's own deployments, a placeholder in a test case), with the reason. A new outside host fails the test until it is registered; a host here that the code no longer names fails it too.");
   L.push("- Each provider's data levels are the levels of [data-classification.md](../security/data-classification.md); a critical or important provider has an exit plan in [exit-plans.md](exit-plans.md).");

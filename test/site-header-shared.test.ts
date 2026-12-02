@@ -30,6 +30,8 @@ describe("the site's header, byte for byte as before", () => {
     expect(sha(CSS)).toBe(snap.cssSha256);
     expect(sha(NAV_CSS)).toBe(snap.navCssSha256);
     expect(sha(MORE_CSS)).toBe(snap.moreCssSha256);
+    // 2 Dec (site audit): header, More, nav and every hash renewed: Try left the tabs for a button of its own after the
+    // menu (a.hdr-try), Security joined the tabs, and the tabs say "For companies" and "Purser Cloud" as the menu does.
     // 30 Nov, the owner: cssSha256 and pageSha256 renewed: the footer's last line is "Pilot or partnership? Contact" (to
     // /business#pilot, no personal address) with the slot for the running commit, and the head carries the page's own
     // preview title and words and its JSON-LD; the header is byte for byte as before.
@@ -86,19 +88,20 @@ describe("the cloud pages carry the site's header", () => {
       }
     }
     const t = siteHeader("try");
-    expect(t).toContain('<a href="/try" class="on" aria-current="page">Try</a>');
+    expect(t).toContain('<a class="hdr-try" href="/try" aria-current="page">Try it</a>');
     expect(t).toContain(`<a class="brand" href="${SITE_ORIGIN}/home"`);
     expect(t).toContain(`<a href="${SITE_ORIGIN}/proof">Proof</a>`);
     // /try is served on the site's host too (kit11's TRY_ENGINE): Purser Cloud is absolute there, never "/".
     // 21 Nov: the menu's "Cloud" tab (Max: "simple and tight").
-    expect(t).toContain(`<a href="${CLOUD}">Cloud</a>`);
+    expect(t).toContain(`<a href="${CLOUD}">Purser Cloud</a>`);
     expect(hrefs(t)).not.toContain("/");
     expect(t).toContain(`<a href="${SITE_ORIGIN}/security">Security</a>`);
     expect(t).not.toMatch(/\/(pricing|tour)"/);
     const c = siteHeader("cloud");
-    expect(c).toContain('<a href="/" class="on" aria-current="page">Cloud</a>');
+    expect(c).toContain('<a href="/" class="on" aria-current="page">Purser Cloud</a>');
     expect(c).not.toContain('<summary class="on">More</summary>');
     expect(c).not.toContain('class="on" aria-current="page">Try');
+    expect(c).toContain('<a class="hdr-try" href="/try">Try it</a>');
     // Every item of the site's menu is there, in its order.
     expect([...c.matchAll(/<a href="[^"]*"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual([...shape(snap.header.cloud!).matchAll(/<a href="[^"]*"[^>]*>([^<]+)<\/a>/g)].map((m) => m[1]));
     expect(moreLinks().length).toBeGreaterThan(4);

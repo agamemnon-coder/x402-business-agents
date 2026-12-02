@@ -6,13 +6,15 @@
 
 **How to report a vulnerability in Purser privately, how fast you hear back, and what is in scope.**
 
-[![Report privately: GitHub advisory](https://img.shields.io/badge/report_privately-GitHub_advisory-be123c?style=flat-square&labelColor=0b1730)](https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new)&nbsp;[![Acknowledged: within 3 working days](https://img.shields.io/badge/acknowledged-within_3_working_days-15803d?style=flat-square&labelColor=0b1730)](#disclosure-timeline)&nbsp;[![Disclosure: within 90 days](https://img.shields.io/badge/disclosure-within_90_days-2563eb?style=flat-square&labelColor=0b1730)](#disclosure-timeline)&nbsp;[![Supported: main and the latest release](https://img.shields.io/badge/supported-main_%C2%B7_latest_release-2563eb?style=flat-square&labelColor=0b1730)](#supported-versions)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#scope)
+[![Report privately: GitHub advisory](https://img.shields.io/badge/report_privately-GitHub_advisory-be123c?style=flat-square&labelColor=0b1730)](https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new)&nbsp;[![Acknowledged: within 3 working days](https://img.shields.io/badge/acknowledged-within_3_working_days-15803d?style=flat-square&labelColor=0b1730)](#disclosure-timeline)&nbsp;[![Disclosure: within 90 days](https://img.shields.io/badge/disclosure-within_90_days-2563eb?style=flat-square&labelColor=0b1730)](#disclosure-timeline)&nbsp;[![Supported: main and the latest release](https://img.shields.io/badge/supported-main_%C2%B7_latest_release-2563eb?style=flat-square&labelColor=0b1730)](#supported-versions)&nbsp;[![CodeQL](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#scope)
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![CodeQL](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql)&nbsp;[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)&nbsp;[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Secrets: gitleaks on every push](https://img.shields.io/badge/secrets-gitleaks_on_every_push-2563eb?style=flat-square&labelColor=0b1730)](#no-secrets-in-this-repository)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)&nbsp;[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Secrets: gitleaks on every push](https://img.shields.io/badge/secrets-gitleaks_on_every_push-2563eb?style=flat-square&labelColor=0b1730)](#no-secrets-in-this-repository)
 
-[Report](#reporting-a-vulnerability) · [Timeline](#disclosure-timeline) · [Handling](#how-a-report-is-handled) · [Supported versions](#supported-versions) · [Scope](#scope) · [Controls](#security-controls-at-a-glance) · [Trust boundaries](#trust-boundaries-and-the-money-path) · [Credit](#credit) · [Threat model](docs/security.md)
+[Report](#reporting-a-vulnerability) · [Timeline](#disclosure-timeline) · [Handling](#how-a-report-is-handled) · [Scope](#scope) · [Controls](#security-controls-at-a-glance) · [Trust boundaries](#trust-boundaries-and-the-money-path)
 
 </div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-dark.svg"><img src="docs/assets/pages/security-light.svg" alt="From your private report to the advisory: acknowledged within 3 working days, assessed within 10, fixed in private, a PATCH release, disclosed within 90 days, with credit (animated)" width="100%"></picture>
 
 > [!CAUTION]
 > **Never report a vulnerability in a public issue, pull request or discussion.** Use GitHub's private form below.
@@ -56,12 +58,14 @@ flowchart LR
   classDef paid fill:#047857,stroke:#34d399,color:#fff
 ```
 
-Each step in a sentence: **acknowledge** in the advisory with who is looking at it; **assess** together with the
-reporter, who hears the outcome either way; **fix in private** with a regression test that fails before the fix
-([CONTRIBUTING.md](CONTRIBUTING.md#tests-come-with-the-change)), checked against the assurance case
-([docs/assurance.md](docs/assurance.md)) when it touches the money rules; **release** a PATCH
-([docs/releasing.md](docs/releasing.md)) whose notes name the advisory; **disclose** the advisory, with a CVE requested
-through GitHub when the issue affects users.
+Each step in a sentence:
+
+- **Acknowledge** in the advisory, with who is looking at it.
+- **Assess** together with the reporter, who hears the outcome either way.
+- **Fix in private** with a regression test that fails before the fix ([CONTRIBUTING.md](CONTRIBUTING.md#tests-come-with-the-change)),
+  checked against the assurance case ([docs/assurance.md](docs/assurance.md)) when it touches the money rules.
+- **Release** a PATCH ([docs/releasing.md](docs/releasing.md)) whose notes name the advisory.
+- **Disclose** the advisory, with a CVE requested through GitHub when the issue affects users.
 
 ## Supported versions
 
@@ -75,9 +79,10 @@ through GitHub when the issue affects users.
 No other release branches. The submission tags are lightweight tags on GitHub: `v1.0-submission` names `b704672c0`
 (8 November) and `v1.1-submission` names `a1807f2ef` (15 November, the merge of #400); an earlier annotated
 `v1.1-submission` made on the maintainer's machine named `c431a4689` (#358) and is not the tag on GitHub. Release tags:
-[docs/releasing.md](docs/releasing.md) (signed and verified on GitHub: `v1.4.0` and `v1.6.0`; `v1.5.0` to `v1.5.4` and `v1.6.1`, the
-latest, are annotated tags without a signature, `v1.6.1` made without the maintainer's key; every release since v1.5.0
-carries SLSA Build Level 3 provenance and an attested SBOM, signed with Sigstore by the release workflow).
+[docs/releasing.md](docs/releasing.md) (signed and verified on GitHub: `v1.4.0`, `v1.6.0` and `v1.7.0`, the latest;
+`v1.5.0` to `v1.5.4` and `v1.6.1` are annotated tags without a signature, `v1.6.1` made without the maintainer's key;
+every release since v1.5.0 carries SLSA Build Level 3 provenance and an attested SBOM, signed with Sigstore by the
+release workflow).
 
 ## Scope
 
@@ -103,6 +108,7 @@ document or code: blue for Purser and the CFO's approval, green for what CI chec
 | [![Audit: hash-chained, anchored](https://img.shields.io/badge/audit-hash--chained%2C_anchored-2563eb?style=flat-square&labelColor=0b1730)](src/audit/log.ts) | Every event goes into a hash-chained log whose head is anchored on Alta testnet. | [src/audit/log.ts](src/audit/log.ts), [src/anchor/](src/anchor/) |
 | [![Releases: SBOM and SLSA L3 provenance](https://img.shields.io/badge/releases-SBOM_%C2%B7_SLSA_L3_provenance-2563eb?style=flat-square&labelColor=0b1730)](docs/security/README.md#verify-a-release) | A release carries a CycloneDX bill of materials and Sigstore-signed attestations; releases after `v1.2.0` also carry SLSA Build Level 3 provenance. | [docs/security/README.md](docs/security/README.md#verify-a-release), [release.yml](.github/workflows/release.yml) |
 | [![Static analysis: CodeQL](https://img.shields.io/badge/static_analysis-CodeQL-15803d?style=flat-square&labelColor=0b1730)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql) | GitHub's code scanning on the repository. | [Code scanning](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql) |
+| [![AI findings: code scanning, not public](https://img.shields.io/badge/AI_findings-code_scanning%2C_not_public-15803d?style=flat-square&labelColor=0b1730)](docs/ai-engineering.md#the-weekly-ai-security-audit) | What the weekly AI security audit finds, and every attack of the weekly red team that got through, goes to GitHub code scanning (people with write access only), never in a public issue, comment, log or artifact; a red-team success is held back until fixed. | [docs/ai-engineering.md](docs/ai-engineering.md#the-weekly-ai-security-audit), [learning-loop.md](docs/redteam/learning-loop.md#how-a-finding-becomes-a-fix) |
 | [![Secrets: gitleaks](https://img.shields.io/badge/secrets-gitleaks-15803d?style=flat-square&labelColor=0b1730)](#no-secrets-in-this-repository) | gitleaks on every push and on the whole history of the commit under check. | [ci.yml](.github/workflows/ci.yml), [below](#no-secrets-in-this-repository) |
 | [![OpenSSF: Scorecard and Best Practices](https://img.shields.io/badge/OpenSSF-Scorecard_%C2%B7_Best_Practices-15803d?style=flat-square&labelColor=0b1730)](https://www.bestpractices.dev/projects/16923) | The OpenSSF Scorecard workflow, and the project's OpenSSF Best Practices entry. | [scorecard.yml](.github/workflows/scorecard.yml), [bestpractices.dev](https://www.bestpractices.dev/projects/16923) |
 | [![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#scope) | The Airwallex sandbox, Alta testnet and Visa via Airwallex's Airi (sandbox): no real money moves. | [Scope](#scope) |

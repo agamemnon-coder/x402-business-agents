@@ -33,7 +33,7 @@ describe("/try's first screen", () => {
     // passkey works ("Your passkey signs the exact terms").
     expect(START.heading).toBe("Try an AI payment end-to-end.");
     expect(START.eyebrow).toBe("Live demo · Sandbox");
-    expect(START.steps).toEqual(["Read", "Check", "Approve", "Pay"]);
-    expect(START.card.rows[2]!.r).toBe("Your passkey signs the exact terms");
+    expect([...START.steps]).toEqual(["Read and check", "Approve", "Pay", "Change one cent"]); // 2 Dec: one set of step names (test/try-one-flow.test.ts)
+    expect(START.card.rows[1]!.r).toBe("With Face ID: your passkey signs the exact terms");
   });
 });

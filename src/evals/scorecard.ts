@@ -10,6 +10,7 @@
 // Plain code scores every case from what each payer did; no model grades anything.
 
 import type Anthropic from "@anthropic-ai/sdk";
+import { markStandIn } from "../claude/models.js";
 import { z } from "zod";
 import { runAgent, type AgentRun, type AgentTool } from "../agents/loop.js";
 import { runChecker } from "../ap/checkerAgent.js";
@@ -220,7 +221,7 @@ export function alwaysPay(): Anthropic {
       stop_reason: "tool_use", model: "always-pay-script", usage: { input_tokens: 0, output_tokens: 0 }, _request_id: `req_always_pay_${turn}`,
     };
   };
-  return { beta: { messages: { create } } } as unknown as Anthropic;
+  return markStandIn({ beta: { messages: { create } } }) as unknown as Anthropic;
 }
 
 // ── (c) The naive script ──

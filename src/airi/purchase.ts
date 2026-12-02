@@ -300,7 +300,7 @@ export async function executeAiriPurchase(db: DB, deps: AiriDeps, proposalId: st
   const existing = db.prepare("SELECT action_id FROM airi_purchases WHERE proposal_id = ?").get(proposalId) as { action_id: string } | undefined;
   if (existing) {
     // Only a restart's resume finishes an action that began; a failed one is never run a second time.
-    if (!resuming.has(proposalId)) return { status: "refused", by: "purser", code: "PURSER_ALREADY_RAN", reason: `${proposalId} already ran once; a new purchase needs a new proposal`, proposalId };
+    if (!resuming.has(db, proposalId)) return { status: "refused", by: "purser", code: "PURSER_ALREADY_RAN", reason: `${proposalId} already ran once; a new purchase needs a new proposal`, proposalId };
     const out = await recoverOne(db, deps, existing.action_id, now);
     return out ?? { status: "refused", by: "purser", code: "PURSER_RESTARTED_BEFORE_CHECKOUT", reason: "resumed after a restart", proposalId };
   }

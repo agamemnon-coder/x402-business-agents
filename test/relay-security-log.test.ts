@@ -103,17 +103,24 @@ describe("the relay's security event log", () => {
     expect(() => db.prepare("DELETE FROM sec_log WHERE seq = ?").run(row!.seq)).toThrow(/kept 90 days/);
   });
 
-  it("raises one alarm when failures cross the threshold, counted on /health and /health/live with no address", async () => {
+  it("raises one alarm when failures cross the threshold; /health and /health/live say only whether any was raised", async () => {
     const { r, rows } = relay({ securityAlarms: "auth_failures=3" });
     await push(r, state(softPasskey()));
-    expect(((await (await r.fetch(req("/health"))).json()) as { security: unknown }).security).toEqual({ alarms_24h: 0, rules: {} });
+    expect(((await (await r.fetch(req("/health"))).json()) as { security: unknown }).security).toEqual({ ok: true });
     for (let i = 0; i < 5; i++) await r.fetch(req("/api/snapshot", { view: "x", ip: `192.0.2.${i}` }));
     expect(rows("alarm.raised")).toHaveLength(1);
     for (const path of ["/health", "/health/live"]) {
       const body = (await (await r.fetch(req(path))).json()) as Record<string, unknown>;
-      expect(body.security, path).toEqual({ alarms_24h: 1, rules: { auth_failures: 1 } });
-      expect(JSON.stringify(body)).not.toMatch(/192\.0\.2/);
+      // Public (v1.7.0): a boolean, never how many or which rule.
+      expect(body.security, path).toEqual({ ok: false });
+      expect(JSON.stringify(body)).not.toMatch(/192\.0\.2|alarms_24h|auth_failures|rules/);
     }
+    // The counts per rule stay behind the viewer key.
+    expect((await r.fetch(req("/api/security", { view: "x" }))).status).toBe(401);
+    const view = await viewKeyForWeek(TOKEN, t0);
+    const res = await r.fetch(req("/api/security", { view }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ alarms_24h: 1, rules: { auth_failures: 1 } });
   });
 
   it("a runner newly reporting tampered terms: one tamper alarm, not one per sync", async () => {

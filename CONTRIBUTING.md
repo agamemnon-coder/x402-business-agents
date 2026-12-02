@@ -118,6 +118,9 @@ The project's test policy; a pull request that does not keep it is not merged.
 - **A bug fix comes with a regression test** that fails before the fix, unless that is impractical (a wording or layout
   fix); the pull request then says why.
 - **Tests never use the network or a key**; partners are faked in `test/fakes/`.
+- **A doc test checks the fact, not the wording:** the figure against its record, the link, the honesty label in its
+  section, the order of blocks; never a whole sentence or a line number
+  ([test/README-docs-tests.md](test/README-docs-tests.md)).
 - **Coverage does not drop:** CI holds each area (money, policy, passkey, executors, relay, clearing and the others in
   [test/coverage-areas.ts](test/coverage-areas.ts)) at 90% of lines or more; the product's figures are in
   [docs/evidence/coverage.md](docs/evidence/coverage.md).

@@ -13,7 +13,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createHash, generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync } from "node:crypto";
 import { signBinding } from "../../cloud/src/awxPlatform.js";
 import { storeBinding } from "../airwallex/binding.js";
 import { BINDING_TTL_MS, type PlatformStatus } from "../airwallex/platform.js";
@@ -112,7 +112,6 @@ export interface RunSummary {
   claude: { request_ids: string[]; fallbacks: number };
 }
 
-const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
 /** Runs the whole flow. Sequential: one company at a time (each sets the binding env its runner checks). */
@@ -370,4 +369,3 @@ export async function pushToT0(d: PlatformE2EDeps, postings: Posting[]): Promise
   return { posted: out, skipped: r.skipped.length };
 }
 
-export { sha as e2eSha };

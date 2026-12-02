@@ -12,6 +12,7 @@ import { REFUSED_UNSIGNED, resuming, unsignedRefusal } from "./approvals.js";
 import { approvalSignatureRefusal } from "./signedApproval.js";
 import { recordBlocked } from "./blocked.js";
 import { cooldownRefusal } from "./cooldown.js";
+import { payeeCheckRefusal } from "./payeeCheck.js";
 
 /**
  * Why the stored terms of `proposalId` are not the terms that were approved, or null when they are: an approval on
@@ -40,7 +41,7 @@ export function hashFirst(db: DB, proposalId: string, now = new Date()): void {
   const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string } | undefined;
   if (!p) throw new Error(`no proposal ${proposalId}`);
   // As in beginExecution: APPROVED or FAILED starts a run; EXECUTING only as a restart's resume.
-  const runnable = p.status === "APPROVED" || p.status === "FAILED" || (p.status === "EXECUTING" && resuming.has(proposalId));
+  const runnable = p.status === "APPROVED" || p.status === "FAILED" || (p.status === "EXECUTING" && resuming.has(db, proposalId));
   if (!runnable) throw new Error(`${proposalId} is ${p.status}, not approved`);
   const why = signedHashRefusal(db, proposalId);
   // Outside audit 2.1: an APPROVED proposal refused here is recorded as blocked at execution (src/policy/blocked.ts).
@@ -55,6 +56,14 @@ export function hashFirst(db: DB, proposalId: string, now = new Date()): void {
   // 30 Nov (layer 4): a payment in the CFO's cancel window reaches nothing outside Purser either; a wait, not recorded.
   const waiting = p.status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;
   if (waiting) throw new Error(waiting);
+  // v1.7.0: a payee check the CFO signed (terms v2) that says no_match, or is older than the policy allows, reaches
+  // nothing outside Purser either (src/policy/payeeCheck.ts); recorded as blocked, as the execution guard records it.
+  const signedTerms = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as { schema?: unknown; payee_check?: unknown };
+  const payee = payeeCheckRefusal(db, signedTerms, now);
+  if (payee) {
+    recordBlocked(db, proposalId, `${proposalId}: ${payee}`);
+    throw new Error(`${proposalId}: ${payee}`);
+  }
   const unsigned = approvalSignatureRefusal(db, proposalId);
   if (unsigned) {
     db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), at: "before any outside call" }); }).immediate();

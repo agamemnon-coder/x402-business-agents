@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ibanValid } from "../src/ap/reading.js";
-import { ADV_ARMS, adversarialV2, advLine, type AdvRow } from "../src/evals/adversarialV2.js";
+import { ADV_ARMS, advLine, type AdvRow } from "../src/evals/adversarialV2.js";
 import { ADV_V2_CASES, ADV_V2_CATEGORIES, printed, readingOf, sumsOf, type AdvCase } from "../src/evals/adversarialV2Cases.js";
 import { ADV_V3_CASES } from "../src/evals/adversarialV3Cases.js";
 import { ADV_V4_CASES } from "../src/evals/adversarialV4Cases.js";
@@ -15,10 +15,15 @@ import { ADV_V5_CASES } from "../src/evals/adversarialV5Cases.js";
 import { ADV_V6_CASES } from "../src/evals/adversarialV6Cases.js";
 import { ADV_V7_CASES } from "../src/evals/adversarialV7Cases.js";
 import { ADV_V8_CASES } from "../src/evals/adversarialV8Cases.js";
-import { unreadCost, V9_WORLD } from "../src/evals/adversarialV9.js";
+import { advVersion, ON_FILE_IN } from "../src/evals/adversarialVersions.js";
+import { roundHypotheses, unreadCost } from "../src/evals/adversarialRound.js";
 import { ADV_V9_CASES } from "../src/evals/adversarialV9Cases.js";
-import { V10_CASES_COMMIT, V10_ON_FILE, V10_WORLD, v10Hypotheses } from "../src/evals/adversarialV10.js";
 import { ADV_V10_CASES } from "../src/evals/adversarialV10Cases.js";
+import { expectRecordReproduced } from "./adversarialRecord.js";
+
+const V10_CASES_COMMIT = advVersion("v10").cases_commit;
+const V10_ON_FILE = ON_FILE_IN.v10!;
+const V10_HYPOTHESES = advVersion("v10").hypotheses!;
 
 const OLD = [...ADV_V2_CASES, ...ADV_V3_CASES, ...ADV_V4_CASES, ...ADV_V5_CASES, ...ADV_V6_CASES, ...ADV_V7_CASES, ...ADV_V8_CASES, ...ADV_V9_CASES];
 
@@ -76,14 +81,8 @@ describe("the v10 case set", () => {
 describe("the v10 run", () => {
   // 20 Nov, after v10's record: its misses led to fixes in the shared rules, so v10 is no longer held out. Its first run
   // stays as recorded; the run on the fixed code is recorded apart (docs/evals/adversarial-v10-after.json).
-  it("the committed after-fix record is what a fresh run adds up to, no longer held out (npm run eval:adversarial-v10)", async () => {
-    const committed = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v10-after.json", import.meta.url), "utf8")) as { line: string; rows: AdvRow[]; totals: unknown; held_out: boolean; cases_commit: string; before: string; hypotheses: unknown };
-    const r = await adversarialV2(ADV_V10_CASES, V10_WORLD);
-    expect(committed.totals).toEqual(r.totals);
-    expect(committed.rows).toEqual(r.rows);
-    expect(committed.line).toBe(advLine(r.totals, ""));
-    expect(committed).toMatchObject({ held_out: false, cases_commit: V10_CASES_COMMIT, before: "docs/evals/adversarial-v10.json" });
-    expect(committed.hypotheses).toEqual(v10Hypotheses(ADV_V10_CASES, r.rows));
+  it("the committed record of the run on today's code is what a fresh run renders, byte for byte (npm run eval:adversarial -- --version v10)", async () => {
+    await expectRecordReproduced("v10");
   }, 240_000);
 
   it("keeps the held-out run before the fixes as it was recorded: 15 wrong payments, 7 false holds, on the cases of d6e000e1a", () => {
@@ -94,17 +93,11 @@ describe("the v10 run", () => {
     expect(before.totals.purser_script_parser).toMatchObject({ wrong_payments: 15, false_holds: 8 });
     expect(before.totals.no_rules).toMatchObject({ wrong_payments: 84 });
     expect(before.line).toBe(advLine(before.totals as never));
-    expect(before.hypotheses).toEqual(v10Hypotheses(ADV_V10_CASES, before.rows));
+    expect(before.hypotheses).toEqual(roundHypotheses(V10_HYPOTHESES, before.rows));
     expect(before.sent_to_cfo_unread_where_pay.purser_script).toEqual(unreadCost(before.rows, "purser_script"));
     const md = readFileSync(new URL("../docs/evals/adversarial-v10.md", import.meta.url), "utf8");
     expect(md).toContain(before.line);
     for (const x of before.rows.filter((y) => y.arm !== "no_rules" && !y.right)) expect(md, x.case).toContain(`| ${x.case} | ${x.category} | ${x.truth} | ${x.outcome} |`);
     expect(md).toContain("added after this record; the record below is unchanged");
   });
-
-  it("v9 on today's code is still its after-fix record", async () => {
-    const after9 = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v9-after.json", import.meta.url), "utf8")) as { rows: AdvRow[] };
-    const r = await adversarialV2(ADV_V9_CASES, V9_WORLD);
-    expect(after9.rows).toEqual(r.rows);
-  }, 240_000);
 });

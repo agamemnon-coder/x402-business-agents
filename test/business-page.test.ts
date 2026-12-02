@@ -77,7 +77,8 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     expect(m).toContain(`<ol class="bz-nx-s">${NEXT_STEPS.map((x, i) => `<li><b>${i + 1}</b>${x}</li>`).join("")}</ol>`);
     for (const p of ["Test money only", "No card, no billing", "Written agreement"]) expect(t).toContain(p);
     expect(t).toContain(PILOT_CARD_LINE);
-    expect(PILOT_CARD_LINE).toBe("Free for 30 days. We reply within 3 working days.");
+    // 2 Dec (site audit): the card says the key is a sandbox company's, test money.
+    expect(PILOT_CARD_LINE).toBe("Free for 30 days, on a sandbox key: test money, no real payments. We reply within 3 working days.");
   });
 
   it("has the form: name, company and work email required, a message optional; it posts to the site's own Worker", () => {
@@ -186,11 +187,13 @@ describe("/business (30 Nov): the pilot's registration, the request arrives", ()
     // /business"): the figures, the approval card and its mock, the diagram, the architecture, the controls, the plans, the
     // calculator, the questions, and the buttons to /try and /proof; no logo. (What you need and what we need from you came
     // back on 30 Nov, after a buyer review, as two lists of three short lines: test below.)
-    expect(m).not.toMatch(/class="bz(stats|card|d|a|-price|-calc|-faq|-fold|v|p3|2)\b|<details\b(?! class="more")|data-stat=|href="\/try"|href="proof"/);
-    expect(t).not.toMatch(/€/);
+    // 2 Dec (site audit): the plans came back, the one-pager's prices (src/config/pricing.ts), with who runs Purser
+    // (test/business-prices-owner.test.ts); the rest stays gone.
+    expect(m).not.toMatch(/class="bz(stats|card|d|a|-calc|-faq|-fold|v|p3|2)\b|<details\b(?! class="more")|data-stat=|href="\/try"|href="proof"/);
     // Every word in main, the folded questions and the hidden status line included (in sight: test/site-v4.test.ts, 120).
     // 30 Nov (buyer review): 190, for what you need, what we need from you and the review links (166 as built).
-    expect(t.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length).toBeLessThanOrEqual(190);
+    // 2 Dec (site audit): 320, for the plans after the pilot and who runs this.
+    expect(t.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length).toBeLessThanOrEqual(320);
     expect(BUSINESS_PAGE).not.toMatch(/class="awx-strip|10 Airwallex features/);
   });
 });
@@ -305,7 +308,8 @@ describe("served as the site serves its pages", () => {
   const bundle = buildPages() as Pages;
 
   it("is a tab of its own (Business) and first in the footer; /pricing lands on /business, no anchor", () => {
-    expect(tabLinks().map((l) => [l.href, tabLabel(l)])[0]).toEqual(["business", "Business"]);
+    // 2 Dec (site audit): one name per page, "For companies" in the tab as in the menu and the footer.
+    expect(tabLinks().map((l) => [l.href, tabLabel(l)])[0]).toEqual(["business", "For companies"]);
     expect(moreLinks().map((l) => l.href)).not.toContain("business");
     expect(footerLinks().map((l) => l.href)[0]).toBe("business");
     expect([...moreLinks(), ...footerLinks()].some((l) => l.href === "one-pager")).toBe(false);

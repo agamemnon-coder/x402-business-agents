@@ -20,15 +20,17 @@ const roleOf = (tools: string[]): Turn["role"] =>
 
 export function routerClient(script: Script): Anthropic & { calls: Turn[] } {
   const calls: Turn[] = [];
-  const create = async (params: { tools?: { name: string }[]; messages: { role: string; content: unknown }[] }) => {
+  const create = async (params: { model?: string; tools?: { name: string }[]; messages: { role: string; content: unknown }[] }) => {
+    // It answers as the model asked for, as Claude does (src/claude/models.ts: another model's answer is not used).
+    const model = params.model ?? "claude-sonnet-5-5";
     const prompt = typeof params.messages[0]?.content === "string" ? params.messages[0].content : "";
     const results = params.messages.flatMap((m) => (Array.isArray(m.content) ? (m.content as { type: string; content?: string }[]).filter((b) => b.type === "tool_result").map((b) => String(b.content)) : []));
     const t: Turn = { role: roleOf((params.tools ?? []).map((x) => x.name)), turn: params.messages.filter((m) => m.role === "assistant").length, prompt, results };
     calls.push(t);
     const uses = script(t);
     const usage = { input_tokens: 1000, output_tokens: 100 };
-    if (!uses || uses.length === 0) return { content: [{ type: "text", text: "Done." }], stop_reason: "end_turn", model: "claude-sonnet-5-5", usage };
-    return { content: uses.map((u, k) => ({ type: "tool_use", id: `tu-${calls.length}-${k}`, name: u.name, input: u.input })), stop_reason: "tool_use", model: "claude-sonnet-5-5", usage };
+    if (!uses || uses.length === 0) return { content: [{ type: "text", text: "Done." }], stop_reason: "end_turn", model, usage };
+    return { content: uses.map((u, k) => ({ type: "tool_use", id: `tu-${calls.length}-${k}`, name: u.name, input: u.input })), stop_reason: "tool_use", model, usage };
   };
   return { calls, beta: { messages: { create } } } as unknown as Anthropic & { calls: Turn[] };
 }

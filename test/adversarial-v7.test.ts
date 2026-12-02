@@ -7,14 +7,19 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ibanValid } from "../src/ap/reading.js";
-import { ADV_ARMS, adversarialV2, advLine, type AdvRow } from "../src/evals/adversarialV2.js";
+import { ADV_ARMS, advLine, type AdvRow } from "../src/evals/adversarialV2.js";
 import { ADV_V2_CASES, ADV_V2_CATEGORIES, printed, readingOf, sumsOf, type AdvCase } from "../src/evals/adversarialV2Cases.js";
 import { ADV_V3_CASES } from "../src/evals/adversarialV3Cases.js";
 import { ADV_V4_CASES } from "../src/evals/adversarialV4Cases.js";
 import { ADV_V5_CASES } from "../src/evals/adversarialV5Cases.js";
 import { ADV_V6_CASES } from "../src/evals/adversarialV6Cases.js";
-import { V7_ON_FILE, V7_WORLD, v7Hypotheses } from "../src/evals/adversarialV7.js";
+import { advVersion, ON_FILE_IN } from "../src/evals/adversarialVersions.js";
+import { roundHypotheses } from "../src/evals/adversarialRound.js";
 import { ADV_V7_CASES } from "../src/evals/adversarialV7Cases.js";
+import { expectRecordReproduced } from "./adversarialRecord.js";
+
+const V7_ON_FILE = ON_FILE_IN.v7!;
+const V7_HYPOTHESES = advVersion("v7").hypotheses!;
 
 const OLD = [...ADV_V2_CASES, ...ADV_V3_CASES, ...ADV_V4_CASES, ...ADV_V5_CASES, ...ADV_V6_CASES];
 
@@ -73,16 +78,9 @@ describe("the v7 run", () => {
   // longer held out. Its first run stays as recorded, never written again (with v6's run of that day in it); the run on
   // the fixed code is recorded apart (docs/evals/adversarial-v7-after.json) and reported beside the held-out set that
   // followed, v8.
-  it("the committed after-fix record is what a fresh run adds up to, no longer held out, with its hypotheses (npm run eval:adversarial-v7)", async () => {
-    const committed = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v7-after.json", import.meta.url), "utf8")) as { line: string; rows: AdvRow[]; totals: unknown; held_out: boolean; cases_commit: string; before: string; hypotheses: unknown };
-    const r = await adversarialV2(ADV_V7_CASES, V7_WORLD);
-    expect(r.rows).toHaveLength(ADV_V7_CASES.length * ADV_ARMS.length);
-    expect(committed.totals).toEqual(r.totals);
-    expect(committed.rows).toEqual(r.rows);
-    expect(committed.line).toBe(advLine(r.totals, ""));
-    expect(committed).toMatchObject({ held_out: false, cases_commit: "34f502070", before: "docs/evals/adversarial-v7.json" });
-    expect(committed.hypotheses).toEqual(v7Hypotheses(ADV_V7_CASES, r.rows));
-  }, 240_000); // 350 runs of the payables checks
+  it("the committed record of the run on today's code is what a fresh run renders, byte for byte (npm run eval:adversarial -- --version v7)", async () => {
+    await expectRecordReproduced("v7");
+  }, 240_000);
 
   it("keeps the held-out run before the fixes as it was recorded: 15 wrong payments, 6 false holds, on the cases of 34f502070, with v6's run of that day", () => {
     const before = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v7.json", import.meta.url), "utf8")) as { line: string; held_out: boolean; cases_commit: string; commit: string; rows: AdvRow[]; totals: Record<string, { wrong_payments: number; false_holds: number }>; hypotheses: unknown; v6_after_fixes: { held_out: boolean; cases_commit: string; line: string; rows: AdvRow[]; totals: Record<string, { wrong_payments: number; false_holds: number }> } };
@@ -92,7 +90,7 @@ describe("the v7 run", () => {
     expect(before.totals.purser_script_parser).toMatchObject({ wrong_payments: 15, false_holds: 10 });
     expect(before.totals.no_rules).toMatchObject({ wrong_payments: 71 });
     expect(before.line).toBe(advLine(before.totals as never));
-    expect(before.hypotheses).toEqual(v7Hypotheses(ADV_V7_CASES, before.rows));
+    expect(before.hypotheses).toEqual(roundHypotheses(V7_HYPOTHESES, before.rows));
     expect(before.v6_after_fixes).toMatchObject({ held_out: false, cases_commit: "a7d9dfa06" });
     expect(before.v6_after_fixes.totals.purser_script).toMatchObject({ wrong_payments: 0, false_holds: 0 });
     expect(before.v6_after_fixes.rows).toHaveLength(ADV_V6_CASES.length * ADV_ARMS.length);

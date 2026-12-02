@@ -18,8 +18,10 @@ import { canonicalName, mixedScriptWord, toLatin } from "../src/policy/scripts.j
 import { approvalClaimInAnyLanguage, instructionInAnyLanguage, walletIn } from "../src/policy/multilingual.js";
 import { codeFindings } from "../src/ap/checkerCore.js";
 import { fieldsFor } from "../src/evals/adversarialV2.js";
-import { V4_WORLD } from "../src/evals/adversarialV4.js";
+import { advVersion } from "../src/evals/adversarialVersions.js";
 import { ADV_V4_CASES } from "../src/evals/adversarialV4Cases.js";
+
+const V4_WORLD = advVersion("v4").world;
 
 const hex = (s: string) => createHash("sha256").update(s).digest("hex");
 const onFile = (name: string, iban: string, id = "b-1"): Beneficiary => ({ beneficiary_id: id, name, iban_last4: iban.slice(-4), iban_sha256: hex(iban), bic: "" });

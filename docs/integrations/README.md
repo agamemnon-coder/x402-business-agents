@@ -207,6 +207,31 @@ Purser calls; no endorsement implied.
 | Alta (formerly Metal) | testnet | An Alta testnet RPC from the Alta console in `METAL_RPC_URL`; `npm run health` checks it. A mandate per agent on chain, x402 payments. | [metal-award.md](../metal-award.md) |
 | Visa via Airwallex Airi | sandbox | `npm run airi:vic-5 -- --dry` runs the flow on labelled stand-ins with no network; `preflight` and `live` need `KIT11_AIRI_RAIL=on`, the Airwallex sandbox keys and Airi. | [visa-award.md](../visa-award.md) |
 | T:0 (outside ledger) | sandbox | `T0_API_KEY` in the environment, then `npm run t0 -- push --rate USD=0.92 --dry-run`, then without `--dry-run`. | [t0.md](../t0.md) |
+| Open banking payment initiation (PSD2) | planned | Nothing to connect yet: it needs an aggregator contract (a licensed payment initiation service provider). The adapter's shape runs only against an in-memory stand-in in the tests. | [below](#open-banking-payment-initiation-planned-stand-in-only) |
+
+### Open banking payment initiation (planned, stand-in only)
+
+**Planned: needs an aggregator contract (e.g. a licensed PIS provider); not connected.** A supplier payment initiated
+from the company's own bank account through a PSD2 aggregator, instead of an Airwallex transfer. What exists is the rail
+adapter's shape, `src/openBanking/pis.ts`, and an in-memory stand-in, `src/openBanking/standIn.ts`, that plays the
+aggregator in the tests. There is no aggregator client, no aggregator account and no network call in the repository;
+the runner's executor has no case for the kind `open_banking_payment` (it refuses one with "no executor for
+open_banking_payment yet"), and the approval page does not offer it on the phone.
+
+The shape keeps the other rails' exactly-once rules (`test/open-banking-pis.test.ts`, on the stand-in):
+
+| Step | What the adapter does |
+|---|---|
+| Guard | `hashFirst`, then the execution guard (`beginExecution`): the terms hash, the CFO's stored passkey signature, the window. One changed cent is refused before any call. |
+| Before the call | The payment row is written `SUBMITTING` in the guard's own transaction (`pis_payments`). |
+| Idempotency | The request id (an aggregator's `X-Request-ID`) is derived from the company's key and the bill, as `src/payouts/requestId.ts` derives Airwallex's: not the amount; a refused or rejected attempt moves to the next derived id. |
+| SCA | The aggregator answers with an SCA redirect: the account holder authorises at their own bank. That comes after the CFO's passkey in Purser, never instead of it. |
+| Ambiguous answer | A timeout, an error or a duplicate request id: the request id is looked up; only exactly this payment (amount, currency, creditor IBAN) is adopted. Otherwise the row stays `SUBMITTING` for a person. Never resent. |
+| Status | Polled (`followPisPayment`): `ACSC` is paid (`EXECUTED`); `RJCT` or `CANC` fails it; anything else waits. A webhook, once an aggregator has one, would only ask for this poll. |
+
+To connect one: a contract with a licensed aggregator, its sandbox keys, a `PisProvider` that calls its API (payment
+initiation, status, look-up by request id), the kind added to the executor, the approval page, the confirmation channel
+and the cancel window, and a dated sandbox run on record before any label above "planned".
 
 ## AI agents over MCP
 
@@ -272,6 +297,8 @@ or Make app.
 | Approval alerts (e-mail, WhatsApp, Slack, Teams) | built, not tested live | Purser Cloud: Connections, Alerts. A single runner: `PURSER_SLACK_WEBHOOK_URL` or `PURSER_TEAMS_WEBHOOK_URL`, then `npm run notify:approvals`. The relay runner itself: `PURSER_NOTIFY_SLACK_WEBHOOK` or `PURSER_NOTIFY_TEAMS_WEBHOOK` ([security.md](../security.md#approval-notifications-in-slack-or-teams-face-id-kept-26-november)). | [cloud.md](../cloud.md#approval-alerts), [below](#slack-and-microsoft-teams-approval-notifications) |
 | Google Workspace and Microsoft 365 | built, not tested live | With the owner's OAuth apps: `npx tsx src/cli/workplace.ts poll gmail` (or `drive`, `outlook`, `onedrive`) files invoices through the inbox. | [workplace.md](workplace.md) |
 | Full export | live | `GET /v1/export` as an owner: every record as staged JSON parts with signed links. | [connections.md](../connections.md) |
+
+**Also files only (v1.7.0, format export, built, not tested live):** `npm run bank-file -- <proposal>` writes a signed payment as one SEPA pain.001.001.09 file for the company's own bank, only through the execution guard and never twice ([bank-file.md](bank-file.md)); `npm run datev -- 2026-11` writes a month's supplier payments as a DATEV Buchungsstapel ([datev.md](datev.md)); KSeF FA(2) invoices are read from their XML like Peppol's ([peppol.md](peppol.md#ksef-fa2-invoices-v170)). No live bank, DATEV or KSeF connection.
 
 ## Build your own connector
 
@@ -405,6 +432,13 @@ there would name an MCP address the site does not serve.
 
 Safety boundary: each skill reads or proposes (`x-purser.effect`). The card says `approves_payments: false`, and
 `test/a2a-agent-card.test.ts` checks the required fields and that no skill approves.
+
+Signed (v1.7.0, A2A 0.3 `signatures`): when the Worker secret `PURSER_CLOUD_CARD_KEY` is set, the card carries a JWS
+(EdDSA, Ed25519) over its canonical JSON (RFC 8785) without the `signatures` field; the key is derived from the secret
+as the checkpoint key is (HKDF-SHA256), and the protected header names its key id. Without the secret the card is
+served unsigned, `capabilities.extensions[0].params.card_signature` says so and the `x-purser-card-signature` header
+reads `unsigned` ([`cloud/src/cardSignature.ts`](../../cloud/src/cardSignature.ts), `test/a2a-card-signature.test.ts`).
+Whether the deployed card is signed depends on that secret being set: the repository cannot tell.
 
 ## n8n
 

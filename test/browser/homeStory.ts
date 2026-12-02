@@ -35,6 +35,9 @@ const SEEN_ABOVE = (limit: number) => `(() => {
 })()`;
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 
+/** The card's due date as it says it (2 Dec): "30 Nov 2026". */
+const dueWords = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
+
 export async function checkHome(page: Page, o: { url: string; name: string; width: number; height: number; touch: boolean; tryHref: string; fail: (what: string) => void; shot?: (name: string) => Promise<void>; quick?: boolean }): Promise<void> {
   const fail = (what: string) => o.fail(`${o.name}: ${what}`);
   await page.goto(o.url, { waitUntil: "load" });
@@ -60,7 +63,9 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
   if (await page.locator("main figure.hf, main .e-start").count()) fail("the old product card or How to start is still on Home");
   const f = workflowFacts()!;
   const shown = squash(await card.textContent() ?? "");
-  const want = [FLOW.supplier, `Invoice ${FLOW.number}`, FLOW.amount, FLOW.due, READER_CHIP, ...f.steps.map((st) => st.chip), f.refused!.chip, ...FLOW.ledger.flatMap((l) => [l.code, l.name, l.debit || l.credit])];
+  // 2 Dec (site audit, the demo month): the card names its recorded run first and the due date as it was in that run, in
+  // words ("Recorded run of 13 Nov · BTX-2026-21, due 30 Nov 2026 in that run"); still read from the same record.
+  const want = [FLOW.supplier, `Recorded run of ${RUN_DAY}`, FLOW.number, FLOW.amount, `due ${dueWords(FLOW.due)} in that run`, READER_CHIP, ...f.steps.map((st) => st.chip), f.refused!.chip, ...FLOW.ledger.flatMap((l) => [l.code, l.name, l.debit || l.credit])];
   for (const v of want) if (!shown.includes(v)) fail(`the card does not show "${v}" from its records`);
   if (await card.evaluate((e) => getComputedStyle(e).display) === "none") fail("the card is not shown");
   const box = async () => { const b = await card.boundingBox(); return b ? `${Math.round(b.width)}x${Math.round(b.height)}@${Math.round(b.x)}` : "none"; };
@@ -118,7 +123,7 @@ export async function checkHome(page: Page, o: { url: string; name: string; widt
     const seen = await page.evaluate(SEEN_ABOVE(2 * o.height)) as string;
     const dates = seen.match(/\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?: \d{4})?|\b20\d\d-\d\d-\d\d/g) ?? [];
     // 22 Nov (outside audit): each hero figure now says its record's day ("262 checks passed · 20 Nov"), so those days are allowed too.
-    const allowed = new Set<string>([FLOW.due, RUN_DAY, ...heroStats().flatMap((h) => (h.day ? [h.day] : []))]);
+    const allowed = new Set<string>([dueWords(FLOW.due), RUN_DAY, ...heroStats().flatMap((h) => (h.day ? [h.day] : []))]);
     if (dates.some((d) => !allowed.has(d))) fail(`the first two screens show the dates ${JSON.stringify(dates)}, not only ${JSON.stringify([...allowed])}`);
     if (!/test money/i.test(seen)) fail('the first two screens do not say "test money"');
   }

@@ -7,13 +7,15 @@
 import { describe, expect, it } from "vitest";
 import { codeFindings, codeRequires, DEFAULT_WINDOWS, enforce, SPLIT_DAYS, type Action, type HistoryInvoice, type InvoiceCase } from "../src/ap/checkerCore.js";
 import { fieldsFor } from "../src/evals/adversarialV2.js";
-import { V4_WORLD } from "../src/evals/adversarialV4.js";
+import { advVersion } from "../src/evals/adversarialVersions.js";
 import { findInjections } from "../src/policy/injection.js";
 import { itemLines } from "../src/ap/period.js";
 import { assessAgainst, sameName, truncates } from "../src/policy/fraudCore.js";
 import { invoiceText } from "../src/engine/tryWorld.js";
 import { openDb } from "../src/db/open.js";
 import { ADV_V4_CASES } from "../src/evals/adversarialV4Cases.js";
+
+const V4_WORLD = advVersion("v4").world;
 
 /** A v4 case as the Checker's code decides it, for both readings: the outcome, who decided, and the findings' codes. */
 function v4(id: string): { arm: string; outcome: Action; by: string | null; codes: string[]; c: InvoiceCase }[] {

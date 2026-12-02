@@ -51,13 +51,14 @@ export function icon(name: string, size = 20): string {
 export const iconSet = (names: string[]) => Object.fromEntries(names.map((n) => [n, icon(n, 16)]));
 
 /**
- * A count of a whole, in words: "All 3" (two: "Both") when every one, else "3 of 4" (standing rule, 13 Nov: no N/N
- * fraction on a page; a real partial count stays). `lower` for the middle of a sentence: "all 3", "both".
+ * A count of a whole, in words: the number alone ("3"; two: "Both") when every one, else "3 of 4" (standing rule, 13 Nov:
+ * no N/N fraction on a page; a real partial count stays; 2 Dec: no "All 3" headline, the label says what each counts).
+ * `lower` for the middle of a sentence: "all 3", "both".
  */
 export const countOf = (n: number, of: number, lower = false): string => {
   if (n !== of) return `${n} of ${of}`;
-  const w = of === 2 ? "Both" : `All ${of}`;
-  return lower ? w[0]!.toLowerCase() + w.slice(1) : w;
+  if (lower) return of === 2 ? "both" : `all ${of}`;
+  return of === 2 ? "Both" : String(of);
 };
 /** A recorded "N of M" in words (countOf); any other text as it is. */
 export const countWords = (s: string, lower = false): string => { const m = /^(\d+) of (\d+)$/.exec(s.trim()); return m ? countOf(Number(m[1]), Number(m[2]), lower) : s; };
@@ -70,11 +71,12 @@ export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "
  */
 export const TRY_URL = "/try";
 
-export type Tab = "home" | "watch" | "try" | "proof" | "business" | "cloud";
+export type Tab = "home" | "watch" | "try" | "proof" | "business" | "cloud" | "security";
 /** The tabs; the menu's last item, "More", and the pages under it are in src/ui/more.ts (shared with src/ui/nav.ts). */
 // 13 Nov (owner): "Judge" is out of the top menu again (its page, then the product tour that replaced it, are gone).
 // 21 Nov (Max: "simple and tight"): Home, Try, Proof, Cloud (Purser Cloud, the product; src/ui/more.ts tabLinks), More.
-const TABS: [Tab, string, string][] = ([["home", "Home", "home"], ["watch", "Watch", "watch"], ["try", "Try", TRY_URL], ["proof", "Proof", "proof"], ...tabLinks().map((l) => [l.key, tabLabel(l), l.href])] as [Tab, string, string][]).filter(([t]) => t !== "watch" || WATCH_IN_MENU);
+// 2 Dec (site audit): Try is not a tab (it looked like the current page): a button of its own after the menu (header).
+const TABS: [Tab, string, string][] = ([["home", "Home", "home"], ["watch", "Watch", "watch"], ["proof", "Proof", "proof"], ...tabLinks().map((l) => [l.key, tabLabel(l), l.href])] as [Tab, string, string][]).filter(([t]) => t !== "watch" || WATCH_IN_MENU);
 
 /** The design tokens, light and dark: the same on every page. */
 export const TOKENS = `@font-face { font-family: Inter; src: url(assets/${versioned("inter.woff2")}) format("woff2"); font-weight: 100 900; font-display: swap; }
@@ -99,12 +101,14 @@ nav.tabs > a { text-decoration: none; font-weight: 600; font-size: 14.5px; line-
 nav.tabs > a.on { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
 ${MORE_CSS}
 nav.tabs .pmore > summary { padding: 7px 12px 7px 14px; }
-/* Try is the one primary action, in the header too: a small pill in the primary's colours. */
-nav.tabs > a[href$="/try"] { background: var(--btn-bg, var(--text)); color: var(--btn-ink, var(--bg)); box-shadow: inset 0 1px 0 rgba(255,255,255,.28); margin: 0 2px; }
-nav.tabs > a[href$="/try"]:hover { filter: brightness(1.06); }
+/* Try is the one primary action, in the header too: a button of its own after the menu, never a tab (2 Dec, site audit:
+   inside the tabs it read as the page you are on). */
+a.hdr-try { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 40px; padding: 0 16px; border-radius: 12px; background: var(--btn-bg, var(--text)); color: var(--btn-ink, var(--bg)); border: 1px solid var(--btn-line, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,.28); text-decoration: none; font-weight: 650; font-size: 14.5px; white-space: nowrap; }
+a.hdr-try:hover { filter: brightness(1.06); }
+a.hdr-try[aria-current="page"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
 /* The six items stay on one line beside the brand down to 641 px, closer together step by step; a phone has the sheet. */
-@media (max-width: 1000px) { nav.tabs > a { padding: 7px 11px; } nav.tabs .pmore > summary { padding: 7px 9px 7px 11px; } }
-@media (max-width: 860px) { nav.tabs > a { padding: 7px 9px; } nav.tabs .pmore > summary { padding: 7px 7px 7px 9px; } }
+@media (max-width: 1120px) { nav.tabs > a { padding: 7px 10px; } nav.tabs .pmore > summary { padding: 7px 9px 7px 11px; } }
+@media (max-width: 960px) { nav.tabs > a { padding: 7px 7px; font-size: 14px; } nav.tabs .pmore > summary { padding: 7px 7px 7px 9px; } a.hdr-try { padding: 0 12px; } }
 @media (max-width: 430px) { .brand, nav.tabs > a, nav.tabs summary { display: inline-flex; align-items: center; min-height: 44px; } }
 /* A phone: the brand, Try and a menu button; the sheet holds every page, grouped. */
 .pm-m { display: none; }
@@ -112,8 +116,8 @@ nav.tabs > a[href$="/try"]:hover { filter: brightness(1.06); }
   header.top .wrap { gap: 10px; }
   .brand span.nm { display: inline; }
   nav.tabs { gap: 8px; padding: 0; background: none; border: 0; }
-  nav.tabs > a:not([href$="/try"]) { display: none; }
-  nav.tabs > a[href$="/try"] { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--btn-bg, var(--text)); color: var(--btn-ink, var(--bg)); border: 1px solid var(--btn-line, transparent); font-size: 14.5px; font-weight: 650; box-shadow: none; }
+  nav.tabs > a { display: none; }
+  a.hdr-try { min-height: 44px; border-radius: 999px; }
   nav.tabs .pmore { position: static; }
   nav.tabs .pmore > summary { min-height: 44px; padding: 0 14px 0 12px; gap: 8px; border: 1px solid var(--glass-line, var(--border)); background: var(--glass, var(--surface)); color: var(--text); font-size: 14.5px; }
   nav.tabs .pmore > summary::before { content: ""; width: 14px; height: 10px; background: linear-gradient(currentColor 0 0) top / 100% 1.75px no-repeat, linear-gradient(currentColor 0 0) center / 100% 1.75px no-repeat, linear-gradient(currentColor 0 0) bottom / 100% 1.75px no-repeat; }
@@ -128,7 +132,7 @@ nav.tabs > a[href$="/try"]:hover { filter: brightness(1.06); }
 /* "Built on Airwallex": beside the brand from 760 px, else on its own line under the header. */
 ${BUILT_ON_CSS}
 .awx-row { display: none; }
-@media (max-width: 759px) { header.top .awx-h { display: none; } .awx-row { display: flex; justify-content: center; padding: 10px 16px 0; } }`;
+@media (max-width: 1023px) { header.top .awx-h { display: none; } .awx-row { display: flex; justify-content: center; padding: 10px 16px 0; } } /* 2 Dec: under 1024 px the badge takes its own line, so the six items and Try fit beside the brand (pages check, 768 px) */`;
 
 export const CSS = `${TOKENS}
 @media (min-width: 720px) { :root { --gut: 32px; } }
@@ -292,7 +296,8 @@ export const AWX_ROW_LABEL = `${BUILT_ON_LABEL} ${BUILT_ON_ALT}`;
 function sheetTop(item: string | null, to: (key: string, href: string) => string): string {
   const a = (k: string, label: string, href: string) => `<a href="${to(k, href)}" class="pm-t"${k === item ? ' aria-current="page"' : ""}>${label}</a>`;
   const tab = (k: string) => TABS.find(([t]) => t === k);
-  const product = (["home", "try", "proof", "cloud"] as const).map(tab).filter((t): t is [Tab, string, string] => !!t).map(([k, label, href]) => a(k, k === "cloud" ? "Purser Cloud" : label, href));
+  // 2 Dec (site audit): Try is the header's own button, not a tab; the sheet still lists it, and Security, now a tab.
+  const product = [a("home", "Home", tab("home")![2]), a("try", "Try it", TRY_URL), ...(["proof", "cloud", "security"] as const).map(tab).filter((t): t is [Tab, string, string] => !!t).map(([k, label, href]) => a(k, label, href))];
   const business = tab("business");
   return `<div class="pm-m"><p class="pm-h">Product</p>${product.join("")}${business ? `<p class="pm-h">Business</p>${a(business[0], "For companies", business[2])}` : ""}<p class="pm-h">More</p></div>`;
 }
@@ -314,7 +319,7 @@ export function header(current: PageKey | null, links?: HeaderLinks): string {
   // "Skip to content" (30 Nov audit): first in the header, to the page's <main id="main"> (page() gives the site's pages
   // that id; Purser Cloud's pages carry it themselves). A same-page link, never rewritten by `links`.
   return `<header class="top"><a class="skip" href="#main">Skip to content</a><div class="wrap"><a class="brand" href="${to("brand", "home")}" aria-label="Purser, home"><span class="mk">${icon("feather", 17)}</span><span class="nm">Purser</span></a>${awx("awx-h")}
-<nav class="tabs" aria-label="Main">${TABS.map(([k, label, href]) => `<a href="${to(k, href)}"${k === item ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}${moreHtml(current, links && ((l) => to(l.key, l.href))).replace('<div class="pmenu">', () => `<div class="pmenu">${sheetTop(item, to)}`)}</nav></div></header>
+<nav class="tabs" aria-label="Main">${TABS.map(([k, label, href]) => `<a href="${to(k, href)}"${k === item ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}${moreHtml(current, links && ((l) => to(l.key, l.href))).replace('<div class="pmenu">', () => `<div class="pmenu">${sheetTop(item, to)}`)}</nav><a class="hdr-try" href="${to("try", TRY_URL)}"${item === "try" ? ' aria-current="page"' : ""}>Try it</a></div></header>
 <aside class="awx-row" aria-label="${AWX_ROW_LABEL}">${awx("awx-m")}</aside>`;
 }
 

@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { liveRunCount } from "../src/redesign/runs.js";
-import { stripFigures } from "../scripts/readme-proof-strip.js";
+import { RED_TEAM_RECORD, stripFigures } from "../scripts/readme-proof-strip.js";
 
 /** Repository paths, written with "/" on every platform (node:path's own join gives "\\" on Windows). */
 const { dirname, join } = posix;
@@ -87,7 +87,9 @@ describe("the judge-facing READMEs' shared header", () => {
     expect(where).toContain(`(${s.verification.file.replace("docs/", "").replace(".json", ".md")})`);
     expect(glance).toContain("(redteam/rerun-2026-11-20.md)");
     expect(where).toContain("(redteam/rerun-2026-11-20.md)");
-    expect(glance).toContain(`**${s.redteam.stopped} of ${s.redteam.attempts}** red-team attacks stopped, ${s.redteam.caughtAfter} caught afterwards`);
+    // docs/README.md's glance keeps the red team's re-run (the strip's attacks are the zero-trust harness's since 2 Dec).
+    const rt = JSON.parse(read(RED_TEAM_RECORD)) as { attempts: number; blocked: number; caught_after: number };
+    expect(glance).toContain(`**${rt.blocked - rt.caught_after} of ${rt.attempts}** red-team attacks stopped, ${rt.caught_after} caught afterwards`);
     expect(read("docs/runs/README.md")).toContain(`**${liveRunCount()} live runs**`);
     const last = /\*\*Last live run:\*\* ([^.]+)\./.exec(read("docs/runs/README.md"))![1]!;
     expect(glance).toContain(`the last on ${last} |`);

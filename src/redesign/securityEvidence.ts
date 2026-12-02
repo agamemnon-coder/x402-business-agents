@@ -121,8 +121,8 @@ export function mutation(r: MutationRecord = json<MutationRecord>(MUTATION_REC))
 }
 /** A count with thousands separators: 4502 as "4,502". */
 const thousands = (n: number): string => n.toLocaleString("en-US");
-/** The whole run's figure, as countOf words it: "All 4,502", or "4,501 of 4,502" if a real defect were left. */
-export const mutationFig = (mu: { caught: number; killable: number }): string => (mu.caught === mu.killable ? `All ${thousands(mu.killable)}` : `${thousands(mu.caught)} of ${thousands(mu.killable)}`);
+/** The whole run's figure, as countOf words it: "4,502", or "4,501 of 4,502" if a real defect were left. */
+export const mutationFig = (mu: { caught: number; killable: number }): string => (mu.caught === mu.killable ? thousands(mu.killable) : `${thousands(mu.caught)} of ${thousands(mu.killable)}`);
 /** The survivors' verdicts as a sentence: "The one left is equivalent: …". */
 const leftWords = (left: string[]): string => left.length === 0 ? "" : left.length === 1 ? ` The one left is ${left[0]!.replace(/\.?$/, ".")}` : ` The ${left.length} left: ${left.join("; ").replace(/\.?$/, ".")}`;
 
@@ -232,7 +232,7 @@ export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGr
     ] },
     { id: "ev-supply", title: "Supply chain", items: [
       { id: "e-scan", fig: ci.fig, label: ci.label, note: `${ci.note} OSV-Scanner checks every lockfile daily; its ${vx.statements} findings are in CI tooling and test fixtures, none in the product, each with an OpenVEX statement.`, tag: "ci", rec: ".github/workflows/osv-scanner.yml", wall: "ci", go: ci.href, also: [repoHref("docs/security/vex/README.md"), "VEX"] },
-      { id: "e-pinned", fig: countOf(sc.pinned, sc.actions), label: "Actions pinned to a full commit SHA", note: `${sc.slsaByTag ? `The ${sc.actions - sc.pinned === 1 ? "other is" : "others are"} the SLSA generator, by its release tag as its README requires. ` : ""}Harden-Runner on ${sc.hardened} of ${sc.jobs} CI jobs${sc.auditOnly ? ", auditing egress (it blocks nothing yet)" : ""}; a CycloneDX bill of materials, ${sc.components} components; ${sc.release} released with Sigstore-signed SLSA provenance.`, tag: "ci", rec: RELEASE_REC(sc.release), also: [repoHref("docs/security/README.md", "#verify-a-release"), "Verify a release"] },
+      { id: "e-pinned", fig: countOf(sc.pinned, sc.actions), label: "Actions pinned to a full commit SHA", note: `${sc.slsaByTag ? `The ${sc.actions - sc.pinned === 1 ? "other is" : "others are"} the SLSA generator, by its release tag as its README requires. ` : ""}Harden-Runner on ${sc.hardened} of ${sc.jobs} CI jobs${sc.auditOnly ? ", auditing egress (it blocks nothing yet)" : ""}; a CycloneDX bill of materials, ${sc.components} components; ${sc.release} the first release with Sigstore-signed attestations, SLSA Build Level 3 provenance on every release after it.`, tag: "ci", rec: RELEASE_REC(sc.release), also: [repoHref("docs/security/README.md", "#verify-a-release"), "Verify a release"] },
     ] },
     { id: "ev-written", title: "Governance, written down", items: [
       { id: "e-stride", fig: String(strideRows()), label: "attacks in the threat model, each with its STRIDE class and what stops it", note: "With the trust boundaries, least privilege and the accepted risks.", tag: "doc", rec: THREAT_REC, anchor: "#attackers-and-attacks" },

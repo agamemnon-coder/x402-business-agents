@@ -27,6 +27,18 @@ The ones that decide what is paid, from EN 16931-1 and Peppol BIS Billing 3.0 (`
 - Attachments: an `AdditionalDocumentReference`'s embedded file (often a PDF copy) is not opened; the UBL data is the invoice.
 - Sending (Purser issuing e-invoices) and the Peppol directory (SMP) registration.
 
+## KSeF FA(2) invoices (v1.7.0)
+
+A Polish structured invoice in the shape of KSeF's FA(2) schema is read the same way: `src/ap/structured.ts` picks the
+reader by the XML's root (UBL to `src/ap/peppol.ts`, an FA(2) `Faktura` to `src/ap/ksef.ts`), the fields come from their
+FA(2) places (seller and NIP, number `P_2`, dates, currency, `P_13_x`/`P_14_x`/`P_15`, lines, payment and account; a
+Polish 26-digit account is read as its PL IBAN), and **the model is not called** to classify or read it (read by
+`ksef-fa2`). Purser's own `KSEF-*` checks (the sums, the NIP checksum, the currency, an account for a transfer, a due date)
+hold it for a person when broken; a correction (`KOR`) is a credit note, never paid. Not covered: the FA(2) XSD and the
+Ministry's validation, FA(3), and fetching invoices from KSeF itself (that needs the company's KSeF token or certificate
+and the KSeF API: planned, not built). Fixture: `fixtures/ksef/handcrafted-fa2-invoice.xml` (made by hand, labelled);
+tests: `test/einvoice-intake.test.ts`.
+
 ## Fixtures and tests
 
 - `fixtures/peppol/handcrafted-*.xml` are **handcrafted** test files, labelled so in each file: a clean BIS 3.0 invoice and credit note from a supplier on file in the test world, and two attack files (an XXE external entity and entity expansion).

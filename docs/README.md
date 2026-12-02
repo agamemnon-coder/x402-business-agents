@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Tests: from assets/test-summary.json](https://img.shields.io/badge/tests%2C%20last%20full%20run-10239%20passing-15803d?style=flat-square&labelColor=0b1730)](assets/test-summary.json)&nbsp;[![Coverage: from badges/coverage.json](https://img.shields.io/badge/coverage%2C%20run%20on%207d42f9209-95.1%25%20statements%20%C2%B7%2086.0%25%20branches-15803d?style=flat-square&labelColor=0b1730)](evidence/coverage.md)&nbsp;[![Dafny: from badges/dafny.json](https://img.shields.io/badge/Dafny-172%20verified%2C%200%20errors-15803d?style=flat-square&labelColor=0b1730)](evidence/formal-proofs.md)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper%20matrix-894%2F894%20refused-15803d?style=flat-square&labelColor=0b1730)](evidence/tamper-matrix.md)&nbsp;[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-475569?style=flat-square&labelColor=0b1730)](airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-475569?style=flat-square&labelColor=0b1730)](metal-award.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](../README.md#built-with)
 
-[Start here](#start-here) · [Contents](#contents) · [Product](#product) · [Security & compliance](#security--compliance) · [Evidence & runs](#evidence--runs) · [Operations](#operations) · [Contributing](#contributing) · [History](#history)
+[Start here](#start-here) · [Pick your path](#pick-your-path) · [Contents](#contents) · [Product](#product) · [Security & compliance](#security--compliance) · [Evidence & runs](#evidence--runs) · [Operations](#operations) · [Contributing](#contributing) · [History](#history)
 
 </div>
 
@@ -32,6 +32,40 @@ Read these five first, in this order:
 3. [claims.md](claims.md): every number and factual claim, with where it comes from.
 4. [controls-matrix.md](controls-matrix.md): each risk, its control, its test and its evidence.
 5. [business/README.md](business/README.md): the business case, a hypothesis: not validated with customers yet.
+
+### Pick your path
+
+Or read only the path for who you are. Test money throughout: the Airwallex sandbox, the Alta (formerly Metal) testnet, Airi's test card.
+
+**A judge, in 3 minutes**
+
+- [JUDGES.md](../JUDGES.md): one page: the 2-minute path, what is real and what is sandbox, how to verify, the honest limits.
+- [kit11.md](kit11.md): the Starter Kit 11 brief's flow as Purser ran it live once, on 3 November, an id for every step.
+- [in-depth.md](in-depth.md): every run with its ids, where each judging criterion is proven, what is real and what is mock.
+- [Verify it yourself in 3 commands](../README.md#verify-it-yourself-in-3-commands): the README's quick start, offline after `npm ci`, no keys.
+
+**A developer**
+
+- [install.md](install.md): install, the five-minute quick start (no keys, offline), the development environment, uninstall.
+- [how-it-works.md](how-it-works.md): the code in 5 files, and one payment end to end.
+- [architecture.md](architecture.md): the layers a payment crosses, where each part runs, where the data lives.
+- [agent-api.md](agent-api.md): how an outside AI agent works under the CFO's policy, with an x402 endpoint to try on test money.
+- [mcp.md](mcp.md): connect any MCP client to Purser Cloud: every tool, resource and error code; read and propose only.
+
+**A security reviewer**
+
+- [security.md](security.md): what Purser protects, who might attack it and how, what stops each attack, what is out of scope.
+- [zero-trust.md](zero-trust.md): the attacks run layer by layer, and how many layers must fail before money moves.
+- [controls-matrix.md](controls-matrix.md): each risk, its control, who enforces it, its test and its evidence.
+- [security/asvs-l2.md](security/asvs-l2.md): every ASVS Level 2 requirement against the code; a self-assessment, no third party has tested it yet.
+- [security/README.md](security/README.md): every security measure with its committed record, and how to check each yourself.
+
+**A CFO**
+
+- [finance-value.md](finance-value.md): the invoice job step by step, measured cost and time per invoice, the controls, the books, what is not proven yet.
+- [cfo-policy.md](cfo-policy.md): the limits the agents work within, set by the CFO and changed only with the CFO's Face ID.
+- [go-live.md](go-live.md): every item to settle before real customers and real money, where it stands and who does it.
+- [business/README.md](business/README.md): who would buy Purser and why now; a hypothesis, not validated with customers yet.
 
 **Where the numbers come from.** The figures above are read from their records by a test, so they cannot drift: the
 test count from [assets/test-summary.json](assets/test-summary.json) (written by `npm run test-count`), the live runs
@@ -120,6 +154,7 @@ flowchart LR
 - [enterprise.md](enterprise.md): what a finance team gets beyond the demo, each with where to check it.
 - [who-does-what.md](who-does-what.md): who does what: Purser, the rails and Claude, each with its part.
 - [governance.md](governance.md): each principle of Airwallex's "Agentic banking starts with governance", with the code line that holds it, the test that proves it and the live record; what is not done, said plainly; the trust boundaries as a diagram.
+- [agentic-banking.md](agentic-banking.md): **agentic banking, built**: what it needs (agent identity, mandates and limits, policy in code, the CFO's signature on the exact terms, rails, proof, the AI threats, the protocols) and where Purser does each, linked to code, tests and run records; AP2, a portable mandate and Visa ICC direct labelled planned.
 - [cfo-policy.md](cfo-policy.md): the CFO policy.
 - [policy-opa.md](policy-opa.md): the CFO policy as OPA/Rego for teams on Open Policy Agent, held to Purser's own decisions by a test in CI.
 - [phone-approval.md](phone-approval.md): the dashboard and approval on a phone.
@@ -129,6 +164,8 @@ flowchart LR
 
 - [agents.md](agents.md): the Kit 11 agents: Claude decides inside the mandate, the rails enforce it.
 - [claude.md](claude.md): how Purser uses Claude.
+- [ai-engineering.md](ai-engineering.md): Claude in the product and around the code (the security review on every pull request, `@claude`, the weekly AI audit), and each one's limits.
+- [system-card.md](system-card.md): each Claude agent's model, effort, turns, prompt hash, tools, what it cannot do, its eval and date, and what is sent to Anthropic, generated from the code and [evals/manifest.json](evals/manifest.json) (the change gate); [compliance/iso42001-soa.md](compliance/iso42001-soa.md): the ISO/IEC 42001 Statement of Applicability.
 - [learning.md](learning.md): how the agents learn from the CFO's past decisions (in-context precedent; no model is trained).
 - [ask-purser.md](ask-purser.md): a card for one task, from one sentence.
 - [autopilot.md](autopilot.md): pending invoices one step forward, until a person is needed.
@@ -142,7 +179,9 @@ flowchart LR
 - [agentos.md](agentos.md): Purser alongside Airwallex AgentOS (not an official integration): AgentOS reads and prepares, leaves transfers and FX to people; Purser's `route_money_out` and the CFO's passkey govern the money out.
 - [connect-claude.md](connect-claude.md): every client's steps (Claude, ChatGPT, Cursor, VS Code, Gemini CLI, Windsurf), OAuth and token security; the short version is [connect-any-ai.md](connect-any-ai.md).
 - [agent-api.md](agent-api.md): outside agents on the runner (the agent API, a separate MCP server for an agent's own company card) and the ERP export.
+- [mcp-firewall.md](mcp-firewall.md): the approval firewall, a proxy MCP server in front of another finance MCP server (`npm run mcp:firewall`): reads pass, money and payee changes wait for the CFO's passkey over their exact terms and are forwarded once; tested against a fake upstream only.
 - [connections.md](connections.md): the webhooks, the chat formats and the accounting exports in detail, each labelled live or format export.
+- v1.7.0, files only (no live bank, DATEV or KSeF connection): [integrations/bank-file.md](integrations/bank-file.md), a signed payment as one SEPA pain.001.001.09 file through the execution guard, with Verification of Payee in the signed terms (v2); [integrations/datev.md](integrations/datev.md), a month's supplier payments as a DATEV Buchungsstapel; KSeF FA(2) invoices read from their XML without the model, in [integrations/peppol.md](integrations/peppol.md#ksef-fa2-invoices-v170).
 
 ### Purser Cloud, payables and the books (built after the kit)
 
@@ -152,6 +191,9 @@ the longer list.
 
 - [cloud.md](cloud.md): Purser Cloud, its API and what the hosted test cloud is.
 - [payables.md](payables.md): the invoice inbox. [ledger.md](ledger.md): Purser's own books. [reconcile-books.md](reconcile-books.md): Purser's books next to the outside books.
+- [shadow/README.md](shadow/README.md): shadow mode, your past paid invoices replayed through Purser's checks and the CFO policy, code only (`npm run shadow`); test money only.
+- [dossier.md](dossier.md): one payment's authorisation dossier for an auditor or a bank dispute, JSON and PDF, checked offline (`npm run dossier`); test money only.
+- [payables.md, who sent it](payables.md#who-sent-an-invoice-e-mail-spf-dkim-dmarc): SPF, DKIM and DMARC on invoice e-mails, recorded on the document; a fail holds the invoice for a person; test money only.
 - [receivables.md](receivables.md): money in: customer invoices with an Airwallex payment link, matching with tolerance, aged debtors and reminder drafts. [treasury.md](treasury.md): the Treasury advisor: a 13-week cash forecast and FX advice, a conversion only after the passkey.
 - [vault.md](vault.md), [erp.md](erp.md) and [moneybird.md](moneybird.md): the document vault and the ERP connectors.
 - [real-customers.md](real-customers.md): each company's own money account and books; behind flags that are off by default.
@@ -168,6 +210,7 @@ the longer list.
 - [metal-award.md](metal-award.md): what Purser uses from Alta, and the proof on Alta testnet. [metal-review.md](metal-review.md): does Purser use metal-agent and metal-pay the way Alta intends?
 - [t0.md](t0.md): Purser's books in T:0's ledger; the posting of 10 November is [runs/2026-11-10-t0-journal-sandbox.md](runs/2026-11-10-t0-journal-sandbox.md).
 - [visa-award.md](visa-award.md): Visa Intelligent Commerce through Airwallex's Airi, in the sandbox; [visa-icc.md](visa-icc.md): Visa Intelligent Commerce Connect from public docs (access not granted, not used); [visa/](visa/) (the VIC work reviewed against Visa's published best practices) and [plans/](plans/) (design notes and research).
+- [integrations/README.md#open-banking-payment-initiation-planned-stand-in-only](integrations/README.md#open-banking-payment-initiation-planned-stand-in-only): open banking payment initiation (PSD2), planned: the rail adapter's shape, built against an in-memory stand-in; needs an aggregator contract, not connected.
 - [feedback-for-metal-and-airwallex.md](feedback-for-metal-and-airwallex.md): feedback for Alta and Airwallex.
 
 ### Business
@@ -203,7 +246,9 @@ the longer list.
 
 - [runs/README.md](runs/README.md): every live run, newest first, with its ids and what was simulated; generated from the records.
 - [runs/2026-11-03-main-run.md](runs/2026-11-03-main-run.md): the main run of 3 November, the one the site replays.
+- [runs/agents-nightly.md](runs/agents-nightly.md): the nightly agent run: every night the AI agents take a test company's month of invoices, attacks included, and every figure of [its record](runs/agents-nightly/latest.md) is read back from the ledger.
 - [runs/](runs/): every run log, dated. Dated records are history: they keep the figures of their day.
+- Run logs the table above does not list, by kind: Airwallex [three products switched on](runs/2026-11-13-airwallex-switch-on.md) and [deeper, 19 Nov](runs/2026-11-19-airwallex-deep-2.md); the [Alta testnet runbook](runs/RUNBOOK-alta-2026-11-15.md); the agents: [ledger agents](runs/2026-11-12-ledger-agents.md), [AP chain soak](runs/2026-11-12-chain-soak.md), [holdouts](runs/holdouts/2026-11-02/summary.md) and the [variation after the fix](runs/variation-after-fix/2026-11-02/summary.md); the partner rails, passes [1](runs/2026-11-20-partner-rails-pass1.md), [2](runs/2026-11-20-partner-rails-pass2.md), [3](runs/2026-11-20-partner-rails-pass3.md) and [4](runs/2026-11-20-partner-rails-pass4.md), and [T:0's reports](runs/2026-11-19-t0-reports.md) (blocked); data QA of [agent run 1](runs/2026-11-02-agent-run-1-data-qa.md); the [re-check during judging](runs/2026-11-18-recheck.md); dry runs [dry-180](runs/2026-11-03-dry-180.md) and [31 Oct](runs/2026-10-31-dry-run-2.md).
 - [proof/README.md](proof/README.md): the proof bundles /try hands over, so anyone can check a payment without trusting the server; [demo/](demo/): the run records the site's pages read.
 
 ### Evidence and evaluations
@@ -216,6 +261,7 @@ the longer list.
 - [agents-autonomy.md](agents-autonomy.md), [agents-autonomy-redteam.md](agents-autonomy-redteam.md) and [variation.md](variation.md): the autonomous agents: variation and safety, the red team, the holdouts.
 - [/claude](https://kit11.max-31b.workers.dev/claude), measured, not asserted: the simulated worlds of the [night batch](runs/2026-11-02-night-batch.md), the [blind holdouts](runs/holdouts/2026-11-03-blind/results.md), each model on each agent ([evals/agents.json](evals/agents.json)) and the agent interface over MCP ([one session](runs/2026-11-12-mcp-transcript.json)).
 - [redteam/report.json](redteam/report.json): the red team's report; [evals/](evals/): every evaluation's record.
+- Reviews and evidence pages: [regression tests with their bug fixes](evidence/regression-tests.md); the [security and bug sweep of 15 November](audit/security-sweep-2026-11-15.md); the [VIC work against Visa's best-practices skill](visa/vic-best-practices-review.md); the [Visa TAP design](plans/d25-tap-design.md) (design only); before and after: [/try fixes](evidence/try-fixes/README.md), [/try polish](evidence/try-polish-2026-11-15/README.md), [the partner pages](evidence/partner-pages-1112/README.md) and [the console's enterprise pass](assets/screens/cloud-enterprise/README.md).
 
 ### The hackathon submission
 
@@ -225,6 +271,7 @@ the longer list.
 - [rules.md](rules.md): the prize and judging rules, as checked on 29 October.
 - The latest Airi run (Visa Intelligent Commerce, 14 November) is [runs/2026-11-14-vic-5.md](runs/2026-11-14-vic-5.md), the first [runs/2026-11-07-vic-1.md](runs/2026-11-07-vic-1.md).
 - [video/README.md](video/README.md): the film's edit guide, its scenes and where each figure comes from; [video-script.md](video-script.md): which script, voice-over text and subtitles belong to the film.
+- For Demo Day: the [cheat sheet](submission/cheat-sheet.md), the [recording kit](finals/demo-recording.md), and one sheet per jury company: [Anthropic](submission/jury/anthropic.md), [AWS](submission/jury/aws.md), [Base44](submission/jury/base44.md), [Coinbase](submission/jury/coinbase.md), [Metal](submission/jury/metal.md), [Visa](submission/jury/visa.md); the films' making: [v9](video/film-v9.md) and the [short cut's script](film/under-the-hood/script-short.md); the submission's [release notes](submission/release-notes.md).
 
 ## Operations
 
@@ -232,6 +279,7 @@ the longer list.
 - [run-it.md](run-it.md): running it live, with sandbox keys and an Alta RPC.
 - [runbook.md](runbook.md): incidents, the emergency stop, key rotation, recovery.
 - [releasing.md](releasing.md): version numbers (SemVer from v1.2.0), signed tags, the attested release artefacts, how to verify them and how to upgrade; the release notes are [releases/v1.2.0.md](releases/v1.2.0.md) and [releases/v1.1-submission.md](releases/v1.1-submission.md).
+- [dependencies.md](dependencies.md): every override in package.json, why it is there and when to look at it again.
 - [repo-settings.md](repo-settings.md): the repository's settings on GitHub (About, social preview, releases, branch protection on main), for the owner to set by hand.
 
 ## Contributing
@@ -249,7 +297,7 @@ the longer list.
 ## History
 
 - Dated records, kept where other documents cite them: [data-qa.md](data-qa.md) (the data check of the recorded run of 30 October; the main run's is [runs/2026-11-03-main-run-data-qa.md](runs/2026-11-03-main-run-data-qa.md)) and [metal-qa-2026-11-01-week.md](metal-qa-2026-11-01-week.md) (the Metal QA of 1 November).
-- [archive/](archive/): kept for history; each file says what replaced it. Working files moved out of the docs root on
+- [archive/](archive/) ([its index](archive/README.md)): kept for history; each file says what replaced it. Working files moved out of the docs root on
   13 November, kept as evidence because a test, a script or a run log still cites them:
   - [archive/superpowers/specs/](archive/superpowers/specs/): the design specs of 8 November for what was built after the kit.
   - [archive/readme-v2-draft.md](archive/readme-v2-draft.md): a generated draft of the README's structure (`npm run readme-draft`), not the README.

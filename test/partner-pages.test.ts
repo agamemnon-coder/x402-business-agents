@@ -133,7 +133,8 @@ describe("the partner pages", () => {
     // 13 Nov (owner): Judge is out of the menu again; the product tour (/tour) is linked from Home's footer instead.
     // 21 Nov (Max: "simple and tight"): Purser Cloud, the product, is the fourth tab ("Cloud"), out of More.
     // 21 Nov (the owner's concept): "Business" (/business) a tab of its own, before "Cloud".
-    expect(NAV_MAIN.map(([k]) => k)).toEqual(WATCH_IN_MENU ? ["home", "watch", "try", "proof", "business", "cloud"] : ["home", "try", "proof", "business", "cloud"]);
+    // 2 Dec (site audit): Try a button of its own after the menu; Security a tab.
+    expect(NAV_MAIN.map(([k]) => k)).toEqual(WATCH_IN_MENU ? ["home", "watch", "proof", "business", "cloud", "security"] : ["home", "proof", "business", "cloud", "security"]);
     // The fifth item, "More" (12 Nov): the product pages, then the four partner pages, the same list in both navigations.
     expect(MORE_LABEL).toBe("More");
     // Purser Cloud first (the owner, 12 Nov): the hosted product, on its own address.
@@ -144,15 +145,22 @@ describe("the partner pages", () => {
     expect(MORE_LINKS.filter((l) => l.group === "partner").map((l) => l.label)).toEqual(["Airwallex", "Alta", "Visa", "Claude"]);
     // The template pages' navigation (src/ui/nav.ts): the four tabs as links with their keys, then More, a <details>
     // with the same links as the redesign's header (src/redesign/ui.ts), in the same order.
-    const nav = navHtml("try");
+    // 2 Dec (site audit): Try a button of its own after the menu (a.pnav-try); the tabs say For companies, Purser Cloud, Security.
+    const full = navHtml("try");
+    expect(full.endsWith('</nav><a class="pnav-try" href="/try" aria-current="page">Try it</a>')).toBe(true);
+    // The phone's sheet (.pm-m, the tabs again, drawn under 641 px only) is left out: More's own links follow it.
+    const nav = full.slice(0, full.indexOf("</nav>") + "</nav>".length).replace(/<div class="pm-m">[\s\S]*?<\/div>/, "");
+    expect(full).toMatch(/<div class="pmenu"><div class="pm-m"><p class="pm-h">Pages<\/p><a href="home" class="pm-t">Home<\/a><a href="\/try" class="pm-t" aria-current="page">Try it<\/a>/);
     const more = /<details class="pmore"><summary[^>]*>([^<]+)<\/summary><div class="pmenu">([\s\S]*?)<\/div><\/details><\/nav>$/.exec(nav);
-    expect([...nav.slice(0, more?.index).matchAll(/<a href="[^"]+" data-nav="([a-z]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]])).toEqual(WATCH_IN_MENU ? [["home", "Home"], ["watch", "Watch"], ["try", "Try"], ["proof", "Proof"], ["business", "Business"], ["cloud", "Cloud"]] : [["home", "Home"], ["try", "Try"], ["proof", "Proof"], ["business", "Business"], ["cloud", "Cloud"]]);
+    expect([...nav.slice(0, more?.index).matchAll(/<a href="[^"]+" data-nav="([a-z]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]])).toEqual(WATCH_IN_MENU ? [["home", "Home"], ["watch", "Watch"], ["proof", "Proof"], ["business", "For companies"], ["cloud", "Purser Cloud"], ["security", "Security"]] : [["home", "Home"], ["proof", "Proof"], ["business", "For companies"], ["cloud", "Purser Cloud"], ["security", "Security"]]);
     expect(moreLinks().map((l) => l.key)).not.toContain("cloud");
     expect(more?.[1]).toBe("More");
     expect([...(more?.[2] ?? "").matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]])).toEqual(moreLinks().map((l) => [l.href, l.label]));
-    expect(moreLinks().map((l) => l.label)).toEqual(expect.arrayContaining(["Security", "Airwallex", "Alta", "Visa", "Claude", "Books"]));
-    // The Try tab opens the hands-on demo (TRY_URL, the owner, 12 Nov).
-    expect(nav).toContain(`<a href="${TRY_URL}" data-nav="try" class="on" aria-current="page">Try</a>`);
+    // Security is a tab since 2 Dec (site audit), out of More.
+    expect(moreLinks().map((l) => l.label)).toEqual(expect.arrayContaining(["Airwallex", "Alta", "Visa", "Claude", "Books"]));
+    expect(moreLinks().map((l) => l.label)).not.toContain("Security");
+    // The Try button opens the hands-on demo (TRY_URL, the owner, 12 Nov).
+    expect(full).toContain(`<a class="pnav-try" href="${TRY_URL}" aria-current="page">Try it</a>`);
     const pages = buildPages();
     expect(pages.airwallex).toBe(AIRWALLEX_PAGE);
     expect(pages.claude).toBe(CLAUDE_PAGE);

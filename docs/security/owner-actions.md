@@ -142,15 +142,16 @@ for gold in [openssf-gold.md](openssf-gold.md). How it was requested, kept for t
 ## 3. A ruleset on `main` (done, 19 November)
 
 **Done.** The ruleset *main protection* (id 27665711) has been active since 19 November 2026 (last changed 20 November),
-read back from GitHub's API on 30 November:
+read back from GitHub's API on 30 November, and its required checks again on 2 December 2026:
 
 - **Target**: the default branch. **Enforcement**: active. **Bypass list**: empty (nobody, the owner included, can
   bypass it).
 - **Restrict deletions** and **Block force pushes**.
 - **Require a pull request before merging**, with **Required approvals** `0` while the maintainer is alone (a review of
   your own pull request does not count).
-- **Require status checks to pass**, 11 checks: `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`,
-  `formal-dafny`, `reuse`, `sign-off` and `threat-model`. `sign-off` ([dco.yml](../../.github/workflows/dco.yml)) is
+- **Require status checks to pass**, 13 checks: `test`, `judge`, `firefox`, `webkit`, `security`, `secrets`, `formal`,
+  `formal-dafny`, `reuse`, `sign-off`, `threat-model`, `Dependency review` (dependency-review.yml) and `verify-windows`
+  (windows.yml). `sign-off` ([dco.yml](../../.github/workflows/dco.yml)) is
   advisory: it must run, but it never fails while `BLOCKING` is `"false"` ([GOVERNANCE.md](../../GOVERNANCE.md#legal-the-developer-certificate-of-origin)
   says why).
 - Not set: *Require branches to be up to date before merging*, *Require conversation resolution before merging*, and

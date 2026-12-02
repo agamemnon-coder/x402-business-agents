@@ -41,7 +41,8 @@ const usd = (micros: number) => (micros / 1e6).toFixed(2);
 
 describe("docs/claims.md opens with the main run", () => {
   it("its first section is the main run's and the site's, before the archive of 30 October", () => {
-    const headings = CLAIMS.split("\n").filter((l) => /^## /.test(l));
+    // Since 2 Dec the page opens with a short "How to read this page" (scripts/page-heroes/partners.ts); the claims start after it.
+    const headings = CLAIMS.split("\n").filter((l) => /^## /.test(l) && l !== "## How to read this page");
     expect(headings[0]).toBe("## The main run (3 November) and the site as it stands");
     expect(CLAIMS.indexOf("## The main run (3 November)")).toBeLessThan(CLAIMS.indexOf("## The earlier recorded run, 30 October"));
     // The 30 October figures are not in the opening.

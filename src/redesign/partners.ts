@@ -20,7 +20,7 @@ import { WATCH_IN_MENU } from "../config/film.js";
 import { existsSync, readFileSync } from "node:fs";
 import { AIRI_CREDENTIAL, SANDBOX_SETTLED, VISA_CLAIM, VISA_ICC_LINE, VISA_TAP_STATUS } from "../config/brand.js";
 import { airwallexData } from "../partners/data.js";
-import { agentRun, callBadge, cardRaiseOf, decisionsOf, faceIdDecisions, family, fxOf, ownTap, payments, split, tapRun, timings, type AgentRun, type Ev } from "./run.js";
+import { agentRun, longRun, callBadge, cardRaiseOf, decisionsOf, faceIdDecisions, family, fxOf, ownTap, payments, split, tapRun, timings, type AgentRun, type Ev } from "./run.js";
 import { PROOF_FIRST_CSS, proofFirstHtml, visaFirstFacts, visaLimitsLine } from "./proofFirst.js";
 import { VISA_REUSE_ID } from "./visaStory.js";
 import { ENDORSE_NOTE, LOGO, earlierLine, fold, partnerProof } from "./proof.js";
@@ -529,14 +529,16 @@ export function visaRunsLine(): string | null {
 }
 export function builtOnItems(run: AgentRun = agentRun()): { name: string; href: string; proof: string }[] {
   const st = metalStory(run.record), tiles = productTiles(run), t0 = t0Data().journal;
-  const decisions = run.record.snapshot.agent_stats.reduce((n, a) => n + a.decisions, 0);
+  const decisions = run.record.snapshot.agent_stats.reduce((n, a) => n + a.decisions, 0), lr = longRun();
   return [
     ...(tiles.length ? [{ name: "Airwallex", href: "airwallex", proof: `${tilesCountWords(tiles, true, wallFeatures())}, each run dated` }] : []),
     // Jury panel, 15 Nov: "Alta" here, as on every later mention; "(formerly Metal)" is said once per page, at its first mention in <main>.
     { name: "Alta", href: "alta", proof: `${st.payments.total} payments on testnet (main run)` },
     // Jury, 13 Nov: the latest run's own count first, as /visa leads with it, then all the runs' (they read as a clash).
     ...(visaRunsLine() ? [{ name: "Visa (VIC through Airwallex's Airi)", href: "visa", proof: visaRunsLine()! }] : []),
-    { name: "Claude", href: "claude", proof: `${decisions} decisions (main run)` },
+    // 2 Dec (one set of headline numbers): the long run's figure, in the words Home, /proof and the README use; the
+    // main run's own count stays on /claude and in /proof's main-run fold, under that run's name.
+    { name: "Claude", href: "claude", proof: lr ? `${lr.byClaude} decisions by Claude in the ${dayShortOf(lr.recordedAt)} long run` : `${decisions} decisions (main run)` },
     ...(t0 ? [{ name: "T:0", href: "books#t0", proof: `${t0.posted} journal entries (main run)` }] : []),
     // Jury, 17 Nov: "41 paid requests" beside /alta's 41 sales and 41 purchases read as a clash; both sides are x402.
     { name: "x402", href: `${REPO_BLOB}${METAL_TX_LIST}`, proof: `${st.payments.sales} requests sold, ${st.payments.purchases} bought (main run)` },

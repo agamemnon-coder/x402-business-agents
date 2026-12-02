@@ -20,7 +20,7 @@ describe("Purser Cloud after the review of 13 Nov", () => {
     const head = /<header class="top">[\s\S]*?<\/header>/.exec(consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "" }))![0];
     expect(head).not.toMatch(/<summary class="on">|aria-current="page"|class="on"/);
     // Purser Cloud leads to this console: in "More" until 21 Nov, the menu's "Cloud" tab since (Max: "simple and tight").
-    expect(head).toContain('<a href="/">Cloud</a>');
+    expect(head).toContain('<a href="/">Purser Cloud</a>'); // 2 Dec: the tab says the page's one name
   });
 
   it("(5) #/archive asks the engine first: without one it says why, and never asks /v1/engine/vault", () => {

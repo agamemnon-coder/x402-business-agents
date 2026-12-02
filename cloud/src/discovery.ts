@@ -10,9 +10,11 @@
 // the REST API, which are what an agent calls.
 
 import { randomToken } from "./crypto.js";
+import { CARD_SIGNATURE_HEADER, cardSignatureWords, cardSigner, signAgentCard, type CardSigner } from "./cardSignature.js";
 import { TAG_DESCRIPTIONS } from "./apiSpec.js";
 
-export interface DiscoveryCtx { env: { origin: string; version?: string } }
+/** agentCardKey: the Worker secret PURSER_CLOUD_CARD_KEY that signs the A2A card (./cardSignature.ts); absent: unsigned. */
+export interface DiscoveryCtx { env: { origin: string; version?: string; agentCardKey?: string } }
 export interface DiscoveryKit {
   json(status: number, body: unknown): Response;
   openApi(origin: string): Record<string, unknown>;
@@ -64,8 +66,9 @@ export const AGENT_SKILLS: AgentSkill[] = [
 ];
 
 /** The A2A Agent Card (protocol 0.3 fields). Built from the origin only: it names no company and holds no secret. */
-export function agentCard(origin: string, version = "dev"): Record<string, unknown> {
-  return {
+/** The card; signed (A2A 0.3 signatures, ./cardSignature.ts) when a signer is given, else it says it is unsigned. */
+export function agentCard(origin: string, version = "dev", signer: CardSigner | null = null): Record<string, unknown> {
+  const card: Record<string, unknown> = {
     protocolVersion: "0.3.0",
     name: "Purser",
     description: "Purser pays a company's supplier invoices with AI agents. An agent may read the books and propose a payment; above the agents' limit the CFO signs the exact terms with a passkey: one changed cent and the approval no longer matches the terms. No agent, key or chat message can approve. Test money only until a company goes live. This card is for discovery: call the skills over MCP (url) or the REST API (OpenAPI); Purser does not run A2A task messaging.",
@@ -80,7 +83,7 @@ export function agentCard(origin: string, version = "dev"): Record<string, unkno
         uri: `${REPO}/blob/main/docs/integrations/README.md#a2a-agent-card`,
         description: "Where Purser's skills are called: the MCP server and the REST API. Approving a payment is never one of them.",
         required: false,
-        params: { mcp: `${origin}/mcp`, openapi: `${origin}/openapi.json`, rest_base: `${origin}/v1`, a2a_task_messaging: false, approves_payments: false },
+        params: { mcp: `${origin}/mcp`, openapi: `${origin}/openapi.json`, rest_base: `${origin}/v1`, a2a_task_messaging: false, approves_payments: false, card_signature: cardSignatureWords(signer) },
       }],
     },
     securitySchemes: {
@@ -92,6 +95,7 @@ export function agentCard(origin: string, version = "dev"): Record<string, unkno
     skills: AGENT_SKILLS,
     supportsAuthenticatedExtendedCard: false,
   };
+  return signer ? signAgentCard(card, signer) : card;
 }
 
 // --- The reference page ----------------------------------------------------------------------------------------------
@@ -147,7 +151,10 @@ const pageHeaders = (nonce: string) => ({
 
 export function discoveryRoutes<C extends DiscoveryCtx>(kit: DiscoveryKit): DiscoveryRoute<C>[] {
   const card = async (c: C) => {
-    const r = kit.json(200, agentCard(c.env.origin, c.env.version ?? "dev"));
+    const signer = cardSigner(c.env.agentCardKey);
+    const r = kit.json(200, agentCard(c.env.origin, c.env.version ?? "dev", signer));
+    // v1.7.0: whether this card is signed (A2A 0.3 signatures; ./cardSignature.ts).
+    r.headers.set(CARD_SIGNATURE_HEADER, signer ? "signed" : "unsigned");
     r.headers.set("cache-control", "public, max-age=300");
     // Read by agents and tools on other origins.
     r.headers.set("access-control-allow-origin", "*");
@@ -157,6 +164,8 @@ export function discoveryRoutes<C extends DiscoveryCtx>(kit: DiscoveryKit): Disc
     { method: "GET", path: "/openapi.json", summary: "This API, as OpenAPI 3.1 (the same document as /v1/openapi.json).", need: "public", run: async (c) => {
       const r = kit.json(200, kit.openApi(c.env.origin));
       r.headers.set("access-control-allow-origin", "*");
+      // 2 Dec (speed): the same document for every caller, nothing personal in it: kept five minutes.
+      r.headers.set("cache-control", "public, max-age=300");
       return r;
     } },
     { method: "GET", path: "/api", summary: "The API reference: the OpenAPI document as one HTML page (no script).", need: "public", run: async (c) => {

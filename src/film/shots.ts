@@ -10,8 +10,6 @@
 import { ZT_ATTACKS } from "./zeroTrust.js";
 
 export const LIVE = "https://kit11.max-31b.workers.dev";
-/** "local:/path": the page as this branch builds it (npm run capture serves the Worker's pages on this computer). */
-export const LOCAL = "local:";
 export const NEXT = "https://kit11-next.max-31b.workers.dev";
 const GH = "https://github.com/agamemnon-coder/x402-business-agents/blob/main";
 

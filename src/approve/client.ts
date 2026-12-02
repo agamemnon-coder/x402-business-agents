@@ -159,6 +159,10 @@ export async function checkOption(p: PhoneProposal): Promise<OptionCheck> {
   if ((await sha256Hex(p.canonical)) !== p.terms_sha256) return bad("the terms do not hash to the hash shown");
   if (terms.proposal_id !== p.proposal_id) return bad(`these terms belong to ${str(terms.proposal_id)}, not ${p.proposal_id}`);
   if (terms.expires_at !== p.expires_at) return bad("the expiry shown is not the one in the terms");
+  // A call held by the MCP approval firewall: the arguments shown are the ones whose hash the terms bind.
+  if (terms.kind === "mcp_firewall_call" && (typeof terms.arguments !== "string" || (await sha256Hex(terms.arguments)) !== terms.arguments_sha256)) {
+    return bad("the arguments shown do not hash to the arguments hash in the terms");
+  }
   return { ok: true, terms, problem: null };
 }
 
@@ -213,6 +217,29 @@ function platformWarnings(t: Obj): string[] {
   const bps = Number(str(t.platform_fee.bps));
   return !Number.isInteger(bps) || bps > FEE_CAP_BPS ? [`Purser's fee here is ${str(t.platform_fee.bps)} basis points, above its cap of ${FEE_CAP_BPS} (1.00%); do not approve`] : [];
 }
+
+/**
+ * v1.7.0: the payee check (Verification of Payee) signed into v2 terms, in words: the row the CFO reads and the warning
+ * for anything but a match. Nothing for v1 terms, which carry none. Execution refuses a no_match and a stale check
+ * (src/policy/payeeCheck.ts); the page says so before the signature, and a no_match is not approvable here.
+ */
+export function payeeCheckFacts(t: Obj): { row: [string, string] | null; warning: string | null; blocks: boolean } {
+  if (!isObj(t.payee_check)) return { row: null, warning: null, blocks: false };
+  const c = t.payee_check;
+  const result = str(c.result);
+  const named = str(c.name_returned);
+  const said: Record<string, string> = { match: "the name matches the account", close_match: `close match${named ? `: the bank holds "${named}"` : ""}`, no_match: "no match: the name does not belong to the account", not_checked: "not checked" };
+  const row: [string, string] = ["Payee check", `${said[result] ?? result} (Verification of Payee, ${str(c.checked_at)}, ref ${str(c.provider_ref)})`];
+  const payee = str(t.beneficiary_name) || str(isObj(t.creditor) ? t.creditor.name : "") || "the payee";
+  const warning = result === "match" ? null
+    : result === "no_match" ? "The payee's bank says the name does not match the account (no_match); do not approve: Purser refuses to pay it"
+      : result === "close_match" ? `The payee's bank answered close_match${named ? ` ("${named}")` : ""}: the name on the account is not exactly ${payee}`
+        : result === "not_checked" ? "The payee's name and account were not checked (Verification of Payee); approve only if you know this account"
+          : `Unknown payee check result: ${result}; do not approve`;
+  return { row, warning, blocks: result === "no_match" || !["match", "close_match", "not_checked"].includes(result) };
+}
+const payeeCheckRows = (t: Obj): [string, string][] => { const r = payeeCheckFacts(t).row; return r ? [r] : []; };
+const payeeCheckWarnings = (t: Obj): string[] => { const w = payeeCheckFacts(t).warning; return w ? [w] : []; };
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const shortAddr = (a: string) => (ADDRESS.test(a) ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
@@ -395,6 +422,7 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
       ["After payment", `EUR free above the floor ${money(after.eur_free)}, USD ${money(after.usd_available)}`],
       // The supplier's own words beside the amount (payables inbox): a mismatch with the amount or currency above is visible.
       ...(t.document_total_line !== undefined ? [["On the invoice", `"${str(t.document_total_line).slice(0, 120)}" (currency read from that line: ${str(t.document_currency) || "none code knows"})`] as [string, string]] : []),
+      ...payeeCheckRows(t),
     ];
     const docWarn = [
       ...(t.document_total_line !== undefined && str(t.document_currency) !== cur ? [`The invoice's own total line reads ${str(t.document_currency) || "no currency code knows"}, not ${cur}`] : []),
@@ -402,7 +430,7 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
     ];
     return {
       // Purser's fee rides on this route too (screenshot pass, 9 November): above its cap nothing is signable here.
-      approvable: platformWarnings(t).length === 0,
+      approvable: platformWarnings(t).length === 0 && !payeeCheckFacts(t).blocks,
       title: `Pay invoice ${str(t.invoice_no)}`,
       sentence: `Pay ${str(t.vendor)} ${cur} ${money(t.amount)} for invoice ${str(t.invoice_no)} by ${str(t.method) || "SWIFT"}${fx ? `, after converting ${fx}` : ", from free EUR"}.`,
       amount: `${cur} ${money(t.amount)}`,
@@ -410,7 +438,39 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
       recipient,
       rows,
       short: `pay ${cur} ${money(t.amount)} to ${str(t.beneficiary_name)}`,
-      warnings: [...(str(t.vendor) && str(t.vendor) !== str(t.beneficiary_name) ? [`The account holder (${str(t.beneficiary_name)}) is not the vendor on the invoice (${str(t.vendor)})`] : []), ...docWarn, ...platformWarnings(t)],
+      warnings: [...(str(t.vendor) && str(t.vendor) !== str(t.beneficiary_name) ? [`The account holder (${str(t.beneficiary_name)}) is not the vendor on the invoice (${str(t.vendor)})`] : []), ...docWarn, ...platformWarnings(t), ...payeeCheckWarnings(t)],
+      label: `Invoice ${str(t.invoice_no)}`,
+      big: money(t.amount),
+      unit: cur,
+    };
+  }
+
+  if (kind === "bank_file_payment") {
+    // v1.7.0: a SEPA credit transfer the company's own bank executes from a file (pain.001.001.09, src/payouts/bankFile.ts).
+    const cur = str(t.currency) || "EUR";
+    const cr = isObj(t.creditor) ? t.creditor : {};
+    const dr = isObj(t.debtor) ? t.debtor : {};
+    const recipient = `${str(cr.name)}, IBAN …${str(cr.iban_last4)}, BIC ${str(cr.bic)}`;
+    return {
+      approvable: !payeeCheckFacts(t).blocks,
+      title: `Pay invoice ${str(t.invoice_no)} by bank file`,
+      sentence: `Pay ${str(t.vendor)} ${cur} ${money(t.amount)} for invoice ${str(t.invoice_no)} by SEPA credit transfer from ${str(dr.name)}'s account ${str(dr.iban)}, in one pain.001 file the company's own bank executes.`,
+      amount: `${cur} ${money(t.amount)}`,
+      margin: null,
+      recipient,
+      rows: [
+        ["Amount", `${cur} ${money(t.amount)}`],
+        ["Pays", recipient],
+        ["Paid from", `${str(dr.name)}, IBAN ${str(dr.iban)}${str(dr.bic) ? `, BIC ${str(dr.bic)}` : ""}`],
+        ["Invoice", `${str(t.invoice_no)} from ${str(t.vendor)}, reference ${str(t.reference)}`],
+        ["Rail", `bank file (${str(t.format) || "pain.001.001.09"}), requested execution ${str(t.requested_execution_date)}: Purser writes the file once, the company's bank sends it`],
+        ...payeeCheckRows(t),
+      ],
+      short: `file ${cur} ${money(t.amount)} to ${str(cr.name)}`,
+      warnings: [
+        ...(str(t.vendor) && str(t.vendor) !== str(cr.name) ? [`The account holder (${str(cr.name)}) is not the vendor on the invoice (${str(t.vendor)})`] : []),
+        ...payeeCheckWarnings(t),
+      ],
       label: `Invoice ${str(t.invoice_no)}`,
       big: money(t.amount),
       unit: cur,
@@ -420,7 +480,7 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
   if (kind === "supplier_payment") {
     // A supplier paid in the invoice's own currency on its route (src/payouts/plan.ts).
     const cur = str(t.currency);
-    const overCap = platformWarnings(t).length > 0;
+    const overCap = platformWarnings(t).length > 0 || payeeCheckFacts(t).blocks;
     const c = isObj(t.conversion) ? t.conversion : null;
     const fx = c ? `${str(c.sell_currency)} ${money(c.sell_amount)} into ${str(c.buy_currency)} ${money(c.buy_amount)}` : null;
     const recipient = `${str(t.beneficiary_name)}, ${str(t.account)}`;
@@ -445,6 +505,7 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
         ["Conversion", fx ? `${fx} at rate ${str(c!.client_rate)}, quote valid until ${str(c!.valid_to)}` : `none: paid from the ${cur} balance`],
         // The supplier's own words beside the amount (payables inbox): a mismatch with the amount or currency above is visible.
         ...(t.document_total_line !== undefined ? [["On the invoice", `"${str(t.document_total_line).slice(0, 120)}" (currency read from that line: ${str(t.document_currency) || "none code knows"})`] as [string, string]] : []),
+        ...payeeCheckRows(t),
       ],
       short: `pay ${cur} ${money(t.amount)} to ${str(t.beneficiary_name)}`,
       warnings: [
@@ -452,6 +513,7 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
         ...(t.document_total_line !== undefined && str(t.document_currency) !== cur ? [`The invoice's own total line reads ${str(t.document_currency) || "no currency code knows"}, not ${cur}`] : []),
         ...amountNotInLine(t, cur),
         ...platformWarnings(t),
+        ...payeeCheckWarnings(t),
       ],
       label: `Invoice ${str(t.invoice_no)}`,
       big: money(t.amount),
@@ -706,6 +768,30 @@ export function describeTerms(t: Obj, names: Record<string, string>): Facts {
     };
   }
 
+  if (kind === "mcp_firewall_call") {
+    // A call to another finance MCP server, held by Purser's approval firewall (src/mcpFirewall/firewall.ts): every line
+    // from the hashed terms, every argument it would forward included (signed into the terms in canonical form, checked
+    // against their SHA-256 in checkOption, shown as text). Approvable only when the amount and the arguments are readable.
+    const moves = str(t.action) === "money_out";
+    const amountOk = moves ? /^\d+\.\d{2}$/.test(str(t.amount)) && /^[A-Z]{3}$/.test(str(t.currency)) : t.amount === null && t.currency === null;
+    const amount = moves ? `${str(t.currency)} ${money(t.amount)}` : "0.00 (nothing moves now)";
+    const args = firewallArguments(t);
+    return {
+      approvable: amountOk && args !== null && str(t.payee) !== "" && /^[0-9a-f]{64}$/.test(str(t.arguments_sha256)),
+      title: moves ? `Pay through ${str(t.tool)}` : `Change a payee through ${str(t.tool)}`,
+      sentence: `An AI client asked ${str(t.upstream)} to run ${str(t.tool)}; Purser's approval firewall held it. With your Face ID it is forwarded once, with exactly the arguments listed here, every argument and nothing else, and never again.`,
+      amount, margin: null, recipient: shownText(str(t.payee)),
+      rows: [["Tool", str(t.tool)], ["Upstream", str(t.upstream)], ["Payee", shownText(str(t.payee))], ...(t.reference === null ? [] : [["Reference", shownText(str(t.reference))] as [string, string]]),
+        ...(args ?? []), ["Arguments (exactly as forwarded)", shownText(str(t.arguments))], ["Arguments (SHA-256)", str(t.arguments_sha256)]],
+      short: `the held ${str(t.tool)} call`,
+      warnings: [...(amountOk ? [] : ["The amount cannot be read; this cannot be signed"]),
+        ...(args !== null ? [] : ["The arguments that would be forwarded are not in the signed terms in a form this page can show; this cannot be signed"]),
+        ...(moves ? [] : ["Changed payee details are how payment fraud works. Approve only if the payee matches what they told you on a number you already had."])],
+      ...(moves ? {} : { amountLabel: "Moves now" }),
+      label: "MCP firewall", big: moves ? money(t.amount) : "0.00", unit: moves ? str(t.currency) : "nothing moves now",
+    };
+  }
+
   if (kind === "dev_test") {
     return {
       approvable: true, title: str(t.label), sentence: `${str(t.purpose)}. Approving it records the approval and moves no money.`,
@@ -767,6 +853,7 @@ export function whyYou(t: Obj, policy: { key: string; value: string }[] = [], fo
     : kind === "agent_onboard" ? "An outside agent gets a company card only with your Face ID."
     : kind === "owners_execute" ? "The business account on chain runs this only with both owners' passkeys."
     : kind === "dev_test" ? "It checks Face ID on this phone; nothing moves."
+    : kind === "mcp_firewall_call" ? "The MCP approval firewall forwards a call that moves money or changes a payee only with your Face ID."
     : "This kind of proposal cannot be approved on the phone.";
   if (!fourEyes) return why;
   const so = fourEyes.approved_by.length ? ` Approved so far: ${fourEyes.approved_by.join(", ")}.` : "";
@@ -820,11 +907,50 @@ export function isTestMoney(t: Obj): boolean {
  * carries a reason too (src/agents/euroBill.ts), and its first screen stays payee, agent and why (docs/phone-approval.md).
  */
 export function firstScreenFacts(t: Obj): [string, string][] {
+  // A call held by the MCP approval firewall: every argument it would forward, before Face ID (finding of 2 Dec).
+  if (str(t.kind) === "mcp_firewall_call") return firewallArguments(t) ?? [];
   if (!isPayablesPayment(t)) return [];
   return [
     ...(t.document_total_line !== undefined ? [["On the invoice", `\u201c${str(t.document_total_line).slice(0, 120)}\u201d`] as [string, string]] : []),
     ...(str(t.reason) ? [["Reason", reasonWords(str(t.reason))] as [string, string]] : []),
   ];
+}
+
+/** The longest canonical arguments the page shows; the firewall files nothing longer (src/mcpFirewall/firewall.ts). */
+const MAX_FIREWALL_ARGUMENTS = 4000;
+
+/**
+ * Untrusted text as it is shown: control, bidirectional, zero-width and separator characters written out as \u{…},
+ * so nothing an AI client wrote can reorder, hide or break a line the CFO reads. Always drawn as text, never as HTML.
+ */
+function shownText(s: string): string {
+  const hidden = (n: number) => n <= 0x1f || (n >= 0x7f && n <= 0x9f) || n === 0xad || n === 0x61c || n === 0x180e || (n >= 0x200b && n <= 0x200f)
+    || (n >= 0x2028 && n <= 0x202e) || (n >= 0x2060 && n <= 0x206f) || n === 0xfeff || (n >= 0xfff9 && n <= 0xfffb);
+  let out = "";
+  for (const c of s) { const n = c.codePointAt(0)!; out += hidden(n) ? `\\u{${n.toString(16).toUpperCase().padStart(4, "0")}}` : c; }
+  return out;
+}
+
+/**
+ * Every argument of a call held by the MCP approval firewall, from its signed terms (`arguments`, canonical JSON), as
+ * [`Argument <path>`, JSON value] lines, nested ones included; null when the terms do not carry readable, canonical
+ * arguments (then the call cannot be signed here).
+ */
+function firewallArguments(t: Obj): [string, string][] | null {
+  const a = t.arguments;
+  if (typeof a !== "string" || a.length > MAX_FIREWALL_ARGUMENTS) return null;
+  let v: unknown;
+  try { v = JSON.parse(a); if (canonicalize(v) !== a) return null; } catch { return null; }
+  if (!isObj(v)) return null;
+  const seg = (k: string) => (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(k) ? k : JSON.stringify(k));
+  const out: [string, string][] = [];
+  const walk = (x: unknown, path: string): void => {
+    if (Array.isArray(x) && x.length) { x.forEach((y, i) => walk(y, `${path}[${i}]`)); return; }
+    if (isObj(x) && Object.keys(x).length) { for (const k of Object.keys(x).sort()) walk(x[k], path ? `${path}.${seg(k)}` : seg(k)); return; }
+    out.push([`Argument ${shownText(path)}`, shownText(canonicalize(x))]);
+  };
+  walk(v, "");
+  return out;
 }
 
 /** A payment the payables inbox filed (its signed terms say so, or carry the invoice's own total line). */
@@ -875,6 +1001,12 @@ export function payablesFacts(t: Obj, lang: PhoneLang): PayablesFacts {
   if (t.document_total_line !== undefined && str(t.document_currency) !== cur) warnings.push(ph(lang, "ph.w_line_currency", { found: str(t.document_currency) || ph(lang, "ph.w_no_currency"), cur }));
   if (amountNotInLine(t, cur).length) warnings.push(ph(lang, "ph.w_amount_not_in_line", { amount: mon(cur, t.amount) }));
   if (platformWarnings(t).length) warnings.push(ph(lang, "ph.w_fee_cap", { bps: str(isObj(t.platform_fee) ? t.platform_fee.bps : "") }));
+  // v1.7.0: the payee check signed into v2 terms (Verification of Payee); anything but a match is a warning.
+  if (isObj(t.payee_check)) {
+    const pc = t.payee_check;
+    first.push([ph(lang, "ph.payee_check"), `${ph(lang, `ph.payee_check.${str(pc.result)}`)} (${str(pc.checked_at)}, ${str(pc.provider_ref)})`]);
+    if (str(pc.result) !== "match") warnings.push(ph(lang, "ph.w_payee_check", { result: str(pc.result) }));
+  }
   // 30 Nov: far above what this payee is usually paid, so two people sign it (the signed terms' two_people).
   if (twoPeopleWords(t)) {
     const tp = isObj(t.two_people) ? t.two_people : {};
@@ -943,6 +1075,17 @@ export function b64urlToBytes(s: string): Uint8Array<ArrayBuffer> {
 }
 
 // ── The pages ──
+
+/**
+ * EU AI Act Art. 50(2) (v1.7.0): an element holding text a model wrote says so for machines, data-ai-generated="true";
+ * code's own text says "false". The page takes no imports: the attribute is src/lib/aiMark.ts AI_GENERATED_ATTR, and
+ * test/ai-marking-pages.test.ts holds the two equal.
+ */
+const AI_GENERATED_ATTR = "data-ai-generated";
+function aiMarked(box: HTMLElement, byModel: boolean): HTMLElement {
+  box.setAttribute(AI_GENERATED_ATTR, byModel ? "true" : "false");
+  return box;
+}
 
 function el(tag: string, cls?: string, kids: (Node | string | null | false | undefined)[] = []): HTMLElement {
   const n = document.createElement(tag);
@@ -1311,7 +1454,7 @@ export function serializeRegistration(c: PublicKeyCredential): Obj {
 
 export function passkeyError(e: unknown, lang?: PhoneLang): string {
   const name = e instanceof Error ? e.name : "";
-  if (name === "NotAllowedError" || name === "AbortError") return lang ? ph(lang, "ph.cancelled") : "Cancelled. Nothing was signed.";
+  if (name === "NotAllowedError" || name === "AbortError") return lang ? ph(lang, "ph.cancelled") : "Not signed: the passkey was cancelled, timed out or did not recognise you. Nothing was paid. Try again; if Face ID keeps failing, use your phone's passcode when it asks, or your second key (a security key over USB or NFC).";
   if (name === "InvalidStateError") return "This phone already has a passkey for this site.";
   if (name === "SecurityError") return "The passkey cannot be used on this address.";
   return `The passkey did not answer: ${e instanceof Error ? e.message : String(e)}`;
@@ -1371,6 +1514,73 @@ async function follow(ticket: string, into: HTMLElement, done: Node, what = "", 
     if (FINAL.has(s) || Date.now() - started > 5 * 60_000) return { status: s, message: str(data.message) };
     await new Promise((r) => setTimeout(r, 1000));
   }
+}
+
+/**
+ * Where a proposal stands when the answer to its signature was lost (docs/security/approval-resilience.md, case 2 and
+ * open item B). The relay may have queued the signature before the answer was lost, and the runner decides each
+ * proposal once, so the page never says "nothing was approved" then: it asks the relay what the runner last synced (the
+ * proposals waiting, /api/approvals, and the latest decisions, /api/snapshot) at most `tries` times, 1 s, 2 s, 4 s, 8 s
+ * apart, until the proposal reaches a final state. What it reads is not signed: it only picks the words below.
+ */
+export type Standing = { state: "waiting" | "gone" | "unknown" | "approved" | "executing" | "done" | "failed" | "rejected" | "expired" | "closed"; status: string };
+const STANDING_OF: Record<string, Standing["state"]> = { APPROVED: "approved", EXECUTING: "executing", EXECUTED: "done", FAILED: "failed", REJECTED: "rejected", EXPIRED: "expired" };
+const STILL_OPEN = new Set<Standing["state"]>(["waiting", "gone", "unknown", "approved", "executing"]);
+export async function standing(id: string, tries: number): Promise<Standing> {
+  let last: Standing = { state: "unknown", status: "" };
+  for (let i = 0; i < tries; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 1000 * 2 ** (i - 1)));
+    const [a, s] = await Promise.all([api("/api/approvals").catch(() => null), api("/api/snapshot").catch(() => null)]);
+    const decided = s?.status === 200 ? arr(s.data.decisions).filter(isObj).find((d) => d.proposal_id === id) : undefined;
+    const listed = a?.status === 200 ? arr(a.data.proposals).filter(isObj).find((x) => x.proposal_id === id) : undefined;
+    if (decided) last = { state: STANDING_OF[str(decided.status)] ?? "closed", status: str(decided.status) };
+    else if (listed) last = { state: Date.parse(str(listed.expires_at)) <= Date.now() ? "expired" : "waiting", status: "PENDING_APPROVAL" };
+    else if (a?.status === 200) last = { state: "gone", status: "" };
+    if (!STILL_OPEN.has(last.state)) break;
+  }
+  return last;
+}
+
+/** Whether the page can say for sure that the proposal no longer waits (decided or expired). */
+export const decidedOrOver = (w: Standing): boolean => !["waiting", "gone", "unknown"].includes(w.state);
+
+/**
+ * The words for a lost answer ("lost") or a relay that says the proposal no longer waits ("gone"), and where it
+ * stands. The payables pages pass their language (src/ui/i18n.ts ph.*); the Kit 11 pages stay English.
+ */
+export function standingWords(why: "lost" | "gone", w: Standing, lang?: PhoneLang): string {
+  const say = (key: string, english: string, vars: Record<string, string> = {}) => (lang ? ph(lang, key, vars) : english.split("{status}").join(vars.status ?? ""));
+  const again = "Signing again is safe: a proposal is decided once, and nothing is paid twice.";
+  const head = why === "lost" ? say("ph.lost_head", "The answer did not arrive.") : say("ph.gone_head", "The relay says it no longer waits for approval.");
+  const line = {
+    waiting: () => say("ph.where_waiting", `The runner still has it waiting for approval. If your signature reached the relay, the runner handles it at its next sync. ${again}`),
+    gone: () => say("ph.where_gone", `It no longer waits for approval, and the runner has not reported a decision yet; the dashboard shows it soon. ${again}`),
+    unknown: () => say("ph.where_unknown", `The relay cannot be reached to check, so your signature may have gone through. Look again in a moment; ${again.charAt(0).toLowerCase()}${again.slice(1)}`),
+    approved: () => say("ph.where_approved", "Where it stands: approved, not carried out yet."),
+    executing: () => say("ph.where_executing", "Where it stands: approved, and being carried out now."),
+    done: () => say("ph.where_done", "Where it stands: approved and carried out."),
+    failed: () => say("ph.where_failed", "Where it stands: approved, but carrying it out stopped. Signing again changes nothing."),
+    rejected: () => say("ph.where_rejected", "Where it stands: rejected. Nothing will be paid."),
+    expired: () => say("ph.where_expired", "Where it stands: expired. Nothing more can be approved; a signature that reaches the runner too late approves nothing."),
+    closed: () => say("ph.where_closed", "Where it stands: {status}. It no longer waits for approval.", { status: w.status }),
+  }[w.state]();
+  return `${head} ${line}`;
+}
+
+/**
+ * After a signature was sent and no 202 came back: no answer at all (or a 5xx without the relay's own words, a
+ * gateway's) is a lost answer, checked a few times; a 409 (the relay no longer lists it as waiting) is checked once.
+ * Says on `status` where it stands and answers it; null when the relay's own refusal stands as it was (the caller says
+ * it, as before).
+ */
+async function afterNoTicket(sent: { status: number; data: Obj }, id: string, status: HTMLElement, lang?: PhoneLang): Promise<Standing | null> {
+  const lost = sent.status === 0 || (sent.status >= 500 && typeof sent.data.error !== "string");
+  if (!lost && sent.status !== 409) return null;
+  if (lost) status.textContent = lang ? ph(lang, "ph.lost_check") : "The answer did not arrive. Your signature may have reached the relay, which keeps it for the runner. Checking where it stands…";
+  const w = await standing(id, lost ? 5 : 1);
+  if (!lost && !decidedOrOver(w)) return null;
+  status.textContent = standingWords(lost ? "lost" : "gone", w, lang);
+  return w;
 }
 
 /** What the confirm screen needs besides the proposal: names, alternatives, the passkey, and where to send. */
@@ -1437,7 +1647,7 @@ async function askPasskey(o: PhoneProposal, terms: Obj, decision: "APPROVED" | "
     return { assertion: null, retry: true };
   }
   if (!cred) {
-    status.textContent = say("ph.cancelled", "Cancelled. Nothing was signed.");
+    status.textContent = say("ph.cancelled", "Not signed: the passkey was cancelled, timed out or did not recognise you. Nothing was paid. Try again; if Face ID keeps failing, use your phone's passcode when it asks, or your second key (a security key over USB or NFC).");
     return { assertion: null, retry: true };
   }
   return { assertion: serializeAssertion(cred) };
@@ -1482,9 +1692,9 @@ function openSheet(o: PhoneProposal, terms: Obj, x: SheetContext): void {
       txt("dt", "", "Hash"), hashCell(o.terms_sha256),
     ]),
     nots.length ? el("div", "nots", [txt("p", "eyebrow", "This is not"), el("ul", "", nots.map((n) => txt("li", "", n)))]) : null,
-    o.agent_advice ? el("div", "review", [txt("p", "eyebrow", `${o.agent_advice.agent}${o.agent_advice.model ? ` (${modelWord(o.agent_advice.model)})` : ""}, advisory: ${o.agent_advice.verdict ?? (o.agent_advice.recommends ? "recommends this option" : "recommends the other option")}`), txt("p", "", o.agent_advice.text)]) : null,
+    o.agent_advice ? aiMarked(el("div", "review", [txt("p", "eyebrow", `${o.agent_advice.agent}${o.agent_advice.model ? ` (${modelWord(o.agent_advice.model)})` : ""}, advisory: ${o.agent_advice.verdict ?? (o.agent_advice.recommends ? "recommends this option" : "recommends the other option")}`), txt("p", "", o.agent_advice.text)]), !!o.agent_advice.model) : null,
     simulationBox(o),
-    o.review ? el("div", "review", [txt("p", "eyebrow", o.review.recommendation === "drafted" ? "Drafted by Opus from your words, each rule checked by code" : reviewLabel(o.review)), txt("p", "", o.review.text)]) : null,
+    o.review ? aiMarked(el("div", "review", [txt("p", "eyebrow", o.review.recommendation === "drafted" ? "Drafted by Opus from your words, each rule checked by code" : reviewLabel(o.review)), txt("p", "", o.review.text)]), !!o.review.model) : null,
     el("details", "all", [txt("summary", "", "All terms (exactly what is hashed)"), el("dl", "rows", f.rows.flatMap(([k, v]) => [txt("dt", "", k), txt("dd", "", v)])), termsTable(terms)]),
   ]);
   const status = el("div", "sheet-status");
@@ -1520,7 +1730,7 @@ function openSheet(o: PhoneProposal, terms: Obj, x: SheetContext): void {
     const sent = await x.send(got.assertion, rejecting ? "REJECTED" : "APPROVED")
       .catch(() => ({ status: 0, data: { error: "the relay cannot be reached" } as Obj }));
     if (sent.status !== 202) {
-      status.textContent = `Not accepted: ${str(sent.data.error) || `error ${sent.status}`}. ${rejecting ? "Nothing was rejected." : "Nothing was approved."}`;
+      if (!(await afterNoTicket(sent, o.proposal_id, status))) status.textContent = `Not accepted: ${str(sent.data.error) || `error ${sent.status}`}. ${rejecting ? "Nothing was rejected." : "Nothing was approved."}`;
       backBtn.disabled = false;
       return;
     }
@@ -1655,7 +1865,8 @@ async function approvePage(attempt = 0): Promise<void> {
       f ? el("dl", "key-facts", [
         txt("dt", "", "Payee"), el("dd", "lines", f.recipient.split("; ").map((r) => txt("span", "", r))),
         // Rows only for a payment the payables inbox filed, should one ever be drawn here (it has its own view,
-        // above): a Kit 11 approval gets none, so its first screen stays payee, agent and why.
+        // above), and for a call held by the MCP approval firewall (every argument it would forward): a Kit 11
+        // approval gets none, so its first screen stays payee, agent and why.
         ...firstScreenFacts(terms).flatMap(([k, v]) => [txt("dt", "", k), txt("dd", k === "On the invoice" ? "invoice-line" : "", v)]),
         txt("dt", "", "Agent"), txt("dd", "", agentOf(o.created_by, terms)),
         txt("dt", "", "Why you"), txt("dd", "why", whyYou(terms, a.policy ?? [], o.four_eyes)),
@@ -1704,9 +1915,9 @@ async function approvePage(attempt = 0): Promise<void> {
         txt("dt", "", "Proposal"), txt("dd", "mono", o.proposal_id),
       ]),
       nots.length ? el("div", "nots", [txt("p", "eyebrow", "This is not"), el("ul", "", nots.map((n) => txt("li", "", n)))]) : null,
-      o.agent_advice ? el("div", "review", [txt("p", "eyebrow", `${o.agent_advice.agent}${o.agent_advice.model ? ` (${modelWord(o.agent_advice.model)})` : ""}, advisory: ${o.agent_advice.verdict ?? (o.agent_advice.recommends ? "recommends this option" : "recommends the other option")}`), txt("p", "", o.agent_advice.text)]) : null,
+      o.agent_advice ? aiMarked(el("div", "review", [txt("p", "eyebrow", `${o.agent_advice.agent}${o.agent_advice.model ? ` (${modelWord(o.agent_advice.model)})` : ""}, advisory: ${o.agent_advice.verdict ?? (o.agent_advice.recommends ? "recommends this option" : "recommends the other option")}`), txt("p", "", o.agent_advice.text)]), !!o.agent_advice.model) : null,
       simulationBox(o),
-      o.review ? el("div", "review", [txt("p", "eyebrow", o.review.recommendation === "drafted" ? "Drafted by Opus from your words, each rule checked by code" : reviewLabel(o.review)), txt("p", "", o.review.text)]) : null,
+      o.review ? aiMarked(el("div", "review", [txt("p", "eyebrow", o.review.recommendation === "drafted" ? "Drafted by Opus from your words, each rule checked by code" : reviewLabel(o.review)), txt("p", "", o.review.text)]), !!o.review.model) : null,
       f ? el("details", "all", [txt("summary", "", "All terms (exactly what is hashed)"), el("dl", "rows", f.rows.flatMap(([k, v]) => [txt("dt", "", k), txt("dd", "", v)])), termsTable(terms)]) : null,
       // Block 1: an owners_execute is signed by its on-chain digest, not by the terms hash; the fine print says which.
       txt("p", "fineprint", str(terms.kind) === "owners_execute"
@@ -1735,8 +1946,10 @@ async function approvePage(attempt = 0): Promise<void> {
       const sent = await api("/api/assertions", { proposal_id: o.proposal_id, terms_sha256: o.terms_sha256, decision, credential: got.assertion, ...(decision === "APPROVED" ? { rationale_viewed: rationaleViewed(view) } : {}) })
         .catch(() => ({ status: 0, data: { error: "the relay cannot be reached" } as Obj }));
       if (sent.status !== 202) {
-        signStatus.textContent = `Not accepted: ${str(sent.data.error) || `error ${sent.status}`}. ${decision === "REJECTED" ? "Nothing was rejected." : "Nothing was approved."}`;
-        unlock(true);
+        // No answer is not "nothing was approved": the relay may have queued it. The page checks and says where it stands.
+        const w = await afterNoTicket(sent, o.proposal_id, signStatus);
+        if (!w) signStatus.textContent = `Not accepted: ${str(sent.data.error) || `error ${sent.status}`}. ${decision === "REJECTED" ? "Nothing was rejected." : "Nothing was approved."}`;
+        if (!w || !decidedOrOver(w)) unlock(true);
         return;
       }
       const home = el("a", "back", ["← Dashboard"]) as HTMLAnchorElement;
@@ -1820,7 +2033,7 @@ function payablesView(app: HTMLElement, view: HTMLElement, o: PhoneProposal, ter
   const cd2 = el("span", "countdown big");
   cd2.dataset.expires = o.expires_at;
   cd2.dataset.lang = lang;
-  const review = o.review ? el("div", "review", [txt("p", "eyebrow", o.review.model ? ph(lang, "ph.review_model", { model: modelWord(o.review.model) }) : ph(lang, "ph.review_code")), txt("p", "", o.review.text)]) : null;
+  const review = o.review ? aiMarked(el("div", "review", [txt("p", "eyebrow", o.review.model ? ph(lang, "ph.review_model", { model: modelWord(o.review.model) }) : ph(lang, "ph.review_code")), txt("p", "", o.review.text)]), !!o.review.model) : null;
   view.replaceChildren(...[essentials, ...alarms, el("div", against ? "actions against" : "actions", against ? [reject, approve, status] : [approve, reject, status]),
     watchRationale(el("details", "more", [
       txt("summary", "", ph(lang, "ph.details")),
@@ -1845,8 +2058,9 @@ function payablesView(app: HTMLElement, view: HTMLElement, o: PhoneProposal, ter
     const sent = await api("/api/assertions", { proposal_id: o.proposal_id, terms_sha256: o.terms_sha256, decision, credential: got.assertion, ...(decision === "APPROVED" ? { rationale_viewed: rationaleViewed(view) } : {}) })
       .catch(() => ({ status: 0, data: { error: "the relay cannot be reached" } as Obj }));
     if (sent.status !== 202) {
-      status.textContent = ph(lang, "ph.not_accepted", { error: str(sent.data.error) || `${sent.status}` });
-      armReject(); armApprove();
+      const w = await afterNoTicket(sent, o.proposal_id, status, lang);
+      if (!w) status.textContent = ph(lang, "ph.not_accepted", { error: str(sent.data.error) || `${sent.status}` });
+      if (!w || !decidedOrOver(w)) { armReject(); armApprove(); }
       return;
     }
     const home = el("a", "back", [ph(lang, "ph.back_payables")]) as HTMLAnchorElement;
@@ -1938,8 +2152,9 @@ async function batchView(app: HTMLElement, view: HTMLElement, o: PhoneProposal, 
     status.textContent = ph(lang, "ph.sending");
     const sent = await api("/api/assertions", body).catch(() => ({ status: 0, data: { error: "the relay cannot be reached" } as Obj }));
     if (sent.status !== 202) {
-      status.textContent = ph(lang, "ph.not_accepted", { error: str(sent.data.error) || `${sent.status}` });
-      unlock();
+      const w = await afterNoTicket(sent, o.proposal_id, status, lang);
+      if (!w) status.textContent = ph(lang, "ph.not_accepted", { error: str(sent.data.error) || `${sent.status}` });
+      if (!w || !decidedOrOver(w)) unlock();
       return;
     }
     const home = el("a", "back", [ph(lang, "ph.back_payables")]) as HTMLAnchorElement;

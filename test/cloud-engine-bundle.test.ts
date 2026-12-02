@@ -8,7 +8,7 @@ import { builtinModules } from "node:module";
 import { relative, sep } from "node:path";
 import { gzipSync } from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
-import { aliasOf, cloudWranglerConfig, fromConfig, loadersOf } from "./support/wranglerConfig.js";
+import { aliasOf, cloudWranglerConfig, fromConfig, loadersOf, minifyOf } from "./support/wranglerConfig.js";
 
 const config = cloudWranglerConfig();
 const ENTRY = "cloud/src/entry.ts";
@@ -46,6 +46,7 @@ beforeAll(async () => {
     // What the runtime gives (nodejs_compat) stays outside, as in a deploy.
     external: ["cloudflare:*", "node:*", ...builtinModules],
     alias: aliasOf(config), define: config.define, loader: loadersOf(config) as Record<string, "text" | "binary">, logLevel: "silent",
+    ...minifyOf(config),
   });
   meta = out.metafile;
   bytes = out.outputFiles.reduce((n, f) => n + f.contents.byteLength, 0);
@@ -128,6 +129,9 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // 3,056.04 KiB: 5.21 KiB for the gate). This build measured 3,131,950 bytes gzipped, 17,874 under this check's limit.
   // Then 26 Nov, at 3,064.88 KiB: fontkit swapped for the stub (the alias): pdfkit reaches it only to embed a font file,
   // and the engine's PDFs use pdfkit's standard fonts. Wrangler's dry run: 2,882.11 KiB, 182.77 KiB less.
+  // Then 2 Dec (v1.7.0, the bank file, DATEV, KSeF, shadow mode and the dossier): 3,159,131 bytes gzipped, over this
+  // check's limit. The Worker is now uploaded minified (cloud/wrangler.jsonc "minify": true, names kept), as this build
+  // now is too: about 2,664,000 bytes gzipped.
   it("stays under 13.5 MB, and under 3 MB gzipped (as wrangler uploads it)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(13.5 * 1024 * 1024);

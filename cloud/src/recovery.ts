@@ -47,6 +47,65 @@ export async function pruneRecoveryRequests(sql: Sql, now: Date): Promise<number
   return a.changes + b.changes;
 }
 
+/**
+ * 2 Dec (approver continuity, docs/security/approver-continuity.md): a recovery is stopped from inside the company. An
+ * owner, or an approver whose own approval key is past its cooling-off, with a fresh passkey assertion (the route
+ * checks both, cloud/src/continuity.ts vetoRefusal), cancels a request still waiting for its second admin, or one
+ * approved whose recovery key was not redeemed yet (the key is revoked, and any invite it started with it). A
+ * cancelled request is marked in place (approved_by "cancelled by <person>", expired now), so it is kept and pruned as
+ * an expired one, and the second admin's approval is refused with the reason. Once redeemed, a recovery is not undone
+ * here: its new approval key cools off, and the veto stops that key (cloud/src/engine/routes.ts).
+ */
+const CANCELLED_BY = "cancelled by ";
+export type RecoveryState = "awaiting_second_admin" | "issued_not_redeemed";
+export interface CompanyRecovery { id: string; owner_id: string; check: RecoveryCheck; requested_by: string; requested_at: string; expires_at: string; approved_by: string | null; status: RecoveryState }
+
+/** The company's recoveries that can still be stopped: waiting for their second admin, or issued and not redeemed. */
+export async function companyRecoveries(sql: Sql, tenantId: string, now: Date): Promise<CompanyRecovery[]> {
+  await table(sql);
+  const iso = now.toISOString();
+  const rows = await sql.all<{ id: string; owner_id: string; check_method: RecoveryCheck; requested_by: string; requested_at: string; expires_at: string; approved_at: string | null; approved_by: string | null; recovery_key: string | null; revoked_at: string | null; key_expires: string | null }>(
+    `SELECT r.id, r.owner_id, r.check_method, r.requested_by, r.requested_at, r.expires_at, r.approved_at, r.approved_by, r.recovery_key, k.revoked_at, k.expires_at AS key_expires
+       FROM recovery_requests r LEFT JOIN api_keys k ON k.tenant_id = r.tenant_id AND k.id = r.recovery_key WHERE r.tenant_id = ? ORDER BY r.requested_at, r.id`, [tenantId]);
+  const out: CompanyRecovery[] = [];
+  for (const r of rows) {
+    const open = !r.approved_at && r.expires_at > iso && !r.approved_by?.startsWith(CANCELLED_BY);
+    const issued = !!r.approved_at && !!r.recovery_key && !r.revoked_at && (!r.key_expires || r.key_expires > iso);
+    if (open || issued) out.push({ id: r.id, owner_id: r.owner_id, check: r.check_method, requested_by: r.requested_by, requested_at: r.requested_at, expires_at: issued ? r.key_expires ?? r.expires_at : r.expires_at, approved_by: r.approved_at ? r.approved_by : null, status: open ? "awaiting_second_admin" : "issued_not_redeemed" });
+  }
+  return out;
+}
+
+/** Cancels one of them (see above); `by` is the person who stops it. Refused (404, 409) when there is nothing to stop. */
+export async function cancelRecovery(sql: Sql, a: { tenantId: string; id: string; by: string; now: Date }): Promise<{ owner_id: string; was: RecoveryState; recovery_key_revoked: boolean }> {
+  const r = (await companyRecoveries(sql, a.tenantId, a.now)).find((x) => x.id === a.id);
+  if (!r) {
+    if (!(await sql.first("SELECT 1 AS x FROM recovery_requests WHERE id = ? AND tenant_id = ?", [a.id, a.tenantId]))) throw new RecoveryRefused(404, "no such recovery request for this company");
+    throw new RecoveryRefused(409, "this recovery can no longer be stopped here: it expired, was cancelled, or was redeemed (a recovered approval key cools off: stop that key instead)");
+  }
+  const iso = a.now.toISOString();
+  if (r.status === "awaiting_second_admin") {
+    const done = await sql.run("UPDATE recovery_requests SET approved_by = ?, expires_at = ? WHERE id = ? AND tenant_id = ? AND approved_at IS NULL AND expires_at > ?", [`${CANCELLED_BY}${a.by}`.slice(0, 200), iso, a.id, a.tenantId, iso]);
+    if (done.changes !== 1) throw new RecoveryRefused(409, "this recovery request was approved or expired meanwhile");
+    return { owner_id: r.owner_id, was: r.status, recovery_key_revoked: false };
+  }
+  const key = (await sql.first<{ recovery_key: string }>("SELECT recovery_key FROM recovery_requests WHERE id = ? AND tenant_id = ?", [a.id, a.tenantId]))!.recovery_key;
+  const done = await sql.run("UPDATE api_keys SET revoked_at = ? WHERE tenant_id = ? AND id = ? AND revoked_at IS NULL", [iso, a.tenantId, key]);
+  if (done.changes !== 1) throw new RecoveryRefused(409, "this recovery key was redeemed or revoked meanwhile");
+  // An invite the recovery key started goes with it.
+  await sql.run("UPDATE enrolments SET cancelled_at = ? WHERE tenant_id = ? AND created_by = ? AND used_at IS NULL AND cancelled_at IS NULL", [iso, a.tenantId, key]);
+  return { owner_id: r.owner_id, was: r.status, recovery_key_revoked: true };
+}
+
+/** Cancels every recovery of this owner that can still be stopped (the veto of a person's key stops their recovery too). */
+export async function cancelRecoveriesOf(sql: Sql, a: { tenantId: string; ownerId: string; by: string; now: Date }): Promise<string[]> {
+  const out: string[] = [];
+  for (const r of (await companyRecoveries(sql, a.tenantId, a.now)).filter((x) => x.owner_id === a.ownerId)) {
+    try { await cancelRecovery(sql, { tenantId: a.tenantId, id: r.id, by: a.by, now: a.now }); out.push(r.id); } catch (e) { if (!(e instanceof RecoveryRefused)) throw e; }
+  }
+  return out;
+}
+
 /** Each admin of a recovery is a named admin key: the legacy single token (shared, every scope) is refused. */
 export function namedAdmin(id: string | null | undefined): string {
   if (!id || id === "legacy") throw new RecoveryRefused(403, "an owner recovery takes two named platform admin keys (ADMIN_KEYS); the legacy admin token takes no part");
@@ -72,10 +131,12 @@ export async function requestRecovery(sql: Sql, a: { tenantId: string; ownerId: 
 export async function approveRecovery(sql: Sql, a: { tenantId: string; id: string; by: string; now: Date }): Promise<{ owner_id: string; check: RecoveryCheck; requested_by: string; release(): Promise<void>; issued(keyId: string): Promise<void> }> {
   await table(sql);
   const iso = a.now.toISOString();
-  const r = await sql.first<{ owner_id: string; check_method: RecoveryCheck; requested_by: string; expires_at: string; approved_at: string | null }>(
-    "SELECT owner_id, check_method, requested_by, expires_at, approved_at FROM recovery_requests WHERE id = ? AND tenant_id = ?", [a.id, a.tenantId]);
+  const row = await sql.first<{ owner_id: string; check_method: RecoveryCheck; requested_by: string; expires_at: string; approved_at: string | null; approved_by: string | null }>(
+    "SELECT owner_id, check_method, requested_by, expires_at, approved_at, approved_by FROM recovery_requests WHERE id = ? AND tenant_id = ?", [a.id, a.tenantId]);
+  const r = row ? { ...row, cancelled_by: !row.approved_at && row.approved_by?.startsWith(CANCELLED_BY) ? row.approved_by.slice(CANCELLED_BY.length) : null } : null;
   if (!r) throw new RecoveryRefused(404, "no such recovery request for this company");
   if (r.requested_by === a.by) throw new RecoveryRefused(403, "the admin who asked for this recovery cannot approve it: a second, different admin key must");
+  if (!r.approved_at && r.cancelled_by) throw new RecoveryRefused(409, `this recovery request was cancelled from inside the company (${r.cancelled_by}); it cannot be approved`);
   if (r.approved_at) throw new RecoveryRefused(409, "this recovery request was already approved");
   if (r.expires_at <= iso) throw new RecoveryRefused(409, "this recovery request expired unapproved; ask again");
   const taken = await sql.run("UPDATE recovery_requests SET approved_by = ?, approved_at = ? WHERE id = ? AND tenant_id = ? AND approved_at IS NULL AND expires_at > ? AND requested_by <> ?", [a.by, iso, a.id, a.tenantId, iso, a.by]);

@@ -31,7 +31,7 @@ const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 const EN_COPY = EN.replace(/BTX-2026-21/g, "BTX-2026-21A");
 // The engine's own block; the hands-on demo's engine routes are a block of their own (test/engine-try-world.test.ts).
 const ENGINE_ROUTES = ROUTES.filter((r) => (r.path === "/v1/engine" || r.path.startsWith("/v1/engine/")) && !(TRY_ENGINE_ROUTES as readonly string[]).includes(`${r.method} ${r.path}`));
-const at = (path: string) => path.replace("{id}", "AP-0001");
+const at = (path: string) => path.replace("{id}", "AP-0001").replace("{credential}", "AAAAAAAAAAAAAAAAAAAAAA");
 
 interface Proposal { id: string; kind: string; status: string; terms_sha256: string; challenge: string; facts: [string, string][]; warnings: string[] }
 interface Invoice { id: string; status: string; payable: boolean; vendor: string; total: string; findings: { code: string }[]; doc_sha256: string; proposal: Proposal | null }
@@ -59,7 +59,7 @@ beforeAll(async () => {
 afterAll(() => c.close());
 
 describe("the route table", () => {
-  it("holds the engine's twenty-eight routes, each with what it needs", () => {
+  it("holds the engine's thirty-two routes, each with what it needs", () => {
     expect(ENGINE_ROUTES.map((r) => `${r.method} ${r.path} ${r.need}`)).toEqual([
       "GET /v1/engine read",
       // 30 Nov: the AP clerk (docs/security/roles.md) uploads too; admin covers ap. The exceptions queue and the clerk's work.
@@ -71,8 +71,15 @@ describe("the route table", () => {
       "GET /v1/engine/invoices read",
       "POST /v1/engine/invoices/{id}/pay propose",
       "GET /v1/engine/proposals/{id} read",
+      // v1.7.0: the bank file an approved bank file payment was executed as (src/payouts/bankFile.ts), read only.
+      "GET /v1/engine/proposals/{id}/bank-file approve",
+      // v1.7.0: a payment's authorisation dossier, read only (src/dossier/dossier.ts).
+      "GET /v1/engine/proposals/{id}/dossier read",
       "POST /v1/engine/passkey/start approve",
       "POST /v1/engine/passkey/finish approve",
+      // 2 Dec (approver continuity): stopping an approval key; the route checks who (an owner, or an approver past their
+      // own cooling-off, for another's key in its cooling-off; the key's own person for their own) and a fresh passkey.
+      "POST /v1/engine/passkeys/{credential}/revoke read",
       "POST /v1/engine/policy/second-key admin",
       // 26 Nov: the CFO's emergency stop (src/policy/emergencyStop.ts), pulled and lifted with the passkey.
       "POST /v1/engine/emergency-stop approve",
@@ -94,6 +101,8 @@ describe("the route table", () => {
       "GET /v1/engine/events read",
       "GET /v1/engine/vault read",
       "GET /v1/engine/vault/file read",
+      // v1.7.0: shadow mode, past paid invoices replayed through the checks; code only, nothing written (src/shadow/).
+      "POST /v1/engine/shadow read",
     ]);
     // One block: nothing else stands between them.
     const first = ROUTES.indexOf(ENGINE_ROUTES[0]!);
@@ -333,12 +342,14 @@ describe("try again: a payment whose execution failed, run once more over HTTP",
 });
 
 describe("the cloud's own gates", () => {
-  const posts = ENGINE_ROUTES.filter((r) => r.method === "POST");
-  // The file route answers 404 without a path; every other read answers by itself.
-  const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file");
+  // Shadow mode is a POST that reads (a CSV in, a report out; test/cloud-engine-dossier-shadow.test.ts runs it with a read key and a viewer).
+  const posts = ENGINE_ROUTES.filter((r) => r.method === "POST" && r.path !== "/v1/engine/shadow");
+  // The file route answers 404 without a path, and the bank file route 404 for a proposal never executed as a bank file
+  // (test/cloud-bank-file.test.ts); every other read answers by itself.
+  const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file" && r.path !== "/v1/engine/proposals/{id}/bank-file");
 
   it("lets a viewer and a read-only key read, and do nothing else", async () => {
-    expect(posts).toHaveLength(20); // 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work
+    expect(posts).toHaveLength(21); // 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key
     for (const key of [viewer, reader]) {
       for (const r of posts) {
         const res = await c.req("POST", at(r.path), { key, body: {} });
@@ -553,7 +564,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(28); // 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(32); // v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });

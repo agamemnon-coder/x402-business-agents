@@ -2,7 +2,6 @@
 // the recordings come from the Northwind runs: demo:record refuses such a recording, and test/guest-names.test.ts
 // checks everything a guest can open.
 
-import { readFileSync } from "node:fs";
 
 export const OLD_NAMES = [
   "Tidemark", "Kestrel", "Feedstock", "Lizenzhaus", "Contoso", "Tailspin", "Northwind Market Data",
@@ -20,10 +19,4 @@ export const PRE_KIT11_NAMES = ["Operations agent", "Sales agent", "Finance agen
 export function preKit11NamesIn(text: string): string[] {
   const lower = text.toLowerCase();
   return PRE_KIT11_NAMES.filter((n) => lower.includes(n.toLowerCase()));
-}
-
-/** True once the recording (docs/demo/story.json) comes from a run with the Kit 11 names. */
-export function kit11NamesRecorded(): boolean {
-  const story = JSON.parse(readFileSync(new URL("../../docs/demo/story.json", import.meta.url), "utf8")) as { agent_names?: string };
-  return story.agent_names === "kit11";
 }

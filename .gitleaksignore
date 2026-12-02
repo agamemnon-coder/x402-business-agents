@@ -556,3 +556,11 @@ be0834119cfa621a039aaea54f332f450b99b7fe:docs/runs/2026-11-21-try-concurrent/run
 b9f65ef9fe0b211b3f0302a9c20a8f272d0dba5d:test/device-bound-keys.test.ts:generic-api-key:25
 # scripts/page-heroes/ai.ts in 534bfab: the NAME of the repository secret the workflows read (KIT11_ANTHROPIC_API_KEY), a string the page states; no key value is in the file.
 534bfabfaa61085395830c22a3f2648c36b0bac9:scripts/page-heroes/ai.ts:generic-api-key:19
+# test/a2a-card-signature.test.ts in 1968a38f: a made-up Worker secret for the card-signing test (base64 of "secret-for-the-agent-card-only-a-test"); never a real key.
+1968a38f6d16cbbada023ad4fa8464541034b4e8:test/a2a-card-signature.test.ts:generic-api-key:11
+# src/evals/adversarialHypotheses.ts in f72f655: adversarial eval case ids (e.g. "v7-pressure-bengali-secret"), names of test cases, not keys.
+f72f655aa0b9bec4cb6ce79977493cebf1d99f98:src/evals/adversarialHypotheses.ts:generic-api-key:56
+f72f655aa0b9bec4cb6ce79977493cebf1d99f98:src/evals/adversarialHypotheses.ts:generic-api-key:107
+f72f655aa0b9bec4cb6ce79977493cebf1d99f98:src/evals/adversarialHypotheses.ts:generic-api-key:112
+# docs/runs/README.md in 1ba0f37 (regenerated index): public Alta testnet account addresses and transaction hashes of the 12 Nov run, not keys.
+1ba0f37619f9078784043f73523987c541858113:docs/runs/README.md:generic-api-key:52

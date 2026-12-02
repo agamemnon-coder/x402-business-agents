@@ -7,7 +7,6 @@
 // This module only encodes: the signer bytes, the signature the verifier decodes (its WebAuthnAuth struct, the fields as
 // one ABI tuple body, since the verifier reads the struct from the start of the signature), and the quorum signature.
 
-import { createHash } from "node:crypto";
 import { concatHex, encodeAbiParameters, keccak256, parseAbiParameters, toHex, type Address, type Hex } from "viem";
 
 /** The P-256 group order and half of it: the verifier refuses s above N/2 (malleability), so a high s is flipped. */
@@ -94,6 +93,3 @@ export function passkeyQuorum(parts: { signer: Hex; signature: Hex }[]): Hex {
   if (new Set(s.map((p) => p.signer.toLowerCase())).size !== s.length) throw new Error("a signer appears twice");
   return encodeAbiParameters(parseAbiParameters("bytes[], bytes[]"), [s.map((p) => p.signer), s.map((p) => p.signature)]);
 }
-
-/** SHA-256 helper for tests and the software stand-in authenticator. */
-export const sha256 = (b: Uint8Array): Uint8Array => new Uint8Array(createHash("sha256").update(b).digest());

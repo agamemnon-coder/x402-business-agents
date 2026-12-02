@@ -106,7 +106,10 @@ owner cannot be erased; the company is offboarded instead.
 
 - **The audit log and the ledger.** Rewriting a row to remove a name would break the hash chain that proves nothing was
   changed. They record actors by role, agent or id, and the runner strips secrets before it writes them. They are kept
-  for the statutory period and deleted whole.
+  for the statutory period and deleted whole. Since 2 December the runner keeps an agent's own words and a person's
+  own message from a new audit row beside the chain, sealed under a key of their own, and the row carries only their
+  hash: `npm run audit:erase` destroys the key and the text, and the chain still verifies
+  ([crypto-shredding.md](crypto-shredding.md); rows written before are unchanged). Purser Cloud has no route for it yet.
 - **Supplier records.** A sole trader's name and bank details are personal data, and they are also the bookkeeping the
   law asks the company to keep. They are kept with the books until the purge day (30 days after leaving, or the seven
   years when the company instructs the archive); the public /privacy page says so.

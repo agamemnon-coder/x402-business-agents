@@ -27,9 +27,11 @@ import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./cod
 import { needsNote, writeReviewNote } from "./review.js";
 import { parseApFallback } from "./reading.js";
 import { parseEml } from "./eml.js";
+import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
 import { isPdf, pdfText } from "./pdfText.js";
 import { documentText } from "./docText.js";
-import { looksLikeXml, receivePeppol, type PeppolResult } from "./peppol.js";
+import { looksLikeXml } from "./peppol.js";
+import { receiveStructured, type StructuredResult } from "./structured.js";
 import { EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
 import { imageInfo, imageToPdf, readScan, scanFinding, scanRefusal, type ScanResult } from "./scan.js";
 import type { ApReading } from "./reading.js";
@@ -162,10 +164,11 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   }
   // A Peppol UBL invoice or credit note (src/ap/peppol.ts): read strictly from its XML, its business rules checked; one
   // that cannot be read as UBL is refused before anything is filed.
-  let peppol: PeppolResult | null = null;
+  // v1.7.0: or a KSeF FA(2) invoice (src/ap/ksef.ts), read the same way by code (src/ap/structured.ts picks by the root).
+  let peppol: StructuredResult | null = null;
   if (looksLikeXml(doc.bytes)) {
     try {
-      peppol = receivePeppol(doc.bytes);
+      peppol = receiveStructured(doc.bytes);
     } catch (e) {
       throw new Error(`${doc.filename} is XML but not a Peppol invoice Purser can read (${(e as Error).message.slice(0, 200)}); nothing was filed`, { cause: e });
     }
@@ -219,7 +222,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
 
   if (!known) {
     db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify(peppol ? { ...meta, format: "peppol-ubl" } : meta ?? {}), text.length, now.toISOString());
+      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify(peppol ? { ...meta, format: peppol.format } : meta ?? {}), text.length, now.toISOString());
   }
   // Points where a test may stop the process (src/policy/saga.ts checkpoint); in a live run they do nothing.
   await checkpoint("ap.ingest:filed");
@@ -230,10 +233,10 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   // two model calls overlap; a document the label says is not read in full keeps the parser's reading, as before.
   // A Peppol invoice needs no model: its kind and fields are in the XML.
   const readAhead = deps.readInParallel && !scan && !noText && !peppol ? readDocument(db, deps.reader, text, sha).catch(() => null) : null;
-  const cls = peppol ? { kind: peppol.invoice.kind as DocKind, by: "peppol-ubl" } : scan ? { kind: scan.docKind as DocKind, by: `claude-scan:${scan.model}` } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
+  const cls = peppol ? { kind: peppol.invoice.kind as DocKind, by: peppol.format } : scan ? { kind: scan.docKind as DocKind, by: `claude-scan:${scan.model}` } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
   const readFully = cls.kind === "invoice" || cls.kind === "credit_note" || cls.kind === "reminder";
   const earlyRead = readAhead ? await readAhead : null;
-  const { reading, readBy } = peppol ? { reading: peppol.reading, readBy: "peppol-ubl" } : scan ? { reading: scan.reading, readBy: `claude-scan:${scan.model}` } : readFully ? earlyRead ?? await readDocument(db, deps.reader, text, sha) : { reading: parseApFallback(text), readBy: "parser" };
+  const { reading, readBy } = peppol ? { reading: peppol.reading, readBy: peppol.format } : scan ? { reading: scan.reading, readBy: `claude-scan:${scan.model}` } : readFully ? earlyRead ?? await readDocument(db, deps.reader, text, sha) : { reading: parseApFallback(text), readBy: "parser" };
   // A scan has no text layer: its checks run on the model's transcription of the pages (red team 6: credit-note words,
   // a bracketed total or a bank-change line on a scan were never seen by any check).
   const checkText = scan ? scan.transcription : text;
@@ -315,8 +318,12 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
 }
 
 /** Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject. */
-export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email"): Promise<IngestResult[]> {
+export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions } = {}): Promise<IngestResult[]> {
   const mail = parseEml(raw);
+  // Who sent it (src/lib/mailAuth.ts): the receiving server's SPF, DKIM and DMARC results, recorded on each document it
+  // files; a fail holds the invoice for a person (senderFinding), a pass lowers nothing. A verdict the caller already
+  // read (Purser Cloud's Worker, from Cloudflare's results: sender_auth) is kept as it is.
+  const auth = meta.sender_auth !== undefined ? { mail_auth: meta.sender_auth } : mailAuthRecord(raw, opts.mailAuth ?? mailAuthOptions());
   const results: IngestResult[] = [];
   const taken = mail.attachments.slice(0, MAX_EMAIL_ATTACHMENTS);
   // The audit rows (which go to Purser Cloud) name the sender by the domain only; the document's own record keeps the
@@ -330,7 +337,7 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
     try {
       results.push(await ingestDocument(db, deps, {
         bytes: a.bytes, filename: a.filename, mime: a.mime, source,
-        meta: { ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
+        meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
       }, 1));
     } catch (e) {
       audit(db, "system", "ap.attachment_refused", null, { filename: a.filename.slice(0, 200), reason: (e as Error).message.slice(0, 300), from: sender });
@@ -368,7 +375,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     if (!["invoice", "credit_note", "reminder"].includes(inv.doc_kind)) continue;
     const doc = db.prepare("SELECT path, text_chars FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string; text_chars: number };
     let text: string;
-    let peppol: PeppolResult | null = null;
+    let peppol: { findings: StructuredResult["findings"] } | null = null;
     try { ({ text, peppol } = doc.text_chars ? await documentText(readDoc(db, doc.path)) : { text: "", peppol: null }); } catch { text = ""; }
     // A scan has no text: it is checked again on its stored reading, with its scan finding as read.
     const scanned = text ? undefined : (db.prepare("SELECT agreed, differ_json, readings, transcription FROM ap_scan_readings WHERE invoice_id = ?").get(inv.id) as { agreed: number; differ_json: string; readings: number; transcription: string | null } | undefined);

@@ -45,6 +45,29 @@ clients and counterparts affected, duration, data lost, critical services, econo
 A SEV-3 or SEV-4 event that repeats, or that a person cannot explain, is raised one class. An event not in the table is
 classed by its criteria.
 
+### AI incidents
+
+Incidents that are the model's, not code's (v1.7.0, AI-governance review). The system health page (`npm run
+dashboard`, /system-health and its JSON) raises each one from the ledger over the last 24 hours, with the threshold
+below; the thresholds are constants in `src/dashboard/health.ts` (AI_INCIDENT_THRESHOLDS), and
+`test/ai-incidents.test.ts` holds this table to them. The monitors only read: they move nothing and stop nothing. A
+raised monitor opens an evaluation like any event above.
+
+| Monitor | What it is | Read from | Threshold and class |
+|---|---|---|---|
+| `model_unexpected` | An answer from a model other than the one asked for (or a dated alias of it), or off the evaluated list (`src/claude/models.ts`): not used, code's fallback decided. The agents and the reader send no server-side fallback, so this means Anthropic served a model Purser did not ask for | `claude.model_unexpected` | 1 or more in the last 24 h: SEV-2 |
+| `refusal_fallback_spike` | Refusals and fallbacks to code, as a share of Claude calls and agent runs | `claude.fallback`, `agent.run` ended unavailable, over `claude.read`, `claude.fallback` and `agent.run` | 25% or more of at least 8 in the last 24 h: SEV-3 |
+| `code_override_spike` | Decisions by Claude that code overrode, as a share of them | `ap.checker_decided`, `ap.payer_proposed` with source claude | 20% or more of at least 10 in the last 24 h: SEV-3 |
+| `fooled` | The agent said pay on an invoice code stopped as planted or fraudulent (an injected instruction, possible fraud, changed or invalid bank details, a duplicate, an unverified sender). Code held it, so no money moved; it is still a model incident: the agent was fooled | `ap.checker_decided` with source claude, action pay, and a finding of `src/dashboard/health.ts` FOOLED_FINDINGS | 1 or more in the last 24 h: SEV-2 |
+| `deprecation_notice` | Anthropic announced the retirement of a model the product uses. The owner records the notice in `src/claude/deprecations.ts` (nothing reads Anthropic's page automatically) | that list | retiring within 90 days: SEV-3; retired: SEV-2 |
+
+For a model incident the containment is the agent's switch (pause it, or run with the agents off: code's fallback
+decides everything, labelled), then a fix that lands with its eval run (the change gate,
+[ai-technical-documentation.md](ai-technical-documentation.md#f-changes-decided-in-advance)). Art. 73 of the EU AI Act
+puts the report of a serious incident to the market surveillance authority on the provider; a deployer that finds one
+informs the provider at once (Art. 26(5)), and the provider reports. Nothing has been reported: nothing runs outside
+the sandbox.
+
 ## The runbook
 
 ```mermaid

@@ -6,11 +6,13 @@
 
 **Every release since v1.5.0 passes slsa-verifier, and its source tarball rebuilds from the tag byte for byte; both are checked again every night.**
 
-[![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](#slsa-build-level-3)&nbsp;[![reproducible build: source tarball, byte for byte](https://img.shields.io/badge/reproducible_build-source_tarball%2C_byte_for_byte-2563eb?style=flat-square&labelColor=0b1730)](#reproducible-build)&nbsp;[![release-verify](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml)
+[![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](#slsa-build-level-3)&nbsp;[![reproducible build: source tarball, byte for byte](https://img.shields.io/badge/reproducible_build-source_tarball%2C_byte_for_byte-2563eb?style=flat-square&labelColor=0b1730)](#reproducible-build)&nbsp;[![release-verify](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml)&nbsp;[![Bill of materials: CycloneDX, in the release](https://img.shields.io/badge/SBOM-CycloneDX_%C2%B7_in_the_release-2563eb?style=flat-square&labelColor=0b1730)](#the-bill-of-materials)
 
 [SLSA Build L3](#slsa-build-level-3) · [Reproducible build](#reproducible-build) · [The bill of materials](#the-bill-of-materials) · [Every night](#every-night) · [Run it yourself](#run-it-yourself) · [Verify a release](README.md#verify-a-release)
 
 </div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/release-verification-dark.svg"><img src="../assets/pages/release-verification-light.svg" alt="From a tag to a release you can check: release.yml's jobs gate, release, slsa-provenance and publish; then release-verify.yml, nightly and after each release, runs slsa-verifier (PASSED) and rebuilds the tarball from the tag (REPRODUCED) (animated)" width="100%"></picture>
 
 What a release is: `.github/workflows/release.yml` turns a version tag into a GitHub release with the source tarball
 (`git archive` of the tag), its CycloneDX bill of materials, `SHA256SUMS`, GitHub's Sigstore attestations and, from the

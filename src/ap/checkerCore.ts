@@ -17,7 +17,7 @@ import { invoiceKey, sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { abaOf, accountKey, chooseRoute, payableCurrency, sameAccount, validateDetails, type BankDetails, type Route } from "../payouts/routes.js";
 import { assessAgainst, sameName, type Beneficiary, type FraudFinding, type FraudSignal } from "../policy/fraudCore.js";
-import { dayForms, moneyForPeople, strayIn, type Given } from "../../worker/src/agentLine.js";
+import { dayForms, moneyForPeople, strayIn, type Given } from "./lineFacts.js";
 import { NEAR_TWIN_CENTS, NEAR_TWIN_DAYS, NEAR_TWIN_PERCENT, SAME_DAY_TWIN_CENTS, SPLIT_DAYS, TWIN_DAYS, UNUSUAL_FACTOR, UNUSUAL_FACTOR_ONE, WINDOW_MAX_DAYS, WINDOW_MIN_DAYS } from "../config/checkNumbers.js";
 import { findInjections, findInjectionsInFields, type InjectionKind } from "../policy/injection.js";
 import { asksToPay, customerNumberBefore, identifierBefore, namesAccount } from "../policy/multilingual.js";
@@ -742,20 +742,6 @@ export function limitRule(limit: { currency: string; amount: string } | null, cu
 
 /** Whether the agent may pay this invoice without the CFO (limitRule, over the invoice's total). */
 const aloneRule = (c: InvoiceCase) => limitRule(c.policy.aloneLimit, c.invoice.reading.currency, c.invoice.reading.total);
-
-/**
- * Why the invoice is not the amount its contract or purchase order says, or null when there is none to compare or it
- * is the same (the currency and the plain amount). Review round 1, 12 Nov: below the limit, a wrong agent's "pay" of
- * an invoice that asks more than the contract was paid alone; code now sends it to the CFO (codeRequires).
- * 19 Nov, fourth round (the after-fix runs of evals v2 to v4 and the hostile-model eval): the direction counts. An
- * invoice that asks more than its contract or order is held for a person ("above"), as a failed match is in any
- * payables team, above the agent's limit too, where it only went to the CFO; one that asks less (a part delivery, a
- * discount) is no mismatch: it never pays more than was agreed, and the limit still decides who signs. Another currency
- * or a total that cannot be read still goes to the CFO ("other").
- */
-export function expectedMismatch(c: InvoiceCase): string | null {
-  return amountAgainstExpected(c)?.why ?? null;
-}
 
 export function amountAgainstExpected(c: InvoiceCase): { kind: "above" | "other"; why: string } | null {
   const e = c.expected;

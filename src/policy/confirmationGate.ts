@@ -20,7 +20,8 @@ import { BATCH_KIND } from "./batchLines.js";
 export const CONFIRMATION_KEY = "approval.confirmation";
 export const CONFIRMATION_CHANNELS_EVENT = "confirmation.channels";
 /** The kinds that pay a supplier (as the cancel window's, src/policy/cooldown.ts COOLDOWN_KINDS). */
-const PAYMENT_KINDS = new Set(["invoice_payment", "supplier_payment", BATCH_KIND]);
+// v1.7.0: and a bank file payment (src/payouts/bankFile.ts), as the cancel window counts it.
+const PAYMENT_KINDS = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", BATCH_KIND]);
 const TABLE = "CREATE TABLE IF NOT EXISTS confirmation_channels (id INTEGER PRIMARY KEY CHECK (id = 1), channels TEXT NOT NULL, recorded_at TEXT NOT NULL)";
 
 /** What the deployment said it confirms on, e.g. ["slack"]; recorded (and audited) when it changes. */

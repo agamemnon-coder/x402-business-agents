@@ -124,8 +124,8 @@ export function partial(fig: string): boolean {
   const m = /^([\d,]+) of ([\d,]+)$/.exec(fig.trim());
   return !!m && Number(m[1]!.replace(/,/g, "")) < Number(m[2]!.replace(/,/g, ""));
 }
-/** A figure that is all of its whole ("All 60", "Both"): its chip is green. */
-export const whole = (fig: string): boolean => /^(?:All [\d,]+|Both)$/.test(fig.trim());
+/** A figure that is all of its whole (the tile's `whole`, or "Both"; "All 60" in an older wall): its chip is green. */
+export const whole = (t: { fig: string; whole?: true }): boolean => !!t.whole || /^(?:All [\d,]+|Both)$/.test(t.fig.trim());
 
 export interface PlacedStep { step: FlowStep; tiles: WallTile[] }
 /** Each step with the wall's tiles it names (the tiles /proof shows, and the ones only in its folds). */
@@ -206,7 +206,7 @@ export function flowHtml(w: EvidenceWall | null = committedWall()): string {
   const row = (p: PlacedStep) => {
     const h = p.tiles[0];
     // The row chooses the stage; its figure is a link of its own, to the head tile's record (Max, 21 Nov: no dead zones).
-    return `<li class="ps-row ${p.step.tone}${p.step.id === first ? " on" : ""}"><a class="ps-sel" href="#${esc(p.step.id)}" data-stage="${esc(p.step.id)}"><span class="ps-dot" aria-hidden="true"></span><span class="ps-t"><span class="ps-n" aria-hidden="true"></span>${esc(p.step.title)}</span>${h ? `<span class="ps-line">${esc(h.label.charAt(0).toUpperCase() + h.label.slice(1))}</span>` : ""}</a>${h ? `<a class="ps-chip${whole(h.fig) ? " all" : ""}" href="${esc(recordHref(h))}" title="${esc(h.note)}" data-rec="${esc(h.rec || WALL_FILE)}"${target(h.href)}>${esc(h.fig)}</a>` : ""}</li>`;
+    return `<li class="ps-row ${p.step.tone}${p.step.id === first ? " on" : ""}"><a class="ps-sel" href="#${esc(p.step.id)}" data-stage="${esc(p.step.id)}"><span class="ps-dot" aria-hidden="true"></span><span class="ps-t"><span class="ps-n" aria-hidden="true"></span>${esc(p.step.title)}</span>${h ? `<span class="ps-line">${esc(h.label.charAt(0).toUpperCase() + h.label.slice(1))}</span>` : ""}</a>${h ? `<a class="ps-chip${whole(h) ? " all" : ""}" href="${esc(recordHref(h))}" title="${esc(h.note)}" data-rec="${esc(h.rec || WALL_FILE)}"${target(h.href)}>${esc(h.fig)}</a>` : ""}</li>`;
   };
   return `<section class="pstage" id="${FLOW_ID}" aria-labelledby="ps-h" data-rec="${WALL_FILE}">
 <h2 class="vh" id="ps-h">${esc("The stages of one payment")}</h2>
@@ -292,7 +292,8 @@ ol.ps-list::before { content: ""; position: absolute; left: 21px; top: 34px; bot
 .ps-t { display: inline-flex; align-items: center; gap: 8px; font-size: 16.5px; font-weight: 740; letter-spacing: -.01em; white-space: nowrap; }
 .ps-list .ps-n { background: transparent; width: auto; height: auto; color: var(--muted); font-size: 15px; }
 .ps-list .ps-n::before { counter-increment: psl; content: counter(psl) "."; }
-.ps-line { font-size: 14px; line-height: 1.35; color: var(--muted); min-width: 0; }
+/* 2 Dec (site audit): each stage's line near body contrast (it was small and grey on grey). */
+.ps-line { font-size: 14.5px; line-height: 1.4; color: color-mix(in srgb, var(--text) 84%, var(--bg)); min-width: 0; }
 .ps-chip { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; text-decoration: none; font-size: 16.5px; font-weight: 780; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; padding: 4px 12px; border-radius: 10px; background: var(--sunken); color: var(--text); }
 .ps-chip.all { background: var(--ok-soft); color: var(--ok); }
 .ps-chip:hover, .ps-chip:focus-visible { box-shadow: 0 0 0 2px var(--accent); }

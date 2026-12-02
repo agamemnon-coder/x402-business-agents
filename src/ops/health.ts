@@ -16,7 +16,7 @@ import { BLOCKED_ALERT, blockedApprovals } from "../policy/blocked.js";
 import { checkpointAlerts } from "../audit/checkpointer.js";
 
 import type { Alert, Health } from "./publicHealth.js";
-export type { Alert, Health, Severity } from "./publicHealth.js";
+export type { Health } from "./publicHealth.js";
 
 /** An action executing longer than this is stuck (a crash the runner has not resumed, or an outside call hanging). */
 export const STUCK_AFTER_MS = 10 * 60_000;

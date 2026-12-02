@@ -139,7 +139,10 @@ describe("the rows they move", () => {
     // 30 Nov (compliance review item 10): GDPR Art. 28 is a gap again until a DPA is signed, the template notwithstanding.
     expect(row("gdpr", "Art. 28").status).toBe("gap");
     expect(row("gdpr", "Art. 28").gap).toMatch(/until a DPA is signed/);
-    for (const [f, c] of [["eu-ai-act", "Art. 4"], ["eu-ai-act", "Art. 11(1)"], ["eu-ai-act", "Art. 17(1)"]] as const) {
+    // v1.7.0 (AI-governance review): Art. 4 re-rated a gap: a note per role is not a training programme, and no reading is recorded.
+    expect(row("eu-ai-act", "Art. 4").status).toBe("gap");
+    expect(row("eu-ai-act", "Art. 4").controls).toContain("PC-37");
+    for (const [f, c] of [["eu-ai-act", "Art. 11(1)"], ["eu-ai-act", "Art. 17(1)"]] as const) {
       const r = row(f, c);
       expect(r.status, `${f} ${c}`).toBe("documented");
       expect(r.controls.some((id) => id === "PC-37" || id === "PC-38"), `${f} ${c}`).toBe(true);

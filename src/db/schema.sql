@@ -416,6 +416,19 @@ WHEN NEW.status <> 'CANCELLED' AND EXISTS (SELECT 1 FROM transfers t WHERE t.sta
     AND lower(trim(a.vendor)) <> lower(trim(b.vendor)) AND a.iban_sha256 <> b.iban_sha256))
 BEGIN SELECT RAISE(ABORT, 'one live payout per bill: this bill already has a payout, as issued or as negotiated'); END;
 
+-- The bank file rail (v1.7.0, src/payouts/bankFile.ts): the SEPA credit transfer file (pain.001.001.09) an approved
+-- bank_file_payment was executed as, one per proposal and per payout row (FILED in transfers). A second request
+-- returns these bytes; nothing is ever filed twice.
+CREATE TABLE IF NOT EXISTS bank_files (
+  proposal_id TEXT PRIMARY KEY REFERENCES proposals(proposal_id),
+  request_id TEXT NOT NULL UNIQUE REFERENCES transfers(request_id),
+  terms_sha256 TEXT NOT NULL,
+  msg_id TEXT NOT NULL UNIQUE,
+  xml TEXT NOT NULL,
+  xml_sha256 TEXT NOT NULL,
+  filed_at TEXT NOT NULL
+);
+
 -- 30 Nov: the company's own key, one per ledger, made with it and never changed. A supplier payout's request id is
 -- derived from it, the bill and the attempt (src/payouts/requestId.ts), so a ledger restored from a backup plans a
 -- payment again under the same request id and Airwallex refuses or adopts the repeat. A backup carries it; another
@@ -468,6 +481,28 @@ BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_log_no_replace BEFORE INSERT ON audit_log
 WHEN EXISTS (SELECT 1 FROM audit_log WHERE seq = NEW.seq OR row_hash = NEW.row_hash)
 BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+
+-- 2 Dec (GDPR Art. 17 against the seven-year chain): free text an audit row would carry (a model's words, a person's
+-- own message) is sealed here instead, AES-256-GCM under a key per record ('rec:<random>') or per subject
+-- ('person:<id>'); the row carries only the SHA-256 of the sealed bytes (src/audit/seal.ts). Erasure deletes the key
+-- and the blob, never a chain row (src/audit/erasable.ts, docs/privacy/crypto-shredding.md). Neither table is updated
+-- in place: a blob is written once and deleted once.
+CREATE TABLE IF NOT EXISTS audit_blob_keys (
+  key_id TEXT PRIMARY KEY,
+  key TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_blobs (
+  sha256 TEXT PRIMARY KEY,
+  key_id TEXT NOT NULL,
+  sealed TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_blobs_key ON audit_blobs (key_id);
+CREATE TRIGGER IF NOT EXISTS audit_blobs_no_update BEFORE UPDATE ON audit_blobs
+BEGIN SELECT RAISE(ABORT, 'audit_blobs are written once and erased, never changed'); END;
+CREATE TRIGGER IF NOT EXISTS audit_blob_keys_no_update BEFORE UPDATE ON audit_blob_keys
+BEGIN SELECT RAISE(ABORT, 'audit_blob_keys are written once and erased, never changed'); END;
 
 -- Runtime settings the demo changes on purpose (prices), each change audited.
 CREATE TABLE IF NOT EXISTS settings (

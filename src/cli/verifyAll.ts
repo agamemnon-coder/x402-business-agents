@@ -282,7 +282,7 @@ function figures(pages: Record<string, string>) {
   const S = "docs/demo/main-run.json";
   const st = run.snapshot.agent_stats;
   const sum = (k: "decisions" | "by_claude" | "fallback" | "claude_calls" | "calls_without_request_id") => st.reduce((n, a) => n + a[k], 0);
-  cmp("/proof: decisions by Claude (main run)", sum("by_claude"), inText(proof, /(\d+) decisions by Claude \(0 fallbacks\)/), `${S} agent_stats (by_claude)`);
+  cmp("/proof: decisions by Claude (main run)", sum("by_claude"), inText(proof, /(\d+) decisions by Claude in the main run of 3 Nov \(0 fallbacks\)/), `${S} agent_stats (by_claude)`);
   cmp("/proof: fallbacks (main run)", sum("fallback"), inText(proof, /decisions by Claude \((\d+) fallbacks\)/), `${S} agent_stats (fallback)`);
   cmp("/proof: calls to Claude, each logged", sum("claude_calls"), inText(proof, /(\d+) calls to Claude, each logged/), `${S} agent_stats (claude_calls)`);
   add(G, sum("calls_without_request_id") === 0 ? "pass" : "FAIL", "main run: every Claude call has a request id", `${sum("calls_without_request_id")} calls without one`, `${S} agent_stats`);

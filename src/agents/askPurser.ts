@@ -286,7 +286,7 @@ export async function askPurser(
 ): Promise<{ reply: string; proposalId: string | null; taskId: string | null }> {
   const askedBy: AskedBy = opts.asker?.startsWith("ext:") ? opts.asker as AskedBy : opts.from === "runner" && !opts.asker ? "cfo-at-runner" : "dashboard-link";
   const answer = (reply: string, proposalId: string | null = null, taskId: string | null = null) => {
-    audit(db, "treasury", "ask.replied", proposalId ?? taskId ?? "ask", { reply, proposal_id: proposalId, task_id: taskId }, now);
+    audit(db, "treasury", "ask.replied", proposalId ?? taskId ?? "ask", { reply, proposal_id: proposalId, task_id: taskId }, now, { offChain: ["reply"] });
     return { reply, proposalId, taskId };
   };
   const subject = opts.ticket ? `ask:${opts.ticket.slice(0, 80)}` : "ask";
@@ -297,7 +297,8 @@ export async function askPurser(
   // An outside agent may ask a few times an hour (counted before this one).
   const recent = opts.asker ? (db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ask.received' AND actor = ? AND ts > ?")
     .get(opts.asker, new Date(now.getTime() - 3_600_000).toISOString()) as { n: number }).n : 0;
-  audit(db, opts.asker ?? "human", "ask.received", subject, { message: text.slice(0, ASK_MAX_CHARS), chars: String(message.length), asked_by: askedBy }, now);
+  // A person's own words: sealed beside the chain, erasable (docs/privacy/crypto-shredding.md); the reply too.
+  audit(db, opts.asker ?? "human", "ask.received", subject, { message: text.slice(0, ASK_MAX_CHARS), chars: String(message.length), asked_by: askedBy }, now, { offChain: ["message"] });
   if (opts.asker && recent >= ASK_AGENT_PER_HOUR) return answer(`Too many requests: an agent may ask ${ASK_AGENT_PER_HOUR} times an hour. Try again later.`);
   if (text === "") return answer("Tell me what you need, for example: \"Book a flight to Berlin on 12 November, at most €250\".");
   if (message.length > ASK_MAX_CHARS) return answer(`Please keep it to ${ASK_MAX_CHARS} characters.`);

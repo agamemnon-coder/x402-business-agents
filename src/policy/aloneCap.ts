@@ -19,7 +19,6 @@ import { plainCents } from "./withinLimit.js";
 export const ALONE_HOUR_KEY = "ap.alone_hour_eur";
 export const ALONE_DAY_KEY = "ap.alone_day_eur";
 export const ALONE_COUNT_KEY = "ap.alone_hour_count";
-export const ALONE_COUNT_CHOICES = ["3", "5", "10", "20", "50"] as const;
 /** The defaults, as multiples of the limit to pay alone, and the count. */
 export const ALONE_HOUR_MULTIPLE = 2;
 export const ALONE_DAY_MULTIPLE = 3;

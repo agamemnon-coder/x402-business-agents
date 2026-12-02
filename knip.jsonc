@@ -1,0 +1,67 @@
+// knip (npm run knip; .github/workflows/knip.yml): unused files, exports, types, dependencies and binaries, read from
+// the repository's entry points. Added on 2 December with the dead code it found in src/ removed; what is left below is
+// either used in a way knip cannot see, or a known finding outside src/ that its owners have not reviewed yet.
+{
+  "$schema": "https://unpkg.com/knip@6.45.1/schema.json",
+  "entry": [
+    // The commands (package.json scripts run them with tsx) and the generators.
+    "src/cli/*.ts",
+    "scripts/**/*.ts",
+    // Purser Cloud's Worker (cloud/wrangler.jsonc and wrangler.try.jsonc "main") and the relay Worker (worker/wrangler.jsonc).
+    "cloud/src/entry.ts",
+    "cloud/scripts/**/*.ts",
+    "worker/src/index.ts",
+    // The tests, their helpers, and the stand-in runner test/runner-stop-real.test.ts spawns by its path.
+    "test/**/*.test.ts",
+    "test/browser/**/*.ts",
+    "test/support/**/*.ts",
+    "test/fixtures/world-runner.ts",
+    "examples/**/*.ts"
+  ],
+  "project": ["src/**/*.ts", "scripts/**/*.ts", "cloud/src/**/*.ts", "cloud/scripts/**/*.ts", "worker/src/**/*.ts", "test/**/*.ts", "examples/**/*.ts"],
+  // The formal model's generated Dafny output (npm run formal) is not TypeScript of this project.
+  "ignore": ["formal/**"],
+  "ignoreExportsUsedInFile": true,
+  // System tools the film, record and test scripts call when they are installed; not npm packages.
+  "ignoreBinaries": ["ffmpeg", "ffprobe", "openssl", "xmllint"],
+  // Imported by tests from what other packages install (esbuild with tsx and vitest, wrangler for the D1 tests from
+  // worker/, @noble/curves with @noble/post-quantum and viem); not listed in package.json. Listing them is a follow-up.
+  // solc is loaded through createRequire in src/lib/solc.ts (pinnedSolc), which knip does not follow.
+  "ignoreDependencies": ["esbuild", "wrangler", "@noble/curves", "solc"],
+  // src/redesign (the site) is another work stream's: its two unused files and unused exports are left to it.
+  "ignoreFiles": ["src/redesign/evidenceMap.ts", "src/redesign/walk.ts"],
+  "ignoreIssues": {
+    // The same value under a second name that pages and tests import (README_WHAT = IDEA, FILM_URL = DEMO_URL).
+    "src/config/brand.ts": ["duplicates"],
+    "src/redesign/business.ts": ["duplicates", "types"],
+    "src/redesign/agentData.ts": ["exports"],
+    "src/redesign/agents.ts": ["exports"],
+    "src/redesign/awxLive.ts": ["exports"],
+    "src/redesign/awxTrailPage.ts": ["exports"],
+    "src/redesign/booksPage.ts": ["exports"],
+    "src/redesign/heroFlow.ts": ["exports"],
+    "src/redesign/heroReceipt.ts": ["exports"],
+    "src/redesign/home.ts": ["exports"],
+    "src/redesign/proofCharts.ts": ["exports"],
+    "src/redesign/scale.ts": ["exports"],
+    "src/redesign/securityEvidence.ts": ["exports"],
+    "src/redesign/ui.ts": ["exports"],
+    "src/redesign/vic3Run.ts": ["exports"],
+    // Purser Cloud and the relay Worker: unused exports found on 2 December, not reviewed in this change.
+    "cloud/src/agentCardArt.ts": ["exports"],
+    "cloud/src/aiMark.ts": ["exports"],
+    "cloud/src/ask/context.ts": ["exports"],
+    "cloud/src/ask/core.ts": ["exports"],
+    "cloud/src/ask/page.ts": ["exports"],
+    "cloud/src/ask/routes.ts": ["exports"],
+    "cloud/src/claude/routes.ts": ["exports"],
+    "cloud/src/engine/stub.ts": ["exports"],
+    "cloud/src/securityLog.ts": ["exports"],
+    "cloud/src/tokenStatus.ts": ["exports"],
+    "cloud/src/try/extraSwitches.ts": ["types"],
+    "cloud/src/try/negotiatePage.ts": ["exports"],
+    "cloud/src/try/negotiateRoutes.ts": ["exports"],
+    "worker/src/altaTx.ts": ["exports"],
+    "worker/src/metalInspector.ts": ["exports"]
+  }
+}

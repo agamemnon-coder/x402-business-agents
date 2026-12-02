@@ -6,20 +6,23 @@
 
 **Each of the 23 gold criteria checked against the repository, with an answer ready to paste and what still stands in the way.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Gold criteria: 20 Met, 3 Unmet, 0 N/A](https://img.shields.io/badge/gold_criteria-20_Met_%C2%B7_3_Unmet_%C2%B7_0_N%2FA-5996f9?style=flat-square&labelColor=1f2937)](#every-criterion)&nbsp;[![Gold not reachable yet: three MUSTs need a second, unaffiliated person](https://img.shields.io/badge/gold-not_reachable_yet_%C2%B7_one_maintainer-f59e0b?style=flat-square&labelColor=1f2937)](#still-unmet-and-why)&nbsp;[![SLSA Build Level 3 provenance from the next release on](https://img.shields.io/badge/SLSA_Build_Level_3-from_the_next_release_on-0ea5e9?style=flat-square&labelColor=1f2937)](#slsa-build-level-3-from-the-next-release-on)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Gold criteria: 20 Met, 3 Unmet, 0 N/A](https://img.shields.io/badge/gold_criteria-20_Met_%C2%B7_3_Unmet_%C2%B7_0_N%2FA-5996f9?style=flat-square&labelColor=1f2937)](#every-criterion)&nbsp;[![Gold not reachable yet: three MUSTs need a second, unaffiliated person](https://img.shields.io/badge/gold-not_reachable_yet_%C2%B7_one_maintainer-f59e0b?style=flat-square&labelColor=1f2937)](#still-unmet-and-why)&nbsp;[![SLSA Build Level 3: slsa-verifier passes, checked every night](https://img.shields.io/badge/SLSA_Build_Level_3-verified_%C2%B7_checked_nightly-0ea5e9?style=flat-square&labelColor=1f2937)](release-verification.md#slsa-build-level-3)
 
-[For the owner](#for-the-owner-what-you-need-to-do) · [Still Unmet](#still-unmet-and-why) · [SLSA Build L3](#slsa-build-level-3-from-the-next-release-on) · [Every criterion](#every-criterion) · [Silver](openssf-silver.md) · [Security index](README.md)
+[What blocks gold](#what-blocks-gold-30-november-2026) · [Still Unmet](#still-unmet-and-why) · [For the owner](#for-the-owner-what-you-need-to-do) · [What to enter](#what-to-enter-on-bestpracticesdev) · [Every criterion](#every-criterion) · [Silver](openssf-silver.md)
 
 </div>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/openssf-gold-dark.svg"><img src="../assets/pages/openssf-gold-light.svg" alt="OpenSSF Best Practices: passing and silver met, gold not yet; 20 of the 23 gold criteria Met, 3 Unmet (bus_factor, contributors_unassociated, two_person_review), each needing a second person (animated)" width="100%"></picture>
+
 Purser is project [16923](https://www.bestpractices.dev/projects/16923) on bestpractices.dev, at the *silver* level
 since 19 November 2026 ([openssf-silver.md](openssf-silver.md)). This page checks each of the 23 gold criteria against
-the repository as of 19 November 2026, with an answer ready to paste: Met, Unmet or N/A, and an English justification
+the repository as of 19 November 2026, read again on 2 December 2026, with an answer ready to paste: Met, Unmet or N/A, and an English justification
 with its URL. Nothing is claimed that was not run or measured; where an answer turns into Met only after an owner
 action, both texts are given. The criteria: <https://www.bestpractices.dev/en/criteria/2>. The form:
 <https://www.bestpractices.dev/en/projects/16923/gold/edit>.
 
-**Today (19 November 2026): 20 Met, 3 Unmet, 0 N/A**, the owner's two 2FA checks done the same evening. Gold needs
+**On 2 December 2026, as on 19 November: 20 Met, 3 Unmet, 0 N/A**, the owner's two 2FA checks done on the evening of
+19 November. Gold needs
 every MUST to be Met, so gold is not reachable yet. Three MUSTs stay Unmet, and we say why: `bus_factor`,
 `contributors_unassociated` and `two_person_review` need a second, unaffiliated person with merge rights; the project
 has one maintainer. `test_statement_coverage90` and `test_branch_coverage80` are Met since the evening of 19 November:
@@ -29,7 +32,7 @@ lines that only run ([docs/evidence/coverage.md](../evidence/coverage.md)).
 ```mermaid
 %%{init: {"themeVariables": {"pie1": "#10b981", "pie2": "#f43f5e"}}}%%
 pie showData
-  title The 23 gold criteria, 19 November 2026
+  title The 23 gold criteria, 2 December 2026
   "Met" : 20
   "Unmet" : 3
 ```
@@ -38,23 +41,23 @@ pie showData
 
 ## For the owner: what you need to do
 
-Written on 19 November 2026 (in Dutch; in English since 30 November). Only the owner of the repository
-(@agamemnon-coder) can do this; no commit or workflow can. The buttons are named in English, as GitHub and
-bestpractices.dev show them.
+Written on 19 November 2026 (in Dutch; in English since 30 November), brought up to date on 2 December 2026. Only the
+owner of the repository (@agamemnon-coder) can do this; no commit or workflow can. The buttons are named in English, as
+GitHub and bestpractices.dev show them. The answers to paste, criterion by criterion:
+[What to enter on bestpractices.dev](#what-to-enter-on-bestpracticesdev).
 
-### 0. First: this branch into `main`
+### 0. The links point to `main`
 
 The justifications point to files on `main` (`CONTRIBUTING.md#code-review`, `docs/security/README.md#verify-a-release`,
-`docs/badges/coverage.json`). Merge this branch first; otherwise the links point to nothing. The Dafny badge in the
-README reads `docs/badges/dafny.json` and links to `docs/evidence/formal-proofs.md`; those come from the branch
-`formal-proof`. Merge it together with this one, or the badge shows nothing.
+`docs/badges/coverage.json`, `docs/evidence/formal-proofs.md`); all of them are there on 2 December 2026.
 
-### 1. Set `bus_factor` back to Unmet (filled in wrongly now)
+### 1. `bus_factor` must say Unmet
 
-On bestpractices.dev `bus_factor` is now **Met**, while the justification says the bus factor is 1. That field is the
-same on silver and gold. Open <https://www.bestpractices.dev/en/projects/16923/gold/edit>, set `bus_factor` to
-**Unmet**, leave the text and click **Save**. Silver stays: there it is a SHOULD, and Unmet with a justification is
-allowed.
+On 19 November bestpractices.dev showed `bus_factor` as **Met**, while the justification says the bus factor is 1; a
+session cannot read the form, so check it. That field is the same on silver and gold. Open
+<https://www.bestpractices.dev/en/projects/16923/gold/edit>; if `bus_factor` is not **Unmet**, set it to **Unmet**,
+paste the text from the table below and click **Save**. Silver stays: there it is a SHOULD, and Unmet with a
+justification is allowed.
 
 ### 2. Check two-factor authentication (`require_2FA`, `secure_2FA`)
 
@@ -91,8 +94,8 @@ static badge can be replaced by
 ### 5. Filling in the form
 
 Log in at <https://www.bestpractices.dev> (**Log in with GitHub**), open
-<https://www.bestpractices.dev/en/projects/16923/gold/edit>, and paste the status and text per criterion from the list
-below. Click **Save** per section.
+<https://www.bestpractices.dev/en/projects/16923/gold/edit>, and select and paste per criterion from
+[What to enter on bestpractices.dev](#what-to-enter-on-bestpracticesdev). Click **Save** per section.
 
 ### What you must not tick
 
@@ -103,16 +106,57 @@ below. Click **Save** per section.
   branches (on 20 November: 92.0% and 81.9%, so Met now). Merge this branch first: the justification links to that file
   on `main`.
 - **`require_2FA` and `secure_2FA` not to Met** before step 2 has been checked.
-- **No SLSA Build L3 claim for `v1.2.0`** (see below): on 19 November you chose the SLSA generator (`@v2.1.0`, by a
-  tag, the one exception to "everything pinned by SHA", in `release.yml`), but `v1.2.0` was made without it. L3
-  provenance comes only from the next release on, and the SLSA badge in the README only once that release exists and
-  `slsa-verifier` accepts it.
+- **No SLSA Build L3 claim for `v1.2.0`**: it was made before the SLSA generator was added and has no SLSA
+  provenance. v1.4.0 and every release since v1.5.0 have it and pass `slsa-verifier`, checked nightly
+  ([release-verification.md](release-verification.md)); v1.3.2's names its branch, not its tag.
+- **No claim that commits are signed off**: CONTRIBUTING asks for a DCO sign-off on each commit, but the `sign-off`
+  check is advisory and most commits carry none (59 of the last 60 on 2 December 2026).
+
+## What to enter on bestpractices.dev
+
+Written on 2 December 2026, for the owner to select and paste on <https://www.bestpractices.dev/en/projects/16923/gold/edit>
+(and two fields on the other levels' forms). Each text is the short form of the justification under its heading in
+[Every criterion](#every-criterion); either may be pasted. Gold stays out of reach while three MUSTs are Unmet: enter
+them as Unmet, never Met.
+
+| Criterion | Select | Paste |
+|---|---|---|
+| `achieve_silver` | Met | The project has the silver badge: https://www.bestpractices.dev/projects/16923 |
+| `bus_factor` | **Unmet** | The bus factor is 1: one maintainer (@agamemnon-coder) writes, reviews, merges and releases. How a second maintainer joins and the continuity plan: https://github.com/agamemnon-coder/x402-business-agents/blob/main/GOVERNANCE.md#how-a-second-maintainer-joins |
+| `contributors_unassociated` | **Unmet** | One significant contributor, the maintainer; Dependabot and the AI assistant he directs are not unassociated contributors. https://github.com/agamemnon-coder/x402-business-agents/blob/main/GOVERNANCE.md#how-a-second-maintainer-joins |
+| `copyright_per_file` | Met | Copyright per file through REUSE 3.3 metadata (https://github.com/agamemnon-coder/x402-business-agents/blob/main/REUSE.toml); reuse lint runs in CI (job reuse in https://github.com/agamemnon-coder/x402-business-agents/blob/main/.github/workflows/ci.yml). |
+| `license_per_file` | Met | Licence per file in the same REUSE metadata (https://github.com/agamemnon-coder/x402-business-agents/blob/main/REUSE.toml), the texts in https://github.com/agamemnon-coder/x402-business-agents/tree/main/LICENSES; reuse lint runs in CI. |
+| `repo_distributed` | Met | Git on GitHub: https://github.com/agamemnon-coder/x402-business-agents |
+| `small_tasks` | Met | https://github.com/agamemnon-coder/x402-business-agents/blob/main/CONTRIBUTING.md#small-tasks-for-a-first-contribution names small tasks and the label https://github.com/agamemnon-coder/x402-business-agents/labels/good%20first%20issue |
+| `require_2FA` | Met (after step 2) | The only account that can change the repository is the maintainer's GitHub account, with two-factor authentication on; so has the Cloudflare account that serves the site. Checked by the owner on <the date you check>. |
+| `secure_2FA` | Met (after step 2) | The maintainer's 2FA uses an authenticator app or a security key or passkey; SMS is not the only method. Checked by the owner on <the date you check>. |
+| `code_review_standards` | Met | https://github.com/agamemnon-coder/x402-business-agents/blob/main/CONTRIBUTING.md#code-review: how a review is done, what the reviewer checks and what makes a change acceptable; the process: https://github.com/agamemnon-coder/x402-business-agents/blob/main/GOVERNANCE.md#how-a-change-is-proposed-reviewed-and-merged |
+| `two_person_review` | **Unmet** | One maintainer, whose own pull requests merge after CI without a second person's review; CI, Dependabot and AI assistants are not counted as reviewers. https://github.com/agamemnon-coder/x402-business-agents/blob/main/GOVERNANCE.md#how-a-second-maintainer-joins |
+| `build_reproducible` | Met | The release artefact is the source tarball, a git archive of the tag, rebuilt from the tag byte for byte and checked every night against the latest release: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/release-verification.md |
+| `test_invocation` | Met | npm test (vitest run) after npm ci; npm run test:coverage adds coverage. https://github.com/agamemnon-coder/x402-business-agents/blob/main/CONTRIBUTING.md#before-you-open-a-pull-request |
+| `test_continuous_integration` | Met | Every push to main and every pull request runs the test suite, type checks, lint, browser checks, the model check, REUSE and the security scans: https://github.com/agamemnon-coder/x402-business-agents/blob/main/.github/workflows/ci.yml |
+| `test_statement_coverage90` | Met | 92.0% of statements of the product (vitest with V8 coverage), with the method and the gaps: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/coverage.md |
+| `test_branch_coverage80` | Met | 81.9% of branches, same tool and scope: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/coverage.md |
+| `crypto_used_network` | Met | Every call to a partner is HTTPS and the hosted pages are served over HTTPS with HSTS; the runner's local pages answer loopback only. https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/requirements.md#cryptography |
+| `crypto_tls12` | Met | All TLS goes through Node.js's and Cloudflare's TLS stacks, which support TLS 1.2 and 1.3; nothing lowers the minimum. |
+| `hardened_site` | Met | CSP, HSTS, nosniff and X-Frame-Options on both sites, asserted in test/security-headers.test.ts; Mozilla HTTP Observatory A+ on both, checked nightly: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/observatory.md |
+| `security_review` | Met | Security reviews of the design and code against the requirements (https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/requirements.md) and the trust boundaries (https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security.md#trust-boundaries), by the maintainer with tools and by hand in November 2026: the threat model, the sweep of 15 November, the hardening review of 19 November, the zero-trust analysis (https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/zero-trust.md) and the red team of the public API. No outside firm has audited the project. |
+| `hardening` | Met | https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/requirements.md#hardening: a strict CSP, HSTS and the other headers, rate and size limits, the signed terms' hash checked before any outside call, least-privilege CI with pinned Actions. |
+| `dynamic_analysis` | Met | Property-based fuzzing with fast-check (every property before each release, each at a low count in CI on every pull request) and coverage-guided fuzzing with Jazzer.js on the parsers: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/fuzzing.md, https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/fuzzing-coverage-guided.md |
+| `dynamic_analysis_enable_assertions` | Met | The run-time checks (explicit throws, zod schemas, the money invariants) are always on, in production as under test: https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/fuzzing.md |
+
+On the other levels' forms, the two fields this page is asked to settle:
+
+| Form | Criterion | Select | Paste |
+|---|---|---|---|
+| silver (and gold: the same field) | `bus_factor` | **Unmet** | as in the table above |
+| passing | `version_semver` | Met | Every release from v1.2.0 on is numbered with Semantic Versioning 2.0.0 (MAJOR.MINOR.PATCH): https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/releasing.md#version-numbers-semantic-versioning-from-v120. The two tags before it, v1.0-submission and v1.1-submission, mark the hackathon submission and stay as they were. |
 
 ## What blocks gold (30 November 2026)
 
 Read again on 30 November 2026, with the repository's settings read through GitHub's read-only API (the ruleset
-*main protection*, id 27665711: active, no bypass actors, a pull request required with **0 approving reviews**, 11
-required checks). The blockers have not changed since 19 November, and none of them can be closed by a commit:
+*main protection*, id 27665711: active, no bypass actors, a pull request required with **0 approving reviews**, 13
+required checks as read again on 2 December 2026). The blockers have not changed since 19 November, and none of them can be closed by a commit:
 
 | Blocker | Gold criteria it keeps Unmet | Today | What closes it |
 |---|---|---|---|
@@ -145,7 +189,12 @@ What changed since 19 November and is no longer in the way:
 | `contributors_unassociated` | MUST | One significant contributor; automated update pull requests and the AI coding assistant the maintainer directs are not unassociated contributors. | Two significant contributors from different organisations. |
 | `two_person_review` | MUST | The maintainer's own pull requests are merged without a second person's review; CI is the only second check. | A second maintainer reviews at least half of the changes before release; the ruleset on `main` then requires an approving review. |
 
-## SLSA Build Level 3: from the next release on
+## SLSA Build Level 3: how it came
+
+> [!NOTE]
+> Done since 30 November 2026: the releases pass `slsa-verifier` with their tag pinned, checked again every night
+> ([release-verification.md](release-verification.md)). This section is the record of how it was chosen on 19
+> November and what it covers.
 
 On 19 November 2026 the owner chose the SLSA project's generic generator
 (`slsa-framework/slsa-github-generator`, `generator_generic_slsa3.yml`) for SLSA Build Level 3 provenance, accepting
@@ -159,10 +208,9 @@ attestations (`actions/attest`, pinned by SHA) next to it.
 
 What this gives, and from when:
 
-- **From the next release on** (the first release built by `release.yml` with this change, once it is on `main` and
-  in the tagged commit), the release also carries
-  `x402-business-agents-<tag>.slsa3.intoto.jsonl`: SLSA Build L3 provenance for the source tarball and the bill of
-  materials, signed by the generator's own isolated workflow. It is checked with `slsa-verifier verify-artifact`
+- **Every release built by `release.yml` since the change** (v1.4.0 and v1.5.0 on; v1.3.2's provenance names its
+  branch, not its tag) carries `x402-business-agents-<tag>.slsa3.intoto.jsonl`: SLSA Build L3 provenance for the
+  source tarball and the bill of materials, signed by the generator's own isolated workflow. It is checked with `slsa-verifier verify-artifact`
   ([security/README.md](README.md#verify-a-release), step 6).
 - **Not retroactively.** `v1.2.0` was released before this change: it has the Sigstore-signed provenance of
   `actions/attest`, not SLSA Build L3 provenance, and no SLSA Build level is claimed for it.
@@ -222,7 +270,7 @@ The maintainer's GitHub two-factor authentication uses an authenticator app (TOT
 
 #### `code_review_standards` (MUST): **Met**
 
-https://github.com/agamemnon-coder/x402-business-agents/blob/main/CONTRIBUTING.md#code-review: how a review is done (CI green first, the whole diff read with the pull request template), what the reviewer must check (behaviour and its tests, money and approval rules, input parsing, secrets and live calls, claims backed by a record, dependencies, style), and what makes a change acceptable (CI green, every point holding, commits signed off, every comment answered); the process around it is https://github.com/agamemnon-coder/x402-business-agents/blob/main/GOVERNANCE.md#how-a-change-is-proposed-reviewed-and-merged.
+https://github.com/agamemnon-coder/x402-business-agents/blob/main/CONTRIBUTING.md#code-review: how a review is done (CI green first, the whole diff read with the pull request template), what the reviewer must check (behaviour and its tests, money and approval rules, input parsing, secrets and live calls, claims backed by a record, dependencies, style), and what makes a change acceptable (CI green, every point holding, every comment answered). CONTRIBUTING also asks for a DCO sign-off on each commit; the sign-off check is advisory and most commits carry none (59 of the last 60 on 2 December 2026), so it is not claimed here; the process around it is https://github.com/agamemnon-coder/x402-business-agents/blob/main/GOVERNANCE.md#how-a-change-is-proposed-reviewed-and-merged.
 
 #### `two_person_review` (MUST): **Unmet**
 
@@ -252,7 +300,7 @@ Measured with the same FLOSS tool and scope on 20 November 2026: 81.9% of branch
 
 #### `crypto_used_network` (MUST): **Met**
 
-Every call to a partner (Airwallex, Alta (formerly Metal), Anthropic, T:0) is HTTPS, and the hosted pages are served over HTTPS only, with HSTS. The only plain-HTTP servers are the runner's local pages, which answer loopback addresses only; no insecure protocol is offered on the network (https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/requirements.md#cryptography).
+Every call to a partner (Airwallex, Alta (formerly Metal), Anthropic, T:0) is HTTPS, and the hosted pages are served over HTTPS, with HSTS; since the v1.7.0 deploy, a request over plain http is sent to https (301) before anything runs (https://github.com/agamemnon-coder/x402-business-agents/blob/main/src/lib/httpsRedirect.ts). The only plain-HTTP servers are the runner's local pages, which answer loopback addresses only; no insecure protocol is offered on the network (https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/requirements.md#cryptography).
 
 #### `crypto_tls12` (MUST): **Met**
 

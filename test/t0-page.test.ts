@@ -11,7 +11,7 @@ import { PLATFORM_FACTS_FILE, PLATFORM_RUN_FILE, productTiles, tilesCountWords, 
 import { airiRun } from "../src/redesign/airiRun.js";
 import { REPO_BLOB, metalStory } from "../src/redesign/metalStory.js";
 import { ICC_LINE, builtOnHtml, builtOnItems } from "../src/redesign/partners.js";
-import { agentRun } from "../src/redesign/run.js";
+import { agentRun, longRun } from "../src/redesign/run.js";
 import { T0_CSS, T0_FIRST_RECORD, T0_JOURNAL_RECORD, T0_LABEL, T0_READBACK_RECORD, T0_SECOND_RECORD, T0_USE, balances, ownerFunding, t0Data, t0Journal, t0Platform, t0Refusals, t0Rows } from "../src/redesign/t0Page.js";
 import { t0CloseFacts } from "../src/redesign/t0CloseTile.js";
 import { esc } from "../src/redesign/ui.js";
@@ -132,9 +132,10 @@ describe("the Built on strip", () => {
     const latestDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(latest.started_at));
     expect(items.map((i) => i.proof)).toEqual([
       `${tilesCountWords(productTiles(run), true, wallFeatures())}, each run dated`, `${st.payments.total} payments on testnet (main run)`, `${latestPaid} paid in the ${latestDay} run (${settled} paid across 4 Visa runs)`,
-      `${run.record.snapshot.agent_stats.reduce((n, a) => n + a.decisions, 0)} decisions (main run)`, `${t0Data().journal!.posted} journal entries (main run)`, `${st.payments.sales} requests sold, ${st.payments.purchases} bought (main run)`,
+      // 2 Dec (one set of headline numbers): Claude by the 20 Nov long run, in the words Home and /proof use.
+      `${longRun()!.byClaude} decisions by Claude in the 20 Nov long run`, `${t0Data().journal!.posted} journal entries (main run)`, `${st.payments.sales} requests sold, ${st.payments.purchases} bought (main run)`,
     ]);
-    expect(items.map((i) => i.proof)).toEqual(["10 Airwallex features plus Airi (beta), each run dated", "86 payments on testnet (main run)", "1 paid in the 14 Nov run (6 paid across 4 Visa runs)", "24 decisions (main run)", "95 journal entries (main run)", "41 requests sold, 41 bought (main run)"]);
+    expect(items.map((i) => i.proof)).toEqual(["10 Airwallex features plus Airi (beta), each run dated", "86 payments on testnet (main run)", "1 paid in the 14 Nov run (6 paid across 4 Visa runs)", "111 decisions by Claude in the 20 Nov long run", "95 journal entries (main run)", "41 requests sold, 41 bought (main run)"]);
     // #216 (12 Nov): ICC spelled out in the footer.
     expect(ICC_LINE).toBe("Visa Intelligent Commerce Connect (access requested)");
   });

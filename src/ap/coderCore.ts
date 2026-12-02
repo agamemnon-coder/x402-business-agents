@@ -10,7 +10,7 @@
 import { z } from "zod";
 import { plainReason, REASON_MAX_CHARS, sentenceCount } from "../agents/timingCore.js";
 import { apiInputSchema } from "../agents/toolSchema.js";
-import { dayForms, moneyForPeople, strayIn, type Given } from "../../worker/src/agentLine.js";
+import { dayForms, moneyForPeople, strayIn, type Given } from "./lineFacts.js";
 import { amountsIn, amountsOn, cleanText, KNOWN_CODES, labelled, type ApReading } from "./reading.js";
 
 // ── The case ──

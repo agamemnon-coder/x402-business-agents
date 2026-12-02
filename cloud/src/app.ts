@@ -6,7 +6,8 @@ import { withBaseline } from "./baseHeaders.js";
 import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
-import { approveRecovery, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
+import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
+import { vetoRefusal } from "./continuity.js";
 import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
@@ -64,7 +65,8 @@ import { noteRequest } from "./try/metrics.js";
 import { stageApproved } from "./try/stage.js";
 import { demoEnd, DEMO_SLUG, ensureDemoCompany, guestSession, isDemoTenant } from "./guest/guest.js";
 import { dashboard } from "./dashboard.js";
-import { claudeRoutes, isClaudePath, isMcpPath, mcpChallenge } from "./claude/routes.js";
+import { claudeRoutes, ICON_PATHS, isClaudePath, isMcpPath, mcpChallenge } from "./claude/routes.js";
+import { mcpHelpPage, wantsHtml } from "./claude/connectPage.js";
 import type { AwxReadPort } from "./claude/awxCodemode.js";
 import { agentsOf, bookingsOf, journalOf, tokenisation } from "./consoleData.js";
 import { partnerRailsOf } from "./partnerRails.js";
@@ -97,6 +99,8 @@ export interface CloudEnv {
   adminTokenSha256: string;
   /** The platform admin keys (the Worker secret ADMIN_KEYS; ./adminKeys.ts): named, scoped, expiring; only their hashes. */
   adminKeys?: string;
+  /** The Worker secret PURSER_CLOUD_CARD_KEY that signs the A2A Agent Card (./cardSignature.ts); absent: served unsigned. */
+  agentCardKey?: string;
   /** The passkey relying party: the cloud's own host and origin. */
   rpId: string;
   origin: string;
@@ -257,6 +261,13 @@ async function readCapped(req: Request, maxBytes: number): Promise<string> {
 
 /** A body that does not say it is JSON (ASVS V13.1.5, V13.2.5): refused with 415 before a byte of it is read. */
 export class UnsupportedMediaType extends Error {}
+/** A body of one of `types` (text/csv for shadow mode), read capped; any other type is refused with 415 before it is read. */
+async function textBody(c: Ctx, types: readonly string[], maxBytes: number): Promise<string> {
+  const type = (c.req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (!types.includes(type)) throw new UnsupportedMediaType(`send the body with Content-Type: ${types.join(" or ")}`);
+  if (Number(c.req.headers.get("content-length") ?? 0) > maxBytes) throw new BadRequest(`the body is larger than ${maxBytes} bytes`);
+  return readCapped(c.req, maxBytes);
+}
 /** application/json, with any parameters (a charset), in any case; nothing else (not text/json, not application/jsonp). */
 export const isJsonType = (v: string | null): boolean => /^application\/json\s*(?:;|$)/i.test((v ?? "").trim());
 
@@ -380,12 +391,23 @@ async function confirmApproval(c: Ctx, confirmation: ConfirmationMessage, cooldo
       }
     }
     if (verdict.delivered && !verdict.failed && !verdict.capped) return;
-    const detail = { what: "confirmation_undelivered", proposal: confirmation.proposal_id, sent: String(verdict.sent), failed: String(verdict.failed), capped: String(verdict.capped), held: held ? "yes" : "no", reason: verdict.reason };
-    await recordSecurityEvent(c.env.sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", route: null, status: null, ip: null, detail }, c.now, alarmRules(c.env.securityAlarms));
+    const alarm = confirmationRaisesAlarm(tenantId, verdict, error);
+    const detail = { what: "confirmation_undelivered", proposal: confirmation.proposal_id, sent: String(verdict.sent), failed: String(verdict.failed), capped: String(verdict.capped), held: held ? "yes" : "no", reason: verdict.reason, ...(alarm ? {} : { alarm: "no: a /try company has no alert target" }) };
+    await recordSecurityEvent(c.env.sql, { kind: "integrity.alarm", tenant: tenantId, actor: "purser", route: null, status: null, ip: null, detail }, c.now, alarm ? alarmRules(c.env.securityAlarms) : []);
     await tellEveryOwner(c.env, tenantId, { kind: verdict.delivered ? "confirmation.partly_undelivered" : "confirmation.undelivered", actor: "purser", detail: { proposal: confirmation.proposal_id, sent: detail.sent, failed: detail.failed, capped: detail.capped, held: detail.held }, hook: "security.confirmation_undelivered" }, c.now);
   })();
   if (c.env.waitUntil) c.env.waitUntil(work);
   else await work;
+}
+
+/**
+ * Whether an undelivered confirmation raises an alarm: always, except on a /try visitor's test company that has no
+ * alert target at all, where it is what every approval does (v1.7.0: it filled the live demo's alarm count). A delivery
+ * that failed or was capped, or an error, is an alarm on any company.
+ */
+export function confirmationRaisesAlarm(tenantId: string, verdict: { sent: number; failed: number; capped: number }, error: string | null): boolean {
+  const noTarget = !error && verdict.sent === 0 && verdict.failed === 0 && verdict.capped === 0;
+  return !(noTarget && isTryTenant(tenantId));
 }
 
 /** What a confirmation's deliveries add up to: delivered when at least one target got it. */
@@ -417,6 +439,14 @@ async function tellRemoved(c: Ctx, channel: "whatsapp" | "email" | "slack" | "te
     text: `An owner of ${company} removed this ${channel === "email" ? "address" : channel === "whatsapp" ? "number" : "channel"} from Purser's payment alerts at ${at} UTC. It no longer hears when a payment waits for the CFO, or what was approved. If you did not expect this, tell the company's other owners now. This message approves nothing and carries no link.`,
   }, `removed:${c.caller!.tenantId}:${key}`);
   logEvent(r?.ok ? "info" : "warn", "alert.removed_told", { tenant: c.caller!.tenantId, channel, to: maskTarget(channel, target), status: r ? r.status : "no_provider" });
+}
+
+/** Who may see and stop the company's recoveries (GET /v1/recovery, POST /v1/recovery/{request}/cancel); throws when not. */
+async function mayStopRecovery(c: Ctx): Promise<void> {
+  const caller = c.caller!;
+  const keys = caller.role !== "owner" && caller.kind === "session" && caller.scopes.has("approve") && c.env.engine ? (await c.env.engine(caller.tenantId).status()).passkeys ?? [] : [];
+  const no = vetoRefusal(caller, keys);
+  if (no) throw new AuthError(403, no);
 }
 
 async function tellOwners(c: Ctx, kind: string, detail: Record<string, string | null>): Promise<void> {
@@ -455,11 +485,12 @@ async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string
 }
 
 export const ROUTES: Route[] = [
-  { method: "GET", path: "/v1/health", summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and the security alarms raised in the last 24 hours per rule (security.alarms_24h; no company's data); 503 when something is down.", need: "public", run: async (c) => {
+  { method: "GET", path: "/v1/health", summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and whether any security alarm was raised in the last 24 hours (security.ok: false when one was, or when the database does not answer; how many and which rule only in the platform operator's security log); 503 when something is down.", need: "public", run: async (c) => {
     const h = await cloudHealth(c.env.sql, c.env.blobs, c.env.version ?? "dev");
-    // The security log's alarms of the last 24 hours (./securityLog.ts): counts per rule, no company, no address.
-    let security: Record<string, unknown> = { alarms_24h: null };
-    try { const a = await securityAlarms(c.env.sql, c.now); security = { alarms_24h: a.last_24h, rules: a.rules }; } catch { /* the database is down: d1 says so */ }
+    // The security log's alarms of the last 24 hours (./securityLog.ts), as one boolean (v1.7.0): counts per rule told
+    // anyone how near a threshold their own attempts were. The rows stay behind the platform admin's key.
+    let security = { ok: false };
+    try { security = { ok: (await securityAlarms(c.env.sql, c.now)).last_24h === 0 }; } catch { /* the database is down: d1 says so */ }
     // Which commit runs here and when it was built (scripts/deploy.ts stamps them; ASVS V1.14.4).
     return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security });
   } },
@@ -632,7 +663,8 @@ export const ROUTES: Route[] = [
       throw e;
     }
   } },
-  { method: "GET", path: "/v1/openapi.json", summary: "This API, as OpenAPI 3.1.", need: "public", run: async (c) => json(200, openApi(c.env.origin)) },
+  // 2 Dec (speed): the same document for every caller, nothing personal in it: kept five minutes.
+  { method: "GET", path: "/v1/openapi.json", summary: "This API, as OpenAPI 3.1.", need: "public", run: async (c) => { const r = json(200, openApi(c.env.origin)); r.headers.set("cache-control", "public, max-age=300"); return r; } },
   { method: "GET", path: "/v1/openapi.read.json", summary: "The read API alone (every GET a read-scoped key may call), as OpenAPI 3.1.", need: "public", run: async (c) => json(200, openApi(c.env.origin, { readOnly: true })) },
   { method: "GET", path: "/v1/export/csv/{format}/{kind}", summary: "Supplier invoices (kind bills: xero, quickbooks, exact) or ledger journals (kind journals: xero, exact) as a CSV file in that product's import columns; from and to (days) narrow it. A format export, not a live integration: the file is imported by a person.", need: "read", run: async (c) => {
     const [format, kind] = c.params as [string, string];
@@ -718,6 +750,21 @@ export const ROUTES: Route[] = [
     await tellEveryOwner(c.env, tenantId, { kind: "recovery.issued", actor: `platform:${by}`, hook: "security.recovery_issued",
       detail: { owner: req.owner_id, recovery_key: key.id, request: c.params[1]!, check: req.check, requested_by: req.requested_by, approved_by: by, expires_at: key.expires_at } }, c.now);
     return json(201, { recovery_key: key.key, key_id: key.id, owner_id: req.owner_id, requested_by: req.requested_by, approved_by: by, expires_at: key.expires_at, note: "shown once; good for one day and one passkey enrolment of this owner; give it to the owner over the channel that was checked" });
+  } },
+
+  // 2 Dec (approver continuity, docs/security/approver-continuity.md): a recovery is stopped from inside the company, by an
+  // owner (the owner being recovered too: they are best placed to see a recovery they did not ask for) or an approver whose
+  // own key is past its cooling-off (./continuity.ts vetoRefusal), with a fresh passkey assertion.
+  { method: "GET", path: "/v1/recovery", summary: "The company's owner recoveries that can still be stopped: each request waiting for its second platform admin (awaiting_second_admin) or approved with its one-day recovery key not redeemed yet (issued_not_redeemed); who asked, how the owner was checked, until when. An owner, or an approver whose own approval key is past its cooling-off; never a key.", need: "read", run: async (c) => {
+    await mayStopRecovery(c);
+    return json(200, { items: await companyRecoveries(c.env.sql, c.caller!.tenantId, c.now) });
+  } },
+  { method: "POST", path: "/v1/recovery/{request}/cancel", summary: "Cancel an owner recovery from inside the company, after a fresh passkey assertion (x-purser-step-up): a request still waiting for its second admin can no longer be approved; an issued recovery key not redeemed yet is revoked, with any invite it started. An owner, or an approver whose own approval key is past its cooling-off; never a key. Every owner and the webhook are told. Answers { cancelled, owner_id, was, recovery_key_revoked }; 409 when it can no longer be stopped here (expired, cancelled or redeemed: a recovered approval key cools off, and POST /v1/engine/passkeys/{credential}/revoke stops it).", need: "read", run: async (c) => {
+    await mayStopRecovery(c);
+    if (!(await freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }))) throw new StepUpRequired();
+    const r = await cancelRecovery(c.env.sql, { tenantId: c.caller!.tenantId, id: c.params[0]!, by: c.caller!.user!, now: c.now });
+    await tellOwners(c, "recovery.cancelled", { request: c.params[0]!, owner: r.owner_id, was: r.was, recovery_key_revoked: r.recovery_key_revoked ? "yes" : "no" });
+    return json(200, { cancelled: c.params[0]!, owner_id: r.owner_id, was: r.was, recovery_key_revoked: r.recovery_key_revoked });
   } },
 
   { method: "POST", path: "/v1/auth/challenge", summary: "Start a passkey sign-in: a one-time challenge for the company.", need: "public", run: async (c) => {
@@ -1098,6 +1145,8 @@ export const ROUTES: Route[] = [
       try {
         const gone = await c.env.engine(c.caller!.tenantId).forgetPasskey(id);
         if (gone.revoked) await tellOwners(c, "approval_key.removed", { person: id, reason: "erased", revoked: String(gone.revoked) });
+        // What they signed that had not run went back for a new signature by someone still at the company.
+        if (gone.voided?.length) await tellOwners(c, "approval.voided", { person: id, reason: "erased", proposals: gone.voided.join(" ") });
       } catch (e) {
         engineFailed = true;
         logEvent("error", "erase_engine_failed", { error: e instanceof Error ? e.message : String(e) }, c.now);
@@ -1145,7 +1194,7 @@ export const ROUTES: Route[] = [
   } },
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
-  ...engineRoutes<Ctx>({ json, err, body, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, confirmed: confirmApproval }),
+  ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, confirmed: confirmApproval }),
   ...edgeRoutes<Ctx>({ json, err }),
 
   // The hands-on demo's engine routes (cloud/src/try/engineRoutes.ts): one block, the caller's own company only.
@@ -1296,6 +1345,15 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (!candidates.length) return err(404, "no such route");
     const hit = candidates.find((x) => x.r.method === req.method);
     if (!hit) {
+      // A browser opening /mcp gets a short help page (./claude/connectPage.ts mcpHelpPage), not a JSON download; an MCP
+      // client's GET (it accepts text/event-stream or JSON, never text/html) keeps the 405 below.
+      if (req.method === "GET" && isMcpPath(url.pathname) && wantsHtml(req.headers.get("accept"))) return mcpHelpPage(env.origin, url.pathname);
+      // HEAD on Purser's icons (a browser's or a checker's favicon probe, site audit 2 Dec): the GET's headers, no body.
+      const icon = req.method === "HEAD" && ICON_PATHS.includes(url.pathname) ? candidates.find((x) => x.r.method === "GET" && x.r.need === "public") : undefined;
+      if (icon) {
+        const got = await icon.r.run({ env, req, url, now, params: icon.p!, caller: null, db: null, audit } as Ctx);
+        return new Response(null, { status: got.status, headers: got.headers });
+      }
       // Allow (RFC 9110 section 15.5.6): the methods this path takes.
       const methods = [...new Set(candidates.map((x) => x.r.method))];
       const refused = err(405, `use ${methods.join(" or ")}`);

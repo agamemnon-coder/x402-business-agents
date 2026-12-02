@@ -1,0 +1,39 @@
+# Dead code (2 December): knip (pinned in package.json, configured in knip.jsonc) reads the whole TypeScript project
+# from its entry points (the CLIs, the scripts, Purser Cloud's Worker, the relay Worker, the tests) and fails when a
+# file, an export, an exported type, a dependency or a binary is not used by anything. The repository passed it with
+# nothing left when this was added, so any new finding fails the job: remove the dead code, or, when it is used in a
+# way knip cannot see, say so in knip.jsonc with the reason. Nothing is built or run but knip itself; no secret is used.
+# It is its own workflow, not a job of ci.yml, because /proof and /security list ci.yml's jobs one by one.
+name: knip
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  unused:
+    name: unused files, exports and dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # --ignore-scripts: knip only reads the source; no dependency's install script runs.
+      - run: npm ci --ignore-scripts
+      - name: knip (fails on any unused file, export, type or dependency)
+        run: npm run knip

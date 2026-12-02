@@ -17,6 +17,7 @@ import { approveWithinLimit, beginExecution, closeAsStale, closeBlocked, createP
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { createBatch } from "../src/policy/batch.js";
 import { blockedApprovals } from "../src/policy/blocked.js";
+import { ensureSecondKeyTables, factorsOf } from "../src/policy/secondKey.js";
 import { useCheckpointKey, type CheckpointFixture } from "./support/checkpointKey.js";
 
 const T0 = new Date("2026-11-20T10:00:00Z");
@@ -64,7 +65,7 @@ describe("the execution guard: expiry", () => {
     const db = withTestDefaults(openDb(":memory:"));
     approved(db);
     beginExecution(db, "P-0001", () => {}, T0);
-    resuming.add("P-0001");
+    resuming.add(db, "P-0001");
     const late = new Date("2026-11-20T11:00:00Z");
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, late))).toBeNull();
     expect(status(db)).toBe("EXECUTING");
@@ -89,7 +90,7 @@ describe("the execution guard: the run itself", () => {
     expect(status(db)).toBe("EXECUTING");
     expect(events(db, "proposal.executing").map((e) => [e.actor, JSON.parse(e.payload_json)])).toEqual([["system", { terms_sha256: p.hash }]]);
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, T0))).toBe("P-0001 is EXECUTING, not approved");
-    resuming.add("P-0001");
+    resuming.add(db, "P-0001");
     let checked = false;
     expect(beginExecution(db, "P-0001", () => { checked = true; }, T0)).toEqual(p.terms);
     expect(checked).toBe(true); // a resume still runs the executor's preconditions
@@ -137,7 +138,7 @@ describe("the execution guard: the audit log", () => {
     db.exec("DROP TRIGGER audit_log_no_update");
     db.prepare("UPDATE audit_log SET payload_json = '{}' WHERE seq = 1").run();
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, T0))).toMatch(/ledger_tampered|EXECUTING, not approved/);
-    resuming.add("P-0001");
+    resuming.add(db, "P-0001");
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, T0))).toBeNull();
   });
 });
@@ -352,7 +353,7 @@ describe("the hub gate in the execution guard (HUB_DECISIONS_ENABLED)", () => {
     expect(blockedApprovals(db, T0)).toEqual([]);
     // EXECUTED is refused by the guard as not approved, before the hub is asked; a restart's resume is not gated again.
     expect(thrown(() => beginExecution(db, "P-0002", () => {}, T0))).toBe("P-0002 is EXECUTED, not approved");
-    resuming.add("P-0003");
+    resuming.add(db, "P-0003");
     expect(thrown(() => beginExecution(db, "P-0003", () => {}, T0))).toBeNull();
     // A failed run's retry is gated like a first run, and its refusal recorded.
     expect(thrown(() => beginExecution(db, "P-0004", () => {}, T0))).toMatch(/^hub gate: /);
@@ -378,7 +379,7 @@ describe("the checkpoint gate in the execution guard", () => {
     expect(writeCheckpoint(db)).toMatchObject({ ok: true });
     cut(db);
     expect(thrown(() => beginExecution(db, "P-0001", () => {}, T0))).toMatch(/^P-0001: audit_checkpoint_mismatch: .*payment/);
-    resuming.add("P-0002");
+    resuming.add(db, "P-0002");
     expect(thrown(() => beginExecution(db, "P-0002", () => {}, T0))).toBeNull();
   });
   it("checks a policy change that loosens any one of its changes, and runs one that only tightens", () => {
@@ -476,6 +477,13 @@ describe("a high-risk payment (the second key) in decide()", () => {
     return db;
   };
   const RISK = ["amount at or above EUR 100.00", "new payee (never paid before)"];
+  /** Max's keys as the ledger holds them: a factor counts only from an active key (2 Dec, approver continuity). */
+  const keysOfMax = (db: DB) => {
+    ensureSecondKeyTables(db);
+    const at = ALONE_AT.toISOString();
+    db.prepare("INSERT INTO passkeys (credential_id, public_key, counter, rp_id, origin, label, registration_json, enrolled_at, status) VALUES ('cred-face', 'pk', 0, 'rp', 'o', 'max', '{}', ?, 'ACTIVE')").run(at);
+    db.prepare("INSERT INTO security_keys (credential_id, public_key, counter, rp_id, origin, label, registration_json, enrolled_at, status) VALUES ('cred-yubi', 'sk', 0, 'rp', 'o', 'max', '{}', ?, 'ACTIVE')").run(at);
+  };
 
   it("refuses a typed approval even with a credential handed in, naming every reason", () => {
     const db = highRiskWorld();
@@ -487,6 +495,7 @@ describe("a high-risk payment (the second key) in decide()", () => {
 
   it("records the passkey (the default factor) as one of two keys, and approves with the security key", () => {
     const db = highRiskWorld();
+    keysOfMax(db);
     const p = payment(db, "P-0001");
     expect(byPasskey(db, p.id, p.hash, "max", "cred-face")).toBe("PENDING_APPROVAL");
     expect(payload(db, "proposal.factor_signed", p.id)).toEqual([["human", {
@@ -495,6 +504,24 @@ describe("a high-risk payment (the second key) in decide()", () => {
     }]]);
     expect(byPasskey(db, p.id, p.hash, "max", "cred-yubi", { factor: "security_key" })).toBe("APPROVED");
     expect(db.prepare("SELECT approver FROM approvals WHERE proposal_id = ?").get(p.id)).toEqual({ approver: "max (passkey and security key)" });
+  });
+
+  it("a factor counts only while its key is active: a revoked key's factor is refused, and one revoked after it signed no longer completes the pair", () => {
+    const db = highRiskWorld();
+    keysOfMax(db);
+    const p = payment(db, "P-0001");
+    expect(byPasskey(db, p.id, p.hash, "max", "cred-face")).toBe("PENDING_APPROVAL");
+    db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = 'cred-face'").run();
+    expect(factorsOf(db, p.id, p.hash, "max")).toEqual({ passkey: null, securityKey: null });
+    expect(byPasskey(db, p.id, p.hash, "max", "cred-yubi", { factor: "security_key" })).toBe("PENDING_APPROVAL");
+    expect(status(db, p.id)).toBe("PENDING_APPROVAL");
+    // The factor rows stay on record; only active keys' count.
+    expect(db.prepare("SELECT credential_id FROM second_factors WHERE proposal_id = ? ORDER BY credential_id").all(p.id)).toEqual([{ credential_id: "cred-face" }, { credential_id: "cred-yubi" }]);
+    const q = payment(db, "P-0002");
+    db.prepare("UPDATE security_keys SET status = 'REVOKED' WHERE credential_id = 'cred-yubi'").run();
+    expect(thrown(() => byPasskey(db, q.id, q.hash, "max", "cred-yubi", { factor: "security_key" }))).toBe("this security key is not an active key: it signs nothing for P-0002");
+    expect(thrown(() => byPasskey(db, q.id, q.hash, "max", "cred-face"))).toBe("this passkey is not an active key: it signs nothing for P-0002");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM second_factors WHERE proposal_id = ?").get(q.id)).toEqual({ n: 0 });
   });
 
   it("is rejected with a typed prefix; and any payment may be rejected with a security key alone", () => {

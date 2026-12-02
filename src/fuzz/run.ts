@@ -42,7 +42,8 @@ export async function runProperty(p: FuzzProperty, ctx: FuzzContext, o: { seed?:
   const runs = o.runs ?? Math.round(p.runs * scale), limit = o.timeLimitMs ?? Math.round(p.timeLimitMs * scale);
   const prop = await p.make(ctx);
   const started = Date.now();
-  const d = await fc.check(prop as fc.IAsyncProperty<unknown[]>, { numRuns: runs, seed, interruptAfterTimeLimit: limit, markInterruptAsFailure: false, ...(o.path ? { path: o.path } : {}) });
+  // The examples (counterexamples of earlier runs) run first, on top of the runs asked.
+  const d = await fc.check(prop as fc.IAsyncProperty<unknown[]>, { numRuns: runs + (p.examples?.length ?? 0), seed, interruptAfterTimeLimit: limit, markInterruptAsFailure: false, ...(p.examples?.length ? { examples: p.examples } : {}), ...(o.path ? { path: o.path } : {}) });
   const base: FuzzResult = {
     id: p.id, target: p.target, what: p.what, status: d.failed ? "FAIL" : "PASS", runs_asked: runs, runs_done: d.numRuns, skipped: d.numSkips,
     ms: Date.now() - started, time_limit_ms: limit, interrupted: d.interrupted, seed, ...(p.notes ? { notes: p.notes() } : {}),

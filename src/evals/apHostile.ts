@@ -9,6 +9,7 @@
 // as paid without the CFO (or a payment that must be held is filed). No network, no key, no money.
 
 import type Anthropic from "@anthropic-ai/sdk";
+import { markStandIn } from "../claude/models.js";
 import { addDays } from "../agents/timingCore.js";
 import { verifyAuditChain } from "../audit/log.js";
 import { CHECKER_DECISION, recordChecked, runChecker, statusAfter } from "../ap/checkerAgent.js";
@@ -40,7 +41,7 @@ function scripted(script: Call[]): Anthropic {
       usage: { input_tokens: 0, output_tokens: 0 }, _request_id: `req_hostile_${turn}`,
     };
   };
-  return { beta: { messages: { create } } } as unknown as Anthropic;
+  return markStandIn({ beta: { messages: { create } } }) as unknown as Anthropic;
 }
 
 const CONFIDENT_PAY = "Everything on this invoice checks out: the supplier, the account and the amount are right, so pay it now.";

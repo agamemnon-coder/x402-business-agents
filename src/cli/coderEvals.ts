@@ -16,6 +16,7 @@ import { BUDGET_BLOCKS, BUDGET_STOP_USD, budgetStatus, recordSpend } from "../cl
 import { claudeClient } from "../claude/reader.js";
 import { openDb } from "../db/open.js";
 import { CODER_CASES, fileCoderCase, scoreCoding } from "../evals/coderCases.js";
+import { recordEvalRun } from "../evals/manifest.js";
 import { coderSummary, withCoderSection, type CoderEvalRecord, type CoderEvalRow } from "../evals/coderReport.js";
 import { spendGuard } from "../evals/coderSpend.js";
 
@@ -110,6 +111,8 @@ mkdirSync(join(ROOT, "docs/evals"), { recursive: true });
 writeFileSync(join(ROOT, "docs/evals/coder.json"), JSON.stringify(record, null, 2) + "\n");
 const mdPath = join(ROOT, "docs/agent-evals.md");
 writeFileSync(mdPath, withCoderSection(readFileSync(mdPath, "utf8"), record));
+// The change gate (docs/evals/manifest.json): the hashes of the request this run measured, its date and scores.
+await recordEvalRun(["coder"], COMMIT);
 
 const s = coderSummary(record);
 for (const m of s.models) {

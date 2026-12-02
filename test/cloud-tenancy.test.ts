@@ -101,7 +101,10 @@ describe("two companies", () => {
     expect(withId.filter((r) => r.path.startsWith("/v1/engine/")).map((r) => `${r.method} ${r.path}`)).toEqual([
       // 30 Nov: the AP clerk's work on a held invoice (a note, a call-back asked for, a call-back recorded).
       "POST /v1/engine/invoices/{id}/notes", "POST /v1/engine/invoices/{id}/callback-request", "POST /v1/engine/invoices/{id}/callback-confirmed",
-      "POST /v1/engine/invoices/{id}/pay", "GET /v1/engine/proposals/{id}", "POST /v1/engine/proposals/{id}/approve",
+      "POST /v1/engine/invoices/{id}/pay", "GET /v1/engine/proposals/{id}",
+      // v1.7.0: the bank file a payment was executed as (the approver's only) and a payment's authorisation dossier.
+      "GET /v1/engine/proposals/{id}/bank-file", "GET /v1/engine/proposals/{id}/dossier",
+      "POST /v1/engine/proposals/{id}/approve",
       // 30 Nov (layer 4): cancelling an approved payment in the CFO's cancel window.
       "POST /v1/engine/proposals/{id}/cancel",
       // 30 Nov (security review item 2): releasing a payment held because its confirmation reached no one.

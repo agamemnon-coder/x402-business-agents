@@ -18,6 +18,9 @@ export interface WranglerConfig {
   define: Record<string, string>;
   alias: Record<string, string>;
   rules: { type: string; globs: string[]; fallthrough?: boolean }[];
+  /** 2 Dec: wrangler minifies the upload (esbuild's three minifiers); keep_names, wrangler's default, keeps names. */
+  minify?: boolean;
+  keep_names?: boolean;
 }
 
 /** JSON with comments, as wrangler reads it: // and block comments outside strings are dropped. */
@@ -52,6 +55,9 @@ export const fromConfig = (path: string): string => resolve(dirname(CLOUD_CONFIG
 
 /** The configuration's alias with absolute paths. */
 export const aliasOf = (c: WranglerConfig): Record<string, string> => Object.fromEntries(Object.entries(c.alias).map(([name, path]) => [name, fromConfig(path)]));
+
+/** esbuild's minify options as wrangler sets them from the configuration (minify; keep_names defaults to true). */
+export const minifyOf = (c: WranglerConfig): { minify: boolean; keepNames: boolean } => ({ minify: c.minify === true, keepNames: c.keep_names !== false });
 
 /** esbuild loaders for the configuration's module rules (a Text rule on **\/*.sql is the loader "text" for .sql). */
 export function loadersOf(c: WranglerConfig): Record<string, string> {

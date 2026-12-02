@@ -237,6 +237,6 @@ export async function settleDispute(db: DB, f: DisputeFacts, deps: SupportDeps, 
   // No code plan given (tests, evals, the sim): the caller settles by code, as before; nothing was paid here.
   audit(db, "support", "dispute.settled_by_agent", f.disputeId, {
     source, model: run.model, refunded: earlierSeqs.map((s) => `#${s}`), refunded_now: [], escalated: null, said, ...(note ? { note } : {}),
-  });
+  }, undefined, { offChain: ["said"] }); // the agent's words, sealed beside the chain (docs/privacy/crypto-shredding.md)
   return { source, refunded: [...earlierSeqs], escalated: null, run, ...(note ? { note } : {}) };
 }

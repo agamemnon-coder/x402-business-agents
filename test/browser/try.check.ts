@@ -346,7 +346,8 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   const ctext = (await page.textContent(".start .dcard"))!;
   ok(ctext.includes("Bergtex Textil GmbH") && ctext.includes("EUR 1,850.00") && ctext.includes("BTX-2026-21"), `${tag}: the card shows the engine's sample invoice`);
   ok(JSON.stringify(await page.locator(".start .stp .sl").allTextContents()) === JSON.stringify(START.steps), `${tag}: the four stages`);
-  ok(ctext.includes("Above your EUR 500.00 limit: needs your approval") && !/Within limits/.test(ctext) && ctext.includes("Change one cent (test)"), `${tag}: the check row says EUR 1,850.00 is above the limit, and the one-cent test is in the card`);
+  // 2 Dec (site audit): the card's rows are the run's four stages, one set of names on every screen (cloud/src/tryCopy.ts).
+  ok(ctext.includes("above your EUR 500.00 limit it needs your approval") && !/Within limits/.test(ctext) && ctext.includes("Change one cent"), `${tag}: the check row says EUR 1,850.00 is above the limit, and the one-cent test is in the card`);
   ok(!/Claude \(live\)/.test(ctext), `${tag}: no "Claude (live)" before a run has shown it`);
   const keys = await page.locator(".start ul.keys a").evaluateAll((as) => as.map((a) => [(a as HTMLAnchorElement).href, a.textContent ?? ""]));
   ok(keys.length === 3 && keys.every(([h]) => /\/(proof|airwallex)(#|$)/.test(h!)), `${tag}: three key numbers, each a link to its proof (${JSON.stringify(keys)})`);

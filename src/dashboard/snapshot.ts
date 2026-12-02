@@ -3,11 +3,13 @@
 // Every text it returns is plain text; the page renders it with textContent only.
 
 import { describeOrigin } from "../provenance/describe.js";
+import { REFUSAL_EVENTS } from "../audit/refusalEvents.js";
 import { MONEY_EVENTS, parseOrigin } from "../provenance/origin.js";
 import { flowEvents, type FlowEvent } from "./flows.js";
 import { agentStats, type AgentStats, agentChat, type ChatLine } from "./agentStats.js";
 import { agentTraces, type Trace } from "./trace.js";
 import { verifyAuditChain } from "../audit/log.js";
+import { readableRows } from "../audit/erasable.js";
 import { agentName } from "../config/brand.js";
 import { FX_QUOTE_MAX_MARKUP_BPS, MANDATE_EXPIRES_IN_SECONDS, TOTAL_BUDGET_CENTS } from "../config/policy.js";
 import type { DB } from "../db/open.js";
@@ -78,7 +80,8 @@ export interface Pending {
   /** Past its expiry but not yet marked; the page shows it as closed, not as waiting. */
   expired: boolean;
   terms_sha256: string;
-  review: { model: string | null; recommendation: string; text: string } | null;
+  /** ai_generated (EU AI Act Art. 50(2), v1.7.0): true when a model wrote the review's text (src/lib/aiMark.ts). */
+  review: { model: string | null; recommendation: string; text: string; ai_generated: boolean } | null;
   /**
    * A policy change only: what would have happened had it been in force over the last 30 days (src/policy/simulate.ts),
    * one line. Shown beside the change, never part of the terms the passkey signs.
@@ -428,8 +431,9 @@ function safeCents(s: string): number {
 export function parseReview(explanation: string | null): Pending["review"] {
   if (!explanation) return null;
   const m = /^\[([^\]]+)\]\s+([A-Z_]+):\s*([\s\S]*)$/.exec(explanation);
-  if (!m) return { model: null, recommendation: "note", text: explanation };
-  return { model: m[1] === "no model" ? null : m[1]!, recommendation: m[2]!.toLowerCase(), text: m[3]!.trim() };
+  if (!m) return { model: null, recommendation: "note", text: explanation, ai_generated: false };
+  const model = m[1] === "no model" ? null : m[1]!;
+  return { model, recommendation: m[2]!.toLowerCase(), text: m[3]!.trim(), ai_generated: model !== null };
 }
 
 const MANDATE_AGENTS: readonly DashAgent[] = ["sourcing", "support", "treasury", "customer"];
@@ -1192,14 +1196,7 @@ function counts(db: DB, rows: AuditRow[], waiting: number): Snapshot["counts"] {
   };
 }
 
-export const REFUSAL_EVENTS = new Set([
-  "upstream.refused", "upstream.in_doubt", "sale.settle_failed", "claude.rejected", "proposal.rejected", "proposal.failed",
-  "proposal.needs_reapproval", "proposal.expired", "approval.too_late", "refund.refused", "refund.held", "sweep.refused",
-  "sweep.held", "invoice.escalated", "dispute.escalated", "invoice.fraud_suspected", "document.injection_flagged", "transfer.fee_over_ceiling", "passkey.refused", "passkey.enrol_refused",
-  "transfer.refused", "transfer.retry_stopped", "transfer.held_before_create", "transfer.row_conflict", "transfer.found_after_close", "transfer.payee_unconfirmed", "transfer.left_open",
-  "card.charge_declined", "card.charge_reversed", "sale.prepaid_undelivered", "velocity.tripped", "reconcile.difference",
-  "execution.blocked",
-]);
+export { REFUSAL_EVENTS } from "../audit/refusalEvents.js";
 
 export const REFUSAL_WHAT: Record<string, string> = {
   "velocity.tripped": "Agent stopped: velocity limit",
@@ -1252,7 +1249,8 @@ function passkeyInfo(db: DB, now: Date): Snapshot["passkey"] {
 }
 
 export function buildSnapshot(db: DB, now = new Date()): Snapshot {
-  const rows = db.prepare("SELECT seq, ts, actor, event, subject, payload_json, row_hash FROM audit_log ORDER BY seq").all() as AuditRow[];
+  // Sealed words (docs/privacy/crypto-shredding.md) are opened for the page; the chain is checked from the ledger itself.
+  const rows = readableRows(db, db.prepare("SELECT seq, ts, actor, event, subject, payload_json, row_hash FROM audit_log ORDER BY seq").all() as AuditRow[]);
   const accounts = db.prepare("SELECT address, role FROM metal_accounts").all() as { address: string; role: string }[];
   const roleOf = (address: string) => accounts.find((a) => a.address.toLowerCase() === address.toLowerCase())?.role;
   const addressOf = (role: string) => accounts.find((a) => a.role === role)?.address ?? null;

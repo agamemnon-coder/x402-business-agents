@@ -11,7 +11,8 @@ import { envWithoutOrigin, MONEY_EVENTS } from "../provenance/origin.js";
 import { displayKey, displayKeyFingerprint } from "../relay/sign.js";
 import { reconcile } from "../finance/reconcile.js";
 import { certifyPending } from "../metal/finality.js";
-import { reconcileSourcesFromEnv } from "../finance/sources.js";
+import { adoptRailFromEnv, reconcileSourcesFromEnv } from "../finance/sources.js";
+import { adoptRequested } from "../payouts/webhookAdopt.js";
 import { resolveSettlements } from "../finance/settlements.js";
 import { redactSecrets } from "../lib/redact.js";
 import { keyPath } from "../metal/agentCli.js";
@@ -128,7 +129,22 @@ const meetDeclines = () => {
     for (const m of await meetNewDeclines(db, { by: "runner" })) console.log(`${stamp()} agent    ${m.source === "claude" ? "card decline met by the agent" : "card decline met by code"}${m.proposal_id ? `: ${m.proposal_id} waits for the CFO` : ": no raise"}`);
   }).catch((e: Error) => console.log(`${stamp()} agent    card decline: ${redactSecrets(e.message).slice(0, 200)}`));
 };
-const onHook = hookSecret ? (h: Parameters<typeof handleAirwallexHook>[1]) => { const line = handleAirwallexHook(db, h, hookSecret); meetDeclines(); return line; } : undefined;
+// Open item D (docs/security/approval-resilience.md): a payout webhook that names the request_id of a payout row never
+// answered asks for it to be read at Airwallex; it is adopted only if it is exactly this payout (src/payouts/webhookAdopt.ts).
+// Made after each webhook and with each reconciliation, one at a time, with the read role's key (GETs only).
+let adoptRail: ReturnType<typeof adoptRailFromEnv> | undefined;
+let adopting: Promise<void> = Promise.resolve();
+const adoptDue = () => {
+  adoptRail ??= adoptRailFromEnv();
+  const rail = adoptRail;
+  if (!rail) return;
+  adopting = adopting.then(async () => {
+    for (const a of await adoptRequested(db, rail)) {
+      if (a.outcome !== "not_found") console.log(`${stamp()} adopt    payout ${a.request_id.slice(0, 8)}… ${a.outcome}${"transfer_id" in a ? ` (${a.transfer_id})` : ""}${"reason" in a ? `: ${redactSecrets(a.reason).slice(0, 200)}` : ""}`);
+    }
+  }).catch((e: Error) => console.error(`${stamp()} adopt    ${redactSecrets(e.message).slice(0, 200)}`));
+};
+const onHook = hookSecret ? (h: Parameters<typeof handleAirwallexHook>[1]) => { const line = handleAirwallexHook(db, h, hookSecret); meetDeclines(); adoptDue(); return line; } : undefined;
 // The CFO's policy in plain words from the phone (P2): Opus drafts, code checks, and only tightening can come this way.
 const draftPolicy = async (text: string) => {
   const r = await draftPolicyFromText(db, new Tools(db), text, new Date(), { tightenOnly: true });
@@ -232,6 +248,8 @@ async function reconcileTick(): Promise<void> {
   } catch (e) {
     console.error(`${stamp()} reconcile ${redactSecrets((e as Error).message)}`);
   }
+  // A look-up a webhook asked for that found nothing yet, or failed, is made again here.
+  adoptDue();
 }
 
 // Customer payments left "being settled" (src/finance/settlements.ts): every 5 minutes, not only with the hourly

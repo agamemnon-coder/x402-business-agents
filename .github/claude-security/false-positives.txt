@@ -1,0 +1,10 @@
+Do not report, for this repository:
+- Anything under docs/, test/, fuzz/corpus, docs/assets or scripts/ that only generates documentation or pictures,
+  unless it is executed by a deployed Worker or the runner.
+- The demo company's and /try's made-up data, test keys named as test keys, and the labelled virtual test passkey used
+  in tests and run records.
+- Denial of service, rate limits or resource exhaustion without a proven path to moving money or reading another
+  company's data.
+- "Sandbox", "testnet" or "test money" settings: that is the product's stated scope, not a misconfiguration.
+- Missing validation where the value is re-checked later on the path to the bank (the execution guard re-checks the
+  terms hash, the signature and the window before any transfer).

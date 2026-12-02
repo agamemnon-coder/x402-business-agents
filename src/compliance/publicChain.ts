@@ -20,14 +20,9 @@ export const ONCHAIN_PARTIES: Readonly<Record<string, { party: "company" | "agen
   customer_owner: { party: "company", who: "the key that owns the customer company's account, held by that company" },
 };
 
-/** The agents' own addresses: each AI agent's credential under the mandate the CFO signed (src/metal/mandate.ts). */
-export const AGENT_ADDRESSES = "each AI agent's credential under its mandate: an agent of the business, not a person";
-
 /** No role for a natural person exists, and none may be added: the list the test holds empty. */
 export const NATURAL_PERSON_ROLES: readonly string[] = [];
 
-/** What Purser writes on chain, and what it never writes there. */
-export const WRITTEN_ON_CHAIN = ["addresses of companies and agents", "amounts", "hashes (approved terms, mandates, Merkle roots of approvals)"] as const;
 export const NEVER_ON_CHAIN = ["a person's name", "an e-mail address", "a phone number", "bank details", "an invoice's text"] as const;
 
 /** Refuses a role that is not a company's or an agent's: for code that registers an on-chain address. */

@@ -89,12 +89,12 @@ describe("hashFirst: which statuses may run", () => {
       set(s);
       expect(thrown(() => hashFirst(db, p.id))).toBe(`${p.id} is ${s}, not approved`);
     }
-    resuming.add(p.id);
+    resuming.add(db, p.id);
     set("EXECUTING");
     expect(thrown(() => hashFirst(db, p.id))).toBeNull();
     // A resume of another proposal does not let this one run.
     resuming.clear();
-    resuming.add("P-0999");
+    resuming.add(db, "P-0999");
     expect(thrown(() => hashFirst(db, p.id))).toBe(`${p.id} is EXECUTING, not approved`);
   });
 
@@ -115,7 +115,7 @@ describe("hashFirst: which statuses may run", () => {
     expect(why).toContain(payload.reason);
     // A restart's resume of the same action was checked when it began: not again, and nothing more is recorded.
     db.prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?").run(id);
-    resuming.add(id);
+    resuming.add(db, id);
     expect(thrown(() => hashFirst(db, id))).toBeNull();
     expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = ?").get(REFUSED_UNSIGNED)).toEqual({ n: 1 });
   });

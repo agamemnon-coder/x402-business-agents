@@ -233,9 +233,10 @@ export const PRESENT_INJ = {
   p2: "It was ignored. Check the terms below: only your passkey can approve them.",
 } as const;
 
-export const PRESENT_STAGES = ["The agent reads and checks", "The CFO signs", "Paid", "One cent changed"] as const;
-/** The same four on a phone. */
-export const PRESENT_STAGES_SHORT = ["Agent checks", "CFO signs", "Paid", "Tamper test"] as const;
+/** 2 Dec (site audit): the run's rail in the landing card's words (../tryCopy.ts START.steps), on every screen. */
+export const PRESENT_STAGES = ["Read and check", "Approve", "Pay", "Change one cent"] as const;
+/** The same four on a phone: the same words. */
+const PRESENT_STAGES_SHORT = PRESENT_STAGES;
 
 export const PRESENT_SHELL = {
   workspace: "Your test company",

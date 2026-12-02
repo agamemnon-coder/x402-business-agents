@@ -24,7 +24,9 @@ describe("canonicalTerms: the expiry", () => {
   });
 
   it("refuses another schema by name", () => {
-    expect(thrown(() => canonicalTerms(terms({ schema: "kit11.approval-terms/v2" })))).toBe("unknown terms schema: kit11.approval-terms/v2");
+    expect(thrown(() => canonicalTerms(terms({ schema: "kit11.approval-terms/v3" })))).toBe("unknown terms schema: kit11.approval-terms/v3");
+    // v2 (v1.7.0) exists, and is refused without the payee check it adds (test/payee-check-terms.test.ts).
+    expect(thrown(() => canonicalTerms(terms({ schema: "kit11.approval-terms/v2" })))).toBe("v2 terms carry payee_check {result, checked_at, provider_ref}");
   });
 });
 

@@ -5,7 +5,7 @@
 // truth: src/config/brand.ts (FIRST_SCREEN, WHY_COMPANY). Breaks when a place drops, adds or reorders a word.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BUSINESS_CASE_LINK, BUSINESS_DOCS, DIFFERENTIATORS, KIT11_RUN_LINE, README_WHAT, FILM_URL, FIRST_SCREEN, FIRST_SCREEN_TEXT, HERO, TRY_IT, TRY_SIGN_URL, WHAT_IT_IS, WHY_COMPANY, WHY_COMPANY_NOTE } from "../src/config/brand.js";
+import { BUSINESS_CASE_LINK, BUSINESS_DOCS, DIFFERENTIATORS, KIT11_RUN_LINE, README_WHAT, FILM_URL, FIRST_SCREEN, FIRST_SCREEN_TEXT, HERO, PROMO_LINK, PROMO_URL, TRY_IT, TRY_SIGN_URL, UNDER_THE_HOOD_URL, WHAT_IT_IS, WHY_COMPANY, WHY_COMPANY_NOTE } from "../src/config/brand.js";
 import { CLOUD_EYEBROW, FINALIST_LINE, HOME_SUB, HOME_SUB_PHONE, PILOT_CTA, REASSURE, START, WATCH_BUTTON, homePage } from "../src/redesign/home.js";
 import { WORKFLOW_HEAD, heroStats } from "../src/redesign/heroWave.js";
 import { TOUR_START_HREF } from "../src/redesign/tour.js";
@@ -15,6 +15,7 @@ import { loadRecord } from "../src/redesign/run.js";
 import { readmeFull } from "./readmeFull.js";
 import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
 import { navMarkdown } from "../scripts/readme-nav-svg.js";
+import { centredTop, inOrder, lineOf, lineStarting, nextNonBlank, sectionOf, tableFrom } from "./support/docFacts.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 /** Text as read: tags, Markdown emphasis and link targets gone, entities decoded, white space single. */
@@ -36,8 +37,10 @@ const BANNER = `<a href="https://kit11.max-31b.workers.dev/"><picture><source me
 
 const README_BUILT_ON = "**Built on Airwallex.** Purser calls Airwallex's API for a card per agent with the CFO's limits (Issuing), FX quotes inside the signed terms, transfers that carry the hash the CFO signed, the payee's bank check, Airwallex's own approval as a second lock, and signed webhooks (the sandbox, test money: [docs/airwallex.md](docs/airwallex.md)).";
 
-/** 19 Nov 2026: what Purser is and why the repository has its name, in one sentence, before any proof (the words of "For judges: 3 minutes" and "One engine, two jobs"). */
-const README_IS = '**What it is:** the control layer between a company\'s AI agents and its money on Airwallex and Alta (formerly Metal): one engine runs agents that pay supplier invoices and agents that buy and sell data over x402, hence the repository\'s name, x402-business-agents, after Starter Kit 11 ("x402 Business Agents"), the hackathon brief it was built for.';
+/** 19 Nov 2026: what Purser is and why the repository has its name, in one sentence, before any proof (the words of
+ * "For judges: 3 minutes" and "One engine, two jobs"). 2 Dec 2026: the facts that sentence must carry, not its words: the
+ * rails, Alta's former name, both jobs of the one engine, and the repository's name with the brief it comes from. */
+const README_IS_FACTS = [/^\*\*What it is:\*\* /, /\bAirwallex\b/, /Alta \(formerly Metal\)/, /\bone engine\b/, /supplier invoices/, /buy and sell data over x402/, /\bx402-business-agents\b/, /Starter Kit 11 \("x402 Business Agents"\)/, /hackathon brief/];
 
 describe("the first screen (section D, 6 Nov)", () => {
   it("is what Purser is, the three sentences, then Try it in a minute", () => {
@@ -66,15 +69,32 @@ describe("the first screen (section D, 6 Nov)", () => {
     // Review, 21 Nov: the one-line value right under the first row (CI, OpenSSF, the partners, test money), the rest of
     // the badges under it.
     // 1 Dec 2026 (owner): the contents (scripts/readme-nav-svg.ts, test/readme-nav.test.ts) right under the demo and the three steps.
+    // 2 Dec 2026 (the owner: doc tests check facts, not line numbers; test/README-docs-tests.md): each block found by
+    // what it is. The story reads in this order inside the centred top; the contents (nav) and the sponsor tracks sit in
+    // the centred top after the pitch; and nothing else is in the centred top (no line that is not one of these blocks).
     const nav = navMarkdown().split("\n");
-    const k = nav.length + 1;
-    expect(lines.slice(0, 18 + k)).toEqual(['<div align="center">', "", lines[2]!, "", `# Purser · ${HERO}`, "", lines[6]!, "", `**${README_WHAT}**`, "", lines[10]!, "", readmeDemoLine(), "", pictures, "", links, "", ...nav, ""]);
-    expect(lines[10]!.startsWith("[![Tests: from docs/assets/test-summary.json]")).toBe(true);
-    expect(lines[2]!.includes('srcset="docs/assets/brand/purser-mark-dark.svg"><img src="docs/assets/brand/purser-mark.svg" alt="Purser"')).toBe(true);
-    expect(lines[6]!.startsWith("[![CI](")).toBe(true);
-    const tracks = lines.slice(18 + k, 24 + k);
-    expect(tracks[0]).toBe("| Sponsor track | What ran live (test money) | Record |");
+    expect(README.startsWith('<div align="center">\n')).toBe(true);
+    const top = centredTop(lines);
+    const mark = lineStarting(lines, '<a href="https://kit11.max-31b.workers.dev/"><picture>');
+    expect(lines[mark]).toContain('srcset="docs/assets/brand/purser-mark-dark.svg"><img src="docs/assets/brand/purser-mark.svg" alt="Purser"');
+    const ciRow = lineStarting(lines, "[![CI](");
+    const qualityRow = lineStarting(lines, "[![Tests: from docs/assets/test-summary.json]");
+    const pitch = lineOf(lines, `**${README_WHAT}**`);
+    const story = [mark, lineOf(lines, `# Purser · ${HERO}`), ciRow, pitch, qualityRow, lineOf(lines, readmeDemoLine()), lineOf(lines, pictures), lineOf(lines, links)];
+    expect(inOrder([top.start, ...story, top.end])).toBe(true);
+    const navAt = lineOf(lines, nav[0]!);
+    expect(lines.slice(navAt, navAt + nav.length)).toEqual(nav);
+    const tracksAt = lineStarting(lines, "| Sponsor track |");
+    const tracks = tableFrom(lines, tracksAt);
+    expect(inOrder([pitch, navAt, top.end])).toBe(true);
+    expect(inOrder([lineOf(lines, links), tracksAt, top.end])).toBe(true);
+    const known = new Set([...story.map((i) => lines[i]!), ...nav, ...tracks]);
+    expect(lines.slice(top.start + 1, top.end).filter((l) => l.trim() && !known.has(l))).toEqual([]);
+    // The table of what ran live: three columns, the live one labelled test money, one row per track.
+    expect(tracks[0]!.split("|").filter((c) => c.trim())).toHaveLength(3);
+    expect(tracks[0]).toContain("(test money)");
     expect(tracks[1]).toBe("|---|---|---|");
+    expect(tracks).toHaveLength(6);
     expect(tracks.slice(2).map((l) => /^\| \*\*([^*]+)\*\*/.exec(l)?.[1])).toEqual(["Airwallex", "Visa", "Alta (formerly Metal)", "T:0"]);
     const trackLinks = tracks.slice(2).map((l) => [...l.split(" | ").at(-1)!.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]!));
     expect(trackLinks).toEqual([["docs/runs/airwallex-transfer-approval-2026-11-06.json"], ["docs/runs/2026-11-14-vic-5.md"], ["docs/runs/2026-11-03-main-run.md"], ["docs/runs/2026-11-14-t0-readback.md"]]);
@@ -97,12 +117,18 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(tracks.join("\n").replaceAll("Alta (formerly Metal)", "")).not.toMatch(/\bMetal\b/); // "Alta (formerly Metal)", never Metal alone
     // "Alta (formerly Metal)" at the first mention of Alta (here, the badge row's).
     expect(README.indexOf("Alta (formerly Metal)")).toBe(README.indexOf("Alta"));
-    expect(lines.slice(24 + k, 27 + k)).toEqual(["", "</div>", ""]);
-    const o = k;
-    // Under the centred top: the test-money alert, what Purser is, the glossary folded, then "The proof".
-    expect(lines.slice(27 + o, 33 + o)).toEqual(["> [!IMPORTANT]", lines[28 + o]!, "", README_IS, "", "<details><summary><b>Words used here</b></summary>"]);
-    expect(lines[28 + o]).toMatch(/^> \*\*Test money only\.\*\* Live: .* Simulated: /);
-    const glossary = lines.slice(34 + o, lines.indexOf("</details>", 33 + o));
+    // Under the centred top, each right under the one before: the test-money alert, what Purser is, the glossary folded,
+    // then "The proof".
+    const alert = nextNonBlank(lines, top.end);
+    expect(lines[alert]).toBe("> [!IMPORTANT]");
+    const money = nextNonBlank(lines, alert);
+    expect(lines[money]).toMatch(/^> \*\*Test money only\.\*\* Live: .* Simulated: /);
+    const is = nextNonBlank(lines, money);
+    for (const f of README_IS_FACTS) expect({ fact: String(f), says: f.test(lines[is]!) }).toEqual({ fact: String(f), says: true });
+    const fold = nextNonBlank(lines, is);
+    expect(lines[fold]).toBe("<details><summary><b>Words used here</b></summary>");
+    const foldEnd = lines.indexOf("</details>", fold);
+    const glossary = lines.slice(fold + 1, foldEnd);
     expect(glossary.filter((l) => l).map((l) => /^- \*\*([^*]+):\*\* /.exec(l)?.[1])).toEqual(["VIC, Airi", "T:0", "/try/sign", "Purser Cloud"]);
     expect(README).not.toContain("> [!TIP]");
     expect(README).not.toContain("The strongest proof, one click each");
@@ -110,7 +136,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     // (test/readme-glance.test.ts), the Kit 11 line, one engine two jobs, what stood at the submission.
     const proof = lines.indexOf("## The proof");
 
-    expect(proof).toBeGreaterThan(lines.indexOf("</details>", 31 + o));
+    expect(proof).toBeGreaterThan(foldEnd);
     const judges = lines.slice(lines.findIndex((l) => l.startsWith("| **For judges:**")));
     expect(judges[0]!.startsWith("| **For judges:** the four things every entry shows, and where every id is |")).toBe(true);
     expect(judges.slice(2, 7).map((l) => /^\| \*\*([^:]+):/.exec(l)?.[1])).toEqual(["User", "Airwallex action", "Financial context", "Controls", "Proof"]);
@@ -146,7 +172,14 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(README.split("npm run judge -- --check").length - 1).toBe(1);
     // 20 Nov (owner): the demo is the video; the film and the trailer only as one quiet line, in "More".
     // 29 Nov (owner): the Purser Cloud 1.5 film replaces the trailer.
-    expect(README).toContain("\nMore videos: [the Purser Cloud 1.5 film (1:54)](https://youtu.be/RXZt1NoXEG4) · [the film, under the hood (3:29)](https://youtu.be/PNLuqhRzVfE) · test money only\n");
+    // 2 Dec 2026: what that line guarantees, not its words: in "More", one line links exactly the two films (the 1.5 film,
+    // then under the hood; the trailer no more), each with its length, and says test money only.
+    const videos = sectionOf(README, "## More").split("\n").filter((l) => l.includes(PROMO_URL));
+    expect(videos).toHaveLength(1);
+    expect([...videos[0]!.matchAll(/\]\((https:\/\/youtu\.be\/[^)]+)\)/g)].map((m) => m[1])).toEqual([PROMO_URL, UNDER_THE_HOOD_URL]);
+    expect(videos[0]).toContain(`${/\(\d+:\d\d\)/.exec(PROMO_LINK)![0]}](${PROMO_URL})`); // its length as src/config/brand.ts gives it
+    expect(videos[0]).toContain(`(3:29)](${UNDER_THE_HOOD_URL})`);
+    expect(videos[0]).toMatch(/\btest money only\b/);
     expect(README.split("youtu.be/PNLuqhRzVfE").length - 1).toBe(1);
     expect(README).toContain("**[The demo (3:15)](https://youtu.be/gEUm8RlhZac)**");
     expect(README).not.toMatch(/5-minute walkthrough/);
@@ -166,7 +199,9 @@ describe("the first screen (section D, 6 Nov)", () => {
     // The owner's concept (21 Nov): three figures from the records under the idea, then Try (primary), Watch the demo and
     // Start a pilot; the judge tour's button is under its map (test/home-story.test.ts).
     // 30 Nov (the owner): the phone's one line under the idea (shown on phones only) and the finalist line under the buttons.
-    expect(t.startsWith(`${CLOUD_EYEBROW} ${HERO} ${HOME_SUB} ${HOME_SUB_PHONE} ${heroStats().map((s) => `${s.value} ${s.words}${s.day ? ` ${s.day}` : ""}`).join(" ")} ${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} ${WORKFLOW_HEAD}`)).toBe(true);
+    // 2 Dec (site audit): one sentence on every screen (the phone's), then the stats, the buttons, the finalist line and
+    // the link to what is not finished.
+    expect(t.startsWith(`${CLOUD_EYEBROW} ${HERO} ${HOME_SUB_PHONE} ${heroStats().map((s) => `${s.value} ${s.words}${s.day ? ` ${s.day}` : ""}`).join(" ")} ${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} · What is not finished ${WORKFLOW_HEAD}`)).toBe(true);
     // Max, 21 Nov: no line under the buttons; the Workflow card beside them says sandbox and test money. The Purser
     // Cloud 1.5 film (29 Nov) is linked from /proof and the README, not under these buttons.
     expect(hero(HOME)).not.toContain(REASSURE.sign);
@@ -181,7 +216,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     // Without /try/sign in the bundle the button leads to /try, never to a dead link, and the line under it says what /try is.
     expect(homePage()).not.toContain('href="try/sign"');
     expect(hero(homePage())).toContain('<a class="btn primary big start" href="/try">');
-    expect(words(hero(homePage()))).toContain(`${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} ${WORKFLOW_HEAD}`); // the finalist line since 30 Nov (the owner)
+    expect(words(hero(homePage()))).toContain(`${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} · What is not finished ${WORKFLOW_HEAD}`); // the finalist line since 30 Nov (the owner)
     // No link to Pricing or /judge, both gone (13 Nov, evening).
     expect(homePage()).not.toMatch(/href="\/?(tour|pricing)"/);
     expect(homePage()).not.toMatch(/href="\/?judge"/);

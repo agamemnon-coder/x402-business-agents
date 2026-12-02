@@ -3,12 +3,14 @@
 // filed document again (the recheck, the payment's terms, the invoice's detail) asks here, so a Peppol invoice is read
 // the same way each time.
 
-import { looksLikeXml, receivePeppol, type PeppolResult } from "./peppol.js";
+import { looksLikeXml, type PeppolResult } from "./peppol.js";
+import { receiveStructured } from "./structured.js";
 import { pdfText } from "./pdfText.js";
 
 export async function documentText(bytes: Uint8Array): Promise<{ text: string; peppol: PeppolResult | null }> {
   if (looksLikeXml(bytes)) {
-    const peppol = receivePeppol(bytes);
+    // v1.7.0: a UBL / Peppol invoice or a KSeF FA(2) one (src/ap/structured.ts), by its root.
+    const peppol = receiveStructured(bytes);
     return { text: peppol.text, peppol };
   }
   return { text: (await pdfText(bytes)).text, peppol: null };

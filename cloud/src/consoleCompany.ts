@@ -29,7 +29,7 @@ export const CO_WORDS = {
     add_company: "Set up a new company", add_sub: "With the starter key Purser gives you", signs_out: "Switching signs you out of {name}: a session is one company's.",
     // The Company page
     co_h: "Company", co_lede: "{name} at a glance: its profile, money, limits and connections, from its own records.",
-    k_cash: "Net cash flow", k_open: "Open payables", k_wait: "Waits for Face ID", k_agents: "Agents at work",
+    k_cash: "Net cash flow, cumulative", k_open: "Open payables", k_wait: "Invoices waiting for the CFO", k_agents: "Agents at work",
     n_inv: "{n} invoices", n_inv_1: "1 invoice",
     profile: "Profile", slug: "Address", lang: "Language", role: "Your role", awx_acct: "Airwallex account", awx_demo: "Simulated Airwallex rails (demo)",
     money_h: "Where money moved", money_sub: "Out, by rail, in {cur}", limits_h: "Limits and approvals", limits_rule: "Every supplier payment waits for the CFO's Face ID. Agents spend only on their own cards, within these limits.",
@@ -65,7 +65,7 @@ export const CO_WORDS = {
     sign_in_co: "Aanmelden bij je bedrijf", sign_in_sub: "Met het adres en je passkey",
     add_company: "Een nieuw bedrijf instellen", add_sub: "Met de startsleutel die Purser je geeft", signs_out: "Wisselen meldt je af bij {name}: een sessie hoort bij één bedrijf.",
     co_h: "Bedrijf", co_lede: "{name} in één oogopslag: profiel, geld, limieten en koppelingen, uit de eigen gegevens.",
-    k_cash: "Netto kasstroom", k_open: "Openstaand te betalen", k_wait: "Wacht op Face ID", k_agents: "Agents aan het werk",
+    k_cash: "Netto kasstroom, cumulatief", k_open: "Openstaand te betalen", k_wait: "Facturen voor de CFO", k_agents: "Agents aan het werk",
     n_inv: "{n} facturen", n_inv_1: "1 factuur",
     profile: "Profiel", slug: "Adres", lang: "Taal", role: "Jouw rol", awx_acct: "Airwallex-rekening", awx_demo: "Gesimuleerde Airwallex-rails (demo)",
     money_h: "Waar het geld ging", money_sub: "Uit, per rail, in {cur}", limits_h: "Limieten en goedkeuring", limits_rule: "Elke leveranciersbetaling wacht op de Face ID van de CFO. Agents betalen alleen met hun eigen kaart, binnen deze limieten.",

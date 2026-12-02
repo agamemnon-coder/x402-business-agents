@@ -25,11 +25,14 @@ import { shortDay } from "../proof/recordDate.js";
 export const RUN_DAY = (/(\d{4})-(\d{2})-(\d{2})/.exec(TRY_SAMPLE_RECORD) ?? []).slice(2, 4).reverse().map(Number).join(" ").replace(/ 11$/, " Nov");
 
 /** The hero's three figures (Max: tests passing, sandbox and testnet runs, policy blocks), each a wall tile by key. */
+// 2 Dec (one set of headline numbers): each stat says its wall tile's own label, word for word, so Home, /proof and the
+// README name a figure the same way; `words` is the stat's short name in this file only.
 export const HERO_STATS: readonly { key: string; words: string }[] = [
   { key: "verify-all", words: "checks passed" },
   { key: "try-transfers", words: "sandbox transfers" },
-  // 30 Nov (the owner: keep the numbers, label their scope): the red team's suite, not /security's payment-path figure.
-  { key: "red-team", words: "red-team attacks stopped" },
+  // 2 Dec (one set of headline numbers): the zero-trust harness's attacks on the payment path, the figure /security,
+  // /proof and the README name the same way (docs/zero-trust/report.json; src/redesign/headline.ts).
+  { key: "zero-trust", words: "attacks on the payment path stopped" },
 ];
 export interface HeroStat { value: string; words: string; rec: string; href: string; source: string; /** The day of the tile's newest record ("20 Nov"), shown beside the words. */ day: string | null }
 /**
@@ -45,7 +48,7 @@ export function heroStats(w: EvidenceWall | null = committedWall()): HeroStat[] 
     if (!hit || !value || !/^\d[\d,]*$/.test(value)) return [];
     const { t, group } = hit;
     const day = t.asOf ? shortDay(t.asOf) : null;
-    return [{ value, words: s.words, day, rec: t.rec, href: `proof#${tileAnchor(t.key, group)}`, source: `${t.fig} ${t.label}${day ? ` (${day})` : ""}. Record: ${t.rec}` }];
+    return [{ value, words: t.label, day, rec: t.rec, href: `proof#${tileAnchor(t.key, group)}`, source: `${t.fig} ${t.label}${day ? ` (${day})` : ""}. Record: ${t.rec}` }];
   });
 }
 export function heroStatsHtml(stats: HeroStat[] = heroStats()): string {
@@ -109,6 +112,11 @@ export function workflowFacts(rec: { runs?: TryRun[] } | null = (() => { try { r
   };
 }
 /** The card. Each step is a fold, open: on a phone the script closes them to one line each, a tap opens one. */
+/**
+ * The due date as it was in the recorded run, in words (2 Dec, site audit: "due 2026-11-30" read as today's invoice,
+ * overdue, beside /try's live sample of the same invoice due later): the card names its run first.
+ */
+const dueDay = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`)) : iso);
 export function workflowHtml(f: WorkflowFacts | null = workflowFacts()): string {
   if (!f) return "";
   const chip = (st: WorkflowStep) => `<span class="wf-c wf-${st.state}">${esc(st.chip)}</span>`;
@@ -121,7 +129,7 @@ export function workflowHtml(f: WorkflowFacts | null = workflowFacts()): string 
   const rows = (st: WorkflowStep) => (st.rows ? `<table class="wf-led"><tbody>${st.rows.map((l) => `<tr><th>${esc(l.code)}</th><td>${esc(l.name)}</td><td>${esc(l.amount)}<small>${l.side}</small></td></tr>`).join("")}</tbody></table>` : "");
   return `<div class="wf" role="group" aria-labelledby="wf-k" data-rec="${esc(f.recs.join(" "))}">
   <div class="wf-head"><p class="wf-k" id="wf-k">${esc(WORKFLOW_HEAD)}</p><span class="wf-tag">${esc(WORKFLOW_TAG)}</span></div>
-  <div class="wf-inv">${icon("file-check", 16)}<span><b>${esc(f.invoice.supplier)}</b><small>${esc(`Invoice ${f.invoice.number} · due ${f.invoice.due} · as in the run of ${RUN_DAY}`)}</small></span><a class="wf-amt" href="${esc(REPO_BLOB + TRY_SAMPLE_RECORD)}" target="_blank" rel="noopener" title="${esc(TRY_SAMPLE_RECORD)}">${esc(f.invoice.amount)}<span class="vh"> ${esc(opens(TRY_SAMPLE_RECORD))}</span></a></div>
+  <div class="wf-inv">${icon("file-check", 16)}<span><b>${esc(f.invoice.supplier)}</b><small>${esc(`Recorded run of ${RUN_DAY} · ${f.invoice.number}, due ${dueDay(f.invoice.due)} in that run`)}</small></span><a class="wf-amt" href="${esc(REPO_BLOB + TRY_SAMPLE_RECORD)}" target="_blank" rel="noopener" title="${esc(TRY_SAMPLE_RECORD)}">${esc(f.invoice.amount)}<span class="vh"> ${esc(opens(TRY_SAMPLE_RECORD))}</span></a></div>
   <ol class="wf-steps">${f.steps.map((st, i) => `<li class="wf-s wf-s${i}"><details open><summary><span class="wf-i">${icon(titled[i]!.icon, 18)}</span><span class="wf-t"><b>${esc(titled[i]!.title)}</b>${chip(st)}</span><span class="wf-ok">${icon("check", 14)}</span></summary><div class="wf-d"><small>${esc(st.detail)}${recA(st.rec, titled[i]!.title)}</small>${rows(st)}</div></details></li>`).join("")}</ol>
   ${f.refused ? `<div class="wf-no"><span class="wf-x">${icon("ban", 16)}</span><span class="wf-t">${chip(f.refused)}<small>${esc(f.refused.detail)}${recA(f.refused.rec, "the refusal")}</small></span></div>` : ""}
   <p class="wf-note">${esc(WORKFLOW_NOTE)} <a href="#real" data-real>${esc("What's real?")}</a></p>
@@ -152,13 +160,14 @@ canvas.h-wave { position: absolute; left: 0; top: 0; z-index: -1; width: 100%; h
 @media (max-width: 640px) { canvas.h-wave { top: 0; height: min(100%, 1100px); -webkit-mask-image: linear-gradient(180deg, #000 80%, transparent); mask-image: linear-gradient(180deg, #000 80%, transparent); } }
 
 /* Three figures from the records. */
-ul.hstats { list-style: none; margin: 28px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; max-width: 34em; }
+/* 2 Dec (site audit: "readable to a CFO"): each figure's words in near-body ink on a quiet ground, its day under them. */
+ul.hstats { list-style: none; margin: 28px 0 0; padding: 12px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; max-width: 36em; border-radius: 16px; background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 ul.hstats li { padding: 0 18px; border-left: 1px solid var(--glass-line); }
 ul.hstats a { display: grid; gap: 4px; align-content: start; min-height: 44px; padding: 2px 0; color: inherit; text-decoration: none; border-radius: 8px; }
 ul.hstats a:hover span, ul.hstats a:focus-visible span { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--accent) 60%, transparent); }
-ul.hstats li:first-child { padding-left: 0; border-left: 0; }
+ul.hstats li:first-child { border-left: 0; }
 ul.hstats b { font-size: clamp(26px, 2.6vw, 34px); line-height: 1.05; font-weight: 760; letter-spacing: -.03em; font-variant-numeric: tabular-nums; background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
-ul.hstats span { font-size: 13.5px; line-height: 1.35; color: var(--muted); }
+ul.hstats span { font-size: 14px; line-height: 1.4; color: color-mix(in srgb, var(--text) 82%, var(--bg)); }
 ul.hstats small { display: block; font-size: 12px; opacity: .85; }
 @media (max-width: 420px) { ul.hstats li { padding: 0 10px; } ul.hstats span { font-size: 12.5px; } }
 

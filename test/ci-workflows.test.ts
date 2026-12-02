@@ -316,8 +316,12 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     expect(jobs["test-shard"]!.strategy!.matrix).toEqual({ shard: [1, 2, 3, 4] });
     const shardRun = jobs["test-shard"]!.steps!.map((s) => s.run ?? "").join("\n");
     expect(shardRun).toContain('npx vitest run --shard="$SHARD/4" --reporter=default --reporter=github-actions --reporter=blob --outputFile.blob="vitest-blob/blob-$SHARD.json" $COVERAGE');
-    // Coverage in the shards only off pull requests, its floors checked on the merge (never per shard).
-    expect(jobs["test-shard"]!.env!.COVERAGE).toBe("${{ github.event_name != 'pull_request' && '--coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0' || '' }}");
+    // Coverage in every shard, pull requests too since 2 Dec (+~15% per shard, off the critical path once judge is
+    // split), its floors checked on the merge (never per shard).
+    expect(jobs["test-shard"]!.env!.COVERAGE).toBe("--coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0");
+    const mergeStep = jobs.test!.steps!.find((s) => s.run?.includes("--merge-reports"))!;
+    expect(mergeStep.run).toContain("npx vitest run --merge-reports=vitest-blob --coverage && npx tsx test/coverage-areas.ts");
+    expect(mergeStep.run).not.toContain("WITH_COVERAGE");
     const t = jobs.test!;
     expect(t.needs).toEqual(["static", "test-shard", "test-extra"]);
     expect(t.if).toBe("${{ !cancelled() }}");
@@ -339,7 +343,7 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     for (const name of ["test", "judge", "firefox", "webkit", "security", "secrets", "formal", "formal-dafny", "reuse"]) {
       expect({ name, job: name in jobs, renamed: jobs[name]?.name }).toEqual({ name, job: true, renamed: undefined });
     }
-    for (const name of ["judge", "try-walk", "webkit", "firefox"]) {
+    for (const name of ["judge-browser", "try-walk", "webkit", "firefox"]) {
       expect(jobs[name]!.needs).toBe("changes");
       expect(jobs[name]!.if).toBe("${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs-only != 'true') }}");
       const keep = jobs[name]!.steps!.at(-1)!;
@@ -349,6 +353,42 @@ describe("ci.yml: the test check in parts, and the browser jobs skipped on docum
     expect(decide.run).toContain("node scripts/ci-changes.ts");
     // The rule is the base branch's copy, not the pull request's.
     expect(jobs.changes!.steps!.find((s) => s.uses?.startsWith("actions/checkout@"))!.with!.ref).toBe("${{ github.event.pull_request.base.sha }}");
+  });
+
+  // 2 Dec: judge took 22-26 minutes in one runner, the longest job of every run; its browser checks run in parallel
+  // groups (judge-browser), and the job named judge, the required check, fails unless every group passed (skipped only
+  // on a documentation-only pull request).
+  it("runs judge's browser checks in parallel groups, each check once, and judge fails unless every group passed", () => {
+    const jb = jobs["judge-browser"]!;
+    expect(jb.name).toBe("judge (${{ matrix.group }})");
+    const groups = (jb.strategy!.matrix.group as string[]);
+    expect(groups.length).toBeGreaterThanOrEqual(3);
+    const checks = jb.steps!.filter((s) => /npx tsx test\/browser\/[a-z-]+\.check\.ts/.test(s.run ?? ""));
+    // Each check in exactly one group, the group named in its step's if.
+    for (const s of checks) expect({ run: s.run, if: s.if }).toEqual({ run: s.run, if: expect.stringMatching(new RegExp(`^matrix\\.group == '(${groups.join("|")})'$`)) });
+    const ran = checks.flatMap((s) => [...s.run!.matchAll(/test\/browser\/([a-z-]+)\.check\.ts/g)].map((m) => m[1]!));
+    expect(ran.sort()).toEqual(["approve-design", "awx-live", "awx-proof", "connector", "console", "judge-try", "pages", "partner-live", "trace", "try-nav", "try-passkey", "try-rail", "trysign"]);
+    for (const g of groups) expect({ g, steps: checks.filter((s) => s.if === `matrix.group == '${g}'`).length > 0 }).toEqual({ g, steps: true });
+    const cli = jb.steps!.find((s) => s.run === "npm run judge -- --check")!;
+    expect(cli.if).toBe(`matrix.group == '${groups[0]}'`);
+    expect(jb.steps!.find((s) => s.uses?.startsWith("actions/checkout@"))!.with!["persist-credentials"]).toBe(false);
+    expect(jb.steps![0]!.uses).toMatch(/^step-security\/harden-runner@/);
+    const keep = jb.steps!.at(-1)!;
+    expect(keep.with!.name).toBe("test-results-judge-${{ matrix.group }}");
+
+    const j = jobs.judge!;
+    expect(j.needs).toEqual(["changes", "judge-browser"]);
+    expect(j.if).toBe("${{ !cancelled() }}");
+    expect(j.steps![0]!.uses).toMatch(/^step-security\/harden-runner@/);
+    const last = j.steps!.at(-1)!;
+    expect(last.env).toEqual({ RESULT: "${{ needs.judge-browser.result }}", CHANGES: "${{ needs.changes.result }}", DOCS_ONLY: "${{ needs.changes.outputs.docs-only }}" });
+    // Passed; or skipped because changes said documentation only; anything else fails.
+    const verdict = (env: Record<string, string>) => spawnSync("bash", ["-c", last.run!], { env: { ...process.env, ...env }, encoding: "utf8" }).status;
+    expect(verdict({ RESULT: "success", CHANGES: "success", DOCS_ONLY: "false" })).toBe(0);
+    expect(verdict({ RESULT: "skipped", CHANGES: "success", DOCS_ONLY: "true" })).toBe(0);
+    for (const bad of [{ RESULT: "failure", CHANGES: "success", DOCS_ONLY: "false" }, { RESULT: "skipped", CHANGES: "success", DOCS_ONLY: "false" }, { RESULT: "skipped", CHANGES: "failure", DOCS_ONLY: "" }, { RESULT: "cancelled", CHANGES: "success", DOCS_ONLY: "true" }]) {
+      expect({ bad, status: verdict(bad) }).toEqual({ bad, status: 1 });
+    }
   });
 
   it("documentation only: Markdown outside the code, the records and what the pages read", () => {

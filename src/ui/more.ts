@@ -43,15 +43,17 @@ export const MORE_LINKS: readonly MoreLink[] = [
   // Cloud and More. Purser Cloud is the product, so it is a tab ("Cloud"); everything else stays one tap away under More.
   // 21 Nov (the owner's concept, "expose Business prominently"): the page for a business owner is a tab of its own,
   // "Business", before "Cloud"; the menu reads Home, Try, Proof, Business, Cloud, More.
-  { key: "business", label: "For companies", href: "business", group: "product", tab: true, tabLabel: "Business" },
-  { key: "cloud", label: "Purser Cloud", href: PURSER_CLOUD_URL, group: "product", tab: true, tabLabel: "Cloud" },
+  // 2 Dec (site audit): one name per page, in the tabs as in the menu and the footer: "For companies", "Purser Cloud".
+  { key: "business", label: "For companies", href: "business", group: "product", tab: true },
+  { key: "cloud", label: "Purser Cloud", href: PURSER_CLOUD_URL, group: "product", tab: true },
   // 15 Nov: "Agents negotiate" left the menu (Max: it read as unprofessional there); /try/negotiate has a card on Home
   // (src/redesign/home.ts negotiateCardHtml) and stays linked at the end of /try.
   // 13 Nov (Max): the product tour and Pricing are gone; /tour and /pricing answer 302 to /home (src/servers/dashboard.ts REDIRECTS).
   // 21 Nov (Max: "we are technically strong, now we must make it commercially strong"): the page for a business owner,
   // first under More: the problem, who it is for, a calculator for their own numbers, the pilot and its pilot prices,
   // the buyer's questions (src/redesign/business.ts). /one-pager, its printable sheet, is linked from it, not listed.
-  { key: "security", label: "Security", href: "security", group: "product" },
+  // 2 Dec (site audit): Security promoted to the top row, a tab of its own.
+  { key: "security", label: "Security", href: "security", group: "product", tab: true },
   { key: "docs", label: "Docs", href: "docs", group: "product" },
   // 12 Nov (owner): the bookkeeping with AI agents, from the run records (src/redesign/booksPage.ts); with T:0 in it since 21 Nov.
   { key: "books", label: "Books", href: "books", group: "product" },
@@ -67,13 +69,10 @@ export const MORE_LINKS: readonly MoreLink[] = [
 
 /** The links under "More": every page of the list that the site serves, except the one that is a tab of its own. */
 export const moreLinks = (): MoreLink[] => MORE_LINKS.filter((l) => l.built !== false && !l.tab);
-/** The tabs the list adds after Home, Try and Proof (21 Nov: "Business", "Cloud"), each with its short label. */
-export const CLOUD_TAB_LABEL = "Cloud";
 export const tabLabel = (l: MoreLink): string => l.tabLabel ?? l.label;
 export const tabLinks = (): MoreLink[] => MORE_LINKS.filter((l) => l.built !== false && l.tab);
 /** The footer repeats the product pages only (Purser Cloud among them); the partner pages are reached from Proof and from "More". */
 export const footerLinks = (): MoreLink[] => MORE_LINKS.filter((l) => l.built !== false && l.group === "product");
-export const isMoreKey = (key: string | null): key is MoreKey => MORE_LINKS.some((l) => l.key === key);
 /** A page listed under "More" (not a tab of its own). */
 const underMore = (key: string | null): boolean => MORE_LINKS.some((l) => l.key === key && !l.tab);
 
@@ -81,8 +80,8 @@ const underMore = (key: string | null): boolean => MORE_LINKS.some((l) => l.key 
 export type PageKey = "home" | "watch" | "try" | "proof" | "runs" | MoreKey;
 /** The menu item a page marks (12 Nov): a tab marks itself, a page listed under "More" marks "More", /runs sits under Proof. The one mapping both navigations use. */
 // Jury, 13 Nov: /runs is not Proof; it marks no tab.
-const UNDER_TAB: Readonly<Record<string, "home" | "watch" | "try" | "proof" | "business" | "cloud">> = { home: "home", watch: "watch", try: "try", proof: "proof", business: "business", cloud: "cloud" };
-export function menuItemOf(page: string | null): "home" | "watch" | "try" | "proof" | "business" | "cloud" | "more" | null {
+const UNDER_TAB: Readonly<Record<string, "home" | "watch" | "try" | "proof" | "business" | "cloud" | "security">> = { home: "home", watch: "watch", try: "try", proof: "proof", business: "business", cloud: "cloud", security: "security" };
+export function menuItemOf(page: string | null): "home" | "watch" | "try" | "proof" | "business" | "cloud" | "security" | "more" | null {
   if (!page) return null;
   if (underMore(page)) return "more";
   return UNDER_TAB[page] ?? null;

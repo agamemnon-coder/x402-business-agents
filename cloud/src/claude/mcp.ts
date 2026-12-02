@@ -31,7 +31,7 @@ export const MODERN_VERSIONS = ["2026-07-28"] as const;
 export const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] as const;
 /** Every protocol version this server speaks, newest first. */
 export const PROTOCOL_VERSIONS = [...MODERN_VERSIONS, ...LEGACY_VERSIONS] as const;
-export const SERVER_VERSION = "1.6.1";
+export const SERVER_VERSION = "1.7.0";
 
 export interface McpCtx {
   /** The cloud's own address: the server's icons are served from it. */
@@ -519,7 +519,10 @@ const PROPOSE_TOOLS: Tool[] = [
       if (!c.engine) return refuse("runner_only", NO_ENGINE);
       const id = a.invoice_id as string;
       if (!(await c.engine.invoice(id))) return refuse("not_found", `There is no invoice ${id} in ${c.company}'s Purser.`, { next_tool: "list_invoices" });
-      const out = await c.engine.propose(id);
+      // v1.7.0 (agent identity): the proposal records the key it was filed with (src/engine/requestedBy.ts), in the audit
+      // log; the tool's answer keeps its 1.x schema (fixtures/mcp-tools/schemas.json), so no MCP client sees a change.
+      const via = { channel: "mcp" as const, key_id: c.caller.principal };
+      const out = await c.engine.propose(id, via);
       if (!out.ok) return refuse("refused", `Purser did not file ${id}: ${out.reason}. Nothing was proposed.`, { next: "Tell your user why; check where it stands with get_invoice or pending_approvals." });
       return answer(`Filed ${out.proposal.id} for the CFO. Nothing is paid until the CFO approves these exact terms with Face ID in Purser Cloud; tell your user so.`,
         { proposal: proposalOut(out.proposal), paid: false, next: "The CFO approves or lets it expire in Purser Cloud (Invoices). Call payment_proposal to see its status." },

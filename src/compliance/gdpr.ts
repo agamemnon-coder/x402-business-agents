@@ -74,8 +74,8 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     id: "R4", controller: "customer", name: "Agent payments, cards and refunds", purpose: "Let the agents pay within the CFO's limits, on cards, on chain and by transfer, and refund customers",
     basis: "Art. 6(1)(b) contracts; (c) bookkeeping", subjects: "Customers who are refunded, payees, the agents' cardholders (placeholders in the sandbox)",
-    data: "Amounts, payees, wallet addresses (public testnet), card transactions (merchant, last four), refund recipients",
-    rows: ["proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals"],
+    data: "Amounts, payees, wallet addresses (public testnet), card transactions (merchant, last four), refund recipients; v1.7.0: a bank file's names and IBANs, an open-banking initiation's redirect, a held MCP call's arguments",
+    rows: ["proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "pis_payments", "mcp_firewall_calls"],
     recipients: ["airwallex", "visa-airi", "alta", "cloudflare"], retention: BOOKS,
   },
   {
@@ -83,8 +83,9 @@ export const ACTIVITIES: readonly Activity[] = [
     basis: "Art. 6(1)(b) contract; (f) investigating a disputed payment", interests: "The company's interest in resolving a disputed payment and in being able to show what its agents did and why", subjects: "Customers in a dispute, suppliers quoted in a message",
     data: "Claims and evidence, agents' messages (may quote invoice data), the relay's inbox and webhook bodies",
     // 30 Nov (the merge): the company's own evidence sink, where the record of what its agents did is copied.
-    rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries", "evidence_sinks"], recipients: ["anthropic", "cloudflare", "airwallex"],
-    retention: "disputes with the books; the agents' messages a year ([retention](retention.md))",
+    // 2 Dec: an agent's own words and a person's message from new audit rows, sealed beside the chain, erasable.
+    rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries", "evidence_sinks", "audit_blob_keys"], recipients: ["anthropic", "cloudflare", "airwallex"],
+    retention: "disputes with the books; the agents' messages a year ([retention](retention.md)); the words in audit rows, sealed beside the chain, until erased ([crypto-shredding](../privacy/crypto-shredding.md))",
   },
   {
     id: "R6", controller: "purser", name: "Security monitoring", purpose: "Detect and slow attacks, and keep the security log",

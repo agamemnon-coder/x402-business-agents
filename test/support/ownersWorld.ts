@@ -167,9 +167,9 @@ export async function ownersWorld(o: { budget?: number; pollsMs?: number[]; dono
       const w = make(r);
       w.chain.step(`execute ${id}`);
       const sponsor = privateKeyToAccount((JSON.parse(readFileSync(join(keys, "passkey-sponsor.key.json"), "utf8")) as { privateKey: Hex }).privateKey);
-      if (r.resume) resuming.add(id);
+      if (r.resume) resuming.add(db, id);
       // What the account does with it is the stand-in chain's own work: it reads the relayed call data (test/support/fakeMetal.ts).
-      try { return (await executeOwnersExecute(db, id, ownersRelay(w.chain, sponsor), clock.now)).tx; } finally { resuming.delete(id); }
+      try { return (await executeOwnersExecute(db, id, ownersRelay(w.chain, sponsor), clock.now)).tx; } finally { resuming.delete(db, id); }
     },
     close() {
       for (const [k, v] of [["KIT11_KEYS_DIR", before.keys], ["KIT11_PASSKEY_OWNERS", before.on]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }

@@ -5,6 +5,10 @@
 //                          then returns jcs(terms)
 //   termsHash(terms)       SHA-256 of the UTF-8 bytes of canonicalTerms(terms)
 //
+// This models terms v1 only. Since v1.7.0 canonicalTerms also accepts "kit11.approval-terms/v2" when it carries a
+// well-formed payee_check (src/lib/terms.ts payeeCheckProblem); v2 is outside this model (the model refuses it), and the
+// differential test (test/formal-dafny-differential.test.ts) generates no well-formed v2 terms. v1 is unchanged.
+//
 // A JavaScript object is a finite map from keys to values. The model receives its members in any order (Object.keys
 // order) and sorts them by key in UTF-16 code-unit order, as Object.keys(v).sort() does. Numbers are outside the
 // model's Json type because canonicalTerms refuses them; the differential test checks that it does.

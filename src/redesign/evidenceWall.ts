@@ -29,7 +29,7 @@ export const WALL_LEGEND = "Sandbox and testnet: live runs, test money; a sandbo
 export const WALL_NAV: Record<string, string> = { "ev-rails": "Live on the rails", "ev-forged": "Cannot be forged", "ev-ai": "AI under control", "ev-attacked": "Attacked on purpose", "ev-built": "Built to last", "ev-quality": "Quality", "ev-scale": "/try timed", "ev-load": "Under load" };
 /** The partner whose colour the tile carries, if one. */
 export type WallTone = "awx" | "metal" | "claude" | "ok" | "";
-export interface WallTile { key: string; fig: string; label: string; note: string; tag: WallTag; tone: WallTone; href: string; rec: string; /** Not on /proof (a partner page's strip shows it). */ offProof?: boolean; /** The day of the newest record the tile names (src/proof/recordDate.ts), or null when none says one (a figure recomputed from the records at each build). */ asOf?: string | null }
+export interface WallTile { key: string; fig: string; /** Every one of its whole (2 Dec: the figure says the number alone, not "All N"). */ whole?: true; label: string; note: string; tag: WallTag; tone: WallTone; href: string; rec: string; /** Not on /proof (a partner page's strip shows it). */ offProof?: boolean; /** The day of the newest record the tile names (src/proof/recordDate.ts), or null when none says one (a figure recomputed from the records at each build). */ asOf?: string | null }
 /** The tiles /proof's wall shows. */
 export const onProof = (w: EvidenceWall): EvidenceWall => ({ ...w, groups: w.groups.map((g) => ({ ...g, tiles: g.tiles.filter((t) => !t.offProof) })).filter((g) => g.tiles.length) });
 export interface WallGroup { id: string; title: string; tiles: WallTile[] }

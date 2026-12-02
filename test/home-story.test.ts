@@ -12,7 +12,7 @@ import { BOOKED, FLOW, TRY_SAMPLE_RECORD } from "../src/redesign/heroFlow.js";
 import { WORKFLOW_NOTE, WORKFLOW_RECORD, heroStats, workflowFacts } from "../src/redesign/heroWave.js";
 import { AP_ACCOUNTS, dutchVat } from "../src/ap/books.js";
 import {
-  AGENTS_HEAD, CLOUD_EYEBROW, HOME_SUB, PROOF_BUTTON, PROOF_HEAD, REASSURE, ROSTER_NOTE, ROSTER_RECORDS, START, STOP_DRILL_DOC, STOP_DRILL_RECORD,
+  AGENTS_HEAD, CLOUD_EYEBROW, HOME_SUB_PHONE, PROOF_BUTTON, PROOF_HEAD, REASSURE, ROSTER_NOTE, ROSTER_RECORDS, START, STOP_DRILL_DOC, STOP_DRILL_RECORD,
   AI_CONNECT_URL, AI_HEAD, AI_STEPS, AI_SUB, TOUR_BUTTON, TOUR_HEAD, VERIFY_BUTTON, WHATS_REAL, agentRoster, agentTiles, homePage, proofRows, proofTiles, stopDrillFacts,
   CONNECT_CLAUDE, GITHUB_BUTTON, REPO_URL, BUSINESS_BUTTON, BUSINESS_HREF, PILOT_CTA, WATCH_BUTTON,
 } from "../src/redesign/home.js";
@@ -42,6 +42,14 @@ function visibleWords(html: string): number {
 }
 
 const ON = homePage(undefined, { trySign: true }), OFF = homePage();
+// The site's pages, built once per environment for the whole file: each build takes 1-2 s, and six of them, one per test,
+// ran a test past CI's 5 s on a busy runner (28 Nov). The tests only read them.
+const built = new Map<string, ReturnType<typeof buildPages>>();
+const pagesFor = (env: Record<string, string | undefined>) => {
+  const k = JSON.stringify(env);
+  if (!built.has(k)) built.set(k, buildPages(env as NodeJS.ProcessEnv));
+  return built.get(k)!;
+};
 const AWX = JSON.parse(read("docs/demo/airwallex-run.json")) as {
   cards: { agent: string; read_back: { per_tx: string; monthly: string; currency: string; last4: string; status: string } }[];
   card_transactions: { id: string; agent: string; amount: string; currency: string; approved: boolean; decline_code: string | null }[];
@@ -50,6 +58,9 @@ const AWX = JSON.parse(read("docs/demo/airwallex-run.json")) as {
 const MAIN = JSON.parse(read("docs/demo/main-run.json")) as { snapshot: { agents: { id: string; name: string; mandate: { cap: string } }[] } };
 const SAMPLE = JSON.parse(read(TRY_SAMPLE_RECORD)) as { mode: { reader: string; bank: string; money: string }; invoice: { supplier: string; number: string; currency: string; total: string; due: string; account_ending: string }; signed: { terms_hash_prefix: string }; booked: { account: string; debit: string | null; credit: string | null }[] };
 const DRILL = JSON.parse(read(STOP_DRILL_RECORD)) as { test_money: boolean; cards: unknown[]; passes: { stopped: unknown; timings: { fully_blocked_ms: number } | null; steps: { id: string; pass: boolean; facts: { changed?: string[]; failure_reason?: string } | null }[] }[] };
+
+/** The due date as the Workflow card says it (2 Dec): "30 Nov 2026". */
+const dueWords = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
 
 describe("Home, 21 Nov: one short story", () => {
   // The owner's concept (21 Nov), then Max: "How to start ... just remove it"; the Workflow card the one demo.
@@ -60,7 +71,7 @@ describe("Home, 21 Nov: one short story", () => {
       expect(main.match(/<h[1-6]\b/g)).toEqual(["<h1", "<h2", "<h2", "<h2", "<h2"]);
       expect([...main.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => text(m[1]!))).toEqual([AI_HEAD, AGENTS_HEAD, PROOF_HEAD, TOUR_HEAD]);
       expect(text(/<h1[\s\S]*?<\/h1>/.exec(main)![0])).toBe(HERO);
-      const at = ['<p class="eyebrow cloud">', '<h1 class="h-hero">', `<p class="what">${HOME_SUB}</p>`, '<ul class="hstats">', '<div class="ctas">', '<div class="wf"', '<p class="wf-note">', '<div class="lband"', '<ol class="aflow"', '<ul class="agents">', '<div class="e-more e-biz">', '<p class="ask">', '<ul class="prow">', '<ol class="tmap">'].map((s) => ({ s, i: main.indexOf(s) }));
+      const at = ['<p class="eyebrow cloud">', '<h1 class="h-hero">', `<p class="what">${HOME_SUB_PHONE}</p>`, '<ul class="hstats">', '<div class="ctas">', '<div class="wf"', '<p class="wf-note">', '<div class="lband"', '<ol class="aflow"', '<ul class="agents">', '<div class="e-more e-biz">', '<p class="ask">', '<ul class="prow">', '<ol class="tmap">'].map((s) => ({ s, i: main.indexOf(s) }));
       expect(at.filter((x) => x.i < 0)).toEqual([]);
       expect(at.map((x) => x.i)).toEqual([...at.map((x) => x.i)].sort((a, b) => a - b));
       // Max, 21 Nov: "'Purser Cloud for finance teams': it's for companies in general."
@@ -83,8 +94,8 @@ describe("Home, 21 Nov: one short story", () => {
     for (const html of [ON, OFF]) expect(section(html, "e-tour")).toContain(`<a class="btn big tour" href="${TOUR_START_HREF}" data-tour-start>`);
     for (const html of [ON, OFF]) expect(mainOf(html).match(/class="btn primary/g)).toHaveLength(1);
     expect(homePage(undefined, { verifyUrl: "" })).not.toContain(VERIFY_BUTTON);
-    expect(mainOf(buildPages({ TRY_SIGN_ENABLED: "on" } as NodeJS.ProcessEnv).home!)).toBe(mainOf(ON));
-    expect(buildPages({} as NodeJS.ProcessEnv).home).toBe(OFF);
+    expect(mainOf(pagesFor({ TRY_SIGN_ENABLED: "on" }).home!)).toBe(mainOf(ON));
+    expect(pagesFor({}).home).toBe(OFF);
     for (const html of [ON, OFF]) expect(html).not.toMatch(/href="\/?(pricing|judge)"/);
   });
 
@@ -138,7 +149,8 @@ describe("Home, 21 Nov: one short story", () => {
       expect(main).toContain(`<a href="#real" data-real>${WHATS_REAL}</a>`);
       // 21 Nov (jury check): the due date says which run it is from, since /try's sample today has a later one.
       // Outside audit, 22 November: each hero figure says its record's day beside it ("262 checks passed, 20 Nov").
-      expect(text(outsideFold(main)).match(DATE)).toEqual([...heroStats().flatMap((s) => (s.day ? [s.day] : [])), SAMPLE.invoice.due, "13 Nov"]);
+      // 2 Dec (site audit): the card names its recorded run first, then the due date in words, as it was in that run.
+      expect(text(outsideFold(main)).match(DATE)).toEqual([...heroStats().flatMap((s) => (s.day ? [s.day] : [])), "13 Nov", dueWords(SAMPLE.invoice.due)]);
     }
     expect(ON).toContain('document.querySelectorAll("[data-real]")');
   });
@@ -171,7 +183,7 @@ describe("Home, 21 Nov: one short story", () => {
       const card = /<div class="wf"[\s\S]*?<p class="wf-note">/.exec(mainOf(html))![0];
       expect(card).toContain(`data-rec="${TRY_SAMPLE_RECORD} ${WORKFLOW_RECORD}"`);
       const t = text(card);
-      for (const v of [SAMPLE.invoice.supplier, `Invoice ${SAMPLE.invoice.number}`, money(SAMPLE.invoice.total), SAMPLE.invoice.due, `…${SAMPLE.invoice.account_ending}`, ...BOOKED.map((b) => `${b.account}`), ...SAMPLE.booked.map((b) => money((b.debit ?? b.credit)!)),
+      for (const v of [SAMPLE.invoice.supplier, SAMPLE.invoice.number, money(SAMPLE.invoice.total), dueWords(SAMPLE.invoice.due), `…${SAMPLE.invoice.account_ending}`, ...BOOKED.map((b) => `${b.account}`), ...SAMPLE.booked.map((b) => money((b.debit ?? b.credit)!)),
         "Proposed by agent", "Held → sent to the CFO", "Approved with a passkey", "Paid · Airwallex sandbox", "Booked", "Refused · nothing paid", "Claude reader",
         `sha256 ${signed.approval_sha256.slice(0, 8)}…`, "SCHEDULED → PAID", `signed ${RUN.refusal.signed_sha256.slice(0, 8)}… ≠ sent ${RUN.refusal.sent_sha256.slice(0, 8)}…`, "+EUR 0.01"]) expect({ v, found: t.includes(v) }).toEqual({ v, found: true });
       const fold = text(/<details class="real"[\s\S]*?<\/details>/.exec(html)![0]);
@@ -194,7 +206,7 @@ describe("Home, 21 Nov: one short story", () => {
       expect(script).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource/);
       expect(html).not.toMatch(/ style="/);
     }
-    for (const env of [{ TRY_SIGN_ENABLED: "on" }, {}]) expect(buildPages(env as NodeJS.ProcessEnv).csp.home).toContain("connect-src 'none'");
+    for (const env of [{ TRY_SIGN_ENABLED: "on" }, {}]) expect(pagesFor(env).csp.home).toContain("connect-src 'none'");
   });
 
   it("A10: the headline is two sentences on two lines, every amount has its currency, and no award wording", () => {
@@ -265,7 +277,7 @@ describe("The agents, on Home", () => {
     expect(tiles.map((t) => t.id)).toEqual(["sourcing", "payables", "treasury", "support"]);
     expect(tiles.map((t) => t.href)).toEqual([NEGOTIATE_URL, TRY_URL, `${REPO_BLOB}${STOP_DRILL_DOC}`, "agents/support"]);
     expect(existsSync(new URL(`../${STOP_DRILL_DOC}`, import.meta.url))).toBe(true);
-    expect(Object.keys((buildPages({} as NodeJS.ProcessEnv) as unknown as { agents: Record<string, unknown> }).agents)).toContain("support");
+    expect(Object.keys((pagesFor({}) as unknown as { agents: Record<string, unknown> }).agents)).toContain("support");
     // The negotiation is /try/negotiate's own page (cloud/src/try/negotiatePage.ts), linked at the end of /try too, and
     // out of the menu since 15 Nov (Max: it read as unprofessional there).
     expect(MORE_LINKS.map((l) => l.href)).not.toContain(NEGOTIATE_URL);
@@ -356,7 +368,7 @@ describe("The judge tour, on Home and its stops", () => {
   });
 
   it("puts its bar's script on Home and on each stop on the site, inside the page's one hashed script, and on no other page", () => {
-    const pages = buildPages({} as NodeJS.ProcessEnv) as unknown as Record<string, string> & { csp: Record<string, string> };
+    const pages = pagesFor({}) as unknown as Record<string, string> & { csp: Record<string, string> };
     const marker = 'K = "purser.tour"';
     for (const key of ["home", "metal", "visa", "books", "proof"]) {
       expect({ key, bar: pages[key]!.includes(marker) }).toEqual({ key, bar: true });
@@ -380,7 +392,7 @@ describe("Works where your AI already works, on Home", () => {
     expect(AI_STEPS.map((s) => s.title)).toEqual(["Your AI", "Purser", "The money", "The books"]);
     expect(AI_STEPS[1]!.tags).toEqual(["Limits in code", "Your passkey above"]);
     // The site's images, built once: built per mark and per page, this test ran past CI's 5 s under coverage (28 Nov).
-    const served = Object.keys(buildPages({} as NodeJS.ProcessEnv).images);
+    const served = Object.keys(pagesFor({}).images);
     for (const html of [ON, OFF]) {
       const s = section(html, "e-ai");
       // No jargon in its heading or line: no MCP, x402, SHA-256 or hash.

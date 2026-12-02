@@ -30,6 +30,13 @@ import { committedWall } from "../../src/redesign/evidenceWall.js";
 import { PILOT_CONTACT } from "../../src/redesign/business.js";
 import { receivedLine } from "../../src/business/pilotRequest.js";
 
+
+// Condition waits in place of fixed sleeps (2 Dec): wait for what the next check reads, up to 10 s, and go on either way,
+// so the check itself reports what is missing (a fixed 0.8-1.5 s after each load was both slow and, on a busy runner,
+// sometimes too short).
+const shown = (page: Page, selector: string) => page.locator(selector).first().waitFor({ state: "visible", timeout: 10_000 }).catch(() => undefined);
+const says = (page: Page, text: RegExp) => page.waitForFunction((re) => new RegExp(re.source, re.flags).test(document.body.innerText), { source: text.source, flags: text.flags }, { timeout: 10_000 }).catch(() => undefined);
+
 const args = process.argv.slice(2);
 const liveAt = args.indexOf("--live");
 const shots = args[0] && !args[0].startsWith("--") ? args[0] : "test-results/pages";
@@ -69,7 +76,8 @@ const fail = (what: string) => { failures.push(what); console.log(`FAIL  ${what}
 // Watch is a tab only once the film is set (src/config/film.ts WATCH_IN_MENU).
 // 13 Nov (owner): "Judge" is out of the menu again; the product tour and Pricing went the same evening.
 // 21 Nov (Max: "simple and tight"): Home, Try, Proof, Cloud (Purser Cloud, src/ui/more.ts tabLinks), then More.
-const MENU = JSON.stringify({ items: [...(WATCH_IN_MENU ? ["Home", "Watch", "Try", "Proof"] : ["Home", "Try", "Proof"]), ...tabLinks().map(tabLabel), MORE_LABEL], more: moreLinks().map((l) => l.label) });
+// 2 Dec (site audit): Try is a button of its own after the menu (a.hdr-try, a.pnav-try), not a tab; Security is a tab.
+const MENU = JSON.stringify({ items: [...(WATCH_IN_MENU ? ["Home", "Watch", "Proof"] : ["Home", "Proof"]), ...tabLinks().map(tabLabel), MORE_LABEL], more: moreLinks().map((l) => l.label) });
 // 1.1: the worst case as the README and step 0 say it, read from the policy code (src/policy/exposureSources.ts).
 const { worstCaseWords } = await import("../../src/policy/exposureSources.js");
 const WORST = worstCaseWords();
@@ -81,7 +89,8 @@ const WORST = worstCaseWords();
  */
 const wordsOf = (t: string) => t.split(/\s+/).filter((x) => /[\p{L}\p{N}]/u.test(x)).length;
 // 94 as served since 21 Nov (the newest of the five latest runs, the 21 Nov iPhone walks of /try, has a longer title than the run it pushed off); 92 since 20 Nov (the latest runs grew by a word; the checks link reads "Live numbers"); 91 since 19 Nov (the hourly checks card; 90 before).
-const statusBudget = (nowText: string) => 94 + Math.max(0, wordsOf(nowText) - wordsOf((/<article class="pc card[^"]*" id="now"[\s\S]*?<\/article>/.exec(statusPage())?.[0] ?? "").replace(/<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ")));
+// 2 Dec (site audit): 125 as served, the lead saying what is live and what is a dated record.
+const statusBudget = (nowText: string) => 125 + Math.max(0, wordsOf(nowText) - wordsOf((/<article class="pc card[^"]*" id="now"[\s\S]*?<\/article>/.exec(statusPage())?.[0] ?? "").replace(/<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ")));
 
 async function look(page: Page, name: string, width: number): Promise<void> {
   const text = await page.evaluate(() => document.body.innerText);
@@ -183,8 +192,10 @@ const OVERLAP_SCRIPT = `function (groups) {
 async function moreByKeyboard(page: Page, name: string): Promise<void> {
   const summary = page.locator('nav[aria-label="Main"] > details.pmore > summary');
   const state = async () => (await page.evaluate(`(() => { const d = document.querySelector('nav[aria-label="Main"] > details.pmore'); const a = document.activeElement; return { open: d.open, focus: a ? (a.textContent || "").trim() : "", inMenu: !!(a && a.closest(".pmenu")) }; })()`)) as { open: boolean; focus: string; inMenu: boolean };
-  // From the tab before it (Proof), one Tab reaches "More".
-  await page.locator('nav[aria-label="Main"] > a:visible').last().focus();
+  // From the item before it, one Tab reaches "More": the last tab drawn, or on a phone (no tab drawn in the row, they are
+  // in the sheet) the brand.
+  const tabs = page.locator('nav[aria-label="Main"] > a:visible');
+  if (await tabs.count()) await tabs.last().focus(); else await page.locator("header a.brand").first().focus();
   await page.keyboard.press("Tab");
   const reached = await state();
   if (reached.focus !== MORE_LABEL || reached.open) fail(`${name}: Tab after the four tabs does not reach "More" (focus on "${reached.focus}")`);
@@ -328,7 +339,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
 
     // Every button works without a key: "CFO sign-in" explains how the CFO gets in, and the way back to the recording.
     await page.goto(`${base}/?signin`, { waitUntil: "load" });
-    await page.waitForTimeout(500);
+    await shown(page, "text=How the CFO signs in");
     await look(page, `/?signin ${tag}`, w);
     if (!(await page.isVisible("text=How the CFO signs in"))) fail(`/?signin ${tag}: no explanation`);
     if (!(await page.isVisible("#signin >> text=recorded CFO dashboard"))) fail(`/?signin ${tag}: no way to the recording`);
@@ -347,7 +358,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // The CFO's dashboard as it stood at the end of a recorded live run: labelled as such, with Alta as visible as
     // the cards, chain money in test USD (never "$" or "USDZ"), and bank transfers told apart from card payments.
     await page.goto(`${base}/?recorded`, { waitUntil: "load" });
-    await page.waitForTimeout(1500);
+    await says(page, /Recorded run · the 30 October run/);
+    await shown(page, "#mf .mf-dots i");
     await look(page, `/?recorded ${tag}`, w);
     if (await page.locator("#cfo-expo").isVisible()) fail(`/?recorded ${tag}: the CFO's view's worst case shows on the recorded run too`);
     // Claude's costs are real US dollars (list prices); chain money must read "test USD" everywhere else.
@@ -382,7 +394,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
 
     // F, the Agents page of the recording: each agent's limits, or a plain note for a recording made before it.
     await page.goto(`${base}/?recorded&agents`, { waitUntil: "load" });
-    await page.waitForTimeout(800);
+    await says(page, /Company card|before the Agents page/);
     await look(page, `/?recorded&agents ${tag}`, w);
     const ag = await page.evaluate(() => document.body.innerText);
     if (!/Agents/.test(ag) || !(/Company card/.test(ag) || /before the Agents page/.test(ag))) fail(`/?recorded&agents ${tag}: no agents and no note`);
@@ -391,7 +403,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
 
     // The finance view of the recording: the run's result and a balanced journal, or a plain note for a recording made before it.
     await page.goto(`${base}/?recorded&books`, { waitUntil: "load" });
-    await page.waitForTimeout(800);
+    await says(page, /Balanced|before the Books tab/);
     await look(page, `/?recorded&books ${tag}`, w);
     const bk = await page.evaluate(() => document.body.innerText);
     if (!/Books/.test(bk) || !((/Result of the run/.test(bk) && /Balanced/.test(bk)) || /before the Books tab/.test(bk))) fail(`/?recorded&books ${tag}: no books and no note`);
@@ -406,7 +418,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
 
     // The Dispute desk of the recording: a case with its evidence, or a plain note.
     await page.goto(`${base}/?recorded&disputes`, { waitUntil: "load" });
-    await page.waitForTimeout(800);
+    await says(page, /signed for|does not verify|No dispute was opened/);
     await look(page, `/?recorded&disputes ${tag}`, w);
     const dd = await page.evaluate(() => document.body.innerText);
     if (!/Dispute desk/.test(dd) || !(/signed for|does not verify/.test(dd) || /No dispute was opened/.test(dd))) fail(`/?recorded&disputes ${tag}: no cases and no note`);
@@ -935,7 +947,10 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       const budget = 1200; // /security 1200 since 21 Nov, latest (Max: "security page is still not upgraded"): the hero with four figures, the trust boundaries with each control a chip, six categories with their figures as tiles, the limits last (1,167 as built in test/site-v4.test.ts). /security 1345 since 21 Nov, last (Max: no bare "N of M"): the mutation run's "50 of 51" says why its one survivor is left (1341 as built). 1330 since 21 Nov, later (review: "What is not finished", five lines in sight, the judges' questions folded; 1325 as built). 1300 since 21 Nov (Max: "We still have a lot of old things on the new page"): the layers diagram, its charts and the eleven cards out, the zero-trust and hostile-model items in "What we did" (1236 as built); 1640 since 19 Nov (the owner: enterprise grade): the architecture with its controls and "What we did, with evidence" (test/site-v4.test.ts); 705 since 15 Nov (Max: "add the CI"): +115 for "Checked on every change", one line per CI job (111 words), 694 as built; 590 since 14 Nov: +5 for "Alta (formerly Metal)" at the first mention (587 as built); 585 since the merge of the final jury (13 Nov): main's 555 plus 30: the line under the heading names the three attack tests; 555 since 13 Nov evening: the optional second key's card (Max: MFA as an option); 530 since 13 Nov (the owner): the layers diagram and two charts, every figure a word; 265 since 12 Nov: nine controls (the owner), then the eval and zero-trust links; 280, jury check 12 Nov: two links (test/site-v4.test.ts)
       if (words > budget) fail(`${path} ${tag}: ${words} words in sight in the page's body, budget ${budget}`);
       const here = await page.evaluate(`(() => { const d = document.querySelector('nav[aria-label="Main"] > details.pmore'); const a = d && d.querySelector('.pmenu a[aria-current="page"]'); return { more: !!(d && d.querySelector(":scope > summary.on")), link: a ? a.getAttribute("href") : null, tabs: document.querySelectorAll('nav[aria-label="Main"] > a.on').length }; })()`) as { more: boolean; link: string | null; tabs: number };
-      if (!here.more || here.link !== path.slice(1) || here.tabs) fail(`${path} ${tag}: "More" and the page's own link are not marked as where the reader is (${JSON.stringify(here)})`);
+      // 2 Dec (site audit): Security is a tab of its own: its tab is marked, "More" is not.
+      const tabHere = await page.evaluate(`(document.querySelector('nav[aria-label="Main"] > a[aria-current="page"]') || {}).textContent || ""`) as string;
+      // (The phone's sheet repeats the tabs, so its Security link is marked too; More's own links and its summary are not.)
+      if (here.more || tabHere.trim() !== "Security") fail(`${path} ${tag}: the Security tab is not marked as where the reader is, or "More" is (${JSON.stringify({ ...here, tab: tabHere })})`);
       const small = await page.evaluate(`[...document.querySelectorAll("main .card *, main .lead, main .notyet")].filter((e) => (e.offsetParent || getComputedStyle(e).position === "fixed") && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => (e.textContent || "").trim().slice(0, 30))`) as string[];
       for (const t of small.slice(0, 5)) fail(`${path} ${tag}: text under 14 px: ${t}`);
       if (!(await page.evaluate(() => document.fonts.check("16px Inter")))) fail(`${path} ${tag}: Inter did not load`);
@@ -959,7 +974,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // 21 Nov: /business 860 after Max's six decisions (the written agreement, eligibility, first target group, scenario).
     // 22 Nov (Max: "far too much text"; then "still too much"): /business 150, the question, one line, one visual and the form.
     // 30 Nov (buyer review): /business 200, for what you need, what we need from you and the review links (169 at 360 px).
-    for (const [path, budget] of [["/business", 200], ["/one-pager", 660]] as const) {
+    // 2 Dec (site audit): /business 300, the plans after the pilot and who runs this (284 at 360 px).
+    for (const [path, budget] of [["/business", 300], ["/one-pager", 660]] as const) {
       const res = await page.goto(`${base}${path}`, { waitUntil: "load" });
       if (!res || res.status() !== 200) { fail(`${path} ${tag}: status ${res?.status()}`); continue; }
       await look(page, `${path} ${tag}`, w);
@@ -967,7 +983,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       if (words > budget) fail(`${path} ${tag}: ${words} words in sight in the page's body, budget ${budget}`);
       // 21 Nov (the owner's concept): "Business" is a tab of its own; /business and its one-pager mark it.
       const tab = await page.evaluate(`(document.querySelector('nav[aria-label="Main"] > a[aria-current="page"]') || {}).textContent || ""`) as string;
-      if (tab.trim() !== "Business") fail(`${path} ${tag}: the "Business" tab is not marked as where the reader is ("${tab}")`);
+      if (tab.trim() !== "For companies") fail(`${path} ${tag}: the "For companies" tab is not marked as where the reader is ("${tab}")`); // 2 Dec: one name per page
       const small = await page.evaluate(`[...document.querySelectorAll("main .card *, main .lead")].filter((e) => e.offsetParent && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => (e.textContent || "").trim().slice(0, 30))`) as string[];
       for (const t of small.slice(0, 5)) fail(`${path} ${tag}: text under 14 px: ${t}`);
       if (path === "/business") {
@@ -1089,7 +1105,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       await page.waitForFunction(() => document.getElementById("now")?.hasAttribute("data-tone"), undefined, { timeout: 10_000 }).catch(() => fail(`/status on the relay ${tag}: the script never finished reading /health`));
       await look(page, `/status on the relay ${tag}`, w);
       const now = (await page.locator("#now").innerText()).replace(/\s+/g, " ").trim();
-      if ((await page.locator("#now").getAttribute("data-tone")) !== "quiet" || now !== "No live run in progress Site Up Runner Off between runs Last sync None on record Alarms No report on record The raw answer: /health") fail(`/status on the relay ${tag}: not the quiet state in plain words (${now})`);
+      if ((await page.locator("#now").getAttribute("data-tone")) !== "quiet" || now !== "Site up, no live run right now Live Site Up Runner Off between runs Last runner sync None on record Alarms No report on record The raw answer: /health") fail(`/status on the relay ${tag}: not the quiet state in plain words (${now})`);
       const quietWords = wordsOf(await page.locator("main").innerText()), quietBudget = statusBudget(now);
       if (quietWords > quietBudget) fail(`/status on the relay ${tag}: ${quietWords} words in sight in the quiet state, budget ${quietBudget} (94 as served, plus the answer's words)`);
       await page.screenshot({ path: join(shots, `status-quiet-${tag}.png`), fullPage: true });
@@ -1102,7 +1118,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         await gotoLoaded(broken, `${relay.url}/status`);
         await broken.waitForFunction(() => document.getElementById("now")?.hasAttribute("data-tone"), undefined, { timeout: 10_000 }).catch(() => fail(`/status with /health failing (${what}) ${tag}: the page never said so`));
         const text = (await broken.locator("#now").innerText()).replace(/\s+/g, " ").trim();
-        if ((await broken.locator("#now").getAttribute("data-tone")) !== "unread" || text !== "The status could not be read just now Site Not read Runner Not read Last sync Not read Alarms Not read The raw answer: /health") fail(`/status with /health failing (${what}) ${tag}: does not say plainly that the status could not be read (${text})`);
+        if ((await broken.locator("#now").getAttribute("data-tone")) !== "unread" || text !== "The status could not be read just now Live Site Not read Runner Not read Last runner sync Not read Alarms Not read The raw answer: /health") fail(`/status with /health failing (${what}) ${tag}: does not say plainly that the status could not be read (${text})`);
         if (await broken.locator("#now .good").count()) fail(`/status with /health failing (${what}) ${tag}: a line reads as good`);
       }
       await broken.screenshot({ path: join(shots, `status-unread-${tag}.png`), fullPage: true });
@@ -1202,8 +1218,10 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       if (first.order !== "section.pxh section.pstage section.prisk figure.parch nav.pq-nav div.pqs details.deep details.deep nav.util" || first.rows !== PROOF_RUN_ROWS || first.open) fail(`/proof ${tag}: not the head, the stages, the architecture, the categories, the eight sections (every live run, ${PROOF_RUN_ROWS}, in the first), the closed lines and the utility links, closed on load (${JSON.stringify(first)})`);
       if (w === 390) {
         // The stages start on the first screen (under 844 px: the head's four figures sit two by two above them).
-        const map = await page.evaluate(`(() => { const e = document.querySelector("main section.pstage"); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : -1; })()`) as number;
-        if (map < 0 || map >= 844) fail(`/proof ${tag}: the stages start at ${map} px, not on the first screen`);
+        // 2 Dec (site audit): the five lines for a CFO are the first screen; the stages start within one screen after them.
+        const [cfo, map] = await page.evaluate(`(() => { const c = document.querySelector("main > section.pcfo"), e = document.querySelector("main section.pstage"); return [c ? Math.round(c.getBoundingClientRect().bottom + scrollY) : -1, e ? Math.round(e.getBoundingClientRect().top + scrollY) : -1]; })()`) as [number, number];
+        if (cfo < 0 || cfo > 844 + 400) fail(`/proof ${tag}: the CFO's five lines are not at the top (they end at ${cfo} px)`);
+        if (map < 0 || map >= cfo + 844) fail(`/proof ${tag}: the stages start at ${map} px, not within a screen after the CFO's five lines (${cfo} px)`);
         const closed = await targets();
         for (const x of closed.filter((y) => y.h < 44)) fail(`/proof ${tag}: a tap target under 44 px with the folds closed: ${Math.round(x.h * 10) / 10} px "${x.t}"`);
         if (closed.length < 6) fail(`/proof ${tag}: only ${closed.length} links and fold headers in sight, the check is not looking at the page`);
@@ -1245,7 +1263,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       await page.evaluate(() => document.querySelectorAll("details.deep").forEach((d) => { (d as HTMLDetailsElement).open = true; }));
       const rb = await page.locator("#airwallex-readback + .awrb").innerText().catch(() => "");
       if (!/awx-1: a separate run · Airwallex sandbox, test money/.test(await page.locator("#awx-1").innerText().catch(() => ""))) fail(`/proof ${tag}: awx-1 missing under Airwallex read back`);
-      if (!/The hash the CFO signed travels with the payment\./.test(rb) || (rb.match(/\b[0-9a-f]{64}\b/g) ?? []).length !== 2 || !/Match: the same hash/.test(rb) || !/All 3 cards of the main run matched its CFO policy/.test(rb)) fail(`/proof ${tag}: Airwallex read back missing or not matching`);
+      if (!/The hash the CFO signed travels with the payment\./.test(rb) || (rb.match(/\b[0-9a-f]{64}\b/g) ?? []).length !== 2 || !/Match: the same hash/.test(rb) || !/(?:All )?3 cards of the main run matched its CFO policy/.test(rb)) fail(`/proof ${tag}: Airwallex read back missing or not matching`);
     }
     // The strongest proof first (Max's last round, item 2; the jury, 12 Nov): each partner card shows its strongest
     // claim as its one link, right under its name; no TAP remark under the figures (TAP is on /visa only, since 12 Nov).
@@ -1262,9 +1280,10 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
         return { id: c.id, lead: inSight && facts >= 2 && facts <= 3 && !c.querySelector("img:not(.ph img)") && !!ul && !fold.open, claims: [...main, ...(ul ? ul.querySelectorAll("a.c") : [])].map((a) => a.textContent.trim()) };
       })`)) as { id: string; lead: boolean; claims: string[] }[];
       const want: Record<string, RegExp[]> = {
-        airwallex: [/^The hash the CFO signed is in Airwallex's own record of the SWIFT payment$/, /^(?:All 3|3 of 3) cards carry the CFO's policy$/],
+        airwallex: [/^The hash the CFO signed is in Airwallex's own record of the SWIFT payment$/, /^(?:All 3|3 of 3|3) cards carry the CFO's policy$/],
         metal: [/^#24 refused on chain\s↗$/, /^86 payments, each its own tx\s↗$/],
-        claude: [/^all \d+ decisions by Claude, 0 fallbacks$/, /^a reliability run found a hand-off fault; the rebuilt eval now passes every run\s↗$/],
+        // 2 Dec (one set of headline numbers): the 20 Nov long run, in the words Home and the README use.
+        claude: [/^\d+ decisions by Claude in the 20 Nov long run, 0 fallbacks$/, /^a reliability run found a hand-off fault; the rebuilt eval now passes every run\s↗$/],
       };
       for (const [id, res] of Object.entries(want)) {
         const c = leads.find((x) => x.id === id);
@@ -1283,7 +1302,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       await page.waitForTimeout(2000);
       const tiles = (await page.evaluate(`[...document.querySelectorAll(".nums a.num")].map((a) => ({ cls: a.className, v: a.querySelector(".v").textContent, parts: [...a.querySelectorAll(".parts b")].map((b) => Number(b.textContent)) }))`)) as { cls: string; v: string; parts: number[] }[];
       const stop = tiles.find((t) => / stop$/.test(t.cls));
-      if (tiles.length !== 4 || !tiles.some((t) => / awx$/.test(t.cls) && /^(?:\d+ of \d+|All \d+|Both)$/.test(t.v)) || !stop || stop.parts.length < 2 || stop.parts.reduce((k, x) => k + x, 0) !== Number(/^\d+/.exec(stop.v)?.[0])) fail(`/proof ${tag}: not four tiles with Airwallex's figure, or the stops' parts do not sum to their figure (${JSON.stringify(tiles)})`);
+      if (tiles.length !== 4 || !tiles.some((t) => / awx$/.test(t.cls) && /^(?:\d+ of \d+|All \d+|\d+|Both)$/.test(t.v)) || !stop || stop.parts.length < 2 || stop.parts.reduce((k, x) => k + x, 0) !== Number(/^\d+/.exec(stop.v)?.[0])) fail(`/proof ${tag}: not four tiles with Airwallex's figure, or the stops' parts do not sum to their figure (${JSON.stringify(tiles)})`);
       if (!(await page.locator(".runline .pill.run", { hasText: "Replay of the main run" }).isVisible())) fail(`/proof ${tag}: the run's label is not shown with its numbers`);
       await page.locator(".partners").screenshot({ path: join(shots, `proof-partners-${tag}.png`) });
     }
@@ -1303,7 +1322,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       if (w === 390 || w === 1440) {
         await cfo.click();
         await page.waitForURL(/\/\?autonomy$/);
-        await page.waitForTimeout(800);
+        await shown(page, "#cfo-line");
         if (!(await page.locator("#cfo-line").isVisible())) fail(`/proof ${tag}: "See the CFO's view" does not open the CFO's view with its line`);
         await page.goto(`${base}/proof`, { waitUntil: "load" });
       }
@@ -1311,7 +1330,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // Each Airwallex claim lands on its anchor on /airwallex, in view (the cards' fold opened). At 390 and 1440 px.
     if (w === 390 || w === 1440) {
       // The first claim is the card's link in sight (12 Nov): followed without opening anything; the others in its fold.
-      for (const [claim, id, open, inFold] of [["The hash the CFO signed is in", "awx-hash", false, false], ["All 3 cards carry", "controls", true, true], ["Treasury ····", "card-treasury", true, true]] as const) {
+      for (const [claim, id, open, inFold] of [["The hash the CFO signed is in", "awx-hash", false, false], ["3 cards carry", "controls", true, true], ["Treasury ····", "card-treasury", true, true]] as const) {
         await page.goto(`${base}/proof`, { waitUntil: "load" });
         // The partner cards are in the one fold under the four cards (jury pass, 13 Nov): a reader opens it first.
         await page.locator("main details#details > summary").click();
@@ -1483,7 +1502,7 @@ if (relay) {
       await page.waitForFunction(() => document.getElementById("now")?.hasAttribute("data-tone"), undefined, { timeout: 10_000 }).catch(() => fail(`/status live ${tag}: the script never finished reading /health`));
       await look(page, `/status live ${tag}`, w);
       const now = (await page.locator("#now").innerText()).replace(/\s+/g, " ").trim();
-      if ((await page.locator("#now").getAttribute("data-tone")) !== "ok" || !/^A live run is in progress Site Up Runner Syncing Last sync In the last \d+ minutes? Alarms None The raw answer: \/health$/.test(now)) fail(`/status live ${tag}: not the live state in plain words (${now})`);
+      if ((await page.locator("#now").getAttribute("data-tone")) !== "ok" || !/^A live run is in progress Live Site Up Runner Syncing Last runner sync In the last \d+ minutes? Alarms None The raw answer: \/health$/.test(now)) fail(`/status live ${tag}: not the live state in plain words (${now})`);
       const words = wordsOf(await page.locator("main").innerText()), budget = statusBudget(now);
       if (words > budget) fail(`/status live ${tag}: ${words} words in sight, budget ${budget} (94 as served, plus the answer's words)`);
       await page.screenshot({ path: join(shots, `status-live-${tag}.png`), fullPage: true });

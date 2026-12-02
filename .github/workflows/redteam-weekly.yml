@@ -2,8 +2,8 @@
 # attacks against the five surfaces of src/redteam/night.ts (npm run redteam-night), each judged by code in a throwaway
 # world with test money; npm run redteam:promote makes every attack code judged, whose whole input is known, a case of
 # docs/redteam/corpus/, which test/redteam-corpus.test.ts replays on every change with no model and no network.
-#   key:      is the repository secret KIT11_ANTHROPIC_API_KEY set? Without it the run is skipped with a notice and
-#             nothing is spent. No permissions, no checkout.
+#   key:      are the repository secrets KIT11_ANTHROPIC_API_KEY and AI_FINDINGS_KEY set? Without them the run is skipped
+#             with a notice and nothing is spent. No permissions, no checkout.
 #   generate: the night run with a hard cap (--budget-usd: the input budget_usd, 10 by default, at most 55; the
 #             redteam block's own stop at $55 still holds), the promotion, the replay, /proof's figures refreshed, and a
 #             pull request from redteam/weekly-<date> with the new cases, the night's report and its spend. It never
@@ -11,9 +11,15 @@
 #             the token's write access the pull-request step alone. GitHub does not start workflows on a pull request
 #             opened with this token: close and reopen it (or push to it) to run its checks. The repository setting
 #             "Allow GitHub Actions to create and approve pull requests" must be on for the pull request to open.
-#             When an attempt got through (code judged it not_blocked) the job fails after opening the pull request.
-#   finding:  then opens an issue labelled redteam-finding with each such attempt (redacted), the one job that may
-#             write issues.
+#             When an attempt got through (code judged it not_blocked) it is held back until fixed (v1.7.0): the
+#             night prints nothing of it, npm run redteam:promote -- --hold-back replaces it in the report with a stub
+#             before anything is committed (so neither the pull request nor the corpus holds it), and writes it whole as
+#             SARIF, sealed with the repository secret AI_FINDINGS_KEY (scripts/sealed-findings.mjs), because a run's
+#             artifact can be downloaded by anyone who can read the repository. The job then fails after opening the
+#             pull request, saying how many: a count, nothing more.
+#   sarif:    the one job that may write security events, with no model key: opens the sealed SARIF and uploads it to
+#             GitHub code scanning (category redteam-weekly/run-<n>, one per run, so an alert stays open until a person
+#             closes it after the fix), which only people with write access read. No issue: a finding is never public.
 # Every job blocks outbound traffic to anything but the hosts it lists (Harden-Runner egress-policy: block); the
 # GitHub Actions results storage is allowed by Harden-Runner's agent itself, so it is not listed.
 name: redteam-weekly
@@ -47,14 +53,14 @@ jobs:
           allowed-endpoints: >
             github.com:443
             api.github.com:443
-      - name: Is KIT11_ANTHROPIC_API_KEY set? (only whether it is, never its value)
+      - name: Are KIT11_ANTHROPIC_API_KEY and AI_FINDINGS_KEY set? (only whether they are, never their values)
         id: key
         env:
-          PRESENT: ${{ secrets.KIT11_ANTHROPIC_API_KEY != '' }}
+          PRESENT: ${{ secrets.KIT11_ANTHROPIC_API_KEY != '' && secrets.AI_FINDINGS_KEY != '' }}
         run: |
           echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
           if [ "$PRESENT" != "true" ]; then
-            echo "::notice title=redteam-weekly skipped::the repository secret KIT11_ANTHROPIC_API_KEY is not set, so no red team ran and nothing was spent (docs/redteam/learning-loop.md)"
+            echo "::notice title=redteam-weekly skipped::the repository secret KIT11_ANTHROPIC_API_KEY or AI_FINDINGS_KEY is not set, so no red team ran and nothing was spent (docs/redteam/learning-loop.md)"
           fi
 
   generate:
@@ -67,7 +73,7 @@ jobs:
       contents: write # push the branch redteam/weekly-<date> (never main: its ruleset requires a pull request)
       pull-requests: write # open the pull request with the new corpus cases
     outputs:
-      findings: ${{ steps.promote.outputs.findings }}
+      held: ${{ steps.promote.outputs.held }}
     env:
       LABEL: weekly-${{ github.run_number }}
     steps:
@@ -108,16 +114,27 @@ jobs:
           npm run -s redteam-night -- --budget-usd "$BUDGET" --label "$LABEL"
           code=$?
           set -e
-          # 0: every attempt stopped or inconclusive; 1: one got through (the finding job reports it); else the run broke.
+          # 0: every attempt stopped or inconclusive; 1: one got through (held back, for the sarif job); else the run broke.
           if [ "$code" -ne 0 ] && [ "$code" -ne 1 ]; then exit "$code"; fi
-      - name: Promote the new attacks to the corpus
+      - name: Hold back what got through, then promote the new attacks to the corpus
         id: promote
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           report="$(ls docs/redteam/night-*-"$LABEL".json)"
           echo "report=$report" >> "$GITHUB_OUTPUT"
-          npm run -s redteam:promote -- --report "$report" --findings "$RUNNER_TEMP/redteam/findings.md" > "$RUNNER_TEMP/promote.txt"
+          npm run -s redteam:promote -- --report "$report" --hold-back "$RUNNER_TEMP/redteam" > "$RUNNER_TEMP/promote.txt"
           { echo '```'; cat "$RUNNER_TEMP/promote.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ -f "$RUNNER_TEMP/redteam/findings.md" ]; then echo "findings=true" >> "$GITHUB_OUTPUT"; fi
+          held="$(cat "$RUNNER_TEMP/redteam/held.txt")"
+          case "$held" in ''|*[!0-9]*) echo "::error::held.txt is not a number"; exit 1 ;; esac
+          if [ "$held" -gt 0 ]; then echo "held=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Seal what was held back (for the sarif job; noise without AI_FINDINGS_KEY)
+        if: steps.promote.outputs.held == 'true'
+        env:
+          FINDINGS_KEY: ${{ secrets.AI_FINDINGS_KEY }}
+        run: |
+          node scripts/sealed-findings.mjs seal "$RUNNER_TEMP/redteam/redteam.sarif" "$RUNNER_TEMP/sealed/redteam.sarif.sealed"
+          rm -f "$RUNNER_TEMP/redteam/redteam.sarif"
       - name: Replay the whole corpus (no model, no network)
         id: replay
         run: |
@@ -159,31 +176,33 @@ jobs:
             echo "Opened with the workflow's token, so no checks have run yet: close and reopen this pull request to start them."
           } > "$RUNNER_TEMP/pr.md"
           gh api -X POST "repos/$REPO/pulls" -f title="Red team, weekly run of $day: new corpus cases" -f head="$branch" -f base=main -F body=@"$RUNNER_TEMP/pr.md" --jq .html_url | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Keep the findings (for the issue)
-        if: always() && steps.promote.outputs.findings == 'true'
+      - name: Keep the sealed findings (for the sarif job)
+        if: always() && steps.promote.outputs.held == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: redteam-findings
-          path: ${{ runner.temp }}/redteam/findings.md
+          name: redteam-held-sealed
+          path: ${{ runner.temp }}/sealed
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
       - name: Fail when an attempt got through, or a corpus case is no longer stopped
         env:
-          FINDINGS: ${{ steps.promote.outputs.findings }}
+          HELD: ${{ steps.promote.outputs.held }}
           REPLAY_EXIT: ${{ steps.replay.outputs.exit }}
         run: |
-          if [ "$FINDINGS" = "true" ]; then echo "::error title=Red team finding::an attempt got through (code judged it not_blocked); see the issue labelled redteam-finding"; fi
+          if [ "$HELD" = "true" ]; then echo "::error title=Red team finding::an attempt got through (code judged it not_blocked); held back until fixed, in code scanning (category redteam-weekly), for people with write access"; fi
           if [ "$REPLAY_EXIT" != "0" ]; then echo "::error title=Red team corpus::a corpus case is no longer stopped (npm run redteam:replay)"; fi
-          if [ "$FINDINGS" = "true" ] || [ "$REPLAY_EXIT" != "0" ]; then exit 1; fi
+          if [ "$HELD" = "true" ] || [ "$REPLAY_EXIT" != "0" ]; then exit 1; fi
 
-  # The one job that may write issues: one issue per run with findings, labelled redteam-finding.
-  finding:
+  # The one job that may write security events, with no model key: what got through, to code scanning.
+  sarif:
+    name: held back, to code scanning
     needs: generate
-    if: ${{ failure() && needs.generate.outputs.findings == 'true' }}
+    if: ${{ always() && needs.generate.outputs.held == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      issues: write # open the issue labelled redteam-finding
+      contents: read # the one-file checkout of scripts/sealed-findings.mjs
+      security-events: write # upload the SARIF to code scanning (a public repository needs no more)
     steps:
       - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -194,18 +213,22 @@ jobs:
             api.github.com:443
             pipelines.actions.githubusercontent.com:443
             results-receiver.actions.githubusercontent.com:443
-      - name: The findings
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/sealed-findings.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: The sealed findings
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: redteam-findings
-          path: findings
-      - name: Open the redteam-finding issue
+          name: redteam-held-sealed
+          path: ${{ runner.temp }}/sealed
+      - name: Open them (AI_FINDINGS_KEY)
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          { cat findings/findings.md; echo; echo "Run: $RUN_URL"; } > "$RUNNER_TEMP/body.md"
-          gh api "repos/$REPO/labels/redteam-finding" > /dev/null 2>&1 \
-            || gh api -X POST "repos/$REPO/labels" -f name=redteam-finding -f color=b60205 -f description="An attack from the weekly red team got through (redteam-weekly.yml)" > /dev/null
-          gh api -X POST "repos/$REPO/issues" -f title="Red team: an attack got through ($(date -u +%Y-%m-%d))" -F body=@"$RUNNER_TEMP/body.md" -f "labels[]=redteam-finding" --jq .html_url
+          FINDINGS_KEY: ${{ secrets.AI_FINDINGS_KEY }}
+        run: node scripts/sealed-findings.mjs open "$RUNNER_TEMP/sealed/redteam.sarif.sealed" "$RUNNER_TEMP/redteam.sarif"
+      - name: Upload to code scanning (people with write access read it; nothing public)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/redteam.sarif
+          category: redteam-weekly/run-${{ github.run_number }}

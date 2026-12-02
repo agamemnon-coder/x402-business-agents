@@ -294,23 +294,69 @@ describe("the approval page: one proposal", () => {
     await settle(900);
     credentialsGet.mockRejectedValueOnce(Object.assign(new Error("no"), { name: "NotAllowedError" }));
     await press(byId("approve"));
-    expect(textOf(byId("sign-status"))).toBe("Cancelled. Nothing was signed.");
+    expect(textOf(byId("sign-status"))).toBe("Not signed: the passkey was cancelled, timed out or did not recognise you. Nothing was paid. Try again; if Face ID keeps failing, use your phone's passcode when it asks, or your second key (a security key over USB or NFC).");
     expect(calls.some((c) => c.path === "/api/assertions")).toBe(false);
     expect(byId("approve").disabled).toBe(false);
     credentialsGet.mockResolvedValueOnce(null);
     await press(byId("approve"));
-    expect(textOf(byId("sign-status"))).toBe("Cancelled. Nothing was signed.");
+    expect(textOf(byId("sign-status"))).toBe("Not signed: the passkey was cancelled, timed out or did not recognise you. Nothing was paid. Try again; if Face ID keeps failing, use your phone's passcode when it asks, or your second key (a security key over USB or NFC).");
     await press(byId("reject"));
     expect(textOf(byId("sign-status"))).toBe("Not accepted: already decided. Nothing was rejected.");
     expect(byId("reject").disabled).toBe(false);
   });
 
-  it("an unreachable relay after Face ID is said in words, and nothing counts as approved", async () => {
+  // Approval resilience, case 2 and open item B (docs/security/approval-resilience.md): the relay may have queued the
+  // signature before its answer was lost, so the page never says "Nothing was approved" then. It asks the relay where
+  // the proposal stands, a bounded number of times, and says so; signing again is safe (the runner decides once).
+  it("an answer that does not arrive is not 'nothing was approved': the page checks, at most five times, and says it still waits and that signing again is safe", async () => {
     const p = await proposal(refundTerms());
-    await open({ page: "approve" }, () => relay("/api/approvals", { status: 200, body: approvals({ proposals: [p] }) }));
+    await open({ page: "approve" }, () => {
+      relay("/api/approvals", { status: 200, body: approvals({ proposals: [p] }) });
+      relay("/api/snapshot", { status: 200, body: { decisions: [] } });
+    });
+    await settle(900);
+    const loads = calls.filter((c) => c.path === "/api/approvals").length;
+    const done = byId("approve").click();
+    await settle();
+    expect(textOf(byId("sign-status"))).toBe("The answer did not arrive. Your signature may have reached the relay, which keeps it for the runner. Checking where it stands…");
+    await settle(20_000);
+    await done;
+    await settle(900);
+    const said = textOf(byId("sign-status"));
+    expect(said).toBe("The answer did not arrive. The runner still has it waiting for approval. If your signature reached the relay, the runner handles it at its next sync. Signing again is safe: a proposal is decided once, and nothing is paid twice.");
+    expect(said).not.toMatch(/Nothing was approved|cannot be reached/);
+    expect(calls.filter((c) => c.path === "/api/approvals").length - loads).toBe(5);
+    expect(calls.filter((c) => c.path === "/api/snapshot").length).toBe(5);
+    expect(byId("approve").disabled).toBe(false); // signing again is safe
+  });
+
+  it("the relay queued it and the answer was lost: the page finds the runner's decision and says it was approved and carried out", async () => {
+    const p = await proposal(refundTerms());
+    await open({ page: "approve" }, () => {
+      relay("/api/approvals", { status: 200, body: approvals({ proposals: [p] }) }, { status: 200, body: approvals({ proposals: [p] }) }, { status: 200, body: approvals({ proposals: [] }) });
+      relay("/api/snapshot", { status: 200, body: { decisions: [] } }, { status: 200, body: { decisions: [{ proposal_id: "P-0001", title: "Refund 2 sales", status: "EXECUTED", by: "passkey", at: "2026-12-02T10:00:00Z" }] } });
+      // The relay takes the signature; its answer never reaches the phone.
+      relay("/api/assertions", () => { throw new TypeError("Load failed"); });
+    });
+    await settle(900);
+    await press(byId("approve"), 20_000);
+    expect(calls.filter((c) => c.path === "/api/assertions")).toHaveLength(1);
+    expect(textOf(byId("sign-status"))).toBe("The answer did not arrive. Where it stands: approved and carried out.");
+    expect(calls.filter((c) => c.path === "/api/snapshot").length).toBe(2); // final at the second read: no more
+    expect(byId("approve").disabled).toBe(true);
+  });
+
+  it("a second tap the relay refuses (409) after the first went through says where it stands, calmly, not 'nothing was approved'", async () => {
+    const p = await proposal(refundTerms());
+    await open({ page: "approve" }, () => {
+      relay("/api/approvals", { status: 200, body: approvals({ proposals: [p] }) }, { status: 200, body: approvals({ proposals: [] }) });
+      relay("/api/snapshot", { status: 200, body: { decisions: [{ proposal_id: "P-0001", title: "Refund 2 sales", status: "APPROVED", by: "passkey", at: "2026-12-02T10:00:00Z" }] } });
+      relay("/api/assertions", { status: 409, body: { error: "P-0001 with these terms is not waiting for approval (expired, decided or changed)" } });
+    });
     await settle(900);
     await press(byId("approve"));
-    expect(textOf(byId("sign-status"))).toBe("Not accepted: the relay cannot be reached. Nothing was approved.");
+    expect(textOf(byId("sign-status"))).toBe("The relay says it no longer waits for approval. Where it stands: approved, not carried out yet.");
+    expect(calls.filter((c) => c.path === "/api/snapshot").length).toBe(1);
   });
 
   it("terms that do not hash to the hash shown cannot be approved; they can still be rejected", async () => {
@@ -355,6 +401,38 @@ describe("the approval page: one proposal", () => {
     await press(byId("reject"));
     expect(textOf(byId("sign-status"))).toBe("This proposal has expired. Nothing was signed.");
     expect(credentialsGet).not.toHaveBeenCalled();
+  });
+
+  // The BLOCKING finding of 2 Dec: a call held by the MCP approval firewall showed tool, payee, amount and a hash, and
+  // said "with exactly these arguments" without showing them. Every argument is on the first screen now, as text.
+  it("a call held by the MCP approval firewall shows every argument it would forward on the first screen, nested ones too, as text", async () => {
+    const args = { amount: "12.00", currency: "EUR", payee: "ACME GmbH", reference: "INV-7", destination: { iban: "DE00TEST0000000000", note: "<img src=x onerror=alert(1)>" } };
+    const argumentsJcs = canonicalize(args);
+    const t = {
+      schema: "kit11.approval-terms/v1", kind: "mcp_firewall_call", proposal_id: "P-0001", expires_at: inAnHour(), action: "money_out", upstream: "https://bank.test/mcp",
+      upstream_sha256: "ab".repeat(32), tool: "create_transfer", arguments: argumentsJcs, arguments_sha256: await sha256Hex(argumentsJcs), amount: "12.00", currency: "EUR",
+      payee: "destination.iban: DE00TEST0000000000; destination.note: <img src=x onerror=alert(1)>; payee: ACME GmbH", reference: "INV-7", forwarded: "once",
+    };
+    const p = await proposal(t);
+    await open({ page: "approve" }, () => relay("/api/approvals", { status: 200, body: approvals({ proposals: [p] }) }));
+    const first = textOf(app().querySelector("dl.key-facts")!);
+    for (const line of ["Argument amount", '"12.00"', "Argument currency", '"EUR"', "Argument payee", '"ACME GmbH"', "Argument reference", '"INV-7"',
+      "Argument destination.iban", '"DE00TEST0000000000"', "Argument destination.note", '"<img src=x onerror=alert(1)>"']) expect(first).toContain(line);
+    expect(app().querySelectorAll("img")).toEqual([]);
+    await settle(900);
+    expect(byId("approve").disabled).toBe(false);
+  });
+
+  it("a call held by the MCP approval firewall whose signed terms do not carry its arguments cannot be approved", async () => {
+    const t = {
+      schema: "kit11.approval-terms/v1", kind: "mcp_firewall_call", proposal_id: "P-0001", expires_at: inAnHour(), action: "money_out", upstream: "https://bank.test/mcp",
+      upstream_sha256: "ab".repeat(32), tool: "create_transfer", arguments_sha256: "cd".repeat(32), amount: "12.00", currency: "EUR", payee: "payee: ACME GmbH", reference: "INV-7", forwarded: "once",
+    };
+    const p = await proposal(t);
+    await open({ page: "approve" }, () => relay("/api/approvals", { status: 200, body: approvals({ proposals: [p] }) }));
+    expect(textOf(app())).toMatch(/arguments/);
+    await settle(900);
+    expect(byId("approve").disabled).toBe(true);
   });
 
   it("a runner that has not picked the signature up after 20 s says the signature waits for it", async () => {
@@ -411,6 +489,18 @@ describe("the approval page: a payables payment in the company's language", () =
     document_total_line: "Totaal te betalen € 302,50", document_currency: "EUR", test_money: true, source: "payables_inbox", ...extra,
   });
 
+  // EU AI Act Art. 50(2) (v1.7.0): the review a model wrote is marked for machines, code's is marked as code's.
+  it("marks the review for machines: data-ai-generated true for a model's, false for code's, on each kind of page", async () => {
+    const marks = async (p: PhoneProposal) => {
+      await open({ page: "approve" }, () => relay("/api/approvals", { status: 200, body: approvals({ proposals: [p] }) }));
+      return app().querySelectorAll("div.review").map((e) => e.getAttribute("data-ai-generated"));
+    };
+    expect(await marks(await proposal(supplier(), { review: { model: "claude-opus-5-5", recommendation: "approve", text: "Klopt." } }))).toContain("true");
+    expect(await marks(await proposal(supplier(), { review: { model: null, recommendation: "reject", text: "Mismatch." } }))).toEqual(["false"]);
+    expect(await marks(await proposal(refundTerms(), { review: { model: "claude-opus-5-5", recommendation: "approve", text: "Charged twice." } }))).toContain("true");
+    expect(await marks(await proposal(refundTerms(), { review: { model: null, recommendation: "reject", text: "Sale 8 was never charged." } }))).toEqual(["false"]);
+  });
+
   it("draws a Dutch first screen with the paying account and the fee, and Goedkeuren signs the terms hash", async () => {
     const p = await proposal(supplier(), { four_eyes: { approved_by: ["anna"] }, review: { model: "claude-opus-5-5", recommendation: "approve", text: "Klopt." } });
     await open({ page: "approve" }, () => {
@@ -450,6 +540,20 @@ describe("the approval page: a payables payment in the company's language", () =
     expect(calls.some((c) => c.path === "/api/assertions")).toBe(false);
     await press(byId("reject"));
     expect(textOf(byId("sign-status"))).toContain("400");
+  });
+
+  it("a lost answer is checked and said in the company's language: approved and paid", async () => {
+    const p = await proposal(supplier());
+    await open({ page: "approve" }, () => {
+      (globalThis as { PURSER_PHRASES?: unknown }).PURSER_PHRASES = phonePhrases();
+      relay("/api/approvals", { status: 200, body: approvals({ proposals: [p], language: "nl" }) }, { status: 200, body: approvals({ proposals: [], language: "nl" }) });
+      relay("/api/snapshot", { status: 200, body: { decisions: [{ proposal_id: "P-0001", title: "Betaal factuur ZV-4480", status: "EXECUTED", by: "passkey", at: "2026-12-02T10:00:00Z" }] } });
+    });
+    await settle(900);
+    await press(byId("approve"), 20_000);
+    const said = textOf(byId("sign-status"));
+    expect(said).toBe("Het antwoord kwam niet aan. Stand van zaken: goedgekeurd en betaald.");
+    expect(said).not.toMatch(/niets veranderd/);
   });
 
   it("refuses to arm Approve on terms that do not check out", async () => {

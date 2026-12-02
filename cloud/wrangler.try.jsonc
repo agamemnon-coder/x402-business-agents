@@ -16,6 +16,10 @@
   "main": "src/entry.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
+  // 2 Dec (v1.7.0): the upload minified (names kept, wrangler's keep_names default), so the gzipped Worker stays well
+  // inside Cloudflare's 3 MiB free-plan limit: 3,159,131 bytes unminified in test/cloud-engine-bundle.test.ts's build,
+  // about 2,664,000 minified. Error messages and class names are unchanged; the Workers keep no invocation logs anyway.
+  "minify": true,
   "workers_dev": true,
   // 12 Nov (speed): run the Worker next to its D1 database (WEUR) instead of next to the visitor. Each /v1/engine request
   // makes several D1 calls in a row; from Atlanta each cost about 0.5 s, so every request waited about 6 s (Cloudflare's

@@ -11,7 +11,7 @@ import { canonicalTerms, sha256Hex, termsHash, TERMS_SCHEMA, type Terms } from "
 import { createProposal, type ProposalRow } from "./approvals.js";
 import { BATCH_KIND, BATCH_MAX_LINES, BATCHABLE, batchesOf, batchLinesOf, openBatchOf, type BatchLine, type BatchTerms } from "./batchLines.js";
 
-export { BATCH_KIND, BATCH_MAX_LINES, BATCHABLE, batchesOf, batchLinesOf, openBatchOf, verifyBatch, type BatchLine, type BatchTerms } from "./batchLines.js";
+export { BATCH_KIND, BATCH_MAX_LINES, batchLinesOf, openBatchOf } from "./batchLines.js";
 
 interface Row { proposal_id: string; kind: string; status: string; terms_json: string; terms_sha256: string; expires_at: string }
 

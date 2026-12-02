@@ -12,8 +12,6 @@ import { ICON_VERSION } from "../ui/brand/mark.js";
 /** The mark's navy (docs/assets/brand/purser-mark.svg, the site's --text in light mode): the app's bar and launch screen. */
 export const APP_THEME = "#0b1220";
 export const MANIFEST_PATH = "/manifest.webmanifest";
-export const SW_PATH = "/sw.js";
-export const OFFLINE_PATH = "/offline";
 /** The site's start page (./appPage.ts). */
 export const APP_PATH = "/app";
 
