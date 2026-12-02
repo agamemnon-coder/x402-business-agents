@@ -181,9 +181,11 @@ export function checksHtml(s: StatusSummary | null): string {
   if (s.state === "no_checks_yet") return `<p>${esc(sinceWords)}. No check has run yet: the first runs at the next hour. Nothing before it is shown or filled in.</p>`;
   const first = s.first_check_at!;
   const head = first.slice(0, 10) === s.since ? `Hourly checks since ${day(first)} (first check ${when(first)})` : `${sinceWords}; first check on record ${when(first)}`;
-  const rows = s.endpoints.map((e) => `<tr><th scope="row">${esc(e.label)}</th><td>${e.last ? `${e.last.ok ? "Pass" : "Fail"} <span class="muted">${e.last.status || "no answer"}</span>` : "—"}</td>${WINDOWS.map((w) => `<td>${pct(e.windows[w.key])}<br><span class="muted">${e.windows[w.key].checks} checks · ${lat(e.windows[w.key])}</span></td>`).join("")}</tr>`).join("");
+  // Each cell names its column (data-label): on a phone /status stacks the rows and shows the name beside the value.
+  const label = (w: (typeof WINDOWS)[number]) => (w.key === "all" ? `Since ${esc(day(first))}` : esc(w.label));
+  const rows = s.endpoints.map((e) => `<tr><th scope="row">${esc(e.label)}</th><td data-label="Last">${e.last ? `${e.last.ok ? "Pass" : "Fail"} <span class="muted">${e.last.status || "no answer"}</span>` : "—"}</td>${WINDOWS.map((w) => `<td data-label="${label(w)}">${pct(e.windows[w.key])}<br> <span class="muted">${e.windows[w.key].checks} checks · ${lat(e.windows[w.key])}</span></td>`).join("")}</tr>`).join("");
   return `<p>${esc(head)}. ${s.checks} checks on record, the latest ${when(s.last_check_at!)}.</p>
-    <div class="ck-wrap"><table class="ck"><thead><tr><th scope="col">Address</th><th scope="col">Last</th>${WINDOWS.map((w) => `<th scope="col">${w.key === "all" ? `Since ${esc(day(first))}` : esc(w.label)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="ck-wrap"><table class="ck"><thead><tr><th scope="col">Address</th><th scope="col">Last</th>${WINDOWS.map((w) => `<th scope="col">${label(w)}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
     <p class="muted">Uptime, then checks · p50 / p95 latency to the full answer.</p>`;
 }
 
