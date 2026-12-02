@@ -37,8 +37,9 @@ by ISO's Standards Editor; see that folder's README), checked with `xmllint` in 
 
 ## Reading it in Purser Cloud
 
-`GET /v1/engine/proposals/{id}/bank-file` (read scope) answers `{ bank_file: { msg_id, xml, xml_sha256, ... } }`, or 404
-when none was filed. It reads only: a GET never makes a file.
+`GET /v1/engine/proposals/{id}/bank-file` (approve scope: the file holds both full IBANs, so a read-only key gets 403)
+answers `{ bank_file: { msg_id, xml, xml_sha256, ... } }`, or 404 when none was filed. It reads only: a GET never makes
+a file.
 
 ## Verification of Payee
 

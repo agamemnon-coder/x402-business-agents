@@ -221,8 +221,8 @@ Two independent signatures, each with a documented way to check it:
   `git fetch --tags && git tag -v v1.4.0` and an allowed-signers file holding the maintainer's public SSH key
   (`git config gpg.ssh.allowedSignersFile <file>`; the key is the signing key on the maintainer's GitHub account). The
   private key stays on the maintainer's machine. The earlier release tags, `v1.2.0` to `v1.3.2`, are lightweight tags
-  (a name for a commit, no tag object), so they carry no signature. Signed with the maintainer's SSH key: `v1.4.0` and
-  `v1.6.0`. Annotated tags without a signature: `v1.5.0` to `v1.5.4`, and `v1.6.1` (2 December 2026), which was tagged
+  (a name for a commit, no tag object), so they carry no signature. Signed with the maintainer's SSH key: `v1.4.0`,
+  `v1.6.0` and `v1.7.0` (2 December 2026, signed on the maintainer's own machine). Annotated tags without a signature: `v1.5.0` to `v1.5.4`, and `v1.6.1` (2 December 2026), which was tagged
   without the maintainer's key (`git tag -a`); its release notes say so. For every unsigned tag, the Sigstore
   attestation and the SLSA provenance above are what bind the release to its commit; `git tag -v` has nothing to check.
 
