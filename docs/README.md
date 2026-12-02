@@ -203,6 +203,7 @@ the longer list.
 
 - [runs/README.md](runs/README.md): every live run, newest first, with its ids and what was simulated; generated from the records.
 - [runs/2026-11-03-main-run.md](runs/2026-11-03-main-run.md): the main run of 3 November, the one the site replays.
+- [runs/agents-nightly.md](runs/agents-nightly.md): the nightly agent run: every night the AI agents take a test company's month of invoices, attacks included, and every figure of [its record](runs/agents-nightly/latest.md) is read back from the ledger.
 - [runs/](runs/): every run log, dated. Dated records are history: they keep the figures of their day.
 - [proof/README.md](proof/README.md): the proof bundles /try hands over, so anyone can check a payment without trusting the server; [demo/](demo/): the run records the site's pages read.
 

@@ -12,6 +12,7 @@ from its record.
 | [chaos.json](chaos.json) | [chaos-money.json](../evidence/chaos-money.json) | invariant breaks across all chaos scenarios |
 | [fuzz.json](fuzz.json) | [fuzzing.json](../evidence/fuzzing.json) | fuzz runs, and properties that failed (orange while any did) |
 | [dafny.json](dafny.json) | [formal-proofs.json](../evidence/formal-proofs.json) | the Dafny verifier's summary for formal/dafny (red on any error); `npm run formal:dafny` fails while the record or this badge differs from what the verifier prints |
+| [agents-nightly.json](agents-nightly.json) | [agents-nightly/latest.json](../runs/agents-nightly/latest.json) | the decisions the AI agents made in the latest nightly agent run and its wrong payments (red on any; the label says "stand-in, no model" when no model was asked; [agents-nightly.md](../runs/agents-nightly.md)); `npm run agents:night` writes it with the record |
 | [coverage.json](coverage.json) | [coverage.json](../evidence/coverage.json) | statements and branches of the product's measured scope the test suite covers, in one coverage run whose commit the label names (`run` in the record; a separate run from the full-suite count in [test-summary.json](../assets/test-summary.json); [coverage.md](../evidence/coverage.md)); bright green only at 90% and 80% |
 
 No mutation-score badge: no mutation record is committed. The script writes one only if `docs/evidence/mutation.json` exists.
