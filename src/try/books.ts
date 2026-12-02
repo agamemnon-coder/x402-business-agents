@@ -6,7 +6,7 @@
 //
 // Plus one T0 row, honestly labelled: this test company sends nothing to T0. The tick it carries refers to the recorded
 // run of 10 November (docs/runs/2026-11-10-t0-journal-sandbox.md), and the row says so.
-import { profitAndLossFrom, quarterRange, vatOverviewFrom, type PostedLine } from "../ledger/reports.js";
+import { profitAndLossFrom, vatOverviewFrom, type PostedLine } from "../ledger/reports.js";
 
 export type EntryLine = PostedLine & { entry_id: number };
 
@@ -47,9 +47,6 @@ export function booksEffect(lines: EntryLine[], docRefs: string[], today: string
   };
   return { currency, entries: mine, period: year, quarter, pnl: { before: pnl(before), after: pnl(after) }, vat: { before: vat(before), after: vat(after) }, vat_notice: vatOverviewFrom([], quarter).notice };
 }
-
-/** The quarter's range, for the page's label. */
-export const quarterLabel = (q: string): string => { const r = quarterRange(q); return `${q} (${r.from} to ${r.to})`; };
 
 /** The T0 row: not sent from this test company; the tick is the recorded run's, and the words say so. */
 export const T0_ROW = {

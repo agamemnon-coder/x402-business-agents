@@ -20,9 +20,6 @@ export const AIRI_CLI_DOCUMENTED_VERSION = "0.1.0-beta.4";
 /** `airi-cli mandate result --result`, as documented. */
 export type AiriMandateResult = "SUCCEEDED" | "CANCELLED" | "DECLINED";
 
-/** `airi-cli mandate list --status`, as documented. */
-export type AiriMandateStatus = "CREATED" | "AUTHENTICATED" | "READY" | "COMPLETED" | "FAILED" | "DENIED";
-
 export interface AiriPaymentMethod {
   paymentMethodId: string;
   /** For people only: brand and last four when the CLI gives them, never more. */

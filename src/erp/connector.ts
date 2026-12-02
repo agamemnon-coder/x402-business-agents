@@ -206,10 +206,3 @@ export interface OpenSalesInvoice {
   /** The ERP's own payment page for the customer, when it has one. */
   paymentUrl: string | null;
 }
-
-/** Reads a required setting; a missing one is a config error naming the variable, never its value. */
-export function required(env: Record<string, string | undefined>, name: string): string {
-  const v = env[name];
-  if (!v) throw new ErpError("config", `${name} is not set`);
-  return v;
-}

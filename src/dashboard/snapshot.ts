@@ -9,6 +9,7 @@ import { flowEvents, type FlowEvent } from "./flows.js";
 import { agentStats, type AgentStats, agentChat, type ChatLine } from "./agentStats.js";
 import { agentTraces, type Trace } from "./trace.js";
 import { verifyAuditChain } from "../audit/log.js";
+import { readableRows } from "../audit/erasable.js";
 import { agentName } from "../config/brand.js";
 import { FX_QUOTE_MAX_MARKUP_BPS, MANDATE_EXPIRES_IN_SECONDS, TOTAL_BUDGET_CENTS } from "../config/policy.js";
 import type { DB } from "../db/open.js";
@@ -1248,7 +1249,8 @@ function passkeyInfo(db: DB, now: Date): Snapshot["passkey"] {
 }
 
 export function buildSnapshot(db: DB, now = new Date()): Snapshot {
-  const rows = db.prepare("SELECT seq, ts, actor, event, subject, payload_json, row_hash FROM audit_log ORDER BY seq").all() as AuditRow[];
+  // Sealed words (docs/privacy/crypto-shredding.md) are opened for the page; the chain is checked from the ledger itself.
+  const rows = readableRows(db, db.prepare("SELECT seq, ts, actor, event, subject, payload_json, row_hash FROM audit_log ORDER BY seq").all() as AuditRow[]);
   const accounts = db.prepare("SELECT address, role FROM metal_accounts").all() as { address: string; role: string }[];
   const roleOf = (address: string) => accounts.find((a) => a.address.toLowerCase() === address.toLowerCase())?.role;
   const addressOf = (role: string) => accounts.find((a) => a.role === role)?.address ?? null;

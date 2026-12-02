@@ -6,7 +6,7 @@
 import type { DB } from "../db/open.js";
 import { ibanSha, type Invoice } from "../agents/invoice.js";
 
-export { assessAgainst, editDistance, skeleton, type Beneficiary, type FraudCode, type FraudFinding, type FraudSignal } from "./fraudCore.js";
+export { editDistance, skeleton, type FraudFinding } from "./fraudCore.js";
 import { assessAgainst, type Beneficiary, type FraudFinding } from "./fraudCore.js";
 
 /** Everything the code can tell about an invoice's payee, from the ledger's allowlist and the document itself. */

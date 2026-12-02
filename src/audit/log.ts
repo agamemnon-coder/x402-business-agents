@@ -8,13 +8,13 @@ import { redactJson, redactSecrets } from "../lib/redact.js";
 import { sha256Hex } from "../lib/terms.js";
 import { MONEY_EVENTS, currentOrigin, parseOrigin } from "../provenance/origin.js";
 import { afterAuditAppend, beforeAuditCommit } from "./checkpointer.js";
+import { checkKeyId, sealText } from "./seal.js";
 
 export type Actor =
   | "system" | "claude" | "sourcing" | "support" | "treasury" | "customer"
   | "human" | "owner-signer" | "awx-executor" | "checker" | "payer" // the last two: the payables agents (src/ap/*Agent.ts)
   // An outside agent connected through the agent API (P1).
   | `ext:${string}` | "controller" | "books";
-
 export const GENESIS = "0".repeat(64);
 
 /** A stored row, as in the table and in audit.jsonl. */
@@ -36,7 +36,8 @@ function hashRow(r: Omit<Row, "row_hash">): string {
   return sha256Hex(r.prev_hash + body);
 }
 
-export function audit(db: DB, actor: Actor, event: string, subject: string | null, payload: Json, now = new Date()): Row {
+export function audit(db: DB, actor: Actor, event: string, subject: string | null, payload: Json, now = new Date(), opts: AuditOptions = {}): Row {
+  if (opts.key !== undefined) checkKeyId(opts.key);
   // D24: a money event records who decided it, as it stood when the action ran: the origin the writer states, else the
   // one in force on this code path, else null (an error the origins check counts). It is hashed into the chain.
   if (MONEY_EVENTS.has(event) && payload && typeof payload === "object" && !Array.isArray(payload)) {
@@ -46,6 +47,11 @@ export function audit(db: DB, actor: Actor, event: string, subject: string | nul
   }
   const append = db.transaction(() => {
     const last = db.prepare("SELECT seq, row_hash FROM audit_log ORDER BY seq DESC LIMIT 1").get() as { seq: number; row_hash: string } | undefined;
+    const kept = accountsMaskedJson(redactJson(payload));
+    // Sealed in this transaction: the blob is stored if and only if the row that points to it is.
+    const stored = opts.offChain?.length && kept && typeof kept === "object" && !Array.isArray(kept)
+      ? Object.fromEntries(Object.entries(kept).map(([k, v]) => [k, opts.offChain!.includes(k) && typeof v === "string" && v !== "" ? sealText(db, v, opts.key, now) as unknown as Json : v]))
+      : kept;
     const row: Omit<Row, "row_hash"> = {
       seq: (last?.seq ?? 0) + 1,
       ts: now.toISOString(),
@@ -57,7 +63,7 @@ export function audit(db: DB, actor: Actor, event: string, subject: string | nul
       // either: the rows go to Purser Cloud, so an IBAN is kept as its last four (src/lib/personalData.ts). The runner's
       // vendor tables keep the whole account, where the payee check and Verification of Payee read it; nothing reads
       // one back from here. Rows written before stay as they were, hashed into the chain.
-      payload_json: jcs(accountsMaskedJson(redactJson(payload))),
+      payload_json: jcs(stored as Json),
       prev_hash: last?.row_hash ?? GENESIS,
     };
     const full: Row = { ...row, row_hash: hashRow(row) };
@@ -74,6 +80,14 @@ export function audit(db: DB, actor: Actor, event: string, subject: string | nul
   afterAuditAppend(db, row);
   return row;
 }
+
+/**
+ * Fields kept off the chain (docs/privacy/crypto-shredding.md): each named top-level string field of the payload is
+ * redacted like the rest, sealed beside the chain (src/audit/seal.ts) and replaced in the row by { erasable: <SHA-256> },
+ * so it can be erased later without touching the chain. `key` seals them under a subject's key ("person:<id>"), erased
+ * together; without one each record gets its own.
+ */
+export interface AuditOptions { offChain?: readonly string[]; key?: string }
 
 export type ChainCheck = { ok: true; rows: number; head: string } | { ok: false; seq: number; reason: string };
 

@@ -53,9 +53,6 @@ export function namedInvoiceNos<T extends string>(reference: string, invoiceNos:
   return found.filter((no) => !partOnly(invoiceKey(no)));
 }
 
-/** Whether a payment reference names this invoice number as a whole word. */
-export const referenceNames = (reference: string, invoiceNo: string): boolean => referenceTokens(reference).includes(invoiceKey(invoiceNo));
-
 /**
  * A word of the reference shaped like one of these invoice numbers (the same letters before its first "-" or "/", and
  * a digit) that is none of them: "NW-1077" when NW-10 and NW-11 are on file. Null when there is none.

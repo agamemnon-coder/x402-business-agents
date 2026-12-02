@@ -482,6 +482,28 @@ CREATE TRIGGER IF NOT EXISTS audit_log_no_replace BEFORE INSERT ON audit_log
 WHEN EXISTS (SELECT 1 FROM audit_log WHERE seq = NEW.seq OR row_hash = NEW.row_hash)
 BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
 
+-- 2 Dec (GDPR Art. 17 against the seven-year chain): free text an audit row would carry (a model's words, a person's
+-- own message) is sealed here instead, AES-256-GCM under a key per record ('rec:<random>') or per subject
+-- ('person:<id>'); the row carries only the SHA-256 of the sealed bytes (src/audit/seal.ts). Erasure deletes the key
+-- and the blob, never a chain row (src/audit/erasable.ts, docs/privacy/crypto-shredding.md). Neither table is updated
+-- in place: a blob is written once and deleted once.
+CREATE TABLE IF NOT EXISTS audit_blob_keys (
+  key_id TEXT PRIMARY KEY,
+  key TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_blobs (
+  sha256 TEXT PRIMARY KEY,
+  key_id TEXT NOT NULL,
+  sealed TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_blobs_key ON audit_blobs (key_id);
+CREATE TRIGGER IF NOT EXISTS audit_blobs_no_update BEFORE UPDATE ON audit_blobs
+BEGIN SELECT RAISE(ABORT, 'audit_blobs are written once and erased, never changed'); END;
+CREATE TRIGGER IF NOT EXISTS audit_blob_keys_no_update BEFORE UPDATE ON audit_blob_keys
+BEGIN SELECT RAISE(ABORT, 'audit_blob_keys are written once and erased, never changed'); END;
+
 -- Runtime settings the demo changes on purpose (prices), each change audited.
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,

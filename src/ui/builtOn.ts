@@ -13,8 +13,6 @@ import { ASSET_VERSIONS } from "./assetVersions.js";
 /** The words beside the logo. Factual: the product runs on Airwallex's APIs. */
 export const BUILT_ON_LABEL = "Built on";
 export const BUILT_ON_ALT = "Airwallex";
-/** The one sentence for prose (README, the long description): no partnership or endorsement implied. */
-export const BUILT_ON_LINE = "Built on Airwallex.";
 /**
  * The site serves the file here (src/servers/dashboard.ts LOGOS). Purser Cloud's pages load it from the site, absolute
  * (their CSP allows the site's origin for images: cloud/src/console.ts consoleCsp): one copy, no bytes in the Worker.

@@ -7,7 +7,4 @@
 // The rules themselves live in examples/metal-dispute-desk (the same code, packaged for any seller on Alta), and
 // Purser uses that one copy; test/metal-dispute-desk-parity.test.ts breaks if the two could ever differ.
 
-export {
-  CLAIM_WORDS, decideDispute, orderOf,
-  type DisputeClaim, type DisputeDecision, type EvidencePack, type SaleDecision,
-} from "../../examples/metal-dispute-desk/src/index.js";
+export { CLAIM_WORDS, decideDispute, orderOf, type DisputeClaim, type DisputeDecision, type EvidencePack } from "../../examples/metal-dispute-desk/src/index.js";

@@ -8,9 +8,6 @@
 //   is drawn over it from a data attribute (::after), the way /try/sign has done since 7 November.
 // - Only the site's tokens: --ok for a tick, --bad for a refusal. No new colour.
 
-/** Class names, so a page writes them once. */
-export const MOTION_CLASS = { tick: "mo-tick", shake: "mo-shake", count: "mo-count", rise: "mo-rise" } as const;
-
 /** The CSS: keyframes and the classes that use them, off under prefers-reduced-motion. */
 export const MOTION_CSS = `
 .mo-tick { color: var(--ok); }

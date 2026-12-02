@@ -13,7 +13,6 @@ import { getSetting, setSetting } from "../world/settings.js";
 import { policyValue } from "../policy/rules.js";
 import { ACCOUNT_ID, BINDING_VERSION, FEE_BPS_CAP, platformFeeOn, platformOn, type AccountBinding } from "./platform.js";
 
-export { FEE_BPS_CAP } from "./platform.js";
 
 type Env = Record<string, string | undefined>;
 

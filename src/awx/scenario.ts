@@ -10,6 +10,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { readableRows } from "../audit/erasable.js";
 import type { CardTransaction, IssuingRail, IssuingSim } from "../airwallex/issuing.js";
 import type { AirwallexRail, SandboxSim } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
@@ -184,7 +185,8 @@ const cents = (s: string) => Math.round(Number(s) * 100);
 
 /** Builds the record from the ledger, as it stands. `virtualLabels`: approver labels that are virtual test passkeys. */
 export function awx1Record(db: DB, o: { mode: "live" | "stand-in"; virtualLabels?: string[]; verify?: VerifyLine[]; reconcile?: Awx1Record["reconcile"]; calls?: Awx1Record["calls"] }): Awx1Record {
-  const events = (name: string) => db.prepare("SELECT seq, ts, subject, payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(name) as { seq: number; ts: string; subject: string | null; payload_json: string }[];
+  // An agent's sealed words (docs/privacy/crypto-shredding.md) are opened for the record.
+  const events = (name: string) => readableRows(db, db.prepare("SELECT seq, ts, subject, payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(name) as { seq: number; ts: string; subject: string | null; payload_json: string }[]);
   const readBack = new Map(events("awx1.card_read_back").map((e) => [e.subject!, j<Record<string, unknown>>(e.payload_json)]));
   const readBackEnd = new Map(events("awx1.card_read_back_end").map((e) => [e.subject!, j<Record<string, unknown>>(e.payload_json)]));
   const charged = new Map(events("awx1.merchant_charged").map((e) => [e.subject!, j<{ step: string }>(e.payload_json).step]));

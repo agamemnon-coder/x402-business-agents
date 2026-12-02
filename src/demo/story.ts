@@ -326,6 +326,3 @@ export function buildStory(db: DB, run: string, now = new Date()): Story {
   }
   return { recorded_at: now.toISOString(), run, company: COMPANY, steps, audit: { rows: rows.length, head: head?.row_hash ?? "" } };
 }
-
-/** The money figures a guest might ask about, for the page header. */
-export const storyMoney = (cents: number) => fromCents(cents);

@@ -119,10 +119,6 @@ const nextMonth = (month: string): string => {
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 };
 
-export function lockedMonths(db: DB): Set<string> {
-  return new Set((db.prepare("SELECT month FROM ledger_locks").all() as { month: string }[]).map((r) => r.month));
-}
-
 /**
  * The last closed month, or null. Closing a month closes every month before it (review of PR #108, finding 6): a
  * late item for February must not change the balances already reported at the close of March.

@@ -25,14 +25,6 @@ export const SECOND_KEY_KEYS = [SECOND_KEY_EUR, SECOND_KEY_NEW_PAYEE, SECOND_KEY
 /** A payee is new for this long after its first payment. */
 export const NEW_PAYEE_DAYS = 30;
 
-/** What /security says about it, word for word (src/redesign/security.ts reads it from here). */
-export const SECOND_KEY_COPY = {
-  title: "Optional: a second key for high-risk payments",
-  line: "Off by default; switched on, a high-risk payment needs Face ID and a security key.",
-  how: "The CFO picks the triggers (an amount, a new payee, bank details changed, a new country); the same approver then signs the same terms hash with their passkey and a security key, two different keys, or the payment keeps waiting.",
-  tested: "Tested with a virtual security key (Chromium's WebAuthn test authenticator and a software one); no physical YubiKey was tested live.",
-} as const;
-
 /** The tables, made where they are first needed (the runner's ledger and an engine's Durable Object alike). */
 export const SECOND_KEY_TABLES = `
 CREATE TABLE IF NOT EXISTS security_keys (

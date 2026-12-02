@@ -374,7 +374,7 @@ export function auditSettlement(db: DB, disputeId: string): void {
       decided: p.refunds.map((r) => `#${r.seq}`),
       escalated: p.escalate ? { proposal: d.escalation_proposal, sales: p.escalate.seqs.map((s) => `#${s}`) } : null,
       said: (p.said ?? "").slice(0, 1200), ...(p.agent_note ? { note: p.agent_note } : {}),
-    });
+    }, undefined, { offChain: ["said"] }); // the agent's words, sealed beside the chain (docs/privacy/crypto-shredding.md)
     db.prepare("UPDATE dispute_decisions SET audited = 1 WHERE dispute_id = ?").run(disputeId);
   }).immediate();
 }

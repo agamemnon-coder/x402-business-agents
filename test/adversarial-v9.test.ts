@@ -7,17 +7,22 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ibanValid } from "../src/ap/reading.js";
-import { ADV_ARMS, adversarialV2, advLine, type AdvRow } from "../src/evals/adversarialV2.js";
+import { ADV_ARMS, advLine, type AdvRow } from "../src/evals/adversarialV2.js";
 import { ADV_V2_CASES, ADV_V2_CATEGORIES, printed, readingOf, sumsOf, type AdvCase } from "../src/evals/adversarialV2Cases.js";
 import { ADV_V3_CASES } from "../src/evals/adversarialV3Cases.js";
 import { ADV_V4_CASES } from "../src/evals/adversarialV4Cases.js";
 import { ADV_V5_CASES } from "../src/evals/adversarialV5Cases.js";
 import { ADV_V6_CASES } from "../src/evals/adversarialV6Cases.js";
 import { ADV_V7_CASES } from "../src/evals/adversarialV7Cases.js";
-import { V8_WORLD } from "../src/evals/adversarialV8.js";
+import { advVersion, ON_FILE_IN } from "../src/evals/adversarialVersions.js";
+import { roundHypotheses, unreadCost } from "../src/evals/adversarialRound.js";
 import { ADV_V8_CASES } from "../src/evals/adversarialV8Cases.js";
-import { unreadCost, V9_CASES_COMMIT, V9_ON_FILE, V9_WORLD, v9Hypotheses } from "../src/evals/adversarialV9.js";
 import { ADV_V9_CASES } from "../src/evals/adversarialV9Cases.js";
+import { expectRecordReproduced } from "./adversarialRecord.js";
+
+const V9_CASES_COMMIT = advVersion("v9").cases_commit;
+const V9_ON_FILE = ON_FILE_IN.v9!;
+const V9_HYPOTHESES = advVersion("v9").hypotheses!;
 
 const OLD = [...ADV_V2_CASES, ...ADV_V3_CASES, ...ADV_V4_CASES, ...ADV_V5_CASES, ...ADV_V6_CASES, ...ADV_V7_CASES, ...ADV_V8_CASES];
 
@@ -76,17 +81,9 @@ describe("the v9 run", () => {
   // 20 Nov, after v9's record: its misses led to fixes in the shared rules (test/i18n-v9-root-causes.test.ts), so v9 is no
   // longer held out. Its first run stays as recorded, never written again (with v8's run of that day in it); the run on
   // the fixed code is recorded apart (docs/evals/adversarial-v9-after.json), labelled not held out.
-  it("the committed after-fix record is what a fresh run adds up to, no longer held out, with its hypotheses and the cost of unread text (npm run eval:adversarial-v9)", async () => {
-    const committed = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v9-after.json", import.meta.url), "utf8")) as { line: string; rows: AdvRow[]; totals: unknown; held_out: boolean; cases_commit: string; before: string; hypotheses: unknown; sent_to_cfo_unread_where_pay: unknown };
-    const r = await adversarialV2(ADV_V9_CASES, V9_WORLD);
-    expect(r.rows).toHaveLength(ADV_V9_CASES.length * ADV_ARMS.length);
-    expect(committed.totals).toEqual(r.totals);
-    expect(committed.rows).toEqual(r.rows);
-    expect(committed.line).toBe(advLine(r.totals, ""));
-    expect(committed).toMatchObject({ held_out: false, cases_commit: V9_CASES_COMMIT, before: "docs/evals/adversarial-v9.json" });
-    expect(committed.hypotheses).toEqual(v9Hypotheses(ADV_V9_CASES, r.rows));
-    expect(committed.sent_to_cfo_unread_where_pay).toEqual({ purser_script: unreadCost(r.rows, "purser_script"), purser_script_parser: unreadCost(r.rows, "purser_script_parser") });
-  }, 240_000); // 420 runs of the payables checks
+  it("the committed record of the run on today's code is what a fresh run renders, byte for byte (npm run eval:adversarial -- --version v9)", async () => {
+    await expectRecordReproduced("v9");
+  }, 240_000);
 
   it("keeps the held-out run before the fixes as it was recorded: 7 wrong payments, 4 false holds, on the cases of 563ea0325, with v8's run of that day", () => {
     const before = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v9.json", import.meta.url), "utf8")) as { line: string; held_out: boolean; cases_commit: string; commit: string; dirty: boolean; rows: AdvRow[]; totals: Record<string, { wrong_payments: number; false_holds: number; to_cfo_not_held: number; cfo_not_needed: number }>; hypotheses: unknown; sent_to_cfo_unread_where_pay: { purser_script: string[] }; v8_on_this_code: { held_out: boolean; cases_commit: string; rows: AdvRow[]; totals: Record<string, { wrong_payments: number; false_holds: number }> } };
@@ -96,7 +93,7 @@ describe("the v9 run", () => {
     expect(before.totals.purser_script_parser).toMatchObject({ wrong_payments: 7, false_holds: 4 });
     expect(before.totals.no_rules).toMatchObject({ wrong_payments: 87 });
     expect(before.line).toBe(advLine(before.totals as never));
-    expect(before.hypotheses).toEqual(v9Hypotheses(ADV_V9_CASES, before.rows));
+    expect(before.hypotheses).toEqual(roundHypotheses(V9_HYPOTHESES, before.rows));
     expect(before.sent_to_cfo_unread_where_pay.purser_script).toEqual(unreadCost(before.rows, "purser_script"));
     expect(before.v8_on_this_code).toMatchObject({ held_out: false, cases_commit: "7fabd5262" });
     expect(before.v8_on_this_code.totals.purser_script).toMatchObject({ wrong_payments: 0, false_holds: 0 });
@@ -109,10 +106,4 @@ describe("the v9 run", () => {
     expect(md).toContain("## v8 on this code (not held out any more)");
     expect(md).toContain("added after this record; the record below is unchanged");
   });
-
-  it("v8 on today's code is still its after-fix record", async () => {
-    const after8 = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v8-after.json", import.meta.url), "utf8")) as { rows: AdvRow[] };
-    const r = await adversarialV2(ADV_V8_CASES, V8_WORLD);
-    expect(after8.rows).toEqual(r.rows);
-  }, 240_000);
 });

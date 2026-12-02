@@ -22,7 +22,6 @@ import {
 } from "./controllerCore.js";
 import { runAgent, type AgentRun, type AgentTool } from "./loop.js";
 
-export { controllerAgentOn } from "../config/ledgerAgents.js";
 
 interface LineRow { entry_id: number; posting_date: string; doc_date: string; description: string; reverses: number | null; account: string; debit_cents: number; credit_cents: number; currency: string; vat_code: string | null; party: string | null; doc_ref: string | null }
 

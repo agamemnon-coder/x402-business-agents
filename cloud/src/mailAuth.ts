@@ -2,4 +2,4 @@
 // DMARC on arrival and writes its results into the message it hands the Worker, as an ARC set (ARC-Authentication-
 // Results, authserv-id mx.cloudflare.net). The reading is one implementation for the Worker and the runner's intake:
 // src/lib/mailAuth.ts (only a trusted server's result counts; the verdict holds an invoice for a person, never pays one).
-export { senderAuthOf, senderAuthWords, TRUSTED_AUTHSERV, type SenderAuth } from "../../src/lib/mailAuth.js";
+export { senderAuthOf, senderAuthWords, TRUSTED_AUTHSERV } from "../../src/lib/mailAuth.js";

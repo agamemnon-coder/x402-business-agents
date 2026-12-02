@@ -368,10 +368,6 @@ const standIn = () => loadContract("TestUsdStandIn");
 
 export const tokenIdOf = (documentHash: Hex): bigint => BigInt(documentHash);
 
-/** The journal keys of the run's transactions, in order. The four funding transfers are `fund-<role>`. */
-export const TX_KEYS = ["deploy", "mint", "offer", "financier-approve", "accept", "payer-approve", "settle"] as const;
-export type TxKey = (typeof TX_KEYS)[number];
-
 export function invoiceTokenCalls(c: TxClient) {
   const abi = token().abi;
   const own = (key: string, label: string, from: LocalAccount, to: Address | null, data: Hex, gas: bigint) => c.send({ key, label, from, to, data, gas, estimate: true, abi });

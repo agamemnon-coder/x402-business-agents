@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { documentText } from "../src/ap/docText.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
-import { KSEF_FA2_NS, receiveKsef } from "../src/ap/ksef.js";
+import { KSEF_FA2_NS, KSEF_RULES, receiveKsef } from "../src/ap/ksef.js";
 import { receiveStructured } from "../src/ap/structured.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -105,5 +105,13 @@ describe("the payables inbox takes structured invoices in without the model", ()
     expect(inv?.findings.find((f) => f.code === "ksef_rule")?.detail).toMatch(/KSeF FA\(2\) rule KSEF-P15 broken/);
     expect(reads()).toEqual([]);
     expect(tasks.every((x) => x.startsWith("ap.review:"))).toBe(true);
+  });
+});
+
+describe("KSeF's named rules", () => {
+  it("names every rule the reader can break, and no rule it never checks", () => {
+    const src = readFileSync(new URL("../src/ap/ksef.ts", import.meta.url), "utf8");
+    const broken = new Set([...src.matchAll(/broke\("([A-Z0-9-]+)"/g)].map((m) => m[1]!));
+    expect([...broken].sort()).toEqual(Object.keys(KSEF_RULES).sort());
   });
 });

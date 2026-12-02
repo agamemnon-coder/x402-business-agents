@@ -14,6 +14,7 @@ import type { Address } from "viem";
 import { salesFound, verifyOrders } from "../agents/disputes.js";
 import { fromEnv, Airwallex } from "../airwallex/client.js";
 import { getVia, verifyAirwallex } from "../airwallex/verify.js";
+import { verifyErasables } from "../audit/erasable.js";
 import { checkAnchor, verifyAuditChain, type AuditRowStored } from "../audit/log.js";
 import { approvalMethodChecks, reverifyPasskeyApprovals } from "../passkey/webauthn.js";
 import { openDb } from "../db/open.js";
@@ -43,6 +44,9 @@ const line = (ok: boolean, what: string, detail = "") => {
 
 const chain = verifyAuditChain(db);
 line(chain.ok, "audit log hash chain", chain.ok ? `${chain.rows} rows, head ${chain.head}` : `row ${chain.seq}: ${chain.reason}`);
+// The text kept beside the chain (docs/privacy/crypto-shredding.md): each blob a row points to is intact or erased.
+const sealed = verifyErasables(db);
+line(sealed.ok, "audit text beside the chain", sealed.ok ? `${sealed.intact} intact, ${sealed.erased} erased` : sealed.problems.map((p) => `row ${p.seq} ${p.field}: ${p.status} (${p.why ?? ""})`).join("; "));
 // An anchor printed earlier (audit report, run log) also catches a cut-off tail or a full rehash (review L1).
 const anchorArg = process.argv.indexOf("--anchor") >= 0 ? process.argv[process.argv.indexOf("--anchor") + 1] : process.env.KIT11_AUDIT_ANCHOR;
 if (anchorArg) {

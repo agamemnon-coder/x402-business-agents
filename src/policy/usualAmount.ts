@@ -34,8 +34,6 @@ import { paidBefore, samePayee, type Paid, type PaymentTerms } from "./secondKey
 import { plainCents } from "./withinLimit.js";
 
 export const TWO_PEOPLE_KEY = "approval.two_people_multiple";
-/** The default multiple (the rule's fallback in src/policy/rules.ts). */
-export const TWO_PEOPLE_MULTIPLE = "3";
 /** The median is over the payee's last this many paid payments in the currency. */
 export const USUAL_LAST_PAID = 6;
 /** With fewer paid payments than this in the currency, nothing is usual yet and the rule does not apply. */

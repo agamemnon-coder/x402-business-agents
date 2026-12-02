@@ -28,7 +28,7 @@ import { cooldownMinutes } from "./cooldownRule.js";
 import type { Confirmation, ConfirmedLine } from "./confirmText.js";
 
 export { COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, planningFor } from "./cooldownRule.js";
-export { confirmationText, type Confirmation, type ConfirmedLine } from "./confirmText.js";
+export { confirmationText, type Confirmation } from "./confirmText.js";
 
 /** The kinds that pay a supplier: an invoice's payment, a supplier payment, and a signed batch of them. */
 // v1.7.0: and a bank file payment (src/payouts/bankFile.ts): its file waits out the window like any payout.

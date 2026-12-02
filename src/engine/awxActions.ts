@@ -16,7 +16,7 @@ import type { DB } from "../db/open.js";
 import { AirwallexAmbiguous } from "../airwallex/client.js";
 import { FakePayeeNames, type AccountToCheck, type NameCheck, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { failureWords, type ActGuard, type Bank, type RouteRow, type RouteStore, type RoutedRail } from "../airwallex/routedRail.js";
-import type { EngineHost, NameCheckView, ProposalView, Settled } from "./host.js";
+import type { EngineHost, ProposalView, Settled } from "./host.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import type { OpenReconciliation, PayoutFilter } from "../payouts/reconcileOpen.js";
 
@@ -290,4 +290,3 @@ function depositViews(db: DB, store: ActStore): AwxView["deposits"] {
     .map((r) => ({ deposit_id: r.deposit_id, bank: store.get(`dep:${r.deposit_id}`)?.bank ?? "simulated", amount: (r.amount_cents / 100).toFixed(2), currency: r.currency, outcome: r.outcome, received_at: r.received_at }));
 }
 
-export type { NameCheckView };

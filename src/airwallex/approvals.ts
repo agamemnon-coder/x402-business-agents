@@ -16,7 +16,6 @@ import type { AirwallexRail, Transfer } from "./port.js";
 
 /** The statuses of Airwallex's approval workflow. */
 export const APPROVAL_STATES = ["IN_APPROVAL", "APPROVAL_REJECTED", "APPROVAL_RECALLED", "APPROVAL_BLOCKED"] as const;
-export type ApprovalState = (typeof APPROVAL_STATES)[number];
 
 export const inAirwallexApproval = (status: string | null | undefined): boolean => (APPROVAL_STATES as readonly string[]).includes(status ?? "");
 

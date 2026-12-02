@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:377a1f36-e1be-5614-bafe-841446280600",
+  "serialNumber": "urn:uuid:138df137-c62d-5eac-8c3c-3250ee571063",
   "version": 1,
   "metadata": {
     "component": {
@@ -101,6 +101,9 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/audit/seal.ts"
+          },
+          {
             "location": "src/cli/judge.ts"
           },
           {
@@ -126,9 +129,6 @@
           },
           {
             "location": "src/dossier/verify.ts"
-          },
-          {
-            "location": "src/e2e/platformRun.ts"
           },
           {
             "location": "src/e2e/receiptChain.ts"
@@ -171,9 +171,6 @@
           },
           {
             "location": "src/mcpFirewall/firewall.ts"
-          },
-          {
-            "location": "src/metal/passkeyOwner.ts"
           },
           {
             "location": "src/metal/pull.ts"
@@ -717,6 +714,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/audit/seal.ts"
+          },
           {
             "location": "src/icc/auth.ts"
           },
@@ -1402,6 +1402,9 @@
           },
           {
             "location": "src/approve/client.ts"
+          },
+          {
+            "location": "src/audit/seal.ts"
           },
           {
             "location": "src/business/pilotRequest.ts"

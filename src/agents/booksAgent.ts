@@ -19,7 +19,6 @@ import {
 } from "./booksCore.js";
 import { runAgent, type AgentRun, type AgentTool } from "./loop.js";
 
-export { booksAgentOn } from "../config/ledgerAgents.js";
 
 /** The case: the question, today, the chart and every posted line (a small company's ledger fits). */
 export function booksCaseFor(db: DB, question: string, today: string): BooksCase {

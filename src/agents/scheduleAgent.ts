@@ -20,7 +20,6 @@ import {
   SCHEDULE_UNFINISHED, scheduleInputs, schedulePrompt, scheduleTools, type Schedule, type ScheduleCase, type ScheduleState,
 } from "./scheduleCore.js";
 
-export { scheduleAgentOn } from "../config/ledgerAgents.js";
 
 const money = (s: string): number | null => (/^\d+\.\d{2}$/.test(s.trim()) ? toCents(s.trim()) : null);
 

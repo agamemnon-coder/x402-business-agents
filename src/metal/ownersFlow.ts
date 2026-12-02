@@ -40,7 +40,7 @@ import { accountAbi, factoryAbi, quorumLane } from "./fourEyes.js";
 import { mandateKey, plainKey } from "./keyFiles.js";
 import { boundCapUnits, ingestIssued, loadCredentialFile } from "./mandate.js";
 import { CHAIN_ID, EXPLORER_TX } from "./network.js";
-import { countByStep, ownersRefusals, readOwnersCalls } from "./ownersBudget.js";
+import { ownersRefusals } from "./ownersBudget.js";
 import { budgetStop, type OwnersChain } from "./ownersChain.js";
 import { checkOwnersTerms, coseP256, ownersExecuteTerms, type OwnersExecuteTerms } from "./ownersExecute.js";
 import { stepJournal, stepOnce } from "./ownersTx.js";
@@ -872,9 +872,4 @@ export async function preflight(d: OwnersWorld, polls: number): Promise<Prefligh
   check(b.left() >= rest.max, `the budget of ${b.budget} (${b.used()} used) covers the rest of the run (${rest.min} to ${rest.max} more lines)`, `the budget of ${b.budget} (${b.used()} used, ${b.left()} left) is below the ${rest.max} lines the rest of the run can take${b.left() < rest.min ? `, and below the ${rest.min} it takes at least` : ""}: the run would stop partway`);
   d.say(problems.length ? `NOT READY        ${problems.length === 1 ? "1 problem" : `${problems.length} problems`} above; nothing was sent` : "READY            nothing was sent");
   return { ok: problems.length === 0, problems, plan };
-}
-
-/** Per step, what the world's call log holds so far (for a run's record). */
-export function callsSoFar(file: string): ReturnType<typeof countByStep> {
-  return countByStep(readOwnersCalls(file));
 }

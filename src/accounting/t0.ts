@@ -292,8 +292,6 @@ export function t0AccountType(code: string): T0AccountType | undefined {
   return undefined;
 }
 
-export const T0_ACCOUNT_TYPES: Record<string, T0AccountType | undefined> = Object.fromEntries(Object.keys(CHART).map((c) => [c, t0AccountType(c)]));
-
 /**
  * Our code to T:0's external_id, by account_number. Throws, naming every code at once, when an account is missing,
  * inactive or not postable; a different account type than we expect is only a warning.
