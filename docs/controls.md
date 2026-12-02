@@ -6,11 +6,13 @@
 
 **Every control Purser has, written the way an auditor reads controls, each with four statuses and the evidence behind them.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Controls: 42 in the tables](https://img.shields.io/badge/controls-42_in_the_tables-5996f9?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Implemented: 41 of 42](https://img.shields.io/badge/implemented-41_of_42-10b981?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Tested: 39 of 42](https://img.shields.io/badge/tested-39_of_42-10b981?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Deployed, as a record shows: 18 of 42](https://img.shields.io/badge/deployed%2C_recorded-18_of_42-0ea5e9?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Independently verified: 0 of 42](https://img.shields.io/badge/independently_verified-0_of_42-f43f5e?style=flat-square&labelColor=1f2937)](#not-in-place-summary)&nbsp;[![Not a SOC 2 report; not an audit](https://img.shields.io/badge/SOC_2_report-no_%C2%B7_not_an_audit-f59e0b?style=flat-square&labelColor=1f2937)](#not-in-place-summary)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![Controls: 42 in the tables](https://img.shields.io/badge/controls-42_in_the_tables-5996f9?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Implemented: 41 of 42](https://img.shields.io/badge/implemented-41_of_42-10b981?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Tested: 39 of 42](https://img.shields.io/badge/tested-39_of_42-10b981?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Deployed, as a record shows: 18 of 42](https://img.shields.io/badge/deployed%2C_recorded-18_of_42-0ea5e9?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Independently verified: 0 of 42](https://img.shields.io/badge/independently_verified-0_of_42-f43f5e?style=flat-square&labelColor=1f2937)](#not-in-place-summary)&nbsp;[![Not a SOC 2 report; not an audit](https://img.shields.io/badge/SOC_2_report-no_%C2%B7_not_an_audit-f59e0b?style=flat-square&labelColor=1f2937)](#not-in-place-summary)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
 
-[Logical access](#cc6-logical-access) · [Audit trail](#cc7-system-operations-audit-trail-and-monitoring) · [Change](#cc8-change-management) · [Availability](#a1-availability-backup-restore-and-recovery) · [Incidents](#incident-response) · [Secrets](#secrets-management) · [Retention](#data-retention) · [Not in place](#not-in-place-summary) · [Guards in code](#guards-in-code)
+[Logical access](#cc6-logical-access) · [Audit trail](#cc7-system-operations-audit-trail-and-monitoring) · [Change](#cc8-change-management) · [Recovery](#a1-availability-backup-restore-and-recovery) · [Not in place](#not-in-place-summary) · [Guards in code](#guards-in-code)
 
 </div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/controls-dark.svg"><img src="assets/pages/controls-light.svg" alt="42 controls, four questions each: implemented 41, tested 39, deployed as a record shows 18, independently verified 0; and the controls by area. Not a SOC 2 report (animated)" width="100%"></picture>
 
 > **Written by Claude (an AI model) from this repository on 20 November 2026, for the maintainer. Not an audit.**
 > Every status below was decided by reading the code, tests, workflows and records named in its cell, on `main` as it
@@ -132,18 +134,26 @@ xychart-beta
 ## Not in place (summary)
 
 🟠 Not independently verified: no control above has been checked by an auditor or penetration tester, and no outside
-audit has been run ([security.md](security.md#checks)) · A1b, A1c and A4b to A4f not shown in a recorded live run or
-deploy · A2 four eyes off on the business account; no physical security key tested live · A3 MFA sessions not recorded
-on the hosted relay · A4f step-up off by default and sessions only; an admin key makes the same changes · A8 role keys
-not recorded as set, no IP allowlist · A9 API version pinned offline only (not re-run live; FX calls unpinned, as the kit asks) · L1 signed checkpoints drilled but not switched on on a standing runner or in Purser Cloud (key a file on the runner, no KMS or HSM), published anchors unsigned · L4 **no pager
-or uptime monitor** · L5 no alerting on missed SLOs · L6 BLS signature not verified · C3 the ruleset on `main` requires the checks but no
-review or code-owner approval; the DCO check does not block; one maintainer, no second reviewer ·
-C4 money-code freeze by procedure only · B1 no live crash-recovery record · B2 restart plan not drilled · B3 runner
-backups local only, **no restore drill**, no point-in-time recovery; no restore route in the cloud · B4 **no KMS or
-HSM** · I4 pause not in a live record ·
-S2 pre-commit scan by procedure · S3 most rotations not exercised · D3 no retention period or deletion procedure for
-the runner's ledger. Also open from the headers check of 2 November: the local approvals page's CSP allows
-`'unsafe-inline'` ([security.md](security.md#security-headers-and-rate-limits-checked-2-november)).
+audit has been run ([security.md](security.md#checks)). Each control that is not fully in place, and what is missing:
+
+- **A1b, A1c and A4b to A4f** not shown in a recorded live run or deploy.
+- **A2** four eyes off on the business account; no physical security key tested live.
+- **A3** MFA sessions not recorded on the hosted relay.
+- **A4f** step-up off by default and sessions only; an admin key makes the same changes.
+- **A8** role keys not recorded as set, no IP allowlist.
+- **A9** API version pinned offline only (not re-run live; FX calls unpinned, as the kit asks).
+- **L1** signed checkpoints drilled but not switched on on a standing runner or in Purser Cloud (key a file on the
+  runner, no KMS or HSM), published anchors unsigned.
+- **L4** **no pager or uptime monitor**. **L5** no alerting on missed SLOs. **L6** BLS signature not verified.
+- **C3** the ruleset on `main` requires the checks but no review or code-owner approval; the DCO check does not block;
+  one maintainer, no second reviewer. **C4** money-code freeze by procedure only.
+- **B1** no live crash-recovery record. **B2** restart plan not drilled. **B3** runner backups local only, **no
+  restore drill**, no point-in-time recovery; no restore route in the cloud. **B4** **no KMS or HSM**.
+- **I4** pause not in a live record.
+- **S2** pre-commit scan by procedure. **S3** most rotations not exercised.
+- **D3** no retention period or deletion procedure for the runner's ledger.
+- Also open from the headers check of 2 November: the local approvals page's CSP allows `'unsafe-inline'`
+  ([security.md](security.md#security-headers-and-rate-limits-checked-2-november)).
 
 ## Guards in code
 
