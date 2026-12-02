@@ -20,7 +20,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { ibanSha } from "../agents/invoice.js";
-import { codeFindings, codeRequires, enforce, fallbackDecision, payableAccount, type CheckWindows, type Finding, type HistoryInvoice, type InvoiceCase, type SupplierOnFile } from "../ap/checkerCore.js";
+import { CHECKER_MODEL, codeFindings, codeRequires, enforce, fallbackDecision, payableAccount, type CheckWindows, type Finding, type HistoryInvoice, type InvoiceCase, type SupplierOnFile } from "../ap/checkerCore.js";
 import { servicePeriods } from "../ap/period.js";
 import type { ApReading } from "../ap/reading.js";
 import type { DB } from "../db/open.js";
@@ -271,7 +271,7 @@ export async function replayShadow(csv: ParsedCsv, policy: ShadowPolicy, o: Shad
   return {
     format: SHADOW_FORMAT, note: TEST_MONEY_NOTE, source: o.source ?? null, columns: csv.columns as Record<string, string>,
     policy: { alone_limit: limitWords, alone_limit_source: policy.aloneLimitSource, values: Object.fromEntries(SHOWN_KEYS.map((k) => [k, policy.value(k)])) },
-    mode: { on_file: onFile, agents: o.agents ? { model: "claude-haiku-5-5", cap_usd: (o.agents.capMicros / 1e6).toFixed(2), spent_usd: (o.agents.spent() / 1e6).toFixed(4) } : "off" },
+    mode: { on_file: onFile, agents: o.agents ? { model: CHECKER_MODEL, cap_usd: (o.agents.capMicros / 1e6).toFixed(2), spent_usd: (o.agents.spent() / 1e6).toFixed(4) } : "off" },
     rows: results, refused: csv.refused, summary: summarise(results, csv.refused.length), limits: LIMITS,
   };
 }
