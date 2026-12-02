@@ -8,6 +8,8 @@
 //  - A recovery request (open, or approved and not yet redeemed) is cancelled the same way.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { continuityOf, vetoRefusal, type VetoCaller } from "../cloud/src/continuity.js";
+import { softPasskey } from "../src/metal/softPasskey.js";
+import { signInChallengeFor } from "../src/passkey/storedSignature.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { addPerson, issueRecovery, ORIGIN, RP, stepUpHeaders, testCloud, twoRecoveryAdmins, type TestCloud } from "./support/cloud.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -282,6 +284,77 @@ describe("cancelling a recovery from inside the company", () => {
       expect(done.status, JSON.stringify(done.json)).toBe(200);
       expect(done.json).toMatchObject({ was: "issued_not_redeemed", recovery_key_revoked: true });
       expect((await c.req("POST", `/v1/users/${t.owner}/enrolment`, { key: r.json.recovery_key as string })).status).toBe(401);
+    } finally { c.close(); }
+  });
+});
+
+// 2 Dec (money-path review, note 10): the refusals of the recovery routes, each with its control.
+describe("the recovery routes refuse", () => {
+  const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
+  /** The owner's new passkey enrolled through the recovery key's enrolment: the recovery is redeemed. */
+  async function redeem(c: TestCloud, slug: string, e: { enrolment_id: string; token: string }) {
+    const pk = softPasskey();
+    const credential_id = b64u(crypto.getRandomValues(new Uint8Array(16)));
+    const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url");
+    const y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
+    const a = pk.assert("0x00", { challenge: signInChallengeFor(e.token), origin: ORIGIN, rpId: RP });
+    return c.req("POST", "/v1/auth/enrol", { body: { tenant: slug, enrolment_id: e.enrolment_id, token: e.token, credential_id, x, y,
+      assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
+  }
+
+  it("cancelRecovery after redemption: 409, nothing to stop (the recovered key cools off instead), and it is no longer listed", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      const t = await c.tenant("redeemed");
+      const b = await addPerson(c, "redeemed", t.session, "owner", "Bea Owner");
+      const r = await issueRecovery(c, t.id, t.owner);
+      expect(r.status).toBe(201);
+      const items = (await c.req("GET", "/v1/recovery", { key: b.session })).json.items as { id: string; status: string }[];
+      expect(items).toEqual([expect.objectContaining({ status: "issued_not_redeemed" })]);
+      const e = await c.req("POST", `/v1/users/${t.owner}/enrolment`, { key: r.json.recovery_key as string });
+      expect(e.status).toBe(201);
+      c.clock.now = new Date(c.clock.now.getTime() + 60_000);
+      expect((await redeem(c, "redeemed", e.json as { enrolment_id: string; token: string })).status).toBe(201);
+      expect((await c.req("GET", "/v1/recovery", { key: b.session })).json.items).toEqual([]);
+      const late = await c.req("POST", `/v1/recovery/${items[0]!.id}/cancel`, { key: b.session, headers: await stepUpHeaders(c, b.session, b.passkey) });
+      expect(late.status).toBe(409);
+      expect(String(late.json.error)).toMatch(/redeemed/);
+      expect((await events(c, b.session)).some((x) => x.kind === "recovery.cancelled")).toBe(false);
+    } finally { c.close(); }
+  });
+
+  it("GET /v1/recovery: a person who may not approve (an accountant), and an approver whose only key still cools off, are refused; an approver past it sees it", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      const t = await c.tenant("whosees");
+      const owner = new FakeAuthenticator(), carla = new FakeAuthenticator();
+      expect((await enrol(c, t.session, owner)).status).toBe(200);
+      const acc = await addPerson(c, "whosees", t.session, "accountant", "Ada Accountant");
+      const cfo = await addPerson(c, "whosees", t.session, "cfo", "Carla CFO");
+      expect((await enrol(c, cfo.session, carla, { by: owner })).status).toBe(200);
+      expect((await engine(c, cfo.session)).my_passkeys).toEqual([expect.objectContaining({ credential_id: carla.credentialId, cooling_until: expect.any(String) as string })]);
+      expect((await issueRecovery(c, t.id, t.owner)).status).toBe(201);
+      const no = await c.req("GET", "/v1/recovery", { key: acc.session });
+      expect(no.status).toBe(403);
+      expect(String(no.json.error)).toMatch(/owner, or an approver whose own approval key is past its cooling-off/);
+      const cooling = await c.req("GET", "/v1/recovery", { key: cfo.session });
+      expect(cooling.status).toBe(403);
+      expect(String(cooling.json.error)).toMatch(/past its cooling-off/);
+      // Neither may cancel it either.
+      const id = ((await c.req("GET", "/v1/recovery", { key: t.session })).json.items as { id: string }[])[0]!.id;
+      expect((await c.req("POST", `/v1/recovery/${id}/cancel`, { key: cfo.session, headers: await stepUpHeaders(c, cfo.session, cfo.passkey) })).status).toBe(403);
+      // Control: an approver whose own key is past its cooling-off (none here) sees it, and the owner does.
+      c.env.approvalKeyCoolingHours = 0;
+      const dana = await addPerson(c, "whosees", t.session, "cfo", "Dana CFO");
+      const danaKey = new FakeAuthenticator();
+      expect((await enrol(c, dana.session, danaKey, { by: owner })).status).toBe(200);
+      expect((await engine(c, dana.session)).my_passkeys).toEqual([expect.objectContaining({ credential_id: danaKey.credentialId, cooling_until: null })]);
+      const sees = await c.req("GET", "/v1/recovery", { key: dana.session });
+      expect(sees.status, JSON.stringify(sees.json)).toBe(200);
+      expect(sees.json.items).toEqual([expect.objectContaining({ id, status: "issued_not_redeemed" })]);
+      // Still not the accountant, nor Carla while her key cools off.
+      expect((await c.req("GET", "/v1/recovery", { key: acc.session })).status).toBe(403);
+      expect((await c.req("GET", "/v1/recovery", { key: cfo.session })).status).toBe(403);
     } finally { c.close(); }
   });
 });
