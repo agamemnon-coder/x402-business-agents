@@ -17,9 +17,12 @@ describe("Checked on every change", () => {
     // 30 Nov: the test job runs in parts side by side (static, four shards, test-extra) and the job named test merges
     // them; changes decides whether a pull request is documentation only. Those helper jobs report under the test
     // check (or decide), so the page lists the checks a person reads: every other job, in ci.yml's order.
-    const HELPERS = ["changes", "static", "test-shard", "test-extra"];
+    // 2 Dec: judge's browser checks run in parts too (judge-browser, a matrix just before it), and the job named judge
+    // fails unless every part passed: judge-browser reports under the judge check.
+    const HELPERS = ["changes", "static", "test-shard", "test-extra", "judge-browser"];
     const all = [...ci.slice(ci.indexOf("\njobs:\n")).matchAll(/^ {2}([a-z][a-z0-9-]*):$/gm)].map((m) => m[1]!);
-    expect(all.slice(0, HELPERS.length)).toEqual(HELPERS);
+    expect(all.slice(0, 4)).toEqual(HELPERS.slice(0, 4));
+    expect(all.indexOf("judge-browser")).toBe(all.indexOf("judge") - 1);
     const top = all.filter((j) => !HELPERS.includes(j));
     expect(top.length).toBe(10);
     expect(ciJobs().map((j) => j.job)).toEqual(top);
@@ -29,9 +32,10 @@ describe("Checked on every change", () => {
     expect(ci).toMatch(/^on:\n(?:.*\n)*? {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
     const conditions = [...ci.matchAll(/^ {2}([a-z][a-z0-9-]*):\n(?: {4}[^\n]*\n)*? {4}if: ([^\n]+)$/gm)].map((m) => [m[1], m[2]]);
     const skip = "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.docs-only != 'true') }}";
-    expect(conditions).toEqual([["test", "${{ !cancelled() }}"], ["judge", skip], ["try-walk", skip], ["webkit", skip], ["firefox", skip]]);
-    // 30 Nov (buyer review): the page says which jobs a documentation-only pull request skips: exactly those of ci.yml.
-    expect(ciJobs().filter((j) => j.docsSkip).map((j) => j.job)).toEqual(conditions.filter(([, c]) => c === skip).map(([j]) => j));
+    expect(conditions).toEqual([["test", "${{ !cancelled() }}"], ["judge-browser", skip], ["judge", "${{ !cancelled() }}"], ["try-walk", skip], ["webkit", skip], ["firefox", skip]]);
+    // 30 Nov (buyer review): the page says which jobs a documentation-only pull request skips: exactly those of ci.yml
+    // (judge's browser checks are its parts in judge-browser).
+    expect(ciJobs().filter((j) => j.docsSkip).map((j) => j.job)).toEqual(conditions.filter(([, c]) => c === skip).map(([j]) => (j === "judge-browser" ? "judge" : j)));
     for (const j of ciJobs()) expect(ciChecksHtml().includes(`<code>${j.job}</code> <span>${j.what} <small>${DOCS_SKIP}</small>`)).toBe(!!j.docsSkip);
     expect(ciChecksHtml()).toContain(`<p class="cinote">${CI_NOTE}</p>`);
     expect(CI_NOTE).toContain("documentation only skips the four browser jobs (judge, try-walk, webkit, firefox)");

@@ -30,6 +30,13 @@ import { committedWall } from "../../src/redesign/evidenceWall.js";
 import { PILOT_CONTACT } from "../../src/redesign/business.js";
 import { receivedLine } from "../../src/business/pilotRequest.js";
 
+
+// Condition waits in place of fixed sleeps (2 Dec): wait for what the next check reads, up to 10 s, and go on either way,
+// so the check itself reports what is missing (a fixed 0.8-1.5 s after each load was both slow and, on a busy runner,
+// sometimes too short).
+const shown = (page: Page, selector: string) => page.locator(selector).first().waitFor({ state: "visible", timeout: 10_000 }).catch(() => undefined);
+const says = (page: Page, text: RegExp) => page.waitForFunction((re) => new RegExp(re.source, re.flags).test(document.body.innerText), { source: text.source, flags: text.flags }, { timeout: 10_000 }).catch(() => undefined);
+
 const args = process.argv.slice(2);
 const liveAt = args.indexOf("--live");
 const shots = args[0] && !args[0].startsWith("--") ? args[0] : "test-results/pages";
@@ -328,7 +335,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
 
     // Every button works without a key: "CFO sign-in" explains how the CFO gets in, and the way back to the recording.
     await page.goto(`${base}/?signin`, { waitUntil: "load" });
-    await page.waitForTimeout(500);
+    await shown(page, "text=How the CFO signs in");
     await look(page, `/?signin ${tag}`, w);
     if (!(await page.isVisible("text=How the CFO signs in"))) fail(`/?signin ${tag}: no explanation`);
     if (!(await page.isVisible("#signin >> text=recorded CFO dashboard"))) fail(`/?signin ${tag}: no way to the recording`);
@@ -347,7 +354,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
     // The CFO's dashboard as it stood at the end of a recorded live run: labelled as such, with Alta as visible as
     // the cards, chain money in test USD (never "$" or "USDZ"), and bank transfers told apart from card payments.
     await page.goto(`${base}/?recorded`, { waitUntil: "load" });
-    await page.waitForTimeout(1500);
+    await says(page, /Recorded run · the 30 October run/);
+    await shown(page, "#mf .mf-dots i");
     await look(page, `/?recorded ${tag}`, w);
     if (await page.locator("#cfo-expo").isVisible()) fail(`/?recorded ${tag}: the CFO's view's worst case shows on the recorded run too`);
     // Claude's costs are real US dollars (list prices); chain money must read "test USD" everywhere else.
@@ -382,7 +390,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
 
     // F, the Agents page of the recording: each agent's limits, or a plain note for a recording made before it.
     await page.goto(`${base}/?recorded&agents`, { waitUntil: "load" });
-    await page.waitForTimeout(800);
+    await says(page, /Company card|before the Agents page/);
     await look(page, `/?recorded&agents ${tag}`, w);
     const ag = await page.evaluate(() => document.body.innerText);
     if (!/Agents/.test(ag) || !(/Company card/.test(ag) || /before the Agents page/.test(ag))) fail(`/?recorded&agents ${tag}: no agents and no note`);
@@ -391,7 +399,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
 
     // The finance view of the recording: the run's result and a balanced journal, or a plain note for a recording made before it.
     await page.goto(`${base}/?recorded&books`, { waitUntil: "load" });
-    await page.waitForTimeout(800);
+    await says(page, /Balanced|before the Books tab/);
     await look(page, `/?recorded&books ${tag}`, w);
     const bk = await page.evaluate(() => document.body.innerText);
     if (!/Books/.test(bk) || !((/Result of the run/.test(bk) && /Balanced/.test(bk)) || /before the Books tab/.test(bk))) fail(`/?recorded&books ${tag}: no books and no note`);
@@ -406,7 +414,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
 
     // The Dispute desk of the recording: a case with its evidence, or a plain note.
     await page.goto(`${base}/?recorded&disputes`, { waitUntil: "load" });
-    await page.waitForTimeout(800);
+    await says(page, /signed for|does not verify|No dispute was opened/);
     await look(page, `/?recorded&disputes ${tag}`, w);
     const dd = await page.evaluate(() => document.body.innerText);
     if (!/Dispute desk/.test(dd) || !(/signed for|does not verify/.test(dd) || /No dispute was opened/.test(dd))) fail(`/?recorded&disputes ${tag}: no cases and no note`);
@@ -1303,7 +1311,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       if (w === 390 || w === 1440) {
         await cfo.click();
         await page.waitForURL(/\/\?autonomy$/);
-        await page.waitForTimeout(800);
+        await shown(page, "#cfo-line");
         if (!(await page.locator("#cfo-line").isVisible())) fail(`/proof ${tag}: "See the CFO's view" does not open the CFO's view with its line`);
         await page.goto(`${base}/proof`, { waitUntil: "load" });
       }
