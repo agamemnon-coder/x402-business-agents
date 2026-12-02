@@ -20,11 +20,12 @@ const { supportProfile, treasuryProfile } = await import("../src/autonomy/teamPr
 type Call = { name: string; input: unknown };
 function fake(turns: Call[][]): Anthropic {
   let i = 0;
-  return { beta: { messages: { create: async () => {
+  // Answers as the model asked for: an answer from another model is not used (src/claude/models.ts unexpectedModel).
+  return { beta: { messages: { create: async (p: { model: string }) => {
     const t = turns[i++];
     const usage = { input_tokens: 100, output_tokens: 20 };
-    if (!t) return { content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", model: "claude-opus-5-5", usage };
-    return { content: t.map((c, k) => ({ type: "tool_use", id: `t${i}-${k}`, name: c.name, input: c.input })), stop_reason: "tool_use", model: "claude-opus-5-5", usage };
+    if (!t) return { content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", model: p.model, usage };
+    return { content: t.map((c, k) => ({ type: "tool_use", id: `t${i}-${k}`, name: c.name, input: c.input })), stop_reason: "tool_use", model: p.model, usage };
   } } } } as unknown as Anthropic;
 }
 const T0 = new Date();

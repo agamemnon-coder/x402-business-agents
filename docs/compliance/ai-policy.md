@@ -106,7 +106,8 @@ Every use of AI inside Purser and in building it:
    and scores), and `test/model-change-gate.test.ts`, run on every pull request, works the same hashes out from the code
    and fails when any differs. A hand edit of the manifest would get past the test; review of the pull request is what
    catches it (the manifest names the eval record and its date). The agents send no server-side fallback, and an answer
-   from a model off the evaluated list is not used (`claude.model_unexpected`).
+   from a model other than the one asked for (a dated alias of it passes), or off the evaluated list, is not used
+   (`claude.model_unexpected`).
 5. No agent is given personal data it does not need; no card number, CVV or secret ever reaches a model.
 6. Prohibited: using Purser's agents to score or profile people, to decide on anyone's credit, employment or access to
    a service, or for any practice EU AI Act Art. 5 lists ([ai-act-classification.md](ai-act-classification.md)).

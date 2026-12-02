@@ -28,6 +28,7 @@ import { aloneGate } from "./aloneGate.js";
 import { ANOMALY_HELD, anomalyReasons } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
+import { requestedInside } from "../engine/requestedBy.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
 import { personName, samePerson } from "../lib/personName.js";
@@ -120,6 +121,9 @@ export function createProposal(
       terms.expires_at, now.toISOString(), policy.version,
     );
     audit(db, args.createdBy, "proposal.created", terms.proposal_id, { kind: terms.kind, terms_sha256: sha, policy_version: policy.version, origin: (origin as Json | null) ?? null, ...(terms.two_people !== undefined && terms.two_people !== args.terms.two_people ? { two_people: terms.two_people } : {}) }, now);
+    // 2 Dec (should-fix 6): an outside agent's key id (the engine's propose, src/engine/requestedBy.ts withRequester), in
+    // this same transaction: the proposal and who asked for it are written together, or neither. Last, so nothing after it fails.
+    requestedInside(db, terms.proposal_id);
     return get(db, terms.proposal_id);
   }).immediate();
 }

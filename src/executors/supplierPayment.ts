@@ -18,6 +18,7 @@ import { fromCents, toCents } from "../lib/money.js";
 import { otherPayoutForBill } from "../agents/euroBill.js";
 import { beginExecution, finishExecution } from "../policy/approvals.js";
 import { hashFirst } from "../policy/hashFirst.js";
+import { signerStopped } from "../policy/signedApproval.js";
 import { authorize } from "../policy/principals.js";
 import { counterpartyAllowed, frozen, paused } from "../policy/rules.js";
 import { closeHeldRow, STOP_WORDS } from "../policy/emergencyStop.js";
@@ -224,6 +225,9 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
     const found = await rail.findTransferByRequestIdStrict(t.transfer_request_id);
     if (found && !isThis(found, t)) throw notThis(found);
     if (found) return adopt(found);
+    // Should-fix 3 (2 Dec): adopted on the signatures it began on, never sent again on them once a key behind them stopped.
+    const keyStopped = signerStopped(db, proposalId);
+    if (keyStopped) throw new Error(`the approval key that signed ${proposalId} stopped since (${keyStopped}); nothing is found at Airwallex under ${t.transfer_request_id} and nothing is sent again on it: the payout stays open and is looked up, a person whose key is active signs a new proposal`);
   }
   // Nothing at Airwallex under this request_id: the floor on fresh balances, and the row written, as one step.
   await exclusive(async () => {

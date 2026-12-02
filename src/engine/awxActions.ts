@@ -17,6 +17,7 @@ import { AirwallexAmbiguous } from "../airwallex/client.js";
 import { FakePayeeNames, type AccountToCheck, type NameCheck, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { failureWords, type ActGuard, type Bank, type RouteRow, type RouteStore, type RoutedRail } from "../airwallex/routedRail.js";
 import type { EngineHost, ProposalView, Settled } from "./host.js";
+import { proposeViaRefusal, type ProposeVia } from "./requestedBy.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import type { OpenReconciliation, PayoutFilter } from "../payouts/reconcileOpen.js";
 
@@ -171,9 +172,12 @@ export function airwallexActions(d: ActDeps) {
   };
 
   return {
-    async propose(invoiceId: string): Promise<Propose> {
+    async propose(invoiceId: string, via?: ProposeVia): Promise<Propose> {
+      // Checked before the bank is chosen or anything planned (should-fix 6); recorded with the proposal by the engine.
+      const refused = proposeViaRefusal(via);
+      if (refused) return { ok: false, reason: refused };
       const vendor = invoiceVendor(invoiceId);
-      return twoTries(invoiceId, "planned", await planBank(vendor ? [vendor] : []), () => host.propose(invoiceId), (o) => (o.ok ? o.proposal.id : null));
+      return twoTries(invoiceId, "planned", await planBank(vendor ? [vendor] : []), () => host.propose(invoiceId, via), (o) => (o.ok ? o.proposal.id : null));
     },
 
     async proposeBatch(ids: string[]) {

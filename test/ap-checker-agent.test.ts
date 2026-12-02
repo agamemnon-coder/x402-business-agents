@@ -8,14 +8,13 @@ import { join } from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
-import { CHECKER_DECISION, runChecker, statusAfter } from "../src/ap/checkerAgent.js";
+import { CHECKER_DECISION, CHECKER_RUNNER_MODEL, runChecker, statusAfter } from "../src/ap/checkerAgent.js";
 import { codeFindings, enforce, type CheckerDecision } from "../src/ap/checkerCore.js";
 import { invoiceCase } from "../src/ap/checks.js";
 import { ingestDocument, recheck, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { parseApFallback } from "../src/ap/reading.js";
 import { audit } from "../src/audit/log.js";
-import { MODELS } from "../src/claude/reader.js";
 import { agentStats } from "../src/dashboard/agentStats.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { originsCheck } from "../src/provenance/check.js";
@@ -28,8 +27,9 @@ const FORGED = EN.replace("DE89 3704 0044 0532 0130 00", "DE02 1203 0000 0000 20
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 
 type Call = { name: string; input: unknown };
-/** A scripted Claude: each turn is the tool calls it makes; after the script it stops with a sentence. */
-function fake(turns: Call[][], model: string = MODELS.act): Anthropic & { asked: number } {
+/** A scripted Claude: each turn is the tool calls it makes; after the script it stops with a sentence. It answers as the
+ *  model the Checker asks for (an answer from another model is not used: src/claude/models.ts unexpectedModel). */
+function fake(turns: Call[][], model: string = CHECKER_RUNNER_MODEL): Anthropic & { asked: number } {
   const client = { asked: 0, beta: { messages: { create: async () => {
     const t = turns[client.asked++];
     const usage = { input_tokens: 900, output_tokens: 120 };
@@ -76,16 +76,16 @@ describe("the Checker agent decides, code enforces", () => {
     expect(inv.status).toBe("blocked");
     const [d] = decisions();
     expect(d).toMatchObject({
-      actor: "checker", subject: inv.id, invoice_id: inv.id, source: "claude", model: MODELS.act, action: "hold", reason,
+      actor: "checker", subject: inv.id, invoice_id: inv.id, source: "claude", model: CHECKER_RUNNER_MODEL, action: "hold", reason,
       agent_findings: ["bank_details_changed", "possible_fraud"], outcome: "hold", overridden_by: null, overridden: false, status: "blocked",
-      origin: { actor: "agent", agent: "checker", model: MODELS.act, request_id: "req_test2" },
+      origin: { actor: "agent", agent: "checker", model: CHECKER_RUNNER_MODEL, request_id: "req_test2" },
     });
     expect((d!.code_findings as { code: string }[]).map((f) => f.code)).toContain("possible_fraud");
     // The agent's own run and each tool call are in the audit chain, under the Checker's name.
     const tools = (db.prepare("SELECT json_extract(payload_json, '$.tool') AS tool FROM audit_log WHERE event = 'agent.tool' AND actor = 'checker' ORDER BY seq").all() as { tool: string }[]).map((r) => r.tool);
     expect(tools).toEqual(["supplier_on_file", "check_bank_details", "invoice_history", "decide"]);
     const run = JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = 'agent.run' AND actor = 'checker'").get() as { payload_json: string }).payload_json) as { status: string; model: string; run_id: string };
-    expect(run).toMatchObject({ status: "done", model: MODELS.act });
+    expect(run).toMatchObject({ status: "done", model: CHECKER_RUNNER_MODEL });
     expect((d!.origin as { run_id: string }).run_id).toBe(run.run_id);
   });
 
