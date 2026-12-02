@@ -32,7 +32,11 @@ export { confirmationText, type Confirmation } from "./confirmText.js";
 
 /** The kinds that pay a supplier: an invoice's payment, a supplier payment, and a signed batch of them. */
 // v1.7.0: and a bank file payment (src/payouts/bankFile.ts): its file waits out the window like any payout.
-export const COOLDOWN_KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", BATCH_KIND]);
+// 2 Dec: and a call the MCP approval firewall holds (src/mcpFirewall/firewall.ts): it is forwarded only after the window,
+// and the CFO can cancel it in the meantime, as any payment.
+export const COOLDOWN_KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", "mcp_firewall_call", BATCH_KIND]);
+/** Kinds in the window that no executor runs: the firewall forwards its own call when the AI client calls it again. */
+const FORWARDED_BY_CALLER: ReadonlySet<string> = new Set(["mcp_firewall_call"]);
 /** How every refusal for a payment still in its window begins: a wait, never recorded as a block. */
 export const CANCEL_WINDOW = "cancel window";
 /** The audit row of a cancellation. */
@@ -119,7 +123,7 @@ export function dueAfterWindow(db: DB, now: Date): string[] {
   const ids = (db.prepare("SELECT proposal_id FROM proposals WHERE status = 'APPROVED' ORDER BY proposal_id").all() as { proposal_id: string }[]).map((r) => r.proposal_id);
   return ids.filter((id) => {
     const w = cancelWindowOf(db, id);
-    return !!w && Date.parse(w.not_before) <= now.getTime() && !blocked.has(id) && !signedBatchOf(db, id);
+    return !!w && !FORWARDED_BY_CALLER.has(w.kind) && Date.parse(w.not_before) <= now.getTime() && !blocked.has(id) && !signedBatchOf(db, id);
   });
 }
 
