@@ -332,7 +332,7 @@ Also done, without closing a requirement on its own: the platform admin as named
 
 | Requirement | Short name | Verdict | Evidence or reason |
 |---|---|---|---|
-| V9.1.1 | TLS for all client connectivity | Pass | Every address is https on `workers.dev`, which is on the HSTS preload list (`.dev`); HSTS on every answer (`cloud/src/baseHeaders.ts`, `worker/src/core.ts`). |
+| V9.1.1 | TLS for all client connectivity | Pass | Every address is https on `workers.dev`, which is on the HSTS preload list (`.dev`); HSTS on every answer (`cloud/src/baseHeaders.ts`, `worker/src/core.ts`). A client that asks over plain http anyway (one not following the preload list) gets 301 to the same address over https from both Workers' entry points before anything runs (308 for a method other than GET or HEAD; `src/lib/httpsRedirect.ts`, v1.7.0); `test/https-redirect.test.ts`, `test/relay-worker-entry.test.ts`. |
 | V9.1.2 | Only strong cipher suites (tested) | **Fail** | Not tested with a TLS scanner; on `workers.dev` the TLS settings are Cloudflare's and cannot be set. Fix: a custom domain with minimum TLS 1.2 and a recorded testssl.sh run. |
 | V9.1.3 | Only TLS 1.2 and 1.3 | **Fail** | Not verified with a TLS scanner, as V9.1.2; not settable on `workers.dev`. |
 | V9.2.1 | Trusted certificates | Pass | Public CAs on Cloudflare's edge; outbound calls validated by the runtime. |
