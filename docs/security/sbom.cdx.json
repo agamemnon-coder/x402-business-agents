@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:52103055-b060-4ba8-9b04-64c3fbe49f36",
+  "serialNumber": "urn:uuid:1a0544e4-6522-45ec-ad06-5701c5abb15b",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-01T04:22:25.811Z",
+    "timestamp": "2026-12-02T07:46:14.014Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "x402-business-agents@1.6.0",
+      "bom-ref": "x402-business-agents@1.6.1",
       "type": "library",
-      "name": "agent-a0dc9007eb26a2ce1",
-      "version": "1.6.0",
+      "name": "x402-business-agents",
+      "version": "1.6.1",
       "scope": "required",
       "description": "AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.",
-      "purl": "pkg:npm/x402-business-agents@1.6.0",
+      "purl": "pkg:npm/x402-business-agents@1.6.1",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -8256,14 +8256,14 @@
       ]
     },
     {
-      "bom-ref": "unpdf@1.9.1",
+      "bom-ref": "unpdf@2.2.3",
       "type": "library",
       "name": "unpdf",
-      "version": "1.9.1",
+      "version": "2.2.3",
       "scope": "required",
       "author": "Johann Schopplich",
       "description": "PDF extraction and rendering across all JavaScript runtimes",
-      "purl": "pkg:npm/unpdf@1.9.1",
+      "purl": "pkg:npm/unpdf@2.2.3",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -8273,7 +8273,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/unpdf/-/unpdf-1.9.1.tgz"
+          "url": "https://registry.npmjs.org/unpdf/-/unpdf-2.2.3.tgz"
         },
         {
           "type": "vcs",
@@ -8291,7 +8291,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "9ced67a4cda4372778863d5f2b351553a6ef9d68c34b123dedec9c33f0e0cc8f37758c96fa935123d35e3105447de7fc7c8dd0d3a8bd96431e1351f1ad0a8aa0"
+          "content": "7c37505b85a1f9f628c385b4fc289df87878aa5d61c37471869c170951eb0f3c0ea5ca6dab0c3941e8e3b2c0a5cfb97fb2b3b54bc39b758b305d06ed83e6e36e"
         }
       ],
       "licenses": [
@@ -8631,14 +8631,14 @@
       ]
     },
     {
-      "bom-ref": "ws@8.21.0",
+      "bom-ref": "ws@8.23.0",
       "type": "library",
       "name": "ws",
-      "version": "8.21.0",
+      "version": "8.23.0",
       "scope": "required",
       "author": "Einar Otto Stangvik",
       "description": "Simple to use, blazing fast and thoroughly tested websocket client and server for Node.js",
-      "purl": "pkg:npm/ws@8.21.0",
+      "purl": "pkg:npm/ws@8.23.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -8648,7 +8648,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/ws/-/ws-8.21.0.tgz"
+          "url": "https://registry.npmjs.org/ws/-/ws-8.23.0.tgz"
         },
         {
           "type": "vcs",
@@ -8666,7 +8666,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "56ca76f1bec345c8a6150bebaaed967a4df3d626310c25aa1d807c42c9e4fd2e117da090ccf18fc8136e563255ddc77a5222ad52da7ab0d33bee05afcdc087fa"
+          "content": "c029265fc40c3ab2a380ef075b65b20db4d219eaa4a1cc600f34bd891efdac401ec6dcbaff6ab38a5c77020f13a9ff72928a778ab2ca95ed0cb559f9aa3567a1"
         }
       ],
       "licenses": [
@@ -9102,7 +9102,7 @@
   ],
   "dependencies": [
     {
-      "ref": "x402-business-agents@1.6.0",
+      "ref": "x402-business-agents@1.6.1",
       "dependsOn": [
         "@anthropic-ai/sdk@1.14.0",
         "@metalntwx/metal-agent@0.3.3",
@@ -9121,7 +9121,7 @@
         "http-message-sig@0.3.0",
         "pdfkit@0.21.0",
         "qrcode@1.5.4",
-        "unpdf@1.9.1",
+        "unpdf@2.2.3",
         "viem@2.58.8",
         "zod@4.6.7"
       ]
@@ -9888,7 +9888,7 @@
     {
       "ref": "isows@1.0.7",
       "dependsOn": [
-        "ws@8.21.0"
+        "ws@8.23.0"
       ]
     },
     {
@@ -10252,7 +10252,7 @@
       ]
     },
     {
-      "ref": "unpdf@1.9.1",
+      "ref": "unpdf@2.2.3",
       "dependsOn": []
     },
     {
@@ -10273,7 +10273,7 @@
         "abitype@1.2.3",
         "isows@1.0.7",
         "ox@0.14.67",
-        "ws@8.21.0"
+        "ws@8.23.0"
       ]
     },
     {
@@ -10299,7 +10299,7 @@
       "dependsOn": []
     },
     {
-      "ref": "ws@8.21.0",
+      "ref": "ws@8.23.0",
       "dependsOn": []
     },
     {

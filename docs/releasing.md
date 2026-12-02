@@ -53,6 +53,9 @@ only then is the snapshot written again (`UPDATE_MCP_SNAPSHOT=1 npx vitest run t
    The maintainer's public signing key is the one on their GitHub account (`https://github.com/agamemnon-coder.gpg`,
    or for an SSH signing key the account's *signing keys*), so GitHub shows the tag as *Verified*.
 
+   A release tagged without the maintainer's key (`v1.6.1`) gets an annotated tag instead, `git tag -a vX.Y.Z -m
+   "vX.Y.Z"`, and its notes say the tag is not signed; the release workflow attests its files the same way either way.
+
    Create a release by pushing a tag (git tag vX.Y.Z && git push origin vX.Y.Z); do not publish it in the GitHub web UI first: with immutable releases on, the workflow can then no longer attach the signed files (this happened to v1.3.0).
 6. **The release workflow runs on the pushed tag** ([release.yml](../.github/workflows/release.yml)). Its first job,
    `gate` (since 30 November 2026), refuses the tag unless its commit is on `origin/main` (`git merge-base
@@ -215,8 +218,10 @@ Two independent signatures, each with a documented way to check it:
   `git fetch --tags && git tag -v v1.4.0` and an allowed-signers file holding the maintainer's public SSH key
   (`git config gpg.ssh.allowedSignersFile <file>`; the key is the signing key on the maintainer's GitHub account). The
   private key stays on the maintainer's machine. The earlier release tags, `v1.2.0` to `v1.3.2`, are lightweight tags
-  (a name for a commit, no tag object), so they carry no signature: for those, the Sigstore attestation and the SLSA
-  provenance above are what bind the release to its commit. From `v1.4.0` on, every release tag is signed.
+  (a name for a commit, no tag object), so they carry no signature. Signed with the maintainer's SSH key: `v1.4.0` and
+  `v1.6.0`. Annotated tags without a signature: `v1.5.0` to `v1.5.4`, and `v1.6.1` (2 December 2026), which was tagged
+  without the maintainer's key (`git tag -a`); its release notes say so. For every unsigned tag, the Sigstore
+  attestation and the SLSA provenance above are what bind the release to its commit; `git tag -v` has nothing to check.
 
 ## Supported versions and upgrading
 
