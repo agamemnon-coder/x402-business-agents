@@ -74,12 +74,20 @@ export function passkeyById(db: DB, credentialId: string): PasskeyRow | null {
 
 /**
  * Opens a window in which one passkey can be enrolled, closing any earlier open window. Refuses while a passkey
- * is active unless `replace` is set; the old passkey stays active until the new one is enrolled.
+ * is active unless `replace` is set; the old passkey stays active until the new one is enrolled. `extraKey` (Purser
+ * Cloud's engine only, 2 Dec: a person's second approval key, such as a security key kept in the company safe): one
+ * more key under this label, a label of its own ("Carla CFO (key 2)", one active passkey per label as ever), which
+ * revokes nothing. The runner never opens such a window: on a runner a name has one passkey
+ * (docs/security/approver-continuity.md).
  */
-export function openEnrolment(db: DB, args: { rpId: string; origin: string; replace?: boolean; addPerson?: string }, now = new Date()): { window: EnrolmentWindow; code: string } {
+export function openEnrolment(db: DB, args: { rpId: string; origin: string; replace?: boolean; addPerson?: string; extraKey?: string }, now = new Date()): { window: EnrolmentWindow; code: string } {
   return db.transaction(() => {
     const person = args.addPerson;
-    if (person !== undefined) {
+    const also = person === undefined ? args.extraKey : undefined;
+    if (also !== undefined) {
+      if (!activePasskey(db)) throw new Error("enrol the first passkey before adding another key");
+      if (db.prepare("SELECT 1 FROM passkeys WHERE status = 'ACTIVE' AND label = ?").get(also)) throw new Error(`${also} already has a passkey`);
+    } else if (person !== undefined) {
       // E1: another person beside those enrolled, each with a passkey of their own.
       if (!/^[a-z][a-z0-9-]{1,30}$/.test(person)) throw new Error(`not a person's name: ${JSON.stringify(person)} (lower-case letters, digits and dashes)`);
       // A person is never named like an agent or a part of the system, so "the proposer cannot approve" stays exact.
@@ -99,14 +107,15 @@ export function openEnrolment(db: DB, args: { rpId: string; origin: string; repl
       opened_at: now.toISOString(),
       expires_at: new Date(now.getTime() + ENROLMENT_TTL_MS).toISOString(),
       status: "OPEN",
-      label: person ?? null,
-      adds: person ? 1 : 0,
+      label: person ?? also ?? null,
+      // 1: another person beside those enrolled; 2: another key of the same person, beside theirs (alsoFor).
+      adds: person ? 1 : also !== undefined ? 2 : 0,
     };
     db.prepare(
       `INSERT INTO passkey_enrolments (window_id, challenge, user_id, code_sha256, rp_id, origin, opened_at, expires_at, status, label, adds)
        VALUES (@window_id, @challenge, @user_id, @code_sha256, @rp_id, @origin, @opened_at, @expires_at, @status, @label, @adds)`,
     ).run(window);
-    audit(db, "system", "passkey.enrolment_opened", window.window_id, { rp_id: args.rpId, origin: args.origin, expires_at: window.expires_at, replace: Boolean(args.replace), ...(person ? { adds: person } : {}) }, now);
+    audit(db, "system", "passkey.enrolment_opened", window.window_id, { rp_id: args.rpId, origin: args.origin, expires_at: window.expires_at, replace: Boolean(args.replace), ...(person ? { adds: person } : {}), ...(also !== undefined ? { also_for: also } : {}) }, now);
     return { window, code };
   }).immediate();
 }
@@ -230,7 +239,8 @@ export function recordPasskey(db: DB, p: NewPasskey, now = new Date(), confirmat
   db.transaction(() => {
     const w = db.prepare("SELECT * FROM passkey_enrolments WHERE window_id = ?").get(p.window.window_id) as EnrolmentWindow | undefined;
     if (!w || w.status !== "OPEN" || Date.parse(w.expires_at) <= now.getTime()) throw new Error(`enrolment window ${p.window.window_id} is not open`);
-    // A window that adds a person revokes nothing; otherwise the new passkey replaces this person's old one.
+    // A window that adds a person (or, adds 2, another key of a person under a label of its own) revokes nothing;
+    // otherwise the new passkey replaces this person's old one.
     // (Before E1 there was only ever one person, so this is the same passkey as before.)
     const label = w.label ?? p.label;
     if (w.adds && db.prepare("SELECT 1 FROM passkeys WHERE status = 'ACTIVE' AND label = ?").get(label)) throw new Error(`${label} already has a passkey`);

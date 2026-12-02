@@ -126,7 +126,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         }));
       },
       proposal: async (id) => (await host()).proposal(id),
-      passkeyStart: async (rp) => (await host()).passkeyStart(rp && rpAllowed(rp, env) ? { rpId: rp.rpId, origin: rp.origin } : undefined),
+      passkeyStart: async (rp, add) => (await host()).passkeyStart(rp && rpAllowed(rp, env) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined),
       passkeyFinish: async (a) => (await host()).passkeyFinish(a),
       securityKeyStart: async (a) => (await host()).securityKeyStart({ label: a.label, ...(a.rp && rpAllowed(a.rp, env) ? { rp: { rpId: a.rp.rpId, origin: a.rp.origin } } : {}) }),
       securityKeyFinish: async (a) => (await host()).securityKeyFinish(a),
@@ -143,6 +143,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       vaultFiles: async () => (await host()).vaultFiles(),
       vaultFile: async (path) => (await host()).vaultFile(path),
       forgetPasskey: async (person) => (await host()).forgetPasskey(person),
+      revokeKey: async (a) => (await host()).revokeKey(a),
       samples: async () => (await host()).samples(),
       uploadSample: async (key) => (await host()).uploadSample(key),
       clearHold: async (id) => (await host()).clearHold(id),

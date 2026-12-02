@@ -135,6 +135,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/export/csv/{format}/{kind}": "exportCsv",
   "GET /v1/connections/mine": "listMyConnections",
   "GET /v1/connections": "listConnections",
+  "GET /v1/recovery": "listRecoveries",
+  "POST /v1/recovery/{request}/cancel": "cancelRecovery",
   "POST /v1/auth/challenge": "startSignIn",
   "POST /v1/auth/login": "signIn",
   "POST /v1/auth/enrol": "enrolPasskey",
@@ -217,6 +219,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/documents": "uploadDocument",
   "POST /v1/engine/passkey/start": "startApprovalPasskey",
   "POST /v1/engine/passkey/finish": "finishApprovalPasskey",
+  "POST /v1/engine/passkeys/{credential}/revoke": "revokeApprovalKey",
   "POST /v1/engine/policy/second-key": "proposeSecondKeyRule",
   "POST /v1/engine/emergency-stop": "setEmergencyStop",
   "POST /v1/engine/security-key/start": "startSecurityKey",
@@ -290,7 +293,7 @@ export function tagOf(path: string, need: string): string {
   if (need === "platform" || path.startsWith("/v1/admin/")) return "Platform";
   if (path.startsWith("/v1/try")) return "Hands-on demo";
   if (path.startsWith("/v1/engine")) return "Engine (payments)";
-  if (path.startsWith("/v1/auth/") || path.startsWith("/v1/keys") || path.startsWith("/v1/users") || path.startsWith("/v1/security") || path === "/v1/me" || path.startsWith("/v1/me/")) return "Access";
+  if (path.startsWith("/v1/auth/") || path.startsWith("/v1/keys") || path.startsWith("/v1/users") || path.startsWith("/v1/security") || path.startsWith("/v1/recovery") || path === "/v1/me" || path.startsWith("/v1/me/")) return "Access";
   if (path === "/mcp" || path === "/mcp/airwallex" || path.startsWith("/oauth/") || path.startsWith("/.well-known/oauth") || path.startsWith("/v1/claude") || path === "/connect-ai") return "AI agents (MCP, OAuth)";
   if (path.startsWith("/.well-known/agent") || path === "/openapi.json" || path === "/api" || path.startsWith("/v1/openapi")) return "Discovery";
   if (!path.startsWith("/v1/")) return "Site";

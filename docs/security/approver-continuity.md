@@ -1,0 +1,181 @@
+# Approver continuity: when the approver's passkey breaks, or the approver is gone
+
+Purser's CFO approves a payment by signing the SHA-256 of its exact terms with a passkey (WebAuthn). This page covers
+what happens when that passkey or that person is no longer there, and how approval keeps working without getting
+weaker. Test money only.
+
+## The question
+
+The owner asked:
+
+> What if the approver's passkey breaks, the person dies or leaves the company, or Face ID or the camera won't work?
+> There must be recovery, but recovery must not make approval weaker. Recovery codes? Those seem weaker.
+
+**Short answer: no recovery codes. A second passkey per approver, a deputy approver, and recovery by two platform
+admins that anyone in the company can stop for 72 hours.**
+
+- **A second passkey per approver** takes the place of recovery codes. It can be a FIDO2 security key kept in the
+  company safe, or a second device. It signs the same exact terms as the phone, cannot be phished (it is bound to
+  Purser's address) and cannot be copied. In Purser Cloud a person can hold up to three approval keys, and each one is
+  shown in Settings and in `GET /v1/engine` (`my_passkeys`).
+- **A deputy approver**: a second person who may approve, with their own keys. Then one person leaving or being away
+  stops nothing.
+- **A continuity check** tells the owners when the company is not ready for a loss. It needs two people who can
+  approve, two keys each, and no person whose only key is still cooling off. It warns. It never blocks an approval.
+- **Nothing new approves at once.** A new, added or recovered key cools off 72 hours before it approves. During that
+  time another owner, or an approver whose own key is past its cooling-off, can stop it (the veto), with a fresh
+  passkey check. They can also stop a recovery that is still in progress. The key's own person can never veto it. Every
+  owner and the company's webhook are told.
+- **What a stopped key signed does not run.** When a person is erased, or a key is replaced or stopped, every payment
+  that key approved and that has not been paid yet goes back for a new approval. This also applies to a first
+  signature of two under four eyes. Nothing is paid and nothing is deleted.
+- **Where it is not finished:** if the last approver and the last owner are both gone, two platform admins can
+  restore access for a successor, but only by a written procedure: there is no code for it. The runner keeps one
+  passkey per name. See [What stays open](#what-stays-open).
+
+## Every case
+
+File references are to this commit. "Test" names the file and the test.
+
+| # | Case | What happens | Code | Test |
+|---|---|---|---|---|
+| 1 | **Passkey lost or broken** (the person still has their other key, or a second device) | The person signs with their second approval key: the same exact terms, the same rules. Then they remove the lost key ("Remove (lost)"). They can only do that while they keep another key that is past its cooling-off, and they need a fresh passkey check. A new phone is added beside the kept key, or replaces the key under their name. The safe's key stays, vouches for the new one, and the new one cools off. Whatever the lost key signed that has not run goes back for a new approval. | `src/engine/host.ts` `passkeyStart` (add, line 858), `revokeKey` (own, line 1056), `voidSignedBy` (line 1030); `cloud/src/engine/routes.ts` `POST /v1/engine/passkeys/{credential}/revoke` (line 321); console `cloud/src/continuityView.ts` | `test/engine-approver-continuity.test.ts` "is added beside the first", "a lost phone is replaced with the help of the key in the safe", "by its own person (a lost phone)"; `test/cloud-approver-continuity.test.ts` "a person drops their own lost key while keeping a trusted one" |
+| 2 | **Passkey lost and no second key** (one approver, one key) | Another approver signs. If there is none, the owner recovery by two platform admins below, with its cooling-off. The continuity check warns about this beforehand (`one_key`, `one_approver`). | `cloud/src/continuity.ts` `continuityOf` (line 52); `GET /v1/engine` `continuity` (`cloud/src/engine/routes.ts` line 222) | `test/cloud-approver-continuity.test.ts` "warns about one approver with one key, in plain advice, and never blocks an approval" |
+| 3 | **Phone lost or stolen** | The thief also needs Face ID or the device passcode (`userVerification: "required"` everywhere). The person removes the phone's key with their second key (case 1). Whatever it signed that has not run goes back. A synced passkey (iCloud Keychain, Google Password Manager) also lives on the person's other devices: a company that does not want that sets `approval.device_bound` (below). | as case 1; `src/policy/deviceBound.ts` | as case 1 |
+| 4 | **Face ID or the camera does not work** | Face ID is not the only way. Every ceremony asks for user verification, not for biometrics, so the phone's own passcode works when Face ID fails. A security key over USB or NFC with its PIN works on any device and needs no camera. On the phone that holds the passkey, approving needs no QR code, so no camera. The QR code (hybrid) is only for a passkey that lives on another device than the browser. No page restricts the authenticator type for approval keys. | See [Face ID, the camera, and the approval pages](#face-id-the-camera-and-the-approval-pages) | `test/cloud-console.test.ts` "with user verification required" |
+| 5 | **Person leaves** | An owner erases them (`POST /v1/users/{id}/erase`). Their sign-in passkeys, sessions and API keys go. Their approval keys are revoked. Every payment they approved that has not run (waiting in the cancel window, held, blocked or failed) is closed as `NEEDS_REAPPROVAL`, with the reason in the audit log. The same goes for every first signature they gave under four eyes. The invoice can be filed again, and someone still at the company signs it. Every owner is told (`approval.voided`). **Before this change**, in Purser Cloud the erased key's label became "[erased]", which broke its enrolment seal. The payment was then refused at execution as "not enrolled through the ceremony" (a reason that reads like tampering) and stayed stuck as APPROVED. Without a seal key it would have been paid. A replaced key's signature still verified, so a payment it approved was paid. | `src/engine/host.ts` `forgetPasskey` (line 988), `voidSignedBy` (line 1030); `cloud/src/app.ts` erase route (line 1112, notice at 1126) | `test/cloud-approver-leaves.test.ts`; `test/engine-approver-continuity.test.ts` "its person erased: an approved payment waiting in the cancel window goes back", "its person erased: their first signature of a four-eyes payment no longer counts", "replaced: an approval the old key signed that still waits goes back too", "a person who is not erased keeps what they signed" |
+| 6 | **Person dies** | The same as case 5 for the company: an owner erases them. Their approvals that have not run go back. The deputy approver keeps approving. With no deputy, the remaining owners approve once the company has no CFO who can sign in (docs/security/roles.md). Their first key then cools off 72 hours (case 7). | as case 5; `cloud/src/auth.ts` `scopesOf` | as case 5 |
+| 7 | **The last approver gone, owners remain** | The company has had approval keys, but none is active now. The next key is not "the company's first", so it cools off 72 hours like any other key (`how: "restart"`). Whoever erased the last approver cannot approve on a key of their own at once. Every owner can see that key in Settings and stop it. | `src/engine/host.ts` `passkeyFinish` (restart, line 910) | `test/engine-approver-continuity.test.ts` "cools off like any new key (how restart)" |
+| 8 | **The last approver and the last owner gone** (nobody left to enrol a successor) | **Procedure, not in code.** See [Succession](#succession-when-nobody-is-left-procedure-not-in-code). | none | none |
+| 9 | **Social-engineered recovery** (someone talks the platform admins into recovering an owner) | It takes two different named platform admins and an out-of-band check from a fixed list (`video_call`, `in_person`, `phone_callback`). Every owner is told at each step. **New:** while the recovery is still waiting for its second admin, or after the key is issued but before it is redeemed, any owner (the owner being recovered too) or an approver past their own cooling-off can cancel it from inside the company, with a fresh passkey check (`POST /v1/recovery/{request}/cancel`). If it was already redeemed, the recovered owner's new approval key cools off 72 hours, and the veto stops it. That veto also cancels that person's recovery if one is still in progress. | `cloud/src/recovery.ts` `cancelRecovery` (line 80), `cancelRecoveriesOf` (line 101), second admin refused (line 139); `cloud/src/app.ts` `GET /v1/recovery`, `POST /v1/recovery/{request}/cancel` (lines 735, 739) | `test/cloud-approver-continuity.test.ts` "an open request: another owner cancels it…", "an approved request whose key was not redeemed yet…"; `test/cloud-recovery-two-admins.test.ts`; `test/cloud-key-life.test.ts` |
+| 10 | **An insider adds a sock-puppet approver** (an owner adds a "CFO" they control) | The sock puppet's approval key needs an active key's endorsement or a second owner's co-signature. It then cools off 72 hours, and every owner is told (`approval_key.added`). During that time any other owner, or an approver past their own cooling-off, stops it (`approval_key.vetoed`). A sock puppet whose own key still cools off cannot veto the real approver. Its own person never vetoes. Then erase the sock puppet. | `cloud/src/continuity.ts` `vetoRefusal` (line 41); `src/engine/host.ts` `revokeKey` (veto); `cloud/src/engine/routes.ts` line 321 | `test/cloud-approver-continuity.test.ts` "another owner stops a new key with a fresh passkey assertion…", "who may stop another person's key or a recovery…"; `test/engine-approver-continuity.test.ts` "in its cooling-off, by another person (a veto)" |
+| 11 | **One person's two keys as two people** (four eyes) | An added key is labelled on the person's name ("Carla CFO (key 2)"). Four eyes, segregation of duties and the execution guard all read the name before " (" (`src/lib/personName.ts`), so the two keys count as one person. The host also checks by the cloud's id for the person (`ownProposal`). | `src/engine/host.ts` `freeLabel` (line 1007); `src/policy/signedApproval.ts` (line 91) | `test/engine-approver-continuity.test.ts` "four eyes still counts one person once, whichever of her keys signs" |
+| 12 | **Our bug in the middle of an approval** (timeout, lost answer, server dies) | See [approval-resilience.md](approval-resilience.md). | | |
+
+The continuity check, in `GET /v1/engine` (`continuity`) and on the console's Settings card "If a passkey or a person
+is lost":
+
+| Check | Passes when | Warning and advice |
+|---|---|---|
+| `two_approvers` | At least two people who may approve each hold a key past its cooling-off. | `no_approver`; `one_approver`: "Add a deputy approver: a second CFO (or a second owner in a company without a CFO) with an approval passkey of their own." |
+| `two_keys_each` | Every person who may approve holds at least two keys past their cooling-off. | `no_key`; `one_key`: "Add a second passkey: a security key (a YubiKey, say) kept in the company safe, or a second device." |
+| `no_cooling_only` | Nobody's only key is still cooling off. | `cooling_only`, with until when. |
+
+People who may approve are the CFOs, or every owner in a company that has no CFO who can sign in
+([roles.md](roles.md)). The check reads only the company's keys and people, and it never blocks anything.
+
+## Why no recovery codes
+
+A recovery code would be one more way into approval. It is weaker than the passkey it backs up:
+
+- **It is a bearer secret.** Whoever holds the text holds the power. It can be photographed, copied from a password
+  manager or a printout, and pasted anywhere. A passkey's private key never leaves its authenticator.
+- **It can be phished.** A code typed into a look-alike page works for the attacker. A passkey is bound to Purser's
+  origin by the browser: on another site it does not sign at all.
+- **It cannot sign the exact terms.** Purser's approval is a signature over the SHA-256 of the exact terms. If one cent
+  changes, the signature no longer matches. A code can only unlock something, and whatever it unlocks then approves on
+  the code's strength alone. That breaks the one rule the product is built on.
+- **It cannot prove who used it.** A code does not ask for user verification (Face ID, a PIN), so it is not bound to a
+  person.
+
+A second passkey has none of these weaknesses. It is kept offline in a safe like a code would be, but it is a real
+authenticator: it signs the exact terms, it asks for a PIN, and it cannot be copied. Purser therefore has no recovery
+codes, by design. Account recovery goes through two platform admins with a check out of band, and the recovered key
+cools off 72 hours where everyone can see it.
+
+## Face ID, the camera, and the approval pages
+
+What the pages ask (no page sets `hints`):
+
+| Ceremony | Where | Options | What works |
+|---|---|---|---|
+| Enrol an approval key (Cloud console) | `cloud/src/console.ts` `approvalPasskey`, line 1071 | `userVerification: 'required'`, `residentKey: 'discouraged'`, no `authenticatorAttachment`, `excludeCredentials` = every active key | Face ID or Touch ID, the device passcode, a security key (USB/NFC, with PIN), or another phone over hybrid (QR plus Bluetooth) |
+| Approve (Cloud console) | `cloud/src/console.ts` line 1136, with `myAllow` (`cloud/src/continuityView.ts`) | `userVerification: 'required'`, `allowCredentials` = every key of the person past its cooling-off, no transports | The person's phone, laptop or security key. On the phone itself no QR code is needed |
+| Approve, reject, take out a batch line (runner phone page) | `src/approve/client.ts` lines 1423 and 1960 | `userVerification: "required"`, `allowCredentials` = the enrolled keys, 60 s | as above |
+| Enrol (runner relay) | `worker/src/core.ts` line 1099 | `residentKey: "preferred"`, `userVerification: "required"`, no attachment | as above |
+| Security key for high-risk payments (a second factor, not a backup approval key) | `cloud/src/console.ts` `securityKeyButton` | `authenticatorAttachment: 'cross-platform'` | USB/NFC keys only |
+
+- **The device passcode when Face ID fails:** allowed. `userVerification: "required"` asks the authenticator to verify
+  the person, and iOS and Android accept the device passcode for that. Purser does not ask for biometrics as such.
+- **A security key over NFC or USB:** allowed for approval keys. Its FIDO2 PIN gives the user verification. A U2F-only
+  key without a PIN does not satisfy `required`.
+- **On the phone itself, without the camera:** allowed. The QR code appears only when the passkey is on another device.
+  The console's `Permissions-Policy: camera=()` blocks the page's own camera access. Scanning a hybrid QR code is done
+  by the phone's camera app, not by the page, so it is not affected.
+- **The security key registered for high-risk payments** (`POST /v1/engine/security-key/*`) is a second factor of the
+  same person. It is not a backup: it never approves alone. A backup security key must be added as an approval key
+  ("Add a second key", `POST /v1/engine/passkey/start { add: true }`).
+
+**The CFO policy keys and a security-key backup:**
+
+- `approval.device_bound` on: a key whose authenticator says it is backup-eligible (a synced passkey) is refused when
+  it is enrolled and at every signature (`src/policy/deviceBound.ts`, `src/passkey/process.ts` lines 175 and 375). A
+  hardware security key is device-bound, so it fits, and it is the recommended backup for such a company. An
+  iCloud-synced phone passkey does not fit: under this policy the phone needs a device-bound passkey too.
+- `approval.aaguids` (an allowlist of authenticator models) applies to the second key as well. The model of the safe's
+  key must be on the list, or its enrolment is refused. With `attestation: 'none'` the AAGUID is the authenticator's own
+  word, not proof, and some platforms report all zeros. Test the backup key's enrolment before you rely on it. Both
+  keys are tightening-only: switching them off or widening the list is a loosening, which needs a passkey-signed change
+  and, above the segregation threshold, a second person (`src/policy/loosens.ts`).
+
+**Error texts when a ceremony is cancelled or fails** (not changed here: another change edits these pages):
+
+| Where | Today | Suggested |
+|---|---|---|
+| Runner phone page, `src/approve/client.ts` line 1314 (`passkeyError`, `NotAllowedError`/`AbortError`) and line 1440; text `ph.cancelled`, `src/ui/i18n.ts` line 1438 (NL 3355) | "Cancelled. Nothing was signed." | "Not signed: the passkey was cancelled, timed out, or did not recognise you. Nothing was paid. Try again. If Face ID keeps failing, use your phone's passcode when it asks. You can also use your second key (a security key over USB or NFC). If your passkey is on another phone, open this page on that phone." NL: "Niet getekend: de passkey is geannuleerd, verlopen of herkende je niet. Er is niets betaald. Probeer het opnieuw. Blijft Face ID weigeren, gebruik dan de toegangscode van je telefoon als die erom vraagt. Je kunt ook je tweede sleutel gebruiken (een beveiligingssleutel via USB of NFC). Staat je passkey op een andere telefoon, open deze pagina dan op die telefoon." |
+| Runner enrolment, `src/approve/client.ts` line 2041 | "Cancelled. No passkey was created." | "No passkey was created: it was cancelled or timed out. Try again; a security key over USB or NFC works too." |
+| Cloud console approve, `cloud/src/console.ts` line 1137; `cs.eng.cancelled` + `cs.eng.other_device` (`src/ui/i18n.ts` lines 1212 and 1151) | "The passkey was cancelled or timed out. Nothing changed. The approval passkey ({name}) may be on another device." | "Not signed: the passkey was cancelled, timed out, or did not recognise you. Nothing was paid. Try again, with your phone's passcode if Face ID fails, or with your second key ({name} or your security key). If your passkey is on another phone, choose that phone in the browser's prompt, or sign in to Purser Cloud on that phone." |
+| Cloud console step-up, `cs.stepup.cancelled` (`src/ui/i18n.ts` line 747) | "The passkey check was cancelled; nothing was changed." | "The passkey check was cancelled or timed out; nothing was changed. Try again; your phone's passcode works when Face ID fails." |
+
+## Succession when nobody is left (procedure, not in code)
+
+**Procedure, not in code.** The two-admin recovery (`POST /v1/admin/tenants/{id}/recovery`) restores access for an
+owner who is already in the company. It issues a key that enrols only that owner. No route lets a platform admin add a
+new person to an existing company, and adding one would be a new way in. So no check method was added to
+`RECOVERY_CHECKS` for this. A successor is enrolled by this written procedure:
+
+1. **The request, in writing**, to the platform's support address, with a current extract from the commercial register
+   (KvK) and a resolution of the company's board or shareholders that appoints the successor (with the death
+   certificate or the record of departure, when that is the reason).
+2. **The first named platform admin** checks the documents against the register itself. They call back on a number
+   from the register or from the company's file, never one from the request, and hold a `video_call` or `in_person`
+   check of the successor's ID.
+3. **The second, different named platform admin** checks the same file independently. Both record their names, the
+   documents and the check in the platform's change log.
+4. **The successor is added as an owner** by a reviewed change to the database, made by one admin and checked by the
+   other (the operator's change process, not an API route). Then the ordinary two-admin recovery runs for the
+   successor's new user id: the first admin asks with the check method used, the second approves, and the one-day
+   recovery key enrols only the successor's sign-in passkey.
+5. **Nothing approves at once.** The successor's approval key cools off 72 hours (`how: "recovery"`, or `restart`).
+   At each step the code tells every owner of the company (security events, and e-mail where the cloud has an e-mail
+   provider) and the company's signed webhook (`recovery.requested`, `recovery.issued`, `recovery.completed`,
+   `approval_key.added`). By hand, the platform also tells each of the company's alert targets (e-mail, WhatsApp, Slack,
+   Teams) and writes to the company's registered address. Anyone who objects in those 72 hours stops it: the veto, or
+   the admins revoke.
+6. **The successor erases the people who left.** Their approval keys are revoked and their approvals that have not run
+   go back (case 5). Then they set up a deputy approver and a second key each, until the continuity check reads
+   ready.
+
+## What stays open
+
+- **The runner keeps one passkey per name.** The ledger's unique index (`one_active_passkey_per_person`,
+  `src/db/schema.sql`) and `recordPasskey` replace a name's key. The runner never opens the added-key window
+  (`openEnrolment` `extraKey`, `src/passkey/ledger.ts`). On a runner, keep the backup key in the safe and use it to
+  *replace* the lost key. Do not enrol it under a second name: four eyes would count that as a second person (accepted
+  risk, docs/zero-trust.md).
+- **Removing a person's sign-in passkeys alone** (`DELETE /v1/users/{id}/passkeys/{credential}`) does not revoke their
+  approval keys or send back what they approved. Without a passkey to sign in they cannot use those keys in Purser
+  Cloud, but a payment they approved in the cancel window still runs. To remove a person, erase them (case 5).
+- **A one-owner company has nobody inside to veto.** The cooling-off and the notices still apply: the alert targets and
+  the webhook are told. Only the owner can act on what they read.
+- **Security keys for high-risk payments are kept by name**, not by person id. They are not revoked when a person is
+  erased. They never approve alone, and an erased person's passkey no longer signs.
+- **Replacing a key now sends back what the old key approved** and has not been paid yet. That is the rule "a signature
+  counts only while its key is active", and it may need a new signature, with a key that cools off.
+- **A key after every earlier key was revoked now cools off** (`restart`). A company that loses its last approver waits
+  up to 72 hours. A deputy approver avoids that wait.
+- **The MCP tool `what_needs_attention`** does not carry the continuity check yet. It is in `GET /v1/engine` and on the
+  console's Settings card.
+- **The pages set no WebAuthn `hints`** (`security-key`, `client-device`, `hybrid`). Adding `hints: ['security-key']` to
+  the "Add a second key" ceremony would point the browser at the key in the safe.
+- **The error texts above** are suggestions. Another change edits those pages.
