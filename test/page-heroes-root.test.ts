@@ -68,9 +68,10 @@ describe("the root group's page pictures", () => {
     expect(md.indexOf("```mermaid") === -1 || md.indexOf(pic) < md.indexOf("```mermaid")).toBe(true);
   });
 
-  for (const p of ROOT_PAGES) it(`${p.page}: the header has 3 to 6 badges, each leading somewhere real, and 3 to 6 jump links to real headings`, () => {
+  for (const p of ROOT_PAGES) it(`${p.page}: the header has 3 to 12 badges, each leading somewhere real, and 3 to 6 jump links to real headings`, () => {
     const md = read(p.page), head = header(md), b = badges(head), j = jumps(head), own = anchors(md);
-    expect({ page: p.page, n: b.length, ok: b.length >= 3 && b.length <= 6 }).toEqual({ page: p.page, n: b.length, ok: true });
+    // 2 Dec (owner: "voeg badges toe"): up to two rows of badges; the second row holds CI, Scorecard and the like.
+    expect({ page: p.page, n: b.length, ok: b.length >= 3 && b.length <= 12 }).toEqual({ page: p.page, n: b.length, ok: true });
     for (const x of b) expect({ badge: x.alt, href: x.href, resolves: resolves(p.page, x.href) }).toEqual({ badge: x.alt, href: x.href, resolves: true });
     expect({ page: p.page, n: j.length, ok: j.length >= 3 && j.length <= 6 }).toEqual({ page: p.page, n: j.length, ok: true });
     for (const x of j) expect({ jump: x.text, to: x.href, heading: x.href.startsWith("#") && own.has(x.href.slice(1)) }).toEqual({ jump: x.text, to: x.href, heading: true });
