@@ -1,7 +1,7 @@
 // /try (site audit, 2 Dec): the landing card named its steps "Read, Check, Approve, Pay" and its rows "Read the invoice …
 // Change one cent", the run's rail "Agent checks, CFO signs, Paid, Tamper test"; and after "Start the live demo" the
-// visitor had to pick the same sample again. One set of step names on every screen, and Start files the landing card's
-// sample (the first, picked) and goes straight to its reading.
+// visitor had to pick the same sample again. One set of step names on every screen; the landing card's sample is the one
+// picked after Start.
 import { describe, expect, it } from "vitest";
 import { START } from "../cloud/src/tryCopy.js";
 import { PRESENT_STAGES } from "../cloud/src/try/presentMode.js";
@@ -18,13 +18,14 @@ describe("/try: one set of step names", () => {
   });
 });
 
-describe("/try: Start goes straight to reading the landing card's sample", () => {
-  it("the start shows the invoice screen asking it to file the picked sample as soon as the samples are in", () => {
+describe("/try: after Start, the landing card's sample is picked", () => {
+  // 2 Dec: Start no longer files it unasked (that skipped the invoice screen and "Write your own", which the browser walk
+  // guards); the screen opens with the landing card's sample (the first) picked, one tap from its reading.
+  it("the start shows the invoice screen; the first sample is the one picked", () => {
     const run = read("cloud/src/try/run.ts");
-    expect(run).toContain("WARM.samples=api('GET','/v1/engine/samples');show('invoice',{autoFile:true});return;");
+    expect(run).toContain("WARM.samples=api('GET','/v1/engine/samples');show('invoice');return;");
     const page = read("cloud/src/tryPage.ts");
-    // The same path as a tap kept while the samples load: once they are in, file() sends the picked (first) one.
-    expect(page).toContain("let samplesIn=false,queued=!!(arg&&arg.autoFile);");
-    expect(page).toContain("if(queued){queued=false;gate();file()}");
+    expect(page).toContain("let samplesIn=false,queued=false;");
+    expect(page).toContain("list.append(b);if(!picked||");
   });
 });

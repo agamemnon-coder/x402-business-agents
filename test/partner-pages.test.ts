@@ -148,7 +148,9 @@ describe("the partner pages", () => {
     // 2 Dec (site audit): Try a button of its own after the menu (a.pnav-try); the tabs say For companies, Purser Cloud, Security.
     const full = navHtml("try");
     expect(full.endsWith('</nav><a class="pnav-try" href="/try" aria-current="page">Try it</a>')).toBe(true);
-    const nav = full.slice(0, full.indexOf("</nav>") + "</nav>".length);
+    // The phone's sheet (.pm-m, the tabs again, drawn under 641 px only) is left out: More's own links follow it.
+    const nav = full.slice(0, full.indexOf("</nav>") + "</nav>".length).replace(/<div class="pm-m">[\s\S]*?<\/div>/, "");
+    expect(full).toMatch(/<div class="pmenu"><div class="pm-m"><p class="pm-h">Pages<\/p><a href="home" class="pm-t">Home<\/a><a href="\/try" class="pm-t" aria-current="page">Try it<\/a>/);
     const more = /<details class="pmore"><summary[^>]*>([^<]+)<\/summary><div class="pmenu">([\s\S]*?)<\/div><\/details><\/nav>$/.exec(nav);
     expect([...nav.slice(0, more?.index).matchAll(/<a href="[^"]+" data-nav="([a-z]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => [m[1], m[2]])).toEqual(WATCH_IN_MENU ? [["home", "Home"], ["watch", "Watch"], ["proof", "Proof"], ["business", "For companies"], ["cloud", "Purser Cloud"], ["security", "Security"]] : [["home", "Home"], ["proof", "Proof"], ["business", "For companies"], ["cloud", "Purser Cloud"], ["security", "Security"]]);
     expect(moreLinks().map((l) => l.key)).not.toContain("cloud");

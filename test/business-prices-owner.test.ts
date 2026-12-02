@@ -8,7 +8,8 @@ import { FEE_BPS_CAP } from "../src/airwallex/platform.js";
 import { businessPage, onePagerPage, PILOT_CARD_LINE, WHO_RUNS, WHO_RUNS_HEAD } from "../src/redesign/business.js";
 import { COMPANY_LEGAL } from "../src/redesign/privacy.js";
 
-const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script>/g, " ").replace(/<style\b[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+// Scripts and styles out by a case-insensitive pattern; entities decoded with &amp; last, so nothing is unescaped twice.
+const text = (html: string) => html.replace(/<script\b[\s\S]*?<\/script[^>]*>/gi, " ").replace(/<style\b[\s\S]*?<\/style[^>]*>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("/business: prices, the sandbox key, who runs it", () => {
   const html = businessPage(), t = text(html);
@@ -27,7 +28,7 @@ describe("/business: prices, the sandbox key, who runs it", () => {
   it("the pilot card says it is a sandbox company's key: test money, no real payments", () => {
     expect(PILOT_CARD_LINE).toMatch(/sandbox/i);
     expect(PILOT_CARD_LINE).toMatch(/test money/i);
-    expect(t).toContain(PILOT_CARD_LINE.replace(/'/g, "'"));
+    expect(t).toContain(PILOT_CARD_LINE);
   });
 
   it("the checklists sit on a plain surface, so the sky's dots never run through their words", () => {

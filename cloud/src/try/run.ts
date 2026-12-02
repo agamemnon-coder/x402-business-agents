@@ -99,7 +99,7 @@ screen('start',{heading:C.start.heading,band:false,draw(box){
       // Warm the company's engine while screen 1 is read: its status (which loads the engine object) and the samples, in
       // parallel and not awaited, so the engine is warm when the visitor files an invoice. Only here, after the click:
       // never on load or on hover, which would start a company for every crawler and spend the start limits.
-      S.after=0;save();armRenewal();WARM.engine=api('GET','/v1/engine');WARM.samples=api('GET','/v1/engine/samples');show('invoice',{autoFile:true});return;
+      S.after=0;save();armRenewal();WARM.engine=api('GET','/v1/engine');WARM.samples=api('GET','/v1/engine/samples');show('invoice');return;
     }
     b.disabled=false;label(T.button,true);
     const said=typeof r.json.message==='string'&&r.json.message?r.json.message:T.failed;
