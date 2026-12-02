@@ -6,11 +6,13 @@
 
 **How everyone who takes part in Purser behaves, and how to report a problem in private.**
 
-[![Contributor Covenant: 3.0](https://img.shields.io/badge/Contributor_Covenant-3.0-2563eb?style=flat-square&labelColor=0b1730)](https://www.contributor-covenant.org/version/3/0/)&nbsp;[![Report: privately](https://img.shields.io/badge/report-privately-be123c?style=flat-square&labelColor=0b1730)](#reporting-an-issue)&nbsp;[![Acknowledged: within 3 working days](https://img.shields.io/badge/acknowledged-within_3_working_days-15803d?style=flat-square&labelColor=0b1730)](#how-a-report-is-handled)&nbsp;[![Moderators: 1, a second wanted](https://img.shields.io/badge/moderators-1%2C_a_second_wanted-475569?style=flat-square&labelColor=0b1730)](GOVERNANCE.md#how-a-second-maintainer-joins)&nbsp;[![Licence: CC BY-SA 4.0](https://img.shields.io/badge/licence-CC_BY--SA_4.0-2563eb?style=flat-square&labelColor=0b1730)](LICENSES/CC-BY-SA-4.0.txt)
+[![Contributor Covenant: 3.0](https://img.shields.io/badge/Contributor_Covenant-3.0-2563eb?style=flat-square&labelColor=1f2937)](https://www.contributor-covenant.org/version/3/0/)&nbsp;[![Report: privately](https://img.shields.io/badge/report-privately-be123c?style=flat-square&labelColor=1f2937)](#reporting-an-issue)&nbsp;[![Acknowledged: within 3 working days](https://img.shields.io/badge/acknowledged-within_3_working_days-15803d?style=flat-square&labelColor=1f2937)](#how-a-report-is-handled)&nbsp;[![Appeal: within 14 days of the decision](https://img.shields.io/badge/appeal-within_14_days-2563eb?style=flat-square&labelColor=1f2937)](#how-a-report-is-handled)&nbsp;[![Moderators: 1, a second wanted](https://img.shields.io/badge/moderators-1%2C_a_second_wanted-475569?style=flat-square&labelColor=1f2937)](GOVERNANCE.md#how-a-second-maintainer-joins)&nbsp;[![Licence: CC BY-SA 4.0](https://img.shields.io/badge/licence-CC_BY--SA_4.0-2563eb?style=flat-square&labelColor=1f2937)](LICENSES/CC-BY-SA-4.0.txt)
 
-[Pledge](#our-pledge) · [Behaviors](#encouraged-behaviors) · [Restricted](#restricted-behaviors) · [Report](#reporting-an-issue) · [How a report is handled](#how-a-report-is-handled) · [Repairing harm](#addressing-and-repairing-harm) · [Scope](#scope) · [Attribution](#attribution)
+[Pledge](#our-pledge) · [Behaviors](#encouraged-behaviors) · [Report](#reporting-an-issue) · [How a report is handled](#how-a-report-is-handled) · [Repairing harm](#addressing-and-repairing-harm) · [Scope](#scope)
 
 </div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/code-of-conduct-dark.svg"><img src="docs/assets/pages/code-of-conduct-light.svg" alt="How a report is handled: privately, never in public; received, acknowledged within 3 working days, looked into in private, a decision in writing, an appeal within 14 days (animated)" width="100%"></picture>
 
 > [!IMPORTANT]
 > **Report privately, never in public.** Use GitHub's *Report content*, or message the maintainer through the contact

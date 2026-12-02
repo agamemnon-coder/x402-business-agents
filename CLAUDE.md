@@ -1,3 +1,15 @@
+<div align="center">
+
+<a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/purser-mark-dark.svg"><img src="docs/assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![The money path: 7 invariants Claude never weakens](https://img.shields.io/badge/money_path-7_invariants-be123c?style=flat-square&labelColor=1f2937)](#never-weaken-these-the-money-path)&nbsp;[![@claude: OWNER, MEMBER, COLLABORATOR only](https://img.shields.io/badge/%40claude-OWNER_%C2%B7_MEMBER_%C2%B7_COLLABORATOR-5996f9?style=flat-square&labelColor=1f2937)](docs/ai-engineering.md#claude-in-issues-and-pull-requests)&nbsp;[![Merges: a person, never an AI](https://img.shields.io/badge/merges-a_person%2C_never_an_AI-15803d?style=flat-square&labelColor=1f2937)](GOVERNANCE.md#the-model-a-single-maintainer)&nbsp;[![Money: test only, sandbox and testnet](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#what-purser-is)
+
+[What Purser is](#what-purser-is) · [The money path](#never-weaken-these-the-money-path) · [Checks](#checks-to-run-before-you-push) · [How changes land](#how-changes-land)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/claude-dark.svg"><img src="docs/assets/pages/claude-light.svg" alt="How Claude works on Purser: @claude, the weekly AI security audit, the AI review of each pull request and the money-path-reviewer agent; the 7 money-path invariants it never weakens; the checks before a push; a person reviews and merges (animated)" width="100%"></picture>
+
 # Working on Purser
 
 Guidance for Claude in this repository: `@claude` in issues and pull requests (`.github/workflows/claude.yml`), the

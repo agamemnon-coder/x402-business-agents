@@ -1,3 +1,15 @@
+<div align="center">
+
+<a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/purser-mark-dark.svg"><img src="docs/assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![The money path: 7 invariants no agent weakens](https://img.shields.io/badge/money_path-7_invariants-be123c?style=flat-square&labelColor=1f2937)](#never-weaken-the-money-path)&nbsp;[![MCP: purser-demo, 15 read tools, cannot approve or pay](https://img.shields.io/badge/MCP-purser--demo_%C2%B7_15_read_tools-5996f9?style=flat-square&labelColor=1f2937)](#tools-in-this-repository)&nbsp;[![Approve: no agent; only the CFO's passkey](https://img.shields.io/badge/approve-no_agent-f43f5e?style=flat-square&labelColor=1f2937)](#never-weaken-the-money-path)&nbsp;[![Money: test only, sandbox and testnet](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#agentsmd)
+
+[Set up and check](#set-up-and-check) · [The money path](#never-weaken-the-money-path) · [Tools](#tools-in-this-repository)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/agents-dark.svg"><img src="docs/assets/pages/agents-light.svg" alt="How a coding agent works on Purser: the MCP server for the demo company, the slash commands and the money-path-reviewer; the 7 money-path invariants it never weakens; set up and check, regenerate the pages, a person reviews and merges (animated)" width="100%"></picture>
+
 # AGENTS.md
 
 For coding agents working on this repository (Claude Code, Codex, Cursor, Copilot and others that read this file).

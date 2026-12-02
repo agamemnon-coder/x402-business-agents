@@ -13,6 +13,8 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { pagePicture } from "./page-kit.js";
+import { CHANGELOG_ALT } from "./page-heroes/project.js";
 
 export interface Merged { pr: number; date: string; branch: string; title: string }
 
@@ -72,7 +74,8 @@ function badge(alt: string, label: string, message: string, colour: string, to: 
 const slug = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
 
 /** The house-style header the README sets (26 Nov 2026, Max: every Markdown file like the README): the Purser mark, the
- *  title, one bold line, badges that state only what this changelog itself counts, and a row to jump to each group. */
+ *  title, one bold line, badges that state only what this changelog itself counts, a row to jump to each group, and the
+ *  release timeline's picture. */
 export function header(merged: Merged[], since: string, repo: string, order: string[]): string[] {
   const last = merged[0]?.date;
   const latestAnchor = last ? `#${slug(`Merged on ${DAY(last)}, the latest day (${merged.filter((m) => m.date === last).length})`)}` : "";
@@ -90,6 +93,9 @@ export function header(merged: Merged[], since: string, repo: string, order: str
     ].join("&nbsp;"), "",
     [latestAnchor ? `[Latest day](${latestAnchor})` : "", ...order.map((g) => `[${g.replace(/:.*$/, "")}](#${slug(g)})`), "[Releases](docs/releases/)", "[Roadmap](ROADMAP.md)", "[Contributing](CONTRIBUTING.md)"].filter(Boolean).join(" · "), "",
     "</div>", "",
+    // 2 Dec 2026 (owner: the root pages with the same look as GOVERNANCE.md): the release timeline right under the header,
+    // drawn by scripts/page-heroes/project.ts from the release notes' counts (test/page-heroes-project.test.ts).
+    pagePicture("changelog", ".", CHANGELOG_ALT), "",
   ];
 }
 
