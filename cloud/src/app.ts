@@ -30,7 +30,7 @@ import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedEx
 import { consoleResponse } from "./console.js";
 import { qrSvg } from "./qr.js";
 import { logEvent } from "./log.js";
-import { auditRequest, type Audit } from "./securityAudit.js";
+import { auditRequest, TRY_SESSION_NO_ALARM, type Audit } from "./securityAudit.js";
 import { platformAdmin } from "./adminKeys.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms } from "./securityLog.js";
 import { alarmRules, truncatedIp } from "../../src/lib/securityEvents.js";
@@ -1403,6 +1403,8 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
           // company, never against the address (cloud/src/try/gate.ts); anything else counts per address, as ever.
           const tryTenant = await signedTrySession(env.sessionSecret, req.headers.get("authorization"));
           if (tryTenant) {
+            // The page's own poller outliving its session (it renews once): logged, counted toward no alarm (2 Dec).
+            audit.noAlarm = TRY_SESSION_NO_ALARM;
             if ((await noteTryFail(env.sql, tryTenant, now)) > DEAD_SESSIONS_PER_MINUTE) return tryError(json, 429, "limit", "This test company's old session was sent too often; renew the session, or wait a minute.");
           } else if (!(isMcpPath(hit.r.path) && !req.headers.get("authorization"))) await noteFailedAuth(env.sql, ip, keyIdOf(/^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1]), now);
         }

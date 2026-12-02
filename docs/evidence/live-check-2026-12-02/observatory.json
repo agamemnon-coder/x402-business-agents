@@ -1,0 +1,31 @@
+{
+ "what": "MDN HTTP Observatory v2 scan of both hosts, as .github/workflows/observatory.yml runs it (POST https://observatory-api.mdn.mozilla.net/api/v2/scan?host=...)",
+ "hosts": {
+  "kit11.max-31b.workers.dev": {
+   "id": 138544251,
+   "details_url": "https://developer.mozilla.org/en-US/observatory/analyze?host=kit11.max-31b.workers.dev",
+   "algorithm_version": 6,
+   "scanned_at": "2026-12-02T15:02:50.801Z",
+   "error": null,
+   "grade": "A+",
+   "score": 135,
+   "status_code": 200,
+   "tests_failed": 0,
+   "tests_passed": 12,
+   "tests_quantity": 12
+  },
+  "purser-try.max-31b.workers.dev": {
+   "id": 138544257,
+   "details_url": "https://developer.mozilla.org/en-US/observatory/analyze?host=purser-try.max-31b.workers.dev",
+   "algorithm_version": 6,
+   "scanned_at": "2026-12-02T15:02:52.089Z",
+   "error": null,
+   "grade": "A+",
+   "score": 135,
+   "status_code": 200,
+   "tests_failed": 0,
+   "tests_passed": 12,
+   "tests_quantity": 12
+  }
+ }
+}

@@ -1,0 +1,38 @@
+{
+  "what": "Timed runs of the deployed /try, 2026-12-02, by scripts/try-timed.ts: Chromium (headless) with a virtual passkey, at bot speed, from a cloud sandbox. Test company and test money only.",
+  "url": "https://purser-try.max-31b.workers.dev/try",
+  "asked": 3,
+  "stopped": null,
+  "runs": [
+    {
+      "run": 1,
+      "started_at": "2026-12-02T15:14:02.355Z",
+      "start_to_paid_ms": 34303,
+      "refusal_round_trip_ms": 1388,
+      "paid_bundle_valid": null,
+      "refused_bundle_valid": true,
+      "refusal_head": "Payment refused. Nothing was paid.",
+      "stopped": null
+    },
+    {
+      "run": 2,
+      "started_at": "2026-12-02T15:14:43.350Z",
+      "start_to_paid_ms": 34437,
+      "refusal_round_trip_ms": 1351,
+      "paid_bundle_valid": null,
+      "refused_bundle_valid": true,
+      "refusal_head": "Payment refused. Nothing was paid.",
+      "stopped": null
+    },
+    {
+      "run": 3,
+      "started_at": "2026-12-02T15:15:24.746Z",
+      "start_to_paid_ms": 29364,
+      "refusal_round_trip_ms": 1369,
+      "paid_bundle_valid": null,
+      "refused_bundle_valid": true,
+      "refusal_head": "Payment refused. Nothing was paid.",
+      "stopped": null
+    }
+  ]
+}

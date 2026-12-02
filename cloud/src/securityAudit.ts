@@ -31,7 +31,15 @@ export interface Audit {
   tamper?: boolean;
   /** The calling key's expiry, for its renewal header (./keyExpiry.ts). */
   keyExpiresAt?: string | null;
+  /** Why this event is logged but counted toward no alarm (in its detail as `alarm`); unset for almost every request. */
+  noAlarm?: string;
 }
+
+/**
+ * A /try test company's own session that expired or whose company was swept (./try/gate.ts): a token this cloud signed
+ * itself, which nobody can forge, sent by the page's poller that outlived it (2 Dec). Logged as auth.failure, no alarm.
+ */
+export const TRY_SESSION_NO_ALARM = "no: a /try test company's own session expired";
 
 /** Successful requests that are security events, by "METHOD pattern". */
 export const SECURITY_ROUTES: Record<string, SecurityKind> = {
@@ -120,8 +128,9 @@ export async function auditRequest(env: CloudEnvLike, req: Request, res: Respons
   }
   const actor = audit.admin ? `platform:${audit.admin}` : audit.actor ?? null;
   const event = { kind, tenant: audit.tenant ?? null, actor, ip: req.headers.get("cf-connecting-ip"), route: `${req.method} ${pattern}`, status: res.status, detail };
+  if (audit.noAlarm) detail.alarm = audit.noAlarm;
   const work = (async () => {
-    await recordSecurityEvent(env.sql, event, now, alarmRules(env.securityAlarms));
+    await recordSecurityEvent(env.sql, event, now, audit.noAlarm ? [] : alarmRules(env.securityAlarms));
     if (TOLD_TO_OWNERS.has(kind) && audit.tenant && !TELLS_ITSELF.has(`${req.method} ${pattern}`)) await tellOwners(env, audit.tenant, kind, actor, pattern, audit.detail, now);
   })();
   if (env.waitUntil) env.waitUntil(work); else await work;

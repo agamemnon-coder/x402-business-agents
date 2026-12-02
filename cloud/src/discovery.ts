@@ -133,7 +133,8 @@ body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-appl
 h1{font-size:28px;margin:0 0 4px}h2{margin-top:40px;border-bottom:1px solid var(--line);padding-bottom:4px}h3{font-size:16px;margin:0 0 4px;word-break:break-all}
 article{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:12px 0}code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
 pre{background:var(--code);padding:10px;border-radius:6px;overflow:auto}.m{color:var(--muted);font-size:14px}.v{display:inline-block;min-width:56px;font-weight:700;color:var(--accent)}
-.safe{border-left:4px solid var(--accent);padding:8px 12px;background:var(--code)}a{color:var(--accent)}nav a{margin-right:12px}</style></head><body><main>
+.safe{border-left:4px solid var(--accent);padding:8px 12px;background:var(--code)}a{color:var(--accent)}nav a{margin-right:12px}
+p code,li code,h3 code{overflow-wrap:anywhere}</style></head><body><main>
 <h1>${esc(info.title)}</h1><p class="m">Version ${esc(info.version)} · OpenAPI 3.1 · <a href="/openapi.json">/openapi.json</a> · <a href="/.well-known/agent.json">A2A Agent Card</a> · <a href="${REPO}/blob/main/docs/integrations/README.md">Ways to connect</a></p>
 <p>${esc(info.description)}</p>
 <p class="safe"><b>The safety boundary.</b> A key reads (scope <code>read</code>) and files an invoice's payment for the CFO's approval (scope <code>propose</code>). No key, agent, integration or chat message approves: approving is a signed-in person's passkey over the exact terms, in Purser Cloud. Test money only until a company goes live.</p>
