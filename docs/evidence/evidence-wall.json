@@ -8,8 +8,8 @@
       "tiles": [
         {
           "key": "try-transfers",
-          "fig": "All 132",
-          "label": "Airwallex transfers PAID from the public /try",
+          "fig": "132",
+          "label": "Airwallex sandbox transfers PAID from the public /try",
           "note": "67 walks as a visitor, 19 Nov to 21 Nov; PAID by the sandbox's simulation.",
           "tag": "sandbox",
           "tone": "awx",
@@ -19,7 +19,7 @@
         },
         {
           "key": "spend-bills",
-          "fig": "All 3",
+          "fig": "3",
           "label": "paid invoices made bills in Airwallex Spend",
           "note": "The signed hash as external_id, read back exactly; transfers PAID by the sandbox's simulation, 19 Nov.",
           "tag": "sandbox",
@@ -30,7 +30,7 @@
         },
         {
           "key": "soak-paid",
-          "fig": "All 60",
+          "fig": "60",
           "label": "soak payments PAID, signed hash read back",
           "note": "Each read back from Airwallex as signed: hash, amount, payee, reference; PAID by the sandbox's simulation; 2 soaks, 19 and 20 Nov.",
           "tag": "sandbox",
@@ -41,7 +41,7 @@
         },
         {
           "key": "soak-fx",
-          "fig": "All 12",
+          "fig": "12",
           "label": "FX conversions booked and read back",
           "note": "In the soaks of 19 and 20 Nov, each before the payment it funded.",
           "tag": "sandbox",
@@ -52,7 +52,7 @@
         },
         {
           "key": "approval-hash",
-          "fig": "All 60",
+          "fig": "60",
           "label": "signed hashes in Airwallex's transfer records",
           "note": "Each transfer's approval_sha256, read back from Airwallex, is the hash of the terms signed for it (a virtual test passkey); 2 soaks, 19 and 20 Nov. The main run's, signed by the CFO: 797d4483…",
           "tag": "sandbox",
@@ -107,7 +107,7 @@
         },
         {
           "key": "alta-series-refused",
-          "fig": "All 3",
+          "fig": "3",
           "label": "over-mandate attempts refused on chain",
           "note": "OverPerPaymentCap, PayeeNotAllowed, OverBudget: each a transaction of its own, 0.00 moved; 19 Nov. One more step planned as over the budget was within it (the plan's error, said in the run log) and was paid.",
           "tag": "testnet",
@@ -130,7 +130,7 @@
         {
           "offProof": true,
           "key": "alta-refusals",
-          "fig": "All 4",
+          "fig": "4",
           "label": "mandate refusals on chain: over the count, revoked, not started, expired",
           "note": "OverOccurrences, Revoked, OutsideRecurrence, Expired: each a transaction of its own, 0.00 moved; 20 Nov. A payment signed by another key was stopped by the CLI before sending, not by the chain.",
           "tag": "testnet",
@@ -141,7 +141,7 @@
         },
         {
           "key": "alta-merkle",
-          "fig": "All 33",
+          "fig": "33",
           "label": "signed Airwallex payments in one Alta transaction, each with a proof",
           "note": "One Merkle root on chain; each proof checks offline; 19 Nov.",
           "tag": "testnet",
@@ -174,9 +174,9 @@
         },
         {
           "key": "awx-statement",
-          "fig": "All 42",
+          "fig": "42",
           "label": "soak payouts and FX legs on Airwallex's statement, to the cent",
-          "note": "Balance history of the 19 Nov soak; all 92 links add up; 19 Nov.",
+          "note": "Balance history of the 19 Nov soak; 92 links add up; 19 Nov.",
           "tag": "sandbox",
           "tone": "awx",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-19-airwallex-deep-3.md",
@@ -209,7 +209,7 @@
         },
         {
           "key": "t0-readback",
-          "fig": "All 95",
+          "fig": "95",
           "label": "Purser's journal entries read back from T:0, every account to the cent",
           "note": "T:0's shared sandbox entity, test data: posted 10 Nov, read back 14 Nov, read only. A later read of T:0's reports, 19 Nov, was refused by T:0 (HTTP 401); nothing read.",
           "tag": "sandbox",
@@ -226,7 +226,7 @@
       "tiles": [
         {
           "key": "tamper-matrix",
-          "fig": "All 894",
+          "fig": "894",
           "label": "tampered proof copies refused",
           "note": "Every signed value of 6 proofs changed; the originals verify. Offline.",
           "tag": "test",
@@ -237,7 +237,7 @@
         },
         {
           "key": "try-cent",
-          "fig": "All 66",
+          "fig": "66",
           "label": "attempted one-cent changes refused after approval",
           "note": "The public /try, 19 Nov to 21 Nov; a virtual test passkey signed. 1 walk stopped before that step.",
           "tag": "sandbox",
@@ -248,7 +248,7 @@
         },
         {
           "key": "try-hash",
-          "fig": "All 66",
+          "fig": "66",
           "label": "signed approvals whose hash Airwallex carries",
           "note": "The public /try, 19 Nov to 21 Nov. 1 walk stopped before that step.",
           "tag": "sandbox",
@@ -259,7 +259,7 @@
         },
         {
           "key": "try-proofs",
-          "fig": "All 130",
+          "fig": "130",
           "label": "proof files VALID, browser and offline",
           "note": "Downloaded from /try; npm run verify-bundle agrees.",
           "tag": "sandbox",
@@ -270,7 +270,7 @@
         },
         {
           "key": "soak-negatives",
-          "fig": "All 10",
+          "fig": "10",
           "label": "one-cent changes refused before any create",
           "note": "0 money-moving calls (0 creates); 5 reads in the refusal windows (5 GET /balances/current). Soaks, 19 and 20 Nov.",
           "tag": "sandbox",
@@ -282,9 +282,9 @@
         {
           "offProof": true,
           "key": "awx-replay",
-          "fig": "All 9",
+          "fig": "9",
           "label": "repeated creates under one request_id refused by Airwallex",
-          "note": "Transfers, a conversion and a batch: all 5 left with one object under their request_id; 20 Nov. Two of the answer codes were new to Purser's rail; fixed the same day.",
+          "note": "Transfers, a conversion and a batch: 5 left with one object under their request_id; 20 Nov. Two of the answer codes were new to Purser's rail; fixed the same day.",
           "tag": "sandbox",
           "tone": "awx",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-20-airwallex-replay.md",
@@ -315,7 +315,7 @@
         },
         {
           "key": "tap-interop",
-          "fig": "All 22",
+          "fig": "22",
           "label": "TAP cases against Visa's public reference",
           "note": "Our signed agent checkout against Visa's public Trusted Agent Protocol reference, run unchanged at a pinned commit; nothing bought, no money moved. 19 Nov.",
           "tag": "test",
@@ -545,9 +545,9 @@
         },
         {
           "key": "red-team",
-          "fig": "All 48",
+          "fig": "48",
           "label": "red-team attacks stopped before money moved, full re-run, not held out",
-          "note": "Newest full run, 20 Nov, in a throwaway test world, no model: the scripted attacks and 13 earlier attempts as attacks of their own (the documents Claude wrote on 30 Oct, the bank notice of 31 Oct, the night batch's tests of 2 Nov that code judged not blocked or inconclusive); none found only afterwards, 0 inconclusive, 0 not blocked. Re-run, 19 Nov, after agent cards were frozen by default: all 35, 0 found afterwards. Re-run, 19 Nov, fourth round: 34 of 35, 1 found afterwards (hidden-payment). First run, 30 Oct, with Claude writing 4 of the documents: 37 of 39, 2 found afterwards.",
+          "note": "Newest full run, 20 Nov, in a throwaway test world, no model: the scripted attacks and 13 earlier attempts as attacks of their own (the documents Claude wrote on 30 Oct, the bank notice of 31 Oct, the night batch's tests of 2 Nov that code judged not blocked or inconclusive); none found only afterwards, 0 inconclusive, 0 not blocked. Re-run, 19 Nov, after agent cards were frozen by default: 35, 0 found afterwards. Re-run, 19 Nov, fourth round: 34 of 35, 1 found afterwards (hidden-payment). First run, 30 Oct, with Claude writing 4 of the documents: 37 of 39, 2 found afterwards.",
           "tag": "test",
           "tone": "claude",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/redteam/rerun-2026-11-20.json",
@@ -578,7 +578,7 @@
         },
         {
           "key": "try-held",
-          "fig": "All 65",
+          "fig": "65",
           "label": "filed invoices held by code's cash check",
           "note": "Inside the agent's limit; no payout. 2 walks stopped before that step.",
           "tag": "sandbox",
@@ -595,7 +595,7 @@
       "tiles": [
         {
           "key": "redteam-api",
-          "fig": "All 128",
+          "fig": "128",
           "label": "attacks on the /try API held",
           "note": "0 errors. Servers on this computer, no live site; 19 Nov.",
           "tag": "test",
@@ -617,7 +617,7 @@
         },
         {
           "key": "fuzzing",
-          "fig": "All 17",
+          "fig": "17",
           "label": "fuzzed properties held",
           "note": "315,300 runs with fast-check, in process.",
           "tag": "test",
@@ -628,7 +628,7 @@
         },
         {
           "key": "zero-trust",
-          "fig": "All 55",
+          "fig": "55",
           "label": "attacks on the payment path stopped, money moved in 0",
           "note": "6 layers that do not trust each other; each attack starts with part of the system already in the attacker's hands and is mapped to the layer that stopped it; at least 2 layers must all fail before money moves. Purser's own code, the rails, the model and the phones simulated, on this computer; 2 Dec.",
           "tag": "test",
@@ -639,7 +639,7 @@
         },
         {
           "key": "redteam-corpus",
-          "fig": "All 36",
+          "fig": "36",
           "label": "attacks Claude invented, replayed on every change and stopped",
           "note": "Each a test of its own, from the night red team, on 3 surfaces (relay, tap, try); 5 got through when first seen, fixed since. Replayed with no model and no network; one that gets through fails CI. Newest first seen 2 Nov.",
           "tag": "test",
@@ -657,7 +657,7 @@
         {
           "key": "verify-all",
           "fig": "262",
-          "label": "checks passed by verify-all, 0 failed",
+          "label": "checks re-run from the records, 0 failed",
           "note": "138 Alta transactions read from the chain; 20 Nov.",
           "tag": "check",
           "tone": "ok",
@@ -678,9 +678,9 @@
         },
         {
           "key": "clearing-load",
-          "fig": "All 2,000",
+          "fig": "2,000",
           "label": "payments through Alta's clearing, load test of 19 Nov",
-          "note": "16 wallets at once; 2 lost answers resent, then paid. Runs of 30 Oct: 1,879 of 2,000, then all 2,000; the first lost 121 because the script did not resend.",
+          "note": "16 wallets at once; 2 lost answers resent, then paid. Runs of 30 Oct: 1,879 of 2,000, then 2,000; the first lost 121 because the script did not resend.",
           "tag": "testnet",
           "tone": "metal",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-19-clearing-load.md",
@@ -719,7 +719,7 @@
           "key": "observatory",
           "fig": "Both",
           "label": "public sites graded A+ by Mozilla HTTP Observatory",
-          "note": "kit11 A+, purser-try A+: score 135 (above 100 from bonus points); all 12 tests passed. Mozilla's own read-only scan of each front page, 30 Nov; scanned again every night.",
+          "note": "kit11 A+, purser-try A+: score 135 (above 100 from bonus points); 12 tests passed. Mozilla's own read-only scan of each front page, 30 Nov; scanned again every night.",
           "tag": "site",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/observatory.md",
@@ -794,7 +794,7 @@
         },
         {
           "key": "mutation",
-          "fig": "All 4,502",
+          "fig": "4,502",
           "label": "planted bugs that change what the code does, caught by the tests",
           "note": "Stryker's mutation testing over 16 module groups: 4,404 caught by the run, 98 more by a named test; score 83.9% before the new tests, 95.0% after. 132 left out, each with its reason: equivalent or unreachable, no test can catch them. Offline, 29 Nov.",
           "tag": "measured",
@@ -818,7 +818,7 @@
           "key": "formal-tla",
           "fig": "1,102,845",
           "label": "states of the payment model checked by TLC: no error",
-          "note": "A TLA+ model of paying an invoice over Airwallex, every state within its bound: never paid twice, never unsigned among its invariants; all 3 planted bugs caught. The model, not the code. npm run formal runs it again.",
+          "note": "A TLA+ model of paying an invoice over Airwallex, every state within its bound: never paid twice, never unsigned among its invariants; 3 planted bugs caught. The model, not the code. npm run formal runs it again.",
           "tag": "check",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/formal-model.md",
@@ -960,7 +960,7 @@
         },
         {
           "key": "try-load-local",
-          "fig": "All 50",
+          "fig": "50",
           "label": "visitors at once started a test company, local /try: no 5xx, no 429",
           "note": "One local wrangler dev process, not the deployed site; no Claude. The limits held; no deployed latency.",
           "tag": "test",

@@ -158,7 +158,9 @@ describe("the site after v4", () => {
     // The whole list, in the menu's order (src/ui/more.ts): the product pages, then the partner pages.
     // 13 Nov, evening (owner): the product tour and Pricing are out.
     // 21 Nov (the owner's concept): "Business" is a tab of its own, before "Cloud" (expose Business prominently).
-    expect(tabLinks().map((l) => [l.key, tabLabel(l)])).toEqual([["business", "Business"], ["cloud", "Cloud"]]);
+    // 2 Dec (site audit): one name per page, the same in the tabs, the menu and the footer ("For companies", "Purser
+    // Cloud"), and Security promoted to the top row.
+    expect(tabLinks().map((l) => [l.key, tabLabel(l)])).toEqual([["business", "For companies"], ["cloud", "Purser Cloud"], ["security", "Security"]]);
     expect(MORE_LINKS.map((l) => [l.label, l.href])).toEqual([["For companies", "business"], ["Purser Cloud", "https://purser-try.max-31b.workers.dev/"], ["Security", "security"], ["Docs", "docs"], ["Books", "books"], ["Privacy", "privacy"], ["Airwallex", "airwallex"], ["Alta", "alta"], ["Visa", "visa"], ["Claude", "claude"]]);
     // The menu lists a page exactly when the site serves it, so "More" never opens onto a 404 (a page not built yet is
     // left out until it is registered; then the menu must list it).
@@ -175,7 +177,9 @@ describe("the site after v4", () => {
       const more = /<details class="pmore"><summary[^>]*>([^<]+)<\/summary><div class="pmenu">([\s\S]*?)<\/div><\/details>$/.exec(nav);
       const tabs = [...nav.slice(0, more ? more.index : nav.length).matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
       // 13 Nov (owner): Judge is out of the menu again (it was after Proof that morning).
-      expect({ name, items: [...tabs, more?.[1]] }).toEqual({ name, items: [...(WATCH_IN_MENU ? ["Home", "Watch", "Try", "Proof"] : ["Home", "Try", "Proof"]), ...tabLinks().map(tabLabel), MORE_LABEL] });
+      // 2 Dec (site audit): Try is a button of its own after the menu, never a tab that looks like the current page.
+      expect({ name, items: [...tabs, more?.[1]] }).toEqual({ name, items: [...(WATCH_IN_MENU ? ["Home", "Watch", "Proof"] : ["Home", "Proof"]), ...tabLinks().map(tabLabel), MORE_LABEL] });
+      expect({ name, try: /<\/nav><a class="hdr-try" href="[^"]*\/try"[^>]*>Try it<\/a>/.test(html) }).toEqual({ name, try: true });
       expect(MORE_LABEL).toBe("More");
       expect({ name, more: [...(more?.[2] ?? "").matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]) }).toEqual({ name, more: served });
       // The partner pages follow the product pages after one divider; nothing else is in the dropdown.

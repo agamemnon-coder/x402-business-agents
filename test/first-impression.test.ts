@@ -51,7 +51,11 @@ describe("/ for a guest", () => {
     // demo (again since the product tour went, 13 Nov, evening), the second the proof.
     // 21 Nov: the idea, then the two buttons, the judge tour first, Try second (to the hands-on demo).
     // 30 Nov (the owner): on phones one short line under the heading (p.what-m), the desktop sentence hidden there.
-    expect(pages.home).toContain(`${homeHeadingHtml()}\n    <p class="what">${esc(HOME_SUB)}</p>\n    <p class="what-m">${esc(HOME_SUB_PHONE)}</p>\n    <ul class="hstats">`);
+    // 2 Dec (site audit): the phone's clear sentence on every screen, test money said above the fold; one line, no twin.
+    expect(pages.home).toContain(`${homeHeadingHtml()}\n    <p class="what">${esc(HOME_SUB_PHONE)}</p>\n    <ul class="hstats">`);
+    expect(pages.home).not.toContain('class="what-m"');
+    expect(HOME_SUB_PHONE).toMatch(/Test money only\.$/);
+    void HOME_SUB;
     expect(pages.home).toContain('<div class="ctas"><a class="btn primary big start" href="/try">');
     expect(WHAT_IT_IS.length).toBeGreaterThan(0);
     expect(DIFFERENTIATORS.length).toBe(3);

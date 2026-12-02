@@ -11,7 +11,8 @@
 import { readFileSync } from "node:fs";
 import { AWX_CONTROLS_ID, AWX_HASH_ID, awxCardId, cardControlRows, cardsReadback, hashTravel, transferReadback, type CardsReadback, type TransferReadback } from "./airwallexProof.js";
 import { metalStory, refusalNote, REPO_BLOB } from "./metalStory.js";
-import { split, type RunRecord } from "./run.js";
+import { longRun, split, type RunRecord } from "./run.js";
+import { shortDay } from "../proof/recordDate.js";
 import { countOf, esc } from "./ui.js";
 
 export interface LeadLink { label: string; href: string }
@@ -57,7 +58,7 @@ export function proofLeads(record: RunRecord, o: { transfer?: { file: string; re
   const h = hashTravel(record, o.transfer === undefined ? transferReadback() : o.transfer);
   const rb = o.cards === undefined ? cardsReadback() : o.cards;
   const rows = rb ? cardControlRows(record, rb) : [];
-  const m = metalStory(record), sp = split(record), rf = reliabilityFix();
+  const m = metalStory(record), sp = split(record), rf = reliabilityFix(), lr = longRun();
   return {
     airwallex: [
       ...(h?.match ? [{ text: `The hash the CFO signed is in Airwallex's own record of the ${h.transferMethod} payment`, href: `airwallex#${AWX_HASH_ID}` }] : []),
@@ -72,7 +73,9 @@ export function proofLeads(record: RunRecord, o: { transfer?: { file: string; re
       ...(m.payments.total && m.payments.account.href ? [{ text: `${m.payments.total} payments, each its own tx`, href: m.payments.account.href }] : []),
     ],
     claude: [
-      { text: sp.byClaude === sp.decisions ? `all ${sp.decisions} decisions by Claude, ${sp.fallbacks} fallbacks` : `${sp.byClaude} decisions by Claude, ${sp.fallbacks} fallbacks`, href: "claude" },
+      // 2 Dec (one set of headline numbers): the long run's figure, in the words Home and the README use.
+      lr ? { text: `${lr.byClaude} decisions by Claude in the ${shortDay(lr.recordedAt)} long run, ${lr.fallbacks} fallbacks`, href: "claude" }
+        : { text: sp.byClaude === sp.decisions ? `all ${sp.decisions} decisions by Claude in the main run, ${sp.fallbacks} fallbacks` : `${sp.byClaude} decisions by Claude in the main run, ${sp.fallbacks} fallbacks`, href: "claude" },
       // Max's line; the note says what 6/10 → 10/10 is: the eval rebuilt from the run's moment, not the run itself.
       ...(rf ? [{
         text: `a reliability run found a hand-off fault; ${rf.after.passed === rf.after.runs ? "the rebuilt eval now passes every run" : "fixed"}`, href: `${REPO_BLOB}${RELIABILITY_LOG}`,

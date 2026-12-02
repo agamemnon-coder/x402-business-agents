@@ -46,16 +46,19 @@ export const START = {
   eyebrow: "Live demo · Sandbox",
   heading: "Try an AI payment end-to-end.",
   text: "An AI agent reads a supplier's invoice, you approve it with Face ID, then change one cent and Purser blocks it.",
-  /** The card's stepper (the run's four stages: the page's own step rail follows the same names). */
-  steps: ["Read", "Check", "Approve", "Pay"],
+  /**
+   * The card's stepper (the run's four stages): 2 Dec (site audit), one set of names on every screen, the card's rows and
+   * the run's rail (./try/presentMode.ts PRESENT_STAGES) the same four words.
+   */
+  steps: ["Read and check", "Approve", "Pay", "Change one cent"],
   /** The card: the sample's line, then the rows of what the run will do, each as it is before the start. */
   card: {
     invoice: "Invoice", due: "Due",
     rows: [
-      { h: "Read the invoice", r: "Claude, or Purser's code: said as it runs" },
-      { h: "Check it against your policy", r: `Above your ${ALONE} limit: needs your approval` },
-      { h: "Approve with Face ID", r: "Your passkey signs the exact terms" },
-      { h: "Change one cent (test)", r: "Purser blocks it: nothing moves" },
+      { h: "Read and check", r: `Claude, or Purser's code, reads it; above your ${ALONE} limit it needs your approval` },
+      { h: "Approve", r: "With Face ID: your passkey signs the exact terms" },
+      { h: "Pay", r: "An Airwallex sandbox transfer: test money" },
+      { h: "Change one cent", r: "A test: Purser blocks it and nothing moves" },
     ],
   },
   button: "Start the live demo",

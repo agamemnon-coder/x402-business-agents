@@ -292,7 +292,8 @@ ol.ps-list::before { content: ""; position: absolute; left: 21px; top: 34px; bot
 .ps-t { display: inline-flex; align-items: center; gap: 8px; font-size: 16.5px; font-weight: 740; letter-spacing: -.01em; white-space: nowrap; }
 .ps-list .ps-n { background: transparent; width: auto; height: auto; color: var(--muted); font-size: 15px; }
 .ps-list .ps-n::before { counter-increment: psl; content: counter(psl) "."; }
-.ps-line { font-size: 14px; line-height: 1.35; color: var(--muted); min-width: 0; }
+/* 2 Dec (site audit): each stage's line near body contrast (it was small and grey on grey). */
+.ps-line { font-size: 14.5px; line-height: 1.4; color: color-mix(in srgb, var(--text) 84%, var(--bg)); min-width: 0; }
 .ps-chip { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; text-decoration: none; font-size: 16.5px; font-weight: 780; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; padding: 4px 12px; border-radius: 10px; background: var(--sunken); color: var(--text); }
 .ps-chip.all { background: var(--ok-soft); color: var(--ok); }
 .ps-chip:hover, .ps-chip:focus-visible { box-shadow: 0 0 0 2px var(--accent); }

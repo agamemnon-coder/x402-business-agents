@@ -90,7 +90,7 @@ label.check input { margin-top: 3px; }
 .field:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .addr { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); overflow: hidden; }
 .addr .field { border: 0; border-radius: 0; min-width: 0; }
-.addr span { padding: 0 12px; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.addr span { padding: 0 12px; color: var(--text); font-size: 14px; white-space: nowrap; }
 .auth .btn.primary { width: 100%; justify-content: center; margin-top: 18px; }
 .auth .alt { margin-top: 14px; font-size: 14px; text-align: center; }
 .note-ok, .note-bad, .note-info { padding: 10px 13px; border-radius: 12px; font-size: 14px; font-weight: 550; margin: 12px 0 0; }
@@ -2163,7 +2163,7 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   }
   if (url.pathname === "/try") return tryPageResponse(req, url, env);
   // The installed app's files (./pwa.ts): the manifest, the service worker, the offline page and the icons.
-  const app = cloudAppResponse(url.pathname, PAGE_HEADERS);
+  const app = cloudAppResponse(url.pathname, PAGE_HEADERS, url.searchParams.get("v"));
   if (app) return app;
   // Stage mode for the finals (cloud/src/try/stagePage.ts): the hands-on deployment only.
   if (url.pathname === "/try/stage" && env.tryIt) return stagePageResponse(req);

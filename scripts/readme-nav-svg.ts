@@ -7,7 +7,7 @@
 // GitHub shows the banners in an <img>: no script, nothing outside loads, CSS animation that prefers-reduced-motion
 // stops. `npx tsx scripts/readme-nav-svg.ts` writes them and prints the README block; test/readme-nav.test.ts holds the
 // files to this script, the README to the block, every link to a target that exists, and each figure to its record.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { LAND } from "../src/ui/globe.js";
 
 /** `short`: the point's name in the text contents (navTextMarkdown), for the few each chapter names there. */
@@ -15,9 +15,13 @@ export interface NavPoint { label: string; href: string; note: string; short?: s
 export interface NavChapter { slug: string; n: string; title: string; sub: string; fact: string; art: string; points: NavPoint[] }
 
 const SITE = "https://kit11.max-31b.workers.dev";
+/** 2 Dec (one set of headline numbers): the proof chapter's figure is the zero-trust report's, in the words Home, /proof,
+ * /security and the README's proof strip use; read from the record, never typed. */
+const ZT = JSON.parse(readFileSync(new URL("../docs/zero-trust/report.json", import.meta.url), "utf8")) as { attacks_run: number; attacks_stopped: number };
+const ATTACKS_FACT = `${ZT.attacks_stopped === ZT.attacks_run ? ZT.attacks_stopped : `${ZT.attacks_stopped} of ${ZT.attacks_run}`} attacks on the payment path stopped`;
 
 export const NAV_CHAPTERS: NavChapter[] = [
-  { slug: "proof", n: "01", title: "The proof", sub: "Every figure, with the record it is read from", fact: "55 of 55 attacks stopped", art: "chart", points: [
+  { slug: "proof", n: "01", title: "The proof", sub: "Every figure, with the record it is read from", fact: ATTACKS_FACT, art: "chart", points: [
     { label: "The proof, in this README", href: "#the-proof", note: "the proof strip, the judges' four things, what ran live" },
     { label: "/proof on the site", short: "/proof", href: `${SITE}/proof`, note: "every figure, each opening its record" },
     { label: "Zero trust, layer by layer", short: "zero trust", href: "docs/zero-trust.md", note: "each attack, the layer that stopped it, its test" },

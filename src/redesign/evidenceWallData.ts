@@ -54,8 +54,11 @@ function walks(records: LiveTryRecord[]) {
   return { t, href, rec, when, records };
 }
 
-/** A count as the site writes one (src/redesign/ui.ts countOf): "All 16", "Both", or "37 of 39"; never "16/16". */
-const whole = (n: number, of: number) => (n !== of ? `${fmt(n)} of ${fmt(of)}` : of === 2 ? "Both" : `All ${fmt(of)}`);
+/**
+ * A count as the site writes one (src/redesign/ui.ts countOf): "16" when every one (2 Dec: no "All 16" headline; the
+ * label says what each counts), "Both", or "37 of 39"; never "16/16".
+ */
+const whole = (n: number, of: number) => (n !== of ? `${fmt(n)} of ${fmt(of)}` : of === 2 ? "Both" : fmt(of));
 /**
  * The walks that never reached a step, said beside its count (review, 21 Nov): a step's count is over the walks that
  * tried it, so "66 of 67 one-cent changes refused" no longer reads as if one changed cent got through when a walk
@@ -65,7 +68,7 @@ const stoppedBefore = (tried: number, runs: number) => (tried < runs ? ` ${runs 
 
 function rails(w: ReturnType<typeof walks>): WallTile[] {
   const out: WallTile[] = [];
-  if (w && w.t.transfers) out.push({ key: "try-transfers", fig: whole(w.t.paid, w.t.transfers), label: "Airwallex transfers PAID from the public /try", note: `${w.t.runs} walks as a visitor, ${w.when}; PAID by the sandbox's simulation.`, tag: "sandbox", tone: "awx", href: w.href, rec: w.rec });
+  if (w && w.t.transfers) out.push({ key: "try-transfers", fig: whole(w.t.paid, w.t.transfers), label: "Airwallex sandbox transfers PAID from the public /try", note: `${w.t.runs} walks as a visitor, ${w.when}; PAID by the sandbox's simulation.`, tag: "sandbox", tone: "awx", href: w.href, rec: w.rec });
   const BL = "docs/runs/2026-11-19-airwallex-bills.json";
   const bl = json(BL) as { bills?: { bill_id?: string | null; external_id_matches_signed?: boolean; created?: { read_back?: string } | null; paid?: { status?: string; read_back?: string } | null }[]; audit?: { ts: string }[] } | null;
   const bills = (bl?.bills ?? []).filter((b) => b.bill_id);
@@ -390,7 +393,7 @@ function built(): WallTile[] {
     const fails = vr.failures ?? [];
     const behind = (f: VFail) => { const m = /^page (\d+), record (\d+)$/.exec(f.seen); return f.group === "figures on the pages" && /^\/proof: /.test(f.what) && !!m && Number(m[1]) < Number(m[2]); };
     const why = !fails.length ? "" : fails.every(behind) ? ` Failed: ${fails.map((f) => f.what.replace(/^\/proof: /, "")).join(", ")}, each lower on the deployed /proof than in the records.` : " Each failure is in the report.";
-    out.push({ key: "verify-all", fig: String(vr.counts.passed), label: `checks passed by verify-all, ${vr.counts.failed} failed`, note: `${vr.transactions?.found ?? 0} Alta transactions read from the chain${vr.started_at ? `; ${day(vr.started_at)}` : ""}.${why}`, tag: "check", tone: "ok", href: blob(VR.replace(/\.json$/, ".md")), rec: VR });
+    out.push({ key: "verify-all", fig: String(vr.counts.passed), label: `checks re-run from the records, ${vr.counts.failed} failed`, note: `${vr.transactions?.found ?? 0} Alta transactions read from the chain${vr.started_at ? `; ${day(vr.started_at)}` : ""}.${why}`, tag: "check", tone: "ok", href: blob(VR.replace(/\.json$/, ".md")), rec: VR });
   }
   const AN = "docs/runs/2026-11-19-anchor.json";
   const an = json(AN) as { anchored_at?: string; height?: number; parts?: unknown[] } | null;

@@ -199,7 +199,9 @@ describe("the first screen (section D, 6 Nov)", () => {
     // The owner's concept (21 Nov): three figures from the records under the idea, then Try (primary), Watch the demo and
     // Start a pilot; the judge tour's button is under its map (test/home-story.test.ts).
     // 30 Nov (the owner): the phone's one line under the idea (shown on phones only) and the finalist line under the buttons.
-    expect(t.startsWith(`${CLOUD_EYEBROW} ${HERO} ${HOME_SUB} ${HOME_SUB_PHONE} ${heroStats().map((s) => `${s.value} ${s.words}${s.day ? ` ${s.day}` : ""}`).join(" ")} ${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} ${WORKFLOW_HEAD}`)).toBe(true);
+    // 2 Dec (site audit): one sentence on every screen (the phone's), then the stats, the buttons, the finalist line and
+    // the link to what is not finished.
+    expect(t.startsWith(`${CLOUD_EYEBROW} ${HERO} ${HOME_SUB_PHONE} ${heroStats().map((s) => `${s.value} ${s.words}${s.day ? ` ${s.day}` : ""}`).join(" ")} ${START} ${WATCH_BUTTON} ${PILOT_CTA} ${FINALIST_LINE} · What is not finished ${WORKFLOW_HEAD}`)).toBe(true);
     // Max, 21 Nov: no line under the buttons; the Workflow card beside them says sandbox and test money. The Purser
     // Cloud 1.5 film (29 Nov) is linked from /proof and the README, not under these buttons.
     expect(hero(HOME)).not.toContain(REASSURE.sign);

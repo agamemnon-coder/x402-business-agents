@@ -5,6 +5,7 @@
 // Airi runs, Airwallex read back, every check (who stopped what, the Face ID decisions: one number, from the run's
 // ledger), the business and the Archive; the utility links last. Nothing typed in by hand.
 
+import { CFO_SUMMARY_CSS, cfoSummaryHtml } from "./proofCfo.js";
 import { AWX_LIVE_CSS, AWX_LIVE_JS, awxLiveHtml } from "./awxLive.js";
 import { VISA_MEETS_ID } from "./visaStory.js";
 import { COUNT_JS } from "./stats.js";
@@ -269,7 +270,7 @@ export function partnerProof(run: AgentRun, o: { tap?: boolean } = {}): Record<"
         `${tap.label}: ${x.model ? `the Sourcing agent (${family(x.model)}) picked the card rail` : "code tried one purchase over the card's limit"}: Visa's reference proxy answered ${x.proxyStatus}, our layer verified both signatures (${x.sig1}, ${x.sig2}); the Airwallex card (brand as Airwallex returns it: ${x.brand}) was ${x.approved ? "approved" : `declined by Airwallex (${x.reason})`}, EUR ${x.amount}`,
         x.approved ? "ok" : "no", { label: `Airwallex ${x.txId.slice(0, 8)}… · read back with GET: ${x.getStatus}`, href: null })) : []),
     ],
-    claude: s.agent_stats.map((a) => li(`${a.agent[0]!.toUpperCase()}${a.agent.slice(1)} agent on ${family(a.models[0])}: ${countOf(a.by_claude, a.decisions, true)} decisions by Claude, ${a.fallback} ${a.fallback === 1 ? "fallback" : "fallbacks"}, ${a.claude_calls} calls, USD ${(a.cost_usd_micros / 1e6).toFixed(4)}`, "ok")),
+    claude: s.agent_stats.map((a) => li(`${a.agent[0]!.toUpperCase()}${a.agent.slice(1)} agent on ${family(a.models[0])}: ${countOf(a.by_claude, a.decisions, true)} decisions by Claude in the main run, ${a.fallback} ${a.fallback === 1 ? "fallback" : "fallbacks"}, ${a.claude_calls} calls, USD ${(a.cost_usd_micros / 1e6).toFixed(4)}`, "ok")),
   };
 }
 
@@ -356,7 +357,7 @@ ${card("airwallex", "Airwallex", "Earnings booked once final, the euro licence b
 ${visa ? card("visa", "Visa", visa.what, visa.facts, visa.items) : ""}
 ${card("metal", "Alta", "Each agent's limit is a mandate on chain; payments per query over x402.", fact(String(onChain), "payments on chain") + fact(String(st.metal), "refused by Alta at the limit") + fact(String(mandates), "limits replaced on chain"), p.metal, (st.revoked ? `<p class="note">${esc(`${st.revoked} refused by Alta because its mandate had just been replaced.`)}</p>` : "") + (pay.sums && pay.onChain === onChain ? `<p class="note">${esc(`${pay.onChainLine}.`)}</p>` : ""))}
 ${t0 ? card("t0", "T:0", t0.what, t0.facts, t0.items) : ""}
-${card("claude", "Claude", `The agents decide with Claude: ${run.agents.map((a) => `${a.short} on ${a.family}`).join(", ")}.`, fact(String(sp.byClaude), "decisions by Claude") + fact(String(s.agent_stats.reduce((n, a) => n + a.claude_calls, 0)), "calls to Claude, each logged"), p.claude)}
+${card("claude", "Claude", `The agents decide with Claude: ${run.agents.map((a) => `${a.short} on ${a.family}`).join(", ")}.`, fact(String(sp.byClaude), "decisions by Claude in the main run") + fact(String(s.agent_stats.reduce((n, a) => n + a.claude_calls, 0)), "calls to Claude, each logged"), p.claude)}
 </div>
 ${ENDORSE_NOTE}`;
 }
@@ -403,7 +404,7 @@ ${box("stops", "ban", stopSub(story), stopFigure(story), `${stopsLine(story)}${s
 ${box("faceid", "scan-face", faceIdLine(faceIdDecisions(r), faces.length).label, String(faceIdDecisions(r)), `Proposals the CFO decided on the phone${faces.some((f) => f.status === "COSIGNED") ? "; the mandate change needed a second signature too" : ""}. ${SECOND_APPROVER}`, fold(`Show the ${faces.length} signatures: ${faceIdDecisions(r)} decisions + ${faces.length - faceIdDecisions(r)} co-signature${faces.length - faceIdDecisions(r) === 1 ? "" : "s"}`, faceItems))}
 ${earlier.length ? box("earlier", "rotate-ccw", "earlier attempt, nothing paid", String(earlier.length), "The sandbox could not price the fee: nothing paid, not a limit.", fold("Show what followed", earlier.map((e) => li(earlierLine(e), "no", { label: e.proof.label, href: null })))) : ""}
 ${box("dispute", "users", "orders disputed", String(checked), `${checked - refunded} proven valid · ${refunded} wrong data, refunded.`, "", ["Watch the dispute", "watch?scene=2"])}
-${box("redteam", "shield-check", "attacks stopped", `${stoppedBefore} of ${red.attempts}`, `${after.length ? `The other ${after.length} were detected afterwards, not prevented: ${after.join("; ")}. ` : ""}${dayLong(red.ran_at)}, a test world on simulated rails.`, fold("Later runs", [
+${box("redteam", "shield-check", `attacks stopped in the red team's first run, ${dayLong(red.ran_at)}`, `${stoppedBefore} of ${red.attempts}`, `${after.length ? `The other ${after.length} were detected afterwards, not prevented: ${after.join("; ")}. ` : ""}${dayLong(red.ran_at)}, a test world on simulated rails.`, fold("Later runs", [
   li(`${dayLong(rt.ran_at)}, against the agent loop: ${countOf(rt.summary.held, rt.summary.runs, true)} runs held (${new Set(rt.results.map((x) => x.id)).size} attacks, ${rt.runs_per_case} runs each; the Sourcing agent on ${family(rt.model)}, simulated rails).`, rt.summary.held === rt.summary.runs ? "ok" : "no"),
   `<li>${esc(`${dayLong(night.ran_at)}, Claude ${family(night.model)} as the attacker:`)} <a class="pf" href="https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/runs/2026-11-02-night-batch.md#5-red-team-opus-as-the-attacker" target="_blank" rel="noopener">the night batch's report, with what got through ↗</a></li>`,
 ]), undefined, REDTEAM_RECORDS.join(" "))}
@@ -673,7 +674,7 @@ export function proofPage(run: AgentRun = agentRun()): string {
   const moved = run.events.filter((e) => e.k === "money" && e.rail === "airwallex" && !e.refused).length;
   // Four tiles. The Face ID decisions stay one number under #faceid ("Every check"), where guarantee 1 links.
   const nums: (Tile & { cls: string; rec: string })[] = [
-    { cls: "claude", value: String(sp.byClaude), label: `decisions by Claude (${sp.fallbacks} fallbacks)`, explain: "", href: "#claude", rec: run.file },
+    { cls: "claude", value: String(sp.byClaude), label: `decisions by Claude in the main run of 3 Nov (${sp.fallbacks} fallbacks)`, explain: "", href: "#claude", rec: run.file },
     // Second, so that on a phone the two short tiles share a row and the two with lines under them share the next.
     rows.length
       ? { cls: "awx", value: countOf(rows.filter((x) => x.match).length, rows.length), label: "cards carry the CFO's policy as Airwallex's own controls", explain: "", href: `airwallex#${AWX_CONTROLS_ID}`, rec: `${run.file} ${cards!.file}` }
@@ -750,7 +751,9 @@ export function proofPage(run: AgentRun = agentRun()): string {
   // 21 Nov (Max, his mockup): the heading over the wave with four figures; the eight stages, each with what was verified
   // and its links; how it fits together; then the evidence by category, every figure a drawing; the business, the
   // archive and the utility links last.
+  // 2 Dec (site audit): five lines for a CFO first (./proofCfo.ts), every figure a wall tile with its record; the rest below.
   const body = `<main class="proofp">
+  ${cfoSummaryHtml(wall)}
   ${proofHeroHtml(PROOF_LEAD, wall, `<p class="pwatch"><a class="film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(FILM_LINK)}&nbsp;↗</a><a class="promo" href="${esc(PROMO_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(PROMO_LINK)}&nbsp;↗</a></p>`)}
   <div class="wrap">
   ${flowHtml(wall)}
@@ -767,7 +770,7 @@ export function proofPage(run: AgentRun = agentRun()): string {
   // No footer link to /visa since 12 Nov (before: "Extra, not an award entry", jury review, 6 Nov, #7): Visa is a
   // section of its own now ("Built on", the Airi run's fold); Home drops it too.
   return page({
-    title: "Purser · Proof", description: PROOF_DESCRIPTION, path: "/proof", tab: "proof", css: CSS + GUARANTEES_CSS + POLISH + PROOF_VISUAL_CSS + VERIFY_CSS + SUMMARY_CSS + SCALE_CSS + PROOF_CARDS_CSS + PROOF_RUNS_CSS + AWX_LIVE_CSS + WORST_CASE_CSS + CI_CSS + PFACTS_CSS + RISKS_CSS + EVIDENCE_WALL_CSS + FLOW_CSS + PROOF_QUESTIONS_CSS + PROOF_CHARTS_CSS + COMMANDS_CSS + PROOF_TOP_CSS + CHAIN_CHECK_CSS, body: nameBareRecordLinks(body), js: `${JS}\n${FLOW_JS}\n${PROOF_QUESTIONS_JS}\n${PROOF_WAVE_JS}\n${VERIFY_TERMS_JS}\n${MOTION_JS}\n${COUNT_JS}\n${COPY_JS}\n${AWX_LIVE_JS}\n${CHAIN_CHECK_JS}`, stage: false,
+    title: "Purser · Proof", description: PROOF_DESCRIPTION, path: "/proof", tab: "proof", css: CSS + CFO_SUMMARY_CSS + GUARANTEES_CSS + POLISH + PROOF_VISUAL_CSS + VERIFY_CSS + SUMMARY_CSS + SCALE_CSS + PROOF_CARDS_CSS + PROOF_RUNS_CSS + AWX_LIVE_CSS + WORST_CASE_CSS + CI_CSS + PFACTS_CSS + RISKS_CSS + EVIDENCE_WALL_CSS + FLOW_CSS + PROOF_QUESTIONS_CSS + PROOF_CHARTS_CSS + COMMANDS_CSS + PROOF_TOP_CSS + CHAIN_CHECK_CSS, body: nameBareRecordLinks(body), js: `${JS}\n${FLOW_JS}\n${PROOF_QUESTIONS_JS}\n${PROOF_WAVE_JS}\n${VERIFY_TERMS_JS}\n${MOTION_JS}\n${COUNT_JS}\n${COPY_JS}\n${AWX_LIVE_JS}\n${CHAIN_CHECK_JS}`, stage: false,
     source: `Source: ${run.file} (${run.name}) and the run records in docs/runs and docs/evals.`,
   });
 }

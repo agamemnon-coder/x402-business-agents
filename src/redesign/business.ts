@@ -21,7 +21,7 @@ import { PRICING, PRICING_LINE, euro } from "../config/pricing.js";
 import { SITE_URL } from "../ui/siteUrl.js";
 import { CLOUD_SETUP_URL, START_STEPS, proofTiles, type ProofTile } from "./home.js";
 import { PRICING_LEAD } from "./pricing.js";
-import { residency } from "./privacy.js";
+import { COMPANY_LEGAL, COMPANY_LINE, COMPANY_PENDING, residency } from "./privacy.js";
 import { repoHref, siteLink } from "./productPage.js";
 import { BUSINESS_HEAD, BUSINESS_LINE, BUSINESS_QUESTION, BUSINESS_SKY_CSS, BUSINESS_SKY_HTML, BUSINESS_TONES } from "./businessVisuals.js";
 import { FOOTER_COMMIT, TRY_URL, esc, icon, page } from "./ui.js";
@@ -253,11 +253,27 @@ ul.bzt li .i { width: 15px; height: 15px; color: var(--accent); }
 ul.bzt li:nth-child(1) .i { color: var(--amb); } ul.bzt li:nth-child(2) .i { color: var(--sky); }
 /* What you need, what we need from you (30 Nov): two short lists under the steps; the review links under the card. */
 .bz-need { margin: 30px 0 0; max-width: 560px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+/* 2 Dec (site audit): the sky's route dots ran behind the checklist's words; a quiet surface under both lists keeps the
+   words on a plain ground (the dots stay behind it, unchanged). */
+.bz-need, .bz-nx { position: relative; padding: 14px 16px; border-radius: 16px; background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .bz-need h2 { margin: 0 0 10px; font: 600 12.5px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
 .bz-need ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .bz-need li { display: grid; grid-template-columns: 14px 1fr; gap: 8px; align-items: start; font-size: 14.5px; line-height: 1.4; color: var(--muted); }
 .bz-need li .i { width: 14px; height: 14px; margin-top: 3px; color: var(--ok, var(--accent)); }
 p.bz-rev { margin: 12px 0 0; text-align: center; font-size: 14px; color: var(--muted); }
+/* The plans after the pilot (2 Dec): the one-pager's prices, from src/config/pricing.ts; who runs this, under them. */
+.bz-plans, .bz-who { margin: 18px 0 0; padding: 16px 18px; border-radius: 18px; background: color-mix(in srgb, var(--surface) 86%, transparent); border: 1px solid var(--glass-line, var(--border)); }
+.bz-plans h2, .bz-who h2 { margin: 0 0 10px; font: 600 12.5px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.bz-plans .bz-price { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.bz-plans .bz-price div { padding: 12px 14px; border-radius: 14px; background: var(--sunken, color-mix(in srgb, var(--text) 4%, transparent)); display: grid; gap: 2px; min-width: 0; align-content: start; }
+.bz-plans .bz-price b { font-size: 14px; color: var(--muted); font-weight: 650; }
+.bz-plans .bz-price span.v { font-size: 22px; font-weight: 780; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--text); }
+.bz-plans .bz-price span.v small { font-size: 13.5px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.bz-plans .bz-price small.d { font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.bz-plans small.n { display: block; margin-top: 8px; font-size: 13.5px; color: var(--muted); }
+.bz-who p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--text); }
+.bz-who p.bz-who-l { margin-top: 6px; color: var(--muted); }
+.bz-who a { color: var(--accent); font-weight: 600; display: inline-flex; align-items: center; min-height: 32px; }
 p.bz-rev a { display: inline-flex; align-items: center; min-height: 44px; }
 /* The page's own footer: one line. */
 footer.bzfoot { position: relative; padding: 20px 0 28px; background: var(--bg); }
@@ -288,7 +304,17 @@ export const FROM_YOU: readonly string[] = ["One workflow and your CFO's limits"
 export const DPA_TEMPLATE_URL = repoHref("docs/compliance/templates/dpa.md");
 export const REVIEW_LINKS: readonly [string, string][] = [["security", "Security"], ["privacy", "Privacy"], [DPA_TEMPLATE_URL, "DPA template"]];
 /** The card's line under its name: free, and when the team answers (src/business/pilotRequest.ts). */
-export const PILOT_CARD_LINE = `Free for 30 days. We reply within ${PILOT_REPLY_WORKING_DAYS} working days.`;
+// 2 Dec (site audit): the card says what the key is: a starter key for a sandbox company in Purser Cloud, test money.
+export const PILOT_CARD_LINE = `Free for 30 days, on a sandbox key: test money, no real payments. We reply within ${PILOT_REPLY_WORKING_DAYS} working days.`;
+/**
+ * Who runs this (2 Dec, site audit: a buyer asked who is behind it): the controller as /privacy says it (COMPANY_LINE,
+ * COMPANY_PENDING; a company's name, address and KvK number once one is registered), the maintainer's GitHub profile
+ * (GOVERNANCE.md: one maintainer, the repository's owner) and where to reach them.
+ */
+export const WHO_RUNS_HEAD = "Who runs this";
+export const WHO_RUNS = COMPANY_LEGAL ? `${COMPANY_LEGAL.name}, the Netherlands (EU).` : `Purser is ${COMPANY_LINE.charAt(0).toLowerCase()}${COMPANY_LINE.slice(1)}. ${COMPANY_PENDING}`;
+export const MAINTAINER_URL = "https://github.com/agamemnon-coder";
+const whoRunsHtml = () => `<section class="bz-who" aria-labelledby="bzwho-h"><h2 id="bzwho-h">${esc(WHO_RUNS_HEAD)}</h2><p>${esc(WHO_RUNS)}</p><p class="bz-who-l"><a href="${MAINTAINER_URL}" target="_blank" rel="noopener">${esc("@agamemnon-coder on GitHub")}<span class="vh"> (new tab)</span>&nbsp;↗</a> · <a href="privacy#contact">${esc("Contact")}</a> · <a href="${repoHref("GOVERNANCE.md")}" target="_blank" rel="noopener">${esc("Governance")}<span class="vh"> (GitHub, new tab)</span>&nbsp;↗</a></p></section>`;
 /** The site's "Contact" (30 Nov, the owner): the pilot's form, in place of a personal address in every footer. */
 export const CONTACT_HREF = "business#pilot";
 
@@ -326,6 +352,8 @@ ${field("email", "Work email", `type="email" autocomplete="email" maxlength="${P
 </form></section>
 <ul class="bzt">${PILOT_TRUST.map(([i, l]) => `<li>${picon(i, 15)}${esc(l)}</li>`).join("")}</ul>
 <p class="bz-rev">${esc("For your review:")} ${REVIEW_LINKS.map(([h, l]) => /^https:/.test(h) ? `<a href="${esc(h)}" target="_blank" rel="noopener">${esc(l)}<span class="vh"> (GitHub, new tab)</span>&nbsp;↗</a>` : `<a href="${esc(h)}">${esc(l)}</a>`).join(" · ")}</p>
+<section class="bz-plans" aria-labelledby="bzplans-h"><h2 id="bzplans-h">${esc("Plans after the pilot")}</h2>${priceHtml()}<small class="n">${esc(`${PRICING_LEAD} Not yet validated with customers.`)}</small></section>
+${whoRunsHtml()}
 </div>
 </div></div>
 </main>`;

@@ -125,7 +125,9 @@ describe("the three sentences (jury review, 6 Nov, #1)", () => {
     // (Try it first); the sandbox disclosure moved into the Workflow card's label ("Sandbox · no account needed" since 21 Nov, later).
     // 30 Nov (the owner): the phone's line under the idea (hidden on a wide screen), the red team's figure labelled with
     // its scope, and the finalist line under the buttons.
-    expect(t.startsWith(`Purser Cloud · for companies AI agents spend. You sign off. ${HOME_SUB} ${HOME_SUB_PHONE} 262 checks passed 20 Nov 132 sandbox transfers 21 Nov 48 red-team attacks stopped 20 Nov Try it Watch the demo Start a pilot ${FINALIST_LINE} Workflow Sandbox · no account needed`)).toBe(true); // 21 Nov, later (owner): the label says no account is needed; the card's note says the runs are recorded
+    // 2 Dec (site audit): the phone's sentence on every screen; the three stats in the evidence wall's own words, the
+    // attacks the zero-trust harness's (one set of headline numbers); "What is not finished" beside the finalist line.
+    expect(t.startsWith(`Purser Cloud · for companies AI agents spend. You sign off. ${HOME_SUB_PHONE} 262 checks re-run from the records, 0 failed 20 Nov 132 Airwallex sandbox transfers PAID from the public /try 21 Nov 55 attacks on the payment path stopped, money moved in 0 2 Dec Try it Watch the demo Start a pilot ${FINALIST_LINE} · What is not finished Workflow Sandbox · no account needed`)).toBe(true); void HOME_SUB; // 21 Nov, later (owner): the label says no account is needed; the card's note says the runs are recorded
     expect(WHAT_IT_IS.length).toBeGreaterThan(0);
     expect(t).not.toContain(DIFFERENTIATORS[1]);
     expect(t).not.toContain(DIFFERENTIATORS[2]);

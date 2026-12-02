@@ -12,7 +12,7 @@ import { BOOKED, FLOW, TRY_SAMPLE_RECORD } from "../src/redesign/heroFlow.js";
 import { WORKFLOW_NOTE, WORKFLOW_RECORD, heroStats, workflowFacts } from "../src/redesign/heroWave.js";
 import { AP_ACCOUNTS, dutchVat } from "../src/ap/books.js";
 import {
-  AGENTS_HEAD, CLOUD_EYEBROW, HOME_SUB, PROOF_BUTTON, PROOF_HEAD, REASSURE, ROSTER_NOTE, ROSTER_RECORDS, START, STOP_DRILL_DOC, STOP_DRILL_RECORD,
+  AGENTS_HEAD, CLOUD_EYEBROW, HOME_SUB_PHONE, PROOF_BUTTON, PROOF_HEAD, REASSURE, ROSTER_NOTE, ROSTER_RECORDS, START, STOP_DRILL_DOC, STOP_DRILL_RECORD,
   AI_CONNECT_URL, AI_HEAD, AI_STEPS, AI_SUB, TOUR_BUTTON, TOUR_HEAD, VERIFY_BUTTON, WHATS_REAL, agentRoster, agentTiles, homePage, proofRows, proofTiles, stopDrillFacts,
   CONNECT_CLAUDE, GITHUB_BUTTON, REPO_URL, BUSINESS_BUTTON, BUSINESS_HREF, PILOT_CTA, WATCH_BUTTON,
 } from "../src/redesign/home.js";
@@ -60,7 +60,7 @@ describe("Home, 21 Nov: one short story", () => {
       expect(main.match(/<h[1-6]\b/g)).toEqual(["<h1", "<h2", "<h2", "<h2", "<h2"]);
       expect([...main.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => text(m[1]!))).toEqual([AI_HEAD, AGENTS_HEAD, PROOF_HEAD, TOUR_HEAD]);
       expect(text(/<h1[\s\S]*?<\/h1>/.exec(main)![0])).toBe(HERO);
-      const at = ['<p class="eyebrow cloud">', '<h1 class="h-hero">', `<p class="what">${HOME_SUB}</p>`, '<ul class="hstats">', '<div class="ctas">', '<div class="wf"', '<p class="wf-note">', '<div class="lband"', '<ol class="aflow"', '<ul class="agents">', '<div class="e-more e-biz">', '<p class="ask">', '<ul class="prow">', '<ol class="tmap">'].map((s) => ({ s, i: main.indexOf(s) }));
+      const at = ['<p class="eyebrow cloud">', '<h1 class="h-hero">', `<p class="what">${HOME_SUB_PHONE}</p>`, '<ul class="hstats">', '<div class="ctas">', '<div class="wf"', '<p class="wf-note">', '<div class="lband"', '<ol class="aflow"', '<ul class="agents">', '<div class="e-more e-biz">', '<p class="ask">', '<ul class="prow">', '<ol class="tmap">'].map((s) => ({ s, i: main.indexOf(s) }));
       expect(at.filter((x) => x.i < 0)).toEqual([]);
       expect(at.map((x) => x.i)).toEqual([...at.map((x) => x.i)].sort((a, b) => a - b));
       // Max, 21 Nov: "'Purser Cloud for finance teams': it's for companies in general."

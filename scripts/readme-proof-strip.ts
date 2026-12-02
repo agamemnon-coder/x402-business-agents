@@ -7,21 +7,24 @@
 //                      main run of 3 Nov, 24, until 20 Nov and when the long run's record is missing)
 //   tests passing      docs/assets/test-summary.json (the last full run, `npm run test-count`)
 //   verification       the latest docs/evidence/verification-*.json (`npm run verify-all`; 20 Nov since 20 Nov)
-//   red team           the newest full run of the red team, RED_TEAM_RECORD (20 Nov: a re-run, not held out, of every
-//                      attack and every earlier attempt of every red-team record, in a throwaway test world). Until
-//                      20 Nov the strip showed the first run, docs/redteam/report.json (30 Oct), kept as recorded.
+//   attacks            the zero-trust harness's attacks on the payment path, ZERO_TRUST_RECORD (2 Dec: one set of
+//                      headline numbers; Home, /security and /proof name the same figure the same way). From 20 Nov
+//                      to 2 Dec the strip showed the red team's full re-run, RED_TEAM_RECORD, kept as recorded.
 // Written by `npm run readme:strip`; test/readme-proof-strip.test.ts redraws both and compares.
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readFileSync, writeFileSync } from "node:fs";
 import { loadRecord, longRun, split } from "../src/redesign/run.js";
 import { latestVerificationReport } from "../src/redesign/proofRuns.js";
+import { zeroTrustTotals } from "../src/redesign/securityEvidence.js";
 
 /** "30 Oct" from an ISO time: the day a record ran. */
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** The newest full run of the red team (`npm run redteam -- --no-model --out ...`): the strip's red-team figure. */
 export const RED_TEAM_RECORD = "docs/redteam/rerun-2026-11-20.json";
+/** The zero-trust harness's report (`npm run zero-trust`): the strip's attacks figure since 2 Dec. */
+export const ZERO_TRUST_RECORD = "docs/zero-trust/report.json";
 
 export const STRIP_FILES = { light: "docs/assets/readme/proof-strip-light.svg", dark: "docs/assets/readme/proof-strip-dark.svg" } as const;
 type Theme = keyof typeof STRIP_FILES;
@@ -32,7 +35,7 @@ export interface StripFigures {
   /** `day`: the day of the record ("20 Nov"), shown beside the figure (outside audit, 22 Nov); null when it has none. */
   tests: { passed: number; total: number; skipped: number; failed: number; day: string | null };
   verification: { file: string; passed: number; couldNotRun: number; failed: number; day: string | null };
-  redteam: { file: string; rerun: boolean; attempts: number; stopped: number; caughtAfter: number; through: number; inconclusive: number; day: string };
+  attacks: { file: string; run: number; stopped: number; moved: number; day: string };
 }
 
 /** The newest verification report in docs/evidence/ (by its date in the file name). */
@@ -48,13 +51,13 @@ export function stripFigures(): StripFigures {
   const v = JSON.parse(read(file)) as { summary: string; started_at?: string };
   const m = /^(\d+) checks passed, (\d+) could not run here, (\d+) failed$/.exec(v.summary);
   if (!m) throw new Error(`${file}: unexpected summary "${v.summary}"`);
-  const r = JSON.parse(read(RED_TEAM_RECORD)) as { ran_at: string; rerun_of?: string; attempts: number; blocked: number; caught_after: number; not_blocked: number; inconclusive: number };
-  if (r.blocked + r.not_blocked + r.inconclusive !== r.attempts) throw new Error("the red team report's outcomes do not add up");
+  const zr = JSON.parse(read(ZERO_TRUST_RECORD)) as Parameters<typeof zeroTrustTotals>[0] & { generated: { date: string } };
+  const zt = zeroTrustTotals(zr);
   return {
     decisions: longRun()?.byClaude ?? split(loadRecord().record).byClaude,
     tests: { passed: t.passed, total: t.total, skipped: t.skipped, failed: t.failed, day: t.date ? dayOf(`${t.date}T12:00:00Z`) : null },
     verification: { file, passed: Number(m[1]), couldNotRun: Number(m[2]), failed: Number(m[3]), day: v.started_at ? dayOf(v.started_at) : null },
-    redteam: { file: RED_TEAM_RECORD, rerun: !!r.rerun_of, attempts: r.attempts, stopped: r.blocked - r.caught_after, caughtAfter: r.caught_after, through: r.not_blocked, inconclusive: r.inconclusive, day: dayOf(r.ran_at) },
+    attacks: { file: ZERO_TRUST_RECORD, run: zt.run, stopped: zt.stopped, moved: zt.moved, day: dayOf(`${zr.generated.date}T12:00:00Z`) },
   };
 }
 
@@ -66,10 +69,13 @@ export function stripPartners(f = stripFigures()): [string, string][] {
 const on = (day: string | null) => (day ? ` (${day})` : "");
 const dayFirst = (day: string | null) => (day ? `${day} · ` : "");
 
+/** The attacks figure in the canonical words (src/redesign/headline.ts): "55 attacks on the payment path stopped, money moved in 0". */
+export const attacksWords = (f: StripFigures): string => `${f.attacks.stopped === f.attacks.run ? f.attacks.stopped : `${f.attacks.stopped} of ${f.attacks.run}`} attacks on the payment path stopped, money moved in ${f.attacks.moved}`;
+
 /** The strip's alt text in the README: the same words the picture shows. */
 export function stripAlt(f = stripFigures()): string {
   const p = stripPartners(f).map(([n, s]) => `${n} ${s}`).join("; ");
-  return `From the records, test money: ${p}. ${fmt(f.tests.passed)} tests passing${on(f.tests.day)}; ${f.verification.passed} checks passed, ${f.verification.failed} failed${on(f.verification.day)}; ${f.redteam.stopped} of ${f.redteam.attempts} attacks stopped before money moved, ${f.redteam.caughtAfter} caught after (${f.redteam.rerun ? `the red team's full re-run, ${f.redteam.day}, not held out` : `the red team's run, ${f.redteam.day}`}, test world).`;
+  return `From the records, test money: ${p}. ${fmt(f.tests.passed)} tests passing${on(f.tests.day)}; ${f.verification.passed} checks passed, ${f.verification.failed} failed${on(f.verification.day)}; ${attacksWords(f)} (zero-trust harness, ${f.attacks.day}, test world).`;
 }
 
 const SANS = `ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`;
@@ -117,11 +123,11 @@ export function proofStripSvg(theme: Theme, f = stripFigures()): string {
 <text x="${r1(fx + 14)}" y="${FY + 49}" font-size="11.5" fill="${c.muted}">${esc(sub)}</text>
 <rect x="${r1(fx + 14)}" y="${FY + FH - 14}" width="${r1(bw)}" height="4" rx="2" fill="${c.track}"/><g class="grow">${bars}</g></g>`;
   };
-  const { tests: t, verification: v, redteam: r } = f;
+  const { tests: t, verification: v, attacks: a } = f;
   const row2 = [
     fig(0, fmt(t.passed), "tests passing", `${dayFirst(t.day)}${t.failed} failed, ${t.skipped} skipped · test-summary.json`, [[t.passed, c.accent], [t.total - t.passed, c.track]]),
     fig(1, String(v.passed), "checks passed", `${dayFirst(v.day)}${v.failed} failed, ${v.couldNotRun} could not run · verify-all`, [[v.passed, c.accent], [v.couldNotRun, c.track]]),
-    fig(2, `${r.stopped} of ${r.attempts}`, "attacks stopped", `${r.day} ${r.rerun ? "re-run, not held out" : "run"} · test world${r.caughtAfter ? ` · ${r.caughtAfter} caught after` : ""}`, [[r.stopped, c.accent], [r.caughtAfter, c.warn], [r.through, c.track]]),
+    fig(2, a.stopped === a.run ? String(a.stopped) : `${a.stopped} of ${a.run}`, "attacks stopped", `${a.day} · payment path · money moved in ${a.moved} · test world`, [[a.stopped, c.accent], [a.run - a.stopped, c.warn]]),
   ].join("\n");
 
   // The brand: the site header's mark (docs/assets/brand/purser-mark.svg, drawn at 44 px), the name, what this is.
@@ -131,7 +137,7 @@ export function proofStripSvg(theme: Theme, f = stripFigures()): string {
 <text x="${M + 8}" y="${M + 106}" font-size="11.5" fill="${c.ink2}">Proof from the records</text>
 <text x="${M + 8}" y="${M + 122}" font-size="11.5" font-weight="600" fill="${c.warn}">Test money only</text></g>`;
 
-  const desc = `${stripAlt(f)} ${f.redteam.through} attacks got through. Drawn from the records by scripts/readme-proof-strip.ts.`;
+  const desc = `${stripAlt(f)} Drawn from the records by scripts/readme-proof-strip.ts.`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-labelledby="t d">
 <title id="t">Purser: proof from the records</title>
 <desc id="d">${esc(desc)}</desc>

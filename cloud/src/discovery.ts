@@ -157,6 +157,8 @@ export function discoveryRoutes<C extends DiscoveryCtx>(kit: DiscoveryKit): Disc
     { method: "GET", path: "/openapi.json", summary: "This API, as OpenAPI 3.1 (the same document as /v1/openapi.json).", need: "public", run: async (c) => {
       const r = kit.json(200, kit.openApi(c.env.origin));
       r.headers.set("access-control-allow-origin", "*");
+      // 2 Dec (speed): the same document for every caller, nothing personal in it: kept five minutes.
+      r.headers.set("cache-control", "public, max-age=300");
       return r;
     } },
     { method: "GET", path: "/api", summary: "The API reference: the OpenAPI document as one HTML page (no script).", need: "public", run: async (c) => {

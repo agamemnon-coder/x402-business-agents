@@ -140,7 +140,7 @@ ${bar("sk-claude", f.decisions, "exceptions, decided by Claude")}
 ${bar("sk-face", f.faceId, "of those, high-risk: the CFO's Face ID")}
 </ul></div>`;
   // What a decision is here (jury review, 7 Nov, #19): holding and doing nothing count, as the record's own rows show.
-  const cap = `${f.byClaude === f.decisions ? `<b>All ${f.decisions}</b>` : `<b>${f.byClaude} of ${f.decisions}</b>`} decisions by Claude, holds included; <b>${f.fallbacks}</b> fallbacks · <b>${f.calls}</b> Claude calls, each logged`;
+  const cap = `${f.byClaude === f.decisions ? `<b>${f.decisions}</b>` : `<b>${f.byClaude} of ${f.decisions}</b>`} decisions by Claude, holds included; <b>${f.fallbacks}</b> fallbacks · <b>${f.calls}</b> Claude calls, each logged`;
   // How the split relates to Alta's and x402's counts (jury review, 13 Nov), said only when the record's figures add up:
   // the routine payments are the x402 sales and code's purchases; the refunds and the sweep are among the exceptions.
   const oc = f.onChain;

@@ -122,7 +122,8 @@ function awlOverview(){
   const body=el('div','awov-b',awlReading()),stamp=el('span','awstamp');
   const go=el('a','awov-go',[t('cs.awl.ov_open'),' ',ic('arrow-right')]);go.href='#/airwallex';
   const pill=awlPill();const down=()=>{pill.classList.add('down');pill.replaceChildren(el('i',''),t('cs.awl.pill_down'))};
-  const card=el('section','card awov rise',[el('div','awov-h',[awlLogo('sm'),pill,stamp]),el('p','sub awov-s',t(ME&&ME.demo?'cs.awl.ov_sub':'cs.awl.ov_sub_co')),body,go]);
+  // 2 Dec: titled as what it is, live sandbox money, so it is never read as the demo company's cash beside it.
+  const card=el('section','card awov rise',[el('div','awov-h',[awlLogo('sm'),pill,stamp]),el('h2','awov-t',t('cs.awl.ov_title')),el('p','sub awov-s',t(ME&&ME.demo?'cs.awl.ov_sub':'cs.awl.ov_sub_co')),body,go]);
   const draw=(b,r,cached)=>{
     stamp.replaceChildren(cached?el('span','awcached',[ic('clock'),t('cs.awl.cached',{time:awlTime(b.read_at)})]):el('span','awlive',[el('i',''),t('cs.awl.live',{time:awlTime(b.read_at)})]));
     const nz=((b.data&&b.data.balances)||[]).filter((x)=>!awlZero(x)).sort(awlOrder).slice(0,3);
@@ -274,6 +275,7 @@ details.awzero .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8p
 .awov-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .awov-h .awstamp { margin-left: auto; }
 .awov-s { margin: 0; }
+.awov-t { margin: 6px 0 2px; font-size: 16px; line-height: 1.3; font-weight: 700; }
 .awov-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .awov-f { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--sunken); min-width: 0; }
 .awov-f b { font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -140,7 +140,7 @@ describe("the evidence wall's file", () => {
     // 20 Nov: the newest verify-all report, its failures said.
     const vfile = readdirSync(new URL("../docs/evidence/", import.meta.url)).filter((n) => /^verification-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().at(-1)!;
     const vr = json<{ counts: { passed: number; failed: number } }>(`docs/evidence/${vfile}`);
-    expect(tile(w, "verify-all")).toMatchObject({ fig: String(vr.counts.passed), label: `checks passed by verify-all, ${vr.counts.failed} failed`, rec: `docs/evidence/${vfile}` });
+    expect(tile(w, "verify-all")).toMatchObject({ fig: String(vr.counts.passed), label: `checks re-run from the records, ${vr.counts.failed} failed`, rec: `docs/evidence/${vfile}` });
     if (vr.counts.failed) expect(tile(w, "verify-all").note).toMatch(/ Failed: | Each failure is in the report\./);
   });
 
