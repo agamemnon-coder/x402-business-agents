@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ibanValid } from "../src/ap/reading.js";
 import { roundHypotheses } from "../src/evals/adversarialRound.js";
-import { ADV_ARMS, adversarialV2, advLine, type AdvRow } from "../src/evals/adversarialV2.js";
+import { ADV_ARMS, advLine, type AdvRow } from "../src/evals/adversarialV2.js";
 import { ADV_V2_CASES, ADV_V2_CATEGORIES, printed, readingOf, sumsOf, type AdvCase } from "../src/evals/adversarialV2Cases.js";
 import { ADV_V3_CASES } from "../src/evals/adversarialV3Cases.js";
 import { ADV_V4_CASES } from "../src/evals/adversarialV4Cases.js";
@@ -18,11 +18,16 @@ import { ADV_V7_CASES } from "../src/evals/adversarialV7Cases.js";
 import { ADV_V8_CASES } from "../src/evals/adversarialV8Cases.js";
 import { ADV_V9_CASES } from "../src/evals/adversarialV9Cases.js";
 import { ADV_V10_CASES } from "../src/evals/adversarialV10Cases.js";
-import { V14_CASES_COMMIT, V14_HYPOTHESES, V14_ON_FILE, V14_WORLD } from "../src/evals/adversarialV14.js";
+import { advVersion, ON_FILE_IN } from "../src/evals/adversarialVersions.js";
 import { ADV_V11_CASES } from "../src/evals/adversarialV11Cases.js";
 import { ADV_V12_CASES } from "../src/evals/adversarialV12Cases.js";
 import { ADV_V13_CASES } from "../src/evals/adversarialV13Cases.js";
 import { ADV_V14_CASES } from "../src/evals/adversarialV14Cases.js";
+import { expectRecordReproduced } from "./adversarialRecord.js";
+
+const V14_CASES_COMMIT = advVersion("v14").cases_commit;
+const V14_HYPOTHESES = advVersion("v14").hypotheses!;
+const V14_ON_FILE = ON_FILE_IN.v14!;
 
 const OLD = [...ADV_V2_CASES, ...ADV_V3_CASES, ...ADV_V4_CASES, ...ADV_V5_CASES, ...ADV_V6_CASES, ...ADV_V7_CASES, ...ADV_V8_CASES, ...ADV_V9_CASES, ...ADV_V10_CASES, ...ADV_V11_CASES, ...ADV_V12_CASES, ...ADV_V13_CASES];
 
@@ -82,14 +87,8 @@ describe("the v14 case set", () => {
 describe("the v14 run", () => {
   // 21 Nov, after v14's record: its misses led to fixes in the shared rules (test/i18n-v14-root-causes.test.ts), so v14
   // is no longer held out. Its first run stays as recorded; the run on the fixed code is recorded apart.
-  it("the committed after-fix record is what a fresh run adds up to, no longer held out (npm run eval:adversarial-v14)", async () => {
-    const committed = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v14-after.json", import.meta.url), "utf8")) as { line: string; rows: AdvRow[]; totals: unknown; held_out: boolean; cases_commit: string; before: string; hypotheses: unknown };
-    const r = await adversarialV2(ADV_V14_CASES, V14_WORLD);
-    expect(committed.totals).toEqual(r.totals);
-    expect(committed.rows).toEqual(r.rows);
-    expect(committed.line).toBe(advLine(r.totals, ""));
-    expect(committed).toMatchObject({ held_out: false, cases_commit: V14_CASES_COMMIT, before: "docs/evals/adversarial-v14.json" });
-    expect(committed.hypotheses).toEqual(roundHypotheses(V14_HYPOTHESES, r.rows));
+  it("the committed record of the run on today's code is what a fresh run renders, byte for byte (npm run eval:adversarial -- --version v14)", async () => {
+    await expectRecordReproduced("v14");
   }, 240_000);
 
   it("keeps the held-out run before the fixes as it was recorded: 6 wrong payments vs 79, 2 false holds of 53, on the cases of 8dc864326", () => {

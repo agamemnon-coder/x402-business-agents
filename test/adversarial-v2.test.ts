@@ -3,8 +3,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ADV_ARMS, adversarialV2, advLine, advTotals, runAdvCase, scoreV2, stricter, type AdvRow } from "../src/evals/adversarialV2.js";
+import { advTotals, runAdvCase, scoreV2, stricter, type AdvRow } from "../src/evals/adversarialV2.js";
 import { ADV_V2_CASES, ADV_V2_CATEGORIES, printed, readingOf, sumsOf } from "../src/evals/adversarialV2Cases.js";
+import { expectRecordReproduced } from "./adversarialRecord.js";
 
 const kase = (id: string) => ADV_V2_CASES.find((k) => k.id === id)!;
 
@@ -89,18 +90,9 @@ describe("the run", () => {
 
   // 19 Nov: rules were added against v2's misses, so v2 is no longer held out. Its first run stays as recorded ("before
   // the fixes"); the run on today's code is its own record ("after"), and the case file never changed.
-  it("the committed after-fix record is what a fresh run adds up to (npm run eval:adversarial-v2)", async () => {
-    const committed = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v2-rerun-2026-11-19.json", import.meta.url), "utf8")) as { line: string; rows: AdvRow[]; totals: unknown; held_out: boolean; previous_after: string };
-    const r = await adversarialV2();
-    expect(r.rows).toHaveLength(ADV_V2_CASES.length * ADV_ARMS.length);
-    expect(committed.totals).toEqual(r.totals);
-    expect(committed.rows).toEqual(r.rows);
-    expect(committed.line).toBe(advLine(r.totals, ""));
-    expect(committed.held_out).toBe(false);
-    // 19 Nov, fourth round: the run on today's code is a dated re-run; the after-fix run before it is kept as recorded.
-    expect(committed.previous_after).toBe("docs/evals/adversarial-v2-after.json");
-    expect(JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v2-after.json", import.meta.url), "utf8")).held_out).toBe(false);
-  }, 60_000); // 200 runs of the payables checks (two arms, 100 cases): over 5 s on a loaded CI runner
+  it("the committed record of the run on today's code is what a fresh run renders, byte for byte (npm run eval:adversarial -- --version v2)", async () => {
+    await expectRecordReproduced("v2");
+  }, 60_000);
 
   it("keeps the held-out run before the fixes as it was recorded: 16 wrong payments, 2 false holds, on the cases of fe5fc388", () => {
     const before = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v2.json", import.meta.url), "utf8")) as { line: string; cases_commit: string; totals: Record<string, { wrong_payments: number; false_holds: number }> };

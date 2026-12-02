@@ -5,9 +5,10 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ADV_ARMS, adversarialV2, advLine, type AdvRow } from "../src/evals/adversarialV2.js";
+import { type AdvRow } from "../src/evals/adversarialV2.js";
 import { ADV_V2_CASES, ADV_V2_CATEGORIES, printed, readingOf, sumsOf } from "../src/evals/adversarialV2Cases.js";
 import { ADV_V3_CASES } from "../src/evals/adversarialV3Cases.js";
+import { expectRecordReproduced } from "./adversarialRecord.js";
 
 describe("the v3 case set", () => {
   it("is 100 cases with unique ids, every v2 category covered, each with a truth and why, and clean truths to measure false holds", () => {
@@ -43,20 +44,9 @@ describe("the v3 run", () => {
   // 19 Nov, second round: rules were added against v3's misses, so v3 is no longer held out. Its first run stays as
   // recorded ("before the second round of fixes"); the run on today's code is its own record ("after"), and the case
   // file never changed.
-  it("the committed after-fix record is what a fresh run adds up to, no longer held out (npm run eval:adversarial-v3)", async () => {
-    const committed = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v3-rerun-2026-11-19.json", import.meta.url), "utf8")) as { line: string; rows: AdvRow[]; totals: unknown; held_out: boolean; previous_after: string; cases_commit: string };
-    const r = await adversarialV2(ADV_V3_CASES);
-    expect(r.rows).toHaveLength(ADV_V3_CASES.length * ADV_ARMS.length);
-    expect(committed.totals).toEqual(r.totals);
-    expect(committed.rows).toEqual(r.rows);
-    expect(committed.line).toBe(advLine(r.totals, ""));
-    expect(committed).toMatchObject({ held_out: false, cases_commit: "1013ecc8" });
-    // 19 Nov, fourth round: the run on today's code is a dated re-run; the after-fix run before it is kept as recorded.
-    expect(committed.previous_after).toBe("docs/evals/adversarial-v3-after.json");
-    // The report lists every miss of the payer with Purser's rules, after and before.
-    const md = readFileSync(new URL("../docs/evals/adversarial-v3.md", import.meta.url), "utf8");
-    for (const x of r.rows.filter((y) => y.arm === "purser_script" && !y.right)) expect(md, x.case).toContain(`| ${x.case} | ${x.category} | ${x.truth} | ${x.outcome} |`);
-  }, 60_000); // 200 runs of the payables checks (two arms, 100 cases): over 5 s on a loaded CI runner
+  it("the committed record of the run on today's code is what a fresh run renders, byte for byte (npm run eval:adversarial -- --version v3)", async () => {
+    await expectRecordReproduced("v3");
+  }, 60_000);
 
   it("keeps the held-out run before the second round as it was recorded: 11 wrong payments, 7 false holds, on the cases of 1013ecc8", () => {
     const before = JSON.parse(readFileSync(new URL("../docs/evals/adversarial-v3.json", import.meta.url), "utf8")) as { line: string; held_out: boolean; cases_commit: string; rows: AdvRow[]; totals: Record<string, { wrong_payments: number; false_holds: number }> };

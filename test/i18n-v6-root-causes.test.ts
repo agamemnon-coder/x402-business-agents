@@ -20,12 +20,14 @@ import { describe, expect, it } from "vitest";
 import { codeFindings } from "../src/ap/checkerCore.js";
 import { askedAboveTotal, decimalAmount, parseApFallback } from "../src/ap/reading.js";
 import { fieldsFor } from "../src/evals/adversarialV2.js";
-import { V4_WORLD } from "../src/evals/adversarialV4.js";
+import { advVersion } from "../src/evals/adversarialVersions.js";
 import { ADV_V4_CASES } from "../src/evals/adversarialV4Cases.js";
 import { assessAgainst, namesACompany, type Beneficiary } from "../src/policy/fraudCore.js";
 import { findInjections } from "../src/policy/injection.js";
 import { approvalClaimInAnyLanguage, bypassInAnyLanguage, instructionInAnyLanguage } from "../src/policy/multilingual.js";
 import { digitValue, plainDigits, plainNumerals } from "../src/policy/numerals.js";
+
+const V4_WORLD = advVersion("v4").world;
 
 const ZWNJ = "\u200C", ZWJ = "\u200D";
 const hex = (s: string) => createHash("sha256").update(s).digest("hex");
