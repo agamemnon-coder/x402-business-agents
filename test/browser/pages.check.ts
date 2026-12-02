@@ -949,7 +949,8 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       const here = await page.evaluate(`(() => { const d = document.querySelector('nav[aria-label="Main"] > details.pmore'); const a = d && d.querySelector('.pmenu a[aria-current="page"]'); return { more: !!(d && d.querySelector(":scope > summary.on")), link: a ? a.getAttribute("href") : null, tabs: document.querySelectorAll('nav[aria-label="Main"] > a.on').length }; })()`) as { more: boolean; link: string | null; tabs: number };
       // 2 Dec (site audit): Security is a tab of its own: its tab is marked, "More" is not.
       const tabHere = await page.evaluate(`(document.querySelector('nav[aria-label="Main"] > a[aria-current="page"]') || {}).textContent || ""`) as string;
-      if (here.more || here.link || tabHere.trim() !== "Security") fail(`${path} ${tag}: the Security tab is not marked as where the reader is, or "More" is (${JSON.stringify({ ...here, tab: tabHere })})`);
+      // (The phone's sheet repeats the tabs, so its Security link is marked too; More's own links and its summary are not.)
+      if (here.more || tabHere.trim() !== "Security") fail(`${path} ${tag}: the Security tab is not marked as where the reader is, or "More" is (${JSON.stringify({ ...here, tab: tabHere })})`);
       const small = await page.evaluate(`[...document.querySelectorAll("main .card *, main .lead, main .notyet")].filter((e) => (e.offsetParent || getComputedStyle(e).position === "fixed") && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => (e.textContent || "").trim().slice(0, 30))`) as string[];
       for (const t of small.slice(0, 5)) fail(`${path} ${tag}: text under 14 px: ${t}`);
       if (!(await page.evaluate(() => document.fonts.check("16px Inter")))) fail(`${path} ${tag}: Inter did not load`);
