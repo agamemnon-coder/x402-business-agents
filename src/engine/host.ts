@@ -1054,10 +1054,10 @@ export class EngineHost {
     }
   }
 
-  /** The person's active approval keys, oldest first (by the cloud's id for them, passkeyFinish's `person`). */
+  /** The person's active approval keys, oldest first (by the cloud's id for them, passkeyFinish's `person`); two enrolled in the same millisecond in the order they were added (rowid), never by their random ids. */
   private keysOf(person: string): { credential_id: string; label: string }[] {
     this.deps.db.exec(PASSKEY_PEOPLE);
-    return this.deps.db.prepare("SELECT k.credential_id, k.label FROM passkeys k JOIN engine_passkey_people p ON p.credential_id = k.credential_id WHERE p.person = ? AND k.status = 'ACTIVE' ORDER BY k.enrolled_at, k.credential_id").all(person) as { credential_id: string; label: string }[];
+    return this.deps.db.prepare("SELECT k.credential_id, k.label FROM passkeys k JOIN engine_passkey_people p ON p.credential_id = k.credential_id WHERE p.person = ? AND k.status = 'ACTIVE' ORDER BY k.enrolled_at, k.rowid").all(person) as { credential_id: string; label: string }[];
   }
 
   /**
