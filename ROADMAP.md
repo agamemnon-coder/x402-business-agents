@@ -8,9 +8,11 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Latest release notes: v1.6.0](https://img.shields.io/badge/latest_release_notes-v1.6.0-2563eb?style=flat-square&labelColor=0b1730)](docs/releases/v1.6.0.md)&nbsp;[![Versions: SemVer from v1.2.0](https://img.shields.io/badge/versions-SemVer_from_v1.2.0-2563eb?style=flat-square&labelColor=0b1730)](docs/releasing.md)&nbsp;[![Written: 19 Nov 2026](https://img.shields.io/badge/written-19_Nov_2026-475569?style=flat-square&labelColor=0b1730)](#roadmap)&nbsp;[![Real customer money: not yet](https://img.shields.io/badge/real_customer_money-not_yet-be123c?style=flat-square&labelColor=0b1730)](docs/go-live.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](README.md#built-with)
 
-[Shipped](#shipped-so-far) · [Next](#what-the-project-intends-to-do) · [Not doing](#what-the-project-does-not-intend-to-do) · [The detail](docs/roadmap-v2.md) · [Changelog](CHANGELOG.md)
+[Shipped](#shipped-so-far) · [Next](#what-the-project-intends-to-do) · [Not doing](#what-the-project-does-not-intend-to-do)
 
 </div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/roadmap-dark.svg"><img src="docs/assets/pages/roadmap-light.svg" alt="Shipped in November 2026, release by release, then the five intents; real customer money only after the go-live list and an outside security audit (animated)" width="100%"></picture>
 
 > [!IMPORTANT]
 > **Intent, not dates.** The maintainer's intent from November 2026 to the end of 2027, not a promise. Nothing under

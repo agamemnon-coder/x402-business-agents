@@ -6,15 +6,15 @@
 
 **The 2-minute path, what is real and what is sandbox, how to verify it yourself, and the honest limits.**
 
-[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-475569?style=flat-square&labelColor=0b1730)](docs/airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-475569?style=flat-square&labelColor=0b1730)](docs/metal-award.md)&nbsp;[![Visa via Airi: sandbox](https://img.shields.io/badge/Visa_via_Airi-sandbox-475569?style=flat-square&labelColor=0b1730)](docs/visa-award.md)&nbsp;[![T:0: sandbox ledger](https://img.shields.io/badge/T%3A0-sandbox_ledger-475569?style=flat-square&labelColor=0b1730)](docs/t0.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#what-is-real-and-what-is-sandbox)
-
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Tests: from docs/assets/test-summary.json](https://img.shields.io/badge/tests%2C%20last%20full%20run-10239%20passing-15803d?style=flat-square&labelColor=0b1730)](docs/assets/test-summary.json)&nbsp;[![Verify: offline, no keys](https://img.shields.io/badge/verify-offline%2C_no_keys-15803d?style=flat-square&labelColor=0b1730)](#how-to-verify-it-yourself)&nbsp;[![License: MIT](https://img.shields.io/badge/license-MIT-2563eb?style=flat-square&labelColor=0b1730)](LICENSE)
+[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-475569?style=flat-square&labelColor=0b1730)](docs/airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-475569?style=flat-square&labelColor=0b1730)](docs/metal-award.md)&nbsp;[![Visa via Airi: sandbox](https://img.shields.io/badge/Visa_via_Airi-sandbox-475569?style=flat-square&labelColor=0b1730)](docs/visa-award.md)&nbsp;[![T:0: sandbox ledger](https://img.shields.io/badge/T%3A0-sandbox_ledger-475569?style=flat-square&labelColor=0b1730)](docs/t0.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#what-is-real-and-what-is-sandbox)&nbsp;[![Tests: from docs/assets/test-summary.json](https://img.shields.io/badge/tests%2C%20last%20full%20run-10239%20passing-15803d?style=flat-square&labelColor=0b1730)](docs/assets/test-summary.json)
 
 **1 · [Take the tour on /judge](https://kit11.max-31b.workers.dev/judge)** &nbsp;·&nbsp; **2 · [Try it on /try](https://kit11.max-31b.workers.dev/try)** (test money) &nbsp;·&nbsp; **3 · [See the proof on /proof](https://kit11.max-31b.workers.dev/proof)**
 
 [The 2-minute path](#the-2-minute-path) · [Real or sandbox](#what-is-real-and-what-is-sandbox) · [Verify it](#how-to-verify-it-yourself) · [Submitted vs now](#what-you-judged-and-what-came-after) · [The honest limits](#the-honest-limits)
 
 </div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/judges-dark.svg"><img src="docs/assets/pages/judges-light.svg" alt="The 2-minute path: the /judge tour, your own test company on /try, sign above the limit, one cent changed is refused, every figure on /proof; verify offline (animated)" width="100%"></picture>
 
 Purser is the control layer between a company's AI agents and its money: agents pay supplier invoices within limits
 the CFO sets in code, and above a limit nothing is paid until the CFO signs the exact terms with a passkey. **Test
