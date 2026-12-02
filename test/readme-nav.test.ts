@@ -25,7 +25,8 @@ describe("the README's contents", () => {
   // first points by name, its key fact and how many points it opens to. The phone keeps its large banners.
   it("reads as a table of contents, on a laptop and on a phone", () => {
     for (const th of ["dark", "light"] as const) for (const f of [NAV_HEAD(th), NAV_HEAD_WIDE(th)]) {
-      expect(read(f)).toContain(">Contents</text>");
+      // "Chapters" since the text contents above it took the word "Contents" (2 Dec, so it is not said twice in a row).
+      expect(read(f)).toContain(">Chapters</text>");
       // 2 Dec 2026 (review: "tap" is a phone's word; on a laptop one clicks): "open".
       expect(read(f)).toContain(`${NAV_CHAPTERS.length} chapters</tspan> · open one to see its points`);
       expect(read(f)).not.toMatch(/\btap\b/i);

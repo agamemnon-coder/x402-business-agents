@@ -234,7 +234,7 @@ export function navHeadSvg(theme: Theme, at: "phone" | "wide" = "phone"): string
   const cw = Math.round(L.chip * 2.9), gap = Math.round(L.chip * 0.6);
   const chips = !L.chip ? "" : NAV_CHAPTERS.map((ch, i) => { const x = tx + i * (cw + gap); return `<rect x="${x}" y="${L.cy0}" width="${cw}" height="${Math.round(L.chip * 1.7)}" rx="${Math.round(L.chip * 0.85)}" fill="${c.chip}" stroke="${c.border}"/><text x="${x + cw / 2}" y="${f1(L.cy0 + L.chip * 1.2)}" text-anchor="middle" font-family="${MONO}" font-size="${L.chip}" font-weight="700" fill="${c.n}">${ch.n}</text>`; }).join("");
   const waveY = (y: number) => Math.round((y * H) / 176);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Contents: ${NAV_CHAPTERS.length} chapters; open one to see its points. A dotted Earth with the line from Purser in the Netherlands to Airwallex, Claude and Visa in San Francisco">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Chapters: ${NAV_CHAPTERS.length} of them; open one to see its points. A dotted Earth with the line from Purser in the Netherlands to Airwallex, Claude and Visa in San Francisco">
 <style>.halo{animation:breathe 5s ease-in-out infinite}.fly{animation:dash 2.6s linear infinite}.mover{animation:travel 4.5s ease-in-out infinite}
 .ping{animation:ping 2.4s ease-out infinite;transform-box:fill-box;transform-origin:center}.ping2{animation:ping 2.4s ease-out 1.2s infinite;transform-box:fill-box;transform-origin:center}
 .wave{animation:flow 10s linear infinite}.wave2{animation:flow 14s linear infinite reverse}.run{animation:run 7s linear infinite}.tw{animation:tw 2.8s ease-in-out infinite}
@@ -260,7 +260,7 @@ ${land}
 <circle cx="${f1(ax)}" cy="${f1(ay)}" r="3.6" fill="${c.ok}"/><circle cx="${f1(sx)}" cy="${f1(sy)}" r="3.4" fill="${c.accent2}"/>
 ${pill(ax + 12, ay - 14, "Purser · NL", c.ok, false)}${at === "phone" ? pill(cx + R, cy + R + 18, "Airwallex · Claude · Visa", c.accent2, true) : pill(sx - 12, sy - 14, "Airwallex · Claude · Visa", c.accent2, true)}
 ${[[0.2, 0.62], [0.33, 0.8], [0.62, 0.16], [0.57, 0.7], [0.45, 0.3], [0.96, 0.85]].map(([x, y], i) => `<circle class="tw" style="animation-delay:${(i * 0.45).toFixed(2)}s" cx="${Math.round(x! * W)}" cy="${Math.round(y! * H)}" r="${i % 2 ? 1.3 : 1.8}" fill="${c.accent2}"/>`).join("")}
-<text x="${tx}" y="${L.ty}" font-family="${FONT}" font-size="${L.title}" font-weight="800" letter-spacing="-1" fill="url(#t)">Contents</text>
+<text x="${tx}" y="${L.ty}" font-family="${FONT}" font-size="${L.title}" font-weight="800" letter-spacing="-1" fill="url(#t)">Chapters</text>
 <text x="${tx + 2}" y="${L.sy}" font-family="${FONT}" font-size="${L.sub}" fill="${c.sub}"><tspan font-weight="700" fill="${c.title}">${NAV_CHAPTERS.length} chapters</tspan> · open one to see its points</text>
 ${chips}
 <rect x="0" y="${L.rule}" width="${W}" height="1.5" fill="${c.grid}"/>
@@ -334,7 +334,7 @@ export function navTextMarkdown(): string {
 /** The README's contents block: the text contents, then the pictures: the header, then one line per chapter (a <details>
  * whose summary is its banner, at 94% so the disclosure triangle sits beside it), its points a left-aligned list of links. */
 export function navMarkdown(): string {
-  const out = [navTextMarkdown(), "", pic(NAV_HEAD_WIDE, NAV_HEAD, "Contents", "100%")];
+  const out = [navTextMarkdown(), "", pic(NAV_HEAD_WIDE, NAV_HEAD, "Chapters", "100%")];
   for (const ch of NAV_CHAPTERS) {
     const items = ch.points.map((p) => `<li><b><a href="${p.href}">${escHtml(p.label)}</a></b>: ${escHtml(p.note)}</li>`).join("");
     out.push(`<details><summary>${pic((t) => navWideFile(ch.slug, t), (t) => navFile(ch.slug, t), `${ch.n} · ${ch.title}: ${ch.fact}`, "94%")}</summary><div align="left"><p><i>${escHtml(ch.sub)}</i></p><ul>${items}</ul></div></details>`);
