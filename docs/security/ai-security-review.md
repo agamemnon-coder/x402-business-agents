@@ -12,9 +12,11 @@ reaches. Both run on every change.
 - **The workflow:** [`.github/workflows/claude-security-review.yml`](../../.github/workflows/claude-security-review.yml).
   - It uses Anthropic's own action, `anthropics/claude-code-security-review`, pinned by commit like every action here.
   - The model is `claude-opus-5-5`.
-- **When:** on every pull request from this repository's own branches (opened, pushed to, reopened).
-- **What it looks at:** the diff, read with the surrounding code. It leaves review comments on the lines it flags and
-  uploads its findings as a run artefact.
+- **When:** on every pull request from this repository's own branches (opened, pushed to, reopened), except
+  Dependabot's; never on a fork's.
+- **What it looks at:** the diff, read with the surrounding code. It leaves review comments on the lines it flags;
+  since v1.7.0 it keeps no run artefact of its findings (`upload-results: false`), which anyone who can read the
+  repository could download.
 - **What it is told to look for first:** [`.github/claude-security/scan-instructions.txt`](../../.github/claude-security/scan-instructions.txt).
   1. Paying without a valid signature over the exact terms.
   2. Paying twice.

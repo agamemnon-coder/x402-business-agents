@@ -15,8 +15,8 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/ai-engineering-dark.svg"><img src="assets/pages/ai-engineering-light.svg" alt="Claude in the product and around the code. In the product: 1, agents propose and code checks (Reader, Checker, Coder, Payer, under src/ap); 2, the MCP server reads the books for any MCP client and cannot approve or pay; 3, a hostile model, a script in Claude's place, on every change, and code refuses its calls; 4, the red team, Claude Opus attacking weekly with each attack kept as a test, and held-out evals. In the middle, people decide: the CFO signs the money and a maintainer merges the code; the AI advises. Around the code: 5, Claude's security review on every pull request from the repository's own branches; 6, @claude in issues and pull requests, for OWNER, MEMBER, COLLABORATOR only; 7, a weekly read-only AI security audit whose findings go to code scanning (category claude-security-audit), for people with write access only; 8, CodeQL, Semgrep, OSV-Scanner and gitleaks beside the model. Forks never reach a model, the key is a repository secret, test money only." width="100%"></picture>
 
 Claude works in two places here. **In the product**, Claude agents read invoices and propose payments, and Purser's
-code and the CFO decide. **Around the code**, Claude reviews every pull request, answers `@claude` in issues and pull
-requests, and audits the whole repository once a week, and people review and merge. In both places the AI advises:
+code and the CFO decide. **Around the code**, Claude reviews the pull requests from this repository's own branches
+(not Dependabot's, never a fork's), answers `@claude` in issues and pull requests, and audits the whole repository once a week, and people review and merge. In both places the AI advises:
 no model approves a payment or merges a change. Added on 2 December 2026; the owner put it this way: AI is the core
 and the future, and it finds more than a human eye. Test money only.
 
@@ -47,7 +47,8 @@ and says so in its workflow.
 ### Security review on every pull request
 
 [`.github/workflows/claude-security-review.yml`](../.github/workflows/claude-security-review.yml) runs
-`anthropics/claude-code-security-review` on every pull request from this repository's own branches: Claude reads the
+`anthropics/claude-code-security-review` on every pull request from this repository's own branches except
+Dependabot's (without the key it passes without running): Claude reads the
 diff in context and comments on the lines it judges vulnerable, with Purser's own
 [scan instructions](../.github/claude-security/scan-instructions.txt) (the money path first). The whole story, and
 its limits: [security/ai-security-review.md](security/ai-security-review.md).
