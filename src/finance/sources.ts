@@ -13,6 +13,7 @@ import { findSettlementByNonce } from "../metal/pay.js";
 import { USDZ } from "../metal/network.js";
 import type { ReconcileSources } from "./reconcile.js";
 import type { DB } from "../db/open.js";
+import type { AdoptRail } from "../payouts/webhookAdopt.js";
 
 /** Null if the receipt succeeded and carries exactly this *USDZ transfer, otherwise what is wrong. */
 export async function receiptCarries(tx: string, from: string, to: string, cents: number): Promise<string | null> {
@@ -29,6 +30,15 @@ const ERC3009 = parseAbi(["function authorizationState(address authorizer, bytes
 /** Whether the payer's ERC-3009 nonce has been used on the *USDZ token (a read; nothing is sent). */
 export function authorizationUsed(payer: string, nonce: string): Promise<boolean> {
   return publicClient().readContract({ address: USDZ, abi: ERC3009, functionName: "authorizationState", args: [payer as `0x${string}`, nonce as `0x${string}`] });
+}
+
+/**
+ * The two reads a webhook's adoption by request_id makes (src/payouts/webhookAdopt.ts, open item D): the transfer list
+ * filtered by request_id, and one transfer by id. GETs only, with the read role's key; null without Airwallex keys.
+ */
+export function adoptRailFromEnv(): AdoptRail | null {
+  const cfg = fromEnv(process.env, "read");
+  return cfg ? new AirwallexRest(new Airwallex(cfg)) : null;
 }
 
 export function reconcileSourcesFromEnv(db?: DB): ReconcileSources {

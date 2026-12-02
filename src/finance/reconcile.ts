@@ -7,9 +7,13 @@
 //   Metal: each sale, supplier purchase, refund and sweep the ledger calls paid has a receipt with exactly that *USDZ
 //   transfer, from the payer to the payee.
 // A difference is an alarm: an audit row each (reconcile.difference) and a red band on the dashboard. Nothing is fixed
-// automatically; a person looks.
+// automatically; a person looks. One thing is asked (open item E of docs/security/approval-resilience.md): a payout the
+// ledger has as PAID that Airwallex has as FAILED or CANCELLED (a late return whose webhook was lost) gets the same
+// transfer.recheck_requested row the webhook writes, once while it waits, so the next follow-up (src/payouts/follow.ts)
+// reads Airwallex and records the return. That only asks; nothing is paid, and nothing is ever sent again for it here.
 
 import { audit } from "../audit/log.js";
+import { RECHECK_EVENT, recheckDue } from "../payouts/follow.js";
 import type { CardTransaction } from "../airwallex/issuing.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
@@ -67,16 +71,19 @@ export async function reconcile(db: DB, src: ReconcileSources, now = new Date())
   const differences: Difference[] = [];
   const skipped: string[] = [];
   let checked = 0;
+  /** Payouts the ledger has as PAID that Airwallex has as FAILED or CANCELLED: a late return, asked to be read again. */
+  const returned: { transfer_id: string; invoice_no: string; status: string }[] = [];
 
   // Airwallex transfers.
   if (src.transfer) {
-    const rows = db.prepare("SELECT transfer_id, amount, status FROM transfers WHERE transfer_id IS NOT NULL").all() as { transfer_id: string; amount: string; status: string }[];
+    const rows = db.prepare("SELECT transfer_id, invoice_no, amount, status FROM transfers WHERE transfer_id IS NOT NULL").all() as { transfer_id: string; invoice_no: string; amount: string; status: string }[];
     for (const r of rows) {
       checked++;
       const t = await src.transfer(r.transfer_id);
       if (t.amountCents !== toCents(r.amount) || t.status !== r.status) {
         differences.push({ area: "airwallex transfer", ref: r.transfer_id, ledger: `EUR ${r.amount}, ${r.status}`, outside: `${t.currency} ${fromCents(t.amountCents)}, ${t.status}` });
       }
+      if (r.status === "PAID" && (t.status === "FAILED" || t.status === "CANCELLED")) returned.push({ transfer_id: r.transfer_id, invoice_no: r.invoice_no, status: t.status });
     }
     if (src.transferByRequestId) {
       // Every row without a transfer id: SUBMITTING, always; closed (refused at create, or by the CFO's --close-unsent)
@@ -199,6 +206,13 @@ export async function reconcile(db: DB, src: ReconcileSources, now = new Date())
   const at = now.toISOString();
   db.transaction(() => {
     for (const d of differences) audit(db, "system", "reconcile.difference", d.ref, { ...d }, now);
+    // The webhook's ask, written once: not while an earlier ask (this run's, or a webhook's) still waits for its read,
+    // and not once the follow-up has read it (the ledger then holds Airwallex's status and differs no more).
+    for (const r of returned) {
+      const still = db.prepare("SELECT status FROM transfers WHERE transfer_id = ?").get(r.transfer_id) as { status: string } | undefined;
+      if (still?.status !== "PAID" || recheckDue(db, r.transfer_id)) continue;
+      audit(db, "system", RECHECK_EVENT, r.transfer_id, { invoice_no: r.invoice_no, airwallex_status: r.status, by: "reconciliation", why: "a payout the ledger has as PAID is FAILED or CANCELLED at Airwallex (its webhook did not arrive); Airwallex is asked again" }, now);
+    }
     audit(db, "system", "reconcile.done", null, { checked, differences: differences.length + charged.length, skipped, ...(held.length ? { held } : {}), ...(s.resolved.length ? { settlements: s.resolved } : {}) }, now);
   }).immediate();
   return { at, checked, skipped, differences: [...differences, ...charged], ...(held.length ? { held } : {}), ...(s.resolved.length ? { settlements: s.resolved } : {}) };
