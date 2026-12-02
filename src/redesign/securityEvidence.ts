@@ -121,8 +121,8 @@ export function mutation(r: MutationRecord = json<MutationRecord>(MUTATION_REC))
 }
 /** A count with thousands separators: 4502 as "4,502". */
 const thousands = (n: number): string => n.toLocaleString("en-US");
-/** The whole run's figure, as countOf words it: "All 4,502", or "4,501 of 4,502" if a real defect were left. */
-export const mutationFig = (mu: { caught: number; killable: number }): string => (mu.caught === mu.killable ? `All ${thousands(mu.killable)}` : `${thousands(mu.caught)} of ${thousands(mu.killable)}`);
+/** The whole run's figure, as countOf words it: "4,502", or "4,501 of 4,502" if a real defect were left. */
+export const mutationFig = (mu: { caught: number; killable: number }): string => (mu.caught === mu.killable ? thousands(mu.killable) : `${thousands(mu.caught)} of ${thousands(mu.killable)}`);
 /** The survivors' verdicts as a sentence: "The one left is equivalent: …". */
 const leftWords = (left: string[]): string => left.length === 0 ? "" : left.length === 1 ? ` The one left is ${left[0]!.replace(/\.?$/, ".")}` : ` The ${left.length} left: ${left.join("; ").replace(/\.?$/, ".")}`;
 

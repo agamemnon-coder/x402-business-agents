@@ -87,7 +87,7 @@ describe("the README's contents", () => {
 
   it("says only what the records say", () => {
     const m = /(\d+) attacks run, (\d+) stopped/.exec(read("docs/zero-trust.md"))!;
-    expect(NAV_CHAPTERS.find((c) => c.slug === "proof")!.fact).toBe(`${m[2]} of ${m[1]} attacks stopped`);
+    expect(NAV_CHAPTERS.find((c) => c.slug === "proof")!.fact).toBe(m[2] === m[1] ? `${m[2]} attacks on the payment path stopped` : `${m[2]} of ${m[1]} attacks on the payment path stopped`);
     expect(NAV_CHAPTERS.find((c) => c.slug === "verify")!.fact).toBe("3 commands");
     expect(README).toContain("\n## Verify it yourself in 3 commands\n");
     const version = (JSON.parse(read("package.json")) as { version: string }).version;

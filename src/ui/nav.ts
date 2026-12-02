@@ -7,13 +7,12 @@ import { MORE_CSS, moreHtml, tabLabel, tabLinks } from "./more.js";
 
 import { WATCH_IN_MENU } from "../config/film.js";
 
-export type NavKey = "home" | "watch" | "try" | "proof" | "cloud" | "overview" | "metal" | "dashboard" | "live" | "demo" | "month" | "lab" | "visa" | "airwallex" | "claude";
+export type NavKey = "home" | "watch" | "try" | "proof" | "cloud" | "business" | "security" | "overview" | "metal" | "dashboard" | "live" | "demo" | "month" | "lab" | "visa" | "airwallex" | "claude";
 
 /** The four tabs (redesign, Max 2 Nov); the fifth item, "More", follows them in navHtml (12 Nov). */
 export const NAV_MAIN: [NavKey, string, string][] = ([
   ["home", "Home", "home"],
-  // The hands-on demo at the site's own /try (src/redesign/ui.ts TRY_URL), not purser-try's address (owner, 12 Nov).
-  ["try", "Try", "/try"],
+  // 2 Dec (site audit): Try is a button of its own after the menu (navHtml), not a tab, as in the redesign's header.
   ["proof", "Proof", "proof"],
   // 21 Nov (Max: "simple and tight"): Purser Cloud, the product, is a tab of its own (src/ui/more.ts tabLinks).
   ...tabLinks().map((l) => [l.key, tabLabel(l), l.href]),
@@ -28,13 +27,14 @@ const TAB_OF: Partial<Record<NavKey, NavKey>> = { overview: "home", ...(WATCH_IN
 /** The navigation, with the current tab marked: the four tabs, then "More". */
 export function navHtml(current: NavKey | null, id?: string, cls?: string): string {
   const on = current ? TAB_OF[current] ?? current : null;
-  return `<nav class="${cls ? `${cls} ` : ""}pnav"${id ? ` id="${id}"` : ""} aria-label="Main">${NAV_MAIN.map(([key, label, href]) => `<a href="${href}" data-nav="${key}"${key === on ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}${moreHtml(on)}</nav>`;
+  return `<nav class="${cls ? `${cls} ` : ""}pnav"${id ? ` id="${id}"` : ""} aria-label="Main">${NAV_MAIN.map(([key, label, href]) => `<a href="${href}" data-nav="${key}"${key === on ? ' class="on" aria-current="page"' : ""}>${label}</a>`).join("")}${moreHtml(on)}</nav><a class="pnav-try" href="/try"${current === "try" ? ' aria-current="page"' : ""}>Try it</a>`;
 }
 
 /** The redesign's tabs (src/redesign/ui.ts), the same on every page; colours from the page's own tokens. */
 export const NAV_CSS = `.pnav { display: flex !important; align-items: center; gap: 2px !important; flex-wrap: nowrap !important; margin-left: auto !important; background: var(--sunken, var(--surface2, rgba(127,127,127,.12))); border-radius: 999px; padding: 4px; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; width: auto !important; }
 .pnav > a { text-decoration: none; color: var(--muted, #667085) !important; font: 600 15px/1.2 Inter, system-ui, sans-serif !important; padding: 8px 14px !important; border-radius: 999px; white-space: nowrap; }
 .pnav > a:hover { color: var(--text, #0b1220) !important; }
+.pnav-try { display: inline-flex; align-items: center; flex: none; margin-left: 10px; min-height: 40px; padding: 0 16px; border-radius: 12px; background: var(--accent, #2f6fd6); color: #fff !important; text-decoration: none; font: 650 15px/1.2 Inter, system-ui, sans-serif; white-space: nowrap; }
 .pnav > a.on { color: var(--text, #0b1220) !important; background: var(--surface, var(--panel, #fff)); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 ${MORE_CSS}
 .pnav .pmore > summary { padding: 8px 12px 8px 14px; }
@@ -47,7 +47,10 @@ ${MORE_CSS}
 /* 21 Nov: with "Business" a sixth item, the row and the More menu fit 360 px (pages check). */
 @media (max-width: 370px) { header.top nav.pnav.pnav > a { padding: 8px 5px !important; font-size: 14px !important; } .pnav .pmore > summary { padding: 8px 3px 8px 5px; font-size: 14px; } .pnav .pmore .pmenu { right: 0 !important; max-width: calc(100vw - 24px); } }
 @media (max-width: 340px) { header.top nav.pnav.pnav > a { padding: 8px 5px !important; font-size: 14px !important; } .pnav .pmore > summary { padding: 8px 4px 8px 5px; font-size: 14px; gap: 2px; } }
-@media (max-width: 430px) { .pnav > a, .pnav summary { display: inline-flex !important; align-items: center; min-height: 44px; } }`;
+@media (max-width: 430px) { .pnav > a, .pnav summary { display: inline-flex !important; align-items: center; min-height: 44px; } }
+/* 2 Dec (site audit): the tabs' full names ("For companies", "Purser Cloud") and Security do not fit one phone line:
+   the menu wraps inside the screen instead of widening the page, and Try sits under it on the right. */
+@media (max-width: 640px) { header.top nav.pnav { flex-wrap: wrap !important; justify-content: center; row-gap: 2px !important; max-width: 100%; border-radius: 18px; } .pnav-try { margin: 6px 0 0 auto; } }`;
 
 /** Purser's mark (a feather), the same on every page's brand. */
 const MARK = '<span class="mark"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9"/></svg></span>';

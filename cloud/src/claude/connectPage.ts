@@ -61,6 +61,46 @@ export function clientTabs(origin: string, token = DEMO_CONNECTOR_TOKEN): Client
   ];
 }
 
+/** A browser asks for HTML: an Accept that names text/html (an MCP client names application/json and text/event-stream). */
+export const wantsHtml = (accept: string | null): boolean => /(^|,)\s*text\/html\b/i.test(accept ?? "");
+
+/**
+ * GET /mcp (or /mcp/airwallex) from a browser (site audit, 2 Dec 2026: the 405 came as a download, api.json): a short
+ * page that says what the address is and how to connect, and links to /connect-ai. A program keeps the JSON 405.
+ */
+export function mcpHelpPage(origin: string, path: string): Response {
+  const nonce = randomToken(12);
+  const url = `${origin}${path}`;
+  const what = path !== "/mcp"
+    ? "This address is Purser's Airwallex sandbox as an MCP server: read only, test money. It takes a Claude connector token made in Purser Cloud, not the demo company's public token."
+    : "This address is Purser's MCP server: your AI reads a company's books in Purser (invoices, payments, cash, VAT, what waits for approval). The demo company's public token reads made-up data, no real money.";
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Purser MCP server</title><meta name="description" content="Purser's MCP server address: what it is and how to connect your AI.">${ICON_LINKS}
+<style nonce="${nonce}">
+:root{color-scheme:light dark;--ink:#0b1220;--muted:#4b5567;--line:#e3e6ec;--bg:#f7f8fa;--card:#fff;--accent:#2f6fd6;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--ink:#eef1f6;--muted:#b4bccb;--line:#2a3140;--bg:#0b0f17;--card:#121826;--accent:#8ab4ff;--on:#0b0f17}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:32px 16px 48px}.brand{display:flex;align-items:center;gap:10px;font-weight:750;font-size:18px;margin:0 0 16px}.brand img{width:32px;height:32px;border-radius:9px}
+h1{font-size:26px;line-height:1.2;margin:0 0 10px}p{margin:0 0 14px}.muted{color:var(--muted)}a{color:var(--accent)}
+code{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px 6px;overflow-wrap:anywhere}
+ol{padding-left:22px;margin:0 0 18px}li{margin:0 0 8px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:10px 18px;border-radius:12px;background:var(--accent);color:var(--on);font-weight:650;text-decoration:none}
+.rule{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+</style></head><body><main><div class="brand"><img src="/favicon.svg" alt="" width="32" height="32">Purser</div>
+<h1>This is an MCP server, not a web page</h1>
+<p><code>${esc(url)}</code> speaks the Model Context Protocol (MCP): an AI client such as Claude, ChatGPT, Cursor or VS Code connects to it and sends its requests by POST. A browser opening it has nothing to show, so you see this page.</p>
+<p class="muted">${esc(what)}</p>
+<ol><li>In your AI client, add a custom connector (or MCP server) with the address <code>${esc(url)}</code>.</li>
+<li>Sign in on Purser's page when the client opens it, or send your connector token as <code>Authorization: Bearer …</code>.</li>
+<li>Exact steps and a config to copy for each client are on the connect page.</li></ol>
+<p><a class="btn" href="/connect-ai">Connect your AI</a></p>
+<p class="rule"><b>It reads; it never approves or pays.</b> A connector token made to propose can file a payment proposal; above the CFO's limit only the CFO's Face ID in Purser Cloud approves it.</p>
+<p class="muted"><a href="${esc(MCP_REFERENCE)}" rel="noopener">The MCP reference</a>: every tool, its error codes and the safety model.</p>
+</main></body></html>`;
+  return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", vary: "accept", "x-content-type-options": "nosniff", "referrer-policy": "same-origin",
+    "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` } });
+}
+
 export function connectPage(origin: string): Response {
   const nonce = randomToken(12);
   const tabs = clientTabs(origin);

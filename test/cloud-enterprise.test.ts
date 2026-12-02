@@ -221,6 +221,8 @@ describe("the console", () => {
     const hero = scriptCalls(html, "head").find((args) => args[0] === "t('cs.nav.overview')");
     expect(hero?.[1]).toMatch(/^sw\('as_of',\s*\{\s*name:\s*m\.tenant\.name/);
     expect(hero?.[1]).toMatch(/day:\s*dday\(/);
+    // 2 Dec (site audit): on a phone the rails card (its globe) goes below the work; wider, beside the header as before.
+    expect(hero?.[2]).toMatch(/^net\s*&&\s*!phone\s*\?\s*\[net\]\s*:\s*null$/);
   });
   it("labels the demo's fallback decisions as a simulated month, from its own count (jury, 13 Nov)", async () => {
     expect((await get("/v1/dashboard")).json.agents).toEqual({ decisions: 33, by_fallback: 8 });

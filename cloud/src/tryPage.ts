@@ -927,8 +927,9 @@ screen('invoice',{heading:C.invoice.heading,draw(box,arg){
   // both fields are a skeleton, so a quick click cannot meet empty required fields.
   let ready=false;let gateFields=[];
   // The samples (H3, 12 Nov): until they are in, the button is off (aria-disabled, so a tap still lands) and the cards
-  // are a skeleton; a tap meanwhile is kept and files the first sample once they arrive.
-  let samplesIn=false,queued=false;
+  // are a skeleton; a tap meanwhile is kept and files the first sample once they arrive. 2 Dec (site audit): straight from
+  // the landing card's Start (arg.autoFile) the same: its sample, the first and picked, is filed as soon as it is in.
+  let samplesIn=false,queued=!!(arg&&arg.autoFile);
   const gate=()=>{send.disabled=writing&&!ready;const off=!writing&&!samplesIn;if(off)send.setAttribute('aria-disabled','true');else send.removeAttribute('aria-disabled');send.classList.toggle('queued',off&&queued);for(const f of gateFields)f.classList.toggle('loading',!ready)};
   const choose=(w)=>{writing=w;tA.setAttribute('aria-selected',String(!w));tB.setAttribute('aria-selected',String(w));pick.hidden=w;write.hidden=!w;gate()};
   tA.addEventListener('click',()=>choose(false));tB.addEventListener('click',()=>choose(true));

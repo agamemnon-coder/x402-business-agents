@@ -161,7 +161,7 @@ export function meterHtml(m: Meter): string {
 /** The two meters, from the tiles' values ("3 of 3", "3 of 4"), which the tiles read from their records; in use or not
  *  yet switched on alike, so a product that is switched on keeps its meter. */
 export function metersHtml(tiles: ProductTile[]): string {
-  const of = (t: ProductTile | undefined) => { const v = t?.value ?? "", all = /^All (\d+)$/.exec(v), m = /^(\d+) of (\d+)$/.exec(v); return all ? { done: Number(all[1]), of: Number(all[1]) } : m ? { done: Number(m[1]), of: Number(m[2]) } : null; };
+  const of = (t: ProductTile | undefined) => { const v = t?.value ?? "", all = /^(?:All )?(\d+)$/.exec(v), m = /^(\d+) of (\d+)$/.exec(v); return all ? { done: Number(all[1]), of: Number(all[1]) } : m ? { done: Number(m[1]), of: Number(m[2]) } : null; };
   const ledger = of(tiles.find((t) => t.key === "ledger")), payee = of(tiles.find((t) => t.key === "payee-check"));
   const out = [
     ...(ledger ? [meterHtml({ ...ledger, words: "movements agree with Airwallex's own ledger, to the cent", tone: "ok" })] : []),

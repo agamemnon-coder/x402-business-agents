@@ -106,7 +106,7 @@ export const SIGNIN_CSS = `
 .signed-out .auth label { font-weight: 650; font-size: 14.5px; }
 .signed-out .auth .addr { min-height: 54px; border-radius: 14px; border-color: color-mix(in srgb, var(--accent) 32%, var(--border)); background: color-mix(in srgb, var(--bg) 55%, var(--surface)); }
 .signed-out .auth .addr .field { min-height: 52px; font-size: 16px; background: transparent; }
-.signed-out .auth .addr span { align-self: stretch; display: grid; place-items: center; padding: 0 16px; border-left: 1px solid var(--border); font-size: 15.5px; color: var(--muted); }
+.signed-out .auth .addr span { align-self: stretch; display: grid; place-items: center; padding: 0 16px; border-left: 1px solid var(--border); font-size: 15.5px; color: var(--text); }
 .signed-out .auth .btn.primary.big { width: 100%; min-height: 54px; margin-top: 16px; border-radius: 14px; font-size: 16.5px; font-weight: 700; border: 0;
   background: var(--btn-bg, var(--accent)); color: var(--btn-ink, #fff); box-shadow: 0 16px 34px -14px color-mix(in srgb, var(--accent) 80%, transparent), inset 0 1px 0 rgba(255, 255, 255, .25); transition: transform .15s ease, box-shadow .15s ease, filter .15s ease; }
 .signed-out .auth .btn.primary.big:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.05); box-shadow: 0 20px 40px -14px color-mix(in srgb, var(--accent) 90%, transparent); }

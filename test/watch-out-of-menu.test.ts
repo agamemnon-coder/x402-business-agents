@@ -36,15 +36,16 @@ const toReplayIn = (nav: string) => [...nav.matchAll(/href="([^"]*)"/g)].map((m)
 /** The items of a menu as a visitor reads them: its links, and a fold's header for a fold. */
 const items = (nav: string) => [...nav.replace(/<details\b[\s\S]*?<\/details>/g, (d) => /<summary[^>]*>[\s\S]*?<\/summary>/.exec(d)?.[0] ?? "").matchAll(/<(a|summary)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => textOutsideTags(m[2]!).replace(/\s+/g, " ").trim());
 
-describe("the menu: Home, Try, Proof, and no Watch", () => {
+describe("the menu: Home, Proof, and no Watch (Try a button of its own since 2 Dec)", () => {
   it("in both definitions: the redesign's header and the older pages' navigation", () => {
-    for (const [name, nav] of [["src/redesign/ui.ts", navs(header(null))[0]!], ["src/ui/nav.ts", navHtml(null)]] as const) {
-      expect({ name, first: items(nav).slice(0, 3) }).toEqual({ name, first: ["Home", "Try", "Proof"] });
+    for (const [name, nav] of [["src/redesign/ui.ts", navs(header(null))[0]!], ["src/ui/nav.ts", navs(navHtml(null))[0]!]] as const) {
+      // 2 Dec (site audit): Try left the tabs for a button of its own, after the menu.
+      expect({ name, first: items(nav).slice(0, 2) }).toEqual({ name, first: ["Home", "Proof"] });
       // 21 Nov, redesign (owner): "Business" is a tab of its own before "Cloud": Home, Try, Proof, Business, Cloud, More.
       expect({ name, max: items(nav).length <= 6 }).toEqual({ name, max: true });
       expect({ name, watch: /watch/i.test(nav) }).toEqual({ name, watch: false });
     }
-    expect(NAV_MAIN.map(([key]) => key).slice(0, 3)).toEqual(["home", "try", "proof"]);
+    expect(NAV_MAIN.map(([key]) => key).slice(0, 2)).toEqual(["home", "proof"]);
     expect(JSON.stringify(NAV_MAIN)).not.toMatch(/watch/i);
     // A page under the replay's old tab marks Proof now: the replay itself, and the two old addresses that lead to it.
     for (const key of ["watch", "live", "demo"] as const) expect(navHtml(key)).toContain('<a href="proof" data-nav="proof" class="on" aria-current="page">Proof</a>');
@@ -58,7 +59,7 @@ describe("the menu: Home, Try, Proof, and no Watch", () => {
         for (const nav of navs(html)) expect({ build, name, watch: toReplayIn(nav) }).toEqual({ build, name, watch: null });
         const main = navs(html).find((n) => /aria-label="Main"/.test(n));
         if (!main) continue;
-        expect({ build, name, first: items(main).slice(0, 3) }).toEqual({ build, name, first: ["Home", "Try", "Proof"] });
+        expect({ build, name, first: items(main).slice(0, 2) }).toEqual({ build, name, first: ["Home", "Proof"] });
         // 21 Nov, redesign (owner): six items with "Business".
         expect({ build, name, max: items(main).length <= 6 }).toEqual({ build, name, max: true });
       }

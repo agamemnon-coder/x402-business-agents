@@ -139,11 +139,11 @@ describe("the pages", () => {
       expect(t).toContain(cards.file);
       expect(t).toMatch(/writ(ten|es) [^.]*from the CFO policy/);
     }
-    for (const html of [pages.proof!, pages.airwallex!]) expect(text(html)).toContain("All 3 cards of the main run matched its CFO policy (read 6 Nov)");
+    for (const html of [pages.proof!, pages.airwallex!]) expect(text(html)).toContain("3 cards of the main run matched its CFO policy (read 6 Nov)");
     // /airwallex (Max, 6 Nov): the hash block and one line at the top; every card's side by side in a collapsed fold.
     const controls = /<div class="card"(?: data-rec="[^"]*")?>((?:(?!<div class="card"[ >])[\s\S])*?<details class="fold" id="controls">[\s\S]*?)<\/details><\/div>/.exec(pages.airwallex!)?.[1] ?? "";
     const fold = /<details class="fold" id="controls">[\s\S]*$/.exec(controls)?.[0] ?? "";
-    expect(text(controls.slice(0, controls.length - fold.length)).trim()).toBe("All 3 cards of the main run matched its CFO policy (read 6 Nov)");
+    expect(text(controls.slice(0, controls.length - fold.length)).trim()).toBe("3 cards of the main run matched its CFO policy (read 6 Nov)");
     expect((fold.match(/class="awcard"/g) ?? []).length).toBe(3);
     expect(fold).not.toMatch(/<details[^>]*\sopen/);
     const side = text(pages.airwallex!);

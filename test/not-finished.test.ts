@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { faqs } from "../src/redesign/business.js";
-import { ASVS_DOC, ASVS_SAYS, NOT_FINISHED, NOT_FINISHED_ID, RED_TEAM_RECORD, judgeQuestions, notFinishedMarkdown, redTeamRerun } from "../src/redesign/notFinished.js";
+import { ASVS_DOC, ASVS_SAYS, NOT_FINISHED, NOT_FINISHED_ID, judgeQuestions, notFinishedMarkdown } from "../src/redesign/notFinished.js";
 import { securityPage } from "../src/redesign/security.js";
 import { MOVED } from "../src/servers/dashboard.js";
 import { TOUR_START_HREF } from "../src/redesign/tour.js";
@@ -39,18 +39,21 @@ describe("what is not finished", () => {
 });
 
 describe("the judges' questions", () => {
-  it("say what the red team's figure is, from its record: internal and scripted, not an independent penetration test", () => {
-    const r = JSON.parse(read(RED_TEAM_RECORD)) as { attempts: number; blocked: number; model: string | null };
-    expect(redTeamRerun()).toMatchObject({ attempts: r.attempts, blocked: r.blocked, model: r.model });
-    const a = judgeQuestions().find((q) => q.id === "redteam")!.a;
-    expect(a).toContain("not an independent penetration test");
-    expect(a).toContain(r.blocked === r.attempts ? `All ${r.attempts} were stopped` : `${r.blocked} of ${r.attempts}`);
+  // 2 Dec (one set of headline numbers): the attacks question names the figure Home, /security, /proof and the README
+  // show, the zero-trust harness's attacks on the payment path, read from its report.
+  it("say what the attacks figure is, from its record: internal, simulated rails, not an independent penetration test", () => {
+    const z = JSON.parse(read("docs/zero-trust/report.json")) as { attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number };
+    const q = judgeQuestions().find((x) => x.id === "attacks")!;
+    expect(q.q).toBe(`What does "${z.attacks_stopped} attacks on the payment path stopped" mean?`);
+    expect(q.a).toContain("not an independent penetration test");
+    expect(q.a).toContain(`money moved in ${z.attacks_where_money_moved}`);
+    expect(q.a).not.toMatch(/\bAll \d/);
     expect(judgeQuestions().find((q) => q.id === "asvs")!.a).toMatch(/^No: the document is a self-assessment, not a certification and not an audit\./);
   });
   it("are in the README word for word, as /security and faqs() (src/redesign/business.ts) have them", () => {
     const b = Object.fromEntries(faqs().map((f) => [f.id, f]));
     const j = Object.fromEntries(judgeQuestions().map((f) => [f.id, f]));
-    for (const q of [j.bypass!, b.moat!, b.tools!, b.airwallex!, j.asvs!, j.redteam!, j.cent!]) expect(README).toContain(`- **${q.q}** ${q.a}`);
+    for (const q of [j.bypass!, b.moat!, b.tools!, b.airwallex!, j.asvs!, j.attacks!, j.cent!]) expect(README).toContain(`- **${q.q}** ${q.a}`);
     // The bypass answer is one and the same on both pages.
     expect(b.bypass!.a).toBe(j.bypass!.a);
   });

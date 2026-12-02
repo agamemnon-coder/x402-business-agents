@@ -60,8 +60,10 @@ ul.runs span.go { font: 650 13.5px/1 Inter, system-ui, sans-serif; color: var(--
 .fnext { margin: 26px 0 0; }
 @media (max-width: 640px) {
   .hero { padding: 24px 0 22px; } .len { font-size: 13.5px; padding: 8px 11px; }
-  /* On a phone the labels and the runs are rails too: one row each, swiped, so the page stays short. */
-  ul.labels, ul.runs { margin-left: calc(-1 * var(--gut)); margin-right: calc(-1 * var(--gut)); padding: 0 var(--gut) 8px; display: grid; grid-auto-flow: column; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--gut); scrollbar-width: none; }
+  /* On a phone the labels and the runs are rails too: one row each, swiped, so the page stays short. Each is its own
+     scroller and the containing block of what it holds (position: relative), so the cards' visually hidden "(opens in
+     a new tab)", absolutely positioned, is clipped with them and never widens the page (site audit, 2 Dec). */
+  ul.labels, ul.runs { position: relative; max-width: none; margin-left: calc(-1 * var(--gut)); margin-right: calc(-1 * var(--gut)); padding: 0 var(--gut) 8px; display: grid; grid-auto-flow: column; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--gut); scrollbar-width: none; }
   ul.labels { grid-auto-columns: max-content; } ul.runs { grid-template-columns: none; grid-auto-columns: 82%; }
   ul.labels li, ul.runs li { scroll-snap-align: start; }
 }`;

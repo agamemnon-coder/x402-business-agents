@@ -88,9 +88,9 @@ export const STATUS_JS = `(function () {
     put("st-site", "Up", "good");
     if (quiet) {
       card.setAttribute("data-tone", "quiet");
-      put("st-head", "No live run in progress");
+      put("st-head", "Site up, no live run right now");
       put("st-runner", "Off between runs");
-      put("st-sync", last || "None on record");
+      put("st-sync", last ? last + ", a dated record of the last live run" : "None on record");
       put("st-alarms", n ? codes + " (at last sync)" : b.checked_at == null ? "No report on record" : "None at last sync", n ? "bad" : "");
     } else if (ok) {
       card.setAttribute("data-tone", "ok");
@@ -132,7 +132,27 @@ ul.pl li.grp { border-left: 0; padding-left: 0; color: var(--muted); font-weight
 .ck-wrap { overflow-x: auto; max-width: 100%; }
 table.ck { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 table.ck th, table.ck td { text-align: left; padding: 8px 10px 8px 0; border-top: 1px solid var(--border); vertical-align: top; }
-table.ck thead th { color: var(--muted); font-weight: 600; border-top: 0; }`;
+table.ck thead th { color: var(--muted); font-weight: 600; border-top: 0; }
+.pill.live { color: var(--ok); }
+/* On a phone the checks' table stacks (site audit, 2 Dec: its last column was cut off): one block per address, each
+   value on its own line under its column's name (the cell's data-label). */
+@media (max-width: 640px) {
+  table.ck thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.ck, table.ck tbody, table.ck tr, table.ck th, table.ck td { display: block; width: auto; }
+  table.ck tr { border-top: 1px solid var(--border); padding: 8px 0; }
+  table.ck th, table.ck td { border-top: 0; padding: 3px 0; }
+  table.ck th[scope="row"] { font-size: 15px; }
+  table.ck td { position: relative; padding-left: 8.5em; }
+  table.ck td::before { content: attr(data-label); position: absolute; left: 0; top: 3px; width: 8em; color: var(--muted); font-weight: 600; }
+  table.ck td br { display: none; }
+}`;
+
+/**
+ * What is live and what is a dated record (site audit, 2 Dec: "Last sync 14 Nov" read as a stalled site): the runner
+ * syncs only during a live run, so between runs its last sync is the record of the last one, and says so.
+ */
+export const STATUS_LEAD = "Live: whether the site is up, read when you open this page, and the hourly checks. Dated: the latest live runs and the runner's last sync, each from its record.";
+const LIVE_PILL = `<span class="pill live">Live</span>`;
 
 const line = (label: string, id: string, rowId = "") => `<div${rowId ? ` id="${rowId}" hidden` : ""}><dt>${esc(label)}</dt><dd id="${id}">—</dd></div>`;
 
@@ -149,7 +169,7 @@ function checksCard(mode: StatusMode): string {
     ? `<p>No check results in this copy: the hosted site fills this in from its hourly checks.</p>`
     : `<p>No hourly checks in this offline copy.</p>`;
   const link = mode === "hosted" ? siteLink("status.json", CHECKS_LINK) : outLink(`${SITE_URL}/status`, "The hosted status page");
-  return `<article class="pc card" id="checks"><h2><span class="ic">${icon("clock", 19)}</span>Hourly checks of the public addresses</h2>
+  return `<article class="pc card" id="checks"><h2><span class="ic">${icon("clock", 19)}</span>Hourly checks of the public addresses${mode === "hosted" ? LIVE_PILL : ""}</h2>
     ${CHECKS_START}${inner}${CHECKS_END}
     <div class="links">${link}</div></article>`;
 }
@@ -158,22 +178,22 @@ export function statusPage(mode: StatusMode = "hosted"): string {
   // A partial run (runs.ts PARTIAL_RUNS) is not a live run here either.
   const rows = liveRuns().filter((r) => !r.partial).slice(0, STATUS_RUNS), runs = latestRuns(rows), { pill, groups } = runLabels(rows);
   const now = mode === "hosted"
-    ? `<article class="pc card" id="now" aria-live="polite"><h2><span class="ic">${icon("circle-dot", 19)}</span><span id="st-head">Live status not read yet</span></h2>
-    <dl class="kv">${line("Site", "st-site")}${line("Runner", "st-runner")}${line("Last sync", "st-sync")}${line("Alarms", "st-alarms")}${line("Try agents today", "st-agents", "st-agents-row")}</dl>
+    ? `<article class="pc card" id="now" aria-live="polite"><h2><span class="ic">${icon("circle-dot", 19)}</span><span id="st-head">Live status not read yet</span>${LIVE_PILL}</h2>
+    <dl class="kv">${line("Site", "st-site")}${line("Runner", "st-runner")}${line("Last runner sync", "st-sync")}${line("Alarms", "st-alarms")}${line("Try agents today", "st-agents", "st-agents-row")}</dl>
     <div class="links">${siteLink("health", "The raw answer: /health")}</div></article>`
     : `<article class="pc card" id="now"><h2><span class="ic">${icon("circle-dot", 19)}</span>No live status in this copy</h2>
     <p>It runs on your computer, with no runner behind it.</p>
     <div class="links">${outLink(`${SITE_URL}/status`, "The hosted status page")}</div></article>`;
   const body = `<div class="cols c2">
   ${now}
-  <article class="pc card" id="runs"><h2><span class="ic">${icon("calendar-range", 19)}</span>Latest live runs${pill === null ? "" : `<span class="pill">${esc(pill)}</span>`}</h2>
+  <article class="pc card" id="runs"><h2><span class="ic">${icon("calendar-range", 19)}</span>Latest live runs<span class="pill dated">Dated records</span>${pill === null ? "" : `<span class="pill">${esc(pill)}</span>`}</h2>
     <ul class="pl">${runs.map((r, i) => `${groups && (i === 0 || rows[i]!.money !== rows[i - 1]!.money) ? `<li class="grp">${esc(rows[i]!.money)}</li>` : ""}<li data-rec="${esc(recordPaths(rows[i]!))}"><time datetime="${esc(r.iso)}">${esc(r.day)}</time> <a class="pf" href="${esc(r.href)}" target="_blank" rel="noopener" title="${esc(r.title)}">${esc(r.short)} ↗</a></li>`).join("")}</ul>
     <div class="links">${siteLink(RUNS_URL, RUNS_TITLE)}</div></article>
 </div>
 ${checksCard(mode)}`;
   return productPage({
     key: "status", title: "Status", h1: "Status", label: "Sandbox and testnet only",
-    lead: mode === "hosted" ? "Read live from this site itself." : "An offline copy, with no live status.",
+    lead: mode === "hosted" ? STATUS_LEAD : "An offline copy, with no live status.",
     description: "Purser's status in plain words: whether the site is up and a live run is in progress, the runner's last sync and alarms, and the five latest live runs. Sandbox and testnet only.",
     body, css: STATUS_CSS, ...(mode === "hosted" ? { js: STATUS_JS } : {}),
     source: "Source: this site's own /health (worker/src/core.ts) and each run's record, as /runs lists them (src/redesign/runs.ts).",

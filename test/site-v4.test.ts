@@ -113,7 +113,7 @@ describe("the site after v4", () => {
     // Docs 200 since 12 Nov: four cards, the agent API's tools by name with one short line each, every description folded.
     // Status 90 since 12 Nov: the status lines (empty until /health is read) and the five latest live runs.
     // Status 115 since 19 Nov: the hourly checks' card, its heading, the as-built line with no number and its link (91 as built).
-    Object.assign(budget, { docs: 280 /* +10, review 12 Nov: the KIT note; +35, 13 Nov: the "Connect your AI" card; +35, jury 13 Nov: Purser Cloud as a guest in that card, its link and its folded steps' header (274 as built) */, status: 115 });
+    Object.assign(budget, { docs: 280 /* +10, review 12 Nov: the KIT note; +35, 13 Nov: the "Connect your AI" card; +35, jury 13 Nov: Purser Cloud as a guest in that card, its link and its folded steps' header (274 as built) */, status: 135 /* 2 Dec: +20, the lead says what is live and what is a dated record (site audit) */ });
     // Privacy 340 since 21 Nov (Max: "It must be better and prettier. Make clear, with GDPR etc., that we are EU compliant"):
     // where the data lives, the rights with their routes, the retention lanes and the services with their locations as
     // the inventory states them, and the company line (335 as built). 120 since 20 Nov (outside audit, finding 3.4): four short cards.
@@ -135,7 +135,7 @@ describe("the site after v4", () => {
     // sign-up form (93 as built).
     // 30 Nov (buyer review): +50 for "What you need" and "What we need from you" (three short lines each) and the review
     // links beside the form (Security, Privacy, the DPA template; 163 as built).
-    Object.assign(budget, { business: 170, onePager: 640 });
+    Object.assign(budget, { business: 290 /* 2 Dec: +120, the plans after the pilot and who runs this (site audit) */, onePager: 640 });
     for (const [name, html] of Object.entries(PUBLIC)) expect({ name, over: visibleWords(html) > budget[name]! ? visibleWords(html) : 0 }).toEqual({ name, over: 0 });
   });
 
@@ -158,14 +158,16 @@ describe("the site after v4", () => {
     // The whole list, in the menu's order (src/ui/more.ts): the product pages, then the partner pages.
     // 13 Nov, evening (owner): the product tour and Pricing are out.
     // 21 Nov (the owner's concept): "Business" is a tab of its own, before "Cloud" (expose Business prominently).
-    expect(tabLinks().map((l) => [l.key, tabLabel(l)])).toEqual([["business", "Business"], ["cloud", "Cloud"]]);
+    // 2 Dec (site audit): one name per page, the same in the tabs, the menu and the footer ("For companies", "Purser
+    // Cloud"), and Security promoted to the top row.
+    expect(tabLinks().map((l) => [l.key, tabLabel(l)])).toEqual([["business", "For companies"], ["cloud", "Purser Cloud"], ["security", "Security"]]);
     expect(MORE_LINKS.map((l) => [l.label, l.href])).toEqual([["For companies", "business"], ["Purser Cloud", "https://purser-try.max-31b.workers.dev/"], ["Security", "security"], ["Docs", "docs"], ["Books", "books"], ["Privacy", "privacy"], ["Airwallex", "airwallex"], ["Alta", "alta"], ["Visa", "visa"], ["Claude", "claude"]]);
     // The menu lists a page exactly when the site serves it, so "More" never opens onto a 404 (a page not built yet is
     // left out until it is registered; then the menu must list it).
     // 12 Nov: Purser Cloud is its own deployment (an absolute link), served there, not by this Worker.
     // 21 Nov (Max: "simple and tight"): Purser Cloud is the "Cloud" tab, so the dropdown holds the rest (moreLinks).
     const served = moreLinks().filter((l) => /^https:\/\//.test(l.href) || pageResponse(new Request(`https://x.test/${l.href}`), pages as Pages)?.status === 200).map((l) => l.label);
-    expect(served).toEqual(expect.arrayContaining(["Security", "Airwallex", "Alta", "Visa", "Claude"]));
+    expect(served).toEqual(expect.arrayContaining(["Airwallex", "Alta", "Visa", "Claude"])); // 2 Dec: Security a tab of its own
     expect(served).toEqual(expect.arrayContaining(["Docs"]));
     expect(served).not.toContain("Status"); // 12 Nov (owner): Status left the menu
     for (const [name, html] of Object.entries(PUBLIC)) {
@@ -175,7 +177,9 @@ describe("the site after v4", () => {
       const more = /<details class="pmore"><summary[^>]*>([^<]+)<\/summary><div class="pmenu">([\s\S]*?)<\/div><\/details>$/.exec(nav);
       const tabs = [...nav.slice(0, more ? more.index : nav.length).matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]);
       // 13 Nov (owner): Judge is out of the menu again (it was after Proof that morning).
-      expect({ name, items: [...tabs, more?.[1]] }).toEqual({ name, items: [...(WATCH_IN_MENU ? ["Home", "Watch", "Try", "Proof"] : ["Home", "Try", "Proof"]), ...tabLinks().map(tabLabel), MORE_LABEL] });
+      // 2 Dec (site audit): Try is a button of its own after the menu, never a tab that looks like the current page.
+      expect({ name, items: [...tabs, more?.[1]] }).toEqual({ name, items: [...(WATCH_IN_MENU ? ["Home", "Watch", "Proof"] : ["Home", "Proof"]), ...tabLinks().map(tabLabel), MORE_LABEL] });
+      expect({ name, try: /<\/nav><a class="(?:hdr|pnav)-try" href="[^"]*\/try"[^>]*>Try it<\/a>/.test(html) }).toEqual({ name, try: true });
       expect(MORE_LABEL).toBe("More");
       expect({ name, more: [...(more?.[2] ?? "").matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]) }).toEqual({ name, more: served });
       // The partner pages follow the product pages after one divider; nothing else is in the dropdown.
@@ -276,7 +280,7 @@ describe("the site after v4", () => {
     expect(sp.byClaude).toBe(sp.decisions);
     const proof = pages.proof!;
     expect(proof).toContain(SPLIT_LINE);
-    expect(proof).toContain(`<span class="v"><span data-count="${sp.byClaude}" data-dec="0">${sp.byClaude}</span></span><span class="l">decisions by Claude (${sp.fallbacks} fallbacks)</span>`);
+    expect(proof).toContain(`<span class="v"><span data-count="${sp.byClaude}" data-dec="0">${sp.byClaude}</span></span><span class="l">decisions by Claude in the main run of 3 Nov (${sp.fallbacks} fallbacks)</span>`); // 2 Dec: said under its run's name
     // One canonical set (jury review, 6 Nov, #5): the Alta payments and the card charge, not "82 routine by code".
     const pay = payments(record);
     expect(proof).toContain(`<span class="v"><span data-count="${pay.onChain}" data-dec="0">${pay.onChain}</span></span><span class="l">Alta payments + 1 card charge</span>`);

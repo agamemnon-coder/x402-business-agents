@@ -305,7 +305,7 @@ describe("the console's language, mark and first run", () => {
     expect(brand).toMatch(/<span class="nm">Purser<\/span><\/a>/);
     // 21 Nov (owner: "simple and tight"): Purser Cloud is the menu's "Cloud" tab, here its own address; the console
     // still marks no item (cloud-review, 13 Nov).
-    expect(markup).toContain('<a href="/">Cloud</a>');
+    expect(markup).toContain('<a href="/">Purser Cloud</a>'); // 2 Dec: the tab says the page's one name
     expect(markup).not.toContain('<summary class="on">More</summary>');
     expect(svg("feather", 17)).toContain("<path");
     // Inline, through the page's own icons: the policy stays what it was.

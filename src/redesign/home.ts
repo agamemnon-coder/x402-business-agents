@@ -68,8 +68,7 @@ main.ent section.e-hero { position: relative; padding: 88px 0 80px; overflow: hi
 @media (min-width: 1040px) { .e-hero .h-hero { font-size: clamp(54px, 5vw, 72px); } .e-hero .h-hero span { white-space: nowrap; } }
 .e-hero .h-hero span + span { background: var(--grad-text); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .e-hero .what { margin: 22px 0 0; font-size: 19.5px; line-height: 1.5; color: var(--muted); max-width: 30em; }
-/* The phone's one line under the heading (30 Nov, the owner): shown only where .what is hidden. */
-.e-hero .what-m { display: none; margin: 14px 0 0; font-size: 16px; line-height: 1.45; color: var(--muted); }
+.e-hero p.finalist a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 /* A fact, not an endorsement (30 Nov, the owner): plain text, no logo. */
 .e-hero p.finalist { margin: 18px 0 0; font-size: 14px; line-height: 1.4; color: var(--muted); letter-spacing: .01em; }
 .e-tourgo { margin-top: 28px; }
@@ -179,7 +178,7 @@ p.ask a:hover { text-decoration: underline; }
   .e-hero .wrap { gap: 28px; }
   .e-hero p.cloud { margin-bottom: 14px; padding: 5px 11px; font-size: 11px; letter-spacing: .14em; }
   .e-hero .h-hero { font-size: clamp(34px, 9.6vw, 40px); }
-  .e-hero .what { display: none; } .e-hero .what-m { display: block; }
+  .e-hero .what { margin: 14px 0 0; font-size: 16px; line-height: 1.45; }
   ul.hstats { margin-top: 16px; } ul.hstats b { font-size: 24px; }
   .ctas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 18px; }
   .ctas .btn { width: 100%; justify-content: center; }
@@ -260,7 +259,10 @@ export function homeHeadingHtml(): string {
  * sentence opens the README (test/first-screen.test.ts holds the two equal).
  */
 export const HOME_SUB = IDEA;
-/** On a phone, where HOME_SUB is hidden, one short line under the heading instead (30 Nov, the owner). */
+/**
+ * The one sentence under the heading, on every screen (30 Nov, the owner, on phones; 2 Dec, site audit: on a wide screen
+ * too, the clearer sentence, and it says test money above the fold). HOME_SUB stays the README's opening sentence.
+ */
 export const HOME_SUB_PHONE = "AI agents pay your supplier invoices; above their limit the CFO signs with Face ID. Test money only.";
 /**
  * A fact the owner confirmed (30 Nov): Purser is a finalist of the hackathon. Said as it is, in words: no logo, no
@@ -555,11 +557,10 @@ export function homePage(run: AgentRun = agentRun(), opts: { trySign?: boolean; 
   <div class="copy">
     <p class="eyebrow cloud">${esc(CLOUD_EYEBROW)}</p>
     ${homeHeadingHtml()}
-    <p class="what">${esc(HOME_SUB)}</p>
-    <p class="what-m">${esc(HOME_SUB_PHONE)}</p>
+    <p class="what">${esc(HOME_SUB_PHONE)}</p>
     ${heroStatsHtml()}
     <div class="ctas"><a class="btn primary big start" href="${TRY_URL}">${esc(START)}${icon("arrow-right", 18)}</a><a class="btn big ghost film" href="${esc(FILM_URL)}" target="_blank" rel="noopener">${icon("play", 16)}${esc(WATCH_BUTTON)}</a><a class="btn big ghost pilot" href="${BUSINESS_HREF}">${esc(PILOT_CTA)}${icon("arrow-right", 16)}</a></div>
-    <p class="finalist">${esc(FINALIST_LINE)}</p>
+    <p class="finalist">${esc(FINALIST_LINE)} · <a href="${NOT_FINISHED[0]}">${esc(NOT_FINISHED[1])}</a></p>
   </div>
   ${workflowHtml()}
 </div></section>

@@ -25,7 +25,7 @@ const R = JSON.parse(read("docs/demo/main-run.json")) as Raw;
 const tapFile = readdirSync(new URL("../docs/runs/", import.meta.url)).filter((f) => /^visa-tap-live.*\.json$/.test(f)).sort().pop()!;
 const TAP = JSON.parse(read(`docs/runs/${tapFile}`)) as { reference: { commit: string }; steps: { airwallex: { approved: boolean; failure_reason: string | null } }[] };
 const VAR = JSON.parse(read("docs/evals/autonomy-variation.json")) as { summary: { runs: number; by_claude: number } };
-const RED = JSON.parse(read("docs/redteam/report.json")) as { attempts: number; results: { caught?: string }[] };
+const RED = JSON.parse(read("docs/redteam/report.json")) as { attempts: number; ran_at: string; results: { caught?: string }[] };
 
 /** The figures, counted from the raw records, by the label the pages put next to them. */
 function expected(): Record<string, string | string[]> {
@@ -53,6 +53,9 @@ function expected(): Record<string, string | string[]> {
   return {
     // Proof writes the count, /claude the ratio.
     [`decisions by Claude (${fallbacks} fallbacks)`]: [String(byClaude), `${byClaude}/${decisions}`],
+    // 2 Dec (one set of headline numbers): the main run's own count, said under its name.
+    [`decisions by Claude in the main run of 3 Nov (${fallbacks} fallbacks)`]: [String(byClaude)],
+    "decisions by Claude in the main run": [String(byClaude)],
     "routine payments by code": String(s.flows.filter((f) => !f.refused && (f.kind === "sale" || (f.kind === "upstream" && f.decided.startsWith("code")))).reduce((k, f) => k + n(f), 0)),
     "Face ID decisions": String(faceIds),
     // The main run's stops, all of them (Max, 5 Nov): every refusal row of the record once, with "nothing paid over a
@@ -93,6 +96,8 @@ function expected(): Record<string, string | string[]> {
     "variation runs by Claude": `${VAR.summary.by_claude}/${VAR.summary.runs}`,
     // Stopped before anything moved; the ones only found afterwards are not "stopped" (final review, 4 Nov: "39/39 attacks failed").
     "attacks stopped": `${RED.results.filter((r) => r.caught === "before").length} of ${RED.attempts}`, // jury panel 15 Nov: never "N/N"
+    // 2 Dec (one set of headline numbers): the same first red-team run, its box named with its run and day.
+    [`attacks stopped in the red team's first run, ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(RED.ran_at))}`]: `${RED.results.filter((r) => r.caught === "before").length} of ${RED.attempts}`,
     "audit rows": String(s.audit.rows),
     // Home's tiles (the Home before the v4 animation).
     "decisions made by Claude": `${byClaude}/${decisions}`,

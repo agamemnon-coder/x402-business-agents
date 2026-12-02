@@ -65,7 +65,8 @@ import { noteRequest } from "./try/metrics.js";
 import { stageApproved } from "./try/stage.js";
 import { demoEnd, DEMO_SLUG, ensureDemoCompany, guestSession, isDemoTenant } from "./guest/guest.js";
 import { dashboard } from "./dashboard.js";
-import { claudeRoutes, isClaudePath, isMcpPath, mcpChallenge } from "./claude/routes.js";
+import { claudeRoutes, ICON_PATHS, isClaudePath, isMcpPath, mcpChallenge } from "./claude/routes.js";
+import { mcpHelpPage, wantsHtml } from "./claude/connectPage.js";
 import type { AwxReadPort } from "./claude/awxCodemode.js";
 import { agentsOf, bookingsOf, journalOf, tokenisation } from "./consoleData.js";
 import { partnerRailsOf } from "./partnerRails.js";
@@ -662,7 +663,8 @@ export const ROUTES: Route[] = [
       throw e;
     }
   } },
-  { method: "GET", path: "/v1/openapi.json", summary: "This API, as OpenAPI 3.1.", need: "public", run: async (c) => json(200, openApi(c.env.origin)) },
+  // 2 Dec (speed): the same document for every caller, nothing personal in it: kept five minutes.
+  { method: "GET", path: "/v1/openapi.json", summary: "This API, as OpenAPI 3.1.", need: "public", run: async (c) => { const r = json(200, openApi(c.env.origin)); r.headers.set("cache-control", "public, max-age=300"); return r; } },
   { method: "GET", path: "/v1/openapi.read.json", summary: "The read API alone (every GET a read-scoped key may call), as OpenAPI 3.1.", need: "public", run: async (c) => json(200, openApi(c.env.origin, { readOnly: true })) },
   { method: "GET", path: "/v1/export/csv/{format}/{kind}", summary: "Supplier invoices (kind bills: xero, quickbooks, exact) or ledger journals (kind journals: xero, exact) as a CSV file in that product's import columns; from and to (days) narrow it. A format export, not a live integration: the file is imported by a person.", need: "read", run: async (c) => {
     const [format, kind] = c.params as [string, string];
@@ -1343,6 +1345,15 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (!candidates.length) return err(404, "no such route");
     const hit = candidates.find((x) => x.r.method === req.method);
     if (!hit) {
+      // A browser opening /mcp gets a short help page (./claude/connectPage.ts mcpHelpPage), not a JSON download; an MCP
+      // client's GET (it accepts text/event-stream or JSON, never text/html) keeps the 405 below.
+      if (req.method === "GET" && isMcpPath(url.pathname) && wantsHtml(req.headers.get("accept"))) return mcpHelpPage(env.origin, url.pathname);
+      // HEAD on Purser's icons (a browser's or a checker's favicon probe, site audit 2 Dec): the GET's headers, no body.
+      const icon = req.method === "HEAD" && ICON_PATHS.includes(url.pathname) ? candidates.find((x) => x.r.method === "GET" && x.r.need === "public") : undefined;
+      if (icon) {
+        const got = await icon.r.run({ env, req, url, now, params: icon.p!, caller: null, db: null, audit } as Ctx);
+        return new Response(null, { status: got.status, headers: got.headers });
+      }
       // Allow (RFC 9110 section 15.5.6): the methods this path takes.
       const methods = [...new Set(candidates.map((x) => x.r.method))];
       const refused = err(405, `use ${methods.join(" or ")}`);

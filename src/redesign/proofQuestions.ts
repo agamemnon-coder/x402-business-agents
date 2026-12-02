@@ -139,9 +139,9 @@ export const tileDay = (t: WallTile) => (t.asOf ? shortDay(t.asOf) : "as built")
  */
 export type FigShape = { kind: "ring"; f: number } | { kind: "meter"; f: number } | { kind: "pair"; a: number; b: number } | { kind: "drop"; a: number; b: number } | { kind: "icon"; name: string };
 const num = (s: string) => Number(s.replace(/,/g, ""));
-export function figShape(t: Pick<WallTile, "fig" | "label" | "tag">): FigShape {
+export function figShape(t: Pick<WallTile, "fig" | "label" | "tag" | "whole">): FigShape {
   const f = t.fig.trim();
-  if (/^(?:All [\d,]+|Both)$/.test(f)) return { kind: "ring", f: 1 };
+  if (t.whole || /^(?:All [\d,]+|Both)$/.test(f)) return { kind: "ring", f: 1 };
   let m = /^([\d,]+) of ([\d,]+)$/.exec(f);
   if (m && num(m[2]!) > 0) return { kind: "ring", f: Math.min(1, num(m[1]!) / num(m[2]!)) };
   m = /^([\d,]+)$/.exec(f);

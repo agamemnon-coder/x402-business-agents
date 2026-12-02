@@ -19,6 +19,7 @@ import { mcpAnswer } from "./mcp.js";
 import type { AwxReadPort } from "./awxCodemode.js";
 import { awxMcpAnswer } from "./awxCodemodeMcp.js";
 import { ICON_ICO, ICON_PNG_180, ICON_PNG_512, ICON_SVG } from "../../../src/ui/brand/icons.gen.js";
+import { ICON_VERSION } from "../../../src/ui/brand/mark.js";
 import { type FetchDoc, authorizationServer, authorizeAsk, consent, consentPage, exchange, OAuthRefused, protectedResource, registerClient } from "./oauth.js";
 
 export interface ClaudeCtx {
@@ -48,9 +49,15 @@ export const AWX_MCP_PATH = "/mcp/airwallex";
 export const isClaudePath = (p: string): boolean => isMcpPath(p) || p === "/connect-ai" || p.startsWith("/oauth/") || p.startsWith("/.well-known/oauth-") || ICON_PATHS.includes(p);
 
 /** Purser's mark (src/ui/brand/icons.gen.ts, the site header's, the same bytes the site serves): what a browser tab, a home screen and a connector show. */
-const ICON_PATHS = ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/icon.png"];
+export const ICON_PATHS = ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/icon.png"];
 const bytes = (b64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
-const icon = (body: string | Uint8Array<ArrayBuffer>, type: string) => new Response(body, { status: 200, headers: { "content-type": type, "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
+/**
+ * 2 Dec (site audit, speed): an icon asked for with the current version (?v=ICON_VERSION, the query every icon link
+ * carries) is kept a year, immutable; anything else a day. test/cloud-cache-headers.test.ts holds ICON_VERSION to the
+ * icons' bytes, so a changed icon cannot keep its old version.
+ */
+export const iconCache = (url: URL): string => (url.searchParams.get("v") === ICON_VERSION ? "public, max-age=31536000, immutable" : "public, max-age=86400");
+const icon = (body: string | Uint8Array<ArrayBuffer>, type: string, url: URL) => new Response(body, { status: 200, headers: { "content-type": type, "cache-control": iconCache(url), "x-content-type-options": "nosniff" } });
 export { iconsOf } from "../brand.js";
 
 /** What a 401 at /mcp says, so a client finds where to sign in (RFC 9728 section 5.1). */
@@ -118,10 +125,10 @@ export function claudeRoutes<C extends ClaudeCtx>(kit: ClaudeKit<C>): ClaudeRout
     } },
 
     { method: "GET", path: "/connect-ai", summary: "How to connect each AI client (Claude, ChatGPT, Cursor, VS Code, Gemini CLI, Windsurf) to /mcp: a tab per client with an exact config or a one-click install link.", need: "public", run: async (c) => connectPage(c.env.origin) },
-    { method: "GET", path: "/favicon.ico", summary: "Purser's icon (ICO, 32 and 48 px).", need: "public", run: async () => icon(bytes(ICON_ICO), "image/x-icon") },
-    { method: "GET", path: "/favicon.svg", summary: "Purser's icon (SVG).", need: "public", run: async () => icon(ICON_SVG, "image/svg+xml") },
-    { method: "GET", path: "/apple-touch-icon.png", summary: "Purser's icon for a home screen (PNG, 180 px).", need: "public", run: async () => icon(bytes(ICON_PNG_180), "image/png") },
-    { method: "GET", path: "/icon.png", summary: "Purser's icon (PNG, 512 px): the MCP server's and the OAuth sign-in's.", need: "public", run: async () => icon(bytes(ICON_PNG_512), "image/png") },
+    { method: "GET", path: "/favicon.ico", summary: "Purser's icon (ICO, 32 and 48 px).", need: "public", run: async (c) => icon(bytes(ICON_ICO), "image/x-icon", c.url) },
+    { method: "GET", path: "/favicon.svg", summary: "Purser's icon (SVG).", need: "public", run: async (c) => icon(ICON_SVG, "image/svg+xml", c.url) },
+    { method: "GET", path: "/apple-touch-icon.png", summary: "Purser's icon for a home screen (PNG, 180 px).", need: "public", run: async (c) => icon(bytes(ICON_PNG_180), "image/png", c.url) },
+    { method: "GET", path: "/icon.png", summary: "Purser's icon (PNG, 512 px): the MCP server's and the OAuth sign-in's.", need: "public", run: async (c) => icon(bytes(ICON_PNG_512), "image/png", c.url) },
 
     { method: "GET", path: "/.well-known/oauth-protected-resource", summary: "OAuth protected resource metadata (RFC 9728) for /mcp: this cloud is its authorization server.", need: "public", run: async (c) => json(200, protectedResource(c.env.origin)) },
     { method: "GET", path: "/.well-known/oauth-protected-resource/mcp", summary: "The same metadata at the path RFC 9728 derives from /mcp.", need: "public", run: async (c) => json(200, protectedResource(c.env.origin)) },
