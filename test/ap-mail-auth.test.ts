@@ -1,4 +1,4 @@
-// Mail authentication on the runner's invoice intake (src/ap/mailAuth.ts, src/ap/inbox.ts ingestEmail). An invoice that
+// Mail authentication on the runner's invoice intake (src/lib/mailAuth.ts, src/ap/inbox.ts ingestEmail). An invoice that
 // comes in as an e-mail (the cloud's mail pulled by the runner, a mailbox, a saved .eml) is checked for who sent it from
 // the SPF, DKIM and DMARC results its receiving server wrote (Authentication-Results, ARC-Authentication-Results; RFC
 // 8601 / 8617). Fixtures only: no DNS, no network. What is held to:
@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { ingestEmail, type InboxDeps } from "../src/ap/inbox.js";
-import { mailAuthOptions, mailAuthRecord, senderAuthOf, TRUSTED_AUTHSERV } from "../src/ap/mailAuth.js";
+import { mailAuthOptions, mailAuthRecord, senderAuthOf, TRUSTED_AUTHSERV } from "../src/lib/mailAuth.js";
 import { apInvoice, apInvoices } from "../src/ap/store.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";

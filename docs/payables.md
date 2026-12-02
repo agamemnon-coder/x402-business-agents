@@ -115,7 +115,7 @@ Paid Airi purchases are booked by the ledger feed like a card charge (default ex
 Anyone can e-mail a company's payables address, and the From line is whatever the sender typed. So an invoice that comes
 in by e-mail is checked for who sent it, from the results the receiving mail server wrote into the message
 (`Authentication-Results`, RFC 8601, and `ARC-Authentication-Results`, RFC 8617). Purser does no DNS lookup of its own:
-it reads what the receiving server found. One implementation, `src/ap/mailAuth.ts`, serves Purser Cloud's Worker
+it reads what the receiving server found. One implementation, `src/lib/mailAuth.ts`, serves Purser Cloud's Worker
 (`cloud/src/mailAuth.ts` re-exports it) and the runner's intake (`ingestEmail` in `src/ap/inbox.ts`).
 
 - **Whose result counts.** The newest result only: the highest ARC instance, else the topmost Authentication-Results.

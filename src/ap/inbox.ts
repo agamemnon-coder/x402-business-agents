@@ -27,7 +27,7 @@ import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./cod
 import { needsNote, writeReviewNote } from "./review.js";
 import { parseApFallback } from "./reading.js";
 import { parseEml } from "./eml.js";
-import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "./mailAuth.js";
+import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
 import { isPdf, pdfText } from "./pdfText.js";
 import { documentText } from "./docText.js";
 import { looksLikeXml, receivePeppol, type PeppolResult } from "./peppol.js";
@@ -318,7 +318,7 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
 /** Raw e-mail bytes (a saved .eml, or a mailbox poller): each PDF attached is filed, with the sender and subject. */
 export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions } = {}): Promise<IngestResult[]> {
   const mail = parseEml(raw);
-  // Who sent it (src/ap/mailAuth.ts): the receiving server's SPF, DKIM and DMARC results, recorded on each document it
+  // Who sent it (src/lib/mailAuth.ts): the receiving server's SPF, DKIM and DMARC results, recorded on each document it
   // files; a fail holds the invoice for a person (senderFinding), a pass lowers nothing. A verdict the caller already
   // read (Purser Cloud's Worker, from Cloudflare's results: sender_auth) is kept as it is.
   const auth = meta.sender_auth !== undefined ? { mail_auth: meta.sender_auth } : mailAuthRecord(raw, opts.mailAuth ?? mailAuthOptions());
