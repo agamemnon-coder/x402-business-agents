@@ -15,6 +15,10 @@ From `v1.2.0` on, every release is numbered with [Semantic Versioning 2.0.0](htt
 - **MINOR** for new functionality that keeps those interfaces working.
 - **PATCH** for fixes only, security fixes included.
 
+**The owner's choice for now (2 December 2026):** releases go up by PATCH (`v1.6.1`, `v1.6.2`, …) until the owner
+moves to `v1.7.0`, even when a release adds functionality that strict SemVer would number as MINOR. Each release's notes
+say what is new, so nothing is hidden by the number.
+
 The two tags before it, `v1.0-submission` (8 November 2026) and `v1.1-submission` (15 November 2026), are milestone tags
 of the hackathon submission, not SemVer; they stay as submitted and are never moved or re-released. `package.json` and
 `server.json` (the MCP Registry entry) carry the same version as the tag; release.yml refuses to release a tag that is
