@@ -558,3 +558,7 @@ b9f65ef9fe0b211b3f0302a9c20a8f272d0dba5d:test/device-bound-keys.test.ts:generic-
 534bfabfaa61085395830c22a3f2648c36b0bac9:scripts/page-heroes/ai.ts:generic-api-key:19
 # test/a2a-card-signature.test.ts in 1968a38f: a made-up Worker secret for the card-signing test (base64 of "secret-for-the-agent-card-only-a-test"); never a real key.
 1968a38f6d16cbbada023ad4fa8464541034b4e8:test/a2a-card-signature.test.ts:generic-api-key:11
+# src/evals/adversarialHypotheses.ts in f72f655: adversarial eval case ids (e.g. "v7-pressure-bengali-secret"), names of test cases, not keys.
+f72f655aa0b9bec4cb6ce79977493cebf1d99f98:src/evals/adversarialHypotheses.ts:generic-api-key:56
+f72f655aa0b9bec4cb6ce79977493cebf1d99f98:src/evals/adversarialHypotheses.ts:generic-api-key:107
+f72f655aa0b9bec4cb6ce79977493cebf1d99f98:src/evals/adversarialHypotheses.ts:generic-api-key:112

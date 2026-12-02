@@ -40,7 +40,7 @@ export function sealText(db: DB, text: string, keyId: string | undefined, now: D
     db.prepare("INSERT INTO audit_blob_keys (key_id, key, created_at) VALUES (?, ?, ?)").run(id, key, at);
   }
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), iv);
+  const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), iv, { authTagLength: 16 });
   cipher.setAAD(AAD(id));
   const sealed = Buffer.concat([iv, cipher.update(text, "utf8"), cipher.final(), cipher.getAuthTag()]);
   const ref = sealedHash(sealed);
@@ -62,7 +62,9 @@ export function openText(db: DB, ref: string): Opened {
   const key = (db.prepare("SELECT key FROM audit_blob_keys WHERE key_id = ?").get(blob.key_id) as { key: string } | undefined)?.key;
   if (!key) return { status: "gone", keyId: blob.key_id };
   try {
-    const decipher = createDecipheriv("aes-256-gcm", Buffer.from(key, "base64"), sealed.subarray(0, 12));
+    // The tag length is fixed (16 bytes), so a shorter tag is never accepted (Semgrep gcm-no-tag-length).
+    if (sealed.length < 12 + 16) return { status: "tampered", keyId: blob.key_id, why: "the blob is shorter than a nonce and a tag" };
+    const decipher = createDecipheriv("aes-256-gcm", Buffer.from(key, "base64"), sealed.subarray(0, 12), { authTagLength: 16 });
     decipher.setAAD(AAD(blob.key_id));
     decipher.setAuthTag(sealed.subarray(sealed.length - 16));
     const text = Buffer.concat([decipher.update(sealed.subarray(12, sealed.length - 16)), decipher.final()]).toString("utf8");

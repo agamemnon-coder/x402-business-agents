@@ -12,6 +12,7 @@ import {
   eraseAuditText, isErasableRef, readAuditText, readablePayload, verifyErasables,
 } from "../src/audit/erasable.js";
 import { auditChainRefusal } from "../src/audit/intact.js";
+import { openText, sealedHash } from "../src/audit/seal.js";
 import { audit, verifyAuditChain } from "../src/audit/log.js";
 import { agentTraces } from "../src/dashboard/trace.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -112,6 +113,19 @@ describe("erasable text beside the audit chain", () => {
     db.exec("DROP TRIGGER audit_log_no_update");
     db.prepare("UPDATE audit_log SET payload_json = ? WHERE seq = ?").run(JSON.stringify({ said: { erasable: ref2 } }), one.seq);
     expect(verifyAuditChain(db)).toMatchObject({ ok: false, seq: one.seq });
+  });
+
+  it("opens no blob whose GCM tag is short: a 4-byte tag under a matching reference is tampered, never intact", () => {
+    const db = openDb(":memory:");
+    const one = audit(db, "support", "agent.run", "a", { said: "First." }, undefined, { offChain: ["said"] });
+    const ref = (payloadOf(db, one.seq).said as { erasable: string }).erasable;
+    const { key_id, sealed } = db.prepare("SELECT key_id, sealed FROM audit_blobs WHERE sha256 = ?").get(ref) as { key_id: string; sealed: string };
+    const full = Buffer.from(sealed, "base64");
+    // The same nonce and ciphertext with the tag cut to 4 bytes, filed under its own hash, as a forger would.
+    const short = full.subarray(0, full.length - 12);
+    db.prepare("INSERT INTO audit_blobs (sha256, key_id, sealed, created_at) VALUES (?, ?, ?, ?)").run(sealedHash(short), key_id, short.toString("base64"), "2026-12-02T00:00:00Z");
+    expect(openText(db, sealedHash(short)).status).toBe("tampered");
+    expect(openText(db, sealedHash(full.subarray(0, 20))).status).toBe("gone");
   });
 
   it("leaves a row written before as it was: its text is on the chain and read as it stands", () => {

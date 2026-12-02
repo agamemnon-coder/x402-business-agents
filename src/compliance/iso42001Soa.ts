@@ -76,7 +76,7 @@ export function soaMarkdown(rows: readonly SoaRow[] = SOA): string {
   L.push(`Every Annex A reference control of ISO/IEC 42001:2023, as of ${SOA_AS_OF}: ${rows.length} controls, ${n("applied")} applied, ${n("excluded")} excluded with the reason, ${n("gap")} gaps. "Applied" names the Purser controls ([controls.md](controls.md)) and documents that apply it; it does not say they are sufficient. Where the control map has a row for the same Annex A control, a test holds the two to each other (\`test/compliance-iso42001-soa.test.ts\`).`, "");
   L.push(`> [!NOTE]`, `> ${HONEST_LINE}`, "");
   L.push("| Control | Title | Decision | Purser controls | How, or why not | Documents |", "|---|---|---|---|---|---|");
-  for (const r of rows) L.push(`| ${r.id} | ${r.title} | ${DECISION_WORDS[r.decision]} | ${r.controls.join(", ") || "none"} | ${r.how.replace(/\|/g, "\\|")} | ${r.docs.map(link).join(", ")} |`);
+  for (const r of rows) L.push(`| ${r.id} | ${r.title} | ${DECISION_WORDS[r.decision]} | ${r.controls.join(", ") || "none"} | ${r.how.replace(/\\/g, "\\\\").replace(/\|/g, "\\|")} | ${r.docs.map(link).join(", ")} |`);
   L.push("");
   return L.join("\n");
 }
