@@ -132,7 +132,7 @@ a.hdr-try[aria-current="page"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--
 /* "Built on Airwallex": beside the brand from 760 px, else on its own line under the header. */
 ${BUILT_ON_CSS}
 .awx-row { display: none; }
-@media (max-width: 759px) { header.top .awx-h { display: none; } .awx-row { display: flex; justify-content: center; padding: 10px 16px 0; } }`;
+@media (max-width: 1023px) { header.top .awx-h { display: none; } .awx-row { display: flex; justify-content: center; padding: 10px 16px 0; } } /* 2 Dec: under 1024 px the badge takes its own line, so the six items and Try fit beside the brand (pages check, 768 px) */`;
 
 export const CSS = `${TOKENS}
 @media (min-width: 720px) { :root { --gut: 32px; } }
