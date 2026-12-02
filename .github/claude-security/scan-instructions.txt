@@ -1,0 +1,21 @@
+Purser moves money on a company's behalf (test money only today: the Airwallex sandbox, the Alta testnet). An AI agent
+proposes a payment; above the CFO's limit the CFO signs SHA-256 of the exact terms with a passkey; the executor pays
+only terms whose hash matches the signature. Look first, and hardest, at changes that could:
+
+1. Pay without a valid signature over the exact terms: the terms hash (terms_sha256), the WebAuthn challenge
+   SHA-256("purser/approve/v1" || terms_sha256), the execution guard re-checking the hash, the signature and the window
+   (src/policy/approvals.ts, src/policy/signedApproval.ts, src/passkey/, cloud/src/engine/).
+2. Pay twice: the payout row written SUBMITTING before the call, the request id derived from the company key and the
+   bill (src/payouts/requestId.ts), adoption only of exactly this payout after an ambiguous answer, compare-and-set
+   writes, the resume after a crash (src/policy/saga.ts, src/engine/host.ts, cloud/src/engine/object.ts).
+3. Let one company see or act on another's data: tenant ids in Purser Cloud queries (cloud/src), Durable Object routing,
+   API keys and their scopes, sessions, OAuth tokens for /mcp.
+4. Weaken who may approve: approval keys, their cooling-off, four eyes, step-up assertions, owner recovery by two
+   platform admins, the veto during cooling-off (cloud/src/auth.ts, cloud/src/recovery.ts, cloud/src/engine/routes.ts).
+5. Let untrusted text act: supplier invoice text, memos and webhook bodies reach Claude agents and MCP clients; they must
+   stay data, never instructions, and never reach a shell, SQL or HTML without escaping.
+6. Trust a webhook body: Airwallex and relay webhooks are signed (HMAC-SHA256); status and amounts must come from reading
+   the bank's object, never from the body.
+7. Leak a secret: API keys, signing keys, the relay token, passkey private material, in logs, errors or responses.
+
+Name the file and line, the concrete input that triggers it, and what money or data it would reach.
