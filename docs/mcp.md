@@ -24,6 +24,23 @@ Per-client steps (ChatGPT, Cursor, VS Code, Gemini CLI, Windsurf), OAuth and tok
 [connect-claude.md](connect-claude.md). The code: [`cloud/src/claude/mcp.ts`](../cloud/src/claude/mcp.ts) and
 [`cloud/src/claude/resources.ts`](../cloud/src/claude/resources.ts).
 
+## Ask it anything about the books
+
+What to ask, and the tool or prompt that answers (demo company: made-up data, test money):
+
+| Ask | Answered by |
+|---|---|
+| "What needs my Face ID this week?" | `needs_face_id` prompt, `pending_approvals` |
+| "Give me the CFO weekly brief" | `cfo_weekly_brief` prompt |
+| "Why was invoice AP-0404 held?" | `get_invoice`, `explain_payment` |
+| "How much cash do we have, and what goes out in 30 days?" | `cash_position`, `cash_outlook` prompt |
+| "Spend by supplier this month" | `spend_breakdown` |
+| "Prepare the payment for this invoice" | `propose_invoice_payment` (a token made to propose): filed for the CFO |
+| "Pay it now" | `route_money_out`: says why it can't, and who can (the CFO, with Face ID) |
+
+Coming, planned: agents from other companies carrying a portable mandate the CFO signed (an SD-JWT over RFC 9421 HTTP
+signatures), and a native signer app ([roadmap-v2.md](roadmap-v2.md)).
+
 ```mermaid
 flowchart LR
   subgraph CL["Your AI"]

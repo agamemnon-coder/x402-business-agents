@@ -14,4 +14,21 @@ Purser shows with its own icon and offers five ready-made prompts: *CFO weekly b
 
 Since 13 November, and live on that address: the server speaks MCP 2026-07-28 as well as the older revisions, with read tools for cash and its projection, what waits for approval, the CFO's policy in plain words, spend by agent or supplier, VAT, a payment's audit trail and one payment explained (14 then, 15 since `route_money_out`), the books as resources, sign-in by Client ID Metadata Document for ChatGPT and Claude, and a page per client at `/connect-ai` with one-click links for Cursor and VS Code. Checked with the MCP Inspector against a local cloud; ChatGPT, Cursor, VS Code, Gemini CLI and Windsurf are described from their own documentation. Connections to other systems, read or export only (signed webhooks, Slack and Teams message formats, Xero, QuickBooks and Exact CSV, the read API's OpenAPI), each labelled live or format export: [docs/connections.md](connections.md).
 
+## Ask it anything about the books
+
+What to ask, and the tool or prompt that answers (demo company: made-up data, test money):
+
+| Ask | Answered by |
+|---|---|
+| "What needs my Face ID this week?" | `needs_face_id` prompt, `pending_approvals` |
+| "Give me the CFO weekly brief" | `cfo_weekly_brief` prompt |
+| "Why was invoice AP-0404 held?" | `get_invoice`, `explain_payment` |
+| "How much cash do we have, and what goes out in 30 days?" | `cash_position`, `cash_outlook` prompt |
+| "Spend by supplier this month" | `spend_breakdown` |
+| "Prepare the payment for this invoice" | `propose_invoice_payment` (a token made to propose): filed for the CFO |
+| "Pay it now" | `route_money_out`: says why it can't, and who can (the CFO, with Face ID) |
+
+Coming, planned: agents from other companies carrying a portable mandate the CFO signed (an SD-JWT over RFC 9421 HTTP
+signatures), and a native signer app ([roadmap-v2.md](roadmap-v2.md)).
+
 Every other way in or out of Purser (the payment rails, the API and its webhooks, no-code tools, accounting, Peppol, chat), each with its label and a quickstart: [Connect Purser to anything](integrations/README.md).
