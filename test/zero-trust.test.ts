@@ -3304,7 +3304,8 @@ describe("the report: docs/zero-trust.md and docs/zero-trust/report.json", () =>
     const links = [...page.matchAll(/\]\(([^)#]+)\)/g)].map((m) => m[1]!);
     expect(links.length).toBeGreaterThan(10);
     // (Its own report.json aside: the first test here holds that file, and the command writes it after this run.)
-    for (const l of links.filter((x) => !REPORT_JSON.endsWith(x))) expect(existsSync(new URL(l, repo(REPORT_MARKDOWN))), l).toBe(true);
+    // (The header's badges and CI link point outside the repository since 2 December: scripts/page-heroes/trust.ts.)
+    for (const l of links.filter((x) => !REPORT_JSON.endsWith(x) && !/^https:\/\//.test(x))) expect(existsSync(new URL(l, repo(REPORT_MARKDOWN))), l).toBe(true);
   });
 
   it("keeps the pending rows apart, in no count", (ctx) => {
@@ -3373,15 +3374,18 @@ describe("the report: docs/zero-trust.md and docs/zero-trust/report.json", () =>
     // The depth is never called independent layers: one break-in can fail several.
     expect(page).not.toMatch(/independent layers/);
     // Two minutes for a CFO: the part that is not folded stays short.
-    expect(words(first), "the first screen, in words").toBeLessThanOrEqual(520);
+    // The prose under the header (2 December: the header and its picture, scripts/page-heroes/trust.ts, are navigation, not reading).
+    expect(words(first.slice(first.indexOf("</picture>"))), "the first screen, in words").toBeLessThanOrEqual(520);
     // Below it everything is folded: outside the folds only the line that says when the matrix was run.
-    const outside = unfolded(page.slice(first.length)).trim();
+    // Since 2 December each fold has a heading the header's jump links land on (scripts/page-heroes/trust.ts).
+    const outside = unfolded(page.slice(first.length)).split("\n").filter((l) => !l.startsWith("## ")).join("\n").trim();
     expect(outside).toBe(`Matrix run on ${AT.date}, at commit \`${AT.commit}\`.`);
     expect(page.split("<details>").length).toBe(page.split("</details>").length);
     expect(page.split("<summary>").length - 1).toBe(9);
     // Plain words: nothing gendered for an anonymous person, and no record's placeholder read as a tag.
     expect(page).not.toMatch(/\b(he|she|his|her|him)\b/i);
-    expect(strayTags(uncommented(page))).toEqual([]);
+    // The header and its picture (HTML since 2 December, scripts/page-heroes/trust.ts) aside.
+    expect(strayTags(uncommented(page.slice(page.indexOf("</picture>") + "</picture>".length)))).toEqual([]);
   });
 
   it("escapes a backslash in a table cell before the pipe, so a text cannot break out of its cell", (ctx) => {
@@ -3404,7 +3408,8 @@ describe("the report: docs/zero-trust.md and docs/zero-trust/report.json", () =>
     };
     walk(r);
     const all = texts.join("\n");
-    const page = uncommented(renderMarkdown(r));
+    // The header's HTML and badge image URLs (2 December, scripts/page-heroes/trust.ts) carry sizes and colours, not figures; their alt texts stay in.
+    const page = uncommented(renderMarkdown(r)).replace(/<[^>]*>/g, " ").replace(/\(https:\/\/[^)\s]*\)/g, "()");
     const printed = [...new Set([...page.matchAll(/\d+(?:[.,]\d+)*/g)].map((m) => m[0]))];
     expect(printed.length).toBeGreaterThan(20);
     for (const n of printed) expect(numbers.has(n) || all.includes(n), `${n} is printed on the page and is nowhere in the report`).toBe(true);
