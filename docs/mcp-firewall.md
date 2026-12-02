@@ -100,7 +100,7 @@ By name, unless the configuration says otherwise (`src/mcpFirewall/classify.ts`)
 
 | The name | Class | Examples |
 |---|---|---|
-| a read verb first (get, list, search, read, find, show …) and no write word | **read**: passes | `get_balance`, `list_payments`, `list_beneficiaries` |
+| a read verb first (get, list, search, read, find, show …), no write word, no second action (`and`, `then`) and no money verb (pay, wire …) after it | **read**: passes | `get_balance`, `list_payments`, `list_beneficiaries` |
 | a money word (transfer, payout, payment, pay, wire, remit, disburse, withdraw, refund) | **money**: held | `create_transfer`, `pay_invoice`, `initiate_payment` |
 | a payee word (beneficiary, payee, recipient, counterparty, creditor) | **payee**: held | `add_beneficiary`, `update_payee` |
 | any other write word (create, update, delete, close, freeze, approve …) | **blocked** | `close_account`, `update_limits` |
@@ -140,6 +140,8 @@ The terms (kind `mcp_firewall_call`) the CFO signs:
 
 - **It guards only calls that go through it.** An AI client (or a person, or a script) that also has the upstream's own
   credentials, or another route to it, is not stopped. Give the AI client the firewall and nothing else.
+- **It trusts the upstream to do what its tool names say.** A `get_balance` that moves money is not stopped; nor is a
+  neutral name the upstream marks read only. List such tools under `block` (or `money`) in the configuration.
 - **The idempotency key is a request, not a guarantee from the upstream.** It travels in `_meta`; an upstream that does
   not read it will not deduplicate on it. Purser's own guarantee is its ledger: it forwards an approved call once and
   never resends a lost one.

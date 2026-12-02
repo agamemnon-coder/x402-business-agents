@@ -1,5 +1,6 @@
 // Which tools of a third-party finance MCP server the approval firewall passes, holds or blocks (docs/mcp-firewall.md).
-//   read     forwarded as is: a read verb first (get, list, search …) and no write word anywhere in the name;
+//   read     forwarded as is: a read verb first (get, list, search …), no write word anywhere in the name, and no
+//            second action ("and", "then") or money verb (pay, wire …) after it;
 //   money    held for the CFO: a word that moves money (transfer, payout, payment, pay, wire …);
 //   payee    held for the CFO: a word that names a payee (beneficiary, payee, recipient, counterparty, creditor);
 //   blocked  never forwarded: any other write-looking name, and a neutral name the upstream does not mark read only.
@@ -43,6 +44,9 @@ const WRITE = new Set(["create", "update", "delete", "remove", "add", "set", "se
   "convert", "exchange", "trade", "buy", "sell", "order", "move", "edit", "modify", "change", "register", "enroll", "enrol", "link", "unlink",
   "revoke", "rotate", "reset", "upload", "import", "run", "start", "stop", "invoke", "make", "do", "topup", "top", "fund", "sweep", "settle",
   "capture", "void", "block", "unblock", "activate", "deactivate", "enable", "disable", "grant", "assign", "replace", "upsert", "save"]);
+/** Words that make a name more than one action ("get_and_transfer"), or a money word that is only ever a verb: never a read. */
+const COMPOUND = new Set(["and", "then", "or", "plus", "also"]);
+const MONEY_VERBS = new Set(["pay", "wire", "remit", "disburse", "withdraw"]);
 
 /** A tool name's words: camelCase, snake_case, kebab-case and dots split, lower case. */
 export function nameWords(name: string): string[] {
@@ -57,7 +61,8 @@ export function classifyTool(tool: UpstreamTool, cfg: FirewallConfig): ToolClass
   if (cfg.read?.includes(n)) return "read";
   const words = nameWords(n);
   const write = words.some((w) => WRITE.has(w));
-  const readFirst = words.length > 0 && READ_VERBS.has(words[0]!) && !write;
+  const rest = words.slice(1);
+  const readFirst = words.length > 0 && READ_VERBS.has(words[0]!) && !write && !rest.some((w) => COMPOUND.has(w) || MONEY_VERBS.has(w));
   const a = tool.annotations ?? {};
   const markedWrite = a.readOnlyHint === false || a.destructiveHint === true;
   if (readFirst) return markedWrite ? "blocked" : "read";

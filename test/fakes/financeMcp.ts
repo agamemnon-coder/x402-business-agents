@@ -8,7 +8,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from "@model
 
 export interface ReceivedCall { name: string; arguments: Record<string, unknown> | undefined; meta: Record<string, unknown> | undefined }
 
-const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object" as const, properties, required });
+const obj = (properties: Record<string, object>, required: string[] = []) => ({ type: "object" as const, properties, required });
 
 export const FAKE_TOOLS: Tool[] = [
   { name: "get_balance", description: "The account's balances (test money).", inputSchema: obj({ currency: { type: "string" } }) },

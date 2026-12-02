@@ -18,6 +18,11 @@ describe("classifyTool: what passes, what is held, what is blocked", () => {
     for (const n of ["create_transfer", "transfer", "payout", "createPayout", "pay_invoice", "pay", "initiate_payment", "send_wire", "make_payment"]) expect({ n, c: cls(n) }).toEqual({ n, c: "money" });
   });
 
+  it("does not take a compound or a money verb after a read verb as a read", () => {
+    for (const n of ["get_and_transfer", "list_then_pay", "getAndPayInvoice", "check_or_wire", "fetch_and_withdraw"]) expect({ n, c: cls(n) }).toEqual({ n, c: "money" });
+    for (const n of ["get_transfer", "get_payment_status", "list_refunds", "get_payout"]) expect({ n, c: cls(n) }).toEqual({ n, c: "read" });
+  });
+
   it("holds tools that change payees", () => {
     for (const n of ["add_beneficiary", "update_payee", "createBeneficiary", "delete_payee", "set_recipient"]) expect({ n, c: cls(n) }).toEqual({ n, c: "payee" });
   });

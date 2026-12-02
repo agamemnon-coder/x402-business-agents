@@ -160,21 +160,26 @@ export function mcpFirewall(o: FirewallOptions) {
     try { aSha = argsSha(args); } catch (e) { return refused(`Blocked by Purser's approval firewall: the arguments cannot be canonicalised (${message(e)}). Nothing was forwarded or filed.`, { forwarded: false, blocked: true }); }
     const callSha = sha256Hex(`purser:mcp-firewall:call:1\n${upstreamSha}\n${name}\n${aSha}`);
     const at = now();
-    const row = db.prepare("SELECT * FROM mcp_firewall_calls WHERE call_sha256 = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(callSha) as CallRow | undefined;
-    if (row) {
-      const p = db.prepare("SELECT status, terms_sha256, expires_at FROM proposals WHERE proposal_id = ?").get(row.proposal_id) as { status: string; terms_sha256: string; expires_at: string };
-      const live = Date.parse(p.expires_at) > at.getTime();
-      if (p.status === "PENDING_APPROVAL" && live) return heldAnswer(row.proposal_id, p.terms_sha256, p.status);
-      if (p.status === "APPROVED") return forward(row);
-      if (p.status === "EXECUTED" || row.state === "FORWARDED") {
-        return refused(`Refused by Purser's approval firewall: this exact call was already forwarded once under ${row.proposal_id} (idempotency key ${row.idempotency_key}); a replay is never forwarded. Change the call (a new reference) to file a new payment for the CFO.`, { forwarded: false, replay: true, proposal_id: row.proposal_id });
+    // The look-up and the filing in one write lock: two firewalls on one ledger never file the same call twice.
+    let toForward: CallRow | null = null;
+    const decided = db.transaction((): ToolResult | null => {
+      const row = db.prepare("SELECT * FROM mcp_firewall_calls WHERE call_sha256 = ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(callSha) as CallRow | undefined;
+      if (row) {
+        const p = db.prepare("SELECT status, terms_sha256, expires_at FROM proposals WHERE proposal_id = ?").get(row.proposal_id) as { status: string; terms_sha256: string; expires_at: string };
+        const live = Date.parse(p.expires_at) > at.getTime();
+        if (p.status === "PENDING_APPROVAL" && live) return heldAnswer(row.proposal_id, p.terms_sha256, p.status);
+        if (p.status === "APPROVED") { toForward = row; return null; }
+        if (p.status === "EXECUTED" || row.state === "FORWARDED") {
+          return refused(`Refused by Purser's approval firewall: this exact call was already forwarded once under ${row.proposal_id} (idempotency key ${row.idempotency_key}); a replay is never forwarded. Change the call (a new reference) to file a new payment for the CFO.`, { forwarded: false, replay: true, proposal_id: row.proposal_id });
+        }
+        if (p.status === "EXECUTING" || p.status === "FAILED" || row.state === "FORWARDING") {
+          return refused(`Refused by Purser's approval firewall: ${row.proposal_id} was being forwarded and its outcome is not known. It is never resent; a person checks the upstream.`, { forwarded: false, proposal_id: row.proposal_id, status: p.status });
+        }
+        // Rejected, expired, superseded or closed: this call needs new terms and a new signature.
       }
-      if (p.status === "EXECUTING" || p.status === "FAILED" || row.state === "FORWARDING") {
-        return refused(`Refused by Purser's approval firewall: ${row.proposal_id} was being forwarded and its outcome is not known. It is never resent; a person checks the upstream.`, { forwarded: false, proposal_id: row.proposal_id, status: p.status });
-      }
-      // Rejected, expired, superseded or closed: this call needs new terms and a new signature.
-    }
-    return file(name, c, args, aSha, callSha, fields.fields, at);
+      return file(name, c, args, aSha, callSha, fields.fields, at);
+    }).immediate();
+    return decided ?? forward(toForward!);
   }
 
   function file(name: string, c: "money" | "payee", args: Record<string, unknown>, aSha: string, callSha: string, f: { amount: string | null; currency: string | null; payee: string; reference: string | null }, at: Date): ToolResult {
