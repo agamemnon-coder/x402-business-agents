@@ -34,6 +34,7 @@ import { checkpoint, step } from "../policy/saga.js";
 import { authorize } from "../policy/principals.js";
 import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
 import { hashFirst } from "../policy/hashFirst.js";
+import { signerStopped } from "../policy/signedApproval.js";
 import { withRationale } from "../payouts/rationale.js";
 
 export interface InvoicePaymentResult {
@@ -281,6 +282,10 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
   // is checked again on a fresh balance first, as a supplier payment's re-run does; the precondition skipped it because
   // the payout step had begun (outside audit 2.4, 20 November). Refused, the row stays SUBMITTING, its euros under way.
   if (existing) {
+    // Should-fix 3 (2 Dec): a payout that may have gone out is adopted on the signatures it began on, never sent again on
+    // them once a key behind them stopped (revoked, replaced, its person erased): the row stays SUBMITTING, looked up.
+    const keyStopped = signerStopped(db, t.proposal_id);
+    if (keyStopped) throw new Error(`the approval key that signed ${t.proposal_id} stopped since (${keyStopped}); nothing is found at Airwallex under ${t.transfer_request_id} and nothing is sent again on it: the payout stays open and is looked up, a person whose key is active signs a new proposal`);
     const why = await floorReason(db, rail, t);
     if (why) throw new Error(why);
   }

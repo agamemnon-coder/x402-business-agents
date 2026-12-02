@@ -47,6 +47,7 @@ import { proposePolicyChange } from "../executors/policyChange.js";
 import { policyValue } from "../policy/rules.js";
 import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js";
 import { isBlocked } from "../policy/blocked.js";
+import { payoutUnderWay } from "../policy/signedApproval.js";
 import { challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
 import { phonePhrases, t } from "../ui/i18n.js";
 import { syncVault, type YearIndex } from "../vault/build.js";
@@ -1068,7 +1069,9 @@ export class EngineHost {
    * that still waits for its second (second_factors, src/policy/secondKey.ts), is closed (NEEDS_REAPPROVAL, terminal,
    * audited as proposal.needs_reapproval with the reason). Nothing is paid and nothing is deleted: the factor and
    * signature rows stay on record, the invoice can be filed again and someone whose key is active signs it. One that is
-   * executing is left alone (the money may be moving). One transaction, which the caller's revoke joins (a nested one).
+   * executing is left alone (the money may be moving), and so is one that FAILED with a payout that may have gone out
+   * (should-fix 3: a lost answer left its row SUBMITTING; src/policy/signedApproval.ts payoutUnderWay), whose retry or
+   * the reconciliation adopts exactly that payout. One transaction, which the caller's revoke joins (a nested one).
    * Answers the proposals closed.
    */
   private voidSignedBy(credentialIds: string[], why: string, now: Date): string[] {
@@ -1088,11 +1091,15 @@ export class EngineHost {
         WHERE f.credential_id IN (${marks}) AND p.status = 'PENDING_APPROVAL' ORDER BY p.proposal_id`);
       const closed: string[] = [];
       const detail = { error: `signed by an approval key that stopped before it ran (${why}); a person whose key is active signs it again`, key_stopped: why };
+      // A FAILED one whose payout may have gone out (a lost answer left its row SUBMITTING) is left alone, as one that is
+      // executing is: the money may have moved, and its retry or the reconciliation adopts exactly that payout.
+      const mayHavePaid = (id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string } | undefined)?.status === "FAILED" && payoutUnderWay(db, id) !== null;
       for (const id of [...new Set([...signed, ...firsts, ...factors])].sort()) {
+        if (mayHavePaid(id)) continue;
         if (closeAsStale(db, id, detail, {}, now)) closed.push(id);
         // A signed batch's lines were approved with it: they go back with it.
         const lines = (db.prepare("SELECT bl.proposal_id FROM batch_lines bl JOIN proposals l ON l.proposal_id = bl.proposal_id WHERE bl.batch_id = ? AND l.status IN ('APPROVED', 'FAILED') ORDER BY bl.position").all(id) as { proposal_id: string }[]).map((r) => r.proposal_id);
-        for (const line of lines) if (closeAsStale(db, line, { ...detail, batch: id }, {}, now)) closed.push(line);
+        for (const line of lines) if (!mayHavePaid(line) && closeAsStale(db, line, { ...detail, batch: id }, {}, now)) closed.push(line);
       }
       return closed;
     })();

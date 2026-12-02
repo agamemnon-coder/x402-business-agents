@@ -286,6 +286,20 @@ describe("the engine's reconciliation of its open payouts at Airwallex (EngineHo
     expect(after.acts.reconcilable()).toBe(1);
   });
 
+  it("D, not at Airwallex yet and the key that signed it stopped since: the resume sends nothing again on that signature (should-fix 3)", async () => {
+    const c = await company();
+    const after = await diedAfterCreate(c);
+    c.awxFake.transfers.length = 0; // Airwallex lists nothing under the request_id
+    after.db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(c.phone.credentialId);
+    const made = creates(c.calls);
+    expect((await after.acts.resume()).resumed).toEqual([{ id: c.p.id, outcome: expect.stringMatching(/approval key that signed .* stopped since .*revoked.*nothing is sent again/) as string }]);
+    expect(creates(c.calls)).toBe(made);
+    expect(c.awxFake.transfers).toHaveLength(0);
+    expect(statusOf(after.db, c.p.id)).toBe("FAILED");
+    // Still open: looked up at the next reconciliation, never closed blind.
+    expect(after.db.prepare("SELECT status, transfer_id FROM transfers").all()).toEqual([{ status: "SUBMITTING", transfer_id: null }]);
+  });
+
   it("nothing open: a company paid on the simulated bank (/try's stand-in) is never read; a payout PAID more than the window ago is not read again", async () => {
     const sim = await company({ airwallex: false });
     expect(await sim.acts.approve(sim.sign(sim.p))).toMatchObject({ status: "approved", settled: { transfer_status: "PAID" } });

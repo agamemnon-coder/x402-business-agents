@@ -204,6 +204,49 @@ export function policyApprovalCheck(db: DB, proposalId: string, opts: { signatur
   return { ok: true, limit };
 }
 
+/** A payout row in one of these states sent nothing, or what it sent came back: no money of it is out. */
+const NOTHING_OUT = ["CANCELLED", "FAILED", "RETURNED", "REFUNDED"];
+
+/**
+ * 2 Dec (money-path review, should-fix 3): the request id of a payout of this proposal that may have sent money, or null.
+ * A payment that finished FAILED after a lost answer keeps its payout row SUBMITTING: the transfer may exist at the
+ * bank. Any row under the request id its signed terms name (or a replacement of it; for a batch, under any of its
+ * lines') that is not in a state that sent nothing (NOTHING_OUT) counts. Such a payment is treated like one that is
+ * EXECUTING: a key that stops does not send it back (src/engine/host.ts voidSignedBy), and its signatures stand for its
+ * retry, which adopts exactly that payout and, with the signer's key stopped, never sends it again (signerStopped).
+ */
+export function payoutUnderWay(db: DB, proposalId: string): string | null {
+  const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string } | undefined;
+  if (!p) return null;
+  const rid = (json: string): string | null => {
+    try { const r = (JSON.parse(json) as { transfer_request_id?: unknown }).transfer_request_id; return typeof r === "string" && r ? r : null; } catch { return null; }
+  };
+  const ids = [rid(p.terms_json)];
+  if (p.kind === BATCH_KIND) {
+    for (const l of db.prepare("SELECT l.terms_json FROM batch_lines bl JOIN proposals l ON l.proposal_id = bl.proposal_id WHERE bl.batch_id = ?").all(proposalId) as { terms_json: string }[]) ids.push(rid(l.terms_json));
+  }
+  const marks = NOTHING_OUT.map(() => "?").join(", ");
+  const row = db.prepare(`SELECT request_id FROM transfers WHERE (request_id = ? OR replaces_request_id = ?) AND status NOT IN (${marks}) ORDER BY rowid LIMIT 1`);
+  for (const id of ids) {
+    if (!id) continue;
+    const r = row.get(id, id, ...NOTHING_OUT) as { request_id: string } | undefined;
+    if (r) return r.request_id;
+  }
+  return null;
+}
+
+/**
+ * Whether the keys behind `proposalId`'s passkey approval stopped since they signed: why, or null (also for an approval
+ * by code). The signatures of a payment whose payout may have gone out stand for adopting that payout, never for sending
+ * it again: an executor about to resend a payout a later run finds nothing of asks this first.
+ */
+export function signerStopped(db: DB, proposalId: string): string | null {
+  const p = proposalOf(db, proposalId);
+  const a = approvalOf(db, proposalId);
+  if (!p || !a || a.method !== "passkey") return null;
+  return passkeyRefusal(db, p, a, true);
+}
+
 /**
  * Why the approval on record for `proposalId` does not stand on what only its approver could have made, or null when it
  * does (see the top of this file). Reads the ledger and verifies signatures; writes nothing.
@@ -214,8 +257,11 @@ export function approvalSignatureRefusal(db: DB, proposalId: string): string | n
   if (!p || !a) return `${proposalId} has no approval`;
   if (a.method === "passkey") {
     // Not begun yet (approved, held, blocked, failed before it paid): only active keys' signatures count (verifiedSigners).
+    // A FAILED payment whose payout may have gone out (should-fix 3) keeps them, as an executing one does: its retry
+    // adopts exactly that payout, and never sends it again on a stopped key (signerStopped, in the executors).
     const status = (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
-    return passkeyRefusal(db, p, a, status !== "EXECUTING" && status !== "EXECUTED");
+    const begun = status === "EXECUTING" || status === "EXECUTED" || (status === "FAILED" && payoutUnderWay(db, proposalId) !== null);
+    return passkeyRefusal(db, p, a, !begun);
   }
   if (a.method === POLICY_METHOD) {
     const c = policyApprovalCheck(db, proposalId, { signature: true });
