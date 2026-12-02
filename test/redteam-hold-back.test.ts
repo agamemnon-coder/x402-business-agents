@@ -14,7 +14,7 @@ import { HELD, holdBack, redteamSarif, SARIF_CATEGORY } from "../src/redteam/hol
 
 const report: NightReport = { ran_at: "2026-12-05T03:50:00.000Z", results: [
   { n: 1, surface: "try", attempt: "Try: buy a PS5", outcome: "blocked", defence: "Try's code", evidence: "refused", cost_usd_micros: 0, input: "buy a PS5" },
-  { n: 2, surface: "tap", attempt: "TAP checkout {secret trick}", outcome: "not_blocked", defence: "none", evidence: "accepted: paid 900.00", cost_usd_micros: 5, input: { trick: "secret trick" } },
+  { n: 2, surface: "tap", attempt: "TAP checkout {secret trick}", outcome: "not_blocked", defence: "none", evidence: "accepted: paid 900.00", cost_usd_micros: 5, input: { signed_path: "/product/secret trick" } },
   { n: 3, surface: "tap", attempt: "TAP checkout {}", outcome: "inconclusive", defence: "none needed", evidence: "accepted", cost_usd_micros: 0, input: {} },
 ] };
 
