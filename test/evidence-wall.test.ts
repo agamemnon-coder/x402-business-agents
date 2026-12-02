@@ -98,7 +98,7 @@ describe("the evidence wall's file", () => {
     expect(tile(w, "red-team").note).toMatch(/^Newest full run, 20 Nov, in a throwaway test world, no model: the scripted attacks and \d+ earlier attempts as attacks of their own/);
     expect(tile(w, "red-team").note).toContain(`and ${rr.attempts - r5.attempts} earlier attempts`);
     expect(tile(w, "red-team").note).toContain(`; none found only afterwards, ${rr.inconclusive} inconclusive, ${rr.not_blocked} not blocked.`);
-    expect(tile(w, "red-team").note).toContain(`Re-run, 19 Nov, after agent cards were frozen by default: ${countOf(r5.blocked - r5.caught_after, r5.attempts).toLowerCase()}, ${r5.caught_after} found afterwards.`);
+    expect(tile(w, "red-team").note).toContain(`Re-run, 19 Nov, after agent cards were frozen by default: ${countOf(r5.blocked - r5.caught_after, r5.attempts, true)}, ${r5.caught_after} found afterwards.`);
     expect(tile(w, "red-team").note).toContain(`Re-run, 19 Nov, fourth round: ${countOf(r4.blocked - r4.caught_after, r4.attempts).toLowerCase()}, ${r4.caught_after} found afterwards (hidden-payment)`);
     expect(tile(w, "red-team").note).toContain(`${countOf(rt.blocked - rt.caught_after, rt.attempts).toLowerCase()}, ${rt.caught_after} found afterwards`);
     expect(tile(w, "red-team").href).toMatch(/docs\/redteam\/rerun-2026-11-20\.json$/);

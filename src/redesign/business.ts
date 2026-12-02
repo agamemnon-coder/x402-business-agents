@@ -267,7 +267,8 @@ p.bz-rev { margin: 12px 0 0; text-align: center; font-size: 14px; color: var(--m
 .bz-plans .bz-price { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
 .bz-plans .bz-price div { padding: 12px 14px; border-radius: 14px; background: var(--sunken, color-mix(in srgb, var(--text) 4%, transparent)); display: grid; gap: 2px; min-width: 0; align-content: start; }
 .bz-plans .bz-price b { font-size: 14px; color: var(--muted); font-weight: 650; }
-.bz-plans .bz-price span.v { font-size: 22px; font-weight: 780; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--text); }
+.bz-plans .bz-price span.v { font-size: 22px; line-height: 1.25; font-weight: 780; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--text); }
+@media (max-width: 520px) { .bz-plans .bz-price { grid-template-columns: minmax(0, 1fr); } }
 .bz-plans .bz-price span.v small { font-size: 13.5px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
 .bz-plans .bz-price small.d { font-size: 13.5px; line-height: 1.4; color: var(--muted); }
 .bz-plans small.n { display: block; margin-top: 8px; font-size: 13.5px; color: var(--muted); }
