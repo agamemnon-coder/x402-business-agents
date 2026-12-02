@@ -3,8 +3,9 @@
 // outside the lint script; linted, it had 8 errors (unused values and needless escapes). It is linted like the rest now.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import config from "../eslint.config.js";
 
+// The flat config, as eslint loads it (a plain JavaScript module, so read through its URL: it has no type declarations).
+const config = (await import(new URL("../eslint.config.js", import.meta.url).href) as { default: unknown }).default;
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: Record<string, string> };
 
 describe("npm run lint", () => {

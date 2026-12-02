@@ -45,7 +45,7 @@ const ON = homePage(undefined, { trySign: true }), OFF = homePage();
 // The site's pages, built once per environment for the whole file: each build takes 1-2 s, and six of them, one per test,
 // ran a test past CI's 5 s on a busy runner (28 Nov). The tests only read them.
 const built = new Map<string, ReturnType<typeof buildPages>>();
-const pagesFor = (env: Record<string, string>) => {
+const pagesFor = (env: Record<string, string | undefined>) => {
   const k = JSON.stringify(env);
   if (!built.has(k)) built.set(k, buildPages(env as NodeJS.ProcessEnv));
   return built.get(k)!;

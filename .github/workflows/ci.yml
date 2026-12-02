@@ -28,7 +28,9 @@ concurrency:
 # into the run's summary (with coverage, per area and against its floors, on every run, pull requests too since 2 Dec) and fails
 # unless every part passed. The browser jobs (judge, try-walk, webkit, firefox) are skipped when a pull request
 # changes documentation only (job changes, scripts/ci-changes.ts); a job skipped by its `if:` reports itself as passed,
-# so their required checks still report, and when changes fails they run anyway.
+# so their required checks still report, and when changes fails they run anyway. Since 2 December judge's browser checks
+# run in three groups side by side (judge-browser) and the job named judge passes when they did, or were skipped for
+# documentation only.
 jobs:
   # Documentation only? Read from the pull request's file list by the base branch's copy of scripts/ci-changes.ts (the
   # pull request cannot change the rule that skips its own checks). A push to main or a run by hand runs everything.
