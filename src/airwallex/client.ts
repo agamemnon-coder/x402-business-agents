@@ -6,7 +6,7 @@
 import { redactSecrets } from "../lib/redact.js";
 import { AirwallexBudgetSpent, budgetFromEnv } from "./callBudget.js";
 import { ACCOUNT_ID } from "./platform.js";
-import { airwallexOAuthConfig, airwallexOAuthOn, cloudTargetFromEnv } from "../cloudsync/connections.js";
+import { airwallexOAuthConfig, airwallexOAuthOn, cloudTargetFromEnv } from "../lib/cloudTokens.js";
 import { assertRoleKeys, checkScope, ROLE_ENV, type AirwallexRole } from "./keyScopes.js";
 import { apiVersionHeader } from "./apiVersion.js";
 
@@ -23,7 +23,7 @@ export const AIRWALLEX_FEE_CODES: ReadonlySet<string> = new Set(["fee_unknown", 
 
 /**
  * A company's own access token for its connected Airwallex account (OAuth, docs/real-customers.md): handed to this
- * runner by Purser Cloud for this company only (src/cloudsync/connections.ts). With it the client never logs in with an
+ * runner by Purser Cloud for this company only (src/lib/cloudTokens.ts). With it the client never logs in with an
  * API key and never acts on behalf of another account: the token itself names the account.
  */
 export interface AirwallexAccessToken {
