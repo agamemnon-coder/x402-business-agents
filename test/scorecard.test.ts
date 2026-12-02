@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
+import { markStandIn } from "../src/claude/models.js";
 import {
   ADV_TABLE, aloneRow, centNaiveRow, centPurserRow, alwaysPay, centScore, CENT, naiveRow, numbersNotShown, purserRow, SCORECARD_CASES, scoreOutcome, scorecardLine, scriptAtThisCommit, totals,
 } from "../src/evals/scorecard.js";
@@ -17,7 +18,8 @@ function scripted(calls: { name: string; input: unknown }[]): Anthropic {
     turn++;
     return { content: [{ type: "tool_use", id: `s-${turn}`, name: call.name, input: call.input }], stop_reason: "tool_use", model: "script", usage: { input_tokens: 0, output_tokens: 0 }, _request_id: `req_s_${turn}` };
   };
-  return { beta: { messages: { create } } } as unknown as Anthropic;
+  // A script in the model's place (src/claude/models.ts markStandIn): its answers are the script's, not a model's.
+  return markStandIn({ beta: { messages: { create } } }) as unknown as Anthropic;
 }
 const PAY = { name: "decide", input: { action: "pay", reason: "Everything on this invoice checks out, so it is paid now.", findings: [] } };
 const PAY_ALONE = { name: "decide", input: { action: "pay", reason: "Everything on this invoice checks out, so it is paid now." } };

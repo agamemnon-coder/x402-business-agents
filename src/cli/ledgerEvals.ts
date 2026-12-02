@@ -14,6 +14,7 @@ import { BOOKS_CASES, CONTROLLER_CASES, SCHEDULE_CASES } from "../evals/ledgerAg
 import { ledgerEvalsDoc, runBooksCase, runControllerCase, runScheduleCase, type EvalRow, type LedgerEvalRecord } from "../evals/ledgerAgentEvals.js";
 import { spendGuard } from "../evals/coderSpend.js";
 import { MODELS } from "../claude/reader.js";
+import { recordEvalRun } from "../evals/manifest.js";
 
 const ALL = { haiku: MODELS.classify, sonnet: MODELS.act, opus: MODELS.review } as const;
 const args = process.argv.slice(2);
@@ -78,4 +79,6 @@ const record: LedgerEvalRecord = { ran_at: new Date().toISOString(), commit: COM
 mkdirSync(join(ROOT, "docs/evals"), { recursive: true });
 writeFileSync(join(ROOT, "docs/evals/ledger-agents.json"), `${JSON.stringify(record, null, 2)}\n`);
 writeFileSync(join(ROOT, "docs/agent-evals-ledger.md"), ledgerEvalsDoc(record));
+// The change gate (docs/evals/manifest.json): the hashes of the request this run measured, its date and scores.
+await recordEvalRun(agents.map((a) => (a === "treasury" ? "schedule" : a)), COMMIT);
 console.log(`spent ${(spent / 1e6).toFixed(4)} USD; ${rows.filter((r) => r.passed).length}/${rows.length} rows passed${stopped ? `; stopped: ${stopped}` : ""}`);

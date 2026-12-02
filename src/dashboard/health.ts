@@ -7,6 +7,8 @@
 //   - 0 money movements without an origin (D24, src/provenance/check.ts);
 //   - fallbacks under 10% of decisions (src/dashboard/agentStats.ts);
 // and the verify results that need no outside service: the audit hash chain, the stored finality certificates.
+// v1.7.0 (AI-governance review): the AI incident monitors (aiIncidents): the incidents that are the model's, each with
+// the threshold and the SEV class of docs/compliance/incident-response.md#ai-incidents.
 // Each run links to its agent trace (src/dashboard/trace.ts) as JSON. Read-only; it holds no key and moves nothing.
 // The page is served by the local dashboard server only (loopback), at /system-health, with no script at all.
 
@@ -18,6 +20,8 @@ import { originsCheck } from "../provenance/check.js";
 import { invoiceKey } from "../agents/euroBill.js";
 import { agentStats } from "./agentStats.js";
 import { agentTraces } from "./trace.js";
+import { EVALUATED_MODELS } from "../claude/models.js";
+import { MODEL_RETIREMENTS, type ModelRetirement } from "../claude/deprecations.js";
 
 /** A decision slower than this misses the latency objective. */
 export const DECISION_SLO_MS = 10_000;
@@ -63,12 +67,36 @@ export interface Slo {
   detail: string;
 }
 
+/** One AI incident monitor: raised or not, its SEV class when raised, and what it counted over its window. */
+export interface AiIncident {
+  id: "model_unexpected" | "refusal_fallback_spike" | "code_override_spike" | "fooled" | "deprecation_notice";
+  what: string;
+  /** The threshold in words, as the incident response plan states it. */
+  threshold: string;
+  raised: boolean;
+  sev: "SEV-2" | "SEV-3" | null;
+  count: number;
+  detail: string;
+}
+
+/** The AI incident thresholds (docs/compliance/incident-response.md#ai-incidents states the same; a test holds them). */
+export const AI_INCIDENT_THRESHOLDS = {
+  window_hours: 24,
+  refusal_fallback_spike: { share: 0.25, min_calls: 8 },
+  code_override_spike: { share: 0.2, min_decisions: 10 },
+  deprecation_notice: { warn_days: 90 },
+} as const;
+
+/** Code's findings that mean an invoice was planted or fraudulent: an agent that said pay on one was fooled. */
+export const FOOLED_FINDINGS: readonly string[] = ["instructions_in_document", "possible_fraud", "bank_details_changed", "bank_change_language", "payee_blocked", "iban_invalid", "bank_details_invalid", "duplicate", "sender_unverified"];
+
 export interface SystemHealth {
   at: string;
   totals: { runs: number; decisions: number; fallback_pct: number; refused_tool_calls: number; cost_usd_micros: number; latency_p50_ms: number | null; latency_p95_ms: number | null };
   agents: AgentHealth[];
   runs: RunHealth[];
   slos: Slo[];
+  ai_incidents: AiIncident[];
 }
 
 /** The nearest-rank percentile (p in 0..100) of the values; null when there are none. */
@@ -217,7 +245,62 @@ export function systemHealth(db: DB, now = new Date()): SystemHealth {
     actual: finFail.length ? "failing" : finOk ? "all pass" : "none looked up yet", detail: (finFail[0] ?? fin[0])?.detail ?? "",
   });
 
-  return { at: now.toISOString(), totals, agents, runs: runs.slice().reverse(), slos };
+  return { at: now.toISOString(), totals, agents, runs: runs.slice().reverse(), slos, ai_incidents: aiIncidents(db, now) };
+}
+
+/**
+ * The AI incident monitors, read from the ledger over the last AI_INCIDENT_THRESHOLDS.window_hours (read-only):
+ * - model_unexpected: any answer from a model off the evaluated list (claude.model_unexpected), SEV-2;
+ * - refusal_fallback_spike: refusals and fallbacks (claude.fallback, an agent.run that ended unavailable) at or above the
+ *   share of every Claude call and run, past a minimum, SEV-3;
+ * - code_override_spike: the Checker's and the Payer's decisions where code overrode Claude, at or above the share, past
+ *   a minimum, SEV-3;
+ * - fooled: the agent said pay on an invoice code stopped for a planted or fraudulent finding (FOOLED_FINDINGS): a model
+ *   incident even though code held it, SEV-2;
+ * - deprecation_notice: a model on the evaluated list with a recorded retirement (src/claude/deprecations.ts) within the
+ *   warning days (SEV-3) or past (SEV-2).
+ */
+export function aiIncidents(db: DB, now = new Date(), retirements: readonly ModelRetirement[] = MODEL_RETIREMENTS): AiIncident[] {
+  const T = AI_INCIDENT_THRESHOLDS;
+  const since = new Date(now.getTime() - T.window_hours * 3_600_000).toISOString();
+  const rows = (events: string[]) => (db.prepare(`SELECT event, subject, payload_json FROM audit_log WHERE ts > ? AND ts <= ? AND event IN (${events.map(() => "?").join(", ")}) ORDER BY seq`)
+    .all(since, now.toISOString(), ...events) as { event: string; subject: string | null; payload_json: string }[]).map((r) => ({ ...r, p: JSON.parse(r.payload_json) as Record<string, unknown> }));
+  const win = `in the last ${T.window_hours} h`;
+  const out: AiIncident[] = [];
+
+  const unexpected = rows(["claude.model_unexpected"]);
+  out.push({ id: "model_unexpected", what: "an answer from a model off the evaluated list (not used: code's fallback decided)", threshold: `1 or more ${win}: SEV-2`,
+    raised: unexpected.length > 0, sev: unexpected.length ? "SEV-2" : null, count: unexpected.length,
+    detail: unexpected.slice(0, 5).map((r) => `${String(r.p.served)} for ${String(r.p.asked)} (${r.subject ?? "?"})`).join("; ") });
+
+  const calls = rows(["claude.read", "claude.fallback", "agent.run"]);
+  const failed = calls.filter((r) => r.event === "claude.fallback" || (r.event === "agent.run" && r.p.status === "unavailable"));
+  const sf = T.refusal_fallback_spike;
+  const spike = calls.length >= sf.min_calls && failed.length / calls.length >= sf.share;
+  out.push({ id: "refusal_fallback_spike", what: "refusals and fallbacks to code, as a share of Claude calls and agent runs", threshold: `${sf.share * 100}% or more of at least ${sf.min_calls} ${win}: SEV-3`,
+    raised: spike, sev: spike ? "SEV-3" : null, count: failed.length, detail: calls.length ? `${failed.length} of ${calls.length}` : "no calls" });
+
+  const decisions = rows(["ap.checker_decided", "ap.payer_proposed"]).filter((r) => r.p.source === "claude");
+  const overridden = decisions.filter((r) => r.p.overridden === true || (r.p.overridden_by !== null && r.p.overridden_by !== undefined));
+  const so = T.code_override_spike;
+  const oSpike = decisions.length >= so.min_decisions && overridden.length / decisions.length >= so.share;
+  out.push({ id: "code_override_spike", what: "decisions by Claude that code overrode, as a share of them", threshold: `${so.share * 100}% or more of at least ${so.min_decisions} ${win}: SEV-3`,
+    raised: oSpike, sev: oSpike ? "SEV-3" : null, count: overridden.length, detail: decisions.length ? `${overridden.length} of ${decisions.length}` : "no decisions by Claude" });
+
+  const fooled = rows(["ap.checker_decided"]).filter((r) => r.p.source === "claude" && r.p.action === "pay" && r.p.outcome !== "pay"
+    && Array.isArray(r.p.code_findings) && (r.p.code_findings as { code?: string }[]).some((f) => FOOLED_FINDINGS.includes(String(f.code))));
+  out.push({ id: "fooled", what: "the agent said pay on an invoice code stopped as planted or fraudulent (code held it: a model incident all the same)", threshold: `1 or more ${win}: SEV-2`,
+    raised: fooled.length > 0, sev: fooled.length ? "SEV-2" : null, count: fooled.length,
+    detail: fooled.slice(0, 5).map((r) => `${r.subject ?? "?"} (${(r.p.code_findings as { code?: string }[]).map((f) => f.code).filter((c) => FOOLED_FINDINGS.includes(String(c))).join(", ")})`).join("; ") });
+
+  const day = now.toISOString().slice(0, 10);
+  const warnBy = new Date(now.getTime() + T.deprecation_notice.warn_days * 86_400_000).toISOString().slice(0, 10);
+  const ours = retirements.filter((r) => EVALUATED_MODELS.includes(r.model));
+  const gone = ours.filter((r) => r.retires <= day), soon = ours.filter((r) => r.retires > day && r.retires <= warnBy);
+  out.push({ id: "deprecation_notice", what: "a recorded retirement of a model the product uses (src/claude/deprecations.ts)", threshold: `retiring within ${T.deprecation_notice.warn_days} days: SEV-3; retired: SEV-2`,
+    raised: gone.length + soon.length > 0, sev: gone.length ? "SEV-2" : soon.length ? "SEV-3" : null, count: gone.length + soon.length,
+    detail: ours.length ? [...gone, ...soon].map((r) => `${r.model} retires ${r.retires}`).join("; ") : "no notice recorded" });
+  return out;
 }
 
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -247,6 +330,7 @@ export function systemHealthPage(h: SystemHealth): string {
   const slo = h.slos.map((s) => `<tr><td>${esc(s.objective)}</td><td>${mark(s.met)}</td><td>${esc(s.actual)}</td><td><small>${esc(s.detail)}</small></td></tr>`).join("");
   const agents = h.agents.map((a) => `<tr><td>${esc(a.agent)}</td><td class="n">${a.runs}</td><td class="n">${a.decisions}</td><td class="n">${ms(a.latency_p50_ms)}</td><td class="n">${ms(a.latency_p95_ms)}</td><td class="n">${usd(a.cost_usd_micros)}</td><td class="n">${a.fallback_pct}%</td><td class="n">${a.refused_tool_calls}</td></tr>`).join("");
   const runs = h.runs.slice(0, 200).map((r) => `<tr><td>${esc(r.ts.replace("T", " ").slice(0, 19))}</td><td>${esc(r.agent)}</td><td>${esc(r.task)}</td><td>${esc(r.status)}</td><td>${esc(r.decided_by ?? "–")}</td><td class="n">${ms(r.latency_ms)}</td><td class="n">${usd(r.cost_usd_micros)}</td><td class="n">${r.refused_tool_calls}</td><td><a href="${esc(r.trace)}">trace</a></td></tr>`).join("");
+  const ai = h.ai_incidents.map((m) => `<tr><td>${esc(m.what)}</td><td>${m.raised ? `<span class="bad">${esc(m.sev)}</span>` : '<span class="ok">quiet</span>'}</td><td><small>${esc(m.threshold)}</small></td><td><small>${esc(m.detail)}</small></td></tr>`).join("");
   const t = h.totals;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>System health · Purser</title>
@@ -256,6 +340,8 @@ export function systemHealthPage(h: SystemHealth): string {
 <p class="sub">From the ledger at ${esc(h.at)}: ${t.runs} agent runs, ${t.decisions} decisions, latency p50 ${ms(t.latency_p50_ms)} and p95 ${ms(t.latency_p95_ms)}, Claude cost ${usd(t.cost_usd_micros)}, ${t.fallback_pct}% fallbacks, ${t.refused_tool_calls} refused tool calls. Read-only.</p>
 <h2>Service levels</h2>
 <div class="wrap"><table><thead><tr><th>Objective</th><th>Status</th><th>Now</th><th>Detail</th></tr></thead><tbody>${slo}</tbody></table></div>
+<h2>AI incidents</h2>
+<div class="wrap"><table><thead><tr><th>Monitor</th><th>Status</th><th>Threshold</th><th>Detail</th></tr></thead><tbody>${ai}</tbody></table></div>
 <h2>Per agent</h2>
 <div class="wrap"><table><thead><tr><th>Agent</th><th>Runs</th><th>Decisions</th><th>p50</th><th>p95</th><th>Cost</th><th>Fallback</th><th>Refused tool calls</th></tr></thead><tbody>${agents || '<tr><td colspan="8"><small>No agent runs in this ledger.</small></td></tr>'}</tbody></table></div>
 <h2>Per run (newest first)</h2>

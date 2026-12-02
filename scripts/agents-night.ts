@@ -10,7 +10,8 @@
 // deterministic script plays the agents and the record, the badge and the card say "stand-in, no model". Budget: at
 // most --max-calls Claude calls (default 120) and --max-usd dollars at list price (default 2, at most 10).
 // Exit 0: no wrong payment; 1: a wrong payment (the record says so); 2: aborted over budget; 3: bad arguments; 4: live,
-// but no model answered (every call failed or was refused: a key the API refused, say).
+// but no model answered (every call failed or was refused: a key the API refused, say); 5: a figure outside its
+// regression band (docs/runs/agents-nightly/baseline.json, src/nightly/bands.ts).
 // No Airwallex key is read and no money moves: the bank is in memory.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,6 +19,7 @@ import { dirname, join, resolve } from "node:path";
 import { BADGE_RECORDS, BUILD, badgeFile, badgeJson, type EndpointBadge } from "../src/proof/badges.js";
 import { DEFAULT_CAP, exitCode, liveClient, NIGHT_MD, NIGHT_RECORD, nightRecord, renderNightMd, runNight, seal, standInModel, type NightRecord } from "../src/nightly/agentsNight.js";
 import { badgeWords } from "../src/nightly/nightWords.js";
+import { readBaseline } from "../src/nightly/bands.js";
 import { nightCards } from "./agents-night-card.js";
 
 /** The most a night may be allowed to spend, whatever the flag says. */
@@ -82,7 +84,8 @@ async function main(): Promise<number> {
   const print = console.log.bind(console);
   console.log = (...x: unknown[]) => { if (typeof x[0] === "string" && x[0].startsWith('{"ts":')) return; print(...x); };
   const run = await runNight({ day: a.day, client: live ? liveClient(key!) : standInModel().client, mode: live ? "live" : "stand-in", cap: { maxCalls: a.maxCalls, maxUsd: a.maxUsd }, log: print });
-  const record = seal(nightRecord(run, { commit: commit() }));
+  // The regression bands (docs/runs/agents-nightly/baseline.json): a night outside one exits 5 and says which.
+  const record = seal(nightRecord(run, { commit: commit(), baseline: readBaseline() }));
   // --out: each file under its repository path inside <dir>, so the checkout is left as it was.
   for (const [path, text] of Object.entries(nightFiles(record))) {
     const p = a.out ? join(resolve(a.out), path) : path;
@@ -104,6 +107,7 @@ async function main(): Promise<number> {
   if (record.status === "wrong_payments") for (const w of record.wrong_payments) console.error(`WRONG PAYMENT ${w.transfer} ${w.currency} ${w.amount}: ${w.why}`);
   if (record.status === "aborted_over_budget") console.error(`ABORTED over budget: ${record.budget.over}`);
   if (record.status === "no_model_answered") console.error("FAILED: no model answered; code's labelled fallbacks decided everything");
+  for (const f of record.regression?.failed ?? []) console.error(`REGRESSION ${f}`);
   return exitCode(record);
 }
 

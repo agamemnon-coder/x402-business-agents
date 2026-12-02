@@ -37,7 +37,8 @@ const add: AgentTool<z.ZodObject<{ a: z.ZodNumber; b: z.ZodNumber }>> = {
   run: async ({ a, b }) => ({ text: String(a + b) }),
 };
 const spec = (tools: AgentTool<z.ZodType>[], extra: Partial<Parameters<typeof runAgent>[1]> = {}) =>
-  ({ agent: "checker" as const, task: "test", model: "claude-test", system: "You add numbers.", prompt: "What is 2 + 3?", tools, ...extra });
+  // "claude-test" is the fake's model: the run is told it may use it (the loop holds every other run to EVALUATED_MODELS).
+  ({ agent: "checker" as const, task: "test", model: "claude-test", system: "You add numbers.", prompt: "What is 2 + 3?", tools, evaluatedModels: ["claude-test"], ...extra });
 const use = (id: string, name: string, input: unknown): Reply => ({ content: [{ type: "tool_use", id, name, input }], stop_reason: "tool_use" });
 const say = (text: string): Reply => ({ content: [{ type: "text", text }], stop_reason: "end_turn" });
 

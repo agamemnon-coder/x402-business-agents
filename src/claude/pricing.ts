@@ -31,3 +31,11 @@ export function callCostMicros(model: string, u: Usage): number | null {
   const nano = Math.round(u.input * p.input + u.cache_write * p.cacheWrite + u.cache_read * p.cacheRead + u.output * p.output);
   return Math.ceil(nano / 1000);
 }
+
+/**
+ * The call's cost in micro-dollars, never null and never 0 for a call that used tokens: a model without a known price
+ * (one Purser did not ask for, claude.model_unexpected) is priced at the dearest model in the table.
+ */
+export function costMicrosAtWorst(model: string, u: Usage): number {
+  return callCostMicros(model, u) ?? Math.max(...Object.keys(PRICES).map((m) => callCostMicros(m, u) ?? 0));
+}

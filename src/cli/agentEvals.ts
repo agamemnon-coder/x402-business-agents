@@ -11,6 +11,7 @@ import { budgetStatus, recordSpend } from "../claude/budget.js";
 import { AGENT_CASES, type AgentName } from "../evals/agentEvals.js";
 import { agentEvalsDoc, apSectionOf, type AgentEvalsRecord } from "../evals/agentEvalsDoc.js";
 import { evalCommit } from "../evals/commit.js";
+import { recordEvalRun } from "../evals/manifest.js";
 import type { CoderEvalRecord } from "../evals/coderReport.js";
 
 const args = process.argv.slice(2);
@@ -101,4 +102,6 @@ mkdirSync(resolve(import.meta.dirname, "../../docs/evals"), { recursive: true })
 writeFileSync(outPath, JSON.stringify(out, null, 2) + "\n");
 
 writeDoc(out);
+// The change gate (docs/evals/manifest.json): the hashes of the request this run measured, its date and scores.
+await recordEvalRun(["sourcing", "treasury", "support"], COMMIT);
 console.log(`\ncheapest passing: ${agents.map((a) => `${a} ${cheapest[a] ?? "none"}`).join(", ")}`);

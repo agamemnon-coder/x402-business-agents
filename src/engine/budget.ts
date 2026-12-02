@@ -6,6 +6,7 @@
 //
 // Nothing here moves money: these are the costs of Claude calls, in micro-USD at list price (src/claude/pricing.ts).
 import Anthropic from "@anthropic-ai/sdk";
+import { isStandIn, markStandIn } from "../claude/models.js";
 import type { Asker } from "../ap/read.js";
 import { PRICES } from "../claude/pricing.js";
 import type { DB } from "../db/open.js";
@@ -102,5 +103,6 @@ export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGE
     return (c.beta.messages.create as unknown as (r: Params, o?: unknown) => Promise<unknown>)(req, options);
   };
   const wrapped = { beta: { messages: { create } }, withOptions: (): Anthropic => wrapped as unknown as Anthropic };
-  return wrapped as unknown as Anthropic;
+  // A stand-in script stays a stand-in through the budget (src/claude/models.ts markStandIn); a live client is never marked.
+  return (isStandIn(inner) ? markStandIn(wrapped) : wrapped) as unknown as Anthropic;
 }

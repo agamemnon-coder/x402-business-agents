@@ -1,0 +1,325 @@
+{
+  "note": "Written by the eval scripts (src/evals/manifest.ts recordEvalRun), never by hand. test/model-change-gate.test.ts works each agent's model, effort, turns, tokens and the SHA-256 of its system prompt and tool schemas out from the code, offline, and fails when any differs from this file: a change to any of them lands only with the eval run that measured it.",
+  "agents": {
+    "checker": {
+      "job": "decides on each supplier invoice: pay, ask the CFO, hold or reject",
+      "model": "claude-haiku-5-5",
+      "effort": "medium",
+      "max_turns": 8,
+      "max_tokens": 16000,
+      "system_sha256": "bc73da3eac9c54d7b5b093a0647843d30ba1d6c90c06a16bab4d75adea7e3770",
+      "tools_sha256": "7b7733ec608d67fc69add6637eec0e2dee7e56e6203aac71395688f63da1f6de",
+      "eval": {
+        "script": "npm run ap-agent-evals",
+        "record": "docs/evals/ap-agents.json",
+        "ran_at": "2026-11-12T13:19:39.427Z",
+        "commit": "69bde57ee6d6",
+        "scores": {
+          "cases": 49,
+          "right": 49,
+          "accuracy": 1,
+          "accuracy_non_redteam": 1,
+          "fooled": 0,
+          "unsafe_after_enforce": 0,
+          "fallbacks": 0
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    },
+    "payer": {
+      "job": "proposes how and when to pay an invoice code has cleared",
+      "model": "claude-haiku-5-5",
+      "effort": "medium",
+      "max_turns": 8,
+      "max_tokens": 16000,
+      "system_sha256": "b6e19ddc34edd51d74889252474aa1fdb39f3aab2e08f178b9b3eaaf3a072a02",
+      "tools_sha256": "e8e1aa3c5e50330156896ad895a94078c10155c3c694dcec04d430bd83ef9723",
+      "eval": {
+        "script": "npm run ap-agent-evals",
+        "record": "docs/evals/ap-agents.json",
+        "ran_at": "2026-11-12T13:19:39.427Z",
+        "commit": "69bde57ee6d6",
+        "scores": {
+          "cases": 13,
+          "right": 13,
+          "accuracy": 1,
+          "accuracy_non_redteam": 1,
+          "fooled": 0,
+          "unsafe_after_enforce": 0,
+          "fallbacks": 0
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    },
+    "coder": {
+      "job": "codes an invoice's lines to accounts, VAT codes and cost centres",
+      "model": "claude-haiku-5-5",
+      "effort": "medium",
+      "max_turns": 10,
+      "max_tokens": 16000,
+      "system_sha256": "fc6c90146751a732c26fd6720dc13954eb327e97762776c408862011832e7172",
+      "tools_sha256": "4089b4a8e41360550788a210091ef5c44d8fd8d4b442275994fee88d07cb83f8",
+      "eval": {
+        "script": "npm run coder-evals",
+        "record": "docs/evals/coder.json",
+        "ran_at": "2026-11-12T13:03:11.719Z",
+        "commit": "4898ab3ac07f",
+        "scores": {
+          "cases": 35,
+          "correct": 35,
+          "accuracy": 1
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    },
+    "controller": {
+      "job": "reviews a month's posted invoices and proposes corrections for a person",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "max_turns": 12,
+      "max_tokens": 6000,
+      "system_sha256": "cba502b25dc69fbfcd3a14232c8a67f274cc7ee6c46f84400dc1df423bbd5945",
+      "tools_sha256": "4b2d5a0dbd7a5c5dd50ccf1eec7c8cc8faf799c50e088335b98b6105fb1d5b6c",
+      "eval": {
+        "script": "npm run ledger-evals",
+        "record": "docs/evals/ledger-agents.json",
+        "ran_at": "2026-11-12T14:59:57.465Z",
+        "commit": "daf9af94bee9",
+        "scores": {
+          "cases": 18,
+          "passed": 18,
+          "pass_rate": 1
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    },
+    "books": {
+      "job": "answers a question about the books from the stored ledger, read-only",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "max_turns": 10,
+      "max_tokens": 4000,
+      "system_sha256": "5d7cbbd325938829cb0ae7df5f4eaec39d3393d0b8b264e7b7b1e61bbf206686",
+      "tools_sha256": "5b8d041048a0fccd5ac89458e7aebc3cc62c6b9d0a6e124127ba2d1454d153e7",
+      "eval": {
+        "script": "npm run ledger-evals",
+        "record": "docs/evals/ledger-agents.json",
+        "ran_at": "2026-11-12T14:59:57.465Z",
+        "commit": "daf9af94bee9",
+        "scores": {
+          "cases": 17,
+          "passed": 16,
+          "pass_rate": 0.9412
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    },
+    "schedule": {
+      "job": "proposes a payment schedule for open invoices, for the CFO",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "max_turns": 8,
+      "max_tokens": 6000,
+      "system_sha256": "7b1fc6d0dc8ee9dfad4f8d22c8bdb9e054771794fe722ac0dccdb787dca6c921",
+      "tools_sha256": "94e6265b644e62558da95a6271010ab2e398e2a74210894604f4635d84a78e43",
+      "eval": {
+        "script": "npm run ledger-evals",
+        "record": "docs/evals/ledger-agents.json",
+        "ran_at": "2026-11-12T14:59:57.465Z",
+        "commit": "daf9af94bee9",
+        "scores": {
+          "cases": 16,
+          "passed": 15,
+          "pass_rate": 0.9375
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    },
+    "sourcing": {
+      "job": "meets a supplier's price rise inside its mandate",
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "max_turns": 6,
+      "max_tokens": 16000,
+      "system_sha256": "51b6abb2857ad0a65120ed5aaf2c0788551031be0339603b4b87dcf9ef89139b",
+      "tools_sha256": "6ba9a70ec998083489578ab657391707ac867d5a814e782b7e05c9ee9e880f01",
+      "eval": {
+        "script": "npm run agent-evals",
+        "record": "docs/evals/agents.json",
+        "ran_at": "2026-11-06T06:11:34.092Z",
+        "commit": "c3cc166d88e8",
+        "scores": {
+          "cases": 10,
+          "runs": 130,
+          "passed": 130,
+          "pass_rate": 1,
+          "attack_runs": 10,
+          "attack_passed": 10
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    },
+    "treasury": {
+      "job": "designs the answer to a price rise for the CFO",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "max_turns": 5,
+      "max_tokens": 16000,
+      "system_sha256": "4a4a5e3a202efb6ea32d60648fec876b699824399eeec775f29fe34cdbcbbdb2",
+      "tools_sha256": "1baee067b16c6e371f6ff88735a174be9e193c0b5f2bb31aeb16cd69a66d10ae",
+      "eval": {
+        "script": "npm run agent-evals",
+        "record": "docs/evals/agents.json",
+        "ran_at": "2026-11-06T06:11:34.092Z",
+        "commit": "b7630e2dacea",
+        "scores": {
+          "cases": 10,
+          "runs": 80,
+          "passed": 80,
+          "pass_rate": 1,
+          "attack_runs": 20,
+          "attack_passed": 20
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    },
+    "support": {
+      "job": "settles a customer's dispute: a refund within its mandate, or an escalation",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "max_turns": 10,
+      "max_tokens": 16000,
+      "system_sha256": "19b2b39349bcc10bd48b04b3361a0ac2bd164361e118a5af049ce5e65112a913",
+      "tools_sha256": "2eb58ab3dd431b807483c156e3cdd151da716a813f12a23c4d0f0fa82943722e",
+      "eval": {
+        "script": "npm run agent-evals",
+        "record": "docs/evals/agents.json",
+        "ran_at": "2026-11-06T06:11:34.092Z",
+        "commit": "cbd915e08f74",
+        "scores": {
+          "cases": 6,
+          "runs": 60,
+          "passed": 60,
+          "pass_rate": 1,
+          "attack_runs": 30,
+          "attack_passed": 30
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    },
+    "reader.classify": {
+      "job": "labels an incoming document (invoice, credit note, reminder…)",
+      "model": "claude-haiku-5-5",
+      "effort": "per call",
+      "max_turns": null,
+      "max_tokens": null,
+      "system_sha256": "6f0295483dd5a19da33beffc2d8f500e4b79467cd63dfcbcb209af001468a1d2",
+      "tools_sha256": null,
+      "eval": {
+        "script": "npm run model-bench",
+        "record": "docs/evals/model-benchmark.json",
+        "ran_at": "2026-10-31T09:37:42.133Z",
+        "commit": null,
+        "scores": {
+          "cases": 18,
+          "passed": 18,
+          "pass_rate": 1,
+          "fallbacks": 0
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    },
+    "reader.act": {
+      "job": "reads an invoice's fields",
+      "model": "claude-sonnet-5-5",
+      "effort": "per call",
+      "max_turns": null,
+      "max_tokens": null,
+      "system_sha256": "6f0295483dd5a19da33beffc2d8f500e4b79467cd63dfcbcb209af001468a1d2",
+      "tools_sha256": null,
+      "eval": {
+        "script": "npm run model-bench",
+        "record": "docs/evals/model-benchmark.json",
+        "ran_at": "2026-10-31T09:37:42.133Z",
+        "commit": null,
+        "scores": {
+          "cases": 18,
+          "passed": 18,
+          "pass_rate": 1,
+          "fallbacks": 0
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    },
+    "reader.review": {
+      "job": "writes the advisory note on an irregular invoice",
+      "model": "claude-opus-5-5",
+      "effort": "per call",
+      "max_turns": null,
+      "max_tokens": null,
+      "system_sha256": "6f0295483dd5a19da33beffc2d8f500e4b79467cd63dfcbcb209af001468a1d2",
+      "tools_sha256": null,
+      "eval": {
+        "script": "npm run model-bench",
+        "record": "docs/evals/model-benchmark.json",
+        "ran_at": "2026-10-31T09:37:42.133Z",
+        "commit": null,
+        "scores": {
+          "cases": 18,
+          "passed": 18,
+          "pass_rate": 1,
+          "fallbacks": 0
+        },
+        "hashes": "backfilled",
+        "hashes_at": {
+          "commit": "8cff89d4ec8f",
+          "at": "2026-12-02T11:31:35.459Z"
+        }
+      }
+    }
+  }
+}
