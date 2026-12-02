@@ -66,6 +66,7 @@ import { stageApproved } from "./try/stage.js";
 import { demoEnd, DEMO_SLUG, ensureDemoCompany, guestSession, isDemoTenant } from "./guest/guest.js";
 import { dashboard } from "./dashboard.js";
 import { claudeRoutes, isClaudePath, isMcpPath, mcpChallenge } from "./claude/routes.js";
+import { mcpHelpPage, wantsHtml } from "./claude/connectPage.js";
 import type { AwxReadPort } from "./claude/awxCodemode.js";
 import { agentsOf, bookingsOf, journalOf, tokenisation } from "./consoleData.js";
 import { partnerRailsOf } from "./partnerRails.js";
@@ -1322,6 +1323,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (!candidates.length) return err(404, "no such route");
     const hit = candidates.find((x) => x.r.method === req.method);
     if (!hit) {
+      // A browser opening /mcp gets a short help page (./claude/connectPage.ts mcpHelpPage), not a JSON download; an MCP
+      // client's GET (it accepts text/event-stream or JSON, never text/html) keeps the 405 below.
+      if (req.method === "GET" && isMcpPath(url.pathname) && wantsHtml(req.headers.get("accept"))) return mcpHelpPage(env.origin, url.pathname);
       // Allow (RFC 9110 section 15.5.6): the methods this path takes.
       const methods = [...new Set(candidates.map((x) => x.r.method))];
       const refused = err(405, `use ${methods.join(" or ")}`);
