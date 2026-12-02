@@ -7,7 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
-import { svgRules, pagePicture } from "../scripts/page-kit.js";
+import { pagePicture, stripTags, svgRules } from "../scripts/page-kit.js";
 import { FACTS, INTENT_LINES, ROOT_PAGES, chipDate, rootSvgs } from "../scripts/page-heroes/root.js";
 import { TOUR_STOPS } from "../src/redesign/tour.js";
 
@@ -21,7 +21,7 @@ function anchors(md: string): Set<string> {
   for (const line of md.replace(/^```[\s\S]*?^```/gm, "").split("\n")) {
     const h = /^#{1,6}\s+(.*?)\s*$/.exec(line);
     if (!h) continue;
-    const base = h[1]!.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<[^>]*>/g, "").replace(/[*`]/g, "").toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
+    const base = stripTags(h[1]!.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")).replace(/[*`]/g, "").toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
     const k = seen.get(base) ?? 0;
     seen.set(base, k + 1);
     out.add(k ? `${base}-${k}` : base);

@@ -9,7 +9,7 @@ import { posix } from "node:path";
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { AFTER, FACTS, PAGES, SHOWN, pageTop, svgs, withTop } from "../scripts/page-heroes/build.js";
-import { pagePicture, svgRules } from "../scripts/page-kit.js";
+import { pagePicture, stripTags, svgRules } from "../scripts/page-kit.js";
 import { DOC_KINDS } from "../src/ap/classify.js";
 import { SWIFT_CURRENCIES, payableCurrency } from "../src/payouts/routes.js";
 import { BATCH_KIND, BATCH_MAX_LINES } from "../src/policy/batchLines.js";
@@ -26,7 +26,7 @@ function anchors(md: string): Set<string> {
   for (const line of md.replace(/^(```|~~~)[\s\S]*?^\1/gm, "").split("\n")) {
     const h = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
     if (!h) continue;
-    const plain = h[1]!.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<[^>]*>/g, "").replace(/[<>*`]/g, "");
+    const plain = stripTags(h[1]!.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")).replace(/[<>*`]/g, "");
     const base = plain.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
     const k = seen.get(base) ?? 0;
     seen.set(base, k + 1);

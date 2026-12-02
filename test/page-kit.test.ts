@@ -1,7 +1,7 @@
 // The shared drawing kit (scripts/page-kit.ts): its rules catch what GitHub's <img> would break on, and the header
 // it builds links the README and the mark from any folder.
 import { describe, expect, it } from "vitest";
-import { badge, frame, C, pageHeader, pagePicture, svgRules } from "../scripts/page-kit.js";
+import { badge, frame, C, pageHeader, pagePicture, stripTags, svgRules } from "../scripts/page-kit.js";
 
 describe("page kit", () => {
   const ok = frame(C.dark, 640, 200, "A test picture with a long enough label", `<rect class="rail" x="0" y="0" width="1" height="1"/>`);
@@ -19,5 +19,10 @@ describe("page kit", () => {
     expect(h).toContain("\n# Title\n");
     expect(h).toContain("https://img.shields.io/badge/money-test_only-d97706");
     expect(pagePicture("x", "sdk/typescript", "alt text")).toContain('srcset="../../docs/assets/pages/x-dark.svg"');
+  });
+  it("strips nested and split tags until none is left", () => {
+    expect(stripTags("a <b>bold</b> c")).toBe("a bold c");
+    expect(stripTags("<scr<script>ipt>x")).toBe("x");
+    expect(stripTags("1 < 2 > 0")).toBe("1  2  0");
   });
 });

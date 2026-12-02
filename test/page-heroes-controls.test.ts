@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
-import { svgRules } from "../scripts/page-kit.js";
+import { stripTags, svgRules } from "../scripts/page-kit.js";
 import { FACTS, PAGES, REUSED, ZONES, pageSvgs, pictureFor } from "../scripts/page-heroes/controls.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -19,7 +19,7 @@ function anchors(md: string): Set<string> {
     const h = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
     if (!h) continue;
     let plain = h[1]!.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1"), before: string;
-    do { before = plain; plain = plain.replace(/<[^>]*>/g, ""); } while (plain !== before);
+    do { before = plain; plain = stripTags(plain); } while (plain !== before);
     const base = plain.replace(/[<>*`]/g, "").toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
     const k = seen.get(base) ?? 0;
     seen.set(base, k + 1);

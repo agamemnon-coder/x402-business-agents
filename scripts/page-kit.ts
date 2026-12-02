@@ -87,7 +87,7 @@ export function pagePicture(slug: string, fromDir: string, alt: string): string 
 
 /** A shields.io badge, flat-square on the site's dark label colour; every badge must state a fact the repo holds. */
 export function badge(label: string, message: string, color: string, alt: string, href: string): string {
-  const q = (s: string) => encodeURIComponent(s.replace(/-/g, "--").replace(/_/g, "__").replace(/ /g, "_")).replace(/%2F/g, "%2F");
+  const q = (s: string) => encodeURIComponent(s.replace(/-/g, "--").replace(/_/g, "__").replace(/ /g, "_"));
   return `[![${alt}](https://img.shields.io/badge/${q(label)}-${q(message)}-${color}?style=flat-square&labelColor=1f2937)](${href})`;
 }
 export const CI_BADGE = "[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)";
@@ -118,4 +118,11 @@ export function svgRules(svg: string, maxBytes = 16_384): string[] {
     if (new Set(names).size !== names.length) { bad.push(`duplicate attribute in ${tag.slice(0, 60)}`); break; }
   }
   return bad;
+}
+
+/** Text without HTML tags, for heading anchors: removes tags until none is left, then any stray angle bracket. */
+export function stripTags(s: string): string {
+  let prev: string;
+  do { prev = s; s = s.replace(/<[^<>]*>/g, ""); } while (s !== prev);
+  return s.replace(/[<>]/g, "");
 }

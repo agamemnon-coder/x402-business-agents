@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FACTS, PAGES, headerOf, pictureOf, svgs, withHeader } from "../scripts/page-heroes/partners.js";
-import { svgRules } from "../scripts/page-kit.js";
+import { stripTags, svgRules } from "../scripts/page-kit.js";
 import { READ_TOOLS, toolsFor } from "../cloud/src/claude/mcp.js";
 import { NAV_GROUPS, SHELL_WORDS } from "../cloud/src/consoleShell.js";
 import { ALERT_CHANNELS } from "../cloud/src/alerts.js";
@@ -24,7 +24,7 @@ function anchors(md: string): Set<string> {
   for (const line of md.replace(/^(```|~~~)[\s\S]*?^\1/gm, "").split("\n")) {
     const h = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
     if (!h) continue;
-    const plain = h[1]!.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<[^>]*>/g, "").replace(/[<>*`]/g, "");
+    const plain = stripTags(h[1]!.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")).replace(/[<>*`]/g, "");
     const base = plain.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
     const k = seen.get(base) ?? 0;
     seen.set(base, k + 1);
