@@ -1,44 +1,43 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/brand/purser-mark-dark.svg"><img src="../../docs/assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Purser TypeScript client
+
+**List invoices, propose a payment and read its status from TypeScript; no dependencies, and no method approves.**
+
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![On npm: purser-client 1.6.0](https://img.shields.io/badge/npm-purser--client_1.6.0-cb3837?style=flat-square&labelColor=1f2937)](https://www.npmjs.com/package/purser-client)&nbsp;[![Dependencies: none](https://img.shields.io/badge/dependencies-none-10b981?style=flat-square&labelColor=1f2937)](package.json)&nbsp;[![6 operations of openapi/purser.yaml](https://img.shields.io/badge/operations-6_of_openapi%2Fpurser.yaml-5996f9?style=flat-square&labelColor=1f2937)](../../openapi/purser.yaml)&nbsp;[![Approve: no method; only the CFO's passkey](https://img.shields.io/badge/approve-no_method-f43f5e?style=flat-square&labelColor=1f2937)](#it-cannot-approve)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#it-cannot-approve)
+
+[Install](#install) · [Quickstart](#quickstart) · [It cannot approve](#it-cannot-approve) · [Notes](#notes)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pages/sdk-typescript-dark.svg"><img src="../../docs/assets/pages/sdk-typescript-light.svg" alt="Purser's TypeScript client in four steps: listInvoices, proposePayment to PENDING_APPROVAL with terms_sha256, the CFO signs the SHA-256 of the exact terms in Purser Cloud, getProposal to APPROVED and EXECUTED; no method approves (animated)" width="100%"></picture>
 
 A small, typed client for Purser Cloud's API. It lists invoices, proposes an invoice's payment for the CFO's approval
 and reads a proposal's status. It has no dependencies (the platform's `fetch`, Node 22.13 or later) and calls only the
 operations of [`openapi/purser.yaml`](../../openapi/purser.yaml), under their `operationId`s
 (`test/sdk-typescript.test.ts` checks every one).
 
-**It cannot approve.** Approving a payment is the CFO's passkey over the exact terms, in Purser Cloud. The API refuses
-every key there, and this client has no method for it. Test money only until a company goes live.
+## Install
 
-```mermaid
-sequenceDiagram
-  participant Y as Your code (this client)
-  participant P as Purser Cloud API
-  participant C as CFO (passkey, in Purser Cloud)
-  Y->>P: listInvoices / listPayableInvoices (read scope)
-  P-->>Y: invoices
-  Y->>P: proposePayment(id) (propose scope)
-  P-->>Y: proposal PENDING_APPROVAL, with terms_sha256
-  Note over Y,P: no method approves, and the API refuses every key there
-  C->>P: signs the SHA-256 of the exact terms
-  Y->>P: getProposal(id)
-  P-->>Y: APPROVED, then EXECUTED (or REJECTED, EXPIRED)
-```
-
-Status: tested locally against Purser Cloud in-process. Packaged as `purser-client` (ESM with type declarations):
-`test/sdk-packages.test.ts` packs it with `npm pack`, installs the tarball into an empty project and imports it with
-plain `node`. **On npm** as [`purser-client`](https://www.npmjs.com/package/purser-client) (this repository's client; not the Go project `go-steer/purser`) since 1 December 2026 ([docs/releasing.md](../../docs/releasing.md), "Packages"):
+**On npm** as [`purser-client`](https://www.npmjs.com/package/purser-client) (this repository's client; not the Go
+project `go-steer/purser`) since 1 December 2026 ([docs/releasing.md](../../docs/releasing.md), "Packages"):
 
 ```sh
 npm install purser-client
 ```
 
-Or build it from a clone:
+Or build it from a clone, or use it from this repository (`sdk/typescript/src/index.ts`):
 
 ```sh
 cd sdk/typescript && npm pack            # builds dist/ and writes purser-client-<version>.tgz (needs the repo's npm ci)
 cd your-project && npm install /path/to/purser-client-<version>.tgz
 ```
 
-Or use it from this repository (`sdk/typescript/src/index.ts`).
+Status: tested locally against Purser Cloud in-process. Packaged as `purser-client` (ESM with type declarations):
+`test/sdk-packages.test.ts` packs it with `npm pack`, installs the tarball into an empty project and imports it with
+plain `node`.
 
 ## Quickstart
 
@@ -71,6 +70,27 @@ if (payable) {
 // 3. Read a proposal's status
 const p = await purser.getProposal("P-0009");
 console.log(p.status);   // PENDING_APPROVAL, then APPROVED and EXECUTED, or REJECTED or EXPIRED
+```
+
+## It cannot approve
+
+Approving a payment is the CFO's passkey over the exact terms, in Purser Cloud. The API refuses every key there, and
+this client has no method for it. Test money only until a company goes live. The picture at the top shows this flow;
+the same as a sequence diagram:
+
+```mermaid
+sequenceDiagram
+  participant Y as Your code (this client)
+  participant P as Purser Cloud API
+  participant C as CFO (passkey, in Purser Cloud)
+  Y->>P: listInvoices / listPayableInvoices (read scope)
+  P-->>Y: invoices
+  Y->>P: proposePayment(id) (propose scope)
+  P-->>Y: proposal PENDING_APPROVAL, with terms_sha256
+  Note over Y,P: no method approves, and the API refuses every key there
+  C->>P: signs the SHA-256 of the exact terms
+  Y->>P: getProposal(id)
+  P-->>Y: APPROVED, then EXECUTED (or REJECTED, EXPIRED)
 ```
 
 ## Notes
