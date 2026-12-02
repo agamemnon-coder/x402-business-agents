@@ -1,4 +1,18 @@
+<div align="center">
+
+<a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
+
 # Mutation testing
+
+**Whether the tests catch small bugs planted in the code that moves money, group by group, with every mutant left explained.**
+
+[![Mutation tests: 4,502 of 4,502 caught](https://img.shields.io/badge/mutation_tests-4%2C502_of_4%2C502_caught-15803d?style=flat-square&labelColor=1f2937)](#results-29-and-30-november)&nbsp;[![Stryker's score over all groups: 83.9% before, 95.0% after](https://img.shields.io/badge/Stryker_score-83.9%25_%E2%86%92_95.0%25-15803d?style=flat-square&labelColor=1f2937)](#results-29-and-30-november)&nbsp;[![16 groups, each measured before and after, in mutation-testing.json](https://img.shields.io/badge/groups-16%2C_before_and_after-2563eb?style=flat-square&labelColor=1f2937)](mutation-testing.json)&nbsp;[![Left: 102 equivalent and 30 unreachable, each with its reason](https://img.shields.io/badge/left%2C_each_with_its_reason-102_equivalent_%C2%B7_30_unreachable-2563eb?style=flat-square&labelColor=1f2937)](../../scripts/mutation-survivors.json)&nbsp;[![Real defects found: 1, fixed in #511](https://img.shields.io/badge/real_defects_found-1%2C_fixed_in_%23511-d97706?style=flat-square&labelColor=1f2937)](#results-29-and-30-november)
+
+[Settings](#settings) · [Results, 29–30 Nov](#results-29-and-30-november) · [Results, 20 Nov](#results-20-november) · [Earlier runs](#earlier-runs-19-november-narrow-test-lists-before-their-new-tests) · [Reproduce](#reproduce)
+
+</div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/evidence-mutation-testing-dark.svg"><img src="../assets/pages/evidence-mutation-testing-light.svg" alt="Mutation testing: plant one small bug, run the group's tests, 4,634 mutants each classified; every behaviour change caught, 4,502 of 4,502 (animated)" width="100%"></picture>
 
 Do the tests catch bugs in the code that moves money, or do they only run it? A mutation run answers that. It plants one
 small bug at a time (a condition dropped, `<` made `<=`, a check forced to pass, a string emptied) and runs the
@@ -6,15 +20,18 @@ related tests. A mutant is **killed** when a test fails, and it **survived** whe
 network and no key. Test money only.
 
 **Status: complete (29 and 30 November 2026). Every mutant that can change what the code does is caught: 4,502 of
-4,502.** 4,404 by the run itself and 98 more by a named test, each proven by applying the mutant at its exact location
-and seeing that test fail. The 132 left cannot be caught by any test: 102 are equivalent (the mutant changes nothing the
-code does) and 30 are unreachable (no caller gets there); each one is listed with its reason in
-`scripts/mutation-survivors.json`. Stryker's own score over all sixteen groups went from **83.9% to 95.0%**; it counts
-the 98 as survived because they were tested after the run, or sit in module-level constants its vitest runner does not
-switch on per mutant (below). The runs found **one real defect**, fixed in #511. Every group was measured before and
-after its new tests, on the owner's machine, each against every test file that reaches its modules. Machine-readable
-record: [mutation-testing.json](mutation-testing.json), written by `npm run mutation -- --record` from the completed
-runs' reports.
+4,502.**
+
+- **4,404 by the run itself and 98 more by a named test**, each of the 98 proven by applying the mutant at its exact
+  location and seeing that test fail.
+- **132 left that no test can catch**: 102 equivalent (the mutant changes nothing the code does) and 30 unreachable (no
+  caller gets there), each listed with its reason in `scripts/mutation-survivors.json`.
+- **Stryker's own score over all sixteen groups: 83.9% → 95.0%.** It counts the 98 as survived because they were
+  tested after the run, or sit in module-level constants its vitest runner does not switch on per mutant (below).
+- **One real defect found**, fixed in #511.
+- Every group was measured before and after its new tests, on the owner's machine, each against every test file that
+  reaches its modules. Machine-readable record: [mutation-testing.json](mutation-testing.json), written by
+  `npm run mutation -- --record` from the completed runs' reports.
 
 ## Settings
 
