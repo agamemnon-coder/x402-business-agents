@@ -8,6 +8,8 @@
 
 [![Controls: 42 in the tables](https://img.shields.io/badge/controls-42_in_the_tables-5996f9?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Implemented: 41 of 42](https://img.shields.io/badge/implemented-41_of_42-10b981?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Tested: 39 of 42](https://img.shields.io/badge/tested-39_of_42-10b981?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Deployed, as a record shows: 18 of 42](https://img.shields.io/badge/deployed%2C_recorded-18_of_42-0ea5e9?style=flat-square&labelColor=1f2937)](#cc6-logical-access)&nbsp;[![Independently verified: 0 of 42](https://img.shields.io/badge/independently_verified-0_of_42-f43f5e?style=flat-square&labelColor=1f2937)](#not-in-place-summary)&nbsp;[![Not a SOC 2 report; not an audit](https://img.shields.io/badge/SOC_2_report-no_%C2%B7_not_an_audit-f59e0b?style=flat-square&labelColor=1f2937)](#not-in-place-summary)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
 
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)
+
 [Logical access](#cc6-logical-access) · [Audit trail](#cc7-system-operations-audit-trail-and-monitoring) · [Change](#cc8-change-management) · [Recovery](#a1-availability-backup-restore-and-recovery) · [Not in place](#not-in-place-summary) · [Guards in code](#guards-in-code)
 
 </div>

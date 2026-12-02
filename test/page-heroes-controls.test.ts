@@ -148,10 +148,11 @@ describe("the controls pages' pictures and headers", () => {
     for (const s of ["scripts/release-gate.ts", "scripts/release-reproduce.sh"]) expect(exists(s)).toBe(true);
   });
 
-  for (const page of ALL) it(`${page}: the header has 3 to 7 badges and 3 to 6 jump links, each landing on a file or heading`, () => {
+  for (const page of ALL) it(`${page}: the header has 3 to 12 badges and 3 to 6 jump links, each landing on a file or heading`, () => {
     const { badges, jumps } = header(read(page));
     expect(badges.length).toBeGreaterThanOrEqual(3);
-    expect(badges.length).toBeLessThanOrEqual(7);
+    // 2 Dec (owner: "voeg badges toe"): a second row may hold CI, CodeQL, fuzzing and the like.
+    expect(badges.length).toBeLessThanOrEqual(12);
     expect(jumps.length).toBeGreaterThanOrEqual(3);
     expect(jumps.length).toBeLessThanOrEqual(6);
     for (const b of badges) expect({ page, badge: b.alt, lands: lands(page, b.href) }).toEqual({ page, badge: b.alt, lands: true });
