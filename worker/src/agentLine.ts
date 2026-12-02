@@ -138,8 +138,8 @@ export function strayIn(sentence: string, given: Given): string | null {
   }
   let rest = sentence;
   for (const t of [...given.amounts, ...given.references].sort((a, b) => b.length - a.length)) rest = rest.split(t).join(" | ");
-  const m = /\d[\d,.:\-]*|\b(?:thousand|hundred|million|billion|grand)\b/i.exec(rest);
-  return m ? m[0].trim().replace(/[.,:\-]+$/, "") || m[0].trim() : null;
+  const m = /\d[\d,.:-]*|\b(?:thousand|hundred|million|billion|grand)\b/i.exec(rest);
+  return m ? m[0].trim().replace(/[.,:-]+$/, "") || m[0].trim() : null;
 }
 
 /**

@@ -380,7 +380,7 @@ async function statusResponse(req: Request, env: Env): Promise<Response | null> 
   if (req.method !== "GET" && req.method !== "HEAD") return null;
   const path = new URL(req.url).pathname;
   if (path !== "/status" && path !== "/status.json") return null;
-  let summary: StatusSummary | null = null;
+  let summary: StatusSummary | null;
   try {
     summary = await env.RELAY.get(env.RELAY.idFromName("status")).statusSummary();
   } catch {
