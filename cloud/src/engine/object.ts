@@ -20,6 +20,11 @@
 //     a row is written to run the resume a few seconds later (not on the request's time);
 //   - while something stays stuck after a resume, it is tried again later each time (1 minute, doubling, at most
 //     hourly); nothing stuck, no row and no alarm for it: a healthy engine is as before.
+// Items D and E in the Cloud (the Cloud receives no Airwallex transfer webhook for a company): while the company has a
+// payout at Airwallex that is SUBMITTING or was PAID within the last days, the alarm runs the engine's reconciliation of
+// those payouts once an hour (src/payouts/reconcileOpen.ts, reads only, inside the engine's action queue): one never
+// answered is adopted once by request_id, a late return is asked for so the follow-up records it. Nothing open at
+// Airwallex (a company on the simulated bank, /try's stand-in, an idle one): no row, no alarm, no call.
 import { DurableObject } from "cloudflare:workers";
 import { ENGINE_METHODS, EVENTS_PER_SECOND, type EngineApi } from "./api.js";
 import type { HostEnv } from "./hostWorker.js";
@@ -33,6 +38,9 @@ export interface EngineHandle {
   api: EngineApi;
   resume?: () => Promise<Pick<ResumeReport, "stuck" | "waiting">>;
   pending?: () => { stuck: string[]; waiting: { proposal_id: string; not_before: string }[] };
+  /** Items D and E: the reconciliation of the payouts open at Airwallex (adopted: how many it adopted), and how many there are now (read only). */
+  reconcile?: () => Promise<{ adopted: number }>;
+  reconcilable?: () => number;
 }
 
 const STATE_TABLE = "CREATE TABLE IF NOT EXISTS do_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID";
@@ -47,6 +55,10 @@ export const START_RESUME_MS = 5_000;
 /** Still stuck after a resume: tried again after 1 minute, doubling each time, at most hourly. */
 export const RESUME_BACKOFF_MS = 60_000;
 export const RESUME_BACKOFF_MAX_MS = 3_600_000;
+/** Items D and E: the reconciliation of the payouts open at Airwallex, this long after the last one (or the payment). */
+export const RECONCILE_MS = 3_600_000;
+/** do_state: when the reconciliation is due (ms since the epoch); absent while nothing is open at Airwallex. */
+const RECONCILE_KEY = "reconcile_at";
 const backoff = (tries: number) => Math.min(RESUME_BACKOFF_MS * 2 ** Math.max(0, tries - 1), RESUME_BACKOFF_MAX_MS);
 
 export class CompanyEngine extends DurableObject<HostEnv> {
@@ -85,10 +97,15 @@ export class CompanyEngine extends DurableObject<HostEnv> {
           await this.watch(watch);
           const out = await (h.api[method] as (...a: unknown[]) => Promise<unknown>)(...args);
           this.ctx.storage.sql.exec("DELETE FROM do_resume WHERE key = ?", watch);
+          this.watching.delete(watch);
+          // Answered: its watch's alarm is not needed any more (another one under way, a window or the reconciliation keeps theirs).
+          await this.nextAlarm();
           return out;
         } finally {
           // A row left by an action that threw stays: the alarm's resume looks (a resume with nothing to do does nothing).
           this.watching.delete(watch);
+          // Items D and E: a payout it left open at Airwallex (paid, or never answered) is reconciled within the hour.
+          await this.reconcileLater(h);
         }
       });
       this.running.add(run);
@@ -122,8 +139,53 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("DELETE FROM do_state WHERE key = ?", r.key);
       await this.call(tenant, "retry", [r.key.slice("window:".length)]);
     }
+    await this.reconcileIfDue(tenant);
     await this.resumeIfDue(tenant);
     await this.nextAlarm();
+  }
+
+  /**
+   * Items D and E: the engine's reconciliation of its payouts open at Airwallex, when it is due, before the resume (a
+   * payout it adopts lets the resume finish its proposal now, with nothing sent). The row goes first, so an object that
+   * dies during it is not stuck on it: the engine's start arms it again when something is still open. Afterwards it is
+   * due again in an hour while anything is still open at Airwallex; otherwise there is no row and no alarm for it.
+   */
+  private async reconcileIfDue(tenant: string): Promise<void> {
+    const { sql } = this.ctx.storage;
+    const at = Number(sql.exec("SELECT value FROM do_state WHERE key = ?", RECONCILE_KEY).toArray()[0]?.value);
+    if (!Number.isFinite(at) || at > Date.now()) return;
+    sql.exec("DELETE FROM do_state WHERE key = ?", RECONCILE_KEY);
+    const run = this.open(tenant).then(async (h) => ({ h, out: h.reconcile ? await h.reconcile() : null }));
+    this.running.add(run);
+    let done: { h: EngineHandle; out: { adopted: number } | null };
+    try {
+      done = await run;
+    } catch (e) {
+      // Tried again in an hour, as any reconciliation.
+      console.error(`the engine's reconciliation failed: ${e instanceof Error ? e.message : String(e)}`);
+      sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", RECONCILE_KEY, String(Date.now() + RECONCILE_MS));
+      return;
+    } finally { this.running.delete(run); }
+    if (done.out?.adopted) {
+      sql.exec(RESUME_TABLE);
+      sql.exec("INSERT INTO do_resume (key, due) VALUES ('reconciled', ?) ON CONFLICT(key) DO UPDATE SET due = excluded.due", Date.now());
+    }
+    await this.reconcileLater(done.h);
+  }
+
+  /** Items D and E: the reconciliation due in RECONCILE_MS when the engine has a payout open at Airwallex (a row already there keeps its time). */
+  private async reconcileLater(h: EngineHandle): Promise<void> {
+    if (!h.reconcilable) return;
+    try {
+      if (!h.reconcilable()) return;
+      const { sql } = this.ctx.storage;
+      sql.exec(STATE_TABLE);
+      if (sql.exec("SELECT 1 FROM do_state WHERE key = ?", RECONCILE_KEY).toArray().length) return;
+      sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?)", RECONCILE_KEY, String(Date.now() + RECONCILE_MS));
+      await this.nextAlarm();
+    } catch (e) {
+      console.error(`the engine's reconciliation could not be armed: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   /**
@@ -166,6 +228,8 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("DELETE FROM do_resume WHERE key = 'again'");
       sql.exec("DELETE FROM do_state WHERE key = 'resume_tries'");
     }
+    // Items D and E: a payment the resume made at Airwallex is reconciled within the hour.
+    await this.reconcileLater(await this.open(tenant));
   }
 
   /** Open item A: a watch row for an action that may pay, and the alarm armed for it, before the action runs. */
@@ -191,6 +255,8 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     const rows = (sql.exec("SELECT COUNT(*) AS n FROM do_resume").toArray()[0]?.n as number | undefined) ?? 0;
     if (stuck.length && !rows) sql.exec("INSERT INTO do_resume (key, due) VALUES ('start', ?)", Date.now() + START_RESUME_MS);
     if (waiting.length || stuck.length || rows) await this.nextAlarm();
+    // Items D and E: a payout left open at Airwallex (its row may have been lost with the object) is reconciled within the hour.
+    await this.reconcileLater(h);
   }
 
   /** Approved payments waiting in their cancel window, kept until their alarm (a row already kept is left as it is). */
@@ -206,14 +272,18 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     await this.nextAlarm();
   }
 
-  /** The alarm at the earliest of the cancel windows and the resume's rows (open item A). */
+  /** The alarm at the earliest of the cancel windows, the resume's rows (open item A) and the reconciliation (items D and E). */
   private async nextAlarm(): Promise<void> {
     const { sql } = this.ctx.storage;
     sql.exec(RESUME_TABLE);
     const rows = sql.exec("SELECT value FROM do_state WHERE key LIKE 'window:%'").toArray() as { value: string }[];
     const resume = sql.exec("SELECT due FROM do_resume").toArray() as { due: number }[];
-    const next = Math.min(...rows.map((r) => Date.parse(r.value)).filter((t) => Number.isFinite(t)), ...resume.map((r) => Number(r.due)).filter((t) => Number.isFinite(t)));
+    const reconcile = sql.exec("SELECT value FROM do_state WHERE key = ?", RECONCILE_KEY).toArray() as { value: string }[];
+    const next = Math.min(...rows.map((r) => Date.parse(r.value)).filter((t) => Number.isFinite(t)), ...resume.map((r) => Number(r.due)).filter((t) => Number.isFinite(t)), ...reconcile.map((r) => Number(r.value)).filter((t) => Number.isFinite(t)));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
+    // Nothing left to wait for: an alarm set earlier (the watch of an action that answered, a resume's next try) is taken
+    // back, so a healthy engine has none. (A storage without alarms, as the object's unit tests give it, has none to take back.)
+    else await this.ctx.storage.deleteAlarm?.();
   }
 
   /** Forgets everything this company's engine holds: its ledger, its documents, its stand-in bank and whose it was. */

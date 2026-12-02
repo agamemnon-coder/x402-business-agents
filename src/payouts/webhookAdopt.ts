@@ -56,13 +56,27 @@ export async function adoptRequested(db: DB, rail: AdoptRail, now = new Date()):
   return out;
 }
 
+/**
+ * The same look-up and compare-and-set for one payout row, asked by the reconciliation instead of a webhook (Purser
+ * Cloud's engine, src/payouts/reconcileOpen.ts): null when the row may not be adopted (no longer SUBMITTING with no
+ * transfer id, a replacement or batch line, refused before). The transfer.adopted row says which asked (via).
+ */
+export async function adoptByRequestId(db: DB, rail: AdoptRail, requestId: string, now = new Date(), via: AdoptVia = "reconciliation"): Promise<Adoption | null> {
+  if (adoptionRefused(db, requestId)) return null;
+  const open = adoptableRow(db, requestId);
+  return open ? adoptOne(db, rail, open, now, via) : null;
+}
+
+/** Who asked for the look-up: Airwallex's webhook (the runner), or the reconciliation (Purser Cloud's engine). */
+export type AdoptVia = "webhook" | "reconciliation";
+
 /** The transfer ids the webhooks named under this request_id (their own word, checked against Airwallex's). */
 function namedIds(db: DB, requestId: string): string[] {
   return (db.prepare("SELECT DISTINCT json_extract(payload_json, '$.transfer_id') AS id FROM audit_log WHERE event = ? AND subject = ?").all(ADOPT_REQUESTED, requestId) as { id: string | null }[])
     .map((r) => r.id).filter((id): id is string => typeof id === "string" && id.length > 0);
 }
 
-async function adoptOne(db: DB, rail: AdoptRail, open: AdoptableRow, now: Date): Promise<Adoption> {
+async function adoptOne(db: DB, rail: AdoptRail, open: AdoptableRow, now: Date, via: AdoptVia = "webhook"): Promise<Adoption> {
   const request_id = open.request_id;
   const named = namedIds(db, request_id);
   // The terms the CFO signed, only while they still hash to the approval (as the execution guard checks).
@@ -93,10 +107,10 @@ async function adoptOne(db: DB, rail: AdoptRail, open: AdoptableRow, now: Date):
     const w = db.prepare("UPDATE transfers SET transfer_id = ?, status = ?, updated_at = ? WHERE request_id = ? AND status = 'SUBMITTING' AND transfer_id IS NULL")
       .run(tr.id, tr.status, now.toISOString(), request_id);
     if (w.changes === 1) {
-      if (terms.kind === "invoice_payment") auditAdopted(db, terms, tr, signed.sha256, { via: "webhook" });
+      if (terms.kind === "invoice_payment") auditAdopted(db, terms, tr, signed.sha256, { via });
       else {
         const t = terms;
-        audit(db, "awx-executor", "transfer.adopted", tr.id, { request_id, amount: `${t.currency} ${t.amount}`, our_beneficiary_id: t.beneficiary_id, payee_confirmed: tr.beneficiaryId != null, status: tr.status, approval_sha256: signed.sha256, via: "webhook" });
+        audit(db, "awx-executor", "transfer.adopted", tr.id, { request_id, amount: `${t.currency} ${t.amount}`, our_beneficiary_id: t.beneficiary_id, payee_confirmed: tr.beneficiaryId != null, status: tr.status, approval_sha256: signed.sha256, via });
       }
       db.prepare("UPDATE airwallex_events SET agrees = 1, outcome = ? WHERE object = 'transfer' AND object_id = ? AND agrees IS NULL")
         .run(`payout for ${open.invoice_no} is ${tr.status} at Airwallex: adopted by its request_id after Airwallex was read`, tr.id);
@@ -105,7 +119,7 @@ async function adoptOne(db: DB, rail: AdoptRail, open: AdoptableRow, now: Date):
     // Taken meanwhile: by the executor's own adoption (the same transfer), or closed or given another id (never overwritten).
     const row = db.prepare("SELECT transfer_id, status FROM transfers WHERE request_id = ?").get(request_id) as { transfer_id: string | null; status: string } | undefined;
     if (row?.transfer_id === tr.id) return { request_id, outcome: "already", transfer_id: tr.id };
-    audit(db, "awx-executor", "transfer.row_conflict", tr.id, { request_id, amount: `${tr.currency} ${fromCents(tr.amountCents)}`, row_status: row?.status ?? null, row_transfer_id: row?.transfer_id ?? null, status: tr.status, approval_sha256: signed.sha256, via: "webhook" }, now);
+    audit(db, "awx-executor", "transfer.row_conflict", tr.id, { request_id, amount: `${tr.currency} ${fromCents(tr.amountCents)}`, row_status: row?.status ?? null, row_transfer_id: row?.transfer_id ?? null, status: tr.status, approval_sha256: signed.sha256, via }, now);
     return refuse(db, open, named, tr, `Airwallex holds transfer ${tr.id} (${tr.status}) under ${request_id}, but the ledger's payout row is now ${row?.status ?? "missing"}${row?.transfer_id ? ` with ${row.transfer_id}` : ""}; nothing is written, a person checks it`, now);
   }).immediate();
 }

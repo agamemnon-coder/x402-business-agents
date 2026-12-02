@@ -29,7 +29,7 @@ import { prepareDb } from "../../../src/db/migrate.js";
 import SCHEMA from "../../../src/db/schema.sql";
 import { feedCloud } from "../../../src/engine/feed.js";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
-import { bankToText, standInBank } from "../../../src/engine/standInBank.js";
+import { bankToText, keptAsItActs, standInBank } from "../../../src/engine/standInBank.js";
 // The full task-mandate gate (src/policy/aloneGate.ts), installed as the runner's ledger installs it (src/db/open.ts):
 // a mandate the CFO signed scopes what the agent pays alone here too, instead of the stand-in that refuses every one.
 // About 5.5 KB gzipped in the Worker's bundle (test/cloud-engine-bundle.test.ts; test/cloud-task-mandates.test.ts).
@@ -137,8 +137,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     get: (key: string): string | null => (storage.sql.exec("SELECT value FROM do_state WHERE key = ?", key).toArray()[0]?.value as string | undefined) ?? null,
     set: (key: string, value: string): void => { storage.sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value); },
   };
-  // The stand-in bank: the one this object kept, when it has been here before.
-  const bank = standInBank({ load: () => state.get("bank"), save: (text) => state.set("bank", text) });
+  // The stand-in bank: the one this object kept, when it has been here before; kept as it acts (2 Dec), so an object
+  // that dies inside a payment comes back with the bank that did what the ledger recorded, as a bank outside would.
+  const bankStore = { load: () => state.get("bank"), save: (text: string) => state.set("bank", text) };
+  const bank = keptAsItActs(standInBank(bankStore), bankStore);
   const keepBank = () => state.set("bank", bankToText(bank));
   const blobs = env.DOCS ? r2Blobs(env.DOCS) : sqlBlobs(sql);
   const target = cloudTarget(new TenantDb(sql, tenantId), blobs, () => new Date());
@@ -270,9 +272,14 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   };
   // Open item A: a restart's resume, for the object's alarm only (not one of the actions the Worker may ask for): each
   // proposal at the bank it was planned at (src/engine/awxActions.ts), the bank kept after it, its checkpoint anchored.
-  const restart = anchoring({ resume: async () => kept(acts.resume()) }, checkpoints);
+  // Items D and E in the Cloud: the hourly reconciliation of the payouts open at Airwallex, for the object's alarm only,
+  // reads only (src/payouts/reconcileOpen.ts through src/engine/awxActions.ts); the simulated bank is never read.
+  const restart = anchoring({
+    resume: async () => kept(acts.resume()),
+    reconcile: async () => ({ adopted: (await acts.reconcile()).adopted.filter((a) => a.outcome === "adopted").length }),
+  }, checkpoints);
   // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too.
-  return { api: anchoring(api, checkpoints), resume: restart.resume, pending: () => host.resumable() };
+  return { api: anchoring(api, checkpoints), resume: restart.resume, pending: () => host.resumable(), reconcile: restart.reconcile, reconcilable: () => acts.reconcilable() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

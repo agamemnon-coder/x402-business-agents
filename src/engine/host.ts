@@ -65,6 +65,8 @@ import { recordsPdf } from "./recordsPdf.js";
 import { beginExecution, cancelApproved, closeAsStale } from "../policy/approvals.js";
 import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
 import { resumeInterrupted } from "../policy/saga.js";
+import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
+import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
 import { batchesFor } from "../cloudsync/client.js";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
@@ -1257,6 +1259,25 @@ export class EngineHost {
       }
       return { resumed, ...this.unfinished(this.now()), settled };
     });
+  }
+
+  /**
+   * Purser Cloud's reconciliation of its open payouts (items D and E in the Cloud; src/payouts/reconcileOpen.ts), inside
+   * the action queue, so it never runs beside an approve, a retry, a Pay or a resume. `rail` holds only the two GETs:
+   * nothing is sent. When it adopted a payout or asked for a paid one to be read again, the payments are followed (the
+   * return is recorded), booked, archived and fed; an adopted proposal is finished by the resume, which sends nothing.
+   */
+  reconcile(rail: AdoptRail, include: PayoutFilter): Promise<OpenReconciliation & { settled: Settled | null }> {
+    return this.act(async () => {
+      const out = await reconcileOpenPayouts(this.deps.db, rail, this.now(), include);
+      const moved = out.asked.length > 0 || out.adopted.some((a) => a.outcome === "adopted");
+      return { ...out, settled: moved ? await this.settle(null) : null };
+    });
+  }
+
+  /** How many payouts the reconciliation would read now (read only): the Durable Object arms its hourly alarm only for some. */
+  reconcilable(include: PayoutFilter): number {
+    return openPayouts(this.deps.db, this.now(), include).length;
   }
 
   /**

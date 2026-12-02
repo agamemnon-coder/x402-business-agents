@@ -7,9 +7,13 @@ declare module "*.sql" {
 }
 
 declare module "cloudflare:workers" {
-  /** The part of a Durable Object's state the engine uses: its SQLite (ctx.storage.sql, transactionSync), deleteAll, and setAlarm (30 Nov: a payment's cancel window). */
+  /**
+   * The part of a Durable Object's state the engine uses: its SQLite (ctx.storage.sql, transactionSync), deleteAll, and
+   * setAlarm (30 Nov: a payment's cancel window); deleteAlarm when nothing is left to wait for (2 Dec; optional: the
+   * object's unit tests give a storage without alarms).
+   */
   export interface DurableObjectCtx {
-    storage: import("../../../src/db/doSql.js").DoStorage & { deleteAll(): Promise<void>; setAlarm(at: number): Promise<void> };
+    storage: import("../../../src/db/doSql.js").DoStorage & { deleteAll(): Promise<void>; setAlarm(at: number): Promise<void>; deleteAlarm?(): Promise<void> };
   }
   export class DurableObject<Env = unknown> {
     constructor(ctx: DurableObjectCtx, env: Env);
