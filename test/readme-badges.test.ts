@@ -101,7 +101,8 @@ describe("README badges", () => {
     const judges = readFileSync(new URL("../JUDGES.md", import.meta.url), "utf8");
     const judgesColours = colour(judges);
     expect(Object.keys(judgesColours)).toHaveLength((judges.match(/img\.shields\.io\/badge\//g) ?? []).length);
-    expect(judgesColours).toEqual({ "Airwallex: sandbox": "475569", "Alta (formerly Metal): testnet": "475569", "Visa via Airi: sandbox": "475569", "T:0: sandbox ledger": "475569", "Test money only": "d97706", "Tests: from docs/assets/test-summary.json": "15803d", "Verify: offline, no keys": "15803d", "License: MIT": "2563eb" });
+    // 2 Dec (owner: tighter page headers): one row of six; "Verify" and "License" left, the jump links and LICENSE hold them.
+    expect(judgesColours).toEqual({ "Airwallex: sandbox": "475569", "Alta (formerly Metal): testnet": "475569", "Visa via Airi: sandbox": "475569", "T:0: sandbox ledger": "475569", "Test money only": "d97706", "Tests: from docs/assets/test-summary.json": "15803d" });
   });
 
   // 21 Nov, later (Max): "make sure the rest of the badges is there too, underneath"; and the Claude badge without its date.

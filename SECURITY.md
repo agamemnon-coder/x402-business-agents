@@ -6,13 +6,13 @@
 
 **How to report a vulnerability in Purser privately, how fast you hear back, and what is in scope.**
 
-[![Report privately: GitHub advisory](https://img.shields.io/badge/report_privately-GitHub_advisory-be123c?style=flat-square&labelColor=0b1730)](https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new)&nbsp;[![Acknowledged: within 3 working days](https://img.shields.io/badge/acknowledged-within_3_working_days-15803d?style=flat-square&labelColor=0b1730)](#disclosure-timeline)&nbsp;[![Disclosure: within 90 days](https://img.shields.io/badge/disclosure-within_90_days-2563eb?style=flat-square&labelColor=0b1730)](#disclosure-timeline)&nbsp;[![Supported: main and the latest release](https://img.shields.io/badge/supported-main_%C2%B7_latest_release-2563eb?style=flat-square&labelColor=0b1730)](#supported-versions)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#scope)
+[![Report privately: GitHub advisory](https://img.shields.io/badge/report_privately-GitHub_advisory-be123c?style=flat-square&labelColor=0b1730)](https://github.com/agamemnon-coder/x402-business-agents/security/advisories/new)&nbsp;[![Acknowledged: within 3 working days](https://img.shields.io/badge/acknowledged-within_3_working_days-15803d?style=flat-square&labelColor=0b1730)](#disclosure-timeline)&nbsp;[![Disclosure: within 90 days](https://img.shields.io/badge/disclosure-within_90_days-2563eb?style=flat-square&labelColor=0b1730)](#disclosure-timeline)&nbsp;[![Supported: main and the latest release](https://img.shields.io/badge/supported-main_%C2%B7_latest_release-2563eb?style=flat-square&labelColor=0b1730)](#supported-versions)&nbsp;[![CodeQL](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](#scope)
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![CodeQL](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql)&nbsp;[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/agamemnon-coder/x402-business-agents/badge)](https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents)&nbsp;[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)&nbsp;[![Secrets: gitleaks on every push](https://img.shields.io/badge/secrets-gitleaks_on_every_push-2563eb?style=flat-square&labelColor=0b1730)](#no-secrets-in-this-repository)
-
-[Report](#reporting-a-vulnerability) · [Timeline](#disclosure-timeline) · [Handling](#how-a-report-is-handled) · [Supported versions](#supported-versions) · [Scope](#scope) · [Controls](#security-controls-at-a-glance) · [Trust boundaries](#trust-boundaries-and-the-money-path) · [Credit](#credit) · [Threat model](docs/security.md)
+[Report](#reporting-a-vulnerability) · [Timeline](#disclosure-timeline) · [Handling](#how-a-report-is-handled) · [Scope](#scope) · [Controls](#security-controls-at-a-glance) · [Trust boundaries](#trust-boundaries-and-the-money-path)
 
 </div>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-dark.svg"><img src="docs/assets/pages/security-light.svg" alt="From your private report to the advisory: acknowledged within 3 working days, assessed within 10, fixed in private, a PATCH release, disclosed within 90 days, with credit (animated)" width="100%"></picture>
 
 > [!CAUTION]
 > **Never report a vulnerability in a public issue, pull request or discussion.** Use GitHub's private form below.
@@ -56,12 +56,14 @@ flowchart LR
   classDef paid fill:#047857,stroke:#34d399,color:#fff
 ```
 
-Each step in a sentence: **acknowledge** in the advisory with who is looking at it; **assess** together with the
-reporter, who hears the outcome either way; **fix in private** with a regression test that fails before the fix
-([CONTRIBUTING.md](CONTRIBUTING.md#tests-come-with-the-change)), checked against the assurance case
-([docs/assurance.md](docs/assurance.md)) when it touches the money rules; **release** a PATCH
-([docs/releasing.md](docs/releasing.md)) whose notes name the advisory; **disclose** the advisory, with a CVE requested
-through GitHub when the issue affects users.
+Each step in a sentence:
+
+- **Acknowledge** in the advisory, with who is looking at it.
+- **Assess** together with the reporter, who hears the outcome either way.
+- **Fix in private** with a regression test that fails before the fix ([CONTRIBUTING.md](CONTRIBUTING.md#tests-come-with-the-change)),
+  checked against the assurance case ([docs/assurance.md](docs/assurance.md)) when it touches the money rules.
+- **Release** a PATCH ([docs/releasing.md](docs/releasing.md)) whose notes name the advisory.
+- **Disclose** the advisory, with a CVE requested through GitHub when the issue affects users.
 
 ## Supported versions
 
