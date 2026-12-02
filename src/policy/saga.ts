@@ -90,14 +90,14 @@ export async function resumeInterrupted(db: DB, run: (db: DB, proposalId: string
   const out: { id: string; outcome: string }[] = [];
   for (const id of ids) {
     audit(db, "system", "proposal.resumed", id, { after: "a restart; the executor resumes after its last finished step" }, now);
-    resuming.add(id);
+    resuming.add(db, id);
     try {
       await run(db, id);
       out.push({ id, outcome: (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status });
     } catch (e) {
       out.push({ id, outcome: `error: ${(e as Error).message}` });
     } finally {
-      resuming.delete(id);
+      resuming.delete(db, id);
     }
   }
   // Approved, but the process died before the executor began (dry-6: killed right after the CFO's Face ID). Its

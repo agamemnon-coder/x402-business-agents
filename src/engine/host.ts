@@ -1206,6 +1206,10 @@ export class EngineHost {
     return this.act(async () => {
       const p = this.deps.db.prepare("SELECT status, kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; kind: string } | undefined;
       if (!p) return { status: "nothing_to_retry", message: `no proposal ${proposalId}`, settled: null };
+      // Open item A: a windowed approval whose confirmation was never recorded (the engine died in between) is held here
+      // too, as the resume holds it, so a retry after a restart never pays what no one was told was signed. The hold
+      // below then refuses it until a person releases it.
+      if (p.status === "APPROVED" && this.confirmationLost(proposalId)) this.holdLostConfirmation(proposalId, this.now());
       // 26 Nov: also an approval the executor refused before it began (src/policy/blocked.ts), such as one signed while the
       // CFO's emergency stop was on: once the cause is gone (the stop lifted), it runs with every check asked again.
       const blocked = p.status === "APPROVED" && isBlocked(this.deps.db, proposalId, this.now());
@@ -1291,21 +1295,36 @@ export class EngineHost {
    */
   private resumeHold(proposalId: string, now: Date): { why: string; until?: string; lost?: true } | null {
     const { db } = this.deps;
-    db.exec(HELD_FOR_PAY_TABLE);
-    if (this.deps.approvalsHeldForPay || db.prepare("SELECT 1 FROM engine_held_for_pay WHERE proposal_id = ?").get(proposalId)) return { why: "held for its Pay step: the one pay route runs it" };
+    if (this.heldForPay(proposalId)) return { why: "held for its Pay step: the one pay route runs it" };
+    if (this.confirmationLost(proposalId)) return { why: CONFIRMATION_LOST, lost: true };
     const batch = signedBatchOf(db, proposalId);
     if (batch) return { why: `a line of batch ${batch}: it runs with its batch` };
     if (isBlocked(db, proposalId, now)) return { why: "blocked: a person decides" };
     const hold = this.holdOf(proposalId);
     if (hold) return { why: `held for the confirmation of what was signed (${hold.state})` };
     const window = cancelWindowOf(db, proposalId);
-    if (!window) return null;
-    // Every approval in a window gets its confirmation recorded in the same action (approve, awaitConfirmation); none
-    // means the engine died in between, so no one was told what was signed: held, never paid on the window's end.
-    db.exec(CONFIRMATIONS_TABLE);
-    if (!db.prepare("SELECT 1 FROM engine_confirmations WHERE proposal_id = ?").get(proposalId)) return { why: CONFIRMATION_LOST, lost: true };
-    if (cooldownRefusal(db, proposalId, now)) return { why: "in its cancel window", until: window.not_before };
+    if (window && cooldownRefusal(db, proposalId, now)) return { why: "in its cancel window", until: window.not_before };
     return null;
+  }
+
+  /** An approval stored with hold for its Pay step (/try), or any approval of a company whose approvals all are. */
+  private heldForPay(proposalId: string): boolean {
+    const { db } = this.deps;
+    db.exec(HELD_FOR_PAY_TABLE);
+    return !!this.deps.approvalsHeldForPay || !!db.prepare("SELECT 1 FROM engine_held_for_pay WHERE proposal_id = ?").get(proposalId);
+  }
+
+  /**
+   * An approved payment in a cancel window with no confirmation recorded. Every approval in a window gets its
+   * confirmation recorded in the same action (approve, awaitConfirmation); none means the engine died in between, so no
+   * one was told what was signed: held by the resume and by retry alike, never paid on the window's end (fail closed).
+   * Not an approval held for its Pay step (/try's approve holds before the window and its confirmation are reached).
+   */
+  private confirmationLost(proposalId: string): boolean {
+    const { db } = this.deps;
+    if (this.heldForPay(proposalId) || !cancelWindowOf(db, proposalId)) return false;
+    db.exec(CONFIRMATIONS_TABLE);
+    return !db.prepare("SELECT 1 FROM engine_confirmations WHERE proposal_id = ?").get(proposalId);
   }
 
   /** A windowed approval whose confirmation was never recorded: held, as one that reached no alert target (fail closed). */
