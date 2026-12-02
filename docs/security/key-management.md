@@ -165,6 +165,7 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `PURSER_MS_CLIENT_SECRET` | Microsoft 365 OAuth client secret | runner environment | company owner | at most 2 years (Microsoft's limit) |
 | `KIT11_GDRIVE_TOKEN` | Google Drive access for the archive export | runner environment | company owner | as Google sets |
 | `KIT11_GRAPH_TOKEN` | Microsoft Graph access for mail | runner environment | company owner | as Microsoft sets |
+| `PURSER_FIREWALL_UPSTREAM_TOKEN` | The bearer the MCP approval firewall (`npm run mcp:firewall`, src/cli/mcpFirewall.ts) sends to an HTTP upstream finance MCP server; read from the environment only, never the command line, and never passed to a stdio upstream | runner environment | company owner | as the upstream sets |
 
 ### Not read from the environment
 

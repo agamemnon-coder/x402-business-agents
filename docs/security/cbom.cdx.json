@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:377ddc4d-9ce9-5844-94a3-2bf08aa949fb",
+  "serialNumber": "urn:uuid:c541228d-c32a-5c89-9377-2158ec37d454",
   "version": 1,
   "metadata": {
     "component": {
@@ -167,6 +167,9 @@
             "location": "src/lib/terms.ts"
           },
           {
+            "location": "src/mcpFirewall/firewall.ts"
+          },
+          {
             "location": "src/metal/passkeyOwner.ts"
           },
           {
@@ -183,6 +186,9 @@
           },
           {
             "location": "src/nightly/agentsNight.ts"
+          },
+          {
+            "location": "src/openBanking/pis.ts"
           },
           {
             "location": "src/passkey/ledger.ts"
@@ -1429,6 +1435,9 @@
           },
           {
             "location": "src/negotiate/offers.ts"
+          },
+          {
+            "location": "src/openBanking/standIn.ts"
           },
           {
             "location": "src/ops/runnerLock.ts"
