@@ -461,6 +461,45 @@
       "status": "not_affected",
       "justification": "component_not_present",
       "impact_statement": "pkg:npm/minimatch@10.2.6 is installed only in the TAP interop test's copy of a third-party reference CDN proxy (test/interop/tap-ref-cdn-proxy.package-lock.json, workflow tap-interop.yml), a CI job on a throwaway runner. It is not in package-lock.json or worker/package-lock.json, the product's dependencies, so it is not present in Purser and never runs in the payment path. OSV-Scanner 2.7.1 found 0 vulnerabilities in those two lockfiles on 2026-11-19."
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-hvp5-3mrg-q5hg"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Fixed on 2 Dec 2026 in test/interop/tap-ref-cdn-proxy.package-lock.json: http-proxy-middleware 2.0.10 -> 2.0.12, inside the ranges the reference proxy's package.json allows.",
+      "timestamp": "2026-12-02T10:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-vp89-2qrg-8fwc"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "Fixed on 2 Dec 2026 in test/interop/tap-ref-cdn-proxy.package-lock.json: http-proxy-middleware 2.0.10 -> 2.0.12, inside the ranges the reference proxy's package.json allows.",
+      "timestamp": "2026-12-02T10:00:00Z"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-c859-jr93-m5j4"
+      },
+      "products": [
+        {
+          "@id": "pkg:github/agamemnon-coder/x402-business-agents"
+        }
+      ],
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "pkg:npm/minimatch@10.2.6 is installed only in the TAP interop test's copy of a third-party reference CDN proxy (test/interop/tap-ref-cdn-proxy.package-lock.json, workflow tap-interop.yml), pulled in by its dev-only nodemon, whose range (^10.2.1) does not reach the fix in 11.0.8. It is not in package-lock.json or worker/package-lock.json, the product's dependencies (the root pins minimatch 11.0.9 by override), so it is not present in Purser and never runs in the payment path."
     }
   ]
 }
