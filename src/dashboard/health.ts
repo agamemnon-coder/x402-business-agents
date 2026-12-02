@@ -250,7 +250,7 @@ export function systemHealth(db: DB, now = new Date()): SystemHealth {
 
 /**
  * The AI incident monitors, read from the ledger over the last AI_INCIDENT_THRESHOLDS.window_hours (read-only):
- * - model_unexpected: any answer from a model off the evaluated list (claude.model_unexpected), SEV-2;
+ * - model_unexpected: any answer from a model other than the one asked for or off the evaluated list (claude.model_unexpected), SEV-2;
  * - refusal_fallback_spike: refusals and fallbacks (claude.fallback, an agent.run that ended unavailable) at or above the
  *   share of every Claude call and run, past a minimum, SEV-3;
  * - code_override_spike: the Checker's and the Payer's decisions where code overrode Claude, at or above the share, past
@@ -269,7 +269,7 @@ export function aiIncidents(db: DB, now = new Date(), retirements: readonly Mode
   const out: AiIncident[] = [];
 
   const unexpected = rows(["claude.model_unexpected"]);
-  out.push({ id: "model_unexpected", what: "an answer from a model off the evaluated list (not used: code's fallback decided)", threshold: `1 or more ${win}: SEV-2`,
+  out.push({ id: "model_unexpected", what: "an answer from a model other than the one asked for, or off the evaluated list (not used: code's fallback decided)", threshold: `1 or more ${win}: SEV-2`,
     raised: unexpected.length > 0, sev: unexpected.length ? "SEV-2" : null, count: unexpected.length,
     detail: unexpected.slice(0, 5).map((r) => `${String(r.p.served)} for ${String(r.p.asked)} (${r.subject ?? "?"})`).join("; ") });
 

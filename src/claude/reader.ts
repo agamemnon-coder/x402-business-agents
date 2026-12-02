@@ -107,7 +107,7 @@ export class ClaudeReader {
     return { worst };
   }
 
-  /** The model that answered must be the evaluated model asked for; otherwise a claude.model_unexpected row and the note. */
+  /** The model that answered must be the evaluated model asked for (or a dated alias of it); otherwise a claude.model_unexpected row and the note. */
   private unexpected(a: { task: string; actor: Actor }, asked: string, billed: Billed): string | null {
     const reason = unexpectedModel(asked, billed.answered_by, this.opts.evaluatedModels);
     if (!reason) return null;

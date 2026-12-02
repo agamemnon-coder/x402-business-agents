@@ -12,7 +12,7 @@ Evaluated models, the only ones whose answer a decision uses (`src/claude/models
 
 - **No server-side fallback.** The agents and the reader ask for one model and send no `fallbacks`: Anthropic does not route a decision to a model Purser did not evaluate.
 - **A refusal, a failed call, no key, a cost cap or a timeout:** the run ends unavailable and code's own fallback decides, labelled as code's in the ledger (`claude.fallback`, an `agent.run` with status unavailable).
-- **A model off the evaluated list answered:** its answer is not used, no tool runs on it, a `claude.model_unexpected` row is written, and code's fallback decides. A model without a known price is billed in the ledger at the dearest known price, never at 0.
+- **A model other than the one asked for, or off the evaluated list, answered:** its answer is not used, no tool runs on it, a `claude.model_unexpected` row is written, and code's fallback decides. Only the model asked for, or a dated alias of it, is used (another evaluated model is not). A model without a known price is billed in the ledger at the dearest known price, never at 0.
 - **Monitored:** the health page raises these as AI incidents (model unexpected at once; refusals and fallbacks at 25% of at least 8 calls in 24 h), with the classes of [incident-response.md](compliance/incident-response.md#ai-incidents).
 - **Deprecations:** no deprecation notice recorded for any model in use (`src/claude/deprecations.ts`; the owner records one when Anthropic announces it).
 

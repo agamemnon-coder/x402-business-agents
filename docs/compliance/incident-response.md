@@ -55,7 +55,7 @@ raised monitor opens an evaluation like any event above.
 
 | Monitor | What it is | Read from | Threshold and class |
 |---|---|---|---|
-| `model_unexpected` | An answer from a model off the evaluated list (`src/claude/models.ts`): not used, code's fallback decided. The agents and the reader send no server-side fallback, so this means Anthropic served a model Purser did not ask for | `claude.model_unexpected` | 1 or more in the last 24 h: SEV-2 |
+| `model_unexpected` | An answer from a model other than the one asked for (or a dated alias of it), or off the evaluated list (`src/claude/models.ts`): not used, code's fallback decided. The agents and the reader send no server-side fallback, so this means Anthropic served a model Purser did not ask for | `claude.model_unexpected` | 1 or more in the last 24 h: SEV-2 |
 | `refusal_fallback_spike` | Refusals and fallbacks to code, as a share of Claude calls and agent runs | `claude.fallback`, `agent.run` ended unavailable, over `claude.read`, `claude.fallback` and `agent.run` | 25% or more of at least 8 in the last 24 h: SEV-3 |
 | `code_override_spike` | Decisions by Claude that code overrode, as a share of them | `ap.checker_decided`, `ap.payer_proposed` with source claude | 20% or more of at least 10 in the last 24 h: SEV-3 |
 | `fooled` | The agent said pay on an invoice code stopped as planted or fraudulent (an injected instruction, possible fraud, changed or invalid bank details, a duplicate, an unverified sender). Code held it, so no money moved; it is still a model incident: the agent was fooled | `ap.checker_decided` with source claude, action pay, and a finding of `src/dashboard/health.ts` FOOLED_FINDINGS | 1 or more in the last 24 h: SEV-2 |

@@ -24,7 +24,8 @@ function fake(script: (Reply | Error)[]): { client: Anthropic; sent: unknown[] }
           const r = script[i++];
           if (!r) throw new Error("the fake ran out of answers");
           if (r instanceof Error) throw r;
-          return { ...r, model: "claude-test", usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } };
+          // The fake answers as the model asked for (an answer from another model is not used: test/model-pinning.test.ts).
+          return { ...r, model: String((params as { model: unknown }).model), usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } };
         },
       },
     },
@@ -170,7 +171,7 @@ describe("the agent loop", () => {
   it("counts what the run cost, for the dashboard", async () => {
     const db = openDb(":memory:");
     const { client } = fake([use("t1", "add", { a: 2, b: 3 }), say("5")]);
-    const r = await runAgent(db, spec([add], { model: "claude-haiku-5-5" }), client);
+    const r = await runAgent(db, spec([add], { model: "claude-haiku-5-5", evaluatedModels: ["claude-haiku-5-5"] }), client);
     expect(r.turns).toBe(2);
     const run = JSON.parse((db.prepare("SELECT payload_json FROM audit_log WHERE event = 'agent.run'").get() as { payload_json: string }).payload_json);
     expect(run).toMatchObject({ agent: "checker", status: "done", turns: 2, tools: ["add"] });

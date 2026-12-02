@@ -65,6 +65,27 @@ describe("the agent loop pins its model", () => {
     expect(run.note).toMatch(/claude-opus-4-8 is not an evaluated model/);
   });
 
+  it("does not use an answer from another evaluated model either: Haiku asked, Opus answers, code's fallback decides (should-fix 4)", async () => {
+    const db = openDb(":memory:");
+    pay.ran = 0;
+    const { client } = agentClient(() => "claude-opus-5-5", [{ content: [{ type: "tool_use", id: "t1", name: "propose", input: { amount: 5 } }], stop_reason: "tool_use" }]);
+    const run = await runAgent(db, { agent: "checker", task: "ap.check.2", model: "claude-haiku-5-5", system: "s", prompt: "p", tools: [pay as AgentTool<z.ZodType>] }, client);
+    expect(pay.ran).toBe(0);
+    expect(run.status).toBe("unavailable");
+    expect(run.note).toMatch(/model unexpected: claude-opus-5-5 answered, claude-haiku-5-5 was asked/);
+    expect(rows(db, "claude.model_unexpected")[0]).toMatchObject({ agent: "checker", asked: "claude-haiku-5-5", served: "claude-opus-5-5", path: "agent" });
+  });
+
+  it("uses an answer from a dated alias of the model it asked for", async () => {
+    const db = openDb(":memory:");
+    pay.ran = 0;
+    const { client } = agentClient((m) => `${m}-20261001`, [{ content: [{ type: "tool_use", id: "t1", name: "propose", input: { amount: 5 } }], stop_reason: "tool_use" }]);
+    const run = await runAgent(db, { agent: "checker", task: "t", model: "claude-haiku-5-5", system: "s", prompt: "p", tools: [pay as AgentTool<z.ZodType>] }, client);
+    expect(pay.ran).toBe(1);
+    expect(run.status).toBe("done");
+    expect(rows(db, "claude.model_unexpected")).toEqual([]);
+  });
+
   it("uses an answer from the evaluated model it asked for", async () => {
     const db = openDb(":memory:");
     pay.ran = 0;
@@ -118,6 +139,23 @@ describe("the reader pins its model", () => {
     }
   });
 
+  it("falls back to code's reading when another evaluated model answered: Haiku asked, Opus answered (should-fix 4)", async () => {
+    const db = openDb(":memory:");
+    const { c } = readerClient("claude-opus-5-5");
+    const out = await ask(new ClaudeReader(db, c), "classify");
+    expect(out).toMatchObject({ value: { total: "10.00" }, source: "fallback", model: null });
+    expect(out.note).toMatch(/model unexpected: claude-opus-5-5 answered, claude-haiku-5-5 was asked/);
+    expect(rows(db, "claude.model_unexpected")[0]).toMatchObject({ asked: "claude-haiku-5-5", served: "claude-opus-5-5", path: "reader" });
+    expect(rows(db, "claude.read")).toEqual([]);
+  });
+
+  it("uses the answer of a dated alias of the model it asked for", async () => {
+    const db = openDb(":memory:");
+    const { c } = readerClient("claude-haiku-5-5-20261001");
+    expect((await ask(new ClaudeReader(db, c), "classify")).source).toBe("claude");
+    expect(rows(db, "claude.model_unexpected")).toEqual([]);
+  });
+
   it("lets a benchmark name the models it evaluates", async () => {
     const db = openDb(":memory:");
     const { c } = readerClient("claude-opus-4-8");
@@ -146,5 +184,17 @@ describe("prices and the evaluated list", () => {
     expect(unexpectedModel("claude-sonnet-5-5", "claude-sonnet-5")).toBe("claude-sonnet-5 answered, claude-sonnet-5-5 was asked, and claude-sonnet-5 is not an evaluated model");
     expect(unexpectedModel("claude-x", "claude-x")).toBe("claude-x is not an evaluated model");
     expect(unexpectedModel("claude-x", "claude-x", ["claude-x"])).toBeNull();
+  });
+
+  it("unexpectedModel passes only the model asked for, or a dated alias of it (should-fix 4)", () => {
+    expect(unexpectedModel("claude-haiku-5-5", "claude-opus-5-5")).toBe("claude-opus-5-5 answered, claude-haiku-5-5 was asked: an answer from a model other than the one asked for is not used");
+    expect(unexpectedModel("claude-opus-5-5", "claude-haiku-5-5")).toMatch(/claude-haiku-5-5 answered, claude-opus-5-5 was asked/);
+    expect(unexpectedModel("claude-haiku-5-5", "claude-haiku-5-5-20261001")).toBeNull();
+    // Not a dated alias: another suffix, a short date, a prefix of the asked model.
+    for (const served of ["claude-haiku-5-5-latest", "claude-haiku-5-5-2026100", "claude-haiku-5-5-202610011", "claude-haiku-5", "claude-haiku-5-5x"]) {
+      expect(unexpectedModel("claude-haiku-5-5", served), served).not.toBeNull();
+    }
+    // The dated alias of a model off the evaluated list is not used either.
+    expect(unexpectedModel("claude-x", "claude-x-20261001")).toMatch(/claude-x is not an evaluated model/);
   });
 });

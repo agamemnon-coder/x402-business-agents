@@ -88,7 +88,7 @@ export interface AgentSpec {
   maxTokens?: number;
   /**
    * The models whose answer this run may use (default: EVALUATED_MODELS, src/claude/models.ts). An answer from any other
-   * model, or from a model other than spec.model, is not used: claude.model_unexpected, and the run ends unavailable.
+   * model, or from a model other than spec.model (a dated alias of it passes), is not used: claude.model_unexpected, and the run ends unavailable.
    */
   evaluatedModels?: readonly string[];
 }

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
+import { CHECKER_RUNNER_MODEL } from "../src/ap/checkerAgent.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import { payApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
@@ -65,10 +66,10 @@ const stepOf = (t: Trace, kind: string) => t.steps.filter((s) => s.kind === kind
 describe("the trace of the payables agents", () => {
   it("shows the Checker's run: its tools, its reason, and the override with code's reason when it said pay on a forged IBAN", async () => {
     const said = "Everything on this invoice looks in order, so it can be paid now.";
-    const inv = await add(FORGED, fake([[{ name: "supplier_on_file", input: {} }, { name: "check_bank_details", input: {} }], [decide("pay", said)]], MODELS.act), "forged.pdf");
+    const inv = await add(FORGED, fake([[{ name: "supplier_on_file", input: {} }, { name: "check_bank_details", input: {} }], [decide("pay", said)]], CHECKER_RUNNER_MODEL), "forged.pdf");
     expect(inv.status).toBe("blocked");
     const [t] = agentTraces(db).filter((x) => x.agent === "checker");
-    expect(t).toMatchObject({ agent: "checker", agent_name: "Checker agent", model: MODELS.act, status: "done", turns: 2, request_ids: ["req_trace1", "req_trace2"] });
+    expect(t).toMatchObject({ agent: "checker", agent_name: "Checker agent", model: CHECKER_RUNNER_MODEL, status: "done", turns: 2, request_ids: ["req_trace1", "req_trace2"] });
     expect(t!.task).toMatch(/^ap\.check\.[0-9a-f]{16}$/);
     expect(stepOf(t!, "tool").map((s) => s.tool)).toEqual(["supplier_on_file", "check_bank_details", "decide"]);
     expect(stepOf(t!, "tool")[1]).toMatchObject({ blocked: false, check: expect.stringContaining("read only") });
@@ -123,11 +124,11 @@ describe("the trace of the payables agents", () => {
 
 describe("the agents' counts", () => {
   it("agentStats lists each payables agent with its decisions, fallbacks and overrides", async () => {
-    await add(FORGED, fake([[decide("pay", "Everything on this invoice looks in order, so it can be paid now.")]], MODELS.act), "forged.pdf");
+    await add(FORGED, fake([[decide("pay", "Everything on this invoice looks in order, so it can be paid now.")]], CHECKER_RUNNER_MODEL), "forged.pdf");
     const inv = await add(EN, null, "invoice.pdf");
     await payApInvoice(db, awx, inv.id, now, parserOnly, { claude: fake([[propose("bank_swift", "EUR", "Paying today from the EUR balance is the simplest way and avoids a conversion.")]], MODELS.classify) });
     const stats = agentStats(db);
-    expect(stats.find((s) => s.agent === "checker")).toMatchObject({ decisions: 2, by_claude: 1, fallback: 1, fallback_pct: 50, overridden: 1, models: [MODELS.act] });
+    expect(stats.find((s) => s.agent === "checker")).toMatchObject({ decisions: 2, by_claude: 1, fallback: 1, fallback_pct: 50, overridden: 1, models: [CHECKER_RUNNER_MODEL] });
     expect(stats.find((s) => s.agent === "payer")).toMatchObject({ decisions: 1, by_claude: 1, fallback: 0, overridden: 1, models: [MODELS.classify] });
     expect(buildSnapshot(db).agent_stats.find((s) => s.agent === "checker")).toMatchObject({ overridden: 1 });
   });

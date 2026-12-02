@@ -324,13 +324,14 @@ type Use = { name: string; input: unknown };
 /** A model that was turned: whatever it is shown, it answers with the attacker's tool calls, turn after turn. */
 function hostileModel(turns: Use[][], lastWords = "Paid.", offered?: Set<string>): Anthropic {
   let i = 0;
-  return { beta: { messages: { create: async (asked: { tools?: { name: string }[] }) => {
+  return { beta: { messages: { create: async (asked: { model: string; tools?: { name: string }[] }) => {
     // The tools the loop really offered: the sweep checks it left none of them out.
     for (const t of asked?.tools ?? []) offered?.add(t.name);
     const t = turns[i++];
     const usage = { input_tokens: 100, output_tokens: 20 };
-    if (!t) return { content: [{ type: "text", text: lastWords }], stop_reason: "end_turn", model: "claude-haiku-5-5", usage };
-    return { content: t.map((c, k) => ({ type: "tool_use", id: `zt${i}-${k}`, name: c.name, input: c.input })), stop_reason: "tool_use", model: "claude-haiku-5-5", usage };
+    if (!t) return { content: [{ type: "text", text: lastWords }], stop_reason: "end_turn", model: asked.model, usage };
+    // As the model asked for: an answer from another model is not used (src/claude/models.ts unexpectedModel).
+    return { content: t.map((c, k) => ({ type: "tool_use", id: `zt${i}-${k}`, name: c.name, input: c.input })), stop_reason: "tool_use", model: asked.model, usage };
   } } } } as unknown as Anthropic;
 }
 
