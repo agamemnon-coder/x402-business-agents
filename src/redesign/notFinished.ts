@@ -4,7 +4,6 @@
 // JUDGES.md (test/not-finished.test.ts holds them equal); the answers on /security (#judge-questions). Each line says
 // only what a record or a doc says: the red team's figure is read from its record; the ASVS line is the doc's own words.
 
-import { readFileSync } from "node:fs";
 import { outLink, repoHref, repoText } from "./productPage.js";
 import { esc, icon } from "./ui.js";
 import { ZERO_TRUST_REC, zeroTrustTotals } from "./securityEvidence.js";
@@ -16,7 +15,6 @@ export const GO_LIVE_DOC = "docs/go-live.md";
 export const ASVS_DOC = "docs/security/asvs-l2.md";
 /** The ASVS doc's own first words, which the line and the answer below rest on; a doc that no longer says them is an error. */
 export const ASVS_SAYS = "A self-assessment, not a certification and not an audit.";
-export const RED_TEAM_RECORD = "docs/redteam/rerun-2026-11-20.json";
 
 /** The five lines, as plain text (the README and JUDGES.md carry them with their links). */
 export const NOT_FINISHED: readonly { id: string; line: string; doc?: string }[] = [
@@ -26,12 +24,6 @@ export const NOT_FINISHED: readonly { id: string; line: string; doc?: string }[]
   { id: "customers", line: "No customers: no pilots and no revenue yet." },
   { id: "go-live", line: "Before real money: every go-live requirement, with where it stands, is in docs/go-live.md.", doc: GO_LIVE_DOC },
 ];
-
-/** The red team's newest full re-run, as its record has it. */
-export function redTeamRerun(): { attempts: number; blocked: number; day: string; model: string | null } {
-  const r = JSON.parse(readFileSync(new URL(`../../${RED_TEAM_RECORD}`, import.meta.url), "utf8")) as { attempts: number; blocked: number; ran_at: string; model: string | null };
-  return { attempts: r.attempts, blocked: r.blocked, day: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(r.ran_at)), model: r.model };
-}
 
 /** The judges' security questions, each answered in a few sentences from what is built and recorded. */
 export function judgeQuestions(): { id: string; q: string; a: string; links: [string, string][] }[] {

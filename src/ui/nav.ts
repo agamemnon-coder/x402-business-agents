@@ -34,7 +34,7 @@ export function navHtml(current: NavKey | null, id?: string, cls?: string): stri
 export const NAV_CSS = `.pnav { display: flex !important; align-items: center; gap: 2px !important; flex-wrap: nowrap !important; margin-left: auto !important; background: var(--sunken, var(--surface2, rgba(127,127,127,.12))); border-radius: 999px; padding: 4px; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; width: auto !important; }
 .pnav > a { text-decoration: none; color: var(--muted, #667085) !important; font: 600 15px/1.2 Inter, system-ui, sans-serif !important; padding: 8px 14px !important; border-radius: 999px; white-space: nowrap; }
 .pnav > a:hover { color: var(--text, #0b1220) !important; }
-.pnav-try { display: inline-flex; align-items: center; flex: none; margin-left: 10px; min-height: 40px; padding: 0 16px; border-radius: 12px; background: var(--accent, #2f6fd6); color: #fff !important; text-decoration: none; font: 650 15px/1.2 Inter, system-ui, sans-serif; white-space: nowrap; }
+.pnav-try { display: inline-flex; align-items: center; flex: none; margin-left: 10px; min-height: 40px; padding: 0 16px; border-radius: 12px; background: #1d4ed8; color: #fff !important; /* a fixed blue: white on it is 6.7:1 on every page, whatever its --accent (axe color-contrast) */ text-decoration: none; font: 650 15px/1.2 Inter, system-ui, sans-serif; white-space: nowrap; }
 .pnav > a.on { color: var(--text, #0b1220) !important; background: var(--surface, var(--panel, #fff)); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 ${MORE_CSS}
 .pnav .pmore > summary { padding: 8px 12px 8px 14px; }

@@ -236,7 +236,7 @@ export const PRESENT_INJ = {
 /** 2 Dec (site audit): the run's rail in the landing card's words (../tryCopy.ts START.steps), on every screen. */
 export const PRESENT_STAGES = ["Read and check", "Approve", "Pay", "Change one cent"] as const;
 /** The same four on a phone: the same words. */
-export const PRESENT_STAGES_SHORT = PRESENT_STAGES;
+const PRESENT_STAGES_SHORT = PRESENT_STAGES;
 
 export const PRESENT_SHELL = {
   workspace: "Your test company",

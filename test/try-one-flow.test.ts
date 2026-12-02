@@ -4,7 +4,7 @@
 // sample (the first, picked) and goes straight to its reading.
 import { describe, expect, it } from "vitest";
 import { START } from "../cloud/src/tryCopy.js";
-import { PRESENT_STAGES, PRESENT_STAGES_SHORT } from "../cloud/src/try/presentMode.js";
+import { PRESENT_STAGES } from "../cloud/src/try/presentMode.js";
 import { readFileSync } from "node:fs";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -15,7 +15,6 @@ describe("/try: one set of step names", () => {
     expect([...START.steps]).toEqual(steps);
     expect(START.card.rows.map((r) => r.h)).toEqual(steps);
     expect([...PRESENT_STAGES]).toEqual(steps);
-    expect([...PRESENT_STAGES_SHORT]).toEqual(steps);
   });
 });
 
