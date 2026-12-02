@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mdCell, pageText, wallFigures } from "../src/cli/verifyAllFormat.js";
+import { mainRunAgentLine, mainRunFallbacks, mdCell, pageText, wallFigures } from "../src/cli/verifyAllFormat.js";
 import { NEVER_ON_PROOF } from "../src/redesign/proofQuestions.js";
 
 describe("verify-all's text helpers", () => {
@@ -41,5 +41,27 @@ describe("verify-all reads every evidence-wall tile on the pages as built", () =
       .toEqual(new Map([["a", "1 & 2"], ["c", "3"]]));
     // 22 Nov: the newest held-out eval's figure carries spans for its two colours; its text is still the wall's figure.
     expect(wallFigures('<li data-wall="eval-v17"><a><b class="ew-f"><span class="ew-was">14</span> → <span class="ew-now">0</span></b></a></li>')).toEqual(new Map([["eval-v17", "14 → 0"]]));
+  });
+});
+
+// 2 Dec (live proof run): verify-all read the main run's fallbacks and each agent's line with the wording /proof had before
+// "in the main run" moved into the sentence ("Sourcing agent on Haiku: all 11 decisions by Claude in the main run, 0
+// fallbacks, 26 calls, USD 0.0088"), so it reported 4 FAILs for figures the page shows. Read from the page as built now.
+describe("verify-all reads the main run's Claude figures on /proof as built", () => {
+  it("the fallbacks and each agent's decisions, fallbacks, calls and cost, as docs/demo/main-run.json gives them", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { proofPage } = await import("../src/redesign/proof.js");
+    const proof = pageText(proofPage());
+    const run = JSON.parse(readFileSync("docs/demo/main-run.json", "utf8")) as { snapshot: { agent_stats: { agent: string; by_claude: number; fallback: number; claude_calls: number; cost_usd_micros: number }[] } };
+    const st = run.snapshot.agent_stats;
+    expect(st.length).toBe(3);
+    expect(mainRunFallbacks(proof)).toBe(String(st.reduce((n, a) => n + a.fallback, 0)));
+    for (const a of st) {
+      expect(mainRunAgentLine(proof, a.agent)).toEqual({ by_claude: String(a.by_claude), fallbacks: String(a.fallback), calls: String(a.claude_calls), usd: (a.cost_usd_micros / 1e6).toFixed(4) });
+    }
+    expect(mainRunAgentLine("Support agent on Sonnet: 3 of 4 decisions by Claude in the main run, 1 fallback, 7 calls, USD 0.0500", "support"))
+      .toEqual({ by_claude: "3", fallbacks: "1", calls: "7", usd: "0.0500" });
+    expect(mainRunAgentLine("nothing here", "support")).toBeUndefined();
+    expect(mainRunFallbacks("nothing here")).toBeUndefined();
   });
 });

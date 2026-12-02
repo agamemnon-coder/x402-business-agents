@@ -32,3 +32,21 @@ export function wallFigures(html: string): Map<string, string> {
   }
   return out;
 }
+
+/**
+ * The main run's fallbacks in all, as /proof says them ("24 decisions by Claude in the main run of 3 Nov (0 fallbacks)").
+ * 2 Dec: the old pattern wanted "(n fallbacks)" right after "decisions by Claude" and read nothing.
+ */
+export function mainRunFallbacks(text: string): string | undefined {
+  return /decisions by Claude in the main run of \d{1,2} \w+ \((\d+) fallbacks?\)/.exec(text)?.[1];
+}
+
+/**
+ * One agent's line of the main run on /proof ("Sourcing agent on Haiku: all 11 decisions by Claude in the main run, 0
+ * fallbacks, 26 calls, USD 0.0088"; "3 of 4" when not all were Claude's). 2 Dec: the old pattern lacked "in the main run".
+ */
+export function mainRunAgentLine(text: string, agent: string): { by_claude: string; fallbacks: string; calls: string; usd: string } | undefined {
+  const name = agent[0]!.toUpperCase() + agent.slice(1);
+  const m = new RegExp(`${name} agent on \\w+: (?:all (\\d+)|(\\d+) of \\d+) decisions by Claude in the main run, (\\d+) fallbacks?, (\\d+) calls, USD ([0-9.]+)`).exec(text);
+  return m ? { by_claude: (m[1] ?? m[2])!, fallbacks: m[3]!, calls: m[4]!, usd: m[5]! } : undefined;
+}

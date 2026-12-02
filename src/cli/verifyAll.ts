@@ -27,7 +27,7 @@ import { liveRunCount } from "../redesign/runs.js";
 import { AWX_CALLS_LABEL, NOT_IN_BAND } from "../redesign/scale.js";
 import { PARTNER_STRIPS } from "../redesign/evidenceWall.js";
 import { apiTrail } from "../airwallex/apiTrail.js";
-import { mdCell as cell, pageText as text, wallFigures } from "./verifyAllFormat.js";
+import { mainRunAgentLine, mainRunFallbacks, mdCell as cell, pageText as text, wallFigures } from "./verifyAllFormat.js";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const SITE = "https://kit11.max-31b.workers.dev";
@@ -283,14 +283,12 @@ function figures(pages: Record<string, string>) {
   const st = run.snapshot.agent_stats;
   const sum = (k: "decisions" | "by_claude" | "fallback" | "claude_calls" | "calls_without_request_id") => st.reduce((n, a) => n + a[k], 0);
   cmp("/proof: decisions by Claude (main run)", sum("by_claude"), inText(proof, /(\d+) decisions by Claude in the main run of 3 Nov \(0 fallbacks\)/), `${S} agent_stats (by_claude)`);
-  cmp("/proof: fallbacks (main run)", sum("fallback"), inText(proof, /decisions by Claude \((\d+) fallbacks\)/), `${S} agent_stats (fallback)`);
+  cmp("/proof: fallbacks (main run)", sum("fallback"), mainRunFallbacks(proof), `${S} agent_stats (fallback)`);
   cmp("/proof: calls to Claude, each logged", sum("claude_calls"), inText(proof, /(\d+) calls to Claude, each logged/), `${S} agent_stats (claude_calls)`);
   add(G, sum("calls_without_request_id") === 0 ? "pass" : "FAIL", "main run: every Claude call has a request id", `${sum("calls_without_request_id")} calls without one`, `${S} agent_stats`);
   for (const a of st) {
-    const name = a.agent[0]!.toUpperCase() + a.agent.slice(1);
-    const re = new RegExp(`${name} agent on \\w+: all (\\d+) decisions by Claude, (\\d+) fallbacks, (\\d+) calls, USD ([0-9.]+)`);
-    const m = re.exec(proof);
-    cmp(`/proof: ${a.agent} agent's decisions, fallbacks, calls, cost`, `${a.by_claude}/${a.decisions} ${a.fallback} ${a.claude_calls} ${(a.cost_usd_micros / 1e6).toFixed(4)}`, m ? `${m[1]}/${a.decisions} ${m[2]} ${m[3]} ${m[4]}` : undefined, `${S} agent_stats (${a.agent})`);
+    const m = mainRunAgentLine(proof, a.agent);
+    cmp(`/proof: ${a.agent} agent's decisions, fallbacks, calls, cost`, `${a.by_claude}/${a.decisions} ${a.fallback} ${a.claude_calls} ${(a.cost_usd_micros / 1e6).toFixed(4)}`, m ? `${m.by_claude}/${a.decisions} ${m.fallbacks} ${m.calls} ${m.usd}` : undefined, `${S} agent_stats (${a.agent})`);
   }
   const alta = trace.payments.filter((p) => p.rail === "metal");
   const k = (kind: string) => alta.filter((p) => p.kind === kind).length;
