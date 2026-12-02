@@ -59,7 +59,7 @@ beforeAll(async () => {
 afterAll(() => c.close());
 
 describe("the route table", () => {
-  it("holds the engine's twenty-nine routes, each with what it needs", () => {
+  it("holds the engine's thirty routes, each with what it needs", () => {
     expect(ENGINE_ROUTES.map((r) => `${r.method} ${r.path} ${r.need}`)).toEqual([
       "GET /v1/engine read",
       // 30 Nov: the AP clerk (docs/security/roles.md) uploads too; admin covers ap. The exceptions queue and the clerk's work.
@@ -71,6 +71,8 @@ describe("the route table", () => {
       "GET /v1/engine/invoices read",
       "POST /v1/engine/invoices/{id}/pay propose",
       "GET /v1/engine/proposals/{id} read",
+      // v1.7.0: the bank file an approved bank file payment was executed as (src/payouts/bankFile.ts), read only.
+      "GET /v1/engine/proposals/{id}/bank-file read",
       "POST /v1/engine/passkey/start approve",
       "POST /v1/engine/passkey/finish approve",
       // 2 Dec (approver continuity): stopping an approval key; the route checks who (an owner, or an approver past their
@@ -337,8 +339,9 @@ describe("try again: a payment whose execution failed, run once more over HTTP",
 
 describe("the cloud's own gates", () => {
   const posts = ENGINE_ROUTES.filter((r) => r.method === "POST");
-  // The file route answers 404 without a path; every other read answers by itself.
-  const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file");
+  // The file route answers 404 without a path, and the bank file route 404 for a proposal never executed as a bank file
+  // (test/cloud-bank-file.test.ts); every other read answers by itself.
+  const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file" && r.path !== "/v1/engine/proposals/{id}/bank-file");
 
   it("lets a viewer and a read-only key read, and do nothing else", async () => {
     expect(posts).toHaveLength(21); // 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key
@@ -556,7 +559,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(29); // 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(30); // v1.7.0: the bank file's read. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });
