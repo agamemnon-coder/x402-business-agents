@@ -73,19 +73,21 @@ The entry you judged is the tag **[`v1.1-submission`](https://github.com/agamemn
 (15 November 2026, the end of the build phase). The repository kept going after it, in the open, in tagged releases. Every
 figure below is from the records at that tag or on `main`; nothing after the tag was part of the entry.
 
-| | At `v1.1-submission` (15 Nov) | On `main` now ([`v1.6.0`](docs/releases/v1.6.0.md), 1 Dec) |
+| | At `v1.1-submission` (15 Nov) | On `main` now ([`v1.7.0`](docs/releases/v1.7.0.md), 2 Dec) |
 |---|---|---|
 | The thesis | Change one cent after the CFO signs: refused, nothing paid | The same, unchanged |
 | Zero-trust attacks ([then](https://github.com/agamemnon-coder/x402-business-agents/blob/v1.1-submission/docs/zero-trust.md), [now](docs/zero-trust.md)) | 53 run, 53 stopped, money moved in 0 | 55 run, 55 stopped (adds `quantum-forged-checkpoint`) |
 | Tests, last full run | 7,044 passing, 634 files | 10,239 passing, 969 files (20 Nov) |
-| Files in `docs/runs/` (run records) | 143 | 218 |
+| Files in `docs/runs/` (run records) | 143 | 222 |
 | Rails | Airwallex sandbox, Alta testnet, Visa via Airi sandbox, T:0 sandbox ledger | The same rails; test money throughout |
 
 **After the tag**, by release (each with its notes): v1.2 and v1.3, live soaks and 50 visitor walks on `/try`
 ([v1.2.0](docs/releases/v1.2.0.md), [v1.3.0](docs/releases/v1.3.0.md)); v1.4, the redesign
 ([v1.4.0](docs/releases/v1.4.0.md)); v1.5, the governance round: the CFO's emergency stop, several legal entities, card
 hours ([v1.5.0](docs/releases/v1.5.0.md)); v1.6, security layers: hybrid post-quantum checkpoints, two people for an
-unusually large amount, a learning red-team loop, and the clients on npm ([v1.6.0](docs/releases/v1.6.0.md)).
+unusually large amount, a learning red-team loop, and the clients on npm ([v1.6.0](docs/releases/v1.6.0.md)); v1.7,
+for finance teams, approver continuity and AI governance: a SEPA bank file, terms v2 with Verification of Payee, shadow
+mode, more than one approval key per person, the system card ([v1.7.0](docs/releases/v1.7.0.md)).
 
 To look at exactly what was submitted:
 

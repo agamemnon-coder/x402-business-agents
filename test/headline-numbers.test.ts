@@ -7,7 +7,7 @@
 //            run's own count only under that run's name
 //   checks   verify-all's latest report; transfers, /try's PAID transfers (the evidence wall's tiles)
 // and no figure reads "All <N>": the number, with the label saying what each counts.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { homePage } from "../src/redesign/home.js";
 import { proofPage } from "../src/redesign/proof.js";
@@ -91,6 +91,15 @@ describe("one set of headline numbers", () => {
     expect(read("docs/security/SECURITY-MAPPING.md")).toContain(`${fz.runs.toLocaleString("en-US")} runs, ${fz.passed} properties held, ${fz.failed} failed`);
     const mu = mutation();
     expect(ev).toContain(`every behaviour change caught, ${mu.caught.toLocaleString("en-US")} of ${mu.killable.toLocaleString("en-US")}`);
+  });
+
+  // Numbers audit, 2 Dec: JUDGES.md's "on main now" column still named v1.6.0 and 218 run records after v1.7.0.
+  it("JUDGES.md's column for main names this version and counts docs/runs/ as it is", () => {
+    const j = read("JUDGES.md");
+    const v = (JSON.parse(read("package.json")) as { version: string }).version;
+    expect(j).toContain(`On \`main\` now ([\`v${v}\`](docs/releases/v${v}.md),`);
+    const runs = readdirSync(new URL("../docs/runs/", import.meta.url)).length;
+    expect(j).toMatch(new RegExp(`\\| Files in \`docs/runs/\` \\(run records\\) \\| \\d+ \\| ${runs} \\|`));
   });
 
   it("the evidence wall's figures are numbers or partial counts, never 'All N'", () => {
