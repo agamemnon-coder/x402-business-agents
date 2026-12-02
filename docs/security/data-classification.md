@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![232 tables, each once, by protection level](https://img.shields.io/badge/tables-232_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 20 tables](https://img.shields.io/badge/Secret-20_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 143 tables](https://img.shields.io/badge/Restricted-143_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 69 tables](https://img.shields.io/badge/Internal-69_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![233 tables, each once, by protection level](https://img.shields.io/badge/tables-233_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 20 tables](https://img.shields.io/badge/Secret-20_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 144 tables](https://img.shields.io/badge/Restricted-144_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 69 tables](https://img.shields.io/badge/Internal-69_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 143
+  "Restricted" : 144
   "Internal" : 69
   "Secret" : 20
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 232 tables, each named once; Restricted 143, Internal 69, Secret 20; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 233 tables, each named once; Restricted 144, Internal 69, Secret 20; none Public.</sub>
 
 ### Secret
 
@@ -120,6 +120,7 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `company_key` | Internal | none | The company's own random key, one row made with the ledger and never changed; a supplier payout's request id is derived from it (src/payouts/requestId.ts). Not a credential: it signs and unlocks nothing; runner SQLite, engine DO |
 | `mcp_firewall_calls` | Restricted | `arguments_json` | A money or payee call the MCP approval firewall held (src/mcpFirewall/firewall.ts): the tool, its full arguments (amounts, payee and account details), their hash and the derived idempotency key, tied to the proposal the CFO signs; runner SQLite, kept with the proposal |
 | `pis_payments` | Restricted | `sca_redirect` | An open-banking payment initiation's state (planned, stand-in only: src/openBanking/pis.ts): the derived request id, the proposal, the provider's payment id and status, and the bank's SCA redirect; runner SQLite, kept with the proposal |
+| `bank_files` | Restricted | `xml` | The bank file rail's SEPA credit transfer file (pain.001.001.09, src/payouts/bankFile.ts) an approved bank file payment was executed as: the debtor's and the creditor's names and full IBANs in the XML, its hash and the exact terms' hash; runner SQLite, kept with the proposal |
 | `card_designs` | Internal | `logo` | A company's card design for its agents' cards: colour, initials, preset per agent and an optional small raster logo (no personal data, no card numbers, nothing that moves money); written by an owner or admin, purged with a closed company; D1 (cloud) |
 | `try_metrics`, `try_model`, `try_resv`, `try_spend`, `try_stage`, `try_status`, `try_switches`, `try_tally`, `try_admin_log`, `ts_spend`, `ts_talk`, `ts_chain`, `ts_policy`, `ts_proposals`, `ts_agent_runs`, `ts_tricks` | Internal | `amount`, `data` | The hands-on demo's metrics, switches, spend and stage (made-up companies, no visitor data); D1 (purser-try), relay DO |
 | `ask_tally` | Internal | `n` | Ask Purser's hourly counts by kind (questions, refusals, model calls); no question, answer or address is stored; Durable Object of purser-try |

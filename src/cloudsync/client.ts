@@ -11,6 +11,7 @@ import { readDoc } from "../ap/docStore.js";
 import { publicInvoice } from "../ap/public.js";
 import { apInvoices } from "../ap/store.js";
 import { ingestEmail, type InboxDeps } from "../ap/inbox.js";
+import { mailAuthOptions } from "../lib/mailAuth.js";
 import { ledgerRows } from "../ledger/core.js";
 import { syncLedger } from "../ledger/feed.js";
 import { transactionRegister } from "../money/register.js";
@@ -166,7 +167,9 @@ export async function pullMail(db: DB, deps: InboxDeps, t: CloudTarget): Promise
     let status: "done" | "refused" = "done";
     let note: string | undefined;
     try {
-      const results = await ingestEmail(db, deps, Buffer.from(await raw.arrayBuffer()), { cloud_mail: m.id }, "email");
+      // Mail the cloud received came through Cloudflare Email Routing, which writes its SPF, DKIM and DMARC results into
+      // every message: one without them is held for a person, as the cloud's own engine holds it (src/lib/mailAuth.ts).
+      const results = await ingestEmail(db, deps, Buffer.from(await raw.arrayBuffer()), { cloud_mail: m.id }, "email", { mailAuth: { ...mailAuthOptions(), required: true } });
       note = results.length ? `${results.length} attachment(s) filed` : "no PDF attached";
     } catch (e) {
       status = "refused";

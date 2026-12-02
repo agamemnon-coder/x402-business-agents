@@ -258,6 +258,13 @@ async function readCapped(req: Request, maxBytes: number): Promise<string> {
 
 /** A body that does not say it is JSON (ASVS V13.1.5, V13.2.5): refused with 415 before a byte of it is read. */
 export class UnsupportedMediaType extends Error {}
+/** A body of one of `types` (text/csv for shadow mode), read capped; any other type is refused with 415 before it is read. */
+async function textBody(c: Ctx, types: readonly string[], maxBytes: number): Promise<string> {
+  const type = (c.req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (!types.includes(type)) throw new UnsupportedMediaType(`send the body with Content-Type: ${types.join(" or ")}`);
+  if (Number(c.req.headers.get("content-length") ?? 0) > maxBytes) throw new BadRequest(`the body is larger than ${maxBytes} bytes`);
+  return readCapped(c.req, maxBytes);
+}
 /** application/json, with any parameters (a charset), in any case; nothing else (not text/json, not application/jsonp). */
 export const isJsonType = (v: string | null): boolean => /^application\/json\s*(?:;|$)/i.test((v ?? "").trim());
 
@@ -1183,7 +1190,7 @@ export const ROUTES: Route[] = [
   } },
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
-  ...engineRoutes<Ctx>({ json, err, body, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, confirmed: confirmApproval }),
+  ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, confirmed: confirmApproval }),
   ...edgeRoutes<Ctx>({ json, err }),
 
   // The hands-on demo's engine routes (cloud/src/try/engineRoutes.ts): one block, the caller's own company only.

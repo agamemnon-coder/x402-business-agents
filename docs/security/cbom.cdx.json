@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:17bbf509-579d-55d8-aed7-95c24c9907df",
+  "serialNumber": "urn:uuid:e2f57163-1a51-5bd0-9e2f-a7daec462858",
   "version": 1,
   "metadata": {
     "component": {
@@ -123,6 +123,9 @@
           },
           {
             "location": "src/dashboard/health.ts"
+          },
+          {
+            "location": "src/dossier/verify.ts"
           },
           {
             "location": "src/e2e/platformRun.ts"
@@ -270,6 +273,9 @@
           },
           {
             "location": "src/servers/payables.ts"
+          },
+          {
+            "location": "src/shadow/files.ts"
           },
           {
             "location": "src/smoke/sandbox.ts"
@@ -947,6 +953,9 @@
         "occurrences": [
           {
             "location": "src/approve/client.ts"
+          },
+          {
+            "location": "src/dossier/dossier.ts"
           },
           {
             "location": "src/e2e/finish.ts"

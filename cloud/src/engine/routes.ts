@@ -23,6 +23,8 @@ import { reserveStorage, type StorageQuota } from "../storageQuota.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import type { ConfirmationMessage } from "../alerts.js";
+// The shadow report's pages: pure functions over the report the engine answers (no engine code comes with them).
+import { shadowHtml, shadowMarkdown } from "../../../src/shadow/report.js";
 
 /** What a handler needs of the request's context (cloud/src/app.ts Ctx is one). */
 export interface EngineCtx {
@@ -41,6 +43,8 @@ export interface EngineKit<C extends EngineCtx> {
   json(status: number, body: unknown): Response;
   err(status: number, error: string): Response;
   body<T>(c: C, schema: z.ZodType<T>, maxBytes?: number): Promise<T>;
+  /** A body of one of `types` (text/csv), read with a running byte count up to maxBytes; any other type is refused (415) unread. */
+  text?(c: C, types: readonly string[], maxBytes: number): Promise<string>;
   /** Told of each approval's answer (stage mode's wall, cloud/src/try/stage.ts); never fails the request. */
   approved?(c: C, answer: { status: string }): Promise<void>;
   /**
@@ -78,6 +82,8 @@ export interface EngineRoute<C extends EngineCtx> { method: "GET" | "POST"; path
 /** An upload's whole request body, and the document in it once decoded (the inbox's own limit, src/ap/inbox.ts; it checks again). */
 export const UPLOAD_BODY_MAX_BYTES = 22_000_000;
 export const DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
+/** A shadow mode CSV's largest body in Purser Cloud (the command line takes up to 8 MB: src/shadow/csv.ts MAX_BYTES). */
+export const SHADOW_BODY_MAX_BYTES = 2 * 1024 * 1024;
 
 const Upload = z.object({
   // eslint-disable-next-line no-control-regex
@@ -272,6 +278,18 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const bankFile = await e.bankFile(c.params[0]!);
       return bankFile ? json(200, { bank_file: bankFile }) : err(404, "no bank file for this proposal");
     }) },
+    { method: "GET", path: "/v1/engine/proposals/{id}/dossier", summary: "One payment's authorisation dossier, for an auditor or a bank dispute (a proposal's id, or its invoice's): the payee and amount, the exact terms and their hash, who signed them (passkey id and label) and when, the CFO policy in force when filed and signed, the checks that ran and their results, the rail's transfer id and status, the audit rows with the chain head and the latest signed checkpoint, and how to check it offline (npm run dossier -- --verify). Answers { dossier }; ?format=pdf answers it as an A4 PDF. Read only. Test money only.", need: "read", run: on(async (c, e) => {
+      const format = c.url.searchParams.get("format") ?? "json";
+      if (format !== "json" && format !== "pdf") throw new BadRequest("format is json or pdf");
+      if (format === "json") {
+        const dossier = await e.dossier(c.params[0]!);
+        return dossier ? json(200, { dossier }) : err(404, "no payment");
+      }
+      const pdf = await e.dossierPdf(c.params[0]!);
+      if (!pdf) return err(404, "no payment");
+      const name = `purser-dossier-${c.params[0]!.replace(/[^\w-]+/g, "_").slice(0, 60)}.pdf`;
+      return new Response(new Uint8Array(pdf), { status: 200, headers: { "content-type": "application/pdf", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    }) },
     { method: "POST", path: "/v1/engine/passkey/start", summary: "Start the approval passkey of the signed-in person (a session only, never a key): the challenge and code of a short enrolment window, the relying party, the person, and the passkeys to exclude. Optional body { add: true }: one more approval key beside the person's own (a security key kept in the company safe, a second device; at most three each), which replaces nothing; without it the new key replaces the one under the person's name. Either way the new key needs an active key's endorsement or a second owner, and cools off before it approves. 409 when the person already holds three.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const name = await displayName(c, user);
@@ -463,6 +481,19 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       const name = path.slice(path.lastIndexOf("/") + 1).replace(/[^\w.-]+/g, "_");
       const type = FILE_TYPES[name.slice(name.lastIndexOf(".") + 1).toLowerCase()] ?? "application/octet-stream";
       return new Response(new Uint8Array(bytes), { status: 200, headers: { "content-type": type, "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    }) },
+    { method: "POST", path: "/v1/engine/shadow", summary: "Shadow mode, the back-test: past paid supplier invoices as a CSV body (Content-Type: text/csv, at most 2 MB; the columns and their variants: docs/shadow/README.md) replayed oldest first through Purser's checks under the company's CFO policy in force: for each row what Purser would have done (paid alone within the limit, sent to the CFO, held for a person) and why, and a summary (duplicates, IBAN changes, amounts above usual, totals by outcome). ?alone_limit=<EUR amount> or none sets the limit for this replay only. Answers { report }; ?format=md or html answers the report as a page. Code only: no model, no rail, nothing written. A file it cannot read: 400 with the line. Test money only.", need: "read", run: on(async (c, e) => {
+      const format = c.url.searchParams.get("format") ?? "json";
+      if (!["json", "md", "html"].includes(format)) throw new BadRequest("format is json, md or html");
+      const limit = c.url.searchParams.get("alone_limit");
+      if (limit !== null && limit !== "none" && !/^\d{1,9}\.\d{2}$/.test(limit)) throw new BadRequest("alone_limit is an amount in EUR like 2000.00, or none");
+      if (!kit.text) return err(404, "no such route");
+      const csv = await kit.text(c, ["text/csv", "text/plain"], SHADOW_BODY_MAX_BYTES);
+      const out = await e.shadow(csv, limit === null ? {} : { aloneLimit: limit === "none" ? null : limit });
+      if (!out.ok) return err(400, out.reason);
+      if (format === "json") return json(200, { report: out.report });
+      const page = format === "md" ? shadowMarkdown(out.report) : shadowHtml(out.report);
+      return new Response(page, { status: 200, headers: { "content-type": format === "md" ? "text/markdown; charset=utf-8" : "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }) },
   ];
 }

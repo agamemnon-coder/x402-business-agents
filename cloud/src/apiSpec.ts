@@ -251,6 +251,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/engine/export": "exportEngine",
   "GET /v1/engine/export.pdf": "exportEnginePdf",
   "GET /v1/engine/proposals/{id}/bank-file": "getBankFile",
+  "GET /v1/engine/proposals/{id}/dossier": "getPaymentDossier",
+  "POST /v1/engine/shadow": "runShadowMode",
   "POST /v1/ask": "askPurser",
   "GET /v1/claude/connectors": "listConnectorTokens",
   "POST /v1/claude/connectors": "createConnectorToken",

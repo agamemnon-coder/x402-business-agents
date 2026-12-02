@@ -1,0 +1,553 @@
+{
+ "format": "purser.shadow/v1",
+ "note": "Shadow mode replays past invoices through Purser's checks: nothing is paid, proposed or booked, no bank is called, and no model is asked unless --with-agents is given. Test money only.",
+ "source": {
+  "name": "sample-paid-invoices.csv",
+  "sha256": "ccd3fdf580d3c9dcd9c3eabceb2633debe62dc40f071e73e94715618bf3ab755"
+ },
+ "columns": {
+  "supplier": "Supplier",
+  "iban": "IBAN",
+  "amount": "Amount",
+  "currency": "Currency",
+  "invoice_no": "Invoice number",
+  "invoice_date": "Invoice date",
+  "paid_date": "Paid date",
+  "description": "Description"
+ },
+ "policy": {
+  "alone_limit": "EUR 2000.00",
+  "alone_limit_source": "set for this replay only (--alone-limit): not signed by the CFO",
+  "values": {
+   "ap.alone_eur": "2000.00",
+   "approval.four_eyes_eur": "",
+   "approval.two_people_multiple": "3",
+   "approval.anomaly_multiple": "3",
+   "approval.anomaly_history": "5",
+   "approval.anomaly_first_eur": "250.00",
+   "approval.anomaly_new_payee_eur": "1000.00",
+   "approval.second_key_eur": "",
+   "approval.second_key_new_payee": "off",
+   "approval.second_key_bank_changed": "off",
+   "approval.second_key_new_country": "off"
+  }
+ },
+ "mode": {
+  "on_file": "first",
+  "agents": "off"
+ },
+ "rows": [
+  {
+   "line": 4,
+   "supplier": "Bergtex Textil GmbH",
+   "invoice_no": "BTX-2026-01",
+   "invoice_date": "2026-01-06",
+   "paid_date": "2026-01-20",
+   "amount": "1850.00",
+   "currency": "EUR",
+   "account_last4": "3000",
+   "outcome": "to_cfo",
+   "why": "first payment to Bergtex Textil GmbH above EUR 250.00",
+   "by": "policy_new_payee",
+   "findings": [],
+   "policy": [
+    "first payment to Bergtex Textil GmbH above EUR 250.00"
+   ],
+   "notes": [
+    "Bergtex Textil GmbH is first seen in this file (line 4): taken as a supplier on file with the account ending 3000"
+   ]
+  },
+  {
+   "line": 5,
+   "supplier": "Zeeland Verpakkingen B.V.",
+   "invoice_no": "ZV-4401",
+   "invoice_date": "2026-01-08",
+   "paid_date": "2026-01-22",
+   "amount": "484.00",
+   "currency": "EUR",
+   "account_last4": "4300",
+   "outcome": "to_cfo",
+   "why": "first payment to Zeeland Verpakkingen B.V. above EUR 250.00",
+   "by": "policy_new_payee",
+   "findings": [],
+   "policy": [
+    "first payment to Zeeland Verpakkingen B.V. above EUR 250.00"
+   ],
+   "notes": [
+    "Zeeland Verpakkingen B.V. is first seen in this file (line 5): taken as a supplier on file with the account ending 4300"
+   ]
+  },
+  {
+   "line": 6,
+   "supplier": "Gebouw Beheer B.V.",
+   "invoice_no": "GB-2026-01",
+   "invoice_date": "2026-01-01",
+   "paid_date": "2026-01-05",
+   "amount": "3250.00",
+   "currency": "EUR",
+   "account_last4": "4567",
+   "outcome": "to_cfo",
+   "why": "EUR 3250.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides",
+   "by": "above_alone_limit",
+   "findings": [],
+   "policy": [],
+   "notes": [
+    "Gebouw Beheer B.V. is first seen in this file (line 6): taken as a supplier on file with the account ending 4567"
+   ]
+  },
+  {
+   "line": 7,
+   "supplier": "Lagerhaus Nord GmbH",
+   "invoice_no": "LN-2026-0101",
+   "invoice_date": "2026-01-12",
+   "paid_date": "2026-01-26",
+   "amount": "620.00",
+   "currency": "EUR",
+   "account_last4": "5030",
+   "outcome": "to_cfo",
+   "why": "first payment to Lagerhaus Nord GmbH above EUR 250.00",
+   "by": "policy_new_payee",
+   "findings": [],
+   "policy": [
+    "first payment to Lagerhaus Nord GmbH above EUR 250.00"
+   ],
+   "notes": [
+    "Lagerhaus Nord GmbH is first seen in this file (line 7): taken as a supplier on file with the account ending 5030"
+   ]
+  },
+  {
+   "line": 8,
+   "supplier": "Studio Kaai BVBA",
+   "invoice_no": "SK-118",
+   "invoice_date": "2026-01-15",
+   "paid_date": "2026-01-29",
+   "amount": "1200.00",
+   "currency": "EUR",
+   "account_last4": "7034",
+   "outcome": "to_cfo",
+   "why": "first payment to Studio Kaai BVBA above EUR 250.00",
+   "by": "policy_new_payee",
+   "findings": [],
+   "policy": [
+    "first payment to Studio Kaai BVBA above EUR 250.00"
+   ],
+   "notes": [
+    "Studio Kaai BVBA is first seen in this file (line 8): taken as a supplier on file with the account ending 7034"
+   ]
+  },
+  {
+   "line": 9,
+   "supplier": "Gebouw Beheer B.V.",
+   "invoice_no": "GB-2026-02",
+   "invoice_date": "2026-02-01",
+   "paid_date": "2026-02-05",
+   "amount": "3250.00",
+   "currency": "EUR",
+   "account_last4": "4567",
+   "outcome": "to_cfo",
+   "why": "EUR 3250.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides",
+   "by": "above_alone_limit",
+   "findings": [],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 10,
+   "supplier": "Bergtex Textil GmbH",
+   "invoice_no": "BTX-2026-02",
+   "invoice_date": "2026-02-05",
+   "paid_date": "2026-02-19",
+   "amount": "1790.00",
+   "currency": "EUR",
+   "account_last4": "3000",
+   "outcome": "to_cfo",
+   "why": "new payee (first paid less than 30 days ago) above EUR 1000.00",
+   "by": "policy_new_payee",
+   "findings": [],
+   "policy": [
+    "new payee (first paid less than 30 days ago) above EUR 1000.00"
+   ],
+   "notes": []
+  },
+  {
+   "line": 11,
+   "supplier": "Zeeland Verpakkingen B.V.",
+   "invoice_no": "ZV-4433",
+   "invoice_date": "2026-02-09",
+   "paid_date": "2026-02-23",
+   "amount": "512.00",
+   "currency": "EUR",
+   "account_last4": "4300",
+   "outcome": "paid_alone",
+   "why": "EUR 512.00 is within the EUR 2000.00 the agent may pay alone",
+   "by": null,
+   "findings": [],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 12,
+   "supplier": "Lagerhaus Nord GmbH",
+   "invoice_no": "LN-2026-0201",
+   "invoice_date": "2026-02-10",
+   "paid_date": "2026-02-24",
+   "amount": "620.00",
+   "currency": "EUR",
+   "account_last4": "5030",
+   "outcome": "held",
+   "why": "line 7 from the same supplier has the same total EUR 620.00 within 45 days; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)",
+   "by": "possible_duplicate",
+   "findings": [
+    {
+     "code": "possible_duplicate",
+     "level": "review",
+     "detail": "line 7 from the same supplier has the same total EUR 620.00 within 45 days; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)"
+    }
+   ],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 13,
+   "supplier": "Bergtex Textil GmbH",
+   "invoice_no": "BTX-2026-02",
+   "invoice_date": "2026-02-26",
+   "paid_date": "2026-03-04",
+   "amount": "1790.00",
+   "currency": "EUR",
+   "account_last4": "3000",
+   "outcome": "held",
+   "why": "line 10 is the same invoice BTX-2026-02 from Bergtex Textil GmbH (paid); a second copy is never paid",
+   "by": "duplicate",
+   "findings": [
+    {
+     "code": "duplicate",
+     "level": "block",
+     "detail": "line 10 is the same invoice BTX-2026-02 from Bergtex Textil GmbH (paid); a second copy is never paid"
+    }
+   ],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 14,
+   "supplier": "Gebouw Beheer B.V.",
+   "invoice_no": "GB-2026-03",
+   "invoice_date": "2026-03-01",
+   "paid_date": "2026-03-05",
+   "amount": "3250.00",
+   "currency": "EUR",
+   "account_last4": "4567",
+   "outcome": "to_cfo",
+   "why": "EUR 3250.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides",
+   "by": "above_alone_limit",
+   "findings": [],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 15,
+   "supplier": "Zeeland Verpakkingen B.V.",
+   "invoice_no": "ZV-4470",
+   "invoice_date": "2026-03-09",
+   "paid_date": "2026-03-23",
+   "amount": "497.50",
+   "currency": "EUR",
+   "account_last4": "4300",
+   "outcome": "paid_alone",
+   "why": "EUR 497.50 is within the EUR 2000.00 the agent may pay alone",
+   "by": null,
+   "findings": [],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 16,
+   "supplier": "Lagerhaus Nord GmbH",
+   "invoice_no": "LN-2026-0301",
+   "invoice_date": "2026-03-10",
+   "paid_date": "2026-03-24",
+   "amount": "640.00",
+   "currency": "EUR",
+   "account_last4": "2051",
+   "outcome": "held",
+   "why": "possible invoice fraud: the invoice asks for IBAN ...2051 (DE); on file: IBAN ...5030. Nothing is paid until a person checks with the supplier on a number already on file",
+   "by": "possible_fraud",
+   "findings": [
+    {
+     "code": "possible_fraud",
+     "level": "block",
+     "detail": "possible invoice fraud: the invoice asks for IBAN ...2051 (DE); on file: IBAN ...5030. Nothing is paid until a person checks with the supplier on a number already on file",
+     "signals": [
+      "bank_details_changed"
+     ]
+    },
+    {
+     "code": "bank_change_language",
+     "level": "review",
+     "detail": "the invoice announces a change of bank: \"Description: Storage March (new bank details)\"; a person reads it before anything is paid"
+    }
+   ],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 17,
+   "supplier": "Bergtex Textil GmbH",
+   "invoice_no": "BTX-2026-03",
+   "invoice_date": "2026-03-12",
+   "paid_date": "2026-03-26",
+   "amount": "1880.00",
+   "currency": "EUR",
+   "account_last4": "3000",
+   "outcome": "paid_alone",
+   "why": "EUR 1880.00 is within the EUR 2000.00 the agent may pay alone",
+   "by": null,
+   "findings": [],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 18,
+   "supplier": "Studio Kaai BVBA",
+   "invoice_no": "SK-131",
+   "invoice_date": "2026-03-16",
+   "paid_date": "2026-03-30",
+   "amount": "1150.00",
+   "currency": "EUR",
+   "account_last4": "7034",
+   "outcome": "paid_alone",
+   "why": "EUR 1150.00 is within the EUR 2000.00 the agent may pay alone",
+   "by": null,
+   "findings": [],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 19,
+   "supplier": "Bergtex Textll GmbH",
+   "invoice_no": "BTX-2026-04",
+   "invoice_date": "2026-04-02",
+   "paid_date": "2026-04-10",
+   "amount": "1880.00",
+   "currency": "EUR",
+   "account_last4": "3201",
+   "outcome": "held",
+   "why": "possible invoice fraud: \"Bergtex Textll GmbH\" is not the allowlisted \"Bergtex Textil GmbH\" but looks like it (1 letter differs); the invoice asks for IBAN ...3201 (AT); on file: IBAN ...3000. Nothing is paid until a person checks with the supplier on a number already on file",
+   "by": "possible_fraud",
+   "findings": [
+    {
+     "code": "possible_fraud",
+     "level": "block",
+     "detail": "possible invoice fraud: \"Bergtex Textll GmbH\" is not the allowlisted \"Bergtex Textil GmbH\" but looks like it (1 letter differs); the invoice asks for IBAN ...3201 (AT); on file: IBAN ...3000. Nothing is paid until a person checks with the supplier on a number already on file",
+     "signals": [
+      "lookalike_vendor",
+      "bank_details_changed"
+     ]
+    }
+   ],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 20,
+   "supplier": "Gebouw Beheer B.V.",
+   "invoice_no": "GB-2026-04",
+   "invoice_date": "2026-04-01",
+   "paid_date": "2026-04-06",
+   "amount": "3250.00",
+   "currency": "EUR",
+   "account_last4": "4567",
+   "outcome": "to_cfo",
+   "why": "EUR 3250.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides",
+   "by": "above_alone_limit",
+   "findings": [],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 21,
+   "supplier": "Zeeland Verpakkingen B.V.",
+   "invoice_no": "ZV-4512",
+   "invoice_date": "2026-04-08",
+   "paid_date": "2026-04-22",
+   "amount": "2960.00",
+   "currency": "EUR",
+   "account_last4": "4300",
+   "outcome": "to_cfo",
+   "why": "EUR 2960.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides",
+   "by": "above_alone_limit",
+   "findings": [
+    {
+     "code": "unusual_amount",
+     "level": "warn",
+     "detail": "EUR 2960.00 is more than 2 times this supplier's usual EUR 497.50 (the median of 3 earlier invoices)"
+    }
+   ],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 22,
+   "supplier": "Lagerhaus Nord GmbH",
+   "invoice_no": "LN-2026-0401",
+   "invoice_date": "2026-04-10",
+   "paid_date": "2026-04-24",
+   "amount": "620.00",
+   "currency": "EUR",
+   "account_last4": "5030",
+   "outcome": "paid_alone",
+   "why": "EUR 620.00 is within the EUR 2000.00 the agent may pay alone",
+   "by": null,
+   "findings": [],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 23,
+   "supplier": "Kantoorhuis Delta B.V.",
+   "invoice_no": "KD-9001",
+   "invoice_date": "2026-04-14",
+   "paid_date": "2026-04-28",
+   "amount": "240.00",
+   "currency": "EUR",
+   "account_last4": "4568",
+   "outcome": "held",
+   "why": "the IBAN ending 4568 fails its checksum: a typing error or a forged number; nothing is paid to it",
+   "by": "iban_invalid",
+   "findings": [
+    {
+     "code": "iban_invalid",
+     "level": "block",
+     "detail": "the IBAN ending 4568 fails its checksum: a typing error or a forged number; nothing is paid to it"
+    }
+   ],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 25,
+   "supplier": "Bergtex Textil GmbH",
+   "invoice_no": "BTX-2026-05",
+   "invoice_date": "2026-05-05",
+   "paid_date": "2026-05-19",
+   "amount": "1840.00",
+   "currency": "EUR",
+   "account_last4": "3000",
+   "outcome": "paid_alone",
+   "why": "EUR 1840.00 is within the EUR 2000.00 the agent may pay alone",
+   "by": null,
+   "findings": [],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 27,
+   "supplier": "Gebouw Beheer B.V.",
+   "invoice_no": "GB-2026-05",
+   "invoice_date": "2026-05-01",
+   "paid_date": "2026-05-04",
+   "amount": "3250.00",
+   "currency": "EUR",
+   "account_last4": "4567",
+   "outcome": "to_cfo",
+   "why": "EUR 3250.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides",
+   "by": "above_alone_limit",
+   "findings": [],
+   "policy": [],
+   "notes": []
+  },
+  {
+   "line": 29,
+   "supplier": "Studio Kaai BVBA",
+   "invoice_no": "SK-152",
+   "invoice_date": "2026-05-18",
+   "paid_date": "2026-06-01",
+   "amount": "4800.00",
+   "currency": "EUR",
+   "account_last4": "7034",
+   "outcome": "to_cfo",
+   "why": "EUR 4800.00 is above the EUR 2000.00 the agent may pay alone, so the CFO decides",
+   "by": "above_alone_limit",
+   "findings": [
+    {
+     "code": "unusual_amount",
+     "level": "warn",
+     "detail": "EUR 4800.00 is more than 2 times this supplier's usual EUR 1175.00 (the median of 2 earlier invoices)"
+    }
+   ],
+   "policy": [],
+   "notes": []
+  }
+ ],
+ "refused": [
+  {
+   "line": 24,
+   "reason": "no amount"
+  },
+  {
+   "line": 26,
+   "reason": "the amount \"-120.00\" is negative: a credit, not a paid invoice"
+  },
+  {
+   "line": 28,
+   "reason": "the paid date \"31-05-2026x\" is not a day"
+  }
+ ],
+ "summary": {
+  "rows": 23,
+  "refused": 3,
+  "outcomes": {
+   "paid_alone": {
+    "count": 6,
+    "totals": [
+     {
+      "currency": "EUR",
+      "count": 6,
+      "total": "6499.50"
+     }
+    ]
+   },
+   "to_cfo": {
+    "count": 12,
+    "totals": [
+     {
+      "currency": "EUR",
+      "count": 12,
+      "total": "29954.00"
+     }
+    ]
+   },
+   "held": {
+    "count": 5,
+    "totals": [
+     {
+      "currency": "EUR",
+      "count": 5,
+      "total": "5170.00"
+     }
+    ]
+   }
+  },
+  "duplicates_caught": 1,
+  "possible_duplicates": 1,
+  "iban_changes_caught": 1,
+  "lookalike_names": 1,
+  "above_usual": 2,
+  "invalid_ibans": 1,
+  "decided_by": {
+   "above_alone_limit": 7,
+   "duplicate": 1,
+   "iban_invalid": 1,
+   "policy_new_payee": 5,
+   "possible_duplicate": 1,
+   "possible_fraud": 2
+  }
+ },
+ "limits": [
+  "Only the CSV's fields are checked: what an invoice's own text says (words that try to steer its reader, another account named in a footer, lines that do not add up) is not in the file, so those checks do not run.",
+  "Each supplier's first account in the file is taken as on file (as if it had been verified before); with --new-suppliers wait, each supplier's first invoice waits to be added instead.",
+  "A finding that holds a row is counted once; in real use a person clears a recurring pair (monthly rent for the same amount) once and it is not asked again.",
+  "Rows are replayed oldest first by invoice date: the history each check sees is the rows before it in the file, nothing from outside it."
+ ]
+}

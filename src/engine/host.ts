@@ -63,6 +63,11 @@ import { proofBundle } from "./proofBundle.js";
 import { BANK_FILE_FORMAT, bankFileOf } from "../payouts/bankFile.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
+import { paymentDossier, type PaymentDossier } from "../dossier/dossier.js";
+import { dossierPdf } from "../dossier/pdf.js";
+import { parseShadowCsv } from "../shadow/csv.js";
+import { shadowPolicyOf } from "../shadow/policy.js";
+import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { beginExecution, cancelApproved, closeAsStale } from "../policy/approvals.js";
 import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
 import { resumeInterrupted } from "../policy/saga.js";
@@ -1893,6 +1898,34 @@ export class EngineHost {
   bankFile(proposalId: string): BankFileView | null {
     const f = bankFileOf(this.deps.db, proposalId);
     return f ? { proposal_id: f.proposal_id, request_id: f.request_id, terms_sha256: f.terms_sha256, msg_id: f.msg_id, format: BANK_FILE_FORMAT, xml: f.xml, xml_sha256: f.xml_sha256, filed_at: f.filed_at } : null;
+  }
+
+  /** A payment's authorisation dossier (src/dossier/dossier.ts): read only; null when this company holds no such payment. */
+  dossier(id: string): PaymentDossier | null {
+    return paymentDossier(this.deps.db, id, this.now());
+  }
+
+  async dossierPdf(id: string): Promise<Uint8Array | null> {
+    const d = this.dossier(id);
+    if (!d) return null;
+    const bytes = await dossierPdf(d);
+    return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+
+  /**
+   * Shadow mode (src/shadow/replay.ts): past paid invoices from a CSV replayed through the checks under this company's
+   * CFO policy in force (aloneLimit overrides the limit for this replay only). Code only: no model, no rail, no row of
+   * this ledger written. A file that cannot be read as one comes back as the reason.
+   */
+  async shadow(csv: string, o: { aloneLimit?: string | null } = {}): Promise<{ ok: true; report: ShadowReport } | { ok: false; reason: string }> {
+    try {
+      const parsed = parseShadowCsv(csv);
+      const policy = shadowPolicyOf(this.deps.db, o.aloneLimit !== undefined ? { aloneLimit: o.aloneLimit } : {});
+      const report = await replayShadow(parsed, policy, { companyName: this.deps.company.name, source: { name: "the uploaded CSV", sha256: sha256Hex(csv) } });
+      return { ok: true, report };
+    } catch (e) {
+      return { ok: false, reason: (e as Error).message.slice(0, 500) };
+    }
   }
 }
 
