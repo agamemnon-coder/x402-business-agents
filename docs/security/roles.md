@@ -40,6 +40,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Read the books and the payments | `GET /v1/invoices` | yes | yes | yes | yes | yes | yes | read |
 | See a payment's exact terms (signing view) | `GET /v1/engine/proposals/{id}` | yes | yes | yes | yes | yes | yes | read |
 | See the exact terms as signed (/try signing view) | `GET /v1/engine/proposals/{id}/terms` | yes | yes | yes | yes | yes | yes | read |
+| Fetch the SEPA bank file a payment was executed as (it holds both full IBANs; v1.7.0) | `GET /v1/engine/proposals/{id}/bank-file` | no | yes | yes | no | no | no | never |
 | Approve a payment with one's own passkey | `POST /v1/engine/proposals/{id}/approve` | no | yes | yes | no | no | no | never |
 | Pull or lift the emergency stop (then approved with one's own passkey) | `POST /v1/engine/emergency-stop` | no | yes | yes | no | no | no | never |
 | Cancel an approved payment before it is paid (the cancel window) | `POST /v1/engine/proposals/{id}/cancel` | no | yes | yes | no | no | no | never |
