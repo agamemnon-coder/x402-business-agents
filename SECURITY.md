@@ -75,8 +75,8 @@ through GitHub when the issue affects users.
 No other release branches. The submission tags are lightweight tags on GitHub: `v1.0-submission` names `b704672c0`
 (8 November) and `v1.1-submission` names `a1807f2ef` (15 November, the merge of #400); an earlier annotated
 `v1.1-submission` made on the maintainer's machine named `c431a4689` (#358) and is not the tag on GitHub. Release tags:
-[docs/releasing.md](docs/releasing.md) (signed and verified on GitHub: `v1.4.0` and `v1.6.0`; `v1.5.0` to `v1.5.4` and `v1.6.1`, the
-latest, are annotated tags without a signature, `v1.6.1` made without the maintainer's key; every release since v1.5.0
+[docs/releasing.md](docs/releasing.md) (signed with the maintainer's SSH key and verified on GitHub: `v1.4.0`, `v1.6.0` and `v1.6.1`; `v1.5.0` to `v1.5.4` are
+annotated tags without a signature; every release since v1.5.0
 carries SLSA Build Level 3 provenance and an attested SBOM, signed with Sigstore by the release workflow).
 
 ## Scope
