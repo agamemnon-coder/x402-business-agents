@@ -63,7 +63,8 @@ import { proofBundle } from "./proofBundle.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import { recordsPdf } from "./recordsPdf.js";
 import { beginExecution, cancelApproved } from "../policy/approvals.js";
-import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, waitingInWindow } from "../policy/cooldown.js";
+import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
+import { resumeInterrupted } from "../policy/saga.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
 import { batchesFor } from "../cloudsync/client.js";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
@@ -143,6 +144,25 @@ export interface EngineDeps {
    * window), or the hands-on demo's own values for a /try test company. Absent: the rules' own defaults only.
    */
   companyDefaults?: CompanyDefaults;
+  /**
+   * Every person's approval here is held for the one pay route (paySigned): the hands-on demo's /try companies, whose
+   * approve always holds (cloud/src/engine/routes.ts). A restart's resume then never begins an APPROVED proposal, even
+   * one approved before approvals were marked as held (engine_held_for_pay); it still finishes one left EXECUTING.
+   */
+  approvalsHeldForPay?: boolean;
+}
+
+/**
+ * What a restart's resume did (EngineHost.resume, open item A of docs/security/approval-resilience.md): each proposal it
+ * ran and what became of it; what is still unfinished afterwards (stuck: the Durable Object tries again later); the
+ * approved payments waiting in their cancel window, with when it ends (the object's alarm pays them then); and the
+ * follow-up, books and archive after the run, when anything ran.
+ */
+export interface ResumeReport {
+  resumed: { id: string; outcome: string }[];
+  stuck: string[];
+  waiting: { proposal_id: string; not_before: string }[];
+  settled: Settled | null;
 }
 
 /** What an upload, a sample or a composed invoice answers. */
@@ -185,6 +205,13 @@ export interface ProposalView {
  */
 export interface ConfirmationHold { proposal_id: string; state: "awaiting" | "held"; at: string; reason: string | null }
 const CONFIRMATIONS_TABLE = "CREATE TABLE IF NOT EXISTS engine_confirmations (proposal_id TEXT PRIMARY KEY, state TEXT NOT NULL CHECK (state IN ('awaiting', 'delivered', 'held', 'released')), at TEXT NOT NULL, reason TEXT, by TEXT)";
+/**
+ * The approvals stored with hold (the hands-on demo: approve with hold, then paySigned): APPROVED on purpose, never begun
+ * by a restart's resume. Written before the approval is, so no crash leaves one unmarked.
+ */
+const HELD_FOR_PAY_TABLE = "CREATE TABLE IF NOT EXISTS engine_held_for_pay (proposal_id TEXT PRIMARY KEY, at TEXT NOT NULL)";
+/** Why a windowed approval found without its confirmation is held: the engine stopped before the confirmation was made. */
+export const CONFIRMATION_LOST = "the engine stopped after the approval was stored and before the confirmation of what was signed was sent";
 
 export interface FindingView {
   level: string; code: string; message: string;
@@ -1001,6 +1028,13 @@ export class EngineHost {
       }
       // Only these three fields travel: the decision is always an approval (rejecting is not one of the host's actions).
       const item: InboxItem = { ticket: "engine", kind: "assertion", proposal_id: null, body: JSON.stringify({ proposal_id: a.proposal_id, terms_sha256: a.terms_sha256, credential: a.credential }), received_at: now.toISOString() };
+      // Open item A: an approval held for its Pay step is marked before it is stored, so a restart's resume never begins it
+      // (resumeHold), even when the object dies right after the approval. Only APPROVED counts, so a refused one's mark is
+      // idle; a mark is never taken away, so at worst a held one stays unpaid, never paid by the resume.
+      if (held && a.hold) {
+        db.exec(HELD_FOR_PAY_TABLE);
+        db.prepare("INSERT OR IGNORE INTO engine_held_for_pay (proposal_id, at) VALUES (?, ?)").run(a.proposal_id, now.toISOString());
+      }
       const out = await processAssertion(db, item, now);
       if (out.status === "refused") return { status: out.status, message: plainRefusal(out.message), settled: null };
       if (out.status !== "approved" || !out.proposalId) return { status: out.status, message: out.message, settled: null };
@@ -1075,6 +1109,99 @@ export class EngineHost {
       const now = (this.deps.db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
       return { status: "retried", message: `${proposalId} was run again: ${now}`, settled };
     });
+  }
+
+  /**
+   * Open item A (docs/security/approval-resilience.md): after Purser Cloud's engine died between storing an approval and
+   * finishing its payment, the runner's restart path (src/policy/saga.ts resumeInterrupted) on the host's own rails,
+   * inside the action queue, so it never runs beside an approve, a retry, a Pay or another resume:
+   *   EXECUTING  finished by its executor after its last finished step; a payout written before the crash is looked up
+   *              at the bank by its request id and adopted, never sent blind a second time (src/executors/invoicePayment.ts)
+   *   APPROVED   begun by its executor with every check the execution guard makes (hash, signature, expiry, window,
+   *              holds), unless resumeHold names why not: held for its Pay step (/try), a line of a signed batch, blocked
+   *              for a person, held for its confirmation, or still in its cancel window (listed in waiting, with when)
+   * A payment in a cancel window whose confirmation was never recorded (the engine died in between) is held, as one that
+   * reached no alert target, and audited (payment.held_unconfirmed): a person releases or cancels it. Then, when anything
+   * ran, the payments are followed, booked, archived and fed. `within` runs one proposal's executor in the context it
+   * needs (Purser Cloud: at the bank it was planned at, as approve and retry run it: src/engine/awxActions.ts).
+   */
+  resume(within: <T>(proposalId: string, fn: () => Promise<T>) => Promise<T> = (_id, fn) => fn()): Promise<ResumeReport> {
+    return this.act(async () => {
+      const { db, rails } = this.deps;
+      const now = this.now();
+      for (const id of this.approvedIds()) if (this.resumeHold(id, now)?.lost) this.holdLostConfirmation(id, now);
+      const failed: string[] = [];
+      const resumed = await resumeInterrupted(db, async (d, id) => {
+        try {
+          await within(id, () => execute(d, id, undefined, undefined, rails));
+        } finally {
+          try { this.deps.afterMoney?.(); } catch (e) { failed.push(`after the payment: ${message(e)}`); }
+        }
+      }, now, (id) => this.resumeHold(id, now)?.why ?? null);
+      let settled: Settled | null = null;
+      if (resumed.length) {
+        const s = await this.settle(null);
+        settled = { ...s, error: [...failed, ...(s.error ? [s.error] : [])].join("; ") || null };
+      }
+      return { resumed, ...this.unfinished(this.now()), settled };
+    });
+  }
+
+  /**
+   * What a restart's resume would find now, read only: stuck, the proposals it would run (EXECUTING, or APPROVED with
+   * nothing holding it, or a windowed one whose confirmation was lost, which it holds); waiting, the approved payments
+   * in their cancel window. The Durable Object asks when it starts, and arms its alarm only when something is stuck.
+   */
+  resumable(): { stuck: string[]; waiting: { proposal_id: string; not_before: string }[] } {
+    return this.unfinished(this.now());
+  }
+
+  private unfinished(now: Date): { stuck: string[]; waiting: { proposal_id: string; not_before: string }[] } {
+    const { db } = this.deps;
+    const executing = (db.prepare("SELECT proposal_id FROM proposals WHERE status = 'EXECUTING' ORDER BY proposal_id").all() as { proposal_id: string }[]).map((r) => r.proposal_id);
+    const stuck = [...executing];
+    const waiting: { proposal_id: string; not_before: string }[] = [];
+    for (const id of this.approvedIds()) {
+      const hold = this.resumeHold(id, now);
+      if (!hold || hold.lost) stuck.push(id);
+      else if (hold.until) waiting.push({ proposal_id: id, not_before: hold.until });
+    }
+    return { stuck, waiting: waiting.sort((x, y) => x.not_before.localeCompare(y.not_before)) };
+  }
+
+  private approvedIds(): string[] {
+    return (this.deps.db.prepare("SELECT proposal_id FROM proposals WHERE status = 'APPROVED' ORDER BY proposal_id").all() as { proposal_id: string }[]).map((r) => r.proposal_id);
+  }
+
+  /**
+   * Why a restart's resume does not begin this APPROVED proposal now, or null when it does. until: it waits in its
+   * cancel window until then. lost: in a cancel window with no confirmation recorded; the resume holds it.
+   */
+  private resumeHold(proposalId: string, now: Date): { why: string; until?: string; lost?: true } | null {
+    const { db } = this.deps;
+    db.exec(HELD_FOR_PAY_TABLE);
+    if (this.deps.approvalsHeldForPay || db.prepare("SELECT 1 FROM engine_held_for_pay WHERE proposal_id = ?").get(proposalId)) return { why: "held for its Pay step: the one pay route runs it" };
+    const batch = signedBatchOf(db, proposalId);
+    if (batch) return { why: `a line of batch ${batch}: it runs with its batch` };
+    if (isBlocked(db, proposalId, now)) return { why: "blocked: a person decides" };
+    const hold = this.holdOf(proposalId);
+    if (hold) return { why: `held for the confirmation of what was signed (${hold.state})` };
+    const window = cancelWindowOf(db, proposalId);
+    if (!window) return null;
+    // Every approval in a window gets its confirmation recorded in the same action (approve, awaitConfirmation); none
+    // means the engine died in between, so no one was told what was signed: held, never paid on the window's end.
+    db.exec(CONFIRMATIONS_TABLE);
+    if (!db.prepare("SELECT 1 FROM engine_confirmations WHERE proposal_id = ?").get(proposalId)) return { why: CONFIRMATION_LOST, lost: true };
+    if (cooldownRefusal(db, proposalId, now)) return { why: "in its cancel window", until: window.not_before };
+    return null;
+  }
+
+  /** A windowed approval whose confirmation was never recorded: held, as one that reached no alert target (fail closed). */
+  private holdLostConfirmation(proposalId: string, now: Date): void {
+    const { db } = this.deps;
+    db.exec(CONFIRMATIONS_TABLE);
+    const moved = db.prepare("INSERT INTO engine_confirmations (proposal_id, state, at, reason, by) VALUES (?, 'held', ?, ?, NULL) ON CONFLICT(proposal_id) DO NOTHING").run(proposalId, now.toISOString(), CONFIRMATION_LOST.slice(0, 200)).changes;
+    if (moved) audit(db, "system", "payment.held_unconfirmed", proposalId, { reason: CONFIRMATION_LOST.slice(0, 200) }, now);
   }
 
   /** An approved proposal through its executor on the host's rails, then followed, booked, archived and fed; inside the queue only. */

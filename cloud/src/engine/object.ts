@@ -11,20 +11,51 @@
 //
 // An answer is data, also when it is a refusal: { ok: false, error } carries the engine's own words across the stub
 // unchanged, and the stub's caller throws them again.
+//
+// Open item A (docs/security/approval-resilience.md): a payment the object died in the middle of is finished by the
+// engine's resume (src/engine/host.ts resume), run from the object's alarm, inside the engine's own action queue:
+//   - before every action that may pay (MONEY_METHODS), a watch row is written and the alarm armed; the action deletes
+//     its row when it answers. A row left by an object that died is due at the next alarm, which runs the resume;
+//   - when the engine is opened in a new object (after a deploy or an eviction) and the engine finds something stuck,
+//     a row is written to run the resume a few seconds later (not on the request's time);
+//   - while something stays stuck after a resume, it is tried again later each time (1 minute, doubling, at most
+//     hourly); nothing stuck, no row and no alarm for it: a healthy engine is as before.
 import { DurableObject } from "cloudflare:workers";
 import { ENGINE_METHODS, EVENTS_PER_SECOND, type EngineApi } from "./api.js";
 import type { HostEnv } from "./hostWorker.js";
+import type { ResumeReport } from "../../../src/engine/host.js";
 
 /** retry_ms: the object asks to be read less often (its limit on the events); come back after that many milliseconds. */
 export type EngineAnswer = { ok: true; value: unknown } | { ok: false; error: string; retry_ms?: number };
 
+/** The engine as ./hostWorker.ts opens it: its actions, and a restart's resume with what it would find (open item A). */
+export interface EngineHandle {
+  api: EngineApi;
+  resume?: () => Promise<Pick<ResumeReport, "stuck" | "waiting">>;
+  pending?: () => { stuck: string[]; waiting: { proposal_id: string; not_before: string }[] };
+}
+
 const STATE_TABLE = "CREATE TABLE IF NOT EXISTS do_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID";
+/** When the engine's resume is due (ms since the epoch): call:<uuid> for an action under way, start, again. */
+const RESUME_TABLE = "CREATE TABLE IF NOT EXISTS do_resume (key TEXT PRIMARY KEY, due INTEGER NOT NULL) WITHOUT ROWID";
+/** The engine's actions that may run a payment's executor (approve, retry, the demo's Pay, propose's payment alone). */
+const MONEY_METHODS: ReadonlySet<string> = new Set(["approve", "retry", "paySigned", "propose"]);
+/** How long an action that may pay is given before the alarm looks at it (one still running is looked at again then). */
+export const WATCH_MS = 2 * 60_000;
+/** After a start that found something stuck: the resume runs this much later, on the alarm, not on the request's time. */
+export const START_RESUME_MS = 5_000;
+/** Still stuck after a resume: tried again after 1 minute, doubling each time, at most hourly. */
+export const RESUME_BACKOFF_MS = 60_000;
+export const RESUME_BACKOFF_MAX_MS = 3_600_000;
+const backoff = (tries: number) => Math.min(RESUME_BACKOFF_MS * 2 ** Math.max(0, tries - 1), RESUME_BACKOFF_MAX_MS);
 
 export class CompanyEngine extends DurableObject<HostEnv> {
-  private host: Promise<{ api: EngineApi }> | null = null;
+  private host: Promise<EngineHandle> | null = null;
   private pinned: string | null = null;
   /** The calls that have not answered yet: a wipe waits for them. */
   private readonly running = new Set<Promise<unknown>>();
+  /** The watch rows of this object's own actions under way: not an interruption while they run. */
+  private readonly watching = new Set<string>();
   /** When the reads of the events admitted in the last second came, oldest first (in memory: a restart forgets them). */
   private readonly eventReads: number[] = [];
 
@@ -45,7 +76,21 @@ export class CompanyEngine extends DurableObject<HostEnv> {
         await this.wipe();
         return { ok: true, value: undefined };
       }
-      const run = this.open(tenantId).then(({ api }) => (api[method] as (...a: unknown[]) => Promise<unknown>)(...args));
+      const run = this.open(tenantId).then(async (h) => {
+        // Open item A: an action that may pay is watched; if the object dies before it answers, the alarm resumes it.
+        const watch = MONEY_METHODS.has(method) && h.resume ? `call:${crypto.randomUUID()}` : null;
+        if (!watch) return (h.api[method] as (...a: unknown[]) => Promise<unknown>)(...args);
+        try {
+          // Not armed, not run: the action fails as a whole and nothing was paid.
+          await this.watch(watch);
+          const out = await (h.api[method] as (...a: unknown[]) => Promise<unknown>)(...args);
+          this.ctx.storage.sql.exec("DELETE FROM do_resume WHERE key = ?", watch);
+          return out;
+        } finally {
+          // A row left by an action that threw stays: the alarm's resume looks (a resume with nothing to do does nothing).
+          this.watching.delete(watch);
+        }
+      });
       this.running.add(run);
       let value: unknown;
       try { value = await run; } finally { this.running.delete(run); }
@@ -64,7 +109,7 @@ export class CompanyEngine extends DurableObject<HostEnv> {
   /**
    * The object's alarm (30 Nov, layer 4): every approved payment whose cancel window has ended is handed to the engine's
    * retry, once, which checks the window and everything else again (one the CFO cancelled answers nothing_to_retry).
-   * What is not due yet waits for the next alarm.
+   * What is not due yet waits for the next alarm. Then, when a row for it is due, the engine's resume (open item A).
    */
   async alarm(): Promise<void> {
     const { sql } = this.ctx.storage;
@@ -77,7 +122,82 @@ export class CompanyEngine extends DurableObject<HostEnv> {
       sql.exec("DELETE FROM do_state WHERE key = ?", r.key);
       await this.call(tenant, "retry", [r.key.slice("window:".length)]);
     }
+    await this.resumeIfDue(tenant);
     await this.nextAlarm();
+  }
+
+  /**
+   * Open item A: the engine's resume, when a row for it is due. A row of this object's own action still under way is not
+   * an interruption: it is looked at again WATCH_MS later. Before the resume runs, the due rows give way to one row
+   * "again" at the backoff's next time, so an object that dies during the resume, or a resume that leaves something
+   * stuck, is tried again then and no sooner; a resume that leaves nothing stuck clears it and starts the count over.
+   */
+  private async resumeIfDue(tenant: string): Promise<void> {
+    const { sql } = this.ctx.storage;
+    sql.exec(RESUME_TABLE);
+    const now = Date.now();
+    const due = (sql.exec("SELECT key FROM do_resume WHERE due <= ?", now).toArray() as { key: string }[]).map((r) => r.key);
+    for (const key of due.filter((k) => this.watching.has(k))) sql.exec("UPDATE do_resume SET due = ? WHERE key = ?", now + WATCH_MS, key);
+    const orphaned = due.filter((k) => !this.watching.has(k));
+    if (!orphaned.length) return;
+    const tries = Number(sql.exec("SELECT value FROM do_state WHERE key = 'resume_tries'").toArray()[0]?.value ?? 0) + 1;
+    this.ctx.storage.transactionSync(() => {
+      for (const key of orphaned) sql.exec("DELETE FROM do_resume WHERE key = ?", key);
+      sql.exec("INSERT INTO do_resume (key, due) VALUES ('again', ?) ON CONFLICT(key) DO UPDATE SET due = excluded.due", now + backoff(tries));
+      sql.exec("INSERT INTO do_state (key, value) VALUES ('resume_tries', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", String(tries));
+    });
+    await this.nextAlarm();
+    const run = this.open(tenant).then(async (h) => (h.resume ? h.resume() : null));
+    this.running.add(run);
+    let report: Pick<ResumeReport, "stuck" | "waiting"> | null;
+    try {
+      report = await run;
+    } catch (e) {
+      // The row "again" stays: the next try is at the backoff's time.
+      console.error(`the engine's resume failed: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    } finally { this.running.delete(run); }
+    if (!report) {
+      sql.exec("DELETE FROM do_resume WHERE key = 'again'");
+      return;
+    }
+    this.keepWaiting(report.waiting);
+    if (!report.stuck.length) {
+      sql.exec("DELETE FROM do_resume WHERE key = 'again'");
+      sql.exec("DELETE FROM do_state WHERE key = 'resume_tries'");
+    }
+  }
+
+  /** Open item A: a watch row for an action that may pay, and the alarm armed for it, before the action runs. */
+  private async watch(key: string): Promise<void> {
+    const { sql } = this.ctx.storage;
+    sql.exec(RESUME_TABLE);
+    sql.exec("INSERT INTO do_resume (key, due) VALUES (?, ?)", key, Date.now() + WATCH_MS);
+    this.watching.add(key);
+    await this.nextAlarm();
+  }
+
+  /**
+   * Open item A, when the engine is opened in this object (it was started, after a deploy or an eviction): approved
+   * payments waiting in their cancel window are kept for the alarm (their row may have been lost with the object), and
+   * when the engine finds something stuck, its resume is due START_RESUME_MS later. A row already there keeps its time.
+   */
+  private async started(h: EngineHandle): Promise<void> {
+    if (!h.pending) return;
+    const { sql } = this.ctx.storage;
+    sql.exec(RESUME_TABLE);
+    const { stuck, waiting } = h.pending();
+    this.keepWaiting(waiting);
+    const rows = (sql.exec("SELECT COUNT(*) AS n FROM do_resume").toArray()[0]?.n as number | undefined) ?? 0;
+    if (stuck.length && !rows) sql.exec("INSERT INTO do_resume (key, due) VALUES ('start', ?)", Date.now() + START_RESUME_MS);
+    if (waiting.length || stuck.length || rows) await this.nextAlarm();
+  }
+
+  /** Approved payments waiting in their cancel window, kept until their alarm (a row already kept is left as it is). */
+  private keepWaiting(waiting: { proposal_id: string; not_before: string }[]): void {
+    for (const w of waiting) {
+      if (Number.isFinite(Date.parse(w.not_before))) this.ctx.storage.sql.exec("INSERT OR IGNORE INTO do_state (key, value) VALUES (?, ?)", `window:${w.proposal_id}`, w.not_before);
+    }
   }
 
   /** An approved payment waiting in its cancel window, kept until its alarm. */
@@ -86,9 +206,13 @@ export class CompanyEngine extends DurableObject<HostEnv> {
     await this.nextAlarm();
   }
 
+  /** The alarm at the earliest of the cancel windows and the resume's rows (open item A). */
   private async nextAlarm(): Promise<void> {
-    const rows = this.ctx.storage.sql.exec("SELECT value FROM do_state WHERE key LIKE 'window:%'").toArray() as { value: string }[];
-    const next = Math.min(...rows.map((r) => Date.parse(r.value)).filter((t) => Number.isFinite(t)));
+    const { sql } = this.ctx.storage;
+    sql.exec(RESUME_TABLE);
+    const rows = sql.exec("SELECT value FROM do_state WHERE key LIKE 'window:%'").toArray() as { value: string }[];
+    const resume = sql.exec("SELECT due FROM do_resume").toArray() as { due: number }[];
+    const next = Math.min(...rows.map((r) => Date.parse(r.value)).filter((t) => Number.isFinite(t)), ...resume.map((r) => Number(r.due)).filter((t) => Number.isFinite(t)));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
   }
 
@@ -126,9 +250,13 @@ export class CompanyEngine extends DurableObject<HostEnv> {
   }
 
   /** The engine, loaded and opened on first use; a start that failed is not kept, so the next call tries again. */
-  private open(tenantId: string): Promise<{ api: EngineApi }> {
+  private open(tenantId: string): Promise<EngineHandle> {
     if (!this.host) {
-      const host = import("./hostWorker.js").then((m) => m.openHost(this.ctx, this.env, tenantId));
+      const host = import("./hostWorker.js").then((m) => m.openHost(this.ctx, this.env, tenantId)).then(async (h: EngineHandle) => {
+        // Open item A: what a crash left unfinished is resumed on the alarm. Arming it never stops the engine from opening.
+        try { await this.started(h); } catch (e) { console.error(`the engine's resume could not be armed: ${e instanceof Error ? e.message : String(e)}`); }
+        return h;
+      });
       this.host = host;
       host.catch(() => { if (this.host === host) this.host = null; });
     }

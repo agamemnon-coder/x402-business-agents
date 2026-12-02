@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:5c676b9e-a5c3-5560-a35f-3e5210c87c20",
+  "serialNumber": "urn:uuid:82ea46ad-6384-54dd-bae3-27db7bd0933b",
   "version": 1,
   "metadata": {
     "component": {
@@ -1531,6 +1531,9 @@
           },
           {
             "location": "cloud/src/engine/checkpoints.ts"
+          },
+          {
+            "location": "cloud/src/engine/object.ts"
           },
           {
             "location": "cloud/src/engine/spend.ts"
