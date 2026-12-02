@@ -168,7 +168,11 @@ criteria supervisory authorities use. Done by the maintainer; no data protection
 | Portability (Art. 20) | The company's export, JSON and CSV (`GET /v1/export/csv/{format}/{kind}`) | [cloud/src/exports.ts](../../cloud/src/exports.ts) |
 | Not subject to automated decisions (Art. 22) | No decision about a person is made by a model; code pays a supplier's invoice alone only within the limit the CFO signed | [ai-policy.md](ai-policy.md) |
 
-The runner's own ledger has no erasure tool: its hash chains are kept or deleted whole ([retention.md](retention.md#how-records-leave)).
+The runner's own ledger keeps its hash chains whole ([retention.md](retention.md#how-records-leave)). Since 2 December
+an agent's own words and a person's own message in a new audit row are sealed beside the chain, which carries only their
+hash, and `npm run audit:erase` erases them (crypto-shredding) with the chain still verifying; rows written before, and
+the decision reasons and supplier names that are the books' evidence, stay on the chain
+([crypto-shredding.md](../privacy/crypto-shredding.md)).
 
 ## Transfers outside the EU
 

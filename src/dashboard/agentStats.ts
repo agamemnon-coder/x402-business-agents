@@ -3,6 +3,7 @@
 // (npm run agent-summary) prints it. A decision is a row whose `source` says who decided.
 
 import type { DB } from "../db/open.js";
+import { readableRows } from "../audit/erasable.js";
 
 /** The rows where an agent's decision is recorded, each with source "claude" or "fallback". */
 export const DECISION_EVENTS = ["price_rise.met", "price_rise.plan", "dispute.settled_by_agent", "purchase.rails_chosen", "card.decline_met", "licence.timing_advised", "agent.decision", "ap.checker_decided", "ap.payer_proposed"] as const;
@@ -76,7 +77,8 @@ export interface ChatLine {
 /** The agents' conversation, oldest first: what changed in the world, what each decided and who decided, what they told
  *  each other, when they stood idle (the CFO's switch) or neared their Claude budget. */
 export function agentChat(db: DB, limit = 40): ChatLine[] {
-  const rows = db.prepare("SELECT ts, actor, event, payload_json FROM audit_log WHERE event IN ('world.event', 'agent.decision', 'agent.message', 'agent.idle', 'agent.cost_warning') ORDER BY seq DESC LIMIT ?").all(limit) as { ts: string; actor: string; event: string; payload_json: string }[];
+  // A message's words are sealed beside the chain (docs/privacy/crypto-shredding.md): opened here, "[erased]" once erased.
+  const rows = readableRows(db, db.prepare("SELECT ts, actor, event, payload_json FROM audit_log WHERE event IN ('world.event', 'agent.decision', 'agent.message', 'agent.idle', 'agent.cost_warning') ORDER BY seq DESC LIMIT ?").all(limit) as { ts: string; actor: string; event: string; payload_json: string }[]);
   return rows.reverse().map((r) => {
     const p = JSON.parse(r.payload_json) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : JSON.stringify(v));

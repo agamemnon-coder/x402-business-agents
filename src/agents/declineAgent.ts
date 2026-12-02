@@ -117,6 +117,7 @@ export async function meetDecline(db: DB, f: DeclineFacts, deps: DeclineDeps, cl
     proposal = deps.propose({ perTx: fromCents(roundUp10(f.amountCents)), ...(monthShort ? { monthly: fromCents(roundUp10(monthNeed)) } : {}), reason: said }).proposal_id;
     source = "fallback";
   }
-  audit(db, f.agent, "card.decline_met", f.transactionId, { agent: f.agent, source, model: run.model, reason: f.reason, proposal_id: proposal, said });
+  // The agent's words are sealed beside the chain, erasable (docs/privacy/crypto-shredding.md).
+  audit(db, f.agent, "card.decline_met", f.transactionId, { agent: f.agent, source, model: run.model, reason: f.reason, proposal_id: proposal, said }, undefined, { offChain: ["said"] });
   return { source, proposal_id: proposal, said, run };
 }

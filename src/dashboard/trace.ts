@@ -8,6 +8,7 @@
 import { MONEY_EVENTS } from "../provenance/origin.js";
 import { agentName } from "../config/brand.js";
 import type { DB } from "../db/open.js";
+import { readableRows } from "../audit/erasable.js";
 import { describe as words } from "./snapshot.js";
 
 export interface TraceStep {
@@ -125,7 +126,8 @@ function decisionCheck(r: Row, p: P): string {
 }
 
 export function agentTraces(db: DB, all?: Row[]): Trace[] {
-  const rows = all ?? (db.prepare("SELECT seq, ts, actor, event, subject, payload_json, row_hash FROM audit_log ORDER BY seq").all() as Row[]);
+  // Sealed words (an agent's answer, docs/privacy/crypto-shredding.md) are opened for the page: "[erased]" once erased.
+  const rows = readableRows(db, all ?? (db.prepare("SELECT seq, ts, actor, event, subject, payload_json, row_hash FROM audit_log ORDER BY seq").all() as Row[]));
   const runs = rows.filter((r) => r.event === "agent.run");
   const traces: Trace[] = [];
   for (const run of runs) {

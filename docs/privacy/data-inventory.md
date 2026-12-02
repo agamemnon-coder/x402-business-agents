@@ -202,6 +202,7 @@ is in these tables:
 | `beneficiaries`, `payee_adds`, `payee_changes`, `payee_name_checks` | Suppliers' bank details (name, IBAN, BIC), changes to them and the bank's name check | Financial; personal for sole traders |
 | `ledger_entries`, `ledger_lines`, `ledger_locks`, `stock_items`, `stock_moves` | The general ledger | Financial |
 | `audit_log` | The hash-chained audit log | Financial audit evidence |
+| `audit_blobs`, `audit_blob_keys` | Since 2 December: an agent's own words and a person's own message from new audit rows, sealed (AES-256-GCM) beside the chain, and their keys; the row carries the sealed bytes' SHA-256 | Personal (free text); erasable by `npm run audit:erase` ([crypto-shredding.md](crypto-shredding.md)) |
 | `proposals`, `approvals`, `cosignatures`, `passkeys`, `passkey_assertions`, `passkey_enrolments`, `passkey_pending` | Payment proposals, who approved them (name or role), passkey public keys and signatures | Financial; personal (approver) |
 | `transfers`, `fx_quotes`, `fx_conversions`, `executions`, `awx_batches`, `batch_lines`, `platform_fees`, `airwallex_events` | Payouts and currency conversions at Airwallex | Financial |
 | `cards`, `card_transactions`, `task_cards`, `holds`, `velocity_events` | Agents' company cards (last four digits only) and their transactions (merchant, amount) | Financial |

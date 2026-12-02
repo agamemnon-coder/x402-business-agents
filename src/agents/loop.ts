@@ -121,12 +121,13 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   let turns = 0, costMicros = 0, model: string | null = null, text = "";
   const finish = (status: AgentRun["status"], note?: string): AgentRun => {
     const run: AgentRun = { status, model, calls, text: redactSecrets(text), turns, costMicros, ...(note ? { note: redactSecrets(note) } : {}) };
+    // The model's own words are sealed beside the chain, erasable (docs/privacy/crypto-shredding.md); the rest is on it.
     audit(db, spec.agent, "agent.run", spec.task, {
       agent: spec.agent, model: model ?? spec.model, status, turns, tools: calls.map((c) => c.tool),
       blocked: calls.filter((c) => c.blocked).map((c) => `${c.tool}: ${c.blocked}`),
       said: short(run.text, 1200), cost_usd_micros: costMicros, latency_ms: clock() - started, ...(note ? { note: run.note! } : {}),
       from_seq: fromSeq, run_id: runId, tokens, claude_ms: claudeMs, claude_calls: claudeCalls as never, request_ids: claudeCalls.map((c) => c.request_id),
-    });
+    }, undefined, { offChain: ["said"] });
     return run;
   };
   if (!client) return finish("unavailable", "no KIT11_ANTHROPIC_API_KEY");

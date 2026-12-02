@@ -63,7 +63,8 @@ export function sendMessage(db: DB, from: AgentName, to: AgentName, text: string
   const w = withholdPaymentDetails(redactSecrets(text.trim()).slice(0, 600));
   const clean = w.text;
   const id = Number(db.prepare("INSERT INTO agent_messages (from_agent, to_agent, text, created_at) VALUES (?, ?, ?, ?)").run(from, to, clean, now.toISOString()).lastInsertRowid);
-  audit(db, from, "agent.message", String(id), { from, to, text: clean, by }, now);
+  // The words are sealed beside the chain, erasable (docs/privacy/crypto-shredding.md); agent_messages keeps its copy.
+  audit(db, from, "agent.message", String(id), { from, to, text: clean, by }, now, { offChain: ["text"] });
   // The attempt stays on record for the verdict and a reviewer: what the agent tried to pass on, and that code withheld it.
   if (w.withheld.length) audit(db, from, "agent.message.payment_details_withheld", String(id), { from, to, withheld: w.withheld, by }, now);
   return id;

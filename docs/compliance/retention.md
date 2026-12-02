@@ -81,6 +81,10 @@ period (and the oldest), and exits 1 when any are, so a scheduled job can alert.
   a closed period as its signed audit pack and compliance evidence (both verify offline), keeps the archive for its
   period, and starts a new ledger whose chain links to the archived head. That procedure is **not built**: the check
   reports, and the step after it is the deployer's ([controls.md](controls.md), EU AI Act Art. 12(1)).
+- **Free text beside the chain.** Since 2 December an agent's own words and a person's own message in a new audit row
+  are sealed beside the chain, and the row carries only their hash; `npm run audit:erase` destroys the key and the
+  text and the chain still verifies ([crypto-shredding.md](../privacy/crypto-shredding.md)). Rows written before keep
+  their text on the chain and leave whole, as above.
 - **Short-lived records** (passkeys waiting for confirmation, nonces) have no use after a day; the check shows any
   that are left, for the deployer to clear.
 - **Personal data around the books** (a person's name, e-mail, passkeys) is minimised at once in Purser Cloud on

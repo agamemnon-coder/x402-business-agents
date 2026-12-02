@@ -75,6 +75,7 @@
     "entities": "tsx src/cli/entities.ts",
     "authority-map": "tsx src/cli/authorityMap.ts",
     "audit:export": "tsx src/cli/auditExport.ts",
+    "audit:erase": "tsx src/cli/auditErase.ts",
     "audit:report": "tsx src/cli/auditReport.ts",
     "audit-pack": "tsx src/cli/auditPack.ts",
     "verify-audit-pack": "tsx src/cli/verifyAuditPack.ts",
