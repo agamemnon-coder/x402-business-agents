@@ -5,7 +5,7 @@
 // SVGs follow the README's rules for animated pictures: no script, nothing outside, reduced motion stops them, small.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { NAV_CHAPTERS, NAV_HEAD, NAV_HEAD_WIDE, glance, navFile, navMarkdown, navSvgs, navWideFile } from "../scripts/readme-nav-svg.js";
+import { NAV_CHAPTERS, NAV_HEAD, NAV_HEAD_WIDE, glance, navFile, navHome, navMarkdown, navSvgs, navTextMarkdown, navWideFile } from "../scripts/readme-nav-svg.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const README = read("README.md");
@@ -26,8 +26,9 @@ describe("the README's contents", () => {
   it("reads as a table of contents, on a laptop and on a phone", () => {
     for (const th of ["dark", "light"] as const) for (const f of [NAV_HEAD(th), NAV_HEAD_WIDE(th)]) {
       expect(read(f)).toContain(">Contents</text>");
-      expect(read(f)).toContain(`${NAV_CHAPTERS.length} chapters</tspan> · tap one to open its points`);
-      expect(read(f)).not.toContain("CONTENTS · TAP A CHAPTER");
+      // 2 Dec 2026 (review: "tap" is a phone's word; on a laptop one clicks): "open".
+      expect(read(f)).toContain(`${NAV_CHAPTERS.length} chapters</tspan> · open one to see its points`);
+      expect(read(f)).not.toMatch(/\btap\b/i);
     }
     for (const c of NAV_CHAPTERS) {
       const wide = read(navWideFile(c.slug, "dark"));
@@ -43,6 +44,31 @@ describe("the README's contents", () => {
     expect(map).toBeGreaterThan(at);
     expect(map).toBeLessThan(README.indexOf("\n| 1 · The agent asks |"));
     expect(README.slice(map, README.indexOf("\n| 1 · The agent asks |"))).toContain("](docs/architecture.md)");
+  });
+
+  // 2 Dec 2026 (review: on a laptop Ctrl+F and GitHub's Outline cannot read text in pictures; GitHub's own ▶ marker beside
+  // a drawn chevron is two arrows). The owner: keep the pictures and add real text contents. A "Contents" heading (so the
+  // Outline lists it) and one numbered line per chapter, linked to the same place as the chapter, with a few of its
+  // points by short name; above the pictures, left-aligned. The laptop banners draw no chevron; the phone's keep theirs.
+  it("has text contents above the pictures, and one arrow per chapter on a laptop", () => {
+    const text = navTextMarkdown().split("\n");
+    expect(navMarkdown().startsWith(`${navTextMarkdown()}\n\n<picture>`)).toBe(true);
+    expect(text.slice(0, 4)).toEqual(['<div align="left">', "", "## Contents", ""]);
+    expect(text.at(-1)).toBe("</div>");
+    const items = text.filter((l) => /^\d+\. /.test(l));
+    expect(items).toHaveLength(NAV_CHAPTERS.length);
+    NAV_CHAPTERS.forEach((c, i) => {
+      expect(items[i]!.startsWith(`${i + 1}. **[${c.title}](${navHome(c)})**: `)).toBe(true);
+      expect(c.points.map((p) => p.href)).toContain(navHome(c));
+      const named = [...items[i]!.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].slice(1);
+      expect({ c: c.slug, n: named.length >= 3 && named.length <= 6 }).toEqual({ c: c.slug, n: true });
+      for (const [, label, href] of named) expect(c.points.some((p) => p.short === label && p.href === href)).toBe(true);
+      expect({ c: c.slug, short: items[i]!.replace(/\]\([^)]+\)/g, "]").length <= 110 }).toEqual({ c: c.slug, short: true }); // one line on a laptop
+    });
+    for (const c of NAV_CHAPTERS) for (const th of ["dark", "light"] as const) {
+      expect(read(navWideFile(c.slug, th))).not.toContain('class="chev"');
+      expect(read(navFile(c.slug, th))).toContain('class="chev"');
+    }
   });
 
   it("every point lands", () => {

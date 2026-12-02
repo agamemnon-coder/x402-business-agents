@@ -10,70 +10,71 @@
 import { writeFileSync } from "node:fs";
 import { LAND } from "../src/ui/globe.js";
 
-export interface NavPoint { label: string; href: string; note: string }
+/** `short`: the point's name in the text contents (navTextMarkdown), for the few each chapter names there. */
+export interface NavPoint { label: string; href: string; note: string; short?: string }
 export interface NavChapter { slug: string; n: string; title: string; sub: string; fact: string; art: string; points: NavPoint[] }
 
 const SITE = "https://kit11.max-31b.workers.dev";
 
 export const NAV_CHAPTERS: NavChapter[] = [
-  { slug: "proof", n: "01", title: "The proof", sub: "Every figure on this page, with the record it is read from", fact: "55 of 55 attacks stopped", art: "chart", points: [
+  { slug: "proof", n: "01", title: "The proof", sub: "Every figure, with the record it is read from", fact: "55 of 55 attacks stopped", art: "chart", points: [
     { label: "The proof, in this README", href: "#the-proof", note: "the proof strip, the judges' four things, what ran live" },
-    { label: "/proof on the site", href: `${SITE}/proof`, note: "every figure as a tile that opens its record" },
-    { label: "Zero trust, layer by layer", href: "docs/zero-trust.md", note: "each attack, the layer that stopped it, its test" },
-    { label: "Mutation testing", href: "docs/evidence/mutation-testing.md", note: "the tests caught every behaviour-changing mutant" },
-    { label: "Formal model and proofs", href: "docs/evidence/formal-model.md", note: "TLA+ states explored, Dafny proofs" },
-    { label: "Every run record", href: "docs/runs/", note: "dated, live or simulated, said in each" },
+    { label: "/proof on the site", short: "/proof", href: `${SITE}/proof`, note: "every figure, each opening its record" },
+    { label: "Zero trust, layer by layer", short: "zero trust", href: "docs/zero-trust.md", note: "each attack, the layer that stopped it, its test" },
+    { label: "Mutation testing", short: "mutation testing", href: "docs/evidence/mutation-testing.md", note: "the tests caught every behaviour-changing mutant" },
+    { label: "Formal model and proofs", short: "formal proofs", href: "docs/evidence/formal-model.md", note: "TLA+ states explored, Dafny proofs" },
+    { label: "Every run record", short: "run records", href: "docs/runs/", note: "dated, live or simulated, said in each" },
     { label: "Every claim and its evidence", href: "docs/claims.md", note: "what is claimed, where it is shown" },
   ] },
-  { slug: "how", n: "02", title: "How it works", sub: "The architecture: an agent asks, code checks, a person signs, a rail pays", fact: "1 cent changed: refused", art: "pipeline", points: [
+  { slug: "how", n: "02", title: "How it works", sub: "An agent asks, code checks, a person signs, a rail pays", fact: "1 cent changed: refused", art: "pipeline", points: [
     { label: "The architecture map, in this README", href: "#how-it-works", note: "the live map, then one payment, step by step" },
-    { label: "How it works in 5 files", href: "docs/how-it-works.md", note: "the code path of one payment" },
-    { label: "Diagrams", href: "docs/diagrams.md", note: "the system, the flows, the deployment" },
-    { label: "Who does what", href: "docs/who-does-what.md", note: "the model, the code, the CFO, the rails" },
-    { label: "Controls", href: "docs/controls.md", note: "each control, where it is enforced, its test" },
+    { label: "How it works in 5 files", short: "5 files", href: "docs/how-it-works.md", note: "the code path of one payment" },
+    { label: "Diagrams", short: "diagrams", href: "docs/diagrams.md", note: "the system, the flows, the deployment" },
+    { label: "Who does what", short: "who does what", href: "docs/who-does-what.md", note: "the model, the code, the CFO, the rails" },
+    { label: "Controls", short: "controls", href: "docs/controls.md", note: "each control, where it is enforced, its test" },
     { label: "Payables", href: "docs/payables.md", note: "invoices in, payments out, the books" },
   ] },
-  { slug: "try", n: "03", title: "Try it", sub: "Your own test company: the agent pays, you sign with Face ID, one cent breaks it", fact: "2 minutes · test money", art: "phone", points: [
-    { label: "/try, live", href: `${SITE}/try`, note: "a sandbox company, deleted after 24 hours" },
+  { slug: "try", n: "03", title: "Try it", sub: "Your own test company: the agent pays, you sign, one cent breaks it", fact: "2 minutes · test money", art: "phone", points: [
+    { label: "/try, live", short: "/try", href: `${SITE}/try`, note: "a sandbox company, deleted after 24 hours" },
     { label: "Try it in 2 minutes, in this README", href: "#try-it-in-2-minutes", note: "the clone, the quick start, the SDK" },
-    { label: "Run it yourself", href: "docs/run-it.md", note: "locally, against stand-ins or the sandbox" },
-    { label: "Connect any AI", href: "docs/connect-any-ai.md", note: "Claude, ChatGPT, Cursor and others" },
-    { label: "The MCP server", href: "docs/mcp.md", note: "read and propose; never approves or pays" },
-    { label: "The TypeScript client", href: "sdk/typescript/README.md", note: "npm install purser-client" },
+    { label: "Run it yourself", short: "run it", href: "docs/run-it.md", note: "locally, against stand-ins or the sandbox" },
+    { label: "Connect any AI", short: "connect any AI", href: "docs/connect-any-ai.md", note: "Claude, ChatGPT, Cursor and others" },
+    { label: "The MCP server", short: "MCP server", href: "docs/mcp.md", note: "read and propose; never approves or pays" },
+    { label: "The TypeScript client", short: "TypeScript client", href: "sdk/typescript/README.md", note: "npm install purser-client" },
   ] },
-  { slug: "verify", n: "04", title: "Verify it yourself", sub: "Check the approval and the release offline: no keys, no account, no trust in us", fact: "3 commands", art: "terminal", points: [
+  { slug: "verify", n: "04", title: "Verify it yourself", sub: "Offline: no keys, no account, no trust in us", fact: "3 commands", art: "terminal", points: [
     { label: "Verify it yourself in 3 commands", href: "#verify-it-yourself-in-3-commands", note: "the receipt, then one cent changed" },
-    { label: "How to verify, for judges", href: "JUDGES.md#how-to-verify-it-yourself", note: "each check, what it proves" },
-    { label: "Verify a release", href: "docs/security/release-verification.md", note: "Sigstore, SLSA 3, the reproducible build" },
-    { label: "Test coverage", href: "docs/evidence/coverage.md", note: "statements and branches, per area" },
+    { label: "How to verify, for judges", short: "for judges", href: "JUDGES.md#how-to-verify-it-yourself", note: "each check, what it proves" },
+    { label: "Verify a release", short: "releases", href: "docs/security/release-verification.md", note: "Sigstore, SLSA 3, the reproducible build" },
+    { label: "Test coverage", short: "coverage", href: "docs/evidence/coverage.md", note: "statements and branches, per area" },
   ] },
-  { slug: "judges", n: "05", title: "For judges", sub: "One page: the 2-minute path, real versus sandbox, and the honest limits", fact: "1 page", art: "checklist", points: [
+  { slug: "judges", n: "05", title: "For judges", sub: "The 2-minute path, real versus sandbox, the honest limits", fact: "1 page", art: "checklist", points: [
     { label: "JUDGES.md", href: "JUDGES.md", note: "the whole entry on one page" },
-    { label: "What is real, and what is sandbox", href: "JUDGES.md#what-is-real-and-what-is-sandbox", note: "every partner, live or simulated" },
+    { label: "What is real, and what is sandbox", short: "real or sandbox", href: "JUDGES.md#what-is-real-and-what-is-sandbox", note: "every partner, live or simulated" },
     { label: "What you judged, and what came after", href: "JUDGES.md#what-you-judged-and-what-came-after", note: "the 15 November tag against main" },
-    { label: "The honest limits", href: "JUDGES.md#the-honest-limits", note: "what is not finished" },
-    { label: "Airwallex", href: "docs/airwallex.md", note: "the APIs called, the sandbox runs" },
-    { label: "Visa via Airi", href: "docs/visa-award.md", note: "the agent credential bound to one purchase" },
-    { label: "Alta (formerly Metal)", href: "docs/metal-award.md", note: "the on-chain mandates" },
+    { label: "The honest limits", short: "honest limits", href: "JUDGES.md#the-honest-limits", note: "what is not finished" },
+    { label: "Airwallex", short: "Airwallex", href: "docs/airwallex.md", note: "the APIs called, the sandbox runs" },
+    { label: "Visa via Airi", short: "Visa", href: "docs/visa-award.md", note: "the agent credential bound to one purchase" },
+    { label: "Alta (formerly Metal)", short: "Alta", href: "docs/metal-award.md", note: "the on-chain mandates" },
     { label: "Airwallex's governance principles, in code", href: "docs/governance.md", note: "each principle, its code, its test" },
   ] },
-  { slug: "security", n: "06", title: "Security", sub: "Limits in code, passkeys on the exact terms, signed audit, tested by attack every week", fact: "Post-quantum · SLSA 3", art: "shield", points: [
+  { slug: "security", n: "06", title: "Security", sub: "Limits in code, passkeys on the exact terms, tested by attack weekly", fact: "Post-quantum · SLSA 3", art: "shield", points: [
     { label: "Security policy", href: "SECURITY.md", note: "how to report, what is in scope" },
-    { label: "The threat model", href: "docs/security.md", note: "who can do what, and what stops them" },
-    { label: "Post-quantum", href: "docs/security/post-quantum.md", note: "hybrid signatures and TLS, measured" },
-    { label: "The red team's learning loop", href: "docs/redteam/learning-loop.md", note: "every week, new attacks become tests" },
-    { label: "OWASP ASVS Level 2", href: "docs/security/asvs-l2.md", note: "a self-assessment, each verdict with its check" },
+    { label: "The threat model", short: "threat model", href: "docs/security.md", note: "who can do what, and what stops them" },
+    { label: "Post-quantum", short: "post-quantum", href: "docs/security/post-quantum.md", note: "hybrid signatures and TLS, measured" },
+    { label: "The red team's learning loop", short: "red team", href: "docs/redteam/learning-loop.md", note: "every week, new attacks become tests" },
+    { label: "OWASP ASVS Level 2", short: "ASVS L2", href: "docs/security/asvs-l2.md", note: "a self-assessment, verdict by verdict" },
     { label: "OpenSSF Best Practices", href: "docs/security/openssf-gold.md", note: "silver held; gold, item by item" },
-    { label: "Before real money", href: "docs/go-live.md", note: "every go-live requirement and where it stands" },
+    { label: "Before real money", short: "go-live", href: "docs/go-live.md", note: "every go-live requirement and where it stands" },
   ] },
-  { slug: "project", n: "07", title: "The project", sub: "Why it is a business, what it is built with, where it goes, and how to join", fact: "v1.6.1 · attested release", art: "releases", points: [
+  { slug: "project", n: "07", title: "The project", sub: "The business, what it is built with, where it goes, how to join", fact: "v1.6.1 · attested release", art: "releases", points: [
     { label: "The business hypothesis", href: "#the-business-hypothesis", note: "who pays and why" },
-    { label: "Built with", href: "#built-with", note: "Airwallex, Visa via Airi, Alta, T:0, Claude" },
-    { label: "Enterprise", href: "docs/enterprise.md", note: "roles, audit, data, deployment" },
-    { label: "Roadmap", href: "ROADMAP.md", note: "what comes next" },
-    { label: "Releases and changelog", href: "CHANGELOG.md", note: "every merged change, generated from git" },
+    { label: "Built with", short: "built with", href: "#built-with", note: "Airwallex, Visa via Airi, Alta, T:0, Claude" },
+    { label: "Enterprise", short: "enterprise", href: "docs/enterprise.md", note: "roles, audit, data, deployment" },
+    { label: "Roadmap", short: "roadmap", href: "ROADMAP.md", note: "what comes next" },
+    { label: "Releases and changelog", short: "changelog", href: "CHANGELOG.md", note: "every merged change" },
     { label: "Governance and contributing", href: "GOVERNANCE.md", note: "who decides, how a change gets in" },
-    { label: "Everything else", href: "#more", note: "the full map of the repository" },
+    { label: "Everything else", short: "more", href: "#more", note: "the full map of the repository" },
   ] },
 ];
 
@@ -233,7 +234,7 @@ export function navHeadSvg(theme: Theme, at: "phone" | "wide" = "phone"): string
   const cw = Math.round(L.chip * 2.9), gap = Math.round(L.chip * 0.6);
   const chips = !L.chip ? "" : NAV_CHAPTERS.map((ch, i) => { const x = tx + i * (cw + gap); return `<rect x="${x}" y="${L.cy0}" width="${cw}" height="${Math.round(L.chip * 1.7)}" rx="${Math.round(L.chip * 0.85)}" fill="${c.chip}" stroke="${c.border}"/><text x="${x + cw / 2}" y="${f1(L.cy0 + L.chip * 1.2)}" text-anchor="middle" font-family="${MONO}" font-size="${L.chip}" font-weight="700" fill="${c.n}">${ch.n}</text>`; }).join("");
   const waveY = (y: number) => Math.round((y * H) / 176);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Contents: ${NAV_CHAPTERS.length} chapters; tap one to open its points. A dotted Earth with the line from Purser in the Netherlands to Airwallex, Claude and Visa in San Francisco">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Contents: ${NAV_CHAPTERS.length} chapters; open one to see its points. A dotted Earth with the line from Purser in the Netherlands to Airwallex, Claude and Visa in San Francisco">
 <style>.halo{animation:breathe 5s ease-in-out infinite}.fly{animation:dash 2.6s linear infinite}.mover{animation:travel 4.5s ease-in-out infinite}
 .ping{animation:ping 2.4s ease-out infinite;transform-box:fill-box;transform-origin:center}.ping2{animation:ping 2.4s ease-out 1.2s infinite;transform-box:fill-box;transform-origin:center}
 .wave{animation:flow 10s linear infinite}.wave2{animation:flow 14s linear infinite reverse}.run{animation:run 7s linear infinite}.tw{animation:tw 2.8s ease-in-out infinite}
@@ -260,7 +261,7 @@ ${land}
 ${pill(ax + 12, ay - 14, "Purser · NL", c.ok, false)}${at === "phone" ? pill(cx + R, cy + R + 18, "Airwallex · Claude · Visa", c.accent2, true) : pill(sx - 12, sy - 14, "Airwallex · Claude · Visa", c.accent2, true)}
 ${[[0.2, 0.62], [0.33, 0.8], [0.62, 0.16], [0.57, 0.7], [0.45, 0.3], [0.96, 0.85]].map(([x, y], i) => `<circle class="tw" style="animation-delay:${(i * 0.45).toFixed(2)}s" cx="${Math.round(x! * W)}" cy="${Math.round(y! * H)}" r="${i % 2 ? 1.3 : 1.8}" fill="${c.accent2}"/>`).join("")}
 <text x="${tx}" y="${L.ty}" font-family="${FONT}" font-size="${L.title}" font-weight="800" letter-spacing="-1" fill="url(#t)">Contents</text>
-<text x="${tx + 2}" y="${L.sy}" font-family="${FONT}" font-size="${L.sub}" fill="${c.sub}"><tspan font-weight="700" fill="${c.title}">${NAV_CHAPTERS.length} chapters</tspan> · tap one to open its points</text>
+<text x="${tx + 2}" y="${L.sy}" font-family="${FONT}" font-size="${L.sub}" fill="${c.sub}"><tspan font-weight="700" fill="${c.title}">${NAV_CHAPTERS.length} chapters</tspan> · open one to see its points</text>
 ${chips}
 <rect x="0" y="${L.rule}" width="${W}" height="1.5" fill="${c.grid}"/>
 <g clip-path="url(#k)"><rect class="run" x="0" y="${L.rule}" width="160" height="1.5" fill="url(#g)"/></g>
@@ -279,10 +280,12 @@ export function glance(ch: NavChapter, room = 88): string[] {
 /** A chapter's banner for a laptop, 880 x 96 (shown at about 0.85): a line of an index, not a card. The number in its
  * tile, the title with the chapter's first points under it, and on the right the key fact and how many points it opens
  * to; the same ground, glow, sweep and wave as the phone's banner. 2 Dec 2026 (owner: "it is not clear that this is the
- * table of contents"; on a laptop the phone's banners were very large cards). */
+ * table of contents"; on a laptop the phone's banners were very large cards). No drawn chevron (review, 2 Dec 2026):
+ * on a laptop GitHub's own ▶ marker sits beside the banner, and two arrows read as two controls; the phone's banner
+ * keeps its chevron, where the marker is small and far from it. */
 export function chapterWideSvg(ch: NavChapter, theme: Theme, i: number): string {
   const c = C[theme];
-  const names = glance(ch), pillW = Math.round(ch.fact.length * 7.3 + 42), px = 818 - pillW;
+  const names = glance(ch), pillW = Math.round(ch.fact.length * 7.3 + 42), px = 856 - pillW;
   const line = names.map((n, j) => `${j ? `<tspan fill="${c.accent}"> · </tspan>` : ""}${esc(n)}`).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="880" height="96" viewBox="0 0 880 96" role="img" aria-label="${esc(`${ch.n} ${ch.title}: ${ch.fact}. ${ch.points.length} points: ${ch.points.map((p) => p.label).join(", ")}`)}">
 ${CSS((i * 0.5).toFixed(1))}
@@ -294,8 +297,7 @@ ${CSS((i * 0.5).toFixed(1))}
 <text x="98" y="44" font-family="${FONT}" font-size="23" font-weight="800" letter-spacing="-.3" fill="${c.title}">${esc(ch.title)}</text>
 <text x="99" y="71" font-family="${FONT}" font-size="14" fill="${c.sub}">${line}</text>
 <rect x="${px}" y="22" width="${pillW}" height="24" rx="12" fill="${c.chip}" stroke="${c.border}"/><circle cx="${px + 13}" cy="34" r="3.6" fill="${c.ok}"/><text x="${px + 23}" y="38.6" font-family="${FONT}" font-size="13" font-weight="700" fill="${c.chipText}">${esc(ch.fact)}</text>
-<text x="818" y="71" text-anchor="end" font-family="${MONO}" font-size="12" letter-spacing=".5" fill="${c.sub}">${ch.points.length} points</text>
-<g class="chev"><circle cx="852" cy="48" r="13" fill="${c.chip}" stroke="${c.border}"/><path d="M846.5 46l5.5 5.5 5.5-5.5" ${st(c.accent, 2.4)}/></g>
+<text x="856" y="71" text-anchor="end" font-family="${MONO}" font-size="12" letter-spacing=".5" fill="${c.sub}">${ch.points.length} points</text>
 </svg>
 `;
 }
@@ -315,12 +317,26 @@ const pic = (wide: (t: Theme) => string, phone: (t: Theme) => string, alt: strin
   `<picture><source media="(min-width:601px) and (prefers-color-scheme:dark)" srcset="${wide("dark")}"><source media="(min-width:601px)" srcset="${wide("light")}"><source media="(prefers-color-scheme:dark)" srcset="${phone("dark")}"><img src="${phone("light")}" alt="${alt}" width="${width}"></picture>`;
 const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
-/** The README's contents block: the header, then one line per chapter (a <details> whose summary is its banner, at 94%
- * so the disclosure triangle sits beside it), its points a left-aligned list of links. */
+/** Where a chapter's own link goes: its section in this README when it has one, else its first point. */
+export const navHome = (ch: NavChapter): string => (ch.points.find((p) => p.href.startsWith("#")) ?? ch.points[0]!).href;
+
+/** The contents as text (review, 2 Dec 2026: on a laptop Ctrl+F and GitHub's Outline do not read pictures): a "Contents"
+ * heading and one numbered line per chapter, its title linked to its section, then its few points by their short names.
+ * Left-aligned inside the centred top, so the list reads as a list. */
+export function navTextMarkdown(): string {
+  const lines = NAV_CHAPTERS.map((ch, i) => {
+    const home = navHome(ch), pts = ch.points.filter((p) => p.short && p.href !== home);
+    return `${i + 1}. **[${ch.title}](${home})**: ${pts.map((p) => `[${p.short}](${p.href})`).join(", ")}`;
+  });
+  return ['<div align="left">', "", "## Contents", "", ...lines, "", "</div>"].join("\n");
+}
+
+/** The README's contents block: the text contents, then the pictures: the header, then one line per chapter (a <details>
+ * whose summary is its banner, at 94% so the disclosure triangle sits beside it), its points a left-aligned list of links. */
 export function navMarkdown(): string {
-  const out = [pic(NAV_HEAD_WIDE, NAV_HEAD, "Contents", "100%")];
+  const out = [navTextMarkdown(), "", pic(NAV_HEAD_WIDE, NAV_HEAD, "Contents", "100%")];
   for (const ch of NAV_CHAPTERS) {
-    const items = ch.points.map((p) => `<li><b><a href="${p.href}">${escHtml(p.label)}</a></b> · ${escHtml(p.note)}</li>`).join("");
+    const items = ch.points.map((p) => `<li><b><a href="${p.href}">${escHtml(p.label)}</a></b>: ${escHtml(p.note)}</li>`).join("");
     out.push(`<details><summary>${pic((t) => navWideFile(ch.slug, t), (t) => navFile(ch.slug, t), `${ch.n} · ${ch.title}: ${ch.fact}`, "94%")}</summary><div align="left"><p><i>${escHtml(ch.sub)}</i></p><ul>${items}</ul></div></details>`);
   }
   return out.join("\n");
