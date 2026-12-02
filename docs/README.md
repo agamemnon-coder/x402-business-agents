@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Tests: from assets/test-summary.json](https://img.shields.io/badge/tests%2C%20last%20full%20run-10239%20passing-15803d?style=flat-square&labelColor=0b1730)](assets/test-summary.json)&nbsp;[![Coverage: from badges/coverage.json](https://img.shields.io/badge/coverage%2C%20run%20on%207d42f9209-95.1%25%20statements%20%C2%B7%2086.0%25%20branches-15803d?style=flat-square&labelColor=0b1730)](evidence/coverage.md)&nbsp;[![Dafny: from badges/dafny.json](https://img.shields.io/badge/Dafny-172%20verified%2C%200%20errors-15803d?style=flat-square&labelColor=0b1730)](evidence/formal-proofs.md)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper%20matrix-894%2F894%20refused-15803d?style=flat-square&labelColor=0b1730)](evidence/tamper-matrix.md)&nbsp;[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-475569?style=flat-square&labelColor=0b1730)](airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-475569?style=flat-square&labelColor=0b1730)](metal-award.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](../README.md#built-with)
 
-[Start here](#start-here) · [Contents](#contents) · [Product](#product) · [Security & compliance](#security--compliance) · [Evidence & runs](#evidence--runs) · [Operations](#operations) · [Contributing](#contributing) · [History](#history)
+[Start here](#start-here) · [Pick your path](#pick-your-path) · [Contents](#contents) · [Product](#product) · [Security & compliance](#security--compliance) · [Evidence & runs](#evidence--runs) · [Operations](#operations) · [Contributing](#contributing) · [History](#history)
 
 </div>
 
@@ -32,6 +32,40 @@ Read these five first, in this order:
 3. [claims.md](claims.md): every number and factual claim, with where it comes from.
 4. [controls-matrix.md](controls-matrix.md): each risk, its control, its test and its evidence.
 5. [business/README.md](business/README.md): the business case, a hypothesis: not validated with customers yet.
+
+### Pick your path
+
+Or read only the path for who you are. Test money throughout: the Airwallex sandbox, the Alta (formerly Metal) testnet, Airi's test card.
+
+**A judge, in 3 minutes**
+
+- [JUDGES.md](../JUDGES.md): one page: the 2-minute path, what is real and what is sandbox, how to verify, the honest limits.
+- [kit11.md](kit11.md): the Starter Kit 11 brief's flow as Purser ran it live once, on 3 November, an id for every step.
+- [in-depth.md](in-depth.md): every run with its ids, where each judging criterion is proven, what is real and what is mock.
+- [Verify it yourself in 3 commands](../README.md#verify-it-yourself-in-3-commands): the README's quick start, offline after `npm ci`, no keys.
+
+**A developer**
+
+- [install.md](install.md): install, the five-minute quick start (no keys, offline), the development environment, uninstall.
+- [how-it-works.md](how-it-works.md): the code in 5 files, and one payment end to end.
+- [architecture.md](architecture.md): the layers a payment crosses, where each part runs, where the data lives.
+- [agent-api.md](agent-api.md): how an outside AI agent works under the CFO's policy, with an x402 endpoint to try on test money.
+- [mcp.md](mcp.md): connect any MCP client to Purser Cloud: every tool, resource and error code; read and propose only.
+
+**A security reviewer**
+
+- [security.md](security.md): what Purser protects, who might attack it and how, what stops each attack, what is out of scope.
+- [zero-trust.md](zero-trust.md): the attacks run layer by layer, and how many layers must fail before money moves.
+- [controls-matrix.md](controls-matrix.md): each risk, its control, who enforces it, its test and its evidence.
+- [security/asvs-l2.md](security/asvs-l2.md): every ASVS Level 2 requirement against the code; a self-assessment, no third party has tested it yet.
+- [security/README.md](security/README.md): every security measure with its committed record, and how to check each yourself.
+
+**A CFO**
+
+- [finance-value.md](finance-value.md): the invoice job step by step, measured cost and time per invoice, the controls, the books, what is not proven yet.
+- [cfo-policy.md](cfo-policy.md): the limits the agents work within, set by the CFO and changed only with the CFO's Face ID.
+- [go-live.md](go-live.md): every item to settle before real customers and real money, where it stands and who does it.
+- [business/README.md](business/README.md): who would buy Purser and why now; a hypothesis, not validated with customers yet.
 
 **Where the numbers come from.** The figures above are read from their records by a test, so they cannot drift: the
 test count from [assets/test-summary.json](assets/test-summary.json) (written by `npm run test-count`), the live runs
