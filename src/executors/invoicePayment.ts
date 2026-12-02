@@ -374,7 +374,7 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
  * whether Airwallex's answer stated it (payee_confirmed). Unconfirmed is an alarm (transfer.payee_unconfirmed): a red
  * line on the dashboard and a missed objective in System health, until a person checks the payee at Airwallex.
  */
-export function auditAdopted(db: DB, t: InvoicePaymentTerms, tr: Transfer, sha: string, extra: { via?: "webhook" } = {}): void {
+export function auditAdopted(db: DB, t: InvoicePaymentTerms, tr: Transfer, sha: string, extra: { via?: "webhook" | "reconciliation" } = {}): void {
   const confirmed = tr.beneficiaryId != null;
   audit(db, "awx-executor", "transfer.adopted", tr.id, {
     request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, our_beneficiary_id: t.beneficiary_id, payee_confirmed: confirmed, status: tr.status, approval_sha256: sha, ...extra,
