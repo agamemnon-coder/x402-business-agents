@@ -16,6 +16,9 @@ import { heroStats } from "../src/redesign/heroWave.js";
 import { longRun } from "../src/redesign/run.js";
 import { builtOnItems } from "../src/redesign/partners.js";
 import { committedWall } from "../src/redesign/evidenceWall.js";
+import { mutation } from "../src/redesign/securityEvidence.js";
+import { READ_TOOLS } from "../cloud/src/claude/mcp.js";
+import { connectionsCatalogue } from "../cloud/src/connections.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const zt = JSON.parse(read("docs/zero-trust/report.json")) as { attacks_run: number; attacks_stopped: number; attacks_where_money_moved: number };
@@ -59,6 +62,35 @@ describe("one set of headline numbers", () => {
 
   it("the footer's Built on names Claude by the long run, in the same words", () => {
     expect(builtOnItems().find((x) => x.name === "Claude")!.proof).toBe(`${lr.byClaude} decisions by Claude in the 20 Nov long run`);
+  });
+
+  // Numbers audit, 2 Dec: /connections said "14 read tools" (the 14 Nov deployment's count) while the server lists 15.
+  it("the MCP server's read tools: every present-tense count is the server's own list", () => {
+    const n = READ_TOOLS.length;
+    const mcp = connectionsCatalogue("https://example.test").connections.find((c) => c.name.startsWith("MCP server"))!;
+    expect(mcp.what).toContain(`${n} read tools`);
+    expect(read("docs/mcp.md")).toContain(`RD["${n} read tools<br/>resources, prompts"]`);
+    expect(read("docs/enterprise.md")).toContain(`**MCP connector:** ${n} read tools`);
+    expect(read("docs/agentic-banking.md")).toContain(`Purser Cloud's \`/mcp\`: ${n} read tools`);
+  });
+
+  // Numbers audit, 2 Dec: docs/evidence/README.md's "At a glance" still read the 15 Nov verification, 56 Airwallex
+  // endpoints, a red team with 2 FAIL and fuzzing with 4 failed; each line now says its record's figures.
+  it("docs/evidence/README.md states each set's figures as its record has them", () => {
+    const ev = read("docs/evidence/README.md");
+    const ver = JSON.parse(read("docs/evidence/verification-2026-11-20.json")) as { summary: string };
+    const [first, ...rest] = ver.summary.split(", ");
+    expect(ev).toContain(`| **${first}**, ${rest.join(", ")} (20 Nov`);
+    const awx = (JSON.parse(read("docs/evidence/airwallex-api-coverage.json")) as { totals: { endpoints: number; live: number; testedOnly: number; codeOnly: number } }).totals;
+    expect(ev).toContain(`${awx.endpoints} endpoints the code calls; ${awx.live} in a committed sandbox run record, ${awx.testedOnly} named only by tests, ${awx.codeOnly} in the code only`);
+    const rt = (JSON.parse(read("docs/evidence/redteam-api.json")) as { totals: { attacks: number; pass: number; fail: number; error: number } }).totals;
+    expect(ev).toContain(`${rt.attacks} attacks, ${rt.pass} PASS, ${rt.fail} FAIL, ${rt.error} ERROR`);
+    const fz = (JSON.parse(read("docs/evidence/fuzzing.json")) as { totals: { properties: number; runs: number; passed: number; failed: number } }).totals;
+    const fuzzWords = `${fz.properties} properties, ${fz.runs.toLocaleString("en-US")} runs, ${fz.passed} held, ${fz.failed} failed`;
+    expect(ev).toContain(fuzzWords);
+    expect(read("docs/security/SECURITY-MAPPING.md")).toContain(`${fz.runs.toLocaleString("en-US")} runs, ${fz.passed} properties held, ${fz.failed} failed`);
+    const mu = mutation();
+    expect(ev).toContain(`every behaviour change caught, ${mu.caught.toLocaleString("en-US")} of ${mu.killable.toLocaleString("en-US")}`);
   });
 
   it("the evidence wall's figures are numbers or partial counts, never 'All N'", () => {
