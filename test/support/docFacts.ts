@@ -36,10 +36,15 @@ export function lineStarting(lines: readonly string[], prefix: string): number {
 /** Whether the indices are strictly increasing, each found (>= 0): the blocks come in this order, whatever lies between. */
 export const inOrder = (idx: readonly number[]): boolean => idx.every((x, i) => x >= 0 && (i === 0 || x > idx[i - 1]!));
 
-/** A page's centred top: the lines from its first `<div align="center">` to the `</div>` that closes it. */
+/** A page's centred top: the lines from its first `<div align="center">` to the `</div>` that closes it (a `<div>`
+ * nested inside it, such as the README's left-aligned text contents, closes before it does). */
 export function centredTop(lines: readonly string[]): { start: number; end: number } {
   const start = lines.indexOf('<div align="center">');
-  const end = lines.indexOf("</div>", start + 1);
+  let end = -1;
+  for (let j = start + 1, depth = 1; start >= 0 && j < lines.length; j++) {
+    depth += (lines[j]!.match(/<div[\s>]/g) ?? []).length - (lines[j]!.match(/<\/div>/g) ?? []).length;
+    if (depth === 0) { end = j; break; }
+  }
   if (start < 0 || end < 0) throw new Error("no centred top");
   return { start, end };
 }

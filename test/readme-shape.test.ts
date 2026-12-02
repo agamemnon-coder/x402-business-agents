@@ -31,7 +31,9 @@ describe("the README's shape (jury panel, 12 Nov)", () => {
     // More, below the first screen (test/readme-badges.test.ts); the full set is docs/badges.md.
     expect(lines.filter((l) => /\[!\[[^\]]*\]\(https:\/\/(img\.shields\.io|github\.com\/[^)]*badge)/.test(l))).toHaveLength(3);
     // Far fewer headings: seven sections (fifteen, with two subsections, until 21 Nov), no subsection.
-    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## The proof", "## How it works", "## Built with", "## Verify it yourself in 3 commands", "## Try it in 2 minutes", "## The business hypothesis", "## More"]);
+    // + "## Contents" since 2 Dec 2026 (review: Ctrl+F and GitHub's Outline do not read the contents' pictures), the text
+    // contents at the head of the contents block (scripts/readme-nav-svg.ts).
+    expect(lines.filter((l) => /^## /.test(l))).toEqual(["## Contents", "## The proof", "## How it works", "## Built with", "## Verify it yourself in 3 commands", "## Try it in 2 minutes", "## The business hypothesis", "## More"]);
     expect(lines.filter((l) => /^#{3,} /.test(l))).toEqual([]);
     expect(lines.indexOf("## The business hypothesis")).toBeGreaterThan(0);
     // Within the first 60 lines until 13 Nov; the README upgrade put the one-line diagram, the judges' 3 minutes and the
