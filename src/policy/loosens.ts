@@ -5,6 +5,7 @@ import { cardControlLoosens } from "./cardHours.js";
 import { COOLDOWN_KEY, cooldownLoosens } from "./cooldownRule.js";
 import { aaguidsLoosen } from "./deviceBoundWords.js";
 import { PAYEE_CHECK_AGE_KEY, payeeCheckAgeLoosens } from "./payeeCheckRule.js";
+import { STRUCTURING_KEY, structuringLoosens } from "./structuringRule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -54,6 +55,8 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // so any change to or from empty, or a higher cap or count, loosens (Face ID); only a lower set cap tightens.
   if (c.key === "ap.alone_hour_eur" || c.key === "ap.alone_day_eur") return from === null || to === null || to > from;
   if (c.key === "ap.alone_hour_count") return !/^\d+$/.test(c.from) || !/^\d+$/.test(c.to) || Number(c.to) > Number(c.from);
+  // Structuring detection's window (src/policy/structuring.ts): a shorter window, or an unreadable one, loosens.
+  if (c.key === STRUCTURING_KEY) return structuringLoosens(c.from, c.to);
   // A task mandate (src/policy/taskMandates.ts): any change through a policy change counts as loosening (Face ID); it is
   // narrowed or revoked at once on the runner instead, where widens() (src/policy/taskMandateCore.ts) refuses a widening.
   if (c.key.startsWith("task_mandate.")) return true;

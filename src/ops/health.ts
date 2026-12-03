@@ -14,6 +14,10 @@ import { unsealedPasskeys } from "../passkey/seal.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { BLOCKED_ALERT, blockedApprovals } from "../policy/blocked.js";
 import { checkpointAlerts } from "../audit/checkpointer.js";
+import { canaryTrips } from "../policy/canary.js";
+
+/** /health's alert for a canary account found (src/policy/canary.ts). */
+export const CANARY_ALERT = "canary_tripped";
 
 import type { Alert, Health } from "./publicHealth.js";
 export type { Health } from "./publicHealth.js";
@@ -120,6 +124,12 @@ export function health(db: DB, now = new Date()): Health {
   const DAY = new Date(now.getTime() - 24 * 60 * 60_000).toISOString();
   const odd = has(db, "airwallex_events") ? (db.prepare("SELECT COUNT(*) AS n, MIN(received_at) AS since FROM airwallex_events WHERE agrees = 0 AND received_at > ?").get(DAY) as { n: number; since: string | null }) : { n: 0, since: null };
   if (odd.n > 0) alerts.push({ code: "airwallex_disagrees", severity: "critical", since: odd.since, words: `${odd.n} Airwallex webhook(s) in the last day report something the ledger cannot explain; check them on the dashboard.` });
+
+  // The canary tripwire (src/policy/canary.ts): a canary account, one no real supplier has, found in a document, an
+  // agent's output, a proposal or a payee change in the last day. It was refused and held; a person finds out who planted
+  // it. Stands for a day, like a webhook the ledger cannot explain.
+  const trips = has(db, "audit_log") ? canaryTrips(db, { since: DAY }) : [];
+  if (trips.length) alerts.push({ code: CANARY_ALERT, severity: "critical", since: trips[0]!.ts, words: `${trips.length} canary account trip(s) in the last day (${[...new Set(trips.map((t) => `${t.agent} in ${t.where}`))].slice(0, 3).join("; ")}): a planted document or an agent following one. Each was refused and held; nothing was paid on it. Look at the canary.tripped rows of the audit log and the documents they name.` });
 
   // Outside audit 1.4: with a checkpoint key configured, the audit log against its latest signed checkpoint
   // (src/audit/checkpointer.ts), and any sensitive operation refused for it in the last day.

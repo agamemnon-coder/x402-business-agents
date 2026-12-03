@@ -41,6 +41,7 @@ import type { EngineApi } from "./api.js";
 import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, checkpointResets, companyCheckpoints, type CheckpointSecrets } from "./checkpoints.js";
+import { canaryReporting } from "./canaryAlarm.js";
 import { resendEmail } from "../alerts.js";
 import { docChunks } from "./docChunks.js";
 import { SAMPLES } from "./samples.gen.js";
@@ -280,12 +281,13 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // proposal at the bank it was planned at (src/engine/awxActions.ts), the bank kept after it, its checkpoint anchored.
   // Items D and E in the Cloud: the hourly reconciliation of the payouts open at Airwallex, for the object's alarm only,
   // reads only (src/payouts/reconcileOpen.ts through src/engine/awxActions.ts); the simulated bank is never read.
-  const restart = anchoring({
+  const restart = canaryReporting(anchoring({
     resume: async () => kept(acts.resume()),
     reconcile: async () => ({ adopted: (await acts.reconcile()).adopted.filter((a) => a.outcome === "adopted").length }),
-  }, checkpoints);
-  // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too.
-  return { api: anchoring(api, checkpoints), resume: restart.resume, pending: () => host.resumable(), reconcile: restart.reconcile, reconcilable: () => acts.reconcilable() };
+  }, checkpoints), { db, sql, tenantId, state });
+  // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too. After each action, a canary
+  // account found in it (src/policy/canary.ts) is this company's tamper alarm in the security log (./canaryAlarm.ts).
+  return { api: canaryReporting(anchoring(api, checkpoints), { db, sql, tenantId, state }), resume: restart.resume, pending: () => host.resumable(), reconcile: restart.reconcile, reconcilable: () => acts.reconcilable() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */
