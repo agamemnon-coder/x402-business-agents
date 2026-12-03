@@ -497,6 +497,8 @@ let S=load();let ME=null;let notice=null;let connNote=null;let idNote=null;let s
 // same company, within half an hour, one of the console's own pages). A guest's demo keeps none.
 const RETURN_KEY='purser.cloud.return';
 const keepPage=()=>{try{if(S&&!S.guest&&S.slug)sessionStorage.setItem(RETURN_KEY,JSON.stringify({hash:location.hash,slug:S.slug,at:Date.now()}))}catch(e){}};
+// A sign-out on purpose, or a sign-in some other way (Google and the like, the demo): no page is kept for later.
+const dropPage=()=>{try{sessionStorage.removeItem(RETURN_KEY)}catch(e){}};
 const takePage=(slug)=>{let v=null;try{v=JSON.parse(sessionStorage.getItem(RETURN_KEY)||'null');sessionStorage.removeItem(RETURN_KEY)}catch(e){}return returnAfterSignIn(v,slug,Date.now(),RETURN_KEEP_MS)};
 // What a failed sign-in says to a person: plain words, never the API's (production walkthrough, 3 Dec).
 function signInWords(e){const st=e&&e.status;if(st===429)return t('cs.signin_busy');if(st===400||st===401||st===403||st===404)return t('cs.signin_failed');return t('cs.signin_error')}
@@ -579,7 +581,7 @@ async function oidcBack(q){
   if(q.get('error')||!q.get('code')){if(pend.purpose==='link'){idNote=[t('cs.oidc.declined'),'bad'];return go('#/settings')}notice=t('cs.oidc.declined');return go('#/sign-in')}
   const body={code:q.get('code'),state:q.get('state'),browser_secret:pend.browser_secret};
   if(pend.purpose==='link'){if(!S)return go('#/sign-in');try{await api('/v1/me/identities/'+p+'/finish',{method:'POST',body});idNote=[t('cs.oidc.linked'),'ok']}catch(e){if(e instanceof Expired)return;idNote=[e.message,'bad']}return go('#/settings')}
-  try{const r=await api('/v1/auth/oidc/'+p+'/finish',{method:'POST',token:'-',body});S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant||pend.slug,via:'oidc'};save(S);ME=null;go('#/overview')}
+  try{const r=await api('/v1/auth/oidc/'+p+'/finish',{method:'POST',token:'-',body});S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant||pend.slug,via:'oidc'};save(S);dropPage();ME=null;go('#/overview')}
   catch(e){notice=e.message;go('#/sign-in')}
 }
 function signInView(){
@@ -1861,7 +1863,7 @@ function platformView(){
 const GUEST_LANDING='#/overview';
 /** Try as guest: a read-only session for the demo company (POST /v1/auth/guest), then its pending approvals. From a link, a failure is said on the sign-in. */
 async function guestIn(fromButton){
-  try{const r=await api('/v1/auth/guest',{method:'POST',token:'-'});S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant,guest:true};save(S);ME=null;go(GUEST_LANDING)}
+  try{const r=await api('/v1/auth/guest',{method:'POST',token:'-'});S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant,guest:true};save(S);dropPage();ME=null;go(GUEST_LANDING)}
   catch(e){if(fromButton)throw e;notice=t('cs.guest.failed',{error:e.message});go('#/sign-in')}
 }
 __UI__
@@ -1929,9 +1931,12 @@ function sessionTick(){
   if(!sessBar){
     const st=el('div','');st.setAttribute('role','status');
     const stay=btn(t(S.guest?'cs.sess.stay_guest':'cs.sess.stay'),'primary',S.guest?'arrow-right':'scan-face');stay.id='sess-stay';
-    stay.onclick=async()=>{stay.disabled=true;const was=S;
+    // Any passkey of the company may answer: when it is another person's, the page is drawn again for them (route), never
+    // left showing what the previous person had open.
+    stay.onclick=async()=>{stay.disabled=true;const was=S;const who=ME&&ME.user?ME.user.id:null;
       try{if(!was)return;if(was.guest){const r=await api('/v1/auth/guest',{method:'POST',token:'-'});S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant,guest:true};save(S)}
-        else{if(!hasPasskeys())throw new Error(t('cs.no_passkeys_short'));await signIn(was.slug,st)}
+        else{if(!hasPasskeys())throw new Error(t('cs.no_passkeys_short'));await signIn(was.slug,st);
+          const m=await me();if(!who||!m||!m.user||m.user.id!==who){sessBarOff();dropPage();route();return}}
         sessBarOff();shell()}
       catch(e){if(!(e instanceof Expired)&&sessBar){st.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.status?signInWords(e):e.message||t('cs.signin_error'),'bad'));stay.disabled=false}}};
     const left=el('span','sb-left num','');left.setAttribute('aria-hidden','true');
@@ -1942,7 +1947,7 @@ function sessionTick(){
   const l=sessBar.querySelector('.sb-left');if(l)l.textContent=t('cs.sess.left',{time:mmss(p.left)});
 }
 $('#demo-out').onclick=(e)=>{e.preventDefault();$('#out').click()};
-$('#out').onclick=async()=>{workStop();sessBarOff();try{await api('/v1/auth/logout',{method:'POST'})}catch(e){}forget();S=null;ME=null;go('#/sign-in')};
+$('#out').onclick=async()=>{workStop();sessBarOff();try{await api('/v1/auth/logout',{method:'POST'})}catch(e){}forget();dropPage();S=null;ME=null;go('#/sign-in')};
 window.addEventListener('hashchange',route);
 // The installed app's service worker (cloud/src/pwa.ts, src/pwa/sw.ts): the shell and the offline page only; /v1/ (the
 // engine, sign-in, the passkey ceremony) never meets its cache.
