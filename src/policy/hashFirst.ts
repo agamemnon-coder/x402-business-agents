@@ -13,6 +13,7 @@ import { approvalSignatureRefusal } from "./signedApproval.js";
 import { recordBlocked } from "./blocked.js";
 import { cooldownRefusal } from "./cooldown.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
+import { canaryOfTerms, documentOf, tripCanary } from "./canary.js";
 
 /**
  * Why the stored terms of `proposalId` are not the terms that were approved, or null when they are: an approval on
@@ -48,6 +49,15 @@ export function hashFirst(db: DB, proposalId: string, now = new Date()): void {
   if (why) {
     recordBlocked(db, proposalId, why);
     throw new Error(why);
+  }
+  // The canary tripwire (./canary.ts): terms that carry a canary account, or name a payee whose account is one, reach
+  // nothing outside Purser either, a restart's resume included; recorded, as the execution guard records it.
+  const stored = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as unknown;
+  const canary = canaryOfTerms(db, stored);
+  if (canary) {
+    const words = `${proposalId}: ${tripCanary(db, { agent: "executor", where: "execution (before any outside call)", documentSha256: documentOf(db, stored), hit: canary, subject: proposalId }, now)}`;
+    recordBlocked(db, proposalId, words);
+    throw new Error(words);
   }
   // 20 Nov (security review, finding 1): and the stored signatures behind the approval verify over these exact terms,
   // so an approval row nobody signed never reaches Airwallex or the chain either. A restart's resume was checked when it

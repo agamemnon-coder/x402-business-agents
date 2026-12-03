@@ -19,6 +19,7 @@ import { aloneGate } from "./aloneGate.js";
 import { COOLDOWN_CHOICES, COOLDOWN_KEY } from "./cooldownRule.js";
 import { PAYEE_CHECK_AGE_CHOICES, PAYEE_CHECK_AGE_DEFAULT, PAYEE_CHECK_AGE_KEY } from "./payeeCheckRule.js";
 import { aaguidListProblem } from "./deviceBoundWords.js";
+import { STRUCTURING_HOURS_CHOICES, STRUCTURING_HOURS_DEFAULT, STRUCTURING_KEY } from "./structuringRule.js";
 
 /** The secure defaults of the first-payment and new-payee rules (30 Nov, security review finding 2). */
 export const FIRST_PAYMENT_EUR = "250.00";
@@ -29,7 +30,7 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | "approval.policy_sod_eur" | "treasury.fx_threshold_eur"
   | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | "approval.anomaly_new_payee_eur" | `task_mandate.${string}`
   | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids"
-  | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY;
+  | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY;
 
 export interface Rule {
   key: PolicyKey;
@@ -201,6 +202,9 @@ export const ALONE_CAP_RULES: Rule[] = [
   { key: "ap.alone_hour_eur", label: "Paid alone by code across all payees: at most this an hour", unit: "EUR", kind: "optional_money", min: 1, max: MAX_FLOOR, fallback: "", agent: "treasury" },
   { key: "ap.alone_day_eur", label: "Paid alone by code across all payees: at most this in 24 hours", unit: "EUR", kind: "optional_money", min: 1, max: MAX_FLOOR, fallback: "", agent: "treasury" },
   { key: "ap.alone_hour_count", label: "Paid alone by code: at most this many bank payouts an hour", unit: "", kind: "choice", choices: ["3", "5", "10", "20", "50"], fallback: "5", agent: "treasury" },
+  // Structuring (salami) detection (src/policy/structuring.ts): payments each within the limit to one payee or a cluster
+  // of payees (one account, one bank branch, all added recently) are added up over this many hours.
+  { key: STRUCTURING_KEY, label: "Structuring: payments each within the limit, to one payee or a cluster of payees, are added up over this many hours", unit: "", kind: "choice", choices: STRUCTURING_HOURS_CHOICES, fallback: STRUCTURING_HOURS_DEFAULT, agent: "treasury" },
 ];
 
 /**
@@ -298,6 +302,7 @@ function display(r: Rule, value: string): string {
   if ((r.key === "approval.anomaly_first_eur" || r.key === "approval.anomaly_new_payee_eur") && value === "") return "off";
   if (r.key === "ap.alone_hour_eur" && value === "") return "2x the limit to pay alone (the default)";
   if (r.key === "ap.alone_day_eur" && value === "") return "3x the limit to pay alone (the default)";
+  if (r.key === STRUCTURING_KEY) return `${value} hours${value === STRUCTURING_HOURS_DEFAULT ? " (the default)" : ""}`;
   if (r.key === "approval.confirmation") return value === "opted_out" ? "opted out: a payment is filed for a person without a confirmation channel (the company chose this)" : "required: no confirmation channel, no payment filed for a person";
   if (r.key === "approval.aaguids") return value === "" ? "any model" : value;
   if (r.key === "approval.four_eyes_eur" && value === "") return "off (one person approves)";

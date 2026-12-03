@@ -33,6 +33,8 @@ import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
 import { personName, samePerson } from "../lib/personName.js";
 import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
+import { canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
+import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
 
 export type ProposalStatus =
   | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "SUPERSEDED"
@@ -97,6 +99,13 @@ export function createProposal(
   now = new Date(),
 ): ProposalRow {
   const origin = currentOrigin();
+  // The canary tripwire (src/policy/canary.ts): terms, evidence or explanation that carry a canary account, or a payment
+  // of a document a canary was already found in, are never filed. The trip is recorded first, in its own transaction, so
+  // this refusal cannot roll it back.
+  const doc = documentOf(db, args.terms);
+  const hit = canaryOfTerms(db, args.terms) ?? canaryIn({ evidence: args.evidence ?? null, explanation: args.explanation ?? null });
+  if (hit) throw new ProposalRefused(tripCanary(db, { agent: String(args.createdBy), where: "proposal", documentSha256: doc, hit, subject: typeof args.terms.proposal_id === "string" ? args.terms.proposal_id : doc }, now));
+  if (doc && canaryTrippedFor(db, doc)) throw new ProposalRefused(`canary_tripped: a canary account was found in this payment's document (${doc.slice(0, 16)}…); nothing from it is filed, a person looks first`);
   return db.transaction(() => {
     // A caller's guard runs inside the write lock (BEGIN IMMEDIATE), so no other run can file between its check and the insert.
     const refused = args.guard?.(db) ?? null;
@@ -306,6 +315,9 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     let same: boolean;
     try { same = terms.kind === p.kind && termsHash(terms as Terms) === p.terms_sha256; } catch { same = false; }
     if (!same) return no(`${p.proposal_id}'s stored terms are not the ones filed`);
+    // The canary tripwire (src/policy/canary.ts), again on the stored terms: never approved alone, recorded with the refusal.
+    const canary = canaryOfTerms(db, terms);
+    if (canary) return no(`${p.proposal_id}: ${recordCanaryTrip(db, { agent: args.agent, where: "approve_alone", documentSha256: documentOf(db, terms), hit: canary, subject: p.proposal_id }, now)}`, "canary");
     if (BATCHABLE.has(p.kind) && openBatchOf(db, p.proposal_id)) return no(`${p.proposal_id} is in a batch: the CFO signs the batch`);
     if (expireIfDue(db, p, now)) return no(`${p.proposal_id} expired at ${p.expires_at}`);
     const { amount, currency } = terms;
@@ -344,6 +356,14 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
       if (capped) {
         audit(db, "system", ALONE_CAP_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: capped.slice(0, 300) }, now);
         return no(`${p.proposal_id}: ${capped}`, "cap");
+      }
+      // Structuring (salami) detection (src/policy/structuring.ts): payments each within the limit, to this payee or to
+      // payees clustered with it (a shared account, one bank branch, all added recently), whose total within the CFO's
+      // window (ap.structuring_hours, default 72) passes the limit: this one goes to the CFO, never paid alone.
+      const structured = structuringRefusal(db, { proposalId: p.proposal_id, terms: terms as PaymentTerms, amount: String(amount), limit: args.limit }, now);
+      if (structured) {
+        audit(db, "system", STRUCTURING_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, scope: structured.scope, reason: structured.reason.slice(0, 300) }, now);
+        return no(`${p.proposal_id}: ${structured.reason}`, "structuring");
       }
     }
     // The anomaly hold (src/policy/anomaly.ts): far outside what this payee normally receives, the CFO signs it.
@@ -396,7 +416,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own
@@ -479,6 +499,20 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   if (tampered) {
     recordBlocked(db, proposalId, tampered, now);
     throw new Error(`${proposalId}: ${tampered}`);
+  }
+  // The canary tripwire (src/policy/canary.ts), on the stored terms, before any transfer, a restart's resume included
+  // (refusing it moves no money): terms that carry a canary account, or name a payee whose account is one, never run.
+  // Recorded and committed on its own, as a ledger-tamper refusal is.
+  const canary = db.transaction(() => {
+    const p = get(db, proposalId);
+    let t: unknown;
+    try { t = JSON.parse(p.terms_json); } catch { return null; }
+    const hit = canaryOfTerms(db, t);
+    return hit ? recordCanaryTrip(db, { agent: p.created_by, where: "execution", documentSha256: documentOf(db, t), hit, subject: proposalId }, now) : null;
+  }).immediate();
+  if (canary) {
+    recordBlocked(db, proposalId, canary, now);
+    throw new Error(`${proposalId}: ${canary}`);
   }
   // Outside audit 1.4: with a checkpoint key configured, the ledger must also match its latest signed checkpoint
   // (src/audit/checkpointer.ts). A policy change that only tightens (the emergency stop, a pause, a lower limit) still
