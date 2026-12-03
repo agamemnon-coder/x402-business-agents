@@ -92,7 +92,7 @@ describe("the README's contents", () => {
     expect(README).toContain("\n## Verify it yourself in 3 commands\n");
     const version = (JSON.parse(read("package.json")) as { version: string }).version;
     // v1.6.1 (2 Dec 2026) was tagged without the maintainer's key, so its banner said "attested release". v1.7.0 (2 Dec
-    // 2026) is a signed tag, signed by the maintainer as v1.4.0 and v1.6.0 were: "signed release" again. v1.8.0 (3 Dec
+    // 2026) is a signed tag, signed by the maintainer as v1.4.0 and v1.6.0 were: "signed release" again. v1.7.1 (3 Dec
     // 2026): its release pull request sets the banner; the maintainer signs the tag (docs/releasing.md, step 5).
     expect(NAV_CHAPTERS.find((c) => c.slug === "project")!.fact).toBe(`v${version} · signed release`);
     expect(read("SECURITY.md")).toContain("v1.6.0");

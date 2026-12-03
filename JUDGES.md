@@ -73,7 +73,7 @@ The entry you judged is the tag **[`v1.1-submission`](https://github.com/agamemn
 (15 November 2026, the end of the build phase). The repository kept going after it, in the open, in tagged releases. Every
 figure below is from the records at that tag or on `main`; nothing after the tag was part of the entry.
 
-| | At `v1.1-submission` (15 Nov) | On `main` now ([`v1.8.0`](docs/releases/v1.8.0.md), 3 Dec) |
+| | At `v1.1-submission` (15 Nov) | On `main` now ([`v1.7.1`](docs/releases/v1.7.1.md), 3 Dec) |
 |---|---|---|
 | The thesis | Change one cent after the CFO signs: refused, nothing paid | The same, unchanged |
 | Zero-trust attacks ([then](https://github.com/agamemnon-coder/x402-business-agents/blob/v1.1-submission/docs/zero-trust.md), [now](docs/zero-trust.md)) | 53 run, 53 stopped, money moved in 0 | 55 run, 55 stopped (adds `quantum-forged-checkpoint`) |

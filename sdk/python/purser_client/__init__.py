@@ -1,6 +1,6 @@
 """Purser's Python client: read the books, propose an invoice's payment, read a proposal's status.
 
-Also, since 1.8.0: a payment's authorisation dossier, its bank file (the CFO's alone: every key is refused), and shadow
+Also, since 1.7.1: a payment's authorisation dossier, its bank file (the CFO's alone: every key is refused), and shadow
 mode, the back-test of past paid invoices.
 
 Standard library only (urllib). Its operations are those of openapi/purser.yaml; test/sdk-python.test.ts checks each
@@ -25,7 +25,7 @@ import urllib.request
 from typing import Any, Dict, Iterator, List, Optional
 
 __all__ = ["Purser", "PurserError", "OPERATIONS"]
-__version__ = "1.8.0"
+__version__ = "1.7.1"
 
 #: The operations this client calls, by OpenAPI operationId: (method, path).
 OPERATIONS: Dict[str, tuple] = {

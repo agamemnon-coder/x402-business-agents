@@ -71,7 +71,7 @@ export const NAV_CHAPTERS: NavChapter[] = [
     { label: "OpenSSF Best Practices", href: "docs/security/openssf-gold.md", note: "silver held; gold, item by item" },
     { label: "Before real money", short: "go-live", href: "docs/go-live.md", note: "every go-live requirement and where it stands" },
   ] },
-  { slug: "project", n: "07", title: "The project", sub: "The business, what it is built with, where it goes, how to join", fact: "v1.8.0 · signed release", art: "releases", points: [
+  { slug: "project", n: "07", title: "The project", sub: "The business, what it is built with, where it goes, how to join", fact: "v1.7.1 · signed release", art: "releases", points: [
     { label: "The business hypothesis", href: "#the-business-hypothesis", note: "who pays and why" },
     { label: "Built with", short: "built with", href: "#built-with", note: "Airwallex, Visa via Airi, Alta, T:0, Claude" },
     { label: "Enterprise", short: "enterprise", href: "docs/enterprise.md", note: "roles, audit, data, deployment" },
