@@ -17,7 +17,7 @@ if (!file || rest.length) {
 let size: number;
 try { size = statSync(file).size; } catch (e) { console.error(`not read: ${(e as Error).message}`); process.exit(1); }
 if (size > CAMT053_MAX_BYTES) { console.error(`refused: the statement is ${size} bytes; at most ${CAMT053_MAX_BYTES} are read`); process.exit(1); }
-const out = importBankStatement(openDb(), new Uint8Array(readFileSync(file)));
+const out = importBankStatement(openDb(), new Uint8Array(readFileSync(file)), { kind: "cli", id: null });
 if (!out.ok) { console.error(`refused (${out.code}): ${out.reason}`); process.exit(1); }
 console.log(statementReport(out.import));
 process.exit(out.import.lines.some((l) => RECON_FLAGS.has(l.outcome)) ? 3 : 0);

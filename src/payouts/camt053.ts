@@ -179,16 +179,17 @@ export function parseCamt053(input: Uint8Array | string): Camt053 {
     throw new Camt053Refused("invalid", `not a statement Purser can read: ${i.path.join(".") || "statement"}: ${i.message}`);
   }
   const p = parsed.data;
+  // The same bank reference twice in the document (in one statement or across two), for the same status: refused.
+  const refs = new Set<string>();
   const statements: StatementPart[] = p.statements.map((s, si) => {
-    const refs = new Set<string>();
     return {
       id: s.id, accountIban: s.accountIban, accountCurrency: s.accountCurrency,
       entries: s.entries.map((n, ni) => {
         const where = `statement ${si + 1}, entry ${ni + 1}`;
         if (n.ref !== null) {
           // The same bank reference twice in one statement, for the same status, is not one entry booked: refused.
-          const k = `${n.ref}\u0000${n.status}`;
-          if (refs.has(k)) throw new Camt053Refused("invalid", `${where}: the bank's entry reference ${n.ref} appears twice in the statement`);
+          const k = `${s.accountIban}\u0000${n.ref}\u0000${n.status}`;
+          if (refs.has(k)) throw new Camt053Refused("invalid", `${where}: the bank's entry reference ${n.ref} appears twice in the document`);
           refs.add(k);
         }
         const entryCents = cents(n.amt.value, where);

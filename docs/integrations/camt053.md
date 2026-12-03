@@ -24,12 +24,14 @@ In Purser Cloud: `POST /v1/engine/bank-statements` with the XML as the body (`Co
 a company with no CFO). A viewer, an accountant, the AP clerk and a read-only key get 403 before the body is read. The
 company is always the caller's own: the route asks the caller's own company's engine, whose ledger holds only that
 company's payouts. Answers `{ statement: { statement_sha256, msg_id, version, again, lines, counts, ... } }`, or 400 with
-the reason.
+the reason. Who imported it is named on every audit row it writes and on the statement (`imported_by`): a person's
+session (`session:<user>`, actor `human`), a key (`key:<key id>`), or the command line (`cli`).
 
 ## How a line is matched
 
-Each debit (`CdtDbtInd` `DBIT`) and each credit that returns a payout (a `CRDT` transaction with `RtrInf`) is one line
-per transaction (`NtryDtls/TxDtls`). It matches a payout **only** when all of these are exact:
+The direction is the entry's own `CdtDbtInd`; `RvslInd` true says the entry reverses an earlier one (ISO 20022: "CRDT
+and RvslInd true: the original operation was a debit"). Each debit, and each credit that brings a payout back (a `CRDT`
+transaction with `RtrInf`, or a `CRDT` entry with `RvslInd` true), is one line per transaction (`NtryDtls/TxDtls`). It matches a payout **only** when all of these are exact:
 
 1. the `EndToEndId` is the one Purser wrote: the first 35 characters of the signed terms hash (`bankFileIds` in
    `src/payouts/bankFile.ts`), of a payout of this ledger that is `FILED` on the bank file rail;
@@ -42,24 +44,29 @@ per transaction (`NtryDtls/TxDtls`). It matches a payout **only** when all of th
 |---|---|
 | `booked` | all four exact, status `BOOK` |
 | `pending` | all four exact, status `PDNG` or `INFO` (not booked) |
-| `returned` | all four exact, a booked credit with `RtrInf`; its reason code (`AC04`, ...) is kept. Nothing is resent: paying again needs a new proposal and the CFO's passkey |
+| `returned` | all four exact, a booked credit with `RtrInf` (its reason code, `AC04`, ..., is kept) or a booked credit reversing the payout's debit (`CRDT`, `RvslInd` true), also after the payout was booked. Nothing is resent: paying again needs a new proposal and the CFO's passkey |
 | `amount_mismatch` | the EndToEndId is a payout's, the amount is not the signed one (one cent off is enough), a partial return included |
 | `currency_mismatch` | the EndToEndId is a payout's, booked in another currency |
 | `iban_mismatch` | the EndToEndId is a payout's, the creditor's account is not the signed one, or the statement names none |
 | `unknown_end_to_end_id` | no `FILED` bank file payout of this company carries the EndToEndId (or the line has none: `NOTPROVIDED`) |
-| `duplicate_booking` | the same EndToEndId booked a second time in the same direction under another bank entry, whatever the amount: flagged loudly (`!! DUPLICATE BOOKING` in the report, `bank_statement.duplicate_booking` in the audit log) |
+| `duplicate_booking` | the same EndToEndId booked a second time in the same direction under another bank entry, whatever the amount: flagged loudly (`!! DUPLICATE BOOKING` in the report, `bank_statement.duplicate_booking` in the audit log). A debit reversing a return is not a second booking |
+| `return_reversed` | a debit with `RvslInd` true under a payout's EndToEndId: it reverses an earlier credit, so a return may be cancelled and the payout may stand. Never read as "not paid": a person checks with the bank, and nothing is paid again |
+| `conflicting_restatement` | a later statement restates an entry already recorded (the same `AcctSvcrRef` and status) with other content (amount, currency, EndToEndId, counterparty, date or return reason): the first record stands, unchanged; the restatement is recorded beside it as this flag |
 
-A reversal (`RvslInd` true) turns the reported direction around: a reversed debit is money back and is read as a
-return, never as the payout booked. Credits that are not returns (money in from customers) are not payouts: counted,
-not recorded. Every outcome is written
+Credits that neither carry `RtrInf` nor reverse a debit (money in from customers) are not payouts: counted, not
+recorded. Every outcome is written
 to `bank_statement_entries` with an audit row `bank_statement.<outcome>`; the import itself is `bank_statement.imported`
 and a refused statement `bank_statement.refused`. Only the counterparty's last four digits are kept, never a full IBAN.
 
 ## Never twice
 
 - The same statement file again (its SHA-256 is on file) changes nothing and answers what was recorded (`again: true`).
-- An entry a later statement repeats (the bank's `AcctSvcrRef`, with the same status) is not recorded again. A `PDNG`
-  line later booked is recorded as booked, not as a duplicate.
+- An entry a later statement repeats (the bank's `AcctSvcrRef`, with the same status) with the same content (a hash of
+  what the line says, `content_sha256`) is not recorded again; with other content it is flagged
+  `conflicting_restatement`, never skipped. A `PDNG` line later booked is recorded as booked, not as a duplicate.
+- The same bank reference twice in one file (in one statement block or across two), for the same status, is refused.
+- The import decides and writes in one IMMEDIATE transaction: two imports at once cannot both record a line, and a
+  write the ledger refuses comes back as a refusal (`conflict`), with nothing recorded.
 - An entry without an `AcctSvcrRef` is identified by its place in its own file, so an overlapping statement without
   references is flagged as a duplicate booking rather than missed: the safe direction.
 
@@ -85,5 +92,8 @@ read for meaning.
 - Amounts in currencies with other than two decimals are refused when they carry more than two.
 - Tests: `test/camt053.test.ts` (booked, pending then booked, a return with its reason, one cent more and less, another
   IBAN and currency, an unknown EndToEndId, a duplicate booking across and within statements, the same statement twice,
-  another company's payout never matched, DOCTYPE/XXE, oversize, bad amounts and sums), `test/cloud-bank-statements.test.ts`
-  (the route's roles, body type and cap, the engine's refusals).
+  another company's payout never matched, a credit reversal after the booking, a debit reversal (return_reversed), a
+  conflicting restatement, the importer on every audit row, a reference twice across statement blocks, a concurrent
+  import, a write the ledger refuses, DOCTYPE/XXE, oversize, bad amounts and sums), `test/cloud-bank-statements.test.ts`
+  (the route's roles, body type and cap, the engine's refusals, a successful import booked and attributed, another
+  company's key reaching only its own ledger).

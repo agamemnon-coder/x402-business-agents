@@ -4,34 +4,45 @@
 //
 //   - it never moves money, never makes or resends a file, never changes a payout row, a proposal or terms: it writes
 //     its own rows (bank_statements, bank_statement_entries) and audit rows, nothing else;
-//   - a debit line matches a payout ONLY on an exact match of all four: the EndToEndId (the first 35 characters of the
-//     signed terms hash, bankFileIds), the amount in cents, the currency, and the creditor's IBAN (its SHA-256 equal to
-//     the signed creditor.iban_sha256); and the statement must be of the account the terms were signed to pay from;
-//   - the outcomes: booked (exact, BOOK), pending (exact, PDNG or INFO), returned (exact, a booked credit carrying RtrInf,
-//     with its reason code), and the flags a person reads: amount_mismatch, currency_mismatch, iban_mismatch,
-//     unknown_end_to_end_id, and duplicate_booking (the same EndToEndId booked twice, in the same direction, under two
-//     entries: flagged loudly, whatever the amounts);
+//   - a line matches a payout ONLY on an exact match of all four: the EndToEndId (the first 35 characters of the signed
+//     terms hash, bankFileIds), the amount in cents, the currency, and the creditor's IBAN (its SHA-256 equal to the
+//     signed creditor.iban_sha256); and the statement must be of the account the terms were signed to pay from;
+//   - the direction is the entry's own CdtDbtInd. A debit is the payout booked (or pending). A credit carrying RtrInf,
+//     or a credit with RvslInd true (ISO 20022: "CRDT and RvslInd true: the original operation was a debit"), is the
+//     payout coming back: returned. A debit with RvslInd true reverses an earlier credit (a return cancelled: the
+//     payout may stand after all): flagged return_reversed for a person, never read as "not paid";
+//   - the outcomes: booked, pending, returned, and the flags a person reads: amount_mismatch, currency_mismatch,
+//     iban_mismatch, unknown_end_to_end_id, duplicate_booking (the same EndToEndId booked twice in the same direction
+//     under two entries: loudly, whatever the amounts), return_reversed and conflicting_restatement (a later statement
+//     restates an entry already recorded with other content: the first record stands, the restatement is flagged);
 //   - one audit row per outcome (bank_statement.<outcome>), one for the import (bank_statement.imported) and one for a
-//     statement refused (bank_statement.refused);
+//     statement refused (bank_statement.refused), each naming who imported it (a person, a key or the command line);
 //   - idempotent: the same statement file again changes nothing (its SHA-256 is on file) and answers what was recorded;
-//     an entry already recorded from an earlier statement (the bank's AcctSvcrRef and status) is not recorded again.
+//     an entry already recorded from an earlier statement (the bank's AcctSvcrRef and status), with the same content,
+//     is not recorded again. The reads and the writes run in one IMMEDIATE transaction, so two imports at once cannot
+//     both record a line; a conflict the ledger refuses comes back as a refusal, never a crash.
 //
 // The company is the ledger's own: a statement of any account other than the company's own account for bank files
 // (bank_file.debtor_iban) is refused whole, so another company's statement can match nothing here. In Purser Cloud
 // every company has its own ledger, chosen by the caller's tenant (cloud/src/engine/routes.ts).
 
 import { createHash } from "node:crypto";
-import { audit } from "../audit/log.js";
+import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { BANK_FILE_METHOD, bankFileDebtor, bankFileIds, type BankFileTerms } from "./bankFile.js";
-import { Camt053Refused, parseCamt053, type StatementEntry, type StatementTx } from "./camt053.js";
+import { Camt053Refused, parseCamt053, type Camt053, type StatementEntry, type StatementTx } from "./camt053.js";
 
-export type ReconOutcome = "booked" | "pending" | "returned" | "amount_mismatch" | "currency_mismatch" | "unknown_end_to_end_id" | "duplicate_booking" | "iban_mismatch";
-export const RECON_OUTCOMES: readonly ReconOutcome[] = ["booked", "pending", "returned", "amount_mismatch", "currency_mismatch", "unknown_end_to_end_id", "duplicate_booking", "iban_mismatch"];
-/** The outcomes a person must read: the statement does not show what was signed. */
-export const RECON_FLAGS: ReadonlySet<ReconOutcome> = new Set(["amount_mismatch", "currency_mismatch", "unknown_end_to_end_id", "duplicate_booking", "iban_mismatch"]);
+export type ReconOutcome = "booked" | "pending" | "returned" | "amount_mismatch" | "currency_mismatch" | "unknown_end_to_end_id" | "duplicate_booking" | "iban_mismatch"
+  | "return_reversed" | "conflicting_restatement";
+export const RECON_OUTCOMES: readonly ReconOutcome[] = ["booked", "pending", "returned", "amount_mismatch", "currency_mismatch", "unknown_end_to_end_id", "duplicate_booking", "iban_mismatch",
+  "return_reversed", "conflicting_restatement"];
+/** The outcomes a person must read: the statement does not show what was signed, or not plainly. */
+export const RECON_FLAGS: ReadonlySet<ReconOutcome> = new Set(["amount_mismatch", "currency_mismatch", "unknown_end_to_end_id", "duplicate_booking", "iban_mismatch", "return_reversed", "conflicting_restatement"]);
+
+/** Who imports a statement: a signed-in person (their user id), an API key (its id), or the runner's command line. */
+export type ImportBy = { kind: "session"; id: string } | { kind: "key"; id: string } | { kind: "cli"; id: null };
 
 export interface ReconLine {
   entry_key: string;
@@ -42,7 +53,10 @@ export interface ReconLine {
   proposal_id: string | null;
   outcome: ReconOutcome;
   entry_status: StatementEntry["status"];
+  /** The entry's own CdtDbtInd. */
   credit_debit: StatementEntry["creditDebit"];
+  /** RvslInd true: the entry reverses an earlier one (a credit reverses a debit, a debit reverses a credit). */
+  reversal: 0 | 1;
   amount_cents: number;
   currency: string;
   expected_amount_cents: number | null;
@@ -63,9 +77,9 @@ export interface StatementImport {
   again: boolean;
   /** The lines recorded by this import (or, again, by the first one). */
   lines: ReconLine[];
-  /** Lines of entries an earlier statement already recorded: not recorded twice. */
+  /** Lines of entries an earlier statement already recorded, with the same content: not recorded twice. */
   seen_before: number;
-  /** Credits that are not returns of a payout (money in): not Purser's payouts, not recorded. */
+  /** Credits that are neither a return nor a reversal (money in): not Purser's payouts, not recorded. */
   ignored: number;
   counts: Record<ReconOutcome, number>;
 }
@@ -75,6 +89,8 @@ export type ImportResult = { ok: true; import: StatementImport } | { ok: false; 
 const shaBytes = (b: Uint8Array | string) => createHash("sha256").update(typeof b === "string" ? Buffer.from(b, "utf8") : b).digest("hex");
 const last4 = (iban: string | null) => (iban ? iban.slice(-4) : null);
 const eur = (c: number, ccy: string) => `${ccy} ${fromCents(c)}`;
+const actorOf = (by: ImportBy): Actor => (by.kind === "session" ? "human" : by.kind === "cli" ? "cli" : "system");
+const byLabel = (by: ImportBy) => (by.id === null ? by.kind : `${by.kind}:${by.id}`);
 
 interface Payout { proposal_id: string; request_id: string; terms_sha256: string; terms: BankFileTerms }
 
@@ -94,40 +110,50 @@ function payoutOf(db: DB, e2e: string): Payout | null {
 }
 
 /**
- * The supplier's account on a return: of the two related accounts, the one that is not the company's own. Banks report
- * either the original parties (creditor: the supplier) or the returning one (debtor: the supplier); none, or two that
- * are not the company's, name no single account, and the line is flagged.
+ * The supplier's account on a credit back: of the two related accounts, the one that is not the company's own. Banks
+ * report either the original parties (creditor: the supplier) or the returning one (debtor: the supplier); none, or two
+ * that are not the company's, name no single account, and the line is flagged.
  */
-function returningAccount(tx: StatementTx, own: string): string | null {
+function otherAccount(tx: StatementTx, own: string): string | null {
   const other = [tx.creditorIban, tx.debtorIban].filter((x): x is string => x !== null && x !== own);
   return other.length === 1 ? other[0]! : null;
 }
 
+const LINE_COLUMNS = "entry_key, stmt_id, entry_ref, end_to_end_id, request_id, proposal_id, outcome, entry_status, credit_debit, reversal, amount_cents, currency, expected_amount_cents, booking_date, return_reason, iban_last4, remittance, detail";
+
 /** The lines of a statement, as stored: for an import asked again. */
 function storedLines(db: DB, statementSha: string): ReconLine[] {
-  return db.prepare(`SELECT entry_key, stmt_id, entry_ref, end_to_end_id, request_id, proposal_id, outcome, entry_status, credit_debit, amount_cents, currency,
-      expected_amount_cents, booking_date, return_reason, iban_last4, remittance, detail FROM bank_statement_entries WHERE statement_sha256 = ? ORDER BY rowid`).all(statementSha) as ReconLine[];
+  return db.prepare(`SELECT ${LINE_COLUMNS} FROM bank_statement_entries WHERE statement_sha256 = ? ORDER BY rowid`).all(statementSha) as ReconLine[];
 }
 
 const countsOf = (lines: ReconLine[]): Record<ReconOutcome, number> => Object.fromEntries(RECON_OUTCOMES.map((o) => [o, lines.filter((l) => l.outcome === o).length])) as Record<ReconOutcome, number>;
 
+type Stored = { msg_id: string; version: string; iban_last4: string };
+const againOf = (db: DB, statementSha: string, s: Stored): ImportResult => {
+  const lines = storedLines(db, statementSha);
+  return { ok: true, import: { statement_sha256: statementSha, msg_id: s.msg_id, version: s.version, iban_last4: s.iban_last4, again: true, lines, seen_before: 0, ignored: 0, counts: countsOf(lines) } };
+};
+
+/** A ledger constraint (a primary key or a CHECK) refused a write: two imports at once, or a statement it cannot hold. */
+const isConstraint = (e: unknown) => e instanceof Error && (/constraint/i.test(e.message) || /^SQLITE_CONSTRAINT/.test(String((e as { code?: unknown }).code ?? "")));
+
 /**
  * Imports a camt.053 statement into this ledger: each debit line (and each credit that returns a payout) matched to a
- * FILED bank file payout or flagged, each recorded once with an audit row. Moves nothing; changes no payout.
+ * FILED bank file payout or flagged, each recorded once with an audit row naming who imported it. Moves nothing;
+ * changes no payout.
  */
-export function importBankStatement(db: DB, input: Uint8Array | string, now = new Date()): ImportResult {
+export function importBankStatement(db: DB, input: Uint8Array | string, by: ImportBy, now = new Date()): ImportResult {
   const statementSha = shaBytes(input);
+  const actor = actorOf(by);
   const refuse = (code: string, reason: string): ImportResult => {
-    audit(db, "system", "bank_statement.refused", `camt053:${statementSha.slice(0, 16)}`, { statement_sha256: statementSha, code, reason: reason.slice(0, 300) }, now);
+    audit(db, actor, "bank_statement.refused", `camt053:${statementSha.slice(0, 16)}`, { statement_sha256: statementSha, code, reason: reason.slice(0, 300), by: byLabel(by) }, now);
     return { ok: false, code, reason };
   };
+  const storedOf = () => db.prepare("SELECT msg_id, version, iban_last4 FROM bank_statements WHERE statement_sha256 = ?").get(statementSha) as Stored | undefined;
   // The same file again: nothing is read, nothing is written; what was recorded is answered.
-  const before = db.prepare("SELECT msg_id, version, iban_last4 FROM bank_statements WHERE statement_sha256 = ?").get(statementSha) as { msg_id: string; version: string; iban_last4: string } | undefined;
-  if (before) {
-    const lines = storedLines(db, statementSha);
-    return { ok: true, import: { statement_sha256: statementSha, msg_id: before.msg_id, version: before.version, iban_last4: before.iban_last4, again: true, lines, seen_before: 0, ignored: 0, counts: countsOf(lines) } };
-  }
-  let doc;
+  const before = storedOf();
+  if (before) return againOf(db, statementSha, before);
+  let doc: Camt053;
   try {
     doc = parseCamt053(input);
   } catch (e) {
@@ -139,55 +165,115 @@ export function importBankStatement(db: DB, input: Uint8Array | string, now = ne
   if (!own.ok) return refuse("no_account", `${own.reason}; no statement is read`);
   const foreign = doc.statements.find((s) => s.accountIban !== own.debtor.iban);
   if (foreign) return refuse("not_our_account", `the statement ${foreign.id} is of the account ending ${foreign.accountIban.slice(-4)}, not the company's own account for bank files (ending ${own.debtor.iban.slice(-4)}); nothing is recorded`);
+  const ownLast4 = own.debtor.iban.slice(-4);
 
-  const lines: ReconLine[] = [];
+  try {
+    // Every read that decides a line and every write, in one IMMEDIATE transaction: a second import of the same file,
+    // or of an overlapping one, waits and then sees what this one recorded.
+    return db.transaction((): ImportResult => {
+      const raced = storedOf();
+      if (raced) return againOf(db, statementSha, raced);
+      const { lines, seenBefore, ignored } = matchLines(db, doc, statementSha);
+      db.prepare("INSERT INTO bank_statements (statement_sha256, msg_id, version, iban_last4, lines, imported_by, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .run(statementSha, doc.msgId, doc.version, ownLast4, lines.length, byLabel(by), now.toISOString());
+      const put = db.prepare(`INSERT INTO bank_statement_entries (${LINE_COLUMNS}, content_sha256, statement_sha256, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      for (const { line: l, content } of lines) {
+        put.run(l.entry_key, l.stmt_id, l.entry_ref, l.end_to_end_id, l.request_id, l.proposal_id, l.outcome, l.entry_status, l.credit_debit, l.reversal,
+          l.amount_cents, l.currency, l.expected_amount_cents, l.booking_date, l.return_reason, l.iban_last4, l.remittance, l.detail, content, statementSha, now.toISOString());
+        audit(db, actor, `bank_statement.${l.outcome}`, l.request_id ?? (l.end_to_end_id ? `e2e:${l.end_to_end_id}` : `camt053:${statementSha.slice(0, 16)}`), {
+          statement_sha256: statementSha, stmt_id: l.stmt_id, entry_ref: l.entry_ref, end_to_end_id: l.end_to_end_id, proposal_id: l.proposal_id,
+          amount: eur(l.amount_cents, l.currency), expected: l.expected_amount_cents === null ? null : fromCents(l.expected_amount_cents), status: l.entry_status,
+          credit_debit: l.credit_debit, reversal: l.reversal === 1, booking_date: l.booking_date, return_reason: l.return_reason, flag: RECON_FLAGS.has(l.outcome), detail: l.detail, by: byLabel(by),
+        }, now);
+      }
+      const recorded = lines.map((x) => x.line);
+      audit(db, actor, "bank_statement.imported", `camt053:${statementSha.slice(0, 16)}`, {
+        statement_sha256: statementSha, msg_id: doc.msgId, version: doc.version, lines: recorded.length, seen_before: seenBefore, ignored,
+        flags: recorded.filter((l) => RECON_FLAGS.has(l.outcome)).length, moves_money: false, by: byLabel(by),
+      }, now);
+      return { ok: true, import: { statement_sha256: statementSha, msg_id: doc.msgId, version: doc.version, iban_last4: ownLast4, again: false, lines: recorded, seen_before: seenBefore, ignored, counts: countsOf(recorded) } };
+    }).immediate();
+  } catch (e) {
+    if (isConstraint(e)) return refuse("conflict", `the ledger refused the statement's lines (${(e as Error).message.slice(0, 120)}); nothing is recorded`);
+    throw e;
+  }
+}
+
+/** Each line of the statement, decided against this ledger: called inside the import's transaction. */
+function matchLines(db: DB, doc: Camt053, statementSha: string): { lines: { line: ReconLine; content: string }[]; seenBefore: number; ignored: number } {
+  const lines: { line: ReconLine; content: string }[] = [];
   let seenBefore = 0;
   let ignored = 0;
-  const exists = db.prepare("SELECT 1 AS x FROM bank_statement_entries WHERE entry_key = ?");
-  /** Another entry, recorded earlier or in this statement, that booked the same EndToEndId in the same direction. */
-  const bookedBefore = (e2e: string, cd: string, key: string): ReconLine | { entry_key: string } | undefined =>
-    lines.find((l) => l.end_to_end_id === e2e && l.credit_debit === cd && l.entry_status === "BOOK" && l.entry_key !== key)
-    ?? (db.prepare("SELECT entry_key FROM bank_statement_entries WHERE end_to_end_id = ? AND credit_debit = ? AND entry_status = 'BOOK' AND entry_key <> ? LIMIT 1").get(e2e, cd, key) as { entry_key: string } | undefined);
+  const storedContent = db.prepare("SELECT content_sha256, outcome FROM bank_statement_entries WHERE entry_key = ?");
+  /**
+   * Another entry, recorded earlier or in this statement, that booked the same EndToEndId in the same direction: for
+   * debits, bookings only (a debit reversing a return is not the payout booked again); for credits, any money back.
+   */
+  const bookedBefore = (e2e: string, cd: "CRDT" | "DBIT", key: string): boolean =>
+    lines.some(({ line: l }) => l.end_to_end_id === e2e && l.credit_debit === cd && l.entry_status === "BOOK" && l.entry_key !== key && (cd === "CRDT" || l.reversal === 0) && l.outcome !== "conflicting_restatement")
+    || !!db.prepare(`SELECT 1 AS x FROM bank_statement_entries WHERE end_to_end_id = ? AND credit_debit = ? AND entry_status = 'BOOK' AND entry_key <> ?
+        AND (credit_debit = 'CRDT' OR reversal = 0) AND outcome <> 'conflicting_restatement' LIMIT 1`).get(e2e, cd, key);
 
   doc.statements.forEach((s, si) => {
     for (const n of s.entries) {
       // An entry with no transaction details is one line of its own, with no EndToEndId.
       const txs: (StatementTx | null)[] = n.transactions.length ? n.transactions : [null];
       txs.forEach((tx, ti) => {
-        // The direction money moved: a reversal (RvslInd) turns the reported one around, so a reversed debit is money
-        // back, read as a return, and never as a booking of the payout.
-        const direction: StatementEntry["creditDebit"] = n.reversal ? (n.creditDebit === "CRDT" ? "DBIT" : "CRDT") : n.creditDebit;
-        const isReturn = direction === "CRDT" && (tx?.returnInfo != null || n.reversal);
-        if (direction === "CRDT" && !isReturn) { ignored++; return; }
+        const cd = n.creditDebit;
+        // Money back for a payout: a credit with return information, or a credit reversing a debit (RvslInd).
+        const isReturn = cd === "CRDT" && (tx?.returnInfo != null || n.reversal);
+        // A debit reversing an earlier credit: an earlier return of the payout may be cancelled.
+        const reversesReturn = cd === "DBIT" && n.reversal;
+        if (cd === "CRDT" && !isReturn) { ignored++; return; }
         // The line's identity: the bank's own reference (the same entry in a later statement is the same line), else
         // its place in this file (an entry with no reference in an overlapping statement is flagged, never missed).
         const key = n.ref !== null
-          ? shaBytes(`ref\u0000${s.accountIban}\u0000${n.ref}\u0000${ti}\u0000${n.status}\u0000${n.creditDebit}`)
+          ? shaBytes(`ref\u0000${s.accountIban}\u0000${n.ref}\u0000${ti}\u0000${n.status}\u0000${cd}`)
           : shaBytes(`pos\u0000${statementSha}\u0000${si}\u0000${n.index}\u0000${ti}`);
-        if (exists.get(key)) { seenBefore++; return; }
         const amount = tx?.amountCents ?? n.amountCents;
         const currency = tx?.currency ?? n.currency;
         const e2e = tx?.endToEndId ?? null;
-        // The counterparty's account: for a debit, the creditor's; for a return, the account that is not the company's
-        // own (a bank reports either the original parties or the returning one).
-        const counterparty = !tx ? null : isReturn ? returningAccount(tx, s.accountIban) : tx.creditorIban;
+        // The counterparty's account: for a debit, the creditor's; for money back, the account that is not the company's own.
+        const counterparty = !tx ? null : isReturn ? otherAccount(tx, s.accountIban) : tx.creditorIban;
+        const returnReason = isReturn ? (tx?.returnInfo?.reason ?? null) : null;
+        // What the line says, as a hash: the same entry restated with other content is a conflict, never skipped.
+        const content = shaBytes(JSON.stringify([e2e, amount, currency, cd, n.reversal, n.status, n.bookingDate, counterparty === null ? null : ibanSha(counterparty), returnReason]));
         const line: ReconLine = {
           entry_key: key, stmt_id: s.id, entry_ref: n.ref, end_to_end_id: e2e, request_id: null, proposal_id: null, outcome: "unknown_end_to_end_id",
-          entry_status: n.status, credit_debit: direction, amount_cents: amount, currency, expected_amount_cents: null, booking_date: n.bookingDate,
-          return_reason: isReturn ? (tx?.returnInfo?.reason ?? null) : null, iban_last4: last4(counterparty), remittance: tx?.remittance ?? "", detail: "",
+          entry_status: n.status, credit_debit: cd, reversal: n.reversal ? 1 : 0, amount_cents: amount, currency, expected_amount_cents: null, booking_date: n.bookingDate,
+          return_reason: returnReason, iban_last4: last4(counterparty), remittance: tx?.remittance ?? "", detail: "",
         };
         const p = e2e === null ? null : payoutOf(db, e2e);
-        if (!p) {
-          line.detail = e2e === null ? "no EndToEndId: not a payout Purser can name" : "no bank file payout of this company carries this EndToEndId";
-        } else {
+        if (p) {
           line.request_id = p.request_id;
           line.proposal_id = p.proposal_id;
-          const expected = toCents(p.terms.amount);
-          line.expected_amount_cents = expected;
-          const twice = n.status === "BOOK" ? bookedBefore(e2e!, direction, key) : undefined;
+          line.expected_amount_cents = toCents(p.terms.amount);
+        }
+
+        const earlier = storedContent.get(key) as { content_sha256: string; outcome: string } | undefined;
+        if (earlier) {
+          if (earlier.content_sha256 === content) { seenBefore++; return; }
+          // The bank restates an entry it reported before, with other content: the first record stands; this is flagged.
+          const conflictKey = shaBytes(`conflict\u0000${key}\u0000${content}`);
+          if (storedContent.get(conflictKey)) { seenBefore++; return; }
+          line.entry_key = conflictKey;
+          line.outcome = "conflicting_restatement";
+          line.detail = `the bank's entry ${n.ref ?? "(no reference)"} was recorded before (${earlier.outcome}); this statement restates it with other content (${eur(amount, currency)} ${cd} ${n.status}). The first record stands; a person checks with the bank`;
+          lines.push({ line, content });
+          return;
+        }
+
+        if (!p) {
+          line.detail = e2e === null ? "no EndToEndId: not a payout Purser can name" : "no bank file payout of this company carries this EndToEndId";
+        } else if (reversesReturn) {
+          line.outcome = "return_reversed";
+          line.detail = `a debit reversing an earlier credit (RvslInd) under the EndToEndId of ${p.request_id} (${eur(amount, currency)}; signed ${eur(line.expected_amount_cents!, p.terms.currency)}): an earlier return may be cancelled and the payout may stand. Do not pay again; a person checks with the bank`;
+        } else {
+          const expected = line.expected_amount_cents!;
+          const twice = n.status === "BOOK" && bookedBefore(e2e!, cd, key);
           if (twice) {
             line.outcome = "duplicate_booking";
-            line.detail = `the EndToEndId of ${p.request_id} is ${isReturn ? "returned" : "booked"} a second time (${eur(amount, currency)}; signed ${eur(expected, p.terms.currency)}); a person checks with the bank at once`;
+            line.detail = `the EndToEndId of ${p.request_id} is ${isReturn ? "credited back" : "booked"} a second time (${eur(amount, currency)}; signed ${eur(expected, p.terms.currency)}); a person checks with the bank at once`;
           } else if (currency !== p.terms.currency) {
             line.outcome = "currency_mismatch";
             line.detail = `booked in ${currency}; the terms signed ${p.terms.currency}`;
@@ -203,41 +289,20 @@ export function importBankStatement(db: DB, input: Uint8Array | string, now = ne
               : `the ${isReturn ? "returning" : "creditor"} account ends ${counterparty.slice(-4)}; the terms signed the account ending ${p.terms.creditor.iban_last4}`;
           } else if (n.status !== "BOOK") {
             line.outcome = "pending";
-            line.detail = `${n.status === "PDNG" ? "pending at the bank" : "for information only: not booked"}${isReturn ? " (a return)" : ""}`;
+            line.detail = `${n.status === "PDNG" ? "pending at the bank" : "for information only: not booked"}${isReturn ? " (money back)" : ""}`;
           } else if (isReturn) {
             line.outcome = "returned";
-            line.detail = `${n.reversal ? "reversed" : "returned"} by the bank${line.return_reason ? ` (reason ${line.return_reason})` : ""}; the payout was not paid. Nothing is resent: a new payment needs a new proposal and the CFO's passkey`;
+            line.detail = `${tx?.returnInfo ? "returned" : "reversed"} by the bank${returnReason ? ` (reason ${returnReason})` : ""}: the money came back. Nothing is resent: a new payment needs a new proposal and the CFO's passkey`;
           } else {
             line.outcome = "booked";
             line.detail = `booked by the bank${n.bookingDate ? ` on ${n.bookingDate}` : ""}, exactly as signed`;
           }
         }
-        lines.push(line);
+        lines.push({ line, content });
       });
     }
   });
-
-  const ownLast4 = own.debtor.iban.slice(-4);
-  db.transaction(() => {
-    db.prepare("INSERT INTO bank_statements (statement_sha256, msg_id, version, iban_last4, lines, imported_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .run(statementSha, doc.msgId, doc.version, ownLast4, lines.length, now.toISOString());
-    const put = db.prepare(`INSERT INTO bank_statement_entries (entry_key, statement_sha256, stmt_id, entry_ref, end_to_end_id, request_id, proposal_id, outcome, entry_status, credit_debit,
-        amount_cents, currency, expected_amount_cents, booking_date, return_reason, iban_last4, remittance, detail, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-    for (const l of lines) {
-      put.run(l.entry_key, statementSha, l.stmt_id, l.entry_ref, l.end_to_end_id, l.request_id, l.proposal_id, l.outcome, l.entry_status, l.credit_debit,
-        l.amount_cents, l.currency, l.expected_amount_cents, l.booking_date, l.return_reason, l.iban_last4, l.remittance, l.detail, now.toISOString());
-      audit(db, "system", `bank_statement.${l.outcome}`, l.request_id ?? (l.end_to_end_id ? `e2e:${l.end_to_end_id}` : `camt053:${statementSha.slice(0, 16)}`), {
-        statement_sha256: statementSha, stmt_id: l.stmt_id, entry_ref: l.entry_ref, end_to_end_id: l.end_to_end_id, proposal_id: l.proposal_id,
-        amount: eur(l.amount_cents, l.currency), expected: l.expected_amount_cents === null ? null : fromCents(l.expected_amount_cents), status: l.entry_status,
-        credit_debit: l.credit_debit, booking_date: l.booking_date, return_reason: l.return_reason, flag: RECON_FLAGS.has(l.outcome), detail: l.detail,
-      }, now);
-    }
-    audit(db, "system", "bank_statement.imported", `camt053:${statementSha.slice(0, 16)}`, {
-      statement_sha256: statementSha, msg_id: doc.msgId, version: doc.version, lines: lines.length, seen_before: seenBefore, ignored,
-      flags: lines.filter((l) => RECON_FLAGS.has(l.outcome)).length, moves_money: false,
-    }, now);
-  }).immediate();
-  return { ok: true, import: { statement_sha256: statementSha, msg_id: doc.msgId, version: doc.version, iban_last4: ownLast4, again: false, lines, seen_before: seenBefore, ignored, counts: countsOf(lines) } };
+  return { lines, seenBefore, ignored };
 }
 
 /** A short report a person reads: the flags first, loudly; then what was booked, pending and returned. */
@@ -245,9 +310,8 @@ export function statementReport(r: StatementImport): string {
   const out: string[] = [];
   out.push(`camt.053 ${r.msg_id} (${r.version}), account ending ${r.iban_last4}, sha256 ${r.statement_sha256.slice(0, 16)}…${r.again ? " — imported before: nothing recorded again" : ""}`);
   out.push(`${r.lines.length} line(s): ${RECON_OUTCOMES.filter((o) => r.counts[o]).map((o) => `${r.counts[o]} ${o}`).join(", ") || "none"}${r.seen_before ? `; ${r.seen_before} already recorded from an earlier statement` : ""}${r.ignored ? `; ${r.ignored} credit(s) not a payout, not recorded` : ""}`);
-  const row = (l: ReconLine) => `${l.request_id ?? l.end_to_end_id ?? "(no EndToEndId)"}: ${eur(l.amount_cents, l.currency)} ${l.credit_debit} ${l.entry_status}${l.booking_date ? ` ${l.booking_date}` : ""}: ${l.detail}`;
-  const dup = r.lines.filter((l) => l.outcome === "duplicate_booking");
-  for (const l of dup) out.push(`!! DUPLICATE BOOKING: ${row(l)}`);
+  const row = (l: ReconLine) => `${l.request_id ?? l.end_to_end_id ?? "(no EndToEndId)"}: ${eur(l.amount_cents, l.currency)} ${l.credit_debit}${l.reversal ? " (reversal)" : ""} ${l.entry_status}${l.booking_date ? ` ${l.booking_date}` : ""}: ${l.detail}`;
+  for (const l of r.lines.filter((x) => x.outcome === "duplicate_booking")) out.push(`!! DUPLICATE BOOKING: ${row(l)}`);
   for (const l of r.lines.filter((x) => RECON_FLAGS.has(x.outcome) && x.outcome !== "duplicate_booking")) out.push(`!  ${l.outcome}: ${row(l)}`);
   for (const l of r.lines.filter((x) => !RECON_FLAGS.has(x.outcome))) out.push(`   ${l.outcome}: ${row(l)}`);
   out.push("A statement only records what the bank booked: nothing was paid, resent or changed.");

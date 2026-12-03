@@ -54,7 +54,7 @@ a file.
 statement.xml` (or `POST /v1/engine/bank-statements` in Purser Cloud, for an owner or the approver) reads a camt.053
 statement strictly and matches each debit to a `FILED` bank file payout only on the exact EndToEndId, amount, currency
 and creditor IBAN: booked, pending, returned (with its reason), or flagged (amount, currency or IBAN mismatch, an unknown
-EndToEndId, a duplicate booking). It records and flags only: no money moves, no file is resent, no payout or terms
+EndToEndId, a duplicate booking, a reversed return, a statement restating an entry differently). It records and flags only: no money moves, no file is resent, no payout or terms
 change, and the same statement twice changes nothing. [camt053.md](camt053.md).
 
 ## Verification of Payee

@@ -70,7 +70,7 @@ import { dossierPdf } from "../dossier/pdf.js";
 import { parseShadowCsv } from "../shadow/csv.js";
 import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
-import { importBankStatement, type ImportResult } from "../payouts/statementRecon.js";
+import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
 import { beginExecution, cancelApproved, closeAsStale } from "../policy/approvals.js";
 import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
 import { resumeInterrupted } from "../policy/saga.js";
@@ -1945,10 +1945,11 @@ export class EngineHost {
   /**
    * camt.053 reconciliation (src/payouts/statementRecon.ts): what the company's bank booked for the bank files this
    * ledger wrote, recorded and flagged. It writes only its own rows and audit rows: no money moves, nothing is resent,
-   * no payout row, proposal or terms change. The same statement again changes nothing.
+   * no payout row, proposal or terms change. The same statement again changes nothing. `by`: who imports it (a person or
+   * a key of this company), on every audit row it writes.
    */
-  importBankStatement(xml: string): ImportResult {
-    return importBankStatement(this.deps.db, xml, this.now());
+  importBankStatement(xml: string, by: ImportBy): ImportResult {
+    return importBankStatement(this.deps.db, xml, by, this.now());
   }
 }
 
