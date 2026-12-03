@@ -530,7 +530,7 @@ async function createWithFeeRetry(db: DB, rail: AirwallexRail, t: InvoicePayment
       // After the wait: still before the expiry, no hold set meanwhile (the emergency stop, a pause, a blocked payee),
       // the approved payee still the supplier's active account, and the EUR floor still kept on a fresh balance.
       const late = now().getTime() >= expires ? `the approved terms expired at ${t.expires_at} during the wait` : null;
-      const held = late ?? holdReason(db, t, now()) ?? payeeReason(db, t) ?? await floorReason(db, rail, t);
+      const held = late ?? holdReason(db, t, now()) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? await floorReason(db, rail, t);
       if (held) {
         audit(db, "awx-executor", "transfer.retry_stopped", t.transfer_request_id, { after_attempt: attempt, reason: held, request_id: t.transfer_request_id, approval_sha256: sha });
         throw err;

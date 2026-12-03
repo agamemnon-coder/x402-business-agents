@@ -119,6 +119,22 @@ export function canaryTrippedFor(db: DB, documentSha256: string | null): boolean
  * `hit` is set when the terms themselves carry it (the caller records that trip); a trip on the document is on record.
  */
 export function canaryHold(db: DB, terms: unknown): { hit: CanaryHit | null; doc: string | null; words: string | null } | null {
+  const own = holdOfOne(db, terms);
+  if (own) return own;
+  // A signed batch (src/policy/batchLines.ts, kind payment_batch): each line by its own terms, its own payee and its own
+  // document, so one Face ID over several lines never carries a line whose payee or document tripped a canary.
+  const lines = terms && typeof terms === "object" ? (terms as { lines?: unknown }).lines : undefined;
+  if (Array.isArray(lines)) {
+    for (const l of lines as { proposal_id?: unknown; terms?: unknown }[]) {
+      const h = l && typeof l === "object" ? holdOfOne(db, l.terms) : null;
+      if (h) return { ...h, words: h.words ? `${String(l.proposal_id ?? "a line")}: ${h.words}` : null };
+    }
+  }
+  return null;
+}
+
+function holdOfOne(db: DB, terms: unknown): { hit: CanaryHit | null; doc: string | null; words: string | null } | null {
+  if (!terms || typeof terms !== "object") return null;
   const doc = documentOf(db, terms);
   const hit = canaryOfTerms(db, terms);
   if (hit) return { hit, doc, words: null };
