@@ -8,7 +8,7 @@ import { z } from "zod";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -770,18 +770,34 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/auth/challenge", summary: "Start a passkey sign-in: a one-time challenge for the company.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG }).strict());
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
-    if (!t || t.closed_at) return notFound("company");
+    // No such company, or a closed one: the same answer as a company's, a challenge stored nowhere that no sign-in can
+    // take (./auth.ts decoyChallenge), so the address cannot be used to find out which companies exist.
+    if (!t || t.closed_at) return json(200, await decoyChallenge(c.env.sql, c.now));
     return json(200, await newChallenge(c.env.sql, t.id, c.now));
   } },
   { method: "POST", path: "/v1/auth/login", summary: "Finish a passkey sign-in; returns a 15-minute session token.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG, challenge_id: z.string().max(80), credential_id: z.string().max(400),
       assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict() }).strict());
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
-    if (!t || t.closed_at) return notFound("company");
-    c.audit.tenant = t.id;
     c.audit.detail = { credential_id: b.credential_id.slice(0, 12) };
-    const s = await passkeyLogin(c.env.sql, { tenantId: t.id, challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, secret: c.env.sessionSecret, now: c.now,
-      client: { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") } });
+    // Every failed sign-in answers the same 401 and words (./auth.ts SIGN_IN_FAILED), a company that does not exist too;
+    // why it failed is kept for the security log (its detail's cause), never told to the caller.
+    if (!t || t.closed_at) {
+      c.audit.detail = { ...c.audit.detail, cause: "no such company" };
+      return await decoyLogin(c.env.sql, b.challenge_id, c.now);
+    }
+    c.audit.tenant = t.id;
+    let s: Awaited<ReturnType<typeof passkeyLogin>>;
+    try {
+      s = await passkeyLogin(c.env.sql, { tenantId: t.id, challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, secret: c.env.sessionSecret, now: c.now,
+        client: { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") } });
+    } catch (e) {
+      if (e instanceof AuthError && e.status === 401) {
+        c.audit.detail = { ...c.audit.detail, cause: e.message };
+        throw new AuthError(401, SIGN_IN_FAILED);
+      }
+      throw e;
+    }
     c.audit.actor = s.user_id;
     return json(200, { session: s.token, role: s.role, user_id: s.user_id, expires_in: 900 });
   } },
