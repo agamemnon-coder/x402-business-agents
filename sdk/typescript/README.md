@@ -72,7 +72,7 @@ const p = await purser.getProposal("P-0009");
 console.log(p.status);   // PENDING_APPROVAL, then APPROVED and EXECUTED, or REJECTED or EXPIRED
 ```
 
-Since 1.7.0 the client also reads a payment's authorisation dossier and back-tests past invoices (a read key):
+Since 1.8.0 the client also reads a payment's authorisation dossier and back-tests past invoices (a read key):
 
 ```ts
 const dossier = await purser.getPaymentDossier("P-0009");     // or the invoice's id; who signed which exact terms, when
