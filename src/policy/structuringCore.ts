@@ -20,16 +20,18 @@
 
 /** Who a payment is paid to, as far as clustering goes. */
 export interface PayeeProfile {
-  /** The payee's own key: its beneficiary id, else its name (src/policy/secondKey.ts samePayee); null when the terms name neither. */
-  payee: string | null;
   /** The SHA-256 the ledger keeps of the payee's account, or null when none is on file. */
   accountSha256: string | null;
   /** When the payee (or its current account) was added, in ms since the epoch; null when it predates the record. */
   addedAt: number | null;
 }
 
-/** A payment already approved: whom, how much (integer cents, the limit's currency) and when it was approved (ms). */
-export interface WindowPayment extends PayeeProfile { cents: number; at: number }
+/**
+ * A payment already approved: whom, how much (integer cents, the limit's currency) and when it was approved (ms).
+ * `samePayee`: whether it pays this payment's payee, by Purser's one rule for that (src/policy/secondKey.ts samePayee: the
+ * beneficiary when both name one, else the supplier's name), decided by the caller that reads the terms.
+ */
+export interface WindowPayment extends PayeeProfile { samePayee: boolean; cents: number; at: number }
 
 export type StructuringScope = "same_payee" | "shared_account" | "new_payees";
 
@@ -70,7 +72,7 @@ export function structuringFinding(a: StructuringInput): StructuringFinding | nu
   // In the window (after its start, up to now), each one within the limit: the parts of a structured whole.
   const counted = a.history.filter((h) => cents(h.cents) && h.cents <= a.limitCents && Number.isFinite(h.at) && h.at > from && h.at <= a.now);
   const inScope: Record<StructuringScope, (h: WindowPayment) => boolean> = {
-    same_payee: (h) => p.payee !== null && h.payee === p.payee,
+    same_payee: (h) => h.samePayee,
     shared_account: (h) => p.accountSha256 !== null && h.accountSha256 === p.accountSha256,
     new_payees: (h) => recent(p.addedAt) && recent(h.addedAt),
   };

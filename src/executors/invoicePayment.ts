@@ -34,6 +34,7 @@ import { checkpoint, step } from "../policy/saga.js";
 import { authorize } from "../policy/principals.js";
 import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
 import { hashFirst } from "../policy/hashFirst.js";
+import { canaryHoldWords } from "../policy/canary.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { withRationale } from "../payouts/rationale.js";
 
@@ -222,7 +223,9 @@ export function holdReason(db: DB, t: InvoicePaymentTerms, at: Date): string | n
  * caller's catch releases the payment's holds and records the proposal FAILED.
  */
 function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conversion" | "transfer", closeRow: boolean, at: Date): void {
-  const held = holdReason(db, t, at);
+  // The canary tripwire (src/policy/canary.ts) last of all, right before the create: a restart that let a payout to a
+  // canary through to look up what an earlier run sent (src/policy/approvals.ts beginExecution) sends nothing new.
+  const held = holdReason(db, t, at) ?? canaryHoldWords(db, t);
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
