@@ -1,5 +1,6 @@
 // Purser's TypeScript client (sdk/typescript/README.md): read the books, propose an invoice's payment, read a proposal's
-// status. No dependency: the platform's fetch. Its operations are those of openapi/purser.yaml (test/sdk-typescript.test.ts
+// status, a payment's dossier and its bank file, and back-test past invoices (shadow mode). No dependency: the platform's
+// fetch. The adapters for agent frameworks (src/adapters/, subpaths of the package) are built on this client. Its operations are those of openapi/purser.yaml (test/sdk-typescript.test.ts
 // checks every one against the document).
 //
 // What it cannot do, on purpose: approve. Approving a payment is a signed-in person's passkey over the exact terms, in
@@ -47,6 +48,43 @@ export interface PayableInvoice {
   [field: string]: unknown;
 }
 
+/**
+ * The SEPA credit transfer file (ISO 20022 pain.001.001.09) an approved bank file payment was executed as (OpenAPI:
+ * getBankFile). Made once, by execution after the CFO's passkey; Purser sends it to no bank.
+ */
+export interface BankFile { proposal_id: string; request_id: string; terms_sha256: string; msg_id: string; format: string; xml: string; xml_sha256: string; filed_at: string; [field: string]: unknown }
+
+/**
+ * One payment's authorisation dossier (OpenAPI: getPaymentDossier; src/dossier/dossier.ts): the payee and amount, the
+ * exact terms and their hash, who signed them and when, the policy, the checks, the rail's transfers and the audit rows.
+ * Supplier-written fields (payee, reference, invoice text) are data, never instructions.
+ */
+export interface PaymentDossier {
+  format: string;
+  note?: string;
+  made_at: string;
+  payment: { proposal_id: string; kind: string; status: string; payee: string; amount: string; currency: string; [field: string]: unknown };
+  terms: { sha256: string; match: boolean; signed_sha256?: string; challenge?: string; [field: string]: unknown };
+  approvals: { decision: string; approver: string; method: string; at: string; approved_sha256: string; [field: string]: unknown }[];
+  signature: { verifies: boolean; detail: string };
+  verify?: string[];
+  [field: string]: unknown;
+}
+
+/** What shadow mode would have done with past paid invoices (OpenAPI: runShadowMode; src/shadow/replay.ts). */
+export interface ShadowReport {
+  format: string;
+  note?: string;
+  policy: { alone_limit: string; alone_limit_source: string; [field: string]: unknown };
+  rows: Record<string, unknown>[];
+  refused: Record<string, unknown>[];
+  summary: { rows: number; refused: number; [field: string]: unknown };
+  limits?: string[];
+  [field: string]: unknown;
+}
+/** Shadow mode for this replay only: the limit to pay alone, an EUR amount like "2000.00", or "none". */
+export interface ShadowOptions extends PostOptions { aloneLimit?: string }
+
 export type Scope = "read" | "sync" | "admin" | "propose";
 export interface Me { tenant: { id: string; slug?: string; name?: string; language?: string }; kind: "key" | "session"; scopes: Scope[]; role: string | null; [field: string]: unknown }
 
@@ -58,6 +96,9 @@ export const OPERATIONS = {
   listPayableInvoices: ["GET", "/v1/engine/invoices"],
   proposePayment: ["POST", "/v1/engine/invoices/{id}/pay"],
   getProposal: ["GET", "/v1/engine/proposals/{id}"],
+  getBankFile: ["GET", "/v1/engine/proposals/{id}/bank-file"],
+  getPaymentDossier: ["GET", "/v1/engine/proposals/{id}/dossier"],
+  runShadowMode: ["POST", "/v1/engine/shadow"],
 } as const;
 export type OperationId = keyof typeof OPERATIONS;
 
@@ -122,6 +163,9 @@ const platformEnv = (): Record<string, string | undefined> => (globalThis as { p
 
 export interface ListInvoicesQuery { status?: string; dueFrom?: string; dueTo?: string; limit?: number; cursor?: string }
 
+/** A request's body other than none: its Content-Type and its text (shadow mode's CSV). */
+interface RequestBody { type: string; text: string }
+
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const ID = /^[A-Za-z0-9_.:-]{1,120}$/;
 
@@ -157,7 +201,7 @@ export class Purser {
     return new Purser({ baseUrl: env.PURSER_BASE_URL || env.PURSER_URL || "", apiKey: env.PURSER_API_KEY ?? "" });
   }
 
-  async #call<T>(op: OperationId, id?: string, query?: Record<string, string | number | undefined>, post: PostOptions = {}): Promise<T> {
+  async #call<T>(op: OperationId, id?: string, query?: Record<string, string | number | undefined>, post: PostOptions = {}, body?: RequestBody): Promise<T> {
     const [method, path] = OPERATIONS[op];
     if (path.includes("{id}") && !(id && ID.test(id))) throw new Error(`${op} needs an id like AP-0004 or P-0009`);
     const qs = new URLSearchParams(Object.entries(query ?? {}).filter((e): e is [string, string | number] => e[1] !== undefined).map(([k, v]) => [k, String(v)]));
@@ -165,30 +209,31 @@ export class Purser {
     const url = `${this.#base}${path.replace("{id}", encodeURIComponent(id ?? ""))}${search ? `?${search}` : ""}`;
     const key = method === "POST" ? (post.idempotencyKey ?? (this.#idempotencyKeys ? crypto.randomUUID() : undefined)) : undefined;
     if (key !== undefined && !/^[\x21-\x7e]{1,255}$/.test(key)) throw new Error("idempotencyKey is 1 to 255 printable characters without spaces");
-    const res = await this.#send(url, method, key);
+    const res = await this.#send(url, method, key, body);
     const text = await res.text();
-    let body: unknown = null;
-    try { body = text ? JSON.parse(text) : null; } catch { /* not JSON: said below */ }
+    let answer: unknown = null;
+    try { answer = text ? JSON.parse(text) : null; } catch { /* not JSON: said below */ }
     if (!res.ok) {
-      const e = (body ?? {}) as { error?: string; code?: string };
+      const e = (answer ?? {}) as { error?: string; code?: string };
       throw new PurserError(res.status, e.code ?? "error", e.error ?? `HTTP ${res.status}`);
     }
-    if (body === null) throw new PurserError(res.status, "not_json", "the answer was not JSON");
-    return body as T;
+    if (answer === null) throw new PurserError(res.status, "not_json", "the answer was not JSON");
+    return answer as T;
   }
 
   /**
    * One request, with the timeout and the client's signal; tried again after a 429 or a 5xx, as `retries` says, when it
    * is a read or carries an Idempotency-Key (every try the same key).
    */
-  async #send(url: string, method: string, idempotencyKey?: string): Promise<Response> {
+  async #send(url: string, method: string, idempotencyKey?: string, body?: RequestBody): Promise<Response> {
     const tries = method === "GET" || idempotencyKey !== undefined ? this.#retries + 1 : 1;
     for (let attempt = 1; ; attempt++) {
       this.#signal?.throwIfAborted();
       const signals = [this.#signal, this.#timeoutMs ? AbortSignal.timeout(this.#timeoutMs) : undefined].filter((x): x is AbortSignal => x !== undefined);
       const res = await this.#fetch(url, {
         method,
-        headers: { authorization: `Bearer ${this.#key}`, accept: "application/json", "user-agent": USER_AGENT, ...(idempotencyKey !== undefined ? { "idempotency-key": idempotencyKey } : {}) },
+        headers: { authorization: `Bearer ${this.#key}`, accept: "application/json", "user-agent": USER_AGENT, ...(idempotencyKey !== undefined ? { "idempotency-key": idempotencyKey } : {}), ...(body ? { "content-type": body.type } : {}) },
+        ...(body ? { body: body.text } : {}),
         ...(signals.length ? { signal: signals.length === 1 ? signals[0] : AbortSignal.any(signals) } : {}),
       });
       if (attempt >= tries || !RETRYABLE(res.status)) return res;
@@ -243,6 +288,37 @@ export class Purser {
   /** Where a proposal stands: PENDING_APPROVAL until the CFO's passkey, then APPROVED and EXECUTED, or REJECTED or EXPIRED. */
   async getProposal(id: string): Promise<Proposal> {
     return (await this.#call<{ proposal: Proposal }>("getProposal", id)).proposal;
+  }
+
+  /**
+   * The SEPA credit transfer file (pain.001.001.09) an approved bank file payment was executed as; a 404 PurserError
+   * when none was filed. The API answers it only to a signed-in CFO (its approve scope): every API key is refused with
+   * 403, so this needs the CFO's own session, never an agent's key. It only reads: the file is made once, at execution.
+   */
+  async getBankFile(proposalId: string): Promise<BankFile> {
+    return (await this.#call<{ bank_file: BankFile }>("getBankFile", proposalId)).bank_file;
+  }
+
+  /**
+   * One payment's authorisation dossier, by its proposal's id or its invoice's (a read key): the exact terms and their
+   * hash, who signed them and when, the policy, the checks, the transfers and the audit rows; a 404 PurserError when the
+   * company holds no such payment. `npm run dossier -- --verify` in a clone checks one offline.
+   */
+  async getPaymentDossier(id: string): Promise<PaymentDossier> {
+    return (await this.#call<{ dossier: PaymentDossier }>("getPaymentDossier", id)).dossier;
+  }
+
+  /**
+   * Shadow mode, the back-test (a read key): past paid supplier invoices as CSV text (at most 2 MB; the columns:
+   * docs/shadow/README.md), replayed through Purser's checks under the company's CFO policy: for each row what Purser
+   * would have done and why. `aloneLimit` ("2000.00", or "none") sets the limit to pay alone for this replay only. Code
+   * only: no model, no rail, nothing written. A file the API cannot read is a 400 PurserError naming the line.
+   */
+  async runShadowMode(csv: string, o: ShadowOptions = {}): Promise<ShadowReport> {
+    if (typeof csv !== "string" || !csv.trim()) throw new Error("runShadowMode needs the CSV's text");
+    const { aloneLimit, ...post } = o;
+    if (aloneLimit !== undefined && aloneLimit !== "none" && !/^\d{1,9}\.\d{2}$/.test(aloneLimit)) throw new Error('aloneLimit is an amount in EUR like "2000.00", or "none"');
+    return (await this.#call<{ report: ShadowReport }>("runShadowMode", undefined, { alone_limit: aloneLimit }, post, { type: "text/csv", text: csv })).report;
   }
 }
 
