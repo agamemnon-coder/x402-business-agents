@@ -80,6 +80,7 @@ export const LEAVE_GRACE_DAYS = 30;
  */
 export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string; what: string }[] = [
   { keys: ["purser.cloud.session", "purser.awl.ov"], store: "sessionStorage", what: "your Purser Cloud sign-in, for this tab only (15 minutes)" },
+  { keys: ["purser.cloud.return"], store: "sessionStorage", what: "the Purser Cloud page you were on when your sign-in ended, to open it again after you sign in (this tab only, same company, 30 minutes; removed when you sign out)" },
   { keys: ["purser.cloud.language", "purser.cloud.slug", "purser.cloud.sb", "purser.cloud.companies", "purser.card-design.*", "purser.ask.panel"], store: "localStorage", what: "your settings: language, last company, sidebar, card design" },
   { keys: ["kit11.view", "kit11.runner", "kit11.runner.offer", "kit11.seq"], store: "localStorage", what: "the approval page's keys on the approver's phone" },
   { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-tour-seen", "purser-try-ops"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
