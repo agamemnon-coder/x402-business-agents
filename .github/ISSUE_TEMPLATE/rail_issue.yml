@@ -1,0 +1,66 @@
+# A problem on one payment rail as a form (3 December): which rail, where Purser ran, what happened against what was
+# expected, the proposal or payout it concerns, and a required promise that no key, token or real account number is in
+# it. Every rail here is a sandbox, a testnet or a file Purser writes: test money only. A suspected double payment, a
+# payment without the CFO's signature or one company seeing another's data is a vulnerability: the private route
+# (SECURITY.md), never this form.
+name: Rail problem
+description: A payment rail (Airwallex, Alta, Visa via Airi, T:0, a SEPA file) did not behave as the docs say
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Test money only**: every rail Purser calls is a sandbox or a testnet. **A vulnerability is never a public issue** (a payment made twice, paid without the CFO's passkey signature, or another company's data shown): report it privately ([SECURITY.md](https://github.com/agamemnon-coder/x402-business-agents/blob/main/SECURITY.md)). Never paste a key, token, webhook secret, password or real account number.
+  - type: dropdown
+    id: rail
+    attributes:
+      label: Rail
+      options:
+        - Airwallex sandbox
+        - Alta testnet
+        - Visa via Airi sandbox
+        - T:0 sandbox ledger
+        - SEPA bank file
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      description: "Purser Cloud (the hosted Worker, /v1), the runner (an npm run command from this repository against the sandbox), or offline (the fakes, the demo, a test)."
+      options:
+        - Purser Cloud
+        - runner
+        - offline
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: "The output, the rail's answer or the screen as it was (text rather than a screenshot where you can), and the commit or `build.sha` from /v1/health. Redact as below."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What the docs say should have happened, with a link to the page if you have one.
+    validations:
+      required: true
+  - type: input
+    id: reference
+    attributes:
+      label: Proposal or payout id
+      description: "Purser's own id (a proposal such as P-0002, an invoice such as AP-…, or the payout's request id), never a bank account number or a card number."
+      placeholder: "for example P-0002"
+    validations:
+      required: true
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Nothing secret or real in this report
+      options:
+        - label: I pasted no key, token, webhook secret, password or real account number (IBAN, card, wallet seed); amounts and names are test data.
+          required: true

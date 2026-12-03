@@ -1,0 +1,44 @@
+# The setup for GitHub's Copilot coding agent (3 December): GitHub runs the job named copilot-setup-steps before the
+# agent starts, so the agent's environment has what CLAUDE.md asks for before a push: Node at .nvmrc, the lockfile's
+# dependencies (npm ci), and the tools a few tests need beside Node, installed by the dev container's own script at CI's
+# pins (.devcontainer/tools.sh: Playwright's Chromium for test/airi-hosted-checkout.test.ts and the browser checks, OPA
+# by version and SHA-256 for test/policy-rego.test.ts, xmllint for test/iso20022.test.ts). No secret and no key: the
+# tests fake every partner (test/fakes/). Test money only.
+#
+# It also runs on a push or pull request that changes this file, and by hand, so a broken setup shows here first.
+# GitHub reads only the job's steps, permissions, runs-on, services, snapshot and timeout-minutes (at most 59).
+name: copilot-setup-steps
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+  workflow_dispatch:
+permissions: {}
+jobs:
+  # The name GitHub's Copilot coding agent looks for; it must stay copilot-setup-steps.
+  copilot-setup-steps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Chromium (with its system libraries), OPA checked against its SHA-256, xmllint; the pins CI uses
+      # (test/devcontainer.test.ts holds them equal to ci.yml's).
+      - name: Test tools (Chromium, OPA, xmllint)
+        run: bash .devcontainer/tools.sh

@@ -381,6 +381,34 @@ describe("every install in the workflows is pinned", () => {
   });
 });
 
+// 3 Dec: GitHub's Copilot coding agent runs the job named copilot-setup-steps before it starts. It reads only the
+// repository, installs from the lockfile and the dev container's pinned tools, and uses no secret.
+describe("the Copilot coding agent's setup", () => {
+  const f = "copilot-setup-steps.yml";
+  const text = read(`${WF}/${f}`);
+  const wf = parsed(f);
+
+  it("is one job named copilot-setup-steps, read-only, under GitHub's 59-minute limit", () => {
+    expect(Object.keys(wf.jobs)).toEqual(["copilot-setup-steps"]);
+    const j = wf.jobs["copilot-setup-steps"]! as Job & { "timeout-minutes"?: number };
+    expect(j.permissions).toEqual({ contents: "read" });
+    expect(text).toMatch(/^permissions: \{\}$/m);
+    expect(j["timeout-minutes"]).toBeLessThanOrEqual(59);
+  });
+
+  it("hardens the runner, checks out without credentials, runs Node from .nvmrc with npm's cache, npm ci, then the dev container's tools", () => {
+    const steps = wf.jobs["copilot-setup-steps"]!.steps!;
+    expect(steps.map((s) => s.uses?.replace(/@.*/, "") ?? s.run)).toEqual(["step-security/harden-runner", "actions/checkout", "actions/setup-node", "npm ci", "bash .devcontainer/tools.sh"]);
+    for (const s of steps.filter((x) => x.uses)) expect(s.uses).toMatch(/@[0-9a-f]{40}$/);
+    // The same pins as ci.yml, not new ones.
+    for (const s of steps.filter((x) => x.uses)) expect(ci).toContain(`uses: ${s.uses}`);
+    expect(steps[0]!.with).toEqual({ "egress-policy": "audit" });
+    expect(steps[1]!.with).toEqual({ "persist-credentials": false });
+    expect(steps[2]!.with).toEqual({ "node-version-file": ".nvmrc", cache: "npm" });
+    expect(text).not.toMatch(/secrets\.|\$\{\{\s*github\.token/);
+  });
+});
+
 // 30 Nov: the Python client on every Python its package says it supports.
 describe("the Python client's versions", () => {
   it("requires Python 3.10 or later, says 1.x is stable, and CI runs its tests on 3.10 to 3.14 with a pinned setup-python", () => {
