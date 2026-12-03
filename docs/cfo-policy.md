@@ -236,7 +236,7 @@ payee or to payees that are one payee in disguise:
 |---|---|
 | Setting | `ap.structuring_hours`: 24, 48, 72, 168, 336 or 720 hours. **Default 72.** Shown with the limit to pay alone. |
 | What is added up | Every payment approved within the window (by code alone or by a person), each at or below the limit, in the limit's currency, on Purser's own clock (when it was approved). |
-| To whom | This payee; any payee paid to the same account (the account's stored hash); any payee at the same bank and branch (the IBAN's national bank and branch codes, a UK sort code, a US routing number); and, when this payee was added within the window, every other payee added within the window. |
+| To whom | This payee; any payee paid to the same account (the account's stored hash); and, when this payee was added within the window, every other payee added within the window. Not a bank or branch: an NL IBAN carries only the bank code and a DE bank code or UK sort code often names a whole bank or a big branch, so every supplier at one bank would be one cluster. |
 | What happens | When the total with this payment passes the limit (integer cents), it is not paid alone: it waits for the CFO's Face ID, with the reason, recorded as `payment.structuring_held`. |
 | Where | `approveWithinLimit`, the one place code approves a payment without a person, on the runner and in Purser Cloud's engine alike, through one pure function (`src/policy/structuringCore.ts`). Each company's ledger is its own: another company's payments never count. |
 

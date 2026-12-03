@@ -6,9 +6,10 @@
 //   the window   the CFO's ap.structuring_hours (default 72), on Purser's own clock: when each payment was approved
 //   counted      every payment approved (by code or by a person) in the window, in the limit's currency, each at or
 //                below the limit (the pattern: each one stays under it); not this payment itself
-//   clusters     this payee itself; any payee paid to the same account (its stored account hash); any payee at the
-//                same bank and branch (the account's bank code and branch, src/policy/structuring.ts bankBranchOf); and,
-//                when this payee was added within the window, every other payee added within the window
+//   clusters     this payee itself; any payee paid to the same account (its stored account hash); and, when this
+//                payee was added within the window, every other payee added within the window. Not a bank or branch:
+//                an NL IBAN carries only the bank code, and a DE bank code or a UK sort code often names a whole bank or
+//                a big branch, so every supplier at one bank would be one cluster and a normal week would go to the CFO.
 //   the rule     when a cluster holds at least one counted payment and its total with this payment passes the limit,
 //                this payment is not paid alone: the CFO signs it
 //
@@ -23,8 +24,6 @@ export interface PayeeProfile {
   payee: string | null;
   /** The SHA-256 the ledger keeps of the payee's account, or null when none is on file. */
   accountSha256: string | null;
-  /** The account's bank and branch (e.g. "DE:37040044", "GB:NWBK:601613", "US:ABA:026009593"), or null when unknown. */
-  bankBranch: string | null;
   /** When the payee (or its current account) was added, in ms since the epoch; null when it predates the record. */
   addedAt: number | null;
 }
@@ -32,7 +31,7 @@ export interface PayeeProfile {
 /** A payment already approved: whom, how much (integer cents, the limit's currency) and when it was approved (ms). */
 export interface WindowPayment extends PayeeProfile { cents: number; at: number }
 
-export type StructuringScope = "same_payee" | "shared_account" | "same_bank_branch" | "new_payees";
+export type StructuringScope = "same_payee" | "shared_account" | "new_payees";
 
 export interface StructuringFinding {
   scope: StructuringScope;
@@ -56,7 +55,7 @@ export interface StructuringInput {
 const cents = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
 
 /** The order clusters are asked in: the narrowest first, so the reason names the plainest pattern that holds it. */
-export const SCOPES: readonly StructuringScope[] = ["same_payee", "shared_account", "same_bank_branch", "new_payees"];
+export const SCOPES: readonly StructuringScope[] = ["same_payee", "shared_account", "new_payees"];
 
 /**
  * The cluster that holds this payment for the CFO, or null. Pure: the same input always gives the same answer.
@@ -73,7 +72,6 @@ export function structuringFinding(a: StructuringInput): StructuringFinding | nu
   const inScope: Record<StructuringScope, (h: WindowPayment) => boolean> = {
     same_payee: (h) => p.payee !== null && h.payee === p.payee,
     shared_account: (h) => p.accountSha256 !== null && h.accountSha256 === p.accountSha256,
-    same_bank_branch: (h) => p.bankBranch !== null && h.bankBranch === p.bankBranch,
     new_payees: (h) => recent(p.addedAt) && recent(h.addedAt),
   };
   for (const scope of SCOPES) {
@@ -90,6 +88,5 @@ export function structuringFinding(a: StructuringInput): StructuringFinding | nu
 export const SCOPE_WORDS: Record<StructuringScope, string> = {
   same_payee: "to the same payee",
   shared_account: "to payees paid to the same bank account",
-  same_bank_branch: "to payees at the same bank and branch",
   new_payees: "to payees all added within the window",
 };

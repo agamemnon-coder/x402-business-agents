@@ -1,7 +1,7 @@
 // Structuring (salami) detection (src/policy/structuringCore.ts, the pure rule; src/policy/structuring.ts, its reading of
 // the ledger; asked by approveWithinLimit in src/policy/approvals.ts, the one place code approves a payment without a
 // person, on the runner and in Purser Cloud's engine alike). Payments each within the limit to pay alone, to one payee or
-// to a cluster of payees (one account, one bank branch, all added recently), whose total within the CFO's window
+// to a cluster of payees (one account, or all added recently), whose total within the CFO's window
 // (ap.structuring_hours, default 72) passes the limit: the next one goes to the CFO, never paid alone. Each refusal has its
 // non-refusal beside it; amounts are integer cents; another company's payments never count. Offline, test money only.
 import { createHash } from "node:crypto";
@@ -13,7 +13,7 @@ import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { approveWithinLimit, createProposal, decide, nextProposalId } from "../src/policy/approvals.js";
 import { loosens } from "../src/policy/loosens.js";
 import { currentPolicy } from "../src/policy/rules.js";
-import { bankBranchOf, STRUCTURING_HELD, structuringHours } from "../src/policy/structuring.js";
+import { STRUCTURING_HELD, structuringHours } from "../src/policy/structuring.js";
 import { structuringFinding, type PayeeProfile, type WindowPayment } from "../src/policy/structuringCore.js";
 import { testCompanyDefaults } from "./support/testDefaults.js";
 
@@ -24,8 +24,8 @@ const LIMIT = { currency: "EUR", amount: "500.00" };
 const sha = (s: string) => createHash("sha256").update(s.replace(/\s+/g, "").toUpperCase()).digest("hex");
 
 describe("the pure rule", () => {
-  const me: PayeeProfile = { payee: "ben:a", accountSha256: "acct-a", bankBranch: "DE:37040044", addedAt: null };
-  const past = (over: Partial<WindowPayment>): WindowPayment => ({ payee: "ben:z", accountSha256: "acct-z", bankBranch: "NL:INGB", addedAt: null, cents: 30_000, at: T0.getTime() - HOUR, ...over });
+  const me: PayeeProfile = { payee: "ben:a", accountSha256: "acct-a", addedAt: null };
+  const past = (over: Partial<WindowPayment>): WindowPayment => ({ payee: "ben:z", accountSha256: "acct-z", addedAt: null, cents: 30_000, at: T0.getTime() - HOUR, ...over });
   const ask = (history: WindowPayment[], cents = 30_000, payment: Partial<typeof me> = {}) =>
     structuringFinding({ payment: { ...me, ...payment, cents }, history, limitCents: 50_000, now: T0.getTime(), windowMs: 72 * HOUR });
 
@@ -35,15 +35,14 @@ describe("the pure rule", () => {
     expect(ask([past({ payee: "ben:z" })])).toBeNull();
   });
 
-  it("a cluster: one account, one bank branch, or payees all added within the window", () => {
+  it("a cluster: one account, or payees all added within the window", () => {
     expect(ask([past({ accountSha256: "acct-a" })])?.scope).toBe("shared_account");
-    expect(ask([past({ bankBranch: "DE:37040044" })])?.scope).toBe("same_bank_branch");
     const fresh = T0.getTime() - 2 * HOUR;
     expect(ask([past({ addedAt: fresh })], 30_000, { addedAt: fresh })?.scope).toBe("new_payees");
-    // Not a cluster: only one of them is new, or neither names an account or branch.
+    // Not a cluster: only one of them is new, or neither names an account.
     expect(ask([past({ addedAt: fresh })])).toBeNull();
     expect(ask([past({ addedAt: T0.getTime() - 100 * HOUR })], 30_000, { addedAt: fresh })).toBeNull();
-    expect(ask([past({ accountSha256: null, bankBranch: null })], 30_000, { accountSha256: null, bankBranch: null })).toBeNull();
+    expect(ask([past({ accountSha256: null })], 30_000, { accountSha256: null })).toBeNull();
   });
 
   it("the window: a payment approved exactly at its start is out, one a millisecond later is in", () => {
@@ -68,19 +67,7 @@ describe("the pure rule", () => {
   });
 
   it("terms that name no payee are no one's: they match no other payment as the same payee (as samePayee)", () => {
-    expect(ask([past({ payee: null, accountSha256: null, bankBranch: null })], 30_000, { payee: null, accountSha256: null, bankBranch: null })).toBeNull();
-  });
-});
-
-describe("the bank and branch of an account", () => {
-  it("from the IBAN's national bank and branch codes, a UK sort code in either form, or a routing number", () => {
-    expect(bankBranchOf("DE89 3704 0044 0532 0130 00")).toBe("DE:37040044");
-    expect(bankBranchOf("DE12370400440000000001")).toBe("DE:37040044");
-    expect(bankBranchOf("FR1420041010050500013M02606")).toBe("FR:2004101005");
-    expect(bankBranchOf("GB33BUKB20201555555555")).toBe("GB:SORT:202015");
-    expect(bankBranchOf("GB:202015:55555555")).toBe("GB:SORT:202015");
-    expect(bankBranchOf({ country: "US", routingType: "aba", routingValue: "026009593", accountNumber: "1" })).toBe("US:ABA:026009593");
-    expect(bankBranchOf("not an account")).toBeNull();
+    expect(ask([past({ payee: null, accountSha256: null })], 30_000, { payee: null, accountSha256: null })).toBeNull();
   });
 });
 
@@ -168,12 +155,14 @@ describe("approveWithinLimit: structuring across a cluster of payees", () => {
     expect(alone(db, "ben_b", "300.00", at(2))).toMatchObject({ ok: false, code: "structuring", reason: expect.stringMatching(/to payees paid to the same bank account/) });
   });
 
-  it("two payees at one bank branch: the second goes to the CFO", () => {
+  it("not a cluster: two payees at the same bank code with different accounts, both on file longer than the window", () => {
+    // Every supplier at one bank (an NL IBAN names only the bank, INGB here) is not one payee: each is paid alone.
     const db = world();
-    payee(db, "ben_a", "DE89370400440532013000");
-    payee(db, "ben_b", "DE12370400440000000001");
+    payee(db, "ben_a", "NL69INGB0123456789", { addedAt: at(-500) });
+    payee(db, "ben_b", "NL20INGB0001234567", { addedAt: at(-400) });
     expect(alone(db, "ben_a", "300.00", at(0))).toEqual({ ok: true });
-    expect(alone(db, "ben_b", "300.00", at(2))).toMatchObject({ ok: false, code: "structuring", reason: expect.stringMatching(/same bank and branch/) });
+    expect(alone(db, "ben_b", "300.00", at(2))).toEqual({ ok: true });
+    expect(held(db)).toEqual([]);
   });
 
   it("new payees, each added within the window, at different banks: the second goes to the CFO", () => {
