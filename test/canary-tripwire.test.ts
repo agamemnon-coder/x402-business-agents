@@ -19,7 +19,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { health } from "../src/ops/health.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
-import { approveWithinLimit, beginExecution, createProposal, decide, nextProposalId, ProposalRefused } from "../src/policy/approvals.js";
+import { approveWithinLimit, beginExecution, createProposal, decide, nextProposalId, ProposalRefused, resuming } from "../src/policy/approvals.js";
 import { CANARY_TRIPPED, canaryIn, canaryInText, canaryOfTerms, tripCanary } from "../src/policy/canary.js";
 import { hashFirst } from "../src/policy/hashFirst.js";
 import { requestPayeeChange } from "../src/policy/payeeChange.js";
@@ -234,6 +234,37 @@ describe("a canary in a payment proposal (the Payer's, or anyone's)", () => {
     expect(() => beginExecution(db, p.proposal_id, () => { ran++; }, NOW)).toThrow(/canary_tripped/);
     expect(ran).toBe(0);
     expect(db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(p.proposal_id)).toEqual({ status: "APPROVED" });
+  });
+});
+
+describe("a restart's resume of an action whose payee became a canary", () => {
+  /** An action of `kind` begun (EXECUTING) to an ordinary payee, whose account on file is then a canary's, resumed. */
+  function resumedWithCanary(kind: string) {
+    const db = openDb(":memory:");
+    onFile(db, "DE44500105175407324931");
+    const p = createProposal(db, { terms: { ...payment(db, {}), kind } as Terms, createdBy: "payer" }, NOW);
+    decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, NOW);
+    beginExecution(db, p.proposal_id, () => {}, NOW);
+    db.prepare("UPDATE beneficiaries SET iban_sha256 = ? WHERE beneficiary_id = 'ben_kanarie'").run(sha(DE.value));
+    resuming.add(db, p.proposal_id);
+    return { db, id: p.proposal_id, done: () => resuming.delete(db, p.proposal_id) };
+  }
+
+  it("a kind whose executor does not ask at every create (here a refund batch) is refused outright, by hashFirst and the guard", () => {
+    const { db, id, done } = resumedWithCanary("refund_batch");
+    try {
+      expect(() => hashFirst(db, id, NOW)).toThrow(/canary_tripped/);
+      expect(() => beginExecution(db, id, () => {}, NOW)).toThrow(/canary_tripped/);
+    } finally { done(); }
+  });
+
+  it("an invoice or supplier payment goes on, so its lookup by request id runs; the trip is recorded and its create refuses (test/canary-resume.test.ts)", () => {
+    const { db, id, done } = resumedWithCanary("supplier_payment");
+    try {
+      expect(() => hashFirst(db, id, NOW)).not.toThrow();
+      expect(beginExecution(db, id, () => {}, NOW)).toMatchObject({ kind: "supplier_payment" });
+      expect(trips(db).map((t) => t.where)).toEqual(["execution (before any outside call)", "execution"]);
+    } finally { done(); }
   });
 });
 

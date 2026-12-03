@@ -35,6 +35,7 @@ import type { AirwallexRail } from "../airwallex/port.js";
 import { batchTransferOn, BATCH_TRANSFER_FLAG, type AwxBatch, type AwxBatchItem, type BatchItemIn, type BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { describeTransferStatus } from "../airwallex/approvals.js";
 import { holdReason, payeeReason } from "./invoicePayment.js";
+import { canaryHoldWords } from "../policy/canary.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 
 export interface OneBatchResult {
@@ -180,7 +181,9 @@ const GOING = new Set(["IN_APPROVAL", "SCHEDULED", "OVERDUE", "BOOKING", "BOOKED
 
 /** Why one line must not be submitted now (the holds, the payee, its expiry), or null. Checked again just before submit. */
 function lineRefusalNow(db: DB, l: Line, at: Date): string | null {
-  const held = holdReason(db, l.terms, at) ?? payeeReason(db, l.terms);
+  // The canary tripwire (src/policy/canary.ts) per line, last of all: its payee and its own document, also a trip recorded
+  // after the line began (a resume at DRAFTING, or one that lands between the lines' guards and the submit).
+  const held = holdReason(db, l.terms, at) ?? payeeReason(db, l.terms) ?? canaryHoldWords(db, l.terms);
   if (held) return `${l.proposal_id}: ${held}`;
   if (Date.parse(l.terms.expires_at) <= at.getTime()) return `${l.proposal_id} ran out at ${l.terms.expires_at}; approval void`;
   return null;
