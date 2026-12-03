@@ -432,14 +432,16 @@ CREATE TABLE IF NOT EXISTS bank_files (
 -- camt.053 reconciliation (src/payouts/statementRecon.ts): what the company's bank says it booked for the bank files
 -- above. A statement only records and flags: it never moves money, never resends a file, never changes a payout row or
 -- terms. One row per statement file imported (its SHA-256: the same file again changes nothing) and one row per entry
--- line with its outcome (booked, pending, returned, or a flag); an entry seen in an earlier statement is not recorded
--- twice. Full IBANs are not kept here: the counterparty's last four only.
+-- line with its outcome (booked, pending, returned, or a flag); an entry seen in an earlier statement with the same
+-- content (content_sha256) is not recorded twice, and one restated with other content is recorded as a flag beside it.
+-- Who imported it is kept (imported_by). Full IBANs are not kept here: the counterparty's last four only.
 CREATE TABLE IF NOT EXISTS bank_statements (
   statement_sha256 TEXT PRIMARY KEY,
   msg_id TEXT NOT NULL,
   version TEXT NOT NULL,
   iban_last4 TEXT NOT NULL,
   lines INTEGER NOT NULL,
+  imported_by TEXT NOT NULL,
   imported_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS bank_statement_entries (
@@ -450,9 +452,10 @@ CREATE TABLE IF NOT EXISTS bank_statement_entries (
   end_to_end_id TEXT,
   request_id TEXT REFERENCES transfers(request_id),
   proposal_id TEXT REFERENCES proposals(proposal_id),
-  outcome TEXT NOT NULL CHECK (outcome IN ('booked', 'pending', 'returned', 'amount_mismatch', 'currency_mismatch', 'unknown_end_to_end_id', 'duplicate_booking', 'iban_mismatch')),
+  outcome TEXT NOT NULL CHECK (outcome IN ('booked', 'pending', 'returned', 'amount_mismatch', 'currency_mismatch', 'unknown_end_to_end_id', 'duplicate_booking', 'iban_mismatch', 'return_reversed', 'conflicting_restatement')),
   entry_status TEXT NOT NULL CHECK (entry_status IN ('BOOK', 'PDNG', 'INFO')),
   credit_debit TEXT NOT NULL CHECK (credit_debit IN ('CRDT', 'DBIT')),
+  reversal INTEGER NOT NULL CHECK (reversal IN (0, 1)),
   amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
   currency TEXT NOT NULL,
   expected_amount_cents INTEGER,
@@ -461,6 +464,7 @@ CREATE TABLE IF NOT EXISTS bank_statement_entries (
   iban_last4 TEXT,
   remittance TEXT NOT NULL,
   detail TEXT NOT NULL,
+  content_sha256 TEXT NOT NULL,
   recorded_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS bank_statement_entries_e2e ON bank_statement_entries (end_to_end_id, credit_debit, entry_status);

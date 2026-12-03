@@ -14,7 +14,9 @@ export type Actor =
   | "system" | "claude" | "sourcing" | "support" | "treasury" | "customer"
   | "human" | "owner-signer" | "awx-executor" | "checker" | "payer" // the last two: the payables agents (src/ap/*Agent.ts)
   // An outside agent connected through the agent API (P1).
-  | `ext:${string}` | "controller" | "books";
+  | `ext:${string}` | "controller" | "books"
+  // The runner's command line, run by a person on the company's own machine (npm run camt053).
+  | "cli";
 export const GENESIS = "0".repeat(64);
 
 /** A stored row, as in the table and in audit.jsonl. */

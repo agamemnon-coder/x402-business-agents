@@ -273,7 +273,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     dossier: async (id) => host.dossier(id),
     dossierPdf: async (id) => host.dossierPdf(id),
     shadow: async (csv, o) => host.shadow(csv, o),
-    importBankStatement: async (xml) => host.importBankStatement(xml),
+    importBankStatement: async (xml, by) => host.importBankStatement(xml, by),
     // The object does this itself (it must also forget this host); here for the interface's sake.
     wipe: async () => { await storage.deleteAll(); },
   };

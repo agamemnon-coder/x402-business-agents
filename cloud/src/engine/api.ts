@@ -16,7 +16,7 @@ import type { AwxView } from "../../../src/engine/awxActions.js";
 import type { CheckpointHealth } from "../../../src/audit/checkpointer.js";
 import type { PaymentDossier } from "../../../src/dossier/dossier.js";
 import type { ShadowReport } from "../../../src/shadow/replay.js";
-import type { ImportResult } from "../../../src/payouts/statementRecon.js";
+import type { ImportBy, ImportResult } from "../../../src/payouts/statementRecon.js";
 import type { ConfirmationMessage } from "../alerts.js";
 
 export type { AwxView, BankFileView, NameCheckView, PasskeyFinished };
@@ -188,9 +188,10 @@ export interface EngineApi {
    * camt.053 reconciliation (src/payouts/statementRecon.ts): a statement of the company's own bank account, each debit
    * matched to a FILED bank file payout only on the exact EndToEndId, amount, currency and creditor IBAN, or flagged.
    * It records and flags only: no money moves, no file is resent, no payout or terms change. The same statement again
-   * changes nothing. A statement it cannot read, or of another account, comes back refused.
+   * changes nothing. A statement it cannot read, or of another account, comes back refused. `by`: the caller (a person
+   * or a key of this company), named on every audit row.
    */
-  importBankStatement(xml: string): Promise<ImportResult>;
+  importBankStatement(xml: string, by: ImportBy): Promise<ImportResult>;
 }
 
 /**

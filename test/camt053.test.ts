@@ -8,83 +8,42 @@
 // same file writes a row; or if another company's payout is ever matched.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ibanSha } from "../src/agents/invoice.js";
 import { openDb, type DB } from "../src/db/open.js";
-import type { PayeeCheck } from "../src/lib/terms.js";
-import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
-import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
-import { challengeFor } from "../src/passkey/webauthn.js";
-import { bankFileIds, executeBankFile, proposeBankFilePayment } from "../src/payouts/bankFile.js";
 import { CAMT053_MAX_BYTES, Camt053Refused, parseCamt053 } from "../src/payouts/camt053.js";
-import { importBankStatement, statementReport, type StatementImport } from "../src/payouts/statementRecon.js";
-import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { importBankStatement, statementReport, type ImportBy, type StatementImport } from "../src/payouts/statementRecon.js";
+import { bankFileCompany, COMPANY_IBAN, fill, filedBankPayout, OTHER_COMPANY_IBAN, STRANGER_IBAN, SUPPLIER_IBAN } from "./support/bankFileLedger.js";
 
-const RP = "purser.example";
-const ORIGIN = `https://${RP}`;
 const NOW = new Date("2026-12-02T10:00:00Z");
 const LATER = new Date("2026-12-04T07:00:00Z");
-// Documentation IBANs only (ISO 13616 / ECBS examples), valid by mod-97, belonging to no account of anyone's here.
-const SUPPLIER_IBAN = "DE89370400440532013000";
-const COMPANY_IBAN = "NL91ABNA0417164300";
-const OTHER_COMPANY_IBAN = "BE68539007547034";
-const STRANGER_IBAN = "GB29NWBK60161331926819";
+const CLI: ImportBy = { kind: "cli", id: null };
 
 const DEBIT = readFileSync(new URL("./fixtures/camt053/statement-debit.xml", import.meta.url), "utf8");
 const RETURN = readFileSync(new URL("./fixtures/camt053/statement-return.xml", import.meta.url), "utf8");
 const XXE = readFileSync(new URL("./fixtures/camt053/statement-xxe.xml", import.meta.url), "utf8");
 
-let tickets = 0;
-let counter = 0;
-const item = (kind: InboxItem["kind"], body: unknown, proposalId: string | null = null): InboxItem =>
-  ({ ticket: `t-${++tickets}`, kind, proposal_id: proposalId, body: JSON.stringify(body), received_at: NOW.toISOString() });
-const check = (): PayeeCheck => ({ result: "match", checked_at: "2026-12-02T09:30:00Z", provider_ref: "vop-test-0001" });
-
 /** A company's ledger with its own account for bank files, the supplier on file, its invoice as read and a passkey. */
-async function ledger(ownIban = COMPANY_IBAN): Promise<{ db: DB; phone: FakeAuthenticator }> {
+async function ledger(ownIban = COMPANY_IBAN): Promise<{ db: DB }> {
   const db = openDb(":memory:");
-  const set = (k: string, v: string) => db.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)").run(k, v, NOW.toISOString());
-  set("bank_file.debtor_name", "Northwind Outdoor B.V.");
-  set("bank_file.debtor_iban", ownIban);
-  set("bank_file.debtor_bic", "ABNANL2A");
-  set("approval.confirmation", "opted_out");
-  db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben-1', 'Bergtex Textil GmbH', '3000', ?, 'COBADEFFXXX', 'EUR', 'LOCAL')").run(ibanSha(SUPPLIER_IBAN));
-  const inv = { invoice_no: "BTX-2026-12", vendor: "Bergtex Textil GmbH", amount: "1850.00", currency: "EUR", due_date: "2026-12-10", iban: SUPPLIER_IBAN, bic: "COBADEFFXXX", reference: "RF18 BTX 2026 12" };
-  db.prepare("INSERT INTO invoices (invoice_no, vendor, amount, currency, due_date, iban_sha256, bic, beneficiary_id, doc_sha256, extracted_json, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'ben-1', 'd', ?, 'RECEIVED')")
-    .run(inv.invoice_no, inv.vendor, inv.amount, inv.currency, inv.due_date, ibanSha(SUPPLIER_IBAN), inv.bic, JSON.stringify(inv));
-  const phone = new FakeAuthenticator();
-  const { window, code } = openEnrolment(db, { rpId: RP, origin: ORIGIN }, NOW);
-  const r = await processRegistration(db, item("registration", { code, credential: phone.register({ challenge: window.challenge, origin: ORIGIN, rpId: RP }) }), { label: "max" }, NOW);
-  expect(r.status).toBe("pending");
-  confirmPasskey(db, fingerprintOf(phone.spkiSha256), NOW);
-  return { db, phone };
+  await bankFileCompany(db, NOW, ownIban);
+  return { db };
 }
 
 /** A ledger with one bank file payout FILED: proposed, signed with the CFO's passkey and executed. */
 async function filed(ownIban = COMPANY_IBAN): Promise<{ db: DB; e2e: string; requestId: string; proposalId: string }> {
-  const { db, phone } = await ledger(ownIban);
-  const out = proposeBankFilePayment(db, { invoiceNo: "BTX-2026-12", payeeCheck: check() }, NOW);
-  if (out.kind !== "proposed") throw new Error(out.reason);
-  const { proposal_id: id, terms_sha256: hash } = out.proposal;
-  const a = await processAssertion(db, item("assertion", { proposal_id: id, terms_sha256: hash, credential: phone.sign({ challenge: challengeFor(hash), origin: ORIGIN, rpId: RP, counter: ++counter }) }, id), NOW);
-  expect(a.status).toBe("approved");
-  const f = await executeBankFile(db, id, NOW);
-  const e2e = bankFileIds(f.terms_sha256, f.request_id).endToEndId;
-  expect(f.xml).toContain(`<EndToEndId>${e2e}</EndToEndId>`);
-  return { db, e2e, requestId: f.request_id, proposalId: id };
+  const db = openDb(":memory:");
+  const phone = await bankFileCompany(db, NOW, ownIban);
+  const f = await filedBankPayout(db, phone, NOW);
+  expect((db.prepare("SELECT xml FROM bank_files").get() as { xml: string }).xml).toContain(`<EndToEndId>${f.e2e}</EndToEndId>`);
+  return { db, ...f };
 }
 
-type Fill = { MSG_ID?: string; ACCOUNT?: string; CCY?: string; AMOUNT?: string; STATUS?: string; REF?: string; E2E: string; CREDITOR_IBAN?: string };
-const fill = (template: string, f: Fill): string => {
-  const v: Required<Fill> = { MSG_ID: "STMT-MSG-0001", ACCOUNT: COMPANY_IBAN, CCY: "EUR", AMOUNT: "1850.00", STATUS: "BOOK", REF: "BANKREF-OUT-0001", CREDITOR_IBAN: SUPPLIER_IBAN, ...f };
-  return template.replace(/\{\{([A-Z_0-9]+)\}\}/g, (whole, k: string) => (k in v ? v[k as keyof Fill] : whole));
-};
-const imported = (db: DB, xml: string | Uint8Array, at = LATER): StatementImport => {
-  const r = importBankStatement(db, xml, at);
+const imported = (db: DB, xml: string | Uint8Array, at = LATER, by: ImportBy = CLI): StatementImport => {
+  const r = importBankStatement(db, xml, by, at);
   if (!r.ok) throw new Error(`${r.code}: ${r.reason}`);
   return r.import;
 };
 const refusal = (db: DB, xml: string | Uint8Array): { code: string; reason: string } => {
-  const r = importBankStatement(db, xml, LATER);
+  const r = importBankStatement(db, xml, CLI, LATER);
   if (r.ok) throw new Error("imported, expected a refusal");
   return r;
 };
@@ -227,13 +186,74 @@ describe("camt.053: what the bank booked, matched only on the exact EndToEndId, 
     expect(imported(db3, fill(RETURN, { E2E: e3, STATUS: "PDNG" })).lines[0]!.outcome).toBe("pending");
   });
 
-  it("reads a reversed debit (RvslInd) as money back, never as the payout booked", async () => {
-    const { db, e2e } = await filed();
-    const reversed = fill(DEBIT, { E2E: e2e }).replace("<CdtDbtInd>DBIT</CdtDbtInd>\n        <Sts>", "<CdtDbtInd>DBIT</CdtDbtInd>\n        <RvslInd>true</RvslInd>\n        <Sts>");
-    expect(reversed).toContain("<RvslInd>true</RvslInd>");
+  // camt.053 CdtDbtInd is the entry's own direction; RvslInd says it reverses an earlier one (ISO 20022: "CRDT and
+  // RvslInd true: the original operation was a debit").
+  const withEntry = (xml: string, direction: "CRDT" | "DBIT", reversal: boolean) =>
+    xml.replace("<CdtDbtInd>DBIT</CdtDbtInd>\n        <Sts>", `<CdtDbtInd>${direction}</CdtDbtInd>\n        ${reversal ? "<RvslInd>true</RvslInd>\n        " : ""}<Sts>`);
+
+  it("reads a credit reversing the payout's debit (CRDT, RvslInd) as returned, after the booking: never a duplicate booking", async () => {
+    const { db, e2e, requestId } = await filed();
+    expect(imported(db, fill(DEBIT, { E2E: e2e })).lines[0]!.outcome).toBe("booked");
+    const state = moneyState(db);
+    const reversed = withEntry(fill(DEBIT, { E2E: e2e, REF: "BANKREF-RVSL-0001", MSG_ID: "STMT-RVSL" }), "CRDT", true);
+    expect(reversed).toContain("<CdtDbtInd>CRDT</CdtDbtInd>\n        <RvslInd>true</RvslInd>");
     const r = imported(db, reversed);
-    expect(r.lines[0]).toMatchObject({ outcome: "returned", credit_debit: "CRDT", return_reason: null });
-    expect(r.lines[0]!.detail).toMatch(/^reversed by the bank/);
+    expect(r.lines[0]).toMatchObject({ outcome: "returned", credit_debit: "CRDT", reversal: 1, request_id: requestId, return_reason: null, iban_last4: "3000" });
+    expect(r.lines[0]!.detail).toMatch(/^reversed by the bank: the money came back/);
+    expect(events(db)).not.toContain("bank_statement.duplicate_booking");
+    expect(moneyState(db)).toBe(state);
+  });
+
+  it("flags a debit reversing an earlier credit (DBIT, RvslInd) as return_reversed: the payout may stand, never 'not paid'", async () => {
+    const { db, e2e, requestId } = await filed();
+    imported(db, fill(DEBIT, { E2E: e2e }));
+    imported(db, fill(RETURN, { E2E: e2e, STATUS: "BOOK", REF: "BANKREF-RTN-0001", MSG_ID: "STMT-RTN" }));
+    const r = imported(db, withEntry(fill(DEBIT, { E2E: e2e, REF: "BANKREF-RVSL-0002", MSG_ID: "STMT-RVSL2" }), "DBIT", true));
+    expect(r.lines[0]).toMatchObject({ outcome: "return_reversed", credit_debit: "DBIT", reversal: 1, request_id: requestId });
+    expect(r.lines[0]!.detail).toContain("Do not pay again");
+    expect(r.lines[0]!.detail).not.toMatch(/not paid|new proposal/);
+    expect(statementReport(r)).toMatch(/^! {2}return_reversed:/m);
+    // It is not the payout booked again: a debit reversal never counts as a second booking.
+    expect(events(db)).not.toContain("bank_statement.duplicate_booking");
+    // And an unknown EndToEndId stays unknown, reversal or not.
+    const other = (e2e[0] === "a" ? "b" : "a") + e2e.slice(1);
+    expect(imported(db, withEntry(fill(DEBIT, { E2E: other, REF: "BANKREF-RVSL-0003", MSG_ID: "STMT-RVSL3" }), "DBIT", true)).lines[0]!.outcome).toBe("unknown_end_to_end_id");
+  });
+
+  it("flags a later statement that restates an entry with other content (conflicting_restatement); the first record stands", async () => {
+    const { db, e2e, requestId } = await filed();
+    const first = imported(db, fill(DEBIT, { E2E: e2e })).lines[0]!;
+    expect(first.outcome).toBe("booked");
+    const restated = imported(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1850.01", MSG_ID: "STMT-MSG-0002" }));
+    expect(restated.seen_before).toBe(0);
+    expect(restated.lines[0]).toMatchObject({ outcome: "conflicting_restatement", request_id: requestId, amount_cents: 185001, entry_ref: "BANKREF-OUT-0001" });
+    expect(restated.lines[0]!.detail).toContain("recorded before (booked)");
+    const stored = db.prepare("SELECT outcome, amount_cents FROM bank_statement_entries WHERE entry_key = ?").get(first.entry_key);
+    expect(stored).toEqual({ outcome: "booked", amount_cents: 185000 });
+    expect(events(db)).toContain("bank_statement.conflicting_restatement");
+    expect(events(db)).not.toContain("bank_statement.duplicate_booking");
+    // The same restatement again, in yet another file: recorded once.
+    const third = imported(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1850.01", MSG_ID: "STMT-MSG-0003" }));
+    expect(third.lines).toEqual([]);
+    expect(third.seen_before).toBe(1);
+    // Another counterparty under the same reference is a restatement too.
+    expect(imported(db, fill(DEBIT, { E2E: e2e, CREDITOR_IBAN: STRANGER_IBAN, MSG_ID: "STMT-MSG-0004" })).lines[0]!.outcome).toBe("conflicting_restatement");
+  });
+
+  it("names who imported a statement on every audit row and on the statement: the command line, a person, a key", async () => {
+    const { db, e2e } = await filed();
+    imported(db, fill(DEBIT, { E2E: e2e }));
+    imported(db, fill(RETURN, { E2E: e2e, STATUS: "BOOK", REF: "R-2", MSG_ID: "M-2" }), LATER, { kind: "session", id: "u_cfo_1" });
+    imported(db, fill(DEBIT, { E2E: e2e, STATUS: "PDNG", REF: "R-3", MSG_ID: "M-3" }), LATER, { kind: "key", id: "k_erp_1" });
+    importBankStatement(db, XXE, { kind: "key", id: "k_erp_1" }, LATER);
+    const rows = db.prepare("SELECT actor, event, payload_json FROM audit_log WHERE event LIKE 'bank_statement.%' ORDER BY seq").all() as { actor: string; event: string; payload_json: string }[];
+    expect(rows.map((r) => [r.actor, r.event, (JSON.parse(r.payload_json) as { by: string }).by])).toEqual([
+      ["cli", "bank_statement.booked", "cli"], ["cli", "bank_statement.imported", "cli"],
+      ["human", "bank_statement.returned", "session:u_cfo_1"], ["human", "bank_statement.imported", "session:u_cfo_1"],
+      ["system", "bank_statement.pending", "key:k_erp_1"], ["system", "bank_statement.imported", "key:k_erp_1"],
+      ["system", "bank_statement.refused", "key:k_erp_1"],
+    ]);
+    expect((db.prepare("SELECT imported_by FROM bank_statements ORDER BY rowid").all() as { imported_by: string }[]).map((r) => r.imported_by)).toEqual(["cli", "session:u_cfo_1", "key:k_erp_1"]);
   });
 
   it("never matches another company's payout: its statement is refused whole, and its EndToEndId is unknown here", async () => {
@@ -290,8 +310,51 @@ describe("camt.053 is read strictly: a statement is untrusted data", () => {
     expect(count(db, "bank_statement_entries")).toBe(0);
   });
 
-  it("refuses a statement with no company account set, and one of a foreign account", async () => {
+  it("refuses a statement while the company has no own account for bank files", async () => {
     const db = openDb(":memory:");
     expect(refusal(db, fill(DEBIT, { E2E: "x" })).code).toBe("no_account");
+  });
+
+  it("refuses the same bank reference twice in one document, also across two statement blocks", async () => {
+    const { db, e2e } = await filed();
+    const one = fill(DEBIT, { E2E: e2e });
+    const stmt = /<Stmt>[\s\S]*?<\/Stmt>/.exec(one)![0];
+    const twoBlocks = one.replace(stmt, stmt + stmt.replace("<Id>STMT-2026-12-04</Id>", "<Id>STMT-2026-12-04-B</Id>"));
+    const r = refusal(db, twoBlocks);
+    expect(r.code).toBe("invalid");
+    expect(r.reason).toContain("appears twice in the document");
+    expect(count(db, "bank_statement_entries")).toBe(0);
+  });
+
+  it("decides inside its transaction: an import that finds the file recorded by another one meanwhile records nothing", async () => {
+    const { db, e2e } = await filed();
+    const xml = fill(DEBIT, { E2E: e2e });
+    const first = imported(db, xml);
+    const rows = [count(db, "bank_statements"), count(db, "bank_statement_entries"), count(db, "audit_log")];
+    // The other import commits between this one's first look (made to miss here) and its transaction.
+    let missed = false;
+    const prepare = db.prepare.bind(db);
+    const racing = Object.create(db) as DB;
+    racing.prepare = ((sql: string) => {
+      if (!missed && sql.startsWith("SELECT msg_id, version, iban_last4 FROM bank_statements")) { missed = true; return { get: () => undefined }; }
+      return prepare(sql);
+    }) as DB["prepare"];
+    racing.transaction = db.transaction.bind(db);
+    const r = importBankStatement(racing, xml, CLI, LATER);
+    expect(missed).toBe(true);
+    expect(r.ok && r.import.again).toBe(true);
+    expect(r.ok && r.import.lines).toEqual(first.lines);
+    expect([count(db, "bank_statements"), count(db, "bank_statement_entries"), count(db, "audit_log")]).toEqual(rows);
+  });
+
+  it("turns a write the ledger refuses into a refusal, with nothing recorded: never a crash", async () => {
+    const { db, e2e } = await filed();
+    // Stands in for a concurrent writer's row: the ledger refuses the line's insert.
+    db.exec("CREATE TEMP TRIGGER refuse_line BEFORE INSERT ON bank_statement_entries BEGIN SELECT RAISE(ABORT, 'UNIQUE constraint failed: bank_statement_entries.entry_key'); END;");
+    const r = refusal(db, fill(DEBIT, { E2E: e2e }));
+    expect(r.code).toBe("conflict");
+    expect(count(db, "bank_statements")).toBe(0);
+    expect(count(db, "bank_statement_entries")).toBe(0);
+    expect(events(db)).toEqual(["bank_statement.refused"]);
   });
 });
