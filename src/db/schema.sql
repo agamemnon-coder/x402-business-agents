@@ -429,6 +429,44 @@ CREATE TABLE IF NOT EXISTS bank_files (
   filed_at TEXT NOT NULL
 );
 
+-- camt.053 reconciliation (src/payouts/statementRecon.ts): what the company's bank says it booked for the bank files
+-- above. A statement only records and flags: it never moves money, never resends a file, never changes a payout row or
+-- terms. One row per statement file imported (its SHA-256: the same file again changes nothing) and one row per entry
+-- line with its outcome (booked, pending, returned, or a flag); an entry seen in an earlier statement is not recorded
+-- twice. Full IBANs are not kept here: the counterparty's last four only.
+CREATE TABLE IF NOT EXISTS bank_statements (
+  statement_sha256 TEXT PRIMARY KEY,
+  msg_id TEXT NOT NULL,
+  version TEXT NOT NULL,
+  iban_last4 TEXT NOT NULL,
+  lines INTEGER NOT NULL,
+  imported_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bank_statement_entries (
+  entry_key TEXT PRIMARY KEY,
+  statement_sha256 TEXT NOT NULL REFERENCES bank_statements(statement_sha256),
+  stmt_id TEXT NOT NULL,
+  entry_ref TEXT,
+  end_to_end_id TEXT,
+  request_id TEXT REFERENCES transfers(request_id),
+  proposal_id TEXT REFERENCES proposals(proposal_id),
+  outcome TEXT NOT NULL CHECK (outcome IN ('booked', 'pending', 'returned', 'amount_mismatch', 'currency_mismatch', 'unknown_end_to_end_id', 'duplicate_booking', 'iban_mismatch')),
+  entry_status TEXT NOT NULL CHECK (entry_status IN ('BOOK', 'PDNG', 'INFO')),
+  credit_debit TEXT NOT NULL CHECK (credit_debit IN ('CRDT', 'DBIT')),
+  amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+  currency TEXT NOT NULL,
+  expected_amount_cents INTEGER,
+  booking_date TEXT,
+  return_reason TEXT,
+  iban_last4 TEXT,
+  remittance TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  recorded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bank_statement_entries_e2e ON bank_statement_entries (end_to_end_id, credit_debit, entry_status);
+CREATE TRIGGER IF NOT EXISTS bank_statement_entries_no_update BEFORE UPDATE ON bank_statement_entries
+BEGIN SELECT RAISE(ABORT, 'a statement line is recorded once and never changed'); END;
+
 -- 30 Nov: the company's own key, one per ledger, made with it and never changed. A supplier payout's request id is
 -- derived from it, the bill and the attempt (src/payouts/requestId.ts), so a ledger restored from a backup plans a
 -- payment again under the same request id and Airwallex refuses or adopts the repeat. A backup carries it; another

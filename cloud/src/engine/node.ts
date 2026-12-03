@@ -190,6 +190,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       dossier: async (id) => (await host()).dossier(id),
       dossierPdf: async (id) => (await host()).dossierPdf(id),
       shadow: async (csv, o) => (await host()).shadow(csv, o),
+      importBankStatement: async (xml) => (await host()).importBankStatement(xml),
       wipe: async () => {
         const e = engines.get(tenantId);
         engines.delete(tenantId);
