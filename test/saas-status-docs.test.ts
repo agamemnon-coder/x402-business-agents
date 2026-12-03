@@ -404,7 +404,7 @@ describe("/status against the local relay (src/relay/local.ts): the quiet state 
     const h = await health();
     expect(h.status).toBe(200);
     expect(await h.json()).toEqual({ status: "recorded_demo", words: "Recorded demo · the live runner runs during live runs", runner: "off", alerts: [], checked_at: null, last_sync: null, build: { sha: null, built_at: null }, security: { ok: true } });
-    expect(await shown(html, health)).toEqual({ tone: "quiet", head: "Site up, no live run right now", site: "Up", runner: "Off between runs", sync: "None on record", alarms: "No report on record", agents: null, good: ["st-site"], bad: [] });
+    expect(await shown(html, health)).toEqual({ tone: "quiet", head: "Site up, no live run right now", site: "Up", runner: "Off between runs", sync: "Runner off; none on record", alarms: "No report on record", agents: null, good: ["st-site"], bad: [] });
   });
 
   it("live: a runner syncs, so a live run is in progress and no alarm stands", async () => {
@@ -440,7 +440,7 @@ describe("/status against the relay's own logic at other times (worker/src/core.
     await r.sync();
     r.later(LIVE_RUN_EXPECTED_MS + 1000);
     expect((await r.health()).status).toBe(200);
-    expect(await shown(html, r.health)).toEqual({ tone: "quiet", head: "Site up, no live run right now", site: "Up", runner: "Off between runs", sync: "12 Nov 2026, 09:30 UTC, a dated record of the last live run", alarms: "None at last sync", agents: null, good: ["st-site"], bad: [] });
+    expect(await shown(html, r.health)).toEqual({ tone: "quiet", head: "Site up, no live run right now", site: "Up", runner: "Off between runs", sync: "Runner off; last synced 12 Nov 2026, 09:30 UTC (a dated record, not live)", alarms: "None at last sync", agents: null, good: ["st-site"], bad: [] });
   });
 
   it("quiet, with an alarm that stood at the last sync: named, and not called none", async () => {

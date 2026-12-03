@@ -90,7 +90,8 @@ export const STATUS_JS = `(function () {
       card.setAttribute("data-tone", "quiet");
       put("st-head", "Site up, no live run right now");
       put("st-runner", "Off between runs");
-      put("st-sync", last ? last + ", a dated record of the last live run" : "None on record");
+      // The runner is off: its last sync is an old record, said as one, never as if it were live (production review, 3 Dec).
+      put("st-sync", last ? "Runner off; last synced " + last + " (a dated record, not live)" : "Runner off; none on record");
       put("st-alarms", n ? codes + " (at last sync)" : b.checked_at == null ? "No report on record" : "None at last sync", n ? "bad" : "");
     } else if (ok) {
       card.setAttribute("data-tone", "ok");
