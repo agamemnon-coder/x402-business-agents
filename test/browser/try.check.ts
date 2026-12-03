@@ -405,6 +405,10 @@ for (const [width, height, scheme, path] of [[390, 844, "light", "/try?v=1"], [3
   stand.samplesDelay = 0;
   // A failed read: calm words and Retry; Retry reads them again and the button comes on.
   stand.samplesFail = 1;
+  // Leave the app first: the work screen still saves its state (a poll) and could write it back between a clear and
+  // the next load, which then opens on the work screen instead of the start. On a same-origin page with no app script
+  // the tab's sessionStorage is cleared for good.
+  await page.goto(`${ORIGIN}/favicon.ico`);
   await page.evaluate(() => sessionStorage.clear());
   await page.goto(`${ORIGIN}/try?v=1`);
   await page.waitForSelector(`h1:text-is("${START.heading}")`);
