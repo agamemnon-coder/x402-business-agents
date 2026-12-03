@@ -166,6 +166,23 @@ describe("a company that does not exist, to the caller", () => {
     expect(unknown.json.error).toBe(SIGN_IN_FAILED);
   });
 
+  it("answers a passkey enrolment for it as it answers an unknown enrolment of a real company, and creates nothing", async () => {
+    const p = await person("viewer");
+    const pk = softPasskey();
+    const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
+    const token = "t".repeat(43);
+    const a = pk.assert("0x00", { challenge: signInChallengeFor(token), origin: ORIGIN, rpId: RP });
+    const enrol = (tenant: string) => c.req("POST", "/v1/auth/enrol", { body: { tenant, enrolment_id: "nNoSuchEnrolment", token, credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))), x, y, assertion: assertionOf(a) } });
+    const known = await enrol("acme"), unknown = await enrol("nobody-here");
+    expect(unknown.status).toBe(401);
+    expect(unknown.status).toBe(known.status);
+    const same = (j: Record<string, unknown>) => ({ ...j, request_id: typeof j.request_id === "string" ? "(one per request)" : j.request_id });
+    expect(same(unknown.json)).toEqual(same(known.json));
+    // The owner's passkey and the viewer's: no third.
+    expect(p.userId).toBeTruthy();
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM credentials", []))!.n).toBe(2);
+  });
+
   it("is a closed company too: the same answers, and no sign-in", async () => {
     const p = await person("viewer");
     await c.env.sql.run("UPDATE tenants SET closed_at = ? WHERE slug = 'acme'", [c.clock.now.toISOString()]);

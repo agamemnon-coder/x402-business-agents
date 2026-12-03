@@ -282,3 +282,32 @@ describe("signing in with a linked account", () => {
     await expect(verifyIdToken(idp.fetch, "microsoft", { clientId: "microsoft-client-id", tenant: MS_TENANT }, t, "n", new Date(NOW_S * 1000))).resolves.toMatchObject({ sub: "x" });
   });
 });
+
+// Production review, 3 Dec: a sign-in start for a name that is no company (or a closed one, or the demo) answered 404,
+// so the address listed which companies exist. Now it answers as a company's start does, and can never finish.
+describe("a sign-in start for a company that does not exist", () => {
+  it("answers as a real company's start does, stores nothing, and its finish fails as an expired start's", async () => {
+    const before = (await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM oidc_states", []))!.n;
+    const known = await c.req("POST", "/v1/auth/oidc/google/start", { body: { tenant: "company-a" } });
+    const unknown = await c.req("POST", "/v1/auth/oidc/google/start", { body: { tenant: "nobody-here" } });
+    expect(unknown.status).toBe(known.status);
+    expect(Object.keys(unknown.json).sort()).toEqual(Object.keys(known.json).sort());
+    const ku = new URL(known.json.url as string), uu = new URL(unknown.json.url as string);
+    expect(uu.origin + uu.pathname).toBe(ku.origin + ku.pathname);
+    expect([...uu.searchParams.keys()].sort()).toEqual([...ku.searchParams.keys()].sort());
+    // Only the real company's start was kept.
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM oidc_states", []))!.n).toBe(before + 1);
+    const code = idp.issue("google", unknown.json.url as string, claimsFor("google", "sub-nobody"));
+    const fin = await c.req("POST", "/v1/auth/oidc/google/finish", { body: { code, state: uu.searchParams.get("state"), browser_secret: unknown.json.browser_secret } });
+    expect(fin.status).toBe(400);
+    expect(fin.json.error).toBe("this sign-in was not started in this browser, or it expired; start again");
+    expect(fin.json.session).toBeUndefined();
+  });
+
+  it("is the same for a closed company, and a provider that is off still answers 404 for every name", async () => {
+    await c.env.sql.run("UPDATE tenants SET closed_at = ? WHERE slug = 'company-b'", [c.clock.now.toISOString()]);
+    expect((await c.req("POST", "/v1/auth/oidc/microsoft/start", { body: { tenant: "company-b" } })).status).toBe(200);
+    delete c.env.oidc!.clients.apple;
+    expect((await c.req("POST", "/v1/auth/oidc/apple/start", { body: { tenant: "nobody-here" } })).status).toBe(404);
+  });
+});

@@ -336,6 +336,12 @@ const NO_COMPANY = "";
 /**
  * A sign-in challenge for a company that does not exist or is closed: the same shape as newChallenge's (a "c" id of the
  * same length, 32 random bytes) after the same reads, but stored nowhere, so no sign-in can ever take it.
+ *
+ * What this hides and what it does not: one request, or a few, cannot tell a company from a name that is none (same
+ * status, shape and words; the same queries, less the one insert, so the timing is close, not equal). A flood can:
+ * a company answers 429 once MAX_OPEN_CHALLENGES of its challenges are open (5 minutes each), a decoy never does.
+ * Reaching that takes 200 starts within 5 minutes, past the sign-in limit per address (rate.signInPerMinute), so
+ * several addresses; it is left so, rather than store a row for every name anyone types.
  */
 export async function decoyChallenge(sql: Sql, now: Date): Promise<{ challenge_id: string; challenge: string }> {
   const id = `c${randomToken(12)}`;
@@ -353,6 +359,15 @@ export async function decoyLogin(sql: Sql, challengeId: string, now: Date): Prom
   const iso = now.toISOString();
   await sql.run("UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", [iso, challengeId, NO_COMPANY, iso]);
   throw new AuthError(401, SIGN_IN_FAILED);
+}
+
+/**
+ * A passkey enrolment for a company that does not exist or is closed: the enrolment is looked up as enrolPasskey does
+ * (no row ever matches) and it fails as an unknown enrolment does, with the same 401 and words. Nothing is created.
+ */
+export async function decoyEnrol(sql: Sql, enrolmentId: string): Promise<never> {
+  await sql.first("SELECT user_id, token_sha256 FROM enrolments WHERE tenant_id = ? AND id = ?", [NO_COMPANY, enrolmentId]);
+  throw new AuthError(401, "the enrolment is unknown, used or expired");
 }
 
 export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; secret: string; now: Date; client?: { userAgent: string | null; ip: string | null } }): Promise<{ token: string; role: Role; user_id: string }> {
