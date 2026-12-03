@@ -6,7 +6,7 @@
 
 **What Purser has shipped, what it intends to do next, and what it will not do: November 2026 to the end of 2027.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Latest release notes: v1.7.0](https://img.shields.io/badge/latest_release_notes-v1.7.0-2563eb?style=flat-square&labelColor=0b1730)](docs/releases/v1.7.0.md)&nbsp;[![Versions: SemVer from v1.2.0](https://img.shields.io/badge/versions-SemVer_from_v1.2.0-2563eb?style=flat-square&labelColor=0b1730)](docs/releasing.md)&nbsp;[![Written: 19 Nov 2026](https://img.shields.io/badge/written-19_Nov_2026-475569?style=flat-square&labelColor=0b1730)](#roadmap)&nbsp;[![Real customer money: not yet](https://img.shields.io/badge/real_customer_money-not_yet-be123c?style=flat-square&labelColor=0b1730)](docs/go-live.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Latest release notes: v1.7.1](https://img.shields.io/badge/latest_release_notes-v1.7.1-2563eb?style=flat-square&labelColor=0b1730)](docs/releases/v1.7.1.md)&nbsp;[![Versions: SemVer from v1.2.0](https://img.shields.io/badge/versions-SemVer_from_v1.2.0-2563eb?style=flat-square&labelColor=0b1730)](docs/releasing.md)&nbsp;[![Written: 19 Nov 2026](https://img.shields.io/badge/written-19_Nov_2026-475569?style=flat-square&labelColor=0b1730)](#roadmap)&nbsp;[![Real customer money: not yet](https://img.shields.io/badge/real_customer_money-not_yet-be123c?style=flat-square&labelColor=0b1730)](docs/go-live.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](README.md#built-with)
 
 [Shipped](#shipped-so-far) · [Next](#what-the-project-intends-to-do) · [Not doing](#what-the-project-does-not-intend-to-do)
 
@@ -38,6 +38,7 @@ timeline
   27 Nov 2026 : v1.5.2, v1.5.3 and v1.5.4, fixes and the red-team release
   1 Dec 2026 : v1.6.0, security layers, post-quantum and mutation testing
   2 Dec 2026 : v1.6.1, the lost answer run live and approval resilience : v1.7.0, bank files, approver continuity and AI governance
+  3 Dec 2026 : v1.7.1 notes, bank statement reconciliation, tripwires and agent framework guards
 ```
 
 | Release | Date | What it brought | Notes |
@@ -52,7 +53,8 @@ timeline
 | ✅ `v1.5.1` to `v1.5.4` | 26 and 27 Nov 2026 | Patches: independent-review fixes, the money loop live, the red-team release, the engine's approvals fuzzed | [v1.5.4 notes](docs/releases/v1.5.4.md) |
 | ✅ `v1.6.0` | 1 Dec 2026 | Security layers (restore-safe payout ids, two people for an unusual amount, signed checkpoints in Purser Cloud, sealed secrets, GDPR erasure), post-quantum signatures, mutation testing complete (4,502 of 4,502 caught), the fraud check's recursion fixed | [notes](docs/releases/v1.6.0.md) |
 | ✅ `v1.6.1` | 1 and 2 Dec 2026 | The lost-answer case run live on the Airwallex sandbox, every way an approval can be interrupted written down with its proof, `/mcp` listing its tools without a token, the receipt verifier's base64url fix, dependency advisories; signed tag published 2 Dec | [notes](docs/releases/v1.6.1.md) |
-| ✅ `v1.7.0` | 2 Dec 2026 | The MINOR held back from v1.6.1: for finance teams (a SEPA bank file, a DATEV export, Verification of Payee in the signed terms, KSeF intake, shadow mode, a per-payment dossier, mail authentication), approver continuity (a second key per person, the veto), Purser Cloud's engine resuming after a crash and reconciling hourly, AI governance (models pinned, a change gate, the system card, the MCP approval firewall, erasable model output); signed tag published 2 Dec, the latest release | [notes](docs/releases/v1.7.0.md) |
+| ✅ `v1.7.0` | 2 Dec 2026 | The MINOR held back from v1.6.1: for finance teams (a SEPA bank file, a DATEV export, Verification of Payee in the signed terms, KSeF intake, shadow mode, a per-payment dossier, mail authentication), approver continuity (a second key per person, the veto), Purser Cloud's engine resuming after a crash and reconciling hourly, AI governance (models pinned, a change gate, the system card, the MCP approval firewall, erasable model output); signed tag published 2 Dec | [notes](docs/releases/v1.7.0.md) |
+| 📝 `v1.7.1` | 3 Dec 2026 | camt.053 bank statements reconciled against bank file payouts, the canary IBAN tripwire and the structuring check on the payment path, `withPurserGuard` for the Vercel AI SDK, the OpenAI Agents SDK and LangChain, the dossier, shadow mode and the bank file in both clients, Purser Cloud onboarding (sign-in, enrolment and OIDC no longer tell whether a company exists, a session-end warning, lost-passkey help); the notes are written, the maintainer signs the tag | [notes](docs/releases/v1.7.1.md) |
 
 ## What the project intends to do
 

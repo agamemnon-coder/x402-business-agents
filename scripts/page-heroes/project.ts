@@ -6,7 +6,7 @@
 //   agent), the seven money-path invariants as each file words them, the checks before a push, and that a person
 //   reviews and merges. Both files are read as instructions by agents, so only a compact header (the mark, badges, jump
 //   links; no second title) and the picture go above their first heading; every line below is left as it was.
-// - CHANGELOG.md: the releases from v1.2.0 to v1.7.0, their dates (ROADMAP.md's table) and the pull requests each
+// - CHANGELOG.md: the releases from v1.2.0 to v1.7.1, their dates (ROADMAP.md's table) and the pull requests each
 //   release's notes count. Its header is scripts/changelog.ts's, which puts the picture under it.
 // - CONTRIBUTING.md: from a branch to main (checks, CI's required checks, the AI review where it runs, a person merges),
 //   money as integer cents and the refusal test rule.
@@ -56,6 +56,7 @@ export const RELEASES: readonly { versions: readonly string[]; date: string; prs
   { versions: ["v1.6.0"], date: "1 Dec 2026", prs: 24, since: "v1.5.0" },
   { versions: ["v1.6.1"], date: "1 and 2 Dec 2026", prs: 16, since: "v1.6.0" },
   { versions: ["v1.7.0"], date: "2 Dec 2026", prs: 17, since: "v1.6.0" },
+  { versions: ["v1.7.1"], date: "3 Dec 2026", prs: 4, since: "v1.7.0" },
 ];
 
 /** The seven money-path invariants as each page words them: what the picture says, and words of that item in the page. */
@@ -198,13 +199,13 @@ ${halo((top + end) / 2, 300)}
 <path class="rail" d="M${X} ${r0} V${r1}" stroke="url(#rl)" stroke-width="2.4"/>
 <circle class="pkt" r="5" fill="${c.ok}" style="offset-path:path('M${X} ${r0} V${r1}')"/>
 ${rows}
-${note(c, nb, "log", "Below: every pull request since v1.6.0", "npm run changelog · from git, by merge title", "green")}
+${note(c, nb, "log", `Below: every pull request since ${RELEASES.at(-1)!.since}`, "npm run changelog · from git, by merge title", "green")}
 ${foot(c, nb + 90, "Counts: each release's notes · dates: ROADMAP.md · test money only")}`;
   return frame(c, 640, nb + 112, `${CHANGELOG_ALT_LONG}`, body);
 }
 
-const CHANGELOG_ALT_LONG = `Release by release, the pull requests in each, as each release's notes count them: ${RELEASES.map((r) => `${releaseName(r.versions)} on ${r.date}${r.prs === undefined ? ", patches counted in v1.6.0's notes" : `, ${prs(r.prs)} since ${r.since}`}`).join("; ")}. Below the picture, every pull request since v1.6.0, generated from git by npm run changelog. Test money only.`;
-export const CHANGELOG_ALT = `The releases from ${RELEASES[0]!.versions[0]} to ${RELEASES.at(-1)!.versions[0]} (${RELEASES.at(-1)!.date}), each with its date and the pull requests its notes count; below, every pull request since v1.6.0 (animated)`;
+const CHANGELOG_ALT_LONG = `Release by release, the pull requests in each, as each release's notes count them: ${RELEASES.map((r) => `${releaseName(r.versions)} on ${r.date}${r.prs === undefined ? ", patches counted in v1.6.0's notes" : `, ${prs(r.prs)} since ${r.since}`}`).join("; ")}. Below the picture, every pull request since ${RELEASES.at(-1)!.since}, generated from git by npm run changelog. Test money only.`;
+export const CHANGELOG_ALT = `The releases from ${RELEASES[0]!.versions[0]} to ${RELEASES.at(-1)!.versions[0]} (${RELEASES.at(-1)!.date}), each with its date and the pull requests its notes count; below, every pull request since ${RELEASES.at(-1)!.since} (animated)`;
 
 // ---------------------------------------------------------------- CONTRIBUTING.md
 

@@ -322,7 +322,7 @@ https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/
 
 #### `dynamic_analysis` (MUST): **Met**
 
-Property-based fuzzing with fast-check (FLOSS) of the parsers, the signed-terms hash, the proof-bundle and receipt verifiers, the webhook signature checks and both MCP servers: the full set (17 properties, 315,300 runs, 0 failed on 19 November 2026, https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/fuzzing.md) runs before every release (https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/releasing.md#making-a-release, step 4), and every property runs at a low count, with the property-based tests, in CI on every pull request (test/fuzz.test.ts, test/property-*.test.ts). Also dynamic: the red team of the public API on a local server and the browser checks in Chromium, Firefox and WebKit.
+Property-based fuzzing with fast-check (FLOSS) of the parsers, the signed-terms hash, the proof-bundle and receipt verifiers, the webhook signature checks and both MCP servers: the full set (17 properties, 315,305 runs, 0 failed on 19 November 2026, https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/evidence/fuzzing.md) runs before every release (https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/releasing.md#making-a-release, step 4), and every property runs at a low count, with the property-based tests, in CI on every pull request (test/fuzz.test.ts, test/property-*.test.ts). Also dynamic: the red team of the public API on a local server and the browser checks in Chromium, Firefox and WebKit.
 
 #### `dynamic_analysis_enable_assertions` (SHOULD): **Met**
 
