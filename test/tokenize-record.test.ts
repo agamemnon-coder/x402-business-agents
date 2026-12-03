@@ -303,9 +303,11 @@ describe("/metal: the invoice-token block, only with a run record", () => {
     expect(hrefs).toEqual([...rec.transactions.slice(4).map((t) => t.explorer), `${REPO_BLOB}docs/runs/2026-11-12-tokenize.md`]);
     for (const h of hrefs.slice(0, -1)) expect(h).toMatch(/^https:\/\/testnet\.metalntwx\.com\/tx\/0x[0-9a-f]{64}$/);
     // Numbers: change them in the record and the block changes with them; none is written in the page's code.
-    const other: TokenizeRunRecord = { ...rec, date: "2026-12-03", labels: { ...rec.labels, face_value_scaled_by: 50 }, received: { ...rec.received, creditor: "4.70", holder: "4.80" }, calls: { ...rec.calls, used: 41, budget_total: 45 } };
-    const changed = textOf(tokenizeRunBlock({ file: "docs/runs/2026-12-03-tokenize.json", rec: other }));
-    expect(changed).toContain("3 December, a separate Alta testnet run.");
+    // Another day than the record's: the test world's run is dated today, so on 3 December the record's day would be it.
+    const otherDate = day(rec.date) === day("2026-12-03") ? "2026-12-04" : "2026-12-03";
+    const other: TokenizeRunRecord = { ...rec, date: otherDate, labels: { ...rec.labels, face_value_scaled_by: 50 }, received: { ...rec.received, creditor: "4.70", holder: "4.80" }, calls: { ...rec.calls, used: 41, budget_total: 45 } };
+    const changed = textOf(tokenizeRunBlock({ file: `docs/runs/${otherDate}-tokenize.json`, rec: other }));
+    expect(changed).toContain(`${day(otherDate)}, a separate Alta testnet run.`);
     expect(changed).toContain("bought it for 4.70 test USD; the debtor paid its holder 4.80. Amounts are scaled down 50× for testnet.");
     expect(changed).toContain("41 requests to Alta testnet of a budget of 45");
     expect(changed).not.toMatch(/2\.35|2\.40|scaled down 100×/);

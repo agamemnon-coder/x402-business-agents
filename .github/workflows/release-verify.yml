@@ -2,7 +2,11 @@
 # release (or the tag named) is checked the way anyone outside can check it, read-only:
 #   slsa:       slsa-verifier (pinned by version and SHA-256) checks the release's SLSA Build Level 3 provenance,
 #               x402-business-agents-<tag>.slsa3.intoto.jsonl from slsa-github-generator, against the tarball and the
-#               bill of materials, for this repository and that tag.
+#               bill of materials, for this repository and that tag; then scripts/release-provenance.ts checks that the
+#               commit the verified provenance names is the tag's commit and the build was release.yml. v1.6.1 and
+#               v1.7.0 alone were built by hand (workflow_dispatch) from main, so their provenance names main: they are
+#               verified for main with the run's commit, its input tag and the tag's commit pinned, and the job summary
+#               says so (docs/security/release-verification.md, "A release built by hand").
 #   reproduce:  the source tarball is rebuilt from the tag, twice, the way release.yml builds it (git archive), and
 #               must be the published file byte for byte (scripts/release-reproduce.sh); the bill of materials is
 #               rebuilt with the tag's Node and npm in a folder of the same name and must be the published one with only
@@ -54,6 +58,17 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
+      # This workflow's own scripts/release-provenance.ts (an older tag does not have it) and the Node it needs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            .nvmrc
+            scripts/release-provenance.ts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
       - name: Which release
         run: |
           tag="${TAG_INPUT:-$(gh api "repos/$REPO/releases/latest" --jq .tag_name)}"
@@ -74,14 +89,28 @@ jobs:
             -p SHA256SUMS -p "x402-business-agents-$TAG.tar.gz" -p "x402-business-agents-$TAG.sbom.cdx.json" \
             -p "x402-business-agents-$TAG.slsa3.intoto.jsonl"
           sha256sum -c SHA256SUMS
+      # The tag pinned (--source-tag) for every release but v1.6.1 and v1.7.0, which were built by hand from main
+      # (scripts/release-provenance.ts says why and pins their commits); then the provenance slsa-verifier verified is
+      # checked against the tag's commit, release.yml and, for a run by hand, the tag it was run for.
       - name: Verify the SLSA provenance
         working-directory: release
         run: |
+          source_flag="$(node ../scripts/release-provenance.ts source "$TAG")"
+          tag_commit="$(gh api "repos/$REPO/commits/refs/tags/$TAG" --jq .sha)"
+          set +e
           "$RUNNER_TEMP/bin/slsa-verifier" verify-artifact \
             "x402-business-agents-$TAG.tar.gz" "x402-business-agents-$TAG.sbom.cdx.json" \
             --provenance-path "x402-business-agents-$TAG.slsa3.intoto.jsonl" \
-            --source-uri "github.com/$REPO" --source-tag "$TAG" 2>&1 | tee verifier.log
-          echo "$TAG: $(grep -E '^PASSED|^FAILED' verifier.log | tail -1) (slsa-verifier $SLSA_VERIFIER_VERSION)" >> "$GITHUB_STEP_SUMMARY"
+            --source-uri "github.com/$REPO" "$source_flag" --print-provenance > verified.jsonl 2> verifier.log
+          code=$?
+          set -e
+          cat verifier.log
+          if [ "$code" != 0 ]; then
+            echo "$TAG: $(grep -E '^FAILED' verifier.log | tail -1) (slsa-verifier $SLSA_VERIFIER_VERSION, $source_flag)" >> "$GITHUB_STEP_SUMMARY"
+            exit "$code"
+          fi
+          TAG_COMMIT="$tag_commit" node ../scripts/release-provenance.ts check verified.jsonl | tee provenance.log
+          echo "$(tail -1 provenance.log) (slsa-verifier $SLSA_VERIFIER_VERSION, $source_flag)" >> "$GITHUB_STEP_SUMMARY"
 
   reproduce:
     name: Reproducible build (tarball and bill of materials)

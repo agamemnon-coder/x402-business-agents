@@ -8,7 +8,8 @@
 // .github/workflows/badges.yml runs it every night. Plain TypeScript with node: built-ins only, so Node runs it as it is
 // (type stripping, Node 22.18 and later):
 //   node scripts/badges-check.ts            (behind a proxy: NODE_USE_ENV_PROXY=1 node scripts/badges-check.ts)
-// Exit 0: every badge rendered a value; exit 1: at least one did not. It sends only GET requests with a plain
+// Exit 0: every badge rendered a value, but a chart of GitHub's statistics may only warn (fails, below); exit 1: at
+// least one did not. It sends only GET requests with a plain
 // User-Agent: no cookie, no key.
 import { readFileSync } from "node:fs";
 import process from "node:process";
@@ -77,6 +78,28 @@ export function shieldcnJson(url: string): string | null {
 
 export interface Result { url: string; where: string[]; ok: boolean; shows: string; problem: string | null }
 
+/** A chart drawn from GitHub's statistics API (api.github.com/repos/{owner}/{repo}/stats/...), which GitHub computes on
+ * request: until it has, the API answers 202 with an empty body and shieldcn draws "no numeric data points". */
+export function fromGitHubStats(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.hostname !== "shieldcn.dev") return false;
+    const data = new URL(u.searchParams.get("url") ?? "");
+    return data.hostname === "api.github.com" && /^\/repos\/[^/]+\/[^/]+\/stats\//.test(data.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a badge's problem fails the check. Only one does not (3 Dec, badges run 47008501220): a chart from GitHub's
+ * statistics API that has no data points yet, because GitHub is still computing them; it is a warning, and the page
+ * shows the chart again once GitHub has them. Anything else wrong with that chart (an HTTP error, not an SVG) still
+ * fails, and so does every other badge. */
+export function fails(r: Result): boolean {
+  if (r.ok) return false;
+  return !(fromGitHubStats(r.url) && /no numeric data/i.test(`${r.problem ?? ""} ${r.shows}`));
+}
+
 async function get(url: string): Promise<{ status: number; type: string; body: string }> {
   const res = await fetch(url, { headers: { "user-agent": "purser-badges-check/1.0", accept: "image/svg+xml,application/json;q=0.9,*/*;q=0.5" }, redirect: "follow", signal: AbortSignal.timeout(45_000) });
   return { status: res.status, type: res.headers.get("content-type") ?? "", body: await res.text() };
@@ -113,12 +136,14 @@ async function main(): Promise<void> {
   const urls = [...byUrl.keys()], results: Result[] = [];
   // Four at a time: polite to the badge services, done in about a minute.
   for (let i = 0; i < urls.length; i += 4) results.push(...await Promise.all(urls.slice(i, i + 4).map((u) => check(u, byUrl.get(u)!))));
-  const bad = results.filter((r) => !r.ok);
-  console.log(`# Badges and charts: ${results.length - bad.length} of ${results.length} rendered a value\n`);
+  const bad = results.filter(fails), waiting = results.filter((r) => !r.ok && !fails(r));
+  console.log(`# Badges and charts: ${results.length - bad.length - waiting.length} of ${results.length} rendered a value` +
+    (waiting.length ? `; ${waiting.length} from GitHub's statistics, which GitHub is still computing (a warning)` : "") + "\n");
   console.log("| | Shows | Badge | On |\n|---|---|---|---|");
   // A table cell: backslashes first, then the pipes (CodeQL: escaping only the pipes let a backslash undo one).
   const cell = (s: string) => s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|");
-  for (const r of results) console.log(`| ${r.ok ? "ok" : `**${r.problem}**`} | ${cell(r.shows.slice(0, 160))} | <${r.url}> | ${r.where.map(cell).join("; ")} |`);
+  for (const r of results) console.log(`| ${r.ok ? "ok" : fails(r) ? `**${r.problem}**` : `warning: ${r.problem}, GitHub still computing`} | ${cell(r.shows.slice(0, 160))} | <${r.url}> | ${r.where.map(cell).join("; ")} |`);
+  for (const r of waiting) console.error(`::warning::${r.problem} (GitHub's statistics API is still computing; not a failure): ${r.url}`);
   if (bad.length) {
     for (const r of bad) console.error(`::error::${r.problem}: ${r.url}`);
     process.exitCode = 1;

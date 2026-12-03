@@ -37,8 +37,10 @@ const env: CloudEnv = {
 env.engine = nodeEngines({ sql: env.sql, blobs: env.blobs, rpId: "localhost", companyDefaults: { label: "a browser check's own values (test money), not Purser Cloud's defaults", values: TRY_DEMO_DEFAULTS.values }, origin: ORIGIN });
 
 let ip = 0;
+// A content type only with a body, as a browser and the /try page send it: since v1.7.0 POST /v1/engine/passkey/start
+// reads an optional body ({ add: true }) when a content type is sent, so a JSON content type over no body is a 400.
 const call = async (method: string, path: string, o: { key?: string; body?: unknown } = {}) => {
-  const r = await handle(new Request(`${ORIGIN}${path}`, { method, headers: { ...(o.key ? { authorization: `Bearer ${o.key}` } : {}), "content-type": "application/json", origin: ORIGIN, "cf-connecting-ip": `203.0.113.${++ip % 250}` }, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}) }), env);
+  const r = await handle(new Request(`${ORIGIN}${path}`, { method, headers: { ...(o.key ? { authorization: `Bearer ${o.key}` } : {}), ...(o.body !== undefined ? { "content-type": "application/json" } : {}), origin: ORIGIN, "cf-connecting-ip": `203.0.113.${++ip % 250}` }, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}) }), env);
   const text = await r.text();
   try { return { status: r.status, json: JSON.parse(text) as Record<string, unknown> }; } catch { return { status: r.status, json: {} as Record<string, unknown> }; }
 };
@@ -53,7 +55,9 @@ async function visitor(token: string, upTo: "start" | "approve" | "refused" | "p
   const up = await call("POST", "/v1/engine/samples/clean", { key: s });
   const phone = new FakeAuthenticator();
   const st = await call("POST", "/v1/engine/passkey/start", { key: s });
-  await call("POST", "/v1/engine/passkey/finish", { key: s, body: { code: st.json.code, credential: phone.register({ challenge: st.json.challenge as string, origin: ORIGIN, rpId: "localhost" }) } });
+  if (st.status !== 200) throw new Error(`passkey/start answered ${st.status}: ${JSON.stringify(st.json)}`);
+  const fin = await call("POST", "/v1/engine/passkey/finish", { key: s, body: { code: st.json.code, credential: phone.register({ challenge: st.json.challenge as string, origin: ORIGIN, rpId: "localhost" }) } });
+  if (fin.status !== 200) throw new Error(`passkey/finish answered ${fin.status}: ${JSON.stringify(fin.json)}`);
   const p = (await call("POST", `/v1/engine/invoices/${(up.json.invoice as { id: string }).id}/pay`, { key: s })).json.proposal as { id: string; challenge: string; terms_sha256: string };
   const cred = phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: "localhost", counter: 1 });
   await call("POST", `/v1/engine/proposals/${p.id}/approve`, { key: s, body: { terms_sha256: p.terms_sha256, credential: cred } });

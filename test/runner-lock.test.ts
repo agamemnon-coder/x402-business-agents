@@ -212,6 +212,27 @@ describe("npm run stop -- <world>: exactly that world, verified", () => {
     expect(lockOf(a.db)).not.toBeNull();
   });
 
+  it("a short-lived child whose environment cannot be read for a moment (just forked or exiting) does not block the stop", async () => {
+    const { a, t } = twoWorlds();
+    // pid 103 is in A's group but /proc/103/environ is unreadable on the first look, and it is gone a moment later.
+    t.add({ pid: 103, pgid: 100, token: null, envReadable: false, cmd: "sh -c true" });
+    const list = t.list.bind(t);
+    let reads = 0;
+    t.list = () => { if (++reads > 1) t.procs = t.procs.filter((p) => p.pid !== 103); return list(); };
+    const r = await stopWorld(a.path, deps(t));
+    expect(r).toMatchObject({ ok: true, message: expect.stringMatching(/world world-a stopped/) });
+    expect(t.signals).toEqual([{ pgid: 100, signal: "SIGTERM" }]);
+  });
+
+  it("still signals nothing when an unreadable process stays in the group", async () => {
+    const { a, t } = twoWorlds();
+    t.add({ pid: 103, pgid: 100, token: null, envReadable: false, cmd: "sh -c sleep 600" });
+    const r = await stopWorld(a.path, deps(t));
+    expect(r.ok).toBe(false);
+    expect(r.message).toMatch(/not world world-a's run: 103 .*Nothing signalled/);
+    expect(t.signals).toEqual([]);
+  });
+
   it("a group that ignores SIGTERM gets SIGKILL after the grace, the same group only, then is verified gone", async () => {
     const { a, t } = twoWorlds();
     t.procs.find((p) => p.pid === 101)!.ignoresTerm = true;

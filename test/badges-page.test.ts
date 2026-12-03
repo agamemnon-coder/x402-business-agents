@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
 import { describe, expect, it } from "vitest";
-import { allBadges, badgesIn, NO_VALUE, PAGES, REPO_SLUG, shieldcnJson, svgText, type Badge } from "../scripts/badges-check.js";
+import { allBadges, badgesIn, fails, fromGitHubStats, NO_VALUE, PAGES, REPO_SLUG, shieldcnJson, svgText, type Badge, type Result } from "../scripts/badges-check.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const exists = (p: string) => existsSync(new URL(`../${p}`, import.meta.url));
@@ -146,6 +146,27 @@ describe("scripts/badges-check.ts, offline", () => {
     expect(shieldcnJson("https://img.shields.io/github/stars/a/b")).toBeNull();
     for (const t of ["build: repo or workflow not found", "coverage: unknown", "build: no status", "REUSE / unregistered", "chart / no numeric data points", "invalid query"]) expect({ t, none: NO_VALUE.test(t) }).toEqual({ t, none: true });
     for (const t of ["CI: failing", "Dafny: 172 verified, 0 errors", "issues: 0 open", "stars / 1"]) expect({ t, none: NO_VALUE.test(t) }).toEqual({ t, none: false });
+  });
+
+  // 3 Dec (badges run 47008501220): GitHub computes /stats/commit_activity on request and answers 202 with no data
+  // until it has; that one chart then warns, and everything else wrong still fails.
+  it("only a chart of GitHub's statistics with no data points yet warns instead of failing", () => {
+    const stats = allBadges().filter((b) => fromGitHubStats(b.url));
+    expect(stats.length).toBeGreaterThan(0);
+    for (const b of stats) expect(b.url).toMatch(/^https:\/\/shieldcn\.dev\/chart\/json\.svg\?url=https%3A%2F%2Fapi\.github\.com%2Frepos%2Fagamemnon-coder%2Fx402-business-agents%2Fstats%2Fcommit_activity&/);
+    const chart = stats[0]!.url;
+    const result = (url: string, o: Partial<Result>): Result => ({ url, where: ["docs/badges.md: x"], ok: false, shows: "", problem: null, ...o });
+    expect(fails(result(chart, { problem: "shieldcn: no numeric data points" }))).toBe(false);
+    expect(fails(result(chart, { problem: "shows no value", shows: "chart / No numeric data points" }))).toBe(false);
+    expect(fails(result(chart, { problem: "HTTP 500" }))).toBe(true);
+    expect(fails(result(chart, { problem: "not an SVG (text/html)" }))).toBe(true);
+    expect(fails(result(chart, { ok: true, problem: null }))).toBe(false);
+    // The same words from any other badge or chart, a stats URL on another host, or GitHub's API outside /stats/, fail.
+    const other = "https://shieldcn.dev/chart/json.svg?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fa%2Fb%2Freleases&query=%24%5B*%5D.x";
+    for (const url of [other, "https://shieldcn.dev/chart/github/commits/agamemnon-coder.svg", "https://img.shields.io/x?url=https%3A%2F%2Fapi.github.com%2Frepos%2Fa%2Fb%2Fstats%2Fcommit_activity", "https://shieldcn.dev/chart/json.svg?url=https%3A%2F%2Fevil.example%2Frepos%2Fa%2Fb%2Fstats%2Fx", "https://shieldcn.dev/chart/json.svg?url=not-a-url"]) {
+      expect({ url, stats: fromGitHubStats(url) }).toEqual({ url, stats: false });
+      expect(fails(result(url, { problem: "shieldcn: no numeric data points" }))).toBe(true);
+    }
   });
 });
 

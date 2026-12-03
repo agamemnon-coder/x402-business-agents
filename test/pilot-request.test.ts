@@ -83,6 +83,11 @@ describe("the Worker's pilot desk", () => {
     expect(await bad.json()).toMatchObject({ fields: { email: "not an e-mail address" } });
     expect((await post(d, GOOD, { origin: "https://evil.example" })).status).toBe(403);
     expect((await post(d, GOOD, { origin: null })).status).toBe(403);
+    // A plain form post from another site, the classic cross-site request (why ZAP's 10202 is accepted, .zap/rules.tsv).
+    const asForm = { type: "application/x-www-form-urlencoded" };
+    expect((await post(d, new URLSearchParams(GOOD).toString(), { ...asForm, origin: "https://evil.example" })).status).toBe(403);
+    expect((await post(d, new URLSearchParams(GOOD).toString(), { ...asForm, origin: "null" })).status).toBe(403);
+    expect((await post(d, new URLSearchParams(GOOD).toString(), { ...asForm, origin: null })).status).toBe(403);
     expect((await post(d, JSON.stringify(GOOD), { type: "text/plain" })).status).toBe(415);
     expect((await post(d, "{not json")).status).toBe(400);
     expect((await post(d, { ...GOOD, message: "m".repeat(17_000) })).status).toBe(413);

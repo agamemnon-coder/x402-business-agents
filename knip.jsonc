@@ -2,7 +2,7 @@
 // the repository's entry points. Added on 2 December with the dead code it found in src/ removed; what is left below is
 // either used in a way knip cannot see, or a known finding outside src/ that its owners have not reviewed yet.
 {
-  "$schema": "https://unpkg.com/knip@6.45.1/schema.json",
+  "$schema": "https://unpkg.com/knip@6.49.0/schema.json",
   "entry": [
     // The commands (package.json scripts run them with tsx) and the generators.
     "src/cli/*.ts",
@@ -55,7 +55,9 @@
     "cloud/src/ask/page.ts": ["exports"],
     "cloud/src/ask/routes.ts": ["exports"],
     "cloud/src/claude/routes.ts": ["exports"],
-    "cloud/src/engine/stub.ts": ["exports"],
+    // One stub under each name the packages it stands in for are imported by (default for better-sqlite3, chromium for
+    // playwright, create for fontkit; cloud/wrangler.jsonc's alias): the same value on purpose. knip 6.49 reports it.
+    "cloud/src/engine/stub.ts": ["exports", "duplicates"],
     "cloud/src/securityLog.ts": ["exports"],
     "cloud/src/tokenStatus.ts": ["exports"],
     "cloud/src/try/extraSwitches.ts": ["types"],
