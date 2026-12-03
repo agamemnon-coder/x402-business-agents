@@ -72,6 +72,66 @@ const p = await purser.getProposal("P-0009");
 console.log(p.status);   // PENDING_APPROVAL, then APPROVED and EXECUTED, or REJECTED or EXPIRED
 ```
 
+Since 1.7.0 the client also reads a payment's authorisation dossier and back-tests past invoices (a read key):
+
+```ts
+const dossier = await purser.getPaymentDossier("P-0009");     // or the invoice's id; who signed which exact terms, when
+const report = await purser.runShadowMode(csvText, { aloneLimit: "2000.00" });   // shadow mode: nothing is written
+console.log(report.summary);
+// purser.getBankFile("P-0009"): the SEPA file an approved payment was executed as; the CFO's own sign-in only (403 to every key)
+```
+
+## Use with agent frameworks
+
+`withPurserGuard` turns an agent's payment tool call into a Purser **proposal**: the call is parsed (an invoice id,
+an amount with exactly two decimals, a currency), checked against the invoice Purser holds, and filed for the CFO's
+approval. It never pays and never approves; the CFO's passkey (Face ID) in Purser Cloud is the only approval. The tool
+answers `{ outcome, proposal_id, status, terms_sha256, message, ... }`: `pending`, `approved`, `paid`, `refused` (by
+the guard before filing, by Purser, or by the CFO) or `failed`. With `wait`, it polls the proposal with backoff until
+Purser answers or `timeoutMs` passes (then `timed_out: true`; the proposal stays filed). Its key needs the read and
+propose scopes; it refuses a person's sign-in. No framework is a dependency: each adapter is typed by the framework's
+shape, and you pass its `tool()` where the framework needs its own.
+
+**Vercel AI SDK** (`purser-client/ai-sdk`):
+
+```ts
+import { generateText } from "ai";
+import { Purser } from "purser-client";
+import { withPurserGuard } from "purser-client/ai-sdk";
+
+const tools = { propose_invoice_payment: withPurserGuard({ purser: Purser.fromEnv(), wait: { timeoutMs: 60_000 } }) };
+const { text } = await generateText({ model, tools, prompt: "Pay Bergtex's invoice AP-0004 if it is due." });
+```
+
+**OpenAI Agents SDK** (`purser-client/openai-agents`):
+
+```ts
+import { Agent, run, tool } from "@openai/agents";
+import { Purser } from "purser-client";
+import { withPurserGuard } from "purser-client/openai-agents";
+
+const agent = new Agent({ name: "Payables", instructions: "Propose due invoices.", tools: [withPurserGuard({ purser: Purser.fromEnv(), tool })] });
+await run(agent, "Pay Bergtex's invoice AP-0004 if it is due.");
+```
+
+**LangChain and LangGraph** (`purser-client/langchain`):
+
+```ts
+import { tool } from "@langchain/core/tools";
+import { createReactAgent } from "@langchain/langgraph/prebuilt";
+import { Purser } from "purser-client";
+import { withPurserGuard } from "purser-client/langchain";
+
+const agent = createReactAgent({ llm, tools: [withPurserGuard({ purser: Purser.fromEnv(), tool })] });
+// To call it yourself in TypeScript, name the tool's type: withPurserGuard<DynamicStructuredTool>({ ... }).invoke(...)
+```
+
+To keep your own payment tool's name and schema, wrap it: `withPurserGuard(myPayTool, { purser, toPayment })`, where
+`toPayment` maps its input to `{ invoice_id, amount }` (or `amount_cents`) and `currency`. Its own `execute` is never
+called. `purser-client/guard` has the framework-free `createPaymentGuard` the three are built on. Tested offline
+against a stand-in API and against Purser Cloud in-process (`test/sdk-adapters.test.ts`), not against the frameworks'
+own packages.
+
 ## It cannot approve
 
 Approving a payment is the CFO's passkey over the exact terms, in Purser Cloud. The API refuses every key there, and

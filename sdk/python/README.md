@@ -85,4 +85,7 @@ this client has no method for it (the picture at the top shows the flow). Test m
   Cloud answers the same key and request within 24 hours with the first answer.
 - A read, or a POST with its key, answered 429 or 5xx is tried again up to `retries` times (2 by default), as
   `Retry-After` says; with `idempotency_keys=False` a POST carries no key and is never tried again.
+- Since 1.7.0: `get_payment_dossier(id)` (a payment's authorisation dossier, by its proposal's or invoice's id),
+  `run_shadow_mode(csv_text, alone_limit="2000.00")` (shadow mode: nothing is written) and `get_bank_file(id)` (the
+  SEPA file an approved payment was executed as; the CFO's own sign-in only, so every key gets 403).
 - Tests: `python3 sdk/python/tests/test_client.py`.
