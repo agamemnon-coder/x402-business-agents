@@ -134,7 +134,7 @@ describe.runIf(linux)("stop with real processes", () => {
     const text = await next.ready;
     expect(text).toMatch(/stale lock was cleared/);
     const r = await stopWorld(a, { table: osProcesses, host: hostname(), ownPgid: ownPgid(), sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)), now: () => Date.now(), log: () => undefined, graceMs: 10_000 });
-    expect(r.ok).toBe(true);
+    expect(r).toMatchObject({ ok: true });
     await next.exit;
   }, 60_000);
 });

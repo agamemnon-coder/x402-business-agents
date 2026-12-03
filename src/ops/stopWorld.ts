@@ -42,6 +42,9 @@ function unlocked(table: ProcessTable, real: string, ownPgid: number): Proc[] {
   return all.filter((p) => live(p) && !mine.has(p.pid) && p.pgid !== ownPgid && p.db !== null && existsSync(p.db) && realpathSync(p.db) === real);
 }
 
+/** How often a process the group seems not to own is looked at again before the stop refuses (every 200 ms). */
+const FOREIGN_RECHECKS = 10;
+
 export async function stopWorld(dbPath: string, deps: StopDeps): Promise<StopResult> {
   const signalled: StopResult["signalled"] = [];
   const done = (ok: boolean, message: string): StopResult => ({ ok, message, signalled });
@@ -78,12 +81,18 @@ export async function stopWorld(dbPath: string, deps: StopDeps): Promise<StopRes
         if ((e as NodeJS.ErrnoException).code !== "ESRCH") throw e; // the group ended by itself just now
       }
     };
-    const check = (): Proc[] | string => {
-      const g = group();
-      const foreign = g.filter((p) => p.token !== lock.token || !p.envReadable);
-      return foreign.length ? `process group ${lock.pgid} also holds process(es) that are not world ${world}'s run: ${show(foreign)}. Nothing signalled.` : g;
+    // A child just forked or exiting can have an unreadable /proc/<pid>/environ for a moment: look again a few times
+    // (2 s at most) before calling it foreign. One that stays is still refused, and nothing is signalled.
+    const check = async (): Promise<Proc[] | string> => {
+      for (let i = 0; ; i++) {
+        const g = group();
+        const foreign = g.filter((p) => p.token !== lock.token || !p.envReadable);
+        if (!foreign.length) return g;
+        if (i >= FOREIGN_RECHECKS) return `process group ${lock.pgid} also holds process(es) that are not world ${world}'s run: ${show(foreign)}. Nothing signalled.`;
+        await deps.sleep(200);
+      }
     };
-    const first = check();
+    const first = await check();
     if (typeof first === "string") return done(false, first);
     if (first.length === 0) {
       removeLock(db, lock);
@@ -101,7 +110,7 @@ export async function stopWorld(dbPath: string, deps: StopDeps): Promise<StopRes
       }
     };
     if (!(await gone(deps.graceMs ?? 90_000))) {
-      const still = check();
+      const still = await check();
       if (typeof still === "string") return done(false, `${still} (after SIGTERM)`);
       if (still.length) {
         deps.log(`world ${world} did not stop within ${Math.round((deps.graceMs ?? 90_000) / 1000)} s; SIGKILL to process group ${lock.pgid} (${show(still)}). A money action cut off here is resumed by the runner's next start.`);
