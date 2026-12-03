@@ -6,7 +6,7 @@
 // CFO policy: ap.structuring_hours, the window in hours (24, 48, 72, 168, 336 or 720; default 72). A shorter window
 // loosens (src/policy/loosens.ts), so the phone may only lengthen it; shortening it is a change the CFO signs.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../lib/terms.js";
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
 import { accountKey, type BankDetails } from "../payouts/routes.js";
@@ -20,7 +20,7 @@ import { plainCents } from "./withinLimit.js";
 export const STRUCTURING_HELD = "payment.structuring_held";
 
 const HOUR = 3_600_000;
-const sha = (s: string) => createHash("sha256").update(s.replace(/\s+/g, "").toUpperCase()).digest("hex");
+const sha = (s: string) => sha256Hex(s.replace(/\s+/g, "").toUpperCase());
 
 /** The CFO's window in hours: a choice the policy allows, else the default (an unreadable value never shortens it). */
 export function structuringHours(db: DB): number {

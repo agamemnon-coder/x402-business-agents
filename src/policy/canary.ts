@@ -12,7 +12,7 @@
 //     Purser Cloud a tamper alarm in the company's security log (cloud/src/engine/canaryAlarm.ts).
 // Only stricter: the tripwire refuses and holds, it never approves or lets anything through.
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../lib/terms.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { CANARY_PATTERNS, canaryIn as scanValue, canaryInText as scanText, hitOf, plainAccount, type CanaryHit } from "./canaryCore.js";
@@ -22,7 +22,7 @@ export { CANARY_FINDING, type CanaryHit } from "./canaryCore.js";
 /** The audit row of a canary found. */
 export const CANARY_TRIPPED = "canary.tripped";
 
-const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const sha = (s: string) => sha256Hex(s);
 
 /**
  * The SHA-256 hashes the ledger keeps of an account, for each canary: src/agents/invoice.ts ibanSha of the IBAN, and
