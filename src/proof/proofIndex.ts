@@ -28,7 +28,8 @@ export const CHECKS: readonly { test: RegExp; how: string }[] = [
   { test: /^docs\/evidence\/site-quality\.json$/, how: "`npm run site:quality`" },
   { test: /^docs\/evidence\/scorecard\.json$/, how: "`npm run scorecard` (reads api.securityscorecards.dev)" },
   { test: /^docs\/assets\/test-summary\.json$/, how: "`npx vitest run`, then `npm run test-count`" },
-  { test: /^docs\/evals\/adversarial-(v\d)/, how: "`npm run eval:adversarial-$1` (offline)" },
+  // v1 is `eval:adversarial`; v2 on, `eval:adversarial-vN` (vN with every digit: v10 to v17 are not v1).
+  { test: /^docs\/evals\/adversarial-(v\d+)(?!\d)/, how: "`npm run eval:adversarial-$1` (offline)" },
   { test: /^docs\/evals\/agents\.json$/, how: "`npm run agent-evals`" },
   { test: /^docs\/evals\/ap-hostile/, how: "`npm run ap-hostile-eval`" },
   { test: /^docs\/evals\/autonomy-redteam\.json$/, how: "`npm run autonomy-redteam`" },
@@ -40,7 +41,7 @@ export const CHECKS: readonly { test: RegExp; how: string }[] = [
 
 /** The command that re-checks a record, its {file} filled in, or null. */
 export function checkOf(record: string): string | null {
-  for (const c of CHECKS) { const m = c.test.exec(record); if (m) return c.how.replace("{file}", record).replace("$1", m[1] ?? ""); }
+  for (const c of CHECKS) { const m = c.test.exec(record); if (m) return c.how.replace("{file}", record).replace("-$1", m[1] === "v1" ? "" : `-${m[1] ?? ""}`).replace("$1", m[1] ?? ""); }
   return null;
 }
 
@@ -50,6 +51,16 @@ export interface IndexRow { where: string; value: string; shown: string; records
 const placeOf = (f: Figure) => f.where.split(">").filter(Boolean).slice(-2).join(" › ") || "top";
 const cell = (s: string) => s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
 const short = (s: string, n = 110) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** The adversarial evals' commands, one per version, as one entry when a figure cites several versions. */
+export const EVAL_RE = /^`npm run eval:adversarial(?:-(v\d+))?` \(offline\)$/;
+function evalsTogether(commands: string[]): string[] {
+  const evals = commands.filter((c) => EVAL_RE.test(c));
+  if (evals.length < 2) return commands;
+  const vs = evals.map((c) => EVAL_RE.exec(c)![1] ?? "v1").sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+  const one = `\`npm run eval:adversarial-vN\` for ${vs.join(", ")} (offline${vs.includes("v1") ? "; v1 is `npm run eval:adversarial`" : ""})`;
+  return [...commands.filter((c) => !EVAL_RE.test(c)), one];
+}
 
 /** One row per figure as the page shows it (a figure said twice in one place, from the same records, is one row). */
 export function indexRows(html: string): IndexRow[] {
@@ -61,7 +72,7 @@ export function indexRows(html: string): IndexRow[] {
     seen.add(key);
     const d = distinctive(f.token);
     const field = d ? records.map((r) => { const at = fieldOf(d, r); return at ? `${r}: ${at}` : null; }).find(Boolean) : null;
-    const commands = [...new Set(records.map(checkOf).filter((c): c is string => !!c))];
+    const commands = evalsTogether([...new Set(records.map(checkOf).filter((c): c is string => !!c))]);
     const how = [
       ...(field ? [`field ${field}`] : []),
       ...commands,

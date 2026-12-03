@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { distinctive, figures, recordsOf } from "../src/proof/figureTrace.js";
-import { checkOf, proofIndexMd } from "../src/proof/proofIndex.js";
+import { checkOf, EVAL_RE, proofIndexMd } from "../src/proof/proofIndex.js";
 import { REPO_BLOB } from "../src/redesign/metalStory.js";
 import { PROOF_INDEX_FILE, PROOF_INDEX_LINK, proofPage } from "../src/redesign/proof.js";
 
@@ -45,7 +45,13 @@ describe("docs/evidence/proof-index.md", () => {
     expect(ids.length).toBeGreaterThan(20);
     for (const r of ids) {
       expect({ row: r[0], value: r[2], field: /^field \S+: \S/.test(r[5]!) }).toEqual({ row: r[0], value: r[2], field: true });
-      for (const rec of r[4]!.split(" ")) { const c = checkOf(rec); if (c) expect(r[5]).toContain(c); }
+      for (const rec of r[4]!.split(" ")) {
+        const c = checkOf(rec); if (!c) continue;
+        const v = EVAL_RE.exec(c);
+        // Several eval versions cited together are one entry that names each version.
+        if (v && !r[5]!.includes(c)) expect(r[5]).toMatch(new RegExp(`eval:adversarial-vN\` for [^(]*\\b${v[1] ?? "v1"}\\b`));
+        else expect(r[5]).toContain(c);
+      }
     }
     // The signed approvals the page shows: their receipts' own verifiers are named.
     expect(rows.some((r) => r[4]!.includes("docs/runs/2026-11-07-awx-1/receipt-P-0002.json") && r[5]!.includes("`npm run verify-approval`"))).toBe(true);
@@ -62,5 +68,14 @@ describe("docs/evidence/proof-index.md", () => {
     expect(util).toContain(PROOF_INDEX_LINK);
     const line = read("README.md").split("\n").find((l) => l.startsWith("**Evidence wall, from the records:**"))!;
     expect(line).toContain(`](${PROOF_INDEX_FILE})`);
+  });
+});
+
+describe("the adversarial evals' commands", () => {
+  it("name the version with all its digits, and v1 by its own script", () => {
+    expect(checkOf("docs/evals/adversarial-v17.json")).toBe("`npm run eval:adversarial-v17` (offline)");
+    expect(checkOf("docs/evals/adversarial-v10-after.json")).toBe("`npm run eval:adversarial-v10` (offline)");
+    expect(checkOf("docs/evals/adversarial-v2.md")).toBe("`npm run eval:adversarial-v2` (offline)");
+    expect(checkOf("docs/evals/adversarial-v1.json")).toBe("`npm run eval:adversarial` (offline)");
   });
 });
