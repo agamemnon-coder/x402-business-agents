@@ -34,7 +34,7 @@ export const CO_WORDS = {
     profile: "Profile", slug: "Address", lang: "Language", role: "Your role", awx_acct: "Airwallex account", awx_demo: "Simulated Airwallex rails (demo)",
     money_h: "Where money moved", money_sub: "Out, by rail, in {cur}", limits_h: "Limits and approvals", limits_rule: "Every supplier payment waits for the CFO's Face ID. Agents spend only on their own cards, within these limits.",
     per_purchase: "a purchase", per_month: "a month", no_limits: "No agent card on record.",
-    open_h: "Open payables", open_none: "Nothing open to pay.", recent_h: "Recent payments", recent_none: "No payments yet.",
+    open_h: "Open payables", open_none: "Nothing open to pay.", recent_h: "Recent payments", recent_none: "No payments yet.", payer_unknown: "Incoming payment", payee_unknown: "Outgoing payment",
     conn_h: "Connected services", conn_none: "Nothing connected yet.", conn_manage: "Manage connections", see_all: "See all",
     // Connected tabs
     g_connected: "Connected", claude: "Claude",
@@ -70,7 +70,7 @@ export const CO_WORDS = {
     profile: "Profiel", slug: "Adres", lang: "Taal", role: "Jouw rol", awx_acct: "Airwallex-rekening", awx_demo: "Gesimuleerde Airwallex-rails (demo)",
     money_h: "Waar het geld ging", money_sub: "Uit, per rail, in {cur}", limits_h: "Limieten en goedkeuring", limits_rule: "Elke leveranciersbetaling wacht op de Face ID van de CFO. Agents betalen alleen met hun eigen kaart, binnen deze limieten.",
     per_purchase: "per aankoop", per_month: "per maand", no_limits: "Geen agentkaart vastgelegd.",
-    open_h: "Openstaand te betalen", open_none: "Niets open om te betalen.", recent_h: "Recente betalingen", recent_none: "Nog geen betalingen.",
+    open_h: "Openstaand te betalen", open_none: "Niets open om te betalen.", recent_h: "Recente betalingen", recent_none: "Nog geen betalingen.", payer_unknown: "Inkomende betaling", payee_unknown: "Uitgaande betaling",
     conn_h: "Gekoppelde diensten", conn_none: "Nog niets gekoppeld.", conn_manage: "Koppelingen beheren", see_all: "Alles zien",
     g_connected: "Gekoppeld", claude: "Claude",
     cl_h: "Claude en je AI", cl_lede: "De MCP-server van Purser: je AI leest de boeken, en keurt nooit goed of betaalt.",
@@ -194,11 +194,11 @@ async function companyView(){
       li.href='#/agents?a='+encodeURIComponent(a.id);return el('li','',li)})):el('p','sub',cw('no_limits'))]);
   cardLink(lims,'#/agents',sw('to_agents'));
   // Open payables and recent payments: five each, each a link to its own page.
-  const row=(href,who,sub,amtx,cls)=>{const a=el('a','co-row',[av(who),el('span','co-rb',[el('b','',who),el('span','sub num',sub)]),el('b','num'+(cls?' '+cls:''),amtx),ic('chevron-right')]);a.href=href;return a};
+  const row=(href,who,sub,amtx,cls,mark)=>{const a=el('a','co-row',[av(mark===undefined?who:mark),el('span','co-rb',[el('b','',who),el('span','sub num',sub)]),el('b','num'+(cls?' '+cls:''),amtx),ic('chevron-right')]);a.href=href;return a};
   const openList=el('section','card dcard rise co-open',[el('div','dh',[el('h2','',cw('open_h'))]),open.length?el('div','co-rows',open.slice(0,5).map((i)=>row('#/invoices/'+encodeURIComponent(i.id),i.vendor||'',[i.invoice_no||i.id,i.due_date?' · '+sw('due',{day:dday(i.due_date)}):''].join(''),ma(i.currency,i.total)))):el('p','sub',cw('open_none'))]);
   cardLink(openList,'#/invoices?f=open',cw('see_all'));
   const txs=(tx&&tx.items)||[];
-  const recent=el('section','card dcard rise co-recent',[el('div','dh',[el('h2','',cw('recent_h'))]),txs.length?el('div','co-rows',txs.slice(0,5).map((r)=>row('#/transactions?from='+String(r.at).slice(0,10)+'&to='+String(r.at).slice(0,10),data('counterparty',r.counterparty||'?'),day(r.at)+' · '+tk('rail.'+r.rail,r.rail_label||r.rail),(r.flow==='in'?'+':'−')+ma(r.currency,r.amount),r.flow==='in'?'pos':''))):el('p','sub',cw('recent_none'))]);
+  const recent=el('section','card dcard rise co-recent',[el('div','dh',[el('h2','',cw('recent_h'))]),txs.length?el('div','co-rows',txs.slice(0,5).map((r)=>row('#/transactions?from='+String(r.at).slice(0,10)+'&to='+String(r.at).slice(0,10),r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown'),day(r.at)+' · '+tk('rail.'+r.rail,r.rail_label||r.rail),(r.flow==='in'?'+':'−')+ma(r.currency,r.amount),r.flow==='in'?'pos':'',r.counterparty||''))):el('p','sub',cw('recent_none'))]);
   cardLink(recent,'#/transactions',cw('see_all'));
   // Connected services: what this company has, as the connected tabs and the account know it.
   const svc=[];

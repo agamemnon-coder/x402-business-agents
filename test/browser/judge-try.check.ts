@@ -147,7 +147,7 @@ try {
     ok(await go.isVisible() && await go.getAttribute("href") === FINISH_LINKS.cloud && await go.getAttribute("target") === "_blank", "the finish: \"Open Purser Cloud\" opens its demo company (#/guest) in a new tab");
     ok(await page.locator(".fin-cloud a.fin-own").getAttribute("href") === FINISH_LINKS.start, "the finish: a starter key's set-up is the console's own #/start");
     const primaries = await page.locator("#main .screen.company .btn.primary").evaluateAll((bs) => bs.filter((b) => (b as HTMLElement).offsetParent !== null && !b.closest("details:not([open])")).map((b) => (b.textContent ?? "").trim()));
-    ok(primaries.length === 1 && /Open Purser Cloud/.test(primaries[0] ?? ""), `the finish: one main button, Open Purser Cloud (${primaries.join(" | ")})`);
+    ok(primaries.length === 1 && /See a full company in Purser Cloud \(demo\)/.test(primaries[0] ?? ""), `the finish: one main button, See a full company in Purser Cloud (demo) (${primaries.join(" | ")})`);
     ok((await page.locator(".fin-hood").getAttribute("open")) === null && !(await page.locator(".pv-verify").isVisible()), "the finish: how every step is verified is folded under the hood");
     await page.locator(".fin-hood > summary").click();
     ok(await page.locator(".pv-verify").isVisible(), "the finish: one tap opens how every step is verified");

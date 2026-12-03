@@ -33,6 +33,8 @@ const GOOD: Record<string, Answer> = {
   [`${STATUS_SITE}/health`]: { status: 200, type: "application/json", body: JSON.stringify({ status: "recorded_demo", runner: "off", alerts: [] }), ms: 90 },
   [`${STATUS_SITE}/v1/try/stage/stats`]: { status: 200, type: "application/json", body: JSON.stringify({ live: false, counts: { started: 0 } }), ms: 200 },
   [`${STATUS_CLOUD}/mcp`]: { status: 200, type: "application/json", body: JSON.stringify({ jsonrpc: "2.0", id: 1, result: { serverInfo: { name: "purser" } } }), ms: 250 },
+  [`${STATUS_CLOUD}/`]: { ...HTML, ms: 110 },
+  [`${STATUS_CLOUD}/v1/health`]: { status: 200, type: "application/json", body: JSON.stringify({ ok: true, version: "v", d1: true, r2: true, mail_queued: 0 }), ms: 60 },
 };
 
 /** Fake answers by URL; each takes its time on the clock. Records what was asked. */
@@ -50,12 +52,13 @@ function fakeFetch(clock: ReturnType<typeof fakeClock>, answers: Record<string, 
 }
 
 describe("a round of checks", () => {
-  it("asks the six public addresses once each, in order, from outside, and times each to its full answer", async () => {
+  it("asks the eight public addresses once each, in order, from outside, and times each to its full answer", async () => {
     const clock = fakeClock("2026-11-19T17:41:00.000Z");
     const { fetchFn, asked } = fakeFetch(clock);
     const rows = await runChecks(fetchFn, clock.now);
     expect(asked.map((a) => `${a.init.method} ${a.url}`)).toEqual([
       `GET ${STATUS_SITE}/`, `GET ${STATUS_SITE}/proof`, `GET ${STATUS_SITE}/try`, `GET ${STATUS_SITE}/health`, `GET ${STATUS_SITE}/v1/try/stage/stats`, `POST ${STATUS_CLOUD}/mcp`,
+      `GET ${STATUS_CLOUD}/`, `GET ${STATUS_CLOUD}/v1/health`,
     ]);
     // MCP: initialize, with the demo company's public read-only token, nothing else.
     const mcp = asked[5]!.init;
@@ -64,7 +67,10 @@ describe("a round of checks", () => {
     expect((mcp.headers as Record<string, string>).authorization).toBe("Bearer purser-demo-read-only");
     expect(rows.map((r) => [r.target, r.status, r.ms, r.ok])).toEqual([
       ["home", 200, 120, true], ["proof", 200, 140, true], ["try", 200, 300, true], ["health", 200, 90, true], ["try_api", 200, 200, true], ["mcp", 200, 250, true],
+      ["cloud_signin", 200, 110, true], ["cloud_health", 200, 60, true],
     ]);
+    // Purser Cloud's two are asked with no key or token at all: nothing secret goes out.
+    for (const a of asked.slice(6)) expect(Object.keys(a.init.headers as Record<string, string>).map((k) => k.toLowerCase())).not.toContain("authorization");
     // Each row is dated when its own request started.
     expect(rows[1]!.at).toBe("2026-11-19T17:41:00.120Z");
   });
@@ -78,9 +84,11 @@ describe("a round of checks", () => {
       [`${STATUS_SITE}/health`]: { status: 503, type: "application/json", body: JSON.stringify({ status: "alert", runner: "down", alerts: ["runner_down"] }), ms: 50 },
       [`${STATUS_SITE}/v1/try/stage/stats`]: { status: 200, type: "application/json", body: JSON.stringify({ live: true }), ms: 50 },
       [`${STATUS_CLOUD}/mcp`]: { status: 200, type: "application/json", body: JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32600 } }), ms: 50 },
+      [`${STATUS_CLOUD}/`]: { status: 302, type: "text/plain", body: "", ms: 50 },
+      [`${STATUS_CLOUD}/v1/health`]: { status: 503, type: "application/json", body: JSON.stringify({ ok: false, d1: false, r2: true }), ms: 50 },
     });
     const rows = await runChecks(fetchFn, clock.now);
-    expect(Object.fromEntries(rows.map((r) => [r.target, r.ok]))).toEqual({ home: false, proof: false, try: true, health: true, try_api: false, mcp: false });
+    expect(Object.fromEntries(rows.map((r) => [r.target, r.ok]))).toEqual({ home: false, proof: false, try: true, health: true, try_api: false, mcp: false, cloud_signin: false, cloud_health: false });
     expect(rows.find((r) => r.target === "proof")!.error).toMatch(/^unexpected answer \(expected 200, an HTML page\)$/);
   });
 
@@ -147,18 +155,18 @@ describe("the store (the 'status' Durable Object's SQLite) under a fake clock", 
     const clock = fakeClock("2026-11-19T17:41:00.000Z");
     const { fetchFn } = fakeFetch(clock);
     const desk = new StatusDesk(memorySql(), { fetch: fetchFn, now: clock.now });
-    expect(await desk.run()).toEqual({ checks: 6, passed: 6 });
+    expect(await desk.run()).toEqual({ checks: 8, passed: 8 });
     clock.set("2026-11-19T18:41:00.000Z");
     await desk.run();
     // A missed hour (no cron firing) leaves a gap: nothing is written for it.
     clock.set("2026-11-19T20:41:00.000Z");
     await desk.run();
-    expect(desk.rows()).toHaveLength(18);
+    expect(desk.rows()).toHaveLength(24);
     clock.set("2026-11-19T21:00:00.000Z");
     const s = desk.summary();
-    expect(s).toMatchObject({ state: "checked", checks: 18, first_check_at: "2026-11-19T17:41:00.000Z" });
+    expect(s).toMatchObject({ state: "checked", checks: 24, first_check_at: "2026-11-19T17:41:00.000Z" });
     expect(s.endpoints.find((e) => e.key === "try")!.windows["24h"]).toEqual({ checks: 3, passed: 3, uptime_pct: 100, p50_ms: 300, p95_ms: 300 });
-    expect(checksHtml(s)).toContain("Hourly checks since 19 Nov 2026 (first check 19 Nov 2026, 17:41 UTC). 18 checks on record");
+    expect(checksHtml(s)).toContain("Hourly checks since 19 Nov 2026 (first check 19 Nov 2026, 17:41 UTC). 24 checks on record");
   });
 
   it("serves a summary from memory for a minute, and a fresh one after the next round", async () => {
@@ -169,7 +177,7 @@ describe("the store (the 'status' Durable Object's SQLite) under a fake clock", 
     clock.advance(30_000);
     expect(desk.summary()).toBe(a);
     await desk.run();
-    expect(desk.summary().checks).toBe(12);
+    expect(desk.summary().checks).toBe(16);
   });
 
   it("on a phone the table does not clip (site audit, 2 Dec): each cell names its column, and the page stacks the rows", () => {
