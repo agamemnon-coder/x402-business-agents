@@ -29,6 +29,9 @@ npm run lint
 npx vitest run <the test files your change touches>   # tests never use the network; fakes in test/fakes/
 ```
 
+A few tests need Chromium, OPA and xmllint beside Node: `bash .devcontainer/tools.sh` installs them at CI's pins (the
+dev container and GitHub's Copilot coding agent, `.github/workflows/copilot-setup-steps.yml`, run it for you).
+
 Pages and pictures are generated from records: after changing what one reads, run its generator (`npm run proof:index`,
 `npm run cloud:ask-pack`, `npx tsx scripts/page-heroes/<group>.ts`) and commit the result.
 

@@ -36,9 +36,11 @@ only then is the snapshot written again (`UPDATE_MCP_SNAPSHOT=1 npx vitest run t
 2. **Write the release notes** in `docs/releases/vX.Y.Z.md`: what changed for a user, what is simulated or not run, any
    upgrade step, and every vulnerability fixed with its advisory or CVE and the reporter's credit
    ([SECURITY.md](../SECURITY.md)).
-3. **Set the version** in `package.json` and `server.json` (and in the clients, `sdk/typescript/package.json` and
-   `__version__` in `sdk/python/purser_client/__init__.py`, when they are published with it), regenerate the
-   changelog, and merge that as a pull request with CI green. CI's test suite runs every fuzz property at a low run count (`test/fuzz.test.ts`) and the
+3. **Set the version** in `package.json` with `npm version X.Y.Z --no-git-tag-version` (it writes `package-lock.json`'s
+   too), in `server.json`, `SERVER_VERSION` in `cloud/src/claude/mcp.ts` and `CITATION.cff` (`version`, and
+   `date-released` set to the day you will tag) — `test/final-review.test.ts` fails until they all agree — and in the
+   clients, `sdk/typescript/package.json` and `__version__` in `sdk/python/purser_client/__init__.py`, when they are
+   published with it; regenerate the changelog, and merge that as a pull request with CI green. CI's test suite runs every fuzz property at a low run count (`test/fuzz.test.ts`) and the
    property-based tests (`test/property-*.test.ts`) on every pull request.
 4. **Before merging it, run the full fuzzing set** on that pull request's branch, as the dynamic analysis of the release:
    `npm run fuzz` (fast-check, every property at its full run count, no network). Commit the report it writes
@@ -240,6 +242,21 @@ version is to the latest release:
    `npx wrangler d1 migrations apply purser-cloud --remote -c cloud/wrangler.jsonc` ([cloud.md](cloud.md)).
 5. Read the release notes for any step they name. A MAJOR release lists every interface that changed and what to do
    for each.
+
+### Deprecating an interface
+
+What holds today (3 December 2026), and what does not yet:
+
+- A published interface (the agent API in `openapi/purser.yaml`, an MCP tool's schema, a CLI command's arguments, the
+  approval-terms schema, the proof bundle's format) is removed or narrowed only in a MAJOR release. Two checks enforce
+  it for the API and the MCP tools ([version numbers](#version-numbers-semantic-versioning-from-v120)); the others are
+  held to it in review.
+- A new version of a signed format sits beside the old one rather than replacing it: `v1.7.0` added approval terms v2,
+  and v1 terms and receipts still verify unchanged ([v1.7.0.md](releases/v1.7.0.md)).
+- **Not yet promised:** a minimum time, or a number of MINOR releases, between marking an interface deprecated and
+  removing it, and a machine-readable signal for it (an HTTP `Deprecation` or `Sunset` header, a `deprecated: true` in
+  the OpenAPI document or an MCP tool's description). Until the maintainer sets one, a removal is announced in the
+  release notes of the MAJOR release that makes it.
 
 ## Nightly runs and the browser checks
 

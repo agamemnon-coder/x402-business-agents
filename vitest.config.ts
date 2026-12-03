@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
 import { fileTimeouts } from "./test/support/slowFiles.js";
 
-// The relay Worker's pages are baked in by npm run relay:build (worker/src/pages.gen.ts, git-ignored). Without a build,
+// The relay Worker's pages are baked in by npm run relay:pages (worker/src/pages.gen.ts, git-ignored). Without a build,
 // the Worker's entry point (worker/src/index.ts) imports an empty set of pages here, which a test fills with only what it
 // routes (test/relay-worker-entry.test.ts); with a build, the built file is used as it is.
 const ROOT = import.meta.dirname;
