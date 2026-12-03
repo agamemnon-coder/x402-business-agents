@@ -129,7 +129,9 @@ function sbSet(min){document.documentElement.classList.toggle('sbmin',min);const
   for(const a of document.querySelectorAll('#tabs a[data-tab]'))a.title=a.textContent}
 // Ask Purser: floating on a laptop; in the top bar on a phone, where it covers nothing.
 const PHONE=matchMedia('(max-width: 1023px)');
-function placeAsk(){const f=$('#pask-fab'),slot=$('#ask-slot');if(!f||!slot)return;
+// In the phone's top bar it is a sparkle, not a second Purser mark beside the bar's own (production walkthrough, 3 Dec);
+// its name stays "Ask Purser".
+function placeAsk(){const f=$('#pask-fab'),slot=$('#ask-slot');if(!f||!slot)return;if(!f.querySelector('.ask-ic')){const i=ic('sparkles');i.classList.add('ask-ic');f.append(i)}
   const inBar=PHONE.matches&&document.body.classList.contains('signed-in');
   if(inBar&&f.parentElement!==slot)slot.append(f);else if(!inBar&&f.parentElement===slot)document.body.append(f)}
 PHONE.addEventListener('change',placeAsk);setTimeout(placeAsk,0);
@@ -178,7 +180,7 @@ function openAgentFromQuery(q){const id=q&&q.get&&q.get('a');if(!id)return;
 
 export const SHELL_CSS = `
 :root { --side: 248px; --hdr: 65px; --tabbar: 60px; }
-.abrand, .btabs, #ask-slot { display: none; }
+.abrand, .btabs, #ask-slot, #pask-fab .ask-ic { display: none; }
 #subnav[hidden] { display: none; }
 .apptabs .ng { display: none; }
 .signed-in { --line: color-mix(in srgb, var(--border) 80%, transparent); --hover: color-mix(in srgb, var(--text) 5%, transparent); --top: 0px; }
@@ -257,7 +259,8 @@ export const SHELL_CSS = `
   .signed-in .who-am-i #co { min-width: 0; margin-right: auto; }
   .signed-in #ask-slot { display: inline-flex; flex: none; }
   .appbar #pask-fab { position: static; min-height: 36px; height: 36px; width: 36px; padding: 0; justify-content: center; border-radius: 10px; border: 0; box-shadow: none; background: transparent; color: var(--accent); transform: none; }
-  .appbar #pask-fab svg { width: 32px; height: 32px; }
+  .appbar #pask-fab > svg { display: none; }
+  .appbar #pask-fab .ask-ic { display: inline-grid; place-items: center; } .appbar #pask-fab .ask-ic svg { width: 22px; height: 22px; }
   .appbar #pask-fab:hover { transform: none; box-shadow: none; }
   .signed-in .btabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; height: calc(var(--tabbar) + env(safe-area-inset-bottom)); padding: 0 4px env(safe-area-inset-bottom);
     background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: saturate(1.4) blur(16px); -webkit-backdrop-filter: saturate(1.4) blur(16px); border-top: 1px solid var(--border); }
@@ -307,6 +310,9 @@ ul.kr a.on, ul.kr a:hover { background: var(--hover); } ul.kr a.on .ic { color: 
 .signed-in :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
 .signed-in .btn { height: 34px; padding: 0 14px; border-radius: 8px; font-size: 13.5px; font-weight: 600; box-shadow: none; }
 .signed-in .btn.primary { background: color-mix(in srgb, var(--accent-ink) 88%, #000); border-color: transparent; color: #fff; }
+/* Dark (axe, 3 Dec: #fff on #5c8bd6 was 3.43:1): the dark tokens' own pair, dark ink on the light accent, 9.7:1. */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .signed-in .btn.primary { background: var(--accent); color: var(--btn-ink); } }
+:root[data-theme="dark"] .signed-in .btn.primary { background: var(--accent); color: var(--btn-ink); }
 .signed-in .btn.primary:hover { filter: brightness(1.08); }
 .signed-in .field, .signed-in select.field { padding: 7px 10px; border-radius: 8px; font-size: 13.5px; border-color: var(--line); }
 .signed-in .form-row { align-items: end; } .signed-in .form-row label { font-size: 12px; font-weight: 600; margin-bottom: 4px; }

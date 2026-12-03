@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 // and only ever writes values as text, the font it serves is the repo's, and the API it talks to refuses a state change
 // from another site. The routes the console added (/v1/company, the richer /v1/me) are owner-only where they change
 // something and stay inside the caller's company.
+import { DESIGN_PARTNER_URL } from "../src/config/brand.js";
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 import ts from "typescript";
@@ -107,11 +108,11 @@ describe("the console of a cloud with an engine", () => {
   it("is told so by the page's config, and a cloud with no engine is told it has none", async () => {
     // The script asks /v1/engine only when its config says engine true (test/browser/console.check.ts holds that no
     // such request leaves a page whose config says false).
-    expect(config(await (await c.fetch(`${ORIGIN}/`)).text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: false, t0Close: t0CloseLine() });
+    expect(config(await (await c.fetch(`${ORIGIN}/`)).text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: false, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL });
     const withEngine = testCloud({ engine: true });
     try {
       const page = await withEngine.fetch(`${ORIGIN}/`);
-      expect(config(await page.text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: true, t0Close: t0CloseLine() });
+      expect(config(await page.text())).toEqual({ origin: ORIGIN, rpId: RP, mailDomain: "", engine: true, t0Close: t0CloseLine(), pilot: DESIGN_PARTNER_URL });
       const csp = page.headers.get("content-security-policy")!;
       expect(csp).toBe(consoleCsp(/'nonce-([^']+)'/.exec(csp)![1]!));
     } finally { withEngine.close(); }

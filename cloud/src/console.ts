@@ -45,6 +45,8 @@ import { t0CloseLine } from "./t0Close.js";
 import { SITE_HEADER_CSS, SITE_ORIGIN, siteHeader } from "./siteHeader.js";
 import type { CloudEnv } from "./app.js";
 import { APP_ICON_LINKS, cloudAppResponse } from "./pwa.js";
+import { SESSION_JS } from "./sessionWarn.js";
+import { DESIGN_PARTNER_URL } from "../../src/config/brand.js";
 
 const ICONS = ["wallet", "calendar-range", "clock", "inbox", "octagon-x", "chevron-right", "circle-check", "triangle-alert", "circle-minus", "file-text",
   "download", "mail", "scan-face", "users", "key-round", "log-out", "arrow-left", "flask", "x", "arrow-down-left", "arrow-up-right", "shield-check", "copy",
@@ -414,7 +416,7 @@ a.st-step:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--bord
 // The page's frame in English (the default); the script re-words it in Dutch when the person chose Dutch.
 const BODY = `
 ${siteHeader(null)}
-<div class="appbar"><div class="wrap"><a class="abrand" href="#/overview" aria-label="Purser Cloud"><span class="mk">${svg("feather", 16)}</span><span class="abn">Purser <span>Cloud</span></span></a><nav class="apptabs" id="tabs" aria-label="${tr("en", "app.pages")}"><a href="#/overview" data-tab="overview" data-t="cs.nav.overview">${tr("en", "cs.nav.overview")}</a><span class="ng" data-sg="money">${escAttr(SHELL_WORDS.en.g_money)}</span><a href="#/invoices" data-tab="invoices" data-t="nav.invoices">${tr("en", "nav.invoices")}</a><a href="#/receivables" data-tab="receivables" data-t="cs.nav.ar">${tr("en", "cs.nav.ar")}</a><a href="#/cash" data-tab="cash" data-t="cs.nav.cash">${tr("en", "cs.nav.cash")}</a><a href="#/transactions" data-tab="transactions" data-t="nav.transactions">${tr("en", "nav.transactions")}</a><a href="#/books" data-tab="books" data-t="cs.nav.ledger">${tr("en", "cs.nav.ledger")}</a><span class="ng" data-sg="agents">${escAttr(SHELL_WORDS.en.g_agents)}</span><a href="#/agents" data-tab="agents" data-t="cs.nav.agents">${tr("en", "cs.nav.agents")}</a><a href="#/tokenisation" data-tab="tokenisation" data-t="cs.nav.tokens">${tr("en", "cs.nav.tokens")}</a><span class="ng" data-sg="rails">${escAttr(SHELL_WORDS.en.g_rails)}</span><a href="#/airwallex" data-tab="airwallex" data-t="cs.nav.awx">${tr("en", "cs.nav.awx")}</a><a href="#/claude" data-tab="claude" hidden>Claude</a><a href="#/connections" data-tab="connections" data-t="cs.nav.connections">${tr("en", "cs.nav.connections")}</a><span class="ng sep" aria-hidden="true"></span><a href="#/settings" data-tab="settings" data-t="cs.nav.settings">${tr("en", "cs.nav.settings")}</a></nav>
+<div class="appbar" role="region" aria-label="${escAttr(tr("en", "cs.appbar_label"))}"><div class="wrap"><a class="abrand" href="#/overview" aria-label="Purser Cloud"><span class="mk">${svg("feather", 16)}</span><span class="abn">Purser <span>Cloud</span></span></a><nav class="apptabs" id="tabs" aria-label="${tr("en", "app.pages")}"><a href="#/overview" data-tab="overview" data-t="cs.nav.overview">${tr("en", "cs.nav.overview")}</a><span class="ng" data-sg="money">${escAttr(SHELL_WORDS.en.g_money)}</span><a href="#/invoices" data-tab="invoices" data-t="nav.invoices">${tr("en", "nav.invoices")}</a><a href="#/receivables" data-tab="receivables" data-t="cs.nav.ar">${tr("en", "cs.nav.ar")}</a><a href="#/cash" data-tab="cash" data-t="cs.nav.cash">${tr("en", "cs.nav.cash")}</a><a href="#/transactions" data-tab="transactions" data-t="nav.transactions">${tr("en", "nav.transactions")}</a><a href="#/books" data-tab="books" data-t="cs.nav.ledger">${tr("en", "cs.nav.ledger")}</a><span class="ng" data-sg="agents">${escAttr(SHELL_WORDS.en.g_agents)}</span><a href="#/agents" data-tab="agents" data-t="cs.nav.agents">${tr("en", "cs.nav.agents")}</a><a href="#/tokenisation" data-tab="tokenisation" data-t="cs.nav.tokens">${tr("en", "cs.nav.tokens")}</a><span class="ng" data-sg="rails">${escAttr(SHELL_WORDS.en.g_rails)}</span><a href="#/airwallex" data-tab="airwallex" data-t="cs.nav.awx">${tr("en", "cs.nav.awx")}</a><a href="#/claude" data-tab="claude" hidden>Claude</a><a href="#/connections" data-tab="connections" data-t="cs.nav.connections">${tr("en", "cs.nav.connections")}</a><span class="ng sep" aria-hidden="true"></span><a href="#/settings" data-tab="settings" data-t="cs.nav.settings">${tr("en", "cs.nav.settings")}</a></nav>
 <span class="awx-app">${builtOnBadge({ href: `${SITE_ORIGIN}/airwallex`, src: AIRWALLEX_LOGO_SRC })}</span><span class="spacer"></span>
 <span class="who-am-i"><span class="cosw" id="cosw"><a class="co" id="co" href="#/company"></a><button type="button" class="co-more" id="co-more" aria-haspopup="menu" aria-expanded="false" aria-controls="co-menu" aria-label="Switch company" hidden>${svg("chevron-down", 16)}</button><span class="co-menu" id="co-menu" role="menu" aria-label="Switch company" hidden></span></span><span id="who"></span><span id="ask-slot"></span><button type="button" id="out" title="${tr("en", "cs.sign_out")}" aria-label="${tr("en", "cs.sign_out")}">${svg("log-out", 16)}</button></span>
 <button type="button" class="sbx" id="sbx" aria-pressed="false">${svg("panel-left", 16)}</button>
@@ -422,9 +424,9 @@ ${siteHeader(null)}
 ${SIGNIN_HERO}
 <div class="stopbar" id="stopbar" role="status" hidden><div class="wrap"><p>${svg("octagon-x", 16)}<span data-t="cs.stop.bar">${tr("en", "cs.stop.bar")}</span><a href="#/settings?at=estop" data-t="cs.stop.bar_link">${tr("en", "cs.stop.bar_link")}</a></p></div></div>
 <main id="main"><div class="ctop"><nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav><div class="demo-ribbon" id="demo" hidden><p class="dr">${svg("flask", 14)}<span class="dr-full" data-t="cs.demo.ribbon">${tr("en", "cs.demo.ribbon")}</span><span class="dr-short">${SHELL_WORDS.en.demo_short}</span><a href="#/sign-in" id="demo-out"><span class="lw" data-t="cs.demo.leave">${tr("en", "cs.demo.leave")}</span><span class="lv">${SHELL_WORDS.en.demo_leave}</span></a></p></div><button type="button" class="kbtn" id="kbtn" aria-haspopup="dialog">${svg("search", 15)}<span class="kt">Search</span><kbd>⌘K</kbd></button></div><div class="wrap subnav-wrap"><nav class="subnav" id="subnav" hidden></nav></div><div class="wrap" id="view" aria-live="polite"></div></main>
-<p class="trust"><span data-t="cs.trust_works">${tr("en", "cs.trust_works")}</span><span data-t="cs.trust_test">${tr("en", "cs.trust_test")}</span></p>
+<footer class="cfoot"><p class="trust"><span data-t="cs.trust_works">${tr("en", "cs.trust_works")}</span><span data-t="cs.trust_test">${tr("en", "cs.trust_test")}</span></p>
 <p class="foot wrap" id="foot">${tr("en", "cs.foot")}</p>
-<p class="foot-awx wrap">${builtOnBadge({ href: `${SITE_ORIGIN}/airwallex`, src: AIRWALLEX_LOGO_SRC })}</p>
+<p class="foot-awx wrap">${builtOnBadge({ href: `${SITE_ORIGIN}/airwallex`, src: AIRWALLEX_LOGO_SRC })}</p></footer>
 <nav class="btabs" id="btabs" aria-label="${SHELL_WORDS.en.sections}">${NAV_GROUPS.map(([g, pages, icon]) => `<a href="#/${pages[0]}" data-group="${g}">${svg(icon, 22)}<span class="bl">${(SHELL_WORDS.en as Record<string, string>)[`b_${g}`]}</span></a>`).join("")}</nav>`;
 
 // The client: plain JS (no template literals in it, so it can sit in this file as a raw string).
@@ -449,6 +451,7 @@ for(const a of document.querySelectorAll('[data-t]'))a.textContent=(a.classList.
 // ~1.5 s before the demo line); nothing until then.
 document.querySelector('#foot').textContent='';
 document.querySelector('#testchip').title=t('test.title');
+document.querySelector('.appbar').setAttribute('aria-label',t('cs.appbar_label'));
 for(const b of [document.querySelector('#out')]){b.title=t('cs.sign_out');b.setAttribute('aria-label',t('cs.sign_out'))}
 const IC=__ICONS__;
 const CFG=JSON.parse(document.querySelector('meta[name=purser-cloud]').content);
@@ -465,6 +468,8 @@ const view=()=>$('#view');
 const note=(text,tone)=>el('p','note-'+(tone||'info'),text);
 const ST_IC={paid:'circle-check',ready:'circle-check',waiting_cfo:'scan-face',needs_vendor:'clock',needs_review:'triangle-alert',blocked:'octagon-x',rejected:'circle-minus'};
 const chip=(status,words)=>el('span','st '+String(status||'').replace(/[^a-z_]/g,''),[ST_IC[status]?ic(ST_IC[status]):null,statusWords(status,words)]);
+// A form field with its label tied to it (axe select-name, production walkthrough, 3 Dec: the filters' selects had none).
+let FLD=0;const fld=(text,ctrl)=>{if(!ctrl.id)ctrl.id='fld-'+(++FLD);const l=el('label','',text);l.htmlFor=ctrl.id;return el('div','',[l,ctrl])};
 const dl=(pairs)=>{const d=el('dl','read');for(const [k,v,cls] of pairs){if(v===null||v===undefined||v==='')continue;d.append(el('dt','',k));const dd=el('dd',cls||'');if(v instanceof Node)dd.append(v);else dd.textContent=String(v);d.append(dd)}return d};
 
 // Base64url and the passkey: WebAuthn hands out ArrayBuffers; the API takes base64url.
@@ -478,6 +483,7 @@ const hasPasskeys=()=>!!(window.PublicKeyCredential&&navigator.credentials);
 
 // The session: in this tab only, gone when it closes or after 15 minutes.
 const KEY='purser.cloud.session';
+__SESSION__
 const load=()=>{try{const s=JSON.parse(sessionStorage.getItem(KEY)||'null');return s&&s.exp>Date.now()?s:null}catch(e){return null}};
 const save=(s)=>{sessionEnded=false;try{sessionStorage.setItem(KEY,JSON.stringify(s))}catch(e){}};
 // The Overview's last live Airwallex read (awxUi.ts) is kept beside it in this tab (ASVS V8.2.2) and goes with it (V8.2.3).
@@ -487,6 +493,15 @@ const forget=()=>{try{sessionStorage.removeItem(KEY);sessionStorage.removeItem(A
 const dropOldCopies=()=>{try{localStorage.removeItem(AWL_OV_KEY)}catch(e){}};
 dropOldCopies();
 let S=load();let ME=null;let notice=null;let connNote=null;let idNote=null;let sessionEnded=false;
+// The page a session ended on, kept in this tab, so signing in again opens it (./sessionWarn.ts returnAfterSignIn: the
+// same company, within half an hour, one of the console's own pages). A guest's demo keeps none.
+const RETURN_KEY='purser.cloud.return';
+const keepPage=()=>{try{if(S&&!S.guest&&S.slug)sessionStorage.setItem(RETURN_KEY,JSON.stringify({hash:location.hash,slug:S.slug,at:Date.now()}))}catch(e){}};
+const takePage=(slug)=>{let v=null;try{v=JSON.parse(sessionStorage.getItem(RETURN_KEY)||'null');sessionStorage.removeItem(RETURN_KEY)}catch(e){}return returnAfterSignIn(v,slug,Date.now(),RETURN_KEEP_MS)};
+// What a failed sign-in says to a person: plain words, never the API's (production walkthrough, 3 Dec).
+function signInWords(e){const st=e&&e.status;if(st===429)return t('cs.signin_busy');if(st===400||st===401||st===403||st===404)return t('cs.signin_failed');return t('cs.signin_error')}
+// Where a company without a starter key goes: the pilot's form on the public site (src/config/brand.ts DESIGN_PARTNER_URL).
+const pilotLink=(words)=>{if(!/^https:\/\/[^\s"'<>]+$/.test(CFG.pilot||''))return null;const a=el('a','',words);a.href=CFG.pilot;a.rel='noopener';return a};
 
 class Expired extends Error{}
 async function api(path,o){
@@ -497,7 +512,7 @@ async function api(path,o){
   const r=await fetch(path,{method:o.method||'GET',headers,body:o.body===undefined?undefined:JSON.stringify(o.body)});
   // A 401 ends the session once; a request that was in flight beside it gets the same answer (Expired), so no page
   // paints an error over the sign-in.
-  if(r.status===401&&!o.token&&(S||sessionEnded)){if(S){forget();S=null;ME=null;notice=t('cs.session_ended');sessionEnded=true;go('#/sign-in')}throw new Expired('signed out')}
+  if(r.status===401&&!o.token&&(S||sessionEnded)){if(S){keepPage();sessBarOff();forget();S=null;ME=null;notice=t('cs.session_ended');sessionEnded=true;go('#/sign-in')}throw new Expired('signed out')}
   if(o.raw){if(!r.ok){const j=await r.json().catch(()=>({error:r.statusText}));throw new Error(j.error||r.statusText)}return r}
   let j=await r.json().catch(()=>({error:r.statusText}));
   // A Dutch page reads Purser's own English in Dutch (cloud/src/consoleNl.ts): the sentence fields of a few read-only
@@ -577,9 +592,11 @@ function signInView(){
   // 21 Nov (Max, his mockup: "no paragraphs"): the card is the heading, the address, the passkey, set it up, or the
   // guest way; what Purser Cloud is stays in the page's description, what a passkey is in the button's title.
   b.title=t('cs.passkey_note');
+  const slugLab=el('label','',t('cs.company_address'));slugLab.htmlFor='slug';
   const card=el('div','card auth',[el('h1','',t('cs.sign_in')),
-    el('label','',t('cs.company_address')),el('div','addr',[slug,el('span','',CFG.mailDomain?'@'+CFG.mailDomain:'.purser')]),b,status,
-    el('p','alt',[t('cs.new_company'),(()=>{const a=el('a','',t('cs.set_it_up'));a.href='#/start';return a})()])]);
+    slugLab,el('div','addr',[slug,el('span','',CFG.mailDomain?'@'+CFG.mailDomain:'.purser')]),b,status,
+    // The lost-passkey question shares the "New company?" line, so the card and the trust line still fit a phone.
+    el('div','alt-row',[el('p','alt',[t('cs.new_company'),(()=>{const a=el('a','',t('cs.set_it_up'));a.href='#/start';return a})()]),lostPasskey()])]);
   // Try as guest: the demo company, read only, no passkey and no e-mail (POST /v1/auth/guest). Its data is demo data.
   const gb=btn(t('cs.guest.button'),'ghost big','arrow-up-right');gb.id='guest';
   const gs=el('div','');gs.setAttribute('role','status');
@@ -598,9 +615,17 @@ function signInView(){
       catch(e){status.replaceChildren(note(e.message,'bad'));ob.disabled=false}};idps.append(ob)}
     if(idps.children.length){idps.append(el('p','sub',t('cs.oidc.read_only')));b.after(idps)}},()=>{});
   b.onclick=async()=>{const s=slug.value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(s)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}
-    b.disabled=true;try{await signIn(s,status);try{localStorage.setItem('purser.cloud.slug',s)}catch(e){}go('#/overview')}catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.message,'bad'))}finally{b.disabled=false}};
+    b.disabled=true;try{await signIn(s,status);try{localStorage.setItem('purser.cloud.slug',s)}catch(e){}go(takePage(s)||'#/overview')}catch(e){if(!(e instanceof Expired))status.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):signInWords(e),'bad'))}finally{b.disabled=false}};
   slug.onkeydown=(e)=>{if(e.key==='Enter')b.click()};
   view().replaceChildren(card);slug.focus({preventScroll:true});
+}
+
+// Lost a passkey, or a new phone (production walkthrough, 3 Dec): what exists, in plain words, and no new way in: a synced
+// passkey, an owner's new invite, the platform's recovery by two admins (cloud/src/recovery.ts), a second key beforehand.
+function lostPasskey(){
+  const contact=pilotLink(t('cs.lost.contact'));
+  return el('details','lost',[el('summary','',t('cs.lost.short')),el('p','lq',t('cs.lost.q')),el('p','',t('cs.lost.sync')),el('p','',t('cs.lost.owner')),
+    el('p','',[t('cs.lost.platform'),contact?' ':null,contact]),el('p','',t('cs.lost.second'))]);
 }
 
 // --- A passkey made and enrolled: two prompts, one to make it, one to prove it by signing the enrolment's secret ----
@@ -637,16 +662,27 @@ function startView(){
     const s=el('input','field');s.placeholder='your-company';s.spellcheck=false;s.id='start-slug';
     const k=el('input','field');k.type='password';k.placeholder='pck_…';k.autocomplete='off';k.id='start-key';
     const b=btn(t('cs.continue'),'primary big');
-    stageOf([el('label','',t('cs.company_address')),el('div','addr',[s,el('span','',CFG.mailDomain?'@'+CFG.mailDomain:'.purser')]),el('label','',t('cs.starter_key')),k,
-      el('p','hint',t('cs.starter_note')),b]);
+    const ls=el('label','',t('cs.company_address'));ls.htmlFor='start-slug';const lk=el('label','',t('cs.starter_key'));lk.htmlFor='start-key';
+    // No starter key yet: the way to one (the pilot), under the field that asks for it.
+    const apply=pilotLink(t('cs.apply_pilot'));
+    stageOf([ls,el('div','addr',[s,el('span','',CFG.mailDomain?'@'+CFG.mailDomain:'.purser')]),lk,k,
+      el('p','hint',t('cs.starter_note')),apply?el('p','hint nokey',[t('cs.no_starter'),' ',apply]):null,b]);
+    // Plain words for what went wrong; the API's own reason ("not a Purser API key") stays out of the page.
     b.onclick=async()=>{slug=s.value.trim().toLowerCase();key=k.value.trim();
-      try{info=await api('/v1/me',{token:key});if(info.tenant.slug!==slug)throw new Error(t('cs.other_company_key'));if(!info.user)throw new Error(t('cs.not_owner_key'));stage2()}catch(e){status.replaceChildren(note(e.message,'bad'))}};
+      if(!/^[a-z0-9][a-z0-9-]{1,40}$/.test(slug)){status.replaceChildren(note(t('cs.slug_rule'),'bad'));return}
+      if(!key){status.replaceChildren(note(t('cs.starter_missing'),'bad'));return}
+      if(!/^pck_/.test(key)){status.replaceChildren(note(t('cs.starter_bad'),'bad'));return}
+      let got;try{got=await api('/v1/me',{token:key})}catch(e){status.replaceChildren(note(e.status===401||e.status===403?t('cs.starter_bad'):signInWords(e),'bad'));return}
+      info=got;if(!info||!info.tenant||info.tenant.slug!==slug){status.replaceChildren(note(t('cs.other_company_key'),'bad'));return}
+      if(!info.user){status.replaceChildren(note(t('cs.not_owner_key'),'bad'));return}
+      stage2()};
   }
   function stage2(){
     draw(2);status.replaceChildren();
     const name=el('input','field');name.value=info.tenant.name||'';name.id='start-name';
     const b=btn(t('cs.make_passkey'),'primary big','scan-face');
-    stageOf([el('label','',t('cs.company_name')),name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,b]);
+    const ln=el('label','',t('cs.company_name'));ln.htmlFor='start-name';
+    stageOf([ln,name,info.owner_has_passkey?note(t('cs.owner_has_passkey'),'bad'):null,b]);
     if(info.owner_has_passkey)b.disabled=true;
     if(!hasPasskeys()){b.disabled=true;status.append(note(t('cs.no_passkeys_short'),'bad'))}
     b.onclick=async()=>{b.disabled=true;try{
@@ -709,7 +745,8 @@ function tile(label,icon,value,extra,tone){const t=el('div','card tile'+(tone?' 
 const initials=(n)=>{const w=String(n||'?').replace(/\([^)]*\)/g,' ').replace(/[^\p{L}\p{N} ]/gu,' ').trim().split(/\s+/).filter(Boolean);return (((w[0]||'?')[0]||'?')+((w[1]||'')[0]||'')).toUpperCase()};
 // A name's own hue, one of eight (cloud/src/consoleColor.ts), the same name always the same colour.
 const hue=(n)=>{let h=0;for(const c of String(n||''))h=(h*31+c.charCodeAt(0))>>>0;return h%8};
-const av=(n)=>{const a=el('span','av2 m'+hue(n),initials(n));a.setAttribute('aria-hidden','true');return a};
+// No name to take letters from (an incoming payment whose payer the rail did not say): a neutral mark, never "?".
+const av=(n)=>{const i=initials(n);const a=i==='?'?el('span','av2 avn',ic('users')):el('span','av2 m'+hue(n),i);a.setAttribute('aria-hidden','true');return a};
 // A labelled bar in one hue (dataviz rule: one hue, light to dark, every part named with its value, never colour alone).
 function segbar(parts,label,href){const tot=parts.reduce((n,p)=>n+Math.max(0,p.v),0);const bar=el('div','seg');bar.setAttribute('role','img');bar.setAttribute('aria-label',label+': '+parts.map(p=>p.l+' '+p.t).join(', '));
   const at=[];parts.forEach((p,i)=>{if(p.v<=0||!tot)return;const s=el('span','s'+i);s.style.width=(p.v/tot*100).toFixed(2)+'%';bar.append(s);at.push([i,s])});
@@ -1205,7 +1242,7 @@ async function transactionsView(q0){
   const csv=btn('CSV','','download');csv.onclick=()=>download('/v1/transactions/export.csv?'+q.toString(),'transactions.csv').catch(e=>{if(!(e instanceof Expired))list.before(note(e.message,'bad'))});
   const tiles=el('div','tiles');const list=el('div','card list');
   const railSel=sel(RAILS,'rail');railSel.value=q.get('rail')||'';from.value=q.get('from')||'';to.value=q.get('to')||'';
-  const filters=el('div','form-row',[el('div','',[el('label','',t('rail')),railSel]),el('div','',[el('label','',t('tx.state')),sel(RECS,'reconciliation')]),el('div','',[el('label','',t('tx.currency')),curIn]),el('div','',[el('label','',t('cs.from')),from]),el('div','',[el('label','',t('cs.to')),to])]);
+  const filters=el('div','form-row',[fld(t('rail'),railSel),fld(t('tx.state'),sel(RECS,'reconciliation')),fld(t('tx.currency'),curIn),fld(t('cs.from'),from),fld(t('cs.to'),to)]);
   view().replaceChildren(head(t('nav.transactions'),t('cs.tx_lede'),[csv]),tiles,filters,el('section','section',[list]));
   async function load(){
     const [s,p]=await Promise.all([api('/v1/transactions/summary?'+q.toString()),api('/v1/transactions?limit=200&'+q.toString())]);
@@ -1217,7 +1254,7 @@ async function transactionsView(q0){
     if(!p.items.length)list.append(el('div','empty',[el('b','',t('cs.no_movements')),t('cs.nothing_matches')]));
     for(const r of p.items){const b=el('div','trow '+(r.flow==='in'?'f-in':'f-out')+(r.moved?'':' f-not'));
       const amt=el('span','amt'+(r.flow==='in'?' in':''),[el('span','c',cur(r.currency)),'\u00a0'+(r.flow==='in'?'+':'−')+amount(r.amount)]);if(!r.moved)amt.classList.add('not');
-      b.append(el('span','when',day(r.at)),el('span','what',[av(r.counterparty||'?'),el('span','wt',[el('b','',data('counterparty',r.counterparty||'')),el('span','sub',data('description',r.description||''))])]),el('span','rail '+(/^airwallex/.test(r.rail)?'r-awx':/^metal/.test(r.rail)?'r-metal':''),[el('span','rc',tk('rail.'+r.rail,r.rail_label||r.rail)),el('span','sub',r.proof?el('code','idc',String(r.proof).slice(0,18)):t('tx.no_proof_short'))]),amt,
+      b.append(el('span','when',day(r.at)),el('span','what',[av(r.counterparty||''),el('span','wt',[el('b','',r.counterparty?data('counterparty',r.counterparty):cw(r.flow==='in'?'payer_unknown':'payee_unknown')),el('span','sub',data('description',r.description||''))])]),el('span','rail '+(/^airwallex/.test(r.rail)?'r-awx':/^metal/.test(r.rail)?'r-metal':''),[el('span','rc',tk('rail.'+r.rail,r.rail_label||r.rail)),el('span','sub',r.proof?el('code','idc',String(r.proof).slice(0,18)):t('tx.no_proof_short'))]),amt,
         el('span','stx',[el('span','pill '+(r.moved?'ok':'bad'),data('status',r.status_words||r.status))]),el('span','',[el('span','pill '+(r.reconciliation==='matched'?'ok':r.reconciliation==='not_applicable'?'':'warn'),tk('rec.'+r.reconciliation,r.reconciliation_words||r.reconciliation))]),el('span',''));
       list.append(b)}
     if(p.next_cursor)list.append(note(t('cs.newest_200')));
@@ -1320,7 +1357,7 @@ async function claudeCard(m,owner){
     try{const r=await api('/v1/claude/connectors',{method:'POST',body:{name:name.value.trim(),propose:prop.checked}});name.value='';prop.checked=false;await draw();connState(true).catch(()=>{});
       out.replaceChildren(el('div','once',[el('b','',t('cs.shown_once')),t('cs.copy_now'),el('code','cmd',r.token),el('div','row2',[copyBtn(r.token)]),el('b','',t('cs.claude.code')),el('code','cmd',codeCmd(r.token)),el('div','row2',[copyBtn(codeCmd(r.token))])]))}
     catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{mk.disabled=false}};
-  kids.push(el('h2','sub-h',t('cs.claude.tokens')),list,el('div','form-row',[el('div','',[el('label','',t('cs.name')),name]),el('div','',[mk])]),lab,out,note(t('cs.claude.keeps')));
+  kids.push(el('h2','sub-h',t('cs.claude.tokens')),list,el('div','form-row',[fld(t('cs.name'),name),el('div','',[mk])]),lab,out,note(t('cs.claude.keeps')));
   card.replaceChildren(...kids);
   try{await draw()}catch(e){if(!(e instanceof Expired))list.replaceChildren(note(e.message,'bad'))}
   return card;
@@ -1351,7 +1388,7 @@ async function alertsCard(){
     try{await api('/v1/alerts/targets',{method:'POST',body:{channel:ch.value,target:val.value.trim()}});val.value='';out.replaceChildren(note(t('cs.alerts.added'),'ok'));await draw()}
     catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{addB.disabled=false}};
   card.replaceChildren(el('h2','',t('cs.alerts.title')),el('p','',t('cs.alerts.lede')),list,
-    el('div','form-row',[el('div','',[el('label','',t('cs.alerts.channel')),ch]),el('div','',[el('label','',t('cs.alerts.target')),val]),el('div','',[addB])]),
+    el('div','form-row',[fld(t('cs.alerts.channel'),ch),fld(t('cs.alerts.target'),val),el('div','',[addB])]),
     out,note(t('cs.alerts.keeps')),log);
   try{await draw()}catch(e){if(!(e instanceof Expired))list.replaceChildren(note(e.message,'bad'))}
   return card;
@@ -1433,7 +1470,7 @@ async function securityCard(){
         ruleMsg.replaceChildren(note(a.status==='approved'?t('cs.sec.rule_saved'):a.message,a.status==='approved'?'ok':'bad'))}
       catch(e){if(!(e instanceof Expired))ruleMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{save.disabled=false}};
     kids.push(...(mayApprove?[el('h2','sub-h',t('cs.sec.key_h')),el('p','',t('cs.sec.key_lede')),el('div','row2',[add]),keyMsg]:[]),
-      el('h2','sub-h',t('cs.sec.rule_h')),el('p','',t('cs.sec.rule_lede')),el('div','form-row',[el('div','',[el('label','',t('cs.sec.t_amount')),amount])]),npl,bcl,ncl,el('div','row2',[save]),ruleMsg,note(t('cs.sec.tested')));
+      el('h2','sub-h',t('cs.sec.rule_h')),el('p','',t('cs.sec.rule_lede')),el('div','form-row',[fld(t('cs.sec.t_amount'),amount)]),npl,bcl,ncl,el('div','row2',[save]),ruleMsg,note(t('cs.sec.tested')));
     // 30 Nov (layer 4): the cancel window (approval.cooldown_minutes, off by default), a policy change signed here too.
     const eng0=await engineStatus().catch(()=>null);const now=eng0&&eng0.cancel_window?eng0.cancel_window.minutes:0;
     const pick=el('select','field');pick.id='cancel-window';
@@ -1448,7 +1485,7 @@ async function securityCard(){
         const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}});
         winMsg.replaceChildren(note(a.status==='approved'?t('cs.sec.rule_saved'):a.message,a.status==='approved'?'ok':'bad'))}
       catch(e){if(!(e instanceof Expired))winMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{winSave.disabled=false}};
-    kids.push(el('h2','sub-h',t('cs.sec.window_h')),el('p','',t('cs.sec.window_lede')),el('div','form-row',[el('div','',[el('label','',t('cs.sec.window_label')),pick])]),el('div','row2',[winSave]),winMsg);
+    kids.push(el('h2','sub-h',t('cs.sec.window_h')),el('p','',t('cs.sec.window_lede')),el('div','form-row',[fld(t('cs.sec.window_label'),pick)]),el('div','row2',[winSave]),winMsg);
   }
   card.replaceChildren(...kids);
   return card;
@@ -1471,7 +1508,7 @@ async function webhookCard(){
     const acts=[];
     if(h.url){const rm=btn(t('cs.remove'),'danger','x');rm.onclick=async()=>{rm.disabled=true;try{await api('/v1/webhook',{method:'DELETE'});out.replaceChildren();await draw()}catch(e){if(!(e instanceof Expired)){rm.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};acts.push(el('div','',[rm]))}
     body.replaceChildren(el('p','',[el('span','pill'+(st[0]?' '+st[0]:''),st[1]),host?el('span','mono',' · '+host):null,h.last_status?el('span','sub',' · '+t('cs.hook.last',{status:String(h.last_status)})):null]),
-      el('div','form-row',[el('div','',[el('label','',t('cs.hook.url')),url]),el('div','',[save]),...acts]));
+      el('div','form-row',[fld(t('cs.hook.url'),url),el('div','',[save]),...acts]));
     url.setAttribute('aria-label',t('cs.hook.url'));
   }
   card.replaceChildren(el('h2','',t('cs.hook.title')),el('p','',t('cs.hook.lede')),body,out,note(t('cs.hook.keeps')));
@@ -1495,7 +1532,7 @@ async function chatCard(){
       const acts=[];
       if(h){const test=btn(t('cs.chat.test'),'','zap');test.onclick=async()=>{test.disabled=true;try{const o=await api('/v1/chat-hooks/'+p+'/test',{method:'POST'});out.replaceChildren(note(o.delivered?t('cs.chat.test_ok'):t('cs.chat.test_failed',{status:o.status}),o.delivered?'ok':'bad'));await draw()}catch(e){if(!(e instanceof Expired))out.replaceChildren(note(e.message,'bad'))}finally{test.disabled=false}};
         const rm=btn(t('cs.remove'),'danger','x');rm.onclick=async()=>{rm.disabled=true;try{await api('/v1/chat-hooks/'+p,{method:'DELETE'});out.replaceChildren();await draw()}catch(e){if(!(e instanceof Expired)){rm.disabled=false;out.replaceChildren(note(e.message,'bad'))}}};acts.push(test,rm)}
-      kids.push(el('p','',line),el('div','form-row',[el('div','',[el('label','',t('cs.chat.url')),val]),el('div','',[save]),...acts.map(a=>el('div','',[a]))]));
+      kids.push(el('p','',line),el('div','form-row',[fld(t('cs.chat.url'),val),el('div','',[save]),...acts.map(a=>el('div','',[a]))]));
     }
     rows.replaceChildren(...kids);
   }
@@ -1582,8 +1619,8 @@ async function settingsView(q){
   const langSel=(opts,value)=>{const s=el('select','field');for(const [v,l] of opts){const o=el('option','',l);o.value=v;if(v===value)o.selected=true;s.append(o)}return s};
   const langNames=[['nl','Nederlands'],['en','English']];
   const langBox=el('div','form-row');const langMsg=el('div','');
-  if(owner){const c=langSel(langNames,m.tenant.language||'nl');c.onchange=async()=>{try{await api('/v1/company',{method:'POST',body:{language:c.value}});ME=null;langMsg.replaceChildren(note(t('cs.language_saved'),'ok'));if(!m.user||!m.user.language)useLanguage(c.value)}catch(e){if(!(e instanceof Expired))langMsg.replaceChildren(note(e.message,'bad'))}};langBox.append(el('div','',[el('label','',t('cs.language_company')),c]))}
-  if(m.kind==='session'&&m.user){const p=langSel([['',t('cs.language_follow')],...langNames],m.user.language||'');p.onchange=async()=>{try{const r=await api('/v1/me/language',{method:'POST',body:{language:p.value||null}});ME=null;langMsg.replaceChildren(note(t('cs.language_saved'),'ok'));useLanguage(r.language||m.tenant.language||'en')}catch(e){if(!(e instanceof Expired))langMsg.replaceChildren(note(e.message,'bad'))}};langBox.append(el('div','',[el('label','',t('cs.language_mine')),p]))}
+  if(owner){const c=langSel(langNames,m.tenant.language||'nl');c.onchange=async()=>{try{await api('/v1/company',{method:'POST',body:{language:c.value}});ME=null;langMsg.replaceChildren(note(t('cs.language_saved'),'ok'));if(!m.user||!m.user.language)useLanguage(c.value)}catch(e){if(!(e instanceof Expired))langMsg.replaceChildren(note(e.message,'bad'))}};langBox.append(fld(t('cs.language_company'),c))}
+  if(m.kind==='session'&&m.user){const p=langSel([['',t('cs.language_follow')],...langNames],m.user.language||'');p.onchange=async()=>{try{const r=await api('/v1/me/language',{method:'POST',body:{language:p.value||null}});ME=null;langMsg.replaceChildren(note(t('cs.language_saved'),'ok'));useLanguage(r.language||m.tenant.language||'en')}catch(e){if(!(e instanceof Expired))langMsg.replaceChildren(note(e.message,'bad'))}};langBox.append(fld(t('cs.language_mine'),p))}
   // Gmail's forwarding confirmation code, when one reached the company's address (docs/integrations/email-forwarding.md).
   let fwd=null;if(m.inbox&&m.scopes.includes('admin')){try{const f=await api('/v1/mail/forwarding-confirmations');if(f.items.length)fwd=note(t('cs.inbox.gmail_code',{code:f.items[0].code,gmail:f.items[0].gmail}),'ok')}catch(e){if(e instanceof Expired)throw e}}
   const company=el('div','card panel',[el('h2','',t('cs.company')),dl([[t('cs.name'),m.tenant.name],[t('cs.address'),m.tenant.slug],[t('cs.inbox'),m.inbox||t('cs.not_routed'),'mono']]),m.inbox?note(t('cs.inbox.forward')):null,fwd,langBox.children.length?el('h2','sub-h',t('cs.language')):null,langBox.children.length?langBox:null,langMsg]);
@@ -1637,7 +1674,7 @@ async function settingsView(q){
     tbl.append(tb);
     const name=el('input','field');name.placeholder=t('cs.name');const role=el('select','field');for(const r of ['cfo','accountant','clerk','viewer','owner']){const o=el('option','',tk('cs.role.'+r,r));o.value=r;role.append(o)}
     const add=btn(t('cs.add_invite'),'primary');add.onclick=async()=>{const n=name.value.trim();if(!n)return;add.disabled=true;try{const u=await api('/v1/users',{method:'POST',body:{display_name:n,role:role.value}});await drawPeople();await invite({id:u.id,display_name:n})}catch(e){if(!(e instanceof Expired))people.append(note(e.message,'bad'))}finally{add.disabled=false}};
-    people.replaceChildren(el('h2','',t('cs.people')),el('div','scroll',tbl),el('div','form-row',[el('div','',[el('label','',t('cs.name')),name]),el('div','',[el('label','',t('cs.role')),role]),el('div','',[add])]),
+    people.replaceChildren(el('h2','',t('cs.people')),el('div','scroll',tbl),el('div','form-row',[fld(t('cs.name'),name),fld(t('cs.role'),role),el('div','',[add])]),
       note(t('cs.people_note')),invites,keysOf);
   }
   async function drawKeys(){
@@ -1652,7 +1689,7 @@ async function settingsView(q){
     const out=el('div','');
     const mk=btn(t('cs.make_key'),'primary','key-round');mk.onclick=async()=>{if(!name.value.trim())return;mk.disabled=true;try{const r=await api('/v1/keys',{method:'POST',body:{name:name.value.trim(),scopes:scope.value.split(' '),expires_in_days:Math.max(1,Math.min(365,Number(days.value)||90))}});
         await drawKeys();keys.append(el('div','once',[el('b','',t('cs.shown_once')),t('cs.copy_now'),el('code','cmd',r.api_key)]))}catch(e){if(!(e instanceof Expired))keys.append(note(e.message,'bad'))}finally{mk.disabled=false}};
-    keys.replaceChildren(el('h2','',t('cs.api_keys')),el('div','scroll',tbl),el('div','form-row',[el('div','',[el('label','',t('cs.name')),name]),el('div','',[el('label','',t('cs.may')),scope]),el('div','',[el('label','',t('cs.days')),days]),el('div','',[mk])]),out,
+    keys.replaceChildren(el('h2','',t('cs.api_keys')),el('div','scroll',tbl),el('div','form-row',[fld(t('cs.name'),name),fld(t('cs.may'),scope),fld(t('cs.days'),days),el('div','',[mk])]),out,
       note(t('cs.keys_note')));
   }
   const exp=btn(t('cs.download_all'),'','download');exp.onclick=()=>download('/v1/export','purser-cloud-export.json').catch(e=>{if(!(e instanceof Expired))dataCard.append(note(e.message,'bad'))});
@@ -1779,7 +1816,7 @@ async function connectionsView(q){
     open.onclick=async()=>{if(!agree.checked||!name.value.trim()||!email.value.trim())return;open.disabled=true;
       try{await api('/v1/airwallex/account',{method:'POST',body:{business_name:name.value.trim(),country_code:country.value,email:email.value.trim(),agreed:true}});await drawAwx()}catch(e){if(!(e instanceof Expired)){msg.replaceChildren(note(e.message,'bad'));open.disabled=false}}};
     awx.replaceChildren(el('h2','',t('cs.awx.title')),el('p','',t('cs.awx.lede')),
-      el('div','form-row',[el('div','',[el('label','',t('cs.awx.business')),name]),el('div','',[el('label','',t('cs.awx.country')),country]),el('div','',[el('label','',t('cs.awx.email')),email])]),
+      el('div','form-row',[fld(t('cs.awx.business'),name),fld(t('cs.awx.country'),country),fld(t('cs.awx.email'),email)]),
       lab,el('div','row2',[open]),note(t('cs.awx.keeps')),msg);
   }
 }
@@ -1870,19 +1907,48 @@ async function route(){
     if(m)return await invoiceView(decodeURIComponent(m[1]));
     // 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports.
     const pages={'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,...(CFG.engine?{'/archive':archiveView}:{})};
-    if(!pages[path])return view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));
+    // An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec).
+    if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     await pages[path](q);shell();
   // A session that ended while the page loaded (another request met the 401 first) has gone to the sign-in already:
   // its page is not overwritten by this one's failure.
   }catch(e){if(e instanceof Expired||!S)return;view().replaceChildren(note(t('cs.load_failed',{error:e.message}),'bad'))}
 }
+// A session at its end: the page is kept for the next sign-in (keepPage), then the sign-in opens.
+function endSession(){keepPage();sessBarOff();forget();S=null;ME=null;notice=t('cs.session_ended');go('#/sign-in')}
+// Two minutes before a session ends (./sessionWarn.ts): a warning, whose "Stay signed in" signs in again with the
+// person's passkey (the same ceremony as the sign-in, never a silent renewal); the page stays as it is. A guest opens the
+// demo again. Said once to a screen reader (role=alert); the countdown beside it is for the eye.
+let sessBar=null;
+function sessBarOff(){if(sessBar){sessBar.remove();sessBar=null}}
+const mmss=(ms)=>{const x=Math.ceil(ms/1000);return Math.floor(x/60)+':'+String(x%60).padStart(2,'0')};
+function sessionTick(){
+  const p=sessionPhase(S?S.exp:null,Date.now(),SESSION_WARN_MS);
+  if(p.phase==='ended'){endSession();return}
+  if(p.phase!=='warn'){sessBarOff();return}
+  if(!sessBar){
+    const st=el('div','');st.setAttribute('role','status');
+    const stay=btn(t(S.guest?'cs.sess.stay_guest':'cs.sess.stay'),'primary',S.guest?'arrow-right':'scan-face');stay.id='sess-stay';
+    stay.onclick=async()=>{stay.disabled=true;const was=S;
+      try{if(!was)return;if(was.guest){const r=await api('/v1/auth/guest',{method:'POST',token:'-'});S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:r.tenant,guest:true};save(S)}
+        else{if(!hasPasskeys())throw new Error(t('cs.no_passkeys_short'));await signIn(was.slug,st)}
+        sessBarOff();shell()}
+      catch(e){if(!(e instanceof Expired)&&sessBar){st.replaceChildren(note(e.name==='NotAllowedError'?t('cs.passkey_cancelled'):e.status?signInWords(e):e.message||t('cs.signin_error'),'bad'));stay.disabled=false}}};
+    const left=el('span','sb-left num','');left.setAttribute('aria-hidden','true');
+    sessBar=el('div','sessbar',[el('div','sb-m',[ic('clock'),el('p','',t('cs.sess.ends_soon')),left]),el('div','sb-a',[stay]),st]);sessBar.id='sessbar';
+    sessBar.querySelector('p').setAttribute('role','alert');
+    const m=$('#main');if(m)m.prepend(sessBar);else document.body.append(sessBar);
+  }
+  const l=sessBar.querySelector('.sb-left');if(l)l.textContent=t('cs.sess.left',{time:mmss(p.left)});
+}
 $('#demo-out').onclick=(e)=>{e.preventDefault();$('#out').click()};
-$('#out').onclick=async()=>{workStop();try{await api('/v1/auth/logout',{method:'POST'})}catch(e){}forget();S=null;ME=null;go('#/sign-in')};
+$('#out').onclick=async()=>{workStop();sessBarOff();try{await api('/v1/auth/logout',{method:'POST'})}catch(e){}forget();S=null;ME=null;go('#/sign-in')};
 window.addEventListener('hashchange',route);
 // The installed app's service worker (cloud/src/pwa.ts, src/pwa/sw.ts): the shell and the offline page only; /v1/ (the
 // engine, sign-in, the passkey ceremony) never meets its cache.
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
-setInterval(()=>{if(S&&S.exp<=Date.now()){forget();S=null;ME=null;notice=t('cs.session_ended');go('#/sign-in')}else shell()},30000);
+setInterval(()=>{if(S&&S.exp<=Date.now())endSession();else shell()},30000);
+setInterval(sessionTick,1000);
 route();
 `;
 
@@ -2064,6 +2130,37 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
 }
 `;
 
+/**
+ * The production walkthrough's fixes (3 Dec), last in the page's one style: the sign-in's lost-passkey disclosure and the
+ * first run's way to a starter key, a neutral mark for a payment with no name, the session's two-minute warning, and on a
+ * phone, room under the first run's card so the floating Ask Purser button covers none of its words.
+ */
+const ONBOARD_CSS = `
+footer.cfoot { display: contents; }
+.auth .alt-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 6px; }
+.signed-out .auth .alt-row { margin-top: 16px; } .signed-out .auth .alt-row .alt { margin: 0; }
+@media (max-width: 759px) { .signed-out .auth .alt-row { margin-top: 10px; } }
+.auth details.lost { font-size: 14px; line-height: 1.5; color: var(--muted); }
+.auth details.lost summary { cursor: pointer; color: var(--accent-ink); font-weight: 650; list-style: none; }
+.auth details.lost summary::-webkit-details-marker { display: none; }
+.auth details.lost:not([open]) summary::before { content: "·"; color: var(--muted); font-weight: 400; margin-right: 6px; }
+.auth details.lost[open] { flex-basis: 100%; margin-top: 10px; text-align: left; font-size: 13.5px; }
+.auth details.lost p { margin: 8px 0 0; } .auth details.lost p.lq { color: var(--text); font-weight: 650; }
+.auth details.lost a, .auth p.hint.nokey a { color: var(--accent-ink); font-weight: 650; }
+.auth p.hint.nokey { margin-top: 6px; }
+.av2.avn, .signed-in .av2.avn { background: var(--sunken); color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+.av2.avn .ic { display: inline-grid; place-items: center; } .av2.avn svg { width: 14px; height: 14px; }
+.sessbar { position: fixed; z-index: 60; left: 50%; top: 12px; transform: translateX(-50%); width: min(660px, calc(100% - 24px)); display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; border-radius: 12px; background: var(--surface); color: var(--text); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); box-shadow: 0 18px 44px -16px rgba(0, 0, 0, .45); }
+.sessbar .sb-m { display: flex; align-items: flex-start; gap: 10px; flex: 1 1 300px; min-width: 0; }
+.sessbar .sb-m > .ic { flex: none; color: var(--warn); margin-top: 2px; }
+.sessbar p { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.sessbar .sb-left { flex: none; font-weight: 700; font-size: 13px; color: var(--warn); white-space: nowrap; }
+.sessbar .sb-a { flex: none; }
+.sessbar > [role="status"] { flex-basis: 100%; } .sessbar > [role="status"]:empty { display: none; }
+@media print { .sessbar { display: none; } }
+@media (max-width: 1023px) { .signed-out .auth.start { margin-bottom: calc(76px + env(safe-area-inset-bottom)); } }
+`;
+
 const nonce = () => {
   const b = crypto.getRandomValues(new Uint8Array(18));
   let s = "";
@@ -2085,13 +2182,13 @@ export function consolePage(n: string, cfg: { origin: string; rpId: string; mail
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">
-<meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE }))}">
+<meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL }))}">
 <title>Purser Cloud</title><meta name="description" content="${escAttr(tr("en", "cs.what_cloud"))}">
-<style nonce="${n}">${PAYABLES_CSS}${EXTRA_CSS}${SITE_HEADER_CSS}${CLOUD_CSS}${UI_CSS}${CHARTS_CSS}${COMPANY_CSS}${WALLET_CSS}${TOKEN_LIFE_CSS}${AWX_UI_CSS}${AWX_CSS}${PARTNER_VIEW_CSS}${SHELL_CSS}${CONSOLE_PREMIUM_CSS}${SIGNIN_CSS}${OVERVIEW_PLUS_CSS}${COLOR_CSS}${MONEY_CSS}</style></head><body class="signed-out">
+<style nonce="${n}">${PAYABLES_CSS}${EXTRA_CSS}${SITE_HEADER_CSS}${CLOUD_CSS}${UI_CSS}${CHARTS_CSS}${COMPANY_CSS}${WALLET_CSS}${TOKEN_LIFE_CSS}${AWX_UI_CSS}${AWX_CSS}${PARTNER_VIEW_CSS}${SHELL_CSS}${CONSOLE_PREMIUM_CSS}${SIGNIN_CSS}${OVERVIEW_PLUS_CSS}${COLOR_CSS}${MONEY_CSS}${ONBOARD_CSS}</style></head><body class="signed-out">
 ${BODY}
 ${CARD_ART_DEFS}
 <script type="module" nonce="${n}">${script}
