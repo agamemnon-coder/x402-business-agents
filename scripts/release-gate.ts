@@ -52,7 +52,11 @@ export function releaseGate(o: { tag: string; commit: string; onMain: boolean; r
   const latest = latestByName(o.runs);
   for (const name of o.required ?? REQUIRED_ON_MAIN) {
     const r = latest.get(name);
-    if (!r) problems.push(`the required check ${name} has not run on ${o.commit.slice(0, 12)}`);
+    // A summary job (test, judge) appears only once its shards, "test (shard 1/4)" and the like, have finished: while
+    // one of them still runs, the summary is to come, not missing (v1.7.1, 3 Dec: a tag pushed during main's CI).
+    const shard = r ? undefined : [...latest.values()].find((x) => x.name.startsWith(`${name} (`) && x.status !== "completed");
+    if (shard) pending.push(`${name} is waiting for ${shard.name}`);
+    else if (!r) problems.push(`the required check ${name} has not run on ${o.commit.slice(0, 12)}`);
     else if (r.status !== "completed") pending.push(`${name} is ${r.status}`);
     else if (r.conclusion !== "success") problems.push(`the required check ${name} is ${r.conclusion ?? "without a conclusion"} on ${o.commit.slice(0, 12)}`);
   }
