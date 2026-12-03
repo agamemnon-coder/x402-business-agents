@@ -1,7 +1,9 @@
 # Badges (30 November 2026, the owner asked for the awesome-github-badges and shieldcn badges): every badge and chart in
 # the README and docs/badges.md is fetched once a night by scripts/badges-check.ts, and the job fails when one is not an
 # SVG, does not answer, or says it has no value ("not found", "unknown", "invalid", "no status", an error). A failing
-# workflow badge is a true value and does not fail it. Read-only: no write permission, credentials not kept, nothing
+# workflow badge is a true value and does not fail it, and neither does the one chart drawn from GitHub's statistics API
+# while GitHub is still computing it (202, "no numeric data points"): that is a warning (3 Dec, scripts/badges-check.ts
+# fails()). Read-only: no write permission, credentials not kept, nothing
 # installed (the script uses Node's built-ins only), nothing committed; it sends GET requests to the badge services and
 # no key. The report is the job summary. test/badges-page.test.ts checks the same URLs offline with the unit tests.
 name: badges
