@@ -25,6 +25,11 @@ jobs:
     env:
       BLOCKING: "false"
     steps:
+      # Like every other Linux job (3 December: this one had none, so only the Windows job is left without it).
+      - name: Harden the runner (audit outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
       - name: Signed-off-by on every commit (advisory)
         env:
           GH_TOKEN: ${{ github.token }}

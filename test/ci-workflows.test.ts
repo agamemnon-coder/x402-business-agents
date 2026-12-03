@@ -381,6 +381,27 @@ describe("every install in the workflows is pinned", () => {
   });
 });
 
+// 3 Dec: five checkouts in ci.yml kept the job's token in .git/config (actions/checkout's default), while
+// docs/security/osps-baseline.md says checkouts set persist-credentials: false; and dco.yml's one job had no
+// Harden-Runner, while the docs say only the Windows job goes without it. Both now hold in every workflow.
+describe("every checkout and every Linux job", () => {
+  it("checks out with persist-credentials: false, so no later step or upload finds the token on disk", () => {
+    for (const f of workflows) {
+      for (const [name, j] of Object.entries(parsed(f).jobs)) {
+        for (const s of (j.steps ?? []).filter((x) => x.uses?.startsWith("actions/checkout@"))) expect({ f, name, persist: s.with?.["persist-credentials"] }).toEqual({ f, name, persist: false });
+      }
+    }
+  });
+
+  it("starts with Harden-Runner, but for the Windows job, where it does not run", () => {
+    const without: string[] = [];
+    for (const f of workflows) {
+      for (const [name, j] of Object.entries(parsed(f).jobs)) if (j.steps && !j.steps[0]?.uses?.startsWith("step-security/harden-runner@")) without.push(`${f} ${name}`);
+    }
+    expect(without).toEqual(["windows.yml verify-windows"]);
+  });
+});
+
 // 3 Dec: GitHub's Copilot coding agent runs the job named copilot-setup-steps before it starts. It reads only the
 // repository, installs from the lockfile and the dev container's pinned tools, and uses no secret.
 describe("the Copilot coding agent's setup", () => {
