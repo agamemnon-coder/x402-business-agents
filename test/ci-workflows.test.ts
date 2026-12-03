@@ -245,6 +245,17 @@ describe("the release gate", () => {
     expect(releaseGate({ tag: "v1.7.0", commit: "", onMain: true, runs: all() }).problems[0]).toMatch(/no commit/);
   });
 
+  // v1.7.1, 3 Dec: the tag was pushed while main's CI still ran; `test` and `judge` are summary jobs that appear only
+  // after their shards, so the gate read them as "has not run" and refused at once instead of waiting.
+  it("waits for a summary check whose own shards are still running, and refuses one with no run at all", () => {
+    const shardsRunning = [...all().filter((r) => r.name !== "test" && r.name !== "judge"), run("test (shard 2/4)", null), run("judge (pages)", null)];
+    expect(releaseGate({ tag: "v1.7.1", commit, onMain: true, runs: shardsRunning })).toEqual({ problems: [], pending: ["test is waiting for test (shard 2/4)", "judge is waiting for judge (pages)"] });
+    const shardsDone = [...all().filter((r) => r.name !== "test"), run("test (shard 2/4)", "success")];
+    expect(releaseGate({ tag: "v1.7.1", commit, onMain: true, runs: shardsDone }).problems).toEqual([expect.stringMatching(/test has not run/)]);
+    const otherApp = [...all().filter((r) => r.name !== "test"), run("test (shard 1/4)", null, { app: { slug: "some-app" } })];
+    expect(releaseGate({ tag: "v1.7.1", commit, onMain: true, runs: otherApp }).problems).toEqual([expect.stringMatching(/test has not run/)]);
+  });
+
   it("takes the latest run of a check (a re-run that passed after a failure), and waits for one still running", () => {
     const rerun = [...all().filter((r) => r.name !== "judge"), run("judge", "failure", { id: 5, started_at: "2026-11-30T09:00:00Z" }), run("judge", "success", { id: 6, started_at: "2026-11-30T09:30:00Z" })];
     expect(releaseGate({ tag: "v1.7.0", commit, onMain: true, runs: rerun })).toEqual({ problems: [], pending: [] });
