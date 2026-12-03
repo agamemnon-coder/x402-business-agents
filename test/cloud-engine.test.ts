@@ -103,6 +103,9 @@ describe("the route table", () => {
       "GET /v1/engine/vault/file read",
       // v1.7.0: shadow mode, past paid invoices replayed through the checks; code only, nothing written (src/shadow/).
       "POST /v1/engine/shadow read",
+      // camt.053 reconciliation (src/payouts/statementRecon.ts): the route lets a reader in, then admits only an owner
+      // (admin) or the approver (approve) before the body is read; it records and flags, and moves nothing.
+      "POST /v1/engine/bank-statements read",
     ]);
     // One block: nothing else stands between them.
     const first = ROUTES.indexOf(ENGINE_ROUTES[0]!);
@@ -349,7 +352,7 @@ describe("the cloud's own gates", () => {
   const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file" && r.path !== "/v1/engine/proposals/{id}/bank-file");
 
   it("lets a viewer and a read-only key read, and do nothing else", async () => {
-    expect(posts).toHaveLength(21); // 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key
+    expect(posts).toHaveLength(22); // 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
     for (const key of [viewer, reader]) {
       for (const r of posts) {
         const res = await c.req("POST", at(r.path), { key, body: {} });
@@ -564,7 +567,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(32); // v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(33); // camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });
