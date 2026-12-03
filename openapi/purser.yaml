@@ -4661,6 +4661,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/bank-statements":
+    post:
+      operationId: importBankStatement
+      tags:
+        - Engine (payments)
+      summary: "Import a camt.053 bank statement of the company's own account (Content-Type: application/xml or text/xml, at most 4 MB; the account must be the one bank files are paid from). Each debit is matched to a bank file payout that was FILED only on the exact EndToEndId, amount, currency and creditor IBAN: booked, pending, returned (with its reason), or flagged for a person (amount_mismatch, currency_mismatch, iban_mismatch, unknown_end_to_end_id, duplicate_booking). Answers { statement: { statement_sha256, msg_id, again, lines, counts, ... } }; the same statement again answers again: true and records nothing. It only records and flags: no money moves, no file is resent, no payout or terms change. An owner or the approver only; 400 with the reason for a statement it cannot read (a DOCTYPE, an entity, a bad amount) or of another account. Test money only: no bank is called."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/autopilot":
     get:
       operationId: getAutopilot
