@@ -60,10 +60,12 @@ interface Beneficiary { beneficiary_id: string; name: string; iban_sha256: strin
 
 /** Who a payment's terms pay, as the pure rule clusters payees; read from the payees on file. */
 export function payeeProfile(db: DB, t: PaymentTerms, cache = new Map<string, PayeeProfile>()): PayeeProfile {
-  const key = t.beneficiary_id ? `ben:${t.beneficiary_id}` : `vendor:${t.vendor ?? ""}`;
-  const known = cache.get(key);
+  // As samePayee: terms that name neither a beneficiary nor a supplier are no one's payment, and match no other.
+  const payee = t.beneficiary_id ? `ben:${t.beneficiary_id}` : t.vendor ? `vendor:${t.vendor}` : null;
+  const key = payee ?? "";
+  const known = payee ? cache.get(key) : undefined;
   if (known) return known;
-  const out: PayeeProfile = { payee: key, accountSha256: null, bankBranch: null, addedAt: null };
+  const out: PayeeProfile = { payee, accountSha256: null, bankBranch: null, addedAt: null };
   try {
     const b = t.beneficiary_id ? db.prepare("SELECT beneficiary_id, name, iban_sha256, details_json FROM beneficiaries WHERE beneficiary_id = ?").get(t.beneficiary_id) as Beneficiary | undefined : undefined;
     if (b) {
@@ -76,7 +78,7 @@ export function payeeProfile(db: DB, t: PaymentTerms, cache = new Map<string, Pa
       out.addedAt = Number.isFinite(at) ? at : null;
     }
   } catch { /* a ledger without the payee tables: the payee is its own cluster */ }
-  cache.set(key, out);
+  if (payee) cache.set(key, out);
   return out;
 }
 

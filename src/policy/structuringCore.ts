@@ -19,8 +19,8 @@
 
 /** Who a payment is paid to, as far as clustering goes. */
 export interface PayeeProfile {
-  /** The payee's own key: its beneficiary id, else its name (src/policy/secondKey.ts samePayee). */
-  payee: string;
+  /** The payee's own key: its beneficiary id, else its name (src/policy/secondKey.ts samePayee); null when the terms name neither. */
+  payee: string | null;
   /** The SHA-256 the ledger keeps of the payee's account, or null when none is on file. */
   accountSha256: string | null;
   /** The account's bank and branch (e.g. "DE:37040044", "GB:NWBK:601613", "US:ABA:026009593"), or null when unknown. */
@@ -71,7 +71,7 @@ export function structuringFinding(a: StructuringInput): StructuringFinding | nu
   // In the window (after its start, up to now), each one within the limit: the parts of a structured whole.
   const counted = a.history.filter((h) => cents(h.cents) && h.cents <= a.limitCents && Number.isFinite(h.at) && h.at > from && h.at <= a.now);
   const inScope: Record<StructuringScope, (h: WindowPayment) => boolean> = {
-    same_payee: (h) => h.payee === p.payee,
+    same_payee: (h) => p.payee !== null && h.payee === p.payee,
     shared_account: (h) => p.accountSha256 !== null && h.accountSha256 === p.accountSha256,
     same_bank_branch: (h) => p.bankBranch !== null && h.bankBranch === p.bankBranch,
     new_payees: (h) => recent(p.addedAt) && recent(h.addedAt),

@@ -66,6 +66,10 @@ describe("the pure rule", () => {
   it("only ever holds: the answer is a reason to send to the CFO, or nothing", () => {
     expect(ask([])).toBeNull();
   });
+
+  it("terms that name no payee are no one's: they match no other payment as the same payee (as samePayee)", () => {
+    expect(ask([past({ payee: null, accountSha256: null, bankBranch: null })], 30_000, { payee: null, accountSha256: null, bankBranch: null })).toBeNull();
+  });
 });
 
 describe("the bank and branch of an account", () => {
