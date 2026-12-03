@@ -17,6 +17,7 @@ import { beginExecution, createProposal, expireDue, finishExecution, nextProposa
 import { assessAgainst, type Beneficiary } from "../policy/fraudCore.js";
 import { recheck, type InboxDeps } from "./inbox.js";
 import { checkpoint } from "../policy/saga.js";
+import { canaryIn, documentOf, tripCanary } from "../policy/canary.js";
 import { abaOf, accountKey, chooseRoute, maskAccount, validateDetails, type BankDetails, type Method } from "../payouts/routes.js";
 import { apInvoice } from "./store.js";
 import { suppliersOnFile } from "./bank.js";
@@ -122,6 +123,9 @@ function legacyPayeeBank(vendor: string, iban: string, bic: string): PayeeBank {
 export function requestPayeeAdd(db: DB, a: { vendor: string; iban?: string; bic?: string; currency?: string; bank?: Partial<BankDetails>; source: string | null }, by: Actor, now = new Date()): PayeeAddRow {
   const vendor = a.vendor.trim();
   if (!vendor) throw new Error("a supplier needs a name");
+  // The canary tripwire (src/policy/canary.ts): an account no real supplier has is never requested; the trip is recorded.
+  const canary = canaryIn({ iban: a.iban ?? null, bic: a.bic ?? null, bank: a.bank ?? null });
+  if (canary) throw new Error(`${tripCanary(db, { agent: String(by), where: "payee_add", documentSha256: a.source ? documentOf(db, a.source) : null, hit: canary, subject: a.source }, now)}; nothing was requested`);
   const bank = bankOf(a);
   // The route and the details are checked now, before a person and the CFO are asked to approve them.
   const route = chooseRoute(bank);

@@ -107,6 +107,20 @@ const b64uText = (s: string) => toB64u(new TextEncoder().encode(s));
  * provider's URL and the browser secret the console keeps in its tab until it finishes.
  */
 export async function startOidc(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; purpose: "link" | "sign-in"; tenantId: string; userId: string | null; origin: string; now: Date }): Promise<{ url: string; browser_secret: string; expires_at: string }> {
+  return begin(sql, env, a, true);
+}
+
+/**
+ * A sign-in start for a company that does not exist, is closed or is the demo (production review, 3 Dec: these answered
+ * 404, so the address listed which companies exist): the same answer as startOidc's after the same reads, a provider
+ * URL with a fresh state and a browser secret, but the state is stored nowhere, so finishing it fails as an unknown or
+ * expired state does. Nothing is created and nothing new can be done with it.
+ */
+export async function decoyOidcStart(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; origin: string; now: Date }): Promise<{ url: string; browser_secret: string; expires_at: string }> {
+  return begin(sql, env, { ...a, purpose: "sign-in", tenantId: "", userId: null }, false);
+}
+
+async function begin(sql: Sql, env: OidcEnv | undefined, a: { provider: IdpName; purpose: "link" | "sign-in"; tenantId: string; userId: string | null; origin: string; now: Date }, store: boolean): Promise<{ url: string; browser_secret: string; expires_at: string }> {
   const client = clientOf(env, a.provider);
   const idp = idpOf(a.provider, client);
   const state = randomToken(32), nonce = randomToken(24), browser = randomToken(32);
@@ -115,7 +129,7 @@ export async function startOidc(sql: Sql, env: OidcEnv | undefined, a: { provide
   // At most a few open starts per company: an unauthenticated sign-in start must not fill the table.
   const open = (await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM oidc_states WHERE tenant_id = ?", [a.tenantId]))?.n ?? 0;
   if (open >= 200) throw new OidcRefused(409, "too many sign-ins are open for this company; try again in a few minutes");
-  await sql.run("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, user_id, provider, nonce, verifier, browser_sha256, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  if (store) await sql.run("INSERT INTO oidc_states (state_sha256, purpose, tenant_id, user_id, provider, nonce, verifier, browser_sha256, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     [await sha256Hex(state), a.purpose, a.tenantId, a.userId, a.provider, nonce, verifier, await sha256Hex(browser), a.now.getTime() + STATE_TTL_MS]);
   const q = new URLSearchParams({ response_type: "code", client_id: client.clientId, redirect_uri: redirectUriOf(a.origin, a.provider), scope: idp.scope, state, nonce });
   if (verifier) { q.set("code_challenge", toB64u(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))))); q.set("code_challenge_method", "S256"); }

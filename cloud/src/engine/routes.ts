@@ -84,6 +84,8 @@ export const UPLOAD_BODY_MAX_BYTES = 22_000_000;
 export const DOCUMENT_MAX_BYTES = 15 * 1024 * 1024;
 /** A shadow mode CSV's largest body in Purser Cloud (the command line takes up to 8 MB: src/shadow/csv.ts MAX_BYTES). */
 export const SHADOW_BODY_MAX_BYTES = 2 * 1024 * 1024;
+/** A camt.053 statement's largest body: the engine's own cap (src/payouts/camt053.ts CAMT053_MAX_BYTES; test/cloud-bank-statements.test.ts holds them equal). */
+export const BANK_STATEMENT_BODY_MAX_BYTES = 4 * 1024 * 1024;
 
 const Upload = z.object({
   // eslint-disable-next-line no-control-regex
@@ -494,6 +496,19 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       if (format === "json") return json(200, { report: out.report });
       const page = format === "md" ? shadowMarkdown(out.report) : shadowHtml(out.report);
       return new Response(page, { status: 200, headers: { "content-type": format === "md" ? "text/markdown; charset=utf-8" : "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    }) },
+    // camt.053 reconciliation (src/payouts/statementRecon.ts). need "read" lets the request in; the handler then admits
+    // only an owner (admin: an owner's session or an admin key) or the approver (approve: the CFO, or an owner of a
+    // company with no CFO), before a byte of the body is read. The company is the caller's own: the engine is chosen by
+    // c.caller.tenantId, and every query runs on that company's ledger alone.
+    { method: "POST", path: "/v1/engine/bank-statements", summary: "Import a camt.053 bank statement of the company's own account (Content-Type: application/xml or text/xml, at most 4 MB; the account must be the one bank files are paid from). Each debit is matched to a bank file payout that was FILED only on the exact EndToEndId, amount, currency and creditor IBAN: booked, pending, returned (with its reason), or flagged for a person (amount_mismatch, currency_mismatch, iban_mismatch, unknown_end_to_end_id, duplicate_booking, return_reversed, conflicting_restatement); the importer (the signed-in person, or the key) is named on every audit row. Answers { statement: { statement_sha256, msg_id, again, lines, counts, ... } }; the same statement again answers again: true and records nothing. It only records and flags: no money moves, no file is resent, no payout or terms change. An owner or the approver only; 400 with the reason for a statement it cannot read (a DOCTYPE, an entity, a bad amount) or of another account. Test money only: no bank is called.", need: "read", run: on(async (c, e) => {
+      const who = c.caller!;
+      if (!who.scopes.has("admin") && !who.scopes.has("approve")) return err(403, "only an owner or the approver imports a bank statement");
+      if (!kit.text) return err(404, "no such route");
+      const xml = await kit.text(c, ["application/xml", "text/xml"], BANK_STATEMENT_BODY_MAX_BYTES);
+      // Who imports it, on every audit row: the signed-in person, or the key (an admin key keeps its own id).
+      const out = await e.importBankStatement(xml, who.kind === "session" ? { kind: "session", id: who.user ?? who.principal } : { kind: "key", id: who.principal });
+      return out.ok ? json(200, { statement: out.import }) : err(400, `${out.code}: ${out.reason}`);
     }) },
   ];
 }

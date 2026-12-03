@@ -6,9 +6,9 @@
 
 **List invoices, propose a payment and read its status from TypeScript; no dependencies, and no method approves.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![purser-client on npm, read from npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=1f2937&color=cb3837&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)&nbsp;[![Dependencies: none](https://img.shields.io/badge/dependencies-none-10b981?style=flat-square&labelColor=1f2937)](package.json)&nbsp;[![6 operations of openapi/purser.yaml](https://img.shields.io/badge/operations-6_of_openapi%2Fpurser.yaml-5996f9?style=flat-square&labelColor=1f2937)](../../openapi/purser.yaml)&nbsp;[![Approve: no method; only the CFO's passkey](https://img.shields.io/badge/approve-no_method-f43f5e?style=flat-square&labelColor=1f2937)](#it-cannot-approve)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#it-cannot-approve)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![purser-client on npm, read from npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=1f2937&color=cb3837&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)&nbsp;[![Dependencies: none](https://img.shields.io/badge/dependencies-none-10b981?style=flat-square&labelColor=1f2937)](package.json)&nbsp;[![9 operations of openapi/purser.yaml](https://img.shields.io/badge/operations-9_of_openapi%2Fpurser.yaml-5996f9?style=flat-square&labelColor=1f2937)](../../openapi/purser.yaml)&nbsp;[![Approve: no method; only the CFO's passkey](https://img.shields.io/badge/approve-no_method-f43f5e?style=flat-square&labelColor=1f2937)](#it-cannot-approve)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#it-cannot-approve)
 
-[Install](#install) · [Quickstart](#quickstart) · [It cannot approve](#it-cannot-approve) · [Notes](#notes)
+[Install](#install) · [Quickstart](#quickstart) · [Agent frameworks](#use-with-agent-frameworks) · [It cannot approve](#it-cannot-approve) · [Notes](#notes)
 
 </div>
 
@@ -71,6 +71,66 @@ if (payable) {
 const p = await purser.getProposal("P-0009");
 console.log(p.status);   // PENDING_APPROVAL, then APPROVED and EXECUTED, or REJECTED or EXPIRED
 ```
+
+Since 1.7.0 the client also reads a payment's authorisation dossier and back-tests past invoices (a read key):
+
+```ts
+const dossier = await purser.getPaymentDossier("P-0009");     // or the invoice's id; who signed which exact terms, when
+const report = await purser.runShadowMode(csvText, { aloneLimit: "2000.00" });   // shadow mode: nothing is written
+console.log(report.summary);
+// purser.getBankFile("P-0009"): the SEPA file an approved payment was executed as; the CFO's own sign-in only (403 to every key)
+```
+
+## Use with agent frameworks
+
+`withPurserGuard` turns an agent's payment tool call into a Purser **proposal**: the call is parsed (an invoice id,
+an amount with exactly two decimals, a currency), checked against the invoice Purser holds, and filed for the CFO's
+approval. It never pays and never approves; the CFO's passkey (Face ID) in Purser Cloud is the only approval. The tool
+answers `{ outcome, proposal_id, status, terms_sha256, message, ... }`: `pending`, `approved`, `paid`, `refused` (by
+the guard before filing, by Purser, or by the CFO) or `failed`. With `wait`, it polls the proposal with backoff until
+Purser answers or `timeoutMs` passes (then `timed_out: true`; the proposal stays filed). Its key needs the read and
+propose scopes; it refuses a person's sign-in. No framework is a dependency: each adapter is typed by the framework's
+shape, and you pass its `tool()` where the framework needs its own.
+
+**Vercel AI SDK** (`purser-client/ai-sdk`):
+
+```ts
+import { generateText } from "ai";
+import { Purser } from "purser-client";
+import { withPurserGuard } from "purser-client/ai-sdk";
+
+const tools = { propose_invoice_payment: withPurserGuard({ purser: Purser.fromEnv(), wait: { timeoutMs: 60_000 } }) };
+const { text } = await generateText({ model, tools, prompt: "Pay Bergtex's invoice AP-0004 if it is due." });
+```
+
+**OpenAI Agents SDK** (`purser-client/openai-agents`):
+
+```ts
+import { Agent, run, tool } from "@openai/agents";
+import { Purser } from "purser-client";
+import { withPurserGuard } from "purser-client/openai-agents";
+
+const agent = new Agent({ name: "Payables", instructions: "Propose due invoices.", tools: [withPurserGuard({ purser: Purser.fromEnv(), tool })] });
+await run(agent, "Pay Bergtex's invoice AP-0004 if it is due.");
+```
+
+**LangChain and LangGraph** (`purser-client/langchain`):
+
+```ts
+import { tool } from "@langchain/core/tools";
+import { createReactAgent } from "@langchain/langgraph/prebuilt";
+import { Purser } from "purser-client";
+import { withPurserGuard } from "purser-client/langchain";
+
+const agent = createReactAgent({ llm, tools: [withPurserGuard({ purser: Purser.fromEnv(), tool })] });
+// To call it yourself in TypeScript, name the tool's type: withPurserGuard<DynamicStructuredTool>({ ... }).invoke(...)
+```
+
+To keep your own payment tool's name and schema, wrap it: `withPurserGuard(myPayTool, { purser, toPayment })`, where
+`toPayment` maps its input to `{ invoice_id, amount }` (or `amount_cents`) and `currency`. Its own `execute` is never
+called. `purser-client/guard` has the framework-free `createPaymentGuard` the three are built on. Tested offline
+against a stand-in API and against Purser Cloud in-process (`test/sdk-adapters.test.ts`), not against the frameworks'
+own packages.
 
 ## It cannot approve
 

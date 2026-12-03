@@ -38,6 +38,8 @@ class Mock(BaseHTTPRequestHandler):
     keys = []
     #: How many times each flaky path was asked: the first answer is a 503, the next ones succeed.
     flaky = {}
+    #: The Content-Type and body of each POST, in order.
+    bodies = []
 
     def log_message(self, *_):
         pass
@@ -59,6 +61,14 @@ class Mock(BaseHTTPRequestHandler):
         p = self.path
         if method == "POST":
             Mock.keys.append(self.headers.get("idempotency-key"))
+            n = int(self.headers.get("content-length") or 0)
+            Mock.bodies.append((self.headers.get("content-type"), self.rfile.read(n).decode("utf-8") if n else None))
+        if method == "POST" and p.split("?")[0] == "/v1/engine/shadow":
+            return self._send(200, {"report": {"format": "purser.shadow/v1", "summary": {"rows": 1, "refused": 0}}})
+        if method == "GET" and p == "/v1/engine/proposals/P-0001/dossier":
+            return self._send(200, {"dossier": {"format": "purser.payment-dossier/v1", "payment": {"proposal_id": "P-0001"}}})
+        if method == "GET" and p == "/v1/engine/proposals/P-0001/bank-file":
+            return self._send(403, {"error": "a key never approves: approving is a signed-in CFO's passkey over the exact terms", "code": "forbidden"})
         if p in ("/v1/engine/invoices/AP-0503/pay", "/v1/engine/proposals/P-0503"):
             Mock.flaky[p] = Mock.flaky.get(p, 0) + 1
             return self._send(503, {"error": "busy", "code": "busy"}) if Mock.flaky[p] == 1 else self._send(200, {"proposal": PROPOSAL})
@@ -107,7 +117,23 @@ class ClientTest(unittest.TestCase):
         Mock.seen = []
         Mock.keys = []
         Mock.flaky = {}
+        Mock.bodies = []
         self.p = Purser(self.base, KEY)
+
+    def test_the_v1_7_reads_dossier_shadow_mode_and_the_bank_file(self):
+        self.assertEqual(self.p.get_payment_dossier("P-0001")["payment"]["proposal_id"], "P-0001")
+        report = self.p.run_shadow_mode("supplier,amount\nBergtex,1850.00\n", alone_limit="2000.00")
+        self.assertEqual(report["summary"]["rows"], 1)
+        self.assertIn(("POST", "/v1/engine/shadow?alone_limit=2000.00", f"Bearer {KEY}"), Mock.seen)
+        self.assertEqual(Mock.bodies, [("text/csv", "supplier,amount\nBergtex,1850.00\n")])
+        with self.assertRaises(ValueError):
+            self.p.run_shadow_mode("x", alone_limit="2k")
+        with self.assertRaises(ValueError):
+            self.p.run_shadow_mode("  ")
+        # The bank file is the CFO's alone: every key is refused.
+        with self.assertRaises(PurserError) as e:
+            self.p.get_bank_file("P-0001")
+        self.assertEqual((e.exception.status, e.exception.code), (403, "forbidden"))
 
     def test_quickstart(self):
         self.assertEqual(self.p.me()["scopes"], ["read", "propose"])

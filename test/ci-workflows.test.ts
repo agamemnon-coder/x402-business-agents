@@ -381,6 +381,55 @@ describe("every install in the workflows is pinned", () => {
   });
 });
 
+// 3 Dec: five checkouts in ci.yml kept the job's token in .git/config (actions/checkout's default), while
+// docs/security/osps-baseline.md says checkouts set persist-credentials: false; and dco.yml's one job had no
+// Harden-Runner, while the docs say only the Windows job goes without it. Both now hold in every workflow.
+describe("every checkout and every Linux job", () => {
+  it("checks out with persist-credentials: false, so no later step or upload finds the token on disk", () => {
+    for (const f of workflows) {
+      for (const [name, j] of Object.entries(parsed(f).jobs)) {
+        for (const s of (j.steps ?? []).filter((x) => x.uses?.startsWith("actions/checkout@"))) expect({ f, name, persist: s.with?.["persist-credentials"] }).toEqual({ f, name, persist: false });
+      }
+    }
+  });
+
+  it("starts with Harden-Runner, but for the Windows job, where it does not run", () => {
+    const without: string[] = [];
+    for (const f of workflows) {
+      for (const [name, j] of Object.entries(parsed(f).jobs)) if (j.steps && !j.steps[0]?.uses?.startsWith("step-security/harden-runner@")) without.push(`${f} ${name}`);
+    }
+    expect(without).toEqual(["windows.yml verify-windows"]);
+  });
+});
+
+// 3 Dec: GitHub's Copilot coding agent runs the job named copilot-setup-steps before it starts. It reads only the
+// repository, installs from the lockfile and the dev container's pinned tools, and uses no secret.
+describe("the Copilot coding agent's setup", () => {
+  const f = "copilot-setup-steps.yml";
+  const text = read(`${WF}/${f}`);
+  const wf = parsed(f);
+
+  it("is one job named copilot-setup-steps, read-only, under GitHub's 59-minute limit", () => {
+    expect(Object.keys(wf.jobs)).toEqual(["copilot-setup-steps"]);
+    const j = wf.jobs["copilot-setup-steps"]! as Job & { "timeout-minutes"?: number };
+    expect(j.permissions).toEqual({ contents: "read" });
+    expect(text).toMatch(/^permissions: \{\}$/m);
+    expect(j["timeout-minutes"]).toBeLessThanOrEqual(59);
+  });
+
+  it("hardens the runner, checks out without credentials, runs Node from .nvmrc with npm's cache, npm ci, then the dev container's tools", () => {
+    const steps = wf.jobs["copilot-setup-steps"]!.steps!;
+    expect(steps.map((s) => s.uses?.replace(/@.*/, "") ?? s.run)).toEqual(["step-security/harden-runner", "actions/checkout", "actions/setup-node", "npm ci", "bash .devcontainer/tools.sh"]);
+    for (const s of steps.filter((x) => x.uses)) expect(s.uses).toMatch(/@[0-9a-f]{40}$/);
+    // The same pins as ci.yml, not new ones.
+    for (const s of steps.filter((x) => x.uses)) expect(ci).toContain(`uses: ${s.uses}`);
+    expect(steps[0]!.with).toEqual({ "egress-policy": "audit" });
+    expect(steps[1]!.with).toEqual({ "persist-credentials": false });
+    expect(steps[2]!.with).toEqual({ "node-version-file": ".nvmrc", cache: "npm" });
+    expect(text).not.toMatch(/secrets\.|\$\{\{\s*github\.token/);
+  });
+});
+
 // 30 Nov: the Python client on every Python its package says it supports.
 describe("the Python client's versions", () => {
   it("requires Python 3.10 or later, says 1.x is stable, and CI runs its tests on 3.10 to 3.14 with a pinned setup-python", () => {

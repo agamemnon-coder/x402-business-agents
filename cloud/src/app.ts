@@ -8,7 +8,7 @@ import { z } from "zod";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -78,7 +78,7 @@ import { addTarget, AlertRefused, alertSettings, dispatchApprovalAlert, dispatch
 import { ActivationRefused, confirmActivation, TARGET_ACTIVATION_HOURS } from "./activation.js";
 import { DEFAULT_PLACEMENT, placeNewEngine, type Placement } from "./engine/placement.js";
 import { ALWAYS_STEP_UP_ROUTES, ASSERTION_ROUTES, freshPasskey, requireStepUp, setStepUp, stepUpOn, SESSION_ONLY_ROUTES, STEP_UP_HEADER, STEP_UP_ROUTES, STEP_UP_TTL_MS, StepUpRequired, stepUpAssertion, stepUpToken } from "./stepUp.js";
-import { finishLink, finishSignIn, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, startOidc, unlink, type IdpName, type OidcEnv } from "./oidc.js";
+import { finishLink, finishSignIn, identitiesOf, isIdp, offered as idpsOffered, OidcRefused, startOidc, decoyOidcStart, unlink, type IdpName, type OidcEnv } from "./oidc.js";
 import { pushBillsToXero } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
@@ -770,18 +770,35 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/auth/challenge", summary: "Start a passkey sign-in: a one-time challenge for the company.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG }).strict());
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
-    if (!t || t.closed_at) return notFound("company");
+    // No such company, or a closed one: the same answer as a company's, a challenge stored nowhere that no sign-in can
+    // take (./auth.ts decoyChallenge), so a request or a few cannot tell which companies exist. Not hidden: a flood past
+    // a company's open-challenge cap (its 429), and a small timing difference (decoyChallenge says which).
+    if (!t || t.closed_at) return json(200, await decoyChallenge(c.env.sql, c.now));
     return json(200, await newChallenge(c.env.sql, t.id, c.now));
   } },
   { method: "POST", path: "/v1/auth/login", summary: "Finish a passkey sign-in; returns a 15-minute session token.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG, challenge_id: z.string().max(80), credential_id: z.string().max(400),
       assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict() }).strict());
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
-    if (!t || t.closed_at) return notFound("company");
-    c.audit.tenant = t.id;
     c.audit.detail = { credential_id: b.credential_id.slice(0, 12) };
-    const s = await passkeyLogin(c.env.sql, { tenantId: t.id, challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, secret: c.env.sessionSecret, now: c.now,
-      client: { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") } });
+    // Every failed sign-in answers the same 401 and words (./auth.ts SIGN_IN_FAILED), a company that does not exist too;
+    // why it failed is kept for the security log (its detail's cause), never told to the caller.
+    if (!t || t.closed_at) {
+      c.audit.detail = { ...c.audit.detail, cause: "no such company" };
+      return await decoyLogin(c.env.sql, b.challenge_id, c.now);
+    }
+    c.audit.tenant = t.id;
+    let s: Awaited<ReturnType<typeof passkeyLogin>>;
+    try {
+      s = await passkeyLogin(c.env.sql, { tenantId: t.id, challengeId: b.challenge_id, credentialId: b.credential_id, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, secret: c.env.sessionSecret, now: c.now,
+        client: { userAgent: c.req.headers.get("user-agent"), ip: c.req.headers.get("cf-connecting-ip") } });
+    } catch (e) {
+      if (e instanceof AuthError && e.status === 401) {
+        c.audit.detail = { ...c.audit.detail, cause: e.message };
+        throw new AuthError(401, SIGN_IN_FAILED);
+      }
+      throw e;
+    }
     c.audit.actor = s.user_id;
     return json(200, { session: s.token, role: s.role, user_id: s.user_id, expires_in: 900 });
   } },
@@ -790,9 +807,13 @@ export const ROUTES: Route[] = [
       x: z.string().min(40).max(50), y: z.string().min(40).max(50),
       assertion: z.object({ authenticatorData: z.string().max(4000), clientDataJSON: z.string().max(8000), signature: z.string().max(400) }).strict() }).strict());
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
-    if (!t || t.closed_at) return notFound("company");
-    c.audit.tenant = t.id;
     c.audit.detail = { enrolment_id: b.enrolment_id.slice(0, 20), credential_id: b.credential_id.slice(0, 12) };
+    // No such company, or a closed one: the answer of an unknown enrolment (./auth.ts decoyEnrol), never "no company".
+    if (!t || t.closed_at) {
+      c.audit.detail = { ...c.audit.detail, cause: "no such company" };
+      return await decoyEnrol(c.env.sql, b.enrolment_id);
+    }
+    c.audit.tenant = t.id;
     const r = await enrolPasskey(c.env.sql, { tenantId: t.id, enrolmentId: b.enrolment_id, token: b.token, credentialId: b.credential_id, x: b.x, y: b.y, assertion: b.assertion, rpId: c.env.rpId, origin: c.env.origin, now: c.now });
     c.audit.actor = r.user_id;
     // The recovery.completed event is written with the enrolment itself (./auth.ts); every owner is told of it here.
@@ -811,7 +832,9 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/auth/oidc/{provider}/start", summary: "Start signing in to a company with a linked Google, Microsoft or Apple account: { tenant }. Answers the provider's URL (state, nonce, PKCE where documented) and a browser secret the page keeps until it finishes.", need: "public", run: async (c) => {
     const b = await body(c, z.object({ tenant: SLUG }).strict(), 1_000);
     const t = await c.env.sql.first<{ id: string; closed_at: string | null }>("SELECT id, closed_at FROM tenants WHERE slug = ?", [b.tenant]);
-    if (!t || t.closed_at || isDemoTenant(t.id)) return notFound("company");
+    // No such company, a closed one or the demo: the same answer as a company's, a state stored nowhere (./oidc.ts
+    // decoyOidcStart), so its finish fails as an expired one does. Not hidden: a flood past a company's cap (its 409).
+    if (!t || t.closed_at || isDemoTenant(t.id)) return json(200, await decoyOidcStart(c.env.sql, c.env.oidc, { provider: idpOf(c), origin: c.env.origin, now: c.now }));
     return json(200, await startOidc(c.env.sql, c.env.oidc, { provider: idpOf(c), purpose: "sign-in", tenantId: t.id, userId: null, origin: c.env.origin, now: c.now }));
   } },
   { method: "GET", path: "/v1/auth/oidc/{provider}/callback", summary: "Where Google or Microsoft sends the browser back: forwards the code and state to the console (in the address's fragment, which no server sees), where the page that started it finishes. Stores nothing.", need: "public", run: async (c) =>

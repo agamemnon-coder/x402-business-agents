@@ -13,6 +13,7 @@ import { TERMS_SCHEMA, type Terms } from "../lib/terms.js";
 import { ibanSha } from "../agents/invoice.js";
 import type { AirwallexRail } from "../airwallex/port.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "./approvals.js";
+import { canaryIn, documentOf, tripCanary } from "./canary.js";
 import { freshCheck, nameCheckGate, payeeCheckOn, runNameCheck, type NameCheckRow, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 
 /** A payee change waits an hour for the CFO, like a mandate change. */
@@ -65,6 +66,10 @@ function accountOfAnother(db: DB, iban: string, vendor: string): string | null {
 }
 
 export function requestPayeeChange(db: DB, a: { vendor: string; iban: string; bic: string; source: string | null }, by: Actor, now = new Date()): PayeeChangeRow {
+  // The canary tripwire (./canary.ts): a change to an account no real supplier has is never requested; the trip is
+  // recorded (canary.tripped, never the account itself) and the alert raised, before any other check answers.
+  const canary = canaryIn({ iban: a.iban, bic: a.bic });
+  if (canary) throw new Error(`${tripCanary(db, { agent: String(by), where: "payee_change", documentSha256: a.source ? documentOf(db, a.source) : null, hit: canary, subject: a.vendor.slice(0, 120) }, now)}; nothing was requested`);
   const iban = normal(a.iban);
   const bic = a.bic.trim().toUpperCase();
   if (!IBAN.test(iban)) throw new Error(`not an IBAN: ${a.iban}`);

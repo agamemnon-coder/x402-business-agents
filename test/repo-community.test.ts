@@ -39,6 +39,41 @@ describe("the bug report form", () => {
   });
 });
 
+// 3 December: a rail problem has its own form, the rail and where Purser ran as required dropdowns, the proposal or
+// payout id, and a required promise that no key, token or real account number is pasted.
+describe("the rail problem form", () => {
+  const form = read(".github/ISSUE_TEMPLATE/rail_issue.yml");
+  const fields = [...form.matchAll(/^ {2}- type: (\w+)\n {4}id: ([\w-]+)\n([\s\S]*?)(?=^ {2}- type: |(?![\s\S]))/gm)].map((m) => ({ type: m[1], id: m[2], required: /required: true/.test(m[3]!) }));
+  /** A dropdown's options, in order. */
+  const options = (id: string) => {
+    const block = form.slice(form.indexOf(`    id: ${id}\n`)).split(/\n {2}- type: /)[0]!;
+    return [...block.matchAll(/^ {8}- (.+)$/gm)].map((m) => m[1]);
+  };
+
+  it("requires the rail, the environment, what happened, what was expected, the id and the redaction promise", () => {
+    expect(form).toMatch(/^name: Rail problem$/m);
+    expect(fields).toEqual([
+      { type: "dropdown", id: "rail", required: true },
+      { type: "dropdown", id: "environment", required: true },
+      { type: "textarea", id: "happened", required: true },
+      { type: "textarea", id: "expected", required: true },
+      { type: "input", id: "reference", required: true },
+      { type: "checkboxes", id: "redacted", required: true },
+    ]);
+  });
+
+  it("offers every rail and every environment, and sends a vulnerability to the private route", () => {
+    expect(options("rail")).toEqual(["Airwallex sandbox", "Alta testnet", "Visa via Airi sandbox", "T:0 sandbox ledger", "SEPA bank file", "Other"]);
+    expect(options("environment")).toEqual(["Purser Cloud", "runner", "offline"]);
+    expect(form).toContain("SECURITY.md");
+    expect(form).toMatch(/- label: I pasted no key, token, webhook secret, password or real account number[^\n]*\n {10}required: true/);
+  });
+
+  it("applies only a label the repository has (bug, as the bug report does)", () => {
+    expect(form).toMatch(/^labels: \[bug\]$/m);
+  });
+});
+
 describe("the issue chooser", () => {
   const config = read(".github/ISSUE_TEMPLATE/config.yml");
 

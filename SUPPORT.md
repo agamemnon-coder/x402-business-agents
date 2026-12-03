@@ -32,6 +32,7 @@ Metal) testnet). There is no paid support and no service-level agreement.
 | You want to | Go to |
 |---|---|
 | Report a bug | A [GitHub issue](https://github.com/agamemnon-coder/x402-business-agents/issues/new/choose) with the bug template: what you ran, what you expected, what happened, the commit or release |
+| Report a problem on a payment rail (Airwallex, Alta, Visa via Airi, T:0, a SEPA file) | An issue with the rail problem form: the rail, where it ran (Purser Cloud, the runner or offline), what happened, the proposal or payout id; never a key, token or real account number |
 | Suggest a feature or a change | An issue with the feature template. A larger change (a new money flow, a new partner, the approval rules) starts there, before any code ([GOVERNANCE.md](GOVERNANCE.md#how-a-change-is-proposed-reviewed-and-merged)) |
 | Ask how something works, or share how you use it | [GitHub Discussions](https://github.com/agamemnon-coder/x402-business-agents/discussions) |
 | Report a vulnerability | **Never in public.** Privately, as [SECURITY.md](SECURITY.md) says |

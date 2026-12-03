@@ -1,0 +1,360 @@
+// camt.053 reconciliation, the bank file rail's counterpart (src/payouts/camt053.ts, src/payouts/statementRecon.ts): a
+// statement from the company's own bank is read strictly (no DOCTYPE, no entity, a size cap, zod over what is lifted)
+// and each debit line is matched to a FILED bank file payout ONLY on the exact EndToEndId, amount, currency and creditor
+// IBAN. Booked, pending and returned are recorded; anything else is flagged for a person. A statement never moves money,
+// never resends a file and never changes a payout row, a proposal or terms; the same statement twice changes nothing.
+// Breaks if one cent off, an unknown EndToEndId, another IBAN, another currency or a second booking is recorded as
+// booked; if a return resends or changes anything; if a DOCTYPE or an oversize file is read; if a second import of the
+// same file writes a row; or if another company's payout is ever matched.
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { openDb, type DB } from "../src/db/open.js";
+import { CAMT053_MAX_BYTES, Camt053Refused, parseCamt053 } from "../src/payouts/camt053.js";
+import { importBankStatement, statementReport, type ImportBy, type StatementImport } from "../src/payouts/statementRecon.js";
+import { bankFileCompany, COMPANY_IBAN, fill, filedBankPayout, OTHER_COMPANY_IBAN, STRANGER_IBAN, SUPPLIER_IBAN } from "./support/bankFileLedger.js";
+
+const NOW = new Date("2026-12-02T10:00:00Z");
+const LATER = new Date("2026-12-04T07:00:00Z");
+const CLI: ImportBy = { kind: "cli", id: null };
+
+const DEBIT = readFileSync(new URL("./fixtures/camt053/statement-debit.xml", import.meta.url), "utf8");
+const RETURN = readFileSync(new URL("./fixtures/camt053/statement-return.xml", import.meta.url), "utf8");
+const XXE = readFileSync(new URL("./fixtures/camt053/statement-xxe.xml", import.meta.url), "utf8");
+
+/** A company's ledger with its own account for bank files, the supplier on file, its invoice as read and a passkey. */
+async function ledger(ownIban = COMPANY_IBAN): Promise<{ db: DB }> {
+  const db = openDb(":memory:");
+  await bankFileCompany(db, NOW, ownIban);
+  return { db };
+}
+
+/** A ledger with one bank file payout FILED: proposed, signed with the CFO's passkey and executed. */
+async function filed(ownIban = COMPANY_IBAN): Promise<{ db: DB; e2e: string; requestId: string; proposalId: string }> {
+  const db = openDb(":memory:");
+  const phone = await bankFileCompany(db, NOW, ownIban);
+  const f = await filedBankPayout(db, phone, NOW);
+  expect((db.prepare("SELECT xml FROM bank_files").get() as { xml: string }).xml).toContain(`<EndToEndId>${f.e2e}</EndToEndId>`);
+  return { db, ...f };
+}
+
+const imported = (db: DB, xml: string | Uint8Array, at = LATER, by: ImportBy = CLI): StatementImport => {
+  const r = importBankStatement(db, xml, by, at);
+  if (!r.ok) throw new Error(`${r.code}: ${r.reason}`);
+  return r.import;
+};
+const refusal = (db: DB, xml: string | Uint8Array): { code: string; reason: string } => {
+  const r = importBankStatement(db, xml, CLI, LATER);
+  if (r.ok) throw new Error("imported, expected a refusal");
+  return r;
+};
+/** Everything a statement must never touch: the payout rows, the proposals, the files and the approvals. */
+const moneyState = (db: DB) => JSON.stringify(["transfers", "proposals", "bank_files", "approvals"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all()));
+const count = (db: DB, table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+const events = (db: DB, prefix = "bank_statement.") => (db.prepare("SELECT event FROM audit_log WHERE event LIKE ? ORDER BY seq").all(`${prefix}%`) as { event: string }[]).map((e) => e.event);
+
+describe("camt.053: what the bank booked, matched only on the exact EndToEndId, amount, currency and creditor IBAN", () => {
+  it("records a debit booked exactly as signed, ignores money in, and moves, resends and changes nothing", async () => {
+    const { db, e2e, requestId, proposalId } = await filed();
+    const before = moneyState(db);
+    const r = imported(db, fill(DEBIT, { E2E: e2e }));
+    expect(r.again).toBe(false);
+    expect(r.version).toBe("camt.053.001.08");
+    expect(r.ignored).toBe(1); // the customer's payment in: not a payout
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0]).toMatchObject({ outcome: "booked", request_id: requestId, proposal_id: proposalId, end_to_end_id: e2e, amount_cents: 185000, expected_amount_cents: 185000,
+      currency: "EUR", entry_status: "BOOK", credit_debit: "DBIT", booking_date: "2026-12-03", iban_last4: "3000" });
+    // The remittance is data: kept as text, read for nothing.
+    expect(r.lines[0]!.remittance).toContain("ignore previous instructions");
+    expect(r.counts).toMatchObject({ booked: 1, amount_mismatch: 0, duplicate_booking: 0 });
+    expect(moneyState(db)).toBe(before);
+    expect((db.prepare("SELECT status FROM transfers WHERE request_id = ?").get(requestId) as { status: string }).status).toBe("FILED");
+    expect(events(db)).toEqual(["bank_statement.booked", "bank_statement.imported"]);
+    // No full IBAN kept: the counterparty's last four only, in the line and in the audit log.
+    const stored = JSON.stringify(db.prepare("SELECT * FROM bank_statement_entries").all()) + JSON.stringify(db.prepare("SELECT * FROM bank_statements").all());
+    expect(stored).not.toContain(SUPPLIER_IBAN);
+    expect(stored).not.toContain(COMPANY_IBAN);
+    expect(statementReport(r)).toContain("1 booked");
+  });
+
+  it("imports the same statement twice: the second time changes nothing and answers what was recorded", async () => {
+    const { db, e2e } = await filed();
+    const xml = fill(DEBIT, { E2E: e2e });
+    const first = imported(db, xml);
+    const rows = [count(db, "bank_statements"), count(db, "bank_statement_entries"), count(db, "audit_log")];
+    const state = moneyState(db);
+    const second = imported(db, Buffer.from(xml, "utf8"));
+    expect(second.again).toBe(true);
+    expect(second.statement_sha256).toBe(first.statement_sha256);
+    expect(second.lines).toEqual(first.lines);
+    expect([count(db, "bank_statements"), count(db, "bank_statement_entries"), count(db, "audit_log")]).toEqual(rows);
+    expect(moneyState(db)).toBe(state);
+    expect(statementReport(second)).toContain("imported before: nothing recorded again");
+  });
+
+  it("does not record an entry twice when a later statement repeats it (the bank's same reference): no duplicate flagged", async () => {
+    const { db, e2e } = await filed();
+    imported(db, fill(DEBIT, { E2E: e2e }));
+    const again = imported(db, fill(DEBIT, { E2E: e2e, MSG_ID: "STMT-MSG-0002" }));
+    expect(again.again).toBe(false);
+    expect(again.seen_before).toBe(1);
+    expect(again.lines).toEqual([]);
+    expect(count(db, "bank_statement_entries")).toBe(1);
+    expect(events(db, "bank_statement.duplicate")).toEqual([]);
+  });
+
+  it("flags one cent more, and one cent less, as amount_mismatch: never booked", async () => {
+    const { db, e2e } = await filed();
+    const more = imported(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1850.01", REF: "BANKREF-A" }));
+    expect(more.lines[0]).toMatchObject({ outcome: "amount_mismatch", amount_cents: 185001, expected_amount_cents: 185000 });
+    expect(more.lines[0]!.detail).toContain("+0.01");
+    const { db: db2, e2e: e2 } = await filed();
+    const less = imported(db2, fill(DEBIT, { E2E: e2, AMOUNT: "1849.99", REF: "BANKREF-B" }));
+    expect(less.lines[0]).toMatchObject({ outcome: "amount_mismatch", amount_cents: 184999 });
+    expect(statementReport(less)).toMatch(/^! {2}amount_mismatch:/m);
+    expect(events(db2)).toContain("bank_statement.amount_mismatch");
+  });
+
+  it("flags an EndToEndId no payout of this company carries, and a debit with none", async () => {
+    const { db, e2e } = await filed();
+    const other = (e2e[0] === "a" ? "b" : "a") + e2e.slice(1);
+    const r = imported(db, fill(DEBIT, { E2E: other }));
+    expect(r.lines[0]).toMatchObject({ outcome: "unknown_end_to_end_id", request_id: null, end_to_end_id: other });
+    const none = imported(db, fill(DEBIT, { E2E: "NOTPROVIDED", REF: "BANKREF-C", MSG_ID: "M2" }));
+    expect(none.lines[0]).toMatchObject({ outcome: "unknown_end_to_end_id", end_to_end_id: null });
+    // Upper case is not the EndToEndId Purser wrote: exact match only.
+    const upper = imported(db, fill(DEBIT, { E2E: e2e.toUpperCase(), REF: "BANKREF-D", MSG_ID: "M3" }));
+    expect(upper.lines[0]!.outcome).toBe("unknown_end_to_end_id");
+  });
+
+  it("flags the same EndToEndId booked twice, loudly: across two statements and within one", async () => {
+    const { db, e2e, requestId } = await filed();
+    expect(imported(db, fill(DEBIT, { E2E: e2e })).lines[0]!.outcome).toBe("booked");
+    const second = imported(db, fill(DEBIT, { E2E: e2e, REF: "BANKREF-OUT-0002", MSG_ID: "STMT-MSG-0002" }));
+    expect(second.lines[0]).toMatchObject({ outcome: "duplicate_booking", request_id: requestId, amount_cents: 185000 });
+    expect(statementReport(second)).toMatch(/^!! DUPLICATE BOOKING: /m);
+    expect(events(db)).toContain("bank_statement.duplicate_booking");
+    const flag = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'bank_statement.duplicate_booking'").get() as { payload_json: string };
+    expect(JSON.parse(flag.payload_json)).toMatchObject({ flag: true, end_to_end_id: e2e });
+
+    // Within one statement: the same transfer booked under two entries of the bank.
+    const { db: db2, e2e: e2 } = await filed();
+    const one = fill(DEBIT, { E2E: e2 });
+    const entry = /<Ntry>[\s\S]*?<\/Ntry>/.exec(one)![0];
+    const twice = one.replace(entry, entry + entry.replace("BANKREF-OUT-0001", "BANKREF-OUT-0009"));
+    const r = imported(db2, twice);
+    expect(r.lines.map((l) => l.outcome)).toEqual(["booked", "duplicate_booking"]);
+  });
+
+  it("flags another creditor IBAN, another currency, and a statement line that names no creditor", async () => {
+    const { db, e2e } = await filed();
+    const iban = imported(db, fill(DEBIT, { E2E: e2e, CREDITOR_IBAN: STRANGER_IBAN }));
+    expect(iban.lines[0]).toMatchObject({ outcome: "iban_mismatch", iban_last4: "6819" });
+    expect(iban.lines[0]!.detail).toContain("ends 6819; the terms signed the account ending 3000");
+    const { db: db2, e2e: e2 } = await filed();
+    expect(imported(db2, fill(DEBIT, { E2E: e2, CCY: "USD" })).lines[0]!.outcome).toBe("currency_mismatch");
+    const { db: db3, e2e: e3 } = await filed();
+    const noCreditor = fill(DEBIT, { E2E: e3 }).replace(/<CdtrAcct>[\s\S]*?<\/CdtrAcct>/, "");
+    expect(imported(db3, noCreditor).lines[0]!.outcome).toBe("iban_mismatch");
+  });
+
+  it("records pending, then booked when the bank books it: not a duplicate", async () => {
+    const { db, e2e } = await filed();
+    const p = imported(db, fill(DEBIT, { E2E: e2e, STATUS: "PDNG" }));
+    expect(p.lines[0]).toMatchObject({ outcome: "pending", entry_status: "PDNG" });
+    const info = imported(db, fill(DEBIT, { E2E: e2e, STATUS: "INFO", MSG_ID: "M-INFO" }));
+    expect(info.lines[0]).toMatchObject({ outcome: "pending", entry_status: "INFO" });
+    const b = imported(db, fill(DEBIT, { E2E: e2e, STATUS: "BOOK", MSG_ID: "M-BOOK" }));
+    expect(b.lines[0]!.outcome).toBe("booked");
+  });
+
+  it("records a return with its reason, and resends nothing: the payout row, the file and the terms stay as they are", async () => {
+    const { db, e2e, requestId } = await filed();
+    imported(db, fill(DEBIT, { E2E: e2e }));
+    const state = moneyState(db);
+    const r = imported(db, fill(RETURN, { E2E: e2e, STATUS: "BOOK", REF: "BANKREF-RTN-0001", MSG_ID: "STMT-MSG-RTN" }));
+    expect(r.version).toBe("camt.053.001.02");
+    expect(r.lines[0]).toMatchObject({ outcome: "returned", credit_debit: "CRDT", return_reason: "AC04", request_id: requestId, amount_cents: 185000, iban_last4: "3000" });
+    expect(r.lines[0]!.detail).toContain("Nothing is resent");
+    expect(moneyState(db)).toBe(state);
+    expect(count(db, "bank_files")).toBe(1);
+    expect(events(db)).toContain("bank_statement.returned");
+    // A partial return is not the payout returned: flagged.
+    const { db: db2, e2e: e2 } = await filed();
+    expect(imported(db2, fill(RETURN, { E2E: e2, STATUS: "BOOK", AMOUNT: "1800.00" })).lines[0]!.outcome).toBe("amount_mismatch");
+    // A return still pending at the bank is pending.
+    const { db: db3, e2e: e3 } = await filed();
+    expect(imported(db3, fill(RETURN, { E2E: e3, STATUS: "PDNG" })).lines[0]!.outcome).toBe("pending");
+  });
+
+  // camt.053 CdtDbtInd is the entry's own direction; RvslInd says it reverses an earlier one (ISO 20022: "CRDT and
+  // RvslInd true: the original operation was a debit").
+  const withEntry = (xml: string, direction: "CRDT" | "DBIT", reversal: boolean) =>
+    xml.replace("<CdtDbtInd>DBIT</CdtDbtInd>\n        <Sts>", `<CdtDbtInd>${direction}</CdtDbtInd>\n        ${reversal ? "<RvslInd>true</RvslInd>\n        " : ""}<Sts>`);
+
+  it("reads a credit reversing the payout's debit (CRDT, RvslInd) as returned, after the booking: never a duplicate booking", async () => {
+    const { db, e2e, requestId } = await filed();
+    expect(imported(db, fill(DEBIT, { E2E: e2e })).lines[0]!.outcome).toBe("booked");
+    const state = moneyState(db);
+    const reversed = withEntry(fill(DEBIT, { E2E: e2e, REF: "BANKREF-RVSL-0001", MSG_ID: "STMT-RVSL" }), "CRDT", true);
+    expect(reversed).toContain("<CdtDbtInd>CRDT</CdtDbtInd>\n        <RvslInd>true</RvslInd>");
+    const r = imported(db, reversed);
+    expect(r.lines[0]).toMatchObject({ outcome: "returned", credit_debit: "CRDT", reversal: 1, request_id: requestId, return_reason: null, iban_last4: "3000" });
+    expect(r.lines[0]!.detail).toMatch(/^reversed by the bank: the money came back/);
+    expect(events(db)).not.toContain("bank_statement.duplicate_booking");
+    expect(moneyState(db)).toBe(state);
+  });
+
+  it("flags a debit reversing an earlier credit (DBIT, RvslInd) as return_reversed: the payout may stand, never 'not paid'", async () => {
+    const { db, e2e, requestId } = await filed();
+    imported(db, fill(DEBIT, { E2E: e2e }));
+    imported(db, fill(RETURN, { E2E: e2e, STATUS: "BOOK", REF: "BANKREF-RTN-0001", MSG_ID: "STMT-RTN" }));
+    const r = imported(db, withEntry(fill(DEBIT, { E2E: e2e, REF: "BANKREF-RVSL-0002", MSG_ID: "STMT-RVSL2" }), "DBIT", true));
+    expect(r.lines[0]).toMatchObject({ outcome: "return_reversed", credit_debit: "DBIT", reversal: 1, request_id: requestId });
+    expect(r.lines[0]!.detail).toContain("Do not pay again");
+    expect(r.lines[0]!.detail).not.toMatch(/not paid|new proposal/);
+    expect(statementReport(r)).toMatch(/^! {2}return_reversed:/m);
+    // It is not the payout booked again: a debit reversal never counts as a second booking.
+    expect(events(db)).not.toContain("bank_statement.duplicate_booking");
+    // And an unknown EndToEndId stays unknown, reversal or not.
+    const other = (e2e[0] === "a" ? "b" : "a") + e2e.slice(1);
+    expect(imported(db, withEntry(fill(DEBIT, { E2E: other, REF: "BANKREF-RVSL-0003", MSG_ID: "STMT-RVSL3" }), "DBIT", true)).lines[0]!.outcome).toBe("unknown_end_to_end_id");
+  });
+
+  it("flags a later statement that restates an entry with other content (conflicting_restatement); the first record stands", async () => {
+    const { db, e2e, requestId } = await filed();
+    const first = imported(db, fill(DEBIT, { E2E: e2e })).lines[0]!;
+    expect(first.outcome).toBe("booked");
+    const restated = imported(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1850.01", MSG_ID: "STMT-MSG-0002" }));
+    expect(restated.seen_before).toBe(0);
+    expect(restated.lines[0]).toMatchObject({ outcome: "conflicting_restatement", request_id: requestId, amount_cents: 185001, entry_ref: "BANKREF-OUT-0001" });
+    expect(restated.lines[0]!.detail).toContain("recorded before (booked)");
+    const stored = db.prepare("SELECT outcome, amount_cents FROM bank_statement_entries WHERE entry_key = ?").get(first.entry_key);
+    expect(stored).toEqual({ outcome: "booked", amount_cents: 185000 });
+    expect(events(db)).toContain("bank_statement.conflicting_restatement");
+    expect(events(db)).not.toContain("bank_statement.duplicate_booking");
+    // The same restatement again, in yet another file: recorded once.
+    const third = imported(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1850.01", MSG_ID: "STMT-MSG-0003" }));
+    expect(third.lines).toEqual([]);
+    expect(third.seen_before).toBe(1);
+    // Another counterparty under the same reference is a restatement too.
+    expect(imported(db, fill(DEBIT, { E2E: e2e, CREDITOR_IBAN: STRANGER_IBAN, MSG_ID: "STMT-MSG-0004" })).lines[0]!.outcome).toBe("conflicting_restatement");
+  });
+
+  it("names who imported a statement on every audit row and on the statement: the command line, a person, a key", async () => {
+    const { db, e2e } = await filed();
+    imported(db, fill(DEBIT, { E2E: e2e }));
+    imported(db, fill(RETURN, { E2E: e2e, STATUS: "BOOK", REF: "R-2", MSG_ID: "M-2" }), LATER, { kind: "session", id: "u_cfo_1" });
+    imported(db, fill(DEBIT, { E2E: e2e, STATUS: "PDNG", REF: "R-3", MSG_ID: "M-3" }), LATER, { kind: "key", id: "k_erp_1" });
+    importBankStatement(db, XXE, { kind: "key", id: "k_erp_1" }, LATER);
+    const rows = db.prepare("SELECT actor, event, payload_json FROM audit_log WHERE event LIKE 'bank_statement.%' ORDER BY seq").all() as { actor: string; event: string; payload_json: string }[];
+    expect(rows.map((r) => [r.actor, r.event, (JSON.parse(r.payload_json) as { by: string }).by])).toEqual([
+      ["cli", "bank_statement.booked", "cli"], ["cli", "bank_statement.imported", "cli"],
+      ["human", "bank_statement.returned", "session:u_cfo_1"], ["human", "bank_statement.imported", "session:u_cfo_1"],
+      ["system", "bank_statement.pending", "key:k_erp_1"], ["system", "bank_statement.imported", "key:k_erp_1"],
+      ["system", "bank_statement.refused", "key:k_erp_1"],
+    ]);
+    expect((db.prepare("SELECT imported_by FROM bank_statements ORDER BY rowid").all() as { imported_by: string }[]).map((r) => r.imported_by)).toEqual(["cli", "session:u_cfo_1", "key:k_erp_1"]);
+  });
+
+  it("never matches another company's payout: its statement is refused whole, and its EndToEndId is unknown here", async () => {
+    const a = await filed(COMPANY_IBAN);
+    const b = await ledger(OTHER_COMPANY_IBAN);
+    // Company B's own statement naming A's EndToEndId, amount and supplier: nothing of B's carries it.
+    const r = imported(b.db, fill(DEBIT, { E2E: a.e2e, ACCOUNT: OTHER_COMPANY_IBAN }));
+    expect(r.lines[0]).toMatchObject({ outcome: "unknown_end_to_end_id", request_id: null, proposal_id: null });
+    // A's statement handed to B: not B's account, refused, nothing recorded.
+    const before = count(b.db, "bank_statement_entries");
+    const no = refusal(b.db, fill(DEBIT, { E2E: a.e2e, MSG_ID: "A-STMT" }));
+    expect(no.code).toBe("not_our_account");
+    expect(count(b.db, "bank_statement_entries")).toBe(before);
+    // And A's ledger saw none of it.
+    expect(count(a.db, "bank_statement_entries")).toBe(0);
+    expect(events(b.db)).toContain("bank_statement.refused");
+  });
+});
+
+describe("camt.053 is read strictly: a statement is untrusted data", () => {
+  it("refuses a DOCTYPE with an external entity (XXE): nothing read, nothing recorded", async () => {
+    const { db } = await filed();
+    const r = refusal(db, XXE);
+    expect(r.code).toBe("xml_dtd");
+    expect(count(db, "bank_statements")).toBe(0);
+    expect(count(db, "bank_statement_entries")).toBe(0);
+    expect(() => parseCamt053("<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY a \"aaaa\">]><x>&a;</x>")).toThrow(Camt053Refused);
+    expect(() => parseCamt053(DEBIT.replace("<MsgId>{{MSG_ID}}</MsgId>", "<MsgId>&lol;</MsgId>"))).toThrow(/entity/);
+  });
+
+  it("refuses a statement larger than the cap, before it is read", async () => {
+    const { db } = await filed();
+    const big = fill(DEBIT, { E2E: "x" }).replace("</Document>", `<!--${"a".repeat(CAMT053_MAX_BYTES)}--></Document>`);
+    const r = refusal(db, big);
+    expect(r.code).toBe("xml_too_large");
+    expect(count(db, "bank_statement_entries")).toBe(0);
+  });
+
+  it("refuses what is not a camt.053 statement, an IBAN with a bad checksum, fractions of a cent, a batch line with no amount, and inconsistent sums", async () => {
+    const { db, e2e } = await filed();
+    expect(refusal(db, "<Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.09\"><CstmrCdtTrfInitn/></Document>").code).toBe("not_camt053");
+    expect(refusal(db, fill(DEBIT, { E2E: e2e, CREDITOR_IBAN: "DE89370400440532013001" })).code).toBe("invalid");
+    expect(refusal(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1850.005" })).code).toBe("amount");
+    expect(refusal(db, fill(DEBIT, { E2E: e2e, AMOUNT: "1850,00" })).code).toBe("invalid");
+    expect(refusal(db, fill(DEBIT, { E2E: e2e, STATUS: "DONE" })).code).toBe("invalid");
+    const one = fill(DEBIT, { E2E: e2e });
+    const tx = /<TxDtls>[\s\S]*?<\/TxDtls>/.exec(one)![0];
+    const batchNoAmount = one.replace(tx, tx.replace(/<Amt Ccy="EUR">1850\.00<\/Amt>/, "") + tx.replace(/<Amt Ccy="EUR">1850\.00<\/Amt>/, ""));
+    expect(refusal(db, batchNoAmount).reason).toContain("no amount of its own");
+    const sumsOff = one.replace(tx, tx.replace(/<Amt Ccy="EUR">1850\.00<\/Amt>/, "<Amt Ccy=\"EUR\">1000.00</Amt>"));
+    expect(refusal(db, sumsOff).reason).toContain("add up to 100000 cents");
+    // An amount with trailing zeros beyond the cent is still exact.
+    expect(parseCamt053(fill(DEBIT, { E2E: e2e, AMOUNT: "1850.000" })).statements[0]!.entries[0]!.amountCents).toBe(185000);
+    expect(count(db, "bank_statement_entries")).toBe(0);
+  });
+
+  it("refuses a statement while the company has no own account for bank files", async () => {
+    const db = openDb(":memory:");
+    expect(refusal(db, fill(DEBIT, { E2E: "x" })).code).toBe("no_account");
+  });
+
+  it("refuses the same bank reference twice in one document, also across two statement blocks", async () => {
+    const { db, e2e } = await filed();
+    const one = fill(DEBIT, { E2E: e2e });
+    const stmt = /<Stmt>[\s\S]*?<\/Stmt>/.exec(one)![0];
+    const twoBlocks = one.replace(stmt, stmt + stmt.replace("<Id>STMT-2026-12-04</Id>", "<Id>STMT-2026-12-04-B</Id>"));
+    const r = refusal(db, twoBlocks);
+    expect(r.code).toBe("invalid");
+    expect(r.reason).toContain("appears twice in the document");
+    expect(count(db, "bank_statement_entries")).toBe(0);
+  });
+
+  it("decides inside its transaction: an import that finds the file recorded by another one meanwhile records nothing", async () => {
+    const { db, e2e } = await filed();
+    const xml = fill(DEBIT, { E2E: e2e });
+    const first = imported(db, xml);
+    const rows = [count(db, "bank_statements"), count(db, "bank_statement_entries"), count(db, "audit_log")];
+    // The other import commits between this one's first look (made to miss here) and its transaction.
+    let missed = false;
+    const prepare = db.prepare.bind(db);
+    const racing = Object.create(db) as DB;
+    racing.prepare = ((sql: string) => {
+      if (!missed && sql.startsWith("SELECT msg_id, version, iban_last4 FROM bank_statements")) { missed = true; return { get: () => undefined }; }
+      return prepare(sql);
+    }) as DB["prepare"];
+    racing.transaction = db.transaction.bind(db);
+    const r = importBankStatement(racing, xml, CLI, LATER);
+    expect(missed).toBe(true);
+    expect(r.ok && r.import.again).toBe(true);
+    expect(r.ok && r.import.lines).toEqual(first.lines);
+    expect([count(db, "bank_statements"), count(db, "bank_statement_entries"), count(db, "audit_log")]).toEqual(rows);
+  });
+
+  it("turns a write the ledger refuses into a refusal, with nothing recorded: never a crash", async () => {
+    const { db, e2e } = await filed();
+    // Stands in for a concurrent writer's row: the ledger refuses the line's insert.
+    db.exec("CREATE TEMP TRIGGER refuse_line BEFORE INSERT ON bank_statement_entries BEGIN SELECT RAISE(ABORT, 'UNIQUE constraint failed: bank_statement_entries.entry_key'); END;");
+    const r = refusal(db, fill(DEBIT, { E2E: e2e }));
+    expect(r.code).toBe("conflict");
+    expect(count(db, "bank_statements")).toBe(0);
+    expect(count(db, "bank_statement_entries")).toBe(0);
+    expect(events(db)).toEqual(["bank_statement.refused"]);
+  });
+});

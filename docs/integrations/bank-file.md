@@ -48,6 +48,15 @@ by ISO's Standards Editor; see that folder's README), checked with `xmllint` in 
 answers `{ bank_file: { msg_id, xml, xml_sha256, ... } }`, or 404 when none was filed. It reads only: a GET never makes
 a file.
 
+## What the bank booked: camt.053 (built and tested here; no live bank connection)
+
+`FILED` means written and handed out, not paid. The bank's own statement says what it booked: `npm run camt053 --
+statement.xml` (or `POST /v1/engine/bank-statements` in Purser Cloud, for an owner or the approver) reads a camt.053
+statement strictly and matches each debit to a `FILED` bank file payout only on the exact EndToEndId, amount, currency
+and creditor IBAN: booked, pending, returned (with its reason), or flagged (amount, currency or IBAN mismatch, an unknown
+EndToEndId, a duplicate booking, a reversed return, a statement restating an entry differently). It records and flags only: no money moves, no file is resent, no payout or terms
+change, and the same statement twice changes nothing. [camt053.md](camt053.md).
+
 ## Verification of Payee
 
 Terms v2 carry `payee_check: { result: match | close_match | no_match | not_checked, checked_at, provider_ref }`.
@@ -60,7 +69,8 @@ before (`test/payee-check-terms.test.ts` verifies a committed v1 receipt).
 ## Limits
 
 - No EBICS, no bank API, no upload: the company sends the file. Purser does not see the bank's balance (the bank
-  refuses an uncovered file) and does not learn whether the bank executed it.
+  refuses an uncovered file) and learns whether the bank executed it only from a camt.053 statement the company
+  imports ([camt053.md](camt053.md)).
 - EUR and SEPA only, one transaction per file, the supplier's BIC from the payee on file.
 - The supplier's full IBAN is not in the signed terms (its SHA-256 is): it is read from the invoice as filed and must hash
   to the signed value.

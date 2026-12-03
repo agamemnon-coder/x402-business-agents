@@ -1,0 +1,39 @@
+# Editor settings (https://editorconfig.org), as the files already are: UTF-8, LF line endings (.gitattributes checks
+# every text file out with LF, on Windows too), a final newline, no trailing spaces, two-space indents but for Python
+# and Solidity (four, as their style guides say). The style itself is what tsc and ESLint enforce (CONTRIBUTING.md,
+# "Coding style"); this file only keeps an editor from undoing it.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.{py,sol}]
+indent_size = 4
+
+# Make wants tabs.
+[{Makefile,*.mk}]
+indent_style = tab
+
+# Records stay as the commands that wrote them left them (a run's log, the evidence, the evals, the red team's).
+[docs/{runs,evidence,evals,redteam}/**]
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+
+# Kept byte for byte (.gitattributes): the ISO 20022 schema as published, with CRLF, and the fuzzers' seed inputs.
+[test/fixtures/iso20022/*.xsd]
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+
+[fuzz/corpus/**]
+charset = unset
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset
+indent_size = unset

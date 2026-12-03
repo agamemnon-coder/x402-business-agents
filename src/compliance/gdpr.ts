@@ -75,7 +75,7 @@ export const ACTIVITIES: readonly Activity[] = [
     id: "R4", controller: "customer", name: "Agent payments, cards and refunds", purpose: "Let the agents pay within the CFO's limits, on cards, on chain and by transfer, and refund customers",
     basis: "Art. 6(1)(b) contracts; (c) bookkeeping", subjects: "Customers who are refunded, payees, the agents' cardholders (placeholders in the sandbox)",
     data: "Amounts, payees, wallet addresses (public testnet), card transactions (merchant, last four), refund recipients; v1.7.0: a bank file's names and IBANs, an open-banking initiation's redirect, a held MCP call's arguments",
-    rows: ["proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "pis_payments", "mcp_firewall_calls"],
+    rows: ["proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "pis_payments", "mcp_firewall_calls"],
     recipients: ["airwallex", "visa-airi", "alta", "cloudflare"], retention: BOOKS,
   },
   {

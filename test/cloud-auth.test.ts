@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { signInChallengeFor } from "../src/passkey/storedSignature.js";
+import { SIGN_IN_FAILED } from "../cloud/src/auth.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 
@@ -12,6 +13,12 @@ let c: TestCloud;
 let t: TestTenant;
 beforeEach(async () => { c = testCloud(); t = await c.tenant("acme"); });
 afterEach(() => c.close());
+
+/** Why the newest failed passkey sign-in failed, as the security log keeps it (the caller is never told). */
+async function lastCause(): Promise<unknown> {
+  const r = await c.env.sql.first<{ detail_json: string }>("SELECT detail_json FROM security_log WHERE kind = 'passkey.failure' ORDER BY seq DESC LIMIT 1", []);
+  return r ? (JSON.parse(r.detail_json) as { cause?: unknown }).cause : undefined;
+}
 
 async function person(role: "owner" | "cfo" | "accountant" | "viewer") {
   const u = await c.req("POST", "/v1/users", { key: t.key, body: { display_name: `A ${role}`, role } });
@@ -35,7 +42,7 @@ async function person(role: "owner" | "cfo" | "accountant" | "viewer") {
     const r = await c.req("POST", "/v1/auth/login", { body: { tenant: "acme", challenge_id: ch.challenge_id, credential_id, assertion: { authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) } } });
     return { ...r, ch };
   };
-  return { userId, login };
+  return { userId, login, pk, credential_id };
 }
 
 describe("passkey sign-in", () => {
@@ -61,10 +68,14 @@ describe("passkey sign-in", () => {
     expect((await p.login({ challengeId: first.ch.challenge_id, challenge: first.ch.challenge })).status).toBe(401);
     const evil = await p.login({ origin: "https://evil.example" });
     expect(evil.status).toBe(401);
-    expect(evil.json.error).toMatch(/origin/);
+    // The caller hears the one sign-in failure; why (another origin) is in the security log only.
+    expect(evil.json.error).toBe(SIGN_IN_FAILED);
+    expect(await lastCause()).toMatch(/origin/);
     const ch = (await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" } })).json as { challenge_id: string };
-    expect((await c.req("POST", "/v1/auth/login", { body: { tenant: "acme", challenge_id: ch.challenge_id, credential_id: "nope-nope-nope", assertion: { authenticatorData: "AA", clientDataJSON: "AA", signature: "AA" } } })).status).toBe(401);
-    expect((await c.req("POST", "/v1/auth/challenge", { body: { tenant: "nobody" } })).status).toBe(404);
+    const unknownKey = await c.req("POST", "/v1/auth/login", { body: { tenant: "acme", challenge_id: ch.challenge_id, credential_id: "nope-nope-nope", assertion: { authenticatorData: "AA", clientDataJSON: "AA", signature: "AA" } } });
+    expect(unknownKey.status).toBe(401);
+    expect(unknownKey.json.error).toBe(SIGN_IN_FAILED);
+    expect(await lastCause()).toBe("unknown passkey");
   });
 
   it("ends a session after 15 minutes, and at once for a person erased or given another role", async () => {
@@ -100,5 +111,86 @@ describe("passkey sign-in", () => {
     const swap = await c.req("POST", "/v1/sync", { key: t.key, body: { credentials: [{ credential_id: cred.credential_id, user_id: p.userId, x: "x".repeat(43), y: "y".repeat(43), counter: 0 }] } });
     expect(swap.status).toBe(400);
     expect((await c.env.sql.first<{ x: string }>("SELECT x FROM credentials WHERE credential_id = ?", [cred.credential_id]))!.x).not.toBe("x".repeat(43));
+  });
+});
+
+// Production walkthrough, 3 Dec: POST /v1/auth/challenge said 200 for a company and 404 for a name that is none, so
+// anyone could list which companies use Purser Cloud. Now both answers look the same, and the sign-in fails alike.
+describe("a company that does not exist, to the caller", () => {
+  const assertionOf = (a: { authenticatorData: Uint8Array; clientDataJSON: Uint8Array; signature: Uint8Array }) => ({ authenticatorData: b64u(a.authenticatorData), clientDataJSON: b64u(a.clientDataJSON), signature: b64u(a.signature) });
+
+  it("gets a challenge of the same status and shape as a real company's, one that is stored nowhere", async () => {
+    const known = await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" } });
+    const unknown = await c.req("POST", "/v1/auth/challenge", { body: { tenant: "nobody-here" } });
+    expect(unknown.status).toBe(known.status);
+    expect(unknown.status).toBe(200);
+    expect(Object.keys(unknown.json).sort()).toEqual(Object.keys(known.json).sort());
+    const k = known.json as { challenge_id: string; challenge: string }, u = unknown.json as { challenge_id: string; challenge: string };
+    expect(u.challenge_id).toMatch(/^c/);
+    expect(u.challenge_id.length).toBe(k.challenge_id.length);
+    expect(u.challenge.length).toBe(k.challenge.length);
+    expect(unknown.res.headers.get("content-type")).toBe(known.res.headers.get("content-type"));
+    // Nothing of it is kept: no sign-in can take it.
+    expect(await c.env.sql.first("SELECT id FROM challenges WHERE id = ?", [u.challenge_id])).toBeNull();
+  });
+
+  it("can never sign in, even with a real passkey's valid signature over the challenge it got", async () => {
+    const p = await person("cfo");
+    expect((await p.login()).status).toBe(200);
+    // The person's own passkey signs the unknown company's challenge, sent as is to the unknown company: refused.
+    const ch = (await c.req("POST", "/v1/auth/challenge", { body: { tenant: "nobody-here" } })).json as { challenge_id: string; challenge: string };
+    const cred = { credential_id: p.credential_id };
+    const a = p.pk.assert("0x00", { challenge: signInChallengeFor(ch.challenge), origin: ORIGIN, rpId: RP });
+    const r = await c.req("POST", "/v1/auth/login", { body: { tenant: "nobody-here", challenge_id: ch.challenge_id, credential_id: cred.credential_id, assertion: assertionOf(a) } });
+    expect(r.status).toBe(401);
+    expect(r.json.session).toBeUndefined();
+    expect(r.json.error).toBe(SIGN_IN_FAILED);
+    expect(await lastCause()).toBe("no such company");
+    // The real company's own challenge sent under the unknown name: refused too, and the challenge is left alone.
+    const real = (await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" } })).json as { challenge_id: string; challenge: string };
+    const r2 = await c.req("POST", "/v1/auth/login", { body: { tenant: "nobody-here", challenge_id: real.challenge_id, credential_id: cred.credential_id, assertion: assertionOf(a) } });
+    expect(r2.status).toBe(401);
+    expect(r2.json.session).toBeUndefined();
+    expect((await c.env.sql.first<{ used_at: string | null }>("SELECT used_at FROM challenges WHERE id = ?", [real.challenge_id]))!.used_at).toBeNull();
+  });
+
+  it("fails the sign-in with the same status and words as a real company's failed sign-in", async () => {
+    const bogus = { credential_id: "nope-nope-nope", assertion: { authenticatorData: "AA", clientDataJSON: "AA", signature: "AA" } };
+    const kch = (await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" } })).json as { challenge_id: string };
+    const uch = (await c.req("POST", "/v1/auth/challenge", { body: { tenant: "nobody-here" } })).json as { challenge_id: string };
+    const known = await c.req("POST", "/v1/auth/login", { body: { tenant: "acme", challenge_id: kch.challenge_id, ...bogus } });
+    const unknown = await c.req("POST", "/v1/auth/login", { body: { tenant: "nobody-here", challenge_id: uch.challenge_id, ...bogus } });
+    expect(unknown.status).toBe(known.status);
+    const same = (j: Record<string, unknown>) => ({ ...j, request_id: typeof j.request_id === "string" ? "(one per request)" : j.request_id });
+    expect(same(unknown.json)).toEqual(same(known.json));
+    expect(unknown.json.error).toBe(SIGN_IN_FAILED);
+  });
+
+  it("answers a passkey enrolment for it as it answers an unknown enrolment of a real company, and creates nothing", async () => {
+    const p = await person("viewer");
+    const pk = softPasskey();
+    const x = Buffer.from(pk.key.qx.slice(2), "hex").toString("base64url"), y = Buffer.from(pk.key.qy.slice(2), "hex").toString("base64url");
+    const token = "t".repeat(43);
+    const a = pk.assert("0x00", { challenge: signInChallengeFor(token), origin: ORIGIN, rpId: RP });
+    const enrol = (tenant: string) => c.req("POST", "/v1/auth/enrol", { body: { tenant, enrolment_id: "nNoSuchEnrolment", token, credential_id: b64u(crypto.getRandomValues(new Uint8Array(16))), x, y, assertion: assertionOf(a) } });
+    const known = await enrol("acme"), unknown = await enrol("nobody-here");
+    expect(unknown.status).toBe(401);
+    expect(unknown.status).toBe(known.status);
+    const same = (j: Record<string, unknown>) => ({ ...j, request_id: typeof j.request_id === "string" ? "(one per request)" : j.request_id });
+    expect(same(unknown.json)).toEqual(same(known.json));
+    // The owner's passkey and the viewer's: no third.
+    expect(p.userId).toBeTruthy();
+    expect((await c.env.sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM credentials", []))!.n).toBe(2);
+  });
+
+  it("is a closed company too: the same answers, and no sign-in", async () => {
+    const p = await person("viewer");
+    await c.env.sql.run("UPDATE tenants SET closed_at = ? WHERE slug = 'acme'", [c.clock.now.toISOString()]);
+    const ch = await c.req("POST", "/v1/auth/challenge", { body: { tenant: "acme" } });
+    expect(ch.status).toBe(200);
+    expect(await c.env.sql.first("SELECT id FROM challenges WHERE id = ?", [(ch.json as { challenge_id: string }).challenge_id])).toBeNull();
+    const r = await p.login();
+    expect(r.status).toBe(401);
+    expect(r.json.error).toBe(SIGN_IN_FAILED);
   });
 });

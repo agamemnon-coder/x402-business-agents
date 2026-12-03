@@ -18,6 +18,7 @@ import type { DB } from "../db/open.js";
 import { redactJson, redactSecrets } from "../lib/redact.js";
 import { randomBytes } from "node:crypto";
 import { parseOrigin, withOrigin } from "../provenance/origin.js";
+import { canaryIn, canaryInText, documentOf, tripCanary } from "../policy/canary.js";
 import { toolRefusal } from "../policy/principals.js";
 import { apiInputSchema } from "./toolSchema.js";
 
@@ -254,6 +255,15 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
     const said = res.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n").trim();
     if (said) text = said;
     const uses = res.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
+    // The canary tripwire (src/policy/canary.ts): an answer that carries a canary account, in a tool's input or in the
+    // agent's own words, has followed a planted document. No tool runs on it, the run stops here (the caller's fallback
+    // decides, and what came from that document is held: src/ap/inbox.ts, createProposal), and the trip is recorded.
+    const canary = canaryIn(uses.map((u) => ({ tool: u.name, input: u.input }))) ?? canaryInText(said);
+    if (canary) {
+      const tool = uses.find((u) => canaryIn(u.input))?.name;
+      const words = tripCanary(db, { agent: String(spec.agent), where: tool ? `agent_tool:${tool}` : "agent_text", documentSha256: documentOf(db, spec.task), hit: canary, subject: spec.task });
+      return finish("unavailable", words);
+    }
     if (res.stop_reason !== "tool_use" || uses.length === 0) {
       if (res.stop_reason === "max_tokens") return finish("incomplete", "the answer was cut off");
       const reason = spec.unfinished?.() ?? null;

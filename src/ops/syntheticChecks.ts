@@ -68,6 +68,14 @@ export const CHECK_TARGETS: readonly CheckTarget[] = [
     expect: "200, a JSON-RPC result whose serverInfo.name is purser",
     pass: (status, _type, body) => { const b = obj(parsed(body)); const info = obj(obj(b?.result)?.serverInfo); return status === 200 && b?.jsonrpc === "2.0" && info?.name === "purser"; },
   },
+  // Production walkthrough, 3 Dec: /status checked the site and /try, not the product a customer signs in to. Purser
+  // Cloud's own page (where the sign-in is) and its health route, which answers without a key: no secret is sent.
+  { key: "cloud_signin", label: "Purser Cloud sign-in page", method: "GET", url: `${STATUS_CLOUD}/`, expect: "200, an HTML page", pass: isHtml },
+  {
+    key: "cloud_health", label: "Purser Cloud API health (GET /v1/health)", method: "GET", url: `${STATUS_CLOUD}/v1/health`,
+    expect: "200, JSON whose ok is true (its database and document store answer); 503 when one is down",
+    pass: (status, _type, body) => { const b = obj(parsed(body)); return status === 200 && b?.ok === true; },
+  },
 ];
 
 /** One check of one address. status 0: no HTTP answer at all (a timeout or a network error, said in `error`). */

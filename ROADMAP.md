@@ -37,7 +37,7 @@ timeline
   26 Nov 2026 : v1.5.0, the governance round : v1.5.1
   27 Nov 2026 : v1.5.2, v1.5.3 and v1.5.4, fixes and the red-team release
   1 Dec 2026 : v1.6.0, security layers, post-quantum and mutation testing
-  2 Dec 2026 : v1.6.1 notes, the lost answer run live and approval resilience : v1.7.0 notes, bank files, approver continuity and AI governance
+  2 Dec 2026 : v1.6.1, the lost answer run live and approval resilience : v1.7.0, bank files, approver continuity and AI governance
 ```
 
 | Release | Date | What it brought | Notes |
@@ -51,8 +51,8 @@ timeline
 | ✅ `v1.5.0` | 26 Nov 2026 | The governance round: the CFO's emergency stop, several legal entities, segregation of duties, a signed audit pack ([#486](https://github.com/agamemnon-coder/x402-business-agents/pull/486)) | [notes](docs/releases/v1.5.0.md) |
 | ✅ `v1.5.1` to `v1.5.4` | 26 and 27 Nov 2026 | Patches: independent-review fixes, the money loop live, the red-team release, the engine's approvals fuzzed | [v1.5.4 notes](docs/releases/v1.5.4.md) |
 | ✅ `v1.6.0` | 1 Dec 2026 | Security layers (restore-safe payout ids, two people for an unusual amount, signed checkpoints in Purser Cloud, sealed secrets, GDPR erasure), post-quantum signatures, mutation testing complete (4,502 of 4,502 caught), the fraud check's recursion fixed | [notes](docs/releases/v1.6.0.md) |
-| 📝 `v1.6.1` | 1 and 2 Dec 2026 | The lost-answer case run live on the Airwallex sandbox, every way an approval can be interrupted written down with its proof, `/mcp` listing its tools without a token, the receipt verifier's base64url fix, dependency advisories; the notes are written, the tag is not on GitHub yet | [notes](docs/releases/v1.6.1.md) |
-| 📝 `v1.7.0` | 2 Dec 2026 | The MINOR held back from v1.6.1: for finance teams (a SEPA bank file, a DATEV export, Verification of Payee in the signed terms, KSeF intake, shadow mode, a per-payment dossier, mail authentication), approver continuity (a second key per person, the veto), Purser Cloud's engine resuming after a crash and reconciling hourly, AI governance (models pinned, a change gate, the system card, the MCP approval firewall, erasable model output); the notes are written, the maintainer signs the tag | [notes](docs/releases/v1.7.0.md) |
+| ✅ `v1.6.1` | 1 and 2 Dec 2026 | The lost-answer case run live on the Airwallex sandbox, every way an approval can be interrupted written down with its proof, `/mcp` listing its tools without a token, the receipt verifier's base64url fix, dependency advisories; signed tag published 2 Dec | [notes](docs/releases/v1.6.1.md) |
+| ✅ `v1.7.0` | 2 Dec 2026 | The MINOR held back from v1.6.1: for finance teams (a SEPA bank file, a DATEV export, Verification of Payee in the signed terms, KSeF intake, shadow mode, a per-payment dossier, mail authentication), approver continuity (a second key per person, the veto), Purser Cloud's engine resuming after a crash and reconciling hourly, AI governance (models pinned, a change gate, the system card, the MCP approval firewall, erasable model output); signed tag published 2 Dec, the latest release | [notes](docs/releases/v1.7.0.md) |
 
 ## What the project intends to do
 

@@ -1,5 +1,8 @@
 """Purser's Python client: read the books, propose an invoice's payment, read a proposal's status.
 
+Also, since 1.7.0: a payment's authorisation dossier, its bank file (the CFO's alone: every key is refused), and shadow
+mode, the back-test of past paid invoices.
+
 Standard library only (urllib). Its operations are those of openapi/purser.yaml; test/sdk-python.test.ts checks each
 one against the document. Installed as the distribution purser-client (sdk/python/pyproject.toml), imported as
 purser_client: the name "purser" on PyPI is an unrelated project that installs its own top-level "purser" package.
@@ -32,6 +35,9 @@ OPERATIONS: Dict[str, tuple] = {
     "listPayableInvoices": ("GET", "/v1/engine/invoices"),
     "proposePayment": ("POST", "/v1/engine/invoices/{id}/pay"),
     "getProposal": ("GET", "/v1/engine/proposals/{id}"),
+    "getBankFile": ("GET", "/v1/engine/proposals/{id}/bank-file"),
+    "getPaymentDossier": ("GET", "/v1/engine/proposals/{id}/dossier"),
+    "runShadowMode": ("POST", "/v1/engine/shadow"),
 }
 
 _LOCAL = {"localhost", "127.0.0.1", "::1"}
@@ -97,7 +103,8 @@ class Purser:
         e = os.environ if env is None else env
         return cls(e.get("PURSER_BASE_URL") or e.get("PURSER_URL") or "", e.get("PURSER_API_KEY", ""))
 
-    def _call(self, op: str, id: Optional[str] = None, query: Optional[Dict[str, Any]] = None, idempotency_key: Optional[str] = None) -> Any:
+    def _call(self, op: str, id: Optional[str] = None, query: Optional[Dict[str, Any]] = None, idempotency_key: Optional[str] = None,
+              body: Optional[bytes] = None, content_type: Optional[str] = None) -> Any:
         method, path = OPERATIONS[op]
         if "{id}" in path:
             if not id or not _ID.match(id):
@@ -106,6 +113,8 @@ class Purser:
         q = {k: str(v) for k, v in (query or {}).items() if v is not None}
         url = self._base + path + (f"?{urllib.parse.urlencode(q)}" if q else "")
         headers = {"authorization": f"Bearer {self._key}", "accept": "application/json", "user-agent": f"purser-python/{__version__}"}
+        if body is not None and content_type:
+            headers["content-type"] = content_type
         key = None
         if method == "POST":
             key = idempotency_key if idempotency_key is not None else (str(uuid.uuid4()) if self._idempotency_keys else None)
@@ -118,7 +127,7 @@ class Purser:
         attempt = 0
         while True:
             attempt += 1
-            req = urllib.request.Request(url, method=method, headers=headers)
+            req = urllib.request.Request(url, data=body, method=method, headers=headers)
             try:
                 with urllib.request.urlopen(req, timeout=self._timeout) as res:
                     text = res.read().decode("utf-8")
@@ -191,3 +200,27 @@ class Purser:
     def get_proposal(self, proposal_id: str) -> Dict[str, Any]:
         """Where a proposal stands: PENDING_APPROVAL until the CFO's passkey, then APPROVED and EXECUTED, or REJECTED or EXPIRED."""
         return self._call("getProposal", proposal_id)["proposal"]
+
+    def get_bank_file(self, proposal_id: str) -> Dict[str, Any]:
+        """The SEPA credit transfer file (pain.001.001.09) an approved bank file payment was executed as.
+
+        A PurserError with status 404 when none was filed. The API answers it only to a signed-in CFO (the approve
+        scope): every API key is refused with 403, so this needs the CFO's own session, never an agent's key.
+        """
+        return self._call("getBankFile", proposal_id)["bank_file"]
+
+    def get_payment_dossier(self, payment_id: str) -> Dict[str, Any]:
+        """One payment's authorisation dossier, by its proposal's id or its invoice's (a read key): the exact terms and
+        their hash, who signed them and when, the policy, the checks, the transfers and the audit rows."""
+        return self._call("getPaymentDossier", payment_id)["dossier"]
+
+    def run_shadow_mode(self, csv: str, alone_limit: Optional[str] = None, idempotency_key: Optional[str] = None) -> Dict[str, Any]:
+        """Shadow mode, the back-test (a read key): past paid supplier invoices as CSV text (at most 2 MB; the columns:
+        docs/shadow/README.md), replayed through Purser's checks under the company's CFO policy. alone_limit ("2000.00",
+        or "none") sets the limit to pay alone for this replay only. Nothing is written; no model, no rail."""
+        if not isinstance(csv, str) or not csv.strip():
+            raise ValueError("run_shadow_mode needs the CSV's text")
+        if alone_limit is not None and alone_limit != "none" and not re.match(r"^\d{1,9}\.\d{2}$", alone_limit):
+            raise ValueError('alone_limit is an amount in EUR like "2000.00", or "none"')
+        return self._call("runShadowMode", query={"alone_limit": alone_limit}, idempotency_key=idempotency_key,
+                          body=csv.encode("utf-8"), content_type="text/csv")["report"]

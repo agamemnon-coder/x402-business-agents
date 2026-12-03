@@ -1105,7 +1105,7 @@ for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1440, 900]] as const
       await page.waitForFunction(() => document.getElementById("now")?.hasAttribute("data-tone"), undefined, { timeout: 10_000 }).catch(() => fail(`/status on the relay ${tag}: the script never finished reading /health`));
       await look(page, `/status on the relay ${tag}`, w);
       const now = (await page.locator("#now").innerText()).replace(/\s+/g, " ").trim();
-      if ((await page.locator("#now").getAttribute("data-tone")) !== "quiet" || now !== "Site up, no live run right now Live Site Up Runner Off between runs Last runner sync None on record Alarms No report on record The raw answer: /health") fail(`/status on the relay ${tag}: not the quiet state in plain words (${now})`);
+      if ((await page.locator("#now").getAttribute("data-tone")) !== "quiet" || now !== "Site up, no live run right now Live Site Up Runner Off between runs Last runner sync Runner off; none on record Alarms No report on record The raw answer: /health") fail(`/status on the relay ${tag}: not the quiet state in plain words (${now})`);
       const quietWords = wordsOf(await page.locator("main").innerText()), quietBudget = statusBudget(now);
       if (quietWords > quietBudget) fail(`/status on the relay ${tag}: ${quietWords} words in sight in the quiet state, budget ${quietBudget} (94 as served, plus the answer's words)`);
       await page.screenshot({ path: join(shots, `status-quiet-${tag}.png`), fullPage: true });

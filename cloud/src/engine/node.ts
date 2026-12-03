@@ -51,6 +51,8 @@ export interface NodeEngineEnv {
   liveFx?: { source: LiveFxSource; allowed: () => Promise<boolean> };
   /** /try's sandbox payout (./livePayout.ts), the same way: a stand-in source in tests and local checks. */
   livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> };
+  /** Tests only: told each company's ledger once its engine has started, to lay down records no route makes (a filed bank file). */
+  onLedger?: (tenantId: string, db: DB) => void;
 }
 
 /** A ledger's documents in memory: no file is written anywhere. */
@@ -90,6 +92,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, companyDefaults: TRY_DEMO_DEFAULTS } : { companyDefaults: env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS }),
   });
   await host.seed();
+  env.onLedger?.(tenantId, db);
   return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map() };
 }
 
@@ -190,6 +193,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       dossier: async (id) => (await host()).dossier(id),
       dossierPdf: async (id) => (await host()).dossierPdf(id),
       shadow: async (csv, o) => (await host()).shadow(csv, o),
+      importBankStatement: async (xml, by) => (await host()).importBankStatement(xml, by),
       wipe: async () => {
         const e = engines.get(tenantId);
         engines.delete(tenantId);

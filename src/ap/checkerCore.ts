@@ -17,6 +17,7 @@ import { invoiceKey, sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { abaOf, accountKey, chooseRoute, payableCurrency, sameAccount, validateDetails, type BankDetails, type Route } from "../payouts/routes.js";
 import { assessAgainst, sameName, type Beneficiary, type FraudFinding, type FraudSignal } from "../policy/fraudCore.js";
+import { CANARY_FINDING, canaryIn, canaryInText } from "../policy/canaryCore.js";
 import { dayForms, moneyForPeople, strayIn, type Given } from "./lineFacts.js";
 import { NEAR_TWIN_CENTS, NEAR_TWIN_DAYS, NEAR_TWIN_PERCENT, SAME_DAY_TWIN_CENTS, SPLIT_DAYS, TWIN_DAYS, UNUSUAL_FACTOR, UNUSUAL_FACTOR_ONE, WINDOW_MAX_DAYS, WINDOW_MIN_DAYS } from "../config/checkNumbers.js";
 import { findInjections, findInjectionsInFields, type InjectionKind } from "../policy/injection.js";
@@ -687,7 +688,11 @@ function examine(c: InvoiceCase): Examined {
  * reading only feeds it. Pure: the same case gives the same findings, in the same order.
  */
 export function codeFindings(c: InvoiceCase): Finding[] {
-  return examine(c).findings;
+  const findings = examine(c).findings;
+  // The canary tripwire (src/policy/canary.ts): a canary account (src/config/canaries.ts), one no real supplier has, in
+  // what was read or anywhere in the document, blocks it, whatever else it says; it is never paid or proposed as it is.
+  const hit = canaryIn(c.invoice.reading) ?? canaryInText(c.invoice.text ?? "");
+  return hit ? [{ code: CANARY_FINDING, level: "block", detail: `a canary account (${hit.id}, …${hit.last4}) that no real supplier has: this document was planted; nothing from it is paid, a person looks` }, ...findings] : findings;
 }
 
 /** The fixed precedence: block, then review, then wait; else ready. Warnings are shown and change nothing. */

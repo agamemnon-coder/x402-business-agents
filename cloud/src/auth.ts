@@ -322,6 +322,54 @@ export async function newChallenge(sql: Sql, tenantId: string, now: Date, purpos
   return { challenge_id: id, challenge };
 }
 
+/**
+ * What a passkey sign-in that did not work answers, whatever the reason: no such company (or a closed one), a challenge
+ * unknown, used or expired, a passkey the company does not know, a signature that does not verify, a person without
+ * access. One status (401) and these words, so the answer never tells whether a company exists (production review,
+ * 3 Dec: the challenge said 200 or 404, the sign-in "no company"). The reason itself goes to the security log only.
+ */
+export const SIGN_IN_FAILED = "the sign-in did not work: check the company address and use a passkey made for this company";
+
+/** A tenant id no company has: the decoys below ask the database about it, so an unknown company costs the same queries. */
+const NO_COMPANY = "";
+
+/**
+ * A sign-in challenge for a company that does not exist or is closed: the same shape as newChallenge's (a "c" id of the
+ * same length, 32 random bytes) after the same reads, but stored nowhere, so no sign-in can ever take it.
+ *
+ * What this hides and what it does not: one request, or a few, cannot tell a company from a name that is none (same
+ * status, shape and words; the same queries, less the one insert, so the timing is close, not equal). A flood can:
+ * a company answers 429 once MAX_OPEN_CHALLENGES of its challenges are open (5 minutes each), a decoy never does.
+ * Reaching that takes 200 starts within 5 minutes, past the sign-in limit per address (rate.signInPerMinute), so
+ * several addresses; it is left so, rather than store a row for every name anyone types.
+ */
+export async function decoyChallenge(sql: Sql, now: Date): Promise<{ challenge_id: string; challenge: string }> {
+  const id = `c${randomToken(12)}`;
+  const challenge = randomToken(32);
+  await sql.run("DELETE FROM challenges WHERE tenant_id = ? AND expires_at <= ?", [NO_COMPANY, now.toISOString()]);
+  await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM challenges WHERE tenant_id = ? AND used_at IS NULL", [NO_COMPANY]);
+  return { challenge_id: id, challenge };
+}
+
+/**
+ * A sign-in for a company that does not exist or is closed: the challenge is "taken" as passkeyLogin would (no row ever
+ * matches, decoyChallenge stores none), and it fails with SIGN_IN_FAILED, as every failed sign-in does.
+ */
+export async function decoyLogin(sql: Sql, challengeId: string, now: Date): Promise<never> {
+  const iso = now.toISOString();
+  await sql.run("UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", [iso, challengeId, NO_COMPANY, iso]);
+  throw new AuthError(401, SIGN_IN_FAILED);
+}
+
+/**
+ * A passkey enrolment for a company that does not exist or is closed: the enrolment is looked up as enrolPasskey does
+ * (no row ever matches) and it fails as an unknown enrolment does, with the same 401 and words. Nothing is created.
+ */
+export async function decoyEnrol(sql: Sql, enrolmentId: string): Promise<never> {
+  await sql.first("SELECT user_id, token_sha256 FROM enrolments WHERE tenant_id = ? AND id = ?", [NO_COMPANY, enrolmentId]);
+  throw new AuthError(401, "the enrolment is unknown, used or expired");
+}
+
 export async function passkeyLogin(sql: Sql, a: { tenantId: string; challengeId: string; credentialId: string; assertion: AssertionB64; rpId: string; origin: string; secret: string; now: Date; client?: { userAgent: string | null; ip: string | null } }): Promise<{ token: string; role: Role; user_id: string }> {
   // Used once, whatever the outcome, and taken atomically: the same assertion sent several times at once gets one
   // session (the update succeeds for one request only); a failed attempt cannot be retried with the same challenge.

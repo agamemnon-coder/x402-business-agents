@@ -29,7 +29,7 @@ interface Entry {
 }
 const ENTRY = "../worker/src/index.js";
 const { default: worker, RelayObject, AwxRead, AwxFx, AwxGateway, AwxCards, LIVE_AGENTS_PATH } = (await import(/* @vite-ignore */ ENTRY)) as Entry;
-// The pages the build bakes in (npm run relay:build; without a build, an empty set: vitest.config.ts). Each test sets
+// The pages the build bakes in (npm run relay:pages; without a build, an empty set: vitest.config.ts). Each test sets
 // only what the routes it checks read.
 const PAGES_GEN = "../worker/src/pages.gen.js";
 const { PAGES } = (await import(/* @vite-ignore */ PAGES_GEN)) as { PAGES: Record<string, unknown> };

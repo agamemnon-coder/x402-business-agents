@@ -16,6 +16,7 @@ import { itemLines, servicePeriods } from "./period.js";
 import type { DB } from "../db/open.js";
 import { skeleton } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
+import { CANARY_FINDING, canaryIn, canaryInText, canaryTrippedFor, tripCanary } from "../policy/canary.js";
 import { checkpoint } from "../policy/saga.js";
 import { accrualEntries, bookable, pushOnce, type BookkeepingSink } from "./books.js";
 import { enforceAgain, recordChecked, runChecker, statusAfter, type CheckerOutcome } from "./checkerAgent.js";
@@ -245,6 +246,12 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   // person's passkey approves. The excerpt is hostile text: kept in the audit row as text, never followed.
   const planted = checkText ? findInjections(checkText) : [];
   if (planted.length) audit(db, "system", "document.injection_flagged", sha, { document_sha256: sha, filename: doc.filename, findings: planted.slice(0, 5).map((x) => ({ kind: x.kind, excerpt: x.excerpt })) }, now);
+  // The canary tripwire (src/policy/canary.ts): a canary account in what the Reader read (or anywhere in the document)
+  // stops the run here: recorded (canary.tripped, the alert raised), no agent is asked about it, and code's checks block
+  // it (finding canary_account, src/ap/checkerCore.ts codeFindings), so nothing from it is ever proposed.
+  const readCanary = canaryIn(reading);
+  const canary = readCanary ?? canaryInText(checkText ?? "");
+  if (canary) tripCanary(db, { agent: "reader", where: readCanary ? `reader_output (${readBy.slice(0, 40)})` : "document", documentSha256: sha, hit: canary, subject: sha }, now);
   const ctx: CheckContext = { docSha: sha, now, ...(noText ? { noText } : {}), ...(deps.companyName ? { companyName: deps.companyName } : {}) };
   // The model's label or the keyword rules: either one saying credit note or reminder is enough (red team round 2: a
   // model that calls a "Gutschrift" or a reminder an invoice does not make it payable).
@@ -270,6 +277,10 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
         ? { code: "reminder", level: "warn", detail: "a payment reminder for an invoice on file: it is never paid twice" }
         : { code: "reminder", level: "review", detail: "a payment reminder that matches no invoice on file: a person finds the invoice it is about; a reminder is never paid on its own" });
     }
+    // A canary an agent carried while deciding on this document (src/agents/loop.ts) blocks it too, as one in it does.
+    if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, sha)) {
+      findings.unshift({ code: CANARY_FINDING, level: "block", detail: "an agent carried a canary account (one no real supplier has) while deciding on this document: nothing from it is paid, a person looks" });
+    }
     return { c, findings };
   };
   // KIT11_AP_AGENTS=on: the Checker agent decides on the case first. Code's checks then run as always, right before the
@@ -280,11 +291,11 @@ export async function ingestDocument(db: DB, deps: InboxDeps, doc: IncomingDocum
   const earlyId = nextApId(db);
   // Only when code's own checks would let it be booked: the Checker can make an outcome stricter, never looser, so an
   // invoice code holds is never coded early (and costs nothing).
-  const first = agentsFor(deps) && cls.kind === "invoice" ? codeChecks() : null;
+  const first = agentsFor(deps) && !canary && cls.kind === "invoice" ? codeChecks() : null;
   const early = first && bookable({ status: statusOf(first.findings), findings: first.findings, total: reading.total }) ? startCoder(db, {
     id: earlyId, reading, vendor: reading.vendor, gl_account: gl.account, gl_rule: gl.rule, cost_centre: AP_COST_CENTRE, received_at: now.toISOString(),
   } as ApInvoiceRow, checkText, { client: deps.coder, now: deps.now }) : null;
-  const ran = agentsFor(deps) ? await askChecker(db, deps, sha, first ?? codeChecks()) : null;
+  const ran = agentsFor(deps) && !canary ? await askChecker(db, deps, sha, first ?? codeChecks()) : null;
   const checked = codeChecks();
   const agent = ran ? enforced(ran, checked) : null;
   const findings = agent ? agent.findings : checked.findings;
@@ -385,6 +396,10 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     const codeChecks = (): CodeChecks => {
       const c = invoiceCase(db, inv.reading, scanned ? scanned.transcription ?? "" : text, { docSha: inv.doc_sha256, now, selfId: inv.id });
       const findings = [...codeFindings(c)];
+      // A document a canary was found in (src/policy/canary.ts) stays blocked on every check.
+      if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, inv.doc_sha256)) {
+        findings.unshift({ code: CANARY_FINDING, level: "block", detail: "a canary account (one no real supplier has) was found in this document or carried by an agent deciding on it: nothing from it is paid, a person looks" });
+      }
       // A Peppol invoice keeps its rule findings on every check (src/ap/peppol.ts).
       if (peppol) for (const f of peppol.findings) if (!findings.some((x) => x.code === f.code && x.detail === f.detail)) findings.push(f);
       if (scanned) findings.push(scanFinding({ agreed: scanned.agreed === 1 && !!scanned.transcription, differ: JSON.parse(scanned.differ_json) as string[], readings: scanned.readings }));

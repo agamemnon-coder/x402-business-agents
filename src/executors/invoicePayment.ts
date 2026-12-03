@@ -34,6 +34,7 @@ import { checkpoint, step } from "../policy/saga.js";
 import { authorize } from "../policy/principals.js";
 import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
 import { hashFirst } from "../policy/hashFirst.js";
+import { canaryHoldWords } from "../policy/canary.js";
 import { signerStopped } from "../policy/signedApproval.js";
 import { withRationale } from "../payouts/rationale.js";
 
@@ -222,7 +223,9 @@ export function holdReason(db: DB, t: InvoicePaymentTerms, at: Date): string | n
  * caller's catch releases the payment's holds and records the proposal FAILED.
  */
 function refuseIfHeld(db: DB, t: InvoicePaymentTerms, sha: string, before: "conversion" | "transfer", closeRow: boolean, at: Date): void {
-  const held = holdReason(db, t, at);
+  // The canary tripwire (src/policy/canary.ts) last of all, right before the create: a restart that let a payout to a
+  // canary through to look up what an earlier run sent (src/policy/approvals.ts beginExecution) sends nothing new.
+  const held = holdReason(db, t, at) ?? canaryHoldWords(db, t);
   if (!held) return;
   db.transaction(() => {
     if (closeRow) {
@@ -527,7 +530,7 @@ async function createWithFeeRetry(db: DB, rail: AirwallexRail, t: InvoicePayment
       // After the wait: still before the expiry, no hold set meanwhile (the emergency stop, a pause, a blocked payee),
       // the approved payee still the supplier's active account, and the EUR floor still kept on a fresh balance.
       const late = now().getTime() >= expires ? `the approved terms expired at ${t.expires_at} during the wait` : null;
-      const held = late ?? holdReason(db, t, now()) ?? payeeReason(db, t) ?? await floorReason(db, rail, t);
+      const held = late ?? holdReason(db, t, now()) ?? payeeReason(db, t) ?? canaryHoldWords(db, t) ?? await floorReason(db, rail, t);
       if (held) {
         audit(db, "awx-executor", "transfer.retry_stopped", t.transfer_request_id, { after_attempt: attempt, reason: held, request_id: t.transfer_request_id, approval_sha256: sha });
         throw err;

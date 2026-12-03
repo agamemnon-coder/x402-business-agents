@@ -29,7 +29,7 @@ export const FACTS = {
   /** docs/runs/2026-11-10-t0-journal-sandbox.md: entries posted to T:0 and read back. */
   t0Entries: 95,
   /** The operations each client calls (OPERATIONS in sdk/typescript/src/index.ts and sdk/python/purser_client). */
-  clientOperations: 6,
+  clientOperations: 9,
   /** The last purser-client version published to npm by hand (docs/releasing.md, "Packages"); the badge reads npm live. */
   npmPublished: "1.6.0",
   /** sdk/python/pyproject.toml requires-python and .github/workflows/python-sdk.yml's matrix. */
@@ -231,7 +231,7 @@ export const PAGES = [
       badge("approve", "no method", "f43f5e", "Approve: no method; only the CFO's passkey", "#it-cannot-approve"),
       badge("money", "test only", "d97706", "Money: test only", "#it-cannot-approve"),
     ],
-    jumps: [["Install", "#install"], ["Quickstart", "#quickstart"], ["It cannot approve", "#it-cannot-approve"], ["Notes", "#notes"]],
+    jumps: [["Install", "#install"], ["Quickstart", "#quickstart"], ["Agent frameworks", "#use-with-agent-frameworks"], ["It cannot approve", "#it-cannot-approve"], ["Notes", "#notes"]],
     alt: "Purser's TypeScript client in four steps: listInvoices, proposePayment to PENDING_APPROVAL with terms_sha256, the CFO signs the SHA-256 of the exact terms in Purser Cloud, getProposal to APPROVED and EXECUTED; no method approves (animated)",
   },
   {

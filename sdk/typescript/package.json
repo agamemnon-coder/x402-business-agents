@@ -2,7 +2,7 @@
   "name": "purser-client",
   "version": "1.7.0",
   "description": "Purser's TypeScript client: read the books, propose an invoice's payment, read a proposal's status. It cannot approve: only the CFO's passkey does.",
-  "keywords": ["purser", "accounts-payable", "payments", "x402"],
+  "keywords": ["purser", "accounts-payable", "payments", "x402", "ai-agents", "ai-sdk", "openai-agents", "langchain"],
   "license": "MIT",
   "homepage": "https://github.com/agamemnon-coder/x402-business-agents/tree/main/sdk/typescript#readme",
   "bugs": "https://github.com/agamemnon-coder/x402-business-agents/issues",
@@ -19,6 +19,22 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./guard": {
+      "types": "./dist/adapters/guard.d.ts",
+      "default": "./dist/adapters/guard.js"
+    },
+    "./ai-sdk": {
+      "types": "./dist/adapters/ai-sdk.d.ts",
+      "default": "./dist/adapters/ai-sdk.js"
+    },
+    "./openai-agents": {
+      "types": "./dist/adapters/openai-agents.d.ts",
+      "default": "./dist/adapters/openai-agents.js"
+    },
+    "./langchain": {
+      "types": "./dist/adapters/langchain.d.ts",
+      "default": "./dist/adapters/langchain.js"
     },
     "./package.json": "./package.json"
   },

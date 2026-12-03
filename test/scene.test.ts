@@ -49,7 +49,7 @@ describe("the scene", () => {
     const page = consolePage("n0nce", { origin: "https://cloud.example", rpId: "cloud.example", mailDomain: "" });
     expect(page).not.toContain(svg);
     expect(page).not.toContain(SCENE_CSS);
-    expect(page).toMatch(/<div class="hero"><div class="side"><h2 data-t="cs.side.title">Purser Cloud<\/h2>/);
+    expect(page).toMatch(/<section class="hero" aria-labelledby="si-side-h"><div class="side"><h2 id="si-side-h" data-t="cs.side.title">Purser Cloud<\/h2>/);
     // 15 Nov (live measurement): the console follows a dark colour scheme, as /try does.
     expect(page).toContain('<html lang="en">');
     expect(page).toContain('<meta name="color-scheme" content="light dark">');

@@ -169,10 +169,10 @@ export const VERIFY_COMMAND = "npm run verify-approval";
 export const RECEIPT = /\s(docs\/\S+\.json)$/.exec(pkgScripts["verify-approval"] ?? "")?.[1] ?? "";
 export function verifyCalloutHtml(): string {
   if (!pkgScripts["verify-approval"]) return "";
-  return `<aside class="pverify" aria-labelledby="h-pverify">${icon("shield-check", 22)}<div><h2 id="h-pverify">${esc("Check a real approval yourself, offline")}</h2>
+  return `<section class="pverify" aria-labelledby="h-pverify">${icon("shield-check", 22)}<div><h2 id="h-pverify">${esc("Check a real approval yourself, offline")}</h2>
 <p data-rec="${esc(RECEIPT)}">${esc("The owner's own passkey approval of 7 Nov, published on 12 Nov: the passkey signed exactly those terms. Change one cent and it says NOT VALID. No network, no keys.")}</p>
 <p class="cmdl"><code>${esc(VERIFY_COMMAND)}</code> ${a(`${REPO_BLOB}README.md#verify-it-yourself-in-3-commands`, "How to run it")}</p>
-<p class="vbundle"><a href="verify">${esc("Verify a /try payment yourself")}</a>${esc(": drop its proof file and your browser checks the signature, with no server call. No file yet? ")}<a href="${proofSamplePath("paid").slice(1)}" download="${PROOF_SAMPLES.paid}">${esc("A paid sample")}</a>${esc(" · ")}<a href="${proofSamplePath("refused").slice(1)}" download="${PROOF_SAMPLES.refused}">${esc("the refused sample")}</a></p>${verifiedLiveHtml()}</div></aside>`;
+<p class="vbundle"><a href="verify">${esc("Verify a /try payment yourself")}</a>${esc(": drop its proof file and your browser checks the signature, with no server call. No file yet? ")}<a href="${proofSamplePath("paid").slice(1)}" download="${PROOF_SAMPLES.paid}">${esc("A paid sample")}</a>${esc(" · ")}<a href="${proofSamplePath("refused").slice(1)}" download="${PROOF_SAMPLES.refused}">${esc("the refused sample")}</a></p>${verifiedLiveHtml()}</div></section>`;
 }
 
 /**
@@ -244,13 +244,13 @@ details.prall { margin: 6px 0 0; } details.prall > summary { cursor: pointer; li
 details.prall > summary::-webkit-details-marker { display: none; } details.prall > summary::after { content: "▾"; margin-left: 6px; } details.prall[open] > summary::after { content: "▴"; }
 details.prall > ul.prl { margin-top: 4px; }
 /* The receipt anyone can check offline. */
-aside.pverify { display: flex; gap: 14px; align-items: flex-start; margin: 0 0 28px; padding: 16px 18px; border: 1px solid var(--accent); border-radius: 14px; background: var(--accent-soft); }
-aside.pverify > svg { flex: none; color: var(--accent); margin-top: 2px; }
-aside.pverify h2 { margin: 0 0 4px; font-size: 16.5px; font-weight: 700; }
-aside.pverify p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--text); }
-aside.pverify .cmdl { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
-aside.pverify code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 4px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
-aside.pverify a { color: var(--accent); font-weight: 650; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+section.pverify { display: flex; gap: 14px; align-items: flex-start; margin: 0 0 28px; padding: 16px 18px; border: 1px solid var(--accent); border-radius: 14px; background: var(--accent-soft); }
+section.pverify > svg { flex: none; color: var(--accent); margin-top: 2px; }
+section.pverify h2 { margin: 0 0 4px; font-size: 16.5px; font-weight: 700; }
+section.pverify p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--text); }
+section.pverify .cmdl { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+section.pverify code { font: 600 14px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 4px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); }
+section.pverify a { color: var(--accent); font-weight: 650; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
 /* What ran live, by partner. */
 section.pruns { margin: 0 0 28px; }
 section.pruns h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 20px; font-weight: 720; letter-spacing: -.01em; }
