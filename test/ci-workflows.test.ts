@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { docsOnly } from "../scripts/ci-changes.js";
 import { type CheckRun, parseCheckRuns, releaseGate, REQUIRED_ON_MAIN } from "../scripts/release-gate.js";
+import { BUILT_BY_DISPATCH_FROM_MAIN, checkProvenance, sourceFlag } from "../scripts/release-provenance.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const WF = ".github/workflows";
@@ -267,6 +268,97 @@ describe("the release gate", () => {
     expect(go(all(), false).status).toBe(1);
     expect(go(all(), false).stdout).toContain("::error title=Release gate::");
     expect(go([...all().filter((r) => r.name !== "test"), run("test", null)], true).status).toBe(75);
+  });
+
+  // 3 Dec: v1.6.1 and v1.7.0 were built by runs by hand started on main, so their SLSA provenance names main, not the
+  // tag. A run by hand must now be started on the tag itself.
+  it("refuses a run by hand that is not started on the tag it releases", () => {
+    const step = rel.jobs.gate!.steps!.find((s) => s.name?.startsWith("Check the tag's name"))!;
+    expect(step.run).toContain('if [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then');
+    expect(step.run).toContain("gh workflow run release.yml --ref $TAG -f tag=$TAG");
+    const gateSteps = rel.jobs.gate!.steps!.map((s) => s.name ?? s.uses ?? "");
+    expect(gateSteps.indexOf(step.name!)).toBeLessThan(gateSteps.findIndex((s) => s.startsWith("actions/checkout@")));
+  });
+});
+
+// 3 Dec (release-verify run 47008170651): the provenance slsa-verifier verified, read against the tag's commit.
+describe("a release's SLSA provenance", () => {
+  const repo = "agamemnon-coder/x402-business-agents";
+  const tagCommit = "f578b53abcd9f0ceef01669ce46af80fa541275f";
+  const statement = (tag: string, o: { ref?: string; sha1?: string; event?: string; inputs?: unknown; entryPoint?: string; names?: string[] } = {}) => ({
+    _type: "https://in-toto.io/Statement/v0.1",
+    predicateType: "https://slsa.dev/provenance/v0.2",
+    subject: (o.names ?? [`x402-business-agents-${tag}.tar.gz`, `x402-business-agents-${tag}.sbom.cdx.json`]).map((name) => ({ name, digest: { sha256: "0".repeat(64) } })),
+    predicate: {
+      builder: { id: "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@refs/tags/v2.1.0" },
+      invocation: {
+        configSource: { uri: `git+https://github.com/${repo}@${o.ref ?? `refs/tags/${tag}`}`, digest: { sha1: o.sha1 ?? tagCommit }, entryPoint: o.entryPoint ?? ".github/workflows/release.yml" },
+        environment: { github_event_name: o.event ?? "push", github_ref: o.ref ?? `refs/tags/${tag}`, github_event_payload: o.inputs === undefined ? {} : { inputs: o.inputs } },
+      },
+    },
+  });
+  const v170 = BUILT_BY_DISPATCH_FROM_MAIN["v1.7.0"]!;
+  const fromMain = (tag = "v1.7.0", o: Parameters<typeof statement>[1] = {}) =>
+    statement(tag, { ref: "refs/heads/main", sha1: v170.workflowCommit, event: "workflow_dispatch", inputs: { tag }, ...o });
+
+  it("pins the tag for every release but v1.6.1 and v1.7.0, built by hand from main", () => {
+    expect(sourceFlag("v1.6.0")).toBe("--source-tag=v1.6.0");
+    expect(sourceFlag("v1.7.1")).toBe("--source-tag=v1.7.1");
+    expect(sourceFlag("v1.6.1")).toBe("--source-branch=main");
+    expect(sourceFlag("v1.7.0")).toBe("--source-branch=main");
+    expect(sourceFlag("constructor")).toBe("--source-tag=constructor");
+    expect(Object.keys(BUILT_BY_DISPATCH_FROM_MAIN)).toEqual(["v1.6.1", "v1.7.0"]);
+  });
+
+  it("passes a release built from its tag, at the tag's commit, by a push or a run by hand on the tag", () => {
+    expect(checkProvenance({ tag: "v1.6.0", tagCommit, repo, statements: [statement("v1.6.0")] })).toEqual({ problems: [], summary: "v1.6.0: PASSED, built from refs/tags/v1.6.0 at the tag's commit f578b53" });
+    expect(checkProvenance({ tag: "v1.6.0", tagCommit, repo, statements: [statement("v1.6.0", { event: "workflow_dispatch", inputs: { tag: "v1.6.0" } })] }).problems).toEqual([]);
+  });
+
+  it("refuses provenance at another commit than the tag's, from another workflow or repository, or for missing files", () => {
+    const other = "b".repeat(40);
+    expect(checkProvenance({ tag: "v1.6.0", tagCommit: other, repo, statements: [statement("v1.6.0")] }).problems).toEqual([expect.stringMatching(/built at f578b53a.*not the tag's commit b{40}/)]);
+    expect(checkProvenance({ tag: "v1.6.0", tagCommit, repo, statements: [statement("v1.6.0", { entryPoint: ".github/workflows/ci.yml" })] }).problems).toEqual([expect.stringMatching(/not \.github\/workflows\/release\.yml/)]);
+    expect(checkProvenance({ tag: "v1.6.0", tagCommit, repo: "someone/fork", statements: [statement("v1.6.0")] }).problems).toEqual([expect.stringMatching(/not someone\/fork@refs\/tags\/v1\.6\.0/)]);
+    expect(checkProvenance({ tag: "v1.6.0", tagCommit, repo, statements: [statement("v1.6.0", { names: ["x402-business-agents-v1.6.0.tar.gz"] })] }).problems).toEqual(["no verified provenance for x402-business-agents-v1.6.0.sbom.cdx.json"]);
+    expect(checkProvenance({ tag: "v1.6.0", tagCommit, repo, statements: [] }).problems).toContain("slsa-verifier printed no provenance");
+    expect(checkProvenance({ tag: "v1.6.0", tagCommit, repo, statements: [statement("v1.6.0", { event: "workflow_dispatch", inputs: { tag: "v1.5.0" } })] }).problems).toEqual([expect.stringMatching(/a run by hand for v1\.5\.0, not v1\.6\.0/)]);
+    expect(checkProvenance({ tag: "v1.6.0", tagCommit, repo, statements: [statement("v1.6.0", { event: "pull_request_target" })] }).problems).toEqual([expect.stringMatching(/started by pull_request_target/)]);
+  });
+
+  it("refuses a release built from a branch unless it is one of the two pinned, and says a pinned one was built by hand", () => {
+    expect(checkProvenance({ tag: "v1.7.1", tagCommit, repo, statements: [fromMain("v1.7.1", { sha1: tagCommit })] }).problems).toEqual([expect.stringMatching(/source git\+https:\/\/github\.com\/.*@refs\/heads\/main, not .*@refs\/tags\/v1\.7\.1/)]);
+    const ok = checkProvenance({ tag: "v1.7.0", tagCommit: v170.tagCommit, repo, statements: [fromMain()] });
+    expect(ok.problems).toEqual([]);
+    expect(ok.summary).toBe("v1.7.0: PASSED, built by workflow_dispatch from refs/heads/main at 31244f5 for v1.7.0 (not from a tag push): the provenance names main's commit, which contains the tag's commit 43a423c; the tarball is tied to the tag by the reproducible build");
+  });
+
+  it("refuses a pinned release whose tag moved, whose run was for another tag, or that names another commit of main", () => {
+    expect(checkProvenance({ tag: "v1.7.0", tagCommit, repo, statements: [fromMain()] }).problems).toEqual([expect.stringMatching(/v1\.7\.0 is at f578b53abcd9, not 43a423c87acb as when it was built/)]);
+    expect(checkProvenance({ tag: "v1.7.0", tagCommit: v170.tagCommit, repo, statements: [fromMain("v1.7.0", { inputs: { tag: "v1.6.1" } })] }).problems).toEqual([expect.stringMatching(/a run by hand for v1\.6\.1, not v1\.7\.0/)]);
+    expect(checkProvenance({ tag: "v1.7.0", tagCommit: v170.tagCommit, repo, statements: [fromMain("v1.7.0", { sha1: v170.tagCommit })] }).problems).toEqual([expect.stringMatching(/not the run's commit 31244f54/)]);
+    expect(checkProvenance({ tag: "v1.7.0", tagCommit: v170.tagCommit, repo, statements: [fromMain("v1.7.0", { event: "push" })] }).problems).toEqual([expect.stringMatching(/started by push/)]);
+    expect(checkProvenance({ tag: "v1.7.0", tagCommit: v170.tagCommit, repo, statements: [statement("v1.7.0", { sha1: v170.tagCommit })] }).problems).toEqual(
+      expect.arrayContaining([expect.stringMatching(/@refs\/tags\/v1\.7\.0, not .*@refs\/heads\/main/)]));
+  });
+
+  it("release-verify runs slsa-verifier with the script's source flag, then checks what it verified; the script runs as the workflow runs it", () => {
+    const verify = read(`${WF}/release-verify.yml`);
+    expect(verify).toContain('source_flag="$(node ../scripts/release-provenance.ts source "$TAG")"');
+    expect(verify).toContain('--source-uri "github.com/$REPO" "$source_flag" --print-provenance > verified.jsonl');
+    expect(verify).toContain('TAG_COMMIT="$tag_commit" node ../scripts/release-provenance.ts check verified.jsonl');
+    expect(verify).toContain('gh api "repos/$REPO/commits/refs/tags/$TAG" --jq .sha');
+    expect(verify).not.toMatch(/--source-branch|--source-tag "\$TAG"/);
+    const dir = mkdtempSync(join(tmpdir(), "prov-"));
+    writeFileSync(join(dir, "v.jsonl"), [statement("v1.6.0"), statement("v1.6.0")].map((s) => JSON.stringify(s)).join("\n") + "\n");
+    const go = (tag: string, commit: string, ...args: string[]) =>
+      spawnSync(process.execPath, ["scripts/release-provenance.ts", ...args], { encoding: "utf8", env: { ...process.env, TAG: tag, TAG_COMMIT: commit, REPO: repo } });
+    expect(go("v1.6.0", tagCommit, "check", join(dir, "v.jsonl"))).toMatchObject({ status: 0, stdout: "v1.6.0: PASSED, built from refs/tags/v1.6.0 at the tag's commit f578b53\n" });
+    const bad = go("v1.6.0", "c".repeat(40), "check", join(dir, "v.jsonl"));
+    expect(bad.status).toBe(1);
+    expect(bad.stdout.trim().split("\n")).toEqual([expect.stringMatching(/^::error title=SLSA provenance::.*not the tag's commit c{40}$/)]);
+    expect(go("", "", "source", "v1.7.0").stdout).toBe("--source-branch=main\n");
+    expect(go("", "", "nonsense").status).toBe(2);
   });
 });
 

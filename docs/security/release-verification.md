@@ -4,7 +4,7 @@
 
 # Release verification: SLSA Build Level 3 and a reproducible build
 
-**Every release since v1.5.0 passes slsa-verifier, and its source tarball rebuilds from the tag byte for byte; both are checked again every night.**
+**Every release since v1.5.0 passes slsa-verifier (v1.6.1 and v1.7.0, built by hand, for main at a pinned commit), and its source tarball rebuilds from the tag byte for byte; both are checked again every night.**
 
 [![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](#slsa-build-level-3)&nbsp;[![reproducible build: source tarball, byte for byte](https://img.shields.io/badge/reproducible_build-source_tarball%2C_byte_for_byte-2563eb?style=flat-square&labelColor=0b1730)](#reproducible-build)&nbsp;[![release-verify](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml/badge.svg)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/release-verify.yml)&nbsp;[![Bill of materials: CycloneDX, in the release](https://img.shields.io/badge/SBOM-CycloneDX_%C2%B7_in_the_release-2563eb?style=flat-square&labelColor=0b1730)](#the-bill-of-materials)
 
@@ -64,7 +64,10 @@ PASSED: SLSA verification passed
 | v1.5.1 | PASSED | OK |
 | v1.5.2 | PASSED | OK |
 | v1.5.3 | PASSED | OK |
-| v1.5.4 (latest) | PASSED | OK |
+| v1.5.4 | PASSED | OK |
+| v1.6.0 | PASSED | OK |
+| v1.6.1 | **FAILED** with `--source-tag v1.6.1` (built by hand from main, [below](#a-release-built-by-hand)); PASSED with `--source-branch main`, at the pinned commit | OK |
+| v1.7.0 (latest) | **FAILED** with `--source-tag v1.7.0` (built by hand from main, [below](#a-release-built-by-hand)); PASSED with `--source-branch main`, at the pinned commit | OK |
 
 What it means: the provenance is signed (Sigstore) by the SLSA generator's own reusable workflow, which runs in jobs
 isolated from the build; it names this repository, the ref the release workflow ran on, the commit and the files'
@@ -75,8 +78,55 @@ v1.3.2 is the exception, and it is stated here: it was built by running release.
 branch `claude/charming-maxwell-pezr3l`, so its provenance names that branch
 (`refs/heads/claude/charming-maxwell-pezr3l`, commit `09c7b960e`), not the tag; it verifies for this repository but not
 for the tag. v1.2.0 and v1.3.1 have no SLSA provenance (the generator was added after them). The badge is for the
-releases that pass with the tag pinned: v1.4.0 and every release since v1.5.0. The nightly check verifies the latest
-release with the tag pinned, so a release made the way v1.3.2 was would turn it red.
+releases that pass with the tag pinned: v1.4.0 and every release since v1.5.0 but v1.6.1 and v1.7.0, which pass for
+main at a pinned commit ([below](#a-release-built-by-hand)). The nightly check verifies the latest release with the tag
+pinned, but for those two, so a release made the way v1.3.2 was would turn it red.
+
+### A release built by hand
+
+v1.6.1 and v1.7.0 (2 December 2026) were built the same way as v1.3.2: by running release.yml by hand
+(`workflow_dispatch`, input `tag`) from `main` at commit `31244f541d87217abb92e152c5ecc1bade1b60fe`, after their signed tag
+pushes had not started a release run in time (the push runs came 20 minutes later and stopped, the releases being
+published by then). The generator records the ref and commit the run was started on, so their provenance names
+`refs/heads/main` and that commit, not the tag; with `--source-tag` slsa-verifier says `verifying tag: invalid ref: "":
+unexpected ref type: ""` (the nightly run of 3 December). What does hold, and is checked every night instead:
+
+```sh
+slsa-verifier verify-artifact x402-business-agents-v1.7.0.tar.gz x402-business-agents-v1.7.0.sbom.cdx.json \
+  --provenance-path x402-business-agents-v1.7.0.slsa3.intoto.jsonl \
+  --source-uri github.com/agamemnon-coder/x402-business-agents --source-branch main \
+  --print-provenance > verified.jsonl
+TAG=v1.7.0 REPO=agamemnon-coder/x402-business-agents \
+  TAG_COMMIT="$(git rev-parse 'v1.7.0^{commit}')" node scripts/release-provenance.ts check verified.jsonl
+```
+
+The output for v1.7.0 (3 December 2026, slsa-verifier v2.7.1):
+
+```text
+Verified build using builder "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@refs/tags/v2.1.0" at commit 31244f541d87217abb92e152c5ecc1bade1b60fe
+Verifying artifact x402-business-agents-v1.7.0.tar.gz: PASSED
+
+Verified build using builder "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@refs/tags/v2.1.0" at commit 31244f541d87217abb92e152c5ecc1bade1b60fe
+Verifying artifact x402-business-agents-v1.7.0.sbom.cdx.json: PASSED
+
+PASSED: SLSA verification passed
+v1.7.0: PASSED, built by workflow_dispatch from refs/heads/main at 31244f5 for v1.7.0 (not from a tag push): the provenance names main's commit, which contains the tag's commit 43a423c; the tarball is tied to the tag by the reproducible build
+```
+
+The same for v1.6.1 (tag commit `c1d52d7d`). That is: the files were built by this repository's release.yml, in a run
+started by hand for that very tag (the run's input, `inputs.tag`, in the signed provenance), from main's commit
+`31244f5`, which contains the tag's commit; [scripts/release-provenance.ts](../../scripts/release-provenance.ts) pins
+both commits for these two releases and no other, so a release built from a branch again fails the nightly check. The
+provenance itself does not name the tag; what ties the tarball to the tag is the [reproducible build](#reproducible-build)
+(a rebuild from the tag, byte for byte), which the nightly run does for these two as for every release. Rebuilding them
+from a tag push is not possible: the releases are immutable.
+
+Since 3 December release.yml's gate refuses a run by hand that is not started on the tag itself, so a release built
+again by hand verifies like one from a tag push:
+
+```sh
+gh workflow run release.yml -R agamemnon-coder/x402-business-agents --ref vX.Y.Z -f tag=vX.Y.Z
+```
 
 ## Reproducible build
 
@@ -140,7 +190,7 @@ succeeds, and on demand (with a tag):
 
 | Job | What it runs | Fails when |
 |---|---|---|
-| `slsa` | slsa-verifier v2.7.1, downloaded and checked against its SHA-256, on the latest release's tarball and bill of materials | the provenance does not verify for this repository and tag |
+| `slsa` | slsa-verifier v2.7.1, downloaded and checked against its SHA-256, on the latest release's tarball and bill of materials; `scripts/release-provenance.ts check` on the provenance it verified | the provenance does not verify for this repository and tag (for v1.6.1 and v1.7.0, main at the pinned commit), or names another commit than the tag's, another workflow than release.yml, or a run by hand for another tag |
 | `reproduce` | the tag checked out where release.yml checks it out; `scripts/release-reproduce.sh` (the tarball, twice); the tag's Node, `npm ci --ignore-scripts`, `npm sbom`, `scripts/sbom-reproducible.mjs compare` | a rebuild differs from the published tarball, or the bill of materials differs in anything but the two random fields |
 
 Read-only: a read token, no credentials kept, nothing uploaded. Every step is pinned (Actions by commit SHA, the

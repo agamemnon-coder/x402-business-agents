@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:6f8f1c3a-5020-4edb-b254-73b9f5cc8390",
+  "serialNumber": "urn:uuid:62f4560a-bb22-4e41-9504-74f35d87737c",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-02T13:29:19.165Z",
+    "timestamp": "2026-12-03T06:18:40.994Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -9006,53 +9006,6 @@
       ]
     },
     {
-      "bom-ref": "zod@4.6.7",
-      "type": "library",
-      "name": "zod",
-      "version": "4.6.7",
-      "scope": "required",
-      "author": "Colin McDonnell",
-      "description": "TypeScript-first schema declaration and validation library with static type inference",
-      "purl": "pkg:npm/zod@4.6.7",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/zod"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "distribution",
-          "url": "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz"
-        },
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/colinhacks/zod.git"
-        },
-        {
-          "type": "website",
-          "url": "https://zod.dev"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/colinhacks/zod/issues"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "83c5b60f6914e9af2e9ed734e777d7d6e5412b333bcaa0315bfdf3c24f37fba472176f9228eb95f9cd30043854c335753da19aa66647fab99c5333dffb7086c2"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
       "bom-ref": "zod-to-json-schema@3.25.2",
       "type": "library",
       "name": "zod-to-json-schema",
@@ -9121,8 +9074,7 @@
         "pdfkit@0.21.0",
         "qrcode@1.5.4",
         "unpdf@2.2.3",
-        "viem@2.58.8",
-        "zod@4.6.7"
+        "viem@2.58.8"
       ]
     },
     {
@@ -9132,7 +9084,6 @@
     {
       "ref": "@anthropic-ai/sdk@1.14.0",
       "dependsOn": [
-        "zod@4.6.7",
         "standardwebhooks@1.1.1",
         "json-schema-to-ts@3.1.1"
       ]
@@ -9162,8 +9113,7 @@
         "@metalntwx/metal-pay@0.3.3",
         "@modelcontextprotocol/sdk@1.32.1",
         "@x402/core@2.32.0",
-        "viem@2.58.8",
-        "zod@4.6.7"
+        "viem@2.58.8"
       ]
     },
     {
@@ -9192,7 +9142,6 @@
         "json-schema-typed@8.0.2",
         "pkce-challenge@5.0.1",
         "raw-body@3.0.2",
-        "zod@4.6.7",
         "zod-to-json-schema@3.25.2"
       ]
     },
@@ -9228,7 +9177,6 @@
         "json-schema-typed@8.0.2",
         "pkce-challenge@5.0.1",
         "raw-body@3.0.2",
-        "zod@4.6.7",
         "zod-to-json-schema@3.25.2"
       ]
     },
@@ -9468,15 +9416,12 @@
     },
     {
       "ref": "@x402/core@2.32.0",
-      "dependsOn": [
-        "zod@4.6.7"
-      ]
+      "dependsOn": []
     },
     {
       "ref": "@x402/evm@2.32.0",
       "dependsOn": [
         "viem@2.58.8",
-        "zod@4.6.7",
         "@x402/core@2.32.0"
       ]
     },
@@ -9497,7 +9442,6 @@
         "jose@5.10.0",
         "tweetnacl@1.0.3",
         "viem@2.58.8",
-        "zod@4.6.7",
         "@x402/core@2.32.0"
       ]
     },
@@ -9513,9 +9457,7 @@
     },
     {
       "ref": "abitype@1.2.3",
-      "dependsOn": [
-        "zod@4.6.7"
-      ]
+      "dependsOn": []
     },
     {
       "ref": "accepts@2.0.0",
@@ -10353,14 +10295,8 @@
       ]
     },
     {
-      "ref": "zod@4.6.7",
-      "dependsOn": []
-    },
-    {
       "ref": "zod-to-json-schema@3.25.2",
-      "dependsOn": [
-        "zod@4.6.7"
-      ]
+      "dependsOn": []
     }
   ]
 }

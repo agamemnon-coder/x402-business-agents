@@ -9,7 +9,8 @@
 # It never creates, moves or deletes a tag: it reads the tag that was pushed (or named), and `gh release create
 # --verify-tag` refuses to make a release for a tag that does not exist. The submission tags (v1.0-submission and
 # v1.1-submission) are kept as they were submitted, so a push of one of them never starts this workflow (filter and
-# guard below); a release for an existing tag, those included, can be made deliberately with workflow_dispatch.
+# guard below); a release for an existing tag, those included, can be made deliberately with workflow_dispatch, started
+# on that tag (gh workflow run release.yml --ref <tag> -f tag=<tag>; the gate refuses a run started on a branch, 3 Dec).
 #
 # Since 30 November its first job (gate) refuses a tag whose commit is not on origin/main or whose required CI checks
 # did not pass on that commit, and every job of ours blocks outbound traffic to anything but the hosts it lists
@@ -65,9 +66,16 @@ jobs:
             release-assets.githubusercontent.com:443
             raw.githubusercontent.com:443
             nodejs.org:443
-      - name: Check the tag's name
+      # A run by hand must be started on the tag itself (gh workflow run release.yml --ref <tag> -f tag=<tag>): the SLSA
+      # provenance names the ref and commit the run was started on, so a run started on main (v1.6.1 and v1.7.0, 2 Dec)
+      # names main, and slsa-verifier --source-tag cannot verify it for the tag.
+      - name: Check the tag's name, and that a run by hand was started on that tag
         run: |
           if ! printf '%s' "$TAG" | grep -Eq '^v[0-9A-Za-z._-]+$'; then echo "not a version tag: $TAG"; exit 1; fi
+          if [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then
+            echo "::error title=Release gate::this run is on $GITHUB_REF, not refs/tags/$TAG: start it on the tag (gh workflow run release.yml --ref $TAG -f tag=$TAG), so its provenance names the tag"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # main's history and the tags

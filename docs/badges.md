@@ -97,7 +97,7 @@ history.</sub>
 GitHub's statistics API (`/stats/commit_activity`, `$[*].total`): commits to `main` per week, oldest first. The
 repository was created on 29 October 2026, so the weeks before it are zero. GitHub computes these statistics on
 request: right after a cold start the API can answer "not ready", and the chart says "no numeric data points" until it
-is.</sub>
+is; the nightly [badges.yml](../.github/workflows/badges.yml) check then warns about this chart instead of failing.</sub>
 
 <a href="https://github.com/agamemnon-coder"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/chart/github/commits/agamemnon-coder.svg?theme=blue&amp;width=800&amp;height=300&amp;mode=dark"><img alt="Chart, read live from GitHub: the maintainer account's public commits over its lifetime, all repositories, accumulated month by month" src="https://shieldcn.dev/chart/github/commits/agamemnon-coder.svg?theme=blue&amp;width=800&amp;height=300&amp;mode=light"></picture></a>
 
