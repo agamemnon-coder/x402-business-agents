@@ -38,6 +38,7 @@ export const FACTS = {
       { versions: ["v1.6.0"], date: "1 Dec 2026" },
       { versions: ["v1.6.1"], date: "1 and 2 Dec 2026" },
       { versions: ["v1.7.0"], date: "2 Dec 2026" },
+      { versions: ["v1.8.0"], date: "3 Dec 2026" },
     ],
     /** The numbered intents under "What the project intends to do", in order, as their bold titles begin. */
     intents: ["Close the list before real money", "Make the record checkable offline", "Release properly", "Grow beyond one maintainer", "Keep the evidence honest"],
@@ -133,7 +134,8 @@ export function roadmapSvg(theme: Theme): string {
       mono(c, x + 30, y + 24, k.d, c.faint, 12, 600) +
       `<text x="${x + 14}" y="${y + 45}" font-family="${FONT}" font-size="14.5" font-weight="800" fill="${k.now ? col : c.title}">${esc(k.v)}</text>`;
   }).join("");
-  const gridEnd = top + 3 * ch + 2 * 10;
+  const rows = Math.ceil((rm.releases.length + 1) / 3); // every chip's row (four since v1.7.0: ten releases and today)
+  const gridEnd = top + rows * ch + (rows - 1) * 10;
   const r = rail(c, rm.intents.map((t, i) => ({ n: String(i + 1), ic: ["shield", "log", "bolt", "plug", "book"][i]!, title: t.replace("Make the record checkable offline", "A record checkable offline"), code: INTENT_LINES[i]! })), gridEnd + 52, 72, 10);
   const nb = r.end + 16;
   const body = `
@@ -144,7 +146,7 @@ ${label(c, gridEnd + 34, "NEXT · FROM NOW TO THE END OF 2027")}
 ${halo((gridEnd + r.end) / 2, 260)}
 ${r.svg}
 ${note(c, nb, "bank", "Only then: real customer money", "after the go-live list and an outside security audit", "red")}`;
-  return frame(c, 640, nb + 92, `Shipped so far, and what comes next. Shipped so far: ${rm.releases.map((x) => `${chipVersion(x.versions)} (${x.date})`).join(", ")}; today, test money only. Next, intent and not dates: ${rm.intents.map((t, i) => `${i + 1}, ${t.toLowerCase()} (${INTENT_LINES[i]!.replace(/ · /g, ", ")})`).join("; ")}. Only then real customer money: after the go-live list and an outside security audit.`, body);
+  return frame(c, 640, nb + 92, `Shipped so far, and what comes next. Shipped so far in 2026: ${rm.releases.map((x) => `${chipVersion(x.versions)} (${chipDate(x.date)})`).join(", ")}; today, test money only. Next, intent and not dates: ${rm.intents.map((t, i) => `${i + 1}, ${t.toLowerCase()} (${INTENT_LINES[i]!.replace(/ · /g, ", ")})`).join("; ")}. Only then real customer money: after the go-live list and an outside security audit.`, body);
 }
 
 // ---------------------------------------------------------------- SECURITY.md
