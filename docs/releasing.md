@@ -65,8 +65,9 @@ only then is the snapshot written again (`UPDATE_MCP_SNAPSHOT=1 npx vitest run t
    --is-ancestor`) and every required check that runs on main (test, judge, firefox, webkit, security, secrets, formal,
    formal-dafny, reuse; `scripts/release-gate.ts`) passed on that very commit, read from GitHub's check runs with a
    read-only token (`checks: read`). A tag pushed while main's CI still runs waits there up to 40 minutes; so push the
-   tag once the merge commit's CI is green, or run the release again by hand (`workflow_dispatch`, input `tag`) when
-   it is. Every job of ours in release.yml, publish.yml (but `pypi`, below) and mcp-publish.yml blocks outbound
+   tag once the merge commit's CI is green, or run the release again by hand when it is, started on the tag itself
+   (`gh workflow run release.yml --ref vX.Y.Z -f tag=vX.Y.Z`; the gate refuses a run by hand started on a branch,
+   whose SLSA provenance would name the branch, as v1.6.1's and v1.7.0's do). Every job of ours in release.yml, publish.yml (but `pypi`, below) and mcp-publish.yml blocks outbound
    traffic to anything but the hosts it lists (Harden-Runner `egress-policy: block`). Then it builds the
    source tarball (`git archive` of the tag), the runtime bill of materials (CycloneDX) and `SHA256SUMS`, attests them
    through GitHub's artifact attestations (SLSA build provenance and an SBOM attestation, signed with Sigstore through
@@ -206,8 +207,8 @@ Two independent signatures, each with a documented way to check it:
   sha256sum -c SHA256SUMS
   ```
 
-  (A release built again by hand with `workflow_dispatch` ran on the branch it was started from: give that ref to
-  `--source-ref`, usually `refs/heads/main`.) From the release after `v1.2.0` on, the SLSA Build Level 3 provenance too:
+  (A release built again by hand with `workflow_dispatch` ran on the ref it was started from: the tag since 3 December;
+  `refs/heads/main` for v1.6.1 and v1.7.0, [release-verification.md](security/release-verification.md#a-release-built-by-hand).) From the release after `v1.2.0` on, the SLSA Build Level 3 provenance too:
   `slsa-verifier verify-artifact x402-business-agents-<tag>.tar.gz --provenance-path
   x402-business-agents-<tag>.slsa3.intoto.jsonl --source-uri github.com/agamemnon-coder/x402-business-agents
   --source-tag <tag>`. Every step, offline bundles included: [security/README.md](security/README.md#verify-a-release).

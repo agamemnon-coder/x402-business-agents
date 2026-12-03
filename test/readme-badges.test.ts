@@ -185,7 +185,9 @@ describe("README badges", () => {
     // (docs/security/release-verification.md). The official SLSA badge image, in the standards row.
     const verify = read(".github/workflows/release-verify.yml");
     expect(verify).toMatch(/SLSA_VERIFIER_SHA256: [0-9a-f]{64}\n/);
-    expect(verify).toContain('--source-uri "github.com/$REPO" --source-tag "$TAG"');
+    // 3 Dec: the tag pinned through scripts/release-provenance.ts, which pins it for every release but v1.6.1 and v1.7.0.
+    expect(verify).toContain('--source-uri "github.com/$REPO" "$source_flag"');
+    expect(read("scripts/release-provenance.ts")).toContain("`--source-tag=${tag}`");
     expect(verify).toContain("release-reproduce.sh");
     expect(verify).toMatch(/schedule:\n {4}- cron: /);
     expect(qualityLine).toContain("[![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](docs/security/release-verification.md#slsa-build-level-3)");
