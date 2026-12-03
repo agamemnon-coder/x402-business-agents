@@ -33,7 +33,7 @@ import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
 import { personName, samePerson } from "../lib/personName.js";
 import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
-import { canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
+import { CANARY_CHECKED_AT_CREATE, canaryHold, canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
 import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
 
 export type ProposalStatus =
@@ -315,9 +315,10 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     let same: boolean;
     try { same = terms.kind === p.kind && termsHash(terms as Terms) === p.terms_sha256; } catch { same = false; }
     if (!same) return no(`${p.proposal_id}'s stored terms are not the ones filed`);
-    // The canary tripwire (src/policy/canary.ts), again on the stored terms: never approved alone, recorded with the refusal.
-    const canary = canaryOfTerms(db, terms);
-    if (canary) return no(`${p.proposal_id}: ${recordCanaryTrip(db, { agent: args.agent, where: "approve_alone", documentSha256: documentOf(db, terms), hit: canary, subject: p.proposal_id }, now)}`, "canary");
+    // The canary tripwire (src/policy/canary.ts), again on the stored terms and on their document (a trip recorded after
+    // the proposal was filed holds it too): never approved alone, recorded with the refusal.
+    const canary = canaryHold(db, terms);
+    if (canary) return no(`${p.proposal_id}: ${canary.hit ? recordCanaryTrip(db, { agent: args.agent, where: "approve_alone", documentSha256: canary.doc, hit: canary.hit, subject: p.proposal_id }, now) : canary.words}`, "canary");
     if (BATCHABLE.has(p.kind) && openBatchOf(db, p.proposal_id)) return no(`${p.proposal_id} is in a batch: the CFO signs the batch`);
     if (expireIfDue(db, p, now)) return no(`${p.proposal_id} expired at ${p.expires_at}`);
     const { amount, currency } = terms;
@@ -500,15 +501,21 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     recordBlocked(db, proposalId, tampered, now);
     throw new Error(`${proposalId}: ${tampered}`);
   }
-  // The canary tripwire (src/policy/canary.ts), on the stored terms, before any transfer, a restart's resume included
-  // (refusing it moves no money): terms that carry a canary account, or name a payee whose account is one, never run.
-  // Recorded and committed on its own, as a ledger-tamper refusal is.
+  // The canary tripwire (src/policy/canary.ts), on the stored terms and their document, before any transfer: terms that
+  // carry a canary account, name a payee whose account is one, or pay a document a canary was found in (also after they
+  // were filed), never begin. Recorded and committed on its own, as a ledger-tamper refusal is. A restart's resume of a
+  // payout whose executor asks the same at every create (CANARY_CHECKED_AT_CREATE) goes on, so its lookup by request id
+  // and adoption (which move no money) still settle an ambiguous payout; a fresh send is refused there. Any other resume
+  // is refused here.
   const canary = db.transaction(() => {
     const p = get(db, proposalId);
     let t: unknown;
     try { t = JSON.parse(p.terms_json); } catch { return null; }
-    const hit = canaryOfTerms(db, t);
-    return hit ? recordCanaryTrip(db, { agent: p.created_by, where: "execution", documentSha256: documentOf(db, t), hit, subject: proposalId }, now) : null;
+    const h = canaryHold(db, t);
+    if (!h) return null;
+    const words = h.hit ? recordCanaryTrip(db, { agent: p.created_by, where: "execution", documentSha256: h.doc, hit: h.hit, subject: proposalId }, now) : h.words!;
+    const kind = (t as { kind?: unknown }).kind;
+    return p.status === "EXECUTING" && resuming.has(db, proposalId) && typeof kind === "string" && CANARY_CHECKED_AT_CREATE.has(kind) ? null : words;
   }).immediate();
   if (canary) {
     recordBlocked(db, proposalId, canary, now);

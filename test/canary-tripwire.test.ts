@@ -20,7 +20,7 @@ import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { health } from "../src/ops/health.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { approveWithinLimit, beginExecution, createProposal, decide, nextProposalId, ProposalRefused } from "../src/policy/approvals.js";
-import { CANARY_TRIPPED, canaryIn, canaryInText, canaryOfTerms } from "../src/policy/canary.js";
+import { CANARY_TRIPPED, canaryIn, canaryInText, canaryOfTerms, tripCanary } from "../src/policy/canary.js";
 import { hashFirst } from "../src/policy/hashFirst.js";
 import { requestPayeeChange } from "../src/policy/payeeChange.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -212,6 +212,28 @@ describe("a canary in a payment proposal (the Payer's, or anyone's)", () => {
     decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, NOW);
     expect(() => hashFirst(db, p.proposal_id, NOW)).not.toThrow();
     expect(beginExecution(db, p.proposal_id, () => {}, NOW)).toMatchObject({ beneficiary_id: "ben_kanarie" });
+  });
+
+  it("a clean invoice's payment filed, then a canary found in its document: never approved alone, and nothing begins", async () => {
+    const db = openDb(":memory:");
+    testCompanyDefaults(db);
+    setSystemDefaultAloneLimit(db, LIMIT.amount, NOW);
+    const out = await ingestDocument(db, inbox(), { bytes: await pdfOf(zeeland("NL91ABNA0417164300", "ABNANL2A")), filename: "zv.pdf", source: "upload" });
+    if (out.kind !== "invoice") throw new Error(out.kind);
+    expect(trips(db)).toEqual([]);
+    onFile(db, "NL91ABNA0417164300", "ben_zeeland", "Zeeland Verpakkingen B.V.");
+    const terms = payment(db, { vendor: "Zeeland Verpakkingen B.V.", beneficiary_name: "Zeeland Verpakkingen B.V.", beneficiary_id: "ben_zeeland", invoice_no: "ZV-7001" });
+    const p = createProposal(db, { terms, createdBy: "payer" }, NOW);
+    expect(p.status).toBe("PENDING_APPROVAL");
+    // Later: an agent deciding on the same document carried a canary (src/agents/loop.ts records the trip on it).
+    tripCanary(db, { agent: "checker", where: "agent_text", documentSha256: out.invoice.doc_sha256, hit: { id: DE.id, rail: "iban", last4: "9999" } });
+    expect(approveWithinLimit(db, { proposalId: p.proposal_id, limit: LIMIT, rule: "within", agent: "payer" }, NOW)).toMatchObject({ ok: false, code: "canary", reason: expect.stringMatching(/canary account was found in this payment's document/) });
+    decide(db, { proposalId: p.proposal_id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, NOW);
+    expect(() => hashFirst(db, p.proposal_id, NOW)).toThrow(/canary_tripped/);
+    let ran = 0;
+    expect(() => beginExecution(db, p.proposal_id, () => { ran++; }, NOW)).toThrow(/canary_tripped/);
+    expect(ran).toBe(0);
+    expect(db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(p.proposal_id)).toEqual({ status: "APPROVED" });
   });
 });
 

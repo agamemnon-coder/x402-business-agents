@@ -235,8 +235,8 @@ payee or to payees that are one payee in disguise:
 | | |
 |---|---|
 | Setting | `ap.structuring_hours`: 24, 48, 72, 168, 336 or 720 hours. **Default 72.** Shown with the limit to pay alone. |
-| What is added up | Every payment approved within the window (by code alone or by a person), each at or below the limit, in the limit's currency, on Purser's own clock (when it was approved). |
-| To whom | This payee; any payee paid to the same account (the account's stored hash); and, when this payee was added within the window, every other payee added within the window. Not a bank or branch: an NL IBAN carries only the bank code and a DE bank code or UK sort code often names a whole bank or a big branch, so every supplier at one bank would be one cluster. |
+| What is added up | Every payment approved within the window (by code alone or by a person), each at or below the limit, on Purser's own clock (when it was approved). Only the limit's currency is summed: a payment in another currency is not counted. |
+| To whom | This payee (Purser's one rule for the same payee, `samePayee`: the Airwallex beneficiary when both payments name one, else the supplier's name, as the split check reads it); any payee paid to the same account (the account's stored hash); and, when this payee was added within the window, every other payee added within the window. Not a bank or branch: an NL IBAN carries only the bank code and a DE bank code or UK sort code often names a whole bank or a big branch, so every supplier at one bank would be one cluster. |
 | What happens | When the total with this payment passes the limit (integer cents), it is not paid alone: it waits for the CFO's Face ID, with the reason, recorded as `payment.structuring_held`. |
 | Where | `approveWithinLimit`, the one place code approves a payment without a person, on the runner and in Purser Cloud's engine alike, through one pure function (`src/policy/structuringCore.ts`). Each company's ledger is its own: another company's payments never count. |
 
@@ -250,8 +250,9 @@ Purser's own planted invoices (the adversarial cases and the `/try` sandbox's po
 carry canary accounts (`src/config/canaries.ts`): obviously fake IBANs (German bank code 00000000, a Dutch and a UK bank
 code CNRY), a US account at routing number 000000000 and a testnet address, which no real supplier has. A canary is not a
 setting the CFO changes; it is a tripwire. If one ever turns up in what the Reader read, in an agent's tool call or words,
-in a payment proposal, in a new supplier or a bank-detail change, or behind the payee of terms about to run, Purser
-refuses it before any approval or transfer, stops that agent's run, blocks the document (`canary_account`), records
+in a payment proposal, in a new supplier or a bank-detail change, or behind the payee of terms about to run, or in the document a payment pays (also once the payment is filed), Purser
+refuses it before any approval or transfer (a restart's resume of a bank payout still looks up and adopts what an earlier
+run sent, which moves no money, and is refused only at a fresh create), stops that agent's run, blocks the document (`canary_account`), records
 `canary.tripped` (which agent, where, the document's hash; never the account) and raises the alert: `canary_tripped` on
 /health, and in Purser Cloud a tamper alarm in the company's security log. Test values only.
 

@@ -24,15 +24,15 @@ const LIMIT = { currency: "EUR", amount: "500.00" };
 const sha = (s: string) => createHash("sha256").update(s.replace(/\s+/g, "").toUpperCase()).digest("hex");
 
 describe("the pure rule", () => {
-  const me: PayeeProfile = { payee: "ben:a", accountSha256: "acct-a", addedAt: null };
-  const past = (over: Partial<WindowPayment>): WindowPayment => ({ payee: "ben:z", accountSha256: "acct-z", addedAt: null, cents: 30_000, at: T0.getTime() - HOUR, ...over });
+  const me: PayeeProfile = { accountSha256: "acct-a", addedAt: null };
+  const past = (over: Partial<WindowPayment>): WindowPayment => ({ samePayee: false, accountSha256: "acct-z", addedAt: null, cents: 30_000, at: T0.getTime() - HOUR, ...over });
   const ask = (history: WindowPayment[], cents = 30_000, payment: Partial<typeof me> = {}) =>
     structuringFinding({ payment: { ...me, ...payment, cents }, history, limitCents: 50_000, now: T0.getTime(), windowMs: 72 * HOUR });
 
   it("one payee: parts each within the limit that pass it together go to the CFO; parts that stay within it do not", () => {
-    expect(ask([past({ payee: "ben:a" })])).toEqual({ scope: "same_payee", count: 1, windowCents: 30_000, totalCents: 60_000, limitCents: 50_000 });
-    expect(ask([past({ payee: "ben:a", cents: 20_000 })])).toBeNull();
-    expect(ask([past({ payee: "ben:z" })])).toBeNull();
+    expect(ask([past({ samePayee: true })])).toEqual({ scope: "same_payee", count: 1, windowCents: 30_000, totalCents: 60_000, limitCents: 50_000 });
+    expect(ask([past({ samePayee: true, cents: 20_000 })])).toBeNull();
+    expect(ask([past({ samePayee: false })])).toBeNull();
   });
 
   it("a cluster: one account, or payees all added within the window", () => {
@@ -47,27 +47,27 @@ describe("the pure rule", () => {
 
   it("the window: a payment approved exactly at its start is out, one a millisecond later is in", () => {
     const start = T0.getTime() - 72 * HOUR;
-    expect(ask([past({ payee: "ben:a", at: start })])).toBeNull();
-    expect(ask([past({ payee: "ben:a", at: start + 1 })])?.scope).toBe("same_payee");
+    expect(ask([past({ samePayee: true, at: start })])).toBeNull();
+    expect(ask([past({ samePayee: true, at: start + 1 })])?.scope).toBe("same_payee");
     // Nor one after now (a clock that ran ahead).
-    expect(ask([past({ payee: "ben:a", at: T0.getTime() + 1 })])).toBeNull();
+    expect(ask([past({ samePayee: true, at: T0.getTime() + 1 })])).toBeNull();
   });
 
   it("integer cents: up to the limit to the cent is within it, one cent more is not; a part above the limit is no part of it", () => {
-    expect(ask([past({ payee: "ben:a", cents: 25_001 })], 24_999)).toBeNull();
-    expect(ask([past({ payee: "ben:a", cents: 25_001 })], 25_000)).toMatchObject({ totalCents: 50_001 });
-    expect(ask([past({ payee: "ben:a", cents: 50_001 })])).toBeNull();
+    expect(ask([past({ samePayee: true, cents: 25_001 })], 24_999)).toBeNull();
+    expect(ask([past({ samePayee: true, cents: 25_001 })], 25_000)).toMatchObject({ totalCents: 50_001 });
+    expect(ask([past({ samePayee: true, cents: 50_001 })])).toBeNull();
     // Amounts that are not whole cents above zero hold nothing here (approveWithinLimit refuses those itself).
-    expect(ask([past({ payee: "ben:a", cents: 300.5 })])).toBeNull();
-    expect(ask([past({ payee: "ben:a" })], 0.5)).toBeNull();
+    expect(ask([past({ samePayee: true, cents: 300.5 })])).toBeNull();
+    expect(ask([past({ samePayee: true })], 0.5)).toBeNull();
   });
 
   it("only ever holds: the answer is a reason to send to the CFO, or nothing", () => {
     expect(ask([])).toBeNull();
   });
 
-  it("terms that name no payee are no one's: they match no other payment as the same payee (as samePayee)", () => {
-    expect(ask([past({ payee: null, accountSha256: null })], 30_000, { payee: null, accountSha256: null })).toBeNull();
+  it("a payment that is not the same payee and shares no account matches nothing", () => {
+    expect(ask([past({ samePayee: false, accountSha256: null })], 30_000, { accountSha256: null })).toBeNull();
   });
 });
 
@@ -143,6 +143,36 @@ describe("approveWithinLimit: structuring across one payee", () => {
     payee(over, "ben_a", "NL91ABNA0417164300");
     signed(over, "ben_a", "250.01", at(0));
     expect(alone(over, "ben_a", "250.00", at(1))).toMatchObject({ ok: false, code: "structuring", reason: expect.stringMatching(/EUR 500\.01/) });
+  });
+});
+
+describe("approveWithinLimit: the same payee is samePayee's, and only the limit's currency is summed", () => {
+  /** A payment by the terms given (no beneficiary unless named), approved by the CFO or by code. */
+  function pay(db: DB, extra: Record<string, unknown>, when: Date, by: "cfo" | "code") {
+    const id = nextProposalId(db);
+    createProposal(db, { terms: { schema: TERMS_SCHEMA, kind: "invoice_payment", proposal_id: id, expires_at: "2027-01-30T11:00:00Z", amount: "300.00", currency: "EUR", invoice_no: `INV-${++seq}`, ...extra } as Terms, createdBy: "payer" }, when);
+    if (by === "code") return approveWithinLimit(db, { proposalId: id, limit: LIMIT, rule: "within the limit", agent: "payer" }, when);
+    const p = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { terms_sha256: string };
+    decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: p.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, when);
+    return { ok: true as const };
+  }
+
+  it("a supplier named without a beneficiary is the same payee by its name, as the split check reads it", () => {
+    const db = world();
+    pay(db, { vendor: "Zeeland Verpakkingen B.V." }, at(0), "cfo");
+    expect(pay(db, { vendor: "Zeeland Verpakkingen B.V." }, at(1), "code")).toMatchObject({ ok: false, code: "structuring", reason: expect.stringMatching(/to the same payee/) });
+  });
+
+  it("terms that name neither a beneficiary nor a supplier are no one's: never the same payee", () => {
+    const db = world();
+    pay(db, {}, at(0), "cfo");
+    expect(pay(db, {}, at(1), "code")).toEqual({ ok: true });
+  });
+
+  it("a payment in another currency than the limit's is not summed", () => {
+    const db = world();
+    pay(db, { vendor: "Zeeland Verpakkingen B.V.", currency: "USD" }, at(0), "cfo");
+    expect(pay(db, { vendor: "Zeeland Verpakkingen B.V." }, at(1), "code")).toEqual({ ok: true });
   });
 });
 

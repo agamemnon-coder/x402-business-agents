@@ -9,7 +9,7 @@
 import type { DB } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
 import { policyValue } from "./rules.js";
-import type { PaymentTerms } from "./secondKey.js";
+import { samePayee, type PaymentTerms } from "./secondKey.js";
 import { SCOPE_WORDS, structuringFinding, type PayeeProfile, type StructuringScope, type WindowPayment } from "./structuringCore.js";
 import { STRUCTURING_HOURS_CHOICES, STRUCTURING_HOURS_DEFAULT, STRUCTURING_KEY } from "./structuringRule.js";
 import { plainCents } from "./withinLimit.js";
@@ -27,14 +27,12 @@ export function structuringHours(db: DB): number {
 
 interface Beneficiary { beneficiary_id: string; iban_sha256: string; details_json: string | null }
 
-/** Who a payment's terms pay, as the pure rule clusters payees; read from the payees on file. */
+/** A payment's payee as the pure rule clusters payees (its account and when it was added); read from the payees on file. */
 export function payeeProfile(db: DB, t: PaymentTerms, cache = new Map<string, PayeeProfile>()): PayeeProfile {
-  // As samePayee: terms that name neither a beneficiary nor a supplier are no one's payment, and match no other.
-  const payee = t.beneficiary_id ? `ben:${t.beneficiary_id}` : t.vendor ? `vendor:${t.vendor}` : null;
-  const key = payee ?? "";
-  const known = payee ? cache.get(key) : undefined;
+  const key = t.beneficiary_id ?? "";
+  const known = key ? cache.get(key) : undefined;
   if (known) return known;
-  const out: PayeeProfile = { payee, accountSha256: null, addedAt: null };
+  const out: PayeeProfile = { accountSha256: null, addedAt: null };
   try {
     const b = t.beneficiary_id ? db.prepare("SELECT beneficiary_id, iban_sha256, details_json FROM beneficiaries WHERE beneficiary_id = ?").get(t.beneficiary_id) as Beneficiary | undefined : undefined;
     if (b) {
@@ -46,16 +44,18 @@ export function payeeProfile(db: DB, t: PaymentTerms, cache = new Map<string, Pa
       out.addedAt = Number.isFinite(at) ? at : null;
     }
   } catch { /* a ledger without the payee tables: the payee is its own cluster */ }
-  if (payee) cache.set(key, out);
+  if (key) cache.set(key, out);
   return out;
 }
 
 /**
  * Every payment approved (by code or by a person) within the window before `now`, in the currency, each read as whom it
  * pays and when it was approved; this payment aside. A payment approved that may still move money counts: approved,
- * executing, executed or failed (a failed payout can be replaced under the same approval).
+ * executing, executed or failed (a failed payout can be replaced under the same approval). Whether each pays this
+ * payment's payee is samePayee's answer (src/policy/secondKey.ts), as for the split check (approvals.ts aloneToPayee).
+ * Only the limit's currency is summed.
  */
-export function approvedInWindow(db: DB, self: string, currency: string, windowMs: number, now: Date): WindowPayment[] {
+export function approvedInWindow(db: DB, self: string, mine: PaymentTerms, currency: string, windowMs: number, now: Date): WindowPayment[] {
   const rows = db.prepare(`SELECT p.terms_json, MIN(a.created_at) AS at FROM proposals p JOIN approvals a ON a.proposal_id = p.proposal_id AND a.decision = 'APPROVED'
     WHERE a.created_at > ? AND a.created_at <= ? AND p.proposal_id != ?
       AND p.kind IN ('invoice_payment', 'supplier_payment') AND p.status IN ('APPROVED', 'EXECUTING', 'EXECUTED', 'FAILED')
@@ -67,7 +67,7 @@ export function approvedInWindow(db: DB, self: string, currency: string, windowM
     try { t = JSON.parse(r.terms_json) as PaymentTerms; } catch { continue; }
     const c = typeof t.amount === "string" ? plainCents(t.amount) : null;
     if (t.currency !== currency || c === null) continue;
-    out.push({ ...payeeProfile(db, t, cache), cents: c, at: Date.parse(r.at) });
+    out.push({ ...payeeProfile(db, t, cache), samePayee: samePayee(t, mine), cents: c, at: Date.parse(r.at) });
   }
   return out;
 }
@@ -84,7 +84,7 @@ export function structuringRefusal(db: DB, a: { proposalId: string; terms: Payme
   if (limitCents === null || c === null) return null;
   const f = structuringFinding({
     payment: { ...payeeProfile(db, a.terms), cents: c },
-    history: approvedInWindow(db, a.proposalId, a.limit.currency, windowMs, now),
+    history: approvedInWindow(db, a.proposalId, a.terms, a.limit.currency, windowMs, now),
     limitCents, now: now.getTime(), windowMs,
   });
   if (!f) return null;

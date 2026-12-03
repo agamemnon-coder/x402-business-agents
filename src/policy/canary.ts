@@ -89,10 +89,15 @@ export function documentOf(db: DB, about: unknown): string | null {
       if (r) return r.sha256;
     }
     if (about && typeof about === "object") {
-      const t = about as { invoice_no?: unknown; vendor?: unknown };
-      if (typeof t.invoice_no === "string" && typeof t.vendor === "string") {
-        const r = db.prepare("SELECT doc_sha256 FROM ap_invoices WHERE invoice_no = ? AND vendor = ? ORDER BY received_at DESC LIMIT 1").get(t.invoice_no, t.vendor) as { doc_sha256: string } | undefined;
-        if (r) return r.doc_sha256;
+      const t = about as { invoice_no?: unknown; vendor?: unknown; reference?: unknown };
+      if (typeof t.vendor === "string") {
+        // The invoice's own number, as the payables inbox filed it: the terms' number, or its ledger key's number part
+        // ("BTX-2026-21 · Bergtex Textil GmbH", src/ap/ledgerKey.ts), or the payment's reference.
+        const nos = [t.invoice_no, typeof t.invoice_no === "string" ? t.invoice_no.split(" · ")[0] : null, t.reference].filter((x): x is string => typeof x === "string" && x !== "");
+        for (const no of [...new Set(nos)]) {
+          const r = db.prepare("SELECT doc_sha256 FROM ap_invoices WHERE invoice_no = ? AND vendor = ? ORDER BY received_at DESC LIMIT 1").get(no, t.vendor) as { doc_sha256: string } | undefined;
+          if (r) return r.doc_sha256;
+        }
       }
     }
   } catch { /* a ledger without the payables tables: no document to name */ }
@@ -107,6 +112,33 @@ export function canaryTrippedFor(db: DB, documentSha256: string | null): boolean
     return !!db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND json_extract(payload_json, '$.document_sha256') = ? LIMIT 1").get(CANARY_TRIPPED, documentSha256);
   } catch { return false; }
 }
+
+/**
+ * Why a payment's terms may not be approved or paid for a canary, or null: the terms carry one (or name a payee whose
+ * account is one), or a canary was found in the document they pay, also when that was recorded after they were filed.
+ * `hit` is set when the terms themselves carry it (the caller records that trip); a trip on the document is on record.
+ */
+export function canaryHold(db: DB, terms: unknown): { hit: CanaryHit | null; doc: string | null; words: string | null } | null {
+  const doc = documentOf(db, terms);
+  const hit = canaryOfTerms(db, terms);
+  if (hit) return { hit, doc, words: null };
+  return doc && canaryTrippedFor(db, doc) ? { hit: null, doc, words: `canary_tripped: a canary account was found in this payment's document (${doc.slice(0, 16)}…); nothing from it is approved or paid, a person looks first` } : null;
+}
+
+/** The words of a hold at the last moment before a create at the bank (the executors' refuseIfHeld), or null. */
+export const canaryHoldWords = (db: DB, terms: unknown): string | null => {
+  const h = canaryHold(db, terms);
+  return h ? h.words ?? canaryWords({ where: "execution (before a create at the bank)", agent: "executor", hit: h.hit! }) : null;
+};
+
+/**
+ * The kinds whose executors ask canaryHoldWords immediately before every create at the bank (src/executors/
+ * invoicePayment.ts and supplierPayment.ts refuseIfHeld), after looking up by request id what an earlier run may have
+ * sent. A restart's resume of one of these is let through the execution guard on a canary, so the lookup and adoption
+ * of an ambiguous payout (which move no money) still run; any fresh send is refused at the create. Any other kind's
+ * resume is refused outright, its payout left for a person (/health raises canary_tripped and action_stuck).
+ */
+export const CANARY_CHECKED_AT_CREATE: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment"]);
 
 export interface Trip {
   /** Which agent (or who) carried it: "reader", "checker", "payer", "coder", "treasury", a person's role… */
