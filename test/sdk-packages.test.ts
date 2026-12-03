@@ -27,27 +27,38 @@ describe("purser-client for npm (sdk/typescript)", () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, "sdk/typescript/package.json"), "utf8")) as Record<string, unknown>;
     const root = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { engines: { node: string } };
     expect(pkg).toMatchObject({ name: "purser-client", private: false, type: "module", license: "MIT", engines: root.engines, types: "./dist/index.d.ts" });
-    expect(pkg.exports).toEqual({ ".": { types: "./dist/index.d.ts", default: "./dist/index.js" }, "./package.json": "./package.json" });
+    // The client, and the agent framework adapters as subpaths (sdk/typescript/src/adapters/).
+    const ADAPTERS = ["guard", "ai-sdk", "openai-agents", "langchain"];
+    expect(pkg.exports).toEqual({
+      ".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+      ...Object.fromEntries(ADAPTERS.map((a) => [`./${a}`, { types: `./dist/adapters/${a}.d.ts`, default: `./dist/adapters/${a}.js` }])),
+      "./package.json": "./package.json",
+    });
 
     const out = temp("purser-npm-pack-");
     const packed = JSON.parse((await npm(["pack", "--json", "--pack-destination", out], join(ROOT, "sdk/typescript"))).stdout.replace(/^[^[]*/, "")) as { filename: string; files: { path: string }[] }[];
-    expect(packed[0]!.files.map((f) => f.path).sort()).toEqual(["LICENSE", "README.md", "dist/index.d.ts", "dist/index.js", "package.json"]);
+    expect(packed[0]!.files.map((f) => f.path).sort()).toEqual(["LICENSE", "README.md", ...ADAPTERS.flatMap((a) => [`dist/adapters/${a}.d.ts`, `dist/adapters/${a}.js`]).sort(), "dist/index.d.ts", "dist/index.js", "package.json"]);
 
     const app = temp("purser-npm-app-");
     writeFileSync(join(app, "package.json"), JSON.stringify({ name: "app", private: true, type: "module" }));
     await npm(["install", "--offline", join(out, packed[0]!.filename)], app);
     writeFileSync(join(app, "check.mjs"), `
 import { OPERATIONS, Purser, PurserError } from "purser-client";
+import { createPaymentGuard } from "purser-client/guard";
+import { withPurserGuard as ai } from "purser-client/ai-sdk";
+import { withPurserGuard as openai } from "purser-client/openai-agents";
+import { withPurserGuard as langchain } from "purser-client/langchain";
 const asked = [];
 const fetch = async (url, init) => { asked.push(init.method + " " + url); return Response.json({ items: [{ id: "AP-0001", version: 1 }], next_cursor: null }); };
 const purser = new Purser({ baseUrl: "https://purser.example.com", apiKey: "pck_test", fetch });
 const ids = [];
 for await (const i of purser.invoices({ limit: 5 })) ids.push(i.id);
-console.log(JSON.stringify({ ids, asked, ops: Object.keys(OPERATIONS).length, error: new PurserError(409, "conflict", "x").name }));
+const tools = [typeof ai({ purser }).execute, openai({ purser }).type, langchain({ purser, tool: (f, fields) => fields.name }), createPaymentGuard({ purser }).name];
+console.log(JSON.stringify({ ids, asked, ops: Object.keys(OPERATIONS).length, error: new PurserError(409, "conflict", "x").name, tools }));
 `);
     // A bare environment: no NODE_OPTIONS, so no loader of any kind; the package's own JavaScript is what runs.
     const run = await exec(process.execPath, ["check.mjs"], { cwd: app, env: bareEnv(), encoding: "utf8" });
-    expect(JSON.parse(run.stdout)).toEqual({ ids: ["AP-0001"], asked: ["GET https://purser.example.com/v1/invoices?limit=5"], ops: 9, error: "PurserError" });
+    expect(JSON.parse(run.stdout)).toEqual({ ids: ["AP-0001"], asked: ["GET https://purser.example.com/v1/invoices?limit=5"], ops: 9, error: "PurserError", tools: ["function", "function", "propose_invoice_payment", "propose_invoice_payment"] });
     expect(readdirSync(join(app, "node_modules/purser-client")).sort()).toEqual(["LICENSE", "README.md", "dist", "package.json"]);
   });
 });
