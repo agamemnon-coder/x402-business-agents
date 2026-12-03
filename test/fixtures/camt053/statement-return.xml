@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made up for Purser's tests: a SEPA credit transfer returned by the supplier's bank (AC04, account closed), in the
+     camt.053.001.02 shape (Sts as plain text, the amount under AmtDtls). Test money, documentation IBANs only; {{...}}
+     are filled in by test/camt053.test.ts. -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">
+  <BkToCstmrStmt>
+    <GrpHdr>
+      <MsgId>{{MSG_ID}}</MsgId>
+      <CreDtTm>2026-12-06T06:00:00Z</CreDtTm>
+    </GrpHdr>
+    <Stmt>
+      <Id>STMT-2026-12-06</Id>
+      <CreDtTm>2026-12-06T06:00:00Z</CreDtTm>
+      <Acct><Id><IBAN>{{ACCOUNT}}</IBAN></Id></Acct>
+      <Ntry>
+        <Amt Ccy="EUR">{{AMOUNT}}</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <RvslInd>false</RvslInd>
+        <Sts>{{STATUS}}</Sts>
+        <BookgDt><Dt>2026-12-05</Dt></BookgDt>
+        <AcctSvcrRef>{{REF}}</AcctSvcrRef>
+        <NtryDtls>
+          <TxDtls>
+            <Refs><EndToEndId>{{E2E}}</EndToEndId></Refs>
+            <AmtDtls><TxAmt><Amt Ccy="EUR">{{AMOUNT}}</Amt></TxAmt></AmtDtls>
+            <RltdPties>
+              <Dbtr><Nm>Bergtex Textil GmbH</Nm></Dbtr>
+              <DbtrAcct><Id><IBAN>{{CREDITOR_IBAN}}</IBAN></Id></DbtrAcct>
+              <CdtrAcct><Id><IBAN>{{ACCOUNT}}</IBAN></Id></CdtrAcct>
+            </RltdPties>
+            <RtrInf>
+              <Rsn><Cd>AC04</Cd></Rsn>
+              <AddtlInf>Account closed</AddtlInf>
+            </RtrInf>
+          </TxDtls>
+        </NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>
