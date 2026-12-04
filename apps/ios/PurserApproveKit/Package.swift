@@ -9,7 +9,9 @@ import PackageDescription
 
 let package = Package(
     name: "PurserApproveKit",
-    platforms: [.iOS("26.0")],
+    // macOS too: GitHub's CodeQL default setup builds Swift on a macOS runner, and every framework used here
+    // (CryptoKit, DeviceCheck, LocalAuthentication, Security) exists on macOS 26 with the same API.
+    platforms: [.iOS("26.0"), .macOS("26.0")],
     products: [.library(name: "PurserApproveKit", targets: ["PurserApproveKit"])],
     targets: [.target(name: "PurserApproveKit")]
 )
