@@ -157,6 +157,13 @@ certified ([compliance-map.md](compliance-map.md)); the domain security kit and 
 domain ([domain.md](domain.md)); the Shamir-split recovery keys and their yearly drill ([recovery-keys.md](recovery-keys.md));
 and the scripted game days with their runbooks and records ([gamedays.md](gamedays.md)).
 
+The DORA and ISO/IEC 27001:2022 readiness pack (4 December 2026), for partners and banks who ask: DORA's Chapters II to
+VI article by article and what a bank's Art. 30 contract will ask of Purser as its ICT provider
+([dora.md](../compliance/dora.md)), a Statement of Applicability over all 93 Annex A controls
+([iso27001-soa.md](../compliance/iso27001-soa.md)), the register of information in the ITS templates, and the
+major-incident thresholds against Purser's events; what is ready and what needs the owner:
+[compliance/README.md](../compliance/README.md#dora-and-isoiec-27001-readiness). Readiness only: nobody has audited it.
+
 ## How to verify
 
 Everything below runs offline on a clone, with no key of ours, unless it says otherwise.
