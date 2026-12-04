@@ -40,13 +40,18 @@ function threeDir(): string {
   throw new Error("three@0.170.0 not found: npm i --no-save three@0.170.0 --prefix <dir>, then THREE_DIR=<dir>");
 }
 
+export interface Job { dir: string; page: string; file: string; w: number; h: number; dpr: number }
+
 /** One render, tried up to four times: SwiftShader in a shared, loaded container sometimes loses its page. */
-export async function render(file: string, layout: string, w: number, h: number, dpr: number): Promise<void> {
+export async function renderPage(job: Job): Promise<void> {
   for (let k = 1; ; k++) {
-    try { return await renderOnce(file, layout, w, h, dpr); }
+    try { return await renderOnce(job); }
     catch (e) { if (k >= 4) throw e; console.error(`render ${k} failed (${(e as Error).message.split("\n")[0]}), again`); await new Promise((r) => setTimeout(r, 5000)); }
   }
 }
+
+export const render = (file: string, layout: string, w: number, h: number, dpr: number) =>
+  renderPage({ dir: OUT, page: `trust-globe.html?layout=${layout}&w=${w}&h=${h}&static=1&dpr=${dpr}`, file: file.startsWith("/") ? file : join(OUT, file), w, h, dpr });
 
 /** On a shared machine: wait (up to 15 minutes) until enough memory is free for one WebGL render. */
 export async function waitForMemory(mb = 2500): Promise<void> {
@@ -54,30 +59,30 @@ export async function waitForMemory(mb = 2500): Promise<void> {
   for (let i = 0; i < 180 && avail() < mb; i++) { if (i % 12 === 0) console.error(`waiting for memory (${avail().toFixed(0)} MB free)`); await new Promise((r) => setTimeout(r, 5000)); }
 }
 
-async function renderOnce(file: string, layout: string, w: number, h: number, dpr: number): Promise<void> {
+async function renderOnce({ dir: siteDir, page: pagePath, file, w, h, dpr }: Job): Promise<void> {
   await waitForMemory();
   const { chromium } = await import("playwright");
   const dir = threeDir();
   const v = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version;
   if (v !== "0.170.0") throw new Error(`three ${v} at ${dir}; the page pins 0.170.0`);
-  const browser = await chromium.launch({ dumpio: !!process.env.GLOBE_IO, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-dev-shm-usage"] });
+  const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--disable-dev-shm-usage"] });
   try {
     const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, reducedMotion: "reduce" });
     page.on("pageerror", (e) => console.error("page error:", e.message));
     // ES modules do not load from file://: serve the page from a made-up origin, and three from the local copy.
-    const HOST = "http://globe.purser.invalid/";
+    const HOST = "http://render.purser.invalid/";
     await page.route("**/*", (route) => {
       const url = route.request().url().split("?")[0]!;
       if (url.startsWith(THREE_URL)) return route.fulfill({ path: join(dir, url.slice(THREE_URL.length)), contentType: "text/javascript", headers: { "access-control-allow-origin": "*" } });
-      if (url.startsWith(HOST)) return route.fulfill({ path: join(OUT, url.slice(HOST.length)) });
+      if (url.startsWith(HOST)) return route.fulfill({ path: join(siteDir, url.slice(HOST.length)) });
       return route.abort();
     });
-    await page.goto(`${HOST}trust-globe.html?layout=${layout}&w=${w}&h=${h}&static=1&dpr=${dpr}`);
+    await page.goto(HOST + pagePath);
     await page.waitForFunction(() => (window as unknown as { __done?: boolean }).__done === true, null, { timeout: 600_000 });
     await page.evaluate(() => document.fonts.ready);
     // SwiftShader on a loaded machine sometimes misses the first capture: try again.
     for (let k = 1; ; k++) {
-      try { await page.screenshot({ path: file.startsWith("/") ? file : join(OUT, file), clip: { x: 0, y: 0, width: w, height: h }, timeout: 300_000 }); break; }
+      try { await page.screenshot({ path: file, clip: { x: 0, y: 0, width: w, height: h }, timeout: 300_000 }); break; }
       catch (e) { if (k >= 4) throw e; console.error(`capture ${k} failed, again`); await page.waitForTimeout(3000); }
     }
     console.log(`${file}: ${w * dpr}x${h * dpr}`);

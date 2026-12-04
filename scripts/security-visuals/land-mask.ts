@@ -40,7 +40,7 @@ export function rasterize(geo: Geo): Uint8Array {
     xs.sort((a, b) => a - b);
     for (let k = 0; k + 1 < xs.length; k += 2) {
       const c0 = Math.ceil((xs[k]! + 180) / STEP - 0.5), c1 = Math.floor((xs[k + 1]! + 180) / STEP - 0.5);
-      for (let c = Math.max(0, c0); c <= Math.min(COLS - 1, c1); c++) grid[r * COLS + c] ^= 1;
+      for (let c = Math.max(0, c0); c <= Math.min(COLS - 1, c1); c++) grid[r * COLS + c] = grid[r * COLS + c]! ^ 1;
     }
   }
   return grid;
