@@ -1,12 +1,12 @@
 {
-  "total": 15708,
-  "passed": 15663,
+  "total": 15772,
+  "passed": 15726,
   "failed": 0,
-  "skipped": 45,
-  "files": 1393,
-  "commit": "76f857b9",
+  "skipped": 46,
+  "files": 1398,
+  "commit": "1e5e7c80",
   "date": "2026-12-04",
   "scope": "the full suite: every test file vitest.config.ts includes, without coverage; not the coverage run, which is recorded separately in docs/evidence/coverage.json",
-  "command": "npx vitest run --shard=N/4 --testTimeout=120000 --reporter=json --outputFile.json=<file N> for N = 1 to 4 (each shard passed), the four reports merged (their counts added, their test files joined: 1,393, none twice), then npm run readme-draft -- --tests <merged file> and npm run test-count",
+  "command": "npx vitest run --shard=N/4 --testTimeout=120000 --silent --reporter=dot --reporter=json --outputFile.json=<file N> for N = 1 to 4 (each shard passed), the four reports merged (their counts added, their test files joined: 1,398, none twice), then npm run readme-draft -- --tests <merged file> and npm run test-count",
   "environment": "Linux 6.18.44-fc-v1252 x64, 4 CPUs, Node v22.23.5"
 }
