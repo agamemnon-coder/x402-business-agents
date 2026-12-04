@@ -1,12 +1,12 @@
 // /security, "Security and trust". Since 21 Nov, later (Max: "security page is still not upgraded"), in /proof's
-// design language: the hero over the site's wave (src/ui/wave.ts) with one strong line and four figures, each a link to
-// its record; how a payment is guarded, the trust boundaries with each control linked to its code (./securityArch.ts);
+// design language: the hero (over its own background since 4 Dec 2026, ./securityBackdrop.ts) with one strong line and
+// four figures, each a link to its record; how a payment is guarded, the trust boundaries with each control linked to its code (./securityArch.ts);
 // six categories (./securityCategories.ts: approval, limits, agents and keys, money, testing, data), each one line, its
 // figures as tiles (every item of ./securityEvidence.ts and a few of the evidence wall's tiles, each read from its
 // record), its controls as chips and its depth folded; the limits of this build last ("Not yet" and "What is not
 // finished", ./notFinished.ts, #not-finished, which /proof links). "If the approver is unavailable" is the approval
 // category's fold (#unavailable). Nothing here is typed in: a doc that no longer says a quoted line is an error, never a
-// guess. One script: the wave.
+// guess. No script (the site's wave went with the hero's own background, 4 Dec 2026).
 
 import { globeHtml, VISUALS_CSS, visualsHtml } from "./securityVisuals.js";
 import { PRODUCT_CSS, existingDoc, foldHtml, outLink, repoHref, repoText } from "./productPage.js";
@@ -18,7 +18,7 @@ import { NOT_FINISHED_CSS, notFinishedHtml } from "./notFinished.js";
 import { SITE_HERO_CSS, siteFigureHtml } from "./securityHero.js";
 import { DEFENCES_CSS, classicalHtml, defencesHtml, reportHtml } from "./securityDefences.js";
 import { picon } from "./proofIcons.js";
-import { waveScript } from "../ui/wave.js";
+import { BACKDROP_CSS } from "./securityBackdrop.js";
 
 export { existingDoc };
 
@@ -90,7 +90,10 @@ export const HERO_ITEMS: readonly { id: string; icon: string; label?: string }[]
 ];
 export const SECURITY_H1 = "Security and trust";
 
-/** The hero: the wave behind it, the label, the heading, the lead (its first sentence the strong line), four figures. */
+/**
+ * The hero: its own background behind the mark (./securityBackdrop.ts), the label, the heading, the lead (its first
+ * sentence the strong line), four figures.
+ */
 export function heroHtml(lead: string, cs: SecCategory[]): string {
   const all = cs.flatMap((c) => c.items);
   const stats = HERO_ITEMS.map((h) => {
@@ -101,7 +104,6 @@ export function heroHtml(lead: string, cs: SecCategory[]): string {
   const cut = lead.indexOf(". ") + 1;
   const li = ({ icon: ic, label, i }: (typeof stats)[number]) => `<li data-stat="${esc(i.id)}" data-rec="${esc(i.rec)}"><a href="${esc(itemHref(i))}" target="_blank" rel="noopener"><span class="sxs-ic" aria-hidden="true">${picon(ic, 22)}</span><span class="sxs-t"><b class="sxs-f">${esc(i.fig)}</b><span class="sxs-l">${esc(label ?? i.label)}</span><span class="sxs-k">${esc(EV_TAG_WORDS[i.tag])}</span></span></a></li>`;
   return `<section class="sxh" aria-labelledby="sxh-h">
-<canvas class="sx-wave" aria-hidden="true"></canvas>
 <div class="wrap">
 <div class="sxh-t">
 <p class="sxh-pill"><span class="pill note">${icon("info", 14)}${esc("Sandbox and testnet only")}</span>${outLink(repoHref(CONTROLS_MATRIX), "Every risk, its control and its test")}</p>
@@ -115,9 +117,6 @@ ${siteFigureHtml(icon, esc)}
 </section>`;
 }
 
-/** The wave behind the heading: few points, quiet (as on /proof). */
-export const SECURITY_WAVE_JS = waveScript({ selector: "canvas.sx-wave", placement: "hero", density: 0.5, intensity: 0.7 });
-
 export const SECURITY_CSS = `main.secp { padding: 0 0 24px; }
 .secp .wrap { max-width: 1240px; }
 .secp > .wrap { display: grid; gap: 18px; }
@@ -126,10 +125,6 @@ export const SECURITY_CSS = `main.secp { padding: 0 0 24px; }
 .sxh::before { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent); mask-image: linear-gradient(180deg, #000 60%, transparent); background:
   radial-gradient(50% 70% at 82% 0%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 70%),
   radial-gradient(35% 60% at 8% 100%, color-mix(in srgb, var(--accent-ink) 12%, transparent), transparent 70%); }
-canvas.sx-wave { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; opacity: .55;
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 70%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 70%, transparent 100%); }
-@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) canvas.sx-wave { opacity: .3; } }
-:root[data-theme="light"] canvas.sx-wave { opacity: .3; }
 .sxh-pill { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; }
 .sxh-pill a.pf { min-height: 44px; }
 .sxh h1 { font-size: clamp(38px, 4.4vw, 60px); font-weight: 780; letter-spacing: -.03em; line-height: 1.02; margin: 6px 0 10px; }
@@ -161,7 +156,7 @@ ul.sxstats a:hover, ul.sxstats a:focus-visible { border-color: color-mix(in srgb
   .sxh .lead { margin-bottom: 12px; }
   .sxh-go { gap: 6px; margin-bottom: 14px; } .sxh-go a { padding: 0 12px; font-size: 14px; }
   .sxh figure.sxm { margin-bottom: 16px; gap: 10px; }
-  .sxh .sxm-art { display: flex; justify-content: center; align-items: center; gap: 14px; } .sxh .sxm-art svg { width: 116px; flex: none; }
+  .sxh .sxm-art { display: flex; justify-content: center; align-items: center; gap: 14px; } .sxh .sxm-art svg:not(.sxb) { width: 116px; flex: none; }
   ul.sxstats { gap: 8px; }
   ul.sxstats a { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; border-radius: 14px; }
   .sxs-ic { width: 38px; height: 38px; border-radius: 11px; } .sxs-ic svg { width: 18px; height: 18px; }
@@ -196,7 +191,7 @@ export function securityPage(): string {
   const groups = securityEvidence();
   const away = unavailableLines().map((quote) => docLine({ doc: UNAVAILABLE.doc, anchor: UNAVAILABLE.anchor, quote }).quote);
   const cats = securityCategories({ away, awayLink: outLink(repoHref(UNAVAILABLE.doc, UNAVAILABLE.anchor), UNAVAILABLE.doc), groups });
-  // 21 Nov (Max: "security page is still not upgraded"): /proof's design language. The hero over the wave with four
+  // 21 Nov (Max: "security page is still not upgraded"): /proof's design language. The hero (its own background) with four
   // figures; how a payment is guarded (the trust boundaries); the six categories, each figure a tile to its record and
   // its depth folded; the limits of this build last.
   // 4 Dec (owner: Purser Security its own place on the site): the trust globe as the first picture, then the hero with
@@ -218,8 +213,8 @@ ${heroHtml(securityLead(groups), cats)}
   return page({
     title: "Security and trust", path: "/security", tab: "security",
     description: "How Purser guards company money: the trust boundaries a payment passes, then approval, limits, agents and keys, money movement, testing and data, each figure linked to its record; and what is not in place yet. Sandbox and testnet only.",
-    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}`,
-    body, js: SECURITY_WAVE_JS, stage: false,
+    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${BACKDROP_CSS}\n${DEFENCES_CSS}\n${VISUALS_CSS}`,
+    body, stage: false,
     source: "Source: docs/evidence/evidence-wall.json and the records each figure links, docs/zero-trust/report.json, docs/policy-opa.md, and the docs each fold names.",
     real: [
       "Sandbox and testnet only: Airwallex's sandbox, Alta's testnet, test money.",
