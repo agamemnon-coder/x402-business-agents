@@ -589,6 +589,7 @@
         ".github/workflows/osv-scanner.yml",
         ".github/workflows/pq-tls.yml",
         ".github/workflows/publish.yml",
+        ".github/workflows/purser-os-rebuild.yml",
         ".github/workflows/purser-security.yml",
         ".github/workflows/python-sdk.yml",
         ".github/workflows/redteam-weekly.yml",
@@ -598,17 +599,18 @@
         ".github/workflows/security-insights.yml",
         ".github/workflows/tap-interop.yml",
         ".github/workflows/threat-model.yml",
-        ".github/workflows/windows.yml"
+        ".github/workflows/windows.yml",
+        ".github/workflows/workstation-image.yml"
       ],
       "facts": {
-        "workflows": 34,
-        "actions": 225,
-        "pinned_by_sha": 224,
-        "with_version_comment": 224,
-        "harden_runner_steps": 65,
-        "jobs": 66,
-        "jobs_blocking_egress": 29,
-        "jobs_auditing_egress": 36
+        "workflows": 36,
+        "actions": 236,
+        "pinned_by_sha": 235,
+        "with_version_comment": 235,
+        "harden_runner_steps": 68,
+        "jobs": 69,
+        "jobs_blocking_egress": 31,
+        "jobs_auditing_egress": 37
       },
       "note": null,
       "findings": 1
@@ -1333,7 +1335,7 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "36 of 65 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "37 of 68 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
         "auditing: accessibility.yml axe; badges.yml check; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; ci.yml firefox; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"
