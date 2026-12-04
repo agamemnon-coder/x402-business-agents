@@ -162,8 +162,11 @@ unsigned image and this part shrinks to the signing.
    host (Settings, Network changes it later), and seals the journal: it shows the journal's **verification key once**
    (Forward Secure Sealing); write it down with the recovery key (KEYS.md), it is a secret.
 5. **N2's link to N1** (once N1 runs with `-LinkPeerN2` and has printed its own `key_sha256`): as operator,
-   `run0 /usr/libexec/purser/notary-n2 --configure-link <N1's IPv4 or IPv6> 7443 <N1's key_sha256>`. N2 dials out to
-   N1 (TLS 1.3, X25519MLKEM768, both ends proven by their pinned hybrid keys); nothing on this machine listens.
+   `run0 /usr/libexec/purser/notary-n2 --configure-link <N1's IPv4 or IPv6> 7443 <N1's key_sha256> <N1's hub_cert>`
+   (`hub_cert` is the base64 certificate N1 prints at start in its `notary.link_tls_cert` line; N2 pins it, and a hub
+   with another certificate is refused at TLS). A link configured before 4 December 2026 has no `HUB_CERT` line and
+   does not start: run the command again. N2 dials out to N1 (TLS 1.3, X25519MLKEM768, both ends proven by their
+   pinned hybrid keys); nothing on this machine listens.
    `run0 purser-status` shows `Notary N2 link  authenticated since …`.
 6. Wi-Fi, as operator on tty2: `run0 iwctl station wlan0 connect "<network>"`.
 7. The tunnel to N1 (the approver's browser, DNS over TLS and NTS time go through it; N2 does not need it): write `/etc/purser/network/tunnel.conf` (`run0 nano` is not installed: use `run0 tee`):

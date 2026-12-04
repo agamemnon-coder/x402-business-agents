@@ -118,12 +118,14 @@ echo "The approver creates the passkey after logging in: Purser, Settings, add t
 # mode); its PUBLIC keys are printed for the quorum's configuration (ops/go-live step 5.6).
 /usr/libexec/purser/notary-n2 --init
 # Its outbound link: N2 dials N1 and listens nowhere. N1 prints its address's key hash (event notary.public_keys,
-# key_sha256); compare it on paper. Leave empty to do it later with: run0 notary-n2 --configure-link <IP> <port> <hash>.
+# key_sha256; compare it on paper) and its link TLS certificate (event notary.link_tls_cert, hub_cert: base64 DER, which
+# N2 pins). Leave empty to do it later with: run0 notary-n2 --configure-link <IP> <port> <hash> <hub_cert>.
 read -r -p "N1's IP address for N2's link (empty: later): " n1_ip
 if [ -n "$n1_ip" ]; then
     read -r -p "N1's link port [7443]: " n1_port
     read -r -p "N1's key_sha256 (64 hex): " n1_key
-    /usr/libexec/purser/notary-n2 --configure-link "$n1_ip" "${n1_port:-7443}" "$n1_key" ||
+    read -r -p "N1's hub_cert (base64, from its notary.link_tls_cert line): " n1_cert
+    /usr/libexec/purser/notary-n2 --configure-link "$n1_ip" "${n1_port:-7443}" "$n1_key" "$n1_cert" ||
         echo "The link was not configured (above); do it later with run0 notary-n2 --configure-link."
 fi
 # The tunnel to N1: rp genkey makes the WireGuard key and the Rosenpass (Classic McEliece + ML-KEM) keypair in one
