@@ -59,9 +59,17 @@ export function uvMethodOf(authenticatorData: string): string | null {
   }
 }
 
-/** Why this leg's user verification does not count here, or null. */
-/** The AAGUIDs of Purser's own software authenticator and of its native PQ key host: they say how they unlocked (purser-uv). */
-export const PURSER_PQ_AAGUIDS: readonly string[] = ["8f5c3a61-4d2e-4b7a-9c3e-2a6d5f1b0e47", "3b9e0c27-7f41-4d58-a2c6-91e4d7b0f5a3"];
+/**
+ * The Purser Key emulator (hardware/purser-key/firmware/purser-key-emulator): the Purser Key's firmware run as software,
+ * so its credentials are software keys. It signs both legs (ES256 and ML-DSA) and says how it verified (purser-uv: "pin").
+ * The device itself gets its own AAGUID when it exists, so a server can tell the two apart.
+ */
+export const PURSER_KEY_EMULATOR_AAGUID = "6c1a7e4d-2f83-4b95-a0d7-5e9c3b18f2a6";
+/**
+ * The AAGUIDs of Purser's own authenticators: the software PQ Authenticator, the native PQ key host, and the Purser Key
+ * emulator. Each must say how it unlocked (purser-uv); none gets a path of its own.
+ */
+export const PURSER_PQ_AAGUIDS: readonly string[] = ["8f5c3a61-4d2e-4b7a-9c3e-2a6d5f1b0e47", "3b9e0c27-7f41-4d58-a2c6-91e4d7b0f5a3", PURSER_KEY_EMULATOR_AAGUID];
 
 /**
  * Why this leg's user verification does not count here, or null. Purser's own authenticator (its AAGUID) must say how

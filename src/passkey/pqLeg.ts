@@ -38,6 +38,8 @@ export const PQ_LEG_LABEL = "post-quantum passkey (ML-DSA-65, Purser PQ Authenti
 /** A credential whose key the native PQ key host holds sealed in the TPM (pq-authenticator/src/core/keyHost.ts KEY_HOST_AAGUID). */
 export const PQ_KEY_HOST_AAGUID = PURSER_PQ_AAGUIDS[1]!;
 export const PQ_KEY_HOST_LABEL = "post-quantum passkey (ML-DSA-65, hardware-sealed (TPM), Purser PQ key host)";
+/** A credential of the Purser Key emulator (software: the device's firmware run on a computer, for tests). */
+export const PURSER_KEY_EMULATOR_AAGUID = PURSER_PQ_AAGUIDS[2]!;
 export { pqRequired, type PqLegRow } from "./pqLegGuard.js";
 const WINDOW_MS = 10 * 60 * 1000;
 
@@ -120,6 +122,7 @@ export function legLabel(r: { alg: number; aaguid: string | null }): string {
   if (r.alg === -49 && r.aaguid === PQ_KEY_HOST_AAGUID) return PQ_KEY_HOST_LABEL;
   if (r.alg === -50 && r.aaguid === PQ_KEY_HOST_AAGUID) return PQ_KEY_HOST_LABEL.replace("ML-DSA-65", "ML-DSA-87");
   if (r.aaguid === PQ_AUTHENTICATOR_AAGUID && (r.alg === -49 || r.alg === -50)) return PQ_LEG_LABEL.replace("ML-DSA-65", coseAlgName(r.alg));
+  if (r.aaguid === PURSER_KEY_EMULATOR_AAGUID && (r.alg === -49 || r.alg === -50)) return `post-quantum passkey (${coseAlgName(r.alg)}, Purser Key emulator: software)`;
   return `post-quantum passkey (${coseAlgName(r.alg)})`;
 }
 
