@@ -205,6 +205,7 @@
     "zero-trust": "tsx src/cli/zeroTrust.ts",
     "pq-tls-check": "tsx scripts/pq-tls-check.ts",
     "pq-cost": "tsx scripts/pq-cost.ts",
+    "threshold-mldsa": "tsx scripts/threshold-mldsa-bench.ts",
     "crypto-drill": "tsx scripts/crypto-drill.ts",
     "pq-release-keygen": "node scripts/pq-release-sign.ts keygen",
     "pq-release-verify": "node scripts/pq-release-sign.ts verify",
