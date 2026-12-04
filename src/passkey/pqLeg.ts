@@ -1,0 +1,280 @@
+// The post-quantum leg of an approval (4 Dec): an ML-DSA-65 WebAuthn credential (COSE alg -49, RFC 9964) made by the
+// Purser PQ Authenticator (pq-authenticator/, a browser extension), bound to a person's hardware passkey and never an
+// approval key on its own. Owner's rule: the post-quantum passkey must be stronger than the chip passkey, never weaker.
+// So, once a company has bound one:
+//
+//   - an approval needs BOTH signatures over the same challenge, SHA-256("purser/approve/v1" ‖ terms_sha256): the
+//     hardware passkey's (ES256 today, unchanged) and its bound ML-DSA leg's. ES256 alone is refused (no downgrade);
+//     ML-DSA alone is refused too (the leg is not in the passkeys table, so it approves nothing by itself);
+//   - the execution guard (src/policy/signedApproval.ts) re-verifies the stored ML-DSA signature over the exact terms
+//     beside the ES256 one, before any transfer;
+//   - the two keys are bound to each other at enrolment: both sign one hash naming both, pqBindHash(hardware id, leg id,
+//     SHA-256 of the leg's SubjectPublicKeyInfo), under the approval tag. A stolen ML-DSA key cannot be paired with
+//     another passkey (its binding names this hardware key), and another ML-DSA key cannot be paired with this passkey
+//     without an active leg vouching for it (vouch, below);
+//   - a leg is removed only with its own signature (pqRevokeHash); the requirement itself is never lifted: it is read
+//     from the audit log too, so deleting the policy row from the database does not lift it.
+//
+// The leg says how its user verification was done, inside the signed authenticator data (authenticator extension
+// "purser-uv": "prf", the platform passkey's PRF output unwrapped the key; "pin", a local PIN did). A PIN is weaker (a
+// copied browser profile can be guessed offline), so it counts only where the company allows it (pq_policy
+// pin_fallback = allowed; no route sets it yet: it is meant to be a signed policy change). Test money only.
+
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
+import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
+import { audit } from "../audit/log.js";
+import { secureRandomB64u, secureRandomHex } from "../crypto/random.js";
+import type { DB } from "../db/open.js";
+import { sha256Hex } from "../lib/terms.js";
+import { passkeyById, spkiSha256OfCose, type EnrolmentWindow, type PasskeyRow } from "./ledger.js";
+import { coseAlgName, isAkpKey } from "./mlDsa.js";
+import { pqRequired, PURSER_PQ_AAGUIDS, uvMethodOf, uvRefusal, type PqLegRow } from "./pqLegGuard.js";
+import { assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
+
+/** The Purser PQ Authenticator's AAGUID (pq-authenticator/src/core/webauthn.ts; test/pq-authenticator-core.test.ts holds them equal). */
+export const PQ_AUTHENTICATOR_AAGUID = PURSER_PQ_AAGUIDS[0]!;
+/** What the console calls such a credential. */
+export const PQ_LEG_LABEL = "post-quantum passkey (ML-DSA-65, Purser PQ Authenticator)";
+/** A credential whose key the native PQ key host holds sealed in the TPM (pq-authenticator/src/core/keyHost.ts KEY_HOST_AAGUID). */
+export const PQ_KEY_HOST_AAGUID = PURSER_PQ_AAGUIDS[1]!;
+export const PQ_KEY_HOST_LABEL = "post-quantum passkey (ML-DSA-65, hardware-sealed (TPM), Purser PQ key host)";
+export { pqRequired, type PqLegRow } from "./pqLegGuard.js";
+const WINDOW_MS = 10 * 60 * 1000;
+
+/** What both keys sign to bind them: the hardware key's id, the leg's id and the SHA-256 of the leg's SPKI. */
+export function pqBindHash(partnerCredentialId: string, pqCredentialId: string, pqSpkiSha256: string): string {
+  return sha256Hex(`purser.pq-leg.bind/v1\n${partnerCredentialId}\n${pqCredentialId}\n${pqSpkiSha256}`);
+}
+/** What a leg signs to be removed. */
+export function pqRevokeHash(pqCredentialId: string): string {
+  return sha256Hex(`purser.pq-leg.revoke/v1\n${pqCredentialId}`);
+}
+
+export function ensurePqLegTables(db: DB): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS pq_legs (
+  credential_id TEXT PRIMARY KEY,
+  partner_credential_id TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  spki_sha256 TEXT NOT NULL,
+  alg INTEGER NOT NULL,
+  aaguid TEXT,
+  counter INTEGER NOT NULL DEFAULT 0,
+  rp_id TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  label TEXT NOT NULL,
+  binding_json TEXT NOT NULL,
+  enrolled_at TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'REVOKED')),
+  revoked_at TEXT
+);
+CREATE TABLE IF NOT EXISTS pq_leg_windows (
+  window_id TEXT PRIMARY KEY,
+  challenge TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  partner_credential_id TEXT NOT NULL,
+  rp_id TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  opened_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('OPEN', 'USED', 'CLOSED'))
+);
+CREATE TABLE IF NOT EXISTS pq_leg_assertions (
+  assertion_sha256 TEXT PRIMARY KEY,
+  proposal_id TEXT NOT NULL,
+  credential_id TEXT NOT NULL,
+  partner_credential_id TEXT NOT NULL,
+  terms_sha256 TEXT NOT NULL,
+  assertion_json TEXT NOT NULL,
+  counter INTEGER NOT NULL,
+  uv TEXT NOT NULL,
+  verified_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pq_policy (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  at TEXT NOT NULL
+);`);
+}
+
+export function activeLegOf(db: DB, partnerCredentialId: string): PqLegRow | null {
+  ensurePqLegTables(db);
+  return (db.prepare("SELECT * FROM pq_legs WHERE partner_credential_id = ? AND status = 'ACTIVE' ORDER BY enrolled_at DESC LIMIT 1").get(partnerCredentialId) as PqLegRow | undefined) ?? null;
+}
+
+export function legById(db: DB, credentialId: string): PqLegRow | null {
+  ensurePqLegTables(db);
+  return (db.prepare("SELECT * FROM pq_legs WHERE credential_id = ?").get(credentialId) as PqLegRow | undefined) ?? null;
+}
+
+/** Every active leg (for the console): id, the hardware key it is bound to, and its label. */
+export function activeLegs(db: DB): { credential_id: string; partner_credential_id: string; label: string; alg: string; aaguid: string | null; enrolled_at: string }[] {
+  ensurePqLegTables(db);
+  return (db.prepare("SELECT credential_id, partner_credential_id, alg, aaguid, enrolled_at FROM pq_legs WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string; partner_credential_id: string; alg: number; aaguid: string | null; enrolled_at: string }[])
+    .map((r) => ({ ...r, alg: coseAlgName(r.alg), label: legLabel(r) }));
+}
+
+/** The console's name for a leg: the Purser PQ Authenticator's by its AAGUID, else the algorithm alone. */
+export function legLabel(r: { alg: number; aaguid: string | null }): string {
+  // Self-asserted (attestation "none"): the label says what the authenticator claims, the signed purser-uv says how it unlocked.
+  if (r.alg === -49 && r.aaguid === PQ_KEY_HOST_AAGUID) return PQ_KEY_HOST_LABEL;
+  if (r.alg === -50 && r.aaguid === PQ_KEY_HOST_AAGUID) return PQ_KEY_HOST_LABEL.replace("ML-DSA-65", "ML-DSA-87");
+  if (r.aaguid === PQ_AUTHENTICATOR_AAGUID && (r.alg === -49 || r.alg === -50)) return PQ_LEG_LABEL.replace("ML-DSA-65", coseAlgName(r.alg));
+  return `post-quantum passkey (${coseAlgName(r.alg)})`;
+}
+
+/** A leg as the passkey verifiers take it. */
+const pinned = (l: PqLegRow): PasskeyRow => ({ credential_id: l.credential_id, public_key: l.public_key, counter: l.counter, transports: null, rp_id: l.rp_id, origin: l.origin, label: l.label, aaguid: l.aaguid, registration_json: "{}", enrolled_at: l.enrolled_at, status: l.status });
+
+/** Opens a window to bind a leg to the hardware passkey `partner` (an active approval key). */
+export function startPqLeg(db: DB, a: { partner: string; rpId: string; origin: string }, now = new Date()): { challenge: string; user_id: string; exclude: string[]; vouch_keys: string[] } {
+  ensurePqLegTables(db);
+  const pk = passkeyById(db, a.partner);
+  if (!pk || pk.status !== "ACTIVE") throw new Error("bind the post-quantum key to an active approval passkey of yours (add your passkey first)");
+  if (isAkpKeyB64(pk.public_key)) throw new Error("this approval key is already post-quantum (ML-DSA): it needs no second leg");
+  db.prepare("UPDATE pq_leg_windows SET status = 'CLOSED' WHERE status = 'OPEN' AND partner_credential_id = ?").run(a.partner);
+  const w = { window_id: `Q-${secureRandomHex(4)}`, challenge: secureRandomB64u(32), user_id: secureRandomB64u(16), partner_credential_id: a.partner, rp_id: a.rpId, origin: a.origin, opened_at: now.toISOString(), expires_at: new Date(now.getTime() + WINDOW_MS).toISOString() };
+  db.prepare("INSERT INTO pq_leg_windows (window_id, challenge, user_id, partner_credential_id, rp_id, origin, opened_at, expires_at, status) VALUES (@window_id, @challenge, @user_id, @partner_credential_id, @rp_id, @origin, @opened_at, @expires_at, 'OPEN')").run(w);
+  // Only the legs: an authenticator that also holds the passkey (a security key with both algorithms) may make the leg.
+  const exclude = (db.prepare("SELECT credential_id FROM pq_legs WHERE status = 'ACTIVE'").all() as { credential_id: string }[]).map((r) => r.credential_id);
+  const vouch = (db.prepare("SELECT credential_id FROM pq_legs WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string }[]).map((r) => r.credential_id);
+  return { challenge: w.challenge, user_id: w.user_id, exclude, vouch_keys: vouch };
+}
+
+function isAkpKeyB64(publicKey: string): boolean {
+  try {
+    return isAkpKey(isoCBOR.decodeFirst<Map<number, unknown>>(isoBase64URL.toBuffer(publicKey)));
+  } catch {
+    return false;
+  }
+}
+
+export type PqLegFinished = { ok: true; credential_id: string; partner_credential_id: string; label: string; replaced: string | null } | { ok: false; reason: string };
+
+/**
+ * Binds the new leg: its registration verifies against the open window (attestation "none", user verified, an ML-DSA
+ * key exactly as RFC 9964 has it); the hardware key and the new leg both sign pqBindHash(hardware, leg, SPKI hash);
+ * and while any leg is active in the company, an active leg also signs that hash (vouch): a stolen or new hardware key
+ * alone cannot swap in a post-quantum key of its own. A leg the same hardware key had is replaced only when that very
+ * leg vouches (its own signature removes it).
+ */
+export async function finishPqLeg(db: DB, a: { partner: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown }, now = new Date()): Promise<PqLegFinished> {
+  ensurePqLegTables(db);
+  const w = db.prepare("SELECT * FROM pq_leg_windows WHERE partner_credential_id = ? AND status = 'OPEN' ORDER BY opened_at DESC LIMIT 1").get(a.partner) as (EnrolmentWindow & { partner_credential_id: string }) | undefined;
+  if (!w || Date.parse(w.expires_at) <= now.getTime()) return { ok: false, reason: "no post-quantum key binding is open; start again" };
+  const partner = passkeyById(db, a.partner);
+  if (!partner || partner.status !== "ACTIVE") return { ok: false, reason: "the approval passkey to bind to is not active" };
+  const r = a.credential as RegistrationResponseJSON;
+  if (!r || typeof r !== "object" || typeof r.id !== "string") return { ok: false, reason: "malformed credential" };
+  const v = await verifyEnrolmentResponse(r, { ...w, code_sha256: "", status: "OPEN" });
+  if (!v.ok) return { ok: false, reason: `the post-quantum key did not verify (${v.reason})` };
+  if (!isAkpKeyB64(v.publicKey)) return { ok: false, reason: "the second leg must be a post-quantum (ML-DSA) key: this one is not" };
+  if (v.backupEligible) return { ok: false, reason: "the post-quantum leg must stay on this device (it says it can be synced)" };
+  if (passkeyById(db, v.credentialId) || legById(db, v.credentialId)) return { ok: false, reason: "this credential is already registered" };
+  const spki = spkiSha256OfCose(v.publicKey);
+  const bind = pqBindHash(a.partner, v.credentialId, spki);
+  const leg: PqLegRow = { credential_id: v.credentialId, partner_credential_id: a.partner, public_key: v.publicKey, spki_sha256: spki, alg: algOf(v.publicKey), aaguid: v.aaguid, counter: v.counter,
+    rp_id: w.rp_id, origin: w.origin, label: partner.label, binding_json: "{}", enrolled_at: now.toISOString(), status: "ACTIVE", revoked_at: null };
+  // The hardware key signs the binding (its counter moves forward).
+  const hw = await verified(a.partner_binding as AuthenticationResponseJSON, bind, partner);
+  if (!hw.ok) return { ok: false, reason: `the approval passkey's signature binding the post-quantum key does not verify (${hw.reason})` };
+  if (credentialIdOf(a.partner_binding) !== a.partner) return { ok: false, reason: "the binding was not signed by the approval passkey named" };
+  // The new leg signs the same binding, verifying its user as every approval must.
+  if (credentialIdOf(a.pq_binding) !== v.credentialId) return { ok: false, reason: "the binding was not signed by the new post-quantum key" };
+  const pq = await verified(a.pq_binding as AuthenticationResponseJSON, bind, pinned(leg), v.counter);
+  if (!pq.ok) return { ok: false, reason: `the post-quantum key's signature binding it to your passkey does not verify (${pq.reason})` };
+  const uv = uvRefusal(db, authDataOf(a.pq_binding), leg.aaguid);
+  if (uv) return { ok: false, reason: uv };
+  // While a leg is active, a new one needs an active leg's signature over the same binding (or, for a replacement, the
+  // replaced leg's own).
+  const active = db.prepare("SELECT * FROM pq_legs WHERE status = 'ACTIVE'").all() as PqLegRow[];
+  const own = active.find((l) => l.partner_credential_id === a.partner) ?? null;
+  let vouchedBy: string | null = null;
+  if (active.length) {
+    const id = credentialIdOf(a.vouch);
+    const by = id ? active.find((l) => l.credential_id === id) : undefined;
+    if (!by) return { ok: false, reason: own ? "this passkey already has a post-quantum key: it is replaced only with that key's own signature (vouch)" : "a post-quantum key is already active in this company: a new one needs an active post-quantum key's signature (vouch)" };
+    if (own && by.credential_id !== own.credential_id) return { ok: false, reason: "this passkey's post-quantum key is replaced only with that key's own signature, not another's" };
+    const vv = await verified(a.vouch as AuthenticationResponseJSON, bind, pinned(by));
+    if (!vv.ok) return { ok: false, reason: `the vouching post-quantum key's signature does not verify (${vv.reason})` };
+    const vuv = uvRefusal(db, authDataOf(a.vouch), by.aaguid);
+    if (vuv) return { ok: false, reason: vuv };
+    db.prepare("UPDATE pq_legs SET counter = ? WHERE credential_id = ? AND counter <= ?").run(vv.newCounter, by.credential_id, vv.newCounter);
+    vouchedBy = by.credential_id;
+  }
+  leg.counter = pq.newCounter;
+  leg.binding_json = JSON.stringify({ bind_sha256: bind, partner: a.partner_binding, pq: a.pq_binding, ...(a.vouch ? { vouch: a.vouch } : {}) });
+  db.transaction(() => {
+    db.prepare("UPDATE passkeys SET counter = ? WHERE credential_id = ? AND counter <= ?").run(hw.newCounter, a.partner, hw.newCounter);
+    if (own) db.prepare("UPDATE pq_legs SET status = 'REVOKED', revoked_at = ? WHERE credential_id = ?").run(now.toISOString(), own.credential_id);
+    db.prepare(`INSERT INTO pq_legs (credential_id, partner_credential_id, public_key, spki_sha256, alg, aaguid, counter, rp_id, origin, label, binding_json, enrolled_at, status)
+      VALUES (@credential_id, @partner_credential_id, @public_key, @spki_sha256, @alg, @aaguid, @counter, @rp_id, @origin, @label, @binding_json, @enrolled_at, 'ACTIVE')`).run(leg);
+    db.prepare("INSERT OR IGNORE INTO pq_policy (key, value, at) VALUES ('required_since', ?, ?)").run(now.toISOString(), now.toISOString());
+    db.prepare("UPDATE pq_leg_windows SET status = 'USED' WHERE window_id = ?").run(w.window_id);
+    audit(db, "human", "pq_leg.enrolled", leg.credential_id, { partner: a.partner, alg: coseAlgName(leg.alg), aaguid: leg.aaguid, spki_sha256: spki, bind_sha256: bind, label: legLabel(leg), vouched_by: vouchedBy, replaced: own?.credential_id ?? null }, now);
+  })();
+  return { ok: true, credential_id: leg.credential_id, partner_credential_id: a.partner, label: legLabel(leg), replaced: own?.credential_id ?? null };
+}
+
+function algOf(publicKey: string): number {
+  const m = isoCBOR.decodeFirst<Map<number, unknown>>(isoBase64URL.toBuffer(publicKey));
+  return Number(m.get(3));
+}
+
+/** A signature check that never throws: a malformed assertion (from a request body) is refused with its reason. */
+async function verified(response: AuthenticationResponseJSON, sha: string, pk: PasskeyRow, counter = pk.counter): ReturnType<typeof verifyApprovalSignature> {
+  if (!response || typeof response !== "object" || !response.response || typeof response.response !== "object") return { ok: false, reason: "no signature was sent (a WebAuthn assertion)" };
+  try { return await verifyApprovalSignature(response, sha, pk, counter); } catch (e) { return { ok: false, reason: (e instanceof Error ? e.message : String(e)).slice(0, 200) }; }
+}
+
+const authDataOf = (c: unknown): string => String((c as { response?: { authenticatorData?: unknown } } | null)?.response?.authenticatorData ?? "");
+const credentialIdOf = (c: unknown): string | null => (c && typeof c === "object" && typeof (c as { id?: unknown }).id === "string" ? (c as { id: string }).id : null);
+
+/**
+ * At an approval: when the company requires the leg, the hardware key `keyId` must have an active leg, and `pq` must be
+ * that leg's signature over the same terms (its user verified as the company accepts). Answers what to store, or why not.
+ * Nothing is written here: recordPqAssertion stores it once the hardware key's approval is in. `again`: checked once
+ * more at the pay step (the counter it carries was recorded at the approval).
+ */
+export async function checkPqLeg(db: DB, a: { keyId: string | null; termsSha256: string; pq: unknown; again?: boolean }): Promise<{ ok: true; leg: PqLegRow | null; counter: number } | { ok: false; reason: string }> {
+  if (!pqRequired(db)) return a.pq === undefined ? { ok: true, leg: null, counter: 0 } : { ok: false, reason: "a post-quantum signature was sent, but no post-quantum key is bound in this company" };
+  if (a.keyId && legById(db, a.keyId)) return { ok: false, reason: "the post-quantum key alone approves nothing: it signs beside your passkey (Face ID), never instead of it" };
+  const leg = a.keyId ? activeLegOf(db, a.keyId) : null;
+  if (!leg) return { ok: false, reason: "this company requires the post-quantum signature beside the passkey, and this passkey has no post-quantum key bound: bind one with the Purser PQ Authenticator" };
+  if (a.pq === undefined || a.pq === null) return { ok: false, reason: "this company requires two signatures over the terms: your passkey's and your post-quantum key's (Purser PQ Authenticator); the post-quantum one is missing" };
+  if (credentialIdOf(a.pq) !== leg.credential_id) return { ok: false, reason: "the post-quantum signature is not by the key bound to this passkey" };
+  // `again`: the signature stored at the approval, sent once more to pay (its counter is already recorded).
+  const v = await verified(a.pq as AuthenticationResponseJSON, a.termsSha256, pinned(leg), a.again ? 0 : leg.counter);
+  if (!v.ok) return { ok: false, reason: `the post-quantum signature does not verify over these terms (${v.reason})` };
+  const uv = uvRefusal(db, authDataOf(a.pq), leg.aaguid);
+  if (uv) return { ok: false, reason: uv };
+  return { ok: true, leg, counter: v.newCounter };
+}
+
+/** Stores the leg's verified signature beside the approval (the execution guard reads it), and moves its counter. */
+export function recordPqAssertion(db: DB, a: { proposalId: string; termsSha256: string; leg: PqLegRow; pq: unknown; counter: number }, now = new Date()): void {
+  ensurePqLegTables(db);
+  const r = a.pq as AuthenticationResponseJSON;
+  db.transaction(() => {
+    db.prepare("INSERT OR IGNORE INTO pq_leg_assertions (assertion_sha256, proposal_id, credential_id, partner_credential_id, terms_sha256, assertion_json, counter, uv, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(assertionSha256(r), a.proposalId, a.leg.credential_id, a.leg.partner_credential_id, a.termsSha256, JSON.stringify(r), a.counter, uvMethodOf(r.response.authenticatorData) ?? "", now.toISOString());
+    db.prepare("UPDATE pq_legs SET counter = ? WHERE credential_id = ? AND counter <= ?").run(a.counter, a.leg.credential_id, a.counter);
+    audit(db, "human", "pq_leg.signed", a.proposalId, { leg: a.leg.credential_id.slice(0, 12), partner: a.leg.partner_credential_id.slice(0, 12), terms_sha256: a.termsSha256 }, now);
+  })();
+}
+
+/** Removes a leg with its own signature over pqRevokeHash(id). The requirement stays: the passkey approves nothing until a new leg is bound. */
+export async function revokePqLeg(db: DB, a: { credential_id: string; assertion: unknown }, now = new Date()): Promise<{ ok: true; revoked: string } | { ok: false; reason: string }> {
+  const leg = legById(db, a.credential_id);
+  if (!leg || leg.status !== "ACTIVE") return { ok: false, reason: "no such active post-quantum key" };
+  if (credentialIdOf(a.assertion) !== leg.credential_id) return { ok: false, reason: "a post-quantum key is removed only with its own signature" };
+  const v = await verified(a.assertion as AuthenticationResponseJSON, pqRevokeHash(leg.credential_id), pinned(leg));
+  if (!v.ok) return { ok: false, reason: `the post-quantum key's signature removing it does not verify (${v.reason})` };
+  const uv = uvRefusal(db, authDataOf(a.assertion), leg.aaguid);
+  if (uv) return { ok: false, reason: uv };
+  db.transaction(() => {
+    db.prepare("UPDATE pq_legs SET status = 'REVOKED', revoked_at = ?, counter = ? WHERE credential_id = ?").run(now.toISOString(), v.newCounter, leg.credential_id);
+    audit(db, "human", "pq_leg.revoked", leg.credential_id, { partner: leg.partner_credential_id, how: "its own signature" }, now);
+  })();
+  return { ok: true, revoked: leg.credential_id };
+}

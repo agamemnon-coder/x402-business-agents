@@ -33,7 +33,7 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/"(?:Ed25519|ed25519)"/g, () => "Ed25519"],
   [/"rsa"/g, () => "RSA"],
   [/from "@noble\/post-quantum\/ml-dsa\.js"|import\("@noble\/post-quantum\/ml-dsa\.js"\)/g, () => "ML-DSA-65"],
-  [/from "@noble\/([a-z-]+)[^"]*"/g, (m) => (m[1] === "post-quantum" ? "ML-DSA-65" : `unknown noble ${m[1]}`)],
+  [/from "@noble\/([a-z-]+)[^"]*"/g, (m) => (m[1] === "post-quantum" ? "ML-DSA-65" : m[0].includes("@noble/hashes/scrypt") ? "scrypt" : `unknown noble ${m[1]}`)],
   [/\bkeccak256\b/g, () => "Keccak-256"],
   [/\b(?:privateKeyToAccount|signTypedData|recoverTypedDataAddress|secp256k1)\b/g, () => "ECDSA secp256k1"],
   [/\b(?:randomBytes|getRandomValues|randomUUID)\b/g, () => "CSPRNG"],

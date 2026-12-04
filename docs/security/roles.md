@@ -49,6 +49,9 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Reject a held invoice (/try) | `POST /v1/engine/invoices/{id}/reject` | no | yes | yes | no | no | no | never |
 | Start one's own approval passkey | `POST /v1/engine/passkey/start` | no | yes | yes | no | no | no | never |
 | Finish one's own approval passkey | `POST /v1/engine/passkey/finish` | no | yes | yes | no | no | no | never |
+| Start binding one's post-quantum leg to one's passkey (docs/security/pq-passkey.md) | `POST /v1/engine/passkey/pq/start` | no | yes | yes | no | no | no | never |
+| Finish binding one's post-quantum leg (both keys sign the binding) | `POST /v1/engine/passkey/pq/finish` | no | yes | yes | no | no | no | never |
+| Remove a post-quantum leg (only with its own signature) | `POST /v1/engine/passkey/pq/{credential}/revoke` | no | yes | yes | no | no | no | never |
 | Start one's own security key | `POST /v1/engine/security-key/start` | no | yes | yes | no | no | no | never |
 | Finish one's own security key | `POST /v1/engine/security-key/finish` | no | yes | yes | no | no | no | never |
 | File an invoice's payment for approval | `POST /v1/engine/invoices/{id}/pay` | yes | yes | no | no | no | no | propose |

@@ -59,7 +59,7 @@ beforeAll(async () => {
 afterAll(() => c.close());
 
 describe("the route table", () => {
-  it("holds the engine's thirty-two routes, each with what it needs", () => {
+  it("holds the engine's routes, each with what it needs", () => {
     expect(ENGINE_ROUTES.map((r) => `${r.method} ${r.path} ${r.need}`)).toEqual([
       "GET /v1/engine read",
       // 30 Nov: the AP clerk (docs/security/roles.md) uploads too; admin covers ap. The exceptions queue and the clerk's work.
@@ -77,6 +77,10 @@ describe("the route table", () => {
       "GET /v1/engine/proposals/{id}/dossier read",
       "POST /v1/engine/passkey/start approve",
       "POST /v1/engine/passkey/finish approve",
+      // 4 Dec: the post-quantum leg beside the passkey (src/passkey/pqLeg.ts).
+      "POST /v1/engine/passkey/pq/start approve",
+      "POST /v1/engine/passkey/pq/finish approve",
+      "POST /v1/engine/passkey/pq/{credential}/revoke approve",
       // 2 Dec (approver continuity): stopping an approval key; the route checks who (an owner, or an approver past their
       // own cooling-off, for another's key in its cooling-off; the key's own person for their own) and a fresh passkey.
       "POST /v1/engine/passkeys/{credential}/revoke read",
@@ -352,7 +356,7 @@ describe("the cloud's own gates", () => {
   const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file" && r.path !== "/v1/engine/proposals/{id}/bank-file");
 
   it("lets a viewer and a read-only key read, and do nothing else", async () => {
-    expect(posts).toHaveLength(22); // 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
+    expect(posts).toHaveLength(25); // 4 Dec: the post-quantum leg (start, finish, revoke). 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
     for (const key of [viewer, reader]) {
       for (const r of posts) {
         const res = await c.req("POST", at(r.path), { key, body: {} });
@@ -567,7 +571,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(33); // camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(36); // 4 Dec: the post-quantum leg (start, finish, revoke). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });

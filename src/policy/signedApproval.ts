@@ -33,6 +33,7 @@ import { fourEyes } from "./fourEyes.js";
 import { aloneDecision } from "./withinLimit.js";
 import { signedTwoPeople } from "./usualAmount.js";
 import { personName } from "../lib/personName.js";
+import { pqLegRefusal } from "../passkey/pqLegGuard.js";
 
 interface Proposal { proposal_id: string; kind: string; terms_json: string; terms_sha256: string }
 interface Approval { approved_sha256: string; approver: string; method: string; created_at: string }
@@ -261,7 +262,9 @@ export function approvalSignatureRefusal(db: DB, proposalId: string): string | n
     // adopts exactly that payout, and never sends it again on a stopped key (signerStopped, in the executors).
     const status = (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
     const begun = status === "EXECUTING" || status === "EXECUTED" || (status === "FAILED" && payoutUnderWay(db, proposalId) !== null);
-    return passkeyRefusal(db, p, a, !begun);
+    // 4 Dec: once the company bound a post-quantum leg (src/passkey/pqLeg.ts), its stored ML-DSA signature over the same
+    // terms must verify too: the hardware passkey's alone is refused, as the leg's alone is.
+    return passkeyRefusal(db, p, a, !begun) ?? pqLegRefusal(db, proposalId, p.terms_sha256, !begun);
   }
   if (a.method === POLICY_METHOD) {
     const c = policyApprovalCheck(db, proposalId, { signature: true });
