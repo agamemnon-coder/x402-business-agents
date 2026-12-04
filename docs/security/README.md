@@ -128,6 +128,7 @@ Each principle of Airwallex's governance article, mapped to the code line, the t
 | STRIDE threat model | **40** attacks, each with its STRIDE class | Written down | [security.md](../security.md#attackers-and-attacks) |
 | Security mapping to NIST SSDF, OWASP Top 10 for LLM Applications and DORA | **24** controls mapped; mapped, not certified; 10 gaps named | Written down | [SECURITY-MAPPING.md](SECURITY-MAPPING.md) |
 | Security requirements | **8** requirements, each with where it is enforced and tested | Written down | [requirements.md](requirements.md) |
+| The future of Purser Security: research (post-quantum standards, after post-quantum, attackers, regulators) and a ranked plan for the next 36 months | **10** open gaps named and ranked from the repository's own records; a plan in three horizons, every estimate marked as one; not built | Written down, 4 Dec 2026 | [future.md](future.md) |
 | OpenSSF Best Practices | **Silver**, project 16923 (19 Nov 2026) | External: the project's own answers | [openssf-silver.md](openssf-silver.md), [bestpractices.dev](https://www.bestpractices.dev/projects/16923) |
 | Continuity if the maintainer is gone | **4** parts of the plan in place, as the owner reports; one maintainer | Written down | [GOVERNANCE.md](../../GOVERNANCE.md#continuity-if-the-maintainer-is-gone) |
 | Private vulnerability reporting | **3** working days: our aim for answering | Written down | [SECURITY.md](../../SECURITY.md) |
