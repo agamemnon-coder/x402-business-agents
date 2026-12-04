@@ -25,6 +25,7 @@ import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import type { DB } from "../db/open.js";
 import { approvalHashOf, OWNERS_EXECUTE } from "../metal/ownersExecute.js";
 import type { PasskeyRow } from "../passkey/ledger.js";
+import { coseAlgName } from "../passkey/mlDsa.js";
 import { approvalRule, verifyApprovalSignature } from "../passkey/webauthn.js";
 import type { ProofBundle } from "../proof/bundle.js";
 import type { QesAdapter } from "./csc.js";
@@ -56,7 +57,7 @@ export interface PasskeySignatureEvidence {
   credential_id: string;
   rp_id: string;
   origin: string;
-  /** COSE, base64url; alg -7 is ES256, -257 RS256. */
+  /** COSE, base64url; alg -7 is ES256, -257 RS256, -48/-49/-50 ML-DSA-44/65/87 (RFC 9964). */
   public_key: { format: "cose"; cose: string; alg: number | null };
   /** The hash the passkey signed (its challenge): the terms hash, or for an owners' execution the on-chain digest. */
   signed_sha256: string;
@@ -288,7 +289,7 @@ export async function verifyJades(file: unknown): Promise<EidasResult> {
       const row: PasskeyRow = { credential_id: p.credential_id, public_key: p.public_key.cose, counter: 0, transports: null, rp_id: p.rp_id, origin: p.origin, label: "", aaguid: null, registration_json: "", enrolled_at: "", status: "ACTIVE" };
       const response: AuthenticationResponseJSON = { id: p.credential_id, rawId: p.credential_id, type: "public-key", response: { ...p.assertion }, clientExtensionResults: {} };
       const v = await verifyApprovalSignature(response, p.signed_sha256, row, 0, approvalRule(typeof e.terms.kind === "string" ? e.terms.kind : null, p.signed_at));
-      const alg = coseAlg(p.public_key.cose) === -257 ? "RS256" : "ES256";
+      const alg = coseAlgName(coseAlg(p.public_key.cose));
       add(name, v.ok && coseAlg(p.public_key.cose) === p.public_key.alg, !v.ok ? v.reason : coseAlg(p.public_key.cose) !== p.public_key.alg ? "the key's stated algorithm is not its COSE algorithm"
         : `${alg} WebAuthn signature by passkey ${p.credential_id.slice(0, 8)}… over ${p.signed_sha256.slice(0, 12)}…, user verified, for ${p.rp_id} (${p.origin})`);
     }

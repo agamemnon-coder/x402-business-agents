@@ -10,6 +10,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { sha256Hex } from "../lib/terms.js";
 import { CODE_ALPHABET, CODE_LENGTH, normalizeCode } from "./code.js";
+import { COSE_KTY_AKP, isAkpKey, mlDsaKeyOf, mlDsaSpki } from "./mlDsa.js";
 import { sealPasskey } from "./seal.js";
 
 export { normalizeCode };
@@ -153,15 +154,38 @@ export function fingerprintOf(spkiSha256: string): string {
 
 const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
 
-/** SHA-256 of the passkey's public key as SPKI DER, from the COSE key the runner stores (ES256 or RS256). */
+/**
+ * SHA-256 of the passkey's public key as SPKI DER, from the COSE key the runner stores (ES256 or RS256; ML-DSA as
+ * RFC 9881 encodes it, src/passkey/mlDsa.ts).
+ */
 export function spkiSha256OfCose(publicKey: string): string {
   const cose = isoCBOR.decodeFirst<Map<number, number | Uint8Array>>(Buffer.from(publicKey, "base64url"));
   const kty = cose.get(1);
+  if (kty === COSE_KTY_AKP) {
+    const key = mlDsaKeyOf(cose);
+    if (key instanceof Error) throw key;
+    return createHash("sha256").update(mlDsaSpki(key)).digest("hex");
+  }
   let jwk: JsonWebKey;
   if (kty === 2) jwk = { kty: "EC", crv: "P-256", x: b64u(cose.get(-2) as Uint8Array), y: b64u(cose.get(-3) as Uint8Array) };
   else if (kty === 3) jwk = { kty: "RSA", n: b64u(cose.get(-1) as Uint8Array), e: b64u(cose.get(-2) as Uint8Array) };
   else throw new Error(`unsupported passkey key type ${String(kty)}`);
   return createHash("sha256").update(createPublicKey({ key: jwk, format: "jwk" }).export({ type: "spki", format: "der" })).digest("hex");
+}
+
+/**
+ * Whether an active passkey or security key of this ledger is post-quantum (a COSE AKP key, ML-DSA): a Worker then
+ * loads the ML-DSA code before the execution guard, which checks its signature synchronously, may need it.
+ */
+export function hasMlDsaKey(db: DB): boolean {
+  for (const table of ["passkeys", "security_keys"]) {
+    let rows: { public_key: string }[];
+    try { rows = db.prepare(`SELECT public_key FROM ${table} WHERE status = 'ACTIVE'`).all() as { public_key: string }[]; } catch { continue; }
+    for (const r of rows) {
+      try { if (isAkpKey(isoCBOR.decodeFirst<Map<number, unknown>>(Buffer.from(r.public_key, "base64url")))) return true; } catch { /* unreadable: not one */ }
+    }
+  }
+  return false;
 }
 
 export interface PendingPasskey {

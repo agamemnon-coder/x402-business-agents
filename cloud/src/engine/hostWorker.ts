@@ -29,6 +29,8 @@ import { prepareDb } from "../../../src/db/migrate.js";
 import SCHEMA from "../../../src/db/schema.sql";
 import { feedCloud } from "../../../src/engine/feed.js";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
+import { hasMlDsaKey } from "../../../src/passkey/ledger.js";
+import { loadPasskeyMlDsa } from "../../../src/passkey/mlDsa.js";
 import { bankToText, keptAsItActs, standInBank } from "../../../src/engine/standInBank.js";
 // The full task-mandate gate (src/policy/aloneGate.ts), installed as the runner's ledger installs it (src/db/open.ts):
 // a mandate the CFO signed scopes what the agent pays alone here too, instead of the stand-in that refuses every one.
@@ -126,6 +128,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
 
   const db = doDb(storage, "company");
   prepareDb(db, SCHEMA, LEDGER);
+  // A post-quantum (ML-DSA) passkey's signature is checked again synchronously by the execution guard, and a Worker
+  // cannot load code synchronously: load it here, once per isolate, only for a company that has one enrolled.
+  if (hasMlDsaKey(db)) await loadPasskeyMlDsa();
   // Before the engine writes a row: the company's signed audit checkpoints, or off as before (./checkpoints.ts). The
   // secrets are read here and nowhere else; the derived key stays in this isolate's memory.
   // Security review item 4: a start afresh is told to every owner, and each new checkpoint goes to the company's webhook.

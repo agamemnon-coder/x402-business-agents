@@ -11,6 +11,7 @@ import { buildRelayState, stateHash, type RelayState } from "../src/relay/state.
 import { viewKey } from "../src/relay/config.js";
 import { pageResponse, Relay, type Pages, type Sql } from "../worker/src/core.js";
 import { challengeFor } from "../src/passkey/storedSignature.js";
+import { PASSKEY_ALGORITHMS } from "../src/passkey/mlDsa.js";
 
 const RP = "kit11.example.workers.dev";
 const BASE = `https://${RP}`;
@@ -340,7 +341,8 @@ describe("enrolment from the phone", () => {
     expect(await json(ok)).toMatchObject({
       challenge: state.enrolment!.challenge, rp: { id: RP }, user: { id: state.enrolment!.user_id, name: "max" },
       authenticatorSelection: { userVerification: "required" }, attestation: "none",
-      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], excludeCredentials: [],
+      // Post-quantum first (ML-DSA-65, -87, -44), then ES256 and RS256: the order is the preference (src/passkey/mlDsa.ts).
+      pubKeyCredParams: PASSKEY_ALGORITHMS.map((alg) => ({ type: "public-key", alg })), excludeCredentials: [],
     });
     const reg = await post(r, "/api/enrol", { code, credential: { id: "new", rawId: "new", type: "public-key", response: { clientDataJSON: "e30", attestationObject: "AA" }, clientExtensionResults: {} } });
     expect(reg.status).toBe(202);

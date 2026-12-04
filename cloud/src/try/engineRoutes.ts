@@ -38,7 +38,8 @@ export const EXPORT_README = "Purser's sync format, purser.cloud-sync/v1: this t
   + "then the suppliers, invoices, payments, transactions, the ledger's entries and the audit log; each ledger entry and each audit row is chained to the one before it by its hash. "
   + "Test company: made-up data, test money, a simulated bank; nothing real moved. The same records as a PDF a person reads: GET /v1/engine/export.pdf.";
 export const PAY_BODY_MAX_BYTES = 8_000;
-export const CREDENTIAL_MAX_BYTES = 4_096;
+/** Room for a post-quantum passkey's assertion (4 Dec): an ML-DSA-87 signature alone is 6170 base64url characters. */
+export const CREDENTIAL_MAX_BYTES = 7_168;
 export const EXPORT_MAX_BYTES = 5_000_000;
 
 /** One more of something a test company may do only so often in its life; past the limit, a 429 a person can read. */

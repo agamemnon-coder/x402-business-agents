@@ -5,14 +5,17 @@
 // does), making the checks verifyApprovalSignature (src/passkey/webauthn.ts) makes at counter 0, as `npm run verify`
 // does: a passkey assertion (webauthn.get), the challenge equal to the signed hash, the enrolled origin and not inside a
 // frame, the enrolled RP id, user present and user verified, and the signature over the authenticator data and the
-// client data's SHA-256 with the enrolled public key (ES256 or RS256, the two keys enrolment accepts).
-// test/stored-signature.test.ts holds the two verifiers to the same answer on the same inputs.
+// client data's SHA-256 with the enrolled public key (ES256 or RS256; or ML-DSA-44, -65 or -87, a post-quantum passkey
+// as RFC 9964 puts it in COSE, checked with @noble/post-quantum by src/passkey/mlDsa.ts).
+// test/stored-signature.test.ts holds the two verifiers to the same answer on the same inputs. For an ML-DSA passkey,
+// which @simplewebauthn/server cannot check without WebCrypto ML-DSA, verifyApprovalSignature uses this check itself.
 // Nothing runs at import: no key is parsed until a signature is checked.
 
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { APPROVE_TAG, legacyChallengeAllowed, SIGNIN_TAG } from "../lib/challengeDomain.js";
+import { isAkpKey, mlDsaKeyOf, mlDsaVerifies } from "./mlDsa.js";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const B64URL = /^[A-Za-z0-9_-]*$/;
@@ -82,13 +85,26 @@ export interface PinnedKey { credential_id: string; public_key: string; rp_id: s
 const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest();
 
 /** The enrolled COSE key as a node:crypto key, with its algorithm: ES256 (P-256) or RS256, nothing else. */
-function keyOf(cosePublicKey: string): KeyObject {
-  const cose = isoCBOR.decodeFirst<Map<number, number | Uint8Array>>(new Uint8Array(Buffer.from(cosePublicKey, "base64url")));
+function keyOf(cose: Map<number, number | Uint8Array>): KeyObject {
   const b64 = (v: unknown) => Buffer.from(v as Uint8Array).toString("base64url");
   const [kty, alg] = [cose.get(1), cose.get(3)];
   if (kty === 2 && alg === -7 && cose.get(-1) === 1) return createPublicKey({ key: { kty: "EC", crv: "P-256", x: b64(cose.get(-2)), y: b64(cose.get(-3)) }, format: "jwk" });
   if (kty === 3 && alg === -257) return createPublicKey({ key: { kty: "RSA", n: b64(cose.get(-1)), e: b64(cose.get(-2)) }, format: "jwk" });
   throw new Error(`the enrolled key is not ES256 or RS256 (kty ${String(kty)}, alg ${String(alg)})`);
+}
+
+/**
+ * Whether `signature` over `data` is the enrolled key's: an AKP key (kty 7) is ML-DSA and nothing else
+ * (src/passkey/mlDsa.ts); any other key is ES256 or RS256 as before.
+ */
+function signedBy(cosePublicKey: string, data: Buffer, signature: Buffer): boolean {
+  const cose = isoCBOR.decodeFirst<Map<number, number | Uint8Array>>(new Uint8Array(Buffer.from(cosePublicKey, "base64url")));
+  if (isAkpKey(cose)) {
+    const key = mlDsaKeyOf(cose);
+    if (key instanceof Error) throw key;
+    return mlDsaVerifies(key, data, signature);
+  }
+  return verify("sha256", data, keyOf(cose), signature);
 }
 
 /**
@@ -126,7 +142,7 @@ export function verifyStoredSignature(response: AuthenticationResponseJSON, sign
     if (!(flags & FLAG_UP)) return no("User not present during authentication");
     if (!(flags & FLAG_UV)) return no("User verification required, but user could not be verified");
     if ((flags & FLAG_BS) && !(flags & FLAG_BE)) return no("the stored authenticator data has impossible backup flags");
-    const ok = verify("sha256", Buffer.concat([auth, sha256(clientBytes)]), keyOf(key.public_key), Buffer.from(r.signature, "base64url"));
+    const ok = signedBy(key.public_key, Buffer.concat([auth, sha256(clientBytes)]), Buffer.from(r.signature, "base64url"));
     return ok ? { ok: true } : no("the signature does not verify");
   } catch (e) {
     return no(((e instanceof Error ? e.message : String(e)) || "the stored signature cannot be checked").slice(0, 240));

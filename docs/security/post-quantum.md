@@ -32,7 +32,7 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | A money row's intent (written per money row) | Ed25519 | Classical, by design (below) |
 | TLS to `kit11` and `purser-try` | X25519MLKEM768 (X25519 + ML-KEM-768, FIPS 203) when the client offers it | Post-quantum hybrid key exchange, [measured](#tls-key-exchange) |
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
-| Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256) | **Classical**: no platform offers a post-quantum passkey yet ([below](#passkeys-not-post-quantum-yet)) |
+| Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256); ML-DSA (RFC 9964) asked for first and verified | **Classical** until platforms ship post-quantum passkeys; Purser's verification is ready ([below](#passkeys-not-post-quantum-yet)) |
 | Web Push, partners' tokens, the testnet chain | ECDH P-256, RSA, secp256k1 | Classical; fixed by the standards and partners ([CBOM](cbom.cdx.json)) |
 
 Every cryptographic asset the code uses, where, and its quantum status: the
@@ -91,7 +91,8 @@ the evidence): `test/audit-checkpoint-pq.test.ts`, `test/audit-pack-pq.test.ts`.
   checkpoint, never per row (the CPU budget, below). A forger of Ed25519 who also writes the ledger could make an intent
   excuse a forged money row appended after the latest checkpoint; every checkpoint already written still holds.
 - **The proof bundle of a /try payment** (`purser.proof-bundle/v1`) carries no signature of ours: its signature is the
-  CFO's passkey (ES256), and the engine's record beside it is checked against its own hashes. The offline receipt
+  CFO's passkey (ES256 today; ML-DSA once a platform makes one, below), and the engine's record beside it is checked
+  against its own hashes. The offline receipt
   verifier (`npm run verify-approval`) stays on Node's own crypto (`test/verify-receipt-deps.test.ts`).
 - Someone who writes both a company's Durable Object storage and the cloud's D1 and can forge Ed25519 could write a
   whole new chain from its first checkpoint with an ML-DSA-65 key of their own. The customer's copy of each checkpoint
@@ -110,8 +111,9 @@ the lockfile, MIT licence.
   our own runner process and in our own Durable Object, never for an outside caller to time.
 - **Dependencies:** `@noble/hashes`, `@noble/curves` and `@noble/ciphers` 2.4.0, pinned by it.
 - **Loaded lazily:** a dynamic import where Purser Cloud sets a company's checkpoints up, and in Node a synchronous
-  load the first time a checkpoint is signed or a hybrid record verified; nothing else imports it
-  (`test/verify-receipt-deps.test.ts`).
+  load the first time a checkpoint is signed or a hybrid record verified (`test/verify-receipt-deps.test.ts`); for an
+  ML-DSA passkey (4 Dec), a dynamic import where its signature is first checked, or in Node a synchronous load, and
+  never a static import (`src/passkey/mlDsa.ts`, `test/passkey-pq.test.ts`). Nothing else imports it.
 
 ### Size and CPU
 
@@ -163,9 +165,10 @@ Anthropic) are not measured here.
 
 ## Passkeys: not post-quantum yet
 
-Every approval is a WebAuthn passkey signature, ES256 (ECDSA P-256), over the hash of the exact terms. WebAuthn and
-FIDO2 platforms (Apple, Google, Microsoft, security keys) offer no post-quantum algorithm yet, so this cannot be
-changed on our side alone. The risk it leaves:
+Every approval is a WebAuthn passkey signature over the hash of the exact terms. Today that signature is ES256 (ECDSA
+P-256): WebAuthn and FIDO2 platforms (Apple, Google, Microsoft, security keys) do not make post-quantum passkeys yet.
+**Purser's side is ready for the day they do** (4 December 2026, below); what remains is the platforms. Until then,
+the risk is the classical one:
 
 - An approval **expires in minutes** and is used once, so forging one *later* buys nothing: the payment it approved
   has run, and a new payment needs a new signature over new terms, checked live.
@@ -175,12 +178,39 @@ changed on our side alone. The risk it leaves:
   rows: a forged approval written in later does not match a checkpoint that ML-DSA-65 signed. That holds for approvals
   recorded after hybrid checkpoints began (30 November 2026).
 
-**Migration, when platforms ship it.** RFC 9964 (May 2026) registers COSE algorithm identifiers for ML-DSA: **-48**
-(ML-DSA-44), **-49** (ML-DSA-65), **-50** (ML-DSA-87). When authenticators offer one: list it first in
-`pubKeyCredParams` beside ES256 (-7) at enrolment; verify it in the passkey verifier and in `/verify`'s plain-JavaScript
-checks (`src/proof/bundle.ts`); have each person enrol a post-quantum passkey and retire the old one; and, while both
-exist, an approval over a high amount can ask for both. Composite (hybrid) COSE algorithms are still drafts
-(draft-prabel-jose-pq-composite-sigs).
+**Verification is ready.** RFC 9964 (May 2026) puts ML-DSA (FIPS 204) in COSE, and Purser implements exactly that:
+
+- **The key.** COSE key type **AKP** (kty `7`), with `alg` (label 3) **-48** ML-DSA-44, **-49** ML-DSA-65 or **-50**
+  ML-DSA-87, and `pub` (label -1) the FIPS 204 public key of exactly 1312, 1952 or 2592 bytes; a key with `priv`
+  (label -2), another algorithm, another size or another key type claiming ML-DSA is refused
+  (`src/passkey/mlDsa.ts`). Pure ML-DSA with the empty context, never HashML-DSA (RFC 9964 section 5).
+- **Enrolment asks for it first.** Every page that makes an approval passkey or a security key (Purser Cloud's console,
+  `/try`, the relay's enrolment page) lists `pubKeyCredParams` as ML-DSA-65 (-49), ML-DSA-87 (-50), ML-DSA-44 (-48),
+  then ES256 (-7) and RS256 (-257). WebAuthn reads the Relying Party's order as its preference, and a platform skips an
+  algorithm it does not support, so every device today makes ES256 exactly as before, and the first that supports
+  ML-DSA makes an ML-DSA passkey. Where the verifier is ES256 alone (a Purser Cloud sign-in key, the relay's MFA
+  sign-in, the `/try` desk Worker), the page still asks for ES256 alone. An ML-DSA passkey is enrolled with attestation
+  "none" only, as every enrolment asks.
+- **The signature is checked where an ES256 one is.** The same bytes are signed (authenticatorData ‖
+  SHA-256(clientDataJSON)) over the same challenge (SHA-256("purser/approve/v1" ‖ terms_sha256)), with every other
+  check unchanged: the passkey verifier (`src/passkey/webauthn.ts`), the execution guard's synchronous re-check
+  (`src/passkey/storedSignature.ts`), `npm run verify`, and `/verify`'s plain-JavaScript checks of a proof bundle
+  (`src/proof/bundle.ts`: WebCrypto ML-DSA where the browser has it, `@noble/post-quantum` in `npm run
+  verify-bundle`; where neither is there, the signature check fails and says so, never passes). The fingerprint a
+  person compares is SHA-256 of the key's SubjectPublicKeyInfo as RFC 9881 encodes it, which the test checks against
+  RFC 9881's own example. `@simplewebauthn/server` checks ML-DSA only through WebCrypto ML-DSA, which neither Node 22 nor
+  a Worker has, so ML-DSA passkeys take Purser's own path; ES256 and RS256 still go through the library.
+- **Tests** (`test/passkey-pq.test.ts`): a software ML-DSA passkey enrols and approves on the runner and pays in
+  Purser Cloud; one changed cent, another key, a COSE key that is not what it says, a counter going back and a missing
+  library are each refused; ES256 flows are unchanged beside it.
+
+**What remains.** The platforms: when Apple, Google, Microsoft or a security-key maker ships ML-DSA passkeys, each
+person enrols one (the existing key flows: a second key, endorsed by the active one) and retires the ES256 key; while
+both exist, an approval over a high amount can ask for both. Not done here: the offline receipt (`npm run
+verify-approval`) stays ES256 on Node's own crypto, so an approval made with an ML-DSA passkey gets no receipt
+(`src/dossier/dossier.ts` makes them for P-256 keys only; `npm run verify` and the proof bundle check it); an ML-DSA
+key cannot be an on-chain account owner (the contract verifies P-256); and composite (hybrid) COSE algorithms are still
+drafts (draft-prabel-jose-pq-composite-sigs).
 
 ## Harvest now, decrypt later
 

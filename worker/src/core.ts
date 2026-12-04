@@ -1095,8 +1095,10 @@ export class Relay {
       challenge: c.e.challenge,
       rp: { id: c.e.rp_id, name: "Purser for Northwind Outdoor" },
       user: { id: c.e.user_id, name: c.e.user_name, displayName: c.e.user_name },
-      // D20: under MFA only ES256, the one kind the Worker verifies at sign-in (security review, 1 Nov).
-      pubKeyCredParams: this.opts.mfa ? [{ type: "public-key", alg: -7 }] : [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      // D20: under MFA only ES256, the one kind the Worker verifies at sign-in (security review, 1 Nov). Otherwise in
+      // order of preference: ML-DSA-65, -87, -44 (post-quantum, RFC 9964; the runner verifies them), then ES256 and
+      // RS256; a phone skips any it does not support (src/passkey/mlDsa.ts PASSKEY_ALGORITHMS).
+      pubKeyCredParams: this.opts.mfa ? [{ type: "public-key", alg: -7 }] : [-49, -50, -48, -7, -257].map((alg) => ({ type: "public-key", alg })),
       timeout: 120_000,
       attestation: "none",
       authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
