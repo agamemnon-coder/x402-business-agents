@@ -11,7 +11,7 @@ import { ml_kem1024 } from "@noble/post-quantum/ml-kem.js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CRYPTO_ALLOW_LIST, CRYPTO_DISABLE_ENV, cryptoAllowList, cryptoRefusal, KNOWN_SCHEMES, setCryptoOverride } from "../src/config/cryptoAgility.js";
 import { openWithRecipient, openWithRecipientAsync, parseEnvelope, sealToRecipient, sealToRecipientAsync, type RecipientSecret, type SealInput } from "../src/crypto/pqenc/envelope.js";
-import { HQC_256_V5_1, HQC_V51, hqcKem, type HqcId } from "../src/crypto/pqenc/hqc.js";
+import { HQC_256_V5_1, HQC_LIBRARY, HQC_SPEC, HQC_V51, hqcKem, type HqcId } from "../src/crypto/pqenc/hqc.js";
 import { generateRecipient, generateRecipientAsync, parsePublicKeyFile, parseSecretKeyFile, parseSecretKeyFileAsync, publicKeyFile, secretKeyFile } from "../src/crypto/pqenc/keys.js";
 import { combineFamilies, isAsyncKem, KemError, X_WING, type Kem } from "../src/crypto/pqenc/kems.js";
 import { PqEncError, resolveSuite, SUITE_TWO_FAMILY, SUITE_X_WING, SUITE_X_WING_HQC_V51, SUITES, type SuiteOptions } from "../src/crypto/pqenc/suites.js";
@@ -247,5 +247,15 @@ describe("archive compatibility: the standard's id is added beside the pre-stand
   it("combineFamilies takes an asynchronous second family and keeps the synchronous one synchronous", () => {
     expect(isAsyncKem(combineFamilies(X_WING, HQC_256_V5_1))).toBe(true);
     expect(isAsyncKem(combineFamilies(X_WING, FIPS207_STAND_IN))).toBe(false);
+  });
+});
+
+describe("what the HQC code says it implements", () => {
+  it("names the specification of its known answers and the library package.json pins, and never FIPS 207", () => {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { dependencies: Record<string, string> };
+    expect(HQC_LIBRARY).toBe(`@webpqc/hqc ${pkg.dependencies["@webpqc/hqc"]}`);
+    expect(HQC_SPEC).toMatch(/^HQC specification v5\.1 /);
+    expect(HQC_SPEC).toContain("not FIPS 207");
+    expect((JSON.parse(readFileSync(new URL("fixtures/hqc/kat-v5.1.json", import.meta.url), "utf8")) as { source: string }).source).toContain("HQC specification v5.1");
   });
 });

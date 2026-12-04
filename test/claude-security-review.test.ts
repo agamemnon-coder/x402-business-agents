@@ -73,7 +73,8 @@ describe("the AI security review", () => {
     expect(args).toContain("--permission-mode default\n");
     const denied = /--disallowedTools (\S+)/.exec(args)![1]!.split(",");
     for (const t of ["Edit", "MultiEdit", "Write", "NotebookEdit", "WebFetch", "WebSearch"]) expect(denied).toContain(t);
-    expect(Number(/--max-turns (\d+)/.exec(args)![1])).toBeLessThanOrEqual(30);
+    // 40 since 4 Dec 2026 (#555, about 1,300 files: the review finished, finding nothing, in 32 turns and failed on 30).
+    expect(Number(/--max-turns (\d+)/.exec(args)![1])).toBeLessThanOrEqual(40);
     expect(job["timeout-minutes"]).toBeLessThanOrEqual(30);
     expect(comment["timeout-minutes"]).toBeLessThanOrEqual(5);
   });

@@ -8,9 +8,9 @@ import { openDb, type DB } from "../src/db/open.js";
 import { pushPayloadRefusal, PUSH_FIELDS } from "../src/lib/pushPayload.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { createProposal, nextProposalId } from "../src/policy/approvals.js";
-import { confirmSecondChannel, notifySecondDevices, registerSecondDevice, SECOND_CHANNEL_KEY, signedNoticeByRef, verifyNotice } from "../src/policy/secondChannel.js";
+import { confirmSecondChannel, notifySecondDevices, openSecondDeviceWindow, registerSecondDevice, requestSecondDeviceWindow, SECOND_CHANNEL_KEY, signedNoticeByRef, verifyNotice } from "../src/policy/secondChannel.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { approveSigned, cosePublicKeyOf, TEST_ORIGIN, TEST_RP } from "./support/signedApproval.js";
+import { approveSigned, cosePublicKeyOf, TEST_ORIGIN, TEST_RP, testPasskey } from "./support/signedApproval.js";
 
 const T0 = new Date("2026-12-04T09:00:00Z");
 const at = (min: number) => new Date(T0.getTime() + min * 60_000);
@@ -65,7 +65,11 @@ describe("a push payload carries no amount, payee or IBAN", () => {
     createProposal(db, { terms, createdBy: "treasury" }, T0);
     approveSigned(db, id, T0);
     const dev = new FakeAuthenticator();
-    registerSecondDevice(db, { credentialId: dev.credentialId, person: "cfo", label: "cfo's iPad", publicKey: cosePublicKeyOf(dev), rpId: TEST_RP, origin: TEST_ORIGIN, push: { endpoint: "https://web.push.apple.com/QGx3", keys: { p256dh: "B".repeat(87), auth: "A".repeat(22) } } }, "human", T0);
+    // Since review-fixes a device enrols only inside a window the CFO's own passkey opened, signing its challenge.
+    const req = requestSecondDeviceWindow(db, "human", T0);
+    const sign = (a: FakeAuthenticator, challenge: string, counter: number) => a.sign({ challenge, origin: TEST_ORIGIN, rpId: TEST_RP, counter });
+    const win = openSecondDeviceWindow(db, { windowId: req.window_id, response: sign(testPasskey(db, "cfo", T0), req.challenge, 90) }, "human", T0);
+    registerSecondDevice(db, { windowId: win.window_id, credentialId: dev.credentialId, person: "cfo", label: "cfo's iPad", publicKey: cosePublicKeyOf(dev), rpId: TEST_RP, origin: TEST_ORIGIN, push: { endpoint: "https://web.push.apple.com/QGx3", keys: { p256dh: "B".repeat(87), auth: "A".repeat(22) } }, response: sign(dev, win.challenge, 1) }, "human", T0);
     const sent: string[] = [];
     const { challenge } = await notifySecondDevices(db, id, { send: async (_s, payload) => { sent.push(payload); return 201; }, seed: SEED, now: at(1) });
     expect(sent).toHaveLength(1);

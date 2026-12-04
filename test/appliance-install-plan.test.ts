@@ -12,18 +12,17 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const ROOT = process.cwd();
-// The tool's name goes to the shell as an argument ("$1"), never into the command text.
-const has = (cmd: string) => spawnSync("sh", ["-c", 'command -v "$1"', "sh", cmd]).status === 0;
+// Whether a tool is on PATH, looked up without a shell.
+const has = (cmd: string) => (process.env.PATH ?? "").split(":").some((d) => d && existsSync(join(d, cmd)));
 const made: string[] = [];
 const temp = (p: string) => { const d = mkdtempSync(join(tmpdir(), p)); made.push(d); return d; };
 afterEach(() => { for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
 const GiB = 1024 ** 3;
-// No command text is built from a path (CodeQL js/shell-command-constructed-from-input): a script runs as a program with
-// its arguments as an array, and a function of lib.sh through a fixed shell line that takes everything as "$@".
+// No shell command is built (CodeQL js/shell-command-constructed-from-input): every program runs with its arguments as
+// an array, and a function of lib.sh through test/support/appliance-lib-call.sh, which sources it and calls the function.
 const exec = (file: string, args: string[], cwd = ROOT) => spawnSync(file, args, { cwd, encoding: "utf8", env: process.env });
-const LIB_SH = join(ROOT, "appliance/scripts/lib.sh");
-const libCall = (fn: string, ...args: string[]) => spawnSync("bash", ["-c", '. "$1"; shift; "$@"', "bash", LIB_SH, fn, ...args], { cwd: ROOT, encoding: "utf8", env: process.env });
+const libCall = (fn: string, ...args: string[]) => exec(join(ROOT, "test/support/appliance-lib-call.sh"), [fn, ...args]);
 
 interface Planned { type: string; label: string; raw_size: number; activity: string }
 function plan(disk: string, defs: string, empty: string): Planned[] {

@@ -14,7 +14,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CRYPTO_ALLOW_LIST, CRYPTO_DISABLE_ENV, cryptoRefusal, KNOWN_SCHEMES, setCryptoOverride } from "../src/config/cryptoAgility.js";
 import { ARTIFACT_SIGNATURES, artifactSignatureRefusal } from "../src/crypto/artifactSignature.js";
 import {
-  FALCON_512, FALCON_512_ROUND3, falconFramed, falconVerify, formatFalconSignatureFile, loadFalcon, signFalconArtifact, signFalconOffline, verifyFalconSignatureFile,
+  FALCON_512, FALCON_512_ROUND3, FALCON_SPEC, falconFramed, falconVerify, formatFalconSignatureFile, loadFalcon, signFalconArtifact, signFalconOffline, verifyFalconSignatureFile,
 } from "../src/crypto/falcon.js";
 import {
   LEGS, SEAL_ENV, SUITE_FALCON_R3, SUITE_FN_DSA, SUITE_FULL, SUITES, sealKeysFromEnv, sealKeysFromSeeds, sealRoot, sealTrustOf, subjectOfRecord, verifySeal,
@@ -229,4 +229,12 @@ describe("the anchor seal's four-leg suite with Falcon-512 round 3", () => {
     expect(SEAL_ENV.falcon512Round3).toBe("PURSER_SEAL_FALCON_512_ROUND3_KEY");
     await expect(sealKeysFromEnv({ ...env, [SEAL_ENV.falcon512Round3]: Buffer.from(sk.subarray(1)).toString("base64url") })).rejects.toThrow(/1281 bytes/);
   }, SLOW);
+});
+
+describe("what the Falcon code says it implements", () => {
+  it("names the round 3 specification its known answers come from, and never FIPS 206", () => {
+    expect(FALCON_SPEC).toMatch(/^Falcon round 3 specification v1\.2 /);
+    expect(FALCON_SPEC).toContain("not FIPS 206");
+    expect(KAT.package.url).toMatch(/round-3\/submissions\/Falcon-Round3\.zip$/);
+  });
 });

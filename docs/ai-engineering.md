@@ -87,7 +87,8 @@ one comment on the pull request, replaced on each push.
   API check pinged a retired model, the Claude 3.5 Haiku snapshot of October 2024, written into its code, with this
   repository's key whatever model it was told to use; when that ping failed, it turned its false-positive filter off
   without a word, so the false-positive rules were never applied. Anthropic told the owner about the requests.
-- **Bounded:** at most 30 turns and 30 minutes a run.
+- **Bounded:** at most 40 turns and 30 minutes a run (40 since 4 December 2026: on a pull request of about 1,300 files the
+  review finished, finding nothing, in 32 turns and the job failed on the old 30).
 
 The whole story, and its limits: [security/ai-security-review.md](security/ai-security-review.md).
 
