@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# A device-lost report delivered over the N2 link (src/notary/revocation.ts) is checked as soon as it lands.
+[Unit]
+Description=Purser OS: watch for a device-lost report
+
+[Path]
+PathExists=/run/purser-notary/lost.json
+
+[Install]
+WantedBy=paths.target

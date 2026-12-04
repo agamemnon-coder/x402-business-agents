@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# Ask the TPM for a fresh quote for N1 (the nonce comes over the N2 link; this unit is the local "now" button).
+[Unit]
+Description=Purser OS: remote attestation quote
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'mkdir -p /var/lib/purser/attest && n=$(od -An -tx1 -N32 -v /dev/urandom | tr -d " \n") && /usr/libexec/purser/purser-attest quote "$n" >/var/lib/purser/attest/evidence.json'
+PrivateNetwork=yes

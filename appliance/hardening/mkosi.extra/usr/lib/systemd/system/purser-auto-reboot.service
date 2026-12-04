@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# GrapheneOS-style auto reboot: after AUTO_REBOOT_HOURS (Settings, Security Center; default 18) with nobody signed in
+# to an unlocked session, reboot, so the disk key and every unsealed key leave memory (appliance/hardening/src/graphene.ts).
+[Unit]
+Description=Purser OS: reboot after a long time locked
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-hardening auto-reboot
+PrivateNetwork=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/purser-hardening
+RuntimeDirectory=purser-hardening
+RuntimeDirectoryPreserve=yes

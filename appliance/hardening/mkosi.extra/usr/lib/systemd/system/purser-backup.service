@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# The encrypted backup (appliance/hardening/src/backup.ts): restic to the backup stick, the repository password from a
+# TPM-sealed credential that systemd decrypts for this unit only. Started from the Security Center or by its timer.
+[Unit]
+Description=Purser OS: encrypted backup (restic)
+RequiresMountsFor=/run/purser-backup/target
+
+[Service]
+Type=oneshot
+LoadCredentialEncrypted=purser-backup.password:/etc/credstore.encrypted/purser-backup.password
+ExecStart=/usr/libexec/purser/purser-hardening backup
+PrivateNetwork=yes
+CacheDirectory=purser-backup
+StateDirectory=purser/backup
+ProtectSystem=strict
+ReadWritePaths=/run/purser-backup/target /var/lib/purser/backup
+ReadOnlyPaths=/home /etc/purser
+Nice=10
+IOSchedulingClass=idle

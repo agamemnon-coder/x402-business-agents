@@ -1,0 +1,71 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Purser OS rescue (appliance/hardening/rescue; docs/security/purser-os-hardening.md, 11). Holds no key: when a step
+# needs the disk open, systemd-cryptsetup asks the owner for the recovery key on this console, and the key never leaves
+# the kernel's keyring. Nothing written to the stick is secret (logs only, and only what the owner asks for).
+#
+#   purser-rescue check            the ESP's UKIs and boot counters, the LUKS2 header (key slot types, no secrets),
+#                                  the verity of each /usr slot, then (recovery key) fsck of the state partition, read-only
+#   purser-rescue rollback         mark the newest UKI bad (boot counter +0): systemd-boot then starts the previous slot
+#   purser-rescue export-logs      (recovery key) copy the journal, read-only, to the stick's LOGS partition
+#   purser-rescue re-enrol         (recovery key) after a motherboard or TPM change: a new TPM2+PIN key slot under the
+#                                  signed PCR 11 policy, the old TPM slot wiped
+set -euo pipefail
+ESP="${PURSER_RESCUE_ESP:-/run/purser-rescue/esp}"
+ROOT_PART="${PURSER_RESCUE_ROOT:-/dev/disk/by-partlabel/purser-appliance-root}"
+ESP_PART="${PURSER_RESCUE_ESP_PART:-/dev/disk/by-partlabel/purser-esp}"
+LOGS="${PURSER_RESCUE_LOGS:-/run/purser-rescue/logs}"
+say() { printf 'purser-rescue: %s\n' "$*"; }
+die() { printf 'purser-rescue: REFUSED: %s\n' "$*" >&2; exit 1; }
+
+mount_esp() {
+    [ -n "${PURSER_RESCUE_ESP:-}" ] && return 0
+    mkdir -p "$ESP"; mountpoint -q "$ESP" || mount -o ro "$ESP_PART" "$ESP"
+}
+ukis() { find "$ESP/EFI/Linux" -maxdepth 1 -name 'purser-appliance_*.efi' -printf '%f\n' | sort -V; }
+version_of() { sed -E 's/^purser-appliance_([0-9.]+)(\+[0-9]+(-[0-9]+)?)?\.efi$/\1/' <<<"$1"; }
+open_root() {
+    [ -e /dev/mapper/purser-rescue-root ] || systemd-cryptsetup attach purser-rescue-root "$ROOT_PART" - recovery-key-only,readonly ||
+        die "the state partition did not open (recovery key)"
+}
+
+case "${1:-}" in
+check)
+    mount_esp
+    say "UKIs on the ESP (boot counting: +LEFT-DONE means on trial; +0 means marked bad):"
+    ukis | sed 's/^/  /'
+    say "LUKS2 key slots (types only):"
+    cryptsetup luksDump "$ROOT_PART" 2>/dev/null | sed -n 's/^\s*\([0-9]\+\): \(luks2\|systemd-tpm2\|systemd-recovery\|systemd-fido2\)$/  \1 \2/p;/^Tokens:/,/^Digests:/p' | head -40 || say "  (no LUKS2 header readable)"
+    for p in /dev/disk/by-partlabel/purser-appliance_*; do [ -e "$p" ] && say "  partition $(basename "$p")"; done
+    if [ "${2:-}" = --fsck ]; then open_root; fsck -n /dev/mapper/purser-rescue-root || true; fi
+    ;;
+rollback)
+    mount_esp
+    [ -n "${PURSER_RESCUE_ESP:-}" ] || mount -o remount,rw "$ESP"
+    mapfile -t list < <(ukis)
+    [ "${#list[@]}" -ge 2 ] || die "there is no previous slot to roll back to"
+    newest="${list[-1]}"
+    base="purser-appliance_$(version_of "$newest")"
+    [ "$newest" != "$base+0.efi" ] || die "$newest is already marked bad"
+    mv "$ESP/EFI/Linux/$newest" "$ESP/EFI/Linux/$base+0.efi"
+    sync
+    say "marked $base bad; the next boot starts $(version_of "${list[-2]}"). The version floor is not lowered: the newer release can be installed again."
+    ;;
+export-logs)
+    open_root
+    mkdir -p /run/purser-rescue/state && mount -o ro /dev/mapper/purser-rescue-root /run/purser-rescue/state
+    mkdir -p "$LOGS"
+    journalctl -D /run/purser-rescue/state/var/log/journal --no-pager -o export >"$LOGS/journal-$(date -u +%Y%m%dT%H%M%SZ).export"
+    say "the journal is in $LOGS (it names units and events; it holds no key)"
+    ;;
+re-enrol)
+    pub=/run/purser-rescue/usr/lib/purser/tpm2-pcr-public-key.pem
+    mkdir -p /run/purser-rescue/usr && mount -o ro "$(ls /dev/disk/by-partlabel/purser-appliance_* | grep -v verity | tail -1)" /run/purser-rescue/usr 2>/dev/null || true
+    [ -f "$pub" ] || die "the installed /usr's PCR public key was not found"
+    say "type the recovery key when asked, then choose the new disk PIN"
+    systemd-cryptenroll "$ROOT_PART" --wipe-slot=tpm2 --tpm2-device=auto --tpm2-with-pin=yes \
+        --tpm2-public-key="$pub" --tpm2-public-key-pcrs=11
+    say "re-enrolled: the next boot asks for the new PIN; run purser-totp-enrol and purser-attest enrol again there"
+    ;;
+*) echo "usage: purser-rescue check [--fsck] | rollback | export-logs | re-enrol" >&2; exit 2 ;;
+esac

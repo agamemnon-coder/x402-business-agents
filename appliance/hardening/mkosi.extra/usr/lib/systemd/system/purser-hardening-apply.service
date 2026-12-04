@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Purser OS hardening: render Lockdown Mode, the per-app network files and the auto-reboot setting from
+# /etc/purser/settings/hardening.json (or the strict defaults) at every boot, and load the per-app nftables table.
+[Unit]
+Description=Purser OS hardening: apply the hardening settings
+After=purser-settings-apply.service nftables.service
+Before=purser-shell.service greetd.service usbguard.service
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/purser/purser-hardening apply
+PrivateNetwork=yes
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

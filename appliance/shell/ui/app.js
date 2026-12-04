@@ -24,6 +24,7 @@
       openCloud: "Open Purser Cloud", noHost: "No Purser Cloud host is set (Settings, Network).", egressNote: "The kiosk's only way out is purser-egress: CONNECT to this host on 443, nothing else. Close the window (Ctrl+W) to come back here.",
       notaryLede: "Notary N2 co-signs approvals with its sealed Ed25519 + ML-DSA-65 key. It listens nowhere: it dials out to N1.", service: "Service", keyFp: "Public key", recent: "Recent co-signatures (read-only, from its log)",
       when: "When", company: "Company", request: "Request", terms: "Terms SHA-256", none: "None yet",
+      freshness: "Freshness", rebuilt: "Independently rebuilt", freshUntil: "Signed timestamp valid until", freshNone: "No signed timestamp checked yet",
       updLede: "A/B slots: the new version boots on trial and falls back by itself. Installing always needs the operator.", current: "Current", previous: "Previous", floor: "Version floor", channel: "Channel",
       lastCheck: "Last check", available: "Available", verification: "Verification", checkNow: "Check now", installNote: "Install as operator on tty2: run0 purser-update <release directory>.",
       slh: "SLH-DSA-SHA2-192s over SHA256SUMS", hss: "HSS/LMS", hssNote: "Checked at install from a stick (install.sh); not on the device: Fedora 45's OpenSSL has no LMS.",
@@ -76,6 +77,7 @@
       openCloud: "Purser Cloud openen", noHost: "Er is geen Purser Cloud-host ingesteld (Instellingen, Netwerk).", egressNote: "De enige weg naar buiten voor de kiosk is purser-egress: CONNECT naar deze host op 443, verder niets. Sluit het venster (Ctrl+W) om hier terug te komen.",
       notaryLede: "Notaris N2 ondertekent goedkeuringen mee met zijn verzegelde Ed25519 + ML-DSA-65-sleutel. Hij luistert nergens: hij belt uit naar N1.", service: "Dienst", keyFp: "Publieke sleutel", recent: "Recente medeondertekeningen (alleen-lezen, uit het logboek)",
       when: "Wanneer", company: "Bedrijf", request: "Verzoek", terms: "Voorwaarden SHA-256", none: "Nog geen",
+      freshness: "Versheid", rebuilt: "Onafhankelijk herbouwd", freshUntil: "Ondertekend tijdstempel geldig tot", freshNone: "Nog geen ondertekend tijdstempel gecontroleerd",
       updLede: "A/B-slots: de nieuwe versie start op proef en valt zelf terug. Installeren vraagt altijd de operator.", current: "Huidig", previous: "Vorige", floor: "Versievloer", channel: "Kanaal",
       lastCheck: "Laatste controle", available: "Beschikbaar", verification: "Verificatie", checkNow: "Nu controleren", installNote: "Installeren als operator op tty2: run0 purser-update <releasemap>.",
       slh: "SLH-DSA-SHA2-192s over SHA256SUMS", hss: "HSS/LMS", hssNote: "Gecontroleerd bij installatie vanaf een stick (install.sh); niet op het apparaat: OpenSSL in Fedora 45 kent geen LMS.",
@@ -379,6 +381,14 @@
   // Screens
   var main = document.getElementById("main");
   var ROUTES = ["home", "approvals", "guard", "defense", "ask", "notary", "fleet", "updates", "keys", "activity", "repo", "admin", "settings"];
+  // Screens from other parts of Purser OS (appliance/hardening/ui/security.js: the Security Center), each with its own
+  // words, the settingsd reads it needs and its view; drawn with this file's helpers, under the same CSP.
+  var EXTRA = {};
+  (window.PurserExtraScreens || []).forEach(function (x) {
+    if (!/^[a-z]+$/.test(x.id) || ROUTES.indexOf(x.id) >= 0) return;
+    EXTRA[x.id] = x; ROUTES.push(x.id);
+    ["en", "nl"].forEach(function (l) { var w = (x.words && x.words[l]) || {}; Object.keys(w).forEach(function (k) { if (!(k in T[l])) T[l][k] = w[k]; }); });
+  });
   function route() { var m = /^#\/([a-z]+)(?:\/([a-z]+))?/.exec(location.hash); return { page: m && ROUTES.indexOf(m[1]) >= 0 ? m[1] : "home", sub: (m && m[2]) || "" }; }
 
   function tile(key, label, value, detail, c) {
@@ -556,7 +566,10 @@
       h("div", { class: "three" },
         tile("cur", t("current"), u.current || "—", (u.slots || []).filter(function (s) { return s.version === u.current; }).map(function (s) { return s.tries; })[0] || "", u.current ? "ok" : "unknown"),
         tile("prev", t("previous"), u.previous ? u.previous.version : "—", u.previous ? u.previous.tries : "", u.previous ? "info" : "unknown"),
-        tile("floor", t("floor"), u.floor || "—", t("channel") + ": " + (u.channel || "stable"), "info")),
+        tile("floor", t("floor"), u.floor || "—", t("channel") + ": " + (u.channel || "stable"), "info"),
+        // appliance/hardening: the release's signed timestamp (TUF-style freshness), as purser-update-verify last saw it.
+        tile("fresh", t("freshness"), u.freshness ? (u.freshness.ok ? "v" + u.freshness.version + " · " + u.freshness.days_left + " d" : u.freshness.code) : "—", u.freshness ? (u.freshness.ok ? t("freshUntil") + " " + String(u.freshness.expires).slice(0, 10) : u.freshness.reason) : t("freshNone"), u.freshness ? (u.freshness.ok ? (u.freshness.days_left < 3 ? "warn" : "ok") : "bad") : "unknown"),
+        tile("rebuilt", t("rebuilt"), u.rebuild ? (u.rebuild.rebuilt ? t("yes") : t("no")) : "—", u.rebuild ? u.rebuild.detail : "", u.rebuild ? (u.rebuild.rebuilt ? "ok" : "warn") : "unknown")),
       gh,
       h("div", { class: "two", style: "margin-top:18px" },
         h("div", { class: "card" }, h("h2", { text: t("lastCheck") + " · release host / USB" }),
@@ -963,6 +976,7 @@
   // Frame, navigation, refresh
   var rail = document.getElementById("rail");
   var GROUPS = [["gOverview", ["home", "approvals"]], ["gSecurity", ["guard", "defense", "ask"]], ["gMachine", ["notary", "fleet", "updates", "keys", "activity"]], ["gOrg", ["repo", "admin"]]];
+  Object.keys(EXTRA).forEach(function (id) { GROUPS.forEach(function (g) { if (g[0] === EXTRA[id].group) g[1].push(id); }); });
   function drawRail(page) {
     fill(rail, GROUPS.map(function (g) { return [h("div", { class: "rg", text: t(g[0]) }), g[1].map(function (r) { return h("a", { href: "#/" + r, "aria-current": r === page ? "page" : null }, icon(r), t(r)); })]; }),
       h("div", { class: "spacer" }), h("a", { href: "#/settings", "aria-current": page === "settings" ? "page" : null }, icon("settings"), t("settings")),
@@ -988,6 +1002,8 @@
     home: ["status", "guard", "repo", "health", "updates", "fleet"], approvals: ["settings"], guard: ["guard"], defense: ["defense"], ask: ["assistant"],
     notary: ["notary"], fleet: ["fleet"], updates: ["updates"], keys: ["keys"], activity: ["activity"], repo: ["repo"], admin: ["admin"], settings: ["settings"],
   };
+  Object.keys(EXTRA).forEach(function (id) { NEED[id] = EXTRA[id].need; });
+  var API = { h: h, fill: fill, t: t, icon: icon, tile: tile, kvs: kvs, act: act, read: read, post: post, authDialog: authDialog };
   var seq = 0;
   function show() {
     var r = route(), my = ++seq;
@@ -1000,7 +1016,7 @@
       drawTop(cache.status);
       var v = r.page === "home" ? viewHome(d, res[1], res[2], res[3], res[4], res[5]) : r.page === "approvals" ? viewApprovals(d) : r.page === "guard" ? viewGuard(d) : r.page === "defense" ? viewDefense(d) : r.page === "ask" ? viewAsk(d)
         : r.page === "notary" ? viewNotary(d) : r.page === "fleet" ? viewFleet(d) : r.page === "updates" ? viewUpdates(d) : r.page === "keys" ? viewKeys(d) : r.page === "activity" ? viewActivity(d)
-          : r.page === "repo" ? viewRepo(d) : r.page === "admin" ? viewAdmin(d) : viewSettings(r.sub, d);
+          : r.page === "repo" ? viewRepo(d) : r.page === "admin" ? viewAdmin(d) : EXTRA[r.page] ? EXTRA[r.page].view(API, res) : viewSettings(r.sub, d);
       fill(main, v);
       main.classList.remove("enter"); void main.offsetWidth; main.classList.add("enter");
       if (r.page === "home") mount3d();

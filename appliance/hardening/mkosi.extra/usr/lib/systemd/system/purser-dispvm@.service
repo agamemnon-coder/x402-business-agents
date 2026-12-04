@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# One Purser DisposableVM (appliance/hardening/src/dispvm.ts): Firecracker under its jailer (the research sandbox's
+# pinned release), chroot /run/purser-dispvm/jail/firecracker/%i/root, user purser-dispvm. The jail holds exactly the
+# kernel and root image (bind-mounted read-only), the input (read-only), the output device and the VM config: no
+# network device, no vsock, no host directory. The VM converts once and powers off; RuntimeMaxSec kills it otherwise.
+# Its jail is deleted by purser-hardening after the result is read, and by ExecStopPost here in any case.
+[Unit]
+Description=Purser DisposableVM %i
+Requires=dev-kvm.device
+After=dev-kvm.device
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c 'set -e; r=/run/purser-dispvm/jail/firecracker/%i/root; for f in vmlinux rootfs.erofs; do : >"$r/$f"; mount --bind -o ro /usr/lib/purser/dispvm/vm/$f "$r/$f"; done; chown purser-dispvm:purser-dispvm "$r/output.img"; chgrp purser-dispvm "$r/input.img" "$r/vm-config.json"'
+ExecStart=/usr/lib/purser/dispvm/bin/jailer --id %i --exec-file /usr/lib/purser/dispvm/bin/firecracker \
+    --uid ${DISPVM_UID} --gid ${DISPVM_GID} --chroot-base-dir /run/purser-dispvm/jail \
+    -- --config-file /vm-config.json --no-api --level Error
+ExecStopPost=/bin/sh -c 'r=/run/purser-dispvm/jail/firecracker/%i/root; umount -l "$r/vmlinux" "$r/rootfs.erofs" 2>/dev/null; true'
+EnvironmentFile=/run/purser-dispvm/ids.env
+Restart=no
+RuntimeMaxSec=90
+MemoryMax=1536M
+CPUQuota=100%
+TasksMax=32
+KillMode=control-group
+PrivateNetwork=yes
+IPAddressDeny=any
+ProtectHome=yes
+InaccessiblePaths=-/home -/root -/var/lib/purser/vault -/var/lib/purser/notary -/etc/credstore.encrypted -/var/lib/systemd/credential.secret -/etc/purser/settings
+NoNewPrivileges=no
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+LockPersonality=yes
+SystemCallArchitectures=native

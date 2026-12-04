@@ -1,0 +1,70 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Enrol the boot TOTP (appliance/hardening/src/totp.ts explains the scheme; docs/security/purser-os-hardening.md, 2).
+# Run once, as root on the console (run0 purser-totp-enrol), on a boot you trust: after the first boot, and again
+# after a firmware update (PCR 0 then changes, the TPM refuses, and the splash shows no code until you enrol again).
+#
+#   purser-totp-enrol [--pcrs 0,2,7] [--yes]
+#
+# 1. reads the PCRs now, 2. computes the TPM2_PolicyPCR digest over them, 3. makes a new 20-byte secret in tmpfs,
+# 4. defines the NV index with that digest as its ONLY read authorisation (no ownerread, no authread), writes the
+# secret, locks it against writing, 5. shows the secret once (QR code and base32) for your authenticator app, 6. asks
+# you for the app's code and checks it by unsealing through the policy, exactly as the boot will. The secret is then
+# shredded: it exists in the TPM and in your app only.
+set -euo pipefail
+here="$(dirname "$(readlink -f "$0")")"
+# shellcheck source=purser-totp-lib
+. "$here/purser-totp-lib"
+
+pcrs="0,2,7"
+yes=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --pcrs) pcrs="${2:?}"; shift 2 ;;
+    --yes) yes=1; shift ;;
+    *) echo "usage: purser-totp-enrol [--pcrs 0,2,7] [--yes]" >&2; exit 2 ;;
+    esac
+done
+pcrs="$(check_pcrs "$pcrs")" || exit 2
+case ",$pcrs," in *,4,*) echo "note: PCR 4 measures the UKI: every update needs a new enrolment." >&2 ;; esac
+
+umask 077
+work="$(mktemp -d -p "${TOTP_WORK:-/run}" purser-totp.XXXXXX)"
+export TOTP_WORK="$work"
+trap 'shred -u "$work"/secret "$work"/check 2>/dev/null || true; rm -rf "$work"' EXIT
+
+tpm2_pcrread "sha256:$pcrs" -o "$work/pcrs.bin" >/dev/null
+tpm2_createpolicy --policy-pcr -l "sha256:$pcrs" -f "$work/pcrs.bin" -L "$work/policy.digest" >/dev/null
+head -c 20 /dev/urandom >"$work/secret"
+
+# A new enrolment replaces the old one.
+tpm2_nvundefine -C o "$TOTP_NV" >/dev/null 2>&1 || true
+tpm2_nvundefine -C o "$TOTP_PCRS_NV" >/dev/null 2>&1 || true
+tpm2_nvdefine -C o -s 20 -L "$work/policy.digest" -a "ownerwrite|policyread|writedefine" "$TOTP_NV" >/dev/null
+tpm2_nvwrite -C o -i "$work/secret" "$TOTP_NV" >/dev/null
+tpm2_nvwritelock -C o "$TOTP_NV" >/dev/null
+printf '%s' "$pcrs" >"$work/pcrs.txt"
+tpm2_nvdefine -C o -s "$(stat -c %s "$work/pcrs.txt")" -a "ownerwrite|ownerread|authread|authwrite|writedefine" "$TOTP_PCRS_NV" >/dev/null
+tpm2_nvwrite -C o -i "$work/pcrs.txt" "$TOTP_PCRS_NV" >/dev/null
+tpm2_nvwritelock -C o "$TOTP_PCRS_NV" >/dev/null
+
+b32="$(base32 -w0 <"$work/secret" | tr -d '=')"
+uri="otpauth://totp/Purser%20Security%3APurser%20OS%20boot?secret=$b32&issuer=Purser%20Security&algorithm=SHA1&digits=6&period=30"
+echo "Add this to your authenticator app (it is shown once, and never stored on this machine):"
+if command -v qrencode >/dev/null; then qrencode -t ansiutf8 "$uri"; fi
+echo "  secret (base32): $b32"
+echo "  PCRs: sha256:$pcrs"
+
+# The check: unseal through the policy (as the boot does) and compare with the app.
+totp_unseal "$pcrs" "$work/check" || { echo "REFUSED: the TPM did not release the secret through the PCR policy" >&2; exit 1; }
+cmp -s "$work/secret" "$work/check" || { echo "REFUSED: the TPM returned another secret" >&2; exit 1; }
+now="${PURSER_TOTP_NOW:-$(date +%s)}"
+if [ "$yes" = 1 ]; then
+    echo "code now: $(totp_code "$work/check" "$now")"
+else
+    read -r -p "Type the 6-digit code your app shows now: " typed
+    ok=0
+    for t in "$now" $((now - 30)) $((now + 30)); do [ "$typed" = "$(totp_code "$work/check" "$t")" ] && ok=1; done
+    [ "$ok" = 1 ] || { echo "REFUSED: that is not the code: enrol again" >&2; tpm2_nvundefine -C o "$TOTP_NV" >/dev/null 2>&1 || true; exit 1; }
+fi
+echo "enrolled: the boot splash shows this code before the disk PIN from the next boot on."

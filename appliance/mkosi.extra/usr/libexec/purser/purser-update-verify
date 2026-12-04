@@ -138,4 +138,13 @@ if [ -n "$fl" ] && newer "$fl" "$new"; then
     die "version $new is older than $fl, which this machine already ran and blessed (rollback refused)"
 fi
 echo "ok    $cur -> $new (floor ${fl:-none})" >&2
+
+# 6. Freshness (appliance/hardening/src/tuf.ts): timestamp.json, signed with the release key (SLH-DSA) and the
+# timestamp key (Ed25519 + ML-DSA-65), not expired, not older than the last one this machine trusted, naming exactly
+# this SHA256SUMS. Recorded as trusted only at install, never by the metadata check.
+FRESHNESS="${PURSER_UPDATE_FRESHNESS:-/usr/libexec/purser/purser-update-freshness}"
+if [ -x "$FRESHNESS" ]; then
+    if [ "$METADATA" = 1 ]; then "$FRESHNESS" "$stage" --status-only || die "the release's timestamp is not fresh (above)"
+    else "$FRESHNESS" "$stage" || die "the release's timestamp is not fresh (above)"; fi
+fi
 printf '%s\n' "$new"

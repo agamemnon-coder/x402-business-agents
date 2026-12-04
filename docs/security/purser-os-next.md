@@ -3,7 +3,14 @@
 Written after Purser OS v2 (branch `purser-os-v2`, 4 December 2026), critically. Ranked by how much each removes a
 risk that is real for this appliance (the CFO's approvals, notary N2's co-signature, a ThinkPad that travels), against
 what it costs. What v2 does is in [purser-os.md](purser-os.md); its residual risks are in "Threats, end to end" there.
-Nothing below is built. Test money only.
+Test money only. Status after the hardening branch (`purser-os-hardening`, [purser-os-hardening.md](purser-os-hardening.md)):
+#2 is partly done (auto reboot after 18 h locked clears keys from RAM; power-off on lid close is still a setting, not the
+default), **#3 is built** (TPM quote verifier, AK bound to the EK, the policy N1 checks; the N1 handshake wiring is a
+follow-up), **#4's expiring "latest" metadata is built** (TUF-style timestamp; the HSS ceremony and the appliance release
+workflow remain), **#7 has its script and CI job** (no comparison has run yet), **#8 is partly done** (the fwupd HSI
+firmware panel and offline cabinet installs; not yet in the attestation), #9 is still open (a systemd-only userns policy
+stands in), and #10 is met the other way round: untrusted files now open in a Firecracker DisposableVM. The rest below
+is not built.
 
 | # | Improvement | Why it ranks here | Cost |
 |---|---|---|---|

@@ -1,0 +1,16 @@
+#%PAM-1.0
+# Purser OS: run0 and every other polkit authentication (the operator's administration), appliance/hardening
+# (docs/security/purser-os-hardening.md, 9). The operator's PIN, then for an enrolled operator the FIDO2 key with its
+# own PIN and a touch (pam-u2f). No duress check here: a duress PIN is for the disk prompt and the login screen.
+auth       required     pam_env.so
+auth       required     pam_faillock.so preauth deny=5 unlock_time=900
+auth       [success=1 default=bad] pam_unix.so
+auth       [default=die] pam_faillock.so authfail deny=5 unlock_time=900
+auth       [success=1 default=ignore] pam_succeed_if.so quiet user notingroup purser-u2f
+auth       required     pam_u2f.so authfile=/etc/purser/u2f_mappings cue pinverification=1 userpresence=1 origin=pam://purser-security appid=pam://purser-security
+auth       required     pam_faillock.so authsucc deny=5 unlock_time=900
+account    required     pam_faillock.so
+account    required     pam_unix.so
+password   required     pam_deny.so
+session    required     pam_limits.so
+session    required     pam_unix.so

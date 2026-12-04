@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# The local triage model (appliance/hardening/src/npu.ts; profile npu-triage): one process per question.
+[Unit]
+Description=Purser OS: local triage model socket
+
+[Socket]
+ListenStream=/run/purser-npu/triage.sock
+SocketUser=purser-ai
+SocketGroup=purser-shell
+SocketMode=0660
+Accept=yes
+MaxConnections=2
+
+[Install]
+WantedBy=sockets.target

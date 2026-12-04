@@ -6,11 +6,25 @@
 // channel and the version floor. It never downloads or installs the image: installing is always the operator
 // (run0 purser-update <dir>). The result goes to /var/lib/purser/update-check/check.json for the Updates screen.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isPublicIPv4, systemLookup } from "./egress.js";
 import { HOSTNAME } from "./settings.js";
+import type { SigstoreTrust } from "./sigstore.js";
+import { REBUILD_ASSET, rebuildStatus } from "../../hardening/src/rebuild.js";
+import { REPO } from "./updates.js";
+
+/** The rebuild attestation's verdict for the Updates centre (an absent asset is "no", never an error). */
+async function recordRebuild(fetchIt: () => Promise<string>, sums: string, out: string): Promise<void> {
+  let jsonl: string | null;
+  try { jsonl = await fetchIt(); } catch { jsonl = null; }
+  let trust: SigstoreTrust | null;
+  try { trust = JSON.parse(readFileSync("/usr/lib/purser/sigstore.json", "utf8")) as SigstoreTrust; } catch { trust = null; }
+  const st = trust ? rebuildStatus(jsonl, createHash("sha256").update(sums).digest("hex"), trust, REPO) : { rebuilt: false, detail: "no Sigstore trust root in this image" };
+  try { writeFileSync(`${out}.part`, `${JSON.stringify({ checked_at: new Date().toISOString(), ...st })}\n`); renameSync(`${out}.part`, out); } catch { /* the screen shows "unknown" */ }
+}
 
 export interface CheckResult { checked_at: string; source: string; available: string; verified: boolean; detail: string }
 
@@ -44,12 +58,15 @@ export async function check(o: { conf: string; out: string; fetch?: typeof fetch
     };
     const sums = await get("SHA256SUMS");
     await get("SHA256SUMS.slh-dsa.sig");
+    await get("timestamp.json"); // appliance/hardening: TUF-style freshness, checked by purser-update-verify
     const manifest = /^[0-9a-f]{64} {2}(purser-appliance_[0-9.]+\.image\.json)$/m.exec(sums)?.[1];
     if (!manifest) return result({ source: host, available: "", verified: false, detail: "SHA256SUMS names no image manifest." });
     await get(manifest);
     const v = spawnSync(o.verify ?? "/usr/libexec/purser/purser-update-verify", ["--metadata", dir], { encoding: "utf8", timeout: 60_000 });
     const version = v.stdout.trim();
     if (v.status !== 0) return result({ source: host, available: "", verified: false, detail: (v.stderr.split("\n").find((l) => l.includes("REFUSED")) ?? "refused").slice(0, 300) });
+    // appliance/hardening: "independently rebuilt", when the release publishes the rebuild workflow's attestation.
+    await recordRebuild(() => get(REBUILD_ASSET), sums, join(o.out, "..", "rebuild.json"));
     return result({ source: host, available: version, verified: true, detail: `SLH-DSA-SHA2-192s signature and manifest verified (${channel}); the operator installs it with run0 purser-update.` });
   } catch (e) {
     return result({ source: host, available: "", verified: false, detail: String((e as Error).message).slice(0, 300) });

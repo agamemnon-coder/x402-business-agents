@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+# One question to the local model: no network, no TPM, no credentials, the NPU device only. OpenVINO's CPU plugin
+# generates code at run time, so W^X cannot be enforced here; the unit is otherwise closed.
+[Unit]
+Description=Purser OS: local triage model (one question)
+
+[Service]
+ExecStart=/usr/libexec/purser/purser-npu-triage
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+User=purser-ai
+Group=purser-ai
+SupplementaryGroups=render accel
+PrivateNetwork=yes
+IPAddressDeny=any
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadOnlyPaths=/var/lib/purser/npu
+DevicePolicy=closed
+DeviceAllow=/dev/accel/accel0 rw
+DeviceAllow=char-accel rw
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+RuntimeMaxSec=30
+MemoryMax=2G

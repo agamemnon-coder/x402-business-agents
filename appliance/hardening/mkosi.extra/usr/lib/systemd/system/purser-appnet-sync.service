@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Per-app network permission, the kernel's half: every running Flatpak app that has no network permission (or every
+# app, in Lockdown Mode) has its cgroup in the nftables sets that reject its sockets. The Flatpak override
+# (--unshare=network) already gives such an app no network at start; this closes it if it ever gets one.
+[Unit]
+Description=Purser OS: per-app network sets
+After=purser-hardening-apply.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-hardening appnet-sync
+PrivateNetwork=no
+ProtectHome=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
