@@ -22,6 +22,7 @@ import { hybridPolicyOf, HYBRID_NOT_ON } from "../src/passkey/pqLegGuard.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment, passkeyById } from "../src/passkey/ledger.js";
 import { processRegistration } from "../src/passkey/process.js";
+import { confirmLegRecovery, requestLegRecovery } from "../src/passkey/pqLegRecovery.js";
 import { completeLegBinding, ensurePqLegTables, finishPqLeg, legById, pqBindHash, pqRequired, PQ_AUTHENTICATOR_AAGUID, recordPqAssertion, startPqLeg } from "../src/passkey/pqLeg.js";
 import { assertionSha256, challengeFor } from "../src/passkey/webauthn.js";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
@@ -46,11 +47,11 @@ async function enrol(db: DB, label: string, at: Date, addPerson = false, replace
   return hw;
 }
 
-/** A company with its key log on and the CFO's key (max) logged as the log's first key, 100 hours ago. */
-async function company(): Promise<{ db: DB; cfo: FakeAuthenticator; alarms: KeyLogAlarm[]; relog: (lastSeen: { size: number; root: string } | null) => void }> {
+/** A company with its key log on and the CFO's key (max) logged as the log's first key, 100 hours ago (or `at`). */
+async function company(at = hour(100)): Promise<{ db: DB; cfo: FakeAuthenticator; alarms: KeyLogAlarm[]; relog: (lastSeen: { size: number; root: string } | null) => void }> {
   const db = openDb(":memory:");
-  const cfo = await enrol(db, "max", hour(100));
-  const { alarms, relog } = logOn(db, hour(100));
+  const cfo = await enrol(db, "max", at);
+  const { alarms, relog } = logOn(db, at);
   return { db, cfo, alarms, relog };
 }
 
@@ -332,6 +333,55 @@ describe("a recovered CFO is not stranded: one hop of endorsement (an availabili
     const ch = challengeFor(pqBindHash(kE.credentialId, l2.id, l2.spkiSha256));
     expect(await finishPqLeg(db, { partner: kE.credentialId, credential: await l2.register({ challenge: w.challenge, ...C }), partner_binding: kE.sign({ challenge: ch, ...C, counter: ++n }), pq_binding: await l2.sign({ challenge: ch, ...C }), vouch: await l1.sign({ challenge: ch, ...C }) }, hour(5)))
       .toMatchObject({ ok: true, credential_id: l2.id });
+    const classical = await approved(db, kE, null);
+    expect(() => beginExecution(db, classical, () => {}, NOW)).toThrow(HYBRID_REFUSED);
+    const hybrid = await approved(db, kE, l2);
+    expect(beginExecution(db, hybrid, () => {}, NOW)).toMatchObject({ proposal_id: hybrid });
+  });
+
+  it("the same path with kC replaced the real way, its leg stopped with it: kE gets its leg by a two-person recovery after 72 hours", async () => {
+    // The clock: each step at its own time, every call given it (the secure clock reads the same), ending at NOW.
+    const { db, cfo: kC } = await company(hour(200));
+    const carla = await endorsedKey(db, kC, hour(190));
+    const l1 = new SoftLeg(-49);
+    expect(await bind(db, kC, l1, hour(180))).toMatchObject({ ok: true });
+    expect(pqRequired(db)).toBe(true);
+    // The CFO lost kC: a new key replaces it through the enrolment ceremony (src/passkey/ledger.ts), which revokes kC
+    // and stops its post-quantum leg with it (revokeLegsOfPasskey); the key log records the replacement on the
+    // operator's word of an account recovery, with its 72-hour cooling-off.
+    const kR = await enrol(db, "max", hour(170), false, true);
+    db.transaction(() => logEnrolment(db, { credential_id: kR.credentialId, replaces: kC.credentialId, how: "recovery", by: "two platform admins", notBefore: hour(98).toISOString() }, hour(170)))();
+    expect(passkeyById(db, kC.credentialId)?.status).toBe("REVOKED");
+    expect(legById(db, l1.id)?.status).toBe("REVOKED");
+    expect(pqRequired(db)).toBe(true); // revoking every leg never lifts it
+    // Before: kR binds no leg (an operator's key), and its classical approval is refused.
+    expect(() => startPqLeg(db, { partner: kR.credentialId, ...C }, hour(97))).toThrow(/was enrolled on an operator's word \(recovery\), not by the CFO/);
+    const before = await approved(db, kR, null);
+    expect(() => beginExecution(db, before, () => {}, NOW)).toThrow(HYBRID_REFUSED);
+    // kR, cooled off, endorses kE (the one hop), which replaces it.
+    const kE = await enrol(db, "max", hour(97), false, true);
+    const endorsement = kR.sign({ challenge: challengeFor(endorsementHash(kE.credentialId, kE.spkiSha256)), ...C, counter: ++n });
+    db.transaction(() => logEnrolment(db, { credential_id: kE.credentialId, replaces: kR.credentialId, how: "endorsed", by: null, endorsement, notBefore: null }, hour(97)))();
+    // No leg is active to vouch for kE's: refused without a recovery.
+    const tryBind = async (at: Date) => {
+      const leg = new SoftLeg(-49);
+      const w = startPqLeg(db, { partner: kE.credentialId, ...C }, at);
+      const ch = challengeFor(pqBindHash(kE.credentialId, leg.id, leg.spkiSha256));
+      return { leg, r: await finishPqLeg(db, { partner: kE.credentialId, credential: await leg.register({ challenge: w.challenge, ...C }), partner_binding: kE.sign({ challenge: ch, ...C, counter: ++n }), pq_binding: await leg.sign({ challenge: ch, ...C }) }, at) };
+    };
+    const NO_VOUCH = /this company requires the post-quantum key and none is active to vouch for a new one, or after a recovery two people confirmed and that has cooled off/;
+    expect((await tryBind(hour(96.5))).r).toEqual({ ok: false, reason: expect.stringMatching(NO_VOUCH) as string });
+    // Two different people confirm the recovery of kE's leg with their own passkeys: max (kE) and carla.
+    const rec = requestLegRecovery(db, { partner: kE.credentialId, by: "max", reason: "kC and its post-quantum key were lost together" }, "human", hour(96));
+    confirmLegRecovery(db, { recoveryId: rec.recovery_id, response: kE.sign({ challenge: rec.challenge, ...C, counter: ++n }) }, "human", hour(96));
+    const both = confirmLegRecovery(db, { recoveryId: rec.recovery_id, response: carla.sign({ challenge: rec.challenge, ...C, counter: ++n }) }, "human", hour(96));
+    expect(both).toMatchObject({ confirmed_by: ["max", "carla"], not_before: hour(24).toISOString() });
+    // Inside its 72-hour cooling-off: still refused.
+    expect((await tryBind(hour(25))).r).toEqual({ ok: false, reason: expect.stringMatching(NO_VOUCH) as string });
+    // After it: kE's leg binds on the recovery, and the hybrid approval runs; the classical one is still refused.
+    const { leg: l2, r } = await tryBind(hour(23));
+    expect(r).toMatchObject({ ok: true, credential_id: l2.id });
+    expect(db.prepare("SELECT status FROM pq_leg_recoveries WHERE recovery_id = ?").get(rec.recovery_id)).toEqual({ status: "USED" });
     const classical = await approved(db, kE, null);
     expect(() => beginExecution(db, classical, () => {}, NOW)).toThrow(HYBRID_REFUSED);
     const hybrid = await approved(db, kE, l2);
