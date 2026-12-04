@@ -659,3 +659,11 @@ c4759824fe495379b63494db6314b31a791cd1c5:src/anchor/rootSeal.ts:vault-service-to
 4e25a832d8e880c10d08f0fffb47d68329746750:test/fixtures/pqzoo/records.json:generic-api-key:155
 4e25a832d8e880c10d08f0fffb47d68329746750:test/fixtures/pqzoo/records.json:generic-api-key:160
 4e25a832d8e880c10d08f0fffb47d68329746750:test/fixtures/pqzoo/records.json:generic-api-key:165
+# After the purser-key-ports and purser-os-ui merges (4 December), checked by hand:
+# src/passkey/pqLegGuard.ts in a088ef5: the Purser Key ports' public AAGUIDs (Cardputer, Solo 2), model identifiers.
+a088ef50d97a8b0498952c1740efd44acdf269fc:src/passkey/pqLegGuard.ts:generic-api-key:72
+a088ef50d97a8b0498952c1740efd44acdf269fc:src/passkey/pqLegGuard.ts:generic-api-key:77
+# hardware/purser-key/firmware/stack-probe/Cargo.lock in a088ef5: "libcrux-secrets" is a crate name.
+a088ef50d97a8b0498952c1740efd44acdf269fc:hardware/purser-key/firmware/stack-probe/Cargo.lock:generic-api-key:459
+# appliance/branding/sample.ts in e33005f: made-up key ids in the shell's labelled sample data for its screenshots.
+e33005ff19fba07e968a61e5fe3bf5b68ac9977c:appliance/branding/sample.ts:generic-api-key:105

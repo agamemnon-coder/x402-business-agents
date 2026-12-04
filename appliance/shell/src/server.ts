@@ -18,7 +18,6 @@ import { markSvg } from "./brand.js";
 import { type Reply, Request } from "./settingsd.js";
 
 export const PORT = 8450;
-export const ORIGIN = `http://127.0.0.1:${PORT}`;
 
 /** The exact Content-Security-Policy every response carries (test/purser-os-shell.test.ts checks it byte for byte). */
 export const CSP = [

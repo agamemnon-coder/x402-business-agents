@@ -20,7 +20,11 @@
     "test/fixtures/world-runner.ts",
     "examples/**/*.ts",
     // The appliance's research sandbox tools (appliance/research-sandbox/host/): bundled by esbuild, each file a program.
-    "appliance/research-sandbox/host/{cli,proxy,hook,killswitch}.ts",
+    "appliance/research-sandbox/host/{cli,proxy,hook,killswitch,defense-run}.ts",
+    // Purser OS's programs (each bundled by appliance/scripts/prepare-artifacts.sh into a binary of the image) and its
+    // picture scripts (npx tsx appliance/branding/render.ts); a pattern, so a new program is an entry when it lands.
+    "appliance/shell/bin/*.ts",
+    "appliance/branding/*.ts",
     // Purser Security's packages: each one's public entry (its package.json exports and bin) and its tests.
     "packages/*/src/index.ts",
     "packages/*/src/cli.ts",
@@ -34,8 +38,9 @@
   // System tools the film, record and test scripts call when they are installed; not npm packages. Since 4 December
   // also ImageMagick's convert (scripts/security-visuals/web.ts), journalctl (the Linux node's AI reader),
   // systemd-repart and systemd-analyze (the appliance and Purser OS tests, skipped where absent) and swtpm (the
-  // software TPM of the pq-key-host test rig).
-  "ignoreBinaries": ["ffmpeg", "ffprobe", "openssl", "xmllint", "convert", "journalctl", "systemd-repart", "systemd-analyze", "swtpm"],
+  // software TPM of the pq-key-host test rig), and libfido2's fido2-token, fido2-assert and fido2-cred (the Purser OS
+  // shell's security-key sign-in, appliance/shell/src/auth.ts).
+  "ignoreBinaries": ["ffmpeg", "ffprobe", "openssl", "xmllint", "convert", "journalctl", "systemd-repart", "systemd-analyze", "swtpm", "fido2-token", "fido2-assert", "fido2-cred"],
   // Imported by tests from what other packages install (esbuild with tsx and vitest, wrangler for the D1 tests from
   // worker/); not listed in package.json. Listing them is a follow-up. (@noble/curves is listed since FROST uses it.)
   // solc is loaded through createRequire in src/lib/solc.ts (pinnedSolc), which knip does not follow.
