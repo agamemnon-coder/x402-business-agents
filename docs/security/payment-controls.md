@@ -123,7 +123,11 @@ threshold, the guard now asks for a second confirmation over a channel that page
 
 - **(a) A second device.** A person registers the device's own passkey credential and its Web Push subscription
   ([`registerSecondDevice`](../../src/policy/secondChannel.ts); never a credential that approves payments, sealed like
-  a passkey when a seal key is set). Purser issues a fresh 32-byte nonce for the approved proposal and pushes a notice
+  a passkey when a seal key is set), only in an enrolment window: a person asks for one
+  (`requestSecondDeviceWindow`), the CFO's active, sealed passkey opens it by signing
+  `SHA-256("purser/second-device/open/v1" ‖ nonce)` (`openSecondDeviceWindow`), and the new device signs
+  `SHA-256("purser/second-device/enrol/v1" ‖ a second nonce)` with the very key it registers. One device per window, for
+  the person whose passkey opened it, within 15 minutes on the secure clock; no raw public key is ever taken alone. Purser issues a fresh 32-byte nonce for the approved proposal and pushes a notice
   signed with Purser's Ed25519 notice key: amount, payee, account's last four, the terms hash and the nonce, as the
   device checks with the pinned key ([`signNotice`](../../src/policy/secondChannel.ts), sent with the relay's Web Push,
   [`worker/src/webPush.ts`](../../worker/src/webPush.ts)). The CFO confirms on that device with a second passkey
@@ -142,7 +146,9 @@ threshold, the guard now asks for a second confirmation over a channel that page
 assertion again, or an old assertion for a new nonce); the approving credential confirming (same device), or
 registered as a second device; the approver as their own second person; another proposal's confirmation moved onto
 this one; an expired challenge; a device revoked before the payment began; an agent registering a device. A notice
-changed in transit does not verify.
+changed in transit does not verify. Enrolment: no window, a window nobody opened, a raw key with no signature; a window
+opened by a stranger's authenticator, a revoked or unsealed passkey, or a passkey signing another challenge; a device
+signing with another key or the open challenge, another person's device; a window used twice, or expired.
 
 ## 3. New-payee cooling-off
 
@@ -207,8 +213,8 @@ at the four-eyes threshold, and `time.secure_required` on on the runner. None is
 - **Wiring not done here.** The notary's and witness's timestamps, the passkey ceremony windows and the console's
   approval flow are other modules; they can call `secureTimes` and `refreshSecureTime`, and do not yet.
 - **A second channel is as independent as its device.** A person holding both the CFO's phone and the second device
-  unlocked confirms both. Registering a second device takes a person; its enrolment ceremony on the device is the
-  passkey ceremony's, not new code here. The Web Push send and the notice's signature are tested with a fake sender.
+  unlocked confirms both. Registering a second device takes a person and a window the CFO's passkey opened; its
+  enrolment ceremony on the device is the passkey ceremony's, not new code here, and no route calls it yet. The Web Push send and the notice's signature are tested with a fake sender.
 - **Cooling-off covers accounts Purser itself added or changed.** An account written into the ledger file directly has
   no cooling record (the database file is already outside every layer of Purser's own code: see
   [zero-trust.md](../zero-trust.md#open-risks)). A payee paid only through the MCP approval firewall names no

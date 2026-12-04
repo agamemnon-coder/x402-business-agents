@@ -11,7 +11,9 @@ import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { beginExecution, createProposal, nextProposalId } from "../src/policy/approvals.js";
 import { blockedApprovals } from "../src/policy/blocked.js";
 import { loosens } from "../src/policy/loosens.js";
-import { confirmationChallenge, confirmSecondChannel, notifySecondDevices, openSecondChannel, registerSecondDevice, revokeSecondDevice, SECOND_CHANNEL_KEY, secondChannelNeeded, secondChannelRefusal, verifyNotice, type SignedNotice } from "../src/policy/secondChannel.js";
+import { confirmationChallenge, confirmSecondChannel, notifySecondDevices, openSecondChannel, openSecondDeviceWindow, registerSecondDevice, requestSecondDeviceWindow, revokeSecondDevice, SECOND_CHANNEL_KEY, secondChannelNeeded, secondChannelRefusal, verifyNotice, type SignedNotice } from "../src/policy/secondChannel.js";
+import { useEnrolmentSealKey } from "../src/passkey/seal.js";
+import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { approveSigned, cosePublicKeyOf, TEST_ORIGIN, TEST_RP, testPasskey } from "./support/signedApproval.js";
 
@@ -31,12 +33,21 @@ function payment(db: DB, amount: string): { id: string; sha: string } {
   const p = createProposal(db, { terms, createdBy: "treasury" }, T0);
   return { id, sha: p.terms_sha256 };
 }
+const sign = (auth: FakeAuthenticator, challenge: string) => auth.sign({ challenge, origin: TEST_ORIGIN, rpId: TEST_RP, counter: ++counter });
+const PUSH = { endpoint: "https://web.push.apple.com/QGx3", keys: { p256dh: "B".repeat(87), auth: "A".repeat(22) } };
+/** A window the person's passkey opened (L3): its id and what the new device signs. */
+function openWindow(db: DB, person = "cfo", now = T0): { windowId: string; challenge: string } {
+  const req = requestSecondDeviceWindow(db, "human", now);
+  const open = openSecondDeviceWindow(db, { windowId: req.window_id, response: sign(testPasskey(db, person, now), req.challenge) }, "human", now);
+  return { windowId: open.window_id, challenge: open.challenge };
+}
+const deviceInput = (dev: FakeAuthenticator, w: { windowId: string; challenge: string }, person = "cfo", signer: FakeAuthenticator = dev) =>
+  ({ windowId: w.windowId, credentialId: dev.credentialId, person, label: `${person}'s iPad`, publicKey: cosePublicKeyOf(dev), rpId: TEST_RP, origin: TEST_ORIGIN, push: PUSH, response: sign(signer, w.challenge) });
 function device(db: DB, person = "cfo"): FakeAuthenticator {
   const dev = new FakeAuthenticator();
-  registerSecondDevice(db, { credentialId: dev.credentialId, person, label: `${person}'s iPad`, publicKey: cosePublicKeyOf(dev), rpId: TEST_RP, origin: TEST_ORIGIN, push: { endpoint: "https://web.push.apple.com/QGx3", keys: { p256dh: "B".repeat(87), auth: "A".repeat(22) } } }, "human", T0);
+  registerSecondDevice(db, deviceInput(dev, openWindow(db, person), person), "human", T0);
   return dev;
 }
-const sign = (auth: FakeAuthenticator, challenge: string) => auth.sign({ challenge, origin: TEST_ORIGIN, rpId: TEST_RP, counter: ++counter });
 const status = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
 
 describe("which payments need it", () => {
@@ -105,7 +116,7 @@ describe("(a) a second device", () => {
     const phone = testPasskey(db, "cfo", T0);
     const c = openSecondChannel(db, id, "device", at(1));
     expect(() => confirmSecondChannel(db, { nonce: c.nonce, response: sign(phone, c.challenge) }, at(2))).toThrow("the credential that approved the payment cannot also confirm it");
-    expect(() => registerSecondDevice(db, { credentialId: phone.credentialId, person: "cfo", label: "same phone", publicKey: cosePublicKeyOf(phone), rpId: TEST_RP, origin: TEST_ORIGIN, push: null }, "human", T0)).toThrow("this credential is a passkey that approves payments");
+    expect(() => registerSecondDevice(db, deviceInput(phone, openWindow(db)), "human", T0)).toThrow("this credential is a passkey that approves payments");
     expect(() => beginExecution(db, id, () => {}, at(3))).toThrow("second channel");
   });
 
@@ -138,7 +149,7 @@ describe("(a) a second device", () => {
     revokeSecondDevice(db, dev.credentialId, "human", at(20));
     expect(() => beginExecution(db, id, () => {}, at(21))).toThrow("the second device that confirmed was revoked before the payment began");
     const robot = new FakeAuthenticator();
-    expect(() => registerSecondDevice(db, { credentialId: robot.credentialId, person: "cfo", label: "agent's", publicKey: cosePublicKeyOf(robot), rpId: TEST_RP, origin: TEST_ORIGIN, push: null }, "claude", T0)).toThrow("only a person registers a second device");
+    expect(() => registerSecondDevice(db, deviceInput(robot, openWindow(db, "cfo", at(20))), "claude", at(20))).toThrow("only a person registers a second device");
     expect(() => confirmSecondChannel(db, { nonce: "zz", response: {} }, at(21))).toThrow();
   });
 });
@@ -172,5 +183,92 @@ describe("(b) a second approver (four eyes)", () => {
     const c = openSecondChannel(db, id, "person", at(1));
     expect(() => confirmSecondChannel(db, { nonce: c.nonce, response: sign(anna, c.challenge) }, at(2))).toThrow("anna approved this payment; a second approver is another person (four eyes)");
     expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'second_channel.refused'").get()).toEqual({ n: 1 });
+  });
+});
+
+describe("enrolling a second device (L3): a window the CFO's passkey opens, and proof the device holds its key", () => {
+  const devices = (db: DB) => (db.prepare("SELECT COUNT(*) AS n FROM second_channel_devices").get() as { n: number }).n;
+
+  it("enrols one device in a window the CFO's passkey opened, signed by the very key it registers; the device then confirms", () => {
+    const db = company();
+    const { id } = payment(db, "6000.00");
+    approveSigned(db, id, T0);
+    const dev = device(db);
+    expect(devices(db)).toBe(1);
+    const reg = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'second_channel.device_registered'").get() as { payload_json: string };
+    expect(JSON.parse(reg.payload_json)).toMatchObject({ person: "cfo", opened_by: "cfo" });
+    const c = openSecondChannel(db, id, "device", at(1));
+    confirmSecondChannel(db, { nonce: c.nonce, response: sign(dev, c.challenge) }, at(2));
+    beginExecution(db, id, () => {}, at(3));
+  });
+
+  it("refused: no window, a window nobody opened, and a raw public key with no signature from its device", () => {
+    const db = company();
+    const dev = new FakeAuthenticator();
+    const req = requestSecondDeviceWindow(db, "human", T0);
+    expect(() => registerSecondDevice(db, deviceInput(dev, { windowId: "W-0000000000000000", challenge: req.challenge }), "human", T0)).toThrow("no second-device enrolment window");
+    expect(() => registerSecondDevice(db, deviceInput(dev, { windowId: req.window_id, challenge: req.challenge }), "human", T0)).toThrow("the CFO's passkey has not opened it");
+    const w = openWindow(db);
+    // The raw public key as before, with no assertion: refused by its parse.
+    const { response: _none, ...raw } = deviceInput(dev, w);
+    expect(() => registerSecondDevice(db, raw, "human", T0)).toThrow();
+    expect(devices(db)).toBe(0);
+  });
+
+  it("refused: the window opened by anything but an active, sealed passkey, or by a passkey signing anything but its challenge", () => {
+    const db = company();
+    const req = requestSecondDeviceWindow(db, "human", T0);
+    const cfo = testPasskey(db, "cfo", T0);
+    // Not a passkey that approves: a stranger's authenticator.
+    expect(() => openSecondDeviceWindow(db, { windowId: req.window_id, response: sign(new FakeAuthenticator(), req.challenge) }, "human", T0)).toThrow("not an active passkey");
+    // The CFO's passkey, but over an approval's challenge, not the window's.
+    expect(() => openSecondDeviceWindow(db, { windowId: req.window_id, response: sign(cfo, challengeFor("a".repeat(64))) }, "human", T0)).toThrow("the enrolment window is not opened");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'second_channel.enrolment_refused'").get()).toEqual({ n: 2 });
+    // An agent never asks for, or opens, a window.
+    expect(() => requestSecondDeviceWindow(db, "claude", T0)).toThrow("only a person");
+    expect(() => openSecondDeviceWindow(db, { windowId: req.window_id, response: sign(cfo, req.challenge) }, "payer", T0)).toThrow("only a person");
+    // A passkey written in without the ceremony's seal (sealing on) opens nothing.
+    try {
+      useEnrolmentSealKey("s".repeat(40));
+      expect(() => openSecondDeviceWindow(db, { windowId: req.window_id, response: sign(cfo, req.challenge) }, "human", T0)).toThrow("enrolment seal is missing");
+    } finally {
+      useEnrolmentSealKey(undefined);
+    }
+    // A revoked passkey opens nothing.
+    db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(cfo.credentialId);
+    expect(() => openSecondDeviceWindow(db, { windowId: req.window_id, response: sign(cfo, req.challenge) }, "human", T0)).toThrow("not an active passkey");
+  });
+
+  it("refused: a device that signs with another key, signs the open challenge instead, or is another person's", () => {
+    const db = company();
+    const dev = new FakeAuthenticator();
+    const w = openWindow(db);
+    expect(() => registerSecondDevice(db, deviceInput(dev, w, "cfo", new FakeAuthenticator()), "human", T0)).toThrow("did not sign the window's challenge with the key it registers");
+    const req = requestSecondDeviceWindow(db, "human", T0);
+    const open = openSecondDeviceWindow(db, { windowId: req.window_id, response: sign(testPasskey(db, "cfo", T0), req.challenge) }, "human", T0);
+    expect(() => registerSecondDevice(db, deviceInput(dev, { windowId: open.window_id, challenge: req.challenge }), "human", T0)).toThrow("did not sign the window's challenge");
+    expect(() => registerSecondDevice(db, deviceInput(dev, w, "anna"), "human", T0)).toThrow("opened by cfo's passkey, for cfo's own second device, not anna's");
+    expect(devices(db)).toBe(0);
+  });
+
+  it("refused: a window used once, and one that expired", () => {
+    const db = company();
+    const w = openWindow(db);
+    registerSecondDevice(db, deviceInput(new FakeAuthenticator(), w), "human", T0);
+    expect(() => registerSecondDevice(db, deviceInput(new FakeAuthenticator(), w), "human", T0)).toThrow("is used");
+    const late = openWindow(db);
+    expect(() => registerSecondDevice(db, deviceInput(new FakeAuthenticator(), late), "human", at(16))).toThrow("expired");
+    expect(devices(db)).toBe(1);
+  });
+
+  it("sealed with the seal key, when there is one", () => {
+    try {
+      useEnrolmentSealKey("s".repeat(40));
+      const db = company();
+      device(db);
+      expect((db.prepare("SELECT seal FROM second_channel_devices").get() as { seal: string | null }).seal).toMatch(/^[0-9a-f]{64}$/);
+    } finally {
+      useEnrolmentSealKey(undefined);
+    }
   });
 });
