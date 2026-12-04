@@ -1105,11 +1105,11 @@
         "control": "hash chain and verify"
       },
       "needs": null,
-      "note": "Found before the next payment, not prevented: since 30 November each checkpoint is hybrid, Ed25519 and ML-DSA-65 (FIPS 204), and the forger cannot make the ML-DSA-65 half, so the gate refuses and verify-audit fails. Checkpoints written before then carry Ed25519 alone; the same forgery over them verifies (the test shows it), and a money row's intent stays Ed25519-only.",
+      "note": "Found before the next payment, not prevented: since 30 November each checkpoint is hybrid, Ed25519 and ML-DSA-65 (FIPS 204), and the forger cannot make the ML-DSA-65 half, so the gate refuses and verify-audit fails. Checkpoints written before then carry Ed25519 alone; the same forgery over them verifies (the test shows it). Since 4 December a money row's intent is hybrid too: a forged money row after the latest checkpoint can no longer be excused by an intent the forger signs (Ed25519 alone is a downgrade; a copied or foreign ML-DSA-65 signature is refused), and the key holder's own intent still is.",
       "moved": 0,
       "evidence": {
         "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > quantum-forged-checkpoint: An attacker who writes the ledger and can forge Ed25519 signatures rewrites a money row and signs every checkpoint over the rewritten log again with the runner's own Ed25519 key.",
-        "record": "audit.checkpoint_refused: audit_checkpoint_mismatch: the audit log does not match its latest signed checkpoint (checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key <key id>…; verify-audit: bad_signature, checkpoint 1's ML-DSA-65 signature does not verify under ML-DSA-65 key <key id>: the line was forged or changed …; the same forgery over Ed25519-only checkpoints verifies (written before 30 Nov)",
+        "record": "audit.checkpoint_refused: audit_checkpoint_mismatch: the audit log does not match its latest signed checkpoint (the intent for row 1: its ML-DSA-65 signature does not verify under ML-DSA…; verify-audit: bad_signature, the intent for row 1: its ML-DSA-65 signature does not verify under ML-DSA-65 key <key id>: the line was forged …; the same forgery over Ed25519-only checkpoints verifies (written before 30 Nov); a forged money row after the latest checkpoint, with an intent the forger signs, is refused (Ed25519 only: downgrade; an ML-DSA-65 signature copied from a real intent: bad_signature; an ML-DSA-65 key of its own: unknown_key)",
         "live": null
       }
     },
@@ -3329,7 +3329,7 @@
     }
   ],
   "generated": {
-    "date": "2026-12-02",
-    "commit": "b69c93c3"
+    "date": "2026-12-04",
+    "commit": "d24f344e with uncommitted changes"
   }
 }

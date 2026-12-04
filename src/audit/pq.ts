@@ -1,5 +1,6 @@
 // Hybrid post-quantum signatures (30 Nov; docs/security/post-quantum.md): ML-DSA-65 (FIPS 204) beside Ed25519 on the
-// audit checkpoints and the signed manifests of the audit pack and the compliance evidence. A record signed this way
+// audit checkpoints and the signed manifests of the audit pack and the compliance evidence; since 4 Dec also on each
+// money row's intent and on the engine's countersignature of a /try proof bundle. A record signed this way
 // names its scheme (sig_scheme "ed25519+ml-dsa-65") inside what both keys sign, and verifies only when BOTH signatures
 // do: a forger who can make Ed25519 signatures (a large quantum computer running Shor's algorithm, one day) still has to
 // forge ML-DSA-65, and a forger who breaks ML-DSA-65 (a flaw in a young scheme or in this library) still has to forge
@@ -45,6 +46,10 @@ export const ML_DSA_65 = { publicKey: 1952, signature: 3309, publicKeyB64: 2603,
 export const PQ_CONTEXT = {
   checkpoint: "purser.checkpoint/v1",
   manifest: "purser.signed-manifest/v1",
+  /** A money row's intent (4 Dec): signed per money row, before the row is committed. */
+  intent: "purser.checkpoint-intent/v1",
+  /** The engine's countersignature on a /try proof bundle (4 Dec; src/proof/bundleSignature.ts). */
+  proofBundle: "purser.proof-bundle/v2",
 } as const;
 export type PqContext = keyof typeof PQ_CONTEXT;
 

@@ -495,7 +495,7 @@ export const ATTACKS: readonly Attack[] = [
     breach: ["database", "ed25519_forger"], target: "record",
     action: "Make a rewritten audit history pass as the one the checkpoints signed.",
     bypasses: ["L1", "L2", "L3", "L4"], stoppedBy: "L6",
-    note: "Found before the next payment, not prevented: since 30 November each checkpoint is hybrid, Ed25519 and ML-DSA-65 (FIPS 204), and the forger cannot make the ML-DSA-65 half, so the gate refuses and verify-audit fails. Checkpoints written before then carry Ed25519 alone; the same forgery over them verifies (the test shows it), and a money row's intent stays Ed25519-only.",
+    note: "Found before the next payment, not prevented: since 30 November each checkpoint is hybrid, Ed25519 and ML-DSA-65 (FIPS 204), and the forger cannot make the ML-DSA-65 half, so the gate refuses and verify-audit fails. Checkpoints written before then carry Ed25519 alone; the same forgery over them verifies (the test shows it). Since 4 December a money row's intent is hybrid too: a forged money row after the latest checkpoint can no longer be excused by an intent the forger signs (Ed25519 alone is a downgrade; a copied or foreign ML-DSA-65 signature is refused), and the key holder's own intent still is.",
   },
   // Purser Cloud.
   {
