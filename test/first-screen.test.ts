@@ -15,6 +15,7 @@ import { loadRecord } from "../src/redesign/run.js";
 import { readmeFull } from "./readmeFull.js";
 import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
 import { navMarkdown } from "../scripts/readme-nav-svg.js";
+import { readmeSecurityBlock } from "../scripts/page-heroes/security.js";
 import { centredTop, inOrder, lineOf, lineStarting, nextNonBlank, sectionOf, tableFrom } from "./support/docFacts.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -88,7 +89,14 @@ describe("the first screen (section D, 6 Nov)", () => {
     const tracks = tableFrom(lines, tracksAt);
     expect(inOrder([pitch, navAt, top.end])).toBe(true);
     expect(inOrder([lineOf(lines, links), tracksAt, top.end])).toBe(true);
-    const known = new Set([...story.map((i) => lines[i]!), ...nav, ...tracks]);
+    // 4 Dec 2026 (owner: "the README still looks the same": a first screen that shows Purser and Purser Security with
+    // post-quantum): the Purser Security block (scripts/page-heroes/security.ts; its words and figures,
+    // test/page-heroes-security.test.ts) right under the badges, before the small demo.
+    const security = readmeSecurityBlock(README), securityAt = lineOf(lines, security[0]!);
+    expect(lines.slice(securityAt, securityAt + security.length)).toEqual(security);
+    expect(nextNonBlank(lines, qualityRow)).toBe(securityAt);
+    expect(nextNonBlank(lines, securityAt + security.length - 1)).toBe(lineOf(lines, readmeDemoLine()));
+    const known = new Set([...story.map((i) => lines[i]!), ...nav, ...tracks, ...security]);
     expect(lines.slice(top.start + 1, top.end).filter((l) => l.trim() && !known.has(l))).toEqual([]);
     // The table of what ran live: three columns, the live one labelled test money, one row per track.
     expect(tracks[0]!.split("|").filter((c) => c.trim())).toHaveLength(3);

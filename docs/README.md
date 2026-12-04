@@ -59,6 +59,7 @@ Or read only the path for who you are. Test money throughout: the Airwallex sand
 - [controls-matrix.md](controls-matrix.md): each risk, its control, who enforces it, its test and its evidence.
 - [security/asvs-l2.md](security/asvs-l2.md): every ASVS Level 2 requirement against the code; a self-assessment, no third party has tested it yet.
 - [security/README.md](security/README.md): every security measure with its committed record, and how to check each yourself.
+- [security/post-quantum.md](security/post-quantum.md): what is post-quantum today, on which channel, measured, and what is still classical; nothing here is quantum-proof.
 
 **A CFO**
 
@@ -222,6 +223,7 @@ the longer list.
 ## Security & compliance
 
 - [security/README.md](security/README.md): **the security artefacts**: the software bill of materials and the supply-chain and static-analysis checks.
+- **Purser Security, new in [v1.8.0](releases/v1.8.0.md):** [post-quantum](security/post-quantum.md) on every channel Purser owns and [hybrid post-quantum passkeys](security/pq-passkey.md) (experimental); the AI defence, [Sentinel Guard](security/sentinel-guard.md) and [agent separation](security/agent-separation.md); the [formal proofs](evidence/formal-proofs.md) and the [verified core](security/verified-core.md); [Purser OS](security/purser-os.md) (not booted yet).
 - [security.md](security.md): the threat model, the attacks and what stops each one.
 - [security/requirements.md](security/requirements.md): what you can and cannot expect in terms of security: assumptions, secure design principles, the common weaknesses countered, hardening, input validation and cryptography.
 - [security/openssf-silver.md](security/openssf-silver.md): the OpenSSF Best Practices silver criteria, one by one, with the evidence and what is still open.

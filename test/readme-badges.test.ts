@@ -80,6 +80,8 @@ const PROOF_ROW: Record<string, string> = {
 };
 /** The standards row: how it is built and released, each badge linking where that is shown or checked. */
 const STANDARDS_ROW: Record<string, string> = {
+  // 4 Dec 2026 (owner: post-quantum visible at the top): the families Purser uses, each named in post-quantum.md (checked below).
+  "Post-quantum: ML-KEM, ML-DSA, SLH-DSA": "docs/security/post-quantum.md",
   "CodeQL": "https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql",
   "OpenSSF Scorecard": "https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents",
   "License: MIT": "LICENSE",
@@ -199,6 +201,9 @@ describe("README badges", () => {
     // the result is recorded in docs/security/post-quantum.md, and checked nightly (.github/workflows/pq-tls.yml).
     expect(qualityLine).toContain("[![TLS: post-quantum hybrid (X25519MLKEM768)](https://img.shields.io/badge/TLS-post--quantum_hybrid_%28X25519MLKEM768%29-2563eb?style=flat-square&labelColor=0b1730)](docs/security/post-quantum.md#tls-key-exchange)");
     const pqDoc = read("docs/security/post-quantum.md");
+    // The post-quantum badge (4 Dec 2026) names only families post-quantum.md says are in use, and links it.
+    expect(shieldsText(badgeNamed(qualityLine, "Post-quantum: ML-KEM, ML-DSA, SLH-DSA").img)).toEqual({ label: "post-quantum", message: "ML-KEM · ML-DSA · SLH-DSA", colour: "2563eb" });
+    for (const fam of ["ML-KEM", "ML-DSA", "SLH-DSA"]) expect(pqDoc).toContain(fam);
     for (const h of ["kit11", "purser-try"]) expect(pqDoc).toMatch(new RegExp(`\\| \\d{4}-\\d{2}-\\d{2} \\| \`${h}\\.max-31b\\.workers\\.dev\` \\| \`X25519MLKEM768\` \\| pq-hybrid \\|`));
     expect(rv).toContain("REPRODUCED: x402-business-agents-v1.5.4.tar.gz rebuilt from the tag is the published file, byte for byte");
     // Mozilla HTTP Observatory: one static badge for both public sites, in the proof row's green, linked to the record
