@@ -11,9 +11,10 @@
 //   PURSER_NOTARY_LINK_PLAINTEXT  optional: notary base URLs, comma-separated, still reached in plaintext (a notary not
 //                                 moved to the link yet); every other base without a pin gets nothing
 //
-// Neither seed nor pins: no link, the notaries are reached over HTTPS as before. Fail closed: one without the other, a
-// seed that is not 32 bytes of hex or readable by others, pins that do not parse or whose key_id is not their keys':
-// every notary call is refused (the payment waits for the notaries), never sent in plaintext instead.
+// Neither seed nor pins set: no link, the notaries are reached over HTTPS as before. Fail closed: one without the other
+// (or either set but empty), a seed that is not 32 bytes of hex or readable by others, pins that do not parse or whose
+// key_id is not their keys': every notary call is refused (the payment waits for the notaries), never sent in plaintext
+// instead. The client installs the link at the point of use (./client.ts notaryTransportOf), whichever entry point runs.
 //
 // Loaded only when the link is configured (./client.ts useNotaryLinkFromEnv imports this file on the first call): the
 // link seals with X-Wing and signs with ML-DSA-65, which a host without the link, and the engine's bundle, never load.
@@ -56,8 +57,14 @@ export function linkIdentityFromFile(file: string): LinkIdentity {
 /** The link from the environment; null when it configures none. Throws on a half or malformed configuration. */
 export function notaryLinkFromEnv(env: NodeJS.ProcessEnv = process.env): NotaryLinkSetup | null {
   const seed = env[LINK_SEED_ENV], pinsFile = env[LINK_PINS_ENV];
-  if (!seed && !pinsFile) return null;
-  if (!seed || !pinsFile) throw new Error(`the notary link needs both ${LINK_SEED_ENV} and ${LINK_PINS_ENV}; only ${seed ? LINK_SEED_ENV : LINK_PINS_ENV} is set`);
+  // Unset, both: no link. Set, even empty: the link is meant, and anything short of both files refuses (an empty
+  // PURSER_NOTARY_LINK_SEED= is a misconfiguration, never "no link", which would send in plaintext).
+  if (seed === undefined && pinsFile === undefined) return null;
+  if (!seed || !pinsFile) {
+    const empty = [seed === "" ? LINK_SEED_ENV : null, pinsFile === "" ? LINK_PINS_ENV : null].filter(Boolean).join(" and ");
+    if (empty) throw new Error(`${empty} set but empty: the notary link needs both ${LINK_SEED_ENV} and ${LINK_PINS_ENV}`);
+    throw new Error(`the notary link needs both ${LINK_SEED_ENV} and ${LINK_PINS_ENV}; only ${seed ? LINK_SEED_ENV : LINK_PINS_ENV} is set`);
+  }
   const me = linkIdentityFromFile(seed);
   let raw: unknown;
   try { raw = JSON.parse(readFileSync(pinsFile, "utf8")); } catch { throw new Error(`${LINK_PINS_ENV} (${pinsFile}) is not a JSON file`); }

@@ -36,11 +36,35 @@ const transports = new WeakMap<DB, NotaryTransport>();
 export function useNotaryTransport(db: DB, t: NotaryTransport): void {
   transports.set(db, t);
 }
-/** The transport this ledger's notary calls go through: the one set for it, else HTTPS (the bank-key release uses it too). */
-export const notaryTransportOf = (db: DB): NotaryTransport => transports.get(db) ?? fetchTransport();
 
-/** Whether the environment configures the post-quantum notary link (./linkSetup.ts): its names only, nothing is read. */
-export const notaryLinkConfigured = (env: NodeJS.ProcessEnv = process.env): boolean => Boolean(env.PURSER_NOTARY_LINK_SEED || env.PURSER_NOTARY_LINK_PINS);
+/** This host's environment, or none (the engine's Worker has no process). */
+const hostEnv = (): NodeJS.ProcessEnv => (typeof process === "undefined" ? {} : process.env);
+
+/**
+ * The transport this ledger's notary calls go through (the co-signature asks and the bank-key release alike), decided
+ * at the point of use: the one installed for it; else, when the environment configures the post-quantum link, the link
+ * from the environment, installed now (useNotaryLinkFromEnv: a half, empty or malformed configuration refuses every
+ * call); and only when nothing configures the link, HTTPS. So no entry point that forgot to install the link (the
+ * autopilot, the approvals page, a switch-on) ever sends in plaintext while the link is configured.
+ */
+export function notaryTransportOf(db: DB, env: NodeJS.ProcessEnv = hostEnv()): NotaryTransport {
+  const installed = transports.get(db);
+  if (installed) return installed;
+  if (notaryLinkConfigured(env)) {
+    useNotaryLinkFromEnv(db, env);
+    const link = transports.get(db);
+    if (!link) throw new Error("the notary link is configured but could not be installed: nothing is sent");
+    return link;
+  }
+  return fetchTransport();
+}
+
+/**
+ * Whether the environment configures the post-quantum notary link (./linkSetup.ts): its names only, nothing is read.
+ * A name that is set counts, even empty: an empty PURSER_NOTARY_LINK_SEED= is a misconfiguration the link refuses, never
+ * "no link" (which would send in plaintext).
+ */
+export const notaryLinkConfigured = (env: NodeJS.ProcessEnv = hostEnv()): boolean => env.PURSER_NOTARY_LINK_SEED !== undefined || env.PURSER_NOTARY_LINK_PINS !== undefined;
 
 /**
  * The runner's and the engine's notary transport (docs/security/bank-key-quorum.md): when the environment configures
@@ -49,13 +73,13 @@ export const notaryLinkConfigured = (env: NodeJS.ProcessEnv = process.env): bool
  * first call, so a host without the link, and the engine's bundle, never load it. Fail closed: a half or malformed
  * configuration refuses every notary call (each is recorded as unreachable and the payment waits), never plaintext.
  */
-export function useNotaryLinkFromEnv(db: DB, env: NodeJS.ProcessEnv = process.env, inner: NotaryTransport = fetchTransport()): "link" | "plaintext" {
+export function useNotaryLinkFromEnv(db: DB, env: NodeJS.ProcessEnv = hostEnv(), inner: NotaryTransport = fetchTransport()): "link" | "plaintext" {
   if (!notaryLinkConfigured(env)) return "plaintext";
   let made: Promise<NotaryTransport> | null = null;
   useNotaryTransport(db, async (url, body) => {
     made ??= import("./linkSetup.js").then((m) => {
       const s = m.notaryLinkFromEnv(env);
-      if (!s) throw new Error("the notary link is not configured");
+      if (!s) throw new Error("the notary link is not configured"); // set but read as none: refused, never plaintext
       return s.wrap(inner);
     });
     let send: NotaryTransport;
@@ -134,7 +158,9 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
   const assertions: unknown[] = [...passkeySigs, ...legAssertionsFor(db, proposalId, sha, passkeySigs.map((a) => String(a.id)))];
   const hybridRequired = pqRequired(db);
   const body = JSON.stringify({ v: NOTARIZE_V, company: s.company, terms: canonicalTerms(terms), terms_sha256: sha, request_id: rid, assertions, hybrid_required: hybridRequired });
-  const send = o.transport ?? transports.get(db) ?? fetchTransport();
+  // The link when the environment configures it, installed here if no entry point did; never plaintext instead.
+  let send: NotaryTransport;
+  try { send = o.transport ?? notaryTransportOf(db); } catch (e) { return { outcome: "short", detail: (e as Error).message.slice(0, 300) }; }
   const said: string[] = [];
   const stored = () => (db.prepare("SELECT cosignature_json FROM notary_cosignatures WHERE proposal_id = ? AND terms_sha256 = ? AND request_id = ?").all(proposalId, sha, rid) as { cosignature_json: string }[]).map((r) => r.cosignature_json);
   db.exec(NOTARY_TABLES);

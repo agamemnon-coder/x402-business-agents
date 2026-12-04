@@ -168,17 +168,23 @@ each notary's co-signing keys and key id from its `notary.public_keys` line and 
 `notary.link_key` line). Then every request to a notary, the
 co-signature asks and the release alike, goes sealed and signed to `<base>/v1/link`, never in plaintext; a notary
 base without a pin gets nothing, unless `PURSER_NOTARY_LINK_PLAINTEXT` names it (a notary not moved to the link yet).
-**Fail closed:** one of the two without the other, a seed readable by others or not 32 bytes of hex, pins that do not
-parse or whose `key_id` is not their keys': every notary call is refused and recorded as unreachable, and the payment
-waits (`BankKeyWaiting`); nothing goes in plaintext instead. Neither set: the notaries are reached over HTTPS, as
-before. The runner prints which at start (`notaries over the post-quantum link` or `over HTTPS`).
+**Fail closed:** one of the two without the other, either set but empty (`PURSER_NOTARY_LINK_SEED=` is a
+misconfiguration, not "no link"), a seed readable by others or not 32 bytes of hex, pins that do not parse or whose
+`key_id` is not their keys': every notary call is refused and recorded as unreachable, and the payment waits
+(`BankKeyWaiting`); nothing goes in plaintext instead. Neither set: the notaries are reached over HTTPS, as before.
+**Enforced at the point of use** (`src/notary/client.ts notaryTransportOf`, used by `askNotaries` and `releaseBankKey`):
+an entry point that installed nothing (the autopilot, the approvals page, a switch-on) gets the link from the
+environment the first time it asks a notary, so no path through `execute()` reaches plaintext while the link is
+configured. The runner prints which at start (`notaries over the post-quantum link` or `over HTTPS`).
 **Owner steps:** make the seed (`openssl rand -hex 32 > notary-link.seed && chmod 600 notary-link.seed`) on each
 executor; `npm run notary -- link-keys` prints `NOTARY_LINK_PURSER_KEYS` for each notary (public keys only); set it on
 each notary, restart it, copy its keys into the pins file; restart the runner; once a payment has
 gone over the link, set `NOTARY_LINK_REQUIRED=1` on each notary. Tests (test/bank-key-quorum.test.ts, "in
 production"): with a link configured, the co-signature ask and the releases go to `/v1/link` only, to notaries that
 require it, and it pays; without one, the release goes in plaintext as before; each misconfiguration sends nothing and
-the payment waits; an unpinned base gets nothing unless named; the engine installs it from its environment.
+the payment waits; an unpinned base gets nothing unless named; the engine installs it from its environment; with the
+link set in the environment and nothing installed, `execute()` goes over the link or sends nothing (an empty seed or
+pins file name included), to notaries that would have taken plaintext.
 
 ## What stays open
 
