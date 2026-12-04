@@ -222,10 +222,10 @@ verifies the host's signature with the credential's public key before it returns
 
 | Authenticator | Status | Purser |
 |---|---|---|
-| YubiKey, Yubico PQC beta | Public beta from 3 Nov 2026: ML-DSA passkeys, a new FIDO attestation; "early access for testing and evaluation, not production use" ([Yubico](https://www.yubico.com/pqc-beta-program/)) | Enrol as the leg (attestation "none"): a hardware ML-DSA leg. Not tested here (no device) |
+| YubiKey, Yubico PQC beta | Public beta from 3 Nov 2026: ML-DSA passkeys, a new FIDO attestation; "early access for testing and evaluation, not production use" ([Yubico](https://www.yubico.com/pqc-beta-program/)) | Enrol as the leg (attestation "none"), or, since 4 Dec, as the attested `security-key` leg kind once its attestation and MDS entry are known ([post-quantum.md](post-quantum.md#hardware-security-keys-a-post-quantum-leg-kind)). Not tested here (no device) |
 | 1Password 8.12.44+ | ML-DSA passkeys "only … for websites that support ML-DSA"; not on iOS or the native macOS autofill extension ([1Password](https://1password.com/blog/post-quantum-passkeys)) | Enrol as the leg. Not tested here (no account) |
 | Chrome's virtual authenticator | ML-DSA-44/65/87 in DevTools (Chrome 157 per Corbado; Chromium 159 measured) | **Tested**: `test/browser/pq-virtual.check.ts` binds it and pays (section 7) |
-| CanoKey Canary | One uncertified ML-DSA-65 entry in FIDO MDS (per Corbado) | Not tested |
+| CanoKey Canary | One uncertified ML-DSA-65 entry in FIDO MDS (per Corbado; confirmed in MDS3 BLOB no 305 on 4 Dec: -49 in its getInfo algorithms, `NOT_FIDO_CERTIFIED`, [record](../evidence/fido-mds3-2026-12-04.json)) | Not tested |
 
 Apple, Google and Microsoft have announced no ML-DSA passkeys (Corbado). The rule does not change with the
 authenticator: the ML-DSA credential is the leg beside the hardware passkey, both required.

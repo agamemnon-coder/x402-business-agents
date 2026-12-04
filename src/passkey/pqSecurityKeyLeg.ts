@@ -15,8 +15,10 @@
 //
 // Ready for when keys ship. On 4 December 2026 Yubico's ML-DSA YubiKey is a public beta, "not production use"
 // (yubico.com/pqc-beta-program); the FIDO Metadata Service BLOB no 305 lists one model whose getInfo includes -49
-// (CanoKey Canary, NOT_FIDO_CERTIFIED). No physical key was tested here: the code path is exercised with a software key
-// that attests the way a packed-attestation security key does (test/pq-security-key-leg.test.ts).
+// (CanoKey Canary, NOT_FIDO_CERTIFIED). No physical key was tested here. The code path is exercised with Chrome's own
+// virtual authenticator as a USB key, which makes ML-DSA credentials with packed attestation
+// (test/browser/pq-security-key.check.ts), and offline with a software key that attests the same way
+// (test/pq-security-key-leg.test.ts).
 
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";

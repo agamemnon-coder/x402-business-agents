@@ -56,8 +56,9 @@ export interface RotationPolicy {
  * The crypto-periods follow docs/security/key-management.md's inventory (a checkpoint key 1 year) and the steward's
  * KEY_RULES (src/crypto/steward/policy.ts, held equal by test/key-rotation.test.ts). A notary key and an approver's
  * post-quantum leg get a year too: each signs at most once per payment above a tier, and rotating them needs a person.
- * A company's data keys under its own KMS (BYOK) rotate every 90 days, as the KMSs' own automatic rotation suggests at
- * its shortest (AWS KMS: 90 days to 7 years; Cloud KMS: any period), and need no person.
+ * A data key under a company's own KMS (BYOK) rotates every 90 days and needs no person. AWS's own guidance is "to use
+ * data keys once, or just a few times" (AWS KMS developer guide, "Rotate AWS KMS keys"): the v3 format already makes a
+ * fresh data key per sealed value, so this class is for a data key a host keeps longer (docs/security/key-rotation.md).
  */
 export const POLICIES: Readonly<Record<KeyClass, RotationPolicy>> = {
   "approver-pq-leg": {

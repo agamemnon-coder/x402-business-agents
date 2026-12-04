@@ -38,6 +38,9 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
 | Backup of the root keys (the runner's checkpoint key, the Worker master secrets) | Shamir's Secret Sharing over GF(2^8), k of n (2 of 3 by default), offline | Information-theoretically secure: not threatened by a quantum computer ([below](#harvest-now-decrypt-later)) |
 | Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256); ML-DSA (RFC 9964) asked for first and verified | **Classical** until platforms ship post-quantum passkeys; Purser's verification is ready ([below](#passkeys-not-post-quantum-yet)) |
+| A hardware security key as the post-quantum leg | An ML-DSA credential (COSE -48/-49/-50) with packed attestation, checked against the FIDO Metadata Service | Since 4 Dec 2026, **ready for when keys ship**: no physical key tested ([below](#hardware-security-keys-a-post-quantum-leg-kind)) |
+| Key rotation (approver legs, notary keys, checkpoint keys, BYOK data keys) | The old key, the new key and (where the policy says) the CFO's passkey sign; logged; ML-DSA-44 and Ed25519 witnesses cosign; never a step down | Engine and log since 4 Dec 2026; wired for the CFO's leg, hooks for the rest ([key-rotation.md](key-rotation.md)) |
+| Requests to the approval notaries and their answers | X-Wing HPKE end to end, signed inside with Ed25519 + ML-DSA-65 | Since 4 Dec 2026, whatever TLS or WireGuard negotiated ([below](#the-link-to-the-approval-notaries)) |
 | Web Push, partners' tokens, the testnet chain | ECDH P-256, RSA, secp256k1 | Classical; fixed by the standards and partners ([CBOM](cbom.cdx.json)) |
 
 Every cryptographic asset the code uses, where, and its quantum status: the
@@ -537,6 +540,81 @@ verify-approval`) stays ES256 on Node's own crypto, so an approval made with an 
 key cannot be an on-chain account owner (the contract verifies P-256); and composite (hybrid) COSE algorithms are still
 drafts (draft-prabel-jose-pq-composite-sigs).
 
+## Hardware security keys: a post-quantum leg kind
+
+*4 December 2026.* The CFO's post-quantum leg ([pq-passkey.md](pq-passkey.md), `src/passkey/pqLeg.ts`) is an ML-DSA
+WebAuthn credential bound to the hardware passkey. Until now it could only come from a software authenticator that
+attests nothing: the leg model took attestation `"none"` only (`verifyMlDsaEnrolment` refused any other format), and an
+AAGUID was the authenticator's own claim. A FIDO2 security key that makes an ML-DSA credential and **attests** it is now
+a leg kind of its own, `security-key` (`src/passkey/pqSecurityKeyLeg.ts`):
+
+- **The attestation** (`src/passkey/attestation.ts`, WebAuthn Level 3, section 8.2, packed). The attestation statement
+  carries `{alg, sig, x5c}`, and the signature over authenticatorData ‖ SHA-256(clientDataJSON) must verify with
+  x5c[0]. The certificate's subject OU must be "Authenticator Attestation", it must not be a CA, and its AAGUID
+  extension (1.3.6.1.4.1.45724.1.1.4) must match the authenticator data. The credential's own key is the RFC 9964 AKP
+  key the leg already checks.
+- **The FIDO Metadata Service** (`src/passkey/mds.ts`, MDS 3.0, section 3.2). The BLOB is verified offline: its x5c
+  chain to the pinned GlobalSign Root CA - R3 (SHA-256 `cbb522d7…c53b`), the JWS signature (RS256, as FIDO signs it),
+  and staleness (refused after `nextUpdate`). The attestation chain must then lead to a root the MDS entry for that
+  AAGUID lists. A model whose status reports `REVOKED`, `ATTESTATION_KEY_COMPROMISE`, `USER_VERIFICATION_BYPASS`,
+  `USER_KEY_REMOTE_COMPROMISE` or `USER_KEY_PHYSICAL_COMPROMISE` is refused. A compromise report that names one
+  certificate refuses only a chain that holds it.
+- **The policy.** A company can require attestation (`pq_policy` `attestation = required`, audited, and read back from
+  the audit log, so deleting the row lifts nothing). From then on a leg without a verified attestation is refused:
+  none asked for, `"none"` given, or self attestation. Leg rotation ([key-rotation.md](key-rotation.md)) honours it
+  too. A newer BLOB that revokes a model revokes every bound leg of that model (`revalidateLegs`). The passkey then
+  approves nothing until a new leg is bound.
+- **Not taken.** A platform authenticator posing as a security key; an attestation key or CA that signs with ML-DSA
+  (Node's X.509 cannot check one yet: refused, with that reason); ECDAA; and certificate revocation lists, which need
+  the network.
+
+**Checked against the real BLOB.** On 4 December 2026 the MDS3 BLOB (no 305, next update 2027-01-01, 548 entries) was
+fetched and verified with this code: RS256, signer `mds.fidoalliance.org`, root GlobalSign R3. The summary is in
+[`docs/evidence/fido-mds3-2026-12-04.json`](../evidence/fido-mds3-2026-12-04.json); the BLOB itself is not committed,
+because FIDO's legal terms govern its use. What it says:
+
+- No entry names ML-DSA among its `authenticationAlgorithms`.
+- One entry's `authenticatorGetInfo.algorithms` lists COSE -49 (ML-DSA-65): **CanoKey Canary** (AAGUID
+  `244eb29e-e090-4e49-81fe-1f20f8d3b8f4`), `NOT_FIDO_CERTIFIED` since 2026-09-21. Not tested here.
+
+**What Yubico says (opened 4 December 2026).**
+
+- The [PQC beta program](https://www.yubico.com/pqc-beta-program) says: "The next-gen YubiKey is in Beta, with
+  post-quantum cryptography built in", with "Post-quantum algorithms: ML-DSA (FIPS 204) for digital signatures and
+  ML-KEM (FIPS 203) for key encapsulation".
+- The beta's scope includes "Passkey generation and authentication based on the Post-Quantum ML-DSA algorithm" and "New
+  FIDO attestation: Designed to evolve alongside emerging FIDO standards for post-quantum authentication".
+- On availability: "Public Beta begins on November 3, 2026", and "This is early access for testing and evaluation, not
+  production use".
+- The shipping [YubiKey 5.8 firmware](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-firmware-5.8.html) says
+  it "supports a post-quantum enabled ecosystem" through CTAP 2.3's `attestationFormats`, "enabling platforms to
+  prepare for future features like post-quantum cryptography (PQC)". It names no ML-DSA credential.
+
+So **no Yubico key that makes ML-DSA passkeys ships today**. The page names neither an AAGUID nor the attestation format
+of the beta key, so whether its attestation is packed, and signed classically, is not known.
+
+**Ready for when keys ship.** No physical key was tested. The leg kind was exercised two ways:
+
+- **Chrome's own virtual authenticator** as a USB security key (`test/browser/pq-security-key.check.ts`, Chrome for
+  Testing 158.0.8127.36, 4 December 2026, [record](../evidence/pq-security-key-virtual-2026-12-04.md)). Asked for
+  attestation `"direct"`, it makes ML-DSA-44, -65 and -87 credentials with packed attestation, signed ES256 by
+  Chromium's built-in batch certificate (AAGUID `01020304-0506-0708-0102-030405060708`). Purser's server code, on a
+  ledger that requires attestation:
+  - binds the leg when the (test) MDS BLOB lists that certificate for that AAGUID;
+  - refuses it when the BLOB lists another root, when it reports the model REVOKED, and when the key gives attestation
+    `"none"`;
+  - verifies Chrome's ML-DSA-65 signature over the terms as the leg's.
+
+  A manual check, like the other browser checks: CI does not run it.
+- **The offline tests** (`test/pq-security-key-leg.test.ts`). A software ML-DSA-65 key attests the way a
+  packed-attestation security key does:
+  - a committed MDS snapshot (`test/fixtures/mds/`, made by `make-snapshot.ts`, its keys dropped when it was made) and
+    recorded registrations: the listed chain passes; a chain not in MDS, a revoked model, a compromised attestation key,
+    `"none"` and an unknown AAGUID are refused; so are a changed BLOB, one chained to another root and a stale one;
+  - a BLOB and keys made in the test: a security key binds, labelled by its MDS model, and approves. Where attestation
+    is required, these are refused: a key with no attestation, self attestation, a chain not in MDS, a revoked or
+    compromised model, a platform authenticator and a classical key. A newer BLOB revokes the bound leg.
+
 ## Harvest now, decrypt later
 
 - **Sealed data at rest** in Purser Cloud (tokens, alert targets, webhook secrets) is AES-256-GCM under subkeys
@@ -556,17 +634,80 @@ drafts (draft-prabel-jose-pq-composite-sigs).
   designed and disabled until an HQC implementation can be trusted.
 - **In transit**, TLS to our public hosts uses the hybrid X25519MLKEM768 for clients that offer it (above), and the
   runner offers it first to every partner (all seven partner hosts accepted it on 4 Dec 2026), so traffic
-  recorded today cannot be opened by breaking X25519 later.
+  recorded today cannot be opened by breaking X25519 later. A payment's terms and the CFO's assertions sent to the
+  approval notaries are also sealed end to end with X-Wing since 4 December 2026 ([below](#the-link-to-the-approval-notaries)),
+  whatever the transport negotiated.
+- **Per data class**, the Crypto Steward's report carries the table (`hndl`, policy v3): each class, how long it must
+  stay secret, and each path's layers from the CBOM. A path is protected when any layer is post-quantum or symmetric,
+  exposed when every layer is classical key agreement, and unknown when a layer is not measured. On 4 December 2026
+  none is exposed. Three are unknown: the Workers' subrequests to partners (medium: kept 7 years), Web Push notices and
+  the ICC exchange's tokens (low: stale within the day).
 - **What could be opened later**, if recorded: a Web Push message (ECDH P-256, RFC 8291; a short notice, never terms or
   keys), the ICC exchange's RSA-OAEP key transport (a partner's format; a short-lived token, inside TLS), traffic
   from a client that only offers classical groups, and the Workers' subrequests to partners if Cloudflare's client
   does not offer X25519MLKEM768 to them ([not measured](#outbound-the-workers-to-partners)).
 - **Test money only**: the on-chain mandates (secp256k1) are on a testnet; every EVM chain shares that exposure.
 
+## The link to the approval notaries
+
+N1 (the Windows VPS) and N2 (the Linux node) are reached over HTTPS through Caddy, and N2 inside WireGuard with mutual
+TLS ([linux-node.md](linux-node.md)). Each layer depends on its own configuration:
+
+- TLS is X25519MLKEM768 only where both ends offer it.
+- WireGuard's own handshake is classical (X25519).
+- Rosenpass, which would make it post-quantum, has no Windows peer.
+
+Since 4 December 2026 the notary requests and answers no longer rely on any of it (`src/notary/link.ts`, and the notary's
+own side, written apart, `notary/src/link.ts`, behind `POST /v1/link`):
+
+- **Encrypted end to end** with RFC 9180 HPKE: base mode, X-Wing (0x647a), HKDF-SHA256, AES-256-GCM, the repository's own
+  schedule ([pq-encryption.md](pq-encryption.md)). A request is sealed to the notary's X-Wing link key. The answer is
+  sealed to the reply key the signed request names. The info and the AAD bind the version, the direction and the
+  recipient.
+- **Signed inside** with Ed25519 **and** ML-DSA-65 (FIPS 204 context `purser.notary-link/v1`), checked against the keys
+  each side pinned: Purser's link keys at the notary (`NOTARY_LINK_PURSER_KEYS`), and the notary's co-signing keys and
+  link key at Purser. The signed message names its recipient, so it cannot be re-sealed to another notary.
+- **Fresh.** Every message carries a random 128-bit id and its time. A receiver refuses one more than 120 s from its
+  own clock, or one it has already seen. An answer names the id and SHA-256 of the request it answers.
+- **Fail closed.** The link has its own entry on the crypto-agility switch (`notary-link`) and rests on X-Wing's entry
+  (`pq-encryption-suite`). With either switched off, nothing is sent to a linked notary, never plaintext instead, and a
+  payment that needs the notary does not run. A notary URL with no link key pinned gets nothing. A notary can require
+  the link (`NOTARY_LINK_REQUIRED=1`), and then refuses plaintext requests with 403.
+
+What counts as a co-signature does not change: the execution guard still re-verifies each stored co-signature against
+the notary's pinned keys (`src/notary/guard.ts`). The link changes how the co-signature travels, and what a recording of
+it shows: none of the terms. Tests (`test/notary-link.test.ts`):
+
+- a payment co-signed and paid over the link, with the recording showing no amount, request id or payee;
+- a changed request or answer;
+- a replayed request or answer, and an answer to another request;
+- a request sealed to N2 and sent to N1;
+- an unpinned signer and a stale clock;
+- the switch off (nothing sent, the payment refused) and X-Wing off;
+- Purser's and the notary's code agreeing on the bytes, both ways.
+
+**Not done.** No deployed notary has a link key yet: the owner pins Purser's link keys on N1 and N2 and their link keys
+in Purser. Purser's link identity is derived from a 32-byte seed (`linkIdentityFromSeed`), and no host derives or stores
+that seed yet. A notary's seen-id store is in memory: after a restart, a request replayed within the 120 s window is
+taken again. The co-signature it gets back is one the guard would accept anyway, and it pays nothing twice: the payout
+row and the request id are what stop a double payment.
+
+## Key rotation
+
+The keys that sign money-path records rotate on a schedule and on demand
+([key-rotation.md](key-rotation.md), `src/crypto/rotation/`):
+
+- the CFO's ML-DSA leg, the notaries' keys, the checkpoint keys and BYOK data keys;
+- the old key, the new key and, where the class's policy says so, the CFO's passkey sign the rotation's hash;
+- it is appended to the company's key-rotation transparency log, and counts once Ed25519 and ML-DSA-44 witnesses
+  cosigned it;
+- the old key overlaps for a bounded window and is then revoked;
+- never a step down: ML-DSA-65 becomes ML-DSA-65 or ML-DSA-87, never a classical-only key or ML-DSA-44 (tested).
+
 ## Transition plan
 
-*4 December 2026. The rows marked "in progress (Dec 2026)" are being built now and are updated here as each change is
-merged; none of them is claimed before it is.*
+*4 December 2026, re-read the same day after the key-rotation, security-key, notary-link and steward changes: each
+row says its status as the code and the records show it; nothing is claimed before it is merged.*
 
 **Why now.** On 2 December 2026 Amazon, Anthropic, Apple, Cloudflare, Google, Meta, Microsoft, OpenAI and Oracle
 published a [joint statement](https://www.anthropic.com/news/joint-statement-post-quantum-cryptography): "We strongly
@@ -599,10 +740,14 @@ required.
 | Audit checkpoints, audit packs, compliance-evidence manifests | Ed25519 + ML-DSA-65, both must verify | ML-DSA-65 (FIPS 204), hybrid | **Done** (30 Nov 2026; records before are Ed25519 only, labelled) | Purser |
 | A money row's intent | Ed25519 + ML-DSA-65, both must verify | Hybrid Ed25519 + ML-DSA-65 | **Done** (4 Dec 2026; intents before are Ed25519 only, labelled) | Purser |
 | The /try proof bundle (`purser.proof-bundle/v1`) | The engine's `purser_signature`, Ed25519 + ML-DSA-65 over the whole file (the ML-DSA-65 half checked offline by `npm run verify-bundle`, not in a browser) | Hybrid Ed25519 + ML-DSA-65 | **Done** (4 Dec 2026; bundles before carry no signature of ours, labelled) | Purser |
-| Passkey approvals (WebAuthn: payments, four eyes, enrolment) | ES256 (ECDSA P-256) | ML-DSA passkeys (COSE -48/-49/-50, RFC 9964) | Verifying ML-DSA passkeys: **in progress (Dec 2026)**. Authenticators that make them: **waiting on platform** | Purser (verifier); Apple, Google, Microsoft, security-key makers (authenticators) |
+| Passkey approvals (WebAuthn: payments, four eyes, enrolment) | ES256 (ECDSA P-256); an ML-DSA leg beside it where a company bound one | ML-DSA passkeys (COSE -48/-49/-50, RFC 9964) | Verifying ML-DSA passkeys: **done** (4 Dec 2026; `test/passkey-pq.test.ts`). The ML-DSA leg beside the hardware passkey: **done** (4 Dec 2026, [pq-passkey.md](pq-passkey.md)). Authenticators that make them: **waiting on platform** | Purser (verifier); Apple, Google, Microsoft, security-key makers (authenticators) |
+| A hardware security key as the post-quantum leg | None | An attested ML-DSA security key, checked against the FIDO Metadata Service | Code: **done** (4 Dec 2026), ready for when keys ship. Keys: **waiting on platform** (Yubico's is a beta, "not production use"; [above](#hardware-security-keys-a-post-quantum-leg-kind)) | Purser (verifier); security-key makers |
 | TLS into `kit11` and `purser-try` | X25519MLKEM768 when the client offers it; certificates ECDSA/RSA | Hybrid key exchange; post-quantum certificates | Key exchange **done** (measured 30 Nov 2026, nightly). Certificates: **waiting on platform** | Cloudflare (edge), certificate authorities; Purser measures it |
-| TLS out of the runner and the Workers (Airwallex, Alta, Anthropic) | What both ends offer; not measured | X25519MLKEM768 offered by our side | Our side: **in progress (Dec 2026)**. Each partner's server: **waiting on partner** | Purser (client); Airwallex, Alta, Anthropic (servers) |
-| Release files (`SHA256SUMS`) | SSH tag signature; Sigstore attestations and SLSA provenance (ECDSA P-256) | SLH-DSA-SHA2-192s (FIPS 205) beside them | Ready in the workflow (4 Dec 2026); no release signed yet: **waiting on the maintainer's key**. Tag and Sigstore signatures: **waiting on platform** | Purser (maintainer's key); OpenSSH, Sigstore, GitHub |
+| TLS out of the runner (Airwallex, Alta, Anthropic, Rekor) | X25519MLKEM768 offered first (`src/lib/pqTls.ts`) | X25519MLKEM768 offered by our side | **Done** (4 Dec 2026): all 7 partner hosts accepted it ([measured](#outbound-the-runner-to-partners)) | Purser (client); partners (servers) |
+| TLS out of the Workers (`fetch()` subrequests) | Cloudflare's client | X25519MLKEM768 | **Not measured** (no deployed Worker reports `kex=`; the steward's `hndl-exposure:partner-api-workers`) | Cloudflare; Purser measures it |
+| Requests to the approval notaries and their answers | TLS (and WireGuard for N2), each as negotiated | End to end: X-Wing HPKE, Ed25519 + ML-DSA-65 inside | Code: **done** (4 Dec 2026, [above](#the-link-to-the-approval-notaries)). On N1 and N2: **waiting on the owner** (link keys pinned both ways) | Purser |
+| Rotation of the money path's keys (CFO's ML-DSA leg, notary keys, checkpoint keys, BYOK data keys) | By hand, per key ([key-management.md](key-management.md#rotation)) | Scheduled and on demand, introduced by the old key, logged, witnessed (ML-DSA-44), never a step down | Engine, log and witnesses: **done** (4 Dec 2026). Wired for the CFO's leg; the checkpointer's signer, the notaries' pinned keys and BYOK: **not started** (hooks only). No schedule runs it yet: **not started** ([key-rotation.md](key-rotation.md#what-it-does-not-do-yet)) | Purser |
+| Release files (`SHA256SUMS`) | SSH tag signature; Sigstore attestations and SLSA provenance (ECDSA P-256) | SLH-DSA-SHA2-192s (FIPS 205) beside them | Ready in the workflow (4 Dec 2026); no release signed yet: **waiting on the maintainer's key** (`docs/security/pq-release-key.pub` is absent: the steward's `release-key-absent`, medium). Tag and Sigstore signatures: **waiting on platform** | Purser (maintainer's key); OpenSSH, Sigstore, GitHub |
 | Agent identity keys, agents' signed requests, key rotations | Ed25519 + ML-DSA-65 (suite `purser.agent-id/ed25519+ml-dsa-65/v1`; ML-DSA-87 its own suite), both must verify; each half its own secret; one context per message type | Hybrid Ed25519 + ML-DSA | **Done** (4 Dec 2026; [agent-identity.md](agent-identity.md#hybrid-keys-ed25519--ml-dsa)). Agents made before keep Ed25519 alone, labelled classical only, until their next rotation; an Ed25519-only proof from a hybrid agent is refused (downgrade); a company can require hybrid agents | Purser |
 | Agents' signed offers (`/try/negotiate`) | Ed25519 + ML-DSA-65 under the offer context, both must verify; the filing requires hybrid keys of its company | Hybrid Ed25519 + ML-DSA | **Done** (4 Dec 2026; negotiations before carry Ed25519 alone) | Purser |
 | Transparency statements in Sigstore's Rekor | ECDSA P-256 (hashedrekord, as Rekor takes it) + an SLH-DSA-SHA2-192s co-signature beside the entry, by the anchor seal's hash-based key under its own context (`purser.transparency-statement/v1`) | Hash-based co-signature (FIPS 205): the record lives as long as the log | Code **done** (4 Dec 2026; `npm run transparency -- verify` reports each entry as post-quantum verified or NOT). The entry logged on 26 Nov 2026 carries none yet: **waiting on the maintainer's key** (`npm run transparency -- pq-public`, then `cosign`). Rekor's own SET and checkpoints: **waiting on partner** | Purser (co-signature); Sigstore (the log's signatures) |
@@ -667,14 +812,22 @@ changes anything itself: a person approves each proposal through the step it nam
   output when one is given (`--osv`) and the [VEX statements](vex/README.md); no OSV database is in the repository, so without
   the scanner's output their advisories are reported as **unknown**, never as none.
 
-**What it finds**: a classical asset and its target (`classical-asset`), a size below the minimum (`below-minimum`), a
+**What it finds** (policy v3 since 4 December 2026, the readiness rules last): a classical asset and its target (`classical-asset`), a size below the minimum (`below-minimum`), a
 long-lived key that signs with a classical algorithm alone (`classical-key`), a key over or near its crypto-period
 (`key-over-age`) or whose age it was not given (`key-age-unknown`), a host without ML-KEM (`tls-no-mlkem`) or never or
-not recently measured (`tls-unmeasured`), a library advisory, unknown advisories, or a loose pin. Each finding has a
+not recently measured (`tls-unmeasured`), a library advisory, unknown advisories, or a loose pin; and, in v3: a long-lived secret or record left on classical
+signatures only (`classical-long-lived`), a rotated key past its rotation policy, an old key still overlapping after its
+window, or a new key no witness cosigned (`rotation-over-age`, `rotation-overlap-ended`, `rotation-unwitnessed`, read
+from the ledger's `rotation_keys` with `--ledger`; without it, `rotation-age-unknown`), the release's SLH-DSA key absent
+or malformed (`release-key-absent`), and harvest-now-decrypt-later exposure per data class (`hndl-exposure`, with the
+per-class table in the report). Each finding has a
 severity, its evidence and a proposed action, and the same facts on the same day give the same report, byte for byte:
 `npm run crypto-steward -- --record` writes [`docs/evidence/crypto-steward.json`](../evidence/crypto-steward.json), and
 `test/crypto-steward.test.ts` fails when it is not what its own day gives (re-record it when the CBOM or the TLS
-evidence changes). The first one, 4 December 2026: 15 findings, 0 critical, 0 high, 7 medium, 5 low, 3 info. The
+evidence changes). The first one, 4 December 2026: 15 findings, 0 critical, 0 high, 7 medium, 5 low, 3 info. Under v3,
+the same day: 21 findings, 0 critical, 0 high, 5 medium, 12 low, 4 info. The medium ones are ECDH P-256 (Web Push),
+RSA-OAEP (the ICC exchange), the transparency key (ECDSA P-256 alone), the Workers' subrequests to partners (not
+measured), and the release key (absent). Rules: `test/crypto-steward-pq-readiness.test.ts`. The
 medium ones: ECDH P-256 (Web Push) and RSA-OAEP (the ICC exchange), fixed by their standards; the transparency key,
 ECDSA P-256 alone on records meant to last; four partner hosts whose key exchange was never measured.
 Since 4 December it also lists, as low and owned by the platform (AMD), the classical chain the confidential notary's
@@ -724,6 +877,10 @@ npx vitest run test/pq-release-sign.test.ts                      # sign, verify,
 npx vitest run test/randomness.test.ts                            # secrets from the OS CSPRNG; Math.random kept out
 npx vitest run test/zero-trust.test.ts -t quantum-forged-checkpoint
 npx vitest run test/shamir.test.ts test/key-split-cli.test.ts           # the root keys' shares
+npx vitest run test/key-rotation.test.ts test/pq-leg-rotation.test.ts   # rotation: witnessed, overlapping, never a step down
+npx vitest run test/pq-security-key-leg.test.ts                         # a security key's attestation against the MDS snapshot
+npx vitest run test/notary-link.test.ts                                 # the notary link: tamper, replay, wrong recipient, switch off
+npx vitest run test/crypto-steward-pq-readiness.test.ts                 # the steward's v3 readiness rules
 ```
 
 ## Beyond post-quantum
@@ -816,9 +973,10 @@ Since 4 December 2026 there is **one switch for every scheme**, `CRYPTO_ALLOW_LI
 by kind: `passkey-alg` (COSE -50, -49, -48, -7, -257), `record-suite` (`ed25519+ml-dsa-65`, `ed25519+ml-dsa-87`,
 `ed25519`: checkpoints, intents, bundles), `anchor-seal-suite` (the seal's suites below,
 `ANCHOR_SEAL_ALLOWED_SUITES`), `sealed-format` (Purser Cloud's sealed values, `v2` and `v1`), `challenge-version` (`v1`,
-and `v0` for approvals made before 1 December 2026) and `tls-group` (`X25519MLKEM768`, what the PQ TLS check counts).
+and `v0` for approvals made before 1 December 2026), `tls-group` (`X25519MLKEM768`, what the PQ TLS check counts),
+`pq-encryption-suite` (the sealed exports' suites) and, since 4 December 2026, `notary-link` (`purser.notary-link/x-wing+ed25519+ml-dsa-65/v1`, [the notary link](#the-link-to-the-approval-notaries)).
 Every verifier asks it and refuses, fail closed, with a reason naming the switch (`<kind>:<id> is disabled by the
-crypto-agility switch`): passkey enrolment and approval and the execution guard's re-check
+crypto-agility switch`): the notary link, passkey enrolment and approval and the execution guard's re-check
 (`src/passkey/webauthn.ts`, `src/passkey/storedSignature.ts`), the checkpoint and intent walk (`scheme_disabled`,
 `src/audit/checkpoint.ts`), Purser's signature on a bundle (`src/proof/bundleNode.ts`), the anchor seal
 (`suite_disabled`), the sealed-value parser (`cloud/src/sealed.ts`) and `scripts/pq-tls-check.ts`. Removing an id

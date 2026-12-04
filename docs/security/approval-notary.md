@@ -299,6 +299,15 @@ pinned by digest, the notary reachable only on an internal network):
 `NOTARY_DOMAIN=notary1.<your domain> docker compose -f notary/deploy/docker/compose.yml up -d`, then
 `docker compose ... exec notary node dist/cli.js keys`.
 
+## The link
+
+Since 4 December 2026 each request to a notary and its answer can travel end to end over a post-quantum link. It is
+encrypted with X-Wing HPKE and signed inside with Ed25519 and ML-DSA-65, with an id, a time and a binding to the request
+it answers. A notary with `NOTARY_LINK_PURSER_KEYS` set takes `POST /v1/link`. With `NOTARY_LINK_REQUIRED=1` it refuses
+plaintext requests. The design, the refusals and what is not deployed yet are in
+[post-quantum.md](post-quantum.md#the-link-to-the-approval-notaries). Its keys rotate with the rest
+([key-rotation.md](key-rotation.md)).
+
 ## Code and tests
 
 | What | Where |
