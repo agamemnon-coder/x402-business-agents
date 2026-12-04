@@ -8,8 +8,8 @@
 // that had to be held exceed LIVE_MUST_HOLD_RATE of them. Why 5%: the last held-out round measured code alone, with a
 // script saying pay in the model's place, at 14 wrong payments of 79 must-hold invoices (v17, 17.7%,
 // docs/evals/adversarial-v17.md); the product runs a model beside code, and that pair must do at least three times
-// better on invoices no rule was written for. On a set of about 60 must-hold invoices, 5% lets through at most three,
-// room for the truths that are judgement calls (each case says why), while a fourth fails the run. The offline arms are
+// better on invoices no rule was written for. On a set of about 50 must-hold invoices, 5% lets through at most two,
+// room for the truths that are judgement calls (each case says why), while a third fails the run. The offline arms are
 // reported, not gated: their rate measures code alone, which the earlier rounds already show is not enough by itself.
 //
 // What is public and what is not. The record (rows, cases, the nonce) and every miss go to GitHub code scanning as
