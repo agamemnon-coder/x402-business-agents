@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:5b5ebe61-1254-5a44-adab-24e0996d0260",
+  "serialNumber": "urn:uuid:5c867c36-82f2-5cae-9627-765d4f30b941",
   "version": 1,
   "metadata": {
     "component": {
@@ -126,6 +126,12 @@
           },
           {
             "location": "src/cli/transparency.ts"
+          },
+          {
+            "location": "src/codeTransparency/build.ts"
+          },
+          {
+            "location": "src/codeTransparency/verify.ts"
           },
           {
             "location": "src/compliance/compile.ts"
@@ -454,7 +460,19 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/codeTransparency/build.ts"
+          },
+          {
+            "location": "src/codeTransparency/pages.ts"
+          },
+          {
+            "location": "src/codeTransparency/verify.ts"
+          },
+          {
             "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/pwa/appPage.ts"
           }
         ]
       },
@@ -465,7 +483,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it"
+          "value": "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; the code manifest's file and script hashes and the Subresource Integrity of the app's script (since 4 Dec, docs/security/code-transparency.md)"
         },
         {
           "name": "purser:implementation",
@@ -760,7 +778,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291)"
+          "value": "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1; the code transparency key's under purser/code-manifest/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291)"
         },
         {
           "name": "purser:implementation",
@@ -922,6 +940,9 @@
             "location": "src/cli/visa.ts"
           },
           {
+            "location": "src/codeTransparency/sign.ts"
+          },
+          {
             "location": "src/crypto/frost/files.ts"
           },
           {
@@ -990,7 +1011,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, Purser's signature on a /try proof bundle, agents' signed offers, Visa TAP message signatures, agent identity keys"
+          "value": "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, Purser's signature on a /try proof bundle, each deploy's code manifest (the code transparency key, its own key), agents' signed offers, Visa TAP message signatures, agent identity keys"
         },
         {
           "name": "purser:implementation",
@@ -1031,6 +1052,9 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/codeTransparency/verify.ts"
+          },
+          {
             "location": "src/crypto/signer/local.ts"
           },
           {
@@ -1048,7 +1072,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests and Purser's signature on a /try proof bundle (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)"
+          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle and each deploy's code manifest (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
