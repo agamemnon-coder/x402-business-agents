@@ -787,6 +787,11 @@ on the signer to ensure that no individual OTS key is ever used to sign more tha
 intended for general use". A seal made from a CI runner, a restored backup or a second machine could reuse that state;
 SLH-DSA keeps none.
 
+**A hash-based proof, too.** The per-payment STARK ([stark-proofs.md](stark-proofs.md)) is the same family for another
+job: not a signature over a record but a public proof that a payment met its company's committed policy, sound on
+SHA3-256 (its commitments and Fiat–Shamir) and Rescue-Prime (its in-proof hash), with no lattice or curve under it.
+It is an attestation beside the evidence above, never a control on the money path.
+
 ### Symmetric margins
 
 NIST IR 8547 (section 4.1.3): NIST's symmetric standards are "significantly less vulnerable to known quantum attacks

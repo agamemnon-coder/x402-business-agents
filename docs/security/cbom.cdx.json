@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:2d77b706-0b3d-5ba0-a249-4ec290aac48a",
+  "serialNumber": "urn:uuid:6114dc29-664f-5959-8a06-c1e0756641d3",
   "version": 1,
   "metadata": {
     "component": {
@@ -307,6 +307,9 @@
           },
           {
             "location": "src/proof/bundle.ts"
+          },
+          {
+            "location": "src/proof/starkNode.ts"
           },
           {
             "location": "src/proof/tamperMatrix.ts"
@@ -728,7 +731,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "evidence records (RFC 4998, src/ers/ers.ts): a hash a record's tree may be renewed onto, and the time-stamp it asks for"
+          "value": "evidence records (RFC 4998, src/ers/ers.ts): a hash a record's tree may be renewed onto, and the time-stamp it asks for; the per-payment STARK's Merkle commitments and Fiat-Shamir (stark/, Rust)"
         },
         {
           "name": "purser:implementation",
@@ -2489,6 +2492,9 @@
             "location": "src/proof/awxReplay.ts"
           },
           {
+            "location": "src/proof/starkPolicy.ts"
+          },
+          {
             "location": "src/redesign/business.ts"
           },
           {
@@ -2640,6 +2646,104 @@
         {
           "name": "purser:implementation",
           "value": "WebCrypto crypto.getRandomValues (src/crypto/random.ts) and node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rescue-rp64-256",
+      "name": "Rescue-Prime (Rp64_256, Rescue-XLIX)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "Goldilocks field (p = 2^64 - 2^32 + 1), state 12, rate 8, capacity 4, 7 rounds, 4-element (256-bit) digest",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/proof/stark.ts"
+          },
+          {
+            "location": "src/proof/starkNode.ts"
+          },
+          {
+            "location": "src/proof/starkPolicy.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack: a sponge over a 256-bit capacity, so Grover leaves about 128 bits for a preimage and quantum collision search no better than the classical 128. Algebraic, not NIST-standardised (level 0 here: no NIST category applies), with less cryptanalysis than SHA-2 or SHA-3; winter-crypto's parameters (7 rounds, 40% margin per its authors)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the per-payment STARK (docs/security/stark-proofs.md): the terms and policy commitments, the payee allowlist's Merkle tree, evaluated inside the proof's trace (stark/src/rescue.rs); called from TypeScript through the pinned WebAssembly build"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "winter-crypto 0.13.1 (Rust, pinned in stark/Cargo.lock), in stark/wasm/purser_stark_verify.wasm"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/stark-winterfell",
+      "name": "STARK (Winterfell 0.13.1: FRI, DEEP-ALI)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "parameterSetIdentifier": "AIR purser.payment-policy/v1, 512 x 40 trace; 64 queries, blowup 16, 20 grinding bits, cubic extension of Goldilocks, FRI folding 8; SHA3-256 Merkle commitments and Fiat-Shamir",
+          "cryptoFunctions": [
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/proof/stark.ts"
+          },
+          {
+            "location": "src/proof/starkNode.ts"
+          },
+          {
+            "location": "src/proof/starkPolicy.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Hash-based: soundness rests on SHA3-256 (collision resistance) and the Fiat-Shamir transform in the random-oracle model, no lattice or elliptic-curve assumption; Winterfell reports 128 bits conjectured and 128 proven (list decoding) for the pinned options. Against a quantum adversary the hash's collision resistance (BHT) and Grover-sped grinding lower the margin; no NIST category applies (level 0 here). Not formally zero-knowledge: Winterfell 0.13.1 has no ZK mode; the trace is masked with random rows."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "a per-payment public attestation that the payment met its tenant's committed policy (limit or the CFO's tier bit, payee allowlist, currency), verified offline in Node and in a Worker (npm run stark:verify, the proof bundle's stark part); never on the money path"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "winter-prover / winter-verifier 0.13.1 (Rust, pinned in stark/Cargo.lock); the verifier compiled to stark/wasm/purser_stark_verify.wasm (SHA-256 pinned in src/proof/stark.ts)"
         }
       ]
     },
@@ -2925,6 +3029,8 @@
         "crypto/algorithm/ecdsa-secp256k1",
         "crypto/algorithm/keccak-256",
         "crypto/algorithm/csprng",
+        "crypto/algorithm/rescue-rp64-256",
+        "crypto/algorithm/stark-winterfell",
         "crypto/algorithm/shamir-gf256",
         "crypto/algorithm/frost-ed25519-sha512",
         "crypto/protocol/tls-1.3",
