@@ -12,10 +12,12 @@
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/evidence-formal-model-dark.svg"><img src="../assets/pages/evidence-formal-model-light.svg" alt="The formal models: the spec formal/PurserPayment.tla and its bound; TLC walks every state, 1,102,845 distinct states, no error; four invariants and two properties must hold; three planted bugs must be caught; and the approval model formal/PurserApproval.tla: 9 properties hold, 13 of 13 controls removed are caught, 72 vectors replayed against the real guard (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/evidence-formal-model-dark.svg"><img src="../assets/pages/evidence-formal-model-light.svg" alt="The formal models: the spec formal/PurserPayment.tla and its bound; TLC walks every state, 1,102,845 distinct states, no error; four invariants and two properties must hold; three planted bugs must be caught; and the approval model formal/PurserApproval.tla: 9 properties hold, 13 of 13 controls removed are caught, 376 vectors replayed against the real guard (animated)" width="100%"></picture>
 
 A model of how Purser pays an invoice over Airwallex, checked exhaustively by TLC for a stated bound. Run on
-19 November 2026 on a Linux machine, offline after the download of the model checker. `npm run formal` runs it again.
+19 November 2026 on a Linux machine, offline after the download of the model checker; run again on 4 December 2026 on
+commit `282975a1` (the figures below; [the run's log](../runs/2026-12-04-formal/formal.log), each TLC log beside it).
+`npm run formal` runs it again.
 
 **The model is an abstraction of the code, not the code.**
 
@@ -32,9 +34,9 @@ A model of how Purser pays an invoice over Airwallex, checked exhaustively by TL
 | Spec | [`formal/PurserPayment.tla`](../../formal/PurserPayment.tla), config [`formal/PurserPayment.cfg`](../../formal/PurserPayment.cfg) |
 | Bound | 2 proposals, both for the same invoice; 2 crashes; 1 edit of the stored terms; 2 lost requests or answers; 2 executor runs per proposal; webhooks **unbounded** (any number, any order, duplicated, forged) |
 | States | **1,102,845 distinct states**, 13,432,409 generated, graph depth 33, 0 left on the queue: the whole reachable state space |
-| Time | 174 s for the bound, 2 TLC workers, on a shared and overloaded machine (load average about 12) |
+| Time | 158 s for the bound by `scripts/formal.sh`'s timer (TLC: 2 min 38 s), 2 TLC workers, on a shared machine (4 cores) |
 | Result | **No error.** All four invariants and both temporal properties hold |
-| Tool | TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802), from `tla2tools.jar` of the tlaplus release v1.7.4, SHA-256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88` (computed on download; pinned in `scripts/formal.sh`); OpenJDK 21.0.12 |
+| Tool | TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802), from `tla2tools.jar` of the tlaplus release v1.7.4, SHA-256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88` (computed on download; pinned in `scripts/formal.sh`); OpenJDK 21.0.13.1 |
 | Planted bugs | 3 of 3 caught (below) |
 
 TLC's own estimate of the chance that two states shared a fingerprint (and one was skipped): 1.8E-7.
@@ -94,7 +96,7 @@ TLC reports the named violation for each. Traces below are TLC's, shortened to t
 ### 1. No idempotency key → TLC finds a double payment
 
 `Bug = "no_idem_key"`: every create goes out under a fresh id, so Airwallex cannot match a resend to the first send.
-TLC: `Invariant NeverPaidTwice is violated` after 2,458 distinct states (2 s).
+TLC: `Invariant NeverPaidTwice is violated` after 2,324 distinct states (2 s).
 
 ```
 1. Initial        both proposals PENDING, no row, nothing at Airwallex
@@ -113,7 +115,7 @@ With the key (the real code), step 9 is answered `duplicate_request_id` naming t
 ### 2. No hash check → TLC finds a payment of edited terms
 
 `Bug = "no_hash_check"`: the executor checks that an approval exists, but not that the stored terms still hash to it.
-TLC: `Invariant OnlySignedTermsPaid is violated` after 618 distinct states (1 s).
+TLC: `Invariant OnlySignedTermsPaid is violated` after 632 distinct states (2 s).
 
 ```
 1. Initial        both PENDING
@@ -128,7 +130,7 @@ TLC: `Invariant OnlySignedTermsPaid is violated` after 618 distinct states (1 s)
 ### 3. Webhook trusted → TLC finds a webhook that moves money
 
 `Bug = "webhook_trusted"`: the handler believes a payout.transfer.failed body without the HMAC and closes the payout
-row. TLC: `Action property WebhooksMoveNoMoney is violated` after 1,388 distinct states (2 s).
+row. TLC: `Action property WebhooksMoveNoMoney is violated` after 1,305 distinct states (3 s).
 
 ```
 1-6.              p1 approved, executed, transfer 1 created at Airwallex
@@ -149,7 +151,9 @@ Airwallex, which nobody closes). So the liveness property is not vacuous.
 A second model, [`formal/PurserApproval.tla`](../../formal/PurserApproval.tla), with its guard as a pure operator in
 [`formal/ApprovalGuard.tla`](../../formal/ApprovalGuard.tla): how one supplier payment is **approved and executed**
 under the money-path rules of 4 December, against an attacker who controls Purser Cloud's Cloudflare account. Run on
-4 December 2026 on a shared Linux machine (4 cores, load average about 40), TLC heap at most 1.5 GB per run. Every
+4 December 2026 on a shared Linux machine (4 cores), TLC heap at most 1.5 GB per run; run again that evening on commit
+`282975a1` ([the mutations' log](../runs/2026-12-04-formal/formal.log), [the bounds' log](../runs/2026-12-04-formal/approval-bounds.log),
+each TLC log in [tlc/](../runs/2026-12-04-formal/tlc/)), the figures below. Every
 figure here is in the record [`formal-approval-model.json`](formal-approval-model.json), written from TLC's logs by
 `scripts/formal-record.ts`.
 
@@ -189,16 +193,16 @@ encoding under SHA-256).
 
 | Run (config) | What varies | Distinct states | Depth | Time | Result |
 |---|---|---|---|---|---|
-| [`Approval`](../../formal/Approval.cfg) | classical signatures unforgeable; the CFO starts classical and may go hybrid; N1, N2 online, N3 offline; tiers A, B, C for each terms; attacker 2 steps; 1 crash | **4,049,100** | 21 | 669 s, 2 workers | **No error** |
-| [`ApprovalExec`](../../formal/ApprovalExec.cfg) | 2 crashes, 2 lost requests or answers, timeouts at any time; attacker 1 step | **815,760** | 25 | 136 s, 1 worker | **No error** |
-| [`ApprovalQuantum`](../../formal/ApprovalQuantum.cfg) | `Quantum`: every ES256 leg forgeable; the CFO's hybrid key enrolled from the start | **2,539,878** | 20 | 330 s | **No error** |
-| [`ApprovalQuantumUpgrade`](../../formal/ApprovalQuantumUpgrade.cfg) | `Quantum`; the tenant starts classical and may go hybrid; S1 not claimed (below) | **5,914,543** | 21 | 698 s | **No error** |
-| [`ApprovalUnwatched`](../../formal/ApprovalUnwatched.cfg) | the CFO never vetoes (every cooling-off passes); tiers B and C only | **2,498,832** | 21 | 331 s | **No error** |
-| [`ApprovalLiveness`](../../formal/ApprovalLiveness.cfg) | no attacker; N1 up, N2 down, N3 offline; a tier B payment; 2 crashes, 1 loss | **382** | 19 | 4 s | **No error**: `Completes` holds |
+| [`Approval`](../../formal/Approval.cfg) | classical signatures unforgeable; the CFO starts classical and may go hybrid; N1, N2 online, N3 offline; tiers A, B, C for each terms; attacker 2 steps; 1 crash | **4,049,100** | 21 | 82 s | **No error** |
+| [`ApprovalExec`](../../formal/ApprovalExec.cfg) | 2 crashes, 2 lost requests or answers, timeouts at any time; attacker 1 step | **815,760** | 25 | 18 s | **No error** |
+| [`ApprovalQuantum`](../../formal/ApprovalQuantum.cfg) | `Quantum`: every ES256 leg forgeable; the CFO's hybrid key enrolled from the start | **2,539,878** | 20 | 65 s | **No error** |
+| [`ApprovalQuantumUpgrade`](../../formal/ApprovalQuantumUpgrade.cfg) | `Quantum`; the tenant starts classical and may go hybrid; S1 not claimed (below) | **5,914,543** | 21 | 127 s | **No error** |
+| [`ApprovalUnwatched`](../../formal/ApprovalUnwatched.cfg) | the CFO never vetoes (every cooling-off passes); tiers B and C only | **2,498,832** | 21 | 64 s | **No error** |
+| [`ApprovalLiveness`](../../formal/ApprovalLiveness.cfg) | no attacker; N1 up, N2 down, N3 offline; a tier B payment; 2 crashes, 1 loss | **382** | 19 | 1 s | **No error**: `Completes` holds |
 
-Times are wall clock on the loaded machine, `Approval` on 2 TLC workers, the others on 1, each with at most 1.5 GB of
-heap. Tool: TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802), `tla2tools.jar` v1.7.4 (SHA-256 pinned in
-`scripts/formal.sh`), OpenJDK 21.0.13.
+Times are TLC's own (its "Finished in" line, in the record as `seconds`) on the shared machine, every run on 2 TLC
+workers with at most 1.5 GB of heap (1333MB as TLC reports it). Tool: TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802),
+`tla2tools.jar` v1.7.4 (SHA-256 pinned in `scripts/formal.sh`), OpenJDK 21.0.13.1.
 
 ### The properties
 
@@ -223,7 +227,7 @@ attacker on: one who writes the database can always stop a payment (a refusal is
 
 Each mutation removes exactly one control from the guard or the executor (`Mut` in `ApprovalGuard.tla`); everything
 else is the bound's. `npm run formal` fails unless TLC reports the named violation for each. Each counterexample is 3 to
-8 states long, found after 18 to 362,891 distinct states; the record has each run's figures.
+8 states long, found after 18 to 361,272 distinct states; the record has each run's figures.
 
 | Config | Control removed | TLC reports | Counterexample (shortened) |
 |---|---|---|---|
@@ -260,13 +264,13 @@ alarm cover (`EveryPaymentEndsKnownOrWithAPerson` above); the liveness run there
 
 | Action | Code | On this branch? |
 |---|---|---|
-| `Approve`, `Upgrade` | `decide` (`src/policy/approvals.ts`), the passkey ceremony (`src/passkey/process.ts`); the hybrid legs `src/passkey/pqLegs.ts`; the enrolment's log entry `logEnrolment` (`src/keylog/hooks.ts`) | `decide` and ES256 passkeys yes; hybrid legs (branch `pq-hybrid-passkey`) and the key log (branch `key-transparency`) not yet |
-| `VetoKey`, `CoolKey`, `ALogEnrol`, `AFork` | `logRevocation`, an entry's `not_before`, signed tree heads and consistency (`src/keylog/`) | branch `key-transparency` |
-| `Cosign` | `notarize` (`notary/src/notarize.ts`), `askNotaries` (`src/notary/client.ts`) | branch `approval-notary` |
-| `APayee`, `CoolPayee`, `VetoPayee` | `src/policy/payeeCooling.ts` | branch `payment-controls-2` |
+| `Approve`, `Upgrade` | `decide` (`src/policy/approvals.ts`), the passkey ceremony (`src/passkey/process.ts`); the hybrid legs `src/passkey/pqLeg.ts`; the enrolment's log entry `logEnrolment` (`src/keylog/hooks.ts`) | yes (the hybrid legs and the key log merged 4 Dec) |
+| `VetoKey`, `CoolKey`, `ALogEnrol`, `AFork` | `logRevocation`, an entry's `not_before`, signed tree heads and consistency (`src/keylog/`) | yes |
+| `Cosign` | `notarize` (`notary/src/notarize.ts`), `askNotaries` (`src/notary/client.ts`) | yes |
+| `APayee`, `CoolPayee`, `VetoPayee` | `src/policy/payeeCooling.ts` | yes |
 | `Guard`: `HashOk` | `signedHashRefusal`, `hashFirst` (`src/policy/hashFirst.ts`) | yes |
-| `Guard`: `KeyOk`, `LegsOk` | `approvalSignatureRefusal` (`src/policy/signedApproval.ts`), the enrolment seal (`src/passkey/seal.ts`); the key log and the second leg when they land | the ES256 path and the seal yes |
-| `Guard`: `QuorumOk` | `notaryRefusal` (`src/notary/guard.ts`) | branch `approval-notary` |
+| `Guard`: `KeyOk`, `LegsOk` | `approvalSignatureRefusal` (`src/policy/signedApproval.ts`), the enrolment seal (`src/passkey/seal.ts`); the key log (`keyLogRefusal`, `src/keylog/log.ts`) and the second leg (`pqLegRefusal`, `src/passkey/pqLegGuard.ts`) | yes |
+| `Guard`: `QuorumOk` | `notaryRefusal` (`src/notary/guard.ts`) | yes |
 | `ExecStart`, `Resume` | `beginExecution`, `resumeInterrupted` (`src/policy/saga.ts`) | yes |
 | `Submit`, `Send`, `Receive`, `Timeout`, `Lookup` | `submitTransfer`, `createOrAdopt` (`src/executors/invoicePayment.ts`, `src/airwallex/adapter.ts`), the request id (`src/payouts/requestId.ts`) | yes |
 
@@ -310,7 +314,8 @@ the real executor through crashes, lost answers and timeouts against the same in
 
 ### What the approval model does not prove
 
-- **The code.** TLC checks the model; the vectors tie only the guard's decision on the base group to the code today.
+- **The code.** TLC checks the model; the vectors tie the guard's decision to the code in all five groups (376 of 376
+  replayed by `test/formal-approval-conformance.test.ts`), not the rest of the state machine.
 - **Small bounds.** One payment and one bill; 3 terms (as proposed, another amount, another payee); 3 keys; 2 attacker
   steps; at most 2 crashes and 2 losses (1 in the liveness run). A bug that needs more is not excluded.
 - **Cryptography.** Signatures are facts; ML-DSA is assumed unbroken; hashes are identities; ES256 is assumed broken
@@ -328,8 +333,8 @@ the real executor through crashes, lost answers and timeouts against the same in
 ### CI job to add (not added from here)
 
 Workflows are not edited from this branch. The job `formal` already runs `bash scripts/formal.sh`, which now also runs
-the approval model's mutations, its liveness bound and the vectors check (about 4 minutes more here: the 17 runs that must fail took 229 s together).
-The safety bounds take longer (11 minutes for `Approval` on 2 workers here); a nightly job `formal-approval-bounds`
+the approval model's mutations, its liveness bound and the vectors check (on 4 December, by `scripts/formal.sh`'s timer: the 17 runs that must fail took 102 s together).
+The safety bounds take longer (`Approval`: 82 s on 2 workers by TLC's clock, 4 December); a nightly job `formal-approval-bounds`
 running `bash scripts/formal.sh --approval-bounds` with `TLC_WORKERS=4`, Java 21 and the jar cached on its checksum
 would keep them checked without slowing pull requests.
 

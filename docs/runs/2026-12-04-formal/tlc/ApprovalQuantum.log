@@ -1,0 +1,30 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 24 and seed 8978958246526735726 with 2 workers on 4 cores with 1333MB heap and 64MB offheap memory [pid: 12435] (Linux 6.18.44-fc-v1252 amd64, Ubuntu 21.0.13.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file <repo>/formal/PurserApproval.tla
+Parsing file <repo>/formal/ApprovalGuard.tla
+Parsing file <tmp>/Naturals.tla
+Parsing file <tmp>/FiniteSets.tla
+Parsing file <tmp>/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module ApprovalGuard
+Semantic processing of module PurserApproval
+Starting... (2026-12-04 21:10:19)
+Computing initial states...
+Computed 2 initial states...
+Computed 4 initial states...
+Computed 8 initial states...
+Finished computing initial states: 9 distinct states generated at 2026-12-04 21:10:19.
+Progress(6) at 2026-12-04 21:10:22: 323,208 states generated (323,208 s/min), 91,412 distinct states found (91,412 ds/min), 41,262 states left on queue.
+Progress(18) at 2026-12-04 21:11:22: 12,339,677 states generated (12,016,469 s/min), 2,524,782 distinct states found (2,433,370 ds/min), 98,332 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 1.4E-6
+  based on the actual fingerprints:  val = 5.6E-7
+12530508 states generated, 2539878 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 20.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 31 and the 95th percentile is 3).
+Finished in 01min 05s at (2026-12-04 21:11:24)
+PURSER_FORMAL seconds=66 exit=0 workers=2 heap=1500m
