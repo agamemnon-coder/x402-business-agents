@@ -10,6 +10,7 @@ import { termsHash, type Terms } from "../lib/terms.js";
 import { audit } from "../audit/log.js";
 import { REFUSED_UNSIGNED, resuming, unsignedRefusal } from "./approvals.js";
 import { approvalSignatureRefusal } from "./signedApproval.js";
+import { notaryRefusal } from "../notary/guard.js";
 import { recordBlocked } from "./blocked.js";
 import { cooldownRefusal } from "./cooldown.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
@@ -79,7 +80,8 @@ export function hashFirst(db: DB, proposalId: string, now = new Date()): void {
     recordBlocked(db, proposalId, `${proposalId}: ${payee}`);
     throw new Error(`${proposalId}: ${payee}`);
   }
-  const unsigned = approvalSignatureRefusal(db, proposalId);
+  // 4 Dec: and, above the first tier of the company's notary policy, enough approval notaries' co-signatures (src/notary/guard.ts).
+  const unsigned = approvalSignatureRefusal(db, proposalId) ?? notaryRefusal(db, proposalId, now);
   if (unsigned) {
     db.transaction(() => { audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), at: "before any outside call" }); }).immediate();
     recordBlocked(db, proposalId, unsignedRefusal(unsigned));

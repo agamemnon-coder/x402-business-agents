@@ -1,0 +1,27 @@
+{
+  "name": "purser-approval-notary",
+  "version": "1.0.0",
+  "description": "Purser's approval notary: an independent co-signer outside Purser Cloud's Cloudflare account (docs/security/approval-notary.md).",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "keys": "node dist/cli.js keys",
+    "enrol": "node dist/cli.js enrol",
+    "show": "node dist/cli.js show"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "6.0.3"
+  }
+}

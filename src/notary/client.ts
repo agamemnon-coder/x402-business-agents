@@ -1,0 +1,116 @@
+// Asking the approval notaries (docs/security/approval-notary.md): before an approved payment above the first tier of
+// the company's notary policy runs, execute() (src/executors/index.ts) asks the notaries its tier names, in the
+// policy's order (N1, N2, then N3 when a recovery ceremony brought it online and gave it a URL), until enough distinct
+// notaries co-signed. Each is sent the exact canonical terms, their hash, the request id they name and the CFO's stored
+// passkey assertions over them; each checks everything itself, against its own pinned keys and policy. An answer is
+// untrusted until verified: parsed with zod, then both halves checked against that notary's pinned keys, over exactly
+// these terms, this request id and the policy in force, and only then stored. Nothing here decides: whatever happens
+// (unreachable, refused, a bad answer) the execution guard (notaryRefusal) refuses the payment unless enough verifying
+// co-signatures are stored. Never throws for a notary reason; each step is in the audit log (hashes and ids only).
+
+import { z } from "zod";
+import { audit } from "../audit/log.js";
+import type { DB } from "../db/open.js";
+import { canonicalTerms, termsHash, type Terms } from "../lib/terms.js";
+import { loadNotaryPq, verifyCosignature } from "./cosignature.js";
+import { cosignatureSha256, countedNotaries, NOTARIZED_KINDS, NOTARY_TABLES, notaryNeed, notaryRefusal, notaryRequirement, policyRefusal, tierOf } from "./guard.js";
+
+/** POSTs `body` (JSON) to `url`; the notary's status and body text. A fake in tests (no network). */
+export type NotaryTransport = (url: string, body: string) => Promise<{ status: number; text: string }>;
+
+/** The real transport: fetch over HTTPS with a timeout, no redirects. */
+export const fetchTransport = (timeoutMs = 8_000): NotaryTransport => async (url, body) => {
+  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(timeoutMs), redirect: "error" });
+  return { status: r.status, text: (await r.text()).slice(0, 64 * 1024) };
+};
+
+const transports = new WeakMap<DB, NotaryTransport>();
+/** The transport this ledger's notary calls go through (tests: in-process notaries). */
+export function useNotaryTransport(db: DB, t: NotaryTransport): void {
+  transports.set(db, t);
+}
+
+const answerSchema = z.union([
+  z.object({
+    ok: z.literal(true),
+    again: z.boolean(),
+    cosignature: z.object({
+      scheme: z.string().max(40), key_id: z.string().max(40), terms_sha256: z.string().max(64), policy_sha256: z.string().max(64),
+      request_id: z.string().max(128), notarized_at: z.string().max(40), ed25519: z.string().max(200), ml_dsa_65: z.string().max(6000),
+    }).strict(),
+  }),
+  z.object({ ok: z.literal(false), code: z.string().max(60), reason: z.string().max(400).optional() }),
+]);
+
+export type AskOutcome = "not_needed" | "on_record" | "cosigned" | "short" | "policy_not_in_force";
+
+/**
+ * Asks the notaries for `proposalId` when its tier needs them and too few verifying co-signatures are stored. `short`:
+ * not enough notaries co-signed; `detail` says what each answered.
+ */
+export async function askNotaries(db: DB, proposalId: string, o: { transport?: NotaryTransport; now?: () => Date } = {}): Promise<{ outcome: AskOutcome; detail?: string }> {
+  const now = o.now ?? (() => new Date());
+  const s = notaryRequirement(db);
+  if (!s) return { outcome: "not_needed" };
+  const p = db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string } | undefined;
+  if (!p) return { outcome: "not_needed" };
+  const terms = JSON.parse(p.terms_json) as Terms & { transfer_request_id?: unknown; amount?: unknown; currency?: unknown };
+  // A kind the notaries do not co-sign is refused by the guard; nothing to ask.
+  if (!notaryNeed(s, terms) || !NOTARIZED_KINDS.has(String(terms.kind)) || typeof terms.transfer_request_id !== "string") return { outcome: "not_needed" };
+  const policy = policyRefusal(s, now());
+  if (policy) return { outcome: "policy_not_in_force", detail: policy };
+  await loadNotaryPq();
+  if (notaryRefusal(db, proposalId, now()) === null) return { outcome: "on_record" };
+  const sha = termsHash(terms);
+  const rid = terms.transfer_request_id;
+  const tier = tierOf(s, terms)!;
+  const assertions = (db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' ORDER BY verified_at").all(proposalId, sha) as { assertion_json: string }[])
+    .map((r) => JSON.parse(r.assertion_json) as unknown);
+  const body = JSON.stringify({ company: s.company, terms: canonicalTerms(terms), terms_sha256: sha, request_id: rid, assertions });
+  const send = o.transport ?? transports.get(db) ?? fetchTransport();
+  const said: string[] = [];
+  const stored = () => (db.prepare("SELECT cosignature_json FROM notary_cosignatures WHERE proposal_id = ? AND terms_sha256 = ? AND request_id = ?").all(proposalId, sha, rid) as { cosignature_json: string }[]).map((r) => r.cosignature_json);
+  db.exec(NOTARY_TABLES);
+  for (const name of tier.from) {
+    const n = s.doc.quorum.notaries.find((x) => x.name === name)!;
+    const url = s.urls[name];
+    const counted = countedNotaries(s, stored(), tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now()).names;
+    if (counted.size >= Number(tier.k)) break;
+    if (counted.has(name)) continue; // one co-signature per notary counts; asking it again adds nothing
+    if (!url) { said.push(`${name}: no URL (offline)`); continue; }
+    const record = (event: string, payload: Record<string, string>) => audit(db, "system", event, proposalId, { notary: name, terms_sha256: sha, request_id: rid, ...payload }, now());
+    let res: { status: number; text: string };
+    try {
+      res = await send(`${url}/v1/notarize`, body);
+    } catch (e) {
+      const detail = `could not be reached: ${(e as Error).message.slice(0, 160)}`;
+      record("notary.unreachable", { detail });
+      said.push(`${name}: ${detail}`);
+      continue;
+    }
+    let answer: z.infer<typeof answerSchema>;
+    try { answer = answerSchema.parse(JSON.parse(res.text)); } catch {
+      record("notary.bad_answer", { detail: `HTTP ${res.status}, unreadable` });
+      said.push(`${name}: an answer that cannot be read (HTTP ${res.status})`);
+      continue;
+    }
+    if (!answer.ok) {
+      const detail = `${answer.code}: ${(answer.reason ?? "").slice(0, 300)}`;
+      record("notary.refused", { code: answer.code, detail });
+      said.push(`${name} refused (${detail})`);
+      continue;
+    }
+    const v = verifyCosignature(answer.cosignature, n, { terms_sha256: sha, request_id: rid, policy_sha256: s.policySha256 });
+    if (!v.ok) {
+      record("notary.bad_answer", { detail: v.reason });
+      said.push(`${name}: ${v.reason}`);
+      continue;
+    }
+    const json = JSON.stringify(answer.cosignature);
+    db.prepare("INSERT OR IGNORE INTO notary_cosignatures (cosignature_sha256, proposal_id, terms_sha256, request_id, key_id, cosignature_json, received_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(cosignatureSha256(json), proposalId, sha, rid, answer.cosignature.key_id, json, now().toISOString());
+    record("notary.cosigned", { key_id: answer.cosignature.key_id, notarized_at: answer.cosignature.notarized_at });
+    said.push(`${name} co-signed`);
+  }
+  return notaryRefusal(db, proposalId, now()) === null ? { outcome: "cosigned", detail: said.join("; ") } : { outcome: "short", detail: said.join("; ") };
+}
