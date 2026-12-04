@@ -5,7 +5,8 @@
 //                                               (npm run notary -- bundle <proposal id>): shows each passkey's
 //                                               fingerprint, the people and the policy, asks for "yes", records it
 //   node dist/cli.js show <company>             the enrolment in force
-// Restart the notary after an enrolment: it reads its store at start. NOTARY_DATA_DIR as for the server.
+// Restart the notary after an enrolment: it reads its store at start. NOTARY_DATA_DIR (and NOTARY_KEYS_DIR, when the
+// key files are elsewhere) as for the server.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,12 +18,13 @@ import { NotaryStore } from "./store.js";
 import { fingerprint } from "./webauthn.js";
 
 const dir = process.env.NOTARY_DATA_DIR ?? defaultDataDir();
+const keysDir = process.env.NOTARY_KEYS_DIR ?? dir;
 const [cmd, arg, ...flags] = process.argv.slice(2);
 const out = (s: string) => process.stdout.write(`${s}\n`);
 
 function keys() {
-  if (!existsSync(join(dir, ED25519_FILE))) throw new Error(`no key pair in ${dir}: start the notary once, it makes one`);
-  return loadOrCreateKeys(dir).keys;
+  if (!existsSync(join(keysDir, ED25519_FILE))) throw new Error(`no key pair in ${keysDir}: start the notary once, it makes one`);
+  return loadOrCreateKeys(keysDir).keys;
 }
 
 async function main(): Promise<void> {
