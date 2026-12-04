@@ -2,10 +2,13 @@
 // leg verified its user, and the re-check of a stored ML-DSA signature over the exact terms before any transfer. Kept
 // apart from pqLeg.ts so the guard (src/policy/signedApproval.ts) imports no enrolment code (and no import cycle).
 
+import { createHash } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoBase64URL, parseAuthenticatorData } from "@simplewebauthn/server/helpers";
 import type { DB } from "../db/open.js";
 import { verifyStoredSignature } from "./storedSignature.js";
+import { keyLogAlarm, keyLogLegNotCfos } from "../keylog/log.js";
+import { audit } from "../audit/log.js";
 import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "../policy/pqPolicyRule.js";
 import { policyChangeRecords, signedPolicyValue } from "../policy/signedPolicyValue.js";
 
@@ -82,12 +85,64 @@ export function pqPolicyOn(db: DB): boolean {
   return on;
 }
 
-/** Whether the company has ever bound a post-quantum leg (its audit log or its legs table says so). */
-function legEverBound(db: DB): boolean {
+/**
+ * The post-quantum legs the company has ever bound that turn hybrid approvals on, as their records say (the audit log's
+ * pq_leg.enrolled rows and the legs table; oldest first), and whether it has any leg at all. Where the company's key log
+ * is on, a leg bound to a key the CFO did not stand behind (enrolled on an operator's word: cosigned, recovery, restart)
+ * does not count (formal/ApprovalGuard.tla, TenantHybrid: only a hybrid key the CFO endorsed makes the tenant hybrid).
+ * Fail closed: a record counts unless the verified log POSITIVELY shows its leg was bound to such a key
+ * (keyLogLegNotCfos), so a log that is off, does not verify, is behind the ledger or lacks the leg or its passkey, a
+ * record naming no passkey, and one with a time that cannot be read, all count. Any one counting record is enough:
+ * changing or removing another lifts nothing.
+ */
+function countingLegs(db: DB): { any: boolean; counting: { leg: string; at: string }[] } {
+  const records: { leg: string; partner: string | null; at: string }[] = [];
   try {
-    if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'pq_leg.enrolled' LIMIT 1").get()) return true;
+    for (const r of db.prepare("SELECT subject, ts, payload_json FROM audit_log WHERE event = 'pq_leg.enrolled' ORDER BY seq").all() as { subject: string; ts: string; payload_json: string }[]) {
+      let partner: unknown;
+      try { partner = (JSON.parse(r.payload_json) as { partner?: unknown }).partner; } catch { partner = null; }
+      records.push({ leg: r.subject, partner: typeof partner === "string" ? partner : null, at: r.ts });
+    }
   } catch { /* no audit log */ }
-  return hasTable(db, "pq_legs") && db.prepare("SELECT 1 FROM pq_legs LIMIT 1").get() !== undefined;
+  if (hasTable(db, "pq_legs")) {
+    for (const r of db.prepare("SELECT credential_id, partner_credential_id, enrolled_at FROM pq_legs").all() as { credential_id: string; partner_credential_id: string | null; enrolled_at: string }[]) records.push({ leg: r.credential_id, partner: r.partner_credential_id, at: r.enrolled_at });
+  }
+  if (records.length === 0) return { any: false, counting: [] };
+  const notCfos = keyLogLegNotCfos(db);
+  const counting = records.filter((r) => notCfos === null || r.partner === null || !Number.isFinite(Date.parse(r.at)) || !notCfos(r.leg, r.partner));
+  return { any: true, counting: counting.sort((a, b) => (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0)) };
+}
+
+/** The audit row written when the company's policy requires hybrid approvals but none of its legs turns them on. */
+export const HYBRID_NOT_ON = "pq_policy.legs_not_counted";
+
+/**
+ * Whether the company has ever bound a post-quantum leg that turns hybrid approvals on (countingLegs). Asked only while
+ * its policy requires hybrid approvals (pqRequired). When it has legs and none counts (a tenant whose only legs belong to keys enrolled on an
+ * operator's word, as one bound before this rule), it is classical: that is recorded once for those legs (an audit row)
+ * and the key log's host is told (an alarm for the owners).
+ */
+function legEverBound(db: DB): boolean {
+  const { any, counting } = countingLegs(db);
+  if (counting.length > 0) return true;
+  if (any) noteHybridNotOn(db);
+  return false;
+}
+
+function noteHybridNotOn(db: DB): void {
+  try {
+    const legs = [...new Set([
+      ...(db.prepare("SELECT subject FROM audit_log WHERE event = 'pq_leg.enrolled'").all() as { subject: string }[]).map((r) => r.subject),
+      ...(hasTable(db, "pq_legs") ? (db.prepare("SELECT credential_id FROM pq_legs").all() as { credential_id: string }[]).map((r) => r.credential_id) : []),
+    ])].sort();
+    const detail = `the company requires hybrid approvals, but its post-quantum legs (${legs.map((l) => l.slice(0, 8)).join(", ")}) are bound only to keys enrolled on an operator's word, which never turn them on: it approves as a classical company until a key the CFO endorsed binds a leg`;
+    keyLogAlarm(db, { kind: "hybrid_not_on", detail });
+    // Recorded once per set of legs, known by the SHA-256 of their sorted ids (the payload may be redacted; the hash is not).
+    const legsSha256 = createHash("sha256").update(legs.join("\n")).digest("hex");
+    const last = db.prepare("SELECT payload_json FROM audit_log WHERE event = ? ORDER BY seq DESC LIMIT 1").get(HYBRID_NOT_ON) as { payload_json: string } | undefined;
+    if (last && (JSON.parse(last.payload_json) as { legs_sha256?: unknown }).legs_sha256 === legsSha256) return;
+    audit(db, "system", HYBRID_NOT_ON, "approval.pq_required", { legs_sha256: legsSha256, legs: legs.length, why: "legs bound only to keys enrolled on an operator's word do not turn hybrid approvals on" });
+  } catch { /* telling never fails the check */ }
 }
 
 /**
@@ -174,15 +229,16 @@ export function legKindOf(aaguid: string | null): PqLegKind | null {
 /**
  * The company's "require hybrid approvals" (4 Dec, the owner's decision; a signed policy since the 4 Dec review, M1), in
  * words for the console: on for a new company (its first approval key enrolled from this version on), or by the CFO's
- * signed policy change of approval.pq_required; in force (pqRequired) from the company's first leg. Read only.
+ * signed policy change of approval.pq_required; in force (pqRequired) from the company's first leg that turns it on.
+ * Reads, but for the one audit row pqRequired writes when the company's legs turn nothing on (legEverBound).
  */
 export function hybridPolicyOf(db: DB): { on: boolean; enforced: boolean; how: string; since: string | null } {
   const enforced = pqRequired(db);
   const on = pqPolicyOn(db);
   const events = requirementEvents(db);
   const fresh = events.some((e) => e.how === "default");
-  let since: string | null;
-  try { since = (db.prepare("SELECT ts FROM audit_log WHERE event = 'pq_leg.enrolled' ORDER BY seq LIMIT 1").get() as { ts: string } | undefined)?.ts ?? null; } catch { since = null; }
+  // Since the first leg that turned hybrid approvals on (countingLegs), not the first leg of any key.
+  let since: string | null = enforced ? countingLegs(db).counting[0]?.at ?? null : null;
   if (!since && hasTable(db, "pq_policy")) since = (db.prepare("SELECT value FROM pq_policy WHERE key = 'required_since'").get() as { value: string } | undefined)?.value ?? null;
   const how = !on ? "off: the CFO switches it on with a signed policy change (approval.pq_required)"
     : enforced ? (fresh ? "on for a new company; in force since its first post-quantum leg" : "required by the CFO's signed policy; in force since the company's first post-quantum leg")

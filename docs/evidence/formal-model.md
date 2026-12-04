@@ -284,10 +284,26 @@ committed file differs from what TLC prints. [`test/formal-approval-conformance.
   written into the passkeys table without the enrolment seal), and `beginExecution` and `hashFirst` must decide as the
   model decides; where they pass, the terms they return must be the stored terms the model pays. Last run: 72 of 72
   agree (2 pass, 70 refuse, in both).
-- **hybrid (16), keylog (24), notary (256), payee (8): not replayed on this branch**, because their code is on the
-  branches named above. The test has a tripwire: as soon as `src/passkey/pqLegs.ts`, `src/keylog/log.ts`,
-  `src/notary/guard.ts` or `src/policy/payeeCooling.ts` is in the tree and its group is still unbound, it fails, so a
-  binding is written when the code lands, not forgotten.
+- **notary, 256 vectors, replayed**: a notary policy adopted the real way (its genesis pin, the three notaries'
+  receipts) with the invoice in tier B or C, and each vector's co-signature rows filed: a notary's genuine co-signature
+  over exactly the terms where the vector says it verifies, its genuine co-signature over other terms where it does not.
+  Last run: 256 of 256 agree (94 pass, 162 refuse for the quorum, in both).
+- **payee, 8 vectors, replayed**: t0 pays a payee on file from before; t2 a new payee, added with the CFO's passkey an
+  hour ago (cooling off) or 73 hours ago (over), blocked by the CFO (the veto: the policy's counterparty block), or never
+  added. `beginExecution` decides with the invoice executor's own payee checks inside its lock (`payeeReason`,
+  `holdReason`); `hashFirst` makes none of these checks and passes all eight. Last run: 8 of 8 agree (5 pass, 3 refuse).
+- **hybrid, 16 vectors, replayed**: the CFO's classical key replaced by a hybrid one (revoked when the new one is
+  confirmed) and its post-quantum leg bound; each leg's stored signature over the approved terms or over other terms.
+  Last run: 16 of 16 agree (2 pass, 14 refuse).
+- **keylog, 24 vectors, replayed**: the company's key log on, the CFO's key its first key, another key enrolled on an
+  operator's word with its cooling-off (over or not), classical or hybrid, revoked in the log alone, and a forked log.
+  Last run: 24 of 24 agree (8 pass, 16 refuse). The first replay found 2 that did not: an operator-enrolled key's leg
+  made the code require the post-quantum leg of the CFO's classical key, where the model makes a tenant hybrid only
+  with a hybrid key the CFO endorsed. Fixed in the code: with the key log on, a leg the verified log shows bound to a
+  key enrolled on an operator's word does not turn hybrid on (`countingLegs`, `keyLogLegNotCfos`; fail closed: any leg
+  the log does not positively show so counts), and only a key the log holds as the CFO's, active, binds a leg
+  (`legPartnerRefusal`, `keyLogLegBindRefusal`); refusals in
+  [`test/pq-leg-keylog.test.ts`](../../test/pq-leg-keylog.test.ts).
 
 The executor half (invariant 3) is not replayed from the model: the chaos tests ([chaos-money.md](chaos-money.md)) run
 the real executor through crashes, lost answers and timeouts against the same invariants.

@@ -182,6 +182,26 @@ page (Purser origin)                 extension
   people confirmed with their own passkeys and that cooled off for 72 hours (`src/passkey/pqLegRecovery.ts`); a passkey
   that is revoked, replaced or erased takes its legs with it, and each leg's binding and revocation is in the company's
   key log where it is on (key type `pq_approval_key`, authorisation `pq_bound`).
+- **Which keys turn hybrid approvals on, where the key log is on** (formal-bindings, [formal-model.md](../evidence/formal-model.md)):
+  only a leg bound to a key the log holds as the CFO's (its first key, a key endorsed by an active key, or a key
+  adopted when the log was switched on), active and past any cooling-off at the leg's place in the log. A key enrolled
+  on an operator's word (`cosigned`, `recovery`, `restart`) is refused a leg (`legPartnerRefusal`, at the start and
+  again at the commit), cooled off or not, so it never turns hybrid on and never holds the vouch a CFO's leg would
+  need. A CFO key that came back through a recovery or a restart is such a key: it approves, but it turns nothing
+  hybrid; a key it endorses does. Fail closed: a leg counts unless the verified log positively shows it bound to such
+  a key (with the log off, not verifying, behind the ledger or lacking the leg or its passkey, it counts), and a key's
+  revocation is judged by log order, not by the times entries carry. **On deploy**, a company whose only legs belong
+  to such keys (bound before this rule) drops to classical approvals: `pqRequired` records it once (audit row
+  `pq_policy.legs_not_counted`) and raises the key log alarm `hybrid_not_on` for every owner. The CFO-signed
+  `approval.pq_required` and a new company's default are unchanged; only what turns them into force is. A partner key
+  whose enrolment the replay finds a problem with (a verifier that drifted) is one the log cannot judge: its leg counts.
+- **The trade-off: one hop of endorsement.** A key enrolled on an operator's word binds no leg, but once cooled off it
+  approves and may endorse a new key, which is then a CFO key: that key binds a leg that counts. This is what keeps a
+  recovered CFO from being stranded in a company that requires hybrid approvals (the recovered key kR cools off,
+  endorses kE, and kE binds its leg with an active leg's vouch or after a two-person leg recovery;
+  `test/pq-leg-keylog.test.ts`). What it costs is availability only: an operator's key that is not vetoed during its
+  cooling-off can, through the key it endorses, turn hybrid approvals on, which only refuses more (the classical keys
+  then need a leg); it never moves money, and every step is in the key log and told to every owner.
 - `purser-uv`: Purser's own authenticators (their AAGUIDs) must say `prf` or `tpm`, or `pin` where allowed; another
   ML-DSA authenticator (a security key, a password manager, Chrome's) verified the person by its own means, which its UV
   flag states.
