@@ -7,7 +7,10 @@
 //   - Purser Sentinel's latest briefing (advisory), or why there is none;
 //   - this company's runtime signals in the last 24 hours, and the newest of them by kind and time;
 //   - "Download the signals": GET /v1/security/signals as a file, for npm run purser-security -- --signals <file>;
-//   - research runs: the scope monitor's verdicts (pass, escalate to a person, terminate), each with its flags.
+//   - research runs: the scope monitor's verdicts (pass, escalate to a person, terminate), each with its flags;
+//   - first, Purser Sentinel's registry: the design score (built and tested) beside the operation score (switched on
+//     and verified live), the drift alarms, the advisor's advice (advice only), and each security layer with its
+//     status as its evidence gives it, its weight, why it is not further along and the owner step that moves it.
 // Nothing on it approves, pays or changes anything. It builds elements only through el(), sets text as text (no HTML
 // from the API), uses the console's light and dark tokens, and lays out in one column on a phone.
 //
@@ -39,6 +42,16 @@ export const SECURITY_WORDS = {
     runs_none: "No research run recorded yet. The appliance's sandbox hands each run over; a critical flag recommends terminating it.",
     run_pass: "Pass", run_escalate: "Escalate", run_terminate: "Terminate", run_meta: "{calls} tool calls · {egress} connections · started {when}", run_to: "Escalated to {who}",
     recorded: "Recorded {day}",
+    sn_h: "Design and operation", sn_sub: "Purser Sentinel, record of {day}: each layer's status comes from its evidence in the repository, never from a hand-set value.",
+    sn_design: "Design", sn_design_sub: "built and tested", sn_operation: "Operation", sn_operation_sub: "switched on, verified live",
+    sn_counts: "{live} live · {integrated} integrated, not live · {progress} in progress · {planned} planned",
+    reg_h: "Security layers", reg_sub: "Integrated, not live, counts for design only. A layer whose evidence is missing scores zero, and says why.",
+    "rs_live": "Live", "rs_integrated": "Integrated, not live", "rs_in-progress": "In progress", "rs_planned": "Planned",
+    reg_weight: "Weight {n}", reg_points: "Design +{d} · operation +{o}", reg_step: "Owner step",
+    al_h: "Drift alarms", al_none: "No drift since the record of {day}.", al_first: "No drift alarm; no earlier record to compare with.",
+    "al_status-down": "Status went down", "al_key-over-age": "Key past its rotation age", "al_record-stale": "Record out of date", "al_kill-switch-drift": "Disabled, still used",
+    adv_h: "Advisor", adv_by: "By {model}. Advice only: every status, score and alarm is code's.", adv_none: "No advice for this record.",
+    adv_weak: "Weakest layers", adv_next: "Next actions", adv_step: "Owner step",
   },
   nl: {
     title: "Beveiliging", eyebrow: "Purser Security",
@@ -64,6 +77,16 @@ export const SECURITY_WORDS = {
     runs_none: "Nog geen onderzoeksrun vastgelegd. De sandbox van het apparaat levert elke run aan; een kritieke markering adviseert de run te stoppen.",
     run_pass: "Geslaagd", run_escalate: "Escaleren", run_terminate: "Stoppen", run_meta: "{calls} tool-aanroepen · {egress} verbindingen · gestart {when}", run_to: "Geëscaleerd naar {who}",
     recorded: "Vastgelegd {day}",
+    sn_h: "Ontwerp en werking", sn_sub: "Purser Sentinel, vastlegging van {day}: de stand van elke laag volgt uit het bewijs in de repository, nooit uit een met de hand gezette waarde.",
+    sn_design: "Ontwerp", sn_design_sub: "gebouwd en getest", sn_operation: "Werking", sn_operation_sub: "aangezet, live gecontroleerd",
+    sn_counts: "{live} live · {integrated} ingebouwd, niet live · {progress} in uitvoering · {planned} gepland",
+    reg_h: "Beveiligingslagen", reg_sub: "Ingebouwd maar niet live telt alleen voor het ontwerp. Een laag zonder volledig bewijs scoort nul, en zegt waarom.",
+    "rs_live": "Live", "rs_integrated": "Ingebouwd, niet live", "rs_in-progress": "In uitvoering", "rs_planned": "Gepland",
+    reg_weight: "Gewicht {n}", reg_points: "Ontwerp +{d} · werking +{o}", reg_step: "Stap van de eigenaar",
+    al_h: "Afwijkingsalarmen", al_none: "Geen afwijking sinds de vastlegging van {day}.", al_first: "Geen afwijkingsalarm; geen eerdere vastlegging om mee te vergelijken.",
+    "al_status-down": "Stand gedaald", "al_key-over-age": "Sleutel over zijn rotatieleeftijd", "al_record-stale": "Vastlegging verouderd", "al_kill-switch-drift": "Uitgeschakeld, nog gebruikt",
+    adv_h: "Adviseur", adv_by: "Door {model}. Alleen advies: elke stand, score en elk alarm komt van de code.", adv_none: "Geen advies bij deze vastlegging.",
+    adv_weak: "Zwakste lagen", adv_next: "Volgende stappen", adv_step: "Stap van de eigenaar",
   },
 } as const;
 
@@ -137,6 +160,22 @@ export const SECURITY_CENTRE_CSS = `
 .sc-runs ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
 .sc-foot { font-size: 12.5px; color: var(--muted); margin: 0; overflow-wrap: anywhere; }
 .sc-foot a { color: var(--accent); }
+.sc-two { display: flex; gap: 14px; flex-wrap: wrap; margin: 8px 0 10px; }
+.sc-two > div { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.sc-two .sc-score { width: 96px; height: 96px; }
+.sc-two .sc-score b { font-size: 30px; }
+.sc-two .sl { display: grid; gap: 2px; font-size: 13px; color: var(--muted); }
+.sc-two .sl b { font-size: 15px; color: var(--text); }
+.sc-pill.rs-live { background: var(--ok-soft); color: var(--ok); }
+.sc-pill.rs-integrated { background: var(--sunken); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.sc-pill.rs-in-progress { background: var(--warn-soft); color: var(--warn); }
+.sc-pill.rs-planned { background: var(--sunken); color: var(--muted); }
+.sc-reg ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.sc-reg .ap { background: var(--sunken); border-radius: 10px; padding: 8px 10px; font-size: 12.5px; overflow-wrap: anywhere; }
+.sc-alarms { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sc-alarms li { border-top: 1px solid var(--border); padding-top: 8px; display: grid; gap: 3px; font-size: 13.5px; overflow-wrap: anywhere; }
+.sc-alarms li:first-child { border-top: 0; padding-top: 0; }
+.sc-alarms .ad { color: var(--muted); font-size: 12.5px; }
 @media (max-width: 900px) { .sc-top, .sc-split { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) { .sc-score { width: 92px; height: 92px; } .sc-score b { font-size: 28px; } .sc-layers { grid-template-columns: minmax(0, 1fr); } }
 `;
@@ -207,7 +246,32 @@ function securityViewOf(p,el,h){
   runs.id='sc-runs';
   const rule=p.layers[0]?p.layers[0].rule:'';
   const foot=el('p','sc-foot',[scw('rule',{rule}),' ',link(p.record_url,scw('record'))]);
-  return [el('div','sc-top',[hero,pq]),el('div','card panel',[el('h2','',scw('layers_h')),layers]),el('div','sc-split',[findings,el('div','sc-side',[brief,signals,runs])]),foot];
+  const sn=p.sentinel;
+  if(!sn)return [el('div','sc-top',[hero,pq]),el('div','card panel',[el('h2','',scw('layers_h')),layers]),el('div','sc-split',[findings,el('div','sc-side',[brief,signals,runs])]),foot];
+  // Purser Sentinel's registry (security/record/sentinel.json): two scores, each layer as its evidence gives it, the alarms, the advice.
+  const rs=(s)=>pill('rs-'+s,scw('rs_'+s));
+  const big=(n,label,sub)=>{const c=el('div','sc-score',[el('b','',String(n)),el('span','',scw('of100'))]);c.setAttribute('role','img');c.setAttribute('aria-label',label+': '+n+' '+scw('of100'));return el('div','',[c,el('div','sl',[el('b','',label),el('span','',sub)])])};
+  const al=sn.alarms.length?el('ul','sc-alarms',sn.alarms.map((a)=>el('li','',[el('span','',[pill(a.severity==='high'?'sev-high':'sev-medium',scw('al_'+a.kind)),' ',a.subject]),el('span','ad',a.detail),el('span','ad',scw('adv_step')+': '+a.owner_step)])))
+    :el('p','note-ok',sn.previous?scw('al_none',{day:h.day(sn.previous)}):scw('al_first'));
+  const scores=el('div','card panel',[el('h2','',scw('sn_h')),el('p','sub',scw('sn_sub',{day:h.day(sn.as_of)})),
+    el('div','sc-two',[big(sn.scores.design,scw('sn_design'),scw('sn_design_sub')),big(sn.scores.operation,scw('sn_operation'),scw('sn_operation_sub'))]),
+    el('p','sub',scw('sn_counts',{live:sn.counts.live,integrated:sn.counts.integrated,progress:sn.counts['in-progress'],planned:sn.counts.planned})),
+    el('h2','sub-h',scw('al_h')),al]);
+  scores.id='sc-sentinel';
+  const a=sn.advice;
+  const adv=el('div','card panel sc-brief',a.source==='claude'?[el('h2','',scw('adv_h')),el('p','sub',scw('adv_by',{model:a.model||'Claude'})),el('p','',a.summary),
+    a.weakest.length?el('h4','',scw('adv_weak')):null,a.weakest.length?el('ul','',a.weakest.map((x)=>el('li','',[el('b','',x.layer_id),': '+x.in_plain_words]))):null,
+    a.next_actions.length?el('h4','',scw('adv_next')):null,a.next_actions.length?el('ol','',a.next_actions.map((x)=>el('li','',[el('b','',x.title),' ('+x.layer_id+'): '+x.why+' '+scw('adv_step')+': '+x.owner_step]))):null]
+    :[el('h2','',scw('adv_h')),el('p','note-info',scw('adv_none')+(a.note?' ('+a.note+')':''))]);
+  adv.id='sc-advice';
+  const reg=el('ul','sc-layers',sn.layers.map((l)=>{
+    const li=el('li','sc-layer sc-reg',[el('div','lh',[el('h3','',l.name),rs(l.status)]),el('span','lm',scw('reg_weight',{n:l.weight})+' · '+scw('reg_points',{d:l.points.design,o:l.points.operation})),
+      l.reasons.length?el('ul','',l.reasons.slice(0,6).map((r)=>el('li','',r))):null,
+      l.status!=='live'?el('p','ap',[el('b','',scw('reg_step')+': '),l.owner_step]):null]);
+    li.id='reg-'+l.id;return li}));
+  const regCard=el('div','card panel',[el('h2','',scw('reg_h')),el('p','sub',scw('reg_sub')),reg,el('p','sc-foot',[sn.method,' ',link(sn.record_url,scw('record'))])]);
+  regCard.id='sc-registry';
+  return [el('div','sc-top',[scores,adv]),regCard,el('div','sc-top',[hero,pq]),el('div','card panel',[el('h2','',scw('layers_h')),layers]),el('div','sc-split',[findings,el('div','sc-side',[brief,signals,runs])]),foot];
 }
 // The console's wiring: the page, and its card on an owner's Settings.
 async function securityView(){
