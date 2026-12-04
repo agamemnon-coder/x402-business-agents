@@ -21,6 +21,9 @@
 //   tls-group          the key exchange the PQ TLS check counts as post-quantum (scripts/pq-tls-check.ts)
 //   pq-encryption-suite  what a sealed export, archive or ledger backup is sealed or opened under (src/crypto/pqenc/
 //                      suites.ts resolveSuite, before any key is touched)
+//   threshold-signature  threshold ML-DSA, a research prototype (src/crypto/threshold/mlDsa.ts, docs/security/
+//                      threshold-mldsa.md): known, and on NO committed list, so every entry point refuses it unless a
+//                      caller acknowledges the prototype explicitly; nothing on the money path calls it
 //
 // The list can only narrow what the code knows (KNOWN_SCHEMES, each held equal to the code that implements it by
 // test/crypto-agility.test.ts): an id the code does not know is refused here, at load, and by every parser, so no
@@ -37,7 +40,7 @@
 // SLH-DSA alone. Were SHA-2 (or SLH-DSA-SHA2) to fall as well, remove the second line; were it to fall while lattices
 // stand, the first still holds through ML-DSA-65.
 
-export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite";
+export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite" | "threshold-signature";
 
 /** Every scheme the code implements, by kind: the ceiling of the allow-list. A versioned id never changes meaning. */
 export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
@@ -48,6 +51,7 @@ export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
   "challenge-version": ["v1", "v0"],
   "tls-group": ["X25519MLKEM768"],
   "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1"],
+  "threshold-signature": ["purser.thmldsa/ml-dsa-44/v0", "purser.thmldsa/ml-dsa-65/v0", "purser.thmldsa/ml-dsa-87/v0"],
 };
 
 /**
@@ -68,6 +72,10 @@ export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> 
   "tls-group": ["X25519MLKEM768"],
   // Not purser.pqenc/x-wing+hqc-256-aes256gcm/v1: known, disabled (see below).
   "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1"],
+  // Off by default: threshold ML-DSA (src/crypto/threshold/mlDsa.ts) is a prototype of a scheme NIST has not yet
+  // received as a full package (docs/security/threshold-mldsa.md, "Why it is not on the money path"). Listing an id
+  // here is the reviewed change that would turn it on; no override can.
+  "threshold-signature": [],
 };
 
 /** The suites a seal may be made or verified under, in order of preference (the first is what a new seal uses when it can). */
