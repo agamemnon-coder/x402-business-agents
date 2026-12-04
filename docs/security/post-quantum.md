@@ -35,6 +35,7 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | TLS from the runner to partners (Airwallex sandbox, Anthropic API, Alta testnet) | X25519MLKEM768 offered first, classical after it (`src/lib/pqTls.ts`) | Post-quantum hybrid: all 5 partner hosts accepted it, [measured 4 Dec 2026](#outbound-the-runner-to-partners) |
 | TLS from the Workers to partners (`fetch()` subrequests) | Cloudflare's choice, not ours | **Not measured** ([below](#outbound-the-workers-to-partners)) |
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
+| Backup of the root keys (the runner's checkpoint key, the Worker master secrets) | Shamir's Secret Sharing over GF(2^8), k of n (2 of 3 by default), offline | Information-theoretically secure: not threatened by a quantum computer ([below](#harvest-now-decrypt-later)) |
 | Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256) | **Classical**: no platform offers a post-quantum passkey yet ([below](#passkeys-not-post-quantum-yet)) |
 | Web Push, partners' tokens, the testnet chain | ECDH P-256, RSA, secp256k1 | Classical; fixed by the standards and partners ([CBOM](cbom.cdx.json)) |
 
@@ -358,6 +359,13 @@ exist, an approval over a high amount can ask for both. Composite (hybrid) COSE 
 - **Sealed data at rest** in Purser Cloud (tokens, alert targets, webhook secrets) is AES-256-GCM under subkeys
   derived with HKDF-SHA-256 (`cloud/src/sealed.ts`): symmetric, and with 256-bit keys Grover's search leaves about 128
   bits. Fine as it is.
+- **Backups of the root keys** are split with Shamir's Secret Sharing (`npm run key-split`, since 4 December 2026;
+  [key-management.md](key-management.md#splitting-the-root-keys)): fewer than k shares are consistent with every
+  possible secret, so no computer, quantum or not, gets anything from them. Each share's SHA-256 commitment to the
+  secret is the one computational part (a preimage search; Grover's leaves about 128 bits). What is split: the runner's
+  checkpoint key file, whose Ed25519 seed the hybrid Ed25519 + ML-DSA-65 keys come from, and, by the owner, the Purser
+  Cloud Worker master secrets. Not done yet: online threshold signing and multi-party computation, so the key is still
+  whole where it is used.
 - **In transit**, TLS to our public hosts uses the hybrid X25519MLKEM768 for clients that offer it (above), and the
   runner offers it first to every partner (all five partner hosts accepted it on 4 Dec 2026), so traffic
   recorded today cannot be opened by breaking X25519 later.
@@ -432,4 +440,5 @@ npm --prefix <your clone> run pq-release-verify                  # in a release'
 npx vitest run test/audit-checkpoint-pq.test.ts test/audit-pack-pq.test.ts test/cbom.test.ts test/verify-receipt-deps.test.ts
 npx vitest run test/pq-release-sign.test.ts                      # sign, verify, one byte flipped, another key; release.yml's step
 npx vitest run test/zero-trust.test.ts -t quantum-forged-checkpoint
+npx vitest run test/shamir.test.ts test/key-split-cli.test.ts           # the root keys' shares
 ```

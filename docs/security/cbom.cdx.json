@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:f6ed90d7-dfc0-5c16-a3b8-0700262b94ae",
+  "serialNumber": "urn:uuid:950b9fc5-9a40-5a0a-8952-7b4d5aba9bb4",
   "version": 1,
   "metadata": {
     "component": {
@@ -21,7 +21,7 @@
     "properties": [
       {
         "name": "purser:scope",
-        "value": "src, cloud/src, worker/src (generated *.gen.ts copies aside), the TLS that Cloudflare terminates in front of the two public Workers, and the runner's outbound TLS client"
+        "value": "src, cloud/src, worker/src (generated *.gen.ts copies aside), and the TLS that Cloudflare terminates in front of the two public Workers"
       },
       {
         "name": "purser:post-quantum",
@@ -123,6 +123,9 @@
           },
           {
             "location": "src/compliance/compile.ts"
+          },
+          {
+            "location": "src/crypto/shamir.ts"
           },
           {
             "location": "src/dashboard/health.ts"
@@ -1431,6 +1434,9 @@
             "location": "src/cli/reliability.ts"
           },
           {
+            "location": "src/crypto/shamir.ts"
+          },
+          {
             "location": "src/e2e/cardDrill.ts"
           },
           {
@@ -1638,6 +1644,51 @@
     },
     {
       "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/shamir-gf256",
+      "name": "Shamir's Secret Sharing over GF(2^8)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "parameterSetIdentifier": "k-of-n, n <= 255 (2 of 3 by default)",
+          "cryptoFunctions": [
+            "other"
+          ],
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/cli/keySplit.ts"
+          },
+          {
+            "location": "src/crypto/shamir.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Information-theoretically secure: k-1 shares are consistent with every possible secret, whatever the attacker's computer, quantum included. (Level 0 here means no NIST category applies.) Each share also carries a SHA-256 commitment to the secret (salted with the share set's id), which a preimage search alone would open: Grover's search leaves about 128 bits for a 256-bit seed."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "offline backup and recovery of the long-term secrets (npm run key-split): the runner's checkpoint key file, from whose Ed25519 seed the ML-DSA-65 key is derived, and the Purser Cloud Worker master secrets, split into shares held by different custodians; never at run time, never on the money path"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "src/crypto/shamir.ts (in this repository: no dependency offers it; byte-wise over the AES field, coefficients from WebCrypto getRandomValues; tested against FIPS 197's field arithmetic and by property tests; not independently audited)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "bom-ref": "crypto/protocol/tls-1.3",
       "name": "TLS 1.3 (Cloudflare edge)",
       "cryptoProperties": {
@@ -1685,75 +1736,6 @@
           "value": "Cloudflare's edge (BoringSSL)"
         }
       ]
-    },
-    {
-      "type": "cryptographic-asset",
-      "bom-ref": "crypto/protocol/tls-1.3-runner-outbound",
-      "name": "TLS 1.3 (runner, outbound to partners)",
-      "cryptoProperties": {
-        "assetType": "protocol",
-        "protocolProperties": {
-          "type": "tls",
-          "version": "1.3",
-          "cipherSuites": [
-            {
-              "name": "Node's default TLS 1.3 suites; key exchange X25519MLKEM768 offered first, then X25519, P-256, P-384",
-              "algorithms": [],
-              "identifiers": [
-                "group 0x11EC",
-                "group 0x001D",
-                "group 0x0017",
-                "group 0x0018"
-              ]
-            }
-          ]
-        }
-      },
-      "evidence": {
-        "occurrences": [
-          {
-            "location": "src/airwallex/client.ts"
-          },
-          {
-            "location": "src/claude/reader.ts"
-          },
-          {
-            "location": "src/cli/outside-agent.ts"
-          },
-          {
-            "location": "src/cli/redteam.ts"
-          },
-          {
-            "location": "src/cli/redteamNight.ts"
-          },
-          {
-            "location": "src/lib/pqTls.ts"
-          },
-          {
-            "location": "src/metal/network.ts"
-          },
-          {
-            "location": "src/metal/pay.ts"
-          },
-          {
-            "location": "src/nightly/agentsNight.ts"
-          }
-        ]
-      },
-      "properties": [
-        {
-          "name": "purser:quantum-status",
-          "value": "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) offered first; all five partner hosts accepted it alone on 2026-12-04 (npm run pq-tls-partners, docs/evidence/pq-tls-partners-2026-12-04.json). A server without it gets classical X25519/P-256/P-384; a Node without OpenSSL 3.5 offers classical only, and says so. The Workers' own fetch() is Cloudflare's TLS client: not measured. Certificates are classical, verified as before."
-        },
-        {
-          "name": "purser:used-for",
-          "value": "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process)"
-        },
-        {
-          "name": "purser:implementation",
-          "value": "Node's OpenSSL 3.5 (node:tls, used by fetch/undici)"
-        }
-      ]
     }
   ],
   "dependencies": [
@@ -1777,8 +1759,8 @@
         "crypto/algorithm/ecdsa-secp256k1",
         "crypto/algorithm/keccak-256",
         "crypto/algorithm/csprng",
-        "crypto/protocol/tls-1.3",
-        "crypto/protocol/tls-1.3-runner-outbound"
+        "crypto/algorithm/shamir-gf256",
+        "crypto/protocol/tls-1.3"
       ]
     }
   ]

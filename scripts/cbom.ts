@@ -176,6 +176,14 @@ export const ASSETS: Asset[] = [
     implementation: "node:crypto and WebCrypto",
   },
   {
+    name: "Shamir's Secret Sharing over GF(2^8)", ref: "crypto/algorithm/shamir-gf256",
+    algorithm: { primitive: "other", parameterSetIdentifier: "k-of-n, n <= 255 (2 of 3 by default)", cryptoFunctions: ["other"], nistQuantumSecurityLevel: 0 },
+    uses: (t, path) => path === "src/crypto/shamir.ts" || /crypto\/shamir\.js"/.test(t),
+    usedFor: "offline backup and recovery of the long-term secrets (npm run key-split): the runner's checkpoint key file, from whose Ed25519 seed the ML-DSA-65 key is derived, and the Purser Cloud Worker master secrets, split into shares held by different custodians; never at run time, never on the money path",
+    quantum: "Information-theoretically secure: k-1 shares are consistent with every possible secret, whatever the attacker's computer, quantum included. (Level 0 here means no NIST category applies.) Each share also carries a SHA-256 commitment to the secret (salted with the share set's id), which a preimage search alone would open: Grover's search leaves about 128 bits for a 256-bit seed.",
+    implementation: "src/crypto/shamir.ts (in this repository: no dependency offers it; byte-wise over the AES field, coefficients from WebCrypto getRandomValues; tested against FIPS 197's field arithmetic and by property tests; not independently audited)",
+  },
+  {
     name: "TLS 1.3 (Cloudflare edge)", ref: "crypto/protocol/tls-1.3",
     protocol: {
       type: "tls", version: "1.3",

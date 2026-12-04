@@ -204,6 +204,7 @@
     "pq-release-verify": "node scripts/pq-release-sign.ts verify",
     "pq-tls-partners": "tsx scripts/pq-tls-check.ts --partners",
     "cbom": "tsx scripts/cbom.ts",
+    "key-split": "tsx src/cli/keySplit.ts",
     "submission": "tsx src/cli/submission.ts",
     "social-preview": "tsx src/cli/socialPreview.ts",
     "visuals": "tsx src/cli/visuals.ts",
