@@ -12,7 +12,7 @@ pub mod png;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-use purser_key_app::authenticator::{Authenticator, Config};
+use purser_key_app::authenticator::{Authenticator, Config, ALL_ALGORITHMS};
 use purser_key_app::backend::{MlDsaBackend, MlDsaContext};
 use purser_key_app::ext::MlDsaExtension;
 use purser_key_app::panel::{Panel, Press};
@@ -255,8 +255,13 @@ pub fn run<F: FnMut(&Refresh<'_>)>(
 ) {
     let origins: Vec<&str> = cfg.origins.iter().map(String::as_str).collect();
     with_client(state_dir, |client| {
-        let config =
-            Config { aaguid: AAGUID, rp_id: &cfg.rp_id, origins: &origins, press_timeout_ms: cfg.press_timeout_ms };
+        let config = Config {
+            algorithms: ALL_ALGORITHMS,
+            aaguid: AAGUID,
+            rp_id: &cfg.rp_id,
+            origins: &origins,
+            press_timeout_ms: cfg.press_timeout_ms,
+        };
         let mut auth = Authenticator::new(client, EmuPanel::new(geometry, fingers, sink), config);
         let mut out = vec![0u8; purser_key_app::authenticator::MAX_MSG + 1];
         for req in requests {

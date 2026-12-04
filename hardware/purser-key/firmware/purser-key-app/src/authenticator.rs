@@ -45,8 +45,15 @@ pub const PURSER_EXT: &str = "purser";
 /// The makeCredential extension that makes an approval credential.
 pub const APPROVAL_EXT: &str = "purser-approval";
 
+/// Every algorithm the app can make keys for, in its order of preference: ML-DSA-87, ML-DSA-65, ES256.
+pub const ALL_ALGORITHMS: &[i32] = &[ML_DSA_87, ML_DSA_65, ES256];
+
 /// How the device is set up.
 pub struct Config<'c> {
+    /// The COSE algorithms it makes keys for, in its order of preference (getInfo): a subset of
+    /// [`ALL_ALGORITHMS`]. A board whose RAM cannot hold ML-DSA-87 signing leaves -50 out (the Solo 2 runner), and a
+    /// makeCredential that asks only for an algorithm not here is refused (CTAP2_ERR_UNSUPPORTED_ALGORITHM).
+    pub algorithms: &'c [i32],
     /// The AAGUID it reports.
     pub aaguid: [u8; 16],
     /// The Purser RP its approval credentials belong to.
@@ -194,8 +201,9 @@ where
         w.int(4).map(3).text("rk").bool(false).text("up").bool(true).text("clientPin").bool(pin_set);
         w.int(5).uint(MAX_MSG as u64);
         w.int(6).array(1).uint(2);
-        w.int(10).array(3);
-        for alg in [ML_DSA_87, ML_DSA_65, ES256] {
+        let algs = || self.cfg.algorithms.iter().copied().filter(|a| ALL_ALGORITHMS.contains(a));
+        w.int(10).array(algs().count());
+        for alg in algs() {
             w.map(2).text("alg").int(i64::from(alg)).text("type").text("public-key");
         }
         w.finish().map_err(cbor)
@@ -299,13 +307,14 @@ where
             return Err(ERR_CBOR_UNEXPECTED_TYPE);
         }
         let mut alg = None;
+        let offered = self.cfg.algorithms;
         need(&m, 4)?
             .each(|p| {
                 let a = p.get_text("alg")?.ok_or(CborError::Type)?.as_int()?;
                 let t = p.get_text("type")?.ok_or(CborError::Type)?.as_text()?;
                 if alg.is_none()
                     && t == "public-key"
-                    && [ES256, ML_DSA_65, ML_DSA_87].iter().any(|&x| i128::from(x) == a)
+                    && ALL_ALGORITHMS.iter().any(|&x| i128::from(x) == a && offered.contains(&x))
                 {
                     alg = Some(a as i32);
                 }

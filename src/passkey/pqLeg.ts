@@ -40,6 +40,13 @@ export const PQ_KEY_HOST_AAGUID = PURSER_PQ_AAGUIDS[1]!;
 export const PQ_KEY_HOST_LABEL = "post-quantum passkey (ML-DSA-65, hardware-sealed (TPM), Purser PQ key host)";
 /** A credential of the Purser Key emulator (software: the device's firmware run on a computer, for tests). */
 export const PURSER_KEY_EMULATOR_AAGUID = PURSER_PQ_AAGUIDS[2]!;
+/** The Purser Key firmware on its development devices, and what the console calls them (self-asserted). */
+export const PURSER_KEY_CARDPUTER_AAGUID = PURSER_PQ_AAGUIDS[3]!;
+export const PURSER_KEY_SOLO2_AAGUID = PURSER_PQ_AAGUIDS[4]!;
+export const PURSER_KEY_DEV_LABELS: Readonly<Record<string, string>> = {
+  [PURSER_KEY_CARDPUTER_AAGUID]: "Purser Key (Cardputer, dev kit)",
+  [PURSER_KEY_SOLO2_AAGUID]: "Purser Key (Solo 2 Hacker, dev)",
+};
 export { pqRequired, type PqLegRow } from "./pqLegGuard.js";
 const WINDOW_MS = 10 * 60 * 1000;
 
@@ -123,6 +130,8 @@ export function legLabel(r: { alg: number; aaguid: string | null }): string {
   if (r.alg === -50 && r.aaguid === PQ_KEY_HOST_AAGUID) return PQ_KEY_HOST_LABEL.replace("ML-DSA-65", "ML-DSA-87");
   if (r.aaguid === PQ_AUTHENTICATOR_AAGUID && (r.alg === -49 || r.alg === -50)) return PQ_LEG_LABEL.replace("ML-DSA-65", coseAlgName(r.alg));
   if (r.aaguid === PURSER_KEY_EMULATOR_AAGUID && (r.alg === -49 || r.alg === -50)) return `post-quantum passkey (${coseAlgName(r.alg)}, Purser Key emulator: software)`;
+  const dev = PURSER_KEY_DEV_LABELS[r.aaguid ?? ""];
+  if (dev && (r.alg === -49 || r.alg === -50)) return `post-quantum passkey (${coseAlgName(r.alg)}, ${dev})`;
   return `post-quantum passkey (${coseAlgName(r.alg)})`;
 }
 

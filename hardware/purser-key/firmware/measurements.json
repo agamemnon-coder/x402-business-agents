@@ -1,22 +1,112 @@
 {
   "date": "2026-12-04",
   "rustc": "1.97.0",
-  "note": "Measured on the host, not on hardware. Regenerate: see README.md, 'Measure'.",
+  "note": "Measured on the host, on QEMU and by static analysis of a linked image; nothing on hardware. Regenerate: see README.md, 'Measure', and targets/solo2/README.md.",
   "ram_host_release": {
     "how": "purser-key-emulator ram-report: release build (opt-level s, LTO) on x86_64-unknown-linux-gnu; stack = the smallest thread stack, in 4 KiB steps, a child process completes the job in (includes the thread's own start-up); heap = peak bytes through a counting global allocator",
     "jobs": [
-      { "job": "mldsa65-sign", "min_thread_stack_bytes": 299008, "heap_peak_bytes": 0 },
-      { "job": "mldsa87-sign", "min_thread_stack_bytes": 352256, "heap_peak_bytes": 0 },
-      { "job": "check-render", "min_thread_stack_bytes": 8192, "heap_peak_bytes": 0 }
+      {
+        "job": "mldsa65-sign",
+        "min_thread_stack_bytes": 299008,
+        "heap_peak_bytes": 0
+      },
+      {
+        "job": "mldsa87-sign",
+        "min_thread_stack_bytes": 352256,
+        "heap_peak_bytes": 0
+      },
+      {
+        "job": "check-render",
+        "min_thread_stack_bytes": 8192,
+        "heap_peak_bytes": 0
+      }
     ]
   },
   "flash_cortex_m33": {
     "how": "size-probe/ linked for thumbv8m.main-none-eabihf (opt-level s, LTO): check, render, both legs' messages, ML-DSA-65 and -87 signing; node size-probe/sections.mjs",
-    "sections_bytes": { ".text": 206064, ".rodata": 15128 }
+    "sections_bytes": {
+      ".text": 206064,
+      ".rodata": 15128
+    }
   },
   "emulator_binary_host_release": {
     "how": "target/release/purser-key-emulator, x86_64-unknown-linux-gnu, std, Trussed with littlefs, both crypto backends; size(1)",
-    "file_bytes": 1250160,
-    "sections_bytes": { "text": 1007166, "data": 21793, "bss": 1304 }
+    "file_bytes": 1265248,
+    "sections_bytes": {
+      "text": 1022086,
+      "data": 21793,
+      "bss": 2776
+    }
+  },
+  "cortex_m33_qemu": {
+    "how": "stack-probe/: the core's jobs on an emulated Cortex-M33 (QEMU 8.2.2, machine mps2-an505), thumbv8m.main-none-eabihf, opt-level s, LTO; peak stack by painting the free stack before each job. sign = mldsa::sign (key pair and signature returned on the stack); sign-with = mldsa::sign_with (libcrux's _mut variants, expanded keys in a static Scratch). QEMU gives no time or power figures.",
+    "peak_stack_bytes": {
+      "check-render-tft": 11728,
+      "mldsa65-keygen": 83596,
+      "mldsa65-sign": 245212,
+      "mldsa65-sign-with": 220516,
+      "mldsa65-verify": 103988,
+      "mldsa87-keygen": 118420,
+      "mldsa87-sign": 280036,
+      "mldsa87-sign-with": 255340,
+      "mldsa87-verify": 103988
+    },
+    "peak_stack_bytes_libcrux_opt_level_3": {
+      "how": "the same, with [profile.release.package.libcrux-ml-dsa] opt-level = 3 (what the Solo 2 build uses)",
+      "check-render-tft": 11728,
+      "mldsa65-keygen": 81236,
+      "mldsa65-sign": 135732,
+      "mldsa65-sign-with": 112780,
+      "mldsa65-verify": 102452,
+      "mldsa87-keygen": 116052,
+      "mldsa87-sign": 188340,
+      "mldsa87-sign-with": 164076,
+      "mldsa87-verify": 102452
+    },
+    "stack_probe_sections_bytes": {
+      "opt_level_s": {
+        ".text": 232904,
+        ".rodata": 16080
+      },
+      "libcrux_opt_level_3": {
+        ".text": 323212,
+        ".rodata": 16080
+      }
+    }
+  },
+  "solo2_purser_hacker": {
+    "how": "targets/solo2/build.sh (solokeys/solo2 45311f0 + solo2.patch, admin + Purser apps, board-solo2, PRINCE storage), Rust 1.97.0, thumbv8m.main-none-eabi, opt-level z, LTO, libcrux-ml-dsa opt-level 3, ML-DSA-65 only; sections by arm-none-eabi-size; stack by targets/solo2/stack-budget.py (static analysis of the image's call chain, not measured on a board)",
+    "bin_bytes": 470448,
+    "bin_sha256": "fd9fba63e1c0d4dcafd03e12ca42cf5036b2f9785358aa4c9099e74d1d400cf8",
+    "flash_code_region_bytes": 524288,
+    "elf_sections_bytes": {
+      ".vector_table": 304,
+      ".text": 459916,
+      ".rodata": 10156,
+      ".data": 68,
+      ".bss": 38696,
+      ".uninit": 47720
+    },
+    "flash_bytes": 470444,
+    "ram_bytes": 278528,
+    "static_ram_bytes": 86484,
+    "stack_available_bytes": 192044,
+    "approval_chain_worst_bytes": {
+      "idle_ctaphid_dispatch": 7784,
+      "purser_app_call": 43600,
+      "os_event_trussed_service": 129224,
+      "of_which_mldsa65_sign_mut": 113064
+    },
+    "approval_peak_without_interrupts_bytes": 180608,
+    "margin_without_interrupts_bytes": 11436,
+    "interrupts_that_can_nest_bytes": {
+      "USB1 (priority 6, direct calls only)": 9688,
+      "usbd_ctaphid dispatch_request (USB1, if a whole message arrives meanwhile)": 30624,
+      "PIN_INT0 (priority 7, NFC)": 13836
+    }
+  },
+  "cardputer_esp32s3": {
+    "built": false,
+    "why": "espup could not fetch the Xtensa Rust toolchain: api.github.com answered 403 (GET /repos/esp-rs/rust-build/releases?page=1&per_page=100: 'GitHub access to this repository is not enabled for this session'), which espup 0.19.0 reports as 'rate limit exceeded'"
   }
 }

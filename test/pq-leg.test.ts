@@ -10,8 +10,8 @@ import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
-import { activeLegs, checkPqLeg, finishPqLeg, legLabel, pqBindHash, pqRequired, pqRevokeHash, PQ_AUTHENTICATOR_AAGUID, PQ_KEY_HOST_AAGUID, PQ_LEG_LABEL, recordPqAssertion, revokePqLeg, startPqLeg } from "../src/passkey/pqLeg.js";
-import { pqLegRefusal } from "../src/passkey/pqLegGuard.js";
+import { activeLegs, checkPqLeg, finishPqLeg, legLabel, pqBindHash, pqRequired, pqRevokeHash, PQ_AUTHENTICATOR_AAGUID, PQ_KEY_HOST_AAGUID, PQ_LEG_LABEL, PURSER_KEY_CARDPUTER_AAGUID, PURSER_KEY_SOLO2_AAGUID, recordPqAssertion, revokePqLeg, startPqLeg } from "../src/passkey/pqLeg.js";
+import { pqLegRefusal, PURSER_PQ_AAGUIDS, uvRefusal } from "../src/passkey/pqLegGuard.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { beginExecution, createProposal } from "../src/policy/approvals.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
@@ -77,6 +77,23 @@ describe("binding the leg: both keys sign one hash naming both", () => {
     expect(legLabel({ alg: -50, aaguid: PQ_AUTHENTICATOR_AAGUID })).toBe("post-quantum passkey (ML-DSA-87, Purser PQ Authenticator)");
     expect(legLabel({ alg: -49, aaguid: PQ_KEY_HOST_AAGUID })).toBe("post-quantum passkey (ML-DSA-65, hardware-sealed (TPM), Purser PQ key host)");
     expect(legLabel({ alg: -50, aaguid: "00000000-0000-0000-0000-000000000000" })).toBe("post-quantum passkey (ML-DSA-87)");
+  });
+
+  it("labels the Purser Key's development devices by their AAGUIDs, and holds them to purser-uv like Purser's own", async () => {
+    expect(legLabel({ alg: -49, aaguid: PURSER_KEY_CARDPUTER_AAGUID })).toBe("post-quantum passkey (ML-DSA-65, Purser Key (Cardputer, dev kit))");
+    expect(legLabel({ alg: -49, aaguid: PURSER_KEY_SOLO2_AAGUID })).toBe("post-quantum passkey (ML-DSA-65, Purser Key (Solo 2 Hacker, dev))");
+    // An ES256 credential is not a post-quantum leg, whatever device made it.
+    expect(legLabel({ alg: -7, aaguid: PURSER_KEY_SOLO2_AAGUID })).toBe("post-quantum passkey (ES256)");
+    expect(new Set(PURSER_PQ_AAGUIDS).size).toBe(PURSER_PQ_AAGUIDS.length);
+    // As Purser's own, a leg from either device that does not say how it verified is refused (no special path).
+    const c = await company();
+    // authenticatorData with UP and UV and no extensions: no purser-uv.
+    const bare = Buffer.concat([Buffer.alloc(32, 1), Buffer.from([0x05]), Buffer.alloc(4)]).toString("base64url");
+    for (const aaguid of [PURSER_KEY_CARDPUTER_AAGUID, PURSER_KEY_SOLO2_AAGUID]) {
+      expect(uvRefusal(c.db, bare, aaguid)).toMatch(/does not say how it verified/);
+    }
+    // Another authenticator's leg that says nothing is not held to it.
+    expect(uvRefusal(c.db, bare, "00000000-0000-0000-0000-000000000000")).toBeNull();
   });
 
   it("refuses a binding without the hardware key's signature, without the leg's, or with the hardware key over another binding", async () => {

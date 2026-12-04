@@ -66,10 +66,27 @@ export function uvMethodOf(authenticatorData: string): string | null {
  */
 export const PURSER_KEY_EMULATOR_AAGUID = "6c1a7e4d-2f83-4b95-a0d7-5e9c3b18f2a6";
 /**
- * The AAGUIDs of Purser's own authenticators: the software PQ Authenticator, the native PQ key host, and the Purser Key
- * emulator. Each must say how it unlocked (purser-uv); none gets a path of its own.
+ * The Purser Key firmware on an M5Stack Cardputer (ESP32-S3, screen and keyboard): a development kit, keys in
+ * encrypted flash without a secure element. Reserved: the port is not built yet (docs/security/purser-key.md).
  */
-export const PURSER_PQ_AAGUIDS: readonly string[] = ["8f5c3a61-4d2e-4b7a-9c3e-2a6d5f1b0e47", "3b9e0c27-7f41-4d58-a2c6-91e4d7b0f5a3", PURSER_KEY_EMULATOR_AAGUID];
+export const PURSER_KEY_CARDPUTER_AAGUID = "6b025f82-4b65-42c3-9780-775578eaf1e6";
+/**
+ * The Purser Key app on a SoloKeys Solo 2 Hacker (LPC55S69): no screen, so the host shows the terms and the device
+ * does not hold "what you see is what you sign" (hardware/purser-key/firmware/targets/solo2).
+ */
+export const PURSER_KEY_SOLO2_AAGUID = "b7e32be4-9f7b-4120-affa-7eb8bafd3f2a";
+/**
+ * The AAGUIDs of Purser's own authenticators: the software PQ Authenticator, the native PQ key host, the Purser Key
+ * emulator, and the Purser Key firmware on its two development devices. Each must say how it unlocked (purser-uv);
+ * none gets a path of its own. All are self-asserted (attestation "none"): an AAGUID labels a leg, it proves nothing.
+ */
+export const PURSER_PQ_AAGUIDS: readonly string[] = [
+  "8f5c3a61-4d2e-4b7a-9c3e-2a6d5f1b0e47",
+  "3b9e0c27-7f41-4d58-a2c6-91e4d7b0f5a3",
+  PURSER_KEY_EMULATOR_AAGUID,
+  PURSER_KEY_CARDPUTER_AAGUID,
+  PURSER_KEY_SOLO2_AAGUID,
+];
 
 /**
  * Why this leg's user verification does not count here, or null. Purser's own authenticator (its AAGUID) must say how
