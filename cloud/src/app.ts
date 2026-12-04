@@ -597,7 +597,7 @@ export const ROUTES: Route[] = [
     const r = await startLostReport(c.env.sql, { tenantId: who.tenantId, user: who.user, report: b.report, now: c.now });
     return r.ok ? json(200, { challenge_id: r.challenge_id, report_sha256: r.report_sha256, nonce: r.nonce }) : err(r.status, r.reason);
   } },
-  { method: "POST", path: "/v1/security/devices/lost", summary: "Report a lost or stolen Purser OS laptop: { challenge_id, report, credential_id, assertion }, the signed-in owner's own device-bound passkey over the report's one-time challenge. Records the revocation of the notary and vault keys the report names, for this company only (a revoked key stays revoked; the challenge is used once), and the company's engine no longer counts the revoked notary keys' co-signatures. Answers { report_sha256, revocations }. 403 for a used or expired challenge, another company's or a stale report, another person's passkey or a signature that does not verify; 403 with code device_bound_passkey_required for a synced (backup-eligible) passkey, saying how to add a device-bound one.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/security/devices/lost", summary: "Report a lost or stolen Purser OS laptop: { challenge_id, report, credential_id, assertion }, the signed-in owner's own device-bound passkey over the report's one-time challenge. Records the revocation of the notary and vault keys the report names, for this company only (a revoked key stays revoked; the challenge is used once), and the company's engine revokes the device itself, whatever keys the report names: it no longer counts the revoked notary keys' co-signatures nor those of any notary key on that device, and the device's attestation feed is refused. Answers { report_sha256, revocations }. 403 for a used or expired challenge, another company's or a stale report, another person's passkey or a signature that does not verify; 403 with code device_bound_passkey_required for a synced (backup-eligible) passkey, saying how to add a device-bound one.", need: "admin", run: async (c) => {
     const who = c.caller!;
     if (who.kind !== "session" || !who.user) return err(403, "only a signed-in owner reports a lost laptop, with their own passkey; a key cannot");
     const b = await body(c, LostBody, 16_000);
@@ -609,9 +609,10 @@ export const ROUTES: Route[] = [
       bump: async (counter) => { await c.db!.apply([c.db!.update("credentials", { credential_id: b.credential_id, counter: { op: "<=", v: counter } }, { counter })]); },
     });
     if (!out.ok) return out.code ? json(out.status, { error: out.reason, code: out.code }) : err(out.status, out.reason);
-    // The engine's guard reads its own copy (src/notary/guard.ts countedQuorum); the D1 rows stay the record.
-    if (c.env.engine) await c.env.engine(who.tenantId).notaryRevoke(out.revocations);
-    await tellWhoHears(c, "security.device_lost", { device: out.revocations[0]?.device ?? "", keys: String(out.revocations.length) }, false);
+    // The engine's guard reads its own copy (src/notary/guard.ts countedQuorum); the D1 rows stay the record. The device
+    // itself is revoked there for every report, whatever keys it names (a report of vault keys only still stops N2).
+    if (c.env.engine) await c.env.engine(who.tenantId).notaryRevoke(out.revocations, { device: out.device, revoked_at: out.revoked_at, report_sha256: out.report_sha256 });
+    await tellWhoHears(c, "security.device_lost", { device: out.device, keys: String(out.revocations.length) }, false);
     return json(200, { report_sha256: out.report_sha256, revocations: out.revocations, engine: c.env.engine ? "revoked" : "no engine" });
   } },
   { method: "GET", path: "/v1/security/devices/revocations", summary: "The company's revoked device keys from lost-laptop reports: { revocations: [{ key_id, kind (notary or vault), device, company, revoked_at, report_sha256 }] }, oldest first. This company's only.", need: "admin", run: async (c) =>

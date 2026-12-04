@@ -433,19 +433,19 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       await kit.tellOwners?.(c, "notary.device_registered", { person: user, device: out.device, key: out.key_id.slice(0, 16) });
       return json(200, { device: out.device, key_id: out.key_id, policy_id: out.policy_id });
     }) },
-    { method: "POST", path: "/v1/engine/notary/devices/{device}/nonce", summary: "A one-time nonce for a registered laptop's next TPM quote (src/notary/deviceFeed.ts): 32 bytes, base64url, valid five minutes, at most eight open. The laptop's purser-attest quotes over it and hands the evidence to POST .../attest. Answers { nonce, expires_at }; 409 for a device with no policy pinned.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/notary/devices/{device}/nonce", summary: "A one-time nonce for a registered laptop's next TPM quote (src/notary/deviceFeed.ts): 32 bytes, base64url, valid five minutes, at most eight open. The laptop's purser-attest quotes over it and hands the evidence to POST .../attest. Answers { nonce, expires_at }; 409 for a device with no policy pinned or one reported lost (any lost-laptop report, whatever keys it names).", need: "admin", run: on(async (c, e) => {
       const device = c.params[0] ?? "";
       if (!DEVICE.test(device)) return err(404, "no such device");
       const out = await e.notaryAttestNonce(device);
       return out.ok ? json(200, { nonce: out.nonce, expires_at: out.expires_at }) : err(409, out.reason);
     }) },
-    { method: "POST", path: "/v1/engine/notary/devices/{device}/attest", summary: "A registered laptop's TPM quote over the engine's nonce: { nonce, evidence } (purser-attest's evidence: AK public area, the quote, its signature, the PCR values, optionally the IMA list). The engine checks it against the pinned policy (attestDevice) and records the verdict the payment guard reads: passing, the laptop's notary key counts until the policy's max age; failing, it does not count. The nonce is used once, whatever the quote says. Answers { ok: true, at, max_age_seconds } or { ok: false, reason }; 409 for a used, expired or unknown nonce.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/notary/devices/{device}/attest", summary: "A registered laptop's TPM quote over the engine's nonce: { nonce, evidence } (purser-attest's evidence: AK public area, the quote, its signature, the PCR values, optionally the IMA list). The engine checks it against the pinned policy (attestDevice) and records the verdict the payment guard reads: passing, the laptop's notary key counts until the policy's max age; failing, it does not count. The nonce is used once, whatever the quote says. Answers { ok: true, at, max_age_seconds } or { ok: false, reason }; 409 for a used, expired or unknown nonce, or a device reported lost (nothing is recorded).", need: "admin", run: on(async (c, e) => {
       const device = c.params[0] ?? "";
       if (!DEVICE.test(device)) return err(404, "no such device");
       const b = await kit.body(c, NotaryAttest, 5_000_000);
       const out = await e.notaryAttest({ device, nonce: b.nonce, evidence: b.evidence });
       if (out.ok) return json(200, { ok: true, at: out.at, max_age_seconds: out.max_age_seconds });
-      return /no open nonce|no attestation policy/.test(out.reason) ? err(409, out.reason) : json(200, { ok: false, reason: out.reason });
+      return /no open nonce|no attestation policy|was reported lost/.test(out.reason) ? err(409, out.reason) : json(200, { ok: false, reason: out.reason });
     }) },
     { method: "POST", path: "/v1/engine/passkey/pq/recovery", summary: "Ask to recover a lost post-quantum key (src/passkey/pqLegRecovery.ts; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { partner, reason }, the approval passkey whose post-quantum key was lost. Answers { recovery_id, challenge, confirm_by }: two different people (two accounts) confirm it within a day, each with their own approval passkey over the challenge (POST /v1/engine/passkey/pq/recovery/{id}/confirm); it then cools off 72 hours, any owner can cancel it, and after that the passkey's next post-quantum key binds without a vouch (POST /v1/engine/passkey/pq/finish), once. The company's hybrid requirement never lifts. Every owner is told. 403 for a caller who is not an owner, 409 with the reason.", need: "admin", run: on(async (c, e) => {
       const user = await recoveryOwner(c);

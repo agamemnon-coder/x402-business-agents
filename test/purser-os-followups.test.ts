@@ -408,6 +408,23 @@ describe("3. the lost-laptop report in Purser Cloud's key log: one time, the own
       expect((await c.req("GET", "/v1/security/devices/revocations", { key: south.session })).json.revocations).toEqual([]);
     } finally { c.close(); }
   });
+  it("refuses: a report naming only vault keys (notary_key_ids: []) revokes the laptop in the engine; its attestation feed is refused", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      c.clock.now = new Date(NOW);
+      const north = await c.tenant("north");
+      const nonceOf = async () => c.req("POST", "/v1/engine/notary/devices/purser-n2-thinkpad/nonce", { key: north.session });
+      expect(await nonceOf()).toMatchObject({ status: 409, json: { error: expect.stringMatching(/no attestation policy/) } });
+      const r = report({ company: north.id, reported_at: c.clock.now.toISOString(), revoke: { notary_key_ids: [], vault_key_ids: ["cd".repeat(8)] } });
+      const ch = await c.req("POST", "/v1/security/devices/lost/challenge", { key: north.session, body: { report: r } });
+      const challenge = lostChallengeOf(ch.json.report_sha256 as string, ch.json.nonce as string);
+      const ok = await c.req("POST", "/v1/security/devices/lost", { key: north.session, body: { challenge_id: ch.json.challenge_id, report: r, credential_id: north.ownerPasskey.credential_id, assertion: cloudAssertion(north.ownerPasskey, challenge) } });
+      expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+      expect(ok.json).toMatchObject({ engine: "revoked", revocations: [{ kind: "vault" }] });
+      expect(await nonceOf()).toMatchObject({ status: 409, json: { error: expect.stringMatching(/purser-n2-thinkpad was reported lost/) } });
+      expect(await c.req("POST", "/v1/engine/notary/devices/purser-n2-thinkpad/attest", { key: north.session, body: { nonce: "A".repeat(43), evidence: {} } })).toMatchObject({ status: 409, json: { error: expect.stringMatching(/was reported lost/) } });
+    } finally { c.close(); }
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -163,6 +163,13 @@ and receives the report over its N2 link, `purser-lost-check` verifies it with t
 `purser-lost-wipe` (TPM2_Clear and the sealed-key files). **Follow-ups:** the Cloud/phone page and N3's key-log
 endpoint that call it.
 
+**The device itself is revoked by every report.** The company's engine records the reported device (not only the notary
+keys a report names; `src/notary/guard.ts recordNotaryRevocations`, `notary_device_revocations`): a report that names
+only the laptop's vault keys, or no key at all, still stops the N2 key pinned to that laptop from counting
+(`deviceRefusal`), and the engine hands that laptop no attestation nonce and takes no quote from it
+(`src/notary/deviceFeed.ts`). Tested: test/notary-attestation-feed.test.ts and test/purser-os-followups.test.ts (a report
+with `notary_key_ids: []`).
+
 **Device-bound passkeys only.** In Purser Cloud (`POST /v1/security/devices/lost/challenge`, then
 `POST /v1/security/devices/lost`; cloud/src/deviceLost.ts) the report is signed by the signed-in owner's own passkey, and
 only a device-bound one: an assertion whose authenticator data says the credential is backup eligible (a synced passkey,

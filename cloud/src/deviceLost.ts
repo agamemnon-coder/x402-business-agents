@@ -52,7 +52,7 @@ function deviceBoundRequired(user: string): Refusal {
       + "only, not saved to a synced password manager. Then report the laptop again (docs/security/purser-os-hardening.md, 10).",
   };
 }
-export type LostOutcome = { ok: true; report_sha256: string; revocations: Revocation[] } | Refusal;
+export type LostOutcome = { ok: true; report_sha256: string; device: string; revoked_at: string; revocations: Revocation[] } | Refusal;
 
 function checkReport(raw: unknown, tenantId: string, now: Date): { ok: true; report: LostReport; sha: string } | Refusal {
   const r = LostReport.safeParse(raw);
@@ -116,7 +116,7 @@ export async function recordLostReport(sql: Sql, o: { tenantId: string; user: st
   ]);
   const took = await sql.first<{ used_at: string | null }>("SELECT used_at FROM challenges WHERE id = ? AND tenant_id = ?", [o.challengeId, o.tenantId]);
   if (took?.used_at !== marker) return { ok: false, status: 403, reason: used };
-  return { ok: true, report_sha256: c.sha, revocations };
+  return { ok: true, report_sha256: c.sha, device: c.report.device, revoked_at: iso, revocations };
 }
 
 /** The company's revocations (its own only), oldest first: what the engine's guard and N1 read. */

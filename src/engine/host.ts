@@ -1168,13 +1168,15 @@ export class EngineHost {
   }
 
   /**
-   * Notary keys revoked by a lost-laptop report the cloud verified (cloud/src/deviceLost.ts): from now on the notary
-   * guard does not count their co-signatures (src/notary/guard.ts countedQuorum). Only ever removes trust.
+   * A lost-laptop report the cloud verified (cloud/src/deviceLost.ts): the notary keys it names and the device itself
+   * (every report, whatever keys it names; `lost` carries the device when it names none). From now on the notary guard
+   * counts no co-signature of a revoked key or of a key on that device, and the device gets no attestation nonce and no
+   * quote of it is taken (src/notary/guard.ts countedQuorum, deviceFeed.ts). Only ever removes trust.
    */
-  notaryRevoke(revocations: { key_id: string; kind: string; device: string; revoked_at: string; report_sha256: string }[]): Promise<{ recorded: number }> {
+  notaryRevoke(revocations: { key_id: string; kind: string; device: string; revoked_at: string; report_sha256: string }[], lost?: { device: string; revoked_at: string; report_sha256: string }): Promise<{ recorded: number }> {
     return this.act(async () => {
-      const recorded = recordNotaryRevocations(this.deps.db, revocations);
-      audit(this.deps.db, "system", "notary.keys_revoked", revocations[0]?.device ?? "device", { keys: revocations.filter((r) => r.kind === "notary").map((r) => r.key_id), report_sha256: revocations[0]?.report_sha256 ?? "" }, this.now());
+      const recorded = recordNotaryRevocations(this.deps.db, revocations, lost);
+      audit(this.deps.db, "system", "notary.keys_revoked", lost?.device ?? revocations[0]?.device ?? "device", { keys: revocations.filter((r) => r.kind === "notary").map((r) => r.key_id), report_sha256: lost?.report_sha256 ?? revocations[0]?.report_sha256 ?? "" }, this.now());
       return { recorded };
     });
   }

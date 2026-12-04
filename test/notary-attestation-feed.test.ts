@@ -108,6 +108,39 @@ describe("the attestation feed: the engine's own record the payment guard reads"
     expect(e.counted().problem).toMatch(/attestation failed/);
   });
 
+  it("refuses: a lost report that names only vault keys (notary_key_ids: []) still stops the laptop's N2 key, and its nonces and quotes", async () => {
+    const e = engine();
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy() });
+    e.issueFixtureNonce();
+    expect(await e.host.notaryAttest({ device: DEVICE, nonce: NONCE, evidence: evidence() })).toMatchObject({ ok: true });
+    expect([...e.counted().names].sort()).toEqual(["N1", "N2"]);
+    const open = await e.host.notaryAttestNonce(DEVICE); // a nonce handed out before the report
+    if (!open.ok) throw new Error(open.reason);
+    // The report as the cloud passes it on: only the laptop's vault keys, no notary key named.
+    const report = "d".repeat(64);
+    expect(await e.host.notaryRevoke([{ key_id: "0123456789abcdef", kind: "vault", device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: report }], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: report })).toEqual({ recorded: 0 });
+    expect(e.counted()).toMatchObject({ names: new Set(["N1"]), problem: expect.stringContaining(`is on ${DEVICE}, which was reported lost`) });
+    // No new nonce, and no quote is taken, not even over a nonce issued before the report or one on record.
+    expect(await e.host.notaryAttestNonce(DEVICE)).toMatchObject({ ok: false, reason: expect.stringMatching(/was reported lost/) });
+    expect(await e.host.notaryAttest({ device: DEVICE, nonce: open.nonce, evidence: evidence() })).toMatchObject({ ok: false, reason: expect.stringMatching(/was reported lost/) });
+    e.db.prepare("DELETE FROM notary_attest_nonces").run();
+    e.issueFixtureNonce();
+    expect(await e.host.notaryAttest({ device: DEVICE, nonce: NONCE, evidence: evidence() })).toMatchObject({ ok: false, reason: expect.stringMatching(/was reported lost/) });
+    expect(e.db.prepare("SELECT used_at FROM notary_attest_nonces WHERE nonce = ?").get(NONCE)).toEqual({ used_at: null }); // refused before anything
+    expect([...e.counted(new Date(NOW.getTime() + 60_000)).names]).toEqual(["N1"]);
+    // A report that names no key at all: the device is revoked from `lost` alone.
+    const f = engine();
+    await f.host.notaryDevice({ key_id: f.n2key, policy: policy() });
+    f.issueFixtureNonce();
+    await f.host.notaryAttest({ device: DEVICE, nonce: NONCE, evidence: evidence() });
+    await f.host.notaryRevoke([], { device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: report });
+    expect([...f.counted().names]).toEqual(["N1"]);
+    expect(await f.host.notaryAttestNonce(DEVICE)).toMatchObject({ ok: false, reason: expect.stringMatching(/was reported lost/) });
+    // Another laptop is untouched.
+    expect(await f.host.notaryDevice({ key_id: "ab".repeat(8), policy: policy({ device: "purser-n4-thinkpad" }) })).toMatchObject({ ok: true });
+    expect(await f.host.notaryAttestNonce("purser-n4-thinkpad")).toMatchObject({ ok: true });
+  });
+
   it("a device's policy is pinned once; a key is never moved to another device; a malformed policy is refused", async () => {
     const e = engine();
     expect(await e.host.notaryDevice({ key_id: e.n2key, policy: policy() })).toMatchObject({ ok: true });

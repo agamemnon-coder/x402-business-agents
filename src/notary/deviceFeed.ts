@@ -2,7 +2,8 @@
 // a Purser OS laptop (N2) and whether that laptop's latest attestation passed, so the payment guard's device rule
 // (./guard.ts countedQuorum) fires in production. Until a key is registered here, its co-signatures count as before;
 // once registered, they count only while its laptop's latest attestation, checked HERE, passed within the policy's
-// max age, and never after the laptop was reported lost.
+// max age, and never after the laptop was reported lost (by any report: from then on it gets no nonce and no quote of
+// it is taken).
 //
 //   1. register   the owner pins the laptop's device policy (purser.device-attestation-policy/v1, from its enrolment:
 //                 AK Name, firmware PCRs, the blessed releases' PCR 11 policies, max age) and the N2 key that lives
@@ -20,7 +21,7 @@ import { z } from "zod";
 import type { DB } from "../db/open.js";
 import { attestDevice, DevicePolicy, policyId } from "../attest/deviceAttestation.js";
 import { secureRandomB64u } from "../crypto/random.js";
-import { recordDeviceAttestation, registerDeviceKey } from "./guard.js";
+import { deviceLostRefusal, recordDeviceAttestation, registerDeviceKey } from "./guard.js";
 
 export const ATTEST_NONCE_TTL_MS = 5 * 60_000;
 const MAX_OPEN = 8;
@@ -58,6 +59,8 @@ export function registerNotaryDevice(db: DB, input: unknown, now: Date): { devic
 /** Step 2: a one-time nonce for a registered device's next quote. */
 export function attestationNonce(db: DB, device: string, now: Date): { nonce: string; expires_at: string } {
   const d = Device.parse(device);
+  const lost = deviceLostRefusal(db, d);
+  if (lost) throw new Error(lost);
   if (!policyOf(db, d)) throw new Error(`${d} has no attestation policy registered`);
   return db.transaction(() => {
     db.prepare("DELETE FROM notary_attest_nonces WHERE expires_at <= ?").run(now.toISOString());
@@ -74,6 +77,9 @@ export function attestationNonce(db: DB, device: string, now: Date): { nonce: st
 export function feedAttestation(db: DB, device: string, input: unknown, now: Date): { ok: true; device: string; at: string; max_age_seconds: number } | { ok: false; device: string; reason: string } {
   const d = Device.parse(device);
   const a = AttestInput.parse(input);
+  // A laptop reported lost (by any report, whatever keys it named) attests nothing: refused before anything is recorded.
+  const lost = deviceLostRefusal(db, d);
+  if (lost) throw new Error(lost);
   const policy = policyOf(db, d);
   if (!policy) throw new Error(`${d} has no attestation policy registered`);
   // The nonce is spent before anything is checked: one quote per nonce, whatever it says.

@@ -125,8 +125,11 @@ export interface EngineApi {
    * safe to repeat. `voided`: what they signed that had not run, sent back for a new signature (src/engine/host.ts).
    */
   forgetPasskey(person: string): Promise<{ revoked: number; voided?: string[] }>;
-  /** Notary keys revoked by a lost-laptop report the cloud verified (../deviceLost.ts): the guard stops counting them. */
-  notaryRevoke(revocations: { key_id: string; kind: string; device: string; revoked_at: string; report_sha256: string }[]): Promise<{ recorded: number }>;
+  /**
+   * A lost-laptop report the cloud verified (../deviceLost.ts): the notary keys it names and the device itself (`lost`,
+   * every report, whatever keys it names). The guard stops counting them and the device's attestation feed is refused.
+   */
+  notaryRevoke(revocations: { key_id: string; kind: string; device: string; revoked_at: string; report_sha256: string }[], lost?: { device: string; revoked_at: string; report_sha256: string }): Promise<{ recorded: number }>;
   /**
    * The attestation feed (src/notary/deviceFeed.ts): a laptop's device policy and its N2 notary key pinned (only
    * tightens), a one-time nonce for its next TPM quote, and the quote checked by the engine against the pinned policy;
