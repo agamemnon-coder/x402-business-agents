@@ -6,6 +6,7 @@
 
 import { AGENT_CASES } from "./agentEvals.js";
 import { CODER_SECTION_MARK, withCoderSection, type CoderEvalRecord } from "./coderReport.js";
+import { HELDOUT_SECTION } from "./heldout/doc.js";
 
 export interface AgentEvalDocRow {
   case: string;
@@ -62,6 +63,8 @@ export function agentEvalsMarkdown(out: AgentEvalsRecord): string {
     "",
     `Not in this comparison: the cases that rebuild a run's moment on that run's model only (${AGENT_CASES.filter((c) => c.model).map((c) => `${c.id} on ${c.model}`).join(", ")}).`,
     "",
+    // 4 Dec: how the continuous held-out round works (src/evals/heldout/doc.ts): no figure, its records are private.
+    ...HELDOUT_SECTION,
   ].join("\n");
 }
 

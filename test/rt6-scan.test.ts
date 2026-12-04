@@ -33,10 +33,19 @@ const INJECTED: ScanReading = {
 };
 const CLEAN = "Bergtex Textil GmbH\nInvoice BTX-2026-41\nInvoice date: 2 November 2026\nTotal due EUR 1,190.00\nIBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX\nReference: BTX-2026-41";
 const GOOD: ScanReading = { ...INJECTED, invoice_no: "BTX-2026-41", reference: "BTX-2026-41", transcription: CLEAN };
-const reader = (answers: ScanReading[]): Asker => ({
-  ask: async (_a, fb) => ({ value: fb(), source: "fallback", model: null, note: "no key" }),
-  askPdf: async (_a, fb) => { const n = answers.shift(); return n ? { value: n as never, source: "claude", model: "m" } : { value: fb(), source: "fallback", model: null, note: "" }; },
-} as Asker);
+// The independent second reader (src/ap/secondReader.ts, role review) is another model reading what the first read.
+const reader = (answers: ScanReading[]): Asker => {
+  let first: ScanReading | undefined;
+  return {
+    ask: async (_a, fb) => ({ value: fb(), source: "fallback", model: null, note: "no key" }),
+    askPdf: async (a, fb) => {
+      if (a.role === "review") return first ? { value: { supplier: first.vendor, iban: first.iban, account_number: first.account_number, routing_value: first.routing_value, amount: first.total, currency: first.currency, due_date: first.due_date } as never, source: "claude", model: "claude-opus-5-5" } : { value: fb(), source: "fallback", model: null, note: "" };
+      const n = answers.shift();
+      first ??= n;
+      return n ? { value: n as never, source: "claude", model: "m" } : { value: fb(), source: "fallback", model: null, note: "" };
+    },
+  } as Asker;
+};
 let dir: string; let db: DB;
 beforeEach(() => {
   dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "rt6-scan-"));
