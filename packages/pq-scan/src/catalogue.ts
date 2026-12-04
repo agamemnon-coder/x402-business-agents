@@ -179,7 +179,7 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     algorithm: { primitive: "ae", parameterSetIdentifier: "128", mode: "gcm", cryptoFunctions: ["encrypt"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
     quantum: "Grover's search leaves about 64 bits in theory: prefer AES-256 where the format allows.",
     detect: {
-      js: { any: [new RegExp(`create(?:Cipheriv|Decipheriv)\\(${q}aes-128-gcm${q}`), /aes128gcm/], all: [/aes-128-gcm|"AES-GCM"|'AES-GCM'|`AES-GCM`/] },
+      js: { any: [new RegExp(`create(?:Cipheriv|Decipheriv)\\(${q}aes-128-gcm${q}`), /aes128gcm/], all: [/["'`]aes-128-gcm["'`]|"AES-GCM"|'AES-GCM'|`AES-GCM`/] },
     },
   },
   {

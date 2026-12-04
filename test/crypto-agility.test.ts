@@ -17,6 +17,7 @@ import { PQ_GROUP } from "../scripts/pq-tls-check.js";
 import { SUITES as PQENC_SUITES } from "../src/crypto/pqenc/suites.js";
 import { PSI_SUITE } from "../src/fraudintel/suite.js";
 import { FHE_SCHEME } from "../src/fhe/params.js";
+import { MPC_TLS_SCHEME } from "../src/proof/mpcTls.js";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -54,6 +55,10 @@ describe("what the switch can name is what the code implements", () => {
     // the same (PURSER_FHE_PROTOTYPE, src/fhe/gate.ts).
     expect(KNOWN_SCHEMES["fhe-scheme"]).toEqual([FHE_SCHEME]);
     expect(CRYPTO_ALLOW_LIST["fhe-scheme"]).toEqual([FHE_SCHEME]);
+    // The MPC-TLS prototype (src/proof/mpcTls.ts): one scheme, listed so the switch can take it out; off by default all
+    // the same (PURSER_MPC_TLS_PROTOTYPE).
+    expect(KNOWN_SCHEMES["mpc-tls-proof"]).toEqual([MPC_TLS_SCHEME]);
+    expect(CRYPTO_ALLOW_LIST["mpc-tls-proof"]).toEqual([MPC_TLS_SCHEME]);
     // 4 Dec (families): HSS/LMS and FN-DSA artifact signatures; FN-DSA is known, left off, and has no implementation.
     expect([...KNOWN_SCHEMES["artifact-signature"]].sort()).toEqual(Object.keys(ARTIFACT_SIGNATURES).sort());
     expect(CRYPTO_ALLOW_LIST["artifact-signature"]).not.toContain("fn-dsa-512");

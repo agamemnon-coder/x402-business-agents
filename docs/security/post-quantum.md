@@ -1691,7 +1691,9 @@ and `v0` for approvals made before 1 December 2026) and `tls-group` (`X25519MLKE
 since the same day also `pq-encryption-suite` (sealed exports and backups, [pq-encryption.md](pq-encryption.md)) and
 `psi-suite` (shared fraud intelligence: an RFC 9497 VOPRF over ristretto255, **classical**, carried in X-Wing HPKE;
 [fraud-intel.md](fraud-intel.md)); and `fhe-scheme`, the FHE prototype's one parameter set, listed so the switch can
-take it out but off by default all the same ([fhe.md](fhe.md)); and `notary-link`
+take it out but off by default all the same ([fhe.md](fhe.md)); and `mpc-tls-proof`, the MPC-TLS prototype's bank
+receipts (TLSNotary, TLS 1.2 ECDHE P-256 and an ECDSA P-256 notary: **classical**), also off by default
+([mpc-tls.md](mpc-tls.md)); and `notary-link`
 (`purser.notary-link/x-wing+ed25519+ml-dsa-65/v1`, [the notary link](#the-link-to-the-approval-notaries)); and
 `artifact-signature` (`hss-lms-sha256` on; `fn-dsa-512` known and unavailable; `falcon-512-round3` pre-standard and off;
 `mayo-1-r3`, `uov-Is-pkc-skc-r3`, `sqisign-p324-3-r3` and `faest-128s-r3` known, implemented, experimental and off, as

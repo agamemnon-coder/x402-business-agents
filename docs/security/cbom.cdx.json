@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:b9b94b3b-86bb-5cc5-a392-30d0221defa7",
+  "serialNumber": "urn:uuid:480e1ec1-67e5-5fe8-b32b-9e7fe4429459",
   "version": 1,
   "metadata": {
     "component": {
@@ -426,6 +426,9 @@
             "location": "src/proof/bundle.ts"
           },
           {
+            "location": "src/proof/mpcTls.ts"
+          },
+          {
             "location": "src/proof/starkNode.ts"
           },
           {
@@ -535,6 +538,12 @@
           },
           {
             "location": "src/vault/sink.ts"
+          },
+          {
+            "location": "src/verified/guardCore.ts"
+          },
+          {
+            "location": "src/verified/zkGuard.ts"
           },
           {
             "location": "src/visa/tapMerchant.ts"

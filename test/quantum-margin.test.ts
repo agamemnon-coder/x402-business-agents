@@ -74,6 +74,15 @@ const ALLOWED: Allowed[] = [
   { file: "worker/src/webPush.ts", rule: "aes-128", line: /Content-Encoding: aes128gcm/, reason: "Web Push content encoding is aes128gcm by RFC 8188/8291; the browser's push service accepts nothing else. It carries a short notice to the CFO's phone, never money data" },
   { file: "worker/src/webPush.ts", rule: "aes-128", line: /"content-encoding": "aes128gcm"/, reason: "the same RFC 8291 header" },
   { file: "scripts/cbom.ts", rule: "aes-128", line: /aes128gcm|AES-128-GCM|aes-128-gcm/, reason: "the CBOM's catalogue entry and pattern for the Web Push use above; it computes nothing" },
+  // The MPC-TLS prototype (mpc-tls, 4 Dec; docs/security/mpc-tls.md): TLSNotary v0.1.0-beta.1 runs MPC only over TLS 1.2
+  // ECDHE P-256 with AES-128-GCM, the one suite its garbled circuits implement. Off by default (PURSER_MPC_TLS_PROTOTYPE
+  // and the switch's mpc-tls-proof), never on the payment approval path; its scheme id names the suite.
+  { file: "src/config/cryptoAgility.ts", rule: "aes-128", line: /"mpc-tls-proof": \["purser\.mpctls\/tlsn-0\.1\.0-beta\.1\/tls12-p256-aes128gcm\+notary-p256\/v0"\]/, reason: "the MPC-TLS prototype's scheme id on the switch, naming the only suite TLSNotary's MPC supports (TLS 1.2, AES-128-GCM); off by default" },
+  { file: "src/proof/mpcTls.ts", rule: "aes-128", line: /export const MPC_TLS_SCHEME = "purser\.mpctls\/tlsn-0\.1\.0-beta\.1\/tls12-p256-aes128gcm/, reason: "the same scheme id, where the prototype's receipts are checked" },
+  { file: "src/sentinel/alarms.ts", rule: "aes-128", line: /"mpc-tls-proof": \{ "purser\.mpctls\/tlsn-0\.1\.0-beta\.1\/tls12-p256-aes128gcm/, reason: "Sentinel's map of the same scheme id to its CBOM entries; it computes nothing" },
+  { file: "scripts/mpc-tls/demo.ts", rule: "aes-128", line: /TLS 1\.2 ECDHE P-256 AES-128-GCM/, reason: "the prototype demo's description of the suite it records; test money, a fake bank on localhost" },
+  { file: "scripts/mpc-tls/demo.ts", rule: "short-random", line: /const token = `fake-sandbox-\$\{randomBytes\(12\)/, reason: "a made-up token for the demo's fake bank on localhost, not a credential" },
+  { file: "scripts/mpc-tls/fakeBank.ts", rule: "aes-128", line: /ciphers: "ECDHE-ECDSA-AES128-GCM-SHA25/, reason: "the demo's fake bank on localhost speaks the one suite TLSNotary's MPC supports; never a real host" },
   // FAEST-128s (pq-families-extra, experimental, off): a signature whose security rests on AES-128 as a one-way function
   // inside a VOLE-in-the-head proof; nothing is encrypted with AES-128. The words describe the scheme; nothing computes here.
   { file: "src/crypto/pqzoo/families.ts", rule: "aes-128", line: /assumption: "AES-128 as a one-way function"/, reason: "FAEST-128s's description: AES-128 is the one-way function its signature proves knowledge of a key for, not a cipher used on data" },

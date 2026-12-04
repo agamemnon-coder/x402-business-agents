@@ -1,0 +1,5 @@
+[toolchain]
+# The toolchain TLSNotary v0.1.0-beta.1 pins (its rust-toolchain.toml).
+channel = "1.95.0"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

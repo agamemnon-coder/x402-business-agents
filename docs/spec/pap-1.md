@@ -767,6 +767,7 @@ Status: **allowed** (on `CRYPTO_ALLOW_LIST`), or **known, off** (implemented, re
 | `artifact-signature` | `hss-lms-sha256` | allowed |
 | `artifact-signature` | `fn-dsa-512`, `falcon-512-round3` (pre-standard), `mayo-1-r3`, `uov-Is-pkc-skc-r3`, `sqisign-p324-3-r3`, `faest-128s-r3` (experimental) | known, off |
 | `icc-mle` | `purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1` (preferred), `purser.icc-mle/rsa-oaep-jwe/v1` | allowed |
+| `mpc-tls-proof` | `purser.mpctls/tlsn-0.1.0-beta.1/tls12-p256-aes128gcm+notary-p256/v0` | allowed, and off unless the prototype's environment flag is set |
 
 The notary co-signature scheme `ed25519+ml-dsa-65` is fixed in PAP-1 version 1 and is not on the switch. A change to it
 is PAP-2.

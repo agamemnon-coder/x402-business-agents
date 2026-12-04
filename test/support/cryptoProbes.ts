@@ -16,7 +16,8 @@ import { ZOO_SIG_IDS, type ZooSigId } from "../../src/crypto/pqzoo/families.js";
 import { artifactSignatureRefusal } from "../../src/crypto/artifactSignature.js";
 import { formatSignatureFile, generateHssKey, HSS_CONTEXTS, signAtReservedIndex, verifySignatureFile } from "../../src/crypto/lms/signer.js";
 import { ANCHOR_SCHEMA } from "../../src/anchor/head.js";
-import { FHE_PROTOTYPE_ENV, type SchemeKind } from "../../src/config/cryptoAgility.js";
+import { FHE_PROTOTYPE_ENV, MPC_TLS_PROTOTYPE_ENV, type SchemeKind } from "../../src/config/cryptoAgility.js";
+import { MPC_TLS_SCHEME, verifyTransferReceipt } from "../../src/proof/mpcTls.js";
 import { fheRefusal } from "../../src/fhe/gate.js";
 import { FHE_SCHEME } from "../../src/fhe/params.js";
 import type { PasskeyRow } from "../../src/passkey/ledger.js";
@@ -312,6 +313,13 @@ const artifact = (id: string) => async (): Promise<ProbeResult> => {
   return off ? { ok: false, reason: off } : { ok: true, reason: "available" };
 };
 
+async function mpcTls(): Promise<{ ok: boolean; reason: string }> {
+  const fix = new URL("../../mpctls/fixtures/", import.meta.url);
+  const f = JSON.parse(readFileSync(new URL("fixtures.json", fix), "utf8")) as { server_name: string; transfer_id: string; notary_key: { alg: string; hex: string }; answer: Record<string, string> };
+  const v = await verifyTransferReceipt(readFileSync(new URL("transfer.presentation.tlsn", fix)), { notaryKeys: [f.notary_key], serverName: f.server_name, rootDer: readFileSync(new URL("test-ca.der", fix)) }, { transferId: f.transfer_id, fields: f.answer }, { [MPC_TLS_PROTOTYPE_ENV]: "1" });
+  return { ok: v.ok, reason: v.ok ? "" : v.reason };
+}
+
 export const PROBES: Probe[] = [
   ...([-50, -49, -48] as const).flatMap((alg): Probe[] => [
     { scheme: `passkey-alg:${alg}`, where: "src/passkey/storedSignature.ts (the execution guard's re-check)", genuine: true, needs: ["challenge-version:v1"], run: stored(() => mlDsa(alg), challengeFor) },
@@ -359,6 +367,9 @@ export const PROBES: Probe[] = [
   // The FHE prototype's gate (src/fhe/gate.ts), which every client and evaluator entry asks first; opted in here, so the
   // switch is what decides. Off by default otherwise (PURSER_FHE_PROTOTYPE): test/fhe.test.ts.
   { scheme: `fhe-scheme:${FHE_SCHEME}`, where: "src/fhe/gate.ts (the FHE prototype, client and evaluator)", genuine: true, run: async () => { const r = fheRefusal({ [FHE_PROTOTYPE_ENV]: "1" }); return { ok: r === null, reason: r ?? "" }; } },
+  // The MPC-TLS prototype (src/proof/mpcTls.ts): the committed bank receipt, verified end to end (the WebAssembly
+  // verifier, then Purser's policy); opted in here, so the switch is what decides. Off by default otherwise.
+  { scheme: `mpc-tls-proof:${MPC_TLS_SCHEME}`, where: "src/proof/mpcTls.ts (a bank receipt made by MPC-TLS, verified)", genuine: true, run: mpcTls },
   { scheme: `notary-link:${LINK_SCHEME}`, where: "src/notary/link.ts (a notary request and its answer, end to end)", genuine: true, needs: ["pq-encryption-suite:purser.pqenc/x-wing-aes256gcm/v1"], run: notaryLink },
   { scheme: "artifact-signature:hss-lms-sha256", where: "src/crypto/lms/signer.ts (an appliance image's or firmware's HSS/LMS signature)", genuine: true, run: hss },
   ...([ICC_MLE_HYBRID, ICC_MLE_CLASSICAL] as const).map((id): Probe => ({ scheme: `icc-mle:${id}`, where: "src/icc/pqTransport.ts (the ICC exchange's transport, asked when its client is made)", genuine: true, run: async () => { const r = iccMleRefusal(id); return { ok: r === null, reason: r ?? "" }; } })),
