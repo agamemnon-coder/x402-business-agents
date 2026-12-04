@@ -94,7 +94,9 @@ standard. Its Class N, category N1 (signing) names EdDSA, ECDSA, RSADSA, ML-DSA 
 stateful hash-based signatures. The project's [submission page](https://csrc.nist.gov/projects/threshold-cryptography/tcall-1)
 lists the previews presented in 2026, threshold ML-DSA and other lattice schemes among them (several flagged as
 patented), with full packages expected in March 2027. Purser does not invent a threshold ML-DSA, and nothing here
-claims one. The options, as they stand:
+claims one. A research prototype of the best-documented published scheme (Celi et al., ePrint 2026/013: 2 of 3 parties
+make one signature the standard ML-DSA verifier accepts) is in [threshold-mldsa.md](threshold-mldsa.md), off by default
+and off the money path. The options, as they stand:
 
 1. **ML-DSA-65 in a KMS or an HSM** (the recommendation). The key is generated inside and never leaves; custody is the
    service's access policy and its log of every Sign call. AWS KMS: `ML_DSA_44/65/87` key specs, signing algorithm
