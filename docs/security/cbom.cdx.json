@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:c5b69cf3-28c3-57c7-a58c-6a72ff23e4fd",
+  "serialNumber": "urn:uuid:bc336815-75d7-50d2-90cb-78709655d4b8",
   "version": 1,
   "metadata": {
     "component": {
@@ -157,9 +157,6 @@
           },
           {
             "location": "src/crypto/rotation/event.ts"
-          },
-          {
-            "location": "src/crypto/rotation/log.ts"
           },
           {
             "location": "src/crypto/rotation/policy.ts"

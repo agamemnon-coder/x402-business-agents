@@ -17,7 +17,7 @@
 //
 // Every row carries the tenant id and every query names it: one company's log never holds or shows another's entries.
 
-import { createHash, createPublicKey, sign as edSign, verify as edVerify, type KeyObject } from "node:crypto";
+import { createPublicKey, sign as edSign, verify as edVerify, type KeyObject } from "node:crypto";
 import { z } from "zod";
 import { keyIdOf, rawPublicKey } from "../../audit/checkpoint.js";
 import { HYBRID_SCHEME, pqKeyIdOf, pqSign, pqVerify, type PqSigner } from "../../audit/pq.js";
@@ -199,9 +199,3 @@ export function witnessedRefusal(db: DB, tenant: string, seq: number, trust: Rot
   }
   return why;
 }
-
-/** The log id of a company: the host derives it (like the approver-key log's, blinded); tests pass any 32 hex characters. */
-export const isLogId = (s: string): boolean => /^[0-9a-f]{32}$/.test(s);
-
-/** SHA-256 of an entry, for a reference in the audit log (never the entry itself). */
-export const entrySha256 = (e: LogEntry): string => createHash("sha256").update(canonicalJson(e)).digest("hex");

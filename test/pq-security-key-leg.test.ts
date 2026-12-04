@@ -3,7 +3,7 @@
 // attestation chain the FIDO Metadata Service does not list for that model is taken; if a model MDS reports revoked or
 // compromised is taken, or stays bound after a newer BLOB says so; if an MDS BLOB that does not verify to the pinned
 // root, or is stale, is read; if a platform authenticator passes as a security key. The committed snapshot
-// (test/fixtures/mds/, made by make-snapshot.ts with keys dropped) holds the offline checks; the binding runs with a
+// (test/fixtures/mds/, made by scripts/mds-test-snapshot.ts with keys dropped) holds the offline checks; the binding runs with a
 // BLOB and keys made in the test. No network.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

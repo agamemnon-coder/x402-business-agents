@@ -1,17 +1,17 @@
-// Writes the committed MDS snapshot the tests read (test/pq-security-key-leg.test.ts): a FIDO Metadata Service BLOB in
+// Writes the committed MDS snapshot the tests read (test/pq-security-key-leg.test.ts, test/fixtures/mds/): a FIDO Metadata Service BLOB in
 // the MDS3 format, signed by a test root, and recorded registrations of ML-DSA-65 security keys of the models it lists.
 // Every private key is made here and dropped when the script ends: what is committed is public (certificates, the
-// signed BLOB, the recorded registrations). Run: npx tsx test/fixtures/mds/make-snapshot.ts
+// signed BLOB, the recorded registrations). Run: npx tsx scripts/mds-test-snapshot.ts
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PqAuthenticator } from "../../support/pqAuthenticator.js";
-import { mdsBlob, mdsEntryFor, mdsSigner } from "../../support/mds.js";
-import { attestationChain } from "../../support/x509.js";
+import { PqAuthenticator } from "../test/support/pqAuthenticator.js";
+import { mdsBlob, mdsEntryFor, mdsSigner } from "../test/support/mds.js";
+import { attestationChain } from "../test/support/x509.js";
 
-const dir = new URL(".", import.meta.url).pathname;
+const dir = new URL("../test/fixtures/mds/", import.meta.url).pathname;
 const AAGUID = { good: "6a5f1c3e-0b7d-4e21-9c48-2f1d7a3b5e90", revoked: "1d2c3b4a-5f6e-4a7b-8c9d-0e1f2a3b4c5d", compromised: "9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f", unknown: "00112233-4455-4677-8899-aabbccddeeff" };
-export const CHALLENGE = "c25hcHNob3QtY2hhbGxlbmdlLTIwMjYtMTItMDQ"; // base64url of "snapshot-challenge-2026-12-04"
-export const C = { challenge: CHALLENGE, origin: "https://purser.example", rpId: "purser.example" };
+const CHALLENGE = "c25hcHNob3QtY2hhbGxlbmdlLTIwMjYtMTItMDQ"; // base64url of "snapshot-challenge-2026-12-04"
+const C = { challenge: CHALLENGE, origin: "https://purser.example", rpId: "purser.example" };
 
 const s = mdsSigner();
 const good = attestationChain(AAGUID.good, { org: "Good Keys" });

@@ -608,7 +608,7 @@ of the beta key, so whether its attestation is packed, and signed classically, i
   A manual check, like the other browser checks: CI does not run it.
 - **The offline tests** (`test/pq-security-key-leg.test.ts`). A software ML-DSA-65 key attests the way a
   packed-attestation security key does:
-  - a committed MDS snapshot (`test/fixtures/mds/`, made by `make-snapshot.ts`, its keys dropped when it was made) and
+  - a committed MDS snapshot (`test/fixtures/mds/`, made by `scripts/mds-test-snapshot.ts`, its keys dropped when it was made) and
     recorded registrations: the listed chain passes; a chain not in MDS, a revoked model, a compromised attestation key,
     `"none"` and an unknown AAGUID are refused; so are a changed BLOB, one chained to another root and a stale one;
   - a BLOB and keys made in the test: a security key binds, labelled by its MDS model, and approves. Where attestation

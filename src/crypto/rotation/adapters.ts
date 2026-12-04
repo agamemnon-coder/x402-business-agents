@@ -54,9 +54,6 @@ export function derivedHybridAdapter(cls: "checkpoint" | "notary", root: Uint8Ar
   };
 }
 
-/** What a data key's descriptor needs: its wrapping (public_key) and the KEK's 8-character reference. */
-export interface WrappedDataKey { descriptor: KeyDescriptor }
-
 /**
  * A company's data keys under its own KMS. `kekFor(kref)` gives the KEK a data key was wrapped under (the current
  * one, or the previous one while the company rotates its KEK); `ctx` binds every data key to the company and to the
@@ -85,5 +82,5 @@ export function kmsDataKeyAdapter(kek: Kek, kref: string, ctx: KekContext, kekFo
   };
 }
 
-/** An approver's ML-DSA leg: nothing is made or proved here; the leg module and the CFO do it (src/passkey/pqLegRotation.ts). */
-export const legAdapter = (onActivate?: ClassAdapter["activate"]): ClassAdapter => ({ ...(onActivate ? { activate: onActivate } : {}) });
+// An approver's ML-DSA leg has its adapter beside the leg code (src/passkey/pqLegRotation.ts pqLegRotationAdapter): nothing
+// is made or proved by the host there; the CFO's devices do it.
