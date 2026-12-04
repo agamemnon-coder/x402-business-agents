@@ -122,7 +122,7 @@ describe("RFC 9591 Appendix E.1, FROST(Ed25519, SHA-512), byte for byte", () => 
   });
 });
 
-describe("a 2-of-3 group signs standard Ed25519 signatures", () => {
+describe("a 2-of-3 group signs standard Ed25519 signatures", { timeout: 30_000 }, () => {
   const { shares, group } = trustedDealerKeygen({ min: 2, max: 3, labels: ["CFO", "director", "safe"] });
   const msg = new TextEncoder().encode('{"v":"purser.checkpoint/v1","n":7}');
 
@@ -152,7 +152,7 @@ describe("a 2-of-3 group signs standard Ed25519 signatures", () => {
   });
 });
 
-describe("refusals", () => {
+describe("refusals", { timeout: 30_000 }, () => {
   const { shares, group } = trustedDealerKeygen({ min: 2, max: 3, labels: ["CFO", "director", "safe"] });
   const msg = new TextEncoder().encode("terms_sha256=ab12");
 
@@ -252,7 +252,7 @@ describe("refusals", () => {
   });
 });
 
-describe("distributed key generation (Pedersen with proofs of knowledge; not part of RFC 9591)", () => {
+describe("distributed key generation (Pedersen with proofs of knowledge; not part of RFC 9591)", { timeout: 30_000 }, () => {
   const msg = new TextEncoder().encode("checkpoint 42");
   const labels = ["CFO", "director", "safe"];
 

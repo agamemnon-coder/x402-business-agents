@@ -476,21 +476,30 @@ export function sign(share: KeyShare, nonces: SigningNonces, p: SigningPackage, 
 
 // --- Aggregation (sections 5.3, 5.4) ---------------------------------------------------------------------------------
 
-/** verify_signature_share (section 5.3): G·z_i == (D_i + E_i·rho_i) + PK_i·(c·lambda_i). */
-export function verifySignatureShare(group: GroupInfo, p: SigningPackage, s: SignatureShare): boolean {
-  const points = checkPackage(group, p);
+type Parsed = ReturnType<typeof checkPackage>;
+
+/** What every share's check needs, computed once per package: its points, binding factors, R and the challenge. */
+function packageContext(p: SigningPackage, points: Parsed): { rho: Map<number, bigint>; R: Point; c: bigint } {
+  const rho = computeBindingFactors(p.groupPublicKey, p.commitments, p.message);
+  const R = groupCommitment(points, rho);
+  return { rho, R, c: challenge(R, p.groupPublicKey, p.message) };
+}
+
+function shareVerifies(group: GroupInfo, points: Parsed, ctx: { rho: Map<number, bigint>; c: bigint }, s: SignatureShare): boolean {
   const c_i = points.find((c) => c.id === s.id);
   const pk = group.participants.find((x) => x.id === s.id);
   if (!c_i || !pk) return false;
   let z: bigint;
   try { z = deserializeScalar(s.share); } catch { return false; }
-  const rho = computeBindingFactors(p.groupPublicKey, p.commitments, p.message);
-  const R = groupCommitment(points, rho);
-  const c = challenge(R, p.groupPublicKey, p.message);
   const lambda = deriveInterpolatingValue(points.map((x) => x.id), s.id);
-  const left = baseMul(z);
-  const right = c_i.hiding.add(mul(c_i.binding, rho.get(s.id)!)).add(mul(deserializeElement(pk.publicKey), mod(c * lambda)));
-  return left.equals(right);
+  const right = c_i.hiding.add(mul(c_i.binding, ctx.rho.get(s.id)!)).add(mul(deserializeElement(pk.publicKey), mod(ctx.c * lambda)));
+  return baseMul(z).equals(right);
+}
+
+/** verify_signature_share (section 5.3): G·z_i == (D_i + E_i·rho_i) + PK_i·(c·lambda_i). */
+export function verifySignatureShare(group: GroupInfo, p: SigningPackage, s: SignatureShare): boolean {
+  const points = checkPackage(group, p);
+  return shareVerifies(group, points, packageContext(p, points), s);
 }
 
 const labelOf = (group: GroupInfo, id: number) => group.participants.find((p) => p.id === id)?.label ?? `participant-${id}`;
@@ -514,10 +523,10 @@ export function aggregate(group: GroupInfo, p: SigningPackage, shares: readonly 
   if (other.length) {
     throw new FrostError("commitment_list_mismatch", `${other.map((id) => labelOf(group, id)).join(", ")} signed a different message or commitment list than the coordinator's`, other);
   }
-  const bad = shares.filter((s) => !verifySignatureShare(group, p, s)).map((s) => s.id);
+  const ctx = packageContext(p, points);
+  const bad = shares.filter((s) => !shareVerifies(group, points, ctx, s)).map((s) => s.id);
   if (bad.length) throw new FrostError("bad_share", `the signature share of ${bad.map((id) => labelOf(group, id)).join(", ")} does not verify under their public key`, bad);
-  const rho = computeBindingFactors(p.groupPublicKey, p.commitments, p.message);
-  const R = groupCommitment(points, rho);
+  const { R } = ctx;
   let z = 0n;
   for (const s of shares) z = mod(z + deserializeScalar(s.share));
   const sig = concat(serializeElement(R), serializeScalar(z));

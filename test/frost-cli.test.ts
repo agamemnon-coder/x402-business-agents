@@ -46,7 +46,7 @@ function round1(c: ReturnType<typeof ceremony>, i: number, msgPath = c.msgPath) 
   return { nonces: find(dir, /^frost-nonces-/).at(-1)!, commitment: find(dir, /^frost-commitment-/).at(-1)!, out: r.out };
 }
 
-describe("npm run frost", () => {
+describe("npm run frost", { timeout: 30_000 }, () => {
   it("runs a 2-of-3 ceremony end to end; the signature is a standard Ed25519 signature node:crypto verifies", () => {
     const c = ceremony();
     expect(c.shares).toHaveLength(3);

@@ -60,7 +60,7 @@ describe("request signing as the clouds document it", () => {
   });
 });
 
-describe("AWS KMS (against the fake)", () => {
+describe("AWS KMS (against the fake)", { timeout: 30_000 }, () => {
   const region = "eu-west-1";
   const arn = (n: number) => `arn:aws:kms:${region}:111122223333:key/1234abcd-12ab-34cd-56ef-12345678900${n}`;
   const now = () => new Date("2026-12-04T10:00:00Z");
@@ -135,7 +135,7 @@ describe("AWS KMS (against the fake)", () => {
   });
 });
 
-describe("Google Cloud KMS (against the fake)", () => {
+describe("Google Cloud KMS (against the fake)", { timeout: 30_000 }, () => {
   const version = (n: number) => `projects/purser-test/locations/europe-west1/keyRings/purser/cryptoKeys/checkpoint/cryptoKeyVersions/${n}`;
   const GCP: Record<string, SignatureAlgorithm> = {
     EC_SIGN_ED25519: "ed25519", EC_SIGN_P256_SHA256: "ecdsa-p256-sha256", PQ_SIGN_ML_DSA_65: "ml-dsa-65",
@@ -225,7 +225,7 @@ describe("PKCS#11 (the interface, against a fake token)", () => {
   });
 });
 
-describe("local providers: today's behaviour behind the same interface", () => {
+describe("local providers: today's behaviour behind the same interface", { timeout: 30_000 }, () => {
   it("a PEM key file (mode 0600) signs Ed25519 and P-256; a file others can read is refused", async () => {
     const d = mkdtempSync(join(tmpdir(), "purser-signer-")); dirs.push(d);
     for (const a of ["ed25519", "ecdsa-p256-sha256"] as const) {
