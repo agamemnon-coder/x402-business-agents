@@ -9,6 +9,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { APPROVAL_KEY_COOLING_OFF_MS, EngineHost, endorsementChallenge, parserOnly } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { CLASSICAL_LABEL } from "../src/passkey/pqLeg.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 
@@ -111,8 +112,9 @@ describe("a key added while one is active", () => {
     const keys = (await w.host.status()).passkeys;
     expect(keys).toHaveLength(2);
     expect(keys).toEqual(expect.arrayContaining([
-      { credential_id: w.owner.credentialId, label: "Owner", person: "u_owner", how: "first", cooling_until: null },
-      { credential_id: cfo.credentialId, label: "CFO", person: "u_cfo", how: "endorsed", cooling_until: new Date(t0 + 60_000).toISOString() },
+      // Since 4 Dec each key also says whether it has a post-quantum leg; these two have none.
+      { credential_id: w.owner.credentialId, label: "Owner", person: "u_owner", how: "first", cooling_until: null, kind: "classical", kind_words: CLASSICAL_LABEL },
+      { credential_id: cfo.credentialId, label: "CFO", person: "u_cfo", how: "endorsed", cooling_until: new Date(t0 + 60_000).toISOString(), kind: "classical", kind_words: CLASSICAL_LABEL },
     ]));
 
     w.clock.now = new Date(t0 + 61_000);
