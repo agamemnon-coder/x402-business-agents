@@ -4,6 +4,7 @@
 // the one-cent payment (modelled in the Airwallex fake: the payee's statement). Refusals: a payment inside the window;
 // the window surviving a restart; a lower policy, a clock set forward, an agent or a model marking it verified; a wrong
 // code; a change whose CFO approval no longer verifies. And the CFO's view of the old account beside the new one.
+import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,7 @@ import { loosens } from "../src/policy/loosens.js";
 import { accountChangeView, confirmMicroVerification, COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_AMOUNT_CENTS, MICRO_VERIFY_KEY, sendMicroVerification } from "../src/policy/payeeCooling.js";
 import { executePayeeChange, checkThenProposePayeeChange, recordVerification, requestPayeeChange } from "../src/policy/payeeChange.js";
 import { refreshSecureTime } from "../src/time/secureClock.js";
+import { useEnrolmentSealKey } from "../src/passkey/seal.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { FakeRoughtimeServer, fakeTransport } from "./fakes/roughtime.js";
 import { rmTemp } from "./support/rmTemp.js";
@@ -170,13 +172,74 @@ describe("micro-verification", () => {
     await expect(sendMicroVerification(db, awx, cid, "human", at(1))).rejects.toThrow("is sent; nothing is sent again");
   });
 
+  it("the code is stored as an HMAC under a derived key, never a plain SHA-256 a database reader could reverse (L2)", async () => {
+    const db = openDb(":memory:");
+    const { awx, ben } = await changed(db, { [COOLING_HOURS_KEY]: "24", [MICRO_VERIFY_KEY]: "on" });
+    const cid = coolingId(db);
+    await sendMicroVerification(db, awx, cid, "human", at(1));
+    const code = awx.statementOf(ben)[0]!.reference.replace("PURSER VERIFY ", "");
+    const stored = (db.prepare("SELECT micro_code_sha256 FROM payee_cooling").get() as { micro_code_sha256: string }).micro_code_sha256;
+    expect(stored).toMatch(/^hmac-sha256:[0-9a-f]{64}$/);
+    expect(stored).not.toContain(createHash("sha256").update(code).digest("hex"));
+    expect(confirmMicroVerification(db, cid, { code, by: "max", how: HOW }, "human", at(2)).micro_status).toBe("CONFIRMED");
+  });
+
+  it("with the runner's seal key, the code and its check depend on key material outside the ledger: another key refuses the right code", async () => {
+    try {
+      useEnrolmentSealKey("a".repeat(40));
+      const db = openDb(":memory:");
+      const { awx, ben } = await changed(db, { [COOLING_HOURS_KEY]: "24", [MICRO_VERIFY_KEY]: "on" });
+      const cid = coolingId(db);
+      await sendMicroVerification(db, awx, cid, "human", at(1));
+      const code = awx.statementOf(ben)[0]!.reference.replace("PURSER VERIFY ", "");
+      // The same ledger read with another key (a copy of the database alone): the code sent does not match.
+      useEnrolmentSealKey("b".repeat(40));
+      expect(() => confirmMicroVerification(db, cid, { code, by: "max", how: HOW }, "human", at(2))).toThrow("that is not the code sent to the account");
+      useEnrolmentSealKey("a".repeat(40));
+      expect(confirmMicroVerification(db, cid, { code, by: "max", how: HOW }, "human", at(2)).micro_status).toBe("CONFIRMED");
+    } finally {
+      useEnrolmentSealKey(undefined);
+    }
+  });
+
+  it("a row stored before (a plain SHA-256) still confirms with its own code, and only with it", async () => {
+    const db = openDb(":memory:");
+    await changed(db, { [COOLING_HOURS_KEY]: "24", [MICRO_VERIFY_KEY]: "on" });
+    const cid = coolingId(db);
+    db.prepare("UPDATE payee_cooling SET micro_status = 'SENT', micro_request_id = 'r-1', micro_code_sha256 = ?").run(createHash("sha256").update("ABCDEF").digest("hex"));
+    expect(() => confirmMicroVerification(db, cid, { code: "ABCDEG", by: "max", how: HOW }, "human", at(2))).toThrow("that is not the code sent to the account");
+    expect(confirmMicroVerification(db, cid, { code: "abcdef", by: "max", how: HOW }, "human", at(2)).micro_status).toBe("CONFIRMED");
+  });
+
+  it("nothing is sent while a hold stands: the emergency stop, the treasury agent paused, the payee blocked (L2)", async () => {
+    const db = openDb(":memory:");
+    const { awx, ben } = await changed(db, { [COOLING_HOURS_KEY]: "24", [MICRO_VERIFY_KEY]: "on" });
+    const cid = coolingId(db);
+    const holds: [string, string, string][] = [
+      ["freeze", "on", "emergency stop"],
+      ["pause.treasury", "on", "paused by the CFO"],
+      [`counterparty:${VENDOR}`, "blocked", "blocked by the CFO policy"],
+    ];
+    for (const [key, value, words] of holds) {
+      set(db, key, value);
+      await expect(sendMicroVerification(db, awx, cid, "human", at(1))).rejects.toThrow(words);
+      expect(awx.statementOf(ben)).toEqual([]);
+      expect((db.prepare("SELECT micro_status FROM payee_cooling").get() as { micro_status: string }).micro_status).toBe("NONE");
+      db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+    }
+    expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'payee.micro_held'").get()).toEqual({ n: 3 });
+    // Lifted: it goes out, once.
+    await sendMicroVerification(db, awx, cid, "human", at(1));
+    expect(awx.statementOf(ben)).toHaveLength(1);
+  });
+
   it("five wrong codes lock the account until a new change", async () => {
     const db = openDb(":memory:");
     const { awx } = await changed(db, { [COOLING_HOURS_KEY]: "24", [MICRO_VERIFY_KEY]: "on" });
     const cid = coolingId(db);
     await sendMicroVerification(db, awx, cid, "human", at(1));
     const row = db.prepare("SELECT micro_code_sha256 FROM payee_cooling").get() as { micro_code_sha256: string };
-    expect(row.micro_code_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(row.micro_code_sha256).toMatch(/^hmac-sha256:[0-9a-f]{64}$/);
     for (let i = 0; i < 4; i++) expect(() => confirmMicroVerification(db, cid, { code: "ZZZZZ2", by: "max", how: HOW }, "human", at(1))).toThrow("not the code");
     expect(() => confirmMicroVerification(db, cid, { code: "ZZZZZ2", by: "max", how: HOW }, "human", at(1))).toThrow("5 wrong codes");
     expect(() => confirmMicroVerification(db, cid, { code: "ZZZZZ2", by: "max", how: HOW }, "human", at(1))).toThrow("is locked, not waiting for a code");

@@ -19,7 +19,7 @@
 // confirmation takes a person (actor "human"), a code that matches the one sent, and a parsed input (zod). Everything is
 // in the ledger (payee_cooling), so a restart forgets nothing.
 
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -33,6 +33,11 @@ import { supplierPaymentEur } from "./fourEyes.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { approvalSignatureRefusal } from "./signedApproval.js";
 import { COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY } from "./paymentControlsRule.js";
+import { enrolmentSealKey } from "../passkey/seal.js";
+import { counterpartyAllowed, frozen, paused } from "./rules.js";
+import { stopped } from "./velocity.js";
+import { STOP_WORDS } from "./emergencyStop.js";
+import { canaryOfTerms } from "./canary.js";
 
 export { COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY };
 /** What a cooling account may still be paid when the policy names no amount: nothing but the micro-verification. */
@@ -214,10 +219,60 @@ export function accountChangeView(db: DB, coolingId: string): { vendor: string; 
 // --- micro-verification --------------------------------------------------------------------------------------------
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-/** The code the payee reads on their statement: derived from the company's key and this cooling-off, so a resend carries the same. */
+/** How a stored code check begins (4 Dec review, L2); a bare 64-hex value is an earlier row's plain SHA-256. */
+const CODE_MAC = "hmac-sha256:";
+const MICRO_SALT = Buffer.from("purser/payee-micro-verify", "utf8");
+
+/**
+ * The micro-verification's own key (4 Dec review, L2), derived with HKDF-SHA256 as Purser derives its other keys
+ * (src/keylog/head.ts, cloud/src/engine/checkpoints.ts) from key material it already has: the company's key, and the
+ * enrolment seal key when the runner has one (src/passkey/seal.ts), which is held outside the ledger. So with a seal key
+ * configured, neither the code nor its stored check can be worked out from the database alone: the 30-bit code is no
+ * longer one plain SHA-256 away from a database reader. Without one (Purser Cloud's engine, where only the engine's own
+ * code writes the Durable Object's storage), the company's key is all there is, and the check is keyed by it.
+ */
+function microKey(db: DB): Buffer {
+  const seal = enrolmentSealKey();
+  const ikm = Buffer.concat([Buffer.from(companyKey(db), "hex"), Buffer.from(seal ?? "", "utf8")]);
+  return Buffer.from(hkdfSync("sha256", ikm, MICRO_SALT, seal ? "micro-verify/v2/sealed" : "micro-verify/v2", 32));
+}
+
+/** The code the payee reads on their statement: derived from the micro key and this cooling-off, so a resend carries the same. */
 function microCode(db: DB, r: CoolingRow): string {
-  const mac = createHmac("sha256", Buffer.from(companyKey(db), "hex")).update(`purser:micro-verify:1:${r.cooling_id}:${r.beneficiary_id}`).digest();
+  // A row whose check is an earlier plain SHA-256 keeps the code it was given (from the company's key), so a resend
+  // after an ambiguous answer carries the same code as its stored check.
+  const legacy = r.micro_code_sha256 !== null && !r.micro_code_sha256.startsWith(CODE_MAC);
+  const key = legacy ? Buffer.from(companyKey(db), "hex") : microKey(db);
+  const mac = createHmac("sha256", key).update(`purser:micro-verify:1:${r.cooling_id}:${r.beneficiary_id}`).digest();
   return Array.from(mac.subarray(0, 6), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+}
+
+/** The stored check of a code: an HMAC under the micro key, never a plain hash of a 30-bit code. */
+function codeCheck(db: DB, coolingId: string, code: string): string {
+  return CODE_MAC + createHmac("sha256", microKey(db)).update(`purser:micro-verify:check:1:${coolingId}:${code}`).digest("hex");
+}
+
+/** Whether `code` is the one sent, against the stored check (an HMAC, or an earlier row's plain SHA-256), in constant time. */
+function codeMatches(db: DB, r: CoolingRow, code: string): boolean {
+  const stored = r.micro_code_sha256 ?? "";
+  const want = stored.startsWith(CODE_MAC) ? codeCheck(db, r.cooling_id, code) : sha256(code);
+  const [a, b] = [Buffer.from(want, "utf8"), Buffer.from(stored, "utf8")];
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Why no micro-verification may be sent now (4 Dec review, L2), or null: the holds the executors check before a create
+ * at the bank (src/executors/invoicePayment.ts holdReason): the emergency stop, the treasury agent stopped or paused,
+ * the payee blocked by the CFO policy, and a canary account behind the payee.
+ */
+function microHoldReason(db: DB, r: CoolingRow): string | null {
+  if (frozen(db)) return STOP_WORDS;
+  if (stopped(db, "treasury")) return "the treasury agent was stopped automatically (velocity limit); nothing is paid until the CFO lifts the stop";
+  if (paused(db, "treasury")) return "the treasury agent is paused by the CFO; nothing is paid until the CFO resumes it with Face ID";
+  if (!counterpartyAllowed(db, r.vendor)) return `${r.vendor} is blocked by the CFO policy; nothing is paid`;
+  const canary = canaryOfTerms(db, { beneficiary_id: r.beneficiary_id });
+  if (canary) return `the account behind ${r.vendor}'s payee is a canary account (${canary.id}); nothing is paid, a person looks first`;
+  return null;
 }
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 /** A request id in Airwallex's UUID shape, from the company's key and this cooling-off: one micro payment per account, ever. */
@@ -235,12 +290,18 @@ export async function sendMicroVerification(db: DB, rail: Pick<AirwallexRail, "c
   if (actor !== "human") throw new Error("only a person starts a micro-verification");
   const r = coolingById(db, coolingId);
   if (r.micro_status === "CONFIRMED" || r.micro_status === "LOCKED" || r.micro_status === "SENT") throw new Error(`${coolingId}'s micro-verification is ${r.micro_status.toLowerCase()}; nothing is sent again`);
+  // The holds every payment executor checks before the bank (L2): nothing is written and the rail is not called.
+  const held = microHoldReason(db, r);
+  if (held) {
+    db.transaction(() => { audit(db, "system", "payee.micro_held", coolingId, { vendor: r.vendor, beneficiary_id: r.beneficiary_id, reason: held.slice(0, 300) }, now); }).immediate();
+    throw new Error(`${coolingId}'s micro-verification is not sent: ${held}`);
+  }
   const requestId = r.micro_request_id ?? microRequestId(db, r);
   const code = microCode(db, r);
   const reference = `PURSER VERIFY ${code}`;
   if (r.micro_status === "NONE") {
     db.transaction(() => {
-      const u = db.prepare("UPDATE payee_cooling SET micro_status = 'SUBMITTING', micro_request_id = ?, micro_code_sha256 = ? WHERE cooling_id = ? AND micro_status = 'NONE'").run(requestId, sha256(code), coolingId);
+      const u = db.prepare("UPDATE payee_cooling SET micro_status = 'SUBMITTING', micro_request_id = ?, micro_code_sha256 = ? WHERE cooling_id = ? AND micro_status = 'NONE'").run(requestId, codeCheck(db, coolingId, code), coolingId);
       if (u.changes !== 1) throw new Error(`${coolingId}'s micro-verification is already under way`);
       audit(db, "human", "payee.micro_submitting", coolingId, { vendor: r.vendor, beneficiary_id: r.beneficiary_id, amount_cents: MICRO_AMOUNT_CENTS, request_id: requestId }, now);
     }).immediate();
@@ -274,7 +335,7 @@ export function confirmMicroVerification(db: DB, coolingId: string, input: unkno
   }
   const c = ConfirmSchema.parse(input);
   if (r.micro_status !== "SENT") throw new Error(`${coolingId}'s micro-verification is ${r.micro_status.toLowerCase()}, not waiting for a code`);
-  if (r.micro_code_sha256 !== sha256(c.code)) {
+  if (!codeMatches(db, r, c.code)) {
     const attempts = r.micro_attempts + 1;
     db.transaction(() => {
       db.prepare("UPDATE payee_cooling SET micro_attempts = ?, micro_status = ? WHERE cooling_id = ?").run(attempts, attempts >= MICRO_MAX_ATTEMPTS ? "LOCKED" : "SENT", coolingId);

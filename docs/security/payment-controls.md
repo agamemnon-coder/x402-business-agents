@@ -161,7 +161,11 @@ this adds what banks do after a change: no large payment to the new account at o
   sent with a request id derived from the company's key, the row written SUBMITTING before the bank is called and only
   exactly that payment adopted after a lost answer (invariant 3). The payee reads the code on their statement and tells
   it back on a contact the company already had; a person enters it. Five wrong codes lock the account until a new
-  change. Modelled in the Airwallex fake (`statementOf`).
+  change. The code and its stored check come from a key derived with HKDF from the company's key and, on a runner with
+  one, the enrolment seal key held outside the ledger; the check is an HMAC, never a plain SHA-256 of a 30-bit code
+  that a database reader could reverse. Nothing is sent, and the rail is not called, while a hold stands (the emergency
+  stop, the treasury agent stopped or paused, the payee blocked, a canary account behind it: `payee.micro_held`).
+  Modelled in the Airwallex fake (`statementOf`).
 - **The CFO's own confirmation of the change**, showing the old account beside the new one: the `payee_change` terms
   (old `…last4`, the new IBAN, who verified it and how; four eyes at any amount) and
   [`accountChangeView`](../../src/policy/payeeCooling.ts). At the guard, the change behind a cooling account must have
@@ -173,7 +177,9 @@ this adds what banks do after a change: no large payment to the new account at o
 **Refusal tests** ([payee-cooling.test.ts](../../test/payee-cooling.test.ts)): a payment to a changed account inside
 the window (recorded as a block); the window after a restart; the policy lowered afterwards; a clock set forward; a
 change whose approved terms were edited; micro-verification not done, started or confirmed by an agent, a model or an
-outside agent, text that is no code, a wrong code, five wrong codes; and no second micro payment after a lost answer.
+outside agent, text that is no code, a wrong code, five wrong codes, the right code read with another seal key; no
+micro payment while the emergency stop, a pause or a blocked payee stands; and no second micro payment after a lost
+answer.
 
 ## Policy keys
 
