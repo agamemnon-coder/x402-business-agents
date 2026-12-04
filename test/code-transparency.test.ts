@@ -1,0 +1,348 @@
+// Code transparency (docs/security/code-transparency.md): the signed code manifest, its log entry, the client's check
+// (verifyPageAgainstManifest), the deploy gate and the post-deploy check. Offline: the log is a fake Rekor built the way
+// Rekor builds its answers, the live site a fake fetch.
+import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PQ_CONTEXT } from "../src/audit/pq.js";
+import { buildEnv, bundleAgainstManifest, bundleFiles, compareBuilds, makeManifest, normaliseBundle, toolchainRefusal } from "../src/codeTransparency/build.js";
+import { codeGateRefusals, githubSignature, type GateFacts } from "../src/codeTransparency/gate.js";
+import { liveCodeCheck } from "../src/codeTransparency/live.js";
+import { canonicalJson, CODE_MANIFEST_PATH, CODE_PQ_CONTEXT, scriptsOfHtml, sriOf, type CodeLogRecord, type CodeManifest, type ManifestPage } from "../src/codeTransparency/manifest.js";
+import { CODE_KEY_ENV, CODE_PUB_FILE, codeKeyFromPem, CodeKeyError, generateCodeKey, loadCodeKey, publishToLog, signManifest, type CodeKey } from "../src/codeTransparency/sign.js";
+import { assertSafeToSign, CodeMismatchError, verifyPageAgainstManifest, verifyRecord, type CodeTrust, type Verdict, type WitnessPort } from "../src/codeTransparency/verify.js";
+import { keyId, leafHash, setPayload, type HashedRekordBody, type LogTrust, type RekorClient, type RekorEntry } from "../src/transparency/rekor.js";
+import { deploySteps, stageServed, TARGETS, type Target } from "../scripts/deploy.js";
+
+const sha256 = (b: Buffer) => createHash("sha256").update(b).digest();
+const sha384 = (s: string | Buffer) => createHash("sha384").update(s).digest("base64");
+const node = (l: Buffer, r: Buffer) => sha256(Buffer.concat([Buffer.from([1]), l, r]));
+const mth = (h: Buffer[]): Buffer => { if (h.length === 1) return h[0]!; let k = 1; while (k * 2 < h.length) k *= 2; return node(mth(h.slice(0, k)), mth(h.slice(k))); };
+const path = (m: number, h: Buffer[]): Buffer[] => {
+  if (h.length <= 1) return [];
+  let k = 1; while (k * 2 < h.length) k *= 2;
+  return m < k ? [...path(m, h.slice(0, k)), mth(h.slice(k))] : [...path(m - k, h.slice(k)), mth(h.slice(0, k))];
+};
+const ecKey = () => generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+const pemOf = (k: KeyObject) => k.export({ type: "spki", format: "pem" }).toString();
+const edPem = () => generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+
+/** A fake Rekor: its own key and tree; each answer carries a SET, an inclusion proof and a signed checkpoint. */
+function fakeLog(origin = "fake.rekor.test") {
+  const keys = ecKey();
+  const trust: LogTrust = { publicKeyPem: pemOf(keys.publicKey), origin };
+  const logID = keyId(trust.publicKeyPem);
+  const leaves: Buffer[] = Array.from({ length: 5 }, (_, i) => sha256(Buffer.from(`other entry ${i}`)));
+  const client: RekorClient = {
+    url: "https://fake.rekor.test",
+    async createEntry(b: HashedRekordBody) {
+      const body = Buffer.from(JSON.stringify(b)).toString("base64");
+      const index = leaves.length;
+      leaves.push(Buffer.from(leafHash(body), "hex"), sha256(Buffer.from(`later ${index}`)));
+      const size = index + 1, root = mth(leaves.slice(0, size));
+      const e = { body, integratedTime: 1796000000 + index, logID, logIndex: 900_000 + index };
+      const cpBody = `${origin} - 1\n${size}\n${root.toString("base64")}\n`;
+      const cpSig = sign("sha256", Buffer.from(cpBody), keys.privateKey);
+      const entry: RekorEntry = {
+        ...e,
+        verification: {
+          signedEntryTimestamp: sign("sha256", setPayload(e), keys.privateKey).toString("base64"),
+          inclusionProof: { logIndex: index, treeSize: size, rootHash: root.toString("hex"), hashes: path(index, leaves.slice(0, size)).map((x) => x.toString("hex")), checkpoint: `${cpBody}\n— ${origin} ${Buffer.concat([Buffer.from(logID.slice(0, 8), "hex"), cpSig]).toString("base64")}\n` },
+        },
+      };
+      return { uuid: `24296fb24b8ad77a${leafHash(body)}`, entry };
+    },
+  };
+  return { trust, client };
+}
+
+const ORIGIN = "https://purser-try.example.test";
+const COMMIT = "c".repeat(40);
+const INLINE = "document.title='approve';";
+const APP_JS = "console.log('the app');";
+const PAGES: ManifestPage[] = [{ path: "/approve/*", scripts: [{ src: null, sha384: sha384(INLINE) }, { src: "/assets/app.js", sha384: sha384(APP_JS) }] }];
+
+const tmp = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "code-transparency-"));
+afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+/** A bundle folder: one Worker module, a served script, a served image and the edge's _headers. */
+function bundle(dir: string, appJs = APP_JS): string {
+  for (const [p, body] of [["purser-try/worker/entry.js", "export default {};\n"], ["purser-try/assets/assets/app.js", appJs], ["purser-try/assets/icon.png", "png"], ["purser-try/assets/_headers", "/*\n  X: y\n"]] as const) {
+    mkdirSync(join(dir, p, ".."), { recursive: true });
+    writeFileSync(join(dir, p), body);
+  }
+  return dir;
+}
+
+let codeKey: CodeKey, trust: CodeTrust, log: ReturnType<typeof fakeLog>;
+const submit = ecKey();
+const manifestOf = (o: { sequence?: number; dir?: string; commit?: string; identical?: boolean } = {}): CodeManifest => makeManifest({
+  target: "purser-try", origin: ORIGIN, commit: o.commit ?? COMMIT, sourceDateEpoch: o.sequence ?? 1_796_000_000,
+  toolchain: { node: "22.23.5", wrangler: "4.169.1", esbuild: "0.28.2" }, builds: 2, identical: o.identical ?? true, inputs: {},
+  files: bundleFiles(o.dir ?? join(tmp, "good"), "purser-try"), pages: PAGES,
+});
+const publish = async (m: CodeManifest, key = codeKey) => publishToLog(await signManifest(m, key), submit.privateKey, pemOf(submit.publicKey), log.client, log.trust, { ...trust, codeKey: { ed25519: key.edPublic, ml_dsa_65: key.pq.publicKey } });
+const clone = (r: CodeLogRecord): CodeLogRecord => JSON.parse(JSON.stringify(r)) as CodeLogRecord;
+const goodScripts = () => [{ src: null, content: INLINE }, { src: `${ORIGIN}/assets/app.js`, content: APP_JS }];
+const refusal = (v: Verdict) => (v.ok ? "ok" : v.reason);
+
+let record: CodeLogRecord;
+beforeAll(async () => {
+  bundle(join(tmp, "good"));
+  codeKey = await codeKeyFromPem(edPem());
+  log = fakeLog();
+  trust = { codeKey: { ed25519: codeKey.edPublic, ml_dsa_65: codeKey.pq.publicKey }, logSignerPem: pemOf(submit.publicKey), log: log.trust };
+  record = await publish(manifestOf());
+});
+
+describe("the manifest", () => {
+  it("lists every file of the bundle with its route, SHA-384 and size; Worker modules and _headers are not served", () => {
+    const m = manifestOf();
+    expect(m.files.map((f) => [f.path, f.route])).toEqual([
+      ["assets/_headers", null], ["assets/assets/app.js", "/assets/app.js"], ["assets/icon.png", "/icon.png"], ["worker/entry.js", null],
+    ]);
+    expect(m.files.find((f) => f.route === "/assets/app.js")).toMatchObject({ sha384: sha384(APP_JS), size: APP_JS.length });
+    expect(m.sequence).toBe(m.build.source_date_epoch);
+    // No time of its own: the same build makes the same bytes.
+    expect(canonicalJson(manifestOf())).toBe(canonicalJson(m));
+  });
+
+  it("is signed as canonical JSON (keys sorted), which refuses a float", () => {
+    expect(canonicalJson({ b: 1, a: [true, null, "x"] })).toBe('{"a":[true,null,"x"],"b":1}');
+    expect(() => canonicalJson({ a: 1.5 })).toThrow(/safe integers/);
+  });
+
+  it("its ML-DSA-65 context is the one src/audit/pq.ts signs under", () => {
+    expect(PQ_CONTEXT.codeManifest).toBe(CODE_PQ_CONTEXT);
+  });
+});
+
+describe("verifyPageAgainstManifest: the client's check before it signs", () => {
+  it("passes the published page: its inline script and its script from a URL, signed, in the log", async () => {
+    const v = await verifyPageAgainstManifest(ORIGIN, goodScripts(), { record, trust, page: "/approve/P-0001" });
+    expect(v).toMatchObject({ ok: true, target: "purser-try", commit: COMMIT, scripts_checked: 2 });
+    expect(() => assertSafeToSign(v)).not.toThrow();
+  });
+
+  it("refuses a tampered script: other bytes at the same path, an injected inline script, a script from another origin", async () => {
+    const tampered = await verifyPageAgainstManifest(ORIGIN, [{ src: null, content: INLINE }, { src: "/assets/app.js", content: `${APP_JS}fetch('/steal')` }], { record, trust, page: "/approve/P-0001" });
+    expect(refusal(tampered)).toBe("script_mismatch");
+    expect(tampered.ok ? [] : tampered.mismatches).toEqual(expect.arrayContaining([expect.objectContaining({ src: "/assets/app.js", expected: sha384(APP_JS), why: "its bytes differ from the published build" })]));
+    const injected = await verifyPageAgainstManifest(ORIGIN, [...goodScripts(), { src: null, content: "sendTermsElsewhere()" }], { record, trust, page: "/approve/P-0001" });
+    expect(refusal(injected)).toBe("script_mismatch");
+    const foreign = await verifyPageAgainstManifest(ORIGIN, [...goodScripts(), { src: "https://evil.example/x.js", sha384: sha384("x") }], { record, trust });
+    expect(foreign.ok ? "" : foreign.details.join(" ")).toMatch(/another origin/);
+    // A page that drops one of its published scripts is not the published page either.
+    expect(refusal(await verifyPageAgainstManifest(ORIGIN, [{ src: null, content: INLINE }], { record, trust, page: "/approve/P-0001" }))).toBe("script_mismatch");
+    // And a page the manifest does not list cannot be vouched for.
+    expect(refusal(await verifyPageAgainstManifest(ORIGIN, goodScripts(), { record, trust, page: "/somewhere-else" }))).toBe("script_mismatch");
+    expect(() => assertSafeToSign(tampered)).toThrow(CodeMismatchError);
+    expect(() => assertSafeToSign(tampered)).toThrow(/refusing to sign/);
+  });
+
+  it("refuses a manifest for another origin", async () => {
+    expect(refusal(await verifyPageAgainstManifest("https://kit11.example.test", goodScripts(), { record, trust }))).toBe("wrong_origin");
+  });
+
+  it("refuses a manifest whose signature is bad: changed after signing, ML-DSA-65 alone wrong, or another code key", async () => {
+    const changed = clone(record);
+    changed.signed.manifest.files[1]!.sha384 = sha384("other");
+    expect(refusal(await verifyRecord({ record: changed, trust }))).toBe("bad_signature");
+    // Ed25519 alone is not enough: an ML-DSA-65 signature by another key over the same manifest is refused.
+    const other = await codeKeyFromPem(edPem());
+    const mixed = clone(record);
+    mixed.signed.signature.ml_dsa_65 = (await signManifest(record.signed.manifest, other)).signature.ml_dsa_65;
+    const v = await verifyRecord({ record: mixed, trust });
+    expect(refusal(v)).toBe("bad_signature");
+    expect(v.ok ? [] : v.details).toEqual(expect.arrayContaining([expect.stringMatching(/ML-DSA-65/)]));
+    const byOther = await publish(manifestOf(), other);
+    expect(refusal(await verifyRecord({ record: byOther, trust }))).toBe("bad_signature");
+    expect(refusal(await verifyRecord({ record: { ...record, schema: "x" }, trust }))).toBe("malformed");
+  });
+
+  it("refuses a manifest the log does not hold: no inclusion proof, another entry's proof, a forged SET, another submitter", async () => {
+    const noProof = clone(record);
+    delete noProof.entry.verification.inclusionProof;
+    expect(refusal(await verifyRecord({ record: noProof, trust }))).toBe("not_in_log");
+    // The log entry of another manifest, put beside this one.
+    const otherEntry = await publish(manifestOf({ sequence: 1_796_000_001 }));
+    const swapped = { ...clone(record), entry: otherEntry.entry, uuid: otherEntry.uuid };
+    expect(refusal(await verifyRecord({ record: swapped, trust }))).toBe("not_in_log");
+    const forgedSet = clone(record);
+    forgedSet.entry.integratedTime += 60;
+    expect(refusal(await verifyRecord({ record: forgedSet, trust }))).toBe("not_in_log");
+    // Logged by someone else's key: the entry is real, but not Purser's.
+    const stranger = ecKey();
+    const strangers = await publishToLog(record.signed, stranger.privateKey, pemOf(stranger.publicKey), log.client, log.trust, { ...trust, logSignerPem: pemOf(stranger.publicKey) });
+    expect(refusal(await verifyRecord({ record: strangers, trust }))).toBe("not_in_log");
+    // A record whose proof is checked against another log's key.
+    expect(refusal(await verifyRecord({ record, trust: { ...trust, log: fakeLog().trust } }))).toBe("not_in_log");
+  });
+
+  it("refuses an old manifest when the log holds a newer one for the same origin, and two different ones of one sequence", async () => {
+    const old = await publish(manifestOf({ sequence: 1_700_000_000, commit: "a".repeat(40) }));
+    const newer = await publish(manifestOf({ sequence: 1_800_000_000, commit: "b".repeat(40) }));
+    const rolled = await verifyPageAgainstManifest(ORIGIN, goodScripts(), { record: old, trust, logView: [old, newer] });
+    expect(refusal(rolled)).toBe("rolled_back");
+    expect(rolled.ok ? "" : rolled.details[0]).toMatch(/sequence 1800000000/);
+    expect(refusal(await verifyRecord({ record: newer, trust, logView: [old, newer] }))).toBe("ok");
+    // The client's own high-water mark refuses it as well, with no log view at all.
+    expect(refusal(await verifyRecord({ record: old, trust, highWater: 1_800_000_000 }))).toBe("rolled_back");
+    // A "newer" record that does not verify proves nothing.
+    const fake = clone(newer);
+    fake.signed.manifest.sequence = 1_900_000_000;
+    expect(refusal(await verifyRecord({ record: newer, trust, logView: [fake] }))).toBe("ok");
+    // Two different manifests under one sequence: the log shows equivocation.
+    const twin = await publish(manifestOf({ sequence: 1_800_000_000, commit: "d".repeat(40) }));
+    expect(refusal(await verifyRecord({ record: newer, trust, logView: [twin] }))).toBe("equivocation");
+  });
+
+  it("asks a witness when told to, and refuses a checkpoint no witness cosigned", async () => {
+    expect(refusal(await verifyRecord({ record, trust, requireWitness: true }))).toBe("not_witnessed");
+    const seen: number[] = [];
+    const witness: WitnessPort = { cosigned: async (cp) => { seen.push(cp.treeSize); return "cosigned"; } };
+    expect(refusal(await verifyRecord({ record, trust, requireWitness: true, witness }))).toBe("ok");
+    expect(seen).toEqual([record.entry.verification.inclusionProof!.treeSize]);
+    expect(refusal(await verifyRecord({ record, trust, requireWitness: true, witness: { cosigned: async () => "not_cosigned" } }))).toBe("not_witnessed");
+  });
+});
+
+describe("reproducible builds", () => {
+  it("removes wrangler's two undeterministic files, and finds any difference between two builds", () => {
+    const a = bundle(join(tmp, "a")), b = bundle(join(tmp, "b"));
+    for (const d of [a, b]) {
+      writeFileSync(join(d, "purser-try/worker/README.md"), `built at ${Math.random()}`);
+      writeFileSync(join(d, "purser-try/worker/entry.js.map"), `{"sourceRoot":"${d}"}`);
+    }
+    expect(compareBuilds(bundleFiles(a, "purser-try"), bundleFiles(b, "purser-try")).length).toBe(2);
+    expect(normaliseBundle(join(a, "purser-try/worker"))).toEqual(["README.md", "entry.js.map"]);
+    normaliseBundle(join(b, "purser-try/worker"));
+    expect(compareBuilds(bundleFiles(a, "purser-try"), bundleFiles(b, "purser-try"))).toEqual([]);
+    writeFileSync(join(b, "purser-try/assets/assets/app.js"), `${APP_JS} `);
+    expect(compareBuilds(bundleFiles(a, "purser-try"), bundleFiles(b, "purser-try"))).toEqual([expect.stringMatching(/^assets\/assets\/app\.js: differs/)]);
+  });
+
+  it("builds with an allow-listed environment: the pins and the public inputs, never a secret", () => {
+    const env = buildEnv({ PATH: "/bin", HOME: "/h", CLOUDFLARE_API_TOKEN: "secret", KIT11_RELAY_TOKEN: "secret", PURSER_CODE_TRANSPARENCY_KEY: "secret", TRY_SIGN_ENABLED: "on" }, 1_796_000_000);
+    expect(env).toEqual({ PATH: "/bin", HOME: "/h", TZ: "UTC", LC_ALL: "C", LANG: "C", SOURCE_DATE_EPOCH: "1796000000", WRANGLER_SEND_METRICS: "false", NO_COLOR: "1", TRY_SIGN_ENABLED: "on" });
+  });
+
+  it("refuses a Node other than .nvmrc's", () => {
+    const pinned = readFileSync(".nvmrc", "utf8").trim();
+    expect(toolchainRefusal(process.cwd(), { node: pinned, wrangler: "4.169.1", esbuild: "0.28.2" })).toBeNull();
+    expect(toolchainRefusal(process.cwd(), { node: "24.0.0", wrangler: "4.169.1", esbuild: "0.28.2" })).toMatch(/not the pinned/);
+  });
+
+  it("a tampered bundle is not the manifest's: the gate names the file", () => {
+    const m = manifestOf();
+    expect(bundleAgainstManifest(m, "purser-try", bundleFiles(join(tmp, "good"), "purser-try"), COMMIT)).toEqual([]);
+    const bad = bundle(join(tmp, "tampered"), `${APP_JS}/* changed */`);
+    expect(bundleAgainstManifest(m, "purser-try", bundleFiles(bad, "purser-try"), COMMIT)).toEqual(expect.arrayContaining([expect.stringMatching(/assets\/assets\/app\.js: differs/), "the bundle's digest is not the manifest's"]));
+    expect(bundleAgainstManifest(m, "purser-try", bundleFiles(join(tmp, "good"), "purser-try"), "e".repeat(40))).toEqual([expect.stringMatching(/not eeeeeeeeeeee/)]);
+    expect(bundleAgainstManifest(manifestOf({ identical: false }), "purser-try", bundleFiles(join(tmp, "good"), "purser-try"), COMMIT)).toEqual(["the manifest does not record two identical builds"]);
+  });
+});
+
+describe("the deploy gate", () => {
+  const ok: Verdict = { ok: true, target: "purser-try", origin: ORIGIN, sequence: 1, commit: COMMIT, manifest_sha256: "0".repeat(64), log_index: 1, scripts_checked: 0 };
+  const good: GateFacts = { treeRefusal: null, signature: { verified: true, how: "GitHub: valid" }, toolchainRefusal: null, build: { builds: 2, differences: [] }, manifests: [{ target: "purser-try", verdict: ok, bundleProblems: [] }] };
+
+  it("lets a clean, signed, reproducible build with its signed and logged manifest through", () => {
+    expect(codeGateRefusals(good)).toEqual([]);
+  });
+
+  it("refuses a dirty tree, an unsigned commit, a build that is not reproducible, and a missing or refused manifest", () => {
+    expect(codeGateRefusals({ ...good, treeRefusal: "the tree has uncommitted changes ( M cloud/src/app.ts): commit them to main first" })).toEqual([expect.stringMatching(/uncommitted/)]);
+    expect(codeGateRefusals({ ...good, signature: { verified: false, how: "GitHub: unsigned" } })).toEqual([expect.stringMatching(/signature is not verified \(GitHub: unsigned\)/)]);
+    expect(codeGateRefusals({ ...good, build: { builds: 2, differences: ["worker/entry.js: differs"] } })).toEqual([expect.stringMatching(/not reproducible: 1 difference/)]);
+    expect(codeGateRefusals({ ...good, build: { builds: 1, differences: [] } })).toEqual([expect.stringMatching(/built 1 time/)]);
+    expect(codeGateRefusals({ ...good, build: null })).toEqual([expect.stringMatching(/no reproducible build/)]);
+    expect(codeGateRefusals({ ...good, manifests: [] })).toEqual([expect.stringMatching(/no code manifest/)]);
+    expect(codeGateRefusals({ ...good, manifests: [{ target: "kit11", verdict: null, bundleProblems: [] }] })).toEqual(["kit11: no code manifest published"]);
+    expect(codeGateRefusals({ ...good, manifests: [{ target: "kit11", verdict: { ok: false, reason: "not_in_log", details: ["no inclusion proof"] }, bundleProblems: [] }] })).toEqual([expect.stringMatching(/refused \(not_in_log: no inclusion proof\)/)]);
+    expect(codeGateRefusals({ ...good, toolchainRefusal: "Node 24 is not the pinned 22" })).toEqual(["Node 24 is not the pinned 22"]);
+    // Every refusal at once, so the owner fixes them all in one go.
+    expect(codeGateRefusals({ treeRefusal: "dirty", signature: { verified: false, how: "none" }, toolchainRefusal: null, build: null, manifests: [] })).toHaveLength(4);
+  });
+
+  it("reads GitHub's verification of a commit", () => {
+    expect(githubSignature({ commit: { verification: { verified: true, reason: "valid" } } })).toEqual({ verified: true, how: "GitHub: valid" });
+    expect(githubSignature({ commit: { verification: { verified: false, reason: "unsigned" } } })).toEqual({ verified: false, how: "GitHub: unsigned" });
+    expect(githubSignature({})).toMatchObject({ verified: false });
+  });
+
+  it("serves the manifest beside the deployed files: purser-try's assets, kit11 a folder of its own with its headers", () => {
+    const [tryT, kit11] = TARGETS as [Target, Target];
+    const dir = join(tmp, "stage");
+    mkdirSync(join(dir, "purser-try", "assets"), { recursive: true });
+    writeFileSync(join(dir, "purser-try", "assets", "icon.png"), "png");
+    const s1 = stageServed(tryT, dir, record);
+    expect(JSON.parse(readFileSync(join(s1, ".well-known", "purser-code-manifest.json"), "utf8"))).toEqual(record);
+    expect(existsSync(join(s1, "icon.png"))).toBe(true);
+    // The bundle's own assets folder is not touched (it is what was attested).
+    expect(existsSync(join(dir, "purser-try", "assets", ".well-known"))).toBe(false);
+    const s2 = stageServed(kit11, dir, record);
+    expect(readFileSync(join(s2, "_headers"), "utf8")).toMatch(new RegExp(`^${CODE_MANIFEST_PATH.replace(/\./g, "\\.")}\\n {2}Content-Type: application/json`));
+    const stamp = ["--var", "GIT_SHA:x"];
+    expect(deploySteps(kit11, "/b", stamp, "r".repeat(64), "/node", s2)[0]!.args).toEqual(["worker/node_modules/wrangler/bin/wrangler.js", "deploy", "/b/kit11/worker/index.js", "--no-bundle", "--assets", s2, "-c", "worker/wrangler.jsonc", ...stamp]);
+    expect(deploySteps(tryT, "/b", stamp, undefined, "/node", s1)[0]!.args).toContain(s1);
+  });
+});
+
+describe("after a deploy: the live site against its manifest", () => {
+  const site = (o: { appJs?: string; integrity?: string | null; served?: unknown; inline?: string } = {}) => {
+    const integrity = o.integrity === undefined ? sriOf(sha384(APP_JS)) : o.integrity;
+    const html = `<!doctype html><script type="application/json">{"not":"run"}</script><script type="module" nonce="abc">${o.inline ?? INLINE}</script><script src="/assets/app.js"${integrity ? ` integrity="${integrity}"` : ""}></script>`;
+    const files: Record<string, string> = { [CODE_MANIFEST_PATH]: JSON.stringify(o.served ?? record), "/assets/app.js": o.appJs ?? APP_JS, "/icon.png": "png", "/approve/P-0001": html };
+    const asked: string[] = [];
+    const f = async (url: string) => {
+      const p = new URL(url).pathname;
+      asked.push(p);
+      return files[p] === undefined ? new Response("no", { status: 404 }) : new Response(files[p], { status: 200 });
+    };
+    return { f, asked };
+  };
+
+  it("passes a site that serves exactly its manifest, and reads only the data block as not a script", async () => {
+    const { f, asked } = site();
+    const out = await liveCodeCheck(record, trust, f);
+    expect(out.problems).toEqual([]);
+    expect(asked).toEqual(expect.arrayContaining([CODE_MANIFEST_PATH, "/assets/app.js", "/icon.png", "/approve/P-0001"]));
+    expect(scriptsOfHtml('<script type="application/json">{}</script><script src="/a.js" integrity="sha384-x"></script>')).toEqual([{ src: "/a.js", integrity: "sha384-x", text: "", type: null }]);
+  });
+
+  it("fails loudly on a changed file, a missing integrity attribute, an injected inline script, or another manifest served", async () => {
+    expect((await liveCodeCheck(record, trust, site({ appJs: "evil()" }).f)).problems).toEqual(expect.arrayContaining([expect.stringMatching(/^\/assets\/app\.js: serves sha384-/), expect.stringMatching(/its bytes differ from the published build/)]));
+    expect((await liveCodeCheck(record, trust, site({ integrity: null }).f)).problems).toEqual([expect.stringMatching(/carries integrity none/)]);
+    expect((await liveCodeCheck(record, trust, site({ inline: "steal()" }).f)).problems).toEqual(expect.arrayContaining([expect.stringMatching(/an inline script the manifest does not list/)]));
+    const older = await publish(manifestOf({ sequence: 1_600_000_000 }));
+    expect((await liveCodeCheck(record, trust, site({ served: older }).f)).problems).toEqual([expect.stringMatching(/is not the record published/)]);
+  });
+});
+
+describe("the code transparency key", () => {
+  it("is made at random, its private half 0600 outside the repo, its public halves committed; never written over", async () => {
+    const root = mkdtempSync(join(tmp, "repo-"));
+    const out = join(tmp, "keys", "code.pem");
+    const pub = await generateCodeKey(root, out);
+    expect(statSync(out).mode & 0o777).toBe(0o600);
+    const committed = JSON.parse(readFileSync(join(root, CODE_PUB_FILE), "utf8")) as { ed25519: string; ml_dsa_65: string };
+    expect(committed).toMatchObject({ ed25519: pub.ed25519, ml_dsa_65: pub.ml_dsa_65 });
+    await expect(generateCodeKey(root, out)).rejects.toThrow(/not overwritten/);
+    await expect(generateCodeKey(root, join(tmp, "keys", "second.pem"))).rejects.toThrow(/--replace/);
+    await expect(generateCodeKey(root, join(root, "inside.pem"), { replace: true })).rejects.toThrow(/inside the repository/);
+    // Loaded from the environment, it must be the committed key, and not another Purser key.
+    const pem = readFileSync(out, "utf8");
+    expect((await loadCodeKey(root, { [CODE_KEY_ENV]: pem })).edPublic).toBe(pub.ed25519);
+    await expect(loadCodeKey(root, { [CODE_KEY_ENV]: pem, PURSER_TRANSPARENCY_KEY: pem })).rejects.toThrow(/its own key/);
+    await expect(loadCodeKey(root, { [CODE_KEY_ENV]: edPem() })).rejects.toThrow(CodeKeyError);
+    await expect(loadCodeKey(root, {})).rejects.toThrow(/no code transparency key/);
+    // Its ML-DSA-65 half is its own: not the checkpoint key's derivation of the same seed.
+    const k = await codeKeyFromPem(pem);
+    const { mlDsaFromSeed, ed25519Seed } = await import("../src/audit/pq.js");
+    expect(k.pq.publicKey).not.toBe(mlDsaFromSeed(ed25519Seed(k.ed)).publicKey);
+    await expect(codeKeyFromPem(ecKey().privateKey.export({ type: "pkcs8", format: "pem" }).toString())).rejects.toThrow(/not an Ed25519 key/);
+  });
+});

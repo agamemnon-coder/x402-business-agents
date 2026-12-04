@@ -50,6 +50,8 @@ export const PQ_CONTEXT = {
   intent: "purser.checkpoint-intent/v1",
   /** The engine's countersignature on a /try proof bundle (4 Dec; src/proof/bundleSignature.ts). */
   proofBundle: "purser.proof-bundle/v2",
+  /** A deploy's code manifest (4 Dec; src/codeTransparency/, docs/security/code-transparency.md). */
+  codeManifest: "purser.code-manifest/v1",
 } as const;
 export type PqContext = keyof typeof PQ_CONTEXT;
 
@@ -118,10 +120,16 @@ function need(): Lib {
   return l;
 }
 
-/** The ML-DSA-65 key pair derived from an Ed25519 seed (32 bytes): HKDF-SHA256 (salt, ML_DSA_INFO), then KeyGen. */
-export function mlDsaFromSeed(edSeed: Uint8Array): PqSigner {
+/**
+ * HKDF-SHA256 info for the code transparency key's ML-DSA-65 half (4 Dec): derived from that key's own Ed25519 seed,
+ * under its own label, so it is never the same key as a checkpoint's even from the same seed.
+ */
+export const ML_DSA_CODE_INFO = "purser/code-manifest/ml-dsa-65/v1";
+
+/** The ML-DSA-65 key pair derived from an Ed25519 seed (32 bytes): HKDF-SHA256 (salt, info: ML_DSA_INFO unless named), then KeyGen. */
+export function mlDsaFromSeed(edSeed: Uint8Array, info: string = ML_DSA_INFO): PqSigner {
   if (edSeed.length !== 32) throw new Error(`an Ed25519 seed is 32 bytes, not ${edSeed.length}`);
-  const seed = new Uint8Array(hkdfSync("sha256", edSeed, ML_DSA_SALT, ML_DSA_INFO, 32));
+  const seed = new Uint8Array(hkdfSync("sha256", edSeed, ML_DSA_SALT, info, 32));
   const { secretKey, publicKey } = need().keygen(seed);
   const pub = b64u(publicKey);
   return { secretKey, publicKey: pub, keyId: pqKeyIdOf(pub) };

@@ -13,6 +13,17 @@
 #   (signed by this workflow, for this commit, on a GitHub-hosted runner) and deploys exactly those files
 #   (npm run deploy -- --prebuilt: wrangler deploy <script> --no-bundle, nothing rebuilt). Their installs run no install
 #   scripts either, and the Cloudflare secrets reach only the deploy step.
+# Since 4 December the code people run is verifiable (docs/security/code-transparency.md):
+# - build builds each bundle TWICE with the pinned toolchain and environment and fails unless both builds are identical
+#   file for file (npm run deploy -- --build-only writes build-report.json beside the bundles, attested with them), and
+#   hands on the digest of its SLSA provenance;
+# - code-manifest (environment code-transparency, the only job with the code transparency key and Purser's Rekor key)
+#   verifies the bundles' attestations, makes each target's code manifest from them, signs it (Ed25519 + ML-DSA-65),
+#   publishes it in Sigstore's Rekor and keeps the checked records as an artifact;
+# - each deploy job's npm run deploy runs the deploy gate before any upload (a signed commit on main, a reproducible
+#   build, a manifest signed, in the log and listing exactly the bundle's files), deploys the manifest beside the code at
+#   /.well-known/purser-code-manifest.json, and after the deploy fetches every served file, page and script and fails
+#   on any difference from the manifest.
 # Every job blocks outbound traffic to anything but the hosts it lists (Harden-Runner egress-policy: block); the
 # GitHub Actions results storage (productionresultssa*.blob.core.windows.net) and cache hosts are allowed by
 # Harden-Runner's agent itself, so they are not listed.
@@ -27,7 +38,9 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    outputs:
+      provenance: ${{ steps.provenance.outputs.digest }}
     permissions:
       contents: read
       id-token: write # sign the bundles' attestation (Sigstore, through this workflow's OIDC token)
@@ -67,7 +80,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: worker
-      - name: Build both bundles (npm run deploy -- --build-only)
+      - name: Build both bundles twice and compare them (npm run deploy -- --build-only)
         env:
           WRANGLER_SEND_METRICS: "false"
         run: |
@@ -79,9 +92,16 @@ jobs:
       # README points new workflows here (as in release.yml). Its subjects are every file of both bundles, read from the
       # checksum list above, so no file is left out by a glob.
       - name: Attest the bundles (SLSA build provenance)
+        id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: ${{ runner.temp }}/bundle.sha256
+      # The code manifests name this attestation by the SHA-256 of its Sigstore bundle.
+      - name: The provenance's digest, for the code manifests
+        id: provenance
+        env:
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        run: echo "digest=sha256:$(sha256sum "$BUNDLE_PATH" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundles
@@ -90,8 +110,84 @@ jobs:
           include-hidden-files: true # purser-try's assets folder keeps its .gitkeep
           retention-days: 90
 
-  purser-try:
+  # Signs and publishes each target's code manifest. The only job that holds the code transparency key and Purser's
+  # Rekor key (environment secrets of code-transparency, where the owner sets the protection rules); it runs no build:
+  # it verifies the attested bundles and reads them.
+  code-manifest:
     needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: code-transparency
+      deployment: false
+    permissions:
+      contents: read
+      attestations: read # gh attestation verify reads the bundle's attestations
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout, the artifacts, the attestations), the trust roots gh attestation verify reads, npm, and
+          # Sigstore's Rekor, where the manifests are published.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+            tuf-repo-cdn.sigstore.dev:443
+            tuf-repo.github.com:443
+            rekor.sigstore.dev:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: worker
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundles
+          path: ${{ runner.temp }}/bundle
+      - name: Verify every file of the bundles (signed by this workflow, for this commit, on a GitHub-hosted runner)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          n=0
+          while IFS= read -r -d '' f; do
+            gh attestation verify "$f" -R "$REPO" --signer-workflow "$REPO/.github/workflows/deploy.yml" --source-digest "$SHA" --source-ref refs/heads/main --deny-self-hosted-runners > /dev/null
+            n=$((n + 1))
+          done < <(find "$RUNNER_TEMP/bundle" -type f -print0)
+          test "$n" -gt 0
+          echo "code-manifest: $n files verified against their attestations" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Sign the code manifests and publish them in Rekor
+        env:
+          PURSER_CODE_TRANSPARENCY_KEY: ${{ secrets.PURSER_CODE_TRANSPARENCY_KEY }}
+          PURSER_TRANSPARENCY_KEY: ${{ secrets.PURSER_TRANSPARENCY_KEY }}
+          PROVENANCE: ${{ needs.build.outputs.provenance }}
+        run: |
+          npm run code-transparency -- publish --bundle "$RUNNER_TEMP/bundle" --out "$RUNNER_TEMP/code-manifests" --provenance "$PROVENANCE" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: code-manifests
+          path: ${{ runner.temp }}/code-manifests
+          if-no-files-found: error
+          retention-days: 90
+
+  purser-try:
+    needs: [build, code-manifest]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -142,6 +238,11 @@ jobs:
         with:
           name: bundles
           path: ${{ runner.temp }}/bundle
+      # The signed, logged code manifests: the deploy gate verifies them (signatures, log inclusion, the bundle's files).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: code-manifests
+          path: ${{ runner.temp }}/code-manifests
       - name: Verify every file of the bundle (signed by this workflow, for this commit, on a GitHub-hosted runner)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -154,6 +255,8 @@ jobs:
             n=$((n + 1))
           done < <(find "$RUNNER_TEMP/bundle/purser-try" -type f -print0)
           test "$n" -gt 0
+          # The double build's report, which the deploy gate reads.
+          gh attestation verify "$RUNNER_TEMP/bundle/build-report.json" -R "$REPO" --signer-workflow "$REPO/.github/workflows/deploy.yml" --source-digest "$SHA" --source-ref refs/heads/main --deny-self-hosted-runners > /dev/null
           echo "purser-try: $n files verified against their attestations" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Deploy purser-try (npm run deploy, the verified bundle as it is)
         env:
@@ -161,11 +264,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GITHUB_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: "false"
-        run: npm run deploy -- --only purser-try --prebuilt "$RUNNER_TEMP/bundle"
+        run: npm run deploy -- --only purser-try --prebuilt "$RUNNER_TEMP/bundle" --manifests "$RUNNER_TEMP/code-manifests"
 
   # kit11 binds purser-try's service, so it deploys second (worker/wrangler.jsonc: deploy purser-try first).
   kit11:
-    needs: [build, purser-try]
+    needs: [build, code-manifest, purser-try]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -219,6 +322,11 @@ jobs:
         with:
           name: bundles
           path: ${{ runner.temp }}/bundle
+      # The signed, logged code manifests: the deploy gate verifies them (signatures, log inclusion, the bundle's files).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: code-manifests
+          path: ${{ runner.temp }}/code-manifests
       - name: Verify every file of the bundle (signed by this workflow, for this commit, on a GitHub-hosted runner)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -231,6 +339,8 @@ jobs:
             n=$((n + 1))
           done < <(find "$RUNNER_TEMP/bundle/kit11" -type f -print0)
           test "$n" -gt 0
+          # The double build's report, which the deploy gate reads.
+          gh attestation verify "$RUNNER_TEMP/bundle/build-report.json" -R "$REPO" --signer-workflow "$REPO/.github/workflows/deploy.yml" --source-digest "$SHA" --source-ref refs/heads/main --deny-self-hosted-runners > /dev/null
           echo "kit11: $n files verified against their attestations" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Deploy kit11 (npm run deploy, the verified bundle as it is)
         env:
@@ -239,4 +349,4 @@ jobs:
           KIT11_RELAY_TOKEN: ${{ secrets.KIT11_RELAY_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           WRANGLER_SEND_METRICS: "false"
-        run: npm run deploy -- --only kit11 --prebuilt "$RUNNER_TEMP/bundle"
+        run: npm run deploy -- --only kit11 --prebuilt "$RUNNER_TEMP/bundle" --manifests "$RUNNER_TEMP/code-manifests"

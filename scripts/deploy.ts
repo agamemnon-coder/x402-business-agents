@@ -17,15 +17,31 @@
 // builds and attests the bundles in a job with no secrets, and each deploy job verifies the attestation before it
 // deploys (.github/workflows/deploy.yml); run at home, the two steps run one after the other through a temporary folder.
 //
-// npm run deploy -- --check-only: only step 3, against the commit checked out (to check what is live).
+// Since 4 December the code people run is verifiable (docs/security/code-transparency.md): each bundle is built twice
+// with a pinned toolchain and environment and the two builds compared file by file; each target's code manifest (every
+// file with its route and SHA-384, the approval pages' scripts, the commit) is signed with the code transparency key
+// (Ed25519 + ML-DSA-65) and published in Rekor; the deploy gate (src/codeTransparency/gate.ts) refuses a dirty tree, an
+// unsigned commit, another toolchain, a build that is not reproducible, and a manifest that is not signed, not in the log
+// or not the bundle's; the manifest is served at /.well-known/purser-code-manifest.json; and after the deploy every
+// served file, page and script is fetched and held to it (src/codeTransparency/live.ts).
+//
+// npm run deploy -- --check-only: only step 3, against the commit checked out (to check what is live), and the live
+// code against the manifest the site serves.
 // npm run deploy -- --only <purser-try|kit11>: that target alone (.github/workflows/deploy.yml runs one per environment).
-// npm run deploy -- --build-only <dir>: only build the bundles into <dir>/<target>/ (no credentials, nothing deployed).
+// npm run deploy -- --build-only <dir>: only build the bundles into <dir>/<target>/, twice, and compare (no credentials,
+//   nothing deployed); writes <dir>/build-report.json and exits 1 when the two builds differ.
 // npm run deploy -- --prebuilt <dir>: deploy the bundles already in <dir>/<target>/, as they are.
+// npm run deploy -- --manifests <dir>: the published records <dir>/<target>.json (CI's code-manifest job); without it the
+//   deploy signs and publishes them itself (PURSER_CODE_TRANSPARENCY_KEY and PURSER_TRANSPARENCY_KEY, or their _FILE).
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
+import { BUILD_REPORT, buildEnv, buildInputs, bundleAgainstManifest, bundleFiles, compareBuilds, normaliseBundle, readBuildReport, toolchain, toolchainRefusal, type BuildReport } from "../src/codeTransparency/build.js";
+import { codeGateRefusals, githubSignature, type GateFacts } from "../src/codeTransparency/gate.js";
+import { CODE_MANIFEST_PATH, type CodeLogRecord } from "../src/codeTransparency/manifest.js";
+import type { CodeTrust } from "../src/codeTransparency/verify.js";
 
 /**
  * A Worker the deploy ships: its config, its health path, its public address (the GitHub environment's URL), the
@@ -58,9 +74,11 @@ export function buildSteps(t: Target, dir: string, node = process.execPath): Ste
  * with the target's config (bindings, migrations, triggers) and the commit stamp, purser-try with its bundled assets;
  * kit11 then gets its RELAY_TOKEN secret on stdin.
  */
-export function deploySteps(t: Target, dir: string, stamp: string[], relayToken?: string, node = process.execPath): Step[] {
+export function deploySteps(t: Target, dir: string, stamp: string[], relayToken?: string, node = process.execPath, served?: string): Step[] {
   const b = bundlePaths(t, dir);
-  const deploy: Step = { cmd: node, args: [WRANGLER, "deploy", join(b.worker, t.entry), "--no-bundle", ...(t.assets ? ["--assets", b.assets] : []), "-c", t.config, ...stamp] };
+  // `served`: the static files as deployed (stageServed): the bundle's assets and the code manifest beside them.
+  const assets = served ?? (t.assets ? b.assets : undefined);
+  const deploy: Step = { cmd: node, args: [WRANGLER, "deploy", join(b.worker, t.entry), "--no-bundle", ...(assets ? ["--assets", assets] : []), "-c", t.config, ...stamp] };
   if (t.name !== "kit11") return [deploy];
   if (!relayToken) throw new Error("kit11 needs its relay token (KIT11_RELAY_TOKEN, or CLOUDFLARE_API_TOKEN to derive it)");
   return [deploy, { cmd: node, args: [WRANGLER, "secret", "put", "RELAY_TOKEN", "-c", t.config], input: relayToken }];
@@ -75,6 +93,25 @@ export function bundleProblems(targets: Target[], dir: string, exists: (p: strin
     if (t.assets && !exists(b.assets)) out.push(`${t.name}: no assets folder ${b.assets}`);
   }
   return out;
+}
+
+/** Where a target's published code record goes in a manifests folder. */
+export const recordPath = (t: Target, dir: string) => join(dir, `${t.name}.json`);
+
+/**
+ * The static files a target is deployed with: purser-try's assets and, for both, the code manifest at
+ * /.well-known/purser-code-manifest.json (kit11 has no assets of its own: its folder holds the manifest and a _headers
+ * for it, served at the edge before the Worker). Written to <dir>/<target>/served; the bundle itself is not touched.
+ */
+export function stageServed(t: Target, dir: string, record: CodeLogRecord): string {
+  const served = join(dir, t.name, "served");
+  rmSync(served, { recursive: true, force: true });
+  if (t.assets) cpSync(bundlePaths(t, dir).assets, served, { recursive: true });
+  const file = join(served, ...CODE_MANIFEST_PATH.split("/").filter(Boolean));
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(record)}\n`);
+  if (!t.assets) writeFileSync(join(served, "_headers"), `${CODE_MANIFEST_PATH}\n  Content-Type: application/json; charset=utf-8\n  Cache-Control: no-cache\n  X-Content-Type-Options: nosniff\n  Access-Control-Allow-Origin: *\n  Strict-Transport-Security: max-age=31536000; includeSubDomains\n`);
+  return served;
 }
 
 /** The folder after a flag (`--flag dir` or `--flag=dir`), or undefined when the flag is absent. */
@@ -188,7 +225,7 @@ async function checkLive(t: Target, sha: string): Promise<string[]> {
   return problems.map((p) => `${t.name}: ${p}`);
 }
 
-function runSteps(steps: Step[]): void {
+function runSteps(steps: Step[], env: Record<string, string | undefined> = { ...process.env, WRANGLER_SEND_METRICS: "false" }): void {
   for (const st of steps) {
     if (st.copy) {
       rmSync(st.copy.to, { recursive: true, force: true });
@@ -198,7 +235,7 @@ function runSteps(steps: Step[]): void {
     const viaNode = st.cmd === process.execPath;
     const r = spawnSync(st.cmd, st.args, {
       stdio: [st.input === undefined ? "inherit" : "pipe", "inherit", "inherit"], input: st.input,
-      shell: st.cmd === "npm" && process.platform === "win32", env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+      shell: st.cmd === "npm" && process.platform === "win32", env,
     });
     if (r.status !== 0) {
       console.error(`deploy stopped: ${viaNode ? "wrangler" : st.cmd} ${st.args.slice(viaNode ? 1 : 0, viaNode ? 3 : 2).join(" ")} failed (exit ${r.status})`);
@@ -207,39 +244,143 @@ function runSteps(steps: Step[]): void {
   }
 }
 
+/** SOURCE_DATE_EPOCH: the commit's time (its committer date), in seconds. */
+const commitTime = (sha: string) => Number(git(["log", "-1", "--format=%ct", sha]).stdout.trim());
+
+const gitVerify = (sha: string): { verified: boolean; how: string } =>
+  git(["verify-commit", sha]).status === 0 ? { verified: true, how: "git verify-commit" } : { verified: false, how: "git verify-commit: no signature, or one by a key this machine does not trust" };
+
+/** Whether the commit is signed and the signature verified: GitHub's verification (a public repository), else git's own. */
+async function commitSignature(sha: string): Promise<{ verified: boolean; how: string }> {
+  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+  try {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/commits/${sha}`, { headers: { accept: "application/vnd.github+json", "user-agent": "purser-deploy", ...(token ? { authorization: `Bearer ${token}` } : {}) }, signal: AbortSignal.timeout(20_000) });
+    if (res.ok) {
+      const g = githubSignature(await res.json());
+      if (g.verified) return g;
+      const local = gitVerify(sha);
+      return local.verified ? local : g;
+    }
+  } catch { /* GitHub not reached: git's own check */ }
+  return gitVerify(sha);
+}
+
+/**
+ * Builds the targets twice, with the pinned environment (src/codeTransparency/build.ts buildEnv), the first into dir
+ * and the second into a temporary folder; removes wrangler's undeterministic side files from both; compares them file by
+ * file; writes <dir>/build-report.json. The second build is then deleted.
+ */
+function doubleBuild(chosen: Target[], dir: string, sha: string): BuildReport {
+  const epoch = commitTime(sha);
+  const env = buildEnv(process.env, epoch);
+  const second = mkdtempSync(join(tmpdir(), "purser-bundle-2-"));
+  try {
+    runSteps(chosen.flatMap((t) => buildSteps(t, dir)), env);
+    runSteps(chosen.flatMap((t) => buildSteps(t, second)), env);
+    const report: BuildReport = {
+      schema: "purser.build-report/v1", commit: sha, source_date_epoch: epoch, builds: 2, inputs: buildInputs(process.env), toolchain: toolchain(process.cwd()),
+      targets: chosen.map((t) => {
+        const removed = normaliseBundle(bundlePaths(t, dir).worker);
+        normaliseBundle(bundlePaths(t, second).worker);
+        return { target: t.name, removed, differences: compareBuilds(bundleFiles(dir, t.name), bundleFiles(second, t.name)) };
+      }),
+    };
+    writeFileSync(join(dir, BUILD_REPORT), `${JSON.stringify(report, null, 2)}\n`);
+    return report;
+  } finally { rmSync(second, { recursive: true, force: true }); }
+}
+
+/** The live code check, a few times while the edge catches up; the problems that remain. */
+async function checkLiveCode(record: CodeLogRecord, trust: CodeTrust): Promise<string[]> {
+  const { liveCodeCheck } = await import("../src/codeTransparency/live.js");
+  let last: { problems: string[]; lines: string[] } = { problems: ["not checked"], lines: [] };
+  for (let i = 0; i < 6; i++) {
+    last = await liveCodeCheck(record, trust);
+    if (!last.problems.length) break;
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  for (const l of last.lines) console.log(`${record.signed.manifest.target}: ${l}`);
+  return last.problems.map((p) => `${record.signed.manifest.target}: ${p}`);
+}
+
 if (process.argv[1]?.endsWith("deploy.ts")) {
   const argv = process.argv.slice(2);
   const checkOnly = argv.includes("--check-only");
-  let targets: Target[], buildOnly: string | undefined, prebuilt: string | undefined;
+  let targets: Target[], buildOnly: string | undefined, prebuilt: string | undefined, manifestsDir: string | undefined;
   try {
     targets = selectTargets(argv);
     buildOnly = flagValue(argv, "--build-only");
     prebuilt = flagValue(argv, "--prebuilt");
+    manifestsDir = flagValue(argv, "--manifests");
     if (buildOnly && prebuilt) throw new Error("--build-only and --prebuilt do not go together");
   } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
   const chosen = TARGETS.filter((t) => targets.some((x) => x.name === t.name));
   const sha = git(["rev-parse", "HEAD"]).stdout.trim();
+  const root = process.cwd();
+  const { committedTrust } = await import("../src/codeTransparency/sign.js");
+  let records: CodeLogRecord[] = [];
   if (!checkOnly) {
     git(["fetch", "--quiet", "origin", "main"]);
-    const refusal = deployRefusal({
+    const treeRefusal = deployRefusal({
       dirty: git(["status", "--porcelain"]).stdout.split("\n").filter(Boolean),
       sha,
       onOriginMain: git(["merge-base", "--is-ancestor", sha, "origin/main"]).status === 0,
     });
-    if (refusal) { console.error(`deploy refused: ${refusal}`); process.exit(2); }
-    // Build (unless the bundles were built, attested and verified before), then deploy exactly what was built.
+    if (treeRefusal) { console.error(`deploy refused: ${treeRefusal}`); process.exit(2); }
+    // Build twice and compare (unless the bundles were built, attested and verified before), then deploy exactly that.
     const dir = resolve(prebuilt ?? buildOnly ?? mkdtempSync(join(tmpdir(), "purser-bundle-")));
+    let report: BuildReport;
     if (!prebuilt) {
-      runSteps(chosen.flatMap((t) => buildSteps(t, dir)));
-      console.log(`built: ${chosen.map((t) => t.name).join(" and ")} in ${dir}`);
-      if (buildOnly) process.exit(0);
+      const tc = toolchainRefusal(root, toolchain(root));
+      if (tc) { console.error(`deploy refused: ${tc}`); process.exit(2); }
+      report = doubleBuild(chosen, dir, sha);
+      const diffs = report.targets.flatMap((t) => t.differences.map((d) => `${t.target}: ${d}`));
+      for (const d of diffs) console.error(`not reproducible: ${d}`);
+      console.log(`built twice: ${chosen.map((t) => t.name).join(" and ")} in ${dir}, ${diffs.length ? `${diffs.length} difference(s)` : "identical, file for file"} (${BUILD_REPORT})`);
+      if (buildOnly) process.exit(diffs.length ? 1 : 0);
+    } else {
+      try { report = readBuildReport(dir); } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
     }
     const missing = bundleProblems(chosen, dir);
     if (missing.length) { for (const m of missing) console.error(`deploy refused: ${m}`); process.exit(2); }
+    // The code manifests: published by CI's code-manifest job (--manifests), or signed and published here.
+    let trust: CodeTrust;
+    try {
+      trust = committedTrust(root);
+      if (manifestsDir) records = chosen.filter((t) => existsSync(recordPath(t, manifestsDir!))).map((t) => JSON.parse(readFileSync(recordPath(t, manifestsDir!), "utf8")) as CodeLogRecord);
+      else {
+        const { publishManifests } = await import("../src/codeTransparency/publish.js");
+        const { httpRekor } = await import("../src/transparency/rekor.js");
+        records = await publishManifests(root, dir, chosen, { client: httpRekor() });
+        mkdirSync(join(dir, "manifests"), { recursive: true });
+        for (const [i, t] of chosen.entries()) {
+          writeFileSync(recordPath(t, join(dir, "manifests")), `${JSON.stringify(records[i], null, 2)}\n`);
+          console.log(`published: ${t.name}'s code manifest, Rekor log index ${records[i]!.entry.logIndex}`);
+        }
+      }
+    } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
+    // The gate: every refusal at once, before anything is uploaded.
+    const { verifyRecord } = await import("../src/codeTransparency/verify.js");
+    const facts: GateFacts = {
+      treeRefusal, signature: await commitSignature(sha), toolchainRefusal: toolchainRefusal(root, report.toolchain),
+      build: { builds: report.builds, differences: report.targets.filter((x) => chosen.some((t) => t.name === x.target)).flatMap((x) => x.differences) },
+      manifests: await Promise.all(chosen.map(async (t) => {
+        const record = records.find((r) => r.signed?.manifest?.target === t.name);
+        if (!record) return { target: t.name, verdict: null, bundleProblems: [] };
+        const verdict = await verifyRecord({ record, trust });
+        const m = record.signed.manifest;
+        const bundle = verdict.ok ? [...bundleAgainstManifest(m, t.name, bundleFiles(dir, t.name), sha), ...(m.origin === t.url ? [] : [`the manifest is for ${m.origin}, not ${t.url}`])] : [];
+        return { target: t.name, verdict, bundleProblems: bundle };
+      })),
+    };
+    if (report.commit !== sha) facts.build = { builds: report.builds, differences: [`the bundle was built from ${short(report.commit)}, not ${short(sha)}`] };
+    const refusals = codeGateRefusals(facts);
+    if (refusals.length) { for (const r of refusals) console.error(`deploy refused: ${r}`); process.exit(2); }
+    console.log(`gate: ${short(sha)} signed (${facts.signature.how}), built twice identically, manifests signed and in the log`);
     const { relayToken } = await import("../src/relay/config.js");
     const stamp = stampArgs(sha, new Date());
     try {
-      runSteps(chosen.flatMap((t) => deploySteps(t, dir, stamp, t.name === "kit11" ? relayToken() ?? undefined : undefined)));
+      runSteps(chosen.flatMap((t) => deploySteps(t, dir, stamp, t.name === "kit11" ? relayToken() ?? undefined : undefined, process.execPath, stageServed(t, dir, records.find((r) => r.signed.manifest.target === t.name)!))));
     } catch (e) { console.error(`deploy refused: ${(e as Error).message}`); process.exit(2); }
     if (!prebuilt) rmSync(dir, { recursive: true, force: true });
   }
@@ -247,6 +388,31 @@ if (process.argv[1]?.endsWith("deploy.ts")) {
   for (const p of problems) console.error(`post-deploy check: ${p}`);
   if (problems.length) process.exit(1);
   console.log(`live: ${targets.map((t) => t.name).join(" and ")} at ${short(sha)}, baseline headers served`);
+  // The live code against its manifest: the one just published, or (--check-only) the one the site serves, checked first.
+  const codeProblems: string[] = [];
+  let trust: CodeTrust | null = null;
+  try { trust = committedTrust(root); } catch (e) { codeProblems.push(`no code check: ${(e as Error).message}`); }
+  if (trust) {
+    const { verifyRecord } = await import("../src/codeTransparency/verify.js");
+    for (const t of chosen) {
+      let record = records.find((r) => r.signed.manifest.target === t.name);
+      if (!record) {
+        try {
+          const res = await fetch(`${t.url}${CODE_MANIFEST_PATH}`, { headers: { "cache-control": "no-cache" } });
+          const served = res.ok ? ((await res.json()) as CodeLogRecord) : null;
+          const v = served ? await verifyRecord({ record: served, trust }) : null;
+          if (!served || !v) codeProblems.push(`${t.name}: ${CODE_MANIFEST_PATH} answered ${res.status}: no code manifest is served`);
+          else if (!v.ok) codeProblems.push(`${t.name}: the served code manifest is refused (${v.reason}: ${v.details.join("; ")})`);
+          else if (v.commit !== sha) codeProblems.push(`${t.name}: the served code manifest is for ${short(v.commit)}, not ${short(sha)}`);
+          else record = served;
+        } catch (e) { codeProblems.push(`${t.name}: ${CODE_MANIFEST_PATH}: ${(e as Error).message}`); }
+      }
+      if (record) codeProblems.push(...(await checkLiveCode(record, trust)));
+    }
+  }
+  for (const p of codeProblems) console.error(`post-deploy code check: ${p}`);
+  if (codeProblems.length) process.exit(1);
+  console.log(`live code: ${chosen.map((t) => t.name).join(" and ")} serve exactly their published manifests`);
   if (!checkOnly) {
     try {
       for (const line of (await recordDeployments({ sha, targets })).lines) console.log(line);

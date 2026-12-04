@@ -116,7 +116,7 @@ describe("CSP stays strict", () => {
     expect(offlineCsp()).toContain(`style-src 'sha256-${createHash("sha256").update(style).digest("base64")}'`);
     const app = await get("/app").text();
     expect(app).not.toMatch(/<script>|<style>|\son\w+=|https?:\/\//i);
-    expect(app).toContain('<script src="/assets/app.js"></script>');
+    expect(app).toMatch(/<script src="\/assets\/app\.js" integrity="sha384-[A-Za-z0-9+\/]{64}"><\/script>/);
     // The Android app's asset links: only once the owner made the file (docs/app/android-twa.md); the template is never served.
     expect(get("/.well-known/assetlinks.json")?.status ?? 404).not.toBe(200);
     const tpl = readFileSync(new URL("../docs/app/assetlinks.template.jsonc", import.meta.url), "utf8");

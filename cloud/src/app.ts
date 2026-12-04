@@ -6,6 +6,7 @@ import { withBaseline } from "./baseHeaders.js";
 import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
+import { CODE_MANIFEST_PATH } from "../../src/codeTransparency/manifest.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
 import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
@@ -1339,6 +1340,14 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     // How to report a vulnerability (RFC 9116; src/lib/securityTxt.ts).
     if (url.pathname === "/.well-known/security.txt" && (req.method === "GET" || req.method === "HEAD")) {
       return new Response(SECURITY_TXT, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "max-age=3600", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });
+    }
+    // The deploy's signed code manifest (docs/security/code-transparency.md): the file the deploy put beside the static
+    // assets (scripts/deploy.ts stageServed), as it is. Public, read by the PQ Authenticator and the key host before they sign.
+    if (url.pathname === CODE_MANIFEST_PATH && (req.method === "GET" || req.method === "HEAD")) {
+      const r = env.asset ? await env.asset(CODE_MANIFEST_PATH) : null;
+      const headers = { "cache-control": "no-cache", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains", "access-control-allow-origin": "*" };
+      if (r && r.ok) return new Response(req.method === "HEAD" ? null : r.body, { status: 200, headers: { ...headers, "content-type": "application/json; charset=utf-8" } });
+      return new Response("no code manifest is deployed here", { status: 404, headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
     }
     // Ask Purser's page and its button module (cloud/src/ask/page.ts), on every deployment.
     // The page says plainly whether Claude answers here now (its model set, the switches claude and ask on).
