@@ -1,0 +1,24 @@
+# purser-gated (gated.ts): confirms outward actions on the secure screen (PIN + key), holds the outward tokens
+# (sealed: LoadCredentialEncrypted=, host+TPM) and signs the audit (Ed25519 + ML-DSA-65).
+[Unit]
+Description=Purser gate
+Requires=purser-gated.socket
+[Service]
+User=purser-gate
+Group=purser-gate
+SupplementaryGroups=purser-vaultctl
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-gated.mjs
+LoadCredentialEncrypted=purser-audit-key:/etc/credstore.encrypted/purser-audit-key.cred
+LoadCredentialEncrypted=purser-github-dispatch:/etc/credstore.encrypted/purser-github-dispatch.cred
+LoadCredentialEncrypted=purser-linkedin:/etc/credstore.encrypted/purser-linkedin.cred
+StateDirectory=purser-gate
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ReadWritePaths=/var/lib/purser-gate /etc/credstore.encrypted
+ReadOnlyPaths=/etc/purser/workstation
+RestrictAddressFamilies=AF_UNIX AF_INET
+SystemCallFilter=@system-service
+LockPersonality=yes

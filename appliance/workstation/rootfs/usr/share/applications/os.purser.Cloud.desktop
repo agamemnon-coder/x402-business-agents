@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Cloud
+Comment=Purser Cloud's health, Sentinel and approvals; the console in a confined profile
+Exec=/usr/libexec/purser/purser-app cloud
+Icon=os.purser.Cloud
+Terminal=false
+Categories=Office;Finance;Network;
+Keywords=cloud;console;sentinel;
+StartupWMClass=os.purser.Cloud
+X-GNOME-UsesNotifications=false

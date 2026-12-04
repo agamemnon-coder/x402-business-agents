@@ -1,0 +1,9 @@
+[Unit]
+Description=Purser Vault API (desktop side)
+[Socket]
+ListenStream=/run/purser-vault/api.sock
+SocketUser=purser-vault
+SocketGroup=purser-desktop
+SocketMode=0660
+[Install]
+WantedBy=sockets.target

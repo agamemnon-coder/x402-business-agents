@@ -37,7 +37,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
       - name: The tag names an appliance release
         run: '[[ "$TAG" =~ ^purser-os-v[0-9]+(\.[0-9]+){1,5}$ ]] || { echo "not an appliance release tag"; exit 1; }'
       - name: Tools (mkosi at the pinned commit, KVM)

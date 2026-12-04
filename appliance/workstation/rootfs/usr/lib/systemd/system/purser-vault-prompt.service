@@ -1,0 +1,18 @@
+# The trusted prompt (prompt.ts, purser-vault-prompt): its own session on VT 9, cage with one GTK window, user
+# purser-vaultui (the only user that may open the security key). Desktop programs cannot draw into this session.
+[Unit]
+Description=Purser Vault trusted prompt (VT 9)
+After=systemd-user-sessions.service
+Conflicts=getty@tty9.service
+[Service]
+User=purser-vaultui
+PAMName=login
+TTYPath=/dev/tty9
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty
+UtmpIdentifier=tty9
+ExecStart=/usr/bin/cage -d -- /usr/libexec/purser/purser-vault-prompt
+Restart=always
+[Install]
+WantedBy=graphical.target

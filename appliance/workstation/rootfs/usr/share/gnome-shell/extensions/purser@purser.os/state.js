@@ -1,0 +1,100 @@
+// Purser OS Workstation: what the top-bar indicator and the companion show, from purser-desk's state file
+// ($XDG_RUNTIME_DIR/purser/state.json). Pure functions, no GNOME imports: the extension (extension.js) draws what these
+// return, and test/purser-os-workstation.test.ts holds them to the rules below.
+//
+// The rules (the same as the Purser OS shell's globe):
+//   - nothing is green without a live answer: a state older than STALE_MS, or missing, is grey ("not checked");
+//   - green only when the guard has no open incident AND the vault answers ready AND N2's link to N1 is authenticated;
+//   - red on a guard incident, a vault that is down or degraded, a link that is down;
+//   - amber for what waits on the person: approvals, a sealed vault, an update or a key rotation that is due.
+// Approvals are counted here; they are approved only in the vault, on its trusted prompt (never from this menu).
+
+/** A state older than this is not shown as live. purser-desk rewrites it every 15 seconds. */
+export const STALE_MS = 120_000;
+
+const GUARD = ["ok", "incident", "unknown"];
+const VAULT = ["ready", "sealed", "degraded", "down", "unknown"];
+const LINK = ["authenticated", "connecting", "down", "not_configured", "unknown"];
+
+const int = (v) => (Number.isInteger(v) && v >= 0 && v < 100000 ? v : null);
+const pick = (v, list) => (list.includes(v) ? v : "unknown");
+
+/** Normalise whatever the file holds: anything unexpected becomes "unknown", never a guess. */
+export function normalise(raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  const g = r.guard && typeof r.guard === "object" ? r.guard : {};
+  const v = r.vault && typeof r.vault === "object" ? r.vault : {};
+  const a = r.approvals && typeof r.approvals === "object" ? r.approvals : {};
+  const u = r.update && typeof r.update === "object" ? r.update : {};
+  const k = r.keys && typeof r.keys === "object" ? r.keys : {};
+  const at = typeof r.at === "string" ? Date.parse(r.at) : NaN;
+  return {
+    at: Number.isFinite(at) ? at : null,
+    guard: { state: pick(g.state, GUARD), incidents: int(g.incidents) ?? 0, proposals: int(g.proposals) ?? 0 },
+    vault: { state: pick(v.state, VAULT), pending: int(v.pending) ?? 0 },
+    n1: pick(r.n1, LINK),
+    approvals: int(a.waiting),
+    update: { due: u.due === true, version: typeof u.version === "string" ? u.version.slice(0, 32) : null },
+    keys: { rotationDue: k.rotation_due === true },
+  };
+}
+
+const unknownState = () => normalise({});
+
+/** The indicator: its level (the icon's dot), the badge (approvals waiting), and the menu's rows. */
+export function indicatorView(raw, nowMs) {
+  let s = normalise(raw);
+  const stale = s.at === null || nowMs - s.at > STALE_MS || s.at - nowMs > 60_000;
+  if (stale) s = unknownState();
+  const rows = [
+    { id: "guard", label: "Guard", value: s.guard.state === "ok" ? "No open incident" : s.guard.state === "incident" ? `${s.guard.incidents} open incident${s.guard.incidents === 1 ? "" : "s"}` : "Not checked", level: s.guard.state === "ok" ? "ok" : s.guard.state === "incident" ? "bad" : "off" },
+    { id: "vault", label: "Vault", value: { ready: "Ready, measured", sealed: "Sealed", degraded: "Degraded", down: "Not running", unknown: "Not checked" }[s.vault.state], level: { ready: "ok", sealed: "warn", degraded: "bad", down: "bad", unknown: "off" }[s.vault.state] },
+    { id: "n1", label: "N1 link", value: { authenticated: "Authenticated", connecting: "Connecting", down: "Down", not_configured: "Not set up", unknown: "Not checked" }[s.n1], level: { authenticated: "ok", connecting: "warn", down: "bad", not_configured: "off", unknown: "off" }[s.n1] },
+    { id: "approvals", label: "Approvals waiting", value: s.approvals === null ? "Not checked" : String(s.approvals), level: s.approvals === null ? "off" : s.approvals > 0 ? "warn" : "ok" },
+  ];
+  if (s.update.due) rows.push({ id: "update", label: "Update", value: s.update.version ? `${s.update.version} ready` : "Ready to install", level: "warn" });
+  if (s.keys.rotationDue) rows.push({ id: "keys", label: "Keys", value: "Rotation due", level: "warn" });
+  const alert = s.guard.state === "incident" || s.vault.state === "degraded" || s.vault.state === "down" || s.n1 === "down";
+  const green = s.guard.state === "ok" && s.vault.state === "ready" && s.n1 === "authenticated";
+  const attention = (s.approvals ?? 0) > 0 || s.vault.state === "sealed" || s.update.due || s.keys.rotationDue || s.n1 === "connecting" || s.n1 === "not_configured";
+  const level = stale ? "unknown" : alert ? "alert" : attention ? "attention" : green ? "ok" : "unknown";
+  const badge = !stale && s.approvals && s.approvals > 0 ? (s.approvals > 99 ? "99+" : String(s.approvals)) : "";
+  const tooltip = { ok: "Purser: all checks hold", attention: "Purser: something waits for you", alert: "Purser: needs attention now", unknown: "Purser: no live answer" }[level];
+  return { level, badge, rows, tooltip, stale };
+}
+
+/** Desktop notifications to raise when the state changes from `prevRaw` to `nextRaw` (none on the first read). */
+export function notifications(prevRaw, nextRaw, nowMs) {
+  if (!prevRaw) return [];
+  const a = indicatorView(prevRaw, nowMs), b = indicatorView(nextRaw, nowMs);
+  if (b.stale) return [];
+  const p = normalise(prevRaw), n = normalise(nextRaw);
+  const out = [];
+  if (n.guard.state === "incident" && (p.guard.state !== "incident" || n.guard.incidents > p.guard.incidents)) out.push({ id: "guard", title: "Guard incident", body: `${n.guard.incidents} open: open the Security Center to see it.`, urgency: "critical", open: "security" });
+  if ((n.approvals ?? 0) > (a.stale ? 0 : p.approvals ?? 0)) out.push({ id: "approvals", title: "Approval waiting", body: `${n.approvals} waiting. Approve on the vault's own screen, with your security key.`, urgency: "normal", open: "approvals" });
+  if ((n.vault.state === "down" || n.vault.state === "degraded") && p.vault.state !== n.vault.state) out.push({ id: "vault", title: "The vault is not ready", body: "Approvals cannot be signed until it is. Open the Security Center.", urgency: "critical", open: "security" });
+  return out;
+}
+
+/**
+ * The companion: a small Purser shield with a feather that lives in the top bar. Its mood follows the indicator:
+ * alert (an incident, the vault or the link down) > note (approvals waiting) > nudge (an update, a key rotation, a
+ * sealed vault, the link not set up) > calm (all green) > sleep (no live answer). Clicking it opens Ask Purser.
+ * Low CPU: the extension animates with Clutter's implicit transitions at the period given here, and not at all when
+ * `animation` is "none" (reduced motion, or asleep).
+ */
+export function petView(raw, nowMs, prefs) {
+  const p = prefs && typeof prefs === "object" ? prefs : {};
+  if (p.enabled === false) return { visible: false, mood: "off", animation: "none", periodMs: 0, says: "", open: "ask" };
+  const v = indicatorView(raw, nowMs);
+  const s = v.stale ? unknownState() : normalise(raw);
+  let mood, says;
+  if (v.level === "alert") { mood = "alert"; says = s.guard.state === "incident" ? "A guard incident needs you." : s.n1 === "down" ? "The link to N1 is down." : "The vault is not ready."; }
+  else if ((s.approvals ?? 0) > 0) { mood = "note"; says = `${s.approvals} approval${s.approvals === 1 ? "" : "s"} waiting.`; }
+  else if (v.level === "attention") { mood = "nudge"; says = s.update.due ? "An update is ready." : s.keys.rotationDue ? "A key rotation is due." : s.vault.state === "sealed" ? "The vault is sealed." : "N2's link is not up yet."; }
+  else if (v.level === "ok") { mood = "calm"; says = "All checks hold."; }
+  else { mood = "sleep"; says = "No live answer yet."; }
+  const motion = { calm: ["breathe", 4000], alert: ["pulse", 900], note: ["bob", 1600], nudge: ["wave", 2400], sleep: ["none", 0] }[mood];
+  const reduced = p.reducedMotion === true;
+  return { visible: true, mood, animation: reduced ? "none" : motion[0], periodMs: reduced ? 0 : motion[1], says, open: "ask" };
+}

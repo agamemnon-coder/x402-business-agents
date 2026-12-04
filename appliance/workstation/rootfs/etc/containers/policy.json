@@ -1,0 +1,11 @@
+{
+  "default": [{ "type": "insecureAcceptAnything" }],
+  "transports": {
+    "docker": {
+      "ghcr.io/agamemnon-coder/purser-os-workstation": [
+        { "type": "sigstoreSigned", "keyPath": "/usr/share/purser/workstation/image-signing.pub", "signedIdentity": { "type": "matchRepository" } }
+      ]
+    },
+    "docker-daemon": { "": [{ "type": "insecureAcceptAnything" }] }
+  }
+}

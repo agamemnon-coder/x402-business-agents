@@ -1,0 +1,8 @@
+[Unit]
+Description=Purser guard pass (only tightens)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-guard.mjs
+ProtectSystem=strict
+ReadWritePaths=/var/lib/purser/guard
+PrivateNetwork=yes

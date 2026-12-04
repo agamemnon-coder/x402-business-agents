@@ -1,0 +1,65 @@
+#!/usr/bin/env -S gjs -m
+// purser-app <app>: one Purser OS Workstation app in its own window (GTK 4, libadwaita, WebKitGTK 6). It shows
+// purser-desk's page for that app (http://127.0.0.1:8470/#<app>) and nothing else:
+//   - an ephemeral network session (no cookies, no cache on disk) that reaches only 127.0.0.1:8470;
+//   - navigation outside that origin is refused; a link to the Purser Cloud host opens in the confined Cloud profile
+//     (purser-cloud-browser), any other https link in the default browser (Firefox);
+//   - no developer tools, no permission (camera, microphone, location, notifications) is ever granted, no file chooser;
+//   - the page's own Content Security Policy is purser-desk's (the Purser OS shell's, byte for byte).
+import Gio from "gi://Gio";
+import GLib from "gi://GLib";
+import Gtk from "gi://Gtk?version=4.0";
+import Adw from "gi://Adw?version=1";
+import WebKit from "gi://WebKit?version=6.0";
+
+const ORIGIN = "http://127.0.0.1:8470";
+const APPS = { security: "SecurityCenter", approvals: "Approvals", cloud: "Cloud", ask: "Ask", agents: "Agents", releases: "Releases", kb: "Knowledge", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Migrate", audit: "Audit" };
+const TITLES = { security: "Purser Security Center", approvals: "Purser Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Purser Agents", releases: "Purser Releases", kb: "Purser Knowledge", socials: "Purser Socials", settings: "Purser Settings", welcome: "Welcome to Purser OS", migrate: "Move from Windows", audit: "Purser Audit log" };
+const app = ARGV[0] in APPS ? ARGV[0] : "security";
+
+function cloudHost() {
+  try {
+    const [, bytes] = GLib.file_get_contents(GLib.build_filenamev([GLib.get_user_config_dir(), "purser", "settings.json"]));
+    const h = JSON.parse(new TextDecoder().decode(bytes)).cloud_host;
+    return typeof h === "string" && /^[a-z0-9.-]{1,253}$/.test(h) ? h : null;
+  } catch { return null; }
+}
+
+function openOutside(uri) {
+  let u;
+  try { u = GLib.Uri.parse(uri, GLib.UriFlags.NONE); } catch { return; }
+  if (u.get_scheme() !== "https") return;
+  if (u.get_host() === cloudHost()) Gio.Subprocess.new(["purser-cloud-browser", uri], Gio.SubprocessFlags.NONE);
+  else Gio.AppInfo.launch_default_for_uri(uri, null);
+}
+
+const application = new Adw.Application({ application_id: `os.purser.${APPS[app]}`, flags: Gio.ApplicationFlags.NON_UNIQUE });
+application.connect("activate", () => {
+  Adw.StyleManager.get_default().color_scheme = Adw.ColorScheme.FORCE_DARK;
+  const session = WebKit.NetworkSession.new_ephemeral();
+  session.set_proxy_settings(WebKit.NetworkProxyMode.NO_PROXY, null);
+  const settings = new WebKit.Settings({ enable_developer_extras: false, javascript_can_open_windows_automatically: false, allow_file_access_from_file_urls: false, allow_universal_access_from_file_urls: false, enable_webaudio: false, enable_webgl: false, enable_media_stream: false, enable_back_forward_navigation_gestures: false });
+  const view = new WebKit.WebView({ network_session: session, settings });
+  view.connect("decide-policy", (_v, decision, type) => {
+    if (type === WebKit.PolicyDecisionType.NAVIGATION_ACTION || type === WebKit.PolicyDecisionType.NEW_WINDOW_ACTION) {
+      const uri = decision.get_navigation_action().get_request().get_uri();
+      if (type === WebKit.PolicyDecisionType.NAVIGATION_ACTION && uri.startsWith(`${ORIGIN}/`)) { decision.use(); return true; }
+      decision.ignore();
+      openOutside(uri);
+      return true;
+    }
+    return false;
+  });
+  view.connect("permission-request", (_v, req) => { req.deny(); return true; });
+  view.connect("run-file-chooser", () => true);
+  view.connect("context-menu", () => true);
+  const win = new Adw.ApplicationWindow({ application, title: TITLES[app], default_width: 1480, default_height: 940 });
+  const box = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+  box.append(new Adw.HeaderBar({ title_widget: new Adw.WindowTitle({ title: TITLES[app], subtitle: "Purser OS Workstation" }) }));
+  view.vexpand = true;
+  box.append(view);
+  win.set_content(box);
+  view.load_uri(`${ORIGIN}/#${app}`);
+  win.present();
+});
+application.run([]);

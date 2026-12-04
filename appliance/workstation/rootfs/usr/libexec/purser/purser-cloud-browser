@@ -1,0 +1,13 @@
+#!/bin/sh
+# purser-cloud-browser <https URL on the Purser Cloud host>: Purser Cloud in its own confined browser profile.
+# Chromium with its own profile directory and the Purser policies for that profile (only the Cloud host, through the
+# fetch proxy; the PQ authenticator extension forced in, its native host purser-vault-nm, so an approval goes to the
+# vault's own screen). The profile is separate from the everyday Firefox: no extension, cookie or history is shared.
+set -eu
+host=$(sed -n 's/.*"cloud_host": *"\([a-z0-9.-]*\)".*/\1/p' "${XDG_CONFIG_HOME:-$HOME/.config}/purser/settings.json" 2>/dev/null || true)
+case "${1:-}" in "https://$host/"*) ;; *) echo "purser-cloud-browser opens the Purser Cloud host only" >&2; exit 2 ;; esac
+[ -n "$host" ] || { echo "no Purser Cloud host is set (Settings)" >&2; exit 2; }
+exec systemd-run --user --scope --unit="purser-cloud-browser-$$" -p MemoryMax=3G -- \
+  chromium-browser --user-data-dir="${XDG_STATE_HOME:-$HOME/.local/state}/purser/cloud-profile" \
+  --proxy-server=127.0.0.1:8452 --no-first-run --no-default-browser-check --disable-sync \
+  --app="$1"

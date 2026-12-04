@@ -1,0 +1,115 @@
+// purser-desk: the local service behind Purser OS Workstation's apps (the Security Center, Approvals, Purser Cloud,
+// Ask Purser, the agents hub, the release centre, Knowledge, Socials, Settings, Welcome, Move from Windows, the audit
+// log). The desktop user's own service (systemd --user), on 127.0.0.1:8470 only (the firewall lets only that user
+// connect: workstation.nft). The apps are its pages in a WebKitGTK window (purser-app): the same strict Content
+// Security Policy as the Purser OS shell, byte for byte, nothing loaded from anywhere else.
+//
+// The API: GET /api/actions (the registry, for the caller's role), GET /api/read/<what>, POST /api/call {id, body,
+// pin?}, POST /api/task {task, pin?}. Only from its own page (Host, Origin, the X-Purser-Desk header, JSON); every body
+// parsed with zod; the handlers decide again. A role that may not take an action is refused here and in the handler.
+import { readFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { join } from "node:path";
+import { z } from "zod";
+import { CSP, SECURITY_HEADERS } from "../../shell/src/server.js";
+import { markSvg } from "../../shell/src/brand.js";
+import { globeScript } from "../../../src/ui/globe.js";
+import { type Action, actionById, actionsFor, CALL_IDS, type CallId } from "./actions.js";
+import type { Role } from "./config.js";
+import type { TaskResult } from "./hub.js";
+
+export const PORT = 8470;
+
+/** The Security Center's globe (the 2D trust globe of src/ui/globe.ts): this ThinkPad with its vault and N2, and N1;
+ *  each green only when the page's live answer says so (data-live). Wrapped so the page can draw it once the Home
+ *  view exists (the CSP allows no inline script). */
+export const DESK_GLOBE_JS = `window.__purserGlobe = function () {${globeScript({ selector: "#globe", places: [[4.9, 52.37, "This ThinkPad · vault · N2", true], [2.35, 48.86, "N1 · France", false]], view: [8, 40, 5], lift: 0.16, maxR: 250, live: "#globe", stars: [160, ".copy"] })}};\n`;
+export { CSP };
+
+export const READS = ["state", "security", "approvals", "cloud", "agents", "releases", "kb", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export type ReadId = (typeof READS)[number];
+
+export type Reply = { ok: true; data?: unknown; message?: string; open?: string } | { ok: false; code: string; message: string };
+export interface Ctx { role: Role; pin?: string }
+export type CallHandlers = { [K in CallId]: (body: unknown, ctx: Ctx) => Promise<Reply> };
+
+export interface DeskBackend {
+  role: () => Role;
+  reads: { [K in ReadId]: () => Promise<unknown> };
+  calls: CallHandlers;
+  task: (raw: unknown, pin?: unknown) => Promise<TaskResult>;
+  /** "Sample data": only the renderer's backend says so (and the top bar then shows it). */
+  sample?: boolean;
+}
+
+const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml" };
+
+/** The files purser-desk serves: these, and nothing else. */
+export function loadDeskAssets(uiDir: string, globeJs?: Buffer): Map<string, { type: string; body: Buffer }> {
+  const m = new Map<string, { type: string; body: Buffer }>();
+  for (const f of ["index.html", "desk.js", "desk.css", "graph.js"]) m.set(f === "index.html" ? "/" : `/${f}`, { type: TYPES[f.slice(f.lastIndexOf("."))]!, body: readFileSync(join(uiDir, f)) });
+  m.set("/mark.svg", { type: TYPES[".svg"]!, body: Buffer.from(markSvg(30)) });
+  if (globeJs) m.set("/globe.js", { type: TYPES[".js"]!, body: globeJs });
+  return m;
+}
+
+const CallBody = z.strictObject({ id: z.enum(CALL_IDS), body: z.unknown().optional(), pin: z.string().max(64).optional() });
+const TaskBody = z.strictObject({ task: z.unknown(), pin: z.string().max(64).optional() });
+
+export function createDesk(o: { uiDir: string; backend: DeskBackend; port?: number; globeJs?: Buffer }): Server {
+  o = { ...o, globeJs: o.globeJs ?? Buffer.from(DESK_GLOBE_JS) };
+  const port = o.port ?? PORT;
+  const host = `127.0.0.1:${port}`;
+  const origin = `http://${host}`;
+  const assets = loadDeskAssets(o.uiDir, o.globeJs);
+  const send = (res: ServerResponse, code: number, type: string, body: string | Buffer) => { res.writeHead(code, { ...SECURITY_HEADERS, "Content-Type": type, "Content-Length": Buffer.byteLength(body) }); res.end(body); };
+  const json = (res: ServerResponse, code: number, v: unknown) => send(res, code, "application/json; charset=utf-8", JSON.stringify(v));
+  const readBody = (req: IncomingMessage) => new Promise<string | null>((resolve) => {
+    let b = ""; let over = false;
+    req.on("data", (c: Buffer) => { b += c.toString("utf8"); if (b.length > 64 * 1024) { over = true; req.destroy(); } });
+    req.on("end", () => resolve(over ? null : b));
+    req.on("error", () => resolve(null));
+  });
+  const may = (a: Action | null, role: Role) => a !== null && a.roles.includes(role);
+
+  return createServer({ maxHeaderSize: 8192, requestTimeout: 130_000 }, async (req, res) => {
+    if (req.headers.host !== host) return json(res, 421, { ok: false, code: "wrong_host", message: "Not this host." });
+    const url = new URL(req.url ?? "/", origin);
+    if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
+      const a = assets.get(url.pathname);
+      return a ? send(res, 200, a.type, a.body) : json(res, 404, { ok: false, code: "not_found", message: "No such page." });
+    }
+    const site = req.headers["sec-fetch-site"];
+    if (req.headers["x-purser-desk"] !== "1" || (site !== undefined && site !== "same-origin")) return json(res, 403, { ok: false, code: "not_this_page", message: "Only Purser's own apps ask." });
+    const role = o.backend.role();
+    if (req.method === "GET" && url.pathname === "/api/actions") return json(res, 200, { ok: true, data: { role, sample: !!o.backend.sample, actions: actionsFor(role) } });
+    if (req.method === "GET" && url.pathname.startsWith("/api/read/")) {
+      const what = url.pathname.slice("/api/read/".length) as ReadId;
+      if (!(READS as readonly string[]).includes(what)) return json(res, 404, { ok: false, code: "not_found", message: "Nothing to read there." });
+      try { return json(res, 200, { ok: true, data: await o.backend.reads[what]() }); } catch (e) { return json(res, 200, { ok: false, code: "unavailable", message: (e as Error).message.slice(0, 200) }); }
+    }
+    if (req.method !== "POST") return json(res, 405, { ok: false, code: "method", message: "Not allowed." });
+    if (req.headers.origin !== origin || !/^application\/json\b/.test(req.headers["content-type"] ?? "")) return json(res, 403, { ok: false, code: "not_this_page", message: "Only Purser's own apps ask." });
+    const text = await readBody(req);
+    let parsed: unknown;
+    try { parsed = JSON.parse(text ?? ""); } catch { return json(res, 400, { ok: false, code: "bad_request", message: "Not JSON." }); }
+    if (url.pathname === "/api/call") {
+      const c = CallBody.safeParse(parsed);
+      if (!c.success) return json(res, 400, { ok: false, code: "not_an_action", message: "Not an action of the registry." });
+      if (!may(actionById(`call.${c.data.id}`), role)) return json(res, 403, { ok: false, code: "role", message: `The ${role} role may not do that.` });
+      try { return json(res, 200, await o.backend.calls[c.data.id](c.data.body ?? null, { role, pin: c.data.pin })); } catch (e) { return json(res, 200, { ok: false, code: "failed", message: (e as Error).message.slice(0, 200) }); }
+    }
+    if (url.pathname === "/api/task") {
+      const t = TaskBody.safeParse(parsed);
+      if (!t.success) return json(res, 400, { ok: false, code: "not_in_catalogue", message: "Not a task." });
+      return json(res, 200, await o.backend.task(t.data.task, t.data.pin));
+    }
+    return json(res, 404, { ok: false, code: "not_found", message: "No such call." });
+  });
+}
+
+/** Loopback only: the socket systemd passes, or 127.0.0.1. */
+export function listenLocal(server: Server, port = PORT): Server {
+  if (process.env.LISTEN_FDS === "1") return server.listen({ fd: 3 });
+  return server.listen(port, "127.0.0.1");
+}

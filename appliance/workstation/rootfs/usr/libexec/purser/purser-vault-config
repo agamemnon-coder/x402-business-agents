@@ -1,0 +1,16 @@
+#!/bin/bash
+# purser-vault-config: the jail for this start (the vault image, read-only), the Firecracker configuration (no network
+# device; vsock CID 3 on /run/purser-vault/vsock.sock), and the uid/gid the jailer drops to.
+set -euo pipefail
+V=/usr/lib/purser/workstation/vault
+J=/run/purser-vault/jail/firecracker/purser-vault/root
+mkdir -p "$J"
+for f in vmlinux rootfs.erofs; do ln -f "$V/$f" "$J/$f" 2>/dev/null || cp --reflink=auto "$V/$f" "$J/$f"; done
+install -m 0444 /etc/purser/workstation/vault-config.erofs "$J/config.erofs"
+cat > "$J/vm-config.json" <<JSON
+{"boot-source":{"kernel_image_path":"/vmlinux","boot_args":"console=ttyS0 reboot=k panic=1 ro init=/usr/lib/purser/vault-init lockdown=confidentiality"},
+ "drives":[{"drive_id":"root","path_on_host":"/rootfs.erofs","is_root_device":true,"is_read_only":true},{"drive_id":"config","path_on_host":"/config.erofs","is_root_device":false,"is_read_only":true}],
+ "machine-config":{"vcpu_count":1,"mem_size_mib":512,"smt":false},
+ "vsock":{"guest_cid":3,"uds_path":"/run/purser-vault/vsock.sock"}}
+JSON
+printf 'VAULT_UID=%s\nVAULT_GID=%s\n' "$(id -u purser-vault)" "$(id -g purser-vault)" > /run/purser-vault/ids.env

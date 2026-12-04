@@ -83,6 +83,9 @@ const ALLOWED: Allowed[] = [
   { file: "scripts/mpc-tls/demo.ts", rule: "aes-128", line: /TLS 1\.2 ECDHE P-256 AES-128-GCM/, reason: "the prototype demo's description of the suite it records; test money, a fake bank on localhost" },
   { file: "scripts/mpc-tls/demo.ts", rule: "short-random", line: /const token = `fake-sandbox-\$\{randomBytes\(12\)/, reason: "a made-up token for the demo's fake bank on localhost, not a credential" },
   { file: "scripts/mpc-tls/fakeBank.ts", rule: "aes-128", line: /ciphers: "ECDHE-ECDSA-AES128-GCM-SHA25/, reason: "the demo's fake bank on localhost speaks the one suite TLSNotary's MPC supports; never a real host" },
+  // TPM 2.0 attestation of a Purser OS laptop (purser-os-hardening, 4 Dec; src/attest/tpm2.ts): formats the TPM fixes.
+  { file: "src/attest/tpm2.ts", rule: "sha1", line: /const HASH: Record<number, \{ name: string; size: number \}> = \{ \[TPM_ALG\.SHA1\]: \{ name: "sha1"/, reason: "the TPM's hash algorithm table, to read a structure that names SHA-1; a quote signed with SHA-1 is refused (line 120: sig.hash === TPM_ALG.SHA1 returns false)" },
+  { file: "src/attest/tpm2.ts", rule: "weak-cipher", line: /createCipheriv\(`aes-\$\{bits\}-cfb`, symKey, Buffer\.alloc\(16\)\)/, reason: "TPM2_MakeCredential's credential blob: TPM 2.0 Part 1, 24.4, fixes AES in CFB mode with a zero IV under a one-time key from KDFa, integrity by the outer HMAC beside it; the EK's own symmetric size sets the bits" },
   // FAEST-128s (pq-families-extra, experimental, off): a signature whose security rests on AES-128 as a one-way function
   // inside a VOLE-in-the-head proof; nothing is encrypted with AES-128. The words describe the scheme; nothing computes here.
   { file: "src/crypto/pqzoo/families.ts", rule: "aes-128", line: /assumption: "AES-128 as a one-way function"/, reason: "FAEST-128s's description: AES-128 is the one-way function its signature proves knowledge of a key for, not a cipher used on data" },

@@ -1,0 +1,3 @@
+#!/bin/sh
+# The PQ authenticator's native host in the confined Purser Cloud profile: the vault, not a key on this disk.
+exec /usr/bin/node /usr/lib/purser/workstation/purser-vault-nm.mjs

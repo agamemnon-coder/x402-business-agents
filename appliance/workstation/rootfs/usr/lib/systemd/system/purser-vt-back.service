@@ -1,0 +1,5 @@
+[Unit]
+Description=Purser: back from the trusted prompt to the desktop
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'vt=$(cat /run/purser-vault-prompt/from-vt 2>/dev/null); case "$vt" in [0-9]|[0-9][0-9]) exec chvt "$vt";; *) exec chvt 2;; esac'

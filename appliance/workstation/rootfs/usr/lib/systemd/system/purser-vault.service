@@ -1,0 +1,28 @@
+# The Purser Vault: a Firecracker microVM (the release the research sandbox pins: appliance/pins/inputs.env) under its
+# jailer, with no network device, a read-only root (erofs) and a read-only config disk, and vsock as its only link
+# (the API, the trusted prompt, N2's relay, the seed). Its own measured image: /usr/lib/purser/workstation/vault/.
+[Unit]
+Description=Purser Vault (notary N2 and the CFO's passkey, behind a VM boundary)
+Requires=dev-kvm.device purser-vault-seed.service
+After=dev-kvm.device purser-vault-seed.service
+[Service]
+Type=simple
+RuntimeDirectory=purser-vault
+RuntimeDirectoryMode=0750
+ExecStartPre=/usr/libexec/purser/purser-vault-config
+ExecStart=/usr/lib/purser/sandbox/bin/jailer --id purser-vault --exec-file /usr/lib/purser/sandbox/bin/firecracker \
+    --uid ${VAULT_UID} --gid ${VAULT_GID} --chroot-base-dir /run/purser-vault/jail -- \
+    --config-file /vm-config.json --no-api --level Warn --log-path /run/firecracker.log
+EnvironmentFile=/run/purser-vault/ids.env
+Restart=on-failure
+MemoryMax=1G
+CPUQuota=100%
+TasksMax=32
+KillMode=control-group
+NoNewPrivileges=no
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+IPAddressDeny=any
+[Install]
+WantedBy=multi-user.target

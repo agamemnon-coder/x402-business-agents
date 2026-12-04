@@ -1,0 +1,9 @@
+{
+  "uuid": "purser@purser.os",
+  "name": "Purser",
+  "description": "Purser OS Workstation: the guard, the vault and the N1 link, approvals waiting, and the Purser companion. Reads purser-desk's state file; approves nothing.",
+  "shell-version": ["49", "50", "51"],
+  "settings-schema": "org.gnome.shell.extensions.purser",
+  "url": "https://github.com/agamemnon-coder/x402-business-agents/tree/main/appliance/workstation",
+  "version-name": "1.0"
+}

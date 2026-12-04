@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
+<wallpapers>
+  <wallpaper deleted="false">
+    <name>Purser trust globe (follows the sun)</name>
+    <filename>/usr/share/backgrounds/purser/purser-globe.xml</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Purser trust globe (night)</name>
+    <filename>/usr/share/backgrounds/purser/purser-globe-night.jpg</filename>
+    <options>zoom</options>
+  </wallpaper>
+</wallpapers>

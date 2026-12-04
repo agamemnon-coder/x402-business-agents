@@ -1,0 +1,132 @@
+#!/usr/bin/env -S gjs -m
+// purser-vault-prompt: the trusted prompt. Runs as purser-vaultui in its own session on VT 9 (cage, one window, nothing
+// else), started by purser-vault-prompt.service. It serves /run/purser-vault-prompt/prompt.sock (the vault broker and
+// purser-gated only: group purser-vaultctl, 0660) and, for each request:
+//   1. asks the system to switch to VT 9 (purser-vt@9.service, a root one-shot that polkit lets only this user start);
+//   2. draws what it was given as text: the action or the payment's fields, the terms hash in groups, and the vault
+//      phrase (three words the person chose; desktop malware has never seen them);
+//   3. for an outward action, takes the operator's PIN here (never in a desktop window);
+//   4. asks the security key for a touch over the request's confirm challenge (fido2-assert, user presence): this user
+//      is the only one that can open the key (udev: hidraw group purser-vaultui, 0660);
+//   5. answers with the decision and the key's raw assertion (the vault, or purser-gated, verifies it), and switches
+//      back to the desktop (purser-vt-back.service).
+// Esc refuses. A request it cannot read is refused without showing anything.
+import Gio from "gi://Gio";
+import GLib from "gi://GLib";
+import Gtk from "gi://Gtk?version=4.0";
+import Gdk from "gi://Gdk?version=4.0";
+
+const SOCK = "/run/purser-vault-prompt/prompt.sock";
+const B64 = /^[A-Za-z0-9+/]{43}=$/, WORD = /^[a-z]{3,12}$/, ID = /^[a-z0-9][a-z0-9-]{7,39}$/, CRED = /^[A-Za-z0-9+/=]{16,512}$/;
+const CSS = `
+window { background: linear-gradient(180deg, #05070d, #0a1020); color: #f3f6fc; font-family: Inter; }
+.panel { background: rgba(15,23,41,.94); border: 1px solid rgba(157,184,255,.24); border-radius: 24px; padding: 34px 40px; }
+.eyebrow { font-family: "JetBrains Mono"; font-size: 12px; letter-spacing: 3px; color: #8b95aa; }
+.title { font-size: 30px; font-weight: 700; }
+.phrase { font-size: 22px; font-weight: 700; color: #34d399; letter-spacing: 1px; }
+.k { color: #a3aec4; font-size: 15px; } .v { font-size: 17px; font-weight: 600; }
+.hash { font-family: "JetBrains Mono"; font-size: 16px; color: #a8c6ff; }
+.touch { color: #f5b544; font-size: 16px; font-weight: 600; }
+entry { font-size: 20px; min-height: 48px; }
+`;
+const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, " ").slice(0, 160);
+
+function valid(r) {
+  if (!r || typeof r !== "object" || !ID.test(r.request) || !B64.test(r.confirm_challenge) || !Array.isArray(r.phrase) || r.phrase.length !== 3 || !r.phrase.every((w) => WORD.test(w))) return false;
+  if (r.mode === "outward") return typeof r.title === "string" && Array.isArray(r.rows) && r.rows.length <= 12 && CRED.test(r.credential_id) && typeof r.rp_id === "string";
+  return /^[0-9a-f]{64}$/.test(r.terms_sha256) && Array.isArray(r.fields) && r.fields.length <= 16 && CRED.test(r.credential_id);
+}
+
+function run(argv, input) {
+  return new Promise((resolve) => {
+    const p = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+    p.communicate_utf8_async(input ?? null, null, (proc, res) => {
+      try { const [, out] = proc.communicate_utf8_finish(res); resolve({ ok: proc.get_successful(), out: out ?? "" }); } catch { resolve({ ok: false, out: "" }); }
+    });
+  });
+}
+const systemctl = (unit) => run(["systemctl", "start", unit]);
+
+/** One touch: fido2-assert -G with user presence over the challenge, for the enrolled credential. Raw output only. */
+async function touch(challengeB64, rpId, credentialId) {
+  const list = await run(["fido2-token", "-L"]);
+  const dev = /^(\/dev\/hidraw\d+):/m.exec(list.out)?.[1];
+  if (!dev) return null;
+  const got = await run(["fido2-assert", "-G", "-t", "up=true", dev], `${challengeB64}\n${rpId}\n${credentialId}\n`);
+  const l = got.out.split("\n");
+  return got.ok && l[0] === challengeB64 && l[1] === rpId ? { client_data_hash: l[0], authenticator_data: l[2], signature: l[3] } : null;
+}
+
+const app = new Gtk.Application({ application_id: "os.purser.VaultPrompt" });
+app.connect("activate", () => {
+  const css = new Gtk.CssProvider(); css.load_from_string(CSS);
+  Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+  const win = new Gtk.ApplicationWindow({ application: app, title: "Purser Vault", fullscreened: true });
+  const idle = new Gtk.Label({ label: "Purser Vault\nWaiting for a request. Nothing to approve.", justify: Gtk.Justification.CENTER });
+  win.set_child(idle);
+  win.present();
+  let busy = false;
+
+  const show = (r) => new Promise((resolve) => {
+    const outer = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, halign: Gtk.Align.CENTER, valign: Gtk.Align.CENTER });
+    const panel = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 14, css_classes: ["panel"], width_request: 820 });
+    panel.append(new Gtk.Label({ label: "PURSER VAULT · TRUSTED SCREEN", xalign: 0, css_classes: ["eyebrow"] }));
+    panel.append(new Gtk.Label({ label: r.mode === "outward" ? clean(r.title) : r.kind === "supplier_payment" ? "Approve this payment" : `Approve: ${clean(r.kind)}`, xalign: 0, css_classes: ["title"] }));
+    panel.append(new Gtk.Label({ label: `Your words: ${r.phrase.join(" · ")}`, xalign: 0, css_classes: ["phrase"] }));
+    const grid = new Gtk.Grid({ column_spacing: 24, row_spacing: 8 });
+    const rows = r.mode === "outward" ? r.rows : [["proposal", r.proposal_id], ...r.fields, ["expires", r.expires_at]];
+    rows.forEach(([k, v], i) => { grid.attach(new Gtk.Label({ label: clean(k), xalign: 0, css_classes: ["k"] }), 0, i, 1, 1); grid.attach(new Gtk.Label({ label: clean(v), xalign: 0, wrap: true, max_width_chars: 60, css_classes: ["v"] }), 1, i, 1, 1); });
+    panel.append(grid);
+    if (r.mode !== "outward") panel.append(new Gtk.Label({ label: `Terms SHA-256, computed by the vault:\n${r.terms_sha256.match(/.{16}/g).map((g) => g.match(/.{4}/g).join(" ")).join("\n")}`, xalign: 0, css_classes: ["hash"] }));
+    const pin = r.mode === "outward" ? new Gtk.PasswordEntry({ placeholder_text: "Operator PIN", show_peek_icon: false }) : null;
+    if (pin) panel.append(pin);
+    const hint = new Gtk.Label({ label: r.mode === "outward" ? "Type your PIN, press Enter, then touch your security key. Esc refuses." : "Check the words and the payment. Press Enter, then touch your security key. Esc refuses.", xalign: 0, css_classes: ["touch"] });
+    panel.append(hint);
+    outer.append(panel);
+    win.set_child(outer);
+    const keys = new Gtk.EventControllerKey();
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; win.remove_controller(keys); win.set_child(idle); resolve(v); };
+    keys.connect("key-pressed", (_c, keyval) => {
+      if (keyval === 0xff1b) { finish({ request: r.request, decision: "refuse" }); return true; }
+      if (keyval === 0xff0d || keyval === 0xff8d) {
+        const p = pin ? pin.get_text() : null;
+        if (pin && !/^[0-9]{8,32}$/.test(p)) { hint.label = "The PIN is 8 to 32 digits."; return true; }
+        hint.label = "Touch your security key now…";
+        touch(r.confirm_challenge, r.mode === "outward" ? r.rp_id : "purser-vault.local", r.credential_id).then((f) => {
+          if (pin) pin.set_text("");
+          finish(f ? (p ? { request: r.request, decision: "confirm", pin: p, fido2: f } : { request: r.request, decision: "confirm", fido2: f }) : { request: r.request, decision: "refuse" });
+        });
+        return true;
+      }
+      return false;
+    });
+    win.add_controller(keys);
+    if (pin) pin.grab_focus();
+  });
+
+  GLib.unlink(SOCK);
+  const service = new Gio.SocketService();
+  service.add_address(Gio.UnixSocketAddress.new(SOCK), Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT, null);
+  service.connect("incoming", (_s, conn) => {
+    const input = new Gio.DataInputStream({ base_stream: conn.get_input_stream() });
+    input.read_line_async(GLib.PRIORITY_DEFAULT, null, async (stream, res) => {
+      let r = null;
+      try { const [line] = stream.read_line_finish_utf8(res); if (line && line.length < 65536) r = JSON.parse(line); } catch { r = null; }
+      let answer = { request: r && ID.test(r.request) ? r.request : "x-invalid-0", decision: "refuse" };
+      if (valid(r) && !busy) {
+        busy = true;
+        await systemctl("purser-vt@9.service");
+        answer = await show(r);
+        await systemctl("purser-vt-back.service");
+        busy = false;
+      }
+      const out = conn.get_output_stream();
+      out.write_all(new TextEncoder().encode(`${JSON.stringify(answer)}\n`), null);
+      conn.close(null);
+    });
+    return true;
+  });
+  service.start();
+});
+app.run([]);

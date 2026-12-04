@@ -1,0 +1,6 @@
+[Unit]
+Description=Purser: switch to VT %i (the trusted prompt)
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sh -c 'fgconsole > /run/purser-vault-prompt/from-vt'
+ExecStart=/usr/bin/chvt %i

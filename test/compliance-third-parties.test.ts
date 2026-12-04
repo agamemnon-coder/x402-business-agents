@@ -80,6 +80,8 @@ const NOT_CALLED: Record<string, string> = {
   // pq-closeout (4 Dec): the final NIST IR 8547 cited by the Crypto Steward's policy v4, in a comment.
   "csrc.nist.gov": "a cited NIST publication (IR 8547, final), in a comment of the Crypto Steward's policy",
   "doi.org": "the same publication's DOI, in a comment",
+  // purser-os-hardening (4 Dec): the design its device attestation follows, cited in a comment.
+  "keylime.dev": "a link to Keylime, whose design the Purser OS attestation follows, in a comment",
 };
 /** Placeholders, tests and Purser's own deployments, by the shape of the name. */
 const OWN_OR_PLACEHOLDER = /(^|\.)(example(\.[a-z]+)?|test|invalid|local|internal)$|\.workers\.dev$|^example\./;

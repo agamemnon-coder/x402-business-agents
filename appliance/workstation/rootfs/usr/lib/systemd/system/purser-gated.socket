@@ -1,0 +1,9 @@
+[Unit]
+Description=Purser gate (outward actions, the signed audit)
+[Socket]
+ListenStream=/run/purser-gate/gate.sock
+SocketUser=purser-gate
+SocketGroup=purser-desktop
+SocketMode=0660
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,5 @@
+[Unit]
+Description=Purser: is a newer signed Workstation image there?
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-update-check

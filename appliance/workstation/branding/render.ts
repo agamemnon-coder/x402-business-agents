@@ -1,0 +1,289 @@
+// Purser OS Workstation's pictures, made with Playwright (Chromium):
+//   --assets   the image's own files: the apps' icons, the top-bar mark and the companion's frames (SVG), the login
+//              logo (PNG), and the wallpaper: four stills of the trust globe (src/ui/globe.ts), each with the day and
+//              night as they fall at 00, 06, 12 and 18 UTC, cross-faded by GNOME through the day (2880 x 1800 JPEG)
+//   --screens  appliance/branding/screens/workstation-*.png at 1920 x 1200 (the X1 Carbon Gen 12's panel ratio):
+//              the apps are the REAL pages, served by createDesk with the labelled sample backend (sample.ts); the
+//              desktop, the login and lock screens, the terminal and the vault's trusted prompt are RENDERS (HTML of
+//              what GNOME, GDM, Ptyxis and purser-vault-prompt draw with these themes), each labelled "Render" in a
+//              corner, because GNOME cannot run here. The prompt's content comes from the real vault (vault.ts) asking
+//              for one of the sample approvals.
+//
+//   npx tsx appliance/workstation/branding/render.ts --assets --screens
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer as createTcp, type AddressInfo } from "node:net";
+import { join } from "node:path";
+import { chromium, type Browser, type Page } from "playwright";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { generateKeyPairSync } from "node:crypto";
+import { globeScript } from "../../../src/ui/globe.js";
+import { termsHash, type Terms } from "../../../src/lib/terms.js";
+import { markSvg, PALETTE } from "../../shell/src/brand.js";
+import { createDesk } from "../src/desk.js";
+import { promptView, type PromptRequest } from "../src/prompt.js";
+import { createVault } from "../src/vault.js";
+import { formatStatus, promptSegment } from "../src/cli.js";
+import { dryRun } from "../src/releases.js";
+import { appIcon, GLYPHS, logoSvg, MOODS, petSvg, symbolicMark } from "./icons.js";
+import { sampleBackend } from "./sample.js";
+
+const WS = join(import.meta.dirname, "..");
+const ROOTFS = join(WS, "rootfs");
+const SCREENS = join(WS, "..", "branding", "screens");
+const EXT = join(ROOTFS, "usr/share/gnome-shell/extensions/purser@purser.os/icons");
+const ICONS = join(ROOTFS, "usr/share/icons/hicolor/scalable/apps");
+const BG = join(ROOTFS, "usr/share/backgrounds/purser");
+const NOW = Date.parse("2026-12-04T14:08:00Z");
+const W = 1920, H = 1200;
+const FONT = "Inter, system-ui, sans-serif";
+
+const b64 = (file: string) => readFileSync(file).toString("base64");
+const svgUri = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+const RENDER_TAG = (what: string) => `<div style="position:absolute;right:18px;bottom:14px;z-index:99;font:600 11px ${FONT};letter-spacing:.12em;text-transform:uppercase;color:rgba(243,246,252,.55);background:rgba(5,7,13,.55);border:1px solid rgba(157,184,255,.25);padding:5px 10px;border-radius:999px">Render · ${what}</div>`;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Assets
+async function assets(browser: Browser): Promise<void> {
+  mkdirSync(EXT, { recursive: true }); mkdirSync(ICONS, { recursive: true }); mkdirSync(BG, { recursive: true });
+  for (const cls of Object.keys(GLYPHS)) writeFileSync(join(ICONS, `os.purser.${cls}.svg`), appIcon(cls));
+  writeFileSync(join(ICONS, "purser-logo.svg"), logoSvg(128));
+  writeFileSync(join(EXT, "purser-symbolic.svg"), symbolicMark());
+  for (const m of MOODS) for (const f of ["a", "b"] as const) writeFileSync(join(EXT, `pet-${m}-${f}.svg`), petSvg(m, f));
+  for (const f of ["a", "b"] as const) writeFileSync(join(EXT, `pet-off-${f}.svg`), petSvg("sleep", "a"));
+
+  const ctx = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 900, height: 300 } });
+  const p = await ctx.newPage();
+  await p.setContent(`<html><body style="margin:0;background:transparent"><div id="a" style="display:inline-flex;align-items:center;gap:16px;padding:6px;font-family:${FONT};color:${PALETTE.ink}">${markSvg(48, "ll")}<div><div style="font-size:24px;font-weight:680;letter-spacing:-.01em">Purser OS</div><div style="font-size:11px;font-weight:600;letter-spacing:.3em;color:${PALETTE.faint}">WORKSTATION</div></div></div></body></html>`);
+  await p.evaluate(() => document.fonts.ready);
+  mkdirSync(join(ROOTFS, "usr/share/pixmaps"), { recursive: true });
+  await p.locator("#a").screenshot({ path: join(ROOTFS, "usr/share/pixmaps/purser-login-logo.png"), omitBackground: true });
+  await ctx.close();
+
+  for (const [name, hour] of [["night", 0], ["dawn", 6], ["day", 12], ["dusk", 18]] as const) await wallpaper(browser, join(BG, `purser-globe-${name}.jpg`), Date.UTC(2026, 11, 4, hour, 0, 0));
+}
+
+/** The wallpaper: deep navy, the trust globe right of centre (no labels), stars; the time sets day and night on it. */
+async function wallpaper(browser: Browser, file: string, at: number, size = { w: 2880, h: 1800 }): Promise<void> {
+  const ctx = await browser.newContext({ deviceScaleFactor: 1, viewport: { width: size.w, height: size.h }, colorScheme: "dark", reducedMotion: "reduce" });
+  const p = await ctx.newPage();
+  await p.clock.setFixedTime(at);
+  const js = globeScript({ selector: "#g", places: [[4.9, 52.37, "", true], [2.35, 48.86, "", false]], view: [12, 28, 0], lift: 0.12, maxR: Math.round(size.h * 0.36), labels: false, stars: [420, "#keep"] });
+  await p.setContent(`<!doctype html><html><body style="margin:0;width:${size.w}px;height:${size.h}px;overflow:hidden;background:radial-gradient(${size.w * 0.55}px ${size.h * 0.6}px at 68% 46%, rgba(61,107,255,.20), transparent 70%),radial-gradient(${size.w * 0.4}px ${size.h * 0.4}px at 8% 100%, rgba(16,185,129,.08), transparent 70%),linear-gradient(180deg,${PALETTE.bgTop},${PALETTE.bgBottom})">
+    <div id="keep" style="position:absolute;left:0;top:0;width:${Math.round(size.w * 0.3)}px;height:100%"></div>
+    <canvas id="g" style="position:absolute;left:${Math.round(size.w * 0.3)}px;top:0;width:${Math.round(size.w * 0.7)}px;height:${size.h}px"></canvas>
+    <script>${js}</script></body></html>`);
+  await p.waitForTimeout(800);
+  await p.screenshot({ path: file, type: "jpeg", quality: 86 });
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The apps, for real (sample backend)
+async function serve(role: "operator" | "approver" | "auditor" = "operator", variant: "healthy" | "incident" = "healthy") {
+  const probe = createTcp(); await new Promise<void>((r) => probe.listen(0, "127.0.0.1", r));
+  const port = (probe.address() as AddressInfo).port; await new Promise<void>((r) => probe.close(() => r()));
+  const server = createDesk({ uiDir: join(WS, "ui"), backend: sampleBackend(NOW, variant, role), port });
+  await new Promise<void>((r) => server.listen(port, "127.0.0.1", r));
+  return { port, close: () => server.close() };
+}
+async function appShot(p: Page, port: number, hash: string, then?: (p: Page) => Promise<void>): Promise<Buffer> {
+  await p.goto(`http://127.0.0.1:${port}/#${hash}`);
+  await p.waitForFunction(() => !!document.querySelector("#main")?.firstElementChild, null, { timeout: 15_000 });
+  await p.waitForTimeout(900);
+  if (then) await then(p);
+  return p.screenshot();
+}
+
+async function apps(browser: Browser): Promise<Record<string, Buffer>> {
+  const s = await serve();
+  const out: Record<string, Buffer> = {};
+  const ctx = await browser.newContext({ deviceScaleFactor: 1, viewport: { width: W, height: H }, colorScheme: "dark", reducedMotion: "reduce" });
+  await ctx.clock.setFixedTime(NOW);
+  const p = await ctx.newPage();
+  out["security-center"] = await appShot(p, s.port, "security");
+  await p.setViewportSize({ width: 1180, height: 874 });
+  out["window-security"] = await appShot(p, s.port, "security");
+  await p.setViewportSize({ width: W, height: H });
+  out.approvals = await appShot(p, s.port, "approvals");
+  out.cloud = await appShot(p, s.port, "cloud");
+  out.kb = await appShot(p, s.port, "kb/Vault.md");
+  out.releases = await appShot(p, s.port, "releases");
+  out.socials = await appShot(p, s.port, "socials");
+  out["settings-claude"] = await appShot(p, s.port, "settings");
+  out.audit = await appShot(p, s.port, "audit");
+  out.welcome = await appShot(p, s.port, "welcome");
+  out.migrate = await appShot(p, s.port, "migrate");
+  out.ask = await appShot(p, s.port, "ask", async (pg) => {
+    await pg.fill("textarea", "Can I approve the payment to Demo Supplier now, and what do I check?");
+    await pg.click('[data-action="call.ask.question"]');
+    await pg.waitForSelector(".answer");
+    await pg.evaluate(() => { const r = document.querySelector(".answer")?.parentElement; if (r) { const q = document.createElement("div"); q.className = "row"; const t = document.createElement("span"); t.className = "tag info"; t.textContent = "You asked"; const m = document.createElement("span"); m.className = "muted"; m.textContent = (document.querySelector("textarea") as HTMLTextAreaElement).value; q.append(t, m); r.prepend(q); } });
+  });
+  out.palette = await appShot(p, s.port, "security", async (pg) => { await pg.keyboard.press("Control+k"); await pg.keyboard.type("rel"); await pg.waitForTimeout(300); });
+  await ctx.close();
+  // The agents hub with motion: the pulses along the running tasks' edges, caught mid-run.
+  const ctx2 = await browser.newContext({ deviceScaleFactor: 1, viewport: { width: W, height: H }, colorScheme: "dark" });
+  await ctx2.clock.install({ time: NOW });
+  const p2 = await ctx2.newPage();
+  out.agents = await appShot(p2, s.port, "agents/defense", async (pg) => { await pg.waitForTimeout(1300); });
+  await ctx2.close();
+  // An auditor sees fewer apps and no buttons that change anything.
+  const a = await serve("auditor");
+  const ctx3 = await browser.newContext({ deviceScaleFactor: 1, viewport: { width: W, height: H }, colorScheme: "dark", reducedMotion: "reduce" });
+  out["role-auditor"] = await appShot(await ctx3.newPage(), a.port, "audit");
+  await ctx3.close(); a.close(); s.close();
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Renders of what GNOME, GDM, Ptyxis and the trusted prompt draw
+const TOPBAR = (o: { pet: string; badge?: string; dark?: boolean; clock?: string; lock?: boolean }) => `
+  <div style="position:absolute;left:0;right:0;top:0;height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;background:${o.lock ? "transparent" : "rgba(0,0,0,.92)"};color:#fff;font:600 14px ${FONT};z-index:20">
+    <div style="display:flex;align-items:center;gap:8px">${o.lock ? "" : `<div style="height:22px;padding:0 10px;border-radius:999px;display:flex;align-items:center;gap:6px"><span style="width:18px;height:8px;border-radius:4px;background:#fff"></span><span style="width:8px;height:8px;border-radius:4px;background:rgba(255,255,255,.55)"></span><span style="width:8px;height:8px;border-radius:4px;background:rgba(255,255,255,.55)"></span></div>`}</div>
+    <div style="position:absolute;left:50%;transform:translateX(-50%)">${o.clock ?? "Fri 4 Dec  14:08"}</div>
+    <div style="display:flex;align-items:center;gap:6px">
+      ${o.lock ? "" : `<div style="display:flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.14)"><img src="${svgUri(o.pet)}" width="20" height="20"><img src="${svgUri(symbolicMark().replace("#bebebe", "#ffffff"))}" width="16" height="16"><span style="width:8px;height:8px;border-radius:4px;background:${PALETTE.warn}"></span>${o.badge ? `<span style="font:700 10px ${FONT};color:#05070d;background:${PALETTE.warn};border-radius:8px;padding:1px 6px">${o.badge}</span>` : ""}</div>`}
+      <div style="display:flex;align-items:center;gap:12px;padding:3px 12px;border-radius:999px">${SYS}</div>
+    </div>
+  </div>`;
+const SYS = ["M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01", "M3 8h16v8H3zM21 11v2", "M12 3v8M6.4 6.4a8 8 0 1 0 11.2 0"].map((d) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="${d}"/></svg>`).join("");
+
+function dock(): string {
+  const apps = ["SecurityCenter", "Approvals", "Agents", "Knowledge", "Ask", "Releases"].map((c) => `<img src="${svgUri(appIcon(c))}" width="56" height="56">`);
+  const tile = (bg: string, inner: string) => `<div style="width:56px;height:56px;border-radius:14px;background:${bg};display:grid;place-items:center">${inner}</div>`;
+  const firefox = tile("radial-gradient(circle at 35% 30%,#ffbd4f,#ff7139 45%,#9059ff 100%)", `<div style="width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 60% 40%,#fff3,#20123a)"></div>`);
+  const term = tile("linear-gradient(180deg,#2b2f3a,#16181d)", `<div style="font:700 16px JetBrains Mono,monospace;color:#6ea8ff">❯_</div>`);
+  const files = tile("linear-gradient(180deg,#5d9cec,#3c75c8)", `<div style="width:30px;height:22px;border-radius:4px;background:#e8f0fc"></div>`);
+  return `<div style="position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:22px;background:rgba(30,32,40,.72);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.08);z-index:15">${apps.join("")}<div style="width:1px;height:40px;background:rgba(255,255,255,.15);margin:0 4px"></div>${firefox}${term}${files}<div style="width:1px;height:40px;background:rgba(255,255,255,.15);margin:0 4px"></div>${tile("rgba(255,255,255,.06)", `<div style="display:grid;grid-template-columns:repeat(3,6px);gap:5px">${"<span style='width:6px;height:6px;border-radius:2px;background:#fff'></span>".repeat(9)}</div>`)}</div>`;
+}
+
+function windowFrame(png: Buffer, o: { x: number; y: number; w: number; h: number; title: string }): string {
+  return `<div style="position:absolute;left:${o.x}px;top:${o.y}px;width:${o.w}px;height:${o.h}px;border-radius:14px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08);background:#0a1020;z-index:10">
+    <div style="height:46px;display:flex;align-items:center;justify-content:center;background:#141a2a;border-bottom:1px solid rgba(255,255,255,.06);position:relative;font:700 14px ${FONT};color:#f3f6fc">${o.title}
+      <div style="position:absolute;right:12px;top:11px;display:flex;gap:8px">${["–", "▢", "✕"].map((c) => `<span style="width:24px;height:24px;border-radius:12px;background:rgba(255,255,255,.08);display:grid;place-items:center;font-size:11px;color:#cfd6e4">${c}</span>`).join("")}</div></div>
+    <img src="data:image/png;base64,${png.toString("base64")}" style="display:block;width:${o.w}px;height:${o.h - 46}px;object-fit:cover;object-position:top left"></div>`;
+}
+
+async function shoot(browser: Browser, name: string, html: string): Promise<void> {
+  const ctx = await browser.newContext({ deviceScaleFactor: 1, viewport: { width: W, height: H }, colorScheme: "dark", reducedMotion: "reduce" });
+  const p = await ctx.newPage();
+  await p.setContent(`<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;width:${W}px;height:${H}px;position:relative;overflow:hidden;font-family:${FONT};-webkit-font-smoothing:antialiased;color:${PALETTE.ink}">${html}</body></html>`);
+  await p.evaluate(() => document.fonts.ready);
+  await p.waitForTimeout(300);
+  await p.screenshot({ path: join(SCREENS, `workstation-${name}.png`) });
+  await ctx.close();
+}
+
+/** The real vault, asked to approve one of the sample payments: the PromptRequest it sends to the trusted prompt. */
+async function realPrompt(): Promise<PromptRequest> {
+  const seed = new Uint8Array(32).fill(7);
+  const key = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  let got: PromptRequest | null = null;
+  const vault = createVault({
+    config: { rp_id: "purser-cloud.example", origin: "https://purser-cloud.example", credential_id: "c2FtcGxlLXZhdWx0LWNyZWRlbnRpYWw", phrase: ["harbour", "lantern", "cedar"] },
+    secretKey: ml_dsa65.keygen(seed).secretKey,
+    touchKey: { rp_id: "purser-vault.local", credential_id: "c2FtcGxlLWtleS1jcmVkZW50aWFs", public_key_pem: key.publicKey.export({ type: "spki", format: "pem" }).toString() },
+    prompt: async (r) => { got = r; return { request: r.request, decision: "refuse" }; },
+    base: () => ({ measured: true, image: "9c41e0d27a55b3f1", n2: "authenticated" }),
+    now: () => NOW,
+  });
+  const terms = { schema: "kit11.approval-terms/v1", kind: "supplier_payment", proposal_id: "P-2412-0031", expires_at: "2026-12-04T14:55:00Z", payee: "Demo Supplier GmbH", amount: "12400.00", currency: "EUR", iban_last4: "4417", invoice: "AP-1188", memo: "Tents and canopies (sample)" } as Terms;
+  await vault.handle(JSON.stringify({ op: "approval.request", id: "render-0001", terms, expect_terms_sha256: termsHash(terms) }));
+  await new Promise((r) => setTimeout(r, 50));
+  if (!got) throw new Error("the vault did not ask the prompt");
+  return got;
+}
+
+/* eslint-disable no-control-regex -- terminal colours */
+function ansiToHtml(s: string): string {
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  let out = "", open = 0;
+  for (const part of s.split(/(\x1b\[[0-9;]*m)/)) {
+    const m = /^\x1b\[([0-9;]*)m$/.exec(part);
+    if (!m) { out += esc(part); continue; }
+    const c = m[1]!;
+    if (c === "0") { out += "</span>".repeat(open); open = 0; }
+    else if (c === "1") { out += `<span style="font-weight:700">`; open++; }
+    else { const rgb = /^38;2;(\d+);(\d+);(\d+)$/.exec(c); if (rgb) { out += `<span style="color:rgb(${rgb[1]},${rgb[2]},${rgb[3]})">`; open++; } }
+  }
+  return out + "</span>".repeat(open);
+}
+/* eslint-enable no-control-regex */
+
+async function renders(browser: Browser, shots: Record<string, Buffer>): Promise<void> {
+  const day = `data:image/jpeg;base64,${b64(join(BG, "purser-globe-day.jpg"))}`;
+  const state = { at: new Date(NOW).toISOString(), guard: { state: "ok", incidents: 0, proposals: 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 2 }, update: { due: false }, keys: { rotation_due: false } };
+
+  // The desktop: GNOME with the wallpaper, the top bar (the companion, the mark, two approvals), the dash, the Security
+  // Center in its window, the indicator's menu open and an approval notification.
+  const menuRows = [["Guard", "No open incident", PALETTE.ok], ["Vault", "Ready, measured", PALETTE.ok], ["N1 link", "Authenticated", PALETTE.ok], ["Approvals waiting", "2", PALETTE.warn]];
+  const menu = `<div style="position:absolute;right:150px;top:42px;width:340px;border-radius:18px;background:rgba(36,38,48,.97);border:1px solid rgba(255,255,255,.08);box-shadow:0 20px 60px rgba(0,0,0,.6);padding:10px;z-index:30;font:500 13.5px ${FONT};color:#f3f6fc">
+    ${menuRows.map(([k, v, c]) => `<div style="display:flex;justify-content:space-between;padding:8px 12px"><span style="color:#a3aec4">${k}</span><span style="font-weight:650;color:${c}">${v}</span></div>`).join("")}
+    <div style="padding:6px 12px 10px;color:#a3aec4;font-style:italic">2 approvals waiting.</div><div style="height:1px;background:rgba(255,255,255,.08);margin:4px 0"></div>
+    ${["Open the Security Center", "Approvals (on the vault's screen)", "Agents hub", "Ask Purser"].map((t) => `<div style="padding:9px 12px;border-radius:10px">${t}</div>`).join("")}
+    <div style="height:1px;background:rgba(255,255,255,.08);margin:4px 0"></div><div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px">Companion<span style="width:38px;height:22px;border-radius:11px;background:#3d6bff;position:relative"><span style="position:absolute;right:3px;top:3px;width:16px;height:16px;border-radius:8px;background:#fff"></span></span></div></div>`;
+  const note = `<div style="position:absolute;left:760px;top:44px;width:400px;border-radius:16px;background:rgba(36,38,48,.97);border:1px solid rgba(255,255,255,.08);box-shadow:0 20px 60px rgba(0,0,0,.55);padding:14px 16px;display:flex;gap:12px;z-index:31;font-family:${FONT}">
+    <img src="${svgUri(markSvg(36, "nt"))}" width="36" height="36"><div><div style="font:700 14px ${FONT}">Approval waiting</div><div style="font:500 13px ${FONT};color:#c4cbd8;margin-top:2px">2 waiting. Approve on the vault's own screen, with your security key.</div></div><div style="margin-left:auto;font:500 12px ${FONT};color:#8b95aa">now</div></div>`;
+  await shoot(browser, "desktop", `<img src="${day}" style="position:absolute;inset:0;width:${W}px;height:${H}px;object-fit:cover">${TOPBAR({ pet: petSvg("note", "a", 40), badge: "2" })}${windowFrame(shots["window-security"]!, { x: 70, y: 96, w: 1180, h: 920, title: "Purser Security Center" })}${dock()}${menu}${note}${RENDER_TAG("GNOME with Purser's theme")}`);
+
+  // The login screen (GDM): the wallpaper blurred behind the user list, the Purser logo and banner.
+  await shoot(browser, "login", `<img src="${day}" style="position:absolute;inset:-40px;width:${W + 80}px;height:${H + 80}px;object-fit:cover;filter:blur(28px) brightness(.55) saturate(1.1)">
+    ${TOPBAR({ pet: "", lock: true, clock: "Fri 4 Dec  14:08" })}
+    <div style="position:absolute;left:50%;top:330px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:18px">
+      <div style="width:128px;height:128px;border-radius:64px;background:linear-gradient(135deg,#3d6bff,#34d399);display:grid;place-items:center;font:700 52px ${FONT};color:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.15)">O</div>
+      <div style="font:700 26px ${FONT}">Owner</div>
+      <div style="width:320px;height:44px;border-radius:12px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);display:flex;align-items:center;padding:0 14px;color:rgba(255,255,255,.6);font:500 15px ${FONT}">Password</div>
+      <div style="max-width:560px;text-align:center;font:500 13px ${FONT};color:rgba(243,246,252,.7);padding:10px 16px;border-radius:12px;background:rgba(5,7,13,.45);border:1px solid rgba(157,184,255,.2)">Purser OS Workstation · approvals happen only on the vault screen · test money only</div>
+    </div>
+    <img src="data:image/png;base64,${b64(join(ROOTFS, "usr/share/pixmaps/purser-login-logo.png"))}" style="position:absolute;left:50%;bottom:46px;transform:translateX(-50%);height:60px">${RENDER_TAG("GDM with Purser's logo, banner and background")}`);
+
+  // The lock screen: GNOME's clock over the blurred wallpaper; notifications hidden on the lock screen (dconf, locked).
+  await shoot(browser, "lock", `<img src="${day}" style="position:absolute;inset:-40px;width:${W + 80}px;height:${H + 80}px;object-fit:cover;filter:blur(22px) brightness(.6)">
+    ${TOPBAR({ pet: "", lock: true, clock: "" })}
+    <div style="position:absolute;left:50%;top:250px;transform:translateX(-50%);text-align:center"><div style="font:300 120px ${FONT};letter-spacing:-.03em">14:08</div><div style="font:600 26px ${FONT};margin-top:-6px">Friday 4 December</div></div>
+    <div style="position:absolute;left:50%;bottom:150px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;font:500 15px ${FONT};color:rgba(243,246,252,.75)"><img src="${svgUri(markSvg(26, "lk"))}" width="26" height="26">Locked · the vault stays sealed to this boot · notifications hidden</div>
+    <div style="position:absolute;left:50%;bottom:110px;transform:translateX(-50%);font:500 14px ${FONT};color:rgba(243,246,252,.55)">Click or press a key to unlock</div>${RENDER_TAG("GNOME lock screen with Purser's wallpaper")}`);
+
+  // The trusted prompt on VT 9: what purser-vault-prompt draws for the real vault's request (its own CSS, as a page).
+  const pr = await realPrompt();
+  const v = promptView(pr);
+  const rows = v.rows.map(([k, val]) => `<div style="display:contents"><div style="color:#a3aec4;font-size:17px">${k}</div><div style="font-size:19px;font-weight:600">${val}</div></div>`).join("");
+  await shoot(browser, "approval", `<div style="position:absolute;inset:0;background:linear-gradient(180deg,#05070d,#0a1020)"></div>
+    <div style="position:absolute;left:28px;top:22px;display:flex;align-items:center;gap:10px;font:600 12px JetBrains Mono,monospace;letter-spacing:.2em;color:#8b95aa"><span style="width:9px;height:9px;border-radius:5px;background:#34d399;box-shadow:0 0 12px #34d399"></span>VT 9 · PURSER VAULT · A SESSION OF ITS OWN</div>
+    <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:900px;padding:38px 46px;border-radius:26px;background:rgba(15,23,41,.94);border:1px solid rgba(157,184,255,.24);box-shadow:0 40px 100px rgba(0,0,0,.6)">
+      <div style="font:600 12px JetBrains Mono,monospace;letter-spacing:.3em;color:#8b95aa">PURSER VAULT · TRUSTED SCREEN</div>
+      <div style="font:700 34px ${FONT};margin-top:12px">${v.title}</div>
+      <div style="margin-top:12px;display:inline-flex;align-items:center;gap:12px;padding:10px 16px;border-radius:14px;background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.35)"><span style="font:600 13px ${FONT};color:#a3aec4">Your words</span><span style="font:700 24px ${FONT};color:#34d399;letter-spacing:.02em">${v.phrase}</span></div>
+      <div style="display:grid;grid-template-columns:150px 1fr;gap:10px 20px;margin-top:22px">${rows}</div>
+      <div style="margin-top:22px;font:500 15px ${FONT};color:#a3aec4">Terms SHA-256, computed by the vault from the exact terms</div>
+      <div style="margin-top:6px;font:500 19px JetBrains Mono,monospace;color:#a8c6ff;line-height:1.5">${v.hash.join("<br>")}</div>
+      <div style="margin-top:24px;display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:14px;background:rgba(245,181,68,.08);border:1px solid rgba(245,181,68,.35);font:600 17px ${FONT};color:#f5b544"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#f5b544" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 7a4 4 0 1 1-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0 1 15 7z"/></svg>${v.touch}</div>
+    </div>${RENDER_TAG("purser-vault-prompt on VT 9, the real vault's request")}`);
+
+  // The terminal: Ptyxis with the Purser palette, the prompt's segment, `purser status` and a release dry run.
+  const seg = ansiToHtml(promptSegment(state, NOW, true));
+  const status = ansiToHtml(formatStatus(state, NOW, true));
+  const view = { releases: [{ tag: "v1.7.0", name: "", published: null, prerelease: false, draft: false, url: "", notes: "" }], tags: [{ name: "v1.8.0", sha: "635359b2".padEnd(40, "0") }], ci: [{ workflow: "CI", state: "success" as const, sha: "635359b", at: "", url: "" }] };
+  const dr = dryRun("v1.8.0", view, { sdk: "1.8.0", mcp: "1.7.0" });
+  const green = (t: string) => `<span style="color:#34d399">${t}</span>`, red = (t: string) => `<span style="color:#f87171">${t}</span>`, dim = (t: string) => `<span style="color:#8b95aa">${t}</span>`;
+  const ps = (cwd: string, branch: string) => `<span style="color:#8b95aa">owner@purser</span> ${seg} <span style="color:#a8c6ff"> ${branch}</span> <b>${cwd}</b>\n<span style="color:#6ea8ff">❯</span> `;
+  const term = `${ps("~/Purser/Repository", "purser-os-workstation")}purser status\n${status}\n\n${ps("~/Purser/Repository", "purser-os-workstation")}purser release --dry-run v1.8.0\n${dr.checks.map((c) => `${c.ok ? green("✓") : red("✗")} ${c.name.padEnd(32)} ${dim(c.detail)}`).join("\n")}\n\n${ps("~/Purser/Repository", "purser-os-workstation")}purser kb vault\n<span style="color:#6ea8ff">Vault.md</span>  Vault\n  ${dim("The Purser Vault is a Firecracker microVM on this laptop with the CFO's ML-DSA-65 passkey and notary N2…")}\n<span style="color:#6ea8ff">Decisions/ADR-007 Vault on the laptop.md</span>  ADR-007: the vault on the laptop, behind a VM boundary\n\n${ps("~/Purser/Repository", "purser-os-workstation")}<span style="background:#6ea8ff;color:#05070d"> </span>`;
+  await shoot(browser, "terminal", `<img src="${day}" style="position:absolute;inset:0;width:${W}px;height:${H}px;object-fit:cover;filter:brightness(.8)">${TOPBAR({ pet: petSvg("note", "a", 40), badge: "2" })}
+    <div style="position:absolute;left:210px;top:110px;width:1500px;height:900px;border-radius:14px;overflow:hidden;background:#05070d;box-shadow:0 30px 90px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08);z-index:10">
+      <div style="height:46px;background:#0a1020;display:flex;align-items:center;justify-content:center;font:700 14px ${FONT};border-bottom:1px solid rgba(157,184,255,.1);position:relative">owner@purser: ~/Purser/Repository<div style="position:absolute;left:14px;top:9px;display:flex;gap:8px"><span style="padding:4px 12px;border-radius:8px;background:rgba(110,168,255,.15);font:600 12px ${FONT};color:#cfe0ff">purser</span><span style="padding:4px 12px;border-radius:8px;font:600 12px ${FONT};color:#8b95aa">toolbox</span></div></div>
+      <pre style="margin:0;padding:22px 26px;font:15px/1.6 'JetBrains Mono','DejaVu Sans Mono',monospace;color:#f3f6fc;white-space:pre-wrap">${term}</pre></div>${dock()}${RENDER_TAG("Ptyxis with the Purser palette")}`);
+}
+
+const want = process.argv.slice(2);
+const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--font-render-hinting=none"] });
+try {
+  if (want.includes("--assets")) await assets(browser);
+  if (want.includes("--screens")) {
+    mkdirSync(SCREENS, { recursive: true });
+    const shots = await apps(browser);
+    for (const [k, buf] of Object.entries(shots)) if (!k.startsWith("window-")) writeFileSync(join(SCREENS, `workstation-${k}.png`), buf);
+    await renders(browser, shots);
+  }
+} finally {
+  await browser.close();
+}

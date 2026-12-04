@@ -1,0 +1,13 @@
+#!/bin/bash
+# purser-vault-measure: extend PCR 15 with the SHA-256 of the vault's image (kernel, root disk, and this machine's
+# config disk: the touch key, the three words, the relying party), once per boot,
+# before its seed is unsealed. The seed's TPM policy is PCR 7 + PCR 15 as they stand after this step on this machine,
+# with this vault image; a different image, or a second extend, gives a different PCR 15 and nothing unseals.
+set -euo pipefail
+V=/usr/lib/purser/workstation/vault
+[ ! -e /run/purser-vault/measured ] || { echo "already measured this boot: refusing to extend twice" >&2; exit 1; }
+mkdir -p /run/purser-vault
+if [ ! -f "$V/vmlinux" ] || [ ! -f "$V/rootfs.erofs" ]; then echo "this image has no vault image (placeholder build)" >&2; exit 1; fi
+digest=$(cat "$V/vmlinux" "$V/rootfs.erofs" /etc/purser/workstation/vault-config.erofs | sha256sum | cut -d' ' -f1)
+/usr/lib/systemd/systemd-pcrextend --pcr=15 "purser-vault:$digest"
+printf '%s\n' "$digest" > /run/purser-vault/measured
