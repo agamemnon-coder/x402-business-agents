@@ -40,6 +40,7 @@ import { learnedRefusal } from "../learning/guard.js";
 import { secureTimeRefusal, secureTimes } from "../time/secureClock.js";
 import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
 import { coolingRefusal } from "./payeeCooling.js";
+import { mandateChainGate } from "../ap2/gate.js";
 
 export type ProposalStatus =
   | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "SUPERSEDED"
@@ -630,6 +631,11 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         if (second) throw new Error(`${proposalId}: ${second}`);
         const cooling = coolingRefusal(db, terms as unknown as Record<string, unknown>, clock.waiting);
         if (cooling) throw new Error(`${proposalId}: ${cooling}`);
+        // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
+        // only when its mandate chain verifies here: the agent's attested capability, its intent, Purser's checkout and
+        // payment mandates over exactly these terms, and the CFO's passkey over them (src/ap2/gate.ts; off by default).
+        const chain = mandateChainGate(db, proposalId, String(terms.kind), now);
+        if (chain) throw new Error(`${proposalId}: ${chain}`);
       }
       preconditions(terms);
       if (resume) return { terms };
