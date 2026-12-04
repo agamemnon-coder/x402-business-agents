@@ -641,3 +641,8 @@ c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mld
 c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-noseed.json:generic-api-key:7
 c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-noseed.json:generic-api-key:9
 c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-seed.json:generic-api-key:19
+# Found by the whole-history scan after the pq-prestandard and pq-closeout merges (4 December), checked by hand:
+# src/icc/pqTransport.ts in 6c214e8: a comment naming the TLS key-exchange group X25519MLKEM768, no value.
+6c214e8494c3320293fd22886b896c0d7f3866bb:src/icc/pqTransport.ts:generic-api-key:10
+# src/anchor/rootSeal.ts in c475982: reads a seed field (s.falcon512Round3SecretKey) into a key derivation; no value.
+c4759824fe495379b63494db6314b31a791cd1c5:src/anchor/rootSeal.ts:vault-service-token:167
