@@ -1,0 +1,80 @@
+{
+  "synthetic": true,
+  "warning": "SYNTHETIC: every payment is generated from a seed by src/fraudmodel/synthetic.ts. These figures describe the model on this generator only, not on any company's real payments.",
+  "generated_by": "scripts/anomaly-model-eval.ts",
+  "seeds": [
+    11,
+    23,
+    37,
+    41,
+    59
+  ],
+  "cutoff": "2026-11-01T00:00:00.000Z",
+  "anomalies_per_kind_per_company": 8,
+  "totals": {
+    "normal": 178,
+    "planted": 240,
+    "true_positives": 236,
+    "false_positives": 1,
+    "false_negatives": 4,
+    "true_negatives": 177
+  },
+  "precision": 0.9958,
+  "recall": 0.9833,
+  "false_positive_rate": 0.0056,
+  "recall_by_kind": {
+    "ten_times_amount": 1,
+    "new_account_night_weekend": 1,
+    "split_under_limit": 1,
+    "currency_change": 1,
+    "urgent_new_account": 1,
+    "new_payee_burst": 0.9
+  },
+  "companies": [
+    {
+      "seed": 11,
+      "trained_on": 250,
+      "threshold_bits": 12.19634,
+      "normal": 37,
+      "normal_held": 0,
+      "planted": 48,
+      "planted_held": 46
+    },
+    {
+      "seed": 23,
+      "trained_on": 268,
+      "threshold_bits": 12.143217,
+      "normal": 31,
+      "normal_held": 0,
+      "planted": 48,
+      "planted_held": 46
+    },
+    {
+      "seed": 37,
+      "trained_on": 264,
+      "threshold_bits": 12,
+      "normal": 34,
+      "normal_held": 0,
+      "planted": 48,
+      "planted_held": 48
+    },
+    {
+      "seed": 41,
+      "trained_on": 256,
+      "threshold_bits": 12.460544,
+      "normal": 38,
+      "normal_held": 1,
+      "planted": 48,
+      "planted_held": 48
+    },
+    {
+      "seed": 59,
+      "trained_on": 250,
+      "threshold_bits": 12,
+      "normal": 38,
+      "normal_held": 0,
+      "planted": 48,
+      "planted_held": 48
+    }
+  ]
+}

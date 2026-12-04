@@ -41,6 +41,9 @@ import { secureTimeRefusal, secureTimes } from "../time/secureClock.js";
 import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
 import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine.js";
 import { coolingRefusal } from "./payeeCooling.js";
+import { callbackRefusal } from "./callbackVerify.js";
+import { VOP_HELD, vopHold } from "./vop.js";
+import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
 import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
 import { mandateChainGate } from "../ap2/gate.js";
 
@@ -396,6 +399,20 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
       audit(db, "system", FRAUD_INTEL_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: reported.slice(0, 300) }, now);
       return no(`${p.proposal_id}: ${reported}`, "fraud_intel");
     }
+    // docs/security/fraud-defense.md: Verification of Payee before a first payment to an account or after a change
+    // (src/policy/vop.ts; payee.vop, off by default): a close match (the bank's name shown), a no match, no answer, or
+    // (by policy) "not possible" goes to the CFO. And the company's own anomaly model (src/fraudmodel/; fraud.anomaly_model,
+    // off by default): a score above its threshold goes to the CFO with its reasons. Both only hold; neither approves.
+    const vop = vopHold(db, p, now);
+    if (vop) {
+      audit(db, "system", VOP_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: vop.slice(0, 300) }, now);
+      return no(`${p.proposal_id}: ${vop}`, "vop");
+    }
+    const model = anomalyModelHold(db, p, now);
+    if (model) {
+      audit(db, "system", ANOMALY_MODEL_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: model.slice(0, 300) }, now);
+      return no(`${p.proposal_id}: ${model}`, "anomaly_model");
+    }
     const policy = policyVersion(db, now);
     const approver = "Purser's code";
     db.prepare(
@@ -440,7 +457,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own
@@ -647,6 +664,11 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         if (measured) throw new Error(`${proposalId}: ${measured}`);
         const cooling = coolingRefusal(db, terms as unknown as Record<string, unknown>, clock.waiting);
         if (cooling) throw new Error(`${proposalId}: ${cooling}`);
+        // docs/security/fraud-defense.md: a new or changed payee account is paid nothing until a person's call-back on a
+        // contact from before the change verifies (src/policy/callbackVerify.ts; payee.callback_verify, off by default),
+        // and never while a supplier's denial on its known contact stands.
+        const callback = callbackRefusal(db, terms as unknown as Record<string, unknown>);
+        if (callback) throw new Error(`${proposalId}: ${callback}`);
         // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
         // only when its mandate chain verifies here: the agent's attested capability, its intent, Purser's checkout and
         // payment mandates over exactly these terms, and the CFO's passkey over them (src/ap2/gate.ts; off by default).
