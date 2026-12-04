@@ -177,7 +177,7 @@ export interface DecideArgs {
   signedSha256?: string;
   /** Method passkey: which credential signed, and the hash of the stored assertion; factor: a passkey (the default) or a
    *  security key, which only ever counts as the second key of a high-risk payment (src/policy/secondKey.ts). */
-  passkey?: { credentialId: string; assertionSha256: string; factor?: "passkey" | "security_key"; pqKeyId?: string; pqAlg?: string };
+  passkey?: { credentialId: string; assertionSha256: string; factor?: "passkey" | "security_key" };
 }
 
 /**
@@ -195,8 +195,7 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
   if (args.decision === "APPROVED" && args.method !== "passkey" && db.prepare("SELECT 1 FROM passkeys WHERE status = 'ACTIVE'").get()) {
     throw new Error("a passkey is enrolled: approve with it (Face ID on the phone); a typed hash prefix can only reject");
   }
-  // Hybrid post-quantum approval: the ML-DSA key whose leg came with the signature (verified by the caller) is named in the record too.
-  const passkey = args.passkey && { credential_id: args.passkey.credentialId, assertion_sha256: args.passkey.assertionSha256, ...(args.passkey.pqKeyId ? { pq_key_id: args.passkey.pqKeyId, pq_alg: args.passkey.pqAlg ?? "ML-DSA" } : {}) };
+  const passkey = args.passkey && { credential_id: args.passkey.credentialId, assertion_sha256: args.passkey.assertionSha256 };
   return db.transaction((): ProposalStatus => {
     const p = args.decision === "APPROVED" ? ofSignedKind(get(db, args.proposalId)) : get(db, args.proposalId);
     if (p.status !== "PENDING_APPROVAL") throw new Error(`${p.proposal_id} is ${p.status}, not waiting for approval`);

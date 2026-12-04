@@ -26,7 +26,6 @@ import { approvalHashOf } from "../metal/ownersExecute.js";
 import { passkeyById } from "../passkey/ledger.js";
 import { sealRefusal } from "../passkey/seal.js";
 import { approvalRule, assertionSha256, verifyStoredSignature, type PinnedKey } from "../passkey/storedSignature.js";
-import { storedLegRefusal } from "../passkey/pqLegs.js";
 import { aloneLimitRecord, sourceWords, type AloneRecord } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
 import { BATCH_KIND } from "./batchLines.js";
@@ -34,6 +33,7 @@ import { fourEyes } from "./fourEyes.js";
 import { aloneDecision } from "./withinLimit.js";
 import { signedTwoPeople } from "./usualAmount.js";
 import { personName } from "../lib/personName.js";
+import { pqLegRefusal } from "../passkey/pqLegGuard.js";
 
 interface Proposal { proposal_id: string; kind: string; terms_json: string; terms_sha256: string }
 interface Approval { approved_sha256: string; approver: string; method: string; created_at: string }
@@ -95,10 +95,6 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
       else {
         const v = verifyStoredSignature(response, signed, key, approvalRule(p.kind, s.verified_at));
         why = v.ok ? null : v.reason;
-        // Hybrid post-quantum approval (4 Dec): a passkey that had an ML-DSA-65 approval key when it signed counts only
-        // with that key's leg over these exact terms, verified here too (src/passkey/pqLegs.ts). Never instead of the
-        // passkey's own signature, which was just checked.
-        if (why === null && table === "passkey_assertions") why = storedLegRefusal(db, s, signed, live);
       }
     }
     // Whose key, as four eyes reads a name (src/lib/personName.ts): a person's added key in Purser Cloud is labelled on
@@ -266,7 +262,9 @@ export function approvalSignatureRefusal(db: DB, proposalId: string): string | n
     // adopts exactly that payout, and never sends it again on a stopped key (signerStopped, in the executors).
     const status = (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string }).status;
     const begun = status === "EXECUTING" || status === "EXECUTED" || (status === "FAILED" && payoutUnderWay(db, proposalId) !== null);
-    return passkeyRefusal(db, p, a, !begun);
+    // 4 Dec: once the company bound a post-quantum leg (src/passkey/pqLeg.ts), its stored ML-DSA signature over the same
+    // terms must verify too: the hardware passkey's alone is refused, as the leg's alone is.
+    return passkeyRefusal(db, p, a, !begun) ?? pqLegRefusal(db, proposalId, p.terms_sha256, !begun);
   }
   if (a.method === POLICY_METHOD) {
     const c = policyApprovalCheck(db, proposalId, { signature: true });

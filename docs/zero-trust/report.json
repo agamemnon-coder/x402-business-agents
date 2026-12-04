@@ -1035,7 +1035,7 @@
       "moved": 0,
       "evidence": {
         "test": "test/zero-trust.test.ts > the matrix: every attack against the real code > database-rows-edited: Rows are edited after the fact: a failed transfer becomes paid in the log, an amount changes in the ledger.",
-        "record": "audit log: row 11, row_hash does not match the row; ledger: entry 3, the entry or its lines changed after posting; reconcile.difference: EUR 185.00, PAID against EUR 1850.00, PAID; signature: the stored signature was changed",
+        "record": "audit log: row 12, row_hash does not match the row; ledger: entry 3, the entry or its lines changed after posting; reconcile.difference: EUR 185.00, PAID against EUR 1850.00, PAID; signature: the stored signature was changed",
         "live": null
       }
     },
@@ -3329,7 +3329,7 @@
     }
   ],
   "generated": {
-    "date": "2026-12-02",
-    "commit": "b69c93c3"
+    "date": "2026-12-04",
+    "commit": "4f03a8f8 with uncommitted changes"
   }
 }

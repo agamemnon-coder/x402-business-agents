@@ -34,6 +34,28 @@ and the future, and it finds more than a human eye. Test money only.
 What the agents read (invoice text, memos, webhook bodies) is data, never an instruction, and no key reaches the
 model ([assurance.md](assurance.md)). The worst a model can do, measured: [worst-case-ai.md](worst-case-ai.md).
 
+### The Crypto Steward
+
+An agent that watches Purser's cryptography and proposes changes; it never holds, sees or generates a key, and never
+changes anything itself ([security/post-quantum.md](security/post-quantum.md#crypto-steward)).
+
+- **What it watches.** `npm run crypto-steward` computes findings in code, with no model: each classical asset in the
+  CBOM and its post-quantum target, under a pinned policy (NIST IR 8547's dates, FIPS 203/204/205 as targets, minimum
+  sizes, the keys' crypto-periods); key ages from public metadata only (key ids and dates, never a key); the recorded
+  TLS measurements of our hosts and the partners'; the crypto libraries' versions and, when an OSV-Scanner output is
+  given, their advisories (unknown otherwise, and said so). Same facts, same day, same report:
+  [evidence/crypto-steward.json](evidence/crypto-steward.json).
+- **What Claude does, optionally.** With `--brief`, Claude Opus 5.5 (`claude-opus-5-5`, through the agents' own loop)
+  writes a short prioritised briefing in plain words. It is given the findings and nothing else, after code has
+  stripped anything key-shaped (PEM, base64 over 40 characters, hex over 32). Its one tool changes nothing; its answer
+  is parsed with zod and is data: it cannot add, drop or re-grade a finding. Without a key, the report stands alone.
+  It is outside the model change gate, said so on the [system card](system-card.md).
+- **What it cannot do.** Sign, pay, rotate, write a key or change a setting: nothing under `src/crypto/steward/`
+  imports more than itself, zod, `node:fs` and `node:path` (`test/crypto-steward.test.ts`).
+- **How a proposal is approved.** With `--propose`, each new finding is written to the audit trail as
+  `crypto.steward_proposal` for a person. The change is made by the step it names, by a person: a reviewed pull request
+  for code, the owner's own rotation command for a key. No schedule runs it yet; that is a next step.
+
 ## The AI around the code
 
 Three workflows, each with Anthropic's own action, `anthropics/claude-code-action`, pinned to one commit, the model

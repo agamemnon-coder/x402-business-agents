@@ -130,7 +130,6 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   prepareDb(db, SCHEMA, LEDGER);
   // A post-quantum (ML-DSA) passkey's signature is checked again synchronously by the execution guard, and a Worker
   // cannot load code synchronously: load it here, once per isolate, only for a company that has one enrolled.
-  // A hybrid passkey's ML-DSA-65 approval key (src/passkey/pqLegs.ts) counts here too (hasMlDsaKey asks both).
   if (hasMlDsaKey(db)) await loadPasskeyMlDsa();
   // Before the engine writes a row: the company's signed audit checkpoints, or off as before (./checkpoints.ts). The
   // secrets are read here and nowhere else; the derived key stays in this isolate's memory.
@@ -245,8 +244,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     vaultFile: async (path) => host.vaultFile(path),
     forgetPasskey: async (person) => host.forgetPasskey(person),
     revokeKey: async (a) => host.revokeKey(a),
-    pqKeys: async (person) => host.pqKeys(person),
-    pqKey: async (a) => host.pqKey(a),
+    pqLegStart: async (a) => { const rp = a.rp && rpAllowed(a.rp, own) ? a.rp : { rpId: own.rpId, origin: own.origin }; return host.pqLegStart({ person: a.person, rpId: rp.rpId, origin: rp.origin }); },
+    pqLegFinish: async (a) => host.pqLegFinish(a),
+    pqLegWraps: async (person) => host.pqLegWraps(person),
+    pqLegRevoke: async (a) => host.pqLegRevoke(a),
     samples: async () => host.samples(),
     uploadSample: async (key) => host.uploadSample(key),
     clearHold: async (id) => host.clearHold(id),

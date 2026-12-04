@@ -72,12 +72,6 @@ export interface ProofBundle {
    * and -50 are ML-DSA-44, -65 and -87 (a post-quantum passkey, COSE key type AKP, RFC 9964).
    */
   public_key: { format: "cose"; cose: string; alg: number | null };
-  /**
-   * Hybrid post-quantum approval (4 Dec, src/passkey/pqShared.ts): the ML-DSA leg (alg -50 ML-DSA-87, or -49 ML-DSA-65)
-   * that came with the passkey's signature, when the company's passkey has a post-quantum approval key. Over "purser/approve-pq/v1" ‖ the
-   * terms hash's 32 bytes, with that tag as ML-DSA's context; key_id is SHA-256 of the raw public key. Absent: classical.
-   */
-  pq?: { scheme: "purser/approve-pq/v1"; alg: number; key_id: string; public_key: string; signature: string };
   /** What the engine decided, in its own words. */
   decision: {
     outcome: string;
@@ -152,15 +146,15 @@ function pvCbor(u) {
 }
 // COSE AKP (kty 7, RFC 9964): ML-DSA-44 (alg -48), ML-DSA-65 (-49), ML-DSA-87 (-50): name, public key and signature bytes.
 var PV_ML_DSA = { "-48": ["ML-DSA-44", 1312, 2420], "-49": ["ML-DSA-65", 1952, 3309], "-50": ["ML-DSA-87", 2592, 4627] };
-// An ML-DSA signature (pure ML-DSA; the empty context, or ctx when given): true or false; null when nothing here can check ML-DSA.
-// pvMlDsaVerify(name, publicKey, signature, data, ctx) is what the command line hands in; a browser uses WebCrypto ML-DSA.
-function pvMlDsa(k, sig, data, ctx) {
+// An ML-DSA signature (pure ML-DSA, the empty context): true or false; null when nothing here can check ML-DSA.
+// pvMlDsaVerify(name, publicKey, signature, data) is what the command line hands in; a browser uses WebCrypto ML-DSA.
+function pvMlDsa(k, sig, data) {
   if (sig.length !== k.sigLen) return Promise.resolve(false);
   var given = typeof pvMlDsaVerify === "function" ? pvMlDsaVerify : null;
-  if (given) return Promise.resolve().then(function () { return given(k.name, k.pub, sig, data, ctx); }).then(function (ok) { return ok === true; }, function () { return null; });
+  if (given) return Promise.resolve().then(function () { return given(k.name, k.pub, sig, data); }).then(function (ok) { return ok === true; }, function () { return null; });
   try {
     return crypto.subtle.importKey("raw-public", k.pub, { name: k.name }, false, ["verify"])
-      .then(function (key) { return crypto.subtle.verify(ctx ? { name: k.name, context: ctx } : { name: k.name }, key, sig, data); })
+      .then(function (key) { return crypto.subtle.verify({ name: k.name }, key, sig, data); })
       .then(function (ok) { return ok === true; }, function () { return null; });
   } catch (e) { return Promise.resolve(null); }
 }
@@ -282,27 +276,6 @@ function pvVerify(b) {
       }, function (e) { add("signature", false, e.message); return h; });
     });
   }).then(function (h) {
-    // 4b. Hybrid post-quantum approval: when the file carries the ML-DSA leg, it must verify over the same terms hash,
-    // under its own tag (message and context), with a public key whose SHA-256 is the key id. A file without one is a
-    // classical approval, and says nothing about post-quantum.
-    if (b.pq === undefined) return h;
-    var q = b.pq, PQT = "purser/approve-pq/v1";
-    var qpub = pvIsObj(q) && typeof q.public_key === "string" && B64.test(q.public_key) ? pvB64u(q.public_key) : null;
-    var qsig = pvIsObj(q) && typeof q.signature === "string" && B64.test(q.signature) ? pvB64u(q.signature) : null;
-    var qp = pvIsObj(q) && (q.alg === -50 || q.alg === -49) ? PV_ML_DSA[String(q.alg)] : null;
-    if (!pvIsObj(q) || q.scheme !== PQT || !qp || !qpub || !qsig || typeof q.key_id !== "string" || !HEX.test(q.key_id) || h === null) {
-      add("post-quantum leg", false, "the post-quantum leg is not an ML-DSA-87 (alg -50) or ML-DSA-65 (alg -49) signature under " + PQT + " with its key"); return h;
-    }
-    if (qpub.length !== qp[1]) { add("post-quantum leg", false, "an " + qp[0] + " public key is " + qp[1] + " bytes, not " + qpub.length); return h; }
-    return pvSha(qpub).then(function (kid) {
-      if (pvHex(kid) !== q.key_id) { add("post-quantum leg", false, "the key id is not SHA-256 of the public key"); return h; }
-      return pvMlDsa({ name: qp[0], pub: qpub, sigLen: qp[2] }, qsig, pvConcat(pvUtf8(PQT), pvFromHex(h)), pvUtf8(PQT)).then(function (ok) {
-        add("post-quantum leg", ok === true, ok === null ? qp[0] + " cannot be checked here: this browser has no ML-DSA (WebCrypto); npm run verify-bundle checks it"
-          : qp[0] + " " + (ok ? "verifies" : "does not verify") + " over \"" + PQT + "\" + the terms hash " + pvShort(h) + " (context \"" + PQT + "\") with key " + pvShort(q.key_id) + (ok ? ": hybrid, both legs over the same terms" : ""));
-        return h;
-      });
-    });
-  }).then(function (h) {
     // 5. The engine's decision, each field against what it must equal (fuzzing, 19 Nov: an edited copy showed it
     // passing). The engine makes a bundle only for a payment (paid) or a refusal (refused). It names the signed hash.
     // What was sent is the signed terms, or for a refusal the asked terms (hashed here). A signature over other terms is
@@ -411,10 +384,10 @@ function pvVerify(b) {
 `;
 
 /** An ML-DSA signature, checked with @noble/post-quantum (Node 22 has no WebCrypto ML-DSA): pvMlDsaVerify. */
-async function mlDsaWithNoble(name: string, pub: Uint8Array, sig: Uint8Array, data: Uint8Array, ctx?: Uint8Array): Promise<boolean> {
+async function mlDsaWithNoble(name: string, pub: Uint8Array, sig: Uint8Array, data: Uint8Array): Promise<boolean> {
   const entry = Object.entries(ML_DSA_COSE).find(([, p]) => p.name === name);
   if (!entry || !(await loadPasskeyMlDsa())) throw new Error(`${name} cannot be checked here`);
-  return mlDsaVerifies({ alg: Number(entry[0]), params: entry[1], pub }, data, sig, ctx);
+  return mlDsaVerifies({ alg: Number(entry[0]), params: entry[1], pub }, data, sig);
 }
 
 /** The same text as /verify runs, run here: Node 22 has WebCrypto, TextEncoder and atob as a browser does. */

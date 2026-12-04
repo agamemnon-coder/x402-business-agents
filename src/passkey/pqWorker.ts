@@ -1,34 +1,33 @@
-// The dedicated module Web Worker that holds the post-quantum approval key for the moments it is used (4 Dec). The page
-// runs the passkey's ceremony (only a page can call navigator.credentials) and hands the PRF output to this worker as a
-// transferred buffer, so the page's copy is detached at once; the worker unwraps the seed, signs, zeroes the seed, the
-// secret key and the PRF output, and answers with a signature only. A new key's seed is made here and never leaves:
-// the page gets its public key, id and the challenge its ceremony signs. No DOM, no other script: the worker file is
-// bundled with nothing but src/passkey/pqClient.ts and @noble/post-quantum (scripts/pq-approval-module.ts) and served
-// from Purser Cloud's own origin (/assets/pq-approval-worker.mjs; CSP worker-src 'self', script-src without
-// 'unsafe-eval'). Nothing unwrapped is ever stored, here or anywhere.
+// The dedicated module Web Worker that holds the hybrid post-quantum approval's ML-DSA key for the moments it is used
+// (4 Dec): the default kind of post-quantum leg (src/passkey/pqLeg.ts), a WebAuthn ML-DSA credential that only the
+// hardware passkey's PRF output unlocks (src/passkey/pqClient.ts). The page runs the passkey's ceremonies (only a page
+// can call navigator.credentials) and hands the PRF output to this worker as a transferred buffer, so the page's copy is
+// detached at once; the worker unwraps the seed, signs, zeroes the seed, the secret key and the PRF output, and answers
+// with WebAuthn JSON only. A new leg's seed is made here and leaves only wrapped. No DOM, no other script: the file is
+// bundled with nothing but pqClient.ts and @noble/post-quantum (scripts/pq-approval-worker.ts) and served from Purser
+// Cloud's own origin (/assets/pq-approval-worker.mjs, under a CSP of its own: no network, no script, no eval; the
+// console's CSP: worker-src 'self', no 'unsafe-eval'). Nothing unwrapped is ever stored, here or anywhere.
 //
 // handle() is the whole protocol, so the tests run it in Node exactly as the worker runs it.
 
-import { finishEnrolment, newPqKey, passkeyChallenge, policyBinding, removalBinding, signApproval, signPolicy, signRemoval, toB64u, zeroize, type NewPqKey, type PqKeyRecord } from "./pqClient.js";
+import { bindLeg, createLeg, revokeChallenge, signWithLeg, zeroize, type LegRecord, type NewLeg, type Rp } from "./pqClient.js";
 
 export type PqRequest =
-  | { id: number; op: "new"; credential_id: string; company_id: string; alg?: number }
-  | { id: number; op: "enrol"; handle: string; prf: ArrayBuffer | null }
-  | { id: number; op: "approve"; record: PqKeyRecord; prf: ArrayBuffer | null; signed_sha256: string }
-  | { id: number; op: "removal_binding"; record: PqKeyRecord }
-  | { id: number; op: "remove"; record: PqKeyRecord; prf: ArrayBuffer | null }
-  | { id: number; op: "policy_binding"; company_id: string; on: boolean; version: number }
-  | { id: number; op: "policy"; record: PqKeyRecord; prf: ArrayBuffer | null; on: boolean; version: number }
+  | { id: number; op: "create"; partner: string; challenge: string; rp: Rp; alg?: number }
+  | { id: number; op: "bind"; handle: string; prf: ArrayBuffer | null; company_id: string; previous?: LegRecord }
+  | { id: number; op: "assert"; record: LegRecord; prf: ArrayBuffer | null; challenge: string; rp: Rp }
+  | { id: number; op: "revoke_challenge"; credential_id: string }
   | { id: number; op: "forget"; handle: string };
 
 export type PqResponse = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: string };
 
-/** New keys waiting for their ceremony, by a handle the page holds; each is used once and dropped (its seed zeroed). */
-const pending = new Map<string, NewPqKey>();
-/** A key not finished within this long is dropped and its seed zeroed. */
+/** New legs waiting for their binding ceremony, by a handle the page holds; each is used once and dropped (its seed zeroed). */
+const pending = new Map<string, NewLeg>();
+/** A leg not bound within this long is dropped and its seed zeroed. */
 const PENDING_MS = 3 * 60 * 1000;
 
-const bytesOf = (b: ArrayBuffer | null): Uint8Array | null => (b instanceof ArrayBuffer ? new Uint8Array(b) : null);
+const bytesOf = (b: ArrayBuffer | null | undefined): Uint8Array | null => (b instanceof ArrayBuffer ? new Uint8Array(b) : null);
+const handleOf = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, "0")).join("");
 
 function drop(handle: string): void {
   const k = pending.get(handle);
@@ -36,29 +35,37 @@ function drop(handle: string): void {
   pending.delete(handle);
 }
 
+/** In a worker, the origin it was served from: a leg signs for that origin only (the page cannot name another). */
+function ownOrigin(): string | null {
+  const l = (globalThis as { location?: { origin?: unknown } }).location;
+  return typeof l?.origin === "string" && /^https?:/.test(l.origin) ? l.origin : null;
+}
+function checkRp(rp: Rp): void {
+  const own = ownOrigin();
+  if (own && rp.origin !== own) throw new Error("this worker signs for its own origin only");
+}
+
 /** One request of the page, answered with what it may know: never a seed, a secret key or a PRF output. */
 export async function handle(m: PqRequest): Promise<PqResponse> {
   try {
     switch (m.op) {
-      case "new": {
-        const k = await newPqKey(m.credential_id, m.company_id, m.alg ?? undefined);
-        const h = toB64u(globalThis.crypto.getRandomValues(new Uint8Array(16)));
+      case "create": {
+        checkRp(m.rp);
+        const k = await createLeg({ partner: m.partner, challenge: m.challenge, rp: m.rp, ...(m.alg !== undefined ? { alg: m.alg } : {}) });
+        const h = handleOf();
         pending.set(h, k);
         const t = setTimeout(() => drop(h), PENDING_MS) as unknown as { unref?: () => void };
         t.unref?.();
-        return { id: m.id, ok: true, value: { handle: h, key_id: k.keyId, public_key: toB64u(k.publicKey), binding: k.binding, challenge: toB64u(k.challenge) } };
+        return { id: m.id, ok: true, value: { handle: h, credential_id: k.credentialId, registration: k.registration, spki_sha256: k.spkiSha256, bind_challenge: k.bindChallenge } };
       }
-      case "enrol": {
+      case "bind": {
         const k = pending.get(m.handle);
         pending.delete(m.handle);
         if (!k) { zeroize(bytesOf(m.prf)); throw new Error("this new post-quantum key is gone (it waits three minutes at most); start again"); }
-        return { id: m.id, ok: true, value: await finishEnrolment(k, bytesOf(m.prf)) };
+        return { id: m.id, ok: true, value: await bindLeg(k, bytesOf(m.prf), m.company_id, m.previous) };
       }
-      case "approve": return { id: m.id, ok: true, value: await signApproval(m.record, bytesOf(m.prf), m.signed_sha256) };
-      case "removal_binding": { const binding = await removalBinding(m.record); return { id: m.id, ok: true, value: { binding, challenge: toB64u(await passkeyChallenge(binding)) } }; }
-      case "remove": return { id: m.id, ok: true, value: await signRemoval(m.record, bytesOf(m.prf)) };
-      case "policy_binding": { const binding = await policyBinding(m.on, m.version, m.company_id); return { id: m.id, ok: true, value: { binding, challenge: toB64u(await passkeyChallenge(binding)) } }; }
-      case "policy": return { id: m.id, ok: true, value: await signPolicy(m.record, bytesOf(m.prf), m.on, m.version) };
+      case "assert": checkRp(m.rp); return { id: m.id, ok: true, value: await signWithLeg(m.record, bytesOf(m.prf), m.challenge, m.rp) };
+      case "revoke_challenge": return { id: m.id, ok: true, value: { challenge: await revokeChallenge(m.credential_id) } };
       case "forget": drop(m.handle); return { id: m.id, ok: true, value: null };
       default: return { id: (m as { id: number }).id, ok: false, error: "unknown request" };
     }
@@ -67,7 +74,7 @@ export async function handle(m: PqRequest): Promise<PqResponse> {
   }
 }
 
-/** Tests: how many new keys wait (each with its seed). */
+/** Tests: how many new legs wait (each with its seed). */
 export const pendingKeys = (): number => pending.size;
 
 // In a worker (no window, a postMessage of its own): answer each message.

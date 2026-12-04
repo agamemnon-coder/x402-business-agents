@@ -50,10 +50,6 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "POST /v1/auth/enrol": "passkey.enrolled",
   "POST /v1/engine/passkey/finish": "passkey.enrolled",
   "POST /v1/engine/security-key/finish": "passkey.enrolled",
-  // Hybrid post-quantum approval: a passkey's ML-DSA-65 approval key enrolled or removed (both legs, src/passkey/pqApproval.ts).
-  "POST /v1/engine/passkey/pq": "passkey.enrolled",
-  "POST /v1/engine/passkey/pq/remove": "passkey.removed",
-  "POST /v1/engine/passkey/pq/policy": "policy.change",
   "DELETE /v1/users/{id}/passkeys/{credential}": "passkey.removed",
   "POST /v1/keys": "key.created",
   "DELETE /v1/keys/{id}": "key.revoked",
@@ -97,7 +93,7 @@ const WEBHOOK_ROUTES = new Set(["POST /v1/airwallex/webhook", "POST /v1/connect/
 /** Told to the company's owners (ASVS V2.2.3, V2.5.5): a passkey or a key added or taken away. */
 const TOLD_TO_OWNERS = new Set<SecurityKind>(["passkey.enrolled", "passkey.removed", "key.created", "key.revoked"]);
 /** Routes that tell every owner themselves, with what changed (cloud/src/engine/routes.ts): not told twice here. */
-const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish", "POST /v1/engine/passkey/pq", "POST /v1/engine/passkey/pq/remove", "POST /v1/engine/passkey/pq/policy"]);
+const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
 
 /** What kind of token a request carried (never the token): for an auth failure. */
 function tokenKind(authorization: string | null): string {

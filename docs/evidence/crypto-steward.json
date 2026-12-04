@@ -1,0 +1,240 @@
+{
+  "schema": "purser.crypto-steward/v1",
+  "policy": "purser.crypto-policy/v1 (2026-12-04)",
+  "as_of": "2026-12-04",
+  "sources": {
+    "cbom": "docs/security/cbom.cdx.json",
+    "tls": [
+      "docs/evidence/live-check-2026-12-02/pq-tls.jsonl",
+      "docs/evidence/pq-tls-partners-2026-12-04.json"
+    ],
+    "keys": {
+      "transparency": [
+        "docs/transparency/entries/2026-11-26-rekor-4128274903.json"
+      ]
+    },
+    "advisories": null
+  },
+  "counts": {
+    "critical": 0,
+    "high": 0,
+    "medium": 3,
+    "low": 5,
+    "info": 3
+  },
+  "findings": [
+    {
+      "id": "classical-asset:crypto/algorithm/ecdh-p256",
+      "kind": "classical-asset",
+      "severity": "medium",
+      "subject": "ECDH P-256",
+      "title": "Classical-only asset ECDH P-256; target ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDH P-256 (crypto/algorithm/ecdh-p256), key-agree, classical 128 bits, NIST quantum category 0, used in 1 file(s)",
+        "ECDH P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "ECDH P-256 is fixed by a platform's standard: track it until the Web Push standard (RFC 8291) defines one",
+        "steps": [
+          "Watch for the platform's post-quantum option (ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ]
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/rsa-oaep",
+      "kind": "classical-asset",
+      "severity": "medium",
+      "subject": "RSA-OAEP",
+      "title": "Classical-only asset RSA-OAEP; target ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it",
+      "evidence": [
+        "docs/security/cbom.cdx.json: RSA-OAEP (crypto/algorithm/rsa-oaep), pke, classical 112 bits, NIST quantum category 0, used in 1 file(s)",
+        "RSA-OAEP is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "RSA-OAEP is fixed by an outside party's format: track it until the ICC exchange's format allows it",
+        "steps": [
+          "Watch for the partner's post-quantum option (ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ]
+      }
+    },
+    {
+      "id": "classical-key:transparency:c136f8a24c927af3",
+      "kind": "classical-key",
+      "severity": "medium",
+      "subject": "transparency key c136f8a24c927af3",
+      "title": "transparency key c136f8a24c927af3 signs records meant to last with ECDSA P-256 SHA-256 alone; target ML-DSA-65 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years",
+      "evidence": [
+        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 7 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
+        "a classical signature on a long-lived record can be forged once the algorithm breaks (forgery later)"
+      ],
+      "proposal": {
+        "action": "migrate-algorithm",
+        "summary": "Sign transparency records with a hybrid (ML-DSA-65 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years)",
+        "steps": [
+          "Design the hybrid as the audit checkpoints have it (docs/security/post-quantum.md#hybrid-signatures-on-the-record)",
+          "Land it in a reviewed pull request with a test of the refusal; publish the new public key beside the old one",
+          "Then rotate to the hybrid key (a person, through the key's own rotation command)"
+        ]
+      }
+    },
+    {
+      "id": "below-minimum:crypto/algorithm/sha-1",
+      "kind": "below-minimum",
+      "severity": "low",
+      "subject": "SHA-1",
+      "title": "SHA-1 is below the policy's minimum (hash 256 bits), kept where an outside format fixes it",
+      "evidence": [
+        "docs/security/cbom.cdx.json: SHA-1 (crypto/algorithm/sha-1), hash, classical 63 bits, NIST quantum category 0, used in 4 file(s)",
+        "policy purser.crypto-policy/v1 (2026-12-04): allowed only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
+      ],
+      "proposal": {
+        "action": "confine-use",
+        "summary": "Keep SHA-1 to the outside formats that fix it; no new use",
+        "steps": [
+          "Review each new file the CBOM lists for SHA-1 (npm run cbom -- --check fails until it is listed)",
+          "Refuse a new use that signs or pins anything of Purser's own"
+        ]
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/ecdsa-p256",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "ECDSA P-256",
+      "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 22 file(s)",
+        "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "ECDSA P-256 is fixed by a platform's standard: track it until WebAuthn platforms offer them",
+        "steps": [
+          "Watch for the platform's post-quantum option (ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ]
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/ecdsa-secp256k1",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "ECDSA secp256k1",
+      "title": "Classical-only asset ECDSA secp256k1; target the chain's own post-quantum signature scheme, when the EVM chain has one",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDSA secp256k1 (crypto/algorithm/ecdsa-secp256k1), signature, classical 128 bits, NIST quantum category 0, used in 17 file(s)",
+        "ECDSA secp256k1 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "ECDSA secp256k1 is fixed by the chain: track it until the EVM chain has one",
+        "steps": [
+          "Watch for the chain's post-quantum option (the chain's own post-quantum signature scheme, when the EVM chain has one)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ]
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/ed25519",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "Ed25519",
+      "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 20 file(s)",
+        "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)",
+        "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: a money row's intent, agents' signed offers, Visa TAP and agent identity keys stay Ed25519 alone"
+      ],
+      "proposal": {
+        "action": "migrate-algorithm",
+        "summary": "Extend the ML-DSA-65 hybrid to the uses of Ed25519 it does not cover yet",
+        "steps": [
+          "Decide, per use (a money row's intent, agents' signed offers, Visa TAP and agent identity keys stay Ed25519 alone), whether it must last; pair those that must with ML-DSA-65",
+          "Land it in a reviewed pull request with a test of the refusal (a record that fails either half)",
+          "Run npm run cbom and commit the new CBOM"
+        ]
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/rsa",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "RSA",
+      "title": "Classical-only asset RSA; target ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
+      "evidence": [
+        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 9 file(s)",
+        "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "RSA is fixed by an outside party's format: track it until the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
+        "steps": [
+          "Watch for the partner's post-quantum option (ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ]
+      }
+    },
+    {
+      "id": "key-age-unknown:agent-identity",
+      "kind": "key-age-unknown",
+      "severity": "info",
+      "subject": "agent-identity keys",
+      "title": "No agent-identity key metadata was given: their ages are not measured",
+      "evidence": [
+        "no ledger was read (the identity keys' ids and dates are in the runner's ledger, principal_identity_keys)"
+      ],
+      "proposal": {
+        "action": "measure-key-ages",
+        "summary": "Give the steward the agent-identity keys' public metadata",
+        "steps": [
+          "Run npm run crypto-steward -- --ledger <the runner's KIT11_DB>: it reads key ids, status and dates, never a key"
+        ]
+      }
+    },
+    {
+      "id": "key-age-unknown:checkpoint",
+      "kind": "key-age-unknown",
+      "severity": "info",
+      "subject": "checkpoint keys",
+      "title": "No checkpoint key metadata was given: their ages are not measured",
+      "evidence": [
+        "no checkpoint chain file and no saved GET /v1/audit/checkpoint-keys answer was read (none is committed: the keys live on the runner and in Purser Cloud)"
+      ],
+      "proposal": {
+        "action": "measure-key-ages",
+        "summary": "Give the steward the checkpoint keys' public metadata",
+        "steps": [
+          "Save the answer of GET /v1/audit/checkpoint-keys (public keys only) to a file, or point at the runner's PURSER_CHECKPOINT_FILE",
+          "Run npm run crypto-steward -- --checkpoint-keys <file> (or --checkpoints <file>)"
+        ]
+      }
+    },
+    {
+      "id": "library-advisory-unknown:crypto-libraries",
+      "kind": "library-advisory-unknown",
+      "severity": "info",
+      "subject": "crypto libraries",
+      "title": "Advisories unknown offline for 7 crypto libraries",
+      "evidence": [
+        "@noble/post-quantum 0.7.1, @noble/curves 1.9.1/1.9.7/2.4.0, @noble/hashes 1.8.0/2.4.0, @noble/ciphers 1.3.0/2.4.0, @simplewebauthn/server 14.1.0, viem 2.58.8, http-message-sig 0.3.0: no OSV-Scanner output was given and no OSV database is in the repository; OSV-Scanner checks package-lock.json daily (.github/workflows/osv-scanner.yml)"
+      ],
+      "proposal": {
+        "action": "check-advisories",
+        "summary": "Check the crypto libraries against OSV",
+        "steps": [
+          "Run osv-scanner --format json --lockfile=package-lock.json > osv.json (or take the workflow's output)",
+          "Run npm run crypto-steward -- --osv osv.json"
+        ]
+      }
+    }
+  ]
+}

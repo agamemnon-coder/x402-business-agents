@@ -17,9 +17,7 @@ import { approvedAlternative, createProposal, decide, expireDue, type ProposalRo
 import { codeSha256, openWindow, passkeyById, pendPasskey } from "./ledger.js";
 import { sealRefusal } from "./seal.js";
 import { ML_DSA_COSE } from "./mlDsa.js";
-import { enrolPqKey, removePqKey, setRequireHybrid } from "./pqApproval.js";
-import { pqAlg } from "./pqShared.js";
-import { approvalLeg, carriesPrfOutput, PqLeg, PRF_OUTPUT_SENT, storePqLeg, type LegVerdict } from "./pqLegs.js";
+import { carriesPrfOutput, PRF_OUTPUT_SENT } from "./pqLegGuard.js";
 import { approvalRule, assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
 import { securityKeyById } from "./securityKey.js";
 import { ensureSecondKeyTables, factorsOf, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
@@ -29,8 +27,7 @@ import { deviceBoundOn, enrolmentRefusal, NOT_DEVICE_BOUND } from "../policy/dev
 /** One submission as the relay queued it. Only `ticket` and `body` are used; the body is checked from scratch. */
 export interface InboxItem {
   ticket: string;
-  /** pq_key: a passkey's hybrid post-quantum approval key enrolled or removed (src/passkey/pqApproval.ts). */
-  kind: "assertion" | "registration" | "policy" | "policy_text" | "ask" | "pq_key";
+  kind: "assertion" | "registration" | "policy" | "policy_text" | "ask";
   proposal_id: string | null;
   body: string;
   received_at: string;
@@ -55,8 +52,6 @@ const AssertionBody = z.object({
   line: z.string().regex(/^P-\d{4,}$/).optional(),
   /** The approval page's automation-bias signal (26 Nov): whether "Details" was opened before signing. Not signed. */
   rationale_viewed: z.boolean().optional(),
-  /** Hybrid post-quantum approval (src/passkey/pqLegs.ts): the ML-DSA leg over the same signed hash; required once the passkey has a key. */
-  pq: PqLeg.optional(),
   credential: z.object({
     ...CREDENTIAL,
     response: z.object({
@@ -119,7 +114,7 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
   };
   const body = parse(AssertionBody, item.body);
   if (!body) return refuse("malformed", null, "malformed submission");
-  // The passkey's PRF output unlocks the post-quantum approval key: it never leaves the browser, and is never stored here.
+  // The passkey's PRF output unlocks a post-quantum key (src/passkey/pqLegGuard.ts): it never leaves the browser, never stored here.
   if (carriesPrfOutput(body.credential)) return refuse("prf_output_sent", null, PRF_OUTPUT_SENT);
   const response = body.credential as AuthenticationResponseJSON;
   const sha = assertionSha256(response);
@@ -185,14 +180,9 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
   if (!v.ok) return refuse("bad_signature", p.proposal_id, v.reason);
   // A synced passkey approves nothing where the company requires device-bound approval keys (30 Nov, finding 5).
   if (v.backupEligible && deviceBoundOn(db)) return refuseAudited("not_device_bound", p.proposal_id, NOT_DEVICE_BOUND, pk.credential_id);
-  // Hybrid post-quantum approval (4 Dec): once this passkey has an ML-DSA approval key, its leg over the same signed
-  // hash is needed too, by that key; the passkey's own signature above stays required as ever. A security key is the
-  // second key of a high-risk payment and carries none.
-  const leg: LegVerdict = sk ? { ok: true, key: null } : await approvalLeg(db, pk.credential_id, signedHash, body.pq);
-  if (!leg.ok) return refuseAudited(leg.code, p.proposal_id, leg.reason, pk.credential_id);
 
   const approver = `${pk.label} (${sk ? "security key" : "passkey"} ${pk.credential_id.slice(0, 8)})`;
-  const passkey = { credentialId: pk.credential_id, assertionSha256: sha, factor: sk ? "security_key" as const : "passkey" as const, ...(leg.key ? { pqKeyId: leg.key.key_id, pqAlg: pqAlg(leg.key.alg)?.name ?? "ML-DSA" } : {}) };
+  const passkey = { credentialId: pk.credential_id, assertionSha256: sha, factor: sk ? "security_key" as const : "passkey" as const };
   try {
     return db.transaction((): AssertionOutcome => {
       // Counters only move forward (passkeys that always report 0 stay at 0).
@@ -219,8 +209,6 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
           `INSERT INTO passkey_assertions (assertion_sha256, proposal_id, credential_id, terms_sha256, assertion_json, counter, outcome, verified_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(sha, p.proposal_id, pk.credential_id, p.terms_sha256, JSON.stringify(response), v.newCounter, result === "EXPIRED" ? "TOO_LATE" : "APPROVED", now.toISOString());
-        // The ML-DSA leg beside it, for the execution guard and verify to check again.
-        if (leg.key && body.pq) storePqLeg(db, { assertionSha256: sha, proposalId: p.proposal_id, key: leg.key, signedSha256: signedHash, signature: body.pq.signature }, now);
       }
       if (result === "COSIGNED") {
         // One key of a high-risk payment: the other is still to come (the approval page says which, and why).
@@ -312,7 +300,7 @@ async function processLineRemoval(db: DB, item: InboxItem, p: ProposalRow, line:
   }
 }
 
-const PolicyBody = z.object({ canonical: z.string().max(8192), terms_sha256: z.string().regex(/^[0-9a-f]{64}$/), credential: AssertionBody.shape.credential, pq: PqLeg.optional() });
+const PolicyBody = z.object({ canonical: z.string().max(8192), terms_sha256: z.string().regex(/^[0-9a-f]{64}$/), credential: AssertionBody.shape.credential });
 const POLICY_ID = /^C-[0-9a-f]{8}$/;
 const POLICY_MAX_TTL_MS = 15 * 60 * 1000;
 
@@ -337,7 +325,7 @@ export async function processPolicyRequest(db: DB, item: InboxItem, now = new Da
   const left = Date.parse(terms.expires_at) - now.getTime();
   if (!(left > 0) || left > POLICY_MAX_TTL_MS) return refuse("policy_invalid", "a policy change must expire within 15 minutes");
   const response = body.credential as AuthenticationResponseJSON;
-  const asAssertion: InboxItem = { ...item, kind: "assertion", proposal_id: terms.proposal_id, body: JSON.stringify({ proposal_id: terms.proposal_id, terms_sha256: body.terms_sha256, credential: response, ...(body.pq ? { pq: body.pq } : {}) }) };
+  const asAssertion: InboxItem = { ...item, kind: "assertion", proposal_id: terms.proposal_id, body: JSON.stringify({ proposal_id: terms.proposal_id, terms_sha256: body.terms_sha256, credential: response }) };
   const existing = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(terms.proposal_id) as { terms_sha256: string } | undefined;
   // A resend of the same signed change is answered like any repeated approval; another change may not reuse the id.
   if (existing) return existing.terms_sha256 === body.terms_sha256 ? processAssertion(db, asAssertion, now) : refuse("policy_exists", `${terms.proposal_id} already exists`);
@@ -358,9 +346,6 @@ export async function processPolicyRequest(db: DB, item: InboxItem, now = new Da
   if (unsealed) return refuse("unsealed_passkey", unsealed);
   const v = await verifyApprovalSignature(response, body.terms_sha256, pk);
   if (!v.ok) return refuse("bad_signature", v.reason);
-  // A hybrid passkey's change needs its ML-DSA leg too: checked before anything becomes a proposal.
-  const leg = await approvalLeg(db, pk.credential_id, body.terms_sha256, body.pq);
-  if (!leg.ok) return refuse(leg.code, leg.reason);
   createProposal(db, { terms, createdBy: "human" }, now);
   return processAssertion(db, asAssertion, now);
 }
@@ -408,24 +393,4 @@ export async function processRegistration(db: DB, item: InboxItem, opts: { label
   }
   // Not pinned yet: the person on the runner confirms the fingerprint the phone shows (security review M3).
   return { status: "pending", message: `passkey created, fingerprint ${fingerprint}; it counts once the runner confirms that fingerprint`, credentialId: v.credentialId };
-}
-
-/**
- * A passkey's hybrid post-quantum approval key (src/passkey/pqApproval.ts), from the runner's inbox: { op: "enrol", … }
- * with the passkey's assertion and the ML-DSA proof of possession over the key's binding, or { op: "remove", … }
- * with both legs over the removal's. Nothing unverified is stored or audited.
- */
-export async function processPqKey(db: DB, item: InboxItem, now = new Date()): Promise<{ status: "enrolled" | "removed" | "policy" | "refused"; message: string }> {
-  let raw: unknown;
-  try { raw = JSON.parse(item.body); } catch { raw = null; }
-  const op = raw && typeof raw === "object" ? (raw as { op?: unknown }).op : undefined;
-  if (op !== "enrol" && op !== "remove" && op !== "policy") { countFailure(db, "malformed", now); return { status: "refused", message: "malformed submission" }; }
-  const body = { ...(raw as Record<string, unknown>) };
-  delete body.op;
-  const out = op === "enrol" ? await enrolPqKey(db, body, now) : op === "remove" ? await removePqKey(db, body, now) : await setRequireHybrid(db, body, now);
-  if (!out.ok) { countFailure(db, out.code ?? (op === "enrol" ? "pq_enrol_refused" : op === "remove" ? "pq_remove_refused" : "pq_policy_refused"), now); return { status: "refused", message: out.reason }; }
-  if (op === "policy") return { status: "policy", message: `"require hybrid approvals" is now ${out.policy_on ? "on" : "off"} (signed with both legs of passkey ${out.credential_id.slice(0, 8)})` };
-  return op === "enrol"
-    ? { status: "enrolled", message: `passkey ${out.credential_id.slice(0, 8)} now approves with a post-quantum leg too (ML-DSA key ${out.key_id.slice(0, 8)})` }
-    : { status: "removed", message: `passkey ${out.credential_id.slice(0, 8)}'s post-quantum approval key ${out.key_id.slice(0, 8)} is removed; it approves as a classical passkey` };
 }

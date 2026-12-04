@@ -13,7 +13,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const CBOM_PATH = "docs/security/cbom.cdx.json";
-export const SCAN_ROOTS = ["src", "cloud/src", "worker/src"] as const;
+// 4 Dec: and the Purser PQ Authenticator browser extension (pq-authenticator/src, docs/security/pq-passkey.md).
+export const SCAN_ROOTS = ["src", "cloud/src", "worker/src", "pq-authenticator/src"] as const;
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -83,15 +84,23 @@ export const ASSETS: Asset[] = [
     name: "HKDF-SHA-256", ref: "crypto/algorithm/hkdf-sha-256",
     algorithm: { primitive: "kdf", parameterSetIdentifier: "256", cryptoFunctions: ["keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
     uses: has(/hkdf(?:Sync)?\("sha256"/, /"HKDF"/),
-    usedFor: "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); in the browser's dedicated worker, the key that wraps a hybrid approval key's ML-DSA seed, from the passkey's PRF output (info purser/pq-approval-key/wrap/v1, src/passkey/pqClient.ts)",
+    usedFor: "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); in the console's dedicated worker, the key that wraps the default post-quantum leg's ML-DSA-87 seed, from the hardware passkey's PRF output (info purser/pq-approval-key/wrap/v1, src/passkey/pqClient.ts)",
     quantum: "Symmetric (HMAC-SHA-256 inside): not broken by a known quantum attack. Kept.",
     implementation: "node:crypto and WebCrypto",
+  },
+  {
+    name: "scrypt", ref: "crypto/algorithm/scrypt",
+    algorithm: { primitive: "kdf", parameterSetIdentifier: "N=131072,r=8,p=1", cryptoFunctions: ["keyderive"], classicalSecurityLevel: 0, nistQuantumSecurityLevel: 0 },
+    uses: has(/@noble\/hashes\/scrypt/),
+    usedFor: "the Purser PQ Authenticator's PIN fallback: the key that wraps its vault key from a PIN of 8 characters or more (pq-authenticator/src/core/vault.ts); weaker than the platform passkey's PRF and refused by a company unless allowed",
+    quantum: "A password hash: its strength is the PIN's entropy times scrypt's cost (Grover at most halves the exponent of a guess). Weaker than PRF by design, said so in the signed purser-uv.",
+    implementation: "@noble/hashes 2.4.0 (pinned exactly in pq-authenticator/package.json; MIT; pure JavaScript)",
   },
   {
     name: "AES-256-GCM", ref: "crypto/algorithm/aes-256-gcm", oid: "2.16.840.1.101.3.4.1.46",
     algorithm: { primitive: "ae", parameterSetIdentifier: "256", mode: "gcm", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     uses: (t) => /createCipheriv\("aes-256-gcm"|createDecipheriv\("aes-256-gcm"/.test(t) || (/"AES-GCM"/.test(t) && !/aes128gcm/.test(t)),
-    usedFor: "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and a hybrid approval key's wrapped ML-DSA seed (wrapped and unwrapped only in the browser's dedicated worker under the passkey's PRF output; the server stores it and cannot unwrap, src/passkey/pqClient.ts)",
+    usedFor: "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the default post-quantum leg's wrapped ML-DSA-87 seed (wrapped and unwrapped only in the console's dedicated worker under the passkey's PRF output; the engine keeps it and cannot unwrap it, src/passkey/pqClient.ts)",
     quantum: "Grover's search leaves about 128 bits: fine against harvest-now-decrypt-later for what is sealed at rest. Kept.",
     implementation: "node:crypto and WebCrypto",
   },
@@ -115,8 +124,8 @@ export const ASSETS: Asset[] = [
     name: "ML-DSA-65", ref: "crypto/algorithm/ml-dsa-65", oid: "2.16.840.1.101.3.4.3.18",
     algorithm: { primitive: "signature", parameterSetIdentifier: "65", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
     uses: has(/@noble\/post-quantum\/ml-dsa\.js/),
-    usedFor: "the post-quantum half of hybrid audit checkpoints and signed manifests (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256. And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And the hybrid post-quantum approval (passkey + ML-DSA-87 by default, ML-DSA-65 accepted): a software key made in the browser's dedicated worker, its seed wrapped under the passkey's PRF output, signing every approval beside the passkey (context purser/approve-pq/v1), both legs verified at intake, by the execution guard and by npm run verify (src/passkey/pqLegs.ts)",
-    quantum: "Post-quantum (FIPS 204, module-lattice). On the audit record paired with Ed25519, never alone: a flaw in either is not enough to forge. A passkey is one key, as its platform makes it. A hybrid approval needs the passkey's ES256 and the ML-DSA key's signature over the same terms, never one alone.",
+    usedFor: "the post-quantum half of hybrid audit checkpoints and signed manifests (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256. And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts)",
+    quantum: "Post-quantum (FIPS 204, module-lattice). On the audit record paired with Ed25519, never alone: a flaw in either is not enough to forge. A passkey is one key, as its platform makes it.",
     implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily",
   },
   {
@@ -131,8 +140,8 @@ export const ASSETS: Asset[] = [
     name: "ML-DSA-87", ref: "crypto/algorithm/ml-dsa-87", oid: "2.16.840.1.101.3.4.3.19",
     algorithm: { primitive: "signature", parameterSetIdentifier: "87", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     uses: has(/\bml_dsa87\b/),
-    usedFor: "the hybrid post-quantum approval's default key (passkey + ML-DSA-87): made, unwrapped and used to sign in the browser's dedicated worker, its seed wrapped under the passkey's PRF output; every approval of a hybrid key carries its leg (context purser/approve-pq/v1), verified at intake, by the execution guard and by npm run verify (src/passkey/pqClient.ts, src/passkey/pqLegs.ts). And post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 (src/passkey/mlDsa.ts)",
-    quantum: "Post-quantum (FIPS 204, module-lattice), NIST category 5. In a hybrid approval never alone: the passkey's ES256 and this key's ML-DSA-87 over the same terms. As a passkey: verify only, no platform ships it yet.",
+    usedFor: "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964): verified at enrolment and approval (src/passkey/mlDsa.ts); made and signed by the Purser PQ Authenticator extension as the post-quantum leg beside the hardware passkey, the highest level a page offers (pq-authenticator/src/core/webauthn.ts, src/passkey/pqLeg.ts); and the default kind of that leg, the hybrid post-quantum approval: made, unwrapped (the passkey's PRF) and signed in Purser Cloud's own dedicated Web Worker (src/passkey/pqWorker.ts, pqClient.ts)",
+    quantum: "Post-quantum (FIPS 204, module-lattice), NIST category 5. As the leg it signs beside the ES256 passkey, never alone: both must verify.",
     implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily",
   },
   {
@@ -186,10 +195,10 @@ export const ASSETS: Asset[] = [
   {
     name: "CSPRNG", ref: "crypto/algorithm/csprng",
     algorithm: { primitive: "drbg", cryptoFunctions: ["generate"], nistQuantumSecurityLevel: 0 },
-    uses: has(/\b(?:randomBytes|getRandomValues|randomUUID)\b/),
-    usedFor: "nonces, IVs, challenges, ids, secrets",
-    quantum: "The platform's generator (OpenSSL in Node, BoringSSL in workerd); a quantum computer does not predict it. (Level 0 here means no level claimed.)",
-    implementation: "node:crypto and WebCrypto",
+    uses: has(/\b(?:randomBytes|getRandomValues|randomUUID|randomInt|secureRandom(?:Bytes|Hex|B64u))\b/),
+    usedFor: "nonces, IVs, challenges, ids, secrets; WebAuthn challenges, session tokens, API keys, AES-GCM IVs and signed-request nonces through src/crypto/random.ts (self-tested on first use; test/randomness.test.ts holds the call sites to it and keeps Math.random out of them)",
+    quantum: "The platform's generator (OpenSSL in Node, BoringSSL in workerd); a quantum computer does not predict it, so a quantum RNG would add nothing. (Level 0 here means no level claimed.)",
+    implementation: "WebCrypto crypto.getRandomValues (src/crypto/random.ts) and node:crypto",
   },
   {
     name: "Shamir's Secret Sharing over GF(2^8)", ref: "crypto/algorithm/shamir-gf256",

@@ -2,17 +2,18 @@
 // code, the phone creates a passkey against the window's challenge, and the runner pins the verified public key
 // here. Only the code's hash is stored, and one passkey is active at a time.
 
-import { createHash, createPublicKey, randomBytes, randomInt, type webcrypto } from "node:crypto";
+import { createHash, createPublicKey, randomInt, type webcrypto } from "node:crypto";
 type JsonWebKey = webcrypto.JsonWebKey;
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { checkpointRefusal } from "../audit/checkpointer.js";
+import { secureRandomB64u, secureRandomHex } from "../crypto/random.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { sha256Hex } from "../lib/terms.js";
 import { CODE_ALPHABET, CODE_LENGTH, normalizeCode } from "./code.js";
 import { COSE_KTY_AKP, isAkpKey, mlDsaKeyOf, mlDsaSpki } from "./mlDsa.js";
 import { sealPasskey } from "./seal.js";
-import { defaultHybridPolicyForNewCompany } from "./pqLegs.js";
+import { markNewCompanyHybrid } from "./pqLegGuard.js";
 
 export { normalizeCode };
 
@@ -100,9 +101,9 @@ export function openEnrolment(db: DB, args: { rpId: string; origin: string; repl
     db.prepare("UPDATE passkey_enrolments SET status = 'CLOSED' WHERE status = 'OPEN'").run();
     const code = newCode();
     const window: EnrolmentWindow = {
-      window_id: `E-${randomBytes(4).toString("hex")}`,
-      challenge: randomBytes(32).toString("base64url"),
-      user_id: randomBytes(16).toString("base64url"),
+      window_id: `E-${secureRandomHex(4)}`,
+      challenge: secureRandomB64u(32),
+      user_id: secureRandomB64u(16),
       code_sha256: codeSha256(code)!,
       rp_id: args.rpId,
       origin: args.origin,
@@ -179,9 +180,9 @@ export function spkiSha256OfCose(publicKey: string): string {
  * loads the ML-DSA code before the execution guard, which checks its signature synchronously, may need it.
  */
 export function hasMlDsaKey(db: DB): boolean {
-  // A passkey's hybrid post-quantum approval key (src/passkey/pqLegs.ts) is ML-DSA-65 too.
-  try { if (db.prepare("SELECT 1 FROM pq_approval_keys WHERE status = 'ACTIVE' LIMIT 1").get()) return true; } catch { /* an older ledger: none */ }
-  for (const table of ["passkeys", "security_keys"]) {
+  // A post-quantum leg (src/passkey/pqLeg.ts) is ML-DSA too: the execution guard re-verifies its stored signature
+  // synchronously, so a Worker must have the library loaded for a company with one.
+  for (const table of ["passkeys", "security_keys", "pq_legs"]) {
     let rows: { public_key: string }[];
     try { rows = db.prepare(`SELECT public_key FROM ${table} WHERE status = 'ACTIVE'`).all() as { public_key: string }[]; } catch { continue; }
     for (const r of rows) {
@@ -272,9 +273,9 @@ export function recordPasskey(db: DB, p: NewPasskey, now = new Date(), confirmat
     const label = w.label ?? p.label;
     if (w.adds && db.prepare("SELECT 1 FROM passkeys WHERE status = 'ACTIVE' AND label = ?").get(label)) throw new Error(`${label} already has a passkey`);
     const old = w.adds ? undefined : (db.prepare("SELECT * FROM passkeys WHERE status = 'ACTIVE' AND label = ?").get(label) as PasskeyRow | undefined);
-    // Hybrid post-quantum approval (src/passkey/pqLegs.ts): a new company (its first approval key ever) requires hybrid
-    // approvals from the day it has a post-quantum key; a company that had keys before keeps its setting.
-    if (defaultHybridPolicyForNewCompany(db, now)) audit(db, "system", "pq_policy.require_hybrid_on", null, { how: "new company: on by default; in force once an approval key is hybrid" }, now);
+    // Hybrid post-quantum approval (src/passkey/pqLegGuard.ts): a new company requires hybrid approvals, in force from
+    // its first post-quantum leg; a company that had keys before keeps its setting until its CFO binds one.
+    if (markNewCompanyHybrid(db, now)) audit(db, "system", "pq_policy.require_hybrid_on", null, { how: "new company: on by default; in force from its first post-quantum leg" }, now);
     if (old) {
       db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(old.credential_id);
       audit(db, "system", "passkey.revoked", old.credential_id, { replaced_by: p.credentialId }, now);

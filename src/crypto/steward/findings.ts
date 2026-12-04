@@ -1,0 +1,310 @@
+// The Crypto Steward's deterministic core: findings from facts (src/crypto/steward/facts.ts) and the pinned policy
+// (src/crypto/steward/policy.ts) at a given date. No model, no network, no clock of its own (the date is an argument),
+// no key: the same facts on the same date give the same findings, byte for byte. Each finding carries its evidence and
+// a proposed action; a proposal is something a person decides on, never something this code does.
+
+import type { CbomAsset, KeyFact, LibraryFact, StewardFacts, TlsFact } from "./facts.js";
+import {
+  ALGORITHM_RULES, assetId, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, MINIMUMS, NIST_IR_8547, PQ_TARGETS, POLICY_VERSION, TLS_RULES,
+  type KeyKind,
+} from "./policy.js";
+
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
+export const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "low", "info"];
+
+export type FindingKind =
+  | "classical-asset" | "below-minimum"
+  | "classical-key" | "key-over-age" | "key-age-unknown"
+  | "tls-no-mlkem" | "tls-unmeasured"
+  | "library-advisory" | "library-advisory-unknown" | "library-unpinned";
+
+export type ProposalAction =
+  | "migrate-algorithm" | "track-outside-party" | "confine-use"
+  | "rotate-key" | "measure-key-ages"
+  | "add-pq-tls-host" | "ask-partner-for-ml-kem" | "remeasure-tls"
+  | "update-library" | "pin-library" | "check-advisories";
+
+export interface Proposal {
+  action: ProposalAction;
+  /** One line: what a person would do. */
+  summary: string;
+  /** How, step by step; each step is run by a person or by the existing reviewed command it names. */
+  steps: string[];
+}
+
+export interface Finding {
+  /** Stable: the same subject and kind give the same id on every run. */
+  id: string;
+  kind: FindingKind;
+  severity: Severity;
+  subject: string;
+  title: string;
+  evidence: string[];
+  proposal: Proposal;
+}
+
+const DAY = 86_400_000;
+const days = (from: string, to: Date) => Math.floor((to.getTime() - Date.parse(from)) / DAY);
+
+// --- Algorithms (the CBOM) -------------------------------------------------------------------------------------------
+
+/** Where a quantum-vulnerable algorithm of this classical strength stands under NIST IR 8547 on this date. */
+export function transitionStage(classicalBits: number | null, now: Date): "acceptable" | "deprecated" | "disallowed" {
+  if (now.getTime() >= Date.parse(NIST_IR_8547.disallowedFrom)) return "disallowed";
+  if ((classicalBits ?? 0) < NIST_IR_8547.deprecatedBelowBits && now.getTime() >= Date.parse(NIST_IR_8547.deprecatedFrom)) return "deprecated";
+  return "acceptable";
+}
+
+const PUBLIC_KEY_PRIMITIVES = new Set(["signature", "key-agree", "pke", "kem"]);
+/** Harvest now, decrypt later: what a recording today exposes once the algorithm breaks. */
+const HNDL = new Set(["key-agree", "pke", "kem"]);
+const RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+const atLeast = (a: Severity, b: Severity): Severity => (RANK[a] <= RANK[b] ? a : b);
+
+function assetFindings(assets: readonly CbomAsset[], cbomSource: string, now: Date): Finding[] {
+  const out: Finding[] = [];
+  const byId = new Map(assets.map((a) => [assetId(a.ref), a]));
+  for (const a of assets) {
+    if (a.assetType !== "algorithm" || !a.primitive) continue;
+    const where = `${cbomSource}: ${a.name} (${a.ref}), ${a.primitive}, classical ${a.classicalBits ?? "?"} bits, NIST quantum category ${a.quantumCategory}, used in ${a.occurrences} file(s)`;
+
+    // Below the minimum sizes (a classical weakness, quantum or not).
+    const weakHash = a.primitive === "hash" && (a.classicalBits ?? 0) < MINIMUMS.hashBits / 2;
+    const weakSym = (a.primitive === "ae" || a.primitive === "block-cipher" || a.primitive === "mac") && (a.classicalBits ?? 0) < MINIMUMS.symmetricBits;
+    const weakPk = PUBLIC_KEY_PRIMITIVES.has(a.primitive) && a.classicalBits !== null && a.classicalBits < MINIMUMS.publicKeyBits;
+    if (weakHash || weakSym || weakPk) {
+      const legacy = LEGACY_ALLOWED[assetId(a.ref)];
+      out.push({
+        id: `below-minimum:${a.ref}`, kind: "below-minimum", severity: legacy ? "low" : "high", subject: a.name,
+        title: `${a.name} is below the policy's minimum (${weakHash ? `hash ${MINIMUMS.hashBits} bits` : weakSym ? `symmetric ${MINIMUMS.symmetricBits} bits` : `public key ${MINIMUMS.publicKeyBits} bits`})${legacy ? ", kept where an outside format fixes it" : ""}`,
+        evidence: [where, ...(legacy ? [`policy ${POLICY_VERSION}: allowed ${legacy}`] : [])],
+        proposal: legacy
+          ? { action: "confine-use", summary: `Keep ${a.name} to the outside formats that fix it; no new use`, steps: [`Review each new file the CBOM lists for ${a.name} (npm run cbom -- --check fails until it is listed)`, "Refuse a new use that signs or pins anything of Purser's own"] }
+          : { action: "migrate-algorithm", summary: `Replace ${a.name} with an algorithm at the policy's minimum`, steps: [`Find each use (${a.occurrences} file(s) in the CBOM) and replace it in a reviewed pull request`, "Run npm run cbom and commit the new CBOM"] },
+      });
+    }
+
+    // Quantum-vulnerable public-key algorithms.
+    if (!PUBLIC_KEY_PRIMITIVES.has(a.primitive) || a.quantumCategory >= MINIMUMS.quantumCategory) continue;
+    const rule = ALGORITHM_RULES[assetId(a.ref)];
+    const pair = rule?.hybridWith ? byId.get(rule.hybridWith) : undefined;
+    const paired = !!pair && pair.quantumCategory >= MINIMUMS.quantumCategory && pair.occurrences > 0;
+    const stage = transitionStage(a.classicalBits, now);
+    const owner = rule?.owner ?? "purser";
+    let severity: Severity = HNDL.has(a.primitive) ? "medium" : owner === "purser" && !paired ? "medium" : "low";
+    if (stage === "deprecated") severity = atLeast(severity, "high");
+    if (stage === "disallowed") severity = "critical";
+    const target = rule?.target ?? (HNDL.has(a.primitive) ? PQ_TARGETS.kem : PQ_TARGETS.signature);
+    const stageWords = stage === "acceptable"
+      ? `acceptable under ${NIST_IR_8547.document} until ${(a.classicalBits ?? 0) < NIST_IR_8547.deprecatedBelowBits ? "the end of 2030 (deprecated after), " : ""}the end of 2035 (disallowed after)`
+      : stage === "deprecated" ? `deprecated under ${NIST_IR_8547.document} since 2031, disallowed after 2035` : `disallowed under ${NIST_IR_8547.document} since 2036`;
+    const evidence = [where, `${a.name} is quantum-vulnerable (Shor's algorithm); ${stageWords}`];
+    if (paired) evidence.push(`already paired with ${pair.name} (category ${pair.quantumCategory}) where Purser signs to last${rule?.notCovered ? `; not covered: ${rule.notCovered}` : ""}`);
+    out.push({
+      id: `classical-asset:${a.ref}`, kind: "classical-asset", severity, subject: a.name,
+      title: `${paired ? "Partly classical" : "Classical-only"} asset ${a.name}; target ${target}`,
+      evidence,
+      proposal: owner === "purser"
+        ? {
+          action: "migrate-algorithm",
+          summary: paired ? `Extend the ${pair.name} hybrid to the uses of ${a.name} it does not cover yet` : `Move ${a.name} to ${target}`,
+          steps: [
+            paired && rule?.notCovered ? `Decide, per use (${rule.notCovered}), whether it must last; pair those that must with ${pair.name}` : `Design the hybrid (${target}) for each of the ${a.occurrences} file(s) the CBOM lists`,
+            "Land it in a reviewed pull request with a test of the refusal (a record that fails either half)",
+            "Run npm run cbom and commit the new CBOM",
+          ],
+        }
+        : {
+          action: "track-outside-party",
+          summary: `${a.name} is fixed by ${owner === "platform" ? "a platform's standard" : owner === "chain" ? "the chain" : "an outside party's format"}: track it until ${target.replace(/^.*?, when /, "")}`,
+          steps: [`Watch for the ${owner}'s post-quantum option (${target})`, "When it ships, propose the migration in a reviewed pull request", "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"],
+        },
+    });
+  }
+  return out;
+}
+
+// --- Keys ------------------------------------------------------------------------------------------------------------
+
+const QUANTUM_SAFE_ALG = /ML-DSA|SLH-DSA|ML-KEM/i;
+
+function keyFindings(keys: readonly KeyFact[], sources: StewardFacts["keySources"], now: Date): Finding[] {
+  const out: Finding[] = [];
+  for (const k of keys) {
+    if (k.retired) continue;
+    const rule = KEY_RULES[k.kind];
+    const age = days(k.firstSeen, now);
+    const subject = `${k.kind} key ${k.keyId}`;
+    const evidence = [`${k.source}: ${subject}, ${k.algorithm}, first seen ${k.firstSeen.slice(0, 10)}, ${age} day(s) old; crypto-period ${rule.maxAgeDays} days (docs/security/key-management.md)`];
+    if (age > rule.maxAgeDays || age > rule.maxAgeDays - KEY_WARN_DAYS) {
+      const over = age > rule.maxAgeDays;
+      out.push({
+        id: `key-over-age:${k.kind}:${k.keyId}`, kind: "key-over-age", severity: over ? "high" : "medium", subject,
+        title: over ? `${subject} is older than ${rule.maxAgeDays} days (${age}): propose rotation` : `${subject} reaches its ${rule.maxAgeDays}-day crypto-period in ${rule.maxAgeDays - age} day(s): plan its rotation`,
+        evidence,
+        proposal: {
+          action: "rotate-key", summary: `Rotate the ${k.kind} key ${k.keyId}`,
+          steps: [`The owner rotates it with ${rule.rotateWith}`, "Its execution is a separate, deterministic step a person approves; the steward rotates nothing", "Run npm run crypto-steward again: the finding goes when the new key is seen"],
+        },
+      });
+    }
+    if (rule.longLived && !QUANTUM_SAFE_ALG.test(k.algorithm)) {
+      out.push({
+        id: `classical-key:${k.kind}:${k.keyId}`, kind: "classical-key", severity: "medium", subject,
+        title: `${subject} signs records meant to last with ${k.algorithm} alone; target ${PQ_TARGETS.longLivedSignature}`,
+        evidence: [...evidence, "a classical signature on a long-lived record can be forged once the algorithm breaks (forgery later)"],
+        proposal: {
+          action: "migrate-algorithm", summary: `Sign ${k.kind} records with a hybrid (${PQ_TARGETS.longLivedSignature})`,
+          steps: ["Design the hybrid as the audit checkpoints have it (docs/security/post-quantum.md#hybrid-signatures-on-the-record)", "Land it in a reviewed pull request with a test of the refusal; publish the new public key beside the old one", "Then rotate to the hybrid key (a person, through the key's own rotation command)"],
+        },
+      });
+    }
+  }
+  for (const kind of ["checkpoint", "agent-identity"] as const satisfies readonly KeyKind[]) {
+    if (sources[kind]?.length) continue;
+    out.push({
+      id: `key-age-unknown:${kind}`, kind: "key-age-unknown", severity: "info", subject: `${kind} keys`,
+      title: `No ${kind} key metadata was given: their ages are not measured`,
+      evidence: [kind === "checkpoint" ? "no checkpoint chain file and no saved GET /v1/audit/checkpoint-keys answer was read (none is committed: the keys live on the runner and in Purser Cloud)" : "no ledger was read (the identity keys' ids and dates are in the runner's ledger, principal_identity_keys)"],
+      proposal: {
+        action: "measure-key-ages", summary: `Give the steward the ${kind} keys' public metadata`,
+        steps: kind === "checkpoint"
+          ? ["Save the answer of GET /v1/audit/checkpoint-keys (public keys only) to a file, or point at the runner's PURSER_CHECKPOINT_FILE", "Run npm run crypto-steward -- --checkpoint-keys <file> (or --checkpoints <file>)"]
+          : ["Run npm run crypto-steward -- --ledger <the runner's KIT11_DB>: it reads key ids, status and dates, never a key"],
+      },
+    });
+  }
+  return out;
+}
+
+// --- TLS -------------------------------------------------------------------------------------------------------------
+
+function tlsFindings(tls: readonly TlsFact[], now: Date): Finding[] {
+  const out: Finding[] = [];
+  const latest = new Map<string, TlsFact>();
+  for (const t of tls) {
+    const seen = latest.get(t.host);
+    if (!seen || t.at > seen.at) latest.set(t.host, t);
+  }
+  const hosts = [
+    ...TLS_RULES.ownHosts.map((host) => ({ host, partner: null as string | null })),
+    ...TLS_RULES.partnerHosts.map((p) => ({ host: p.host, partner: p.partner as string | null })),
+  ];
+  for (const { host, partner } of hosts) {
+    const t = latest.get(host);
+    const who = partner ? `partner host ${host} (${partner})` : `our host ${host}`;
+    if (!t) {
+      out.push({
+        id: `tls-unmeasured:${host}`, kind: "tls-unmeasured", severity: partner ? "medium" : "high", subject: host,
+        title: `${who}: its key exchange has never been measured for ${TLS_RULES.group}`,
+        evidence: ["no line for it in docs/evidence/**/pq-tls*.jsonl"],
+        proposal: partner
+          ? { action: "add-pq-tls-host", summary: `Add ${host} to the PQ TLS check`, steps: [`Run npm run pq-tls-check -- --json ${host} and commit its line under docs/evidence/`, "If it should be watched nightly, add it in a reviewed pull request (scripts/pq-tls-check.ts; .github/workflows/pq-tls.yml)", "No secret is needed: the check sends one GET of a public page"] }
+          : { action: "remeasure-tls", summary: `Measure ${host}`, steps: ["Run npm run pq-tls-check -- --json and commit the lines under docs/evidence/"] },
+      });
+      continue;
+    }
+    const age = days(t.at, now);
+    const evidence = [`${t.source}: ${host} ${t.result} on ${t.at.slice(0, 10)} (${age} day(s) ago)`];
+    if (t.result === "classical") {
+      out.push({
+        id: `tls-no-mlkem:${host}`, kind: "tls-no-mlkem", severity: partner ? "medium" : "high", subject: host,
+        title: `${who} offers no ML-KEM: traffic to it could be recorded now and opened later`,
+        evidence,
+        proposal: partner
+          ? { action: "ask-partner-for-ml-kem", summary: `Ask ${partner} when ${host} will offer ${TLS_RULES.group}`, steps: [`Write to ${partner} (a person)`, "Record the answer beside the measurement; measure again when they say it is on"] }
+          : { action: "remeasure-tls", summary: `Find why ${host} no longer negotiates ${TLS_RULES.group}`, steps: ["Check the host's TLS settings at Cloudflare (a person)", "Run npm run pq-tls-check -- --json and commit the line"] },
+      });
+    } else if (t.result === "unmeasured" || age > TLS_RULES.maxAgeDays) {
+      out.push({
+        id: `tls-unmeasured:${host}`, kind: "tls-unmeasured", severity: "low", subject: host,
+        title: t.result === "unmeasured" ? `${who}: the last check could not measure it` : `${who}: its last measurement is ${age} days old (more than ${TLS_RULES.maxAgeDays})`,
+        evidence,
+        proposal: { action: "remeasure-tls", summary: `Measure ${host} again`, steps: [`Run npm run pq-tls-check -- --json ${host} and commit the line under docs/evidence/`] },
+      });
+    }
+  }
+  return out;
+}
+
+// --- Libraries -------------------------------------------------------------------------------------------------------
+
+function libraryFindings(libs: readonly LibraryFact[], advisorySource: string | null): Finding[] {
+  const out: Finding[] = [];
+  for (const l of libs) {
+    const rule = LIBRARY_RULES.find((r) => r.name === l.name)!;
+    const evidence = [`package-lock.json: ${l.name} ${l.versions.join(", ") || "(not installed)"}${l.wanted ? `; package.json asks for ${l.wanted}` : ""} (${rule.why})`];
+    if (l.advisories?.length) {
+      out.push({
+        id: `library-advisory:${l.name}`, kind: "library-advisory", severity: "high", subject: l.name,
+        title: `${l.name} has an advisory: ${l.advisories.join(", ")}`,
+        evidence: [...evidence, `advisories from ${advisorySource ?? "docs/security/vex/purser.openvex.json"}`],
+        proposal: { action: "update-library", summary: `Update ${l.name} to a version without ${l.advisories.join(", ")}`, steps: ["Read the advisory and whether Purser's use reaches it", "Update it in a reviewed pull request (lockfile and tests), or record a VEX statement if it does not apply"] },
+      });
+    }
+    if (rule.pinExactly && l.wanted && !/^\d+\.\d+\.\d+$/.test(l.wanted)) {
+      out.push({
+        id: `library-unpinned:${l.name}`, kind: "library-unpinned", severity: "low", subject: l.name,
+        title: `${l.name} is not pinned exactly in package.json (${l.wanted})`, evidence,
+        proposal: { action: "pin-library", summary: `Pin ${l.name} to one version`, steps: ["Set the exact version in package.json in a reviewed pull request"] },
+      });
+    }
+  }
+  const unknown = libs.filter((l) => l.advisories === null);
+  if (unknown.length) {
+    out.push({
+      id: "library-advisory-unknown:crypto-libraries", kind: "library-advisory-unknown", severity: "info", subject: "crypto libraries",
+      title: `Advisories unknown offline for ${unknown.length} crypto librar${unknown.length === 1 ? "y" : "ies"}`,
+      evidence: [`${unknown.map((l) => `${l.name} ${l.versions.join("/")}`).join(", ")}: no OSV-Scanner output was given and no OSV database is in the repository; OSV-Scanner checks package-lock.json daily (.github/workflows/osv-scanner.yml)`],
+      proposal: { action: "check-advisories", summary: "Check the crypto libraries against OSV", steps: ["Run osv-scanner --format json --lockfile=package-lock.json > osv.json (or take the workflow's output)", "Run npm run crypto-steward -- --osv osv.json"] },
+    });
+  }
+  return out;
+}
+
+// --- The report ------------------------------------------------------------------------------------------------------
+
+export interface StewardReport {
+  schema: "purser.crypto-steward/v1";
+  policy: string;
+  /** The day the findings are computed for (UTC). */
+  as_of: string;
+  sources: { cbom: string; tls: string[]; keys: Partial<Record<KeyKind, string[]>>; advisories: string | null };
+  counts: Record<Severity, number>;
+  findings: Finding[];
+}
+
+export function computeFindings(facts: StewardFacts, now: Date): Finding[] {
+  const all = [
+    ...assetFindings(facts.cbom.assets, facts.cbom.source, now),
+    ...keyFindings(facts.keys, facts.keySources, now),
+    ...tlsFindings(facts.tls, now),
+    ...libraryFindings(facts.libraries, facts.advisorySource),
+  ];
+  return all.sort((a, b) => RANK[a.severity] - RANK[b.severity] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** The whole report for one day: deterministic (no clock read here; `now` is the caller's). */
+export function buildReport(facts: StewardFacts, now: Date): StewardReport {
+  const findings = computeFindings(facts, now);
+  const counts = Object.fromEntries(SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length])) as Record<Severity, number>;
+  return {
+    schema: "purser.crypto-steward/v1", policy: POLICY_VERSION, as_of: now.toISOString().slice(0, 10),
+    sources: { cbom: facts.cbom.source, tls: [...new Set(facts.tls.map((t) => t.source))].sort(), keys: facts.keySources, advisories: facts.advisorySource },
+    counts, findings,
+  };
+}
+
+/** The report as plain text, for the terminal. */
+export function formatReport(r: StewardReport): string {
+  const L = [`Crypto Steward, ${r.as_of} (${r.policy})`, `${r.findings.length} finding(s): ${SEVERITIES.map((s) => `${r.counts[s]} ${s}`).join(", ")}`, ""];
+  for (const f of r.findings) {
+    L.push(`[${f.severity.toUpperCase()}] ${f.title}`, `  id: ${f.id}`);
+    for (const e of f.evidence) L.push(`  evidence: ${e}`);
+    L.push(`  proposal (${f.proposal.action}): ${f.proposal.summary}`);
+    for (const s of f.proposal.steps) L.push(`    - ${s}`);
+    L.push("");
+  }
+  L.push("Proposals only: the steward changes nothing, holds no key and rotates nothing. A person approves each proposal through the step it names.");
+  return L.join("\n");
+}

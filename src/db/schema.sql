@@ -253,43 +253,6 @@ CREATE TABLE IF NOT EXISTS passkey_assertions (
   verified_at TEXT NOT NULL
 );
 
--- Hybrid post-quantum approval (passkey + ML-DSA-87 or -65; src/passkey/pqApproval.ts): an ML-DSA key the browser made and
--- wrapped (AES-256-GCM) under a key from the passkey's PRF output. Only its public key and the wrapped seed are here;
--- the seed and the PRF output never reach the server. Once a passkey has one ACTIVE, nothing it signs approves without
--- the ML-DSA leg; it is removed only by a request both legs signed.
-CREATE TABLE IF NOT EXISTS pq_approval_keys (
-  key_id TEXT PRIMARY KEY,                -- SHA-256 of the raw ML-DSA public key, hex; never reused
-  credential_id TEXT NOT NULL REFERENCES passkeys(credential_id),
-  company_id TEXT NOT NULL,
-  alg INTEGER NOT NULL CHECK (alg IN (-49, -50)),   -- ML-DSA-65 or ML-DSA-87 (the default)
-  version INTEGER NOT NULL CHECK (version = 1),
-  public_key TEXT NOT NULL,               -- base64url, FIPS 204 pkEncode (2592 or 1952 bytes)
-  wrapped_seed TEXT NOT NULL,             -- base64url, AES-256-GCM ciphertext and tag (48 bytes)
-  iv TEXT NOT NULL,                       -- base64url, 12 bytes
-  enrol_assertion_json TEXT NOT NULL,     -- the passkey's assertion over the enrolment binding
-  pop_signature TEXT NOT NULL,            -- the ML-DSA proof of possession over the same binding
-  enrolled_at TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'REVOKED')),
-  revoked_at TEXT,
-  removal_json TEXT                       -- the hybrid-signed removal: both legs
-);
-CREATE UNIQUE INDEX IF NOT EXISTS one_active_pq_key_per_passkey ON pq_approval_keys(credential_id) WHERE status = 'ACTIVE';
--- The ML-DSA leg of each passkey approval it went with (passkey_assertions.assertion_sha256), kept so the execution
--- guard and `npm run verify` check it again.
-CREATE TABLE IF NOT EXISTS pq_approval_signatures (
-  assertion_sha256 TEXT PRIMARY KEY,
-  proposal_id TEXT NOT NULL,
-  key_id TEXT NOT NULL REFERENCES pq_approval_keys(key_id),
-  signed_sha256 TEXT NOT NULL,
-  signature TEXT NOT NULL,
-  verified_at TEXT NOT NULL
-);
--- The company's id in every hybrid binding and wrapping (random, made once per ledger).
--- And the company's "require hybrid approvals" (src/passkey/pqLegs.ts): null (an existing company: off until every key is
--- hybrid), 1 on, 0 off; its version (each change both legs sign names the next); armed_at: its first post-quantum key.
-CREATE TABLE IF NOT EXISTS pq_company (one INTEGER PRIMARY KEY CHECK (one = 1), company_id TEXT NOT NULL, created_at TEXT NOT NULL,
-  require_hybrid INTEGER CHECK (require_hybrid IN (0, 1)), require_version INTEGER NOT NULL DEFAULT 0, require_since TEXT, require_how TEXT, armed_at TEXT);
-
 CREATE TABLE IF NOT EXISTS refunds (
   refund_id INTEGER PRIMARY KEY,
   sale_id INTEGER NOT NULL UNIQUE REFERENCES sales(sale_id),

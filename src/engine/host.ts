@@ -41,10 +41,8 @@ import { fromCents } from "../lib/money.js";
 import { confirmPasskey, activePasskey, openEnrolment, passkeyById, pendingPasskeys } from "../passkey/ledger.js";
 import { sealRefusal } from "../passkey/seal.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
-import { activePqKey, approvalKeyKinds, enrolPqKey, hybridPolicy, pqKeyRecords, pqVerifies, removePqKey, setRequireHybrid, type HybridPolicy } from "../passkey/pqApproval.js";
-import { PQ_APPROVE_TAG } from "../passkey/pqShared.js";
-import { loadPasskeyMlDsa } from "../passkey/mlDsa.js";
 import { finishSecurityKey, startSecurityKey } from "../passkey/securityKey.js";
+import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { policyValue } from "../policy/rules.js";
@@ -439,9 +437,7 @@ export class EngineHost {
   async status(): Promise<{
     mode: "test_money"; passkey: { credential_id: string; label: string } | null; balances: Record<string, string>; chains: { audit: boolean; ledger: boolean };
     /** Every active approval key: whose (the host's id for the person), how it was authorised, and until when it cools off. */
-    passkeys: { credential_id: string; label: string; person: string | null; how: KeyHow; cooling_until: string | null; kind: "hybrid" | "classical"; kind_words: string }[];
-    /** Hybrid post-quantum approval: the company's "require hybrid approvals" (on, armed, in force, how, since, version). */
-    require_hybrid: HybridPolicy;
+    passkeys: { credential_id: string; label: string; person: string | null; how: KeyHow; cooling_until: string | null }[];
     /** Who reads the next document: Claude (when the caps allow it), or the parser. */
     reader: "claude" | "parser";
     /** Who decides: the payables agents with Claude (when Claude may be asked), or code (task A6). */
@@ -458,6 +454,10 @@ export class EngineHost {
     audit_checkpoints: CheckpointHealth;
     /** The CFO's cancel window (src/policy/cooldown.ts, 30 Nov): its minutes (0: off) and the approved payments waiting in it. */
     cancel_window: { minutes: number; waiting: { proposal_id: string; not_before: string }[]; held: ConfirmationHold[] };
+    /** 4 Dec: the post-quantum legs bound to approval keys (src/passkey/pqLeg.ts), and whether every approval needs one. */
+    pq?: { required: boolean; legs: ReturnType<typeof activeLegs> };
+    /** 4 Dec, the hybrid post-quantum approval's default: the company's "require hybrid approvals" (on, in force, how, since). */
+    require_hybrid: ReturnType<typeof hybridPolicyOf>;
   }> {
     const { db, rails } = this.deps;
     const pk = activePasskey(db);
@@ -470,14 +470,13 @@ export class EngineHost {
       LEFT JOIN engine_passkey_trust t ON t.credential_id = k.credential_id WHERE k.status = 'ACTIVE' ORDER BY k.enrolled_at, k.credential_id`).all() as
       { credential_id: string; label: string; person: string | null; how: KeyHow | null; cooling_until: string | null }[])
       .map((k) => ({ credential_id: k.credential_id, label: k.label, person: k.person, how: k.how ?? "first", cooling_until: k.cooling_until && Date.parse(k.cooling_until) > now.getTime() ? k.cooling_until : null }));
-    // Hybrid post-quantum approval (src/passkey/pqLegs.ts): each key says whether it approves with an ML-DSA leg too.
-    const kinds = new Map(approvalKeyKinds(db).map((k) => [k.credential_id, k]));
-    const labelled = keys.map((k) => ({ ...k, kind: kinds.get(k.credential_id)?.kind ?? "classical" as const, kind_words: kinds.get(k.credential_id)?.words ?? "" }));
     return {
       mode: "test_money",
       passkey: pk ? { credential_id: pk.credential_id, label: pk.label } : null,
-      passkeys: labelled,
-      require_hybrid: hybridPolicy(db),
+      ...(pqRequired(db) ? { pq: { required: true, legs: activeLegs(db) } } : {}),
+      // Each approval key says whether it is hybrid (a post-quantum leg bound) or classical (no post-quantum leg).
+      passkeys: keys.map((k) => { const l = activeLegOf(db, k.credential_id); return { ...k, kind: l ? "hybrid" as const : "classical" as const, kind_words: l ? legLabel(l) : CLASSICAL_LABEL }; }),
+      require_hybrid: hybridPolicyOf(db),
       balances: Object.fromEntries(Object.entries(balances).map(([currency, b]) => [currency, fromCents(b?.availableCents ?? 0)])),
       chains: { audit: verifyAuditChain(db).ok, ledger: verifyLedger(db).ok },
       reader: claude.on ? "claude" : "parser", agents: claude.on && this.deps.claude?.agents ? "live" : "code", spent_micros: claude.spent_micros ?? claudeCost(db, 0), cap_micros: claude.cap_micros,
@@ -1003,6 +1002,42 @@ export class EngineHost {
     });
   }
 
+  /**
+   * 4 Dec: binds a post-quantum leg (src/passkey/pqLeg.ts) to the signed-in person's own hardware approval key: the
+   * window first, then the new ML-DSA credential with both keys' signatures over the binding (and an active leg's vouch
+   * while one is active). From then on this company's approvals need both signatures.
+   */
+  pqLegStart(a: { person: string; rpId: string; origin: string }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[] } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const partner = this.keysOf(a.person)[0];
+      if (!partner) return { ok: false, reason: "add your approval passkey first: the post-quantum key is bound to it" };
+      try {
+        return { ok: true, partner: partner.credential_id, ...startPqLeg(this.deps.db, { partner: partner.credential_id, rpId: a.rpId, origin: a.origin }, this.now()) };
+      } catch (e) { return { ok: false, reason: message(e) }; }
+    });
+  }
+
+  pqLegFinish(a: { person: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; wrap?: unknown }): Promise<PqLegFinished> {
+    return this.act(async () => {
+      const partner = this.keysOf(a.person)[0];
+      if (!partner) return { ok: false, reason: "add your approval passkey first: the post-quantum key is bound to it" };
+      return finishPqLeg(this.deps.db, { partner: partner.credential_id, credential: a.credential, partner_binding: a.partner_binding, pq_binding: a.pq_binding, ...(a.vouch !== undefined ? { vouch: a.vouch } : {}), ...(a.wrap !== undefined ? { wrap: a.wrap } : {}) }, this.now());
+    });
+  }
+
+  /**
+   * The hybrid post-quantum approval's default kind of leg (src/passkey/pqWorker.ts): the signed-in person's worker legs
+   * with their wrapped seeds, which only their passkey's PRF output opens, and the company's id every wrapping names.
+   */
+  pqLegWraps(person: string): Promise<ReturnType<typeof legWraps>> {
+    return this.act(async () => legWraps(this.deps.db, this.keysOf(person).map((k) => k.credential_id), this.now()));
+  }
+
+  /** Removes a post-quantum leg, only with its own signature; the company keeps requiring one. */
+  pqLegRevoke(a: { credential_id: string; assertion: unknown }): Promise<{ ok: true; revoked: string } | { ok: false; reason: string }> {
+    return this.act(async () => revokePqLeg(this.deps.db, a, this.now()));
+  }
+
   /** How a key was authorised and until when it may not approve (none recorded: a key from before, or the first). */
   private trustOf(credentialId: string): { how: KeyHow; by: string | null; cooling_until: string | null } | null {
     this.deps.db.exec(PASSKEY_TRUST);
@@ -1159,34 +1194,11 @@ export class EngineHost {
   }
 
   /**
-   * Hybrid post-quantum approval (src/passkey/pqApproval.ts): what the signed-in person's page needs to unwrap and use
-   * their keys' ML-DSA approval keys (the wrapped seeds, which only their passkey's PRF opens), and the company's id
-   * that every binding carries. Never a seed: the engine has none.
-   */
-  pqKeys(person: string): Promise<ReturnType<typeof pqKeyRecords>> {
-    return this.act(async () => pqKeyRecords(this.deps.db, this.keysOf(person).map((k) => k.credential_id), this.now()));
-  }
-
-  /**
-   * Enrols (op enrol) or removes (op remove) the post-quantum approval key of one of `person`'s own approval keys: both
-   * legs verified by the engine (enrolPqKey, removePqKey). Another person's key is refused.
-   */
-  pqKey(a: { person: string; op: "enrol" | "remove" | "policy"; body: Record<string, unknown> }): Promise<{ ok: true; key_id: string; credential_id: string; policy_on?: boolean } | { ok: false; reason: string }> {
-    return this.act(async () => {
-      const { db } = this.deps;
-      const id = (a.body.credential as { id?: unknown } | undefined)?.id;
-      if (typeof id !== "string" || !this.keysOf(a.person).some((k) => k.credential_id === id)) return { ok: false as const, reason: "only your own active approval key can enrol or remove its post-quantum key, or sign the company's \"require hybrid approvals\"; nothing changed" };
-      const out = a.op === "enrol" ? await enrolPqKey(db, a.body, this.now()) : a.op === "remove" ? await removePqKey(db, a.body, this.now()) : await setRequireHybrid(db, a.body, this.now());
-      return out.ok ? out : { ok: false as const, reason: out.reason };
-    });
-  }
-
-  /**
    * A passkey's signature over a proposal's exact terms. Verified by the engine; only when it approves does the
    * executor run, on the host's rails, and then the payment is followed, booked, archived and fed. An error of the
    * executor or of what follows comes back in settled.error; the approval stays.
    */
-  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; pq?: unknown; hold?: boolean }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
+  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
@@ -1210,9 +1222,15 @@ export class EngineHost {
         return { status: "refused", code: "cooling_off", cooling_until: cooling.until, settled: null,
           message: `This approval key was added on ${cooling.since.slice(0, 16).replace("T", " ")} UTC (${HOW_WORDS[cooling.how]}) and is in its cooling-off until ${cooling.until.slice(0, 16).replace("T", " ")} UTC: a new or recovered key may not approve before then, so every owner can stop it. Nothing was paid.` };
       }
+      // 4 Dec (src/passkey/pqLeg.ts): once the company bound a post-quantum leg, the approval needs both signatures over
+      // the same terms: this passkey's and its bound ML-DSA leg's. Either alone is refused before anything is stored.
+      const leg = await checkPqLeg(db, { keyId, termsSha256: held?.terms_sha256 ?? a.terms_sha256, pq: a.pq });
+      if (!leg.ok) {
+        audit(db, "system", "pq_leg.refused", a.proposal_id, { credential: keyId ? keyId.slice(0, 8) : null, reason: leg.reason.slice(0, 240) }, now);
+        return { status: "refused", message: `${leg.reason}. Nothing was paid.`, settled: null };
+      }
       // Only these three fields travel: the decision is always an approval (rejecting is not one of the host's actions).
-      // pq: the ML-DSA leg of a hybrid passkey (src/passkey/pqLegs.ts), checked by the engine beside the passkey's own.
-      const item: InboxItem = { ticket: "engine", kind: "assertion", proposal_id: null, body: JSON.stringify({ proposal_id: a.proposal_id, terms_sha256: a.terms_sha256, credential: a.credential, ...(a.pq !== undefined ? { pq: a.pq } : {}) }), received_at: now.toISOString() };
+      const item: InboxItem = { ticket: "engine", kind: "assertion", proposal_id: null, body: JSON.stringify({ proposal_id: a.proposal_id, terms_sha256: a.terms_sha256, credential: a.credential }), received_at: now.toISOString() };
       // Open item A: an approval held for its Pay step is marked before it is stored, so a restart's resume never begins it
       // (resumeHold), even when the object dies right after the approval. Only APPROVED counts, so a refused one's mark is
       // idle; a mark is never taken away, so at worst a held one stays unpaid, never paid by the resume.
@@ -1223,6 +1241,8 @@ export class EngineHost {
       const out = await processAssertion(db, item, now);
       if (out.status === "refused") return { status: out.status, message: plainRefusal(out.message), settled: null };
       if (out.status !== "approved" || !out.proposalId) return { status: out.status, message: out.message, settled: null };
+      // The leg's signature, stored beside the passkey's before anything can run: the execution guard verifies both.
+      if (leg.leg && held) recordPqAssertion(db, { proposalId: out.proposalId, termsSha256: held.terms_sha256, leg: leg.leg, pq: a.pq, counter: leg.counter }, now);
       // The hands-on demo: the approval is stored and the payment held, for the one pay route (paySigned) to run.
       if (a.hold) return { status: out.status, message: out.message, settled: null, held: true };
       // 30 Nov (layer 4): what was signed, rendered here from the signed terms, for the cloud to send on a second channel
@@ -1772,7 +1792,7 @@ export class EngineHost {
    * and retry do), from the stored terms, which are then the signed ones. Nothing of a refused attempt is kept but its
    * audit row (try.pay, with no values).
    */
-  paySigned(proposalId: string, sent: Record<string, unknown>, credential: unknown, pq?: { key_id: string; signature: string }): Promise<PaySignedResult | { bad: string } | null> {
+  paySigned(proposalId: string, sent: Record<string, unknown>, credential: unknown, pq?: unknown): Promise<PaySignedResult | { bad: string } | null> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
@@ -1787,14 +1807,12 @@ export class EngineHost {
       // What was signed: the approval's own hash once there is one, else the proposal's stored hash.
       const approvedSha = (db.prepare("SELECT approved_sha256 FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { approved_sha256: string } | undefined)?.approved_sha256;
       const base = { signed_sha256: approvedSha ?? stored.terms_sha256, sent_sha256: sentSha, changed, transfers_before: transfers() };
-      const signer = activePasskey(db);
       const finish = (outcome: PaySignedResult["outcome"], layers: PaySignedResult["layers"], settled: Settled | null): PaySignedResult => {
         audit(db, "human", "try.pay", proposalId, { outcome, changed, signature_verified: layers.signature.verified, executor_accepted: layers.executor.accepted }, now);
         const out = { outcome, layers, ...base, transfers_after: transfers(), settled };
         if (outcome !== "paid" && outcome !== "refused") return out;
         const decision = { outcome, signature: layers.signature, executor: layers.executor, signed_sha256: base.signed_sha256, sent_sha256: base.sent_sha256, changed, transfers_before: base.transfers_before, transfers_after: out.transfers_after };
-        const pqKey = signer ? activePqKey(db, signer.credential_id) : null;
-        return { ...out, proof: proofBundle(db, { proposalId, stored: stored.terms as Record<string, unknown>, sent, credential, passkey: activePasskey(db), decision, now, ...(pqKey && pq ? { pq: { key: pqKey, leg: pq } } : {}) }) };
+        return { ...out, proof: proofBundle(db, { proposalId, stored: stored.terms as Record<string, unknown>, sent, credential, passkey: activePasskey(db), decision, now }) };
       };
       if (!stored.approved) {
         return finish("not_signed", { signature: { verified: null, reason: "Not checked: this payment has no approval yet. Approve it first." }, executor: { accepted: null, said: "Not asked: nothing is approved." } }, null);
@@ -1808,16 +1826,14 @@ export class EngineHost {
         try {
           const v = await verifyApprovalSignature(credential as AuthenticationResponseJSON, sentSha, pk, 0);
           signature = v.ok ? { verified: true, reason: "Your signature is over exactly these terms." } : { verified: false, reason: plainRefusal(v.reason) };
+          // 4 Dec: with a post-quantum leg bound, its ML-DSA signature over the sent terms too (src/passkey/pqLeg.ts).
+          if (signature.verified) {
+            const q = await checkPqLeg(db, { keyId: pk.credential_id, termsSha256: sentSha, pq, again: true });
+            if (!q.ok) signature = { verified: false, reason: `${q.reason}. Nothing was paid.` };
+            else if (q.leg) signature = { verified: true, reason: "Your passkey's and your post-quantum key's signatures are both over exactly these terms." };
+          }
         } catch {
           signature = { verified: false, reason: "This signature could not be read. Nothing was paid." };
-        }
-        // Hybrid post-quantum approval: a passkey with an ML-DSA key needs its leg over the sent terms too (both, always).
-        const pqKey = activePqKey(db, pk.credential_id);
-        if (signature.verified && pqKey) {
-          let ok: boolean;
-          try { ok = !!pq && pq.key_id === pqKey.key_id && (await loadPasskeyMlDsa()) && pqVerifies(pqKey, PQ_APPROVE_TAG, sentSha, pq.signature); } catch { ok = false; }
-          if (!ok) signature = { verified: false, reason: pq ? "Your post-quantum (ML-DSA) signature is not over exactly these terms. Nothing was paid." : "Your passkey approves with a post-quantum leg too (hybrid), and none came with these terms. Nothing was paid." };
-          else signature = { verified: true, reason: "Your passkey's and your post-quantum (ML-DSA) signatures are both over exactly these terms." };
         }
       }
 

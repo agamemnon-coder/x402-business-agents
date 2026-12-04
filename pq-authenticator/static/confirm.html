@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Purser PQ Authenticator</title>
+<link rel="stylesheet" href="confirm.css">
+</head>
+<body>
+<header><span class="mark" aria-hidden="true">PQ</span><span>Purser PQ Authenticator</span></header>
+<main>
+  <p class="label">Request from</p>
+  <p id="origin" class="origin mono"></p>
+  <h1 id="title">Loading…</h1>
+  <section id="what"></section>
+  <section id="setup" hidden>
+    <p class="muted">First use: choose how this key store is unlocked.</p>
+    <button id="setup-prf" class="primary">Set up with Face ID / Touch ID / Windows Hello</button>
+    <label for="setup-pin" class="muted">PIN fallback (optional, weaker: a copied profile can be guessed offline; your company may refuse it)</label>
+    <input id="setup-pin" type="password" autocomplete="new-password" minlength="8">
+    <button id="setup-pin-only">Set up with the PIN only (weaker)</button>
+  </section>
+  <section id="actions" hidden>
+    <button id="approve-host" class="primary" hidden>Approve with the PQ key host (TPM PIN)</button>
+    <button id="approve-prf" class="primary" hidden>Approve with Face ID / Touch ID / Windows Hello</button>
+    <div id="pin-row" hidden>
+      <label for="pin" class="muted">Or your PIN (weaker)</label>
+      <input id="pin" type="password" autocomplete="current-password">
+      <button id="approve-pin">Approve with PIN</button>
+    </div>
+    <button id="cancel">Cancel</button>
+  </section>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <button id="close" hidden>Close</button>
+  <p class="foot muted">Signs only what it shows. Test money only.</p>
+</main>
+<script src="confirm.js"></script>
+</body>
+</html>

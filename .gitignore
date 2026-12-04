@@ -42,6 +42,7 @@ opa-bundle*/
 # The packages' builds (npm run build in sdk/typescript and integrations/n8n; python -m build in sdk/python): made
 # again from the sources, never committed (docs/releasing.md, "Packages").
 sdk/typescript/dist/
+pq-authenticator/dist/
 integrations/n8n/dist/
 sdk/python/build/
 sdk/python/dist/

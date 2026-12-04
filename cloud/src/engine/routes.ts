@@ -102,23 +102,16 @@ const Assertion = z.object({ authenticatorData: z.string().max(4000), clientData
  */
 const PasskeyFinish = z.object({ code: z.string().min(1).max(32), credential: Credential, endorsement: Credential.optional(),
   cosign: z.object({ credential_id: z.string().min(8).max(400), assertion: Assertion }).strict().optional() }).strict();
+const Approve = z.object({ terms_sha256: z.string().regex(/^[0-9a-f]{64}$/, "the SHA-256 of the terms, in hex"), credential: Credential, pq: Credential.optional() }).strict();
+/** 4 Dec: a post-quantum leg (src/passkey/pqLeg.ts): the new ML-DSA credential and both keys' signatures binding them. */
 /**
- * Hybrid post-quantum approval (passkey + ML-DSA-65): the shapes as the OpenAPI document shows them. The engine parses
- * every field again itself (src/passkey/pqLegs.ts); nothing of src/passkey is imported here, so the Worker's start
- * does not load it (test/cloud-engine-bundle.test.ts). Sizes: FIPS 204 ML-DSA-87, the default (public key 2592, signature
- * 4627 bytes), the larger of the two accepted (ML-DSA-65: 1952 and 3309).
+ * wrap: the hybrid post-quantum approval's default kind of leg (src/passkey/pqWorker.ts), its ML-DSA seed wrapped under
+ * the passkey's PRF output (the engine keeps it and cannot open it): { version 1, partner_credential_id, company_id,
+ * wrapped_seed (48 bytes), iv (12 bytes) }, base64url. Required for that kind of leg, refused for any other.
  */
-const HEX64 = z.string().regex(/^[0-9a-f]{64}$/, "64 lowercase hex characters");
-const b64u = (bytes: number) => z.string().regex(/^[A-Za-z0-9_-]+$/, "base64url").max(Math.ceil((bytes * 4) / 3));
-/** The ML-DSA leg of an approval: the key's id (SHA-256 of its public key) and its signature over "purser/approve-pq/v1" ‖ terms_sha256. */
-export const PqLegShape = z.object({ key_id: HEX64, signature: b64u(4627) }).strict();
-const PqEnrol = z.object({ credential: Credential, version: z.literal(1), alg: z.union([z.literal(-50), z.literal(-49)]), key_id: HEX64, public_key: b64u(2592), wrapped_seed: b64u(48), iv: b64u(12), pop_signature: b64u(4627) }).strict();
-const PqRemove = z.object({ credential: Credential, key_id: HEX64, signature: b64u(4627) }).strict();
-/** The company's "require hybrid approvals": on or off at the policy's next version, signed by both legs of the caller's hybrid key. */
-const PqPolicy = z.object({ on: z.boolean(), version: z.number().int().min(1).max(1_000_000), credential: Credential, key_id: HEX64, signature: b64u(4627) }).strict();
-/** pq: a hybrid passkey's ML-DSA leg over the same terms (src/passkey/pqLegs.ts); the engine requires it once the key has one. */
-const Approve = z.object({ terms_sha256: z.string().regex(/^[0-9a-f]{64}$/, "the SHA-256 of the terms, in hex"), credential: Credential, pq: PqLegShape.optional() }).strict();
-
+const PqWrap = z.object({ version: z.literal(1), partner_credential_id: z.string().max(1024), company_id: z.string().max(64), wrapped_seed: z.string().regex(/^[A-Za-z0-9_-]+$/).max(64), iv: z.string().regex(/^[A-Za-z0-9_-]+$/).max(16) }).strict();
+const PqLegFinish = z.object({ credential: Credential, partner_binding: Credential, pq_binding: Credential, vouch: Credential.optional(), wrap: PqWrap.optional() }).strict();
+const PqLegRevoke = z.object({ assertion: Credential }).strict();
 /** `add` (2 Dec): one more approval key beside the person's own (a security key for the company safe, a second device). */
 const PasskeyStart = z.object({ add: z.boolean().optional() }).strict();
 
@@ -137,10 +130,9 @@ const Cooldown = z.object({ minutes: z.union([z.literal(0), z.literal(5), z.lite
 
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
-  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve,
+  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown,
-  "POST /v1/engine/passkey/pq": PqEnrol, "POST /v1/engine/passkey/pq/remove": PqRemove, "POST /v1/engine/passkey/pq/policy": PqPolicy,
 };
 
 /** Standard base64 into bytes, refused before it is decoded when it is not base64 or holds more than the limit. */
@@ -359,33 +351,35 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       if (out.voided?.length) await tell("approval.voided", { person: user, reason: "replaced", proposals: out.voided.join(" ") });
       return json(200, { credential_id: out.credential_id, how: out.how, cooling_until: out.cooling_until, ...(out.how !== "first" && ms === 0 ? { cooling_note: TRY_COOLING_NOTE } : {}) });
     }) },
-    { method: "GET", path: "/v1/engine/passkey/pq", summary: "Hybrid post-quantum approval (passkey + ML-DSA-87; a session only): the signed-in person's approval keys' post-quantum keys as the page needs them to unwrap one with the passkey's PRF output: { company_id, policy (the company's require hybrid approvals: on, armed, enforced, how, since, version), keys: [{ key_id, credential_id, company_id, version, alg (-50 ML-DSA-87, or -49 ML-DSA-65), wrapped_seed, iv, enrolled_at }] }. The seed is wrapped with AES-256-GCM under a key only the passkey's PRF output gives; the engine never has the seed or the PRF output and cannot unwrap. A key with none is classical.", need: "approve", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/passkey/pq/start", summary: "Start binding a post-quantum key (ML-DSA-65, made by the Purser PQ Authenticator browser extension) to the signed-in person's own approval passkey (a session only): the challenge of a ten-minute window, the relying party, the person, the passkey it binds to (partner), the credentials to exclude, and the active post-quantum keys that must vouch for a new one (vouch_keys). Once a company has bound one, every approval needs both signatures over the same terms. 409 with the reason when there is no passkey to bind to.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
-      return json(200, await e.pqKeys(user));
+      const name = await displayName(c, user);
+      const s = await e.pqLegStart({ person: user, rp: { rpId: c.env.rpId, origin: c.env.origin } });
+      if (!s.ok) return err(409, s.reason);
+      return json(200, { challenge: s.challenge, rp: { id: c.env.rpId, name: "Purser" }, user: { id: s.user_id, name, displayName: name }, partner: s.partner, exclude: s.exclude, vouch_keys: s.vouch_keys });
     }) },
-    { method: "POST", path: "/v1/engine/passkey/pq", summary: "Enrol a post-quantum approval key for one of the signed-in person's own approval keys (a session only): { credential, version 1, alg (-50 ML-DSA-87, the default, or -49 ML-DSA-65), key_id, public_key, wrapped_seed, iv, pop_signature }. The credential is that passkey's assertion over SHA-256(\"purser/approve/v1\" + binding), binding = SHA-256 of the ML-DSA public key's SHA-256, the credential id, the company id and the alg (src/passkey/pqShared.ts), and pop_signature the ML-DSA signature over the same binding: both legs, so the key is bound to exactly this passkey. A credential carrying the PRF output is refused. From then on that passkey approves only with both legs over the same terms. Answers { key_id, credential_id, kind: hybrid }; 409 with the reason when refused.", need: "approve", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/passkey/pq/finish", summary: "Finish binding the post-quantum key (a session only): { credential, partner_binding, pq_binding, vouch? }: the new ML-DSA credential (attestation none) and the signatures of the approval passkey and of the new key over SHA-256(\"purser/approve/v1\" || pqBindHash(passkey id, new key id, SHA-256 of its SPKI)); while another post-quantum key is active, vouch is that key's signature over the same. Answers { credential_id, partner_credential_id, label, replaced }. From then on an approval without both signatures is refused, and the post-quantum key alone approves nothing. 409 with the reason when it is refused.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
-      const b = await kit.body(c, PqEnrol, 16_000);
-      const out = await e.pqKey({ person: user, op: "enrol", body: b as unknown as Record<string, unknown> });
+      const b = await kit.body(c, PqLegFinish, 64_000);
+      const out = await e.pqLegFinish({ person: user, credential: b.credential, partner_binding: b.partner_binding, pq_binding: b.pq_binding, ...(b.vouch !== undefined ? { vouch: b.vouch } : {}), ...(b.wrap !== undefined ? { wrap: b.wrap } : {}) });
       if (!out.ok) return err(409, out.reason);
-      await kit.tellOwners?.(c, "approval_key.post_quantum_enrolled", { person: user, credential: out.credential_id.slice(0, 12), key: out.key_id.slice(0, 12) });
-      return json(200, { key_id: out.key_id, credential_id: out.credential_id, kind: "hybrid" });
+      await kit.tellOwners?.(c, "approval_key.pq_bound", { person: user, credential: out.credential_id.slice(0, 12), partner: out.partner_credential_id.slice(0, 12), label: out.label, replaced: out.replaced ? out.replaced.slice(0, 12) : null });
+      return json(200, out);
     }) },
-    { method: "POST", path: "/v1/engine/passkey/pq/remove", summary: "Remove the post-quantum approval key of one of the signed-in person's own approval keys (a session only): { key_id, credential, signature }, both legs over the removal binding (SHA-256 of the key id, the credential id and the company id): the passkey's assertion and the key's own ML-DSA signature. Refused while the company requires hybrid approvals (turn that off first). A classical signature alone never removes it. The passkey is classical again; what the key co-signed that has not begun does not run. Answers { removed, credential_id, kind: classical }; 409 with the reason when refused.", need: "approve", run: on(async (c, e) => {
-      const user = signedIn(c);
-      const b = await kit.body(c, PqRemove, 16_000);
-      const out = await e.pqKey({ person: user, op: "remove", body: b as unknown as Record<string, unknown> });
-      if (!out.ok) return err(409, out.reason);
-      await kit.tellOwners?.(c, "approval_key.post_quantum_removed", { person: user, credential: out.credential_id.slice(0, 12), key: out.key_id.slice(0, 12) });
-      return json(200, { removed: out.key_id, credential_id: out.credential_id, kind: "classical" });
+    { method: "GET", path: "/v1/engine/passkey/pq/wraps", summary: "The hybrid post-quantum approval's default kind of leg (an ML-DSA-87 key in the console's own Web Worker, unlocked by the passkey's PRF; a session only): the signed-in person's such legs with their wrapped seeds, { company_id, legs: [{ credential_id, partner_credential_id, company_id, alg, version, wrapped_seed, iv }] }. The seed is wrapped with AES-256-GCM under a key only that passkey's PRF output gives; the engine never has the seed or the PRF output and cannot unwrap it. Only the caller's own legs: whoever holds no approval key gets none.", need: "read", run: on(async (c, e) => {
+      // A key (or a session without a person) holds no approval key, so it has no leg: none, not a refusal.
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user) return json(200, { company_id: null, legs: [] });
+      const user = who.user;
+      return json(200, await e.pqLegWraps(user));
     }) },
-    { method: "POST", path: "/v1/engine/passkey/pq/policy", summary: "The company's \"require hybrid approvals\" (a session only): { on, version (the policy's next), key_id, credential, signature }, both legs of one of the signed-in person's own hybrid keys over SHA-256(\"purser/pq-policy/v1\", on or off, version, company id). On for a new company (in force once a key is hybrid), off for an existing one until every approval key is hybrid; in force, a classical approval key approves nothing. Answers { require_hybrid }; 409 with the reason when refused (a stale or replayed version, a classical signature alone).", need: "approve", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/passkey/pq/{credential}/revoke", summary: "Remove a post-quantum key (a session only): { assertion } is that very key's signature over SHA-256(\"purser/approve/v1\" || pqRevokeHash(its id)); nothing else removes it. The company keeps requiring a post-quantum signature beside the passkey: its passkey approves nothing until a new one is bound. Answers { revoked }; 409 with the reason when it is refused.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
-      const b = await kit.body(c, PqPolicy, 16_000);
-      const out = await e.pqKey({ person: user, op: "policy", body: b as unknown as Record<string, unknown> });
+      const b = await kit.body(c, PqLegRevoke, 16_000);
+      const out = await e.pqLegRevoke({ credential_id: c.params[0]!, assertion: b.assertion });
       if (!out.ok) return err(409, out.reason);
-      await kit.tellOwners?.(c, out.policy_on ? "approval_key.require_hybrid_on" : "approval_key.require_hybrid_off", { person: user, credential: out.credential_id.slice(0, 12) });
-      return json(200, { require_hybrid: out.policy_on === true });
+      await kit.tellOwners?.(c, "approval_key.pq_removed", { person: user, credential: out.revoked.slice(0, 12) });
+      return json(200, out);
     }) },
     { method: "POST", path: "/v1/engine/passkeys/{credential}/revoke", summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so.", need: "read", run: on(async (c, e) => {
       const user = signedIn(c);
@@ -442,7 +436,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       // A policy change may pull or lift the emergency stop: what it stood at before, to tell every owner when it moves.
       const stopBefore = p.kind === "policy_change" ? (await e.status()).emergency_stop?.on ?? null : null;
       // A visitor's test company (hands-on demo): the approval is stored and the payment held for the one pay route.
-      const out = await e.approve({ proposal_id: c.params[0]!, terms_sha256: b.terms_sha256, credential: b.credential, ...(b.pq ? { pq: b.pq } : {}), ...(c.caller!.tenantId.startsWith("t_try_") ? { hold: true } : {}) });
+      const out = await e.approve({ proposal_id: c.params[0]!, terms_sha256: b.terms_sha256, credential: b.credential, ...(b.pq !== undefined ? { pq: b.pq } : {}), ...(c.caller!.tenantId.startsWith("t_try_") ? { hold: true } : {}) });
       // A key in its cooling-off (review finding 2): refused with its reason, in the security log (a 403) and told to the owners.
       if (out.code === "cooling_off") {
         await kit.tellOwners?.(c, "approval.refused_cooling_off", { person: c.caller!.user, proposal: c.params[0]!, cooling_until: out.cooling_until ?? null });

@@ -4,6 +4,7 @@
 // signature itself. Its own checks (origin, hash, queue and rate limits, the enrolment code) only refuse early.
 
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
+import { secureRandomB64u } from "../../src/crypto/random.js";
 import { stampCommit } from "../../src/ui/buildStamp.js";
 import { ROBOTS_TXT, SITEMAP_XML, canonicalUrl, isIndexable } from "../../src/lib/siteIndex.js";
 import { DAY_CACHE, IMMUTABLE_CACHE } from "../../src/ui/assetVersions.js";
@@ -380,7 +381,7 @@ const SESSION_MS = 12 * 3600 * 1000;
  */
 export const SESSION_COOKIE = "__Host-kit11_session";
 const SESSION_CHALLENGE_MS = 2 * 60 * 1000;
-const randomB64u = (n: number) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const randomB64u = secureRandomB64u;
 
 /** Compares secrets through their digests, in constant time. */
 export async function sameSecret(given: string, expected: string): Promise<boolean> {
@@ -392,8 +393,7 @@ export async function sameSecret(given: string, expected: string): Promise<boole
 }
 
 function ticketId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return secureRandomB64u(16);
 }
 
 /** Reads a body up to a limit. Null means too large; undefined means not JSON. */

@@ -7,12 +7,10 @@ import type { DB } from "../db/open.js";
 import { ledgerRows, type LedgerEntry } from "../ledger/core.js";
 import { canonicalTerms, termsHash, type Terms } from "../lib/terms.js";
 import type { PasskeyRow } from "../passkey/ledger.js";
-import type { PqKeyRow } from "../passkey/pqLegs.js";
 import { CHALLENGE_SCHEME } from "../lib/challengeDomain.js";
 import { PROOF_FORMAT, type ProofBundle, type ProofLedgerEntry } from "../proof/bundle.js";
 
 const B64U = /^[A-Za-z0-9_-]{1,8192}$/;
-const B64U_ANY = /^[A-Za-z0-9_-]+$/;
 /** At most this many of the invoice's entries travel in the file. */
 const ENTRIES_MAX = 12;
 
@@ -62,8 +60,6 @@ export interface ProofInput {
   passkey: PasskeyRow | null;
   decision: ProofBundle["decision"];
   now: Date;
-  /** Hybrid post-quantum approval: the passkey's ML-DSA key and the leg that came with the signature. */
-  pq?: { key: PqKeyRow; leg: { key_id: string; signature: string } };
 }
 
 /** The bundle, or null when there is nothing a reader could check (no passkey, or a credential of another shape). */
@@ -86,7 +82,6 @@ export function proofBundle(db: DB, p: ProofInput): ProofBundle | null {
     format: PROOF_FORMAT, note: PROOF_NOTE, made_at: p.now.toISOString(), proposal_id: p.proposalId, challenge_scheme: CHALLENGE_SCHEME,
     terms: p.stored, canonical, terms_sha256: sha, rp_id: p.passkey.rp_id, origin: p.passkey.origin, assertion,
     public_key: { format: "cose", cose: p.passkey.public_key, alg: coseAlg(p.passkey.public_key) },
-    ...(p.pq && B64U_ANY.test(p.pq.leg.signature) ? { pq: { scheme: "purser/approve-pq/v1" as const, alg: p.pq.key.alg, key_id: p.pq.key.key_id, public_key: p.pq.key.public_key, signature: p.pq.leg.signature } } : {}),
     decision: p.decision,
     ...(asked ? { asked } : {}),
     ...(negotiation ? { negotiation } : {}),

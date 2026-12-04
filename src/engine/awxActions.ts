@@ -187,7 +187,7 @@ export function airwallexActions(d: ActDeps) {
       return out;
     },
 
-    async approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; pq?: unknown; hold?: boolean }) {
+    async approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean; pq?: unknown }) {
       const kind = (db.prepare("SELECT kind FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { kind: string } | undefined)?.kind;
       // A new supplier is added at Airwallex when it may be (its terms name no bank's id); a payment where it was planned.
       let bank: Bank = kind === "payee_add" ? ((await guard.blocked()) ? "simulated" : "airwallex") : execBank(a.proposal_id);

@@ -200,6 +200,7 @@ These run through the same agent loop (one model, no server-side fallback, the a
 - the dry run's Airi rail choice (vic3) (`src/airi/vic3.ts`): a dry-run harness for the Visa sandbox; no eval record in docs/evals/.
 - the autonomous agents (wakes) (`src/autonomy/runtime.ts`): behind KIT11_AUTONOMY; its red team and variation records are in docs/evals/, without a per-request manifest entry.
 - the scorecard's Claude alone and Claude with Purser (`src/evals/scorecard.ts`): an eval harness itself, not a product path.
+- the Crypto Steward's briefing (`src/cli/cryptoSteward.ts`): advisory only (npm run crypto-steward -- --brief): it reads code's findings about Purser's cryptography, stripped of anything key-shaped, and writes a plain-words briefing through one tool that changes nothing; no eval record in docs/evals/ yet.
 
 ## Known failure modes
 

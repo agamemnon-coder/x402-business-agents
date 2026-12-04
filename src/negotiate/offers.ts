@@ -17,6 +17,7 @@
 // page itself does not check them in the browser.
 import { createHash } from "node:crypto";
 import { jcs, type Json, type JsonObject } from "@metalntwx/metal-pay/mandates";
+import { secureRandomBytes } from "../crypto/random.js";
 import { sha256Hex } from "../lib/terms.js";
 
 export const OFFER_SCHEMA = "purser.offer/v1" as const;
@@ -68,7 +69,7 @@ export const keyFrom = (agent: string, label: string, priv: CryptoKey, spki: Uin
 export async function signOffer(k: SigningKey, offer: Offer, o: { now?: Date; nonce?: string } = {}): Promise<OfferSignature> {
   const env: OfferEnvelope = {
     v: 1, agent: k.agent, key_id: k.key_id, method: OFFER_METHOD, target: offerTarget(offer), body_sha256: offerSha256(offer),
-    ts: (o.now ?? new Date()).toISOString(), nonce: o.nonce ?? b64u(crypto.getRandomValues(new Uint8Array(18))),
+    ts: (o.now ?? new Date()).toISOString(), nonce: o.nonce ?? b64u(secureRandomBytes(18)),
   };
   const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", k.private, new TextEncoder().encode(jcs(env as unknown as Json))));
   return { ...env, sig: b64u(sig) };

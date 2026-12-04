@@ -2,9 +2,9 @@
 // reads what they approve. The page shows what is stored and never computes an amount. The decision goes
 // through decide() (typed 8-hex prefix of the hash) and then the executor, which re-checks the hash itself.
 
-import { randomBytes } from "node:crypto";
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
+import { secureRandomHex } from "../crypto/random.js";
 import type { DB } from "../db/open.js";
 import { PREFIX_LENGTH, termsHash, type Terms } from "../lib/terms.js";
 import { closeBlocked, decide, expireDue, type ProposalRow } from "../policy/approvals.js";
@@ -240,7 +240,7 @@ export function approvalsApp(db: DB, opts: ApprovalsOptions) {
   const issue = (): string => {
     const now = Date.now();
     for (const [t, exp] of tokens) if (exp <= now) tokens.delete(t);
-    const t = randomBytes(32).toString("hex");
+    const t = secureRandomHex(32);
     tokens.set(t, now + FORM_TTL_MS);
     return t;
   };

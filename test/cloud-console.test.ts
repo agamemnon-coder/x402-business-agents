@@ -215,8 +215,8 @@ describe("the console of a cloud with an engine", () => {
     expect(js).toContain("allowCredentials:myAllow(eng,mine)");
     expect(js).toContain("function myAllow(eng,mine){const ks=(eng&&eng.my_passkeys)||[];");
     expect(js.match(/userVerification:'required'/g)!.length).toBeGreaterThanOrEqual(4);
-    // What the passkey signed is sent as @simplewebauthn/server reads it, without the PRF output (hybrid post-quantum
-    // approval, cloud/src/pqHybridUi.ts: it never leaves the page).
+    // What the passkey signed is sent as @simplewebauthn/server reads it.
+    // Without the PRF output (hybrid post-quantum approval, cloud/src/pqHybridUi.ts: it never leaves the page).
     expect(js).toContain("clientExtensionResults:noPrfResults(c.getClientExtensionResults())");
     expect(js).toContain("terms_sha256:p.terms_sha256");
   });

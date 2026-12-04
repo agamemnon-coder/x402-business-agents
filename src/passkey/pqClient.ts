@@ -1,40 +1,41 @@
-// The browser's half of the hybrid post-quantum approval (passkey + ML-DSA-65), 4 Dec; src/passkey/pqShared.ts says
-// what is signed and why. Bundled on its own (scripts/pq-approval-module.ts) and served from Purser Cloud's own origin
-// at /assets/pq-approval.mjs, loaded with import() only when a key is enrolled or used, so a page that never needs it
-// never runs it and the console's CSP stays as it is (script-src 'self', no CDN). The tests run this very code in Node
-// (WebCrypto and getRandomValues as a browser has them).
+// The browser's half of the hybrid post-quantum approval (passkey + ML-DSA-87), 4 Dec: a software WebAuthn
+// authenticator for one kind of post-quantum leg (src/passkey/pqLeg.ts), run only inside the console's dedicated Web
+// Worker (src/passkey/pqWorker.ts). It makes an ML-DSA credential exactly as RFC 9964 puts it in COSE (kty 7 AKP, alg
+// -50 or -49, pub at -1, attestation "none", AAGUID PQ_PRF_WORKER_AAGUID) and signs exactly as WebAuthn signs
+// (authenticatorData ‖ SHA-256(clientDataJSON), pure ML-DSA, the empty context), so the engine binds, checks and
+// re-checks it with the leg model's own code: both legs over the one challenge SHA-256("purser/approve/v1" ‖ hash). In
+// the signed authenticator data, extension "purser-uv" says "prf": the hardware passkey's PRF output unlocked it.
 //
-// The seed of the ML-DSA key lives in this page's memory for the few milliseconds of one signature: unwrapped with a
-// key derived from the passkey's PRF output, used, then overwritten with zeros, as are the PRF output and the secret key
-// (the derived AES key is a non-extractable WebCrypto key; nothing here can export or zero it, and it is dropped). What
-// JavaScript cannot promise: the library's own intermediate buffers and copies the engine made are not zeroed, and a
-// script that runs in this page (XSS, a compromised dependency) could read the seed while it is here
-// (docs/security/post-quantum.md, residual risks).
+// Its seed is never stored unwrapped: it is wrapped (AES-256-GCM under HKDF-SHA-256 of the PRF output, AAD naming the
+// passkey, the company, the version and the leg) for the engine to keep, and unwrapped only for the moments of one
+// signature, then overwritten with zeros, as are the secret key and the PRF output. The derived AES key is a
+// non-extractable WebCrypto key: nothing here can export or zero it, and it is dropped. What JavaScript cannot promise:
+// the library's own intermediate buffers and copies the engine made are not zeroed, and a script that runs in this
+// origin (XSS, a compromised dependency) could obtain a PRF output in a ceremony and so the seed
+// (docs/security/post-quantum.md, residual risks). The tests run this very code in Node.
 
 import { ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import {
-  aadBytes, bytesToHex, concatBytes, enrolBindingInput, hexToBytes, policyBindingInput, PQ_ALG, pqAlg, PQ_APPROVE_TAG, PQ_ENROL_TAG, PQ_IV_BYTES, PQ_POLICY_TAG,
-  PQ_PRF_SALT_HEX, PQ_REMOVE_TAG, PQ_SEED_BYTES, PQ_VERSION, PQ_WRAP_INFO, PQ_WRAPPED_BYTES, pqContext, pqMessage, removeBindingInput, utf8,
+  aadBytes, bindText, bytesToHex, concatBytes, hexToBytes, PQ_ALG, PQ_ALGS, PQ_IV_BYTES, PQ_PRF_SALT_HEX, PQ_PRF_WORKER_AAGUID, PQ_SEED_BYTES, PQ_VERSION, PQ_WRAP_INFO,
+  PQ_WRAPPED_BYTES, revokeText, utf8,
 } from "./pqShared.js";
 
-/** The signer of each key type (src/passkey/pqShared.ts PQ_ALGS). */
+/** The approval tag of every passkey challenge over a hash (src/lib/challengeDomain.ts). */
+const APPROVE_TAG = "purser/approve/v1";
+/** RFC 9881's OIDs of ML-DSA-65 and -87 (2.16.840.1.101.3.4.3.18 and .19), DER: the AlgorithmIdentifier's contents. */
+const OID = { [-49]: "0609608648016503040312", [-50]: "0609608648016503040313" } as Record<number, string>;
+
 const lib = (alg: number) => {
   if (alg === -50) return ml_dsa87;
   if (alg === -49) return ml_dsa65;
   throw new Error(`COSE alg ${String(alg)} is not ML-DSA-65 (-49) or ML-DSA-87 (-50)`);
 };
 
-export { HYBRID_WORDS, CLASSICAL_WORDS, PQ_PRF_SALT_HEX } from "./pqShared.js";
-
-/** The approval tag of every passkey challenge over a hash (src/lib/challengeDomain.ts). */
-const APPROVE_TAG = "purser/approve/v1";
-
 const subtle = (): SubtleCrypto => {
   const s = globalThis.crypto?.subtle;
-  if (!s) throw new Error("this browser has no WebCrypto: the post-quantum approval key cannot be used here");
+  if (!s) throw new Error("this browser has no WebCrypto: the post-quantum key cannot be used here");
   return s;
 };
-
 const sha256 = async (b: Uint8Array): Promise<Uint8Array> => new Uint8Array(await subtle().digest("SHA-256", b as BufferSource));
 
 export function toB64u(b: Uint8Array): string {
@@ -54,15 +55,12 @@ export function zeroize(...bufs: (Uint8Array | null | undefined)[]): void {
   for (const b of bufs) b?.fill(0);
 }
 
-/** The PRF extension input of every ceremony that may need the key: the same salt for every passkey (eval). */
+/** The PRF extension input of every ceremony of the hardware passkey that may need the key: the same salt for all. */
 export function prfExtension(): { prf: { eval: { first: Uint8Array } } } {
   return { prf: { eval: { first: hexToBytes(PQ_PRF_SALT_HEX) } } };
 }
 
-/**
- * The PRF output in a credential's client extension results (a PublicKeyCredential's getClientExtensionResults(), or
- * its JSON, where it is base64url): 32 bytes, or null when the authenticator gave none.
- */
+/** The PRF output in a credential's client extension results (raw or JSON, where it is base64url): 32 bytes, or null. */
 export function prfOutputOf(results: unknown): Uint8Array | null {
   const first = (results as { prf?: { results?: { first?: unknown } } } | null)?.prf?.results?.first;
   let out: Uint8Array | null = null;
@@ -72,16 +70,7 @@ export function prfOutputOf(results: unknown): Uint8Array | null {
   return out && out.length === 32 ? out : null;
 }
 
-/** Whether the created passkey said it can give a PRF output (registration's prf.enabled; WebAuthn L3 10.1.4). */
-export function prfEnabledOf(results: unknown): boolean | null {
-  const e = (results as { prf?: { enabled?: unknown } } | null)?.prf?.enabled;
-  return typeof e === "boolean" ? e : null;
-}
-
-/**
- * A credential's JSON without its PRF output: toJSON() includes it (WebAuthn L3 10.1.4), and it must never leave this
- * page. Every other field is kept; the server refuses a credential that still carries one.
- */
+/** A credential's JSON without its PRF output (toJSON() includes it, WebAuthn L3 10.1.4): only prf.enabled may stay. */
 export function withoutPrf<T>(credentialJson: T): T {
   const c = JSON.parse(JSON.stringify(credentialJson)) as { clientExtensionResults?: Record<string, unknown> };
   const r = c.clientExtensionResults;
@@ -93,6 +82,90 @@ export function withoutPrf<T>(credentialJson: T): T {
   return c as T;
 }
 
+// --- CBOR, only what an authenticator writes here (RFC 8949: unsigned/negative integers, byte and text strings, maps) ---
+function head(major: number, n: number): Uint8Array {
+  if (n < 24) return Uint8Array.of((major << 5) | n);
+  if (n < 0x100) return Uint8Array.of((major << 5) | 24, n);
+  if (n < 0x10000) return Uint8Array.of((major << 5) | 25, n >> 8, n & 0xff);
+  return Uint8Array.of((major << 5) | 26, (n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff);
+}
+type Cbor = number | string | Uint8Array | Map<number | string, Cbor>;
+function cbor(v: Cbor): Uint8Array {
+  if (typeof v === "number") return v >= 0 ? head(0, v) : head(1, -1 - v);
+  if (typeof v === "string") { const b = utf8(v); return concatBytes(head(3, b.length), b); }
+  if (v instanceof Uint8Array) return concatBytes(head(2, v.length), v);
+  return concatBytes(head(5, v.size), ...[...v.entries()].flatMap(([k, x]) => [cbor(k), cbor(x)]));
+}
+
+const FLAG_UP = 0x01, FLAG_UV = 0x04, FLAG_BE = 0x08, FLAG_BS = 0x10, FLAG_AT = 0x40, FLAG_ED = 0x80;
+/**
+ * Backup eligible and backed up (BE, BS): honestly so. The seed lives wrapped on the server and opens on every device of
+ * the hardware passkey, so this leg is exactly as synced as that passkey. No counter (0): its devices share no state.
+ */
+const flags = (extra: number) => FLAG_UP | FLAG_UV | FLAG_BE | FLAG_BS | extra;
+/** The signed authenticator extension that says how the leg unlocked (src/passkey/pqLegGuard.ts uvMethodOf). */
+const UV_EXTENSION = cbor(new Map<string, Cbor>([["purser-uv", "prf"]]));
+
+const aaguidBytes = () => hexToBytes(PQ_PRF_WORKER_AAGUID.replace(/-/g, ""));
+const clientData = (type: "webauthn.create" | "webauthn.get", challenge: string, origin: string) =>
+  utf8(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
+
+/** SHA-256 of the key's SubjectPublicKeyInfo (RFC 9881), hex: what a browser's getPublicKey() would give, and what pqBindHash names. */
+async function spkiSha256(alg: number, pub: Uint8Array): Promise<string> {
+  const len = (n: number) => (n < 0x80 ? Uint8Array.of(n) : n < 0x100 ? Uint8Array.of(0x81, n) : Uint8Array.of(0x82, n >> 8, n & 0xff));
+  const der = (tag: number, body: Uint8Array) => concatBytes(Uint8Array.of(tag), len(body.length), body);
+  const algId = der(0x30, hexToBytes(OID[alg]!));
+  return bytesToHex(await sha256(der(0x30, concatBytes(algId, der(0x03, concatBytes(Uint8Array.of(0), pub))))));
+}
+
+/** The challenge a decision over `hashHex` signs: SHA-256("purser/approve/v1" ‖ the hash's 32 bytes), base64url. */
+export async function taggedChallenge(hashHex: string): Promise<string> {
+  return toB64u(await sha256(concatBytes(utf8(APPROVE_TAG), hexToBytes(hashHex))));
+}
+export const bindChallenge = async (partner: string, leg: string, spki: string) => taggedChallenge(bytesToHex(await sha256(utf8(bindText(partner, leg, spki)))));
+export const revokeChallenge = async (leg: string) => taggedChallenge(bytesToHex(await sha256(utf8(revokeText(leg)))));
+
+/** Where the leg signs: the relying party and the page's origin. */
+export interface Rp { rpId: string; origin: string }
+
+/** A new leg, made but not bound: its seed (kept in the worker until bind), its registration, and the binding's challenge. */
+export interface NewLeg { seed: Uint8Array; alg: number; publicKey: Uint8Array; credentialId: string; partner: string; rp: Rp; registration: Record<string, unknown>; spkiSha256: string; bindChallenge: string }
+
+/** navigator.credentials.create() as this authenticator answers it, over the binding window's `challenge`. */
+export async function createLeg(a: { partner: string; challenge: string; rp: Rp; alg?: number }): Promise<NewLeg> {
+  const alg = a.alg ?? PQ_ALG;
+  const signer = lib(alg);
+  const seed = globalThis.crypto.getRandomValues(new Uint8Array(PQ_SEED_BYTES));
+  const { publicKey, secretKey } = signer.keygen(seed);
+  zeroize(secretKey);
+  const credId = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const credentialId = toB64u(credId);
+  const coseKey = cbor(new Map<number, Cbor>([[1, 7], [3, alg], [-1, publicKey]]));
+  const authData = concatBytes(await sha256(utf8(a.rp.rpId)), Uint8Array.of(flags(FLAG_AT)), new Uint8Array(4), aaguidBytes(), Uint8Array.of(0, credId.length), credId, coseKey);
+  const attestationObject = cbor(new Map<string, Cbor>([["fmt", "none"], ["attStmt", new Map()], ["authData", authData]]));
+  const registration = {
+    id: credentialId, rawId: credentialId, type: "public-key", authenticatorAttachment: "platform", clientExtensionResults: {},
+    response: { clientDataJSON: toB64u(clientData("webauthn.create", a.challenge, a.rp.origin)), attestationObject: toB64u(attestationObject), transports: ["internal"] },
+  };
+  const spki = await spkiSha256(alg, publicKey);
+  return { seed, alg, publicKey, credentialId, partner: a.partner, rp: a.rp, registration, spkiSha256: spki, bindChallenge: await bindChallenge(a.partner, credentialId, spki) };
+}
+
+/** navigator.credentials.get() as this authenticator answers it: an ML-DSA signature over authenticatorData ‖ SHA-256(clientDataJSON). */
+async function assertWith(seed: Uint8Array, alg: number, credentialId: string, challenge: string, rp: Rp): Promise<Record<string, unknown>> {
+  const signer = lib(alg);
+  const authData = concatBytes(await sha256(utf8(rp.rpId)), Uint8Array.of(flags(FLAG_ED)), new Uint8Array(4), UV_EXTENSION);
+  const cdj = clientData("webauthn.get", challenge, rp.origin);
+  const { secretKey } = signer.keygen(seed);
+  try {
+    const signature = signer.sign(concatBytes(authData, await sha256(cdj)), secretKey);
+    return { id: credentialId, rawId: credentialId, type: "public-key", authenticatorAttachment: "platform", clientExtensionResults: {},
+      response: { clientDataJSON: toB64u(cdj), authenticatorData: toB64u(authData), signature: toB64u(signature) } };
+  } finally {
+    zeroize(secretKey);
+  }
+}
+
 /** The AES-256-GCM key that wraps the seed: HKDF-SHA-256 of the PRF output, info PQ_WRAP_INFO, no salt. Not extractable. */
 async function wrappingKey(prf: Uint8Array): Promise<CryptoKey> {
   if (prf.length !== 32) throw new Error("a PRF output is 32 bytes");
@@ -100,107 +173,47 @@ async function wrappingKey(prf: Uint8Array): Promise<CryptoKey> {
   return subtle().deriveKey({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: utf8(PQ_WRAP_INFO) as BufferSource }, ikm, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 
-/** The hash a passkey signs for a hash `hex` (scheme v1): SHA-256("purser/approve/v1" ‖ hash), as WebAuthn's challenge. */
-export async function passkeyChallenge(hex: string): Promise<Uint8Array> {
-  return sha256(concatBytes(utf8(APPROVE_TAG), hexToBytes(hex)));
+/** What the engine keeps of a worker leg (GET /v1/engine/passkey/pq/wraps), enough to unwrap it with the passkey's PRF. */
+export interface LegRecord { credential_id: string; partner_credential_id: string; company_id: string; alg: number; version: number; wrapped_seed: string; iv: string }
+
+/** The seed of `rec`, unwrapped with the PRF output; throws (AES-GCM refuses) when the PRF output or the record is not this leg's. */
+async function unwrap(rec: LegRecord, prf: Uint8Array | null): Promise<Uint8Array> {
+  if (!prf) throw new Error("this device's passkey gave no PRF output, so it cannot unlock your post-quantum key; nothing was sent");
+  const wrapped = fromB64u(rec.wrapped_seed), iv = fromB64u(rec.iv);
+  if (wrapped.length !== PQ_WRAPPED_BYTES || iv.length !== PQ_IV_BYTES || rec.version !== PQ_VERSION || !PQ_ALGS[rec.alg]) throw new Error("the post-quantum key's record is not version 1; nothing was sent");
+  try {
+    return new Uint8Array(await subtle().decrypt({ name: "AES-GCM", iv: iv as BufferSource, additionalData: aadBytes(rec.partner_credential_id, rec.company_id, rec.credential_id, rec.version) as BufferSource, tagLength: 128 }, await wrappingKey(prf), wrapped as BufferSource));
+  } catch {
+    throw new Error("the passkey's PRF output does not unlock this post-quantum key (AES-GCM refused it); nothing was sent");
+  }
 }
 
-/** What the server keeps of a key (its GET /v1/engine/passkey/pq answer): enough to unwrap it with the passkey's PRF. */
-export interface PqKeyRecord { key_id: string; credential_id: string; company_id: string; version: number; alg: number; wrapped_seed: string; iv: string }
-
-/** A new key, before the passkey's ceremony: the seed (kept in this page until finishEnrolment) and what the passkey signs. */
-export interface NewPqKey { seed: Uint8Array; publicKey: Uint8Array; keyId: string; binding: string; challenge: Uint8Array; credentialId: string; companyId: string; alg: number }
-
-/** A new ML-DSA key (ML-DSA-87 unless `alg` says -49) from a fresh random seed, and the challenge its enrolment ceremony signs. */
-export async function newPqKey(credentialId: string, companyId: string, alg = PQ_ALG): Promise<NewPqKey> {
-  const signer = lib(alg);
-  const seed = globalThis.crypto.getRandomValues(new Uint8Array(PQ_SEED_BYTES));
-  const { publicKey, secretKey } = signer.keygen(seed);
-  zeroize(secretKey);
-  const keyId = bytesToHex(await sha256(publicKey));
-  const binding = bytesToHex(await sha256(enrolBindingInput(hexToBytes(keyId), credentialId, companyId, alg)));
-  return { seed, publicKey, keyId, binding, challenge: await passkeyChallenge(binding), credentialId, companyId, alg };
+/** Signs `challenge` (base64url) with the leg of `rec`, unwrapped with `prf`; zeroes the seed and the PRF output. */
+export async function signWithLeg(rec: LegRecord, prf: Uint8Array | null, challenge: string, rp: Rp): Promise<Record<string, unknown>> {
+  let seed: Uint8Array | null = null;
+  try {
+    seed = await unwrap(rec, prf);
+    return await assertWith(seed, rec.alg, rec.credential_id, challenge, rp);
+  } finally {
+    zeroize(seed, prf);
+  }
 }
-
-/** What the page sends to enrol (POST /v1/engine/passkey/pq), beside the passkey's assertion over `challenge`. */
-export interface PqEnrolment { version: number; alg: number; key_id: string; public_key: string; wrapped_seed: string; iv: string; pop_signature: string }
 
 /**
- * After the ceremony that signed `k.challenge` and gave the PRF output: wraps the seed under the PRF's key, signs the
- * proof of possession with the ML-DSA key, and zeroes the seed, the secret key and the PRF output. Throws without a PRF output.
+ * The binding of a new leg, after the hardware passkey's ceremony over `k.bindChallenge` gave the PRF output: the seed
+ * wrapped for the engine to keep, the leg's own signature over the same binding, and (for a replacement) the old leg's
+ * vouch, unwrapped with the same PRF output. Zeroes the seed and the PRF output.
  */
-export async function finishEnrolment(k: NewPqKey, prf: Uint8Array | null): Promise<PqEnrolment> {
+export async function bindLeg(k: NewLeg, prf: Uint8Array | null, companyId: string, previous?: LegRecord): Promise<{ pq_binding: Record<string, unknown>; wrap: { version: number; partner_credential_id: string; company_id: string; wrapped_seed: string; iv: string }; vouch?: Record<string, unknown> }> {
   try {
-    if (!prf) throw new Error("this passkey gave no PRF output: it cannot hold a post-quantum approval key, so it stays classical");
+    if (!prf) throw new Error("this passkey gave no PRF output: it cannot hold a post-quantum key, so it stays classical (no post-quantum leg)");
     const iv = globalThis.crypto.getRandomValues(new Uint8Array(PQ_IV_BYTES));
-    const wrapped = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: iv as BufferSource, additionalData: aadBytes(k.credentialId, k.companyId) as BufferSource, tagLength: 128 }, await wrappingKey(prf), k.seed as BufferSource));
-    const signer = lib(k.alg);
-    const { secretKey } = signer.keygen(k.seed);
-    try {
-      const pop = signer.sign(pqMessage(PQ_ENROL_TAG, k.binding), secretKey, { context: pqContext(PQ_ENROL_TAG) });
-      return { version: PQ_VERSION, alg: k.alg, key_id: k.keyId, public_key: toB64u(k.publicKey), wrapped_seed: toB64u(wrapped), iv: toB64u(iv), pop_signature: toB64u(pop) };
-    } finally {
-      zeroize(secretKey);
-    }
+    const key = await wrappingKey(prf);
+    const wrapped = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: iv as BufferSource, additionalData: aadBytes(k.partner, companyId, k.credentialId) as BufferSource, tagLength: 128 }, key, k.seed as BufferSource));
+    const pq_binding = await assertWith(k.seed, k.alg, k.credentialId, k.bindChallenge, k.rp);
+    const vouch = previous ? await signWithLeg(previous, new Uint8Array(prf), k.bindChallenge, k.rp) : undefined;
+    return { pq_binding, wrap: { version: PQ_VERSION, partner_credential_id: k.partner, company_id: companyId, wrapped_seed: toB64u(wrapped), iv: toB64u(iv) }, ...(vouch ? { vouch } : {}) };
   } finally {
     zeroize(k.seed, prf);
   }
-}
-
-/** The seed of `rec`, unwrapped with the PRF output; throws (AES-GCM refuses) when the PRF output or the record is not this key's. */
-async function unwrap(rec: PqKeyRecord, prf: Uint8Array | null): Promise<Uint8Array> {
-  if (!prf) throw new Error("this device's passkey gave no PRF output, so it cannot unlock your post-quantum approval key; nothing was sent");
-  const wrapped = fromB64u(rec.wrapped_seed), iv = fromB64u(rec.iv);
-  if (wrapped.length !== PQ_WRAPPED_BYTES || iv.length !== PQ_IV_BYTES || rec.version !== PQ_VERSION) throw new Error("the post-quantum approval key's record is not version 1; nothing was sent");
-  try {
-    return new Uint8Array(await subtle().decrypt({ name: "AES-GCM", iv: iv as BufferSource, additionalData: aadBytes(rec.credential_id, rec.company_id, rec.version) as BufferSource, tagLength: 128 }, await wrappingKey(prf), wrapped as BufferSource));
-  } catch {
-    throw new Error("the passkey's PRF output does not unlock this post-quantum approval key (AES-GCM refused it); nothing was sent");
-  }
-}
-
-/** Unwraps the key, checks it is the one on record, signs `message` under `tag`, and zeroes the seed, secret key and PRF output. */
-async function signWith(rec: PqKeyRecord, prf: Uint8Array | null, tag: string, hashHex: string): Promise<string> {
-  let seed: Uint8Array | null = null;
-  let secretKey: Uint8Array | null = null;
-  try {
-    const params = pqAlg(rec.alg);
-    if (!params) throw new Error("the post-quantum approval key's record names no ML-DSA-65 or ML-DSA-87 key; nothing was sent");
-    const signer = lib(rec.alg);
-    seed = await unwrap(rec, prf);
-    const keys = signer.keygen(seed);
-    secretKey = keys.secretKey;
-    if (keys.publicKey.length !== params.publicKey || bytesToHex(await sha256(keys.publicKey)) !== rec.key_id) throw new Error("the unwrapped key is not the enrolled one; nothing was sent");
-    return toB64u(signer.sign(pqMessage(tag, hashHex), secretKey, { context: pqContext(tag) }));
-  } finally {
-    zeroize(seed, secretKey, prf);
-  }
-}
-
-/**
- * The post-quantum leg of an approval: ML-DSA over "purser/approve-pq/v1" ‖ the hash the passkey signed in the same
- * ceremony (the proposal's terms_sha256), with the PRF output that ceremony gave.
- */
-export async function signApproval(rec: PqKeyRecord, prf: Uint8Array | null, signedSha256: string): Promise<{ key_id: string; signature: string }> {
-  return { key_id: rec.key_id, signature: await signWith(rec, prf, PQ_APPROVE_TAG, signedSha256) };
-}
-
-/** The removal's binding (what the passkey's ceremony signs, through passkeyChallenge) for this key. */
-export async function removalBinding(rec: PqKeyRecord): Promise<string> {
-  return bytesToHex(await sha256(removeBindingInput(rec.key_id, rec.credential_id, rec.company_id)));
-}
-
-/** The post-quantum leg of a removal of `rec`: ML-DSA over "purser/pq-remove/v1" ‖ the removal binding. */
-export async function signRemoval(rec: PqKeyRecord, prf: Uint8Array | null): Promise<{ key_id: string; signature: string }> {
-  return { key_id: rec.key_id, signature: await signWith(rec, prf, PQ_REMOVE_TAG, await removalBinding(rec)) };
-}
-
-/** The binding of turning the company's "require hybrid approvals" on or off at `version` (what the passkey's ceremony signs, through passkeyChallenge). */
-export async function policyBinding(on: boolean, version: number, companyId: string): Promise<string> {
-  return bytesToHex(await sha256(policyBindingInput(on, version, companyId)));
-}
-
-/** The post-quantum leg of that change, by `rec`: ML-DSA over "purser/pq-policy/v1" ‖ the binding. */
-export async function signPolicy(rec: PqKeyRecord, prf: Uint8Array | null, on: boolean, version: number): Promise<{ key_id: string; signature: string }> {
-  return { key_id: rec.key_id, signature: await signWith(rec, prf, PQ_POLICY_TAG, await policyBinding(on, version, rec.company_id)) };
 }

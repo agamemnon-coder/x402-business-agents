@@ -43,6 +43,7 @@ import { railStop, STOP_WORDS } from "../policy/emergencyStop.js";
 import { entityRefusal, mayPayFrom, payFromKey, registerEntity, type LegalEntity } from "../policy/entities.js";
 import { policyVersion } from "../policy/versions.js";
 import { fromCents } from "../lib/money.js";
+import { secureRandomHex } from "../crypto/random.js";
 import { canonicalTerms, sha256Hex, TERMS_SCHEMA, type Terms } from "../lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../passkey/ledger.js";
 import { processAssertion, processPolicyRequest, processRegistration } from "../passkey/process.js";
@@ -153,7 +154,7 @@ export function runner(run: string, d: GovDeps, o: { label?: string; rp?: string
   });
   /** A policy change as the phone sends it: created and approved in one step, signed by the passkey (tighten only). Not applied. */
   const phoneChange = async (key: string, to: string, reason: string, at = d.now()) => {
-    const terms = { schema: TERMS_SCHEMA, kind: "policy_change", proposal_id: `C-${Math.random().toString(16).slice(2, 10).padEnd(8, "0")}`, expires_at: new Date(at.getTime() + 10 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"), changes: [{ key, label: ruleFor(db, key)?.label ?? key, from: policyValue(db, key), to }], reason };
+    const terms = { schema: TERMS_SCHEMA, kind: "policy_change", proposal_id: `C-${secureRandomHex(4)}`, expires_at: new Date(at.getTime() + 10 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"), changes: [{ key, label: ruleFor(db, key)?.label ?? key, from: policyValue(db, key), to }], reason };
     const canonical = canonicalTerms(terms as unknown as Terms);
     const hash = sha256Hex(canonical);
     const credential = auth.sign({ challenge: challengeFor(hash), origin: ORIGIN, rpId: RP, counter: ++counter });

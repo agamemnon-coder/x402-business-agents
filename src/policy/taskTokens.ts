@@ -10,8 +10,9 @@
 // payment naming another agent or another task, or a mandate no longer in force: refused, recorded, nothing approved.
 // Revoking the mandate revokes its tokens; revoking the agent stops them through principalActive.
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { audit } from "../audit/log.js";
+import { secureRandomB64u } from "../crypto/random.js";
 import type { DB } from "../db/open.js";
 import { principalActive } from "./principals.js";
 import { principalOfActor } from "./taskMandateCore.js";
@@ -48,7 +49,7 @@ export function issueTaskToken(db: DB, id: string, now = new Date(), hours = TAS
   if (!principalActive(db, rec.mandate.agent, now)) throw new Error(`the ${rec.mandate.agent} agent's identity is revoked or expired: no token for it`);
   const h = Math.min(Math.max(1, Math.floor(hours)), TASK_TOKEN_HOURS);
   const expires = new Date(Math.min(end, now.getTime() + h * 3_600_000)).toISOString();
-  const token = `ptask_${randomBytes(24).toString("base64url")}`;
+  const token = `ptask_${secureRandomB64u(24)}`;
   const token_id = `tt_${sha256(token).slice(0, 16)}`;
   db.prepare("INSERT INTO task_tokens (token_id, token_sha256, agent, mandate_id, status, issued_at, expires_at) VALUES (?, ?, ?, ?, 'active', ?, ?)")
     .run(token_id, sha256(token), rec.mandate.agent, id, now.toISOString(), expires);

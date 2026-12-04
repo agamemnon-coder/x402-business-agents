@@ -4,6 +4,7 @@
 // group, counts as post-quantum. Through an HTTPS proxy's CONNECT tunnel that is still the host's own handshake (a byte
 // pipe: the certificate proves it); a proxy that re-terminates TLS cannot show a publicly trusted certificate for the
 // host, measures nothing about it, and is never read as a pass. No network here.
+import { TLS_RULES } from "../src/crypto/steward/policy.js";
 import { describe, expect, it } from "vitest";
 import { CLASSICAL_GROUPS, PARTNERS, PQ_GROUP, parseTrace, partnerVerdict, refusal, verdict, type Handshake, type HostProbe } from "../scripts/pq-tls-check.js";
 
@@ -42,7 +43,9 @@ describe("the partner check", () => {
   const refused = hs({ handshake: "refused", verified: false, issuer: null, protocol: null, error: "ERR_SSL_SSL/TLS_ALERT_HANDSHAKE_FAILURE ssl/tls alert handshake failure" });
 
   it("measures the hosts the runner's code calls, and nothing else", () => {
-    expect(PARTNERS.map((p) => p.host)).toEqual(["api.sandbox.airwallex.com", "files.sandbox.airwallex.com", "api.anthropic.com", "x402-testnet.metalntwx.com", "rpc-testnet.metalntwx.com"]);
+    expect(PARTNERS.map((p) => p.host)).toEqual(["api.sandbox.airwallex.com", "files.sandbox.airwallex.com", "api.anthropic.com", "x402-testnet.metalntwx.com", "testnet.metalntwx.com", "rekor.sigstore.dev", "rpc-testnet.metalntwx.com"]);
+    // Every partner host the Crypto Steward watches is one this check measures, so it never reports one as unmeasured.
+    for (const h of TLS_RULES.partnerHosts) expect(PARTNERS.map((p) => p.host)).toContain(h.host);
     expect(CLASSICAL_GROUPS).not.toContain("MLKEM");
   });
 

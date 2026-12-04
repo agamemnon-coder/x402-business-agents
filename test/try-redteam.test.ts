@@ -178,7 +178,7 @@ describe("bodies and origins", () => {
       ["POST", "/v1/try/session", 2_000, null, "tenant_id"],
       ["POST", "/v1/try/admin", 8_000, ADMIN_TOKEN, "op"],
       ["POST", "/v1/engine/compose", 4_000, v.s, "invoice_no"],
-      ["POST", `/v1/engine/proposals/${v.proposal.id}/pay`, 8_000, v.s, "terms"],
+      ["POST", `/v1/engine/proposals/${v.proposal.id}/pay`, 16_000, v.s, "terms"], // 16,000 since 4 Dec: both signatures of a post-quantum leg
     ];
     for (const [m, p, cap, key, field] of cases) {
       const r = await c.req(m, p, { key, raw: sized(field, cap + 1), headers: { "cf-connecting-ip": ip() } });
@@ -189,7 +189,7 @@ describe("bodies and origins", () => {
 
   it("refuses a cross-site Origin on every POST of the demo, and a missing one on the start, the renewal and a test company's writes", async () => {
     const v = await visitor();
-    const posts = ROUTES.filter((r) => r.method === "POST" && TRY_ROUTES.includes(`POST ${r.path}`)).map((r) => r.path.replace("{id}", v.proposal.id).replace("{key}", "clean").replace("{seed}", "1"));
+    const posts = ROUTES.filter((r) => r.method === "POST" && TRY_ROUTES.includes(`POST ${r.path}`)).map((r) => r.path.replace("{id}", v.proposal.id).replace("{key}", "clean").replace("{seed}", "1").replace("{credential}", "AAAAAAAAAAAAAAAAAAAAAA"));
     for (const p of [...posts, "/v1/try/start", "/v1/try/session", "/v1/try/admin"]) {
       const cross = await c.req("POST", p, { key: p === "/v1/try/admin" ? ADMIN_TOKEN : v.s, body: {}, headers: CROSS });
       expect(cross.status, p).toBe(403);

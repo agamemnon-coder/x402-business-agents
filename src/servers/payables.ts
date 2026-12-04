@@ -7,7 +7,7 @@
 
 import { payApInvoices } from "../ap/batchPay.js";
 import { AI_GENERATED_HEADER } from "../lib/aiMark.js";
-import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
@@ -23,6 +23,7 @@ import { publicInvoice } from "../ap/public.js";
 import { apInvoice, apInvoices } from "../ap/store.js";
 import { payeeVerifierFromEnv, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { checkThenProposePayeeAdd, readBackOf, recordPayeeAddVerification, requestPayeeAddForInvoice } from "../ap/vendors.js";
+import { secureRandomBytes, secureRandomHex } from "../crypto/random.js";
 import type { DB } from "../db/open.js";
 import { filterRows, registerCsv, transactionRegister, type RegisterFilter } from "../money/register.js";
 import { FONT, PDFJS, detailPage, overviewPage } from "./payablesPage.js";
@@ -103,7 +104,7 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
   const issue = (): string => {
     const now = Date.now();
     for (const [t, exp] of tokens) if (exp <= now) tokens.delete(t);
-    const t = randomBytes(32).toString("hex");
+    const t = secureRandomHex(32);
     tokens.set(t, now + TOKEN_TTL_MS);
     return t;
   };
@@ -129,7 +130,7 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
   });
   /** A page's policy: only the script with this response's nonce, and pdf.js from this origin (the document viewer). */
   const pageCsp = (res: Response): string => {
-    const nonce = randomBytes(18).toString("base64");
+    const nonce = Buffer.from(secureRandomBytes(18)).toString("base64");
     res.setHeader("Content-Security-Policy", `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}' 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`);
     return nonce;
   };
