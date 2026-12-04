@@ -641,3 +641,10 @@ c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mld
 c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-noseed.json:generic-api-key:7
 c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-noseed.json:generic-api-key:9
 c67acf6b7c92ea0634d58da118b93f535b8c1029:test/fixtures/pq-vectors/wycheproof-mldsa-87-sign-seed.json:generic-api-key:19
+# docs/spec/pap-1-vectors.json in fd281ae: PAP-1 test vectors, public by design. Lines 232, 315, 424 are WebAuthn
+# authenticatorData (rpIdHash, flags, counter, the "purser-uv" extension), not a key; line 586 is the test ledger's
+# company key, derived from a public label ("PAP-1 test vector: company key of the test ledger") to derive test request ids.
+fd281ae4cfdc046f3d0732eaee19f09f0c52524f:docs/spec/pap-1-vectors.json:generic-api-key:232
+fd281ae4cfdc046f3d0732eaee19f09f0c52524f:docs/spec/pap-1-vectors.json:generic-api-key:315
+fd281ae4cfdc046f3d0732eaee19f09f0c52524f:docs/spec/pap-1-vectors.json:generic-api-key:424
+fd281ae4cfdc046f3d0732eaee19f09f0c52524f:docs/spec/pap-1-vectors.json:generic-api-key:586

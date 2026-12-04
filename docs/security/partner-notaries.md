@@ -97,9 +97,15 @@ builder (`partnerRequest`) cannot add it. `test/notary-partners.test.ts` holds t
 `POST /v1/partner/cosign` (JSON, strict):
 
 ```json
-{ "tenant": "…32 hex…", "terms_sha256": "…64 hex…", "request_id": "…", "band": "EUR>200.00",
-  "expires_at": "2026-12-04T12:00:00.000Z", "sent_at": "2026-12-04T10:00:00.000Z", "assertions": [ … ] }
+{ "v": "purser.notary.partner-cosign/v2", "tenant": "…32 hex…", "terms_sha256": "…64 hex…", "request_id": "…",
+  "band": "EUR>200.00", "expires_at": "2026-12-04T12:00:00.000Z", "sent_at": "2026-12-04T10:00:00.000Z",
+  "assertions": [ … ], "hybrid_required": true }
 ```
+
+Since 4 December 2026 (v2, PAP-1 section 9.3, [docs/spec/pap-1.md](../spec/pap-1.md)): `assertions` carries, beside each
+CFO signature (ES256), its bound post-quantum leg's ML-DSA signature over the same challenge, and the partner checks
+both against the keys pinned at enrolment; `hybrid_required` can only add to what the enrolment requires. A request
+without `v` (v1) is refused, and a partner that predates v2 refuses a v2 request: neither side misreads the other.
 
 The partner checks, in order, and refuses with the status and code shown:
 

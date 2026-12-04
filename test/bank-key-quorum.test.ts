@@ -85,7 +85,8 @@ function releaseBody(w: World, o: { terms?: string; sha?: string; nonce?: string
   const msg = wire.executorKeyMessage({ company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms_sha256: sha, request_id: rid, nonce, executor_kid: kem.kid, sent_at: sentAt });
   const assertions = (w.db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ?").all(w.proposalId) as { assertion_json: string }[]).map((r) => JSON.parse(r.assertion_json) as unknown);
   const cosignatures = o.cosignatures ?? (w.db.prepare("SELECT cosignature_json FROM notary_cosignatures WHERE proposal_id = ?").all(w.proposalId) as { cosignature_json: string }[]).map((r) => JSON.parse(r.cosignature_json) as unknown);
-  const body = { company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms, terms_sha256: sha, request_id: rid, assertions, cosignatures, nonce, executor: "runner", executor_key: wire.b64u(kem.publicKey), executor_sig: sign(null, msg, o.identity ?? w.executor.identity).toString("base64url"), sent_at: sentAt };
+  // The release request's v2 wire format (PAP-1 D1, as the notarize request): both legs' signatures and the hybrid flag.
+  const body = { v: "purser.bank-key.release/v2", company: COMPANY, manifest_sha256: w.sealed.manifest_sha256, terms, terms_sha256: sha, request_id: rid, assertions, hybrid_required: false, cosignatures, nonce, executor: "runner", executor_key: wire.b64u(kem.publicKey), executor_sig: sign(null, msg, o.identity ?? w.executor.identity).toString("base64url"), sent_at: sentAt };
   return { body, kem, sha, nonce, rid };
 }
 const ask = async (w: World, name: NotaryName, body: unknown) => JSON.parse((await w.transport()(`${URLS[name]}/v1/bank-key/release`, JSON.stringify(body))).text) as { ok: boolean; code?: string; release?: nk.Release };
@@ -131,6 +132,9 @@ describe("refusals: the deployment alone cannot pay", () => {
     const other = generateKeyPairSync("ed25519").privateKey;
     expect(await ask(w, "N1", releaseBody(w, { identity: other }).body)).toMatchObject({ ok: false, code: "executor_signature" });
     expect(await ask(w, "N1", { ...releaseBody(w).body, executor: "cloudflare" })).toMatchObject({ ok: false, code: "unknown_executor" });
+    // A release request in the old format (no wire version, no hybrid flag: the CFO's legs could not be checked) is refused.
+    const { v: _v, hybrid_required: _h, ...v1 } = releaseBody(w).body as Record<string, unknown>;
+    expect(await ask(w, "N1", v1)).toMatchObject({ ok: false });
     // And through Purser's client: a host whose identity the manifest does not pin waits.
     await expect(w.run(undefined, { executor: { name: "runner", identity: other } })).rejects.toThrow("not an executor the bank-key manifest pins");
     expect(w.rail.transfers).toEqual([]);

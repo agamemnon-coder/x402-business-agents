@@ -31,6 +31,8 @@ import { signedHashRefusal } from "../policy/hashFirst.js";
 import { approvalSignatureRefusal } from "../policy/signedApproval.js";
 import { hybridProblem, loadNotaryPq } from "../notary/cosignature.js";
 import { notaryTransportOf, type NotaryTransport } from "../notary/client.js";
+import { legAssertionsFor } from "../passkey/pqLeg.js";
+import { pqRequired } from "../passkey/pqLegGuard.js";
 import { notaryRequirement } from "../notary/guard.js";
 import { leafHashOf, rootOf } from "../keylog/merkle.js";
 import { secureRandomBytes } from "../crypto/random.js";
@@ -38,6 +40,9 @@ import type { AirwallexAccessToken } from "../airwallex/client.js";
 import { SANDBOX_BASE } from "../airwallex/client.js";
 import { apiVersionHeader } from "../airwallex/apiVersion.js";
 import { BANK_KEY_KINDS, BANK_KEY_REFUSED, bankKeyManifest, ensureBankKeyTables } from "./vault.js";
+
+/** The release request's wire version (notary/src/bankKey.ts BANK_KEY_RELEASE_V): both legs and the hybrid requirement. */
+export const BANK_KEY_RELEASE_V = "purser.bank-key.release/v2";
 import {
   b64u, canonicalJson, combineShareBytes, decodeAirwallexCredential, executorKeyMessage, oneUseKem, openBound, RELEASE_CONTEXT, releaseBinding, releaseMessage, sha256Hex, shareHeader, wipe,
 } from "./wire.js";
@@ -131,7 +136,12 @@ export async function releaseBankKey(db: DB, proposalId: string, o: { executor: 
   await loadNotaryPq();
   const sha = termsHash(terms);
   const rid = terms.transfer_request_id;
-  const assertions = (db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' ORDER BY verified_at").all(proposalId, sha) as { assertion_json: string }[]).map((r) => JSON.parse(r.assertion_json) as unknown);
+  // As the notarize request (src/notary/client.ts, PAP-1 section 9.3, D1): each CFO signature, its bound post-quantum
+  // leg's beside it over the same challenge, and the company's hybrid requirement, so the notary checks both legs here too.
+  const passkeySigs = (db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' ORDER BY verified_at").all(proposalId, sha) as { assertion_json: string }[])
+    .map((r) => JSON.parse(r.assertion_json) as { id?: unknown });
+  const assertions: unknown[] = [...passkeySigs, ...legAssertionsFor(db, proposalId, sha, passkeySigs.map((a) => String(a.id)))];
+  const hybridRequired = pqRequired(db);
   let cosignatures: unknown[] = [];
   try { cosignatures = (db.prepare("SELECT cosignature_json FROM notary_cosignatures WHERE proposal_id = ? AND terms_sha256 = ? AND request_id = ?").all(proposalId, sha, rid) as { cosignature_json: string }[]).map((r) => JSON.parse(r.cosignature_json) as unknown); } catch { /* none */ }
 
@@ -143,7 +153,7 @@ export async function releaseBankKey(db: DB, proposalId: string, o: { executor: 
   const sentAt = now().toISOString();
   const signed = { company: m.company, manifest_sha256: vault.sha256, terms_sha256: sha, request_id: rid, nonce, executor_kid: kem.kid, sent_at: sentAt };
   const body = JSON.stringify({
-    company: m.company, manifest_sha256: vault.sha256, terms: canonicalTerms(terms), terms_sha256: sha, request_id: rid, assertions, cosignatures,
+    v: BANK_KEY_RELEASE_V, company: m.company, manifest_sha256: vault.sha256, terms: canonicalTerms(terms), terms_sha256: sha, request_id: rid, assertions, hybrid_required: hybridRequired, cosignatures,
     nonce, executor: ex.name, executor_key: b64u(kem.publicKey), executor_sig: sign(null, executorKeyMessage(signed), o.executor.identity).toString("base64url"), sent_at: sentAt,
   });
   const send = o.transport ?? notaryTransportOf(db);

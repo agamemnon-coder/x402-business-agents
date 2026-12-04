@@ -16,6 +16,11 @@ import { hashFirst, signedHashRefusal } from "../policy/hashFirst.js";
 import { loadNotaryPq, verifyCosignature } from "./cosignature.js";
 import { cosignatureSha256, countedNotaries, NOTARIZED_KINDS, NOTARY_TABLES, notaryNeed, notaryRefusal, notaryRequirement, partnerNeed, policyRefusal, storedPartnerCosignatures, tierOf, type NotarySetting } from "./guard.js";
 import { countedPartnerOperators, partnerRequest, verifyPartnerCosignature } from "./partners.js";
+import { legAssertionsFor } from "../passkey/pqLeg.js";
+import { pqRequired } from "../passkey/pqLegGuard.js";
+
+/** The notarize request's wire version (notary/src/notarize.ts NOTARIZE_V): a notary that predates it refuses, cleanly. */
+export const NOTARIZE_V = "purser.notarize/v2";
 
 /** POSTs `body` (JSON) to `url`; the notary's status and body text. A fake in tests (no network). */
 export type NotaryTransport = (url: string, body: string) => Promise<{ status: number; text: string }>;
@@ -97,9 +102,12 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
   const sha = termsHash(terms);
   const rid = terms.transfer_request_id;
   const tier = tierOf(s, terms)!;
-  const assertions = (db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' ORDER BY verified_at").all(proposalId, sha) as { assertion_json: string }[])
-    .map((r) => JSON.parse(r.assertion_json) as unknown);
-  const body = JSON.stringify({ company: s.company, terms: canonicalTerms(terms), terms_sha256: sha, request_id: rid, assertions });
+  // Each CFO signature, and beside it its bound post-quantum leg's over the same challenge (PAP-1 section 9.3, D1).
+  const passkeySigs = (db.prepare("SELECT assertion_json FROM passkey_assertions WHERE proposal_id = ? AND terms_sha256 = ? AND outcome = 'APPROVED' ORDER BY verified_at").all(proposalId, sha) as { assertion_json: string }[])
+    .map((r) => JSON.parse(r.assertion_json) as { id?: unknown });
+  const assertions: unknown[] = [...passkeySigs, ...legAssertionsFor(db, proposalId, sha, passkeySigs.map((a) => String(a.id)))];
+  const hybridRequired = pqRequired(db);
+  const body = JSON.stringify({ v: NOTARIZE_V, company: s.company, terms: canonicalTerms(terms), terms_sha256: sha, request_id: rid, assertions, hybrid_required: hybridRequired });
   const send = o.transport ?? transports.get(db) ?? fetchTransport();
   const said: string[] = [];
   const stored = () => (db.prepare("SELECT cosignature_json FROM notary_cosignatures WHERE proposal_id = ? AND terms_sha256 = ? AND request_id = ?").all(proposalId, sha, rid) as { cosignature_json: string }[]).map((r) => r.cosignature_json);
@@ -147,7 +155,7 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
   }
   // The partners, only once the owner's notaries of this tier co-signed (a partner is asked on top of them, never instead).
   if (countedNotaries(s, stored(), tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now()).names.size >= Number(tier.k)) {
-    await askPartners(db, s, proposalId, { terms, sha, rid, assertions }, send, now, said);
+    await askPartners(db, s, proposalId, { terms, sha, rid, assertions, hybridRequired }, send, now, said);
   }
   return notaryRefusal(db, proposalId, now()) === null ? { outcome: "cosigned", detail: said.join("; ") } : { outcome: "short", detail: said.join("; ") };
 }
@@ -157,7 +165,7 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
  * Each is sent only partnerRequest's fields (./partners.ts): never the terms, the payee or the amount. Its answer is
  * verified against its pinned key, tenant reference, enrolment, band, request id and expiry before it is stored.
  */
-async function askPartners(db: DB, s: NotarySetting, proposalId: string, p: { terms: { amount?: unknown; currency?: unknown; expires_at: string }; sha: string; rid: string; assertions: unknown[] }, send: NotaryTransport, now: () => Date, said: string[]): Promise<void> {
+async function askPartners(db: DB, s: NotarySetting, proposalId: string, p: { terms: { amount?: unknown; currency?: unknown; expires_at: string }; sha: string; rid: string; assertions: unknown[]; hybridRequired: boolean }, send: NotaryTransport, now: () => Date, said: string[]): Promise<void> {
   const need = partnerNeed(s, p.terms);
   if (!need) return;
   const expected = { terms_sha256: p.sha, request_id: p.rid, band: need.band, expires_at: p.terms.expires_at };
@@ -171,7 +179,7 @@ async function askPartners(db: DB, s: NotarySetting, proposalId: string, p: { te
     const url = s.urls[name];
     if (!url) { said.push(`${name}: no URL`); continue; }
     const record = (event: string, payload: Record<string, string>) => audit(db, "system", event, proposalId, { notary: name, operator: partner.operator, terms_sha256: p.sha, request_id: p.rid, ...payload }, now());
-    const body = partnerRequest({ tenant: partner.tenant, terms_sha256: p.sha, request_id: p.rid, band: need.band, expires_at: p.terms.expires_at, sent_at: now().toISOString(), assertions: p.assertions });
+    const body = partnerRequest({ tenant: partner.tenant, terms_sha256: p.sha, request_id: p.rid, band: need.band, expires_at: p.terms.expires_at, sent_at: now().toISOString(), assertions: p.assertions, hybrid_required: p.hybridRequired });
     let res: { status: number; text: string };
     try {
       res = await send(`${url}/v1/partner/cosign`, body);

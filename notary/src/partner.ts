@@ -34,7 +34,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { cents, HEX64, ISO_UTC, parseCanonical, REQUEST_ID, sha256Hex, B64URL } from "./canonical.js";
 import { both, COSIGN_SCHEME } from "./cosign.js";
-import { NAME, passkeySchema, passkeysApprove, TENANT_REF, TERMS_SCHEMAS } from "./enrolment.js";
+import { hybridSchema, legsProblem, NAME, passkeySchema, passkeysApprove, TENANT_REF, TERMS_SCHEMAS } from "./enrolment.js";
 import type { NotaryKeys } from "./keys.js";
 import { append, readLines } from "./store.js";
 import { spkiProblem } from "./webauthn.js";
@@ -57,11 +57,13 @@ export const partnerEnrolmentSchema = z.object({
   version: z.string().regex(/^[1-9]\d{0,8}$/),
   /** The partner notary this enrolment is for (its name in the company's policy, its key id). */
   partner: z.object({ name: z.string().regex(NAME), key_id: z.string().regex(/^[0-9a-f]{16}$/) }).strict(),
-  passkeys: z.array(passkeySchema).min(1).max(10),
+  passkeys: z.array(passkeySchema).min(1).max(20),
   min_people: z.enum(["1", "2"]),
   /** The bands it co-signs, rising, one currency. */
   bands: z.array(z.string().regex(BAND)).min(1).max(4),
   max_window_hours: z.string().regex(/^([1-9]\d{0,2})$/),
+  /** "required": every approval needs both legs (PAP-1 section 7.2); a passkey with no pinned leg approves nothing. */
+  hybrid: hybridSchema,
 }).strict();
 export type PartnerEnrolment = z.infer<typeof partnerEnrolmentSchema>;
 
@@ -77,8 +79,12 @@ const minimalAssertion = z.object({
   }).strict(),
 }).strict();
 
+/** The partner cosign request's wire version (as the notarize request's, notarize.ts NOTARIZE_V): v1 is refused. */
+export const PARTNER_COSIGN_V = "purser.notary.partner-cosign/v2";
+
 /** One payment's request: strict, so a sender that adds the terms, a payee or anything else is refused. */
 export const partnerCosignSchema = z.object({
+  v: z.literal(PARTNER_COSIGN_V),
   tenant: z.string().regex(TENANT_REF),
   terms_sha256: z.string().regex(HEX64),
   request_id: z.string().regex(REQUEST_ID),
@@ -86,7 +92,10 @@ export const partnerCosignSchema = z.object({
   expires_at: z.string().regex(ISO_UTC),
   /** The sender's clock when it asked. */
   sent_at: z.string().regex(ISO_UTC),
-  assertions: z.array(minimalAssertion).min(1).max(6),
+  /** Every CFO signature (ES256) and its bound post-quantum leg (ML-DSA), over the same challenge. */
+  assertions: z.array(minimalAssertion).min(1).max(12),
+  /** Purser's hybrid requirement: true can only add to what the enrolment requires. */
+  hybrid_required: z.boolean(),
 }).strict();
 export type PartnerCosignRequest = z.infer<typeof partnerCosignSchema>;
 
@@ -134,6 +143,8 @@ export function readPartnerEnrolment(text: string): { enrolment: PartnerEnrolmen
     if (why) throw new Error(`passkey ${k.credential_id.slice(0, 8)}: ${why}`);
   }
   if (new Set(e.passkeys.map((k) => k.credential_id)).size !== e.passkeys.length) throw new Error("the partner enrolment names a passkey twice");
+  const legs = legsProblem(e.passkeys);
+  if (legs) throw new Error(legs);
   if (new Set(e.passkeys.map((k) => k.person)).size < Number(e.min_people)) throw new Error(`it needs ${e.min_people} people, and pins keys of fewer`);
   let last = -1n;
   const currency = e.bands[0]!.slice(0, 3);
@@ -259,7 +270,7 @@ export function partnerCosign(d: PartnerDeps, body: unknown): PartnerCosignResul
   if (!(left > 0)) return refuse(403, "outside_window", `the approval expired at ${req.expires_at}`);
   if (left > Number(e.max_window_hours) * 3_600_000) return refuse(403, "outside_window", `the approval runs until ${req.expires_at}, longer than the ${e.max_window_hours} hours enrolled`);
   if (!e.bands.includes(req.band)) return refuse(403, "band_not_enrolled", `this partner co-signs the bands ${e.bands.join(", ")} for this tenant`);
-  const signed = passkeysApprove(e.passkeys, e.min_people, req.terms_sha256, req.assertions);
+  const signed = passkeysApprove(e.passkeys, e.min_people, req.terms_sha256, req.assertions, { hybrid: req.hybrid_required || e.hybrid === "required" });
   if (!signed.ok) return refuse(403, "not_approved", signed.reason);
   const before = d.partners.given(req.tenant, req.terms_sha256, req.request_id);
   if (before.byTerms || before.byRequest) {
@@ -303,7 +314,7 @@ export function partnerEnrolOnConsole(d: PartnerDeps, body: unknown, o: { replac
   const latest = d.partners.latest(e.tenant);
   if (latest && !o.replace) return refuse(409, "already_enrolled", "this tenant is enrolled: a change goes through a signed update, or --replace on the console");
   if (latest && Number(e.version) <= Number(latest.version)) return refuse(409, "stale_version", `version ${e.version} is not above version ${latest.version} on record`);
-  const signed = passkeysApprove(e.passkeys, e.min_people, r.doc.sha256, r.assertions);
+  const signed = passkeysApprove(e.passkeys, e.min_people, r.doc.sha256, r.assertions, { hybrid: e.hybrid === "required" });
   if (!signed.ok) return refuse(403, "not_approved", `the enrolment must be signed by the keys it pins: ${signed.reason}`);
   const at = d.now().toISOString();
   d.partners.add({ tenant: e.tenant, version: e.version, terms: r.terms, terms_sha256: r.doc.sha256, accepted_at: at, active_from: at, via: "console" });
@@ -320,7 +331,7 @@ export function partnerEnrolUpdate(d: PartnerDeps, body: unknown): PartnerEnrolR
   if (!current) return refuse(403, "first_enrolment_on_console", "a tenant's first enrolment is accepted on the partner's own console only, never over the network");
   const latest = d.partners.latest(e.tenant)!;
   if (Number(e.version) <= Number(latest.version)) return refuse(409, "stale_version", `version ${e.version} is not above version ${latest.version} on record`);
-  const signed = passkeysApprove(current.enrolment.passkeys, current.enrolment.min_people, r.doc.sha256, r.assertions);
+  const signed = passkeysApprove(current.enrolment.passkeys, current.enrolment.min_people, r.doc.sha256, r.assertions, { hybrid: current.enrolment.hybrid === "required" });
   if (!signed.ok) return refuse(403, "not_approved", `a change must be signed by the keys this partner already trusts for the tenant: ${signed.reason}`);
   const activeFrom = new Date(now.getTime() + d.enrolDelayMs).toISOString();
   d.partners.add({ tenant: e.tenant, version: e.version, terms: r.terms, terms_sha256: r.doc.sha256, accepted_at: now.toISOString(), active_from: activeFrom, via: "signed-update" });

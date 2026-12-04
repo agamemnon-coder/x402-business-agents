@@ -1,0 +1,1920 @@
+maude tool: 'maude'
+ checking version: 3.5. OK.
+ checking installation: OK.
+[Theory PAP1_Approval] Theory loaded
+[Theory PAP1_Approval] Theory translated
+[Theory PAP1_Approval] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+theory PAP1_Approval begin
+
+// Function signature and definition of the equational theory E
+
+functions: fst/1, h/1, pair/2, pk/1, pqpk/1, pqsign/2, pqverify/3,
+           sign/2, snd/1, true/0, verify/3
+equations:
+    fst(<x.1, x.2>) = x.1,
+    pqverify(pqsign(m, k), m, pqpk(k)) = true,
+    snd(<x.1, x.2>) = x.2,
+    verify(sign(x.1, x.2), x.1, pk(x.2)) = true
+
+
+
+
+
+
+
+
+
+rule (modulo E) CFO_Setup:
+   [ Fr( ~kc ), Fr( ~kq ) ]
+  --[ CfoSetup( $C ), Unique( <'cfo', $C> ) ]->
+   [
+   !CfoKeys( $C, ~kc, ~kq ), !PinCFO( $C, pk(~kc), pqpk(~kq) ),
+   Out( <$C, pk(~kc), pqpk(~kq)> )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Notary_Setup:
+   [ Fr( ~ke ), Fr( ~kq ) ]
+  --[ NotarySetup( $N ), Unique( <'notary', $N> ) ]->
+   [
+   !NotaryKeys( $N, ~ke, ~kq ), !PinNotary( $N, pk(~ke), pqpk(~kq) ),
+   Out( <$N, pk(~ke), pqpk(~kq)> )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Enrol_Payee:
+   [ !CfoKeys( C, kc, kq ), Fr( ~p ) ]
+  --[ AllowListed( C, ~p ) ]->
+   [ Out( ~p ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) CFO_Approve:
+   [ !CfoKeys( C, kc, kq ), In( <p, a, r> ) ]
+  --[ CfoApproved( C, <'pap1-terms', C, p, a, r> ) ]->
+   [
+   Out( <<'pap1-terms', C, p, a, r>, 
+         sign(h(<'purser/approve/v1', h(<'pap1-terms', C, p, a, r>)>), kc), 
+         pqsign(h(<'purser/approve/v1', h(<'pap1-terms', C, p, a, r>)>), kq)>
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) CFO_SignIn:
+   [ !CfoKeys( C, kc, kq ), In( n ) ]
+  --[ SignIn( C, n ) ]->
+   [ Out( sign(h(<'purser/signin/v1', n>), kc) ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) CFO_Reject:
+   [ !CfoKeys( C, kc, kq ), In( x ) ]
+  --[ Rejected( C, x ) ]->
+   [
+   Out( <sign(h(<'purser/approve/v1', h(<'kit11 reject v1', x>)>), kc), 
+         pqsign(h(<'purser/approve/v1', h(<'kit11 reject v1', x>)>), kq)>
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) CFO_BindLeg:
+   [ !CfoKeys( C, kc, kq ), In( <x, y, z> ) ]
+  --[ Bound( C, x, y, z ) ]->
+   [
+   Out( <
+         sign(h(<'purser/approve/v1', h(<'purser.pq-leg.bind/v1', x, y, z>)>),
+              kc), 
+         pqsign(h(<'purser/approve/v1', h(<'purser.pq-leg.bind/v1', x, y, z>)>),
+                kq)
+        >
+   )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Notary_Cosign:
+   [
+   !NotaryKeys( N, ke, kq ), !PinCFO( C, pkc, pkq ),
+   In( <<'pap1-terms', C, p, a, r>, sc, sq> )
+   ]
+  --[
+  Eq( verify(sc, h(<'purser/approve/v1', h(<'pap1-terms', C, p, a, r>)>),
+             pkc),
+      true
+  ),
+  NotaryChecksCfoPQ( pqverify(sq,
+                              h(<'purser/approve/v1', h(<'pap1-terms', C, p, a, r>)>), pkq),
+                     true
+  ),
+  PayeeAllowed( C, p ), NotaryCosigned( N, C, <'pap1-terms', C, p, a, r> ),
+  NotaryOnce( N, C, r, <'pap1-terms', C, p, a, r> )
+  ]->
+   [
+   Out( <sign(<'purser.notary/v1', h(<'pap1-terms', C, p, a, r>), r>, ke), 
+         pqsign(<'purser.notary/v1', h(<'pap1-terms', C, p, a, r>), r>, kq)>
+   )
+   ]
+
+  /*
+  rule (modulo AC) Notary_Cosign:
+     [
+     !NotaryKeys( N, ke, kq ), !PinCFO( C, pkc, pkq ),
+     In( <<'pap1-terms', C, p, a, r>, sc, sq> )
+     ]
+    --[
+    Eq( z, true ), NotaryChecksCfoPQ( z.1, true ), PayeeAllowed( C, p ),
+    NotaryCosigned( N, C, <'pap1-terms', C, p, a, r> ),
+    NotaryOnce( N, C, r, <'pap1-terms', C, p, a, r> )
+    ]->
+     [
+     Out( <sign(<'purser.notary/v1', h(<'pap1-terms', C, p, a, r>), r>, ke), 
+           pqsign(<'purser.notary/v1', h(<'pap1-terms', C, p, a, r>), r>, kq)>
+     )
+     ]
+    variants (modulo AC)
+    1. C     = C.27
+       a     = a.29
+       p     = p.32
+       pkc   = pkc.33
+       pkq   = pkq.34
+       r     = r.35
+       sc    = sc.36
+       sq    = sq.37
+       z     = verify(sc.36,
+                      h(<'purser/approve/v1', h(<'pap1-terms', C.27, p.32, a.29, r.35>)>),
+                      pkc.33)
+       z.1   = pqverify(sq.37,
+                        h(<'purser/approve/v1', h(<'pap1-terms', C.27, p.32, a.29, r.35>)>),
+                        pkq.34)
+    
+    2. C     = C.38
+       a     = a.40
+       p     = p.43
+       pkc   = pk(x.74)
+       pkq   = pkq.45
+       r     = r.46
+       sc    = sign(h(<'purser/approve/v1', 
+                       h(<'pap1-terms', C.38, p.43, a.40, r.46>)>),
+                    x.74)
+       sq    = sq.48
+       z     = true
+       z.1   = pqverify(sq.48,
+                        h(<'purser/approve/v1', h(<'pap1-terms', C.38, p.43, a.40, r.46>)>),
+                        pkq.45)
+    
+    3. C     = C.39
+       a     = a.41
+       p     = p.44
+       pkc   = pkc.45
+       pkq   = pqpk(x.76)
+       r     = r.47
+       sc    = sc.48
+       sq    = pqsign(h(<'purser/approve/v1', 
+                         h(<'pap1-terms', C.39, p.44, a.41, r.47>)>),
+                      x.76)
+       z     = verify(sc.48,
+                      h(<'purser/approve/v1', h(<'pap1-terms', C.39, p.44, a.41, r.47>)>),
+                      pkc.45)
+       z.1   = true
+    
+    4. C     = C.39
+       a     = a.41
+       p     = p.44
+       pkc   = pk(x.75)
+       pkq   = pqpk(x.76)
+       r     = r.47
+       sc    = sign(h(<'purser/approve/v1', 
+                       h(<'pap1-terms', C.39, p.44, a.41, r.47>)>),
+                    x.75)
+       sq    = pqsign(h(<'purser/approve/v1', 
+                         h(<'pap1-terms', C.39, p.44, a.41, r.47>)>),
+                      x.76)
+       z     = true
+       z.1   = true
+  */
+
+rule (modulo E) Execute:
+   [
+   !PinCFO( C, pkc, pkq ), !PinNotary( N1, pe1, pq1 ),
+   !PinNotary( N2, pe2, pq2 ),
+   In( <<'pap1-terms', C, p, a, r>, hcol, sc, sq, s1e, s1q, s2e, s2q> )
+   ]
+  --[
+  HashRecomputed( hcol, h(<'pap1-terms', C, p, a, r>) ),
+  Eq( verify(sc, h(<'purser/approve/v1', hcol>), pkc), true ),
+  EqPQ( pqverify(sq, h(<'purser/approve/v1', hcol>), pkq), true ),
+  Eq( verify(s1e, <'purser.notary/v1', hcol, r>, pe1), true ),
+  Eq( verify(s2e, <'purser.notary/v1', hcol, r>, pe2), true ),
+  EqPQ( pqverify(s1q, <'purser.notary/v1', hcol, r>, pq1), true ),
+  EqPQ( pqverify(s2q, <'purser.notary/v1', hcol, r>, pq2), true ),
+  DistinctNotaries( N1, N2 ),
+  Counted( N1, N2, C, <'pap1-terms', C, p, a, r> ), PaidTo( C, p ),
+  Paid( C, <'pap1-terms', C, p, a, r> ), BankOnce( C, r )
+  ]->
+   [ ]
+
+  /*
+  rule (modulo AC) Execute:
+     [
+     !PinCFO( C, pkc, pkq ), !PinNotary( N1, pe1, pq1 ),
+     !PinNotary( N2, pe2, pq2 ),
+     In( <<'pap1-terms', C, p, a, r>, hcol, sc, sq, s1e, s1q, s2e, s2q> )
+     ]
+    --[
+    HashRecomputed( hcol, h(<'pap1-terms', C, p, a, r>) ), Eq( z, true ),
+    EqPQ( z.1, true ), Eq( z.2, true ), Eq( z.3, true ), EqPQ( z.4, true ),
+    EqPQ( z.5, true ), DistinctNotaries( N1, N2 ),
+    Counted( N1, N2, C, <'pap1-terms', C, p, a, r> ), PaidTo( C, p ),
+    Paid( C, <'pap1-terms', C, p, a, r> ), BankOnce( C, r )
+    ]->
+     [ ]
+    variants (modulo AC)
+     1. hcol  = hcol.28
+        pe1   = pe1.30
+        pe2   = pe2.31
+        pkc   = pkc.32
+        pkq   = pkq.33
+        pq1   = pq1.34
+        pq2   = pq2.35
+        r     = r.36
+        s1e   = s1e.37
+        s1q   = s1q.38
+        s2e   = s2e.39
+        s2q   = s2q.40
+        sc    = sc.41
+        sq    = sq.42
+        z     = verify(sc.41, h(<'purser/approve/v1', hcol.28>), pkc.32)
+        z.1   = pqverify(sq.42, h(<'purser/approve/v1', hcol.28>), pkq.33)
+        z.2   = verify(s1e.37, <'purser.notary/v1', hcol.28, r.36>, pe1.30)
+        z.3   = verify(s2e.39, <'purser.notary/v1', hcol.28, r.36>, pe2.31)
+        z.4   = pqverify(s1q.38, <'purser.notary/v1', hcol.28, r.36>, pq1.34)
+        z.5   = pqverify(s2q.40, <'purser.notary/v1', hcol.28, r.36>, pq2.35)
+    
+     2. hcol  = hcol.33
+        pe1   = pe1.35
+        pe2   = pe2.36
+        pkc   = pk(x.59)
+        pkq   = pkq.38
+        pq1   = pq1.39
+        pq2   = pq2.40
+        r     = r.41
+        s1e   = s1e.42
+        s1q   = s1q.43
+        s2e   = s2e.44
+        s2q   = s2q.45
+        sc    = sign(h(<'purser/approve/v1', hcol.33>), x.59)
+        sq    = sq.47
+        z     = true
+        z.1   = pqverify(sq.47, h(<'purser/approve/v1', hcol.33>), pkq.38)
+        z.2   = verify(s1e.42, <'purser.notary/v1', hcol.33, r.41>, pe1.35)
+        z.3   = verify(s2e.44, <'purser.notary/v1', hcol.33, r.41>, pe2.36)
+        z.4   = pqverify(s1q.43, <'purser.notary/v1', hcol.33, r.41>, pq1.39)
+        z.5   = pqverify(s2q.45, <'purser.notary/v1', hcol.33, r.41>, pq2.40)
+    
+     3. hcol  = hcol.34
+        pe1   = pe1.36
+        pe2   = pe2.37
+        pkc   = pkc.38
+        pkq   = pqpk(x.61)
+        pq1   = pq1.40
+        pq2   = pq2.41
+        r     = r.42
+        s1e   = s1e.43
+        s1q   = s1q.44
+        s2e   = s2e.45
+        s2q   = s2q.46
+        sc    = sc.47
+        sq    = pqsign(h(<'purser/approve/v1', hcol.34>), x.61)
+        z     = verify(sc.47, h(<'purser/approve/v1', hcol.34>), pkc.38)
+        z.1   = true
+        z.2   = verify(s1e.43, <'purser.notary/v1', hcol.34, r.42>, pe1.36)
+        z.3   = verify(s2e.45, <'purser.notary/v1', hcol.34, r.42>, pe2.37)
+        z.4   = pqverify(s1q.44, <'purser.notary/v1', hcol.34, r.42>, pq1.40)
+        z.5   = pqverify(s2q.46, <'purser.notary/v1', hcol.34, r.42>, pq2.41)
+    
+     4. hcol  = hcol.34
+        pe1   = pe1.36
+        pe2   = pe2.37
+        pkc   = pk(x.60)
+        pkq   = pqpk(x.61)
+        pq1   = pq1.40
+        pq2   = pq2.41
+        r     = r.42
+        s1e   = s1e.43
+        s1q   = s1q.44
+        s2e   = s2e.45
+        s2q   = s2q.46
+        sc    = sign(h(<'purser/approve/v1', hcol.34>), x.60)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.34>), x.61)
+        z     = true
+        z.1   = true
+        z.2   = verify(s1e.43, <'purser.notary/v1', hcol.34, r.42>, pe1.36)
+        z.3   = verify(s2e.45, <'purser.notary/v1', hcol.34, r.42>, pe2.37)
+        z.4   = pqverify(s1q.44, <'purser.notary/v1', hcol.34, r.42>, pq1.40)
+        z.5   = pqverify(s2q.46, <'purser.notary/v1', hcol.34, r.42>, pq2.41)
+    
+     5. hcol  = hcol.36
+        pe1   = pk(x.60)
+        pe2   = pk(x.61)
+        pkc   = pk(x.62)
+        pkq   = pqpk(x.63)
+        pq1   = pqpk(x.64)
+        pq2   = pqpk(x.65)
+        r     = r.44
+        s1e   = sign(<'purser.notary/v1', hcol.36, r.44>, x.60)
+        s1q   = pqsign(<'purser.notary/v1', hcol.36, r.44>, x.64)
+        s2e   = sign(<'purser.notary/v1', hcol.36, r.44>, x.61)
+        s2q   = pqsign(<'purser.notary/v1', hcol.36, r.44>, x.65)
+        sc    = sign(h(<'purser/approve/v1', hcol.36>), x.62)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.36>), x.63)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+        z.4   = true
+        z.5   = true
+    
+     6. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+     7. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+     8. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = true
+    
+     9. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    10. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    11. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = true
+    
+    12. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    13. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    14. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = true
+    
+    15. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    16. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    17. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = true
+    
+    18. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    19. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    20. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    21. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = true
+        z.5   = true
+    
+    22. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    23. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    24. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    25. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = true
+        z.5   = true
+    
+    26. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    27. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    28. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    29. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = true
+        z.5   = true
+    
+    30. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    31. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    32. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    33. hcol  = hcol.37
+        pe1   = pe1.39
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = s1e.46
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = verify(s1e.46, <'purser.notary/v1', hcol.37, r.45>, pe1.39)
+        z.3   = true
+        z.4   = true
+        z.5   = true
+    
+    34. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    35. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    36. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    37. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = true
+    
+    38. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    39. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    40. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    41. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = true
+    
+    42. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    43. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    44. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    45. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = true
+    
+    46. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    47. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    48. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    49. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pe2.40
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = s2e.48
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = verify(s2e.48, <'purser.notary/v1', hcol.37, r.45>, pe2.40)
+        z.4   = true
+        z.5   = true
+    
+    50. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    51. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    52. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = true
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    53. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = sq.51
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = true
+        z.4   = true
+        z.5   = true
+    
+    54. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    55. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    56. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    57. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pkc.41
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sc.50
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = verify(sc.50, h(<'purser/approve/v1', hcol.37>), pkc.41)
+        z.1   = true
+        z.2   = true
+        z.3   = true
+        z.4   = true
+        z.5   = true
+    
+    58. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    59. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    60. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = true
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    61. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pkq.42
+        pq1   = pqpk(x.65)
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = sq.51
+        z     = true
+        z.1   = pqverify(sq.51, h(<'purser/approve/v1', hcol.37>), pkq.42)
+        z.2   = true
+        z.3   = true
+        z.4   = true
+        z.5   = true
+    
+    62. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+    
+    63. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pq1.43
+        pq2   = pqpk(x.66)
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = s1q.47
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.66)
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+        z.4   = pqverify(s1q.47, <'purser.notary/v1', hcol.37, r.45>, pq1.43)
+        z.5   = true
+    
+    64. hcol  = hcol.37
+        pe1   = pk(x.61)
+        pe2   = pk(x.62)
+        pkc   = pk(x.63)
+        pkq   = pqpk(x.64)
+        pq1   = pqpk(x.65)
+        pq2   = pq2.44
+        r     = r.45
+        s1e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.61)
+        s1q   = pqsign(<'purser.notary/v1', hcol.37, r.45>, x.65)
+        s2e   = sign(<'purser.notary/v1', hcol.37, r.45>, x.62)
+        s2q   = s2q.49
+        sc    = sign(h(<'purser/approve/v1', hcol.37>), x.63)
+        sq    = pqsign(h(<'purser/approve/v1', hcol.37>), x.64)
+        z     = true
+        z.1   = true
+        z.2   = true
+        z.3   = true
+        z.4   = true
+        z.5   = pqverify(s2q.49, <'purser.notary/v1', hcol.37, r.45>, pq2.44)
+  */
+
+rule (modulo E) CFO_Classical_Broken:
+   [ !CfoKeys( C, kc, kq ) ] --[ ClassicalBroken( C ) ]-> [ Out( kc ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) CFO_PQ_Broken:
+   [ !CfoKeys( C, kc, kq ) ] --[ PqBroken( C ) ]-> [ Out( kq ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Notary_Classical_Broken:
+   [ !NotaryKeys( N, ke, kq ) ] --[ ClassicalBroken( N ) ]-> [ Out( ke ) ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Notary_PQ_Broken:
+   [ !NotaryKeys( N, ke, kq ) ] --[ PqBroken( N ) ]-> [ Out( kq ) ]
+
+  /* has exactly the trivial AC variant */
+
+restriction Equality:
+  "∀ x y #i. (Eq( x, y ) @ #i) ⇒ (x = y)"
+  // safety formula
+
+restriction Unique:
+  "∀ x #i #j. ((Unique( x ) @ #i) ∧ (Unique( x ) @ #j)) ⇒ (#i = #j)"
+  // safety formula
+
+restriction Post_quantum_legs_verify:
+  "∀ x y #i. (EqPQ( x, y ) @ #i) ⇒ (x = y)"
+  // safety formula
+
+restriction Notary_checks_the_CFO_post_quantum_leg:
+  "∀ x y #i. (NotaryChecksCfoPQ( x, y ) @ #i) ⇒ (x = y)"
+  // safety formula
+
+restriction Guard_recomputes_terms_hash:
+  "∀ x y #i. (HashRecomputed( x, y ) @ #i) ⇒ (x = y)"
+  // safety formula
+
+restriction Guard_counts_distinct_notaries:
+  "∀ n #i. (DistinctNotaries( n, n ) @ #i) ⇒ (⊥)"
+  // safety formula
+
+restriction Notary_payee_allow_list:
+  "∀ c p #i.
+    (PayeeAllowed( c, p ) @ #i) ⇒
+    (∃ #j. (AllowListed( c, p ) @ #j) ∧ (#j < #i))"
+
+restriction Notary_one_terms_per_request:
+  "∀ n c r t1 t2 #i #j.
+    ((NotaryOnce( n, c, r, t1 ) @ #i) ∧ (NotaryOnce( n, c, r, t2 ) @ #j)) ⇒
+    (t1 = t2)"
+  // safety formula
+
+lemma executable:
+  exists-trace
+  "∃ C t #i.
+    ((Paid( C, t ) @ #i) ∧ (¬(∃ X #k. ClassicalBroken( X ) @ #k))) ∧
+    (¬(∃ X #k. PqBroken( X ) @ #k))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ C t #i.
+  (Paid( C, t ) @ #i)
+ ∧
+  (∀ X #k. (ClassicalBroken( X ) @ #k) ⇒ ⊥) ∧
+  (∀ X #k. (PqBroken( X ) @ #k) ⇒ ⊥)"
+*/
+by sorry
+
+lemma executable_with_every_classical_key_broken:
+  exists-trace
+  "∃ C t p #i.
+    ((((Paid( C, t ) @ #i) ∧ (PaidTo( C, p ) @ #i)) ∧
+      (∃ #e. AllowListed( C, p ) @ #e)) ∧
+     (∃ #k. ClassicalBroken( C ) @ #k)) ∧
+    (¬(∃ X #k. PqBroken( X ) @ #k))"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ C t p #i.
+  (Paid( C, t ) @ #i) ∧ (PaidTo( C, p ) @ #i)
+ ∧
+  (∃ #e. (AllowListed( C, p ) @ #e)) ∧
+  (∃ #k. (ClassicalBroken( C ) @ #k)) ∧
+  (∀ X #k. (PqBroken( X ) @ #k) ⇒ ⊥)"
+*/
+by sorry
+
+lemma cfo_signature_over_exact_terms:
+  all-traces
+  "∀ C t #i.
+    (Paid( C, t ) @ #i) ⇒
+    ((∃ #j. (CfoApproved( C, t ) @ #j) ∧ (#j < #i)) ∨
+     ((∃ #k. ClassicalBroken( C ) @ #k) ∧ (∃ #l. PqBroken( C ) @ #l)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C t #i.
+  (Paid( C, t ) @ #i)
+ ∧
+  (∀ #j. (CfoApproved( C, t ) @ #j) ⇒ ¬(#j < #i)) ∧
+  (((∀ #k. (ClassicalBroken( C ) @ #k) ⇒ ⊥) ∨
+    (∀ #l. (PqBroken( C ) @ #l) ⇒ ⊥)))"
+*/
+by sorry
+
+lemma classical_compromise_alone_insufficient:
+  all-traces
+  "∀ C t #i.
+    ((Paid( C, t ) @ #i) ∧ (¬(∃ #l. PqBroken( C ) @ #l))) ⇒
+    (∃ #j. (CfoApproved( C, t ) @ #j) ∧ (#j < #i))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C t #i.
+  (Paid( C, t ) @ #i)
+ ∧
+  (∀ #l. (PqBroken( C ) @ #l) ⇒ ⊥) ∧
+  (∀ #j. (CfoApproved( C, t ) @ #j) ⇒ ¬(#j < #i))"
+*/
+by sorry
+
+lemma notary_quorum_of_distinct_notaries:
+  all-traces
+  "∀ C t #i.
+    (Paid( C, t ) @ #i) ⇒
+    (∃ N1 N2.
+      (((Counted( N1, N2, C, t ) @ #i) ∧ (¬(N1 = N2))) ∧
+       ((∃ #j. (NotaryCosigned( N1, C, t ) @ #j) ∧ (#j < #i)) ∨
+        ((∃ #a. ClassicalBroken( N1 ) @ #a) ∧ (∃ #b. PqBroken( N1 ) @ #b)))) ∧
+      ((∃ #j. (NotaryCosigned( N2, C, t ) @ #j) ∧ (#j < #i)) ∨
+       ((∃ #a. ClassicalBroken( N2 ) @ #a) ∧ (∃ #b. PqBroken( N2 ) @ #b))))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C t #i.
+  (Paid( C, t ) @ #i)
+ ∧
+  ∀ N1 N2.
+   (Counted( N1, N2, C, t ) @ #i)
+  ⇒
+   ((N1 = N2) ∨
+    ((∀ #j. (NotaryCosigned( N1, C, t ) @ #j) ⇒ ¬(#j < #i)) ∧
+     (((∀ #a. (ClassicalBroken( N1 ) @ #a) ⇒ ⊥) ∨
+       (∀ #b. (PqBroken( N1 ) @ #b) ⇒ ⊥)))) ∨
+    ((∀ #j. (NotaryCosigned( N2, C, t ) @ #j) ⇒ ¬(#j < #i)) ∧
+     (((∀ #a. (ClassicalBroken( N2 ) @ #a) ⇒ ⊥) ∨
+       (∀ #b. (PqBroken( N2 ) @ #b) ⇒ ⊥)))))"
+*/
+by sorry
+
+lemma no_replay:
+  all-traces
+  "∀ C t #i #j. ((Paid( C, t ) @ #i) ∧ (Paid( C, t ) @ #j)) ⇒ (#i = #j)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C t #i #j. (Paid( C, t ) @ #i) ∧ (Paid( C, t ) @ #j) ∧ ¬(#i = #j)"
+*/
+simplify
+solve( (#i < #j)  ∥ (#j < #i) )
+  case case_1
+  solve( !PinCFO( C, pk(x), pqpk(x.1) ) ▶₀ #i )
+    case CFO_Setup
+    solve( !PinNotary( N1, pk(x), pqpk(x.1) ) ▶₁ #i )
+      case Notary_Setup
+      solve( !PinNotary( N2, pk(x), pqpk(x.1) ) ▶₂ #i )
+        case Notary_Setup
+        solve( !PinCFO( $C, pk(x), pqpk(x.1) ) ▶₀ #j )
+          case CFO_Setup
+          solve( !PinNotary( N1, pk(x), pqpk(x.1) ) ▶₁ #j )
+            case Notary_Setup
+            solve( !PinNotary( N2, pk(x), pqpk(x.1) ) ▶₂ #j )
+              case Notary_Setup
+              solve( !KU( sign(h(<'purser/approve/v1', h(<'pap1-terms', $C, p, a, r>)
+                                 >),
+                               ~kc)
+                     ) @ #vk.15 )
+                case CFO_Approve
+                solve( !KU( sign(<'purser.notary/v1', h(<'pap1-terms', $C, p, a, r>), r>,
+                                 ~ke)
+                       ) @ #vk.21 )
+                  case Notary_Cosign
+                  solve( !CfoKeys( $C, kc.1, kq.5 ) ▶₀ #j.1 )
+                    case CFO_Setup
+                    solve( !KU( h(<'pap1-terms', $C, ~p, a, r>) ) @ #vk.20 )
+                      case c_h
+                      solve( !KU( sign(<'purser.notary/v1', h(<'pap1-terms', $C, ~p, a, r>), r
+                                       >,
+                                       ~ke.1)
+                             ) @ #vk.27 )
+                        case Notary_Cosign
+                        solve( !KU( sign(<'purser.notary/v1', h(<'pap1-terms', $C, ~p, a, r>), r
+                                         >,
+                                         ~ke.2)
+                               ) @ #vk.30 )
+                          case Notary_Cosign
+                          solve( !KU( sign(<'purser.notary/v1', h(<'pap1-terms', $C, ~p, a, r>), r
+                                           >,
+                                           ~ke.3)
+                                 ) @ #vk.34 )
+                            case Notary_Cosign
+                            solve( !KU( ~p ) @ #vk.24 )
+                              case Enrol_Payee
+                              solve( !KU( pqsign(h(<'purser/approve/v1', 
+                                                    h(<'pap1-terms', $C, ~p, a, r>)>),
+                                                 ~kq)
+                                     ) @ #vk.30 )
+                                case CFO_Approve
+                                solve( !KU( pqsign(<'purser.notary/v1', h(<'pap1-terms', $C, ~p, a, r>), 
+                                                    r>,
+                                                   ~kq.1)
+                                       ) @ #vk.32 )
+                                  case Notary_Cosign
+                                  solve( !KU( pqsign(<'purser.notary/v1', h(<'pap1-terms', $C, ~p, a, r>), 
+                                                      r>,
+                                                     ~kq.2)
+                                         ) @ #vk.33 )
+                                    case Notary_Cosign
+                                    solve( !KU( pqsign(<'purser.notary/v1', h(<'pap1-terms', $C, ~p, a, r>), 
+                                                        r>,
+                                                       ~kq.3)
+                                           ) @ #vk.34 )
+                                      case Notary_Cosign
+                                      solve( !KU( pqsign(<'purser.notary/v1', 
+                                                          h(<'pap1-terms', $C, ~p, a, r>), r>,
+                                                         ~kq.4)
+                                             ) @ #vk.35 )
+                                        case Notary_Cosign
+                                        SOLVED // trace found
+                                      qed
+                                    qed
+                                  qed
+                                qed
+                              qed
+                            qed
+                          qed
+                        qed
+                      qed
+                    qed
+                  qed
+                qed
+              qed
+            qed
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+lemma notary_cosigns_only_cfo_approved_terms_under_classical_break:
+  all-traces
+  "∀ N C t #i.
+    ((NotaryCosigned( N, C, t ) @ #i) ∧ (¬(∃ #l. PqBroken( C ) @ #l))) ⇒
+    (∃ #j. (CfoApproved( C, t ) @ #j) ∧ (#j < #i))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ N C t #i.
+  (NotaryCosigned( N, C, t ) @ #i)
+ ∧
+  (∀ #l. (PqBroken( C ) @ #l) ⇒ ⊥) ∧
+  (∀ #j. (CfoApproved( C, t ) @ #j) ⇒ ¬(#j < #i))"
+*/
+by sorry
+
+lemma no_single_party_pays_a_new_payee:
+  all-traces
+  "∀ C p #i.
+    ((PaidTo( C, p ) @ #i) ∧ (¬(∃ #e. AllowListed( C, p ) @ #e))) ⇒
+    (∃ N1 N2 #a #b #c #d.
+      ((((ClassicalBroken( N1 ) @ #a) ∧ (PqBroken( N1 ) @ #b)) ∧
+        (ClassicalBroken( N2 ) @ #c)) ∧
+       (PqBroken( N2 ) @ #d)) ∧
+      (¬(N1 = N2)))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ C p #i.
+  (PaidTo( C, p ) @ #i)
+ ∧
+  (∀ #e. (AllowListed( C, p ) @ #e) ⇒ ⊥) ∧
+  (∀ N1 N2 #a #b #c #d.
+    (ClassicalBroken( N1 ) @ #a) ∧
+    (PqBroken( N1 ) @ #b) ∧
+    (ClassicalBroken( N2 ) @ #c) ∧
+    (PqBroken( N2 ) @ #d)
+   ⇒
+    N1 = N2)"
+*/
+by sorry
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/* All wellformedness checks were successful. */
+
+/*
+Generated from:
+Tamarin version 1.10.0
+Maude version 3.5
+Git revision: cb62c305f8c8b8c1e664152aa33c95b7b8d5ef32, branch: master
+Compiled at: 2024-10-30 11:11:02.432289291 UTC
+*/
+
+end
+
+==============================================================================
+summary of summaries:
+
+analyzed: pap1.spthy
+
+  processing time: 21.73s
+  
+  executable (exists-trace): analysis incomplete (1 steps)
+  executable_with_every_classical_key_broken (exists-trace): analysis incomplete (1 steps)
+  cfo_signature_over_exact_terms (all-traces): analysis incomplete (1 steps)
+  classical_compromise_alone_insufficient (all-traces): analysis incomplete (1 steps)
+  notary_quorum_of_distinct_notaries (all-traces): analysis incomplete (1 steps)
+  no_replay (all-traces): falsified - found trace (22 steps)
+  notary_cosigns_only_cfo_approved_terms_under_classical_break (all-traces): analysis incomplete (1 steps)
+  no_single_party_pays_a_new_payee (all-traces): analysis incomplete (1 steps)
+
+==============================================================================

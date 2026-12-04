@@ -260,13 +260,22 @@ const cosignatureSchema = z.strictObject({
   scheme: z.literal("ed25519+ml-dsa-65"), key_id: HEX(16), terms_sha256: z.string().regex(HEX64), policy_sha256: z.string().regex(HEX64),
   request_id: z.string().regex(REQUEST_ID), notarized_at: z.string().regex(ISO_UTC), ed25519: z.string().regex(B64URL).max(200), ml_dsa_65: z.string().regex(B64URL).max(6000),
 });
+/**
+ * The release request's wire version: as the notarize request (./notarize.ts NOTARIZE_V, PAP-1 section 9.3), it carries
+ * each CFO signature's bound post-quantum leg and the company's hybrid requirement, so both legs are checked here too.
+ */
+export const BANK_KEY_RELEASE_V = "purser.bank-key.release/v2";
 export const releaseSchema = z.strictObject({
+  v: z.literal(BANK_KEY_RELEASE_V),
   company: z.string().min(1).max(64),
   manifest_sha256: z.string().regex(HEX64),
   terms: z.string().min(2).max(64 * 1024),
   terms_sha256: z.string().regex(HEX64),
   request_id: z.string().regex(REQUEST_ID),
-  assertions: z.array(assertionSchema).max(6),
+  /** Every CFO signature (ES256) and its bound post-quantum leg (ML-DSA), over the same challenge. */
+  assertions: z.array(assertionSchema).max(12),
+  /** Purser's hybrid requirement: true can only add to what the enrolment requires. */
+  hybrid_required: z.boolean(),
   cosignatures: z.array(cosignatureSchema).max(8),
   nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   executor: z.string().regex(NAME),
@@ -311,7 +320,7 @@ export function releaseShare(d: NotaryDeps, bk: BankKeyNotary, body: unknown): R
   // 4. Above the first tier: the CFO's signatures, and the tier's quorum of co-signatures. At or below it: the day's cap.
   let belowTierCents = 0n;
   if (c.tier) {
-    const signed = approvedBy(e, c.sha, req.assertions);
+    const signed = approvedBy(e, c.sha, req.assertions, req.hybrid_required);
     if (!signed.ok) return refuse(403, "not_approved", signed.reason);
     const counted = new Set<string>();
     for (const cs of req.cosignatures as Cosignature[]) {
