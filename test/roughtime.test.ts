@@ -1,13 +1,14 @@
 // The Roughtime client (src/time/roughtime.ts, RFC 10049): the RFC's own Appendix B responses verify with this code
 // (signatures, Merkle paths, the chain of nonces), and its quorum outvotes the server whose time disagrees; against
 // fake servers (test/fakes/roughtime.ts, no network): a lying server outvoted, a bad signature, another nonce, a forged
-// Merkle path, an unpinned key and too few servers or operators refused, no quorum no time, and a proof bundle that
-// verifies offline and refuses a broken chain.
+// Merkle path, an unpinned key and too few servers or operators refused, no quorum no time, a proof bundle that
+// verifies offline and refuses a broken chain, and the stream-socket transport a Worker would use (TCP only).
 import { readFileSync } from "node:fs";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { describe, expect, it } from "vitest";
 import { DELEGATION_CONTEXT, RoughtimeError, buildRequest, decide, decodeMessage, encodeMessage, fromB64, h32, measure, proofBundleOf, tagValue, toB64, unpacket, verifyProofBundle, verifyResponse, type Probe, type RoughtimeServer } from "../src/time/roughtime.js";
 import { PINNED_ROUGHTIME_SERVERS } from "../src/time/roughtimeServers.js";
+import { socketTransport, type StreamConnect } from "../src/time/roughtimeTransport.js";
 import { FakeRoughtimeServer, fakeTransport } from "./fakes/roughtime.js";
 
 const RFC = JSON.parse(readFileSync(new URL("./fixtures/roughtime-rfc10049-appendix-b.json", import.meta.url), "utf8")) as { responses: { publicKey: string; rand?: string; request: string; response: string }[] };
@@ -167,6 +168,35 @@ describe("a measurement against fake servers", () => {
     expect(() => verifyProofBundle(bundle, s.map((x) => x.server), { seed: new Uint8Array(32) })).toThrow("not measured from this seed");
     const broken = { ...bundle, probes: bundle.probes.map((p, i) => (i === 3 ? { ...p, rand: toB64(new Uint8Array(32).fill(0xaa)) } : p)) };
     expect(() => verifyProofBundle(broken, s.map((x) => x.server))).toThrow("not chained");
+  });
+
+  it("over a stream socket (Workers' connect(), TCP only): one packet read back across chunks; silence is no answer", async () => {
+    const s = three();
+    const tcp = s.map((x): RoughtimeServer => ({ ...x.server, addresses: [{ protocol: "tcp", address: `${x.server.name}.test:2002` }] }));
+    const asked: string[] = [];
+    const open = (answers: boolean): StreamConnect => ({ hostname, port }) => {
+      asked.push(`${hostname}:${port}`);
+      let answer!: (b: Uint8Array) => void;
+      const got = new Promise<Uint8Array>((r) => { answer = r; });
+      let sent = false;
+      return {
+        writable: new WritableStream<Uint8Array>({ write(chunk) { if (answers) answer(s.find((x) => `${x.server.name}.test` === hostname)!.answer(chunk)); } }),
+        readable: new ReadableStream<Uint8Array>({ async pull(c) {
+          if (sent) return;
+          const b = await got;
+          sent = true;
+          c.enqueue(b.subarray(0, 7));
+          c.enqueue(b.subarray(7));
+        } }),
+        close: async () => {},
+      };
+    };
+    const m = await measure(tcp, socketTransport(open(true)), { monotonic, random: seq(6) });
+    expect(m.verdict).toMatchObject({ ok: true, agree: ["A", "B", "C"] });
+    expect(asked.slice(0, 3)).toEqual(["a.test:2002", "b.test:2002", "c.test:2002"]);
+    const silent = await measure(tcp, socketTransport(open(false), 20), { monotonic, random: seq(7) });
+    expect(silent.verdict.ok).toBe(false);
+    expect(silent.probes[0]!.error).toBe("a: no TCP answer within 20 ms");
   });
 
   it("the pinned list: four servers, four operators, 32-byte keys", () => {

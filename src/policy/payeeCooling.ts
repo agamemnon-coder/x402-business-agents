@@ -32,9 +32,9 @@ import { BATCH_KIND } from "./batchLines.js";
 import { supplierPaymentEur } from "./fourEyes.js";
 import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
 import { approvalSignatureRefusal } from "./signedApproval.js";
-import { COOLING_HOURS_CHOICES, COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY } from "./paymentControlsRule.js";
+import { COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY } from "./paymentControlsRule.js";
 
-export { COOLING_HOURS_CHOICES, COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY };
+export { COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY };
 /** What a cooling account may still be paid when the policy names no amount: nothing but the micro-verification. */
 export const COOLING_SMALL_DEFAULT = "0.00";
 /** The micro-verification's amount: one cent, fixed here, never taken from terms, input or a model. */
