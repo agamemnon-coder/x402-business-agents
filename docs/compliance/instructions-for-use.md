@@ -104,6 +104,6 @@ verified offline. How long they are kept: [retention.md](retention.md).
 
 ## 8. What it needs to run
 
-Node 22.13 or later for the runner, a Cloudflare account for the relay and Purser Cloud, sandbox keys for Airwallex and Alta, and
+Node 22.20 or later (or 24.5 or later) for the runner, a Cloudflare account for the relay and Purser Cloud, sandbox keys for Airwallex and Alta, and
 a Claude API key for the agents ([docs/install.md](../install.md)). Without the Claude key the reader falls back to the
 plain parser and agents can be off: people propose instead. Updates come as signed releases ([docs/releasing.md](../releasing.md)).

@@ -56,7 +56,7 @@ Every run, live or simulated, is listed with its record in [docs/runs/README.md]
 
 ## How to verify it yourself
 
-Offline, no keys, under 2 minutes (Node.js 22.13+ and git):
+Offline, no keys, under 2 minutes (Node.js 22.20+ and git):
 
 ```sh
 npm ci

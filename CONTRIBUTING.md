@@ -22,7 +22,7 @@ sandbox and Alta (formerly Metal) testnet. Issues and pull requests are welcome.
 
 | Minute | Do | You get |
 |---|---|---|
-| 1 | `git clone` the repository, then `npm ci` | the lockfile's exact versions; Node.js 22.13 or newer ([docs/install.md](docs/install.md)) |
+| 1 | `git clone` the repository, then `npm ci` | the lockfile's exact versions; Node.js 22.20 or newer ([docs/install.md](docs/install.md)) |
 | 2 | `npm run judge` | the recorded demo, the simulated month and the hands-on /try at http://127.0.0.1:4311, no keys, test money |
 | 3 | Read [the picture below](#one-payments-life) and [docs/architecture.md](docs/architecture.md) | how one payment moves, and which layer can stop it |
 | 4 | `npm test` | the suite against stand-ins for Airwallex, Alta and Claude: no network, no keys |

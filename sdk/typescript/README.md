@@ -15,7 +15,7 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pages/sdk-typescript-dark.svg"><img src="../../docs/assets/pages/sdk-typescript-light.svg" alt="Purser's TypeScript client in four steps: listInvoices, proposePayment to PENDING_APPROVAL with terms_sha256, the CFO signs the SHA-256 of the exact terms in Purser Cloud, getProposal to APPROVED and EXECUTED; no method approves (animated)" width="100%"></picture>
 
 A small, typed client for Purser Cloud's API. It lists invoices, proposes an invoice's payment for the CFO's approval
-and reads a proposal's status. It has no dependencies (the platform's `fetch`, Node 22.13 or later) and calls only the
+and reads a proposal's status. It has no dependencies (the platform's `fetch`, Node 22.20 or later, or 24.5 or later) and calls only the
 operations of [`openapi/purser.yaml`](../../openapi/purser.yaml), under their `operationId`s
 (`test/sdk-typescript.test.ts` checks every one).
 

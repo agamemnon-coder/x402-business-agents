@@ -31,7 +31,7 @@ Hands-on on Purser's real engine, a test company of your own on test money: http
 
 1. Watch the demo (3:15): https://youtu.be/gEUm8RlhZac
 2. Try it (2 minutes, test money): https://kit11.max-31b.workers.dev/try: the agent pays EUR 120.00 alone; you sign EUR 1,850.00 with a passkey; the same payment with one cent changed is refused; download its proof file and check it on https://kit11.max-31b.workers.dev/verify
-3. Verify in 3 commands, offline, no keys (Node.js 22.13+, after git clone https://github.com/agamemnon-coder/x402-business-agents): `npm ci`, `npm run judge -- --check` (every page built from the main run's record), `npm run verify-approval` (the owner's real passkey approval of 7 November, checked with Node's crypto)
+3. Verify in 3 commands, offline, no keys (Node.js 22.20+, after git clone https://github.com/agamemnon-coder/x402-business-agents): `npm ci`, `npm run judge -- --check` (every page built from the main run's record), `npm run verify-approval` (the owner's real passkey approval of 7 November, checked with Node's crypto)
 4. All the evidence on one page: https://kit11.max-31b.workers.dev/proof#evidence (the evidence wall below, as tiles), every live run on https://kit11.max-31b.workers.dev/runs
 
 ## The evidence wall, from the records
