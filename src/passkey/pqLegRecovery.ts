@@ -5,10 +5,10 @@
 //
 //   1. a person asks for a recovery of one passkey's leg (requestLegRecovery): a fresh nonce, good for a day;
 //   2. two different people confirm it, each with an active, sealed approval passkey of their own, signing
-//      SHA-256("purser/pq-leg-recovery/v1" ‖ id ‖ passkey ‖ nonce). Who is a person: in Purser Cloud the account the
-//      passkey belongs to (the engine's engine_passkey_people, the signed-in user's id), so one person's two keys,
-//      however labelled, are one person; on a runner, which has no accounts, the passkey's label read as the four-eyes
-//      code reads a name (src/lib/personName.ts samePerson). In Purser Cloud the routes (cloud/src/engine/routes.ts,
+//      SHA-256("purser/pq-leg-recovery/v1" ‖ id ‖ passkey ‖ nonce). Who is a person: two confirmations are one person
+//      when their passkeys share an account (Purser Cloud's engine_passkey_people, the signed-in user's id: one
+//      person's two keys, however labelled) OR a name as the four-eyes code reads it (src/lib/personName.ts
+//      samePerson; a runner has no accounts), as src/policy/samePeople.ts sameSigner. In Purser Cloud the routes (cloud/src/engine/routes.ts,
 //      /v1/engine/passkey/pq/recovery...) take a signed-in owner after a fresh passkey assertion, and a confirmation
 //      only with the caller's own passkey; on a runner, the CLI;
 //   3. a cooling-off of RECOVERY_COOLING_MS starts at the second confirmation, on the secure clock's waiting time (a

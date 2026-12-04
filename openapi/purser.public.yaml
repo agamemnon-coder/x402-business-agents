@@ -4560,7 +4560,7 @@ paths:
       operationId: requestPostQuantumLegRecovery
       tags:
         - Engine (payments)
-      summary: "Ask to recover a lost post-quantum key (src/passkey/pqLegRecovery.ts; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { partner, reason }, the approval passkey whose post-quantum key was lost. Answers { recovery_id, challenge, confirm_by }: two different people (two accounts) confirm it within a day, each with their own approval passkey over the challenge (POST /v1/engine/passkey/pq/recovery/{id}/confirm); it then cools off 72 hours, any owner can cancel it, and after that the passkey's next post-quantum key binds without a vouch (POST /v1/engine/passkey/pq/finish), once. The company's hybrid requirement never lifts. Every owner is told. 403 for a caller who is not an owner, 409 with the reason."
+      summary: "Ask to recover a lost post-quantum key (src/passkey/pqLegRecovery.ts; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { partner, reason }, the approval passkey whose post-quantum key was lost. Answers { recovery_id, challenge, confirm_by }: two different people (another account and another display name: the same account or the same name is one person) confirm it within a day, each with their own approval passkey over the challenge (POST /v1/engine/passkey/pq/recovery/{id}/confirm); it then cools off 72 hours, any owner can cancel it, and after that the passkey's next post-quantum key binds without a vouch (POST /v1/engine/passkey/pq/finish), once. The company's hybrid requirement never lifts. Every owner is told. 403 for a caller who is not an owner, 409 with the reason."
       security:
         - bearer:
             - admin
@@ -4583,7 +4583,7 @@ paths:
       operationId: confirmPostQuantumLegRecovery
       tags:
         - Engine (payments)
-      summary: "Confirm a recovery of a post-quantum key (a signed-in owner after a fresh passkey assertion): { assertion } is the caller's own active approval passkey over the recovery's challenge. The second different person (another account; one person's two keys count once) starts the 72-hour cooling-off. Every owner is told. Answers { recovery_id, confirmed_by, not_before }; 403 for a caller who is not an owner, 409 with the reason."
+      summary: "Confirm a recovery of a post-quantum key (a signed-in owner after a fresh passkey assertion): { assertion } is the caller's own active approval passkey over the recovery's challenge. The second different person (another account and another name; one person's two keys, or two accounts under one name, count once) starts the 72-hour cooling-off. Every owner is told. Answers { recovery_id, confirmed_by, not_before }; 403 for a caller who is not an owner, 409 with the reason."
       parameters:
         - name: id
           in: path
