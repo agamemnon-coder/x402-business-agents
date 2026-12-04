@@ -8,7 +8,7 @@ import { ASVS_DOC, ASVS_SAYS, NOT_FINISHED, NOT_FINISHED_ID, judgeQuestions, not
 import { securityPage } from "../src/redesign/security.js";
 import { MOVED } from "../src/servers/dashboard.js";
 import { TOUR_START_HREF } from "../src/redesign/tour.js";
-import { navMarkdown } from "../scripts/readme-nav-svg.js";
+import { navTextMarkdown } from "../scripts/readme-nav.js";
 import { readmeSecurityBlock } from "../scripts/page-heroes/security.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -23,10 +23,11 @@ describe("what is not finished", () => {
   it("is the same in the README, near the top, and in JUDGES.md, which the README's top links", () => {
     const at = README.indexOf(notFinishedMarkdown());
     expect(at).toBeGreaterThan(0);
-    // + the contents under the badges since 1 Dec 2026 (owner): eight lines, each a picture (scripts/readme-nav-svg.ts).
+    // + the contents under the badges since 1 Dec 2026 (owner) (scripts/readme-nav.ts); its eight picture lines gone
+    // 4 Dec 2026 (owner: "remove the visual Contents navigation"), the text contents counted here.
     // + the Purser Security block under the badges since 4 Dec 2026 (owner: a first screen that shows Purser Security and
     // post-quantum), its lines and the blank line above it, counted as the contents' are; the cap of 50 is unchanged.
-    expect(README.slice(0, at).split("\n").length).toBeLessThan(50 + navMarkdown().split("\n").length + 1 + readmeSecurityBlock(README).length + 1);
+    expect(README.slice(0, at).split("\n").length).toBeLessThan(50 + navTextMarkdown().split("\n").length + 1 + readmeSecurityBlock(README).length + 1);
     expect(JUDGES).toContain(notFinishedMarkdown());
     const link = README.indexOf("**For judges:** [JUDGES.md](JUDGES.md)");
     expect(link).toBeGreaterThan(0);

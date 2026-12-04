@@ -14,7 +14,7 @@ import { metalStory } from "../src/redesign/metalStory.js";
 import { loadRecord } from "../src/redesign/run.js";
 import { readmeFull } from "./readmeFull.js";
 import { readmeDemoLine, readmeStepLines } from "../scripts/readme-demo-svg.js";
-import { navMarkdown } from "../scripts/readme-nav-svg.js";
+import { navTextMarkdown } from "../scripts/readme-nav.js";
 import { readmeSecurityBlock } from "../scripts/page-heroes/security.js";
 import { centredTop, inOrder, lineOf, lineStarting, nextNonBlank, sectionOf, tableFrom } from "./support/docFacts.js";
 
@@ -69,11 +69,12 @@ describe("the first screen (section D, 6 Nov)", () => {
     // 21 Nov, later (Max): the second row of badges right under the first.
     // Review, 21 Nov: the one-line value right under the first row (CI, OpenSSF, the partners, test money), the rest of
     // the badges under it.
-    // 1 Dec 2026 (owner): the contents (scripts/readme-nav-svg.ts, test/readme-nav.test.ts) right under the demo and the three steps.
+    // 1 Dec 2026 (owner): the contents (scripts/readme-nav.ts, test/readme-nav.test.ts) right under the demo and the three
+    // steps; text only since 4 Dec 2026 (owner: the picture banners removed).
     // 2 Dec 2026 (the owner: doc tests check facts, not line numbers; test/README-docs-tests.md): each block found by
     // what it is. The story reads in this order inside the centred top; the contents (nav) and the sponsor tracks sit in
     // the centred top after the pitch; and nothing else is in the centred top (no line that is not one of these blocks).
-    const nav = navMarkdown().split("\n");
+    const nav = navTextMarkdown().split("\n");
     expect(README.startsWith('<div align="center">\n')).toBe(true);
     const top = centredTop(lines);
     const mark = lineStarting(lines, '<a href="https://kit11.max-31b.workers.dev/"><picture>');
@@ -81,7 +82,9 @@ describe("the first screen (section D, 6 Nov)", () => {
     const ciRow = lineStarting(lines, "[![CI](");
     const qualityRow = lineStarting(lines, "[![Tests: from docs/assets/test-summary.json]");
     const pitch = lineOf(lines, `**${README_WHAT}**`);
-    const story = [mark, lineOf(lines, `# Purser · ${HERO}`), ciRow, pitch, qualityRow, lineOf(lines, readmeDemoLine()), lineOf(lines, pictures), lineOf(lines, links)];
+    // 4 Dec 2026 (owner, on GitHub: "one strong Purser Security section right under the badges and the one-line pitch";
+    // fewer badge rows): the two badge rows together under the title, then the pitch, then the Purser Security block.
+    const story = [mark, lineOf(lines, `# Purser · ${HERO}`), ciRow, qualityRow, pitch, lineOf(lines, readmeDemoLine()), lineOf(lines, pictures), lineOf(lines, links)];
     expect(inOrder([top.start, ...story, top.end])).toBe(true);
     const navAt = lineOf(lines, nav[0]!);
     expect(lines.slice(navAt, navAt + nav.length)).toEqual(nav);
@@ -94,7 +97,9 @@ describe("the first screen (section D, 6 Nov)", () => {
     // test/page-heroes-security.test.ts) right under the badges, before the small demo.
     const security = readmeSecurityBlock(README), securityAt = lineOf(lines, security[0]!);
     expect(lines.slice(securityAt, securityAt + security.length)).toEqual(security);
-    expect(nextNonBlank(lines, qualityRow)).toBe(securityAt);
+    expect(nextNonBlank(lines, ciRow)).toBe(qualityRow);
+    expect(nextNonBlank(lines, qualityRow)).toBe(pitch);
+    expect(nextNonBlank(lines, pitch)).toBe(securityAt);
     expect(nextNonBlank(lines, securityAt + security.length - 1)).toBe(lineOf(lines, readmeDemoLine()));
     const known = new Set([...story.map((i) => lines[i]!), ...nav, ...tracks, ...security]);
     expect(lines.slice(top.start + 1, top.end).filter((l) => l.trim() && !known.has(l))).toEqual([]);
@@ -157,7 +162,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(lines[submission]).toContain("(entered for the Founder's Choice Award, the Judges' Choice Award, the Metal Award and the Visa Award)");
     const kit = lines.findIndex((l) => l.startsWith(`**Kit 11, step by step.** ${KIT11_RUN_LINE}`));
     expect(kit).toBeGreaterThan(proof);
-    expect(kit).toBeLessThanOrEqual(93 + navMarkdown().split("\n").length); // 93 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, a line and five points with their records, 10 lines). 83 since 4 Dec 2026, later (the owner: the trust globe in the README's Security section, above the architecture, its picture and caption, 4 lines); 79 since 4 Dec 2026 (owner: the security page "also on our repo and README": the Security section, its picture and two lines, 6 lines, above "The proof"); + the contents and their blank line since 1 Dec 2026 (owner: clickable chapters); 72 since 21 Nov (review: the JUDGES.md line and "What is not finished", 8 lines, above "The proof")
+    expect(kit).toBeLessThanOrEqual(93 + navTextMarkdown().split("\n").length); // 93 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, a line and five points with their records, 10 lines). 83 since 4 Dec 2026, later (the owner: the trust globe in the README's Security section, above the architecture, its picture and caption, 4 lines); 79 since 4 Dec 2026 (owner: the security page "also on our repo and README": the Security section, its picture and two lines, 6 lines, above "The proof"); + the contents and their blank line since 1 Dec 2026 (owner: clickable chapters); 72 since 21 Nov (review: the JUDGES.md line and "What is not finished", 8 lines, above "The proof")
     expect(lines.slice(proof + 1, kit).filter((l) => l.startsWith("- **"))).toHaveLength(6);
     expect(README_WHAT).toBe(HOME_SUB);
     // The banner (13 Nov, evening, owner) and the animated flow (15 Nov, Max), one line, now in the gallery.
@@ -198,7 +203,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(README).not.toContain("Text names only");
     expect(TRY_IT).toBe("Try it in 2 minutes.");
     expect(FILM_URL).toBe("https://youtu.be/gEUm8RlhZac");
-    expect(lines.findIndex((l) => l === "## The business hypothesis")).toBeLessThan(346 + navMarkdown().split("\n").length); // 346 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, 10 lines). 336 since 4 Dec 2026, later (the owner: the trust globe above the Security section's architecture, 4 lines); 332 since 4 Dec 2026 (owner: a Security section near the top, +6 lines; at 351 as built, the contents included); + the contents since 1 Dec 2026 (owner: clickable chapters); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes", +26 lines (305 as built)
+    expect(lines.findIndex((l) => l === "## The business hypothesis")).toBeLessThan(346 + navTextMarkdown().split("\n").length); // 346 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, 10 lines). 336 since 4 Dec 2026, later (the owner: the trust globe above the Security section's architecture, 4 lines); 332 since 4 Dec 2026 (owner: a Security section near the top, +6 lines; at 351 as built, the contents included); + the contents since 1 Dec 2026 (owner: clickable chapters); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes", +26 lines (305 as built)
   });
 
   it("opens Home under its heading with the idea, three figures, Try as the one primary button, Watch and Pilot, one sandbox line", () => {

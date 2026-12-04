@@ -18,6 +18,11 @@ import { badgeNamed, badgesOn, centredTop, inOrder, lineOf, lineStarting, linkRe
 // badge is checked here against its record: "Claude: 24 decisions" (the main run of 3 Nov) became the 20 Nov long run's
 // count, as the proof strip and /proof's Claude tile say it; "worst-case AI: 0 wrong payments" (the 50-case test of
 // 15 Nov) became the newest held-out eval's figures.
+// 4 Dec 2026 (owner, on GitHub: "fewer badge rows; group them, and drop the ones that duplicate a figure shown in the
+// Security block"): both rows together under the title, then the pitch, then the Purser Security block. Gone, as the
+// block says them with their docs: post-quantum families, post-quantum TLS, the TLA+ model and Dafny (its "Formal
+// proofs" point); the MCP server badge (the contents and "Try it" link it). Sigstore, SLSA 3 and the reproducible build
+// are one "releases" badge linking release-verification.md, where all three are checked.
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const readme = read("README.md");
 const lines = readme.split("\n");
@@ -72,26 +77,18 @@ const PROOF_ROW: Record<string, string> = {
   "Tests: from docs/assets/test-summary.json": "docs/assets/test-summary.json",
   "Coverage: from docs/badges/coverage.json": "docs/evidence/coverage.md",
   [`Claude: ${CLAUDE.byClaude} decisions, ${CLAUDE_DAY} long run`]: CLAUDE.log,
-  "TLA+ model: 1,102,845 states, 0 errors": "docs/evidence/formal-model.md",
-  "Dafny: verified": "docs/evidence/formal-proofs.md",
   [heldOut().name]: `docs/evals/adversarial-v${heldOut().n}.md`,
   [MUTATION_NAME]: "docs/evidence/mutation-testing.md",
   "Mozilla HTTP Observatory: A+ on both public sites": "docs/evidence/observatory.md",
 };
 /** The standards row: how it is built and released, each badge linking where that is shown or checked. */
 const STANDARDS_ROW: Record<string, string> = {
-  // 4 Dec 2026 (owner: post-quantum visible at the top): the families Purser uses, each named in post-quantum.md (checked below).
-  "Post-quantum: ML-KEM, ML-DSA, SLH-DSA": "docs/security/post-quantum.md",
   "CodeQL": "https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/github-code-scanning/codeql",
   "OpenSSF Scorecard": "https://scorecard.dev/viewer/?uri=github.com/agamemnon-coder/x402-business-agents",
   "License: MIT": "LICENSE",
   "REUSE 3.3: compliant": "REUSE.toml",
-  "Releases: Sigstore-signed": "docs/security/README.md#verify-a-release",
-  "SLSA 3": "docs/security/release-verification.md#slsa-build-level-3",
-  "Reproducible build: source tarball, byte for byte": "docs/security/release-verification.md#reproducible-build",
-  "TLS: post-quantum hybrid (X25519MLKEM768)": "docs/security/post-quantum.md#tls-key-exchange",
+  "Releases: Sigstore-signed, SLSA 3, reproducible": "docs/security/release-verification.md",
   "Latest release": "https://github.com/agamemnon-coder/x402-business-agents/releases/latest",
-  "MCP server: read, propose only": "#try-it-in-2-minutes",
 };
 
 describe("README badges", () => {
@@ -119,11 +116,9 @@ describe("README badges", () => {
     // as broken images). The test count is the last full run's (test-summary.json); coverage names its own, separate run.
     const summary = JSON.parse(readFileSync(new URL("../docs/assets/test-summary.json", import.meta.url), "utf8")) as { passed: number };
     const covBadge = JSON.parse(readFileSync(new URL("../docs/badges/coverage.json", import.meta.url), "utf8")) as { label: string; message: string };
-    const dafnyBadge = JSON.parse(readFileSync(new URL("../docs/badges/dafny.json", import.meta.url), "utf8")) as { label: string; message: string };
     // Each badge says its record's words and links its record; the colour is checked once, per group, below.
     expect(figure("Tests: from docs/assets/test-summary.json")).toEqual({ label: "tests, last full run", message: `${summary.passed} passing`, href: "docs/assets/test-summary.json" });
     expect(figure("Coverage: from docs/badges/coverage.json")).toEqual({ label: covBadge.label, message: covBadge.message, href: "docs/evidence/coverage.md" });
-    expect(figure("Dafny: verified")).toEqual({ label: dafnyBadge.label, message: dafnyBadge.message, href: "docs/evidence/formal-proofs.md" });
     // No badge asks shields.io to fetch a file from the repository at view time. The one kind of dynamic badge allowed
     // reads build.sha from a live Worker's health answer (the commit that is live, scripts/deploy.ts), nothing else.
     const LIVE_HEALTH = new Set(["https://purser-try.max-31b.workers.dev/v1/health", "https://kit11.max-31b.workers.dev/health"]);
@@ -137,10 +132,9 @@ describe("README badges", () => {
     expect(readme).toContain(`The coverage badge is from a separate, earlier coverage run on commit \`${cov.run.commit}\` (${r.passed.toLocaleString("en-GB")} passed, ${r.failed} failed`);
     expect(readme).toContain(`, ${r.skipped} skipped: [coverage.md](docs/evidence/coverage.md))`);
     for (const l of [topLine, qualityLine]) for (const u of l.matchAll(/img\.shields\.io\/[^)]+/g)) expect(u[0]).toContain("style=flat-square");
-    // The one-line value right under it (Home's words, src/config/brand.ts), then the rest of the badges.
-    const pitch = nextNonBlank(lines, lines.indexOf(topLine));
-    expect(lines[pitch]).toBe(`**${README_WHAT}**`);
-    expect(nextNonBlank(lines, pitch)).toBe(lines.indexOf(qualityLine));
+    // 4 Dec 2026 (owner): the rest of the badges right under it, then the one-line value (Home's words, src/config/brand.ts).
+    expect(nextNonBlank(lines, lines.indexOf(topLine))).toBe(lines.indexOf(qualityLine));
+    expect(lines[nextNonBlank(lines, lines.indexOf(qualityLine))]).toBe(`**${README_WHAT}**`);
   });
 
   // 29 Nov (Max: "the colours tight and well ordered, it is a bit too much, only blue"): one colour per meaning, one
@@ -166,9 +160,9 @@ describe("README badges", () => {
   });
 
   // 21 Nov, later (Max): "make sure the rest of the badges is there too, underneath"; and the Claude badge without its date.
-  it("keeps the rest in one row under the one-line value, each badge saying what its record says", () => {
+  it("keeps the rest in one row above the one-line value, each badge saying what its record says", () => {
     expect(qualityLine).not.toBe("");
-    expect(nextNonBlank(lines, lineOf(lines, `**${README_WHAT}**`))).toBe(lines.indexOf(qualityLine));
+    expect(nextNonBlank(lines, lines.indexOf(qualityLine))).toBe(lineOf(lines, `**${README_WHAT}**`));
     const { n, ev, after } = heldOut();
     expect([ev.held_out, after.held_out]).toEqual([true, false]);
     // 22 Nov (the owner: "14 → 0"): the blind run → the same cases after the fixes, each from its record: the badge's
@@ -184,7 +178,7 @@ describe("README badges", () => {
     // 30 Nov 2026: SLSA Build Level 3, once slsa-verifier passed with the tag pinned on the releases since v1.5.0 (and
     // v1.4.0), checked again nightly by release-verify.yml with slsa-verifier pinned by version and SHA-256; and the
     // reproducible build, the source tarball rebuilt from the tag byte for byte by the same workflow
-    // (docs/security/release-verification.md). The official SLSA badge image, in the standards row.
+    // (docs/security/release-verification.md). 4 Dec 2026: with Sigstore, one "releases" badge in the standards row.
     const verify = read(".github/workflows/release-verify.yml");
     expect(verify).toMatch(/SLSA_VERIFIER_SHA256: [0-9a-f]{64}\n/);
     // 3 Dec: the tag pinned through scripts/release-provenance.ts, which pins it for every release but v1.6.1 and v1.7.0.
@@ -192,19 +186,13 @@ describe("README badges", () => {
     expect(read("scripts/release-provenance.ts")).toContain("`--source-tag=${tag}`");
     expect(verify).toContain("release-reproduce.sh");
     expect(verify).toMatch(/schedule:\n {4}- cron: /);
-    expect(qualityLine).toContain("[![SLSA 3](https://slsa.dev/images/gh-badge-level3.svg)](docs/security/release-verification.md#slsa-build-level-3)");
-    expect(qualityLine).toContain("[![Reproducible build: source tarball, byte for byte](https://img.shields.io/badge/reproducible_build-source_tarball%2C_byte_for_byte-2563eb?style=flat-square&labelColor=0b1730)](docs/security/release-verification.md#reproducible-build)");
+    expect(qualityLine).toContain("[![Releases: Sigstore-signed, SLSA 3, reproducible](https://img.shields.io/badge/releases-Sigstore_%C2%B7_SLSA_3_%C2%B7_reproducible-2563eb?style=flat-square&labelColor=0b1730)](docs/security/release-verification.md)");
+    for (const h of ["#slsa-build-level-3", "#reproducible-build"]) expect(linkResolves("README.md", `docs/security/release-verification.md${h}`, read)).toBe(true);
     const rv = read("docs/security/release-verification.md");
     expect(rv).toContain("PASSED: SLSA verification passed");
-    // 30 Nov 2026 (owner: post-quantum strength): TLS with the hybrid post-quantum key exchange, once
-    // scripts/pq-tls-check.ts saw both public hosts negotiate X25519MLKEM768 (Cloudflare's trace, kex=X25519MLKEM768);
-    // the result is recorded in docs/security/post-quantum.md, and checked nightly (.github/workflows/pq-tls.yml).
-    expect(qualityLine).toContain("[![TLS: post-quantum hybrid (X25519MLKEM768)](https://img.shields.io/badge/TLS-post--quantum_hybrid_%28X25519MLKEM768%29-2563eb?style=flat-square&labelColor=0b1730)](docs/security/post-quantum.md#tls-key-exchange)");
-    const pqDoc = read("docs/security/post-quantum.md");
-    // The post-quantum badge (4 Dec 2026) names only families post-quantum.md says are in use, and links it.
-    expect(shieldsText(badgeNamed(qualityLine, "Post-quantum: ML-KEM, ML-DSA, SLH-DSA").img)).toEqual({ label: "post-quantum", message: "ML-KEM · ML-DSA · SLH-DSA", colour: "2563eb" });
-    for (const fam of ["ML-KEM", "ML-DSA", "SLH-DSA"]) expect(pqDoc).toContain(fam);
-    for (const h of ["kit11", "purser-try"]) expect(pqDoc).toMatch(new RegExp(`\\| \\d{4}-\\d{2}-\\d{2} \\| \`${h}\\.max-31b\\.workers\\.dev\` \\| \`X25519MLKEM768\` \\| pq-hybrid \\|`));
+    // 30 Nov 2026 to 4 Dec 2026, a TLS badge and a post-quantum families badge: gone (owner, 4 Dec: they repeated the
+    // Purser Security block, whose figures are checked in test/page-heroes-security.test.ts).
+    expect(qualityLine).not.toMatch(/post--quantum|X25519MLKEM768/);
     expect(rv).toContain("REPRODUCED: x402-business-agents-v1.5.4.tar.gz rebuilt from the tag is the published file, byte for byte");
     // Mozilla HTTP Observatory: one static badge for both public sites, in the proof row's green, linked to the record
     // (docs/evidence/observatory.md) that holds both grades. 30 Nov, evening (the owner saw a broken image): shields.io's
@@ -235,17 +223,12 @@ describe("README badges", () => {
     // REUSE: reuse lint runs in CI (job reuse) over REUSE.toml.
     expect(qualityLine).toContain("(REUSE.toml)");
     expect(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8")).toMatch(/\n {2}reuse:\n[\s\S]*?uses: fsfe\/reuse-action@[0-9a-f]{40}/);
-    // Sigstore-signed releases: the release workflow attests every file it publishes (actions/attest, id-token).
+    // Sigstore-signed releases (the "releases" badge): the release workflow attests every file it publishes (actions/attest, id-token).
     const release = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
     expect(release).toMatch(/uses: actions\/attest@[0-9a-f]{40}/);
     expect(release).toContain("id-token: write");
-    expect(qualityLine).toContain("(docs/security/README.md#verify-a-release)");
-    // The TLA+ model: the figure is the committed model check's.
-    const formal = readFileSync(new URL("../docs/evidence/formal-model.md", import.meta.url), "utf8");
-    expect(formal).toContain("**1,102,845 distinct states**");
-    expect(formal).toContain("**No error.**");
-    expect(qualityLine).toContain("(docs/evidence/formal-model.md)");
-    // The Dafny badge's words are its record's (docs/badges/dafny.json): checked with the tests and coverage badges above.
+    // The TLA+ and Dafny badges: gone 4 Dec 2026 (owner), the block's "Formal proofs" point links both records.
+    expect(qualityLine).not.toContain("(docs/evidence/formal-model.md)");
     // The proof strip heads "The proof", under the centred top.
     const stripAt = lines.findIndex((l) => l.startsWith('<a href="https://kit11.max-31b.workers.dev/proof"><picture>'));
     expect(stripAt).toBe(lines.indexOf("## The proof") + 2);
@@ -262,7 +245,7 @@ describe("README badges", () => {
     const top = centredTop(lines);
     const demo = lineOf(lines, readmeDemoLine());
     const [pictures, links] = readmeStepLines();
-    expect(inOrder([lineOf(lines, `**${README_WHAT}**`), lines.indexOf(qualityLine), demo, top.end])).toBe(true);
+    expect(inOrder([lines.indexOf(qualityLine), lineOf(lines, `**${README_WHAT}**`), demo, top.end])).toBe(true);
     expect(nextNonBlank(lines, demo)).toBe(lineOf(lines, pictures));
     expect(nextNonBlank(lines, lineOf(lines, pictures))).toBe(lineOf(lines, links));
     expect([...links.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1])).toEqual(["https://youtu.be/gEUm8RlhZac", "https://kit11.max-31b.workers.dev/try", "https://kit11.max-31b.workers.dev/proof"]);
