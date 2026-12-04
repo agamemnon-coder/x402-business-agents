@@ -182,8 +182,15 @@ page (Purser origin)                 extension
   flag states.
 - `GET /v1/engine` lists the legs: "post-quantum passkey (ML-DSA-87, Purser PQ Authenticator)", "post-quantum passkey
   (ML-DSA-65, hardware-sealed (TPM), Purser PQ key host)", or "post-quantum passkey (ML-DSA-65)" for another
-  authenticator. The console and /try pages do not call these routes yet (they were being edited concurrently); the
-  page side is `src/passkey/pqLegPage.ts` (`PurserPqLeg.bind/approve/revoke`), ready to inline.
+  authenticator; and "hybrid post-quantum approval (passkey + ML-DSA-87, unlocked by the passkey's PRF)" for the
+  console's own worker leg (below).
+- **The console's worker leg, the default kind** (4 Dec, [post-quantum.md](post-quantum.md#hybrid-post-quantum-approval-passkey--ml-dsa-87-today)):
+  Purser Cloud's console binds an ML-DSA-87 leg made by its own dedicated Web Worker (`src/passkey/pqWorker.ts`,
+  AAGUID `42b68eaf-284d-4e0a-a383-f0e7e8885558`, `purser-uv: "prf"`), its seed wrapped under the hardware passkey's PRF
+  output; `finish` then also takes `wrap` (the wrapped seed for this passkey and company, kept in `pq_leg_wraps`;
+  `GET /v1/engine/passkey/pq/wraps` hands a person their own), and accepts this kind backup-eligible (it is as synced as
+  its passkey). Every other rule above is the same code. The /try pages do not call these routes yet; their page side is
+  `src/passkey/pqLegPage.ts` (`PurserPqLeg.bind/approve/revoke`), ready to inline.
 
 ## 5. The native PQ key host protocol, `purser.pq-key-host/v1` (for the host's implementer)
 
@@ -222,10 +229,10 @@ verifies the host's signature with the credential's public key before it returns
 
 | Authenticator | Status | Purser |
 |---|---|---|
-| YubiKey, Yubico PQC beta | Public beta from 3 Nov 2026: ML-DSA passkeys, a new FIDO attestation; "early access for testing and evaluation, not production use" ([Yubico](https://www.yubico.com/pqc-beta-program/)) | Enrol as the leg (attestation "none"): a hardware ML-DSA leg. Not tested here (no device) |
+| YubiKey, Yubico PQC beta | Public beta from 3 Nov 2026: ML-DSA passkeys, a new FIDO attestation; "early access for testing and evaluation, not production use" ([Yubico](https://www.yubico.com/pqc-beta-program/)) | Enrol as the leg (attestation "none"), or, since 4 Dec, as the attested `security-key` leg kind once its attestation and MDS entry are known ([post-quantum.md](post-quantum.md#hardware-security-keys-a-post-quantum-leg-kind)). Not tested here (no device) |
 | 1Password 8.12.44+ | ML-DSA passkeys "only … for websites that support ML-DSA"; not on iOS or the native macOS autofill extension ([1Password](https://1password.com/blog/post-quantum-passkeys)) | Enrol as the leg. Not tested here (no account) |
 | Chrome's virtual authenticator | ML-DSA-44/65/87 in DevTools (Chrome 157 per Corbado; Chromium 159 measured) | **Tested**: `test/browser/pq-virtual.check.ts` binds it and pays (section 7) |
-| CanoKey Canary | One uncertified ML-DSA-65 entry in FIDO MDS (per Corbado) | Not tested |
+| CanoKey Canary | One uncertified ML-DSA-65 entry in FIDO MDS (per Corbado; confirmed in MDS3 BLOB no 305 on 4 Dec: -49 in its getInfo algorithms, `NOT_FIDO_CERTIFIED`, [record](../evidence/fido-mds3-2026-12-04.json)) | Not tested |
 
 Apple, Google and Microsoft have announced no ML-DSA passkeys (Corbado). The rule does not change with the
 authenticator: the ML-DSA credential is the leg beside the hardware passkey, both required.
@@ -285,3 +292,8 @@ published to the Chrome Web Store, and an unpacked extension is a trust decision
   enrolled as the leg; or the Yubico PQC YubiKey when it ships.
 
 These are described, not written: no Android or iOS SDK is available here to build them.
+
+Since 4 December 2026 a third kind of leg exists on the server: **app-enclave**, an ML-DSA-65 key Purser's own iOS app
+makes in the Secure Enclave (`SecureEnclave.MLDSA65`, iOS 26) behind `.biometryCurrentSet`, bound through Apple App
+Attest instead of a WebAuthn registration, with a post-quantum approval channel to the app and a Swift reference
+(`apps/ios/PurserApproveKit/`, code only): [app-enclave.md](app-enclave.md).

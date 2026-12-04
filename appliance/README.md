@@ -1,6 +1,6 @@
-# Purser Security appliance
+# Purser OS: the Purser Security appliance
 
-An immutable, reproducible operating system for one machine: the owner's ThinkPad X1 Carbon Gen 12 (Intel Core Ultra 5,
+**Purser OS** is an immutable, reproducible operating system for one machine: the owner's ThinkPad X1 Carbon Gen 12 (Intel Core Ultra 5,
 Meteor Lake, 32 GB), dedicated to Purser Security. It runs the approver's browser with the Purser PQ authenticator, the
 TPM-held ML-DSA key host, notary N2 and the witness, the security checks, and optionally the local AI reader on the NPU
 and the CVP research sandbox. Test money only: no live key, no production endpoint, no real account number is in it.
@@ -30,9 +30,17 @@ and the CVP research sandbox. Test money only: no live key, no production endpoi
 - **Measured boot, signed policy.** ukify/systemd-measure sign the expected PCR 11 values of each UKI (and each boot
   phase); the disk key is sealed to "any UKI the owner signed", plus a PIN, plus PCR 7 in dedicated mode.
 - **TPM2 + PIN disk encryption**, optional FIDO2 (YubiKey), a recovery key split 2-of-3 with `npm run key-split`.
-- **A/B updates, signature-verified.** `purser-update` checks an SLH-DSA-SHA2-192s signature (post-quantum, FIPS 205)
-  over the release's SHA256SUMS and every file's hash before systemd-sysupdate writes the inactive slot; the firmware
-  and the initrd then check the classical Secure Boot and verity signatures at boot.
+- **A/B updates, signature-verified, no rollback.** `purser-update` checks an SLH-DSA-SHA2-192s signature
+  (post-quantum, FIPS 205) over the release's SHA256SUMS and every file's hash, and refuses any version older than the
+  running one or than the highest this machine ever blessed (a version floor that only rises), before
+  systemd-sysupdate writes the inactive slot; the firmware and the initrd then check the classical Secure Boot and
+  verity signatures at boot. The new slot is on trial: `purser-health-check` must pass (N2's key unseals, the key host
+  runs) or boot counting returns to the previous slot.
+- **Notary N2 with no open port.** N2 dials out to N1 and answers over that link (TLS 1.3 with X25519MLKEM768, both
+  ends proven by their pinned Ed25519 + ML-DSA-65 keys); its key is sealed by the TPM under the signed PCR 11 policy
+  ([linux-node.md](../docs/security/linux-node.md#notary-n2-on-purser-os-the-outbound-dial-out-link)).
+- **`purser-status`** shows, read-only: Secure Boot, the PCR 11 policy, the TPM type, N2's sealed key and link, the
+  version floor and boot counting.
 - **No package manager** on the running system; **nftables default deny** in every direction; **WireGuard with a
   Rosenpass post-quantum PSK** to notary N1; **no sshd** by default (a `remote-admin` profile adds one, tunnel-only,
   FIDO2-only, `mlkem768x25519-sha256`); the journal with kernel audit records forwarded to the Purser Security agent;
@@ -84,10 +92,11 @@ are from the pinned composes' metadata.
 | `mkosi.repart/` | The build's partitions: ESP, usr, usr-verity, usr-verity-sig |
 | `mkosi.extra/usr/lib/repart.d/` | The device's layout at first boot: slot B, the encrypted root |
 | `mkosi.extra/usr/lib/sysupdate.d/` | The A/B update transfers (from `purser-update`'s verified staging copy) |
-| `mkosi.extra/usr/libexec/purser/` | `purser-firstboot`, `purser-boot-check`, `purser-update`, `purser-tunnel` |
+| `mkosi.extra/usr/libexec/purser/` | `purser-firstboot`, `purser-boot-check`, `purser-health-check`, `purser-update`, `purser-update-verify`, `purser-tunnel` |
+| `mkosi.extra/usr/bin/purser-status` | The read-only measured-boot status |
 | `mkosi.build.chroot`, `mkosi.postinst.chroot`, `mkosi.finalize` | Components into the image; the SLH-DSA known-answer check; the factory `/etc` |
 | `pins/` | Every pinned input (`inputs.env`), Fedora's key, the SLH-DSA known answer |
-| `scripts/` | `build.sh`, `verify-pins.sh`, `fetch-inputs.sh`, `sbom.sh`, `sign-release.sh`, `repro-check.sh`, `make-sb-auth.sh`, `install.sh` |
+| `scripts/` | `build.sh`, `verify-pins.sh`, `fetch-inputs.sh`, `sbom.sh`, `sign-release.sh`, `repro-check.sh`, `make-sb-auth.sh`, `install.sh`, `brand-os-release.sh` |
 
 ## Checked here, and not
 
@@ -98,3 +107,12 @@ and the key fingerprint hold), the Firecracker release hash, the SLH-DSA tests a
 esbuild bundle of the sandbox tools. **Not done here:** an image build, a boot, a reproducibility comparison, the
 OpenSSL SLH-DSA check (it runs inside the image build, against the image's own OpenSSL 4.0). Those are the owner's first
 build (INSTALL.md, part B).
+
+Added on branch `purser-os` (4 December 2026), checked the same way: `check-components.sh` passes on the tree;
+`node-linux/install.sh` into a stand-in image root (cargo faked, the notary and witness bundles real); N2's sealing
+with `systemd-creds` faked; the notary link over real TLS 1.3 with X25519MLKEM768 on loopback, its refusals and a
+reconnect; `purser-update-verify`'s refusals with real SLH-DSA signatures; the health check and `purser-status` with
+stub commands; `systemd-analyze security --offline` on N2's unit (0.9); `nft -c` on the ruleset; shellcheck on every
+changed script (test/purser-os.test.ts, test/notary-dialout.test.ts). **Only on the ThinkPad:** the TPM seal and unseal
+of N2's key under the signed PCR 11 policy, the link through the home router, the A/B fallback, the boot menu's name,
+and that zenity and pinentry-gnome3 show over Chromium in cage.

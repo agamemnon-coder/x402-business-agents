@@ -32,6 +32,7 @@
 
 import { createHash, hkdfSync, type KeyObject } from "node:crypto";
 import type { ml_dsa65 as MlDsa65, ml_dsa87 as MlDsa87 } from "@noble/post-quantum/ml-dsa.js";
+import { mlDsaVerifyDual } from "../crypto/pqVerify.js";
 
 /** The scheme of a record signed with both keys, ML-DSA-65. */
 export const HYBRID_SCHEME = "ed25519+ml-dsa-65" as const;
@@ -78,6 +79,14 @@ export const PQ_CONTEXT = {
   keyLogHead: "purser.keylog.head/v1",
   /** A deploy's code manifest (4 Dec; src/codeTransparency/, docs/security/code-transparency.md). */
   codeManifest: "purser.code-manifest/v1",
+  /** The measured engine's image manifest (4 Dec; src/attest/engineManifest.ts, docs/security/confidential-engine.md). */
+  engineImage: "purser.engine-image-manifest/v1",
+  /** A key rotation: the old key and the new key each sign the rotation's hash (4 Dec; src/crypto/rotation/). */
+  keyRotation: "purser.key-rotation/v1",
+  /** A signed tree head of a company's key-rotation log (4 Dec; src/crypto/rotation/log.ts). */
+  keyRotationHead: "purser.key-rotation.head/v1",
+  /** A message between Purser and an approval notary, end to end (4 Dec; src/notary/link.ts). */
+  notaryLink: "purser.notary-link/v1",
 } as const;
 export type PqContext = keyof typeof PQ_CONTEXT;
 
@@ -201,7 +210,8 @@ export function pqVerify(ctx: PqContext, message: string, signature: string, pub
   try {
     const sig = Buffer.from(signature, "base64url"), pub = Buffer.from(publicKey, "base64url");
     if (sig.length !== ML_DSA_SIZES[level].signature || pub.length !== ML_DSA_SIZES[level].publicKey) return false;
-    return l.verify(sig, enc.encode(message), pub, { context: enc.encode(PQ_CONTEXT[ctx]) });
+    // noble and, where it passes its self-test and honours the context, the platform's own ML-DSA (src/crypto/pqVerify.ts).
+    return mlDsaVerifyDual({ level, publicKey: pub, message: enc.encode(message), signature: sig, context: enc.encode(PQ_CONTEXT[ctx]), noble: l, where: ctx });
   } catch {
     return false;
   }

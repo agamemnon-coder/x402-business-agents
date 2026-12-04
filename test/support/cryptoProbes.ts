@@ -9,9 +9,13 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { CHECKPOINT_SCHEMA, checkpointId, INTENT_SCHEMA, keyIdOf, rawPublicKey, signCheckpoint, signIntent, verifyCheckpointedLedger } from "../../src/audit/checkpoint.js";
 import { pqSignerFor, type PqLevel } from "../../src/audit/pq.js";
-import { SEAL_CONTEXT, SEAL_SCHEMA, SUITE_FULL, SUITE_NO_LATTICE, verifySeal } from "../../src/anchor/rootSeal.js";
+import { SEAL_CONTEXT, SEAL_SCHEMA, SUITE_FN_DSA, SUITE_FULL, SUITE_NO_LATTICE, verifySeal } from "../../src/anchor/rootSeal.js";
+import { artifactSignatureRefusal } from "../../src/crypto/artifactSignature.js";
+import { formatSignatureFile, generateHssKey, HSS_CONTEXTS, signAtReservedIndex, verifySignatureFile } from "../../src/crypto/lms/signer.js";
 import { ANCHOR_SCHEMA } from "../../src/anchor/head.js";
-import type { SchemeKind } from "../../src/config/cryptoAgility.js";
+import { FHE_PROTOTYPE_ENV, type SchemeKind } from "../../src/config/cryptoAgility.js";
+import { fheRefusal } from "../../src/fhe/gate.js";
+import { FHE_SCHEME } from "../../src/fhe/params.js";
 import type { PasskeyRow } from "../../src/passkey/ledger.js";
 import { loadPasskeyMlDsa } from "../../src/passkey/mlDsa.js";
 import { challengeFor, rawChallengeFor, verifyStoredSignature, type ChallengeRule } from "../../src/passkey/storedSignature.js";
@@ -27,9 +31,19 @@ import { kekRefId, openEnvelope, sealEnvelope, type TenantKek } from "../../clou
 import type { Kek, KekContext } from "../../src/crypto/kek/kek.js";
 import { generateRecipient } from "../../src/crypto/pqenc/keys.js";
 import { openWithLocalKey, openWithRecipient, sealToRecipient, sealWithLocalKey } from "../../src/crypto/pqenc/envelope.js";
-import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, resolveSuite } from "../../src/crypto/pqenc/suites.js";
+import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, SUITE_X_WING_FRODO, resolveSuite } from "../../src/crypto/pqenc/suites.js";
+import { issueAttestation, verifyAttestation } from "../../src/ap2/attestation.js";
+import { publicKeyOf } from "../../src/ap2/sign.js";
+import { newHybridKeyText } from "../../src/policy/agentIdentity.js";
+import { SUITE_ED25519, SUITE_HYBRID_65, SUITE_HYBRID_87, type AgentSuite } from "../../src/crypto/agentIdentitySuite.js";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { PqAuthenticator, type PqAlg } from "./pqAuthenticator.js";
+import { PSI_SUITE } from "../../src/fraudintel/suite.js";
+import { checkProposal, contributeCase } from "../../src/fraudintel/ledger.js";
+import { addPayee, confirmedFraud, FRAUD_IBAN, fraudIntelWorld, NOW as PSI_NOW, pendingPayment } from "../fakes/fraudIntel.js";
+import { dealerKeygen, THRESHOLD_SCHEME_IDS, type Level } from "../../src/crypto/threshold/mlDsa.js";
+import { accept, CHANNEL_SUITE, channelServerKey, initiate, open as channelOpen, seal as channelSeal } from "../../src/approve/pqchannel/ratchet.js";
+import { LINK_SCHEME, linkIdentityFromSeed, openRequest, openResponse, pinOf, sealRequest, sealResponse } from "../../src/notary/link.js";
 
 /** What a verifier said: accepted, or refused with its reason. */
 export interface ProbeResult { ok: boolean; reason: string }
@@ -185,8 +199,16 @@ const v3 = async (): Promise<ProbeResult> => {
     return { ok: false, reason: (e as Error).message };
   }
 };
+const threshold = (level: Level) => async (): Promise<ProbeResult> => {
+  try {
+    dealerKeygen({ level, t: 2, n: 2 });
+    return { ok: true, reason: "made a key" };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+};
 const pqenc = (suite: string) => async (): Promise<ProbeResult> => {
-  const input = { plaintext: new TextEncoder().encode("drill"), tenant: "co_probe", purpose: "audit-pack", contentType: "text/plain", now: new Date("2026-12-04T09:00:00.000Z") };
+  const input = { plaintext: new TextEncoder().encode("drill"), tenant: "co_probe", purpose: "audit-pack" as const, contentType: "text/plain", now: new Date("2026-12-04T09:00:00.000Z") };
   const want = { tenant: "co_probe", purpose: "audit-pack" } as const;
   try {
     if (suite === SUITE_LOCAL) {
@@ -202,6 +224,77 @@ const pqenc = (suite: string) => async (): Promise<ProbeResult> => {
   } catch (e) {
     return { ok: false, reason: (e as Error).message };
   }
+};
+
+/** Shared fraud intelligence (src/fraudintel/): one company reports an account, another's payment to it is checked. */
+const psi = async (): Promise<ProbeResult> => {
+  try {
+    const w = fraudIntelWorld({ storeLimits: { minEntries: 1, minContributors: 1 } });
+    const a = w.company("acme-gmbh"), b = w.company("brightwater-bv");
+    addPayee(a, "ben-mule", "Mule", { iban: FRAUD_IBAN });
+    await contributeCase(a, w.client("acme-gmbh"), confirmedFraud(a, "ben-mule", "Mule").id, { account: { iban: FRAUD_IBAN } }, "invoice_redirect", PSI_NOW);
+    addPayee(b, "ben-bergtex", "Bergtex", { iban: FRAUD_IBAN });
+    const r = await checkProposal(b, w.client("brightwater-bv"), pendingPayment(b, "ben-bergtex", "Bergtex").id, { account: { iban: FRAUD_IBAN } }, PSI_NOW);
+    return r.status === "match" ? { ok: true, reason: "matched" } : { ok: false, reason: "reason" in r ? r.reason : r.status };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+};
+
+/** An agent's capability statement (src/ap2/attestation.ts), its issuer's key and its agent's key both of `suite`. */
+const attestation = (suite: AgentSuite) => async (): Promise<ProbeResult> => {
+  const tenant = "ten_probe";
+  const keyOf = (agent: string) => suite === SUITE_ED25519
+    ? generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString()
+    : newHybridKeyText({ tenant, agent, level: suite === SUITE_HYBRID_87 ? "ml-dsa-87" : "ml-dsa-65" });
+  const issuerText = keyOf("company:issuer"), agentText = keyOf("ap:payer");
+  const now = new Date("2026-12-04T09:00:00Z");
+  const signed = issueAttestation({ issuerKeyText: issuerText, tenant, agent: "payer", agentKey: publicKeyOf(agentText, { tenant, agent: "ap:payer" }), codeDigest: `sha256:${"a".repeat(64)}`, now, ttlMs: 3600_000, nonce: "probe-nonce-0123456789" });
+  const v = verifyAttestation(signed, { tenant, issuers: [publicKeyOf(issuerText, { tenant, agent: "company:issuer" })], requireHybrid: false, now });
+  return v.ok ? { ok: true, reason: "verified" } : { ok: false, reason: v.why };
+};
+
+/** The approval channel (src/approve/pqchannel/ratchet.ts): opened, a message to the app and its answer. */
+const pqChannel = async (): Promise<ProbeResult> => {
+  try {
+    const server = channelServerKey(new Uint8Array(randomBytes(32)));
+    const app = initiate(server.publicKey, "leg-probe", () => new TextEncoder().encode("hello"));
+    const purser = accept(server, app.wire);
+    const out = channelSeal(purser.state, new TextEncoder().encode("drill"));
+    return { ok: new TextDecoder().decode(channelOpen(app.state, out.wire).plaintext) === "drill", reason: "opened" };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+};
+
+/** The notary link (src/notary/link.ts): a request sealed and signed by Purser, opened by the notary, answered, opened. */
+const notaryLink = async (): Promise<ProbeResult> => {
+  try {
+    const purser = linkIdentityFromSeed(new Uint8Array(randomBytes(32))), notary = linkIdentityFromSeed(new Uint8Array(randomBytes(32)));
+    const { wire, pending } = sealRequest(purser, pinOf(notary), "/v1/notarize", "{}");
+    const req = openRequest(notary, pinOf(purser), wire, new Map());
+    const a = openResponse(purser, pinOf(notary), sealResponse(notary, req, 200, "{\"ok\":true}"), pending, new Map());
+    return { ok: a.status === 200, reason: "opened" };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+};
+
+/** An HSS signature file under a throwaway key (index 0, made once: building the key's trees takes seconds). */
+let hssMade: { file: string; publicKey: Uint8Array; message: Uint8Array } | null = null;
+const hss = async (): Promise<ProbeResult> => {
+  if (!hssMade) {
+    const k = generateHssKey(new Uint8Array(48).fill(5));
+    const message = new TextEncoder().encode("drill image SHA256SUMS\n");
+    const signature = signAtReservedIndex(k.secret, 0, HSS_CONTEXTS.applianceImage, message); // a throwaway key: index 0 signs this one message only
+    hssMade = { file: formatSignatureFile({ context: HSS_CONTEXTS.applianceImage, publicKey: k.publicKey, index: 0, message, signature }), publicKey: k.publicKey, message };
+  }
+  const v = verifySignatureFile(hssMade.message, hssMade.file, hssMade.publicKey, HSS_CONTEXTS.applianceImage);
+  return v.ok ? { ok: true, reason: v.summary } : { ok: false, reason: v.reason };
+};
+const artifact = (id: string) => async (): Promise<ProbeResult> => {
+  const off = artifactSignatureRefusal(id);
+  return off ? { ok: false, reason: off } : { ok: true, reason: "available" };
 };
 
 export const PROBES: Probe[] = [
@@ -226,6 +319,7 @@ export const PROBES: Probe[] = [
   { scheme: "record-suite:ed25519+ml-dsa-87", where: "src/proof/bundleNode.ts (Purser's signature on a proof bundle)", genuine: true, run: bundle(87) },
   { scheme: `anchor-seal-suite:${SUITE_FULL}`, where: "src/anchor/rootSeal.ts (the anchor seal)", genuine: false, run: sealRecord(SUITE_FULL) },
   { scheme: `anchor-seal-suite:${SUITE_NO_LATTICE}`, where: "src/anchor/rootSeal.ts (the anchor seal)", genuine: false, run: sealRecord(SUITE_NO_LATTICE) },
+  { scheme: `anchor-seal-suite:${SUITE_FN_DSA}`, where: "src/anchor/rootSeal.ts (the anchor seal with an FN-DSA leg)", genuine: false, committedOff: true, run: sealRecord(SUITE_FN_DSA) },
   { scheme: "sealed-format:v1", where: "cloud/src/sealed.ts (a value sealed before 30 Nov)", genuine: true, run: sealed("v1") },
   { scheme: "sealed-format:v2", where: "cloud/src/sealed.ts (a value sealed now)", genuine: true, run: sealed("v2") },
   { scheme: "sealed-format:v3", where: "cloud/src/envelope.ts (a value under a company's own key, BYOK/HYOK)", genuine: true, run: v3 },
@@ -233,6 +327,21 @@ export const PROBES: Probe[] = [
   { scheme: `pq-encryption-suite:${SUITE_X_WING}`, where: "src/crypto/pqenc/ (a sealed export, sealed and opened)", genuine: true, run: pqenc(SUITE_X_WING) },
   { scheme: `pq-encryption-suite:${SUITE_LOCAL}`, where: "src/crypto/pqenc/ (a ledger backup under the owner's key)", genuine: true, run: pqenc(SUITE_LOCAL) },
   { scheme: `pq-encryption-suite:${SUITE_TWO_FAMILY}`, where: "src/crypto/pqenc/ (the two-family archive suite)", genuine: false, committedOff: true, run: pqenc(SUITE_TWO_FAMILY) },
+  { scheme: `psi-suite:${PSI_SUITE}`, where: "src/fraudintel/ (a contribution and a check, client, evaluator and store)", genuine: true, needs: [`pq-encryption-suite:${SUITE_X_WING}`], run: psi },
+  { scheme: `agent-suite:${SUITE_HYBRID_65}`, where: "src/ap2/attestation.ts (an agent's capability statement)", genuine: true, run: attestation(SUITE_HYBRID_65) },
+  { scheme: `agent-suite:${SUITE_HYBRID_87}`, where: "src/ap2/attestation.ts (an agent's capability statement)", genuine: true, run: attestation(SUITE_HYBRID_87) },
+  { scheme: `agent-suite:${SUITE_ED25519}`, where: "src/ap2/attestation.ts (an agent's capability statement, classical only)", genuine: true, run: attestation(SUITE_ED25519) },
+  // Threshold ML-DSA (src/crypto/threshold/mlDsa.ts): a research prototype, known and left off the committed list.
+  ...([44, 65, 87] as const).map((level) => ({ scheme: `threshold-signature:${THRESHOLD_SCHEME_IDS[level]}` as const, where: "src/crypto/threshold/mlDsa.ts (threshold ML-DSA key generation, without the prototype's acknowledgement)", genuine: false, committedOff: true as const, run: threshold(level) })),
+  { scheme: `pq-channel-suite:${CHANNEL_SUITE}`, where: "src/approve/pqchannel/ratchet.ts (the approval channel to the app, opened and used)", genuine: true, run: pqChannel },
+  // Experimental (FrodoKEM, ISO not NIST): known, off as committed, refused naming the switch.
+  { scheme: `pq-encryption-suite:${SUITE_X_WING_FRODO}`, where: "src/crypto/pqenc/ (the experimental X-Wing + FrodoKEM-976 suite)", genuine: false, committedOff: true, run: pqenc(SUITE_X_WING_FRODO) },
+  // The FHE prototype's gate (src/fhe/gate.ts), which every client and evaluator entry asks first; opted in here, so the
+  // switch is what decides. Off by default otherwise (PURSER_FHE_PROTOTYPE): test/fhe.test.ts.
+  { scheme: `fhe-scheme:${FHE_SCHEME}`, where: "src/fhe/gate.ts (the FHE prototype, client and evaluator)", genuine: true, run: async () => { const r = fheRefusal({ [FHE_PROTOTYPE_ENV]: "1" }); return { ok: r === null, reason: r ?? "" }; } },
+  { scheme: `notary-link:${LINK_SCHEME}`, where: "src/notary/link.ts (a notary request and its answer, end to end)", genuine: true, needs: ["pq-encryption-suite:purser.pqenc/x-wing-aes256gcm/v1"], run: notaryLink },
+  { scheme: "artifact-signature:hss-lms-sha256", where: "src/crypto/lms/signer.ts (an appliance image's or firmware's HSS/LMS signature)", genuine: true, run: hss },
+  { scheme: "artifact-signature:fn-dsa-512", where: "src/crypto/artifactSignature.ts (a release's FN-DSA third leg)", genuine: false, committedOff: true, run: artifact("fn-dsa-512") },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */

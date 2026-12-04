@@ -3,8 +3,9 @@
 **Status, 4 Dec 2026.** The verifier is built and tested: `src/attest/` parses and verifies an AMD SEV-SNP attestation
 report and decides whether Purser accepts the notary's key (`verifyNotaryAttestation`, `acceptNotaryCoSignature`).
 The notary itself (`notary/`, branch `approval-notary`) still runs on an ordinary VPS and is not changed here; this
-page is the hand-off. Intel TDX: designed below, not built. No CVM has been rented and no real notary report exists
+page is the hand-off. Intel TDX: the verifier is built since (`src/attest/tdx.ts`, below). No CVM has been rented and no real notary report exists
 yet; the tests use AMD's real certificates, two real reports from Milan chips, and a generated AMD hierarchy.
+The engine can now be measured the same way: [confidential-engine.md](confidential-engine.md).
 
 ## Why
 
@@ -87,7 +88,11 @@ It does **not** protect against:
   could get a rogue key accepted. Both are in the [CBOM](cbom.cdx.json) and the Crypto Steward lists them (owner: the
   platform, AMD) until AMD publishes a post-quantum endorsement chain ([post-quantum.md](post-quantum.md)).
 
-## Intel TDX (designed, not built)
+## Intel TDX (built since: [confidential-engine.md](confidential-engine.md))
+
+4 Dec 2026, later: the TDX verifier below is built (`src/attest/tdx.ts`), with the same interface as the SEV-SNP one,
+Intel's root pinned and the collateral (TCB Info, QE identity, CRLs) checked; the notary's own TDX path is not wired.
+The design as first written:
 
 A TDX quote (version 4 or 5) carries a TD report (`MRTD`, `RTMR0-3`, `REPORTDATA`) signed by the Quoting Enclave's
 attestation key (ECDSA P-256); the QE's own report is signed by the platform's PCK, whose certificate chains to Intel's

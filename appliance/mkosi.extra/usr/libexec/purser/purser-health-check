@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Is this version of Purser OS healthy enough to be kept? Runs before boot-complete.target (purser-health-check.service),
+# after purser-boot-check (the platform invariants). If it fails, systemd-bless-boot does not mark this UKI good. While
+# the UKI is still on trial (it came with boot counting, TriesLeft=3, from purser-update), the machine is rebooted so
+# the counter runs down, and after the last try systemd-boot boots the previous version: an update that breaks Purser
+# rolls itself back. A version already blessed is never rebooted by this check; it only reports.
+#
+# Checks (all local: a missing network never makes a version "unhealthy"):
+#   1. not older than the version floor, the highest version this machine ever blessed (rollback);
+#   2. the PQ key host's program runs;
+#   3. once notary N2 is set up (its sealed key pair and notary-link.conf exist): purser-notary-n2 is active and stays
+#      so. systemd could only start it by unsealing N2's key under THIS boot's signed PCR 11 policy, so this also says
+#      the new UKI's PCR signature is right.
+#
+# Paths can be pointed elsewhere for the tests: PURSER_OS_RELEASE, PURSER_VERSION_FLOOR, PURSER_STATE_DIR (/var/lib/purser),
+# PURSER_CREDSTORE, PURSER_ETC, PURSER_EFIVARS, PURSER_LIBEXEC, PURSER_HEALTH_WAIT (seconds, default 60).
+set -uo pipefail
+
+OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
+FLOOR="${PURSER_VERSION_FLOOR:-/var/lib/purser/update/version-floor}"
+STATE="${PURSER_STATE_DIR:-/var/lib/purser}"
+CREDSTORE="${PURSER_CREDSTORE:-/etc/credstore.encrypted}"
+ETC="${PURSER_ETC:-/etc/purser}"
+EFIVARS="${PURSER_EFIVARS:-/sys/firmware/efi/efivars}"
+LIBEXEC="${PURSER_LIBEXEC:-/usr/libexec/purser}"
+WAIT="${PURSER_HEALTH_WAIT:-60}"
+# systemd-boot sets LoaderBootCountPath only when the entry it booted has a boot counter (it is still on trial).
+TRIAL_VAR="$EFIVARS/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+
+fail=0
+ok() { printf 'ok    %s\n' "$1"; }
+bad() { printf 'FAIL  %s\n' "$1"; fail=1; }
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -1)" = "$1" ]; }
+
+cur="$(sed -n 's/^IMAGE_VERSION=//p' "$OS_RELEASE" | tr -d '"' | tail -1)"
+fl="$(head -1 "$FLOOR" 2>/dev/null || true)"
+if [ -z "$cur" ]; then
+    bad "this image has no IMAGE_VERSION"
+elif [ -n "$fl" ] && newer "$fl" "$cur"; then
+    bad "version $cur is older than $fl, which this machine already blessed (an older slot was booted)"
+else
+    ok "version $cur (floor ${fl:-none})"
+fi
+
+if "$LIBEXEC/pq-key-host" --version >/dev/null 2>&1; then ok "the PQ key host runs"; else bad "the PQ key host does not run"; fi
+
+if [ ! -f "$STATE/firstboot.done" ]; then
+    ok "first boot not finished: no notary yet"
+elif [ -f "$CREDSTORE/purser-notary-n2-ed25519.pem.cred" ] && [ -f "$ETC/notary-link.conf" ]; then
+    # Active, and still active a few seconds later with no restart: it unsealed its keys and its process holds.
+    steady=0
+    for _ in $(seq "$WAIT"); do
+        if [ "$(systemctl show -P ActiveState purser-notary-n2.service 2>/dev/null)" = active ] &&
+            [ "$(systemctl show -P NRestarts purser-notary-n2.service 2>/dev/null)" = 0 ]; then
+            steady=$((steady + 1))
+            [ "$steady" -ge 5 ] && break
+        else
+            steady=0
+        fi
+        sleep 1
+    done
+    if [ "$steady" -ge 5 ]; then
+        ok "notary N2 is running (its key unsealed under this boot's signed PCR 11 policy)"
+    else
+        bad "notary N2 did not start and stay up (journalctl -u purser-notary-n2): its key may not unseal under this boot"
+    fi
+else
+    ok "notary N2 is not set up yet (no sealed key or no notary-link.conf)"
+fi
+
+if [ "$fail" = 0 ]; then
+    echo "purser-health-check: this version is healthy"
+    exit 0
+fi
+if [ -e "$TRIAL_VAR" ]; then
+    echo "purser-health-check: this version is on trial and is not healthy: rebooting; after its last try the previous version boots" >&2
+    systemctl --no-block reboot
+else
+    echo "purser-health-check: not healthy (above); this version was already blessed, so nothing is rolled back by itself" >&2
+fi
+exit 1

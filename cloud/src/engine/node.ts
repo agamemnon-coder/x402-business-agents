@@ -165,6 +165,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       revokeKey: async (a) => (await host()).revokeKey(a),
       pqLegStart: async (a) => { const rp = a.rp && rpAllowed(a.rp, env) ? a.rp : { rpId: env.rpId, origin: env.origin }; return (await host()).pqLegStart({ person: a.person, rpId: rp.rpId, origin: rp.origin }); },
       pqLegFinish: async (a) => (await host()).pqLegFinish(a),
+      pqLegWraps: async (person) => (await host()).pqLegWraps(person),
       pqLegRevoke: async (a) => (await host()).pqLegRevoke(a),
       samples: async () => (await host()).samples(),
       uploadSample: async (key) => (await host()).uploadSample(key),

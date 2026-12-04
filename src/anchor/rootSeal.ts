@@ -21,6 +21,11 @@
 //   its fast verification matter more than signing time; SHA-2 because the roots it seals are SHA-256 already, so the
 //   hash-based leg adds no new hash family to what the evidence rests on.
 //
+// - FN-DSA (4 Dec 2026): a third post-quantum family, NTRU lattices (Falcon, FIPS 206), has its suite here, known to
+//   the switch and NOT listed in it, as HQC's archive suite is: SUITE_FN_DSA. FIPS 206 is not published, so no
+//   implementation can be held to its known answers; a seal under it is refused as unavailable (UNAVAILABLE in
+//   src/crypto/artifactSignature.ts says why), whatever the switch says. Added beside the three legs, never instead.
+//
 // The record is data, never instructions: verifySeal parses it with zod first and refuses anything it does not expect.
 // The post-quantum code (@noble/post-quantum, pinned in package.json) is loaded only when a seal is made or checked (a
 // dynamic import), as src/audit/pq.ts loads it, so nothing that merely imports this module pays for it.
@@ -31,6 +36,7 @@ import type { ml_dsa65 as MlDsa65 } from "@noble/post-quantum/ml-dsa.js";
 import type { slh_dsa_sha2_192s as SlhDsa192s } from "@noble/post-quantum/slh-dsa.js";
 import { z } from "zod";
 import { cryptoAllowList } from "../config/cryptoAgility.js";
+import { UNAVAILABLE as ARTIFACT_UNAVAILABLE } from "../crypto/artifactSignature.js";
 import { ANCHOR_SCHEMA } from "./head.js";
 import { MERKLE_SCHEMA } from "./merkle.js";
 
@@ -38,25 +44,38 @@ export const SEAL_SCHEMA = "purser.anchor-seal/v1";
 /** The domain-separation context every leg signs under (and the FIPS 204/205 context string of the post-quantum legs). */
 export const SEAL_CONTEXT = "purser.anchor-root/v1";
 
-export type LegAlg = "ed25519" | "ml-dsa-65" | "slh-dsa-sha2-192s";
-export type Family = "elliptic-curve" | "module-lattice" | "hash-based";
+export type LegAlg = "ed25519" | "ml-dsa-65" | "slh-dsa-sha2-192s" | "fn-dsa-512";
+export type Family = "elliptic-curve" | "module-lattice" | "hash-based" | "ntru-lattice";
 
 /** Each leg's family and its sizes in bytes (RFC 8032, FIPS 204, FIPS 205 Table 2). */
 export const LEGS: Record<LegAlg, { family: Family; publicKey: number; signature: number }> = {
   "ed25519": { family: "elliptic-curve", publicKey: 32, signature: 64 },
   "ml-dsa-65": { family: "module-lattice", publicKey: 1952, signature: 3309 },
   "slh-dsa-sha2-192s": { family: "hash-based", publicKey: 48, signature: 16224 },
+  // Falcon-512 round 3's sizes (padded signature), provisional until FIPS 206 fixes FN-DSA-512's: never made or checked here.
+  "fn-dsa-512": { family: "ntru-lattice", publicKey: 897, signature: 666 },
 };
+
+/** The legs no implementation here can make or check, and why: a suite that needs one is refused (sealRoot, verifySeal). */
+export const UNAVAILABLE_LEGS: Readonly<Partial<Record<LegAlg, string>>> = { "fn-dsa-512": ARTIFACT_UNAVAILABLE["fn-dsa-512"] };
 
 export const SUITE_FULL = "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1" as const;
 export const SUITE_NO_LATTICE = "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1" as const;
-export type SealSuite = typeof SUITE_FULL | typeof SUITE_NO_LATTICE;
+/** Known, NOT in the switch's list, and refused as unavailable even if listed: FN-DSA-512 beside the full suite's three legs. */
+export const SUITE_FN_DSA = "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1" as const;
+export type SealSuite = typeof SUITE_FULL | typeof SUITE_NO_LATTICE | typeof SUITE_FN_DSA;
 
 /** Every suite this code knows, with the legs it requires (all of them, in this order). A versioned id never changes meaning. */
 export const SUITES: Record<SealSuite, readonly LegAlg[]> = {
   [SUITE_FULL]: ["ed25519", "ml-dsa-65", "slh-dsa-sha2-192s"],
   [SUITE_NO_LATTICE]: ["ed25519", "slh-dsa-sha2-192s"],
+  [SUITE_FN_DSA]: ["ed25519", "ml-dsa-65", "slh-dsa-sha2-192s", "fn-dsa-512"],
 };
+/** Why a suite cannot be run here (a leg with no implementation), or null. */
+export function suiteUnavailable(suite: SealSuite): string | null {
+  const legs = SUITES[suite].filter((a) => UNAVAILABLE_LEGS[a]);
+  return legs.length ? legs.map((a) => `${a}: ${UNAVAILABLE_LEGS[a]}`).join("; ") : null;
+}
 const isSuite = (s: string): s is SealSuite => Object.hasOwn(SUITES, s);
 
 interface PqLibs { ml: typeof MlDsa65; slh: typeof SlhDsa192s }
@@ -178,10 +197,12 @@ export interface SealOptions { now?: Date; suite?: SealSuite; allowedSuites?: re
 export async function sealRoot(subject: SealSubject, keys: SealKeys, o: SealOptions = {}): Promise<SealRecord> {
   checkSubject(subject);
   const allowed = o.allowedSuites ?? allowedNow();
-  const canSign = (s: SealSuite) => SUITES[s].every((a) => a !== "ml-dsa-65" || keys.mlDsa65);
+  const canSign = (s: SealSuite) => !suiteUnavailable(s) && SUITES[s].every((a) => a !== "ml-dsa-65" || keys.mlDsa65);
   const suite = o.suite ?? allowed.filter(isSuite).find(canSign);
   if (!suite) throw new Error("no allowed seal suite these keys can sign (src/config/cryptoAgility.ts)");
   if (!allowed.includes(suite)) throw new Error(`the seal suite ${suite} is disabled (src/config/cryptoAgility.ts)`);
+  const unavailable = suiteUnavailable(suite);
+  if (unavailable) throw new Error(`the seal suite ${suite} is not available here: ${unavailable}`);
   if (!canSign(suite)) throw new Error(`the seal suite ${suite} needs an ML-DSA-65 key (${SEAL_ENV.mlDsa65})`);
   const pub = sealTrustOf(keys);
   const legs = SUITES[suite].map((alg) => ({ alg, key_id: sealKeyId(alg, Buffer.from(pub[alg]!, "base64url")) }));
@@ -194,7 +215,8 @@ export async function sealRoot(subject: SealSubject, keys: SealKeys, o: SealOpti
     // Hedged signing (FIPS 204 and 205's default: fresh randomness mixed in), so a fault or a timing leak in one
     // signature gives less away; a seal need not be byte-reproducible.
     if (alg === "ml-dsa-65") return ml.sign(msg, keys.mlDsa65!.secretKey, { context: ctx });
-    return slh.sign(msg, keys.slhDsa.secretKey, { context: ctx });
+    if (alg === "slh-dsa-sha2-192s") return slh.sign(msg, keys.slhDsa.secretKey, { context: ctx });
+    throw new Error(`no implementation of ${alg}`);
   };
   return { ...head, legs: legs.map((l) => ({ ...l, sig: b64u(sigOf(l.alg)) })) };
 }
@@ -205,7 +227,7 @@ function allowedNow(): readonly string[] {
 }
 
 export type SealRefusal =
-  | "malformed" | "unknown_suite" | "suite_disabled" | "wrong_context" | "root_mismatch"
+  | "malformed" | "unknown_suite" | "suite_disabled" | "suite_unavailable" | "wrong_context" | "root_mismatch"
   | "duplicate_leg" | "unexpected_leg" | "missing_leg" | "downgrade" | "no_trusted_key" | "untrusted_key" | "bad_signature";
 
 export type SealCheck =
@@ -227,7 +249,8 @@ function verifyLeg(l: PqLibs, alg: LegAlg, msg: Uint8Array, sig: Uint8Array, pub
     if (alg === "ed25519") return edVerify(null, msg, createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: b64u(pub) }, format: "jwk" }), sig);
     const ctx = enc.encode(SEAL_CONTEXT);
     if (alg === "ml-dsa-65") return l.ml.verify(sig, msg, pub, { context: ctx });
-    return l.slh.verify(sig, msg, pub, { context: ctx });
+    if (alg === "slh-dsa-sha2-192s") return l.slh.verify(sig, msg, pub, { context: ctx });
+    return false; // a leg with no implementation never verifies (and its suite is refused before this)
   } catch {
     return false;
   }
@@ -247,6 +270,8 @@ export async function verifySeal(record: unknown, expected: SealSubject, trust: 
   if (!isSuite(r.suite)) return no("unknown_suite", `unknown seal suite ${JSON.stringify(r.suite.slice(0, 80))}`);
   const allowed = o.allowedSuites ?? allowedNow();
   if (!allowed.includes(r.suite)) return no("suite_disabled", `the seal suite ${r.suite} is disabled by the crypto-agility switch, anchor-seal-suite:${r.suite} (src/config/cryptoAgility.ts lists ${allowed.length ? allowed.join(", ") : "none"}): refused, fail closed`);
+  const unavailable = suiteUnavailable(r.suite);
+  if (unavailable) return no("suite_unavailable", `the seal suite ${r.suite} cannot be checked here: ${unavailable}`);
   if (r.context !== SEAL_CONTEXT) return no("wrong_context", `context ${JSON.stringify(r.context.slice(0, 80))}, not ${SEAL_CONTEXT}`);
   if (r.subject.schema !== expected.schema || r.subject.root !== expected.root || r.subject.count !== expected.count) {
     return no("root_mismatch", `sealed ${r.subject.schema} ${r.subject.root} (${r.subject.count}); expected ${expected.schema} ${expected.root} (${expected.count})`);

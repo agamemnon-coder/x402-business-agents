@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:2d77b706-0b3d-5ba0-a249-4ec290aac48a",
+  "serialNumber": "urn:uuid:5e7ad5ee-c84d-5303-8392-7e70bfaae3d6",
   "version": 1,
   "metadata": {
     "component": {
@@ -90,7 +90,22 @@
             "location": "src/ap/autopilot.ts"
           },
           {
+            "location": "src/ap/checkerAgent.ts"
+          },
+          {
             "location": "src/ap/inbox.ts"
+          },
+          {
+            "location": "src/ap/payerAgent.ts"
+          },
+          {
+            "location": "src/ap/read.ts"
+          },
+          {
+            "location": "src/ap2/roles.ts"
+          },
+          {
+            "location": "src/ap2/sign.ts"
           },
           {
             "location": "src/approve/client.ts"
@@ -99,10 +114,19 @@
             "location": "src/approve/integrity.ts"
           },
           {
+            "location": "src/approve/pqchannel/ratchet.ts"
+          },
+          {
+            "location": "src/attest/engineRelease.ts"
+          },
+          {
             "location": "src/attest/notary.ts"
           },
           {
             "location": "src/attest/sevSnp.ts"
+          },
+          {
+            "location": "src/attest/tdx.ts"
           },
           {
             "location": "src/audit/checkpoint.ts"
@@ -150,7 +174,22 @@
             "location": "src/crypto/frost/frost.ts"
           },
           {
+            "location": "src/crypto/lms/hss.ts"
+          },
+          {
+            "location": "src/crypto/lms/signer.ts"
+          },
+          {
             "location": "src/crypto/pqenc/envelope.ts"
+          },
+          {
+            "location": "src/crypto/rotation/engine.ts"
+          },
+          {
+            "location": "src/crypto/rotation/event.ts"
+          },
+          {
+            "location": "src/crypto/rotation/policy.ts"
           },
           {
             "location": "src/crypto/shamir.ts"
@@ -189,10 +228,28 @@
             "location": "src/erp/source.ts"
           },
           {
+            "location": "src/evals/heldout/generate.ts"
+          },
+          {
+            "location": "src/evals/heldout/live.ts"
+          },
+          {
+            "location": "src/evals/heldout/run.ts"
+          },
+          {
+            "location": "src/evals/heldout/seal.ts"
+          },
+          {
             "location": "src/evals/simRails.ts"
           },
           {
+            "location": "src/fhe/envelope.ts"
+          },
+          {
             "location": "src/film/premiere.ts"
+          },
+          {
+            "location": "src/fraudintel/transport.ts"
           },
           {
             "location": "src/fuzz/properties.ts"
@@ -243,10 +300,19 @@
             "location": "src/nightly/agentsNight.ts"
           },
           {
+            "location": "src/notary/conformance.ts"
+          },
+          {
             "location": "src/notary/enrolment.ts"
           },
           {
             "location": "src/notary/guard.ts"
+          },
+          {
+            "location": "src/notary/link.ts"
+          },
+          {
+            "location": "src/notary/partners.ts"
           },
           {
             "location": "src/notary/policyChain.ts"
@@ -255,7 +321,22 @@
             "location": "src/openBanking/pis.ts"
           },
           {
+            "location": "src/passkey/appAttest.ts"
+          },
+          {
+            "location": "src/passkey/appEnclave.ts"
+          },
+          {
+            "location": "src/passkey/attestation.ts"
+          },
+          {
             "location": "src/passkey/ledger.ts"
+          },
+          {
+            "location": "src/passkey/mds.ts"
+          },
+          {
+            "location": "src/passkey/pqClient.ts"
           },
           {
             "location": "src/passkey/pqKeyHost.ts"
@@ -309,7 +390,16 @@
             "location": "src/proof/bundle.ts"
           },
           {
+            "location": "src/proof/starkNode.ts"
+          },
+          {
             "location": "src/proof/tamperMatrix.ts"
+          },
+          {
+            "location": "src/provenance/aiPins.ts"
+          },
+          {
+            "location": "src/provenance/aiRecords.ts"
           },
           {
             "location": "src/pwa/manifest.ts"
@@ -504,7 +594,13 @@
             "location": "notary/src/canonical.ts"
           },
           {
+            "location": "notary/src/dialout.ts"
+          },
+          {
             "location": "notary/src/keys.ts"
+          },
+          {
+            "location": "notary/src/link.ts"
           },
           {
             "location": "notary/src/webauthn.ts"
@@ -524,7 +620,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the audit log's and the ledger's hash chains, terms hashes (the passkey's challenge), checkpoint and key ids, manifests' row digests, content hashes; the approver-key log's RFC 9162 Merkle tree (leaf 0x00, node 0x01) and its keys' fingerprints (SHA-256 of the SPKI)"
+          "value": "the audit log's and the ledger's hash chains, terms hashes (the passkey's challenge), checkpoint and key ids, manifests' row digests, content hashes; the approver-key log's RFC 9162 Merkle tree (leaf 0x00, node 0x01) and its keys' fingerprints (SHA-256 of the SPKI); AP2 checkout_hash and transaction_id (base64url of the terms hash) and agents' code digests (src/ap2/)"
         },
         {
           "name": "purser:implementation",
@@ -571,6 +667,9 @@
           },
           {
             "location": "src/eidas/tsa.ts"
+          },
+          {
+            "location": "src/passkey/attestation.ts"
           },
           {
             "location": "src/pwa/appPage.ts"
@@ -627,6 +726,12 @@
             "location": "src/eidas/tsa.ts"
           },
           {
+            "location": "src/fraudintel/voprf.ts"
+          },
+          {
+            "location": "src/passkey/attestation.ts"
+          },
+          {
             "location": "src/time/roughtime.ts"
           }
         ]
@@ -638,7 +743,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519"
+          "value": "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519; the hash of the RFC 9497 VOPRF under shared fraud intelligence (its Finalize and DLEQ seed, src/fraudintel/voprf.ts)"
         },
         {
           "name": "purser:implementation",
@@ -672,7 +777,13 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/crypto/pqenc/frodokem.ts"
+          },
+          {
             "location": "src/crypto/signer/signer.ts"
+          },
+          {
+            "location": "src/crypto/threshold/mlDsaRing.ts"
           }
         ]
       },
@@ -683,7 +794,52 @@
         },
         {
           "name": "purser:used-for",
-          "value": "ML-DSA's message representative mu (FIPS 204 Algorithm 7, external mu), computed locally so a KMS signs Purser's FIPS 204 context strings: AWS KMS MessageType EXTERNAL_MU, Cloud KMS Digest.externalMu (src/crypto/signer/)"
+          "value": "ML-DSA's message representative mu (FIPS 204 Algorithm 7, external mu), computed locally so a KMS signs Purser's FIPS 204 context strings: AWS KMS MessageType EXTERNAL_MU, Cloud KMS Digest.externalMu (src/crypto/signer/); FrodoKEM's hashes and noise (G, H, F and the samples' seed expansion; src/crypto/pqenc/frodokem.ts, experimental)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto (OpenSSL)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/shake128",
+      "name": "SHAKE128",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "algorithmFamily": "SHA-3",
+          "parameterSetIdentifier": "256 (variable output)",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 2,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.2.11"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/pqenc/frodokem.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack (FIPS 202 XOF, 128-bit security strength): here a public pseudorandom expansion, not a secret."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "FrodoKEM's public matrix A, generated row by row from SHAKE128(row || seedA) (the SHAKE variants; src/crypto/pqenc/frodokem.ts, experimental and off by default)"
         },
         {
           "name": "purser:implementation",
@@ -728,7 +884,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "evidence records (RFC 4998, src/ers/ers.ts): a hash a record's tree may be renewed onto, and the time-stamp it asks for"
+          "value": "evidence records (RFC 4998, src/ers/ers.ts): a hash a record's tree may be renewed onto, and the time-stamp it asks for; the per-payment STARK's Merkle commitments and Fiat-Shamir (stark/, Rust)"
         },
         {
           "name": "purser:implementation",
@@ -874,6 +1030,9 @@
             "location": "src/crypto/pqenc/hpke.ts"
           },
           {
+            "location": "src/crypto/rotation/event.ts"
+          },
+          {
             "location": "src/crypto/signer/awsKms.ts"
           },
           {
@@ -920,6 +1079,9 @@
           },
           {
             "location": "worker/src/core.ts"
+          },
+          {
+            "location": "notary/src/link.ts"
           }
         ]
       },
@@ -963,13 +1125,31 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/approve/pqchannel/ratchet.ts"
+          },
+          {
             "location": "src/audit/pq.ts"
           },
           {
             "location": "src/crypto/pqenc/hpke.ts"
           },
           {
+            "location": "src/crypto/rotation/adapters.ts"
+          },
+          {
+            "location": "src/crypto/rotation/event.ts"
+          },
+          {
+            "location": "src/fraudintel/client.ts"
+          },
+          {
             "location": "src/keylog/head.ts"
+          },
+          {
+            "location": "src/notary/link.ts"
+          },
+          {
+            "location": "src/passkey/pqClient.ts"
           },
           {
             "location": "cloud/src/cardSignature.ts"
@@ -995,7 +1175,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the ML-DSA-65 and ML-DSA-87 seeds from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1, purser/checkpoint/ml-dsa-87/v1; the code transparency key's under purser/code-manifest/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner"
+          "value": "each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the ML-DSA-65 and ML-DSA-87 seeds from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1, purser/checkpoint/ml-dsa-87/v1; the code transparency key's under purser/code-manifest/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); in the console's dedicated worker, the key that wraps the default post-quantum leg's ML-DSA-87 seed, from the hardware passkey's PRF output (info purser/pq-approval-key/wrap/v1, src/passkey/pqClient.ts); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner; the approval channel's root, chain and message keys (src/approve/pqchannel/ratchet.ts: HKDF-Extract over each X-Wing step, HMAC-SHA-256 chain steps written as HKDF-Extract)"
         },
         {
           "name": "purser:implementation",
@@ -1083,10 +1263,16 @@
             "location": "src/icc/auth.ts"
           },
           {
+            "location": "src/passkey/pqClient.ts"
+          },
+          {
             "location": "cloud/src/envelope.ts"
           },
           {
             "location": "cloud/src/sealed.ts"
+          },
+          {
+            "location": "notary/src/link.ts"
           },
           {
             "location": "pq-authenticator/src/core/vault.ts"
@@ -1100,7 +1286,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the AEAD of sealed exports, audit packs and ledger backups (src/crypto/pqenc/, HPKE AEAD id 0x0002)"
+          "value": "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the AEAD of sealed exports, audit packs and ledger backups (src/crypto/pqenc/, HPKE AEAD id 0x0002), and the default post-quantum leg's wrapped ML-DSA-87 seed (wrapped and unwrapped only in the console's dedicated worker under the passkey's PRF output; the engine keeps it and cannot unwrap it, src/passkey/pqClient.ts)"
         },
         {
           "name": "purser:implementation",
@@ -1230,6 +1416,15 @@
             "location": "src/crypto/frost/frost.ts"
           },
           {
+            "location": "src/crypto/rotation/event.ts"
+          },
+          {
+            "location": "src/crypto/rotation/log.ts"
+          },
+          {
+            "location": "src/crypto/rotation/policy.ts"
+          },
+          {
             "location": "src/crypto/signer/awsKms.ts"
           },
           {
@@ -1266,6 +1461,9 @@
             "location": "src/e2e/retry.ts"
           },
           {
+            "location": "src/fhe/envelope.ts"
+          },
+          {
             "location": "src/gameday/lostPasskey.ts"
           },
           {
@@ -1282,6 +1480,9 @@
           },
           {
             "location": "src/notary/cosignature.ts"
+          },
+          {
+            "location": "src/notary/link.ts"
           },
           {
             "location": "src/policy/agentIdentity.ts"
@@ -1326,7 +1527,19 @@
             "location": "notary/src/cosign.ts"
           },
           {
+            "location": "notary/src/dialout.ts"
+          },
+          {
             "location": "notary/src/keys.ts"
+          },
+          {
+            "location": "notary/src/link.ts"
+          },
+          {
+            "location": "notary/src/partner.ts"
+          },
+          {
+            "location": "notary/src/selfCert.ts"
           }
         ]
       },
@@ -1337,7 +1550,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, Purser's signature on a /try proof bundle, each deploy's code manifest (the code transparency key, its own key), the approver-key log's signed tree heads (hybrid with ML-DSA-65), agent identity keys, agents' signed requests and signed offers (the classical leg of suites purser.agent-id/ed25519+ml-dsa-65/v1 and +ml-dsa-87/v1), Visa TAP and RFC 9421 message signatures, the A2A card's JWS"
+          "value": "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, Purser's signature on a /try proof bundle, each deploy's code manifest (the code transparency key, its own key), the approver-key log's signed tree heads (hybrid with ML-DSA-65), agent identity keys, agents' signed requests and signed offers (the classical leg of suites purser.agent-id/ed25519+ml-dsa-65/v1 and +ml-dsa-87/v1), AP2 capability statements and mandates (src/ap2/: contexts purser.agent-attestation/v1 and purser.ap2-mandate/v1, the same suites), Visa TAP and RFC 9421 message signatures, the A2A card's JWS"
         },
         {
           "name": "purser:implementation",
@@ -1376,6 +1589,9 @@
             "location": "src/anchor/rootSeal.ts"
           },
           {
+            "location": "src/attest/engineManifest.ts"
+          },
+          {
             "location": "src/audit/pq.ts"
           },
           {
@@ -1385,10 +1601,19 @@
             "location": "src/crypto/agentIdentitySuite.ts"
           },
           {
+            "location": "src/crypto/pqVerify.ts"
+          },
+          {
             "location": "src/crypto/signer/local.ts"
           },
           {
             "location": "src/crypto/signer/signer.ts"
+          },
+          {
+            "location": "src/crypto/threshold/mlDsa.ts"
+          },
+          {
+            "location": "src/fhe/envelope.ts"
           },
           {
             "location": "src/gameday/quantumBreak.ts"
@@ -1400,10 +1625,22 @@
             "location": "src/passkey/mlDsa.ts"
           },
           {
+            "location": "src/passkey/pqClient.ts"
+          },
+          {
+            "location": "src/passkey/pqShared.ts"
+          },
+          {
             "location": "notary/src/cosign.ts"
           },
           {
+            "location": "notary/src/dialout.ts"
+          },
+          {
             "location": "notary/src/keys.ts"
+          },
+          {
+            "location": "notary/src/link.ts"
           },
           {
             "location": "notary/src/webauthn.ts"
@@ -1420,11 +1657,11 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle, the approver-key log's tree heads (context purser.keylog.head/v1) and each deploy's code manifest (sig_scheme ed25519+ml-dsa-65; still the suite a new chain is signed with, by the measured rule in docs/evidence/pq-cost-2026-12-04.json); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2) and key rotations (purser.agent-key-rotation/v1), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)"
+          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle, the approver-key log's tree heads (context purser.keylog.head/v1), the measured engine's image manifests (purser.engine-image-manifest/v1, src/policy/measuredEngine.ts) and each deploy's code manifest (sig_scheme ed25519+ml-dsa-65; still the suite a new chain is signed with, by the measured rule in docs/evidence/pq-cost-2026-12-04.json); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2), key rotations (purser.agent-key-rotation/v1), agents' capability statements (purser.agent-attestation/v1), AP2 mandates (purser.ap2-mandate/v1, src/ap2/) and AI provenance records (purser.ai-provenance/v1, src/provenance/), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in). And since 4 Dec 2026 the app-enclave leg: a key Purser's iOS app makes in the Secure Enclave (CryptoKit SecureEnclave.MLDSA65, iOS 26), bound through Apple App Attest, which signs approvals and opens the approval channel (src/passkey/appEnclave.ts, src/approve/pqchannel/server.ts). Since 4 Dec also key rotations (each rotated key's proof, context purser.key-rotation/v1, and the key-rotation log's heads, purser.key-rotation.head/v1; src/crypto/rotation/) and the notary link's signatures (purser.notary-link/v1; src/notary/link.ts, notary/src/link.ts)"
         },
         {
           "name": "purser:implementation",
-          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily"
+          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)"
         }
       ]
     },
@@ -1507,10 +1744,16 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/crypto/pqVerify.ts"
+          },
+          {
             "location": "src/crypto/signer/local.ts"
           },
           {
             "location": "src/crypto/signer/signer.ts"
+          },
+          {
+            "location": "src/crypto/threshold/mlDsa.ts"
           },
           {
             "location": "src/passkey/mlDsa.ts"
@@ -1530,11 +1773,11 @@
         },
         {
           "name": "purser:used-for",
-          "value": "post-quantum passkeys (COSE alg -48, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 and ML-DSA-87 (src/passkey/mlDsa.ts); the pluggable signer checks a KMS's or an HSM's ML_DSA_44 signature before returning it (src/crypto/signer/; not wired in)"
+          "value": "post-quantum passkeys (COSE alg -48, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 and ML-DSA-87 (src/passkey/mlDsa.ts); the pluggable signer checks a KMS's or an HSM's ML_DSA_44 signature before returning it (src/crypto/signer/; not wired in); witnesses' checkpoint cosignatures (c2sp.org/tlog-cosignature), which since 4 Dec also make a key rotation count (src/crypto/rotation/log.ts)"
         },
         {
           "name": "purser:implementation",
-          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily"
+          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)"
         }
       ]
     },
@@ -1572,13 +1815,25 @@
             "location": "src/crypto/agentIdentitySuite.ts"
           },
           {
+            "location": "src/crypto/pqVerify.ts"
+          },
+          {
             "location": "src/crypto/signer/local.ts"
           },
           {
             "location": "src/crypto/signer/signer.ts"
           },
           {
+            "location": "src/crypto/threshold/mlDsa.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
+          },
+          {
+            "location": "src/passkey/pqClient.ts"
+          },
+          {
+            "location": "src/passkey/pqShared.ts"
           },
           {
             "location": "notary/src/webauthn.ts"
@@ -1595,11 +1850,11 @@
         },
         {
           "name": "purser:used-for",
-          "value": "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964): asked for first at enrolment since 4 Dec 2026 (the highest level), verified at approval and by the execution guard (src/passkey/mlDsa.ts); made and signed by the Purser PQ Authenticator extension as the post-quantum leg beside the hardware passkey, the highest level a page offers (pq-authenticator/src/core/webauthn.ts, src/passkey/pqLeg.ts). And the hybrid record suite ed25519+ml-dsa-87 (4 Dec 2026): audit checkpoints, money rows' intents and Purser's signature on a proof bundle, verified everywhere and signed for a chain whose suite it is (PURSER_RECORD_SUITE, or first on the crypto-agility list); key derived from the Ed25519 seed by HKDF-SHA-256 (info purser/checkpoint/ml-dsa-87/v1). The post-quantum half of an agent identity or offer key of suite purser.agent-id/ed25519+ml-dsa-87/v1, when its owner chooses that level (the default is ML-DSA-65). The pluggable signer checks a KMS's or an HSM's ML_DSA_87 signature before returning it (src/crypto/signer/; not wired in)"
+          "value": "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964): asked for first at enrolment since 4 Dec 2026 (the highest level), verified at approval and by the execution guard (src/passkey/mlDsa.ts); made and signed by the Purser PQ Authenticator extension as the post-quantum leg beside the hardware passkey, the highest level a page offers (pq-authenticator/src/core/webauthn.ts, src/passkey/pqLeg.ts); and the default kind of that leg, the hybrid post-quantum approval: made, unwrapped (the passkey's PRF) and signed in Purser Cloud's own dedicated Web Worker (src/passkey/pqWorker.ts, pqClient.ts). And the hybrid record suite ed25519+ml-dsa-87 (4 Dec 2026): audit checkpoints, money rows' intents and Purser's signature on a proof bundle, verified everywhere and signed for a chain whose suite it is (PURSER_RECORD_SUITE, or first on the crypto-agility list); key derived from the Ed25519 seed by HKDF-SHA-256 (info purser/checkpoint/ml-dsa-87/v1). The post-quantum half of an agent identity, offer or AP2 issuer key of suite purser.agent-id/ed25519+ml-dsa-87/v1, when its owner chooses that level (the default is ML-DSA-65). The pluggable signer checks a KMS's or an HSM's ML_DSA_87 signature before returning it (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
-          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily"
+          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)"
         }
       ]
     },
@@ -1630,7 +1885,22 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/approve/pqchannel/ratchet.ts"
+          },
+          {
             "location": "src/crypto/pqenc/kems.ts"
+          },
+          {
+            "location": "src/fraudintel/evaluator.ts"
+          },
+          {
+            "location": "src/fraudintel/transport.ts"
+          },
+          {
+            "location": "src/notary/link.ts"
+          },
+          {
+            "location": "notary/src/link.ts"
           }
         ]
       },
@@ -1641,11 +1911,70 @@
         },
         {
           "name": "purser:used-for",
-          "value": "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/)"
+          "value": "post-quantum encryption of what Purser stores or hands out: exports and audit packs sealed to a recipient (npm run export-sealed), the runner's ledger backups sealed to the owner's key (npm run ledger-backup --to); RFC 9180 HPKE base mode, KEM 0x647a, HKDF-SHA256, AES-256-GCM (src/crypto/pqenc/); the requests and answers of shared fraud intelligence, the answer under keys exported from the request's context (RFC 9180 section 9.8; src/fraudintel/transport.ts); since 4 Dec 2026 the approval channel to Purser's app: HPKE with X-Wing to open it, a fresh X-Wing encapsulation at every round trip and every 8 messages after (src/approve/pqchannel/ratchet.ts, suite purser.pqchannel/x-wing-ratchet/v1); since 4 Dec also every request to an approval notary and its answer, end to end (src/notary/link.ts, notary/src/link.ts)"
         },
         {
           "name": "purser:implementation",
           "value": "@noble/post-quantum 0.7.1 ml_kem768_x25519 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/voprf-ristretto255-sha512",
+      "name": "VOPRF(ristretto255, SHA-512)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "parameterSetIdentifier": "ristretto255-SHA512",
+          "ellipticCurve": "other/Curve25519",
+          "mode": "VOPRF (RFC 9497 mode 0x01)",
+          "cryptoFunctions": [
+            "keygen",
+            "keyderive",
+            "other"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/config/cryptoAgility.ts"
+          },
+          {
+            "location": "src/fraudintel/evaluator.ts"
+          },
+          {
+            "location": "src/fraudintel/suite.ts"
+          },
+          {
+            "location": "src/fraudintel/transport.ts"
+          },
+          {
+            "location": "src/fraudintel/voprf.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "CLASSICAL: pseudorandomness rests on One-More Gap CDH in ristretto255 (RFC 9497 section 7.2.1), broken by Shor's algorithm. A quantum attacker recovers the key from the published public key and can then test guessed accounts against any tag it holds, so a list held today is exposed once such a computer exists. Its transport is post-quantum (X-Wing HPKE), its input secrecy unconditional; no lattice OPRF is standardised or mature enough to replace it (docs/security/fraud-intel.md). Each key also loses log2(Q)/2 bits to Q oracle queries (RFC 9497 section 7.2.3): budgeted per participant."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "shared fraud intelligence (src/fraudintel/, docs/security/fraud-intel.md): private set intersection of reported fraud accounts and supplier VAT ids; participants blind identifiers, the evaluator returns them multiplied by its key with a batched DLEQ proof, tags are HKDF-SHA256 of the output. Held to RFC 9497 appendix A.1.2 byte for byte. Suite purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1 on the crypto-agility switch (kind psi-suite)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "Purser's own (src/fraudintel/voprf.ts) on @noble/curves 1.9.7 ristretto255 and hash_to_ristretto255 (RFC 9380); node:crypto SHA-512"
         }
       ]
     },
@@ -1684,6 +2013,151 @@
         {
           "name": "purser:implementation",
           "value": "none shipped (candidates refused: @oqs/liboqs-js 0.15.1, @webpqc/hqc 0.1.0, @lib-q/hqc 0.0.12, hqc 1.0.5; reasons in docs/security/pq-encryption.md)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/frodokem-976-shake",
+      "name": "FrodoKEM-976-SHAKE",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "parameterSetIdentifier": "FrodoKEM-976-SHAKE (standard, salted)",
+          "cryptoFunctions": [
+            "keygen",
+            "encapsulate",
+            "decapsulate"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/pqenc/frodokem.ts"
+          },
+          {
+            "location": "src/crypto/pqenc/suites.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, plain (unstructured) LWE: ISO/IEC 18033-2:2006/Amd 2:2026 (5 June 2026), recommended at 976 and 1344 by BSI TR-02102-1 (2026-01) and named by ANSSI (2023) as a conservative option; not a NIST standard. Beside ML-KEM-768, never instead: an attack on ML-KEM's module structure does not reach it, a general LWE break reaches both (docs/security/pq-families-research.md)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing by default: the second lattice family of the experimental archive suite purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1 (X-Wing AND FrodoKEM-976, the two-family combiner of src/crypto/pqenc/kems.ts), for archives meant to last 10+ years; FrodoKEM-1344-SHAKE is implemented and KAT-tested beside it, in no suite"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "src/crypto/pqenc/frodokem.ts (in this repository: a port of the reference C at PQCrypto-LWEKE e1edeb3a, all 100 counts of the official FrodoKEM-976-SHAKE and -1344-SHAKE KAT files matched; not independently audited)"
+        },
+        {
+          "name": "purser:status",
+          "value": "experimental: an ISO standard, not a NIST one, and Purser's own unaudited port: kept off by the kill switch until a person enables it"
+        },
+        {
+          "name": "purser:kill-switch",
+          "value": "pq-encryption-suite:purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1 (not listed: off; src/config/cryptoAgility.ts)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/hss-lms-sha256",
+      "name": "HSS/LMS (SHA-256, two levels of H10/W4)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "HSS L=2, LMS_SHA256_M32_H10 / LMOTS_SHA256_N32_W4 at both levels (RFC 8554; SP 800-208)",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "1.2.840.113549.1.9.16.3.17"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/lms/hss.ts"
+          },
+          {
+            "location": "src/crypto/lms/signer.ts"
+          },
+          {
+            "location": "src/crypto/lms/state.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, stateful hash-based: rests only on SHA-256 (NIST IR 8547, October 2026, Table 3: LMS/HSS with SHA-256, category 5). Stateful: each signature spends a one-time key, so the index is reserved on disk (journal, monotonic counter, state) before signing, and a restored state is refused (src/crypto/lms/state.ts). Software on an offline machine, not the FIPS 140 level 3 module SP 800-208 section 8.1 requires: not conformant for federal use. Never alone: SLH-DSA signs the same files."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the second post-quantum signature, beside SLH-DSA, over appliance images' SHA256SUMS (context purser.appliance-image/v1) and Purser Key firmware images (purser.key-firmware/v1), made on the owner's offline machine by scripts/lms-sign.ts and checked by appliance/scripts/install.sh; on the kill switch as artifact-signature:hss-lms-sha256 (since 4 Dec 2026)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "src/crypto/lms/ (in this repository, no dependency: node:crypto SHA-256; RFC 8554 Appendix F test cases matched byte for byte, verification and signing; not independently audited)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/fn-dsa-512",
+      "name": "FN-DSA-512 (Falcon)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "FN-DSA-512",
+          "cryptoFunctions": [
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, NTRU lattice (FIPS 206 when published; not even an initial public draft on 4 December 2026). Disabled here: no implementation can be held to FN-DSA's known answers before the standard exists; @noble/post-quantum 0.7.1 implements Falcon round 3, which FIPS 206 will change. Its signing needs constant-time floating-point Gaussian sampling (docs/security/post-quantum.md, FN-DSA (Falcon))."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing yet: the optional third leg of the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1) and of a release's signatures (artifact-signature:fn-dsa-512), whose slots and refusals exist and are tested; neither is in the kill switch's list (src/config/cryptoAgility.ts)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "none shipped (src/crypto/artifactSignature.ts, UNAVAILABLE)"
         }
       ]
     },
@@ -1760,10 +2234,19 @@
             "location": "src/metal/softPasskey.ts"
           },
           {
+            "location": "src/notary/conformance.ts"
+          },
+          {
             "location": "src/notary/enrolment.ts"
           },
           {
             "location": "src/notary/policyChain.ts"
+          },
+          {
+            "location": "src/passkey/appAttest.ts"
+          },
+          {
+            "location": "src/passkey/mds.ts"
           },
           {
             "location": "src/passkey/mlDsa.ts"
@@ -1822,7 +2305,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens; a key in a KMS or HSM behind the pluggable signer (src/crypto/signer/; not wired in)"
+          "value": "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens; a key in a KMS or HSM behind the pluggable signer (src/crypto/signer/; not wired in); Apple App Attest's attested key and its assertions, which vouch that Purser's genuine iOS app made an app-enclave leg (src/passkey/appAttest.ts; the leg itself is ML-DSA-65)"
         },
         {
           "name": "purser:implementation",
@@ -1906,6 +2389,9 @@
             "location": "src/attest/sevSnp.ts"
           },
           {
+            "location": "src/crypto/steward/policy.ts"
+          },
+          {
             "location": "src/domainCheck/checks.ts"
           },
           {
@@ -1922,6 +2408,9 @@
           },
           {
             "location": "src/keylog/entry.ts"
+          },
+          {
+            "location": "src/passkey/mds.ts"
           },
           {
             "location": "src/passkey/mlDsa.ts"
@@ -1947,7 +2436,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "verifying others' signatures where they use it: Google sign-in and OIDC ID tokens (RS256), WebAuthn RS256 passkeys, eIDAS and time-stamp certificates, Apple Wallet pass signing"
+          "value": "verifying others' signatures where they use it: Google sign-in and OIDC ID tokens (RS256), WebAuthn RS256 passkeys, eIDAS and time-stamp certificates, Apple Wallet pass signing; the FIDO Metadata Service BLOB (RS256, chained to GlobalSign Root CA - R3) and security keys' attestation chains (src/passkey/mds.ts, src/passkey/attestation.ts)"
         },
         {
           "name": "purser:implementation",
@@ -2026,6 +2515,9 @@
         "occurrences": [
           {
             "location": "src/attest/sevSnp.ts"
+          },
+          {
+            "location": "src/passkey/appAttest.ts"
           }
         ]
       },
@@ -2036,7 +2528,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "verifying an AMD SEV-SNP attestation report's signature (ECDSA P-384 with SHA-384, by the chip's VCEK or a cloud's VLEK), which binds the confidential notary's public key (src/attest/sevSnp.ts)"
+          "value": "verifying an AMD SEV-SNP attestation report's signature (ECDSA P-384 with SHA-384, by the chip's VCEK or a cloud's VLEK), which binds the confidential notary's public key (src/attest/sevSnp.ts); Apple's App Attest root and intermediate (ECDSA P-384), when an app-enclave leg is bound (src/passkey/appAttest.ts)"
         },
         {
           "name": "purser:implementation",
@@ -2348,7 +2840,13 @@
             "location": "src/airwallex/webhooks.ts"
           },
           {
+            "location": "src/ap2/ledger.ts"
+          },
+          {
             "location": "src/approve/client.ts"
+          },
+          {
+            "location": "src/approve/pqchannel/ratchet.ts"
           },
           {
             "location": "src/audit/seal.ts"
@@ -2384,6 +2882,9 @@
             "location": "src/crypto/kek/gcpKmsKek.ts"
           },
           {
+            "location": "src/crypto/lms/signer.ts"
+          },
+          {
             "location": "src/crypto/pqenc/envelope.ts"
           },
           {
@@ -2394,6 +2895,9 @@
           },
           {
             "location": "src/crypto/shamir.ts"
+          },
+          {
+            "location": "src/crypto/threshold/mlDsa.ts"
           },
           {
             "location": "src/e2e/cardDrill.ts"
@@ -2412,6 +2916,24 @@
           },
           {
             "location": "src/erp/moneybird.ts"
+          },
+          {
+            "location": "src/evals/heldout/seal.ts"
+          },
+          {
+            "location": "src/fhe/envelope.ts"
+          },
+          {
+            "location": "src/fraudintel/client.ts"
+          },
+          {
+            "location": "src/fraudintel/evaluator.ts"
+          },
+          {
+            "location": "src/fraudintel/ledger.ts"
+          },
+          {
+            "location": "src/fraudintel/transport.ts"
           },
           {
             "location": "src/gameday/quantumBreak.ts"
@@ -2441,6 +2963,15 @@
             "location": "src/negotiate/offers.ts"
           },
           {
+            "location": "src/notary/conformance.ts"
+          },
+          {
+            "location": "src/notary/link.ts"
+          },
+          {
+            "location": "src/notary/partners.ts"
+          },
+          {
             "location": "src/openBanking/standIn.ts"
           },
           {
@@ -2450,7 +2981,13 @@
             "location": "src/passkey/ledger.ts"
           },
           {
+            "location": "src/passkey/pqClient.ts"
+          },
+          {
             "location": "src/passkey/pqLeg.ts"
+          },
+          {
+            "location": "src/passkey/pqWorker.ts"
           },
           {
             "location": "src/passkey/sealKeyFile.ts"
@@ -2471,6 +3008,9 @@
             "location": "src/policy/holds.ts"
           },
           {
+            "location": "src/policy/measuredEngineRelease.ts"
+          },
+          {
             "location": "src/policy/principals.ts"
           },
           {
@@ -2487,6 +3027,9 @@
           },
           {
             "location": "src/proof/awxReplay.ts"
+          },
+          {
+            "location": "src/proof/starkPolicy.ts"
           },
           {
             "location": "src/redesign/business.ts"
@@ -2612,7 +3155,16 @@
             "location": "worker/src/webPush.ts"
           },
           {
+            "location": "notary/src/dialout.ts"
+          },
+          {
             "location": "notary/src/keys.ts"
+          },
+          {
+            "location": "notary/src/link.ts"
+          },
+          {
+            "location": "notary/src/selfCert.ts"
           },
           {
             "location": "pq-authenticator/src/confirm.ts"
@@ -2640,6 +3192,104 @@
         {
           "name": "purser:implementation",
           "value": "WebCrypto crypto.getRandomValues (src/crypto/random.ts) and node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/rescue-rp64-256",
+      "name": "Rescue-Prime (Rp64_256, Rescue-XLIX)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "Goldilocks field (p = 2^64 - 2^32 + 1), state 12, rate 8, capacity 4, 7 rounds, 4-element (256-bit) digest",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/proof/stark.ts"
+          },
+          {
+            "location": "src/proof/starkNode.ts"
+          },
+          {
+            "location": "src/proof/starkPolicy.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack: a sponge over a 256-bit capacity, so Grover leaves about 128 bits for a preimage and quantum collision search no better than the classical 128. Algebraic, not NIST-standardised (level 0 here: no NIST category applies), with less cryptanalysis than SHA-2 or SHA-3; winter-crypto's parameters (7 rounds, 40% margin per its authors)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the per-payment STARK (docs/security/stark-proofs.md): the terms and policy commitments, the payee allowlist's Merkle tree, evaluated inside the proof's trace (stark/src/rescue.rs); called from TypeScript through the pinned WebAssembly build"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "winter-crypto 0.13.1 (Rust, pinned in stark/Cargo.lock), in stark/wasm/purser_stark_verify.wasm"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/stark-winterfell",
+      "name": "STARK (Winterfell 0.13.1: FRI, DEEP-ALI)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "other",
+          "parameterSetIdentifier": "AIR purser.payment-policy/v1, 512 x 40 trace; 64 queries, blowup 16, 20 grinding bits, cubic extension of Goldilocks, FRI folding 8; SHA3-256 Merkle commitments and Fiat-Shamir",
+          "cryptoFunctions": [
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/proof/stark.ts"
+          },
+          {
+            "location": "src/proof/starkNode.ts"
+          },
+          {
+            "location": "src/proof/starkPolicy.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Hash-based: soundness rests on SHA3-256 (collision resistance) and the Fiat-Shamir transform in the random-oracle model, no lattice or elliptic-curve assumption; Winterfell reports 128 bits conjectured and 128 proven (list decoding) for the pinned options. Against a quantum adversary the hash's collision resistance (BHT) and Grover-sped grinding lower the margin; no NIST category applies (level 0 here). Not formally zero-knowledge: Winterfell 0.13.1 has no ZK mode; the trace is masked with random rows."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "a per-payment public attestation that the payment met its tenant's committed policy (limit or the CFO's tier bit, payee allowlist, currency), verified offline in Node and in a Worker (npm run stark:verify, the proof bundle's stark part); never on the money path"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "winter-prover / winter-verifier 0.13.1 (Rust, pinned in stark/Cargo.lock); the verifier compiled to stark/wasm/purser_stark_verify.wasm (SHA-256 pinned in src/proof/stark.ts)"
         }
       ]
     },
@@ -2749,6 +3399,64 @@
         {
           "name": "purser:implementation",
           "value": "src/crypto/frost/ (in this repository, RFC 9591 Appendix E.1 test vectors matched byte for byte) over @noble/curves 1.9.7's edwards25519 (pinned exactly; MIT); not independently audited"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/bfv-n16384-q410",
+      "name": "BFV (homomorphic encryption, N=16384, log q=410, t=65537)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "N=16384, log2 q=410 (7 x 50 + 60 bits), t=65537 (batching), ternary secret, error s.d. 3.2",
+          "cryptoFunctions": [
+            "keygen",
+            "encrypt",
+            "decrypt",
+            "other"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/cli/fheDemo.ts"
+          },
+          {
+            "location": "src/fhe/circuit.ts"
+          },
+          {
+            "location": "src/fhe/client.ts"
+          },
+          {
+            "location": "src/fhe/evaluator.ts"
+          },
+          {
+            "location": "src/fhe/seal.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Lattice-based (Ring-LWE): no known quantum attack beyond lattice reduction. log2 q = 410 is within the HomomorphicEncryption.org Security Standard's 128-bit post-quantum bound for N = 16384 (Table 2, BKZ.qsieve, ternary secret: 411); category 1 here is that 128-bit estimate, not a NIST evaluation (BFV is not a NIST standard). IND-CPA only: not CPA-D secure in its basic form (Checri et al., CRYPTO 2024), so decrypted results are never shown to the evaluator."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the FHE prototype, off by default (PURSER_FHE_PROTOTYPE=1 and the crypto-agility switch's fhe-scheme): an evaluator (a partner's fraud service or notary) checks amount <= limit and running total + amount <= limit on ciphertexts it cannot read; the client (Purser) holds the only secret key and decrypts one bit. Every message is signed (Ed25519 and ML-DSA-65): FHE gives no integrity"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node-seal 7.0.0 (MIT; pinned exactly, a dev dependency), which bundles Microsoft SEAL 4.1.2 (MIT) as WebAssembly. SEAL 4.4.0 (critical security update) hardened untrusted deserialization, which this build lacks: nothing reaches SEAL's loader before its signatures and digest verify. Not independently audited"
         }
       ]
     },
@@ -2873,6 +3581,9 @@
           },
           {
             "location": "src/nightly/agentsNight.ts"
+          },
+          {
+            "location": "notary/src/dialout.ts"
           }
         ]
       },
@@ -2883,7 +3594,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change)"
+          "value": "every HTTPS connection the runner (Node) opens: the Airwallex sandbox, the Anthropic API, Alta's testnet RPC and facilitator (src/lib/pqTls.ts sets tls.DEFAULT_ECDH_CURVE once per process: OpenSSL 3.5's default list, so TLS servers in the process see no change); since 4 Dec also the notary dial-out link (N2 dials out to N1's hub), both ends TLS 1.3 only with X25519MLKEM768 as the only group (notary/src/dialout.ts TLS_OPTIONS)"
         },
         {
           "name": "purser:implementation",
@@ -2900,6 +3611,7 @@
         "crypto/algorithm/sha-384",
         "crypto/algorithm/sha-512",
         "crypto/algorithm/shake256",
+        "crypto/algorithm/shake128",
         "crypto/algorithm/sha3-256",
         "crypto/algorithm/sha3-512",
         "crypto/algorithm/sha-1",
@@ -2914,7 +3626,11 @@
         "crypto/algorithm/ml-dsa-44",
         "crypto/algorithm/ml-dsa-87",
         "crypto/algorithm/x-wing",
+        "crypto/algorithm/voprf-ristretto255-sha512",
         "crypto/algorithm/hqc-256",
+        "crypto/algorithm/frodokem-976-shake",
+        "crypto/algorithm/hss-lms-sha256",
+        "crypto/algorithm/fn-dsa-512",
         "crypto/algorithm/ecdsa-p256",
         "crypto/algorithm/ecdh-p256",
         "crypto/algorithm/rsa",
@@ -2925,8 +3641,11 @@
         "crypto/algorithm/ecdsa-secp256k1",
         "crypto/algorithm/keccak-256",
         "crypto/algorithm/csprng",
+        "crypto/algorithm/rescue-rp64-256",
+        "crypto/algorithm/stark-winterfell",
         "crypto/algorithm/shamir-gf256",
         "crypto/algorithm/frost-ed25519-sha512",
+        "crypto/algorithm/bfv-n16384-q410",
         "crypto/protocol/tls-1.3",
         "crypto/protocol/tls-1.3-runner-outbound"
       ]

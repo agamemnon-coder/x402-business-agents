@@ -13,6 +13,7 @@ import { sha256Hex } from "../lib/terms.js";
 import { CODE_ALPHABET, CODE_LENGTH, normalizeCode } from "./code.js";
 import { COSE_KTY_AKP, isAkpKey, mlDsaKeyOf, mlDsaSpki } from "./mlDsa.js";
 import { sealPasskey } from "./seal.js";
+import { markNewCompanyHybrid } from "./pqLegGuard.js";
 
 export { normalizeCode };
 
@@ -179,7 +180,9 @@ export function spkiSha256OfCose(publicKey: string): string {
  * loads the ML-DSA code before the execution guard, which checks its signature synchronously, may need it.
  */
 export function hasMlDsaKey(db: DB): boolean {
-  for (const table of ["passkeys", "security_keys"]) {
+  // A post-quantum leg (src/passkey/pqLeg.ts) is ML-DSA too: the execution guard re-verifies its stored signature
+  // synchronously, so a Worker must have the library loaded for a company with one.
+  for (const table of ["passkeys", "security_keys", "pq_legs"]) {
     let rows: { public_key: string }[];
     try { rows = db.prepare(`SELECT public_key FROM ${table} WHERE status = 'ACTIVE'`).all() as { public_key: string }[]; } catch { continue; }
     for (const r of rows) {
@@ -270,6 +273,9 @@ export function recordPasskey(db: DB, p: NewPasskey, now = new Date(), confirmat
     const label = w.label ?? p.label;
     if (w.adds && db.prepare("SELECT 1 FROM passkeys WHERE status = 'ACTIVE' AND label = ?").get(label)) throw new Error(`${label} already has a passkey`);
     const old = w.adds ? undefined : (db.prepare("SELECT * FROM passkeys WHERE status = 'ACTIVE' AND label = ?").get(label) as PasskeyRow | undefined);
+    // Hybrid post-quantum approval (src/passkey/pqLegGuard.ts): a new company requires hybrid approvals, in force from
+    // its first post-quantum leg; a company that had keys before keeps its setting until its CFO binds one.
+    if (markNewCompanyHybrid(db, now)) audit(db, "system", "pq_policy.require_hybrid_on", null, { how: "new company: on by default; in force from its first post-quantum leg" }, now);
     if (old) {
       db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(old.credential_id);
       audit(db, "system", "passkey.revoked", old.credential_id, { replaced_by: p.credentialId }, now);

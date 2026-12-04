@@ -34,6 +34,7 @@ export const TRY_ROUTES: readonly string[] = [
   // 4 Dec: the post-quantum leg beside the passkey (src/passkey/pqLeg.ts), bound and removed with its own signature.
   "POST /v1/engine/passkey/pq/start",
   "POST /v1/engine/passkey/pq/finish",
+  "GET /v1/engine/passkey/pq/wraps",
   "POST /v1/engine/passkey/pq/{credential}/revoke",
   "POST /v1/engine/proposals/{id}/approve",
   "POST /v1/engine/proposals/{id}/retry",

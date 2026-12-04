@@ -27,6 +27,7 @@ ML-DSA seed, notary N2, WireGuard/Rosenpass) are made **on the appliance** at fi
 | `pcr` | RSA-2048 | the expected PCR 11 values of every UKI | `KEYS-BUILD` (or a token), and shares |
 | `crx` | RSA-2048 | the PQ authenticator's CRX (its extension id) | `KEYS-BUILD`, and shares |
 | `appliance-release` | SLH-DSA-SHA2-192s | every release's SHA256SUMS (post-quantum) | offline only, as shares |
+| `appliance-hss` (optional, second post-quantum signature) | HSS/LMS (RFC 8554, SP 800-208): two levels of LMS_SHA256_M32_H10 / LMOTS_SHA256_N32_W4 | every release's SHA256SUMS, beside SLH-DSA | the secret offline only, as shares; its **state** on the `HSS-STATE` stick and its **counter** on `KEYS-BUILD`, never backed up |
 
 RSA-2048 for what the firmware and the TPM verify: UEFI requires RSA-2048 support and not more, and every TPM 2.0
 verifies RSA-2048; a larger key risks a firmware or TPM that refuses it. These classical signatures are what boot
@@ -45,12 +46,28 @@ openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out crx.pem
 chmod 600 *.key crx.pem
 # The post-quantum release key, with the repository's tool (never printed; mode 600; refuses to overwrite)
 node ~/repo/scripts/appliance-pq-sign.ts keygen --out appliance-release.secret --pub appliance-release-key.pub
-sha256sum *.crt appliance-release-key.pub > PUBLIC-FINGERPRINTS.txt
+# Optional: the second post-quantum key, stateful (HSS/LMS). Its state and journal go on their own stick (HSS-STATE),
+# its monotonic counter on another medium (KEYS-BUILD): restoring one never restores the other.
+npx tsx ~/repo/scripts/lms-sign.ts keygen --secret appliance-hss.secret --pub appliance-hss-key.pub \
+  --state /run/media/$USER/HSS-STATE/hss.state --counter /run/media/$USER/KEYS-BUILD/hss.counter
+sha256sum *.crt appliance-release-key.pub appliance-hss-key.pub > PUBLIC-FINGERPRINTS.txt
 ```
 
-Copy the **public** files (`*.crt`, `appliance-release-key.pub`, `PUBLIC-FINGERPRINTS.txt`) to the repository stick.
-On the build machine, commit `appliance-release-key.pub` as `appliance/pins/appliance-release-key.pub` (it is public;
-the image carries it and `purser-update` checks every update against it).
+**The HSS key is stateful.** Each signature spends one of its 1,048,576 one-time keys for good; signing twice with one
+of them, over two files, gives the key away (RFC 8554 section 4.1). So, unlike every other key here: never copy or
+back up `hss.state`, `hss.state.journal` or `hss.counter`; never sign from two machines; split only the secret
+(part 5), which is safe to back up because the tool refuses to sign without the state it belongs to. The tool reserves
+the index on disk (journal, then counter, then state, each synced) before it signs, and refuses when the state is
+missing, older than its journal, or restored from a backup (the counter on `KEYS-BUILD` ahead of it). If a stick is
+lost: `lms-sign.ts resume --rebuild-state --past <the latest published SHA256SUMS.hss.sig>`, which only moves forward.
+
+Copy the **public** files (`*.crt`, `appliance-release-key.pub`, `appliance-hss-key.pub`, `PUBLIC-FINGERPRINTS.txt`)
+to the repository stick. On the build machine, commit `appliance-release-key.pub` as
+`appliance/pins/appliance-release-key.pub` (it is public; the image carries it and `purser-update` checks every update
+against it), and, if you made one, `appliance-hss-key.pub` as `appliance/pins/appliance-hss-key.pub`: from then on
+`sign-release.sh` refuses to sign without the HSS key too and `install.sh` refuses a release without both signatures.
+`purser-update` on the appliance checks SLH-DSA only: Fedora 45's OpenSSL is built without LMS
+([docs/security/post-quantum.md](../docs/security/post-quantum.md#lmshss-for-firmware-and-images)).
 
 ## Part 3. Secure Boot: the enrolment files
 
@@ -143,11 +160,18 @@ On the build machine, `build.sh` writes `mkosi.output/` with `SHA256SUMS`. Copy 
 
 ```sh
 appliance/scripts/sign-release.sh <stick>/mkosi.output appliance-release.secret
-shred -u appliance-release.secret
+# with an HSS key pinned (recover appliance-hss.secret from its shares too; HSS-STATE and KEYS-BUILD plugged in):
+appliance/scripts/sign-release.sh <stick>/mkosi.output appliance-release.secret \
+  --hss appliance-hss.secret /run/media/$USER/HSS-STATE/hss.state /run/media/$USER/KEYS-BUILD/hss.counter
+shred -u appliance-release.secret appliance-hss.secret
 ```
 
 It refuses a DEV, dirty or placeholder build and a key that is not the committed public key's, and verifies what it
-signed. Copy `SHA256SUMS.slh-dsa.sig` back beside `SHA256SUMS`.
+signed. Copy `SHA256SUMS.slh-dsa.sig` (and `SHA256SUMS.hss.sig`) back beside `SHA256SUMS`. If the HSS step stops
+half-way, the index it reserved is spent: `lms-sign.ts status` says what to do, and `resume` never goes back. Before
+publishing, `npx tsx scripts/lms-sign.ts audit --key appliance/pins/appliance-hss-key.pub <every published
+SHA256SUMS.hss.sig>` shows any index used for two files (which only restoring all three state files together could
+cause): if it ever does, treat the key as leaked (part 7).
 
 ## Part 7. Rotation and compromise
 
@@ -157,5 +181,6 @@ signed. Copy `SHA256SUMS.slh-dsa.sig` back beside `SHA256SUMS`.
 | `verity` key | New verity key, new image (its certificate is inside the signed initrd), install it; then revoke the old images' UKIs by hash in dbx (KEK). |
 | `pcr` key | New pcr key, new image; boot it, then re-bind the disk: `systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto --tpm2-with-pin=yes --tpm2-public-key=<new> --tpm2-public-key-pcrs=11` (plus `--tpm2-pcrs=7` in dedicated mode). |
 | `appliance-release` | Commit a new public key, build, and install that image from a USB stick **by a fresh install** (INSTALL.md part C): an update signed by the leaked key proves nothing. |
+| `appliance-hss` (or an index used twice) | Remove `appliance/pins/appliance-hss-key.pub` (or commit a new one), build, and fresh-install as for `appliance-release`. The SLH-DSA signature still stands alone meanwhile; that is why HSS is never the only one. |
 | `PK` or `KEK` | Reset to Setup Mode, enrol new lists (part 3). |
 | Supervisor password | Change it in the firmware at once. |

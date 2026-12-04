@@ -12,12 +12,14 @@
 //   (their ids, status and dates, read by the CLI);
 // - the library versions in package-lock.json and package.json, and advisories from an OSV-Scanner JSON output when
 //   given, and the OpenVEX statements in docs/security/vex/ (no OSV database is in the repository: without the
-//   scanner's output, advisories are unknown, and said so).
+//   scanner's output, advisories are unknown, and said so);
+// - the post-quantum families the code knows and the crypto-agility switch leaves off, each with why (4 Dec 2026:
+//   FN-DSA, HQC), handed in by the CLI (src/crypto/familyStatus.ts reads the switch; the steward imports no crypto code).
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { LIBRARY_RULES, type KeyKind } from "./policy.js";
+import { LIBRARY_RULES, RELEASE_KEY, ROTATION_RULES, type KeyKind } from "./policy.js";
 
 export interface CbomAsset {
   ref: string;
@@ -32,6 +34,11 @@ export interface CbomAsset {
   kexGroups: string[];
   /** How many files use it. */
   occurrences: number;
+  /**
+   * For an algorithm the CBOM marks experimental (purser:status): why, the kill-switch entry that keeps it off, and
+   * whether the committed list has it on (as the CBOM records it; an override can only narrow that further).
+   */
+  experimental?: { why: string; killSwitch: string; enabled: boolean };
 }
 
 export interface KeyFact {
@@ -52,6 +59,18 @@ export interface TlsFact {
   source: string;
   /** The chain's CA keys as npm run pq-tls-check recorded them (since 4 Dec), when it did. */
   ca?: { result: "ok" | "p256-ca" | "unmeasured"; keys: string[] };
+  /** How the server is authenticated (leaf key, the CA's signature on the leaf), when recorded (since 4 Dec). */
+  auth?: { result: "classical" | "post-quantum" | "mtc" | "unmeasured"; leafKey: string; leafSignature: string };
+}
+
+/** A post-quantum family's scheme on the crypto-agility switch: on or off, and why it is off. */
+export interface FamilyFact {
+  /** kind:id as the switch names it. */
+  scheme: string;
+  family: string;
+  enabled: boolean;
+  /** Why the code cannot run it (no trustworthy implementation), when that is why it is off. */
+  unavailable: string | null;
 }
 
 export interface LibraryFact {
@@ -64,6 +83,17 @@ export interface LibraryFact {
   advisories: string[] | null;
 }
 
+/** A key of the rotation engine (src/crypto/rotation/), as its inventory lists it: never a key, only its id and dates. */
+export interface RotationKeyFact { keyClass: "approver-pq-leg" | "notary" | "checkpoint" | "byok-data-key"; keyId: string; algorithm: string; createdAt: string; status: "PENDING" | "ACTIVE" | "OVERLAP" | "REVOKED"; overlapUntil: string | null }
+
+/** What the v3 readiness rules read (absent: those rules are not run, as for a hand-made set of facts). */
+export interface TransitionFacts {
+  /** The release's post-quantum public key file: present, and in its one-line format. */
+  releaseKey: { path: string; present: boolean; wellFormed: boolean };
+  /** The rotation engine's keys, when an inventory was given (--ledger); null: not measured. */
+  rotation: { source: string; keys: RotationKeyFact[] } | null;
+}
+
 export interface StewardFacts {
   cbom: { source: string; assets: CbomAsset[] };
   keys: KeyFact[];
@@ -73,6 +103,10 @@ export interface StewardFacts {
   libraries: LibraryFact[];
   /** Where the advisories came from; null: none available offline. */
   advisorySource: string | null;
+  /** v3: the release key and the rotation inventory (gatherFacts reads them). */
+  transition?: TransitionFacts;
+  /** The families beside ML-DSA, ML-KEM and SLH-DSA, as the switch lists them (absent: not read). */
+  families?: FamilyFact[];
 }
 
 const rel = (root: string, p: string) => relative(root, p).split("\\").join("/") || p;
@@ -94,11 +128,26 @@ const CbomComponent = z.object({
     protocolProperties: z.object({ cipherSuites: z.array(z.object({ identifiers: z.array(z.string()) })).optional() }).optional(),
   }),
   evidence: z.object({ occurrences: z.array(z.object({ location: z.string() })) }).optional(),
+  properties: z.array(z.object({ name: z.string(), value: z.string() })).optional(),
 });
 const Cbom = z.object({ bomFormat: z.literal("CycloneDX"), components: z.array(CbomComponent) });
 
 /** TLS group code points the CBOM may name (IANA TLS Supported Groups); another is kept as its code point. */
 const GROUPS: Record<string, string> = { "0x11EC": "X25519MLKEM768" };
+
+/**
+ * An experimental asset's status from its CBOM properties (purser:status "experimental: ...", purser:kill-switch
+ * "kind:id (listed: on | not listed: off; ...)", which npm run cbom writes from src/config/cryptoAgility.ts and its
+ * --check holds to it). Nothing when the asset is not experimental. A kill-switch line that does not say "not listed:
+ * off" counts as on: the steward warns rather than assume.
+ */
+function experimentalOf(props: readonly { name: string; value: string }[]): Pick<CbomAsset, "experimental"> {
+  const status = props.find((p) => p.name === "purser:status")?.value;
+  if (!status?.startsWith("experimental: ")) return {};
+  const line = props.find((p) => p.name === "purser:kill-switch")?.value ?? "";
+  const entry = /^([a-z-]+:\S+)/.exec(line)?.[1];
+  return { experimental: { why: status.slice("experimental: ".length), killSwitch: entry ?? "(none named)", enabled: !/\(not listed: off;/.test(line) } };
+}
 
 export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom"] {
   const bom = Cbom.parse(JSON.parse(readFileSync(path, "utf8")));
@@ -110,6 +159,7 @@ export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom
       ref: c["bom-ref"], name: c.name, assetType: c.cryptoProperties.assetType, primitive: alg?.primitive ?? null,
       classicalBits: alg?.classicalSecurityLevel ?? null, quantumCategory: alg?.nistQuantumSecurityLevel ?? 0, kexGroups,
       occurrences: c.evidence?.occurrences.length ?? 0,
+      ...experimentalOf(c.properties ?? []),
     };
   });
   return { source: rel(root, path), assets };
@@ -118,7 +168,8 @@ export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom
 // --- TLS measurements ------------------------------------------------------------------------------------------------
 
 const TlsCa = z.object({ result: z.enum(["ok", "p256-ca", "unmeasured"]), keys: z.array(z.string().max(300)).max(16) });
-const TlsLine = z.object({ at: z.iso.datetime(), host: z.string().regex(/^[a-z0-9.-]+$/), result: z.enum(["pq-hybrid", "classical", "unmeasured"]), ca: TlsCa.optional() });
+const TlsAuth = z.object({ result: z.enum(["classical", "post-quantum", "mtc", "unmeasured"]), leafKey: z.string().max(80), leafSignature: z.string().max(120) });
+const TlsLine = z.object({ at: z.iso.datetime(), host: z.string().regex(/^[a-z0-9.-]+$/), result: z.enum(["pq-hybrid", "classical", "unmeasured"]), ca: TlsCa.optional(), auth: TlsAuth.optional() });
 const TlsPartnerRecord = z.object({
   at: z.iso.datetime(),
   results: z.array(z.object({ host: z.string().regex(/^[a-z0-9.-]+$/), result: z.enum(["pq-hybrid", "classical", "unmeasured"]) })),
@@ -141,7 +192,13 @@ export function readTlsEvidence(root: string): TlsFact[] {
       let raw: unknown;
       try { raw = JSON.parse(line); } catch { continue; }
       const p = TlsLine.safeParse(raw);
-      if (p.success) out.push({ host: p.data.host, at: p.data.at, result: p.data.result, source: rel(root, f), ...(p.data.ca ? { ca: { result: p.data.ca.result, keys: p.data.ca.keys } } : {}) });
+      if (p.success) {
+        out.push({
+          host: p.data.host, at: p.data.at, result: p.data.result, source: rel(root, f),
+          ...(p.data.ca ? { ca: { result: p.data.ca.result, keys: p.data.ca.keys } } : {}),
+          ...(p.data.auth ? { auth: { result: p.data.auth.result, leafKey: p.data.auth.leafKey, leafSignature: p.data.auth.leafSignature } } : {}),
+        });
+      }
     }
   }
   // The partner check's record (npm run pq-tls-partners): one file, its time at the top and one result per host.
@@ -313,6 +370,28 @@ export interface GatherOptions {
   identityKeys?: { rows: IdentityKeyRow[]; source: string };
   /** An OSV-Scanner JSON output. */
   osv?: string;
+  /** The rotation engine's key inventory, already read (src/cli/cryptoSteward.ts, from the ledger's rotation_keys). */
+  rotationKeys?: { rows: unknown[]; source: string };
+  /** The families on the crypto-agility switch (src/crypto/familyStatus.ts, read by the CLI). */
+  families?: FamilyFact[];
+}
+
+/** The release key file: whether it is there and in its format (a public key; its bytes are not kept). */
+export function readReleaseKey(root: string): TransitionFacts["releaseKey"] {
+  const p = join(root, RELEASE_KEY.path);
+  if (!existsSync(p)) return { path: RELEASE_KEY.path, present: false, wellFormed: false };
+  return { path: RELEASE_KEY.path, present: true, wellFormed: RELEASE_KEY.line.test(readFileSync(p, "utf8").trim()) };
+}
+
+const RotationRow = z.object({
+  key_class: z.enum(Object.keys(ROTATION_RULES) as [keyof typeof ROTATION_RULES, ...(keyof typeof ROTATION_RULES)[]]),
+  key_id: z.string().min(1).max(400), algorithm: z.string().max(40), created_at: z.string().max(40),
+  status: z.enum(["PENDING", "ACTIVE", "OVERLAP", "REVOKED"]), overlap_until: z.string().max(40).nullable(),
+});
+
+/** The rotation engine's inventory rows (src/crypto/rotation/engine.ts keyInventory, or the ledger's rotation_keys), parsed. */
+export function rotationKeyFacts(rows: unknown[]): RotationKeyFact[] {
+  return rows.map((r) => RotationRow.parse(r)).map((r) => ({ keyClass: r.key_class, keyId: r.key_id.slice(0, 16), algorithm: r.algorithm, createdAt: r.created_at, status: r.status, overlapUntil: r.overlap_until }));
 }
 
 export function gatherFacts(o: GatherOptions = {}): StewardFacts {
@@ -330,5 +409,6 @@ export function gatherFacts(o: GatherOptions = {}): StewardFacts {
   const osv = o.osv ? readOsv(resolve(o.osv)) : null;
   const vexPath = join(root, "docs/security/vex/purser.openvex.json");
   const libraries = readLibraries(root, osv, readVexAffected(vexPath));
-  return { cbom, keys, keySources, tls: readTlsEvidence(root), libraries, advisorySource: o.osv ? rel(root, resolve(o.osv)) : null };
+  const transition: TransitionFacts = { releaseKey: readReleaseKey(root), rotation: o.rotationKeys ? { source: o.rotationKeys.source, keys: rotationKeyFacts(o.rotationKeys.rows) } : null };
+  return { cbom, keys, keySources, tls: readTlsEvidence(root), libraries, advisorySource: o.osv ? rel(root, resolve(o.osv)) : null, transition, ...(o.families ? { families: o.families } : {}) };
 }

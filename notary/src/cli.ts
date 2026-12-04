@@ -1,33 +1,50 @@
 // The notary's console, run by the owner on the VPS (never over the network):
 //   node dist/cli.js keys                       the public keys to pin in Purser (the key pair must exist: start once)
+//   node dist/cli.js dialout-key                   the SHA-256 of those keys, which a linked notary pins for this hub
+//                                               (HUB_KEY_SHA256 in N2's notary-link.conf; notary/src/dialout.ts)
 //   node dist/cli.js enrol <bundle.json> [--replace] [--yes]
 //                                               a company's enrolment, from the bundle Purser exports
 //                                               (npm run notary -- bundle <proposal id>): shows each passkey's
 //                                               fingerprint, the people and the policy, asks for "yes", records it
 //   node dist/cli.js show <company>             the enrolment in force
-// Restart the notary after an enrolment: it reads its store at start. NOTARY_DATA_DIR as for the server.
+//   node dist/cli.js partner-enrol <bundle.json> [--replace] [--yes]
+//                                               a PARTNER notary (NOTARY_ROLE=partner) enrols a tenant from the minimal
+//                                               bundle the company hands it (npm run notary -- partner-bundle <id>):
+//                                               shows each passkey's fingerprint, the bands and the window, asks for
+//                                               "yes", records it and prints the signed receipt for the company
+//   node dist/cli.js partner-show <tenant>      a partner's enrolment in force for a tenant reference
+// Restart the notary after an enrolment: it reads its store at start. NOTARY_DATA_DIR (and NOTARY_KEYS_DIR, when the
+// key files are elsewhere) as for the server.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { readEnrolment } from "./enrolment.js";
 import { defaultDataDir, ED25519_FILE, loadOrCreateKeys, publicKeys } from "./keys.js";
+import { keySha256 } from "./dialout.js";
 import { enrolOnConsole } from "./notarize.js";
+import { PartnerStore, partnerEnrolOnConsole, readPartnerEnrolment } from "./partner.js";
 import { NotaryStore } from "./store.js";
 import { fingerprint } from "./webauthn.js";
 
 const dir = process.env.NOTARY_DATA_DIR ?? defaultDataDir();
+const keysDir = process.env.NOTARY_KEYS_DIR ?? dir;
 const [cmd, arg, ...flags] = process.argv.slice(2);
 const out = (s: string) => process.stdout.write(`${s}\n`);
 
 function keys() {
-  if (!existsSync(join(dir, ED25519_FILE))) throw new Error(`no key pair in ${dir}: start the notary once, it makes one`);
-  return loadOrCreateKeys(dir).keys;
+  if (!existsSync(join(keysDir, ED25519_FILE))) throw new Error(`no key pair in ${keysDir}: start the notary once, it makes one`);
+  return loadOrCreateKeys(keysDir).keys;
 }
 
 async function main(): Promise<void> {
   if (cmd === "keys") {
     out(JSON.stringify(publicKeys(keys()), null, 2));
+    return;
+  }
+  if (cmd === "dialout-key") {
+    const k = keys();
+    out(JSON.stringify({ key_id: k.keyId, key_sha256: keySha256({ ed25519: k.ed25519Public, ml_dsa_65: k.mlDsaPublic }) }, null, 2));
     return;
   }
   if (cmd === "show" && arg) {
@@ -62,7 +79,37 @@ async function main(): Promise<void> {
     out(JSON.stringify(r.receipt));
     return;
   }
-  out("usage: cli.js keys | enrol <bundle.json> [--replace] [--yes] | show <company>");
+  if (cmd === "partner-show" && arg) {
+    const r = new PartnerStore(dir).active(arg, new Date());
+    if (!r) { out(`${arg}: no partner enrolment in force`); process.exitCode = 1; return; }
+    const e = r.enrolment;
+    out(JSON.stringify({ tenant: r.tenant, version: r.version, terms_sha256: r.terms_sha256, active_from: r.active_from, via: r.via, partner: e.partner, passkeys: e.passkeys.map((k) => ({ person: k.person, alg: k.alg, fingerprint: fingerprint(k.spki), rp_id: k.rp_id, origin: k.origin })), min_people: e.min_people, bands: e.bands, max_window_hours: e.max_window_hours }, null, 2));
+    return;
+  }
+  if (cmd === "partner-enrol" && arg) {
+    const bundle = JSON.parse(readFileSync(arg, "utf8")) as { terms?: unknown };
+    if (typeof bundle.terms !== "string") throw new Error("the bundle has no terms");
+    const { enrolment: e, sha256 } = readPartnerEnrolment(bundle.terms);
+    out(`Tenant ${e.tenant} (an opaque reference: the company's name is not in it), partner enrolment version ${e.version}, hash ${sha256}`);
+    out("Passkeys this partner notary will trust. Compare each fingerprint with the one the company gave you on your own channel:");
+    for (const k of e.passkeys) out(`  ${k.person}  ${k.alg}  ${fingerprint(k.spki)}  (${k.origin})`);
+    const k = keys();
+    out(`For partner ${e.partner.name} key ${e.partner.key_id}: ${e.partner.key_id === k.keyId ? "this notary" : "NOT this notary's key (it will refuse the enrolment)"}`);
+    out(`Bands co-signed: ${e.bands.join(", ")}; ${e.min_people} ${e.min_people === "1" ? "person" : "different people"}; approval window at most ${e.max_window_hours} h`);
+    if (!flags.includes("--yes")) {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      const answer = (await rl.question('Type "yes" if every fingerprint is the one the company gave you: ')).trim();
+      rl.close();
+      if (answer !== "yes") { out("Nothing was enrolled."); process.exitCode = 1; return; }
+    }
+    const r = partnerEnrolOnConsole({ keys: k, partners: new PartnerStore(dir), now: () => new Date(), enrolDelayMs: 0 }, bundle, { replace: flags.includes("--replace") });
+    if (!r.ok) { out(`Refused (${r.code}): ${r.reason}`); process.exitCode = 1; return; }
+    out(`Enrolled tenant ${r.tenant} version ${r.version}, in force from ${r.active_from}. Restart the notary so it reads it.`);
+    out("This notary's signed receipt (not secret; hand it back to the company):");
+    out(JSON.stringify(r.receipt));
+    return;
+  }
+  out("usage: cli.js keys | dialout-key | enrol <bundle.json> [--replace] [--yes] | show <company> | partner-enrol <bundle.json> [--replace] [--yes] | partner-show <tenant>");
   process.exitCode = 2;
 }
 

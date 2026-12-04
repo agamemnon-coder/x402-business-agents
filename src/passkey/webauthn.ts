@@ -110,21 +110,29 @@ export async function verifyApprovalSignature(
   }
 }
 
-/** Verifies a new passkey against the enrolment window's challenge, origin and rpId (attestation "none"). */
+/**
+ * How a caller that takes an attested post-quantum key checks its attestation (src/passkey/attestation.ts): given the
+ * format, statement, authenticator data, client data and AAGUID, a refusal or null. Without one, only "none" is taken.
+ */
+export type AttestationCheck = (x: { fmt: unknown; attStmt: Map<string, unknown> | undefined; authData: Uint8Array; clientDataJSON: Uint8Array; aaguid: string }) => string | null;
+
+/** Verifies a new passkey against the enrolment window's challenge, origin and rpId (attestation "none", or `o.attestation`'s check for an ML-DSA key). */
 export async function verifyEnrolmentResponse(
-  response: RegistrationResponseJSON, w: EnrolmentWindow,
+  response: RegistrationResponseJSON, w: EnrolmentWindow, o: { attestation?: AttestationCheck } = {},
 ): Promise<Verified<{ credentialId: string; publicKey: string; counter: number; aaguid: string; transports: string[] | null; backupEligible: boolean }>> {
-  const v = await verifyEnrolmentChecks(response, w);
+  const v = await verifyEnrolmentChecks(response, w, o);
   // The crypto-agility switch: a new passkey of an algorithm off the list is not enrolled.
   const off = v.ok ? passkeyAlgRefusal(v.publicKey) : null;
   return off ? { ok: false, reason: `the new passkey's algorithm: ${off}` } : v;
 }
 
 async function verifyEnrolmentChecks(
-  response: RegistrationResponseJSON, w: EnrolmentWindow,
+  response: RegistrationResponseJSON, w: EnrolmentWindow, o: { attestation?: AttestationCheck } = {},
 ): Promise<Verified<{ credentialId: string; publicKey: string; counter: number; aaguid: string; transports: string[] | null; backupEligible: boolean }>> {
   if (framed(response.response.clientDataJSON)) return { ok: false, reason: FRAMED };
-  if (newKeyKty(response) === COSE_KTY_AKP) return verifyMlDsaEnrolment(response, w);
+  if (newKeyKty(response) === COSE_KTY_AKP) return verifyMlDsaEnrolment(response, w, o.attestation);
+  // An attestation the caller requires is checked on the ML-DSA path only: a classical key is never a post-quantum leg.
+  if (o.attestation) return { ok: false, reason: "an attested post-quantum key must be an ML-DSA key (COSE AKP, RFC 9964): this one is not" };
   try {
     const r = await verifyRegistrationResponse({
       response, expectedChallenge: w.challenge, expectedOrigin: w.origin, expectedRPID: w.rp_id,
@@ -190,9 +198,12 @@ async function verifyMlDsaAssertion(
   }
 }
 
-/** A new ML-DSA passkey against the enrolment window, with the checks verifyRegistrationResponse makes for attestation "none". */
+/**
+ * A new ML-DSA passkey against the enrolment window, with the checks verifyRegistrationResponse makes for attestation
+ * "none"; or, where the caller gives `attestation` (a hardware security key's leg), with that attestation checked instead.
+ */
 async function verifyMlDsaEnrolment(
-  response: RegistrationResponseJSON, w: EnrolmentWindow,
+  response: RegistrationResponseJSON, w: EnrolmentWindow, attestation?: AttestationCheck,
 ): Promise<Verified<{ credentialId: string; publicKey: string; counter: number; aaguid: string; transports: string[] | null; backupEligible: boolean }>> {
   // A key enrolled here must be one that can be checked here when it signs.
   if (!(await loadPasskeyMlDsa())) return { ok: false, reason: NO_ML_DSA };
@@ -207,8 +218,10 @@ async function verifyMlDsaEnrolment(
     if (tb && (typeof tb !== "object" || !["present", "supported", "not-supported"].includes(String(tb.status)))) return { ok: false, reason: `Unexpected tokenBinding.status value of "${String(tb.status)}"` };
     const att = decodeAttestationObject(isoBase64URL.toBuffer(response.response.attestationObject));
     const fmt = att.get("fmt");
-    if (fmt !== "none") return { ok: false, reason: `a post-quantum passkey is enrolled with attestation "none" only, not "${String(fmt)}"` };
-    if (att.get("attStmt").size > 0) return { ok: false, reason: "None attestation had unexpected attestation statement" };
+    if (!attestation) {
+      if (fmt !== "none") return { ok: false, reason: `a post-quantum passkey is enrolled with attestation "none" only, not "${String(fmt)}"` };
+      if (att.get("attStmt").size > 0) return { ok: false, reason: "None attestation had unexpected attestation statement" };
+    }
     const a = parseAuthenticatorData(att.get("authData"));
     if (!Buffer.from(a.rpIdHash).equals(createHash("sha256").update(w.rp_id).digest())) return { ok: false, reason: `Unexpected RP ID hash: the new passkey is not for ${w.rp_id}` };
     if (!a.flags.up) return { ok: false, reason: "User presence was required, but user was not present" };
@@ -219,6 +232,10 @@ async function verifyMlDsaEnrolment(
     const key = mlDsaKeyOf(decodeCredentialPublicKey(a.credentialPublicKey) as unknown as Map<number, unknown>);
     if (key instanceof Error) return { ok: false, reason: reasonOf(key) };
     if (a.flags.bs && !a.flags.be) return { ok: false, reason: "Single-device credential indicated that it was backed up, which should be impossible." };
+    if (attestation) {
+      const why = attestation({ fmt, attStmt: att.get("attStmt") as Map<string, unknown> | undefined, authData: att.get("authData"), clientDataJSON: isoBase64URL.toBuffer(response.response.clientDataJSON), aaguid: convertAAGUIDToString(a.aaguid) });
+      if (why) return { ok: false, reason: why };
+    }
     return {
       ok: true, credentialId: isoBase64URL.fromBuffer(a.credentialID), publicKey: Buffer.from(a.credentialPublicKey).toString("base64url"), counter: a.counter,
       aaguid: convertAAGUIDToString(a.aaguid), transports: response.response.transports ?? null, backupEligible: a.flags.be,

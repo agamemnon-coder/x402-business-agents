@@ -8,6 +8,8 @@
 // ran. They are not a person's reaction time; the runbooks give the human targets, and a drill with people in the room
 // adds its own notes to the record by hand.
 
+import type { Family as SealFamily } from "../anchor/rootSeal.js";
+
 export const GAMEDAY_SCHEMA = "purser.gameday/v1";
 
 export const SCENARIOS = ["stolen-checkpoint-key", "cloudflare-takeover", "prompt-injection", "lost-passkey", "quantum-break"] as const;
@@ -90,8 +92,9 @@ export interface Scenario {
 
 // ── Interfaces other work plugs into ──
 
-/** An algorithm family of Purser's signatures (src/anchor/rootSeal.ts Family). */
-export type BrokenFamily = "elliptic-curve" | "module-lattice" | "hash-based";
+/** An algorithm family of Purser's signatures: src/anchor/rootSeal.ts Family itself, so a family added there (4 Dec:
+ * "ntru-lattice", FN-DSA's) is one a drill can break. */
+export type BrokenFamily = SealFamily;
 
 /**
  * A "quantum break" drill of one or more algorithm families: the attacker can forge their signatures. The default

@@ -30,18 +30,29 @@ const READING: ScanReading = {
   transcription: "Bergtex Textil GmbH\nUSt-IdNr. DE123456789\nInvoice BTX-2026-31\nInvoice date: 2 November 2026\nDue date: 30 November 2026\nSubtotal EUR 1,000.00\nVAT 19% EUR 190.00\nTotal due EUR 1,190.00\nIBAN: DE89 3704 0044 0532 0130 00\nBIC: COBADEFFXXX\nReference: BTX-2026-31",
 };
 
-/** A fake model: each call to askPdf returns the next reading in `answers` (or falls back when none is left). */
-function fakeReader(answers: (ScanReading | null)[]): Asker & { calls: { task: string; instruction: string; bytes: number }[] } {
-  const calls: { task: string; instruction: string; bytes: number }[] = [];
+/**
+ * A fake model: each call to askPdf returns the next reading in `answers` (or falls back when none is left). The
+ * independent second reader (src/ap/secondReader.ts, role review) is another model, which reads what the page says: the
+ * first reading's supplier, account, amount, currency and due date.
+ */
+function fakeReader(answers: (ScanReading | null)[]): Asker & { calls: { task: string; instruction: string; bytes: number; role: string }[] } {
+  const calls: { task: string; instruction: string; bytes: number; role: string }[] = [];
+  let first: ScanReading | null = null;
   return {
     calls,
     ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }),
     askPdf: async (a, fallback) => {
-      calls.push({ task: a.task, instruction: a.instruction, bytes: a.pdf.length });
+      calls.push({ task: a.task, instruction: a.instruction, bytes: a.pdf.length, role: a.role });
+      if (a.role === "review") {
+        return first
+          ? { value: { supplier: first.vendor, iban: first.iban, account_number: first.account_number, routing_value: first.routing_value, amount: first.total, currency: first.currency, due_date: first.due_date } as never, source: "claude", model: "claude-opus-5-5" }
+          : { value: fallback(), source: "fallback", model: null, note: "no key" };
+      }
       const next = answers.shift();
+      first ??= next ?? null;
       return next ? { value: next as never, source: "claude", model: "claude-sonnet-5-5" } : { value: fallback(), source: "fallback", model: null, note: "no key" };
     },
-  } as Asker & { calls: { task: string; instruction: string; bytes: number }[] };
+  } as Asker & { calls: { task: string; instruction: string; bytes: number; role: string }[] };
 }
 
 function png(width: number, height: number, noise = false): Buffer {
@@ -80,9 +91,12 @@ describe("reading a scanned invoice", () => {
     expect(inv.status).toBe("ready");
     expect(inv.read_by).toBe("claude-scan:claude-sonnet-5-5");
     expect(inv.findings.find((f) => f.code === "read_from_scan")).toMatchObject({ level: "warn" });
-    expect(reader.calls).toHaveLength(2);
+    expect(reader.calls).toHaveLength(3);
     // The two calls are independent: a different instruction, the same document.
     expect(reader.calls[0]!.instruction).not.toBe(reader.calls[1]!.instruction);
+    // The third is the second reader (src/ap/secondReader.ts): another role, so another model, and its own prompt.
+    expect(reader.calls[2]).toMatchObject({ role: "review", task: expect.stringMatching(/^ap\.scan:second:/) });
+    expect([reader.calls[0]!.instruction, reader.calls[1]!.instruction]).not.toContain(reader.calls[2]!.instruction);
   });
 
   it("one reading alone is never enough: it waits for a person, with the reading prefilled", async () => {

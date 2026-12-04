@@ -233,6 +233,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/passkeys/{credential}/revoke": "revokeApprovalKey",
   "POST /v1/engine/passkey/pq/start": "startPostQuantumLeg",
   "POST /v1/engine/passkey/pq/finish": "finishPostQuantumLeg",
+  "GET /v1/engine/passkey/pq/wraps": "getPostQuantumLegWraps",
   "POST /v1/engine/passkey/pq/{credential}/revoke": "revokePostQuantumLeg",
   "POST /v1/engine/policy/second-key": "proposeSecondKeyRule",
   "POST /v1/engine/emergency-stop": "setEmergencyStop",

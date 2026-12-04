@@ -97,6 +97,12 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     detect: { js: any(new RegExp(`createHash\\(${q}shake256${q}`)), python: any(/hashlib\.shake_256\b/), go: any(/\bsha3\.(?:NewShake256|ShakeSum256)\(/) },
   },
   {
+    name: "SHAKE128", ref: "crypto/algorithm/shake128", oid: "2.16.840.1.101.3.4.2.11",
+    algorithm: { primitive: "hash", parameterSetIdentifier: "256 (variable output)", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
+    quantum: "Not broken by a known quantum attack (an extendable-output function of the SHA-3 family; NIST category 2).",
+    detect: { js: any(new RegExp(`createHash\\(${q}shake128${q}`)), python: any(/hashlib\.shake_128\b/), go: any(/\bsha3\.(?:NewShake128|ShakeSum128)\(/) },
+  },
+  {
     name: "SHA3-256", ref: "crypto/algorithm/sha3-256", oid: "2.16.840.1.101.3.4.2.8",
     algorithm: { primitive: "hash", parameterSetIdentifier: "256", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
     quantum: "Not broken by a known quantum attack: Grover's search leaves about 128 bits against preimages (NIST category 2).",
@@ -202,7 +208,7 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     algorithm: { primitive: "signature", curve: "Edwards25519", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     quantum: "Broken by Shor's algorithm on a large quantum computer: pair it with ML-DSA where a signature must last.",
     detect: {
-      js: any(new RegExp(`${q}(?:Ed25519|ed25519)${q}`), /\bed25519\.(?:sign|verify|getPublicKey)\(/, /@noble\/curves\/ed25519(?:\.js)?["']/),
+      js: any(new RegExp(`${q}(?:Ed25519|ed25519)${q}`), /\bed25519\.(?:sign|verify|getPublicKey)\(/, /\{[^}]*\bed25519\b[^}]*\}\s*from\s*["']@noble\/curves\/ed25519(?:\.js)?["']/),
       python: any(/\bEd25519PrivateKey\b/, /\bEd25519PublicKey\b/, /nacl\.signing/),
       go: any(/\bed25519\.(?:Sign|Verify|GenerateKey)\(/),
       java: any(/"Ed25519"/),
@@ -235,7 +241,7 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     algorithm: { primitive: "signature", parameterSetIdentifier: "192s", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
     quantum: "Post-quantum (FIPS 205, stateless hash-based): rests only on its hash function.",
     detect: {
-      js: any(/@noble\/post-quantum\/slh-dsa(?:\.js)?["']/, /\bslh_dsa_sha2_192s\b/),
+      js: any(/@noble\/post-quantum\/slh-dsa(?:\.js)?["']/, /(?<!["'`])\bslh_dsa_sha2_192s\b(?!["'`])/),
       python: any(/["']SLH-DSA-SHA2-192s["']/i),
       java: any(/"SLH-DSA-SHA2-192S"/i),
     },
@@ -373,10 +379,52 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     detect: { js: any(lit("SYMMETRIC_DEFAULT")) },
   },
   {
+    name: "VOPRF(ristretto255, SHA-512)", ref: "crypto/algorithm/voprf-ristretto255-sha512",
+    algorithm: { primitive: "other", parameterSetIdentifier: "ristretto255-SHA512", curve: "other/Curve25519", mode: "VOPRF (RFC 9497 mode 0x01)", cryptoFunctions: ["keygen", "keyderive", "other"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    quantum: "An oblivious PRF over a prime-order group of Curve25519: Shor's algorithm breaks its discrete logarithm, so a recorded exchange can be unblinded later.",
+    detect: { js: any(/\bristretto255\b/) },
+  },
+  {
+    name: "Rescue-Prime (Rp64_256, Rescue-XLIX)", ref: "crypto/algorithm/rescue-rp64-256",
+    algorithm: { primitive: "hash", parameterSetIdentifier: "Goldilocks field (p = 2^64 - 2^32 + 1), state 12, rate 8, capacity 4, 7 rounds, 4-element (256-bit) digest", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    quantum: "An algebraic hash over the Goldilocks field with a 256-bit capacity: Grover leaves about 128 bits for a preimage. Not NIST-standardised.",
+    detect: { js: any(/\bRp64_256\b/, /\bRescue-?Prime\b/) },
+  },
+  {
+    name: "STARK (Winterfell 0.13.1: FRI, DEEP-ALI)", ref: "crypto/algorithm/stark-winterfell",
+    algorithm: { primitive: "other", parameterSetIdentifier: "AIR purser.payment-policy/v1, 512 x 40 trace; 64 queries, blowup 16, 20 grinding bits, cubic extension of Goldilocks, FRI folding 8; SHA3-256 Merkle commitments and Fiat-Shamir", cryptoFunctions: ["verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    quantum: "Hash-based proofs: soundness rests on the hash's collision resistance and Fiat-Shamir, no lattice or elliptic-curve assumption.",
+    detect: { js: any(/\bwinterfell\b/i) },
+  },
+  {
     name: "X-Wing (ML-KEM-768 + X25519)", ref: "crypto/algorithm/x-wing", oid: "1.3.6.1.4.1.62253.25722",
     algorithm: { primitive: "kem", parameterSetIdentifier: "ML-KEM-768+X25519", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 3 },
     quantum: "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem): a recorded ciphertext stays secret while ML-KEM-768 (FIPS 203) or X25519 holds.",
     detect: { js: any(/@noble\/post-quantum\/hybrid(?:\.js)?["']/, /\bml_kem768_x25519\b/) },
+  },
+  {
+    name: "FrodoKEM-976-SHAKE", ref: "crypto/algorithm/frodokem-976-shake",
+    algorithm: { primitive: "kem", parameterSetIdentifier: "FrodoKEM-976-SHAKE (standard, salted)", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
+    quantum: "Post-quantum, plain (unstructured) lattice LWE: a conservative KEM on other mathematics than ML-KEM's module lattices; standardised by ISO, not by NIST.",
+    detect: { js: any(/\bFRODOKEM_976_SHAKE\b/, lit("FrodoKEM-976-SHAKE")) },
+  },
+  {
+    name: "BFV (homomorphic encryption, N=16384, log q=410, t=65537)", ref: "crypto/algorithm/bfv-n16384-q410",
+    algorithm: { primitive: "pke", parameterSetIdentifier: "N=16384, log2 q=410 (7 x 50 + 60 bits), t=65537 (batching), ternary secret, error s.d. 3.2", cryptoFunctions: ["keygen", "encrypt", "decrypt", "other"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    quantum: "Lattice-based (Ring-LWE) fully homomorphic encryption; category 1 is the HomomorphicEncryption.org standard's 128-bit post-quantum estimate, not a NIST evaluation (BFV is not a NIST standard).",
+    detect: { js: any(/["']node-seal["']/) },
+  },
+  {
+    name: "HSS/LMS (SHA-256, two levels of H10/W4)", ref: "crypto/algorithm/hss-lms-sha256", oid: "1.2.840.113549.1.9.16.3.17",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "HSS L=2, LMS_SHA256_M32_H10 / LMOTS_SHA256_N32_W4 at both levels (RFC 8554; SP 800-208)", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    quantum: "Post-quantum, stateful hash-based (RFC 8554, NIST SP 800-208): rests only on SHA-256; each signature spends a one-time key, so the signer's state must never be reused.",
+    detect: { js: any(/\bLMS_SHA256_M32_H(?:5|10|15|20|25)\b/, /\bLMOTS_SHA256_N32_W[1248]\b/), python: any(/["']LMS_SHA256_M32_H\d+["']/) },
+  },
+  {
+    name: "FN-DSA-512 (Falcon)", ref: "crypto/algorithm/fn-dsa-512",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "FN-DSA-512", cryptoFunctions: ["sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    quantum: "Post-quantum, NTRU lattice (FIPS 206, not yet published).",
+    detect: { js: any(/@noble\/post-quantum\/falcon(?:\.js)?["']/, /\bfalcon(?:512|1024)\b/) },
   },
   {
     name: "HQC-256", ref: "crypto/algorithm/hqc-256",
@@ -402,5 +450,5 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
   },
 ];
 
-export const PQ_SIGNATURES = new Set(["crypto/algorithm/ml-dsa-44", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s"]);
-export const PQ_KEMS = new Set(["crypto/algorithm/ml-kem-768", "crypto/algorithm/x-wing", "crypto/algorithm/hqc-256"]);
+export const PQ_SIGNATURES = new Set(["crypto/algorithm/ml-dsa-44", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/hss-lms-sha256", "crypto/algorithm/fn-dsa-512"]);
+export const PQ_KEMS = new Set(["crypto/algorithm/ml-kem-768", "crypto/algorithm/x-wing", "crypto/algorithm/hqc-256", "crypto/algorithm/frodokem-976-shake"]);

@@ -47,6 +47,7 @@ The two-family suite closes it.
 | Module lattice | ML-KEM-768 (inside X-Wing) | an advance on Module-LWE | in use, in X-Wing |
 | Quasi-cyclic codes | HQC-256 (NIST category 5) | an advance on quasi-cyclic syndrome decoding | **slot designed, disabled** |
 | Binary Goppa codes | Classic McEliece | an advance on Goppa codes (2026: see below) | **refused** |
+| Unstructured lattice | FrodoKEM-976-SHAKE (ISO/IEC 18033-2:2006/Amd 2:2026) | an advance on plain LWE (a general LWE break takes ML-KEM too) | **built, experimental, off** |
 
 **How the two families combine** (`combineFamilies`, `src/crypto/pqenc/kems.ts`): both KEMs encapsulate, and the
 shared secret is HKDF-SHA256 (RFC 9180 LabeledExtract under its own label) over **both** shared secrets, **both**
@@ -58,13 +59,18 @@ exists for such a pair, so it uses the RFC 9180 key schedule under its own `suit
 
 **Why HQC, and why it is disabled.** NIST selected HQC on 11 March 2025 as a second KEM "based on different math than
 ML-KEM", a backup if ML-KEM were weakened. On 4 December 2026 its standard, FIPS 207, has not been published, not even
-as an initial public draft (draft-preussmattsson-tls-hqckem-03, October 2026, says so in its section 1), and the HQC
-specification itself changed on 2025-08-22 and again on 2026-10-12. The JavaScript candidates, each looked at:
+as an initial public draft (draft-preussmattsson-tls-hqckem-03, October 2026, says so in its section 1; re-checked on
+4 December 2026: NIST's CSRC post-quantum news lists no FIPS 207 draft, and its post-quantum project page, updated 2
+December 2026, says HQC's standardization "is underway"), and the HQC specification itself changed on 2025-08-22, on
+2026-10-12 and again on 2026-11-09 (v5.1, pqc-hqc.org), with "an improved and unified sampling algorithm" announced
+for the FIPS 207 draft's comment period (the HQC team on the pqc-forum, 12 October 2026). An archive meant to last ten
+years, sealed under a pre-standard HQC, could need that exact pre-standard code to open. The JavaScript candidates,
+each looked at:
 
 | Candidate | Why not |
 |---|---|
 | `@oqs/liboqs-js` 0.15.1 (Open Quantum Safe, WebAssembly) | bundles liboqs 0.15.1, whose HQC predates the 2025-08-22 specification that answered CVE-2025-48946 (liboqs adopted it in 0.16.0, 9 July 2026; no JavaScript build of that has been published); OQS itself says not to rely on liboqs in production; about 17 MB unpacked |
-| `@webpqc/hqc` 0.1.0 (TypeScript) | first published 28 November 2026; no outside review yet |
+| `@webpqc/hqc` 0.1.0 (TypeScript, by the author of hpke-js) | 0.0.1 on 28 November 2026, 0.1.0 on 3 December 2026; implements the v5.1 specification (2026-11-09) and says it passes the HQC team's known answers for reference implementation v5.1.0 (100 per parameter set); its own README: "at an early stage ... has not been audited", and its outputs "will change if the standard differs". The closest candidate: when FIPS 207 is final and it follows it, hold it to the standard's vectors here (not done: no dependency added for a disabled suite) |
 | `@lib-q/hqc` 0.0.12 | a 0.0.x release from a single maintainer; no outside review |
 | `hqc` 1.0.5 (cyph, WebAssembly, 2023) | a superseded round-4 specification |
 
@@ -83,6 +89,15 @@ and the BSI names ML-KEM, FrodoKEM and HQC as not affected. liboqs turns it off 
 0.18.0. In JavaScript only a 2023 WebAssembly build and the unaudited liboqs-js exist, and its public keys (0.26 MB to
 1.36 MB) would sit in every recipient file.
 
+**FrodoKEM: built, experimental, off** (4 December 2026; [pq-families-research.md](pq-families-research.md)). A
+second lattice family with no algebraic structure, standardised by ISO in June 2026 and recommended by the BSI
+(TR-02102-1, at 976 and 1344) and ANSSI, but not by NIST. `src/crypto/pqenc/frodokem.ts` is Purser's own port of the
+reference C, held to all 100 counts of the official FrodoKEM-976-SHAKE and FrodoKEM-1344-SHAKE KAT files
+(`test/frodokem.test.ts`). It joins X-Wing in `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1` through the same
+combiner, never alone. It hedges an attack on ML-KEM's module structure, not lattices as a whole: both are LWE. The
+suite is known to the kill switch and not listed, and the overrides only narrow, so a reviewed change to
+`src/config/cryptoAgility.ts` is the only way to turn it on.
+
 ## The suites, and the kill switch
 
 `PQ_ENCRYPTION_ALLOWED_SUITES` in `src/config/cryptoAgility.ts` is the one list of suites an envelope may be sealed or
@@ -94,6 +109,7 @@ list can only narrow what `src/crypto/pqenc/suites.ts` knows (`suite_unknown` fi
 | `purser.pqenc/x-wing-aes256gcm/v1` | RFC 9180 HPKE base mode, single shot: KEM X-Wing (`0x647a`), KDF HKDF-SHA256 (`0x0001`), AEAD AES-256-GCM (`0x0002`) | yes |
 | `purser.pqenc/local-aes256gcm/v1` | the same key schedule under its own `suite_id`, over HKDF-Extract(fresh 32-byte salt, the owner's 256-bit key) | yes |
 | `purser.pqenc/x-wing+hqc-256-aes256gcm/v1` | the same, over the two-family KEM above | **no** (no HQC) |
+| `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1` | the same, over X-Wing AND FrodoKEM-976-SHAKE (public key 16,848 bytes, ciphertexts 1,120 + 15,792) | **no** (experimental) |
 
 Were ML-KEM to fall, removing the first line stops every new seal to a recipient (X25519 alone would not keep a
 recording secret) until the two-family suite can take its place.
@@ -198,7 +214,11 @@ resealed by the daily job. Not built: nothing today needs a party other than the
 - liboqs-js (README, warnings): <https://github.com/open-quantum-safe/liboqs-js>
 - *Classic McEliece key recovery and the BSI* (2 October 2026; summarises the BSI note of 1 October 2026, ISO/IEC 18033-2:2006/Amd 2:2026 and ePrint 2026/1630, 2026/1747, 2026/1786, 2026/1984): <https://postquantum.com/security-pqc/classic-mceliece-key-recovery-bsi/>
 - `@noble/post-quantum` 0.7.1 README (hybrid presets; `ml_kem768_x25519` is X-Wing; audit status), in `node_modules/@noble/post-quantum/README.md`
-- the npm registry entries of `@oqs/liboqs-js`, `@webpqc/hqc`, `@lib-q/hqc`, `hqc` and `mceliece` (versions, first publication dates, maintainers)
+- the npm registry entries of `@oqs/liboqs-js`, `@webpqc/hqc`, `@lib-q/hqc`, `hqc` and `mceliece` (versions, first publication dates, maintainers); re-read on 4 December 2026: `@webpqc/hqc` 0.1.0 published 2026-12-03T20:21Z, `@oqs/liboqs-js` still 0.15.1
+- `@webpqc/hqc` 0.1.0 README (specification v5.1, known-answer claim, warnings): <https://www.npmjs.com/package/@webpqc/hqc>
+- HQC specifications, 2026-11-09, and the reference implementation's tags (v5.0.0 2025-08-22, v5.1.0 2026-10-26): <https://pqc-hqc.org/resources.html>, <https://gitlab.com/pqc-hqc/hqc>
+- *Update of HQC*, the HQC team on the pqc-forum, 12 October 2026 (FIPS 207 IPD still to come; a new sampling algorithm for its comment period): <https://groups.google.com/a/list.nist.gov/g/pqc-forum/c/8frP-TxHTzo>
+- NIST CSRC, post-quantum cryptography news (no FIPS 206 or FIPS 207 draft listed; the latest, NIST IR 8547 final, 27 October 2026): <https://csrc.nist.gov/news?topics-lg=27651%7Cpost-quantum+cryptography>; project page (updated 2 December 2026): <https://csrc.nist.gov/projects/post-quantum-cryptography>
 
 ```
 npx vitest run test/pq-encryption.test.ts test/pq-encryption-cli.test.ts test/cbom.test.ts

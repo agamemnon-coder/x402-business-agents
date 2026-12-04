@@ -3,10 +3,10 @@
 // no key: the same facts on the same date give the same findings, byte for byte. Each finding carries its evidence and
 // a proposed action; a proposal is something a person decides on, never something this code does.
 
-import type { CbomAsset, KeyFact, LibraryFact, StewardFacts, TlsFact } from "./facts.js";
+import type { CbomAsset, FamilyFact, KeyFact, LibraryFact, StewardFacts, TlsFact, TransitionFacts } from "./facts.js";
 import {
-  ALGORITHM_RULES, assetId, CA_KEY_RULES, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, MINIMUMS, NIST_IR_8547, PQ_TARGETS, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE,
-  type KeyKind, type OutsideUse,
+  ALGORITHM_RULES, assetId, CA_KEY_RULES, DATA_CLASSES, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, LONG_LIVED, MINIMUMS, NIST_IR_8547, PQ_TARGETS, POLICY_VERSION,
+  ROTATION_RULES, TLS_RULES, WAITING_ON_OUTSIDE, type DataClass, type KeyKind, type OutsideUse,
 } from "./policy.js";
 
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
@@ -16,13 +16,20 @@ export type FindingKind =
   | "classical-asset" | "below-minimum"
   | "classical-key" | "key-over-age" | "key-age-unknown"
   | "tls-no-mlkem" | "tls-unmeasured" | "tls-p256-ca"
-  | "library-advisory" | "library-advisory-unknown" | "library-unpinned";
+  | "library-advisory" | "library-advisory-unknown" | "library-unpinned"
+  | "experimental-asset"
+  // v3 (4 Dec 2026): post-quantum readiness.
+  | "classical-long-lived" | "rotation-over-age" | "rotation-overlap-ended" | "rotation-unwitnessed" | "rotation-age-unknown" | "release-key-absent" | "hndl-exposure"
+  | "pq-family-disabled" | "tls-classical-auth";
 
 export type ProposalAction =
   | "migrate-algorithm" | "track-outside-party" | "confine-use"
   | "rotate-key" | "measure-key-ages"
   | "add-pq-tls-host" | "ask-partner-for-ml-kem" | "remeasure-tls" | "replace-certificate"
-  | "update-library" | "pin-library" | "check-advisories";
+  | "update-library" | "pin-library" | "check-advisories"
+  | "review-experimental"
+  | "set-release-key" | "sweep-rotations" | "witness-rotation" | "close-hndl"
+  | "recheck-pq-family" | "plan-pq-certificates";
 
 export interface Proposal {
   action: ProposalAction;
@@ -124,6 +131,38 @@ function assetFindings(assets: readonly CbomAsset[], cbomSource: string, now: Da
   return out;
 }
 
+// --- Experimental algorithms (shipped, behind the kill switch) ---------------------------------------------------------
+
+/**
+ * An algorithm the CBOM marks experimental (not standardised by NIST, or Purser's own unaudited code): info while the
+ * kill switch keeps it off, medium once someone turns it on, so the person who did sees it named every day.
+ */
+function experimentalFindings(assets: readonly CbomAsset[], cbomSource: string): Finding[] {
+  return assets.filter((a) => a.experimental).map((a): Finding => {
+    const x = a.experimental!;
+    const evidence = [`${cbomSource}: ${a.name} (${a.ref}) is experimental: ${x.why}`, `kill switch ${x.killSwitch}: ${x.enabled ? "listed (or not stated as off), so treated as ON" : "not listed, so off (fail closed)"} (src/config/cryptoAgility.ts, as the CBOM records it)`];
+    return x.enabled
+      ? {
+        id: `experimental-asset:${a.ref}`, kind: "experimental-asset", severity: "medium", subject: a.name,
+        title: `Experimental ${a.name} is turned ON (${x.killSwitch}): confirm it is meant to be`,
+        evidence,
+        proposal: {
+          action: "review-experimental", summary: `Confirm that ${a.name} is meant to be on, or take it off the list`,
+          steps: ["A person confirms the reviewed change that listed it (docs/security/pq-families-research.md says what it adds)", `To turn it off: remove ${x.killSwitch.replace(/^[a-z-]+:/, "")} from the list in src/config/cryptoAgility.ts, or PURSER_CRYPTO_DISABLE=${x.killSwitch} at once`, "It never replaces the standard algorithm beside it: check the suite still carries ML-KEM"],
+        },
+      }
+      : {
+        id: `experimental-asset:${a.ref}`, kind: "experimental-asset", severity: "info", subject: a.name,
+        title: `Experimental ${a.name} is shipped and off (${x.killSwitch} is not listed)`,
+        evidence,
+        proposal: {
+          action: "review-experimental", summary: `Keep ${a.name} off until its standing changes; re-read it then`,
+          steps: ["Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)", "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"],
+        },
+      };
+  });
+}
+
 // --- Keys ------------------------------------------------------------------------------------------------------------
 
 const QUANTUM_SAFE_ALG = /ML-DSA|SLH-DSA|ML-KEM/i;
@@ -199,7 +238,7 @@ function tlsFindings(tls: readonly TlsFact[], now: Date): Finding[] {
         title: `${who}: its key exchange has never been measured for ${TLS_RULES.group}`,
         evidence: ["no line for it in docs/evidence/**/pq-tls*.jsonl"],
         proposal: partner
-          ? { action: "add-pq-tls-host", summary: `Add ${host} to the PQ TLS check`, steps: [`Run npm run pq-tls-check -- --json ${host} and commit its line under docs/evidence/`, "If it should be watched nightly, add it in a reviewed pull request (scripts/pq-tls-check.ts; .github/workflows/pq-tls.yml)", "No secret is needed: the check sends one GET of a public page"] }
+          ? { action: "add-pq-tls-host", summary: `Add ${host} to the PQ TLS check`, steps: [`Run npm run pq-tls-check -- --json ${host} and commit its line under docs/evidence/`, "If it should be watched nightly, add it in a reviewed pull request: scripts/pq-tls-check.ts and .github/workflows/pq-tls.yml", "No secret is needed: the check sends one GET of a public page"] }
           : { action: "remeasure-tls", summary: `Measure ${host}`, steps: ["Run npm run pq-tls-check -- --json and commit the lines under docs/evidence/"] },
       });
       continue;
@@ -241,6 +280,42 @@ function tlsFindings(tls: readonly TlsFact[], now: Date): Finding[] {
   return out;
 }
 
+/**
+ * Our hosts' server authentication, as the TLS check recorded it (4 Dec): classical today (an ECDSA leaf key, a leaf
+ * signed with ECDSA). One info finding for all our hosts, not one per host: it is a property of the WebPKI, which no
+ * browser can authenticate post-quantum yet, not a defect of a host (docs/security/pq-certificates.md).
+ */
+function authFindings(tls: readonly TlsFact[]): Finding[] {
+  const latest = new Map<string, TlsFact>();
+  for (const t of tls) if (t.auth && TLS_RULES.ownHosts.includes(t.host as never) && (!latest.get(t.host) || t.at > latest.get(t.host)!.at)) latest.set(t.host, t);
+  const classical = [...latest.values()].filter((t) => t.auth!.result === "classical").sort((a, b) => (a.host < b.host ? -1 : 1));
+  if (!classical.length) return [];
+  return [{
+    id: "tls-classical-auth:own-hosts", kind: "tls-classical-auth", severity: "info", subject: "TLS server authentication (our hosts)",
+    title: `Our hosts' key exchange is post-quantum, their server authentication is classical (${classical.length} host(s)): a forgery would need a quantum computer at connection time, not later`,
+    evidence: classical.map((t) => `${t.source}: ${t.host} on ${t.at.slice(0, 10)}: leaf key ${t.auth!.leafKey}, leaf signed with ${t.auth!.leafSignature}`),
+    proposal: {
+      action: "plan-pq-certificates", summary: "Follow Merkle Tree Certificates to a post-quantum server authentication (docs/security/pq-certificates.md)",
+      steps: ["Watch Chrome's MTC phases (public bootstrapping targeted for Q1 2027, the Quantum-resistant Root Store for Q3 2027) and Cloudflare's MTC CA (targeted for early 2027)", "When a Cloudflare-issued MTC is available for a custom domain, move the approval page there (a person decides; workers.dev certificates are Cloudflare's)", "Run npm run pq-tls-check -- --json and commit the line: auth then reads mtc or post-quantum"],
+    },
+  }];
+}
+
+// --- Post-quantum families -------------------------------------------------------------------------------------------
+
+/** A family the code knows and the switch leaves off, because no implementation can be trusted yet (4 Dec: FN-DSA, HQC). */
+function familyFindings(families: readonly FamilyFact[] | undefined): Finding[] {
+  return (families ?? []).filter((f) => !f.enabled && f.unavailable).map((f): Finding => ({
+    id: `pq-family-disabled:${f.scheme}`, kind: "pq-family-disabled", severity: "info", subject: f.scheme,
+    title: `${f.family}: known to the code, off on the crypto-agility switch, no implementation to trust yet`,
+    evidence: [`src/config/cryptoAgility.ts: ${f.scheme} is in KNOWN_SCHEMES and not in CRYPTO_ALLOW_LIST`, `why: ${f.unavailable}`],
+    proposal: {
+      action: "recheck-pq-family", summary: `Re-check ${f.scheme.split(":")[1]}'s standard and implementations`,
+      steps: ["Read NIST's post-quantum news for the FIPS (206 for FN-DSA, 207 for HQC)", "When it is final: pin an implementation, hold it to the standard's known answers in the tests, then list the scheme in src/config/cryptoAgility.ts in a reviewed pull request", "Run npm run cbom and npm run crypto-steward -- --record"],
+    },
+  }));
+}
+
 // --- Libraries -------------------------------------------------------------------------------------------------------
 
 function libraryFindings(libs: readonly LibraryFact[], advisorySource: string | null): Finding[] {
@@ -253,7 +328,7 @@ function libraryFindings(libs: readonly LibraryFact[], advisorySource: string | 
         id: `library-advisory:${l.name}`, kind: "library-advisory", severity: "high", subject: l.name,
         title: `${l.name} has an advisory: ${l.advisories.join(", ")}`,
         evidence: [...evidence, `advisories from ${advisorySource ?? "docs/security/vex/purser.openvex.json"}`],
-        proposal: { action: "update-library", summary: `Update ${l.name} to a version without ${l.advisories.join(", ")}`, steps: ["Read the advisory and whether Purser's use reaches it", "Update it in a reviewed pull request (lockfile and tests), or record a VEX statement if it does not apply"] },
+        proposal: { action: "update-library", summary: `Update ${l.name} to a version without ${l.advisories.join(", ")}`, steps: ["Read the advisory and whether Purser's use reaches it", "Update it in a reviewed pull request, with the lockfile and tests, or record a VEX statement if it does not apply"] },
       });
     }
     if (rule.pinExactly && l.wanted && !/^\d+\.\d+\.\d+$/.test(l.wanted)) {
@@ -276,6 +351,120 @@ function libraryFindings(libs: readonly LibraryFact[], advisorySource: string | 
   return out;
 }
 
+// --- v3: post-quantum readiness ------------------------------------------------------------------------------------------
+
+/** Whether a CBOM asset is post-quantum: a quantum category, or a protocol whose groups name ML-KEM. */
+const pqInUse = (a: CbomAsset | undefined): boolean => !!a && (a.quantumCategory >= MINIMUMS.quantumCategory || a.kexGroups.some((g) => /MLKEM/i.test(g)));
+
+function longLivedFindings(assets: readonly CbomAsset[], cbomSource: string): Finding[] {
+  const byId = new Map(assets.map((a) => [assetId(a.ref), a]));
+  const out: Finding[] = [];
+  for (const u of LONG_LIVED) {
+    const found = u.protectedBy.map((id) => byId.get(id)).filter((a): a is CbomAsset => !!a);
+    if (!found.length || found.some(pqInUse)) continue;
+    const covered = !!u.coveredBy || u.owner !== "purser";
+    out.push({
+      id: `classical-long-lived:${u.id}`, kind: "classical-long-lived", severity: covered ? "low" : "medium", subject: u.what,
+      title: `${u.what}: kept for years, protected by classical-only ${found.map((a) => a.name).join(" and ")}`,
+      evidence: [`${cbomSource}: ${found.map((a) => `${a.name} (category ${a.quantumCategory})`).join(", ")}`, "a classical signature on a record meant to last can be forged once the algorithm breaks (forgery later)", ...(u.coveredBy ? [`covered meanwhile: ${u.coveredBy}`] : [])],
+      proposal: u.owner === "purser"
+        ? { action: "migrate-algorithm", summary: `Add a post-quantum signature to ${u.what}`, steps: [`Design the hybrid (${PQ_TARGETS.longLivedSignature})`, "Land it in a reviewed pull request with a test of the refusal", "Run npm run cbom and commit the new CBOM"] }
+        : { action: "track-outside-party", summary: `Track the ${u.owner}'s post-quantum option for ${u.what}`, steps: ["Watch for it; propose the migration in a reviewed pull request when it ships"] },
+    });
+  }
+  return out;
+}
+
+function rotationFindings(t: TransitionFacts, now: Date): Finding[] {
+  if (!t.rotation) {
+    return [{
+      id: "rotation-age-unknown:keys", kind: "rotation-age-unknown", severity: "info", subject: "rotated keys",
+      title: "No key-rotation inventory was given: the rotated keys' ages are not measured",
+      evidence: ["the rotation engine's keys live in a ledger (rotation_keys); none was read"],
+      proposal: { action: "measure-key-ages", summary: "Give the steward the rotation inventory", steps: ["Run npm run crypto-steward -- --ledger <the runner's KIT11_DB>: it reads key ids, classes, status and dates, never a key"] },
+    }];
+  }
+  const out: Finding[] = [];
+  for (const k of t.rotation.keys) {
+    const rule = ROTATION_RULES[k.keyClass];
+    const age = days(k.createdAt, now);
+    const subject = `${k.keyClass} key ${k.keyId}`;
+    const evidence = [`${t.rotation.source}: ${subject}, ${k.algorithm}, ${k.status}, created ${k.createdAt.slice(0, 10)} (${age} day(s)); rotation policy ${rule.maxAgeDays} days, overlap ${rule.overlapDays} (src/crypto/rotation/policy.ts)`];
+    if (k.status === "ACTIVE" && age > rule.maxAgeDays - rule.leadDays) {
+      const over = age > rule.maxAgeDays;
+      out.push({
+        id: `rotation-over-age:${k.keyClass}:${k.keyId}`, kind: "rotation-over-age", severity: over ? "high" : "medium", subject,
+        title: over ? `${subject} is older than its rotation policy (${age} > ${rule.maxAgeDays} days): the schedule did not rotate it` : `${subject} is due for rotation (${rule.maxAgeDays - age} day(s) left)`,
+        evidence,
+        proposal: { action: "rotate-key", summary: `Rotate the ${k.keyClass} key ${k.keyId}`, steps: ["The scheduled rotation (src/crypto/rotation/engine.ts runSchedule) rotates it; a leg or a notary key waits for the CFO's passkey", "Run npm run crypto-steward again: the finding goes when the new key is active"] },
+      });
+    }
+    if (k.status === "OVERLAP" && k.overlapUntil && now.getTime() > Date.parse(k.overlapUntil)) {
+      out.push({
+        id: `rotation-overlap-ended:${k.keyClass}:${k.keyId}`, kind: "rotation-overlap-ended", severity: "medium", subject,
+        title: `${subject}'s overlap window ended ${k.overlapUntil.slice(0, 10)}, and it is not revoked yet (the sweep has not run)`,
+        evidence: [...evidence, "keyRefusal already refuses what it signs after its window; the row should say REVOKED"],
+        proposal: { action: "sweep-rotations", summary: "Run the rotation sweep", steps: ["The schedule's runSchedule sweeps ended windows; run it, or find why it did not run"] },
+      });
+    }
+    if (k.status === "PENDING" && age >= 1) {
+      out.push({
+        id: `rotation-unwitnessed:${k.keyClass}:${k.keyId}`, kind: "rotation-unwitnessed", severity: "medium", subject,
+        title: `${subject} was logged ${age} day(s) ago and no witness has cosigned it: it signs nothing, and the old key stays in use`,
+        evidence,
+        proposal: { action: "witness-rotation", summary: "Bring a witness back, then resume the rotation", steps: ["Check the witnesses (docs/security/long-term-evidence.md)", "resumeRotations witnesses the logged rotation again"] },
+      });
+    }
+  }
+  return out;
+}
+
+function releaseKeyFindings(t: TransitionFacts): Finding[] {
+  const k = t.releaseKey;
+  if (k.present && k.wellFormed) return [];
+  return [{
+    id: "release-key-absent:slh-dsa", kind: "release-key-absent", severity: k.present ? "high" : "medium", subject: "the release's post-quantum signing key",
+    title: k.present ? `${k.path} is not a release key line (purser-release-key-v1 slh-dsa-sha2-192s <base64>): releases cannot be signed against it` : `No release signing key (${k.path}): releases carry no post-quantum signature, only classical ones`,
+    evidence: [`${k.path}: ${k.present ? "present, malformed" : "absent"}; the release workflow signs SHA256SUMS with SLH-DSA-SHA2-192s only for a tag that holds it (docs/security/post-quantum.md, Release signature)`],
+    proposal: { action: "set-release-key", summary: "The maintainer makes the release key and commits its public half", steps: ["npm run pq-release-keygen -- --out ~/purser-release-slh-dsa.key --pub docs/security/pq-release-key.pub (on the maintainer's own computer)", "Set the secret PQ_RELEASE_SIGNING_KEY in the release environment; commit the .pub file in a reviewed pull request"] },
+  }];
+}
+
+export type Exposure = "none" | "exposed" | "unknown";
+export interface HndlRow { id: string; what: string; confidential_years: number; exposure: Exposure; paths: { hop: string; protection: string; exposure: Exposure }[] }
+
+/** Harvest now, decrypt later, per data class: each path's protection from the CBOM. */
+export function hndlTable(assets: readonly CbomAsset[]): HndlRow[] {
+  const byId = new Map(assets.map((a) => [assetId(a.ref), a]));
+  return DATA_CLASSES.map((c: DataClass) => {
+    const paths = c.paths.map((p) => {
+      const found = p.assets.map((id) => byId.get(id)).filter((a): a is CbomAsset => !!a);
+      // Post-quantum, or symmetric / information-theoretic (no public-key step for Shor to break): safe against a recording.
+      const pq = found.find((a) => pqInUse(a) || (a.assetType === "algorithm" && !PUBLIC_KEY_PRIMITIVES.has(a.primitive ?? "")));
+      const exposure: Exposure = pq ? "none" : p.unmeasured || !found.length ? "unknown" : "exposed";
+      const protection = pq ? `${pq.name} (${pqInUse(pq) ? "post-quantum" : "symmetric or information-theoretic"})` : found.length ? `${found.map((a) => a.name).join(" + ")} (classical)${p.unmeasured ? `; ${p.unmeasured}` : ""}` : p.unmeasured ?? "not in the CBOM";
+      return { hop: p.hop, protection, exposure };
+    });
+    const exposure: Exposure = paths.some((p) => p.exposure === "exposed") ? "exposed" : paths.some((p) => p.exposure === "unknown") ? "unknown" : "none";
+    return { id: c.id, what: c.what, confidential_years: c.confidentialYears, exposure, paths };
+  });
+}
+
+function hndlFindings(rows: readonly HndlRow[]): Finding[] {
+  return rows.filter((r) => r.exposure !== "none").map((r): Finding => {
+    const long = r.confidential_years >= 5;
+    const severity: Severity = r.exposure === "exposed" ? (long ? "high" : "low") : long ? "medium" : "low";
+    return {
+      id: `hndl-exposure:${r.id}`, kind: "hndl-exposure", severity, subject: r.what,
+      title: r.exposure === "exposed"
+        ? `Harvest now, decrypt later: ${r.what}: every layer that carries it is classical key agreement (to stay secret ${r.confidential_years} year(s))`
+        : `Harvest now, decrypt later: ${r.what}: not established whether a recording could be opened later (to stay secret ${r.confidential_years} year(s))`,
+      evidence: r.paths.filter((p) => p.exposure !== "none").map((p) => `${p.hop}: ${p.protection}`),
+      proposal: { action: "close-hndl", summary: `Put a post-quantum layer on ${r.what}`, steps: r.exposure === "unknown" ? ["Measure the path (a person; docs/security/post-quantum.md says how)", "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"] : ["Add an end-to-end X-Wing layer, or wait for the standard's post-quantum option, whichever comes first", "Until then keep what it carries short-lived"] },
+    };
+  });
+}
+
 // --- The report ------------------------------------------------------------------------------------------------------
 
 export interface StewardReport {
@@ -288,14 +477,25 @@ export interface StewardReport {
   findings: Finding[];
   /** The "waiting on outside party" list (policy WAITING_ON_OUTSIDE): uses an outside standard keeps classical, tracked. */
   waiting_on_outside: OutsideUse[];
+  /** v3: harvest now, decrypt later, per data class (when the repository's facts were read). */
+  hndl?: HndlRow[];
 }
 
 export function computeFindings(facts: StewardFacts, now: Date): Finding[] {
   const all = [
     ...assetFindings(facts.cbom.assets, facts.cbom.source, now),
+    ...experimentalFindings(facts.cbom.assets, facts.cbom.source),
     ...keyFindings(facts.keys, facts.keySources, now),
     ...tlsFindings(facts.tls, now),
+    ...authFindings(facts.tls),
+    ...familyFindings(facts.families),
     ...libraryFindings(facts.libraries, facts.advisorySource),
+    ...(facts.transition ? [
+      ...longLivedFindings(facts.cbom.assets, facts.cbom.source),
+      ...rotationFindings(facts.transition, now),
+      ...releaseKeyFindings(facts.transition),
+      ...hndlFindings(hndlTable(facts.cbom.assets)),
+    ] : []),
   ];
   return all.sort((a, b) => RANK[a.severity] - RANK[b.severity] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
@@ -308,6 +508,7 @@ export function buildReport(facts: StewardFacts, now: Date): StewardReport {
     schema: "purser.crypto-steward/v1", policy: POLICY_VERSION, as_of: now.toISOString().slice(0, 10),
     sources: { cbom: facts.cbom.source, tls: [...new Set(facts.tls.map((t) => t.source))].sort(), keys: facts.keySources, advisories: facts.advisorySource },
     counts, findings, waiting_on_outside: WAITING_ON_OUTSIDE.map((u) => ({ ...u })),
+    ...(facts.transition ? { hndl: hndlTable(facts.cbom.assets) } : {}),
   };
 }
 
@@ -323,6 +524,10 @@ export function formatReport(r: StewardReport): string {
   }
   L.push("Waiting on an outside party (the standard fixes the algorithm; Purser invents no format):");
   for (const u of r.waiting_on_outside ?? []) L.push(`  - ${u.use}: ${u.algorithm}, fixed by ${u.fixedBy}. Waiting on ${u.who}, until ${u.target}`);
+  if (r.hndl) {
+    L.push("", "Harvest now, decrypt later, per data class:");
+    for (const h of r.hndl) L.push(`  - ${h.what} (${h.confidential_years} year(s)): ${h.exposure}; ${h.paths.map((p) => `${p.hop}: ${p.protection}`).join("; ")}`);
+  }
   L.push("");
   L.push("Proposals only: the steward changes nothing, holds no key and rotates nothing. A person approves each proposal through the step it names.");
   return L.join("\n");

@@ -26,7 +26,8 @@ for terms the device showed and the enrolled person confirmed on it.
 
 - *Swap the device for a lookalike*: the lookalike has none of the CFO's credentials, so Purser refuses its signatures;
   with packed attestation, the server also sees a device key it never enrolled.
-- *Reflash it*: the debug port is locked in production, secure boot checks SLH-DSA **and** ECDSA signatures, and the
+- *Reflash it*: the debug port is locked in production, secure boot checks SLH-DSA **and** ECDSA signatures (and, once
+  its key is pinned, HSS/LMS too: 02-architecture.md), and the
   anti-rollback counter refuses older images. A reflash that erases the device erases its credentials.
 - *Open it and implant something* (a lying display, a tap on the switch): the evidence label across the seam breaks,
   the tamper mesh over the MCU and secure element opens and makes the secure element erase the seed-wrapping key,
@@ -41,7 +42,11 @@ for terms the device showed and the enrolled person confirmed on it.
   can refuse a device that was never shipped.
 - *Transparent firmware*: reproducible builds from pinned lock files (the crate here already pins exactly), the image
   hash published in a transparency log (Purser already uses Sigstore for its releases), and images signed with
-  SLH-DSA-SHA2-192s by an offline release key held k-of-n, as Purser's root keys are (docs/security/key-custody.md).
+  SLH-DSA-SHA2-192s by an offline release key held k-of-n, as Purser's root keys are (docs/security/key-custody.md),
+  and a second hash-based signature, HSS/LMS (RFC 8554, SP 800-208), made by `scripts/lms-sign.ts` with context
+  `purser.key-firmware/v1`: stateful, so its index is reserved on disk before it signs and the tool refuses a restored
+  state (docs/security/post-quantum.md, "LMS/HSS for firmware and images"). LMS is what NXP and Infineon name for
+  firmware verification on constrained parts, and it verifies in a few thousand hashes. The device only verifies.
   Anyone can rebuild an image and compare it with what the device reports in its attestation.
 - *Components*: buy the secure element pre-provisioned by its vendor where offered (NXP's EdgeLock 2GO service, named
   in its PQC strategy), and check its vendor attestation at provisioning.
@@ -120,7 +125,7 @@ tens of thousands together; a side-channel laboratory evaluation of the masked M
 2. Firmware stages 1 to 4 (04-dev-kit.md), with the masked ML-DSA or an honest "unmasked" label on the pilot.
 3. Provisioning in a controlled place: attestation keys generated in each secure element, batch certificates, the
    shipped-device log.
-4. A firmware release process: reproducible build, SLH-DSA and ECDSA signatures by offline keys, a transparency-log
+4. A firmware release process: reproducible build, SLH-DSA, HSS/LMS and ECDSA signatures by offline keys, a transparency-log
    entry per image, anti-rollback versions.
 5. The Purser changes in 03-protocol.md section 7 (the v2 host, the extension route, the server's AAGUID rule).
 6. FIDO functional and L1 certification for the pilot; CE conformity for the radios.

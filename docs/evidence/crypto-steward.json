@@ -1,12 +1,14 @@
 {
   "schema": "purser.crypto-steward/v1",
-  "policy": "purser.crypto-policy/v2 (2026-12-04)",
+  "policy": "purser.crypto-policy/v3 (2026-12-04)",
   "as_of": "2026-12-04",
   "sources": {
     "cbom": "docs/security/cbom.cdx.json",
     "tls": [
       "docs/evidence/live-check-2026-12-02/pq-tls.jsonl",
+      "docs/evidence/pq-tls-2026-12-04-auth.jsonl",
       "docs/evidence/pq-tls-2026-12-04.jsonl",
+      "docs/evidence/pq-tls-partners-2026-12-04-auth.json",
       "docs/evidence/pq-tls-partners-2026-12-04.json"
     ],
     "keys": {
@@ -19,9 +21,9 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 3,
-    "low": 8,
-    "info": 3
+    "medium": 5,
+    "low": 12,
+    "info": 9
   },
   "findings": [
     {
@@ -85,6 +87,42 @@
       }
     },
     {
+      "id": "hndl-exposure:partner-api-workers",
+      "kind": "hndl-exposure",
+      "severity": "medium",
+      "subject": "bank and model API traffic from Purser Cloud's Workers",
+      "title": "Harvest now, decrypt later: bank and model API traffic from Purser Cloud's Workers: not established whether a recording could be opened later (to stay secret 7 year(s))",
+      "evidence": [
+        "Workers to partners (Cloudflare's fetch): Cloudflare's client for workers.dev subrequests to third-party hosts is not measured (docs/security/post-quantum.md, Outbound: the Workers to partners)"
+      ],
+      "proposal": {
+        "action": "close-hndl",
+        "summary": "Put a post-quantum layer on bank and model API traffic from Purser Cloud's Workers",
+        "steps": [
+          "Measure the path (a person; docs/security/post-quantum.md says how)",
+          "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
+        ]
+      }
+    },
+    {
+      "id": "release-key-absent:slh-dsa",
+      "kind": "release-key-absent",
+      "severity": "medium",
+      "subject": "the release's post-quantum signing key",
+      "title": "No release signing key (docs/security/pq-release-key.pub): releases carry no post-quantum signature, only classical ones",
+      "evidence": [
+        "docs/security/pq-release-key.pub: absent; the release workflow signs SHA256SUMS with SLH-DSA-SHA2-192s only for a tag that holds it (docs/security/post-quantum.md, Release signature)"
+      ],
+      "proposal": {
+        "action": "set-release-key",
+        "summary": "The maintainer makes the release key and commits its public half",
+        "steps": [
+          "npm run pq-release-keygen -- --out ~/purser-release-slh-dsa.key --pub docs/security/pq-release-key.pub (on the maintainer's own computer)",
+          "Set the secret PQ_RELEASE_SIGNING_KEY in the release environment; commit the .pub file in a reviewed pull request"
+        ]
+      }
+    },
+    {
       "id": "below-minimum:crypto/algorithm/sha-1",
       "kind": "below-minimum",
       "severity": "low",
@@ -92,7 +130,7 @@
       "title": "SHA-1 is below the policy's minimum (hash 256 bits), kept where an outside format fixes it",
       "evidence": [
         "docs/security/cbom.cdx.json: SHA-1 (crypto/algorithm/sha-1), hash, classical 63 bits, NIST quantum category 0, used in 4 file(s)",
-        "policy purser.crypto-policy/v2 (2026-12-04): allowed only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
+        "policy purser.crypto-policy/v3 (2026-12-04): allowed only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
       ],
       "proposal": {
         "action": "confine-use",
@@ -110,7 +148,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 33 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 36 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -130,7 +168,7 @@
       "subject": "ECDSA P-384",
       "title": "Classical-only asset ECDSA P-384; target a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-384 (crypto/algorithm/ecdsa-p384), signature, classical 192 bits, NIST quantum category 0, used in 1 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-384 (crypto/algorithm/ecdsa-p384), signature, classical 192 bits, NIST quantum category 0, used in 2 file(s)",
         "ECDSA P-384 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -170,7 +208,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 49 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 58 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],
@@ -212,7 +250,7 @@
       "subject": "RSA",
       "title": "Classical-only asset RSA; target ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
       "evidence": [
-        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 12 file(s)",
+        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 14 file(s)",
         "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -242,6 +280,99 @@
           "Watch for the platform's post-quantum option (a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one)",
           "When it ships, propose the migration in a reviewed pull request",
           "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ]
+      }
+    },
+    {
+      "id": "classical-long-lived:eidas-time-stamps",
+      "kind": "classical-long-lived",
+      "severity": "low",
+      "subject": "eIDAS time-stamp tokens (RFC 3161) on evidence",
+      "title": "eIDAS time-stamp tokens (RFC 3161) on evidence: kept for years, protected by classical-only RSA and ECDSA P-384",
+      "evidence": [
+        "docs/security/cbom.cdx.json: RSA (category 0), ECDSA P-384 (category 0)",
+        "a classical signature on a record meant to last can be forged once the algorithm breaks (forgery later)",
+        "covered meanwhile: the evidence they stamp is also hash-chained and signed with the hybrid checkpoints"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "Track the partner's post-quantum option for eIDAS time-stamp tokens (RFC 3161) on evidence",
+        "steps": [
+          "Watch for it; propose the migration in a reviewed pull request when it ships"
+        ]
+      }
+    },
+    {
+      "id": "classical-long-lived:passkey-approvals",
+      "kind": "classical-long-lived",
+      "severity": "low",
+      "subject": "each approval's stored passkey signature (ES256) over the exact terms",
+      "title": "each approval's stored passkey signature (ES256) over the exact terms: kept for years, protected by classical-only ECDSA P-256",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDSA P-256 (category 0)",
+        "a classical signature on a record meant to last can be forged once the algorithm breaks (forgery later)",
+        "covered meanwhile: the hybrid audit checkpoints pin every approval row recorded since 30 November 2026; ML-DSA legs where a company bound one"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "Track the platform's post-quantum option for each approval's stored passkey signature (ES256) over the exact terms",
+        "steps": [
+          "Watch for it; propose the migration in a reviewed pull request when it ships"
+        ]
+      }
+    },
+    {
+      "id": "hndl-exposure:icc-exchange-tokens",
+      "kind": "hndl-exposure",
+      "severity": "low",
+      "subject": "the ICC exchange's short-lived tokens",
+      "title": "Harvest now, decrypt later: the ICC exchange's short-lived tokens: not established whether a recording could be opened later (to stay secret 0 year(s))",
+      "evidence": [
+        "RSA-OAEP key transport, inside TLS: RSA-OAEP (classical); the TLS around it is not measured for this partner"
+      ],
+      "proposal": {
+        "action": "close-hndl",
+        "summary": "Put a post-quantum layer on the ICC exchange's short-lived tokens",
+        "steps": [
+          "Measure the path (a person; docs/security/post-quantum.md says how)",
+          "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
+        ]
+      }
+    },
+    {
+      "id": "hndl-exposure:web-push-notices",
+      "kind": "hndl-exposure",
+      "severity": "low",
+      "subject": "approval notices pushed to the CFO's phone (no terms, no keys)",
+      "title": "Harvest now, decrypt later: approval notices pushed to the CFO's phone (no terms, no keys): not established whether a recording could be opened later (to stay secret 0 year(s))",
+      "evidence": [
+        "Web Push (RFC 8291) through the browser's push service: ECDH P-256 (classical); the push services' TLS is the browser vendors'"
+      ],
+      "proposal": {
+        "action": "close-hndl",
+        "summary": "Put a post-quantum layer on approval notices pushed to the CFO's phone (no terms, no keys)",
+        "steps": [
+          "Measure the path (a person; docs/security/post-quantum.md says how)",
+          "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
+        ]
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/frodokem-976-shake",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "FrodoKEM-976-SHAKE",
+      "title": "Experimental FrodoKEM-976-SHAKE is shipped and off (pq-encryption-suite:purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: FrodoKEM-976-SHAKE (crypto/algorithm/frodokem-976-shake) is experimental: an ISO standard, not a NIST one, and Purser's own unaudited port: kept off by the kill switch until a person enables it",
+        "kill switch pq-encryption-suite:purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep FrodoKEM-976-SHAKE off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
         ]
       }
     },
@@ -297,6 +428,103 @@
           "Run npm run crypto-steward -- --osv osv.json"
         ]
       }
+    },
+    {
+      "id": "pq-family-disabled:anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1",
+      "kind": "pq-family-disabled",
+      "severity": "info",
+      "subject": "anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1",
+      "title": "NTRU lattice (an FN-DSA leg beside the seal's three): known to the code, off on the crypto-agility switch, no implementation to trust yet",
+      "evidence": [
+        "src/config/cryptoAgility.ts: anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1 is in KNOWN_SCHEMES and not in CRYPTO_ALLOW_LIST",
+        "why: no FN-DSA implementation Purser can hold to a standard: FIPS 206 is not published, not even as an initial public draft (NIST's post-quantum project page, updated 2 December 2026: Falcon's standardization \"is underway\"), so there are no FN-DSA known answers and no ACVP vectors; @noble/post-quantum 0.7.1 (the library Purser pins) implements Falcon round 3 and passes round 3's known answers, and says itself it \"will change in backwards-incompatible way once FIPS-206 gets finalized\": a signature made with it today would not verify under FN-DSA. Falcon signing also needs constant-time floating-point (or emulated) Gaussian sampling, which JavaScript cannot promise"
+      ],
+      "proposal": {
+        "action": "recheck-pq-family",
+        "summary": "Re-check purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1's standard and implementations",
+        "steps": [
+          "Read NIST's post-quantum news for the FIPS (206 for FN-DSA, 207 for HQC)",
+          "When it is final: pin an implementation, hold it to the standard's known answers in the tests, then list the scheme in src/config/cryptoAgility.ts in a reviewed pull request",
+          "Run npm run cbom and npm run crypto-steward -- --record"
+        ]
+      }
+    },
+    {
+      "id": "pq-family-disabled:artifact-signature:fn-dsa-512",
+      "kind": "pq-family-disabled",
+      "severity": "info",
+      "subject": "artifact-signature:fn-dsa-512",
+      "title": "NTRU lattice: known to the code, off on the crypto-agility switch, no implementation to trust yet",
+      "evidence": [
+        "src/config/cryptoAgility.ts: artifact-signature:fn-dsa-512 is in KNOWN_SCHEMES and not in CRYPTO_ALLOW_LIST",
+        "why: no FN-DSA implementation Purser can hold to a standard: FIPS 206 is not published, not even as an initial public draft (NIST's post-quantum project page, updated 2 December 2026: Falcon's standardization \"is underway\"), so there are no FN-DSA known answers and no ACVP vectors; @noble/post-quantum 0.7.1 (the library Purser pins) implements Falcon round 3 and passes round 3's known answers, and says itself it \"will change in backwards-incompatible way once FIPS-206 gets finalized\": a signature made with it today would not verify under FN-DSA. Falcon signing also needs constant-time floating-point (or emulated) Gaussian sampling, which JavaScript cannot promise"
+      ],
+      "proposal": {
+        "action": "recheck-pq-family",
+        "summary": "Re-check fn-dsa-512's standard and implementations",
+        "steps": [
+          "Read NIST's post-quantum news for the FIPS (206 for FN-DSA, 207 for HQC)",
+          "When it is final: pin an implementation, hold it to the standard's known answers in the tests, then list the scheme in src/config/cryptoAgility.ts in a reviewed pull request",
+          "Run npm run cbom and npm run crypto-steward -- --record"
+        ]
+      }
+    },
+    {
+      "id": "pq-family-disabled:pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1",
+      "kind": "pq-family-disabled",
+      "severity": "info",
+      "subject": "pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1",
+      "title": "quasi-cyclic codes (HQC-256 beside X-Wing): known to the code, off on the crypto-agility switch, no implementation to trust yet",
+      "evidence": [
+        "src/config/cryptoAgility.ts: pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1 is in KNOWN_SCHEMES and not in CRYPTO_ALLOW_LIST",
+        "why: no HQC implementation for JavaScript that Purser can trust: FIPS 207 is not published (not even as an initial public draft) and the HQC specification changed again on 2025-08-22, 2026-10-12 and 2026-11-09 (v5.1), with a new sampling algorithm announced for the FIPS 207 draft's comment period, so there is no final standard to hold one to and an archive sealed now could need that exact pre-standard code to open; @webpqc/hqc 0.1.0 (3 December 2026; 0.0.1 on 28 November) implements v5.1 and says it passes the HQC team's known answers, but is days old, unaudited and warns its outputs will change with FIPS 207; @oqs/liboqs-js 0.15.1 bundles liboqs 0.15.1, whose HQC predates the 2025-08-22 specification that answered CVE-2025-48946 (liboqs took it in 0.16.0, 9 July 2026; no JavaScript build of that has been published), and the Open Quantum Safe project itself advises against production use; @lib-q/hqc 0.0.12 is a 0.0.x release without an outside review; the old WebAssembly hqc 1.0.5 (2023) implements a superseded round-4 specification"
+      ],
+      "proposal": {
+        "action": "recheck-pq-family",
+        "summary": "Re-check purser.pqenc/x-wing+hqc-256-aes256gcm/v1's standard and implementations",
+        "steps": [
+          "Read NIST's post-quantum news for the FIPS (206 for FN-DSA, 207 for HQC)",
+          "When it is final: pin an implementation, hold it to the standard's known answers in the tests, then list the scheme in src/config/cryptoAgility.ts in a reviewed pull request",
+          "Run npm run cbom and npm run crypto-steward -- --record"
+        ]
+      }
+    },
+    {
+      "id": "rotation-age-unknown:keys",
+      "kind": "rotation-age-unknown",
+      "severity": "info",
+      "subject": "rotated keys",
+      "title": "No key-rotation inventory was given: the rotated keys' ages are not measured",
+      "evidence": [
+        "the rotation engine's keys live in a ledger (rotation_keys); none was read"
+      ],
+      "proposal": {
+        "action": "measure-key-ages",
+        "summary": "Give the steward the rotation inventory",
+        "steps": [
+          "Run npm run crypto-steward -- --ledger <the runner's KIT11_DB>: it reads key ids, classes, status and dates, never a key"
+        ]
+      }
+    },
+    {
+      "id": "tls-classical-auth:own-hosts",
+      "kind": "tls-classical-auth",
+      "severity": "info",
+      "subject": "TLS server authentication (our hosts)",
+      "title": "Our hosts' key exchange is post-quantum, their server authentication is classical (2 host(s)): a forgery would need a quantum computer at connection time, not later",
+      "evidence": [
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: kit11.max-31b.workers.dev on 2026-12-04: leaf key EC P-256, leaf signed with ecdsa-with-SHA384",
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: purser-try.max-31b.workers.dev on 2026-12-04: leaf key EC P-256, leaf signed with ecdsa-with-SHA384"
+      ],
+      "proposal": {
+        "action": "plan-pq-certificates",
+        "summary": "Follow Merkle Tree Certificates to a post-quantum server authentication (docs/security/pq-certificates.md)",
+        "steps": [
+          "Watch Chrome's MTC phases (public bootstrapping targeted for Q1 2027, the Quantum-resistant Root Store for Q3 2027) and Cloudflare's MTC CA (targeted for early 2027)",
+          "When a Cloudflare-issued MTC is available for a custom domain, move the approval page there (a person decides; workers.dev certificates are Cloudflare's)",
+          "Run npm run pq-tls-check -- --json and commit the line: auth then reads mtc or post-quantum"
+        ]
+      }
     }
   ],
   "waiting_on_outside": [
@@ -344,6 +572,125 @@
       "owner": "chain",
       "who": "Alta and the chain",
       "target": "post-quantum ERC-7913 signers on the smart account"
+    }
+  ],
+  "hndl": [
+    {
+      "id": "payment-terms-to-notaries",
+      "what": "a payment's terms, request id and the CFO's assertions, sent to the approval notaries",
+      "confidential_years": 7,
+      "exposure": "none",
+      "paths": [
+        {
+          "hop": "Purser to N1/N2, end to end (the notary link)",
+          "protection": "X-Wing (ML-KEM-768 + X25519) (post-quantum)",
+          "exposure": "none"
+        }
+      ]
+    },
+    {
+      "id": "approval-pages",
+      "what": "the CFO's approval pages and their terms (our hosts)",
+      "confidential_years": 7,
+      "exposure": "none",
+      "paths": [
+        {
+          "hop": "browser to our hosts (TLS at Cloudflare's edge)",
+          "protection": "TLS 1.3 (Cloudflare edge) (post-quantum)",
+          "exposure": "none"
+        }
+      ]
+    },
+    {
+      "id": "partner-api-runner",
+      "what": "bank and model API traffic from the runner (Airwallex sandbox, Anthropic, Alta testnet)",
+      "confidential_years": 7,
+      "exposure": "none",
+      "paths": [
+        {
+          "hop": "runner to partners (TLS, Node's client)",
+          "protection": "TLS 1.3 (runner, outbound to partners) (post-quantum)",
+          "exposure": "none"
+        }
+      ]
+    },
+    {
+      "id": "partner-api-workers",
+      "what": "bank and model API traffic from Purser Cloud's Workers",
+      "confidential_years": 7,
+      "exposure": "unknown",
+      "paths": [
+        {
+          "hop": "Workers to partners (Cloudflare's fetch)",
+          "protection": "Cloudflare's client for workers.dev subrequests to third-party hosts is not measured (docs/security/post-quantum.md, Outbound: the Workers to partners)",
+          "exposure": "unknown"
+        }
+      ]
+    },
+    {
+      "id": "sealed-at-rest",
+      "what": "sealed values at rest in Purser Cloud (tokens, webhook secrets) and a company's BYOK values",
+      "confidential_years": 7,
+      "exposure": "none",
+      "paths": [
+        {
+          "hop": "at rest",
+          "protection": "AES-256-GCM (post-quantum)",
+          "exposure": "none"
+        }
+      ]
+    },
+    {
+      "id": "exports-and-backups",
+      "what": "exported audit packs, evidence archives and ledger backups",
+      "confidential_years": 10,
+      "exposure": "none",
+      "paths": [
+        {
+          "hop": "sealed to the recipient",
+          "protection": "X-Wing (ML-KEM-768 + X25519) (post-quantum)",
+          "exposure": "none"
+        }
+      ]
+    },
+    {
+      "id": "root-key-backups",
+      "what": "the root keys' offline backups",
+      "confidential_years": 10,
+      "exposure": "none",
+      "paths": [
+        {
+          "hop": "Shamir shares, offline",
+          "protection": "Shamir's Secret Sharing over GF(2^8) (symmetric or information-theoretic)",
+          "exposure": "none"
+        }
+      ]
+    },
+    {
+      "id": "web-push-notices",
+      "what": "approval notices pushed to the CFO's phone (no terms, no keys)",
+      "confidential_years": 0,
+      "exposure": "unknown",
+      "paths": [
+        {
+          "hop": "Web Push (RFC 8291) through the browser's push service",
+          "protection": "ECDH P-256 (classical); the push services' TLS is the browser vendors'",
+          "exposure": "unknown"
+        }
+      ]
+    },
+    {
+      "id": "icc-exchange-tokens",
+      "what": "the ICC exchange's short-lived tokens",
+      "confidential_years": 0,
+      "exposure": "unknown",
+      "paths": [
+        {
+          "hop": "RSA-OAEP key transport, inside TLS",
+          "protection": "RSA-OAEP (classical); the TLS around it is not measured for this partner",
+          "exposure": "unknown"
+        }
+      ]
     }
   ]
 }

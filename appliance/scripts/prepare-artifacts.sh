@@ -3,6 +3,7 @@
 # Host-side steps before the image build, all into appliance/.inputs/ (git-ignored):
 #   - vendor the key host's crates (cargo --locked), so the image build compiles offline;
 #   - build and pack the PQ authenticator extension with the owner's CRX key and record its extension id;
+#   - bundle notary N2 (notary/src) and the witness (witness-server/) for the image, each from its own lock file;
 #   - bundle the research sandbox's host and in-VM tools with the repository's pinned esbuild (profile only).
 # A missing component is skipped here only because check-components.sh already refused it (or the owner asked for
 # placeholders); this script never invents one.
@@ -37,6 +38,26 @@ if [ -f "$ext/package.json" ]; then
     grep -Eq '^[a-p]{32}$' "$INPUTS_DIR/extension/extension-id.txt" ||
         die "extension-id.txt is not a Chromium extension id (32 letters a-p)"
     jq -r '.version' "$ext/dist/manifest.json" >"$INPUTS_DIR/extension/version.txt"
+fi
+
+# --- Notary N2 and the witness (node-linux/install.sh --inputs; appliance/CONTRACT.md §1, §3) --------------------------
+# Each from its own lock file (npm ci checks every package's integrity), bundled with the repository's pinned esbuild
+# into one file each: the image build has no network and the image carries no node_modules.
+if [ -f "$REPO_DIR/node-linux/install.sh" ]; then
+    [ -x "$REPO_DIR/node_modules/.bin/esbuild" ] || die "run npm ci in the repository first (the pinned esbuild bundles notary N2)"
+    out="$INPUTS_DIR/node-linux"
+    rm -rf "$out" && mkdir -p "$out/notary-n2" "$out/witness"
+    (cd "$REPO_DIR/notary" && npm ci --ignore-scripts --no-audit --no-fund)
+    (cd "$REPO_DIR/witness-server" && npm ci --ignore-scripts --no-audit --no-fund --omit=dev)
+    bundle() { # <entry> <outfile> <node_modules dir>
+        NODE_PATH="$3" "$REPO_DIR/node_modules/.bin/esbuild" "$1" --bundle --platform=node --target=node22 --format=esm \
+            --legal-comments=inline --banner:js='// Purser OS: bundled by appliance/scripts/prepare-artifacts.sh. Test money only.' \
+            --outfile="$2"
+    }
+    bundle "$REPO_DIR/notary/src/n2.ts" "$out/notary-n2/notary-n2.mjs" "$REPO_DIR/notary/node_modules"
+    bundle "$REPO_DIR/notary/src/cli.ts" "$out/notary-n2/notary-console.mjs" "$REPO_DIR/notary/node_modules"
+    bundle "$REPO_DIR/witness-server/server.mjs" "$out/witness/server.mjs" "$REPO_DIR/witness-server/node_modules"
+    note "notary N2 and the witness bundled into $out"
 fi
 
 # --- The research sandbox's tools -------------------------------------------------------------------------------------

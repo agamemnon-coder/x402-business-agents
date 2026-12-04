@@ -4,7 +4,7 @@
 // it was computed under. Facts only: nothing here is a key, a secret or a configuration value.
 
 /** Bumped on any change to a rule below. */
-export const POLICY_VERSION = "purser.crypto-policy/v2 (2026-12-04)";
+export const POLICY_VERSION = "purser.crypto-policy/v3 (2026-12-04)";
 
 /**
  * NIST IR 8547 (initial public draft, 12 November 2024, "Transition to Post-Quantum Cryptography Standards"):
@@ -192,4 +192,79 @@ export const LIBRARY_RULES: readonly { name: string; why: string; pinExactly: bo
   { name: "@simplewebauthn/server", why: "passkey (WebAuthn) verification on every approval", pinExactly: true },
   { name: "viem", why: "the testnet mandates' EVM signatures and hashes", pinExactly: true },
   { name: "http-message-sig", why: "Visa TAP message signatures (Ed25519)", pinExactly: true },
+];
+
+// --- v3 (4 Dec 2026): post-quantum readiness ----------------------------------------------------------------------------
+
+/**
+ * Key rotation's crypto-periods (src/crypto/rotation/policy.ts POLICIES, held equal by test/key-rotation.test.ts; the
+ * steward imports nothing outside its folder). A key older than maxAgeDays is over its rotation policy; within leadDays
+ * of it, its rotation is due; an old key still OVERLAPping after its window means the sweep has not run.
+ */
+export const ROTATION_RULES: Readonly<Record<"approver-pq-leg" | "notary" | "checkpoint" | "byok-data-key", { maxAgeDays: number; leadDays: number; overlapDays: number }>> = {
+  "approver-pq-leg": { maxAgeDays: 365, leadDays: 30, overlapDays: 14 },
+  notary: { maxAgeDays: 365, leadDays: 30, overlapDays: 7 },
+  checkpoint: { maxAgeDays: 365, leadDays: 30, overlapDays: 30 },
+  "byok-data-key": { maxAgeDays: 90, leadDays: 14, overlapDays: 30 },
+};
+
+/** The release's post-quantum public key (docs/security/post-quantum.md, "Release signature"): without it no release is signed. */
+export const RELEASE_KEY = {
+  path: "docs/security/pq-release-key.pub",
+  line: /^purser-release-key-v1 slh-dsa-sha2-192s [A-Za-z0-9+/]+={0,2}$/,
+} as const;
+
+/** Something Purser keeps for years, and what protects it (CBOM asset ids, assetId()). One post-quantum asset in use suffices. */
+export interface LongLivedUse {
+  id: string;
+  what: string;
+  /** The signature or key-agreement assets that protect it. */
+  protectedBy: readonly string[];
+  owner: Owner;
+  /** What already covers a classical-only use (another record that pins it). */
+  coveredBy?: string;
+}
+
+/**
+ * Long-lived secrets and records, and their protection (v3). A use whose protection is classical only is a finding:
+ * medium for Purser's own, low where another record already pins it or an outside party fixes the format.
+ */
+export const LONG_LIVED: readonly LongLivedUse[] = [
+  { id: "audit-checkpoints", what: "audit checkpoints, money rows' intents, audit-pack and evidence manifests", protectedBy: ["ed25519", "ml_dsa_65", "ml_dsa_87"], owner: "purser" },
+  { id: "approver-key-log", what: "the approver-key transparency log's signed heads", protectedBy: ["ed25519", "ml_dsa_65"], owner: "purser" },
+  { id: "key-rotation-log", what: "the key-rotation transparency log: hybrid heads and witnesses' cosignatures", protectedBy: ["ed25519", "ml_dsa_65", "ml_dsa_44"], owner: "purser" },
+  { id: "notary-cosignatures", what: "the approval notaries' co-signatures over each payment's terms", protectedBy: ["ed25519", "ml_dsa_65"], owner: "purser" },
+  { id: "anchor-seal", what: "the anchor seal over anchor heads and Merkle roots", protectedBy: ["ed25519", "ml_dsa_65", "slh_dsa_sha2_192s"], owner: "purser" },
+  { id: "transparency-statements", what: "transparency statements in Sigstore's Rekor", protectedBy: ["ecdsa_p256", "slh_dsa_sha2_192s"], owner: "purser" },
+  { id: "release-files", what: "release files (SHA256SUMS)", protectedBy: ["ecdsa_p256", "slh_dsa_sha2_192s"], owner: "purser" },
+  {
+    id: "passkey-approvals", what: "each approval's stored passkey signature (ES256) over the exact terms", protectedBy: ["ecdsa_p256"], owner: "platform",
+    coveredBy: "the hybrid audit checkpoints pin every approval row recorded since 30 November 2026; ML-DSA legs where a company bound one",
+  },
+  { id: "eidas-time-stamps", what: "eIDAS time-stamp tokens (RFC 3161) on evidence", protectedBy: ["rsa", "ecdsa_p384"], owner: "partner", coveredBy: "the evidence they stamp is also hash-chained and signed with the hybrid checkpoints" },
+];
+
+/**
+ * How a data class travels or rests: the layers that protect it, as CBOM asset ids (a protocol counts as post-quantum when
+ * its groups name ML-KEM). A path is protected when ANY layer is post-quantum; exposed when every layer is classical and
+ * measured; unknown when no layer is post-quantum and one is not measured (`unmeasured` says which).
+ */
+export interface DataPath { hop: string; assets: readonly string[]; unmeasured?: string }
+export interface DataClass { id: string; what: string; confidentialYears: number; paths: readonly DataPath[] }
+
+/**
+ * Harvest now, decrypt later, per data class (v3): a class is exposed when any path that carries it rests on a
+ * classical-only key agreement (a recording made today opens once that breaks), unknown when a path is not measured.
+ * confidentialYears: how long it must stay secret; 0 for what is stale within the day.
+ */
+export const DATA_CLASSES: readonly DataClass[] = [
+  { id: "payment-terms-to-notaries", what: "a payment's terms, request id and the CFO's assertions, sent to the approval notaries", confidentialYears: 7, paths: [{ hop: "Purser to N1/N2, end to end (the notary link)", assets: ["x_wing"] }] },
+  { id: "approval-pages", what: "the CFO's approval pages and their terms (our hosts)", confidentialYears: 7, paths: [{ hop: "browser to our hosts (TLS at Cloudflare's edge)", assets: ["tls_1.3"] }] },
+  { id: "partner-api-runner", what: "bank and model API traffic from the runner (Airwallex sandbox, Anthropic, Alta testnet)", confidentialYears: 7, paths: [{ hop: "runner to partners (TLS, Node's client)", assets: ["tls_1.3_runner_outbound"] }] },
+  { id: "partner-api-workers", what: "bank and model API traffic from Purser Cloud's Workers", confidentialYears: 7, paths: [{ hop: "Workers to partners (Cloudflare's fetch)", assets: [], unmeasured: "Cloudflare's client for workers.dev subrequests to third-party hosts is not measured (docs/security/post-quantum.md, Outbound: the Workers to partners)" }] },
+  { id: "sealed-at-rest", what: "sealed values at rest in Purser Cloud (tokens, webhook secrets) and a company's BYOK values", confidentialYears: 7, paths: [{ hop: "at rest", assets: ["aes_256_gcm", "kms_symmetric_wrap"] }] },
+  { id: "exports-and-backups", what: "exported audit packs, evidence archives and ledger backups", confidentialYears: 10, paths: [{ hop: "sealed to the recipient", assets: ["x_wing", "aes_256_gcm"] }] },
+  { id: "root-key-backups", what: "the root keys' offline backups", confidentialYears: 10, paths: [{ hop: "Shamir shares, offline", assets: ["shamir_gf256"] }] },
+  { id: "web-push-notices", what: "approval notices pushed to the CFO's phone (no terms, no keys)", confidentialYears: 0, paths: [{ hop: "Web Push (RFC 8291) through the browser's push service", assets: ["ecdh_p256"], unmeasured: "the push services' TLS is the browser vendors'" }] },
+  { id: "icc-exchange-tokens", what: "the ICC exchange's short-lived tokens", confidentialYears: 0, paths: [{ hop: "RSA-OAEP key transport, inside TLS", assets: ["rsa_oaep"], unmeasured: "the TLS around it is not measured for this partner" }] },
 ];

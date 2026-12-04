@@ -59,7 +59,8 @@ export function receiptMessage(company: string, policySha256: string, activeFrom
   return Buffer.concat([enc.encode(POLICY_CONTEXT), Buffer.from([0]), Buffer.from(policySha256, "hex"), enc.encode(company), Buffer.from([0]), enc.encode(activeFrom)]);
 }
 
-function both(k: NotaryKeys, m: Uint8Array, context: string): { ed25519: string; ml_dsa_65: string } {
+/** Both of the notary's signatures over `m`, the ML-DSA-65 one under `context` (partner.ts signs its records with it too). */
+export function both(k: NotaryKeys, m: Uint8Array, context: string): { ed25519: string; ml_dsa_65: string } {
   return {
     ed25519: sign(null, m, k.ed25519).toString("base64url"),
     ml_dsa_65: Buffer.from(ml_dsa65.sign(m, k.mlDsaSecret, { context: enc.encode(context), extraEntropy: false })).toString("base64url"),

@@ -18,8 +18,11 @@ import { payFromRule, payFromRules } from "./entities.js";
 import { aloneGate } from "./aloneGate.js";
 import { COOLDOWN_CHOICES, COOLDOWN_KEY } from "./cooldownRule.js";
 import { PAYEE_CHECK_AGE_CHOICES, PAYEE_CHECK_AGE_DEFAULT, PAYEE_CHECK_AGE_KEY } from "./payeeCheckRule.js";
+import { FRAUD_INTEL_CHOICES, FRAUD_INTEL_DEFAULT, FRAUD_INTEL_KEY } from "../fraudintel/rule.js";
 import { aaguidListProblem } from "./deviceBoundWords.js";
 import { STRUCTURING_HOURS_CHOICES, STRUCTURING_HOURS_DEFAULT, STRUCTURING_KEY } from "./structuringRule.js";
+import { MANDATE_CHAIN_CHOICES, MANDATE_CHAIN_KEY } from "../ap2/setting.js";
+import { MEASURED_ENGINE_KEY } from "./measuredEngineRule.js";
 import { COOLING_HOURS_CHOICES, COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY, SECOND_CHANNEL_KEY, SECURE_TIME_MAX_AGE, SECURE_TIME_MAX_AGE_CHOICES, SECURE_TIME_REQUIRED } from "./paymentControlsRule.js";
 
 /** The secure defaults of the first-payment and new-payee rules (30 Nov, security review finding 2). */
@@ -32,7 +35,8 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | "approval.anomaly_new_payee_eur" | `task_mandate.${string}`
   | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids" | "approval.browser_confirmed_eur"
   | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY
-  | typeof SECURE_TIME_REQUIRED | typeof SECURE_TIME_MAX_AGE | typeof SECOND_CHANNEL_KEY | typeof COOLING_HOURS_KEY | typeof COOLING_SMALL_KEY | typeof MICRO_VERIFY_KEY;
+  | typeof SECURE_TIME_REQUIRED | typeof SECURE_TIME_MAX_AGE | typeof SECOND_CHANNEL_KEY | typeof COOLING_HOURS_KEY | typeof COOLING_SMALL_KEY | typeof MICRO_VERIFY_KEY | typeof FRAUD_INTEL_KEY
+  | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY;
 
 export interface Rule {
   key: PolicyKey;
@@ -83,6 +87,9 @@ const STATIC: Rule[] = [
   // Verification of Payee in the signed terms (v1.7.0, src/policy/payeeCheck.ts): terms v2 carry the payee check; one
   // older than this is refused at execution (a no_match always is). A day by default.
   { key: PAYEE_CHECK_AGE_KEY, label: "A signed payee check (Verification of Payee) is good for this many hours at execution", unit: "", kind: "choice", choices: [...PAYEE_CHECK_AGE_CHOICES], fallback: PAYEE_CHECK_AGE_DEFAULT },
+  // Shared fraud intelligence (src/fraudintel/, 4 Dec): on, a payment code would pay alone is checked first, and a reported
+  // payee, or no completed check, goes to the CFO. Off by default for every company.
+  { key: FRAUD_INTEL_KEY, label: "Check payees against shared fraud intelligence before code pays alone (a reported payee goes to the CFO)", unit: "", kind: "choice", choices: [...FRAUD_INTEL_CHOICES], fallback: FRAUD_INTEL_DEFAULT },
   // High-risk payments need Face ID and a security key (src/policy/secondKey.ts); every trigger is off until set.
   { key: "approval.second_key_eur", label: "High-risk payments need Face ID and a security key: at or above this amount", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
   { key: "approval.second_key_new_payee", label: "High-risk payments need Face ID and a security key: a payee first paid less than 30 days ago", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
@@ -232,6 +239,10 @@ export const PAYMENT_CONTROL_RULES: Rule[] = [
   { key: COOLING_HOURS_KEY, label: "A new or changed payee account waits this many hours before a payment above the small amount", unit: "", kind: "choice", choices: [...COOLING_HOURS_CHOICES], fallback: "0" },
   { key: COOLING_SMALL_KEY, label: "What a payee account still cooling off may be paid", unit: "EUR", kind: "money", min: 0, max: 1000, fallback: "0.00" },
   { key: MICRO_VERIFY_KEY, label: "A new or changed payee account also needs the one-cent verification code confirmed", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
+  // AP2 (src/ap2/setting.ts, docs/security/agent-attestation.md): every payment needs a verifying mandate chain.
+  { key: MANDATE_CHAIN_KEY, label: "Every payment needs a verifying AP2 mandate chain: the agent's attested capability, its intent, the checkout and payment mandates, the CFO's passkey", unit: "", kind: "choice", choices: [...MANDATE_CHAIN_CHOICES], fallback: "off" },
+  // The measured engine (docs/security/confidential-engine.md): off unless the company turns it on.
+  { key: MEASURED_ENGINE_KEY, label: "Payments run only on an engine in a confidential VM that attested the reviewed image for them (measured engine)", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
 ];
 
 /**

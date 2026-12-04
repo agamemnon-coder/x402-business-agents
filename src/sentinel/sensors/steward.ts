@@ -13,7 +13,15 @@ const APPROVER: Record<ProposalAction, string> = {
   "migrate-algorithm": APPROVED_BY.pr, "confine-use": APPROVED_BY.pr, "update-library": APPROVED_BY.pr, "pin-library": APPROVED_BY.pr,
   "add-pq-tls-host": APPROVED_BY.pr, "track-outside-party": APPROVED_BY.ownerPartner, "ask-partner-for-ml-kem": APPROVED_BY.ownerPartner,
   "rotate-key": APPROVED_BY.ownerRotates, "measure-key-ages": APPROVED_BY.ownerCommand, "check-advisories": APPROVED_BY.ownerCommand,
-  "remeasure-tls": APPROVED_BY.ownerCommand,
+  "remeasure-tls": APPROVED_BY.ownerCommand, "review-experimental": APPROVED_BY.pr,
+  // A certificate chain with a P-256 CA key (pq-hardening-2's TLS check): the host's provider or CA changes it, at the owner's ask.
+  "replace-certificate": APPROVED_BY.ownerPartner,
+  // Crypto Steward policy v3 (pq-phase3): the release key is made by the maintainer and its public half committed; the
+  // rotation sweep and a rotation's witnessing are the owner's commands; closing a harvest-now exposure is a code change.
+  "set-release-key": APPROVED_BY.ownerCommand, "sweep-rotations": APPROVED_BY.ownerCommand, "witness-rotation": APPROVED_BY.ownerRotates,
+  "close-hndl": APPROVED_BY.pr,
+  // 4 Dec: a family known and off (FN-DSA, HQC) is enabled only by a reviewed change; a certificate move is the owner's with the CA.
+  "recheck-pq-family": APPROVED_BY.pr, "plan-pq-certificates": APPROVED_BY.ownerPartner,
 };
 
 /** Which sensor and layer a steward finding belongs to. Passkeys (ES256) are the approvals layer's; libraries the supply chain's. */
@@ -67,13 +75,16 @@ export interface PqCoverage {
 }
 
 export function pqCoverage(cbom: StewardFacts["cbom"]): PqCoverage {
-  const assets = cbom.assets.map((a) => ({ ref: a.ref, name: a.name, class: pqClassOf(a, cbom.assets) }));
+  // An experimental algorithm the kill switch keeps off protects nothing yet (FrodoKEM), and only what is in use counts:
+  // an algorithm the CBOM lists with no file using it (HQC-256, FN-DSA-512: known, off) is no coverage; a protocol is a
+  // platform's and has no file of ours, so it counts (4 Dec 2026).
+  const assets = cbom.assets.filter((a) => (!a.experimental || a.experimental.enabled) && (a.assetType === "protocol" || a.occurrences > 0)).map((a) => ({ ref: a.ref, name: a.name, class: pqClassOf(a, cbom.assets) }));
   const n = (c: PqClass) => assets.filter((a) => a.class === c).length;
   const counted = n("pq") + n("hybrid") + n("classical");
   return {
     percent: counted ? Math.round((100 * (n("pq") + n("hybrid"))) / counted) : 0, pq: n("pq"), hybrid: n("hybrid"), classical: n("classical"), counted,
     symmetric: n("symmetric"), source: cbom.source,
-    rule: "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols",
+    rule: "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental algorithm the kill switch keeps off, or one no file uses (known and off), is not counted",
     assets,
   };
 }

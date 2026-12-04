@@ -69,6 +69,7 @@ const ALLOWED: Allowed[] = [
   { file: "scripts/cbom.ts", rule: "sha1", line: /name: "SHA-1"/, reason: "the CBOM's catalogue entry that describes the SHA-1 use above; it computes nothing" },
   { file: "scripts/cbom.ts", rule: "sha1", line: /uses: has\(\/"sha1"\//, reason: "the CBOM's pattern that finds SHA-1 uses; it computes nothing" },
   { file: "scripts/cbom.ts", rule: "sha1", line: /algorithmFamily: "SHA-1"|export type AlgorithmFamily = "SHA-1"/, reason: "CycloneDX 1.7's algorithmFamily name for the SHA-1 entry above (4 Dec), and the type that lists it; it computes nothing" },
+  { file: "scripts/pq-tls-check.ts", rule: "sha1", line: /"1\.2\.840\.113549\.1\.1\.5": \{ name: "sha1WithRSAEncryption"/, reason: "the TLS check's table of certificate signature algorithms (4 Dec): it names a SHA-1 signature it reads in a certificate, to report it; it computes nothing" },
   // AES-128-GCM fixed by the Web Push standard.
   { file: "worker/src/webPush.ts", rule: "aes-128", line: /Content-Encoding: aes128gcm/, reason: "Web Push content encoding is aes128gcm by RFC 8188/8291; the browser's push service accepts nothing else. It carries a short notice to the CFO's phone, never money data" },
   { file: "worker/src/webPush.ts", rule: "aes-128", line: /"content-encoding": "aes128gcm"/, reason: "the same RFC 8291 header" },
@@ -76,6 +77,7 @@ const ALLOWED: Allowed[] = [
   // 96-bit GCM IVs (NIST SP 800-38D's recommended size; unique per key, from the CSPRNG).
   { file: "cloud/src/sealed.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
   { file: "src/audit/seal.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
+  { file: "src/fraudintel/client.ts", rule: "short-random", line: /const nonce = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV of a fraud report (96 bits, SP 800-38D), under a key derived from the account's own PRF output" },
   { file: "src/icc/auth.ts", rule: "short-random", line: /contentKey = Buffer\.from\(secureRandomBytes\(32\)\.buffer\), iv = Buffer\.from\(secureRandomBytes\(12\)/, reason: "AES-256-GCM IV (96 bits) beside a 256-bit content key" },
   { file: "scripts/sealed-findings.mjs", rule: "short-random", line: /const iv = randomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
   // SHA-1 inside partner and standard formats, where its collision weakness is not what the protocol rests on.
@@ -99,6 +101,9 @@ const ALLOWED: Allowed[] = [
   { file: "src/e2e/governanceLive.ts", rule: "short-random", line: /proposal_id: `C-\$\{secureRandomHex\(4\)/, reason: "the same proposal-id label in the live governance drill" },
   { file: "src/passkey/ledger.ts", rule: "short-random", line: /window_id: `E-\$\{secureRandomHex\(4\)/, reason: "an approval window's id; the window's challenge is 32 bytes" },
   { file: "src/passkey/securityKey.ts", rule: "short-random", line: /window_id: `S-\$\{secureRandomHex\(4\)/, reason: "a security-key window's id; its challenge is 32 bytes and user id 16" },
+  { file: "src/passkey/pqLeg.ts", rule: "short-random", line: /window_id: `Q-\$\{secureRandomHex\(4\)/, reason: "a post-quantum leg's binding window id; the window's challenge is 32 bytes and its user id 16" },
+  { file: "src/passkey/pqWorker.ts", rule: "short-random", line: /const handleOf = \(\) => Array\.from\(globalThis\.crypto\.getRandomValues\(new Uint8Array\(12\)\)/, reason: "the console worker's handle for a leg not yet bound (96 bits): a key into the worker's own in-memory map, used only by the page that started it; it unlocks nothing, the seed stays in the worker" },
+  { file: "cloud/src/envelope.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV of a BYOK envelope, 96 bits as SP 800-38D recommends; each data key seals one value" },
   { file: "src/redteam/night.ts", rule: "short-random", line: /nonce: `nonce-\$\{randomBytes\(8\)/, reason: "the red team's TAP test message nonce (replay id in a test harness against a sandbox), not a key" },
   { file: "src/visa/tapLiveRun.ts", rule: "short-random", line: /cardSuffix \?\? `tap-/, reason: "a sandbox card label" },
   { file: "src/visa/tapLiveRun.ts", rule: "short-random", line: /keyId: `purser-sourcing-live-\$\{randomBytes\(6\)/, reason: "a key's public id, not key material" },

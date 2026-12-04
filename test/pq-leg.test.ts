@@ -17,6 +17,11 @@ import { beginExecution, createProposal } from "../src/policy/approvals.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { SoftLeg } from "./support/pqLeg.js";
+import { proposePolicyChange } from "../src/executors/policyChange.js";
+import { BROWSER_CONFIRMED_KEY, BROWSER_CONFIRMED_WITH_PQ_LEG, browserConfirmedRefusal } from "../src/policy/browserConfirmed.js";
+/** A policy value written straight into the ledger, as an older ledger may already hold it. */
+const setPolicy = (db: DB, key: string, value: string) =>
+  db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value, t0.toISOString());
 
 const RP = "kit11.example.workers.dev";
 const ORIGIN = `https://${RP}`;
@@ -234,5 +239,30 @@ describe("Purser Cloud's routes: bind, approve with both, pay with both", () => 
     expect(cent.json.outcome).toBe("refused");
     const paid = await c.req("POST", `/v1/engine/proposals/${p.id}/pay`, { key: s, body: { terms, credential: hwSig, pq: pqSig } });
     expect(paid.json.outcome, JSON.stringify(paid.json).slice(0, 400)).toBe("paid");
+  });
+});
+
+// Integration (4 Dec 2026): the browser's payment dialog (SPC, approval.browser_confirmed_eur) returns no PRF output, so it
+// cannot carry a post-quantum leg's signature. Both required would leave nothing able to approve above the amount: the
+// combination is refused where either is written, with its failure code, and neither check is skipped at the guard.
+describe("the browser's payment confirmation and a post-quantum leg exclude each other", () => {
+  it("refuses requiring the browser's confirmation in a company with a leg, by policy change (the phone's included)", async () => {
+    const c = await company();
+    expect(await bind(c, new SoftLeg())).toMatchObject({ ok: true });
+    expect(pqRequired(c.db)).toBe(true);
+    expect(() => proposePolicyChange(c.db, { changes: [{ key: BROWSER_CONFIRMED_KEY, to: "1000.00" }], reason: "SPC above 1000" }, "human", t0)).toThrow(new RegExp(`^${BROWSER_CONFIRMED_WITH_PQ_LEG}:`));
+    // Off stays possible, and nothing else is refused for it.
+    expect(browserConfirmedRefusal(c.db, "")).toBeNull();
+  });
+
+  it("refuses binding a first leg while the company requires the browser's confirmation; without it the same leg binds", async () => {
+    const c = await company();
+    setPolicy(c.db, BROWSER_CONFIRMED_KEY, "1000.00");
+    const r = await bind(c, new SoftLeg());
+    expect(r).toMatchObject({ ok: false, reason: expect.stringMatching(new RegExp(`^${BROWSER_CONFIRMED_WITH_PQ_LEG}:`)) });
+    expect(pqRequired(c.db)).toBe(false);
+    setPolicy(c.db, BROWSER_CONFIRMED_KEY, "");
+    expect(await bind(c, new SoftLeg())).toMatchObject({ ok: true });
+    expect(browserConfirmedRefusal(c.db, "1000.00")).toMatch(new RegExp(`^${BROWSER_CONFIRMED_WITH_PQ_LEG}:`));
   });
 });

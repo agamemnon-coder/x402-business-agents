@@ -36,6 +36,9 @@ the counted notaries. On top of it, by amount (the defaults; each company sets i
 - **N1**: the Windows VPS in France. **N2**: the owner's Linux node (a ThinkPad, systemd). Both always online.
 - **N3**: an offline recovery notary. Its key pair exists only as Shamir shares (`npm run key-split`) and is brought
   online in a recovery ceremony.
+- **Partner notaries** (optional): the same notary run by an independent bank or payment partner. Above a partner
+  tier's threshold, k distinct partner operators must co-sign too, on top of the tiers above; they see only the terms'
+  hash, the amount band and an opaque tenant reference. See [partner-notaries.md](partner-notaries.md).
 
 Each notary has its own hybrid key pair (Ed25519 and ML-DSA-65, made on its own machine at first start, never derived
 from any Purser key), pinned in Purser by its key id and both public keys. A co-signature counts once per notary key, however
@@ -224,6 +227,9 @@ idempotent (run it again to update) and reviewed line by line; it was not run in
 5. Back the key files up now ([Key backup](#key-backup)).
 6. Check from outside: `https://notary1.<your domain>/healthz` answers `{"ok":true,"key_id":"..."}`.
 
+In one command from a release tarball pinned by its SHA-256 (it runs this same installer and prints what to pin):
+[ops/go-live/n1-windows.ps1](../../ops/go-live/n1-windows.ps1), step 3 of [ops/go-live/README.md](../../ops/go-live/README.md).
+
 To update: pull the reviewed commit and run the script again. To move the VPS: restore the key files into the new data
 folder before the first start (the notary refuses half a pair), so the pinned key stays the same.
 
@@ -308,6 +314,15 @@ unprivileged `node` user, the code owned by root) and [notary/deploy/docker/comp
 pinned by digest, the notary reachable only on an internal network):
 `NOTARY_DOMAIN=notary1.<your domain> docker compose -f notary/deploy/docker/compose.yml up -d`, then
 `docker compose ... exec notary node dist/cli.js keys`.
+
+## The link
+
+Since 4 December 2026 each request to a notary and its answer can travel end to end over a post-quantum link. It is
+encrypted with X-Wing HPKE and signed inside with Ed25519 and ML-DSA-65, with an id, a time and a binding to the request
+it answers. A notary with `NOTARY_LINK_PURSER_KEYS` set takes `POST /v1/link`. With `NOTARY_LINK_REQUIRED=1` it refuses
+plaintext requests. The design, the refusals and what is not deployed yet are in
+[post-quantum.md](post-quantum.md#the-link-to-the-approval-notaries). Its keys rotate with the rest
+([key-rotation.md](key-rotation.md)).
 
 ## Code and tests
 

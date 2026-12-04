@@ -39,7 +39,10 @@ import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
 import { learnedRefusal } from "../learning/guard.js";
 import { SECURE_TIME_REQUIRED, secureTimeRefusal, secureTimes } from "../time/secureClock.js";
 import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
+import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine.js";
 import { coolingRefusal } from "./payeeCooling.js";
+import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
+import { mandateChainGate } from "../ap2/gate.js";
 
 export type ProposalStatus =
   | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "SUPERSEDED"
@@ -385,6 +388,14 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
       audit(db, "system", ANOMALY_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reasons: odd.map((r) => r.slice(0, 300)) }, now);
       return no(`${p.proposal_id}: ${odd.join("; ")}`, "anomaly");
     }
+    // Shared fraud intelligence (src/fraudintel/ledger.ts, 4 Dec): a payee another participant reported (a match recorded
+    // for these exact terms) is never paid alone; with fraud_intel.check on, neither is a payment with no completed check.
+    // It only holds: the CFO sees why and decides with the passkey, as for any payment.
+    const reported = fraudIntelHold(db, p);
+    if (reported) {
+      audit(db, "system", FRAUD_INTEL_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: reported.slice(0, 300) }, now);
+      return no(`${p.proposal_id}: ${reported}`, "fraud_intel");
+    }
     const policy = policyVersion(db, now);
     const approver = "Purser's code";
     db.prepare(
@@ -429,7 +440,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own
@@ -582,8 +593,9 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   try {
     run = guard();
   } catch (e) {
-    // A missing second confirmation is a wait too (it comes from the second device), not a block.
-    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`) && !(e as Error).message.includes(`: ${SECOND_CHANNEL_REFUSED}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
+    // A missing second confirmation is a wait too (it comes from the second device), not a block; so is a missing
+    // measured-engine release (the engine attests, and it runs).
+    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`) && !(e as Error).message.includes(`: ${SECOND_CHANNEL_REFUSED}:`) && !(e as Error).message.includes(`: ${MEASURED_ENGINE_REFUSED}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
     throw e;
   }
   if ("unsigned" in run) {
@@ -630,8 +642,18 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // the small amount to a payee account still cooling off after it was added or changed (src/policy/payeeCooling.ts).
         const second = secondChannelRefusal(db, proposalId);
         if (second) throw new Error(`${proposalId}: ${second}`);
+        // 4 Dec (docs/security/confidential-engine.md): with the company's measured engine on, a payment that moves money
+        // out runs only on a release to an engine instance that attested the reviewed image for exactly these terms
+        // (src/policy/measuredEngine.ts); off by default.
+        const measured = measuredEngineRefusal(db, proposalId, recomputed, now);
+        if (measured) throw new Error(`${proposalId}: ${measured}`);
         const cooling = coolingRefusal(db, terms as unknown as Record<string, unknown>, clock.waiting);
         if (cooling) throw new Error(`${proposalId}: ${cooling}`);
+        // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
+        // only when its mandate chain verifies here: the agent's attested capability, its intent, Purser's checkout and
+        // payment mandates over exactly these terms, and the CFO's passkey over them (src/ap2/gate.ts; off by default).
+        const chain = mandateChainGate(db, proposalId, String(terms.kind), now);
+        if (chain) throw new Error(`${proposalId}: ${chain}`);
       }
       preconditions(terms);
       if (resume) return { terms };

@@ -7,6 +7,8 @@
     // The commands (package.json scripts run them with tsx) and the generators.
     "src/cli/*.ts",
     "scripts/**/*.ts",
+    // The go-live kit's commands (ops/go-live/README.md).
+    "ops/go-live/*.ts",
     // Purser Cloud's Worker (cloud/wrangler.jsonc and wrangler.try.jsonc "main") and the relay Worker (worker/wrangler.jsonc).
     "cloud/src/entry.ts",
     "cloud/scripts/**/*.ts",
@@ -24,7 +26,7 @@
     "packages/*/src/cli.ts",
     "packages/*/test/**/*.test.ts"
   ],
-  "project": ["appliance/**/*.ts", "src/**/*.ts", "scripts/**/*.ts", "cloud/src/**/*.ts", "cloud/scripts/**/*.ts", "worker/src/**/*.ts", "test/**/*.ts", "examples/**/*.ts", "packages/*/src/**/*.ts", "packages/*/test/**/*.ts"],
+  "project": ["appliance/**/*.ts", "ops/**/*.ts", "src/**/*.ts", "scripts/**/*.ts", "cloud/src/**/*.ts", "cloud/scripts/**/*.ts", "worker/src/**/*.ts", "test/**/*.ts", "examples/**/*.ts", "packages/*/src/**/*.ts", "packages/*/test/**/*.ts"],
   // The formal model's generated Dafny output (npm run formal) is not TypeScript of this project; the scanner's
   // fixture repositories (packages/pq-scan/test/fixtures) are data it reads.
   "ignore": ["formal/**", "packages/*/test/fixtures/**"],

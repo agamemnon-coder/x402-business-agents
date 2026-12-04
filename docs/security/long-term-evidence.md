@@ -56,7 +56,7 @@ two of them. The company, given its salt and receipts, recomputes it from its ow
 **The batch.** One run's commitments, sorted, are the leaves of one Merkle tree ([`src/anchor/merkle.ts`](../../src/anchor/merkle.ts));
 the statement `{"root", "schema"}` (RFC 8785 canonical JSON) is all a witness sees, and its SHA-256 is the batch digest.
 Any other tree can hand its head to the same path (`publishTreeHeads` in [`src/witness/publish.ts`](../../src/witness/publish.ts)):
-the approver-key transparency log being built on the `key-transparency` branch publishes its tree heads (size, root)
+the approver-key transparency log (merged 4 Dec 2026, [key-transparency.md](key-transparency.md)) can publish its tree heads (size, root)
 there, and `verifyTreeHead` checks one of them; a receipt for the same size with another root is a conflict.
 
 **The witnesses.** Each is optional; a run that no witness takes keeps nothing.

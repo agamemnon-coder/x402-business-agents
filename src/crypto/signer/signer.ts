@@ -17,7 +17,7 @@
 // FIPS 204 context string Purser's records use: "purser.checkpoint/v1", "purser.signed-manifest/v1").
 
 import { createHash, createPublicKey, verify as nodeVerify } from "node:crypto";
-import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
+import type * as MlDsaLib from "@noble/post-quantum/ml-dsa.js";
 
 export type SignatureAlgorithm = "ed25519" | "ecdsa-p256-sha256" | "ml-dsa-44" | "ml-dsa-65" | "ml-dsa-87";
 export const ALGORITHMS: readonly SignatureAlgorithm[] = ["ed25519", "ecdsa-p256-sha256", "ml-dsa-44", "ml-dsa-65", "ml-dsa-87"];
@@ -81,8 +81,29 @@ export interface Expectation {
 
 /** FIPS 204 public key sizes. */
 const ML_DSA_PUBLIC = { "ml-dsa-44": 1312, "ml-dsa-65": 1952, "ml-dsa-87": 2592 } as const;
-const ML_DSA = { "ml-dsa-44": ml_dsa44, "ml-dsa-65": ml_dsa65, "ml-dsa-87": ml_dsa87 } as const;
-const isMlDsa = (a: SignatureAlgorithm): a is keyof typeof ML_DSA => a.startsWith("ml-dsa-");
+// The ML-DSA code is loaded on first use, never by a static import (integration, 4 Dec 2026: Purser Cloud's engine reaches
+// this file through a company's own KMS key, src/crypto/kek/awsKmsKek.ts, and the Worker loads @noble/post-quantum only
+// for a company that needs it, as test/passkey-pq.test.ts holds): synchronously in Node, by loadSignerPq() elsewhere.
+// Without it an ML-DSA signature does not verify (fail closed).
+type MlDsa = Pick<typeof MlDsaLib, "ml_dsa44" | "ml_dsa65" | "ml_dsa87">;
+let mlDsaLib: MlDsa | null = null;
+/** Loads the ML-DSA code (a dynamic import); false where it cannot be loaded. */
+export async function loadSignerPq(): Promise<boolean> {
+  if (mlDsaLib) return true;
+  try { mlDsaLib = await import("@noble/post-quantum/ml-dsa.js"); } catch { return false; }
+  return true;
+}
+function mlDsaSync(): MlDsa | null {
+  if (mlDsaLib) return mlDsaLib;
+  try {
+    const p = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
+    const mod = p?.getBuiltinModule?.("node:module") as { createRequire?: (from: string) => (id: string) => MlDsa } | undefined;
+    if (mod?.createRequire && typeof import.meta.url === "string") mlDsaLib = mod.createRequire(import.meta.url)("@noble/post-quantum/ml-dsa.js");
+  } catch { /* not here: loadSignerPq() is the way */ }
+  return mlDsaLib;
+}
+const ML_DSA_NAME = { "ml-dsa-44": "ml_dsa44", "ml-dsa-65": "ml_dsa65", "ml-dsa-87": "ml_dsa87" } as const;
+const isMlDsa = (a: SignatureAlgorithm): a is keyof typeof ML_DSA_NAME => a.startsWith("ml-dsa-");
 
 /** DER prefixes of SubjectPublicKeyInfo for the fixed-size keys (RFC 8410, RFC 5480, RFC 9881). */
 const SPKI_PREFIX: Record<SignatureAlgorithm, string> = {
@@ -144,7 +165,10 @@ export function externalMu(publicKey: Uint8Array, message: Uint8Array, context: 
 /** Whether `signature` is valid for `message` (and context) under the raw public key. Never throws. */
 export function verifySignature(algorithm: SignatureAlgorithm, publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array, context?: Uint8Array): boolean {
   try {
-    if (isMlDsa(algorithm)) return ML_DSA[algorithm].verify(signature, message, publicKey, { context: context ?? new Uint8Array(0) });
+    if (isMlDsa(algorithm)) {
+      const lib = mlDsaSync();
+      return !!lib && lib[ML_DSA_NAME[algorithm]].verify(signature, message, publicKey, { context: context ?? new Uint8Array(0) });
+    }
     if (context && context.length) return false;
     const key = createPublicKey({ key: Buffer.from(spkiFromRaw(algorithm, publicKey)), format: "der", type: "spki" });
     if (algorithm === "ed25519") return signature.length === 64 && nodeVerify(null, message, key, signature);
@@ -186,6 +210,7 @@ export async function openSigner(provider: SignatureProvider, expect: Expectatio
       const r = await provider.signRaw(message, { algorithm, ...(o.context ? { context: o.context } : {}) });
       if (r.algorithm !== algorithm) throw new SignerError("algorithm_mismatch", `${provider.name} signed with ${r.algorithm}, not ${algorithm}`);
       if (r.keyId !== keyId) throw new SignerError("key_id_mismatch", `${provider.name} signed with key ${r.keyId}, not ${keyId}`);
+      if (isMlDsa(algorithm)) await loadSignerPq();
       if (!verifySignature(algorithm, publicKey, message, r.signature, o.context)) {
         throw new SignerError("bad_signature", `${provider.name}'s signature does not verify under key ${keyId}'s published public key (${fingerprint.slice(0, 16)}…)`);
       }

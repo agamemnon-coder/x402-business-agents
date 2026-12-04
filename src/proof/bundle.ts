@@ -18,6 +18,14 @@
 // with the pinned library). Without one, the ML-DSA-65 half is said NOT checked: never a pass. A bundle without the
 // field is labelled "no Purser signature (before hybrid bundles)" and checked as before.
 
+// The per-payment STARK (4 Dec; docs/security/stark-proofs.md): a bundle may carry `stark`, a proof that the payment met
+// its tenant's committed policy, with the terms commitment's salt. It is checked by the pinned WebAssembly verifier the
+// caller hands in (o.starkVerify: npm run verify-bundle does, src/proof/starkNode.ts); without one it is said NOT
+// checked, never a pass, and a proof that does not hold, or is about other terms, fails the bundle.
+
+import type { StarkProofFile } from "./stark.js";
+import type { AiProvenanceBundle } from "../provenance/aiRecords.js";
+
 /** The bundle's format name. */
 export const PROOF_FORMAT = "purser.proof-bundle/v1";
 
@@ -127,8 +135,26 @@ export interface ProofBundle {
   };
   /** The ledger entries of this payment's invoice, and the whole ledger's head (the last entry's hash) and length. */
   ledger: { entries: ProofLedgerEntry[]; head: string | null; count: number };
+  /**
+   * Since 4 Dec (AP2, docs/security/agent-attestation.md): the payment's mandate chain, when the company filed one
+   * (src/ap2/store.ts): the agent's capability statement and intent, the checkout and payment mandates, the CFO's
+   * passkey. Covered by Purser's signature like every field; checked by npm run verify-bundle and npm run ap2 -- verify
+   * (src/proof/bundleNode.ts), not by the /verify page (its ML-DSA legs need the pinned library).
+   */
+  ap2?: Record<string, unknown>;
+  /**
+   * Since 4 Dec (docs/security/ai-provenance.md): the AI provenance of the invoice this payment pays, its records signed by
+   * each agent's hybrid key, the keys, and the AI steps the ledger shows. Checked by npm run verify-ai-provenance; covered
+   * by Purser's countersignature like the rest of the file. Context beside the signed terms, never part of them.
+   */
+  ai_provenance?: AiProvenanceBundle;
   /** Since 4 Dec: the engine's countersignature over the whole file, Ed25519 + ML-DSA-65 (src/proof/bundleSignature.ts). */
   purser_signature?: ProofSignature;
+  /**
+   * Optional, since 4 Dec: the payment's STARK proof (src/proof/stark.ts) and the salt of its terms commitment, so the
+   * commitment is re-derived from these terms. Inside what Purser's signature covers when the engine signs the file.
+   */
+  stark?: { proof: StarkProofFile; opening?: { terms_salt: string } };
 }
 
 /** A check; `unchecked`: it could not be made here (ML-DSA-65 in a browser), never a pass (ok is false). */
@@ -151,11 +177,18 @@ export interface ProofVerifyOptions {
   suiteRefusal?: (sigScheme: string) => string | null;
   /** Public keys (base64url, raw) Purser's signature must be made with: the Ed25519 one and the ML-DSA-65 one. */
   trusted?: string[];
+  /** AP2 (Node only, src/proof/bundleNode.ts): the company's issuer key ids the bundle's mandate chain may be signed by. */
+  ap2Issuers?: string[];
   /**
    * A post-quantum passkey's ML-DSA signature check (pvMlDsaVerify): the page uses WebCrypto ML-DSA where the browser
    * has it; Node hands in @noble/post-quantum's through src/proof/bundleNode.ts, so this file imports nothing.
    */
   mlDsaVerify?: (name: string, pub: Uint8Array, sig: Uint8Array, data: Uint8Array) => Promise<boolean>;
+  /**
+   * The STARK proof's check (src/proof/starkNode.ts starkBundleVerify): the proof holds, is about the bundle's terms and,
+   * with the salt, its terms commitment is re-derived from them; "unavailable" where the verifier cannot be loaded.
+   */
+  starkVerify?: (proof: unknown, bundle: { terms_sha256: string; canonical: string; terms_salt: string | null }) => Promise<{ ok: boolean; detail: string } | "unavailable"> | { ok: boolean; detail: string } | "unavailable";
 }
 
 /**
@@ -259,9 +292,31 @@ function pvMoney(c) { var n = Math.abs(c); return (c < 0 ? "-" : "") + Math.floo
 function verifyProofBundle(b, o) {
   var r;
   try { r = pvVerify(b); } catch (e) { r = Promise.resolve({ ok: false, checks: [{ check: "error", ok: false, detail: e && typeof e.message === "string" ? e.message : "the file could not be read" }] }); }
-  return r.then(function (x) { return pvPurser(b, pvIsObj(o) ? o : {}, x); }).catch(function (e) {
+  return r.then(function (x) { return pvStark(b, pvIsObj(o) ? o : {}, x); }).then(function (x) { return pvPurser(b, pvIsObj(o) ? o : {}, x); }).catch(function (e) {
     return { ok: false, complete: true, purser: { state: "failed", words: "not checked" }, checks: [{ check: "error", ok: false, detail: e && e.message ? e.message : String(e) }] };
   });
+}
+// The STARK proof (4 Dec; docs/security/stark-proofs.md), when the bundle carries one: checked only by the verifier the
+// caller hands in (o.starkVerify, the pinned WebAssembly build), else NOT checked: never a pass. A proof about other terms,
+// one that does not hold, or a salt that does not re-derive its terms commitment fails the bundle.
+function pvStark(b, o, r) {
+  if (!pvIsObj(b) || b.stark === undefined) return r;
+  function add(ok, detail, unchecked) {
+    r.checks.push(unchecked ? { check: "stark proof", ok: false, detail: detail, unchecked: true } : { check: "stark proof", ok: !!ok, detail: detail });
+    r.ok = r.checks.every(function (c) { return c.ok || c.unchecked === true; });
+    return r;
+  }
+  var st = b.stark, HEX = /^[0-9a-f]{64}$/;
+  var shaped = pvIsObj(st) && pvIsObj(st.proof) && pvIsObj(st.proof.public) && Object.keys(st).every(function (k) { return k === "proof" || k === "opening"; })
+    && (st.opening === undefined || (pvIsObj(st.opening) && Object.keys(st.opening).length === 1 && typeof st.opening.terms_salt === "string" && HEX.test(st.opening.terms_salt)));
+  if (!shaped) return add(false, "stark is not {proof, opening?: {terms_salt}}");
+  if (st.proof.public.terms_sha256 !== b.terms_sha256) return add(false, "the STARK proof is about terms " + pvShort(String(st.proof.public.terms_sha256)) + ", not this bundle's (" + pvShort(b.terms_sha256) + ")");
+  if (typeof o.starkVerify !== "function") return add(false, "NOT checked here: the STARK verifier (WebAssembly) is not loaded on this page; npm run verify-bundle checks it", true);
+  return Promise.resolve().then(function () { return o.starkVerify(st.proof, { terms_sha256: b.terms_sha256, canonical: typeof b.canonical === "string" ? b.canonical : "", terms_salt: st.opening ? st.opening.terms_salt : null }); })
+    .then(function (v) {
+      if (v === "unavailable") return add(false, "NOT checked here: the STARK verifier could not be loaded", true);
+      return add(pvIsObj(v) && v.ok === true, pvIsObj(v) && typeof v.detail === "string" ? v.detail : "the STARK verifier gave no answer");
+    }, function (e) { return add(false, "the STARK verifier failed: " + (e && e.message ? e.message : String(e))); });
 }
 // Purser's signature (4 Dec; src/proof/bundleSignature.ts signs it): Ed25519 and ML-DSA-65 (or ML-DSA-87, the suite
 // "ed25519+ml-dsa-87") over the context, a line break and SHA-256 of the whole file in canonical form, this field

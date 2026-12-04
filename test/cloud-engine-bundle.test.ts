@@ -71,17 +71,22 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   });
 
   it("loads the engine in one place only: the object's import() of the host", () => {
-    // Of the repository's own files (a package's own lazy parts are its business).
+    // Of the repository's own files, to the repository's own files (a package's own lazy parts are its business, and so is
+    // the lazy load of a package: since 4 Dec, src/crypto/agentIdentitySuite.ts imports @noble/post-quantum's ML-DSA only
+    // when a hybrid agent key is used). A package's path is matched anywhere, so a checkout whose node_modules resolves
+    // through a symbolic link (../<main checkout>/node_modules) reads the same.
     const eager = reach(ENTRY, false);
-    const lazyEdges = Object.entries(meta.inputs).flatMap(([from, input]) => input.imports.filter((e) => e.kind === "dynamic-import" && !e.external && eager.has(from) && !from.startsWith("node_modules/")).map((e) => `${from} -> ${e.path}`));
+    const pkg = (p: string) => p.includes("node_modules/");
+    const lazyEdges = Object.entries(meta.inputs).flatMap(([from, input]) => input.imports.filter((e) => e.kind === "dynamic-import" && !e.external && eager.has(from) && !pkg(from) && !pkg(e.path)).map((e) => `${from} -> ${e.path}`));
     expect(lazyEdges).toEqual([`cloud/src/engine/object.ts -> ${HOST}`]);
     const engine = [...reach(HOST, true)];
     for (const part of ["src/engine/host.ts", "src/ap/inbox.ts", "src/executors/index.ts", "src/ledger/core.ts", "src/ledger/feed.ts", "src/vault/build.ts", "src/passkey/process.ts", "src/db/doSql.ts", "src/db/migrate.ts", "src/db/schema.sql", "src/db/ledger.sql"]) expect(engine, part).toContain(part);
-    for (const pkg of ["pdfkit", "unpdf"]) expect(engine.some((p) => p.startsWith(`node_modules/${pkg}/`)), pkg).toBe(true);
+    // A package by its node_modules path wherever node_modules is (a symbolic link to another checkout's included).
+    for (const pkg of ["pdfkit", "unpdf"]) expect(engine.some((p) => p.startsWith(`node_modules/${pkg}/`) || p.includes(`/node_modules/${pkg}/`)), pkg).toBe(true);
     // The Node engine and what only Node can carry never come along: the alias swaps them for a file that throws when used.
     expect(engine).not.toContain("cloud/src/engine/node.ts");
     expect(engine).toContain("cloud/src/engine/stub.ts");
-    expect(engine.filter((p) => /^node_modules\/(better-sqlite3|playwright)\//.test(p))).toEqual([]);
+    expect(engine.filter((p) => /(^|\/)node_modules\/(better-sqlite3|playwright)\//.test(p))).toEqual([]);
   });
 
   // 12 November 2026: 9 MB, then 10.5 MB once Claude came into the object (the Anthropic SDK, task A5) and main grew

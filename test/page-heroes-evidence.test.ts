@@ -101,6 +101,28 @@ describe("the evidence pages' headers and pictures", () => {
     for (const [bug] of k.bugs) expect(existsSync(new URL(`../formal/Bug_${bug}.cfg`, import.meta.url))).toBe(true);
   });
 
+  it("approval model: the picture's figures are the record's (TLC's runs) and the vectors file's", () => {
+    const a = FACTS.formal.approval;
+    type Run = { config: string; kind: string; holds: boolean; result: string; distinct_states: number | null; constants: Record<string, string> };
+    const rec = json<{ runs: Run[] }>("docs/evidence/formal-approval-model.json");
+    const bound = rec.runs.find((r) => r.config === "Approval")!;
+    expect(bound.holds).toBe(true);
+    expect(a.states).toBe(bound.distinct_states!.toLocaleString("en-US"));
+    expect(String(a.attackerSteps)).toBe(bound.constants.MaxAttack);
+    for (const r of rec.runs.filter((x) => x.kind === "bound")) expect({ c: r.config, holds: r.holds }).toEqual({ c: r.config, holds: true });
+    const muts = rec.runs.filter((r) => r.kind === "mutation"), exps = rec.runs.filter((r) => r.kind === "assumption");
+    expect(muts.length).toBe(a.mutations);
+    expect(exps.length).toBe(a.assumptions);
+    for (const r of [...muts, ...exps]) expect({ c: r.config, caught: /violated/.test(r.result) }).toEqual({ c: r.config, caught: true });
+    const sh = read("scripts/formal.sh");
+    for (const r of [...muts, ...exps]) expect(sh).toContain(`"${r.config}:${r.result}"`);
+    const spec = read("formal/PurserApproval.tla");
+    expect((spec.match(/^(S\d_\w+|LedgerKnowsEverySend|Completes) ==/gm) ?? []).length).toBe(a.properties);
+    const vec = json<{ vectors: { group: string }[] }>("formal/vectors/approval-guard.json");
+    expect(vec.vectors.length).toBe(a.vectors);
+    expect(vec.vectors.filter((v) => v.group === "base").length).toBe(a.replayed);
+  });
+
   it("mutation testing: the record, as src/redesign/securityEvidence.ts reads it", () => {
     const m = mutation(), k = FACTS.mutation;
     expect({ caught: k.caught, killable: k.killable, byRun: k.byRun, byHand: k.byHand, equivalent: k.equivalent, unreachable: k.unreachable, groups: k.groups, scoreBefore: k.scoreBefore, scoreAfter: k.scoreAfter })

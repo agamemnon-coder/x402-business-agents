@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Purser Security · Trust network</title>
+<meta name="description" content="Purser Security's trust network: notaries on machines the owner runs, public logs anyone can check, and the honest status of each node.">
+<!-- three.js r170, pinned. To self-host, point both entries at your copy of the same version. -->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<style>
+:root{--bg:#04060c;--ink:#f3f6fc;--sub:#aab4c8;--faint:#76819a;--line:rgba(168,198,255,.16);
+  --live:#34d399;--integrated:#6ea8ff;--progress:#f5b544;--planned:#8b95aa}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+#stage{position:relative;width:100vw;height:100vh;overflow:hidden;background:radial-gradient(120% 90% at 70% 45%,#0a1226 0%,#05070e 55%,#03050a 100%)}
+canvas#c{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+canvas#c:active{cursor:grabbing}
+#shade{position:absolute;inset:0;pointer-events:none}
+#leaders{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#labels{position:absolute;inset:0;pointer-events:none}
+.lbl{position:absolute;width:calc(var(--u)*228px);padding:calc(var(--u)*10px) calc(var(--u)*12px) calc(var(--u)*11px);border-radius:calc(var(--u)*12px);
+  background:rgba(7,11,22,.76);border:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 10px 30px rgba(0,0,0,.35);transition:opacity .3s}
+.lbl b{display:flex;align-items:center;gap:calc(var(--u)*8px);font-size:calc(var(--u)*14.5px);font-weight:650;letter-spacing:-.1px;white-space:nowrap}
+.lbl .d{width:calc(var(--u)*8px);height:calc(var(--u)*8px);border-radius:50%;background:var(--c);box-shadow:0 0 calc(var(--u)*10px) var(--c);flex:none}
+.lbl.planned .d{background:none;border:1.5px dashed var(--c);box-shadow:none}
+.lbl small{display:block;font-size:calc(var(--u)*12px);line-height:1.35;color:var(--sub);margin-top:calc(var(--u)*4px);padding-left:calc(var(--u)*16px)}
+.lbl em{display:inline-block;margin:calc(var(--u)*8px) 0 0 calc(var(--u)*16px);font-style:normal;font:700 calc(var(--u)*9.5px)/1 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.6px;color:var(--c);
+  border:1px solid color-mix(in srgb,var(--c) 55%,transparent);background:color-mix(in srgb,var(--c) 12%,transparent);border-radius:99px;padding:calc(var(--u)*4px) calc(var(--u)*8px)}
+.lbl.planned em{border-style:dashed}
+.arcl{position:absolute;font:600 calc(var(--u)*11px)/1 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfe0ff;letter-spacing:.2px;
+  padding:calc(var(--u)*6px) calc(var(--u)*9px);border-radius:99px;background:rgba(10,16,34,.7);border:1px solid rgba(143,180,255,.28);white-space:nowrap;transform:translate(-50%,-50%)}
+.hide{opacity:0}
+/* copy */
+.copy{position:absolute;pointer-events:none}
+.lock{display:flex;align-items:center;gap:calc(var(--u)*14px)}
+.lock svg{width:calc(var(--u)*46px);height:calc(var(--u)*46px)}
+.word{display:flex;align-items:center;gap:calc(var(--u)*12px)}
+.word b{font-size:calc(var(--u)*29px);font-weight:700;letter-spacing:-.6px}
+.word span{font-size:calc(var(--u)*12px);font-weight:700;letter-spacing:calc(var(--u)*3.6px);color:#9db8ff;padding-left:calc(var(--u)*12px);border-left:1px solid rgba(255,255,255,.22);line-height:calc(var(--u)*20px)}
+.eyebrow{margin-top:calc(var(--u)*46px);font:700 calc(var(--u)*12.5px)/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:calc(var(--u)*2.4px);color:#9db8ff;display:flex;align-items:center;gap:calc(var(--u)*10px)}
+.eyebrow i{width:calc(var(--u)*7px);height:calc(var(--u)*7px);border-radius:50%;background:var(--live);box-shadow:0 0 calc(var(--u)*10px) var(--live)}
+h1{margin-top:calc(var(--u)*20px);font-size:calc(var(--u)*76px);line-height:1.02;letter-spacing:calc(var(--u)*-2.8px);font-weight:700}
+h1 em{font-style:normal;background:linear-gradient(90deg,#c9d8ff,#8fb0ff 50%,#7ee2bd);-webkit-background-clip:text;background-clip:text;color:transparent}
+p.sub{margin-top:calc(var(--u)*22px);font-size:calc(var(--u)*18px);line-height:1.5;color:var(--sub);max-width:calc(var(--u)*580px)}
+.facts{margin-top:calc(var(--u)*34px);display:grid;grid-template-columns:.84fr 1.06fr 1.1fr;gap:calc(var(--u)*12px)}
+.facts div{padding:calc(var(--u)*14px) calc(var(--u)*16px);border-radius:calc(var(--u)*14px);background:rgba(14,20,38,.66);border:1px solid var(--line)}
+.facts b{display:block;font:700 calc(var(--u)*10.5px)/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:calc(var(--u)*1.5px);color:var(--faint)}
+.facts span{display:block;white-space:nowrap;margin-top:calc(var(--u)*9px);font-size:calc(var(--u)*14px);line-height:1.35;font-weight:600}
+.facts span i{display:block;white-space:normal;margin-top:calc(var(--u)*4px);font-style:normal;font-weight:500;font-size:calc(var(--u)*12.5px);color:var(--sub)}
+.legend{position:absolute;display:flex;gap:calc(var(--u)*18px);align-items:center;font:600 calc(var(--u)*12px)/1 Inter,system-ui,sans-serif;color:var(--sub);pointer-events:none}
+.legend span{display:flex;align-items:center;gap:calc(var(--u)*7px)}
+.legend span::before{content:"";width:calc(var(--u)*8px);height:calc(var(--u)*8px);border-radius:50%;background:var(--c);box-shadow:0 0 calc(var(--u)*8px) var(--c)}
+.legend span.planned::before{background:none;border:1.5px dashed var(--c);box-shadow:none}
+.cap{position:absolute;font-size:calc(var(--u)*12px);line-height:1.5;color:var(--faint);pointer-events:none}
+/* layouts: wide (16:9), square (1:1), embed (the globe and its labels only) */
+body.wide .copy{left:calc(var(--u)*88px);top:calc(var(--u)*80px);width:calc(var(--u)*600px)}
+body.wide .legend{left:calc(var(--u)*88px);bottom:calc(var(--u)*128px)}
+body.wide .cap{left:calc(var(--u)*88px);bottom:calc(var(--u)*48px);width:calc(var(--u)*640px)}
+body.wide #shade{background:linear-gradient(90deg,rgba(4,6,12,.94) 0%,rgba(4,6,12,.86) 32%,rgba(4,6,12,.35) 48%,rgba(4,6,12,0) 60%)}
+body.square .copy{left:calc(var(--u)*72px);top:calc(var(--u)*64px);width:calc(var(--u)*936px)}
+body.square h1{font-size:calc(var(--u)*72px)}
+body.square p.sub{max-width:calc(var(--u)*560px);font-size:calc(var(--u)*18.5px)}
+body.square .facts{display:none}
+body.square .legend{left:calc(var(--u)*72px);bottom:calc(var(--u)*92px)}
+body.square .cap{left:calc(var(--u)*72px);bottom:calc(var(--u)*44px);width:calc(var(--u)*936px)}
+body.square #shade{background:linear-gradient(180deg,rgba(4,6,12,.92) 0%,rgba(4,6,12,.7) 30%,rgba(4,6,12,0) 46%),linear-gradient(0deg,rgba(4,6,12,.85) 0%,rgba(4,6,12,0) 16%)}
+body.embed .copy{display:none}
+body.embed .legend{left:calc(var(--u)*24px);bottom:calc(var(--u)*22px)}
+body.embed .cap{display:none}
+noscript{position:absolute;inset:auto 0 40% 0;text-align:center;color:var(--sub)}
+</style>
+</head>
+<body class="wide">
+<div id="stage">
+  <canvas id="c" aria-label="An interactive globe: Purser's trust network. Drag to turn it." role="img"></canvas>
+  <div id="shade"></div>
+  <svg id="leaders" aria-hidden="true"></svg>
+  <div id="labels"></div>
+  <div class="copy">
+    <div class="lock"><span id="mark"></span><div class="word"><b>Purser</b><span>SECURITY</span></div></div>
+    <div class="eyebrow"><i></i><span id="eyebrow">TRUST NETWORK</span></div>
+    <h1>Trust beyond<br><em>one cloud.</em></h1>
+    <p class="sub">The network we are building: notaries on machines the owner runs and public logs anyone can check, so no single cloud account can approve a payment or rewrite its history. Each node says where it stands today.</p>
+    <div class="facts">
+      <div><b>NOTARIES</b><span>N1 · N2 · N3<i>co-sign large payments</i></span></div>
+      <div><b>CO-SIGNATURES</b><span>Ed25519 + ML-DSA-65<i>both must verify</i></span></div>
+      <div><b>PUBLIC LOGS</b><span>Rekor · OpenTimestamps<i>checkable by anyone</i></span></div>
+    </div>
+  </div>
+  <div class="legend" id="legend"></div>
+  <p class="cap" id="cap"></p>
+  <noscript>This picture needs JavaScript and WebGL. The same network, still: trust-globe-3200x1800.png.</noscript>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { LAND, NETWORK, ARCS, STATUS, AS_OF, MARK_SVG } from "./trust-globe-data.js";
+
+const q = new URLSearchParams(location.search);
+const W = +q.get("w") || innerWidth, H = +q.get("h") || innerHeight;
+const layout = q.get("layout") || (W / H > 1.25 ? "wide" : W / H > 0.8 ? "square" : "embed");
+const still = q.get("static") === "1";
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+document.body.className = layout;
+const stage = document.getElementById("stage");
+if (q.get("w")) { stage.style.width = W + "px"; stage.style.height = H + "px"; }
+const U = layout === "wide" ? W / 1600 : layout === "square" ? W / 1080 : Math.min(W, H) / 900;
+stage.style.setProperty("--u", U.toFixed(4));
+document.getElementById("mark").innerHTML = MARK_SVG;
+document.getElementById("eyebrow").textContent = `TRUST NETWORK · ${AS_OF.toUpperCase()}`;
+const COL = Object.fromEntries(Object.keys(STATUS).map((k) => [k, getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim()]));
+document.getElementById("legend").innerHTML = Object.entries(STATUS).map(([k, v]) => `<span class="${k}" style="--c:${COL[k]}">${v.label}</span>`).join("");
+document.getElementById("cap").textContent = "N1 and N2 are drawn at their countries. Purser Cloud and the public logs are global services: they orbit and have no place. Partner notaries are planned; their places are illustrative. Land: Natural Earth, public domain. Test money only.";
+
+// ---------- renderer, scene, camera ----------
+const DPR = +q.get("dpr") || Math.min(devicePixelRatio || 1, 2);
+const canvas = document.getElementById("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: still, powerPreference: "high-performance" });
+renderer.setPixelRatio(DPR); renderer.setSize(W, H, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene();
+scene.background = null;
+const camera = new THREE.PerspectiveCamera(28, W / H, 0.1, 100);
+const FRAME = {
+  wide: { dist: 6.95, shiftX: -0.105, shiftY: -0.03 },  // globe centre at 60% of the width, a little low
+  square: { dist: 8.3, shiftX: 0.0, shiftY: -0.155 },   // globe in the lower half
+  embed: { dist: 6.0, shiftX: 0.0, shiftY: 0.0 },
+}[layout];
+camera.position.set(0, 0.55, FRAME.dist);
+camera.lookAt(0, 0, 0);
+camera.setViewOffset(W, H, FRAME.shiftX * W, FRAME.shiftY * H, W, H);
+
+const LIGHT = new THREE.Vector3(-0.55, 0.62, 0.75).normalize();
+const world = new THREE.Group(); scene.add(world);      // turned by the user
+const earth = new THREE.Group(); world.add(earth);      // land, surface nodes; faces Europe at first
+const LAT0 = 27, LON0 = 18;
+earth.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(LAT0))
+  .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(-LON0))));
+const ll = (lat, lon, r = 1) => { const a = THREE.MathUtils.degToRad(lat), b = THREE.MathUtils.degToRad(lon); return new THREE.Vector3(r * Math.cos(a) * Math.sin(b), r * Math.sin(a), r * Math.cos(a) * Math.cos(b)); };
+
+// ---------- the ocean: dark glass, a faint graticule, a rim ----------
+const ocean = new THREE.Mesh(new THREE.SphereGeometry(1, 160, 120), new THREE.ShaderMaterial({
+  uniforms: { uLight: { value: LIGHT } },
+  vertexShader: `varying vec3 vN; varying vec3 vW; varying vec3 vO;
+    void main(){ vO = normal; vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: `uniform vec3 uLight; varying vec3 vN; varying vec3 vW; varying vec3 vO;
+    void main(){
+      vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
+      float l = dot(n, uLight), day = smoothstep(-0.2, 0.9, l);
+      float fr = pow(1.0 - max(dot(n, v), 0.0), 2.6);
+      vec3 col = mix(vec3(0.0016,0.0028,0.0070), vec3(0.0065,0.0130,0.0300), day);
+      vec3 h = normalize(uLight + v); col += vec3(0.45,0.62,1.0) * pow(max(dot(n,h),0.0), 90.0) * 0.06 * step(0.0,l);
+      float lat = asin(clamp(vO.y,-1.,1.)), lon = atan(vO.x, vO.z);
+      float g1 = abs(fract(lat / 0.2617994 + 0.5) - 0.5) / fwidth(lat / 0.2617994);
+      float g2 = abs(fract(lon / 0.2617994 + 0.5) - 0.5) / fwidth(lon / 0.2617994);
+      float grid = 1.0 - min(min(g1, g2), 1.0);
+      col += vec3(0.30,0.45,0.85) * grid * 0.014 * (0.3 + day);
+      col += mix(vec3(0.10,0.22,0.70), vec3(0.15,0.60,0.55), 0.25) * fr * (0.10 + 0.22 * day);
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+}));
+earth.add(ocean);
+
+// ---------- land: a dot matrix from the Natural Earth mask ----------
+function landAt(lat, lon) {
+  const r = Math.min(LAND.rows - 1, Math.max(0, Math.floor((90 - lat) / LAND.step))), c = Math.min(LAND.cols - 1, Math.max(0, Math.floor((lon + 180) / LAND.step)));
+  return LAND.grid[r * LAND.cols + c] === 1;
+}
+LAND.grid = (() => { const g = new Uint8Array(LAND.cols * LAND.rows); LAND.rle.split("|").forEach((row, r) => { let c = 0, v = 0; for (const t of row.split(",")) { const n = parseInt(t, 36); if (v) g.fill(1, r * LAND.cols + c, r * LAND.cols + c + n); c += n; v ^= 1; } }); return g; })();
+const STEP = +q.get("step") || 0.62, dots = [];
+for (let lat = -84; lat <= 84; lat += STEP) {
+  const n = Math.max(1, Math.round((360 * Math.cos(THREE.MathUtils.degToRad(lat))) / STEP));
+  for (let k = 0; k < n; k++) { const lon = -180 + (k + 0.5 * ((Math.round(lat / STEP)) & 1)) * (360 / n); if (landAt(lat, lon)) dots.push([lat, lon]); }
+}
+const surf = NETWORK.filter((n) => n.lat !== undefined);
+const dotGeo = new THREE.CircleGeometry(STEP * 0.0062, 10);
+const dotMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { uLight: { value: LIGHT } },
+  vertexShader: `uniform vec3 uLight; varying float vL; varying float vF; varying vec3 vC;
+    void main(){
+      vec4 wc = modelMatrix * instanceMatrix * vec4(0.,0.,0.,1.);
+      vec3 n = normalize(wc.xyz); vL = dot(n, uLight); vF = dot(n, normalize(cameraPosition - wc.xyz)); vC = instanceColor;
+      gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `varying float vL; varying float vF; varying vec3 vC;
+    void main(){ float day = smoothstep(-0.30, 0.80, vL); vec3 c = vC * (0.10 + 0.62 * day); gl_FragColor = vec4(c, smoothstep(0.0, 0.22, vF)); }`,
+});
+const land = new THREE.InstancedMesh(dotGeo, dotMat, dots.length);
+const dummy = new THREE.Object3D(), tmp = new THREE.Color();
+const near = surf.filter((n) => n.status !== "planned").map((n) => ll(n.lat, n.lon));
+dots.forEach(([lat, lon], i) => {
+  const p = ll(lat, lon, 1.0015); dummy.position.copy(p); dummy.lookAt(p.clone().multiplyScalar(2)); dummy.updateMatrix(); land.setMatrixAt(i, dummy.matrix);
+  const glow = Math.max(0, ...near.map((v) => 1 - v.distanceTo(p) / 0.16));
+  tmp.setRGB(0.36, 0.50, 0.92).lerp(new THREE.Color(0.30, 0.78, 0.70), 0.18 + 0.12 * Math.sin(lon * 0.05 + lat * 0.08)).lerp(new THREE.Color(0.80, 0.88, 1.0), glow * 0.45);
+  land.setColorAt(i, tmp);
+});
+earth.add(land);
+
+// ---------- the atmosphere ----------
+const atmo = (r, side, pow, k) => new THREE.Mesh(new THREE.SphereGeometry(r, 96, 64), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side, blending: THREE.AdditiveBlending,
+  uniforms: { uLight: { value: LIGHT } },
+  vertexShader: `varying vec3 vN; varying vec3 vW; void main(){ vN = normalize(mat3(modelMatrix)*normal); vec4 w = modelMatrix*vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: `uniform vec3 uLight; varying vec3 vN; varying vec3 vW;
+    void main(){ vec3 v = normalize(cameraPosition - vW); float d = dot(normalize(vN), v);
+      float i = ${side === THREE.BackSide ? `pow(max(0.0, 0.62 + d), ${pow.toFixed(1)})` : `pow(1.0 - max(d, 0.0), ${pow.toFixed(1)})`};
+      float day = 0.45 + 0.55 * smoothstep(-0.5, 0.8, dot(normalize(vW), uLight));
+      vec3 c = mix(vec3(0.22,0.45,1.0), vec3(0.25,0.85,0.75), 0.22);
+      gl_FragColor = vec4(c * i * ${k.toFixed(2)} * day, 1.0); }`,
+}));
+world.add(atmo(1.14, THREE.BackSide, 5.5, 1.1));
+world.add(atmo(1.003, THREE.FrontSide, 3.2, 0.30));
+
+// ---------- stars ----------
+{
+  const n = 900, pos = new Float32Array(n * 3); let s = 11; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < n; i++) { const v = new THREE.Vector3(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1).normalize().multiplyScalar(30 + r() * 20); pos.set([v.x, v.y, v.z], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8fa6d8, size: 0.06, transparent: true, opacity: 0.55, depthWrite: false })));
+}
+
+// ---------- nodes ----------
+const glowTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.18, "rgba(255,255,255,.55)"); gr.addColorStop(0.45, "rgba(255,255,255,.12)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const hot = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
+const ORBIT_R = 1.42, ORBIT_TILT = new THREE.Euler(THREE.MathUtils.degToRad(13), 0, THREE.MathUtils.degToRad(16));
+const HUB = layout === "square" ? new THREE.Vector3(0.62, 1.12, 0.5) : new THREE.Vector3(0.12, 1.3, 0.5);   // Purser Cloud: Cloudflare's edge has no one place, so it floats above
+const orbitPos = (deg) => new THREE.Vector3(Math.cos(THREE.MathUtils.degToRad(deg)) * ORBIT_R, 0, Math.sin(THREE.MathUtils.degToRad(deg)) * ORBIT_R).applyEuler(ORBIT_TILT);
+{ // the orbit ring
+  const pts = []; for (let i = 0; i <= 256; i++) pts.push(orbitPos((i / 256) * 360));
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: 0x6f8fd6, dashSize: 0.03, gapSize: 0.025, transparent: true, opacity: 0.42, depthWrite: false }));
+  line.computeLineDistances(); world.add(line);
+}
+const pulses = [], nodePos = {}, nodeNormal = {};
+for (const n of NETWORK) {
+  const col = COL[n.status], planned = n.status === "planned";
+  const g = new THREE.Group();
+  let p, normal;
+  if (n.lat !== undefined) { p = ll(n.lat, n.lon, 1.004); normal = p.clone().normalize(); earth.add(g); }
+  else { p = n.id === "cloud" ? HUB.clone() : orbitPos(n.orbit); normal = null; world.add(g); }
+  g.position.copy(p);
+  nodePos[n.id] = { obj: g, surface: n.lat !== undefined };
+  if (normal) { g.lookAt(p.clone().multiplyScalar(2)); }
+  if (planned) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.016, 0.0195, 48), new THREE.MeshBasicMaterial({ color: hot(col, 1.3), transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+    g.add(ring);
+    g.add(new THREE.Mesh(new THREE.CircleGeometry(0.0055, 20), new THREE.MeshBasicMaterial({ color: hot(col, 1.1), transparent: true, opacity: 0.8 })));
+    continue;
+  }
+  const big = n.id === "cloud" ? 1.5 : n.lat === undefined ? 1.15 : 1;
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.0125 * big, 24, 16), new THREE.MeshBasicMaterial({ color: hot(col, 3.2), toneMapped: false })));
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: hot(col, 0.9), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  halo.scale.setScalar(0.085 * big); g.add(halo);
+  if (normal) {
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0018, 0.22, 8, 1, true), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: hot(col, 2.2) } },
+      vertexShader: `varying float vY; void main(){ vY = position.y / 0.22 + 0.5; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader: `uniform vec3 uC; varying float vY; void main(){ gl_FragColor = vec4(uC * pow(1.0 - vY, 1.6), 1.0); }`,
+    }));
+    beam.rotation.x = Math.PI / 2; beam.position.z = 0.11; g.add(beam);
+    for (let k = 0; k < 2; k++) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.018, 0.0215, 64), new THREE.MeshBasicMaterial({ color: hot(col, 2.0), transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      g.add(ring); pulses.push({ ring, phase: k * 0.5 + (n.id === "n2" ? 0.25 : 0) });
+    }
+  } else {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.03 * big, 0.0016, 8, 64), new THREE.MeshBasicMaterial({ color: hot(col, 1.8), toneMapped: false, transparent: true, opacity: 0.8 }));
+    ring.rotation.x = Math.PI / 2.4; g.add(ring);
+  }
+}
+
+// ---------- arcs and the messages on them ----------
+scene.updateMatrixWorld(true);
+const local = (id) => { const o = nodePos[id].obj; return world.worldToLocal(o.getWorldPosition(new THREE.Vector3())); };
+const arcs = [];
+ARCS.forEach((a, i) => {
+  const A = local(a.from), B = local(a.to), planned = a.status === "planned";
+  const mid = A.clone().add(B).multiplyScalar(0.5), len = A.distanceTo(B);
+  const ctrl = mid.clone().normalize().multiplyScalar(Math.max(mid.length(), 1) + 0.18 + len * 0.32);
+  const curve = new THREE.QuadraticBezierCurve3(A, ctrl, B);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uT: { value: 0 }, uA: { value: hot(COL[a.status === "planned" ? "planned" : "integrated"], 1) }, uB: { value: hot(COL[a.status], 1) }, uDash: { value: planned ? 1 : 0 }, uPhase: { value: i * 0.17 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform float uT; uniform vec3 uA; uniform vec3 uB; uniform float uDash; uniform float uPhase; varying vec2 vUv;
+      void main(){ float t = vUv.x; vec3 c = mix(uA, uB, t);
+        float head = fract(uT * 0.16 + uPhase); float d = t - head;
+        float trail = (d < 0.0) ? exp(d * 9.0) : exp(-d * 120.0);
+        float a = 0.30 + (1.0 - uDash) * trail * 1.6;
+        if (uDash > 0.5) a = 0.42 * step(0.45, fract(t * 46.0));
+        gl_FragColor = vec4(c * a, 1.0); }`,
+  });
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 200, planned ? 0.0019 : 0.0026, 8, false), mat);
+  world.add(tube);
+  let bead = null;
+  if (!planned) { bead = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: hot(COL[a.status], 2.4), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); bead.scale.setScalar(0.05); world.add(bead); }
+  arcs.push({ a, curve, mat, bead });
+});
+
+// ---------- labels: callouts in a column beside the globe, leader lines to their nodes ----------
+// Columns in layout units (×U); a node goes to the column on its side of the globe; `free` nodes keep an offset.
+const LAYOUT_LABELS = {
+  wide: { right: { x: 1352, y0: 96, y1: 800 }, free: { p1: [-92, -160] } },
+  square: { left: { x: 36, y0: 520, y1: 950 }, right: { x: 816, y0: 520, y1: 950 }, free: {} },
+  embed: { left: { x: 24, y0: 40, y1: 860 }, right: { x: 0, y0: 40, y1: 860, fromRight: 24 }, free: {} },
+}[layout];
+const LBL_W = 228;
+const ARC_LABELS = { wide: [{ i: 1, t: 0.52, text: "Ed25519 + ML-DSA-65 co-signatures", dx: -150, dy: -6 }], square: [], embed: [] }[layout];
+const labels = document.getElementById("labels"), leaders = document.getElementById("leaders");
+const els = NETWORK.map((n) => {
+  const el = document.createElement("div"); el.className = "lbl " + n.status; el.style.setProperty("--c", COL[n.status]);
+  el.innerHTML = `<b><span class="d"></span>${n.label}</b><small>${n.detail}</small><em>${STATUS[n.status].short}</em>`;
+  labels.appendChild(el); return el;
+});
+const arcEls = ARC_LABELS.map((l) => { const el = document.createElement("div"); el.className = "arcl"; el.textContent = l.text; labels.appendChild(el); return el; });
+const proj = (v) => { const p = v.clone().project(camera); return [(p.x * 0.5 + 0.5) * W, (-p.y * 0.5 + 0.5) * H]; };
+const camDir = new THREE.Vector3();
+const leader = (pts, col, planned) => `<path d="M${pts.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join(" L")}" fill="none" stroke="${col}" stroke-opacity=".5" stroke-width="${(1.1 * U).toFixed(2)}"${planned ? ` stroke-dasharray="${3 * U} ${3 * U}"` : ""}/>` +
+  `<circle cx="${pts[0][0].toFixed(1)}" cy="${pts[0][1].toFixed(1)}" r="${(3.2 * U).toFixed(1)}" fill="none" stroke="${col}" stroke-opacity=".8"/>`;
+function place() {
+  let svg = "";
+  const [gx] = proj(world.localToWorld(new THREE.Vector3()));
+  const cols = { left: [], right: [] };
+  NETWORK.forEach((n, i) => {
+    const wp = nodePos[n.id].obj.getWorldPosition(new THREE.Vector3()), el = els[i];
+    camDir.copy(camera.position).sub(wp).normalize();
+    const vis = nodePos[n.id].surface ? wp.clone().normalize().dot(camDir) > 0.12 : wp.clone().normalize().dot(camera.position.clone().normalize()) > -0.35;
+    el.classList.toggle("hide", !vis);
+    if (!vis) return;
+    const [x, y] = proj(wp), w = el.offsetWidth, h = el.offsetHeight, col = COL[n.status], planned = n.status === "planned";
+    const free = LAYOUT_LABELS.free[n.id];
+    if (free) {
+      const [dx, dy] = free.map((v) => v * U), lx = x + dx, ly = y + dy, left = dx < 0 ? lx - w : lx;
+      el.style.left = left + "px"; el.style.top = ly - h / 2 + "px";
+      svg += leader([[x, y], [x + dx * 0.4, ly], [dx < 0 ? left + w : left, ly]], col, planned);
+      return;
+    }
+    let side = x < gx ? "left" : "right";
+    if (!LAYOUT_LABELS[side]) side = side === "left" ? "right" : "left";
+    cols[side].push({ i, x, y, w, h, col, planned });
+  });
+  for (const side of ["left", "right"]) {
+    const c = LAYOUT_LABELS[side], list = cols[side].sort((a, b) => a.y - b.y);
+    if (!c || !list.length) continue;
+    const gap = 12 * U, y0 = c.y0 * U, y1 = c.y1 * U;
+    list.forEach((it, k) => { it.top = Math.max(it.y - it.h / 2, k ? list[k - 1].top + list[k - 1].h + gap : y0); });
+    for (let k = list.length - 1; k >= 0; k--) { const lim = k === list.length - 1 ? y1 : list[k + 1].top - gap; if (list[k].top + list[k].h > lim) list[k].top = lim - list[k].h; }
+    const colX = c.fromRight !== undefined ? W - c.fromRight * U - LBL_W * U : c.x * U;
+    const edge = side === "right" ? colX : colX + LBL_W * U;
+    for (const it of list) {
+      const el = els[it.i], ly = it.top + Math.min(it.h / 2, 22 * U);
+      el.style.left = colX + "px"; el.style.top = it.top + "px";
+      const elbow = side === "right" ? edge - 26 * U : edge + 26 * U;
+      svg += leader([[it.x, it.y], [elbow, ly], [edge, ly]], it.col, it.planned);
+    }
+  }
+  ARC_LABELS.forEach((l, k) => {
+    const arc = arcs[l.i], wp = world.localToWorld(arc.curve.getPoint(l.t)), [x, y] = proj(wp), el = arcEls[k];
+    el.style.left = x + l.dx * U + "px"; el.style.top = y + l.dy * U + "px";
+    el.classList.toggle("hide", wp.clone().normalize().dot(camera.position.clone().normalize()) < -0.1);
+  });
+  leaders.setAttribute("viewBox", `0 0 ${W} ${H}`); leaders.innerHTML = svg;
+}
+
+// ---------- post, controls, loop ----------
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(DPR); composer.setSize(W, H);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.75, 0.55, 0.82));
+composer.addPass(new OutputPass());
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableZoom = false; controls.enablePan = false; controls.enableDamping = true; controls.dampingFactor = 0.06;
+controls.rotateSpeed = 0.5; controls.minPolarAngle = Math.PI * 0.22; controls.maxPolarAngle = Math.PI * 0.78;
+controls.autoRotate = false;
+
+function frame(t) {
+  for (const a of arcs) { a.mat.uniforms.uT.value = t; if (a.bead) a.bead.position.copy(a.curve.getPoint(((t * 0.16 + a.mat.uniforms.uPhase.value) % 1 + 1) % 1)); }
+  for (const p of pulses) { const k = ((t * 0.45 + p.phase) % 1); p.ring.scale.setScalar(1 + k * 2.6); p.ring.material.opacity = (1 - k) * 0.85; }
+  composer.render();
+  place();
+}
+const T0 = +q.get("t") || 1.6;
+if (still || reduce) {
+  frame(T0);
+  if (!still) controls.addEventListener("change", () => frame(T0));
+  requestAnimationFrame(() => { window.__done = true; });
+} else {
+  const clock = new THREE.Clock();
+  // a slow sway, never a full turn, so Europe's notaries stay in view; dragging turns the camera instead
+  let frames = 0;
+  const loop = () => {
+    frames++;
+    const t = clock.getElapsedTime() + T0;
+    world.rotation.y = Math.sin((t - T0) * 0.09) * 0.32;
+    controls.update(); frame(t);
+  };
+  renderer.setAnimationLoop(loop);
+  // for a test or an embedding page: stop and start the loop (e.g. when the globe scrolls out of view)
+  window.__globe = { frames: () => frames, pause: () => renderer.setAnimationLoop(null), resume: () => renderer.setAnimationLoop(loop) };
+  controls.addEventListener("start", () => (controls.dragging = true));
+  controls.addEventListener("end", () => (controls.dragging = false));
+  window.__done = true;
+}
+addEventListener("resize", () => { if (!q.get("w")) location.reload(); });
+</script>
+</body>
+</html>

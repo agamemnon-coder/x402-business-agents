@@ -80,6 +80,7 @@ describe("the route table", () => {
       // 4 Dec: the post-quantum leg beside the passkey (src/passkey/pqLeg.ts).
       "POST /v1/engine/passkey/pq/start approve",
       "POST /v1/engine/passkey/pq/finish approve",
+      "GET /v1/engine/passkey/pq/wraps read",
       "POST /v1/engine/passkey/pq/{credential}/revoke approve",
       // 2 Dec (approver continuity): stopping an approval key; the route checks who (an owner, or an approver past their
       // own cooling-off, for another's key in its cooling-off; the key's own person for their own) and a fresh passkey.
@@ -573,7 +574,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(37); // 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(38); // 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });

@@ -42,6 +42,8 @@ import { APPROVAL_ANSWER_JS } from "./approvalAnswer.js";
 import { SPC_JS } from "./consoleSpc.js";
 import { CONTINUITY_VIEW_JS } from "./continuityView.js";
 import { KEYLOG_VIEW_JS } from "./keyLogView.js";
+import { PQ_HYBRID_JS, PQ_WORKER_PATH } from "./pqHybridUi.js";
+import { PQ_WORKER_JS, PQ_WORKER_SHA256 } from "./pqWorker.gen.js";
 import { PARTNER_VIEW_CSS, PARTNER_VIEW_JS } from "./partnerView.js";
 import { SECURITY_CENTRE_CSS, SECURITY_CENTRE_JS } from "./securityCentreView.js";
 import { t0CloseLine } from "./t0Close.js";
@@ -1101,7 +1103,8 @@ function proofCard(i0){
 // --- The payment card (engine only): pay, set up the approval passkey on this device, approve the exact terms ------------
 // What a passkey made or signed, as @simplewebauthn/server reads it (src/approve/client.ts serializeRegistration and
 // serializeAssertion, in this page's form).
-const credOf=(c,response)=>({id:c.id,rawId:b64u(c.rawId),type:c.type,response,clientExtensionResults:c.getClientExtensionResults(),...(c.authenticatorAttachment?{authenticatorAttachment:c.authenticatorAttachment}:{})});
+// The PRF output (hybrid post-quantum approval, ./pqHybridUi.ts) never leaves the page: noPrfResults keeps only prf.enabled.
+const credOf=(c,response)=>({id:c.id,rawId:b64u(c.rawId),type:c.type,response,clientExtensionResults:noPrfResults(c.getClientExtensionResults()),...(c.authenticatorAttachment?{authenticatorAttachment:c.authenticatorAttachment}:{})});
 const registrationOf=(c)=>{const r=c.response;return credOf(c,{clientDataJSON:b64u(r.clientDataJSON),attestationObject:b64u(r.attestationObject),transports:typeof r.getTransports==='function'?r.getTransports():[]})};
 const signedOf=(c)=>{const r=c.response;return credOf(c,{clientDataJSON:b64u(r.clientDataJSON),authenticatorData:b64u(r.authenticatorData),signature:b64u(r.signature),...(r.userHandle?{userHandle:b64u(r.userHandle)}:{})})};
 // The approval passkey of the signed-in person, made on this device for the engine's enrolment window; the engine checks it.
@@ -1112,10 +1115,11 @@ const signedOf=(c)=>{const r=c.response;return credOf(c,{clientDataJSON:b64u(r.c
 // device skips any it does not support, so today's pick ES256 (src/passkey/mlDsa.ts PASSKEY_ALGORITHMS).
 async function approvalPasskey(add){
   const s=await engineCall('/v1/engine/passkey/start',add?{method:'POST',body:{add:true}}:{method:'POST'});
-  // SPC (cloud/src/consoleSpc.ts): where the browser can confirm payments itself, a passkey it can use for that.
+  // SPC (cloud/src/consoleSpc.ts): where the browser can confirm payments itself, a passkey it can use for that; with the
+  // PRF extension (./pqHybridUi.ts), so the key can hold its post-quantum leg.
   const made=await spcCreate({rp:{id:s.rp.id,name:s.rp.name},user:{id:new TextEncoder().encode(s.user.id),name:s.user.name,displayName:s.user.displayName},challenge:fromB64u(s.challenge),
     pubKeyCredParams:[{type:'public-key',alg:-50},{type:'public-key',alg:-49},{type:'public-key',alg:-48},{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:(s.exclude||[]).map((id)=>({type:'public-key',id:fromB64u(id)})),
-    authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000});
+    authenticatorSelection:{userVerification:'required',residentKey:'discouraged'},attestation:'none',timeout:120000,extensions:pqExt()});
   const body={code:s.code,credential:registrationOf(made)};
   let r;
   try{r=await engineCall('/v1/engine/passkey/finish',{method:'POST',body})}
@@ -1134,9 +1138,13 @@ async function approvalPasskey(add){
     }
   }
   engineStale();
-  return r||{}}
+  // Hybrid by default (./pqHybridUi.ts): a key whose passkey reports a PRF gets its ML-DSA-87 key now (one more Face ID);
+  // one without stays classical (no post-quantum leg), labelled, and is offered the upgrade when its PRF next shows.
+  const pq=r&&r.credential_id?await pqAfterCreate(r.credential_id,made):{kind:'classical'};
+  return Object.assign({},r||{},{pq})}
 // What the person is told once their new approval key is in: at once, or after its cooling-off (a /try test company: none, labelled).
-const keyNote=(r)=>r&&r.cooling_until?note(t('cs.eng.cooling',{when:stamp(r.cooling_until)}),'warn'):r&&r.cooling_note?note(r.cooling_note,'warn'):note(t('cs.eng.set_up'),'ok');
+const keyNote=(r)=>el('div','',[r&&r.cooling_until?note(t('cs.eng.cooling',{when:stamp(r.cooling_until)}),'warn'):r&&r.cooling_note?note(r.cooling_note,'warn'):note(t('cs.eng.set_up'),'ok'),
+  r&&r.pq?note(r.pq.kind==='hybrid'?t('cs.pq.made_hybrid'):t('cs.pq.made_classical')+(r.pq.why?' '+r.pq.why:''),r.pq.kind==='hybrid'?'ok':'warn'):null,pqOffer()].filter(Boolean));
 // The engine's own view of the invoice (o.inv, from GET /v1/engine/invoices) decides what the card offers; o.write: an owner;
 // o.moved(): the read model is read again. Nothing shows as done before its answer is in: the one button is off and says
 // it is working while a request or a passkey prompt is open; a cancelled prompt leaves the card as it was.
@@ -1180,12 +1188,18 @@ function payCard(o){
     const mine=myKey();
     const allow=keyNext?p.second_key.security_keys.map((id)=>({type:'public-key',id:fromB64u(id)})):myAllow(eng,mine);
     if(keyNext&&!allow.length)throw new Error(t('cs.sec.no_key'));
-    // SPC (cloud/src/consoleSpc.ts): through the browser's own payment dialog where it can; the security key as before.
-    try{c=await approvalCredential(p,allow,keyNext)}
+    // SPC (cloud/src/consoleSpc.ts) and the post-quantum leg (./pqHybridUi.ts) exclude each other: SPC's payment dialog
+    // returns no PRF output, which the worker leg needs. A key with a worker leg signs through WebAuthn with PRF; SPC
+    // stays for keys without one; the security key as before.
+    await pqWraps();
+    const legged=!keyNext&&allow.some((a)=>!!pqLegOf(b64u(a.id)));
+    try{c=await approvalCredential(p,allow,keyNext||legged,pqExt())}
     catch(e){if(e&&e.name==='NotAllowedError')throw new Error(t('cs.eng.cancelled')+' '+t('cs.eng.other_device',{name:mine.label}));throw e}
+    // A hybrid key's ML-DSA leg, from the same ceremony (./pqHybridUi.ts); a classical key's body is as before.
+    const body=await approvalBody(c,p);
     // An answer that did not arrive, or a second tap's "already": the proposal is read again (a few times, bounded) and the
     // card says where the payment stands, calmly; never the browser's "Failed to fetch" (cloud/src/approvalAnswer.ts).
-    const x=await sendApproval({send:()=>engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}}),
+    const x=await sendApproval({send:()=>engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body}),
       read:async()=>(await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id))).proposal,wait:(ms)=>new Promise((ok)=>setTimeout(ok,ms)),quiet:(e)=>e instanceof Expired,
       checking:(why)=>said.replaceChildren(note(why==='lost'?t('cs.eng.lost_check'):t('cs.eng.already_check'),'info'))});
     if(!x.answer){const w=whereWords(x,t);said.replaceChildren();if(!w.settled){said.replaceChildren(note(w.text,w.tone));return}
@@ -1197,7 +1211,7 @@ function payCard(o){
     if(r.status!=='approved'){said.replaceChildren(note(r.message,'bad'));return}
     if(r.cooldown_until){draw([note(t('cs.eng.waits_until',{when:stamp(r.cooldown_until)}),'warn'),cancelBtn(p),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);await o.moved();return}
     const s=r.settled||{};
-    draw([note(r.message,'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);
+    draw([note(r.message,'ok'),s.error?note(s.error+' '+t('cs.eng.approval_stays'),'warn'):null,pqOffer(),el('details','',[el('summary','',t('cs.eng.approved_terms')),...terms(p),print(p)]),said]);
     await o.moved()}
   if(i.status==='waiting_cfo'&&i.proposal)proposal(i.proposal);
   else if(i.payable){
@@ -1436,8 +1450,8 @@ async function stopCard(){
   yes.onclick=async()=>{yes.disabled=no.disabled=true;
     try{const mine=eng.my_passkey;if(!mine)throw new Error(t('cs.sec.passkey_first'));
       const p=(await engineCall('/v1/engine/emergency-stop',{method:'POST',body:{on:!on}})).proposal;
-      const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000}});
-      const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}});
+      const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000,extensions:pqExt()}});
+      const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)});
       if(a.status!=='approved'){msg.replaceChildren(note(a.message,'bad'));return}
       engineStale();const st2=await engineStatus();stopBar(st2);const next=await stopCard();if(next){next.append(note(t(on?'cs.stop.done_off':'cs.stop.done_on'),'ok'));card.replaceWith(next)}}
     catch(e){if(!(e instanceof Expired))msg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{yes.disabled=no.disabled=false}};
@@ -1501,8 +1515,8 @@ async function securityCard(){
         const r=await engineCall('/v1/engine/policy/second-key',{method:'POST',body:{changes}});const p=r.proposal;
         // An owner of a company with a CFO proposes; the CFO approves it (docs/security/roles.md).
         if(!mayApprove){ruleMsg.replaceChildren(note(t('cs.sec.rule_waits_cfo'),'ok'));return}
-        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000}});
-        const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}});
+        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000,extensions:pqExt()}});
+        const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)});
         ruleMsg.replaceChildren(note(a.status==='approved'?t('cs.sec.rule_saved'):a.message,a.status==='approved'?'ok':'bad'))}
       catch(e){if(!(e instanceof Expired))ruleMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{save.disabled=false}};
     kids.push(...(mayApprove?[el('h2','sub-h',t('cs.sec.key_h')),el('p','',t('cs.sec.key_lede')),el('div','row2',[add]),keyMsg]:[]),
@@ -1517,8 +1531,8 @@ async function securityCard(){
       try{const eng=await engineStatus();const mayApprove=(await me()).scopes.includes('approve');const mine=eng&&eng.my_passkey;if(!eng||(mayApprove&&!mine))throw new Error(t('cs.sec.passkey_first'));
         const r=await engineCall('/v1/engine/policy/cooldown',{method:'POST',body:{minutes:Number(pick.value)}});const p=r.proposal;
         if(!mayApprove){winMsg.replaceChildren(note(t('cs.sec.rule_waits_cfo'),'ok'));return}
-        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000}});
-        const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}});
+        const c=await navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:myAllow(eng,mine),userVerification:'required',timeout:120000,extensions:pqExt()}});
+        const a=await engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)});
         winMsg.replaceChildren(note(a.status==='approved'?t('cs.sec.rule_saved'):a.message,a.status==='approved'?'ok':'bad'))}
       catch(e){if(!(e instanceof Expired))winMsg.replaceChildren(note(e&&e.name==='NotAllowedError'?t('cs.eng.cancelled'):e.message,'bad'))}finally{winSave.disabled=false}};
     kids.push(el('h2','sub-h',t('cs.sec.window_h')),el('p','',t('cs.sec.window_lede')),el('div','form-row',[fld(t('cs.sec.window_label'),pick)]),el('div','row2',[winSave]),winMsg);
@@ -2227,7 +2241,7 @@ export function consolePage(n: string, cfg: { origin: string; rpId: string; mail
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS);
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__UI__", () => SHELL_JS + RATIONALE_WORDS_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + WALLET_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${APP_ICON_LINKS}${PREVIEW_TAGS}
 <meta name="color-scheme" content="light dark">
@@ -2282,6 +2296,9 @@ parent.postMessage({type:'ready'},'*');
 export const pdfViewCsp = (n: string, origin: string) =>
   `sandbox allow-scripts; default-src 'none'; script-src 'nonce-${n}' ${origin}/assets/pdfjs.mjs; worker-src blob:; style-src 'nonce-${n}'; img-src blob: data:; font-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`;
 
+/** The worker's own policy (a worker runs under the CSP of its own response): no fetch, no import, no eval, nothing framed. */
+export const PQ_WORKER_CSP = "default-src 'none'; script-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 // manifest-src and worker-src: the console installs as an app (./pwa.ts), its manifest and service worker from this origin only.
 export const consoleCsp = (n: string) =>
   `default-src 'none'; script-src 'nonce-${n}' 'self'; style-src 'nonce-${n}'; img-src 'self' data: blob: ${SITE_ORIGIN}; font-src 'self'; connect-src 'self'; frame-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`;
@@ -2305,6 +2322,11 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
     return new Response(consolePage(n, { origin: env.origin, rpId: env.rpId, mailDomain: env.mailDomain ?? "", engine: !!env.engine }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n) } });
   }
   if (url.pathname === "/try") return tryPageResponse(req, url, env);
+  // The hybrid post-quantum approval's dedicated worker (./pqHybridUi.ts, src/passkey/pqWorker.ts), from this origin
+  // only. Its own CSP: no network, no other script, no eval; it answers the page by postMessage alone.
+  if (url.pathname === PQ_WORKER_PATH) return new Response(PQ_WORKER_JS, { status: 200, headers: { "content-type": "text/javascript; charset=utf-8",
+    "cache-control": url.searchParams.get("v") === PQ_WORKER_SHA256.slice(0, 12) ? IMMUTABLE_CACHE : "no-cache", "x-content-type-options": "nosniff",
+    "cross-origin-resource-policy": "same-origin", "content-security-policy": PQ_WORKER_CSP, "referrer-policy": "no-referrer" } });
   // The installed app's files (./pwa.ts): the manifest, the service worker, the offline page and the icons.
   const app = cloudAppResponse(url.pathname, PAGE_HEADERS, url.searchParams.get("v"));
   if (app) return app;

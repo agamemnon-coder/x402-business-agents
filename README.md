@@ -78,6 +78,10 @@
 
 **Above its limit, the CFO's passkey signs the exact terms; audit checkpoints carry Ed25519 and ML-DSA-65 signatures, both must verify; TLS to both public hosts uses X25519MLKEM768.** Since 4 December a money row's intent is hybrid too (Ed25519 and ML-DSA-65). Still classical: the passkeys (ES256); nothing here is quantum-proof. [/security](https://kit11.max-31b.workers.dev/security) · [post-quantum, measured](docs/security/post-quantum.md) · [every measure, with its record](docs/security/README.md) · [report a vulnerability privately](SECURITY.md)
 
+<img src="docs/assets/security/trust-globe-3200x1800.png" alt="The Purser Security trust network as of 4 December 2026: Purser Cloud and Sigstore Rekor live; notaries N1 (France) and N2 (Netherlands) and OpenTimestamps integrated, not live; partner notaries planned" width="100%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/security/trust-architecture-dark.svg"><img src="docs/assets/security/trust-architecture-light.svg" alt="The trust architecture as of 4 December 2026: seven layers from the AI proposal to the bank, each part's status and cryptographic family (animated)" width="100%"></picture>
+
+The six layers as cards: [PDF](docs/assets/security/cards/purser-security-cards.pdf) · [the globe, full size](docs/assets/security/trust-globe-3200x1800.png) · [all the visuals](docs/assets/security/README.md)
+
 ## The proof
 
 <a href="https://kit11.max-31b.workers.dev/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="From the records, test money: Airwallex sandbox; Alta (formerly Metal) testnet; Visa via Airi sandbox; T:0 sandbox ledger; Claude 111 decisions, live. 10,239 tests passing (20 Nov); 262 checks passed, 0 failed (20 Nov); 55 attacks on the payment path stopped, money moved in 0 (zero-trust harness, 4 Dec, test world)." width="100%"></picture></a>

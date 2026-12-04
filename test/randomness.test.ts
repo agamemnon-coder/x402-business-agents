@@ -97,6 +97,9 @@ const CALL_SITES: { file: string; what: string; must: RegExp; times?: number }[]
   { file: "src/metal/fourEyes.ts", what: "four-eyes quorum nonce lane", must: /random: Uint8Array = secureRandomBytes\(24\)/ },
   // The salt that blinds a company's published checkpoint heads (src/witness/heads.ts): guessable, it would name the company.
   { file: "src/witness/heads.ts", what: "a company's witness salt", must: /return Buffer\.from\(secureRandomBytes\(32\)\)\.toString\("hex"\);/ },
+  // Threshold ML-DSA, the prototype (src/crypto/threshold/mlDsa.ts): a predictable hyperball sample gives away a key share.
+  { file: "src/crypto/threshold/mlDsa.ts", what: "threshold ML-DSA signing randomness (hyperball samples)", must: /const rnd = secureRandomBytes\(m \* 8\);/ },
+  { file: "src/crypto/threshold/mlDsa.ts", what: "threshold ML-DSA dealer: each set's secret seed", must: /const seed = secureRandomBytes\(64\);/ },
 ];
 
 describe("the secret-making call sites draw from the secure source", () => {

@@ -27,7 +27,7 @@ export const ENROLMENT_KIND = "notary_enrolment";
 export const TERMS_SCHEMAS = ["kit11.approval-terms/v1", "kit11.approval-terms/v2"] as const;
 const COMPANY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
-const passkeySchema = z.object({
+export const passkeySchema = z.object({
   credential_id: z.string().regex(B64URL).max(512),
   alg: z.enum(PASSKEY_ALGS),
   spki: z.string().regex(B64URL).max(4096),
@@ -50,7 +50,7 @@ const policySchema = z.object({
   max_window_hours: z.string().regex(/^([1-9]\d{0,2})$/),
 }).strict();
 
-const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
+export const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
 const notarySchema = z.object({
   name: z.string().regex(NAME),
   key_id: z.string().regex(/^[0-9a-f]{16}$/),
@@ -66,8 +66,42 @@ const tierSchema = z.object({
   k: z.enum(["1", "2", "3", "4", "5"]),
   from: z.array(z.string().regex(NAME)).min(1).max(5),
 }).strict();
-const quorumSchema = z.object({ notaries: z.array(notarySchema).min(1).max(5), tiers: z.array(tierSchema).min(1).max(4) }).strict();
+// Partner notaries (docs/security/partner-notaries.md): notaries run by independent organisations (a bank, a payment
+// partner), each pinned by its own hybrid key, its operator and the opaque tenant reference it knows the company by.
+// A partner tier asks, above its threshold, for k DISTINCT OPERATORS among the partners it names, on top of the owner
+// notaries' tier. This notary records the section with the rest of the policy and never counts it: Purser's guard does
+// (src/notary/partners.ts). A partner notary itself never sees this document (partner.ts holds what it does see).
+export const OPERATOR = /^[a-z0-9][a-z0-9.-]{0,62}$/;
+export const TENANT_REF = /^[0-9a-f]{32}$/;
+const partnerNotarySchema = z.object({
+  name: z.string().regex(NAME),
+  /** Who runs it: two keys of one operator count once. Never "owner": the owner's notaries are the tier above. */
+  operator: z.string().regex(OPERATOR),
+  key_id: z.string().regex(/^[0-9a-f]{16}$/),
+  ed25519: z.string().regex(B64URL).max(64),
+  ml_dsa_65: z.string().regex(B64URL).max(3000),
+  /** The opaque reference the partner knows this company by (random, one per partner): never the company's id. */
+  tenant: z.string().regex(TENANT_REF),
+  /** SHA-256 of the partner's own enrolment (the minimal document it holds, partner.ts), as the CFO signed it. */
+  enrolment_sha256: z.string().regex(HEX64),
+  /** "revoked": kept so the key can never come back; it counts for nothing. */
+  status: z.enum(["active", "revoked"]),
+}).strict();
+const partnerTierSchema = z.object({
+  above: z.string().regex(MONEY),
+  /** How many DISTINCT OPERATORS of `from` must co-sign. */
+  k: z.enum(["1", "2", "3"]),
+  from: z.array(z.string().regex(NAME)).min(1).max(8),
+}).strict();
+const partnersSchema = z.object({
+  notaries: z.array(partnerNotarySchema).min(1).max(8),
+  tiers: z.array(partnerTierSchema).min(1).max(4),
+  /** How long after the policy that first names a partner key counts before that key counts (at least 24). */
+  cooling_off_hours: z.string().regex(/^[1-9]\d{1,2}$/),
+}).strict();
+const quorumSchema = z.object({ notaries: z.array(notarySchema).min(1).max(5), tiers: z.array(tierSchema).min(1).max(4), partners: partnersSchema.optional() }).strict();
 export type Tier = z.infer<typeof tierSchema>;
+export type Partners = z.infer<typeof partnersSchema>;
 
 export const enrolmentSchema = z.object({
   schema: z.enum(TERMS_SCHEMAS),
@@ -136,6 +170,36 @@ export function quorumProblem(q: Enrolment["quorum"]): string | null {
     if (new Set(t.from).size !== t.from.length || t.from.some((n) => !names.has(n))) return "a tier names a notary twice, or one that is not pinned";
     if (Number(t.k) > t.from.length) return "a tier asks for more notaries than it names";
   }
+  return q.partners ? partnersProblem(q.partners, q.notaries) : null;
+}
+
+/**
+ * Why a partner section is not well formed, or null (Purser checks the same: src/notary/partners.ts): names unique and
+ * not an owner notary's, key material pinned once across owners and partners, key ids derived from the keys, no
+ * partner operated by "owner", one tenant reference per partner, tiers rising, each tier's k within the DISTINCT
+ * OPERATORS it names (two keys of one operator count once), a cooling-off of 24 to 720 hours.
+ */
+export function partnersProblem(p: Partners, owners: { name: string; key_id: string; ed25519: string; ml_dsa_65: string }[]): string | null {
+  const all = [...owners, ...p.notaries];
+  if (new Set(all.map((n) => n.name)).size !== all.length) return "a partner notary is named twice, or as an owner notary";
+  if (new Set(all.map((n) => n.ed25519)).size !== all.length || new Set(all.map((n) => n.ml_dsa_65)).size !== all.length || new Set(all.map((n) => n.key_id)).size !== all.length) return "a partner notary's key is pinned twice, or is an owner notary's";
+  for (const n of p.notaries) {
+    const ed = Buffer.from(n.ed25519, "base64url"), ml = Buffer.from(n.ml_dsa_65, "base64url");
+    if (ed.length !== 32 || ml.length !== 1952) return `${n.name}'s keys are not an Ed25519 and an ML-DSA-65 public key`;
+    if (sha256Hex(Buffer.concat([ed, ml])).slice(0, 16) !== n.key_id) return `${n.name}'s key id is not the one its keys give`;
+    if (n.operator === "owner") return `${n.name}: a partner notary is run by someone other than the owner`;
+  }
+  if (new Set(p.notaries.map((n) => n.tenant)).size !== p.notaries.length) return "two partner notaries share a tenant reference";
+  const hours = Number(p.cooling_off_hours);
+  if (hours < 24 || hours > 720) return "a partner's cooling-off is 24 to 720 hours";
+  const byName = new Map(p.notaries.map((n) => [n.name, n]));
+  let last = -1n;
+  for (const t of p.tiers) {
+    if (cents(t.above) <= last) return "the partner tiers must rise strictly";
+    last = cents(t.above);
+    if (new Set(t.from).size !== t.from.length || t.from.some((n) => !byName.has(n))) return "a partner tier names a partner twice, or one that is not pinned";
+    if (Number(t.k) > new Set(t.from.map((n) => byName.get(n)!.operator)).size) return "a partner tier asks for more distinct operators than it names";
+  }
   return null;
 }
 
@@ -153,8 +217,13 @@ export function tierFor(e: Enrolment, amountCents: bigint): Tier | null {
  * half alone approves. ok with the people, or why not.
  */
 export function approvedBy(trusted: Enrolment, hashHex: string, assertions: Assertion[]): { ok: true; people: string[] } | { ok: false; reason: string } {
+  return passkeysApprove(trusted.passkeys, trusted.policy.min_people, hashHex, assertions);
+}
+
+/** approvedBy's rule over any pinned passkeys and people count (a partner's enrolment holds its own, partner.ts). */
+export function passkeysApprove(passkeys: readonly PinnedPasskey[], minPeople: "1" | "2", hashHex: string, assertions: Assertion[]): { ok: true; people: string[] } | { ok: false; reason: string } {
   if (assertions.length === 0) return { ok: false, reason: "no passkey signature was sent" };
-  const pinned = new Map<string, PinnedPasskey>(trusted.passkeys.map((k) => [k.credential_id, k]));
+  const pinned = new Map<string, PinnedPasskey>(passkeys.map((k) => [k.credential_id, k]));
   const people = new Set<string>();
   const seen = new Set<string>();
   let pq = false, classical = false;
@@ -168,7 +237,7 @@ export function approvedBy(trusted: Enrolment, hashHex: string, assertions: Asse
     people.add(key.person);
     if (key.alg === "ES256") classical = true; else pq = true;
   }
-  if (people.size < Number(trusted.policy.min_people)) return { ok: false, reason: `needs ${trusted.policy.min_people} different people's passkeys, and ${people.size} signed` };
-  if (trusted.passkeys.some((k) => k.alg !== "ES256") && !(pq && classical)) return { ok: false, reason: "the company has a post-quantum passkey: both the ML-DSA leg and the ES256 leg must sign" };
+  if (people.size < Number(minPeople)) return { ok: false, reason: `needs ${minPeople} different people's passkeys, and ${people.size} signed` };
+  if (passkeys.some((k) => k.alg !== "ES256") && !(pq && classical)) return { ok: false, reason: "the company has a post-quantum passkey: both the ML-DSA leg and the ES256 leg must sign" };
   return { ok: true, people: [...people].sort() };
 }

@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Notary N2 on Purser OS (appliance/CONTRACT.md §3; docs/security/linux-node.md, "Notary N2 on Purser OS"). The same
+# notary as N1 with its own key pair, reached only through its OUTBOUND link to the hub in N1's process
+# (notary/src/dialout.ts): it dials out, so nothing on this machine listens, and SocketBindDeny=any below makes sure it
+# cannot. Test money only.
+#
+# Keys: two systemd credentials sealed to the TPM 2.0 and the host key, bound to the owner's signed PCR 11 policy
+# (+ PCR 7 in dedicated mode), made once by purser-notary-n2-keys.service or purser-firstboot (notary-n2 --init).
+# systemd decrypts them at start into the unit's private credentials directory; ExecStartPre copies them into the
+# RuntimeDirectory (tmpfs, 0600) where the notary reads them; at stop both are gone. A boot the owner did not sign
+# cannot decrypt them, and then N2 does not start (purser-health-check sees it and the slot is not blessed).
+#
+# Network: IPAddressDeny=any; notary-n2 --configure-link writes a drop-in that allows the hub's one address, and the
+# firewall (purser-notary-link-firewall.service) lets this unit's user reach that address and port only.
+
+[Unit]
+Description=Purser notary N2 (outbound link to N1; test money only)
+Documentation=https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/linux-node.md
+Requires=purser-notary-n2-keys.service
+After=network-online.target purser-notary-n2-keys.service purser-notary-link-firewall.service purser-firstboot.service
+Wants=network-online.target purser-notary-link-firewall.service
+ConditionPathExists=/etc/purser/notary-link.conf
+
+[Service]
+Type=exec
+User=purser-notary
+Group=purser-notary
+Environment=NODE_ENV=production
+Environment=NOTARY_KEYS_DIR=%t/purser-notary
+Environment=NOTARY_DATA_DIR=%S/purser/notary
+Environment=NOTARY_DIALOUT_CONF=/etc/purser/notary-link.conf
+Environment=NOTARY_STATUS_FILE=%t/purser-notary/link.json
+LoadCredentialEncrypted=notary-ed25519.pem:/etc/credstore.encrypted/purser-notary-n2-ed25519.pem.cred
+LoadCredentialEncrypted=notary-ml-dsa-65.seed:/etc/credstore.encrypted/purser-notary-n2-ml-dsa-65.seed.cred
+ExecStartPre=/usr/bin/install -m 0600 -T %d/notary-ed25519.pem %t/purser-notary/notary-ed25519.pem
+ExecStartPre=/usr/bin/install -m 0600 -T %d/notary-ml-dsa-65.seed %t/purser-notary/notary-ml-dsa-65.seed
+# --jitless (in notary-n2 --run): V8 makes no machine code at run time, so MemoryDenyWriteExecute= holds.
+ExecStart=/usr/libexec/purser/notary-n2 --run
+Restart=on-failure
+RestartSec=10s
+StateDirectory=purser/notary
+StateDirectoryMode=0700
+RuntimeDirectory=purser-notary
+RuntimeDirectoryMode=0700
+UMask=0077
+
+# Sandbox (systemd.exec(5), systemd.resource-control(5)).
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+PrivateIPC=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+IPAddressDeny=any
+SocketBindDeny=any
+DevicePolicy=closed
+KeyringMode=private
+RemoveIPC=yes
+
+[Install]
+WantedBy=multi-user.target

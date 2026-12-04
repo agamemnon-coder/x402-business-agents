@@ -5,6 +5,9 @@
 // Elsewhere, and for a high-risk payment's security key, the passkey signs as before and the card says so. The engine
 // hands each waiting payment's dialog (ProposalView.spc: payee, total, instrument, our own icon) with its challenge.
 //
+// With the hybrid post-quantum approval (./pqHybridUi.ts): a key with a worker leg never signs through the payment dialog
+// (it gives no PRF output), and a new approval passkey is still made with the PRF extension (spcCreate keeps it).
+//
 // Kept in its own file so the console's script (cloud/src/console.ts) changes in three calls only: approvalCredential
 // for a payment's signature (the payment card and Pay all ready), spcCreate for a new approval passkey, spcLine for the
 // card's words. The console's CSP is unchanged; its permissions policy allows the Payment Request API for this site.
@@ -23,11 +26,13 @@ function spcReady(){
 // How a payment's approval is signed here: 'spc' (the browser's dialog), 'passkey' (the passkey alone, labelled),
 // 'needed' (the company requires the browser's dialog and this browser has none), or 'none' (not a payment it can show).
 async function spcMode(p,allow){if(!p||!p.spc||!allow||!allow.length)return 'none';const ok=!spcDeclined.has(p.id)&&await spcReady();return ok?'spc':p.spc.required?'needed':'passkey'}
-// The signature of an approval: through the browser's payment dialog where it can, else the passkey's. allow: the keys that may sign.
-async function approvalCredential(p,allow,securityKey){
-  const mode=securityKey?'none':await spcMode(p,allow);
+// The signature of an approval: through the browser's payment dialog where it can, else the passkey's. allow: the keys
+// that may sign. direct: a security key, or a key with a post-quantum worker leg (its PRF output only comes through
+// WebAuthn, never through the payment dialog): always the passkey's own ceremony. extensions: the PRF request, if any.
+async function approvalCredential(p,allow,direct,extensions){
+  const mode=direct?'none':await spcMode(p,allow);
   if(mode==='needed')throw new Error(t('cs.spc.needed'));
-  if(mode!=='spc')return navigator.credentials.get({publicKey:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:allow,userVerification:'required',timeout:120000}});
+  if(mode!=='spc')return navigator.credentials.get({publicKey:Object.assign({challenge:fromB64u(p.challenge),rpId:CFG.rpId,allowCredentials:allow,userVerification:'required',timeout:120000},extensions?{extensions}:{})});
   const s=p.spc;
   try{const req=new PaymentRequest([{supportedMethods:'secure-payment-confirmation',data:{challenge:fromB64u(p.challenge),rpId:CFG.rpId,credentialIds:allow.map((a)=>a.id),payeeName:s.payeeName,instrument:{displayName:s.displayName,icon:s.icon,iconMustBeShown:true},timeout:120000}}],{total:{label:'Total',amount:{currency:s.currency,value:s.value}}});
     const r=await req.show();try{await r.complete('success')}catch(e){}return r.details}

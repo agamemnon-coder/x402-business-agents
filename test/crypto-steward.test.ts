@@ -13,7 +13,7 @@ import { openDb } from "../src/db/open.js";
 import { looksLikeKeyMaterial, stewardAgentInput, stripKeyMaterial } from "../src/crypto/steward/agentInput.js";
 import { keepKnown, STEWARD_MODEL, writeBriefing } from "../src/crypto/steward/briefing.js";
 import {
-  gatherFacts, identityKeyFacts, readCheckpointChain, readCheckpointKeysAnswer, readOsv, type CbomAsset, type KeyFact, type LibraryFact, type StewardFacts, type TlsFact,
+  gatherFacts, identityKeyFacts, readCbom, readCheckpointChain, readCheckpointKeysAnswer, readOsv, type CbomAsset, type KeyFact, type LibraryFact, type StewardFacts, type TlsFact,
 } from "../src/crypto/steward/facts.js";
 import { buildReport, computeFindings, formatReport, transitionStage, type StewardReport } from "../src/crypto/steward/findings.js";
 import { KEY_RULES, LIBRARY_RULES, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE } from "../src/crypto/steward/policy.js";
@@ -121,7 +121,7 @@ describe("findings from facts (deterministic, no model)", () => {
     expect(computeFindings(facts({ tls: tls.map((t) => ({ ...t, at: ago(1, after) })) }, after), after).find((x) => x.kind === "tls-p256-ca")).toMatchObject({ severity: "critical" });
     // A chain without a P-256 CA key, or none recorded, gives no such finding.
     expect(computeFindings(facts(), NOW).some((x) => x.kind === "tls-p256-ca")).toBe(false);
-    expect(POLICY_VERSION).toMatch(/^purser\.crypto-policy\/v2 /);
+    expect(POLICY_VERSION).toMatch(/^purser\.crypto-policy\/v3 /);
   });
 
   it("the policy's dates: 112-bit RSA acceptable to the end of 2030, deprecated from 2031 (high), disallowed from 2036 (critical)", () => {
@@ -187,6 +187,32 @@ describe("findings from facts (deterministic, no model)", () => {
   });
 });
 
+describe("families on the switch, and how our hosts are authenticated (4 Dec 2026)", () => {
+  it("a family the code knows and the switch leaves off is an info finding with why; an enabled one is none", async () => {
+    const { readFamilies } = await import("../src/crypto/familyStatus.js");
+    const families = readFamilies();
+    expect(families.find((f) => f.scheme === "artifact-signature:hss-lms-sha256")).toMatchObject({ enabled: true, unavailable: null });
+    const off = computeFindings(facts({ families }), NOW).filter((f) => f.kind === "pq-family-disabled");
+    expect(off.map((f) => f.id).sort()).toEqual([
+      "pq-family-disabled:anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1",
+      "pq-family-disabled:artifact-signature:fn-dsa-512",
+      "pq-family-disabled:pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1",
+    ]);
+    for (const f of off) expect(f).toMatchObject({ severity: "info", proposal: { action: "recheck-pq-family" }, evidence: expect.arrayContaining([expect.stringMatching(/^why: .*(FIPS 206|FIPS 207)/)]) });
+    expect(computeFindings(facts(), NOW).some((f) => f.kind === "pq-family-disabled")).toBe(false); // not read: no finding
+  });
+
+  it("our hosts' classical server authentication is one info finding for all of them, never one per host", () => {
+    const auth = { result: "classical" as const, leafKey: "EC P-256", leafSignature: "ecdsa-with-SHA384" };
+    const tls = freshTls().map((t) => (TLS_RULES.ownHosts.includes(t.host as never) ? { ...t, auth } : t));
+    const f = computeFindings(facts({ tls }), NOW);
+    expect(f.filter((x) => x.kind === "tls-classical-auth")).toEqual([expect.objectContaining({ id: "tls-classical-auth:own-hosts", severity: "info", subject: "TLS server authentication (our hosts)", proposal: expect.objectContaining({ action: "plan-pq-certificates" }) })]);
+    expect(f.some((x) => TLS_RULES.ownHosts.includes(x.subject as never))).toBe(false);
+    const pq = tls.map((t) => (t.auth ? { ...t, auth: { ...auth, result: "mtc" as const } } : t));
+    expect(computeFindings(facts({ tls: pq }), NOW).some((x) => x.kind === "tls-classical-auth")).toBe(false);
+  });
+});
+
 describe("the repository's own facts", () => {
   it("reads the CBOM, the recorded TLS measurements, the transparency key and the crypto libraries, offline", () => {
     const f = gatherFacts();
@@ -236,6 +262,41 @@ describe("the repository's own facts", () => {
     expect(answer).toEqual([{ kind: "checkpoint", keyId: "dddddddddddddddd", algorithm: "Ed25519 + ML-DSA-65", firstSeen: ago(380), retired: false, source: "keys.json" }]);
     expect(JSON.stringify(answer)).not.toContain(pub);
     expect(computeFindings(facts({ keys: answer }), NOW).map((f) => f.id)).toEqual(["key-over-age:checkpoint:dddddddddddddddd"]);
+  });
+});
+
+describe("experimental algorithms: listed, off, and named when turned on", () => {
+  const FRODO = "crypto/algorithm/frodokem-976-shake";
+  const SWITCH = "pq-encryption-suite:purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1";
+
+  it("reads FrodoKEM from the committed CBOM as experimental and off: an info finding, never a quantum-vulnerable one", () => {
+    const f = gatherFacts();
+    const frodo = f.cbom.assets.find((a) => a.ref === FRODO)!;
+    expect(frodo).toMatchObject({ primitive: "kem", quantumCategory: 3, experimental: { killSwitch: SWITCH, enabled: false } });
+    expect(frodo.experimental!.why).toMatch(/ISO standard, not a NIST one/);
+    const mine = computeFindings(facts({ cbom: { source: "c", assets: [frodo] } }), NOW);
+    expect(mine.map((x) => [x.id, x.kind, x.severity, x.proposal.action])).toEqual([[`experimental-asset:${FRODO}`, "experimental-asset", "info", "review-experimental"]]);
+    expect(mine[0]!.evidence.join(" ")).toMatch(/not listed, so off \(fail closed\)/);
+  });
+
+  it("is medium, with how to turn it off, once the switch lists it", () => {
+    const on = asset({ ref: FRODO, name: "FrodoKEM-976-SHAKE", primitive: "kem", classicalBits: 192, quantumCategory: 3, experimental: { why: "x", killSwitch: SWITCH, enabled: true } });
+    const [f] = computeFindings(facts({ cbom: { source: "c", assets: [on] } }), NOW);
+    expect([f!.severity, f!.title]).toEqual(["medium", `Experimental FrodoKEM-976-SHAKE is turned ON (${SWITCH}): confirm it is meant to be`]);
+    expect(f!.proposal.steps.join(" ")).toContain(`PURSER_CRYPTO_DISABLE=${SWITCH}`);
+  });
+
+  it("treats an experimental asset whose kill-switch line does not say it is off as on, and warns", () => {
+    const d = tmp();
+    const comp = (killSwitch: string) => ({ "bom-ref": FRODO, name: "FrodoKEM-976-SHAKE", cryptoProperties: { assetType: "algorithm", algorithmProperties: { primitive: "kem", nistQuantumSecurityLevel: 3 } }, properties: [{ name: "purser:status", value: "experimental: test" }, { name: "purser:kill-switch", value: killSwitch }] });
+    writeFileSync(join(d, "cbom.json"), JSON.stringify({ bomFormat: "CycloneDX", components: [comp(`${SWITCH} (not listed: off; x)`), comp("made-up-kind:x (unclear)"), comp("garbage")] }));
+    const read = readCbom(join(d, "cbom.json"), d).assets;
+    expect(read.map((a) => a.experimental)).toEqual([
+      { why: "test", killSwitch: SWITCH, enabled: false },
+      { why: "test", killSwitch: "made-up-kind:x", enabled: true },
+      { why: "test", killSwitch: "(none named)", enabled: true },
+    ]);
+    expect(computeFindings(facts({ cbom: { source: "c", assets: read } }), NOW).map((f) => f.severity)).toEqual(["medium", "medium", "info"]);
   });
 });
 

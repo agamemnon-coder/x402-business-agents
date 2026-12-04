@@ -13,6 +13,7 @@ computed from one is marked "computed". Nothing was measured on hardware.*
 | ML-DSA-65 signing | Smaller signatures (3309 bytes) | `m4f`: 6.19 M cycles average (26.0 M max), 68,872 bytes; `m4fstack`: 24.4 M cycles, 6,616 bytes |
 | Key generation from a 32-byte seed | RFC 9964 stores the seed; the expanded key exists only for one signature | ML-DSA-87 `m4f`: 4.28 M cycles, 97,688 bytes; `m4fstack`: 4,408 bytes |
 | SLH-DSA verification at boot | Firmware signatures (FIPS 205) | SPHINCS+-SHA2-192s-simple (`clean`): 13.5 M cycles, 3,700 bytes |
+| HSS/LMS verification at boot (4 Dec 2026) | The second firmware signature, beside SLH-DSA (RFC 8554, SP 800-208; context `purser.key-firmware/v1`, `scripts/lms-sign.ts`): both must verify | Purser's set (two levels of H10/W4) is at most about 2,100 SHA-256 compressions per signature (per level: 67 chains of up to 15 steps, the 2 KB public-key hash, 10 path nodes), a few ms on a Cortex-M33, a 60-byte key and a 5,076-byte signature: verify-only on the device, the stateful signing stays on the owner's offline machine. Not measured on hardware |
 | ES256 | The classical leg and attestation | In the secure element |
 | A trusted path to screen, sensor and switch | What you see is what you sign | Peripherals assignable to the secure world |
 | USB full speed or better, NFC, BLE | The three transports | - |

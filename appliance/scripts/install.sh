@@ -12,23 +12,24 @@
 #               no existing partition is moved, resized or formatted. Shrink Windows from Windows first (Disk
 #               Management), suspend BitLocker, back the GPT up (--gpt-backup, refused inside the disk being changed).
 #
-# Before anything is written, the release is verified: SLH-DSA over SHA256SUMS (the committed public key), then every
+# Before anything is written, the release is verified: SLH-DSA over SHA256SUMS (the committed public key), HSS/LMS too
+# once its key is pinned (appliance/pins/appliance-hss-key.pub), then every
 # file's SHA-256, and the manifest must not be DEV, dirty or placeholder. The state partition is NOT made here: the
 # initrd makes it at the first boot of the installed system, so it is sealed to the TPM in the installed boot chain,
 # not the live USB's.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
-need systemd-repart sfdisk sgdisk zstd jq node efibootmgr findmnt lsblk
+need systemd-repart sfdisk sgdisk zstd jq efibootmgr findmnt lsblk sha256sum
 
 mode="" disk="" release="" sbauth="" gptbackup=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --mode) mode="${2:?}"; shift 2 ;;
         --disk) disk="${2:?}"; shift 2 ;;
-        --release) release="${2:?}"; shift 2 ;;
-        --sb-auth) sbauth="${2:?}"; shift 2 ;;
-        --gpt-backup) gptbackup="${2:?}"; shift 2 ;;
+        --release) release="$(abspath "${2:?}")"; shift 2 ;;
+        --sb-auth) sbauth="$(abspath "${2:?}")"; shift 2 ;;
+        --gpt-backup) gptbackup="$(abspath "${2:?}")"; shift 2 ;;
         *) die "unknown option $1" ;;
     esac
 done
@@ -39,15 +40,9 @@ case "$mode" in dedicated|dual-boot) ;; *) die "--mode dedicated|dual-boot is re
 for f in PK.auth KEK.auth db.auth; do [ -s "$sbauth/$f" ] || die "--sb-auth: $sbauth/$f is missing (appliance/KEYS.md, part 3)"; done
 findmnt -rno SOURCE | grep -q "^$disk" && die "$disk has mounted partitions: boot the Fedora live USB, not the installed system"
 
-# 1. The release is the owner's, unchanged, and a release build.
-(cd "$REPO_DIR" && node scripts/appliance-pq-sign.ts verify "$release/SHA256SUMS" "$release/SHA256SUMS.slh-dsa.sig" \
-    --key "$APPLIANCE_DIR/pins/appliance-release-key.pub") || die "the release's post-quantum signature does not verify"
-(cd "$release" && sha256sum --strict --check --quiet SHA256SUMS) || die "a release file does not match SHA256SUMS"
-manifest="$(find "$release" -maxdepth 1 -name 'purser-appliance_*.image.json' | head -1)"
-jq -e '(.placeholders | not) and (.source_commit | test("-(dirty|DEV)") | not)' "$manifest" >/dev/null ||
-    die "$(basename "$manifest") is not a release build"
-version="$(jq -r .version "$manifest")"
-base="purser-appliance_$version"
+# 1. The release is the owner's, unchanged, and a release build (lib.sh verify_release; verify-release.sh runs the same
+# check on the stick before you boot the live USB).
+base="$(verify_release "$release")"
 
 # 2. The split partitions, decompressed into RAM.
 work="$(mktemp -d /run/purser-install.XXXXXX)"
@@ -93,17 +88,9 @@ fi
 # 4. The partitions, by systemd-repart: the appliance's ESP and slot A copied block for block, slot B empty. In
 # dual-boot mode the first definition matches Windows's ESP and leaves it alone, so the second makes a new one.
 defs="$work/repart.d"
-mkdir -p "$defs"
-if [ "$mode" = dual-boot ]; then
-    printf '[Partition]\nType=esp\n' >"$defs/00-windows-esp.conf"
-fi
-printf '[Partition]\nType=esp\nLabel=purser-esp\nCopyBlocks=%s\nSizeMinBytes=1G\nSizeMaxBytes=1G\n' "$work/esp.raw" >"$defs/01-purser-esp.conf"
-printf '[Partition]\nType=usr-verity-sig\nLabel=%s_verity_sig\nCopyBlocks=%s\n' "$base" "$work/usr-x86-64-verity-sig.raw" >"$defs/10-usr-verity-sig.conf"
-printf '[Partition]\nType=usr-verity\nLabel=%s_verity\nCopyBlocks=%s\nSizeMinBytes=256M\nSizeMaxBytes=256M\n' "$base" "$work/usr-x86-64-verity.raw" >"$defs/11-usr-verity.conf"
-printf '[Partition]\nType=usr\nLabel=%s\nCopyBlocks=%s\nSizeMinBytes=6G\nSizeMaxBytes=6G\n' "$base" "$work/usr-x86-64.raw" >"$defs/12-usr.conf"
-printf '[Partition]\nType=usr-verity-sig\nLabel=_empty\n' >"$defs/20-usr-verity-sig.conf"
-printf '[Partition]\nType=usr-verity\nLabel=_empty\nSizeMinBytes=256M\nSizeMaxBytes=256M\n' >"$defs/21-usr-verity.conf"
-printf '[Partition]\nType=usr\nLabel=_empty\nSizeMinBytes=6G\nSizeMaxBytes=6G\n' >"$defs/22-usr.conf"
+install_definitions "$defs" "$mode" "$base" "$work"
+state_partition_fits "$defs" "$disk" "$empty" ||
+    die "not enough free space: after the appliance's partitions, the encrypted state partition the first boot makes ($(sed -n 's/^SizeMinBytes=//p' "$APPLIANCE_DIR/mkosi.extra/usr/lib/repart.d/40-root.conf")) would not fit. Dual-boot: shrink C: by at least 32 GB in Windows' Disk Management first"
 systemd-repart --dry-run=yes --empty="$empty" --definitions="$defs" "$disk"
 read -r -p "That is the plan above. Type yes to write it: " a
 [ "$a" = yes ] || die "not confirmed"
