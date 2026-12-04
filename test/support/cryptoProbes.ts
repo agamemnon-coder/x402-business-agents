@@ -186,7 +186,7 @@ const v3 = async (): Promise<ProbeResult> => {
   }
 };
 const pqenc = (suite: string) => async (): Promise<ProbeResult> => {
-  const input = { plaintext: new TextEncoder().encode("drill"), tenant: "co_probe", purpose: "audit-pack", contentType: "text/plain", now: new Date("2026-12-04T09:00:00.000Z") };
+  const input = { plaintext: new TextEncoder().encode("drill"), tenant: "co_probe", purpose: "audit-pack" as const, contentType: "text/plain", now: new Date("2026-12-04T09:00:00.000Z") };
   const want = { tenant: "co_probe", purpose: "audit-pack" } as const;
   try {
     if (suite === SUITE_LOCAL) {

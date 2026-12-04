@@ -14,6 +14,8 @@ const APPROVER: Record<ProposalAction, string> = {
   "add-pq-tls-host": APPROVED_BY.pr, "track-outside-party": APPROVED_BY.ownerPartner, "ask-partner-for-ml-kem": APPROVED_BY.ownerPartner,
   "rotate-key": APPROVED_BY.ownerRotates, "measure-key-ages": APPROVED_BY.ownerCommand, "check-advisories": APPROVED_BY.ownerCommand,
   "remeasure-tls": APPROVED_BY.ownerCommand,
+  // A certificate chain with a P-256 CA key (pq-hardening-2's TLS check): the host's provider or CA changes it, at the owner's ask.
+  "replace-certificate": APPROVED_BY.ownerPartner,
 };
 
 /** Which sensor and layer a steward finding belongs to. Passkeys (ES256) are the approvals layer's; libraries the supply chain's. */
