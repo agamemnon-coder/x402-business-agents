@@ -18,8 +18,9 @@
 # refused, as no one is there to approve it. The list: Read, Glob and Grep; Edit(*), MultiEdit(*) and Write(*), which
 # pre-approve edits in the checkout only (a bare Edit would pre-approve any file on the runner), never in .git or
 # .claude (Claude Code's protected paths), node_modules, package-lock.json or .npmrc (--disallowedTools), so the
-# compiler that `npx tsc` runs is the one the lockfile names, under npm settings Claude did not write; read-only git
-# (`git diff`, `git log`, `git status`); and two fixed commands that run no code from the checkout,
+# compiler that `npx tsc` runs is the one the lockfile names, under npm settings Claude did not write; git commands:
+# none (a pre-approved `git diff` or `git log` would also accept --output=<file>, which writes any file; the action
+# brings its own git tools); and two fixed commands that run no code from the checkout,
 # `npm ci --ignore-scripts` (no lifecycle scripts) and `npx tsc --noEmit -p .`. Not `npm run lint` or the tests:
 # package.json, eslint.config.js and every test file are files Claude can edit, so running them would run whatever it
 # wrote, in the job that holds the key and the App's token. The lint and the tests run in CI on the pull request, which
@@ -112,5 +113,5 @@ jobs:
             --model claude-opus-5-5
             --max-turns 40
             --permission-mode default
-            --allowedTools "Read,Glob,Grep,Edit(*),MultiEdit(*),Write(*),Bash(npm ci --ignore-scripts),Bash(npx tsc --noEmit -p .),Bash(git diff:*),Bash(git log:*),Bash(git status)"
+            --allowedTools "Read,Glob,Grep,Edit(*),MultiEdit(*),Write(*),Bash(npm ci --ignore-scripts),Bash(npx tsc --noEmit -p .)"
             --disallowedTools "WebFetch,WebSearch,Edit(node_modules/**),Edit(package-lock.json),Edit(.npmrc)"

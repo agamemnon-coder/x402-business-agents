@@ -57,8 +57,8 @@ Claude model id in the workflows or the code that is not current.
 [false-positive rules](../.github/claude-security/false-positives.txt) itself, and says what it judges vulnerable in
 one comment on the pull request, replaced on each push.
 
-- **Read-only:** Claude's job reads contents and nothing else, and Claude has `Read`, `Grep`, `Glob`, `git diff` and
-  `git log` only (`--permission-mode default`). A second job, with no model key and no checkout, alone may write to
+- **Read-only:** Claude's job reads contents and nothing else, and Claude has `Read`, `Grep` and `Glob` only, no command
+  (`--permission-mode default`): the change is written out as files before Claude runs. A second job, with no model key and no checkout, alone may write to
   the pull request: it posts the comment that [`scripts/ai-review-comment.ts`](../scripts/ai-review-comment.ts) wrote
   from Claude's structured output.
 - **Why this action (4 December 2026):** until then the review used `anthropics/claude-code-security-review`, whose
@@ -91,8 +91,8 @@ writes `@claude` in a new issue, an issue or pull request comment, or a review c
 - **What it may do without asking, and nothing else:** `--permission-mode default`, so a call outside this list is
   refused. It reads (`Read`, `Glob`, `Grep`) and edits files in the checkout (`Edit(*)`, `MultiEdit(*)`, `Write(*)`:
   the checkout only, never `.git` or `.claude`, and never `node_modules`, `package-lock.json` or `.npmrc`, so the
-  compiler `npx tsc` runs is the one the lockfile names). It runs read-only git (`git diff`, `git log`, `git status`)
-  and two fixed commands that run no code from the checkout, `npm ci --ignore-scripts` (no lifecycle scripts) and
+  compiler `npx tsc` runs is the one the lockfile names). It runs no git command (`git diff` and `git log` take `--output=<file>`, which writes any file;
+  the action brings its own git tools) and two fixed commands that run no code from the checkout, `npm ci --ignore-scripts` (no lifecycle scripts) and
   `npx tsc --noEmit -p .`. Not `npm run lint` or the tests: `package.json`, `eslint.config.js` and the test files are
   files Claude can edit, so running them would run whatever it wrote, in the job that holds the key and the App's
   token. The lint and the tests run in CI on the pull request, which holds no secret. No web: `WebFetch` and

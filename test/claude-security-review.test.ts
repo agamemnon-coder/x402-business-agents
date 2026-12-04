@@ -62,7 +62,11 @@ describe("the AI security review", () => {
     expect(claude.with?.anthropic_api_key).toBe("${{ secrets.KIT11_ANTHROPIC_API_KEY }}");
     expect(claude.with?.display_report).toBe("false");
     expect(claude.with?.show_full_output).toBeUndefined();
-    expect(args).toContain('--allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*)"\n');
+    // No command at all: the change is written out as files before Claude runs (a pre-approved git diff or git log
+    // would accept --output=<file> and could overwrite the comment script that runs after Claude in this job).
+    expect(args).toContain('--allowedTools "Read,Grep,Glob"\n');
+    expect(args).toMatch(/--disallowedTools Bash,/);
+    expect(text).toContain("git diff HEAD^1 HEAD > .pr-change/change.diff");
     expect(args).toContain("--permission-mode default\n");
     const denied = /--disallowedTools (\S+)/.exec(args)![1]!.split(",");
     for (const t of ["Edit", "MultiEdit", "Write", "NotebookEdit", "WebFetch", "WebSearch"]) expect(denied).toContain(t);
@@ -79,7 +83,7 @@ describe("the AI security review", () => {
     for (const f of [SCAN, FALSE_POSITIVES, "CLAUDE.md"]) expect({ f, named: prompt.includes(f), there: existsSync(f) }).toEqual({ f, named: true, there: true });
     const scan = readFileSync(SCAN, "utf8");
     for (const w of ["terms_sha256", "request id", "tenant", "passkey", "webhook"]) expect(scan).toContain(w);
-    expect(prompt).toContain("`git diff HEAD^1 HEAD`");
+    expect(prompt).toContain("`.pr-change/change.diff`");
     expect(prompt).toContain("Apply the false-positive rules yourself");
     expect(prompt).toContain("false_positives_dropped");
     expect(prompt.replace(/\s+/g, " ")).toContain("Leave out docs/assets, docs/evidence, docs/runs, node_modules and fuzz/corpus");

@@ -14,7 +14,7 @@
 # claude-opus-5-5 alone, and Claude applies the false-positive rules itself and says how many candidates it dropped.
 #
 # review: reads only. Its token reads contents and nothing else, and Claude gets read-only tools (Read, Grep, Glob, and
-#         `git diff` and `git log`): no other command, no edits, no web; --permission-mode default, so a call outside
+#         the change written out as files beforehand): no command, no edits, no web; --permission-mode default, so a call outside
 #         that list is refused rather than left to auto mode's review. Bounded: claude-opus-5-5, at most 30 turns,
 #         30 minutes. scripts/ai-review-comment.ts, copied out of the checkout before Claude runs, reads Claude's
 #         structured output from the action's execution file (never from an env value: a step's env is printed in
@@ -90,6 +90,15 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/review-script"
           cp scripts/ai-review-comment.ts "$RUNNER_TEMP/review-script/ai-review-comment.ts"
+      # The change, written out before Claude runs, so Claude needs no command at all: a pre-approved `git diff` or
+      # `git log` would also accept --output=<file>, which writes any file, the comment script's copy above included.
+      - name: The change as files Claude reads (no command for Claude)
+        if: env.HAS_KEY == 'true'
+        run: |
+          # Inside the checkout, so Read reaches it with no extra directory; untracked, and Claude cannot write.
+          mkdir -p .pr-change
+          git diff --stat HEAD^1 HEAD > .pr-change/files.txt
+          git diff HEAD^1 HEAD > .pr-change/change.diff
       - name: Claude reviews the pull request's diff (read-only tools)
         id: claude
         if: env.HAS_KEY == 'true'
@@ -103,13 +112,13 @@ jobs:
             You are reviewing pull request number ${{ github.event.pull_request.number }} of the Purser repository for
             security flaws. Purser is agentic banking: Claude agents propose supplier payments, the CFO signs SHA-256 of
             the exact terms with a passkey, and the Airwallex sandbox pays. Test money only. You have read-only tools:
-            Read, Grep, Glob, and the commands `git diff` and `git log`. You cannot run other commands, change files or
-            reach the web.
+            Read, Grep and Glob. You cannot run commands, change files or reach the web.
 
             1. Read CLAUDE.md, .github/claude-security/scan-instructions.txt (what to look for first) and
                .github/claude-security/false-positives.txt (what not to report).
-            2. The checkout is GitHub's merge of the pull request into its base, so `git diff --stat HEAD^1 HEAD` lists
-               the files the pull request changes and `git diff HEAD^1 HEAD` is the change. Leave out docs/assets,
+            2. The change is written out for you: `.pr-change/files.txt` lists the files the pull request
+               changes (git diff --stat) and `.pr-change/change.diff` is the change. The checkout is GitHub's
+               merge of the pull request into its base, so the files themselves are in the working directory. Leave out docs/assets,
                docs/evidence, docs/runs, node_modules and fuzz/corpus: generated pictures, records and corpora.
             3. Read each changed file around the change, follow the changed code to where it reaches money, another
                company's data, an approval, a webhook or a secret, and judge it against the scan instructions.
@@ -126,8 +135,8 @@ jobs:
             --model claude-opus-5-5
             --max-turns 30
             --permission-mode default
-            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*)"
-            --disallowedTools Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch
+            --allowedTools "Read,Grep,Glob"
+            --disallowedTools Bash,Edit,MultiEdit,Write,NotebookEdit,WebFetch,WebSearch
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"false_positives_dropped":{"type":"integer"},"findings":{"type":"array","items":{"type":"object","properties":{"severity":{"type":"string","enum":["critical","high","medium","low"]},"area":{"type":"string","enum":["money-path","tenant-isolation","approvals","webhooks","untrusted-text","secrets","other"]},"title":{"type":"string"},"file":{"type":"string"},"line":{"type":"integer"},"trigger":{"type":"string"},"impact":{"type":"string"},"fix":{"type":"string"}},"required":["severity","area","title","file","line","impact","fix"]}}},"required":["summary","false_positives_dropped","findings"]}'
       - name: The comment, from the structured output (each finding's file and line checked against the checkout)
         id: report

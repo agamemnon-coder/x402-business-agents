@@ -94,12 +94,11 @@ describe("@claude in issues and pull requests", () => {
       // package.json script or test file Claude could have edited itself (npm run lint, vitest); the tests and the
       // lint run in CI on the pull request, which holds no secret.
       "Bash(npm ci --ignore-scripts)", "Bash(npx tsc --noEmit -p .)",
-      // Read-only git.
-      "Bash(git diff:*)", "Bash(git log:*)", "Bash(git status)",
     ]);
     for (const t of ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash", "Bash(*)", "WebFetch", "WebSearch"]) expect({ t, allowed: allowed.includes(t) }).toEqual({ t, allowed: false });
-    // A Bash rule is a fixed command, or a prefix only for read-only git.
-    for (const a of allowed.filter((x) => x.startsWith("Bash("))) expect({ a, ok: !a.includes("*") || /^Bash\(git (diff|log):\*\)$/.test(a) }).toEqual({ a, ok: true });
+    // A Bash rule is a fixed command, never a prefix, and never git: `git diff` and `git log` take --output=<file>,
+    // which writes any file (the AI security review on #553 found it), and the action brings its own git tools.
+    for (const a of allowed.filter((x) => x.startsWith("Bash("))) expect({ a, ok: !a.includes("*") && !/^Bash\(git\b/.test(a) }).toEqual({ a, ok: true });
     expect(args).not.toMatch(/vitest|npm run/);
     // No web, and no edit of what `npx tsc` runs or the npm settings it runs under.
     const denied = /--disallowedTools "([^"]+)"/.exec(args)![1]!.split(",");
