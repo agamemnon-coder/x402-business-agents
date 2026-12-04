@@ -1,0 +1,89 @@
+{
+  "schema": "purser.compliance-map/v1",
+  "_about": "The data behind docs/security/compliance-map.md (npm run compliance-map). The requirements and Purser's controls come from the control map (src/compliance/controls.ts); this file adds, per control, the tests that check it and the records that show it ran, and the rows of the security programme of 4 December 2026 that the control map does not hold yet. test/security-program-compliance.test.ts keeps every path here pointing at a file that exists.",
+  "frameworks": ["soc2", "iso-27001", "dora", "nis2", "eu-ai-act", "psd2-sca"],
+  "controls": {
+    "PC-01": { "tests": ["test/approvals.test.ts", "test/passkey-verifier.test.ts", "test/execution-signature-refusals.test.ts"], "evidence": ["docs/runs/2026-11-26-stop-at-rail-live.md"] },
+    "PC-02": { "tests": ["test/execution-signature.test.ts", "test/tamper-matrix.test.ts", "test/ledger-tamper-gate.test.ts"], "evidence": ["docs/evidence/tamper-matrix.md"] },
+    "PC-03": { "tests": ["test/policy-versions.test.ts", "test/policy-rules.test.ts"], "evidence": [] },
+    "PC-04": { "tests": ["test/policy-sod.test.ts", "test/agent-pause.test.ts"], "evidence": [] },
+    "PC-05": { "tests": ["test/policy-sod.test.ts", "test/four-eyes.test.ts", "test/second-key.test.ts"], "evidence": [] },
+    "PC-06": { "tests": ["test/freeze.test.ts", "test/cloud-emergency-stop.test.ts", "test/stop-mid-execution.test.ts"], "evidence": ["docs/runs/2026-11-26-stop-at-rail-live.md", "docs/evidence/gameday-stolen-checkpoint-key-2026-12-04.json"] },
+    "PC-07": { "tests": ["test/principals.test.ts", "test/agent-tokens.test.ts"], "evidence": [] },
+    "PC-08": { "tests": ["test/agent-identity.test.ts"], "evidence": [] },
+    "PC-09": { "tests": ["test/task-mandates.test.ts", "test/task-token-payer.test.ts"], "evidence": [] },
+    "PC-10": { "tests": ["test/audit.test.ts", "test/audit-checkpoints.test.ts", "test/audit-pack.test.ts"], "evidence": ["docs/evidence/verification-2026-11-15.md"] },
+    "PC-11": { "tests": ["test/audit-report-rules.test.ts", "test/redteam-quarantine-stop.test.ts"], "evidence": [] },
+    "PC-12": { "tests": ["test/payment-rationale.test.ts", "test/cloud-invoice-rationale.test.ts"], "evidence": [] },
+    "PC-13": { "tests": ["test/anomaly-hold.test.ts", "test/fraud.test.ts", "test/injection.test.ts", "test/payee-change-refusals.test.ts"], "evidence": ["docs/evidence/gameday-prompt-injection-2026-12-04.json"] },
+    "PC-14": { "tests": ["test/airwallex-events.test.ts", "test/property-webhooks.test.ts", "test/cloud-partner-webhook-refusals.test.ts"], "evidence": ["docs/evidence/chaos-money.md"] },
+    "PC-15": { "tests": ["test/reconcile.test.ts", "test/reconcile-books.test.ts"], "evidence": [] },
+    "PC-16": { "tests": ["test/claude-reader-pdf.test.ts"], "evidence": [] },
+    "PC-17": { "tests": ["test/redact.test.ts", "test/airwallex-key-scopes.test.ts", "test/security-program-recovery.test.ts"], "evidence": [] },
+    "PC-18": { "tests": ["test/data-classification.test.ts"], "evidence": [], "documentation_only": true },
+    "PC-19": { "tests": ["test/redteam-api.test.ts", "test/tamper-matrix.test.ts", "test/fuzz.test.ts", "test/chaos-money.test.ts", "test/evals.test.ts"], "evidence": ["docs/evidence/redteam-api.md", "docs/evidence/fuzzing.md", "docs/evidence/chaos-money.md"] },
+    "PC-20": { "tests": ["test/compliance-docs.test.ts"], "evidence": [], "documentation_only": true },
+    "PC-21": { "tests": ["test/ci-workflows.test.ts"], "evidence": [] },
+    "PC-22": { "tests": ["test/dashboard.test.ts", "test/ai-marking-pages.test.ts"], "evidence": [] },
+    "PC-23": { "tests": ["test/threat-model-gate.test.ts", "test/zero-trust.test.ts"], "evidence": ["docs/zero-trust/report.json"], "documentation_only": true },
+    "PC-24": { "tests": ["test/cloud-roles.test.ts", "test/compliance-docs.test.ts"], "evidence": [], "documentation_only": true },
+    "PC-25": { "tests": ["test/passkey-ledger.test.ts", "test/passkey-reverify-and-key-refusals.test.ts", "test/device-bound-keys.test.ts"], "evidence": ["docs/evidence/gameday-lost-passkey-2026-12-04.json"] },
+    "PC-26": { "tests": ["test/passkey-resend-and-rejection.test.ts"], "evidence": [] },
+    "PC-27": { "tests": ["test/compliance-docs.test.ts"], "evidence": [], "documentation_only": true },
+    "PC-28": { "tests": ["test/compliance-docs.test.ts"], "evidence": [], "documentation_only": true },
+    "PC-29": { "tests": ["test/ai-incidents.test.ts", "test/compliance-docs.test.ts"], "evidence": [], "documentation_only": true },
+    "PC-30": { "tests": ["test/compliance-third-parties.test.ts"], "evidence": [] },
+    "PC-31": { "tests": ["test/compliance-retention.test.ts"], "evidence": [] },
+    "PC-32": { "tests": ["test/ci-workflows.test.ts", "test/sbom-guard.test.ts"], "evidence": ["docs/evidence/release-v1.2.0.json"] },
+    "PC-33": { "tests": ["test/asvs-l2.test.ts", "test/security-headers.test.ts"], "evidence": ["docs/evidence/dast-zap-2026-11-19.md"] },
+    "PC-35": { "tests": ["test/compliance-gdpr.test.ts", "test/privacy-docs.test.ts"], "evidence": [] },
+    "PC-36": { "tests": ["test/ai-marking-pages.test.ts", "test/cloud-ask.test.ts"], "evidence": [] },
+    "PC-37": { "tests": ["test/compliance-templates.test.ts"], "evidence": [], "documentation_only": true },
+    "PC-38": { "tests": ["test/compliance-templates.test.ts"], "evidence": [], "documentation_only": true }
+  },
+  "programme": [
+    {
+      "id": "SP-1", "name": "Vulnerability disclosure programme",
+      "does": "A published policy: scope, rules for testing, the disclose.io safe harbour, service levels, and the path from a private report to a private advisory, a fix and a published advisory; security.txt on both test sites.",
+      "code": ["src/lib/securityTxt.ts", "src/domainCheck/securityTxt.ts"], "docs": ["docs/security/disclosure-policy.md", "SECURITY.md"],
+      "tests": ["test/security-txt.test.ts", "test/security-program-domain.test.ts"], "evidence": [],
+      "rows": [
+        { "framework": "nis2", "clause": "Art. 21(2)(e)", "requirement": "Vulnerability handling and disclosure.", "status": "partly", "why": "policy and channel in place; no report has come through it, so the service levels are not yet measured" },
+        { "framework": "iso-27001", "clause": "A.8.8", "requirement": "Management of technical vulnerabilities, including those reported from outside.", "status": "partly", "why": "the outside-report path is written; no report yet, one maintainer to triage" }
+      ]
+    },
+    {
+      "id": "SP-2", "name": "Game days: scripted incident drills",
+      "does": "Five scripted, offline drills inject a fault into a throwaway world, check that the expected refusals and alerts fire, time containment and write a scored record.",
+      "code": ["src/gameday/drill.ts", "src/gameday/run.ts", "src/cli/gameday.ts"], "docs": ["docs/security/gamedays.md", "docs/security/runbooks/stolen-checkpoint-key.md"],
+      "tests": ["test/security-program-gameday.test.ts"],
+      "evidence": ["docs/evidence/gameday-stolen-checkpoint-key-2026-12-04.json", "docs/evidence/gameday-cloudflare-takeover-2026-12-04.json", "docs/evidence/gameday-prompt-injection-2026-12-04.json", "docs/evidence/gameday-lost-passkey-2026-12-04.json", "docs/evidence/gameday-quantum-break-2026-12-04.json"],
+      "rows": [
+        { "framework": "dora", "clause": "Art. 11(6)(a)", "requirement": "Test the ICT response and recovery plans at least yearly, including cyber-attack scenarios.", "status": "partly", "why": "five cyber-attack scenarios drilled offline on 4 Dec 2026, each contained; machine drills only: no drill with people, no switchover to redundant infrastructure" },
+        { "framework": "soc2", "clause": "CC7.4", "scope": "exercised", "requirement": "The incident response programme is exercised.", "status": "partly", "why": "scripted drills with records; no tabletop with the people who would respond" },
+        { "framework": "iso-27001", "clause": "A.5.24", "scope": "exercised", "requirement": "Incident management planning and preparation, with the plans exercised.", "status": "partly", "why": "runbooks per scenario, each drilled offline; not yet with people" },
+        { "framework": "nis2", "clause": "Art. 21(2)(f)", "scope": "drills", "requirement": "Procedures to assess the effectiveness of the measures.", "status": "partly", "why": "the drills score each measure; self-assessed, no independent assessment" }
+      ]
+    },
+    {
+      "id": "SP-3", "name": "Recovery keys: Shamir-split roots and the yearly drill",
+      "does": "The long-term roots are split 2 of 3 across custody categories; a yearly drill recovers each in memory to its fingerprint on record without exposing it.",
+      "code": ["src/crypto/shamir.ts", "src/cli/keySplit.ts", "src/recovery/drill.ts", "src/cli/recoveryDrill.ts"], "docs": ["docs/security/recovery-keys.md", "docs/security/key-management.md"],
+      "tests": ["test/shamir.test.ts", "test/key-split-cli.test.ts", "test/security-program-recovery.test.ts"], "evidence": [],
+      "rows": [
+        { "framework": "iso-27001", "clause": "A.8.24", "scope": "key backup", "requirement": "Key management, including the backup and recovery of keys.", "status": "partly", "why": "tools and procedure tested with made-up keys; no real root split, no drill with custodians yet" },
+        { "framework": "dora", "clause": "Art. 12(1)", "scope": "keys", "requirement": "Restoration and recovery procedures, for the cryptographic roots.", "status": "gap", "why": "the procedure and the drill exist; no recovery of a real root has been recorded" }
+      ]
+    },
+    {
+      "id": "SP-4", "name": "Domain security kit and CT watch",
+      "does": "A checker for DNSSEC, CAA, MTA-STS, TLS-RPT, DMARC, SPF, DKIM, HSTS preload and security.txt, and a Certificate Transparency watch, for the day Purser has a domain.",
+      "code": ["src/domainCheck/checks.ts", "src/domainCheck/ct.ts", "src/cli/domainCheck.ts"], "docs": ["docs/security/domain.md"],
+      "tests": ["test/security-program-domain.test.ts"], "evidence": [],
+      "rows": [
+        { "framework": "iso-27001", "clause": "A.5.14", "requirement": "Information transfer: mail sent in the organisation's name is authenticated.", "status": "gap", "why": "no domain of Purser's own yet; the records and the checker are ready" },
+        { "framework": "nis2", "clause": "Art. 21(2)(j)", "scope": "domain", "requirement": "Secured communications: the domain's mail and web transport.", "status": "gap", "why": "no domain of Purser's own yet (the workers.dev hosts are Cloudflare's)" }
+      ]
+    }
+  ]
+}
