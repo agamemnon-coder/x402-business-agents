@@ -476,6 +476,12 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       }
     }) },
     { method: "GET", path: "/v1/engine/vault", summary: "The files of the company's archive as its indexes list them: { files: [{ path, kind, bytes, sha256, added_at }] }.", need: "read", run: on(async (_c, e) => json(200, { files: await e.vaultFiles() })) },
+    { method: "GET", path: "/v1/engine/keylog", summary: "Key transparency (docs/security/key-transparency.md): the company's approver-key log, every approval key ever enrolled, replaced or revoked and what authorised it, as the engine verified it. { on, state (off, ok, or the alarm: fork, rollback, tampered, bad_head), log_id (blinded), public_keys { ed25519, ml_dsa_65 }, head (the signed tree head: Ed25519 + ML-DSA-65), keys (each with can_approve: these are all the keys that can approve for the company), unlogged (approval keys in the database that the log does not hold: they approve nothing), problems, entries, consistency, inclusion }. ?from=<size> adds the consistency proof from the head of that size a client saw before; ?credential=<id> the inclusion proof of that key's enrolment. purser-client/keylog checks all of it on the client's side. Reads only; this company's log only.", need: "read", run: on(async (c, e) => {
+      const from = c.url.searchParams.has("from") ? whole(c, "from", 0, 1_000_000, 0) : undefined;
+      const credential = c.url.searchParams.get("credential") ?? undefined;
+      if (credential !== undefined && !/^[A-Za-z0-9_-]{8,400}$/.test(credential)) throw new BadRequest("credential is a passkey's credential id (base64url)");
+      return json(200, await e.keyLog({ ...(from !== undefined ? { from } : {}), ...(credential ? { credential } : {}) }));
+    }) },
     { method: "GET", path: "/v1/engine/vault/file", summary: "One file of the archive, ?path= as the list gives it; 404 for a path the archive's index does not list.", need: "read", run: on(async (c, e) => {
       const path = c.url.searchParams.get("path") ?? "";
       const bytes = path && path.length <= 1000 ? await e.vaultFile(path) : null;

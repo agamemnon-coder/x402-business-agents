@@ -17,6 +17,7 @@ import type { CheckpointHealth } from "../../../src/audit/checkpointer.js";
 import type { PaymentDossier } from "../../../src/dossier/dossier.js";
 import type { ShadowReport } from "../../../src/shadow/replay.js";
 import type { ImportBy, ImportResult } from "../../../src/payouts/statementRecon.js";
+import type { KeyLogAnswer } from "../../../src/keylog/log.js";
 import type { ConfirmationMessage } from "../alerts.js";
 
 export type { AwxView, BankFileView, NameCheckView, PasskeyFinished };
@@ -192,6 +193,13 @@ export interface EngineApi {
    * or a key of this company), named on every audit row.
    */
   importBankStatement(xml: string, by: ImportBy): Promise<ImportResult>;
+  /**
+   * Key transparency (4 Dec; src/keylog, docs/security/key-transparency.md): the company's approver-key log as the
+   * engine verified it (state off without the cloud's log secret): every key it holds with whether it can approve,
+   * the keys active in the database that it does not hold, the signed tree head, every entry, and the proofs asked for
+   * (consistency from the head of `from` entries a client saw; inclusion of `credential`'s enrolment). Reads only.
+   */
+  keyLog(q: { from?: number; credential?: string }): Promise<KeyLogAnswer>;
 }
 
 /**
@@ -207,4 +215,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog"] as const);

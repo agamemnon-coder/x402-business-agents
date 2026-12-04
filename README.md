@@ -80,7 +80,7 @@
 
 ## The proof
 
-<a href="https://kit11.max-31b.workers.dev/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="From the records, test money: Airwallex sandbox; Alta (formerly Metal) testnet; Visa via Airi sandbox; T:0 sandbox ledger; Claude 111 decisions, live. 10,239 tests passing (20 Nov); 262 checks passed, 0 failed (20 Nov); 55 attacks on the payment path stopped, money moved in 0 (zero-trust harness, 2 Dec, test world)." width="100%"></picture></a>
+<a href="https://kit11.max-31b.workers.dev/proof"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/proof-strip-dark.svg"><img src="docs/assets/readme/proof-strip-light.svg" alt="From the records, test money: Airwallex sandbox; Alta (formerly Metal) testnet; Visa via Airi sandbox; T:0 sandbox ledger; Claude 111 decisions, live. 10,239 tests passing (20 Nov); 262 checks passed, 0 failed (20 Nov); 55 attacks on the payment path stopped, money moved in 0 (zero-trust harness, 4 Dec, test world)." width="100%"></picture></a>
 
 **Evidence wall, from the records:** 60 soak payments read back · 132 /try payouts PAID · 894 forged copies refused · 71 Airwallex endpoints live · [every figure, with its record](https://kit11.max-31b.workers.dev/proof#evidence) · [the index of /proof's figures](docs/evidence/proof-index.md)
 
@@ -368,7 +368,7 @@ Not validated with customers yet: 2 finance conversations (a CFO and a bank fina
 - **Why not an existing spend or AP tool?** They control a person with a card, or review an invoice after it is paid. Purser sits before the payment for an AI agent: code holds the agent's limit, and above it the CFO signs the exact terms, which the rail then carries.
 - **Why isn't this just Airwallex?** Purser runs on Airwallex and uses its own controls. It adds what sits on top for agents: one CFO policy across Airwallex and Alta, a passkey over the exact terms before the API call, and a hash-chained audit log.
 - **Are you ASVS Level 2 certified?** No: the document is a self-assessment, not a certification and not an audit. Claude wrote it for the maintainer from the code, and nobody independent has verified it.
-- **What does "55 attacks on the payment path stopped" mean?** The zero-trust harness, 2 Dec: our own attacks on Purser's real code, each with part of the system in the attacker's hands; rails, model and phones simulated. Each of the 55 was stopped; money moved in 0. An internal test, not an independent penetration test.
+- **What does "55 attacks on the payment path stopped" mean?** The zero-trust harness, 4 Dec: our own attacks on Purser's real code, each with part of the system in the attacker's hands; rails, model and phones simulated. Each of the 55 was stopped; money moved in 0. An internal test, not an independent penetration test.
 - **What does the one-cent test prove, and what not?** It proves that an approval signed over one set of terms is refused for any other: the amount changed by one cent after the CFO signed, refused on the signed hash before any transfer was made (test money, on /try). It does not prove who holds the passkey, that it was Face ID, or anything about a route outside Purser.
 
 Also on [/security](https://kit11.max-31b.workers.dev/security#judge-questions).

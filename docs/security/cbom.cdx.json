@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:3c058af4-fef7-5671-9fe1-eb099a9147e9",
+  "serialNumber": "urn:uuid:c2fbe970-0fc6-5137-931e-bfe700a6abd1",
   "version": 1,
   "metadata": {
     "component": {
@@ -189,6 +189,15 @@
           },
           {
             "location": "src/icc/auth.ts"
+          },
+          {
+            "location": "src/keylog/entry.ts"
+          },
+          {
+            "location": "src/keylog/log.ts"
+          },
+          {
+            "location": "src/keylog/merkle.ts"
           },
           {
             "location": "src/ledger/page.ts"
@@ -466,7 +475,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the audit log's and the ledger's hash chains, terms hashes (the passkey's challenge), checkpoint and key ids, manifests' row digests, content hashes"
+          "value": "the audit log's and the ledger's hash chains, terms hashes (the passkey's challenge), checkpoint and key ids, manifests' row digests, content hashes; the approver-key log's RFC 9162 Merkle tree (leaf 0x00, node 0x01) and its keys' fingerprints (SHA-256 of the SPKI)"
         },
         {
           "name": "purser:implementation",
@@ -882,6 +891,9 @@
             "location": "src/crypto/pqenc/hpke.ts"
           },
           {
+            "location": "src/keylog/head.ts"
+          },
+          {
             "location": "cloud/src/cardSignature.ts"
           },
           {
@@ -902,7 +914,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner"
+          "value": "each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner"
         },
         {
           "name": "purser:implementation",
@@ -1115,6 +1127,9 @@
             "location": "src/gameday/stolenCheckpointKey.ts"
           },
           {
+            "location": "src/keylog/head.ts"
+          },
+          {
             "location": "src/negotiate/offers.ts"
           },
           {
@@ -1164,11 +1179,11 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "Broken by Shor's algorithm on a large quantum computer. Since 30 Nov 2026 checkpoints and manifests are hybrid with ML-DSA-65 (both must verify), since 4 Dec 2026 money rows' intents, proof bundles' signatures, agent identity keys, agents' signed requests and offers too (an Ed25519-only proof from a hybrid agent is refused as a downgrade); records and agent keys before are Ed25519-only and labelled. Visa TAP, RFC 9421 message signatures and the A2A card's JWS stay Ed25519 as their standards fix it (the Crypto Steward's waiting-on-outside-party list)."
+          "value": "Broken by Shor's algorithm on a large quantum computer. Since 30 Nov 2026 checkpoints and manifests are hybrid with ML-DSA-65 (both must verify), since 4 Dec 2026 money rows' intents, proof bundles' signatures, the approver-key log's tree heads, agent identity keys, agents' signed requests and offers too (an Ed25519-only proof from a hybrid agent is refused as a downgrade); records and agent keys before are Ed25519-only and labelled. Visa TAP, RFC 9421 message signatures and the A2A card's JWS stay Ed25519 as their standards fix it (the Crypto Steward's waiting-on-outside-party list)."
         },
         {
           "name": "purser:used-for",
-          "value": "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, Purser's signature on a /try proof bundle, agent identity keys, agents' signed requests and signed offers (the classical leg of suites purser.agent-id/ed25519+ml-dsa-65/v1 and +ml-dsa-87/v1), Visa TAP and RFC 9421 message signatures, the A2A card's JWS"
+          "value": "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, Purser's signature on a /try proof bundle, the approver-key log's signed tree heads (hybrid with ML-DSA-65), agent identity keys, agents' signed requests and signed offers (the classical leg of suites purser.agent-id/ed25519+ml-dsa-65/v1 and +ml-dsa-87/v1), Visa TAP and RFC 9421 message signatures, the A2A card's JWS"
         },
         {
           "name": "purser:implementation",
@@ -1247,7 +1262,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests and Purser's signature on a /try proof bundle (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2) and key rotations (purser.agent-key-rotation/v1), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)"
+          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle and the approver-key log's tree heads (sig_scheme ed25519+ml-dsa-65, context purser.keylog.head/v1); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2) and key rotations (purser.agent-key-rotation/v1), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -1568,6 +1583,9 @@
             "location": "src/film/claims.ts"
           },
           {
+            "location": "src/keylog/entry.ts"
+          },
+          {
             "location": "src/metal/softPasskey.ts"
           },
           {
@@ -1722,6 +1740,9 @@
           },
           {
             "location": "src/icc/auth.ts"
+          },
+          {
+            "location": "src/keylog/entry.ts"
           },
           {
             "location": "src/passkey/mlDsa.ts"

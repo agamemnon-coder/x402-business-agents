@@ -4661,6 +4661,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/keylog":
+    get:
+      operationId: getKeyLog
+      tags:
+        - Engine (payments)
+      summary: "Key transparency (docs/security/key-transparency.md): the company's approver-key log, every approval key ever enrolled, replaced or revoked and what authorised it, as the engine verified it. { on, state (off, ok, or the alarm: fork, rollback, tampered, bad_head), log_id (blinded), public_keys { ed25519, ml_dsa_65 }, head (the signed tree head: Ed25519 + ML-DSA-65), keys (each with can_approve: these are all the keys that can approve for the company), unlogged (approval keys in the database that the log does not hold: they approve nothing), problems, entries, consistency, inclusion }. ?from=<size> adds the consistency proof from the head of that size a client saw before; ?credential=<id> the inclusion proof of that key's enrolment. purser-client/keylog checks all of it on the client's side. Reads only; this company's log only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/vault/file":
     get:
       operationId: getArchiveFile

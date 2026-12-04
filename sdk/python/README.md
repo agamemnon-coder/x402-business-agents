@@ -88,4 +88,8 @@ this client has no method for it (the picture at the top shows the flow). Test m
 - Since 1.7.1: `get_payment_dossier(id)` (a payment's authorisation dossier, by its proposal's or invoice's id),
   `run_shadow_mode(csv_text, alone_limit="2000.00")` (shadow mode: nothing is written) and `get_bank_file(id)` (the
   SEPA file an approved payment was executed as; the CFO's own sign-in only, so every key gets 403).
+- Key transparency: `get_key_log(from_size=..., credential=...)` returns the company's approver-key log. Check it
+  yourself with `purser_client.keylog.check_key_log(answer, log_id, previous=seen, verify_head=...)`: the RFC 9162
+  tree, the consistency with the head you kept, and that each entry is yours. Signatures are checked by the function
+  you pass in. A reason in the answer is an alarm ([docs/security/key-transparency.md](../../docs/security/key-transparency.md)).
 - Tests: `python3 sdk/python/tests/test_client.py`.

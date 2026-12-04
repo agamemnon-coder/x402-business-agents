@@ -116,7 +116,10 @@ lost bank answer, a debit Purser missed), each case with its proof and what is s
 second passkey per approver instead of recovery codes, the continuity check, the 72-hour veto, and what a stopped key
 signed goes back ([approver-continuity.md](approver-continuity.md)); approval notaries outside Cloudflare that must
 co-sign a payment above the CFO's solo limit, their threat model and their deployment on Windows and Linux
-([approval-notary.md](approval-notary.md)); Claude reviews every pull request's diff for security flaws in
+([approval-notary.md](approval-notary.md)); the keys that can approve kept in a signed,
+append-only key log (RFC 9162 Merkle tree, Ed25519 + ML-DSA-65 tree heads) that the execution guard, the CFO's device,
+the SDKs and an outside witness check, so a key added or swapped in the database approves nothing
+([key-transparency.md](key-transparency.md)); Claude reviews every pull request's diff for security flaws in
 context, beside CodeQL and Semgrep ([ai-security-review.md](ai-security-review.md)), and all the AI around the code, `@claude` and the weekly AI security audit included, with their limits ([ai-engineering.md](../ai-engineering.md)); the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix
 ([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)). The owner's Linux
 security node (a dedicated ThinkPad: the CFO's ML-DSA-65 passkey sealed by its TPM 2.0, notary N2 and a witness in
