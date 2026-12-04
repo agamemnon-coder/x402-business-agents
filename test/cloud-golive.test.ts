@@ -125,7 +125,9 @@ describe("alert webhooks", () => {
     const calls = outbound([]);
     for (let i = 0; i < 40; i++) await report(sk, i % 2 ? [] : [{ code: "hold_stale", severity: "warning" }]);
     expect(calls).toHaveLength(30);
-  });
+    // 40 health reports, each now signed and checked with Ed25519 + ML-DSA-65 (the runner's post-quantum sync proof):
+    // more than the 5 s default on a loaded CI shard (shard 4 of de5603aa).
+  }, 60_000);
 });
 
 describe("structured logs", () => {
