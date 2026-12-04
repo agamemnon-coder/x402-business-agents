@@ -653,3 +653,9 @@ fd281ae4cfdc046f3d0732eaee19f09f0c52524f:docs/spec/pap-1-vectors.json:generic-ap
 6c214e8494c3320293fd22886b896c0d7f3866bb:src/icc/pqTransport.ts:generic-api-key:10
 # src/anchor/rootSeal.ts in c475982: reads a seed field (s.falcon512Round3SecretKey) into a key derivation; no value.
 c4759824fe495379b63494db6314b31a791cd1c5:src/anchor/rootSeal.ts:vault-service-token:167
+# test/fixtures/pqzoo/records.json in 4e25a83: "key-sha256" lines of the pq-zoo's release signature files, the SHA-256
+# of a test PUBLIC key (made from a fixed seed by test/fixtures/pqzoo/makeRecords.ts); no secret.
+4e25a832d8e880c10d08f0fffb47d68329746750:test/fixtures/pqzoo/records.json:generic-api-key:150
+4e25a832d8e880c10d08f0fffb47d68329746750:test/fixtures/pqzoo/records.json:generic-api-key:155
+4e25a832d8e880c10d08f0fffb47d68329746750:test/fixtures/pqzoo/records.json:generic-api-key:160
+4e25a832d8e880c10d08f0fffb47d68329746750:test/fixtures/pqzoo/records.json:generic-api-key:165
