@@ -63,6 +63,8 @@ export function securityDefences(groups: EvGroup[] = securityEvidence(), f: PqFa
       fig: { fig: countOf(f.tlsHosts, f.tlsOf), label: `public hosts measured on ${f.tlsGroup}; audit checkpoints signed ${f.schemeWords}`, tag: "Measured", href: repoHref(PQ_DOC, PQ_TLS_ANCHOR), rec: PQ_DOC },
       evidence: [
         { text: "Post-quantum, in full", to: PQ_DOC },
+        // 4 Dec 2026, later (owner: post-quantum shown on the site): the ES256 + ML-DSA-87 passkey leg, within the page's 1650.
+        { text: "The hybrid passkey leg (experimental)", to: "docs/security/pq-passkey.md" },
         { text: "The hybrid signer", to: "src/audit/pq.ts" },
         { text: `The CBOM (${f.cbom})`, to: "docs/security/cbom.cdx.json" },
         { text: "The TLS check", to: "scripts/pq-tls-check.ts" },
