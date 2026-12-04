@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.purser" path="/org/gnome/shell/extensions/purser/">
+    <key name="companion" type="b">
+      <default>true</default>
+      <summary>Show the Purser companion in the top bar</summary>
+    </key>
+    <key name="notify" type="b">
+      <default>true</default>
+      <summary>Desktop notifications for approvals and guard incidents</summary>
+    </key>
+  </schema>
+</schemalist>

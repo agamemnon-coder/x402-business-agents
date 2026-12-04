@@ -16,7 +16,13 @@ export type Actor =
   // An outside agent connected through the agent API (P1).
   | `ext:${string}` | "controller" | "books"
   // The runner's command line, run by a person on the company's own machine (npm run camt053).
-  | "cli";
+  | "cli"
+  // The Crypto Steward (src/crypto/steward/): its proposals and its optional briefing; it holds no key and changes nothing.
+  | "crypto-steward"
+  // Purser Sentinel's analyst (src/sentinel/briefing.ts): its optional briefing only; it holds no key and changes nothing.
+  | "purser-sentinel"
+  // Sentinel Guard (src/guard/): its tightening actions, refusals, proposals and optional triage; no key, no approval power.
+  | "purser-guard";
 export const GENESIS = "0".repeat(64);
 
 /** A stored row, as in the table and in audit.jsonl. */

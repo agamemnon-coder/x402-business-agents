@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to Purser OS
+Comment=Connect Purser Cloud, enrol keys, set up the vault, move from Windows
+Exec=/usr/libexec/purser/purser-app welcome
+Icon=os.purser.Welcome
+Terminal=false
+Categories=System;
+Keywords=welcome;setup;first;
+StartupWMClass=os.purser.Welcome
+X-GNOME-UsesNotifications=false

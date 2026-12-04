@@ -614,7 +614,16 @@ its output): `npm run deploy` (`scripts/deploy.ts`; ASVS V1.14.4, V14.1.1).
    is live. Without a token it prints one line saying the deployment was not recorded on GitHub. The token goes to
    `api.github.com` only and is never printed.
 
-`npm run deploy -- --check-only` runs step 3 alone: which commit is live, and whether it is the one checked out.
+Since 4 December the deploy is also gated on the code itself ([code-transparency.md](security/code-transparency.md)):
+it builds each bundle **twice** with the pinned toolchain and environment and refuses any difference; it signs each
+target's code manifest with the code transparency key and publishes it in Rekor (`PURSER_CODE_TRANSPARENCY_KEY[_FILE]`
+and `PURSER_TRANSPARENCY_KEY[_FILE]` in the environment; or the records CI published, with `--manifests <dir>`);
+it refuses an unsigned commit and a manifest that is not signed, not in the log or not the bundle's; it deploys the
+manifest at `/.well-known/purser-code-manifest.json`; and after step 3 it fetches every served file, approval page and
+script and exits non-zero on any difference from the manifest.
+
+`npm run deploy -- --check-only` runs step 3 alone (which commit is live, and whether it is the one checked out), and
+the live code against the manifest each site serves.
 `npm run deploy -- --only purser-try` (or `kit11`) deploys, checks and records that one target.
 `npm run deploy -- --build-only <dir>` only builds the bundles into `<dir>/<target>/` (no credentials needed), and
 `npm run deploy -- --prebuilt <dir>` deploys bundles built before, as they are (how deploy.yml runs it).

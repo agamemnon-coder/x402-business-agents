@@ -1,0 +1,79 @@
+# Purser approval notary, second instance (N2) on the Linux node (docs/security/linux-node.md, "Notary N2").
+# The notary's code is the approval-notary branch's notary/ (entry point notary/dist/main.js after `npm ci && npm run
+# build` there), installed unchanged under /opt/purser/notary. This unit adds only the sandbox and the keys.
+#
+# Keys: the notary reads notary-ed25519.pem and notary-ml-dsa-65.seed from NOTARY_DATA_DIR and refuses files others can
+# read. Here they never rest in plain text: each is a systemd credential encrypted to this machine's TPM 2.0 (and the
+# host key), bound to PCR 7 and to the owner's signed PCR 11 policy (provision/notary-keys.sh), decrypted by systemd
+# into the unit's private credentials directory at start, copied to the unit's RuntimeDirectory (tmpfs, mode 0600)
+# where two symlinks in the state directory point, and gone when the unit stops.
+#
+# Exposure: 127.0.0.1:8787 only. Caddy (purser-caddy.service) terminates mutual TLS on the WireGuard address and
+# proxies here; nftables refuses everything else (nftables/purser-node.nft).
+
+[Unit]
+Description=Purser approval notary N2 (test money only)
+Documentation=file:///opt/purser/docs/security/linux-node.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=purser-notary
+Group=purser-notary
+Environment=NODE_ENV=production
+Environment=NOTARY_DATA_DIR=/var/lib/purser-notary
+Environment=NOTARY_HOST=127.0.0.1
+Environment=NOTARY_PORT=8787
+Environment=NOTARY_TRUST_PROXY=1
+# --jitless: V8 generates no machine code at run time, so MemoryDenyWriteExecute= can hold (no W+X pages). ML-DSA-65
+# signing in noble is about 10 times slower without the JIT (measured 4 Dec on the build container: 66 ms -> 645 ms).
+ExecStartPre=/usr/bin/install -m 0600 -T %d/notary-ed25519.pem %t/purser-notary/notary-ed25519.pem
+ExecStartPre=/usr/bin/install -m 0600 -T %d/notary-ml-dsa-65.seed %t/purser-notary/notary-ml-dsa-65.seed
+ExecStart=/usr/bin/node --jitless /opt/purser/notary/dist/main.js
+Restart=on-failure
+RestartSec=5s
+
+LoadCredentialEncrypted=notary-ed25519.pem:/etc/credstore.encrypted/purser-notary-ed25519.pem.cred
+LoadCredentialEncrypted=notary-ml-dsa-65.seed:/etc/credstore.encrypted/purser-notary-ml-dsa-65.seed.cred
+StateDirectory=purser-notary
+StateDirectoryMode=0700
+RuntimeDirectory=purser-notary
+RuntimeDirectoryMode=0700
+UMask=0077
+
+# Sandbox (systemd.exec(5)).
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+IPAddressAllow=localhost
+IPAddressDeny=any
+DevicePolicy=closed
+KeyringMode=private
+RemoveIPC=yes
+
+[Install]
+WantedBy=multi-user.target

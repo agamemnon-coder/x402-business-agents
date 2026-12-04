@@ -12,10 +12,26 @@
 import { createHash, randomBytes, verify as cryptoVerify, X509Certificate } from "node:crypto";
 import { bool, children, generalizedTime, int, oid, OID, oidOf, octets, readOne, seq, TAG, type Der } from "./der.js";
 
-/** The TimeStampReq for a SHA-256 digest (RFC 3161 clause 2.4.1), asking for the TSA's certificate in the token. */
-export function timeStampQuery(digest: Uint8Array, nonce: Uint8Array = randomBytes(8)): Buffer {
-  if (digest.length !== 32) throw new Error("a SHA-256 digest is 32 bytes");
-  return seq(int(1), seq(seq(oid(OID.sha256)), octets(digest)), int(nonce), bool(true));
+/**
+ * The digests a time-stamp may stamp (the messageImprint's hashAlgorithm, RFC 3161 clause 2.4.1), by node:crypto name:
+ * SHA-256 by default; SHA-384, SHA-512, SHA3-256 and SHA3-512 for the evidence records of src/ers/ers.ts, whose hash
+ * tree may move to a stronger hash (RFC 4998 hash-tree renewal). Their OIDs (NIST CSOR, 2.16.840.1.101.3.4.2) and sizes.
+ */
+export const IMPRINT_HASHES = {
+  sha256: { oid: OID.sha256, bytes: 32 },
+  sha384: { oid: "2.16.840.1.101.3.4.2.2", bytes: 48 },
+  sha512: { oid: "2.16.840.1.101.3.4.2.3", bytes: 64 },
+  "sha3-256": { oid: "2.16.840.1.101.3.4.2.8", bytes: 32 },
+  "sha3-512": { oid: "2.16.840.1.101.3.4.2.10", bytes: 64 },
+} as const;
+export type ImprintHash = keyof typeof IMPRINT_HASHES;
+
+/** The TimeStampReq for a digest (RFC 3161 clause 2.4.1; SHA-256 unless `hash` says), asking for the TSA's certificate in the token. */
+export function timeStampQuery(digest: Uint8Array, nonce: Uint8Array = randomBytes(8), hash: ImprintHash = "sha256"): Buffer {
+  const h = IMPRINT_HASHES[hash];
+  if (!h) throw new Error(`not a digest a time-stamp here stamps: ${String(hash)}`);
+  if (digest.length !== h.bytes) throw new Error(`a ${hash.toUpperCase()} digest is ${h.bytes} bytes`);
+  return seq(int(1), seq(seq(oid(h.oid)), octets(digest)), int(nonce), bool(true));
 }
 
 /** The token out of a TimeStampResp, or the TSA's refusal (RFC 3161 clause 2.4.2: status 0 granted, 1 with mods). */
@@ -30,14 +46,22 @@ export function tokenOfResponse(resp: Uint8Array): Buffer {
   return Buffer.from(token.raw);
 }
 
-/** Asks a TSA over HTTP for a token on `digest`. The caller chooses the TSA; nothing here is called by default. */
-export async function requestTimestamp(url: string, digest: Uint8Array, f: typeof fetch = fetch): Promise<Buffer> {
-  const res = await f(url, { method: "POST", headers: { "content-type": "application/timestamp-query" }, body: new Uint8Array(timeStampQuery(digest)) });
+/** Asks a TSA over HTTP for a token on `digest` (SHA-256 unless `hash` says). The caller chooses the TSA; nothing here is called by default. */
+export async function requestTimestamp(url: string, digest: Uint8Array, f: typeof fetch = fetch, hash: ImprintHash = "sha256"): Promise<Buffer> {
+  const res = await f(url, { method: "POST", headers: { "content-type": "application/timestamp-query" }, body: new Uint8Array(timeStampQuery(digest, randomBytes(8), hash)) });
   if (!res.ok) throw new Error(`the TSA answered HTTP ${res.status}`);
   return tokenOfResponse(new Uint8Array(await res.arrayBuffer()));
 }
 
-export interface TimestampCheck { ok: boolean; detail: string; genTime?: string; tsa?: string }
+export interface TimestampCheck {
+  ok: boolean; detail: string; genTime?: string; tsa?: string;
+  /**
+   * The signer, for a verifier that must know when the stamp stops being trustworthy (src/ers/ers.ts): its
+   * certificate's end of validity, its key ("ecdsa-p256", "rsa-2048", ...), the digest its signature is over, and the
+   * SHA-256 of its certificate (DER, hex). Set once the signature verified.
+   */
+  signer?: { notAfter: string; key: string; digest: string; certSha256: string };
+}
 
 
 /** What the verifier says about every stamp it accepts, so nobody reads more into it. */
@@ -47,9 +71,9 @@ export const TSA_TRUST_NOTE = "the TSA's trust (a qualified TSA on the EU Truste
  * Checks an RFC 3161 TimeStampToken offline against the digest it should stamp. Never throws: a token that cannot be
  * read is a failed check with the reason.
  */
-export function verifyTimestampToken(token: Uint8Array, digest: Uint8Array): TimestampCheck {
+export function verifyTimestampToken(token: Uint8Array, digest: Uint8Array, hash: ImprintHash = "sha256"): TimestampCheck {
   try {
-    return check(Buffer.from(token), Buffer.from(digest));
+    return check(Buffer.from(token), Buffer.from(digest), hash);
   } catch (e) {
     return { ok: false, detail: `the time-stamp token cannot be read: ${(e as Error).message}` };
   }
@@ -85,7 +109,7 @@ const RSA: Record<string, string> = { [OID.sha256WithRsa]: "sha256", "1.2.840.11
 const SIGNING_CERTIFICATE = "1.2.840.113549.1.9.16.2.12";
 const SIGNING_CERTIFICATE_V2 = "1.2.840.113549.1.9.16.2.47";
 
-function check(token: Buffer, digest: Buffer): TimestampCheck {
+function check(token: Buffer, digest: Buffer, hash: ImprintHash): TimestampCheck {
   // ContentInfo { signedData, [0] SignedData } (RFC 5652 clauses 3 and 5.1), every place held to its tag.
   const ci = children(want(readOne(token), TAG.SEQUENCE, "the token"));
   if (ci.length !== 2 || oidOf(want(ci[0], TAG.OID, "the content type")) !== OID.signedData) return { ok: false, detail: "not a CMS SignedData time-stamp token" };
@@ -112,7 +136,7 @@ function check(token: Buffer, digest: Buffer): TimestampCheck {
   const hashed = want(imprint[1], TAG.OCTET_STRING, "the imprint").content;
   want(t[3], TAG.INTEGER, "the serial number");
   const genTime = generalizedTime(want(t[4], TAG.GENERALIZED_TIME, "the time"));
-  if (algo !== OID.sha256) return { ok: false, detail: `the token stamps a ${algo} digest, not SHA-256`, genTime };
+  if (algo !== IMPRINT_HASHES[hash]?.oid) return { ok: false, detail: `the token stamps a ${algo} digest, not ${String(hash).toUpperCase()}`, genTime };
   if (!hashed.equals(digest)) return { ok: false, detail: `the token stamps ${hashed.toString("hex").slice(0, 12)}…, not ${digest.toString("hex").slice(0, 12)}…`, genTime };
 
   // One SignerInfo { version, sid, sha256, [0] signedAttrs, signatureAlgorithm, signature }, no unsigned attributes.
@@ -173,7 +197,10 @@ function check(token: Buffer, digest: Buffer): TimestampCheck {
   if (!sigHash) return { ok: false, detail: `a signature algorithm this check does not know for a ${keyType} key (${sigAlg})`, genTime };
   const ok = cryptoVerify(sigHash, signedBytes, cert.publicKey, signature);
   const tsa = cert.subject.replace(/\n/g, ", ");
+  const d = cert.publicKey.asymmetricKeyDetails;
+  const curve = ({ prime256v1: "p256", secp384r1: "p384", secp521r1: "p521" } as Record<string, string>)[d?.namedCurve ?? ""] ?? d?.namedCurve ?? "unknown";
+  const signer = { notAfter: new Date(cert.validTo).toISOString(), key: keyType === "ec" ? `ecdsa-${curve}` : `rsa-${d?.modulusLength ?? 0}`, digest: sigHash, certSha256: createHash("sha256").update(cert.raw).digest("hex") };
   return ok
-    ? { ok: true, detail: `RFC 3161 token of ${genTime} by ${tsa} (policy ${policy}) stamps ${digest.toString("hex").slice(0, 12)}…; its signature verifies; ${TSA_TRUST_NOTE}`, genTime, tsa }
+    ? { ok: true, detail: `RFC 3161 token of ${genTime} by ${tsa} (policy ${policy}) stamps ${digest.toString("hex").slice(0, 12)}…; its signature verifies; ${TSA_TRUST_NOTE}`, genTime, tsa, signer }
     : { ok: false, detail: `the TSA's signature does not verify with ${tsa}'s certificate`, genTime, tsa };
 }

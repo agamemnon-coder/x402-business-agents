@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+[Unit]
+Description=Purser OS: verify a device-lost report and wipe the sealed vault keys
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-hardening lost-check
+PrivateNetwork=yes

@@ -197,7 +197,17 @@ So since 30 November a supplier payment needs **two different people's** Face ID
 
 A page that is not Purser's own (a relay or Cloudflare account that serves the phone a different script) could show
 the CFO one payment and have the passkey sign another. Face ID on an iPhone shows only the site, never the amount.
-Two things outside the page narrow this (30 November):
+
+**The browser's own payment confirmation (4 December).** In Chrome or Edge, on a computer or an Android phone, a
+payment is approved through Secure Payment Confirmation: the browser itself shows the payee, the amount and the
+currency in its own window and the passkey signs what it showed; Purser refuses the signature unless they are exactly
+the signed terms' ([security.md](security.md#accepted-risks-and-what-is-out-of-scope)). The CFO policy setting
+**"Payments above this must be approved in the browser's own payment confirmation"** (`approval.browser_confirmed_eur`,
+an amount in EUR; off by default) makes it a rule: above it a payment is approved only that way, so not on an iPhone,
+nor in Safari or Firefox. Lowering it or switching it on tightens; raising it or switching it off is a loosening signed
+with the passkey.
+
+Two things outside the page narrow this further (30 November), in every browser:
 
 - **The confirmation, always.** After every approval of a payment, Purser sends what was signed to a second channel:
   in Purser Cloud the company's alert targets (Settings, Alerts: e-mail, WhatsApp, Slack, Teams), on the runner its

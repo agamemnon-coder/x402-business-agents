@@ -1,0 +1,51 @@
+# Caddy on the Linux node: mutual TLS on the WireGuard address only, proxying to the notary (127.0.0.1:8787) and the
+# witness (127.0.0.1:8441). Pinned: Caddy v2.11.9 (released 5 Nov 2026), built with Go 1.26 or later, whose crypto/tls
+# offers the hybrid post-quantum X25519MLKEM768 key exchange by default (Go 1.24 release notes); the Caddyfile names it
+# explicitly as well (caddy/Caddyfile). Installed as /usr/local/bin/caddy-2.11.9 with its SHA-256 checked against the
+# release's checksums file (docs/security/linux-node.md, "Caddy").
+
+[Unit]
+Description=Caddy, mutual TLS front of the Purser notary N2 and witness
+After=network-online.target wg-quick@wg-purser.service
+Requires=wg-quick@wg-purser.service
+
+[Service]
+Type=notify
+User=purser-caddy
+Group=purser-caddy
+ExecStart=/usr/local/bin/caddy-2.11.9 run --environ --config /etc/purser/caddy/Caddyfile --adapter caddyfile
+ExecReload=/usr/local/bin/caddy-2.11.9 reload --config /etc/purser/caddy/Caddyfile --adapter caddyfile --force
+LoadCredentialEncrypted=node-tls.key:/etc/credstore.encrypted/purser-node-tls.key.cred
+Environment=PURSER_NODE_TLS_KEY=%d/node-tls.key
+StateDirectory=purser-caddy
+StateDirectoryMode=0700
+Environment=XDG_DATA_HOME=/var/lib/purser-caddy
+Environment=XDG_CONFIG_HOME=/var/lib/purser-caddy
+# Binding below 1024 is not needed: Caddy listens on 8443 on the WireGuard address.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

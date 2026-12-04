@@ -1,0 +1,51 @@
+# Purser approval notary under systemd (the owner's Linux node, N2; docs/security/approval-notary.md, "Linux").
+# Install: /opt/purser-notary/{node,app}; a system user purser-notary; keys and store in /var/lib/purser-notary (0700).
+[Unit]
+Description=Purser approval notary
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=purser-notary
+Group=purser-notary
+Environment=NOTARY_DATA_DIR=/var/lib/purser-notary
+Environment=NOTARY_HOST=127.0.0.1
+Environment=NOTARY_PORT=8787
+Environment=NOTARY_TRUST_PROXY=1
+ExecStart=/opt/purser-notary/node/bin/node /opt/purser-notary/app/dist/main.js
+WorkingDirectory=/opt/purser-notary/app
+Restart=on-failure
+RestartSec=5s
+# The key files are written 0600 by the notary; nothing it makes is readable by others.
+UMask=0077
+StateDirectory=purser-notary
+StateDirectoryMode=0700
+# Hardening: a read-only system, no new privileges, no devices, no other users' files, IP and Unix sockets only.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# Logs: JSON lines to the journal (no terms, no signatures, no secrets); journald rotates them.
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -9,6 +9,7 @@ import { warnExpiringKeys } from "./keyExpiry.js";
 import { pruneSessions } from "./sessions.js";
 import { pruneIdempotency } from "./idempotency.js";
 import { resealAll, useFieldKey } from "./sealedFields.js";
+import { useTenantKeys } from "./tenantKeys.js";
 import { forwardAllEvidence } from "./evidenceSink.js";
 import { pruneRecoveryRequests } from "./recovery.js";
 import { pruneSecurityLog } from "./securityLog.js";
@@ -25,6 +26,7 @@ import { negotiateClaudeOf } from "./try/negotiateRoutes.js";
 import { claudeAskModel } from "./ask/model.js";
 import { expireStale } from "./engine/spend.js";
 import { logEvent } from "./log.js";
+import { GUARD_CRON, guardCron } from "./guard.js";
 import type { ConnectEnv } from "./connect.js";
 import type { OidcEnv } from "./oidc.js";
 import { resendEmail, type AlertProviders } from "./alerts.js";
@@ -34,6 +36,7 @@ import type { AwxReadPort } from "./claude/awxCodemode.js";
 import type { CardsPort } from "./agentCards.js";
 import { passConfigFrom } from "./walletPass.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
+import { integrityKeys, type IntegrityKeys } from "./integrityKeys.js";
 
 export interface Bindings {
   DB: D1Like;
@@ -63,6 +66,13 @@ export interface Bindings {
   /** The company engines' Durable Object (cloud/src/engine/object.ts), and the switch that turns the /v1/engine routes on: "test_money". */
   ENGINE?: EngineNamespace;
   ENGINE_MODE?: string;
+  /**
+   * The integrity keys (posture review, 4 Dec; ./integrityKeys.ts): the engine's audit checkpoint secret
+   * (./engine/checkpoints.ts) and the passkey enrolment seal key (src/passkey/seal.ts, read in the engine's
+   * process.env). Here only whether each is set is read, for GET /v1/health and GET /v1/status.
+   */
+  PURSER_CLOUD_CHECKPOINT_KEY?: string;
+  PURSER_ENROLMENT_SEAL_KEY?: string;
   /** "off": no nightly autopilot (cloud/src/edge/autopilot.ts). Unset: it runs with the daily job wherever the engine is on. */
   AUTOPILOT?: string;
   /** Cloudflare Queues: inbound e-mail filed into the company's engine (cloud/src/edge/inbox.ts). Unbound: mail waits for the runner. */
@@ -75,6 +85,10 @@ export interface Bindings {
   ENGINE_CLAUDE?: string;
   /** The demo's own capped Claude key (a secret, set by hand on purser-try); only whether it is set is read here. */
   KIT11_ANTHROPIC_API_KEY?: string;
+  /** Sentinel Guard's triage model (cloud/src/guard.ts): one of the evaluated models; unset, the pinned default. */
+  GUARD_MODEL?: string;
+  /** "off" keeps Sentinel Guard on its detectors alone even with a key; any other value lets it triage when the key is set. */
+  GUARD_TRIAGE?: string;
   /** The hands-on demo's bot check secret (cloud/src/try/botCheck.ts); a secret set by hand, read only by that check. */
   TRY_BOTCHECK_SECRET?: string;
   /** Cloudflare Turnstile's secret key for the /try start (cloud/src/try/turnstile.ts); a secret set by hand, read only by that check. */
@@ -88,6 +102,13 @@ export interface Bindings {
   OAUTH_TOKEN_KEY?: string;
   /** During a rotation of OAUTH_TOKEN_KEY only: the key before it, which opens what it sealed and seals nothing (./sealed.ts). */
   OAUTH_TOKEN_KEY_PREVIOUS?: string;
+  /**
+   * Purser's own IAM principal for companies' AWS KMS keys (./tenantKeys.ts, docs/security/byok.md): an access key
+   * allowed only kms:GenerateDataKey and kms:Decrypt, on keys in other accounts whose key policy names it. Both secrets;
+   * unset: "Your own key" does not offer AWS KMS.
+   */
+  BYOK_AWS_ACCESS_KEY_ID?: string;
+  BYOK_AWS_SECRET_ACCESS_KEY?: string;
   AIRWALLEX_OAUTH_CLIENT_ID?: string;
   AIRWALLEX_OAUTH_CLIENT_SECRET?: string;
   AIRWALLEX_PARTNER_WEBHOOK_SECRET?: string;
@@ -191,6 +212,18 @@ export function oidcOf(b: Bindings): OidcEnv | undefined {
 /** The part of the Workers runtime's ExecutionContext used here: work that may finish after the answer is sent. */
 interface Waits { waitUntil(p: Promise<unknown>): void }
 
+let integrityLogged = false;
+
+/** Which integrity keys are unset where the engine runs (never a value); logged once per isolate while one is. */
+export function integrityOf(b: Bindings): IntegrityKeys {
+  const k = integrityKeys(b, !!b.ENGINE && b.ENGINE_MODE === ENGINE_MODE);
+  if (!k.ok && !integrityLogged) {
+    integrityLogged = true;
+    logEvent("warn", "integrity_keys_unset", { unset: k.unset.map((u) => u.name).join(",") });
+  }
+  return k;
+}
+
 function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
   // The key that seals the webhook secret, alert targets and chat hooks at rest (./sealedFields.ts): the tokens' key.
@@ -198,6 +231,9 @@ function envOf(b: Bindings): CloudEnv {
   useFieldKey(b.OAUTH_TOKEN_KEY ?? null, b.OAUTH_TOKEN_KEY_PREVIOUS ?? null);
   const assets = b.ASSETS;
   const sql = d1Sql(b.DB);
+  // A company's own key (./tenantKeys.ts): which KMS this cloud reaches, with Purser's own credentials there.
+  const awsId = b.BYOK_AWS_ACCESS_KEY_ID, awsSecret = b.BYOK_AWS_SECRET_ACCESS_KEY;
+  useTenantKeys(sql, awsId && awsSecret ? { aws: { credentials: async () => ({ accessKeyId: awsId, secretAccessKey: awsSecret }) } } : {});
   const connect = connectOf(b);
   const oidc = oidcOf(b);
   const walletPass = passConfigFrom(b);
@@ -214,7 +250,8 @@ function envOf(b: Bindings): CloudEnv {
     // caps decide at run time. The secrets are handed over only so no answer can ever contain them.
     ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: claudeAskModel(b.KIT11_ANTHROPIC_API_KEY) } : {}),
     askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : [])],
-    edge: { stats: b.STATS !== "off" }, production: true, ...(b.APPROVAL_KEY_COOLING_HOURS && /^\d{1,4}$/.test(b.APPROVAL_KEY_COOLING_HOURS) ? { approvalKeyCoolingHours: Number(b.APPROVAL_KEY_COOLING_HOURS) } : {}), ...(b.ALERT_TARGET_DELAY_HOURS && /^\d{1,3}$/.test(b.ALERT_TARGET_DELAY_HOURS) ? { targetActivationHours: Number(b.ALERT_TARGET_DELAY_HOURS) } : {}), ...(connect ? { connect } : {}), ...(oidc ? { oidc } : {}), alerts: alertsOf(b), ...(b.AWX_READ ? { awxRead: b.AWX_READ } : {}), ...(b.AWX_CARDS ? { awxCards: b.AWX_CARDS } : {}), ...(b.AWX_GATEWAY ? { awxGateway: b.AWX_GATEWAY } : {}) };
+    guard: { ...(b.GUARD_MODEL ? { model: b.GUARD_MODEL } : {}), triage: !!b.KIT11_ANTHROPIC_API_KEY && b.GUARD_TRIAGE !== "off" },
+    edge: { stats: b.STATS !== "off" }, production: true, integrity: integrityOf(b), ...(b.APPROVAL_KEY_COOLING_HOURS && /^\d{1,4}$/.test(b.APPROVAL_KEY_COOLING_HOURS) ? { approvalKeyCoolingHours: Number(b.APPROVAL_KEY_COOLING_HOURS) } : {}), ...(b.ALERT_TARGET_DELAY_HOURS && /^\d{1,3}$/.test(b.ALERT_TARGET_DELAY_HOURS) ? { targetActivationHours: Number(b.ALERT_TARGET_DELAY_HOURS) } : {}), ...(connect ? { connect } : {}), ...(oidc ? { oidc } : {}), alerts: alertsOf(b), ...(b.AWX_READ ? { awxRead: b.AWX_READ } : {}), ...(b.AWX_CARDS ? { awxCards: b.AWX_CARDS } : {}), ...(b.AWX_GATEWAY ? { awxGateway: b.AWX_GATEWAY } : {}) };
 }
 
 export default {
@@ -255,9 +292,18 @@ export default {
     if (!env.engine) { for (const m of batch.messages) m.ack(); return; }
     await consumeMail({ sql: env.sql, blobs: env.blobs, engine: env.engine }, batch.messages);
   },
-  async scheduled(_event: unknown, b: Bindings): Promise<void> {
+  async scheduled(event: unknown, b: Bindings): Promise<void> {
     const env = envOf(b);
     await ensureSchema(env.sql);
+    // Sentinel Guard (./guard.ts, docs/security/sentinel-guard.md): every five minutes on its own cron, and after the
+    // daily jobs on the daily one. It only tightens; one that fails is logged and keeps nothing else from running.
+    const guard = async () => {
+      try {
+        const r = await guardCron({ sql: env.sql, outbound: env.outbound, alerts: env.alerts, retryDelayMs: env.retryDelayMs, origin: env.origin, engine: env.engine, askModel: env.guard?.triage && b.KIT11_ANTHROPIC_API_KEY ? claudeAskModel(b.KIT11_ANTHROPIC_API_KEY) : null, modelSetting: env.guard?.model }, new Date());
+        logEvent(r.drift.length ? "error" : "info", "guard_pass", { tenants: r.tenants, acted: r.report.tenants.reduce((n, t) => n + t.done.length, 0), proposals: r.report.tenants.reduce((n, t) => n + t.proposals.length, 0), canary: r.canary ? r.canary.detected : null, drift: r.drift.length, note: r.report.note });
+      } catch (e) { logEvent("error", "guard_failed", { error: e instanceof Error ? e.message.slice(0, 300) : "unknown" }); }
+    };
+    if ((event as { cron?: unknown } | null)?.cron === GUARD_CRON) { await guard(); return; }
     // The hands-on deployment: visitors' companies past their 24 hours are wiped (cloud/src/try/sweep.ts), whatever
     // the other jobs do: it runs first and on its own, so neither of them failing can skip it.
     if (env.tryIt) {
@@ -311,5 +357,6 @@ export default {
       await edge("stats_write_failed", () => writeCounts(env.sql, new Date(), b.DB));
       await edge("stats_prune_failed", () => pruneCounts(env.sql, new Date()));
     }
+    await guard();
   },
 };

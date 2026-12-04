@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# /usr/libexec/purser/notary-n2: notary N2 on Purser OS (appliance/CONTRACT.md §3). The notary itself is the same code
+# as N1's (notary/src, bundled by appliance/scripts/prepare-artifacts.sh into /usr/lib/purser/notary-n2/); this script
+# keeps its key pair sealed and wires it to systemd.
+#
+#   notary-n2 --init                  (root) the first time: make N2's hybrid key pair (Ed25519 + ML-DSA-65) on a
+#                                     private tmpfs, seal both files as systemd credentials bound to this machine's
+#                                     TPM 2.0 and host key and to the owner's signed PCR 11 policy (+ PCR 7 in
+#                                     dedicated mode), shred the plaintext, print the PUBLIC keys. Later: print them.
+#   notary-n2 --public                (root) the public keys of the sealed pair (unsealed on a tmpfs for a moment)
+#   notary-n2 --configure-link <hub IP> <port> <hub key_sha256> <hub cert>
+#                                     (root) where N2 dials: /etc/purser/notary-link.conf and the unit's IP allow-list;
+#                                     <hub cert> is the hub's TLS certificate, base64 DER (N1's notary.link_tls_cert
+#                                     hub_cert), pinned: N2 never connects with certificate validation off
+#   notary-n2 --firewall              (root; purser-notary-link-firewall.service) let N2's user reach the hub, only it
+#   notary-n2 --console <cli args>    (root) the notary's console (enrol <bundle.json> | show <company> | keys), with
+#                                     the sealed keys, as user purser-notary; restart purser-notary-n2 after an enrol
+#   notary-n2 --run                   (purser-notary-n2.service) serve over the outbound link; never listens
+#
+# Why not the PQ key host's TPM seal: the key host seals only its own ML-DSA seed, with the approver's PIN, in an
+# interactive dialog (docs/security/pq-key-host.md); a notary must start unattended. systemd-creds seals to the same
+# boot policy (TPM2, signed PCR 11; PCR 7 in dedicated mode), which is what the appliance design asks of N2's key.
+# Everything from the configuration file is read as data and checked against a pattern; nothing is sourced or eval'd.
+set -euo pipefail
+umask 077
+
+LIB="${PURSER_N2_LIB:-/usr/lib/purser/notary-n2}"
+NODE="${PURSER_NODE:-/usr/libexec/purser/node}"
+CREDSTORE="${PURSER_CREDSTORE:-/etc/credstore.encrypted}"
+ETC="${PURSER_ETC:-/etc/purser}"
+DROPIN_DIR="${PURSER_N2_DROPIN_DIR:-/etc/systemd/system/purser-notary-n2.service.d}"
+PCR_KEY="${PURSER_PCR_PUBLIC_KEY:-/usr/lib/purser/tpm2-pcr-public-key.pem}"
+STATE="${PURSER_N2_STATE:-/var/lib/purser/notary}"
+# What was sealed, how and when (no secret): root's, outside the notary's own state, for purser-status.
+SEALED="${PURSER_N2_SEALED:-/var/lib/purser/notary-n2-sealed.json}"
+TMPFS="${PURSER_TMPFS:-/run}"
+CONF="$ETC/notary-link.conf"
+ED_CRED="$CREDSTORE/purser-notary-n2-ed25519.pem.cred"
+ML_CRED="$CREDSTORE/purser-notary-n2-ml-dsa-65.seed.cred"
+
+die() { printf 'notary-n2: REFUSED: %s\n' "$*" >&2; exit 1; }
+
+# A private folder on a tmpfs, wiped on exit: the only place a plaintext key ever is.
+work=""
+cleanup() {
+    if [ -n "$work" ] && [ -d "$work" ]; then
+        find "$work" -type f -exec shred -u {} + 2>/dev/null || true
+        rm -rf "$work"
+    fi
+}
+trap cleanup EXIT
+private_tmpfs() {
+    work="$(mktemp -d -p "$TMPFS" purser-notary-n2.XXXXXX)"
+    case "$(stat -f -c %T "$work")" in tmpfs|ramfs) ;; *) die "$TMPFS is not a tmpfs: a key is never written to a disk in plain text" ;; esac
+}
+
+unseal() { # into $work, as the notary reads them
+    if [ ! -f "$ED_CRED" ] || [ ! -f "$ML_CRED" ]; then die "N2's key pair is not sealed yet: notary-n2 --init"; fi
+    systemd-creds decrypt --name=notary-ed25519.pem "$ED_CRED" "$work/notary-ed25519.pem"
+    systemd-creds decrypt --name=notary-ml-dsa-65.seed "$ML_CRED" "$work/notary-ml-dsa-65.seed"
+    chmod 0600 "$work"/notary-*
+}
+
+# Reads KEY=VALUE from notary-link.conf: the last value, which must match the pattern.
+conf_get() { # KEY PATTERN
+    local v
+    [ -f "$CONF" ] || die "$CONF is missing: notary-n2 --configure-link <hub IP> <port> <hub key_sha256> <hub cert>"
+    v="$(sed -n "s/^$1=//p" "$CONF" | tail -1)"
+    [[ "$v" =~ ^$2$ ]] || die "$1 in $CONF is missing or malformed"
+    printf '%s' "$v"
+}
+IPV4='([0-9]{1,3}\.){3}[0-9]{1,3}'
+IPV6='[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4}){2,7}'
+PORT='[0-9]{1,5}'
+HEX64='[0-9a-f]{64}'
+CERT64='[A-Za-z0-9+/]{100,4000}={0,2}'
+valid_port() { [[ "$1" =~ ^$PORT$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]; }
+
+case "${1:-}" in
+--init)
+    if [ -f "$ED_CRED" ] && [ -f "$ML_CRED" ]; then
+        echo "N2's key pair is already sealed; its public keys:" >&2
+        exec "$0" --public
+    fi
+    if [ -e "$ED_CRED" ] || [ -e "$ML_CRED" ]; then die "only one of N2's two sealed key files exists: restore both (never make half a pair)"; fi
+    [ -f "$PCR_KEY" ] || die "no PCR 11 policy public key at $PCR_KEY: this image cannot bind N2's key to its signed boot policy"
+    pcrs=()
+    mode="$(cat "$ETC/install-mode" 2>/dev/null || true)"
+    case "$mode" in
+        dedicated) pcrs=(--tpm2-pcrs=7); binding="TPM2 + host key; signed PCR 11 policy and PCR 7 (dedicated)" ;;
+        dual-boot) binding="TPM2 + host key; signed PCR 11 policy (dual-boot: Windows Update changes PCR 7)" ;;
+        *) die "$ETC/install-mode is '${mode}': run purser-firstboot first (it records dedicated or dual-boot)" ;;
+    esac
+    private_tmpfs
+    "$NODE" "$LIB/notary-n2.mjs" keys "$work/keys" >"$work/public.json"
+    install -d -m 0700 "$CREDSTORE"
+    for f in notary-ed25519.pem notary-ml-dsa-65.seed; do
+        out="$CREDSTORE/purser-notary-n2-${f#notary-}.cred"
+        systemd-creds encrypt --with-key=host+tpm2 --tpm2-device=auto \
+            --tpm2-public-key="$PCR_KEY" --tpm2-public-key-pcrs=11 "${pcrs[@]}" \
+            --name="$f" "$work/keys/$f" "$out.part"
+        # It must open, under this boot, to the same bytes, before it replaces nothing and is kept.
+        systemd-creds decrypt --name="$f" "$out.part" - | cmp -s - "$work/keys/$f" ||
+            { rm -f "$out.part"; die "the sealed $f does not open to the same bytes under this boot"; }
+        chmod 0600 "$out.part"
+        mv "$out.part" "$out"
+    done
+    install -d -m 0755 "$(dirname "$SEALED")"
+    key_id="$(sed -n 's/^ *"key_id": "\([0-9a-f]*\)".*/\1/p' "$work/public.json")"
+    {
+        printf '{"sealed_at":"%s","with_key":"host+tpm2","binding":"%s",' "$(date -u +%FT%TZ)" "$binding"
+        printf '"pcr_public_key_sha256":"%s","key_id":"%s"}\n' "$(sha256sum <"$PCR_KEY" | cut -c1-64)" "$key_id"
+    } >"$SEALED"
+    chmod 0644 "$SEALED"
+    echo "N2's key pair is made and sealed ($binding). Its PUBLIC keys, for the quorum (ops/go-live step 5.6):" >&2
+    cat "$work/public.json"
+    ;;
+--public)
+    private_tmpfs
+    unseal
+    "$NODE" "$LIB/notary-n2.mjs" public "$work"
+    ;;
+--configure-link)
+    addr="${2:-}" port="${3:-}" key="${4:-}" cert="${5:-}"
+    [[ "$addr" =~ ^($IPV4|$IPV6)$ ]] || die "the hub's address must be an IPv4 or IPv6 literal (the firewall allows that address only; no DNS outside a tunnel)"
+    valid_port "$port" || die "the port must be 1-65535"
+    [[ "$key" =~ ^$HEX64$ ]] || die "the hub's key_sha256 is 64 lowercase hex (N1 prints it: event notary.public_keys)"
+    [[ "$cert" =~ ^$CERT64$ ]] || die "the hub's TLS certificate is base64 of its DER (N1 prints it: event notary.link_tls_cert, hub_cert)"
+    install -d -m 0755 "$ETC" "$DROPIN_DIR"
+    printf '# Where notary N2 dials out to (notary-n2 --configure-link). Read as data, never sourced.\nHUB_ADDRESS=%s\nHUB_PORT=%s\nHUB_KEY_SHA256=%s\nHUB_CERT=%s\n' \
+        "$addr" "$port" "$key" "$cert" >"$CONF.part"
+    chmod 0644 "$CONF.part" && mv "$CONF.part" "$CONF"
+    printf '# Written by notary-n2 --configure-link: N2 may reach its hub and nothing else.\n[Service]\nIPAddressAllow=%s\n' "$addr" >"$DROPIN_DIR/50-link.conf.part"
+    chmod 0644 "$DROPIN_DIR/50-link.conf.part" && mv "$DROPIN_DIR/50-link.conf.part" "$DROPIN_DIR/50-link.conf"
+    if [ -z "${PURSER_N2_DROPIN_DIR:-}" ]; then
+        systemctl daemon-reload
+        systemctl --no-block restart purser-notary-link-firewall.service purser-notary-n2.service
+    fi
+    echo "N2 dials $addr:$port and accepts only the hub key ${key:0:16}… (its key_id)."
+    ;;
+--firewall)
+    addr="$(conf_get HUB_ADDRESS "($IPV4|$IPV6)")"
+    port="$(conf_get HUB_PORT "$PORT")"
+    valid_port "$port" || die "HUB_PORT in $CONF is out of range"
+    if [[ "$addr" =~ ^$IPV4$ ]]; then set=notary_link; else set=notary_link6; fi
+    nft add element inet purser "$set" "{ $addr . $port }"
+    echo "purser-notary-link: the firewall lets notary N2's user reach $addr:$port (TCP) only"
+    ;;
+--console)
+    shift
+    private_tmpfs
+    unseal
+    chown -R purser-notary:purser-notary "$work"
+    setpriv --reuid=purser-notary --regid=purser-notary --clear-groups --no-new-privs \
+        env -i PATH=/usr/bin NOTARY_KEYS_DIR="$work" NOTARY_DATA_DIR="$STATE" \
+        "$NODE" --jitless "$LIB/notary-console.mjs" "$@"
+    ;;
+--run)
+    exec "$NODE" --jitless "$LIB/notary-n2.mjs" run
+    ;;
+*)
+    echo "usage: notary-n2 --init | --public | --configure-link <hub IP> <port> <hub key_sha256> <hub cert> | --firewall | --console <args> | --run" >&2
+    exit 2
+    ;;
+esac

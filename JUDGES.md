@@ -56,7 +56,7 @@ Every run, live or simulated, is listed with its record in [docs/runs/README.md]
 
 ## How to verify it yourself
 
-Offline, no keys, under 2 minutes (Node.js 22.13+ and git):
+Offline, no keys, under 2 minutes (Node.js 22.20+ and git):
 
 ```sh
 npm ci
@@ -73,12 +73,12 @@ The entry you judged is the tag **[`v1.1-submission`](https://github.com/agamemn
 (15 November 2026, the end of the build phase). The repository kept going after it, in the open, in tagged releases. Every
 figure below is from the records at that tag or on `main`; nothing after the tag was part of the entry.
 
-| | At `v1.1-submission` (15 Nov) | On `main` now ([`v1.7.1`](docs/releases/v1.7.1.md), 3 Dec) |
+| | At `v1.1-submission` (15 Nov) | On `main` now ([`v1.8.0`](docs/releases/v1.8.0.md), 4 Dec) |
 |---|---|---|
 | The thesis | Change one cent after the CFO signs: refused, nothing paid | The same, unchanged |
 | Zero-trust attacks ([then](https://github.com/agamemnon-coder/x402-business-agents/blob/v1.1-submission/docs/zero-trust.md), [now](docs/zero-trust.md)) | 53 run, 53 stopped, money moved in 0 | 55 run, 55 stopped (adds `quantum-forged-checkpoint`) |
 | Tests, last full run | 7,044 passing, 634 files | 10,239 passing, 969 files (20 Nov) |
-| Files in `docs/runs/` (run records) | 143 | 222 |
+| Files in `docs/runs/` (run records) | 143 | 223 |
 | Rails | Airwallex sandbox, Alta testnet, Visa via Airi sandbox, T:0 sandbox ledger | The same rails; test money throughout |
 
 **After the tag**, by release (each with its notes): v1.2 and v1.3, live soaks and 50 visitor walks on `/try`

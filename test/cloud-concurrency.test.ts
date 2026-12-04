@@ -37,7 +37,8 @@ function barrier(sql: Sql) {
   const wrapped: Sql = {
     all: (s, p) => sql.all(s, p), first: (s, p) => sql.first(s, p), run: (s, p) => sql.run(s, p), exec: (s) => sql.exec(s),
     batch: (stmts) => {
-      if (want === 0) return sql.batch(stmts);
+      // A sync proof's nonce (cloud/src/syncChannel.ts) is written before the push itself: not one of the racing writes.
+      if (want === 0 || stmts.every((x) => x.sql.includes("sync_channel_nonces"))) return sql.batch(stmts);
       return new Promise<void>((resolve, reject) => {
         waiting.push({ stmts, done: (e) => (e ? reject(e) : resolve()) });
         if (waiting.length < want) return;

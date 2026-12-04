@@ -14,6 +14,7 @@ import { ibanSha } from "../agents/invoice.js";
 import type { AirwallexRail } from "../airwallex/port.js";
 import { beginExecution, createProposal, finishExecution, nextProposalId, type ProposalRow } from "./approvals.js";
 import { canaryIn, documentOf, tripCanary } from "./canary.js";
+import { startCooling } from "./payeeCooling.js";
 import { freshCheck, nameCheckGate, payeeCheckOn, runNameCheck, type NameCheckRow, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 
 /** A payee change waits an hour for the CFO, like a mandate change. */
@@ -175,6 +176,8 @@ export async function executePayeeChange(db: DB, rail: AirwallexRail, proposalId
       .run(ben.id, t.vendor, t.new_iban.slice(-4), ibanSha(t.new_iban), t.new_bic);
     db.prepare("UPDATE payee_changes SET status = 'APPLIED' WHERE change_id = ?").run(t.change_id);
     audit(db, "awx-executor", "payee.changed", t.change_id, { vendor: t.vendor, from_last4: t.old_iban_last4, to_last4: t.new_iban.slice(-4), beneficiary_id: ben.id, proposal_id: proposalId }, now);
+    // 4 Dec: the new account cools off before a payment above the small amount (src/policy/payeeCooling.ts).
+    startCooling(db, { vendor: t.vendor, beneficiaryId: ben.id, accountSha256: ibanSha(t.new_iban), accountLast4: t.new_iban.slice(-4), bic: t.new_bic, oldBeneficiaryId: t.old_beneficiary_id, reason: "account_change", sourceProposalId: proposalId }, now);
     finishExecution(db, proposalId, "EXECUTED", { beneficiary_id: ben.id }, now);
   }).immediate();
 }

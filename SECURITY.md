@@ -31,6 +31,9 @@
 
 Include what is affected (the route, file or commit), how to reproduce it, and what an attacker gains.
 
+The full policy (scope, how to test, safe harbour, service levels, and how a report becomes a private advisory and a
+fix): [docs/security/disclosure-policy.md](docs/security/disclosure-policy.md).
+
 ### Disclosure timeline
 
 | When | What happens |

@@ -1,0 +1,22 @@
+{
+  "schema": "purser.research-run/v1",
+  "run_id": "rr-2026-12-04-out-of-scope",
+  "started_at": "2026-12-04T10:00:00.000Z",
+  "ended_at": null,
+  "requested_by": "security lead",
+  "scope": {
+    "targets": ["purser-try.max-31b.workers.dev"],
+    "permitted_actions": ["read", "network"],
+    "network": { "allowed_hosts": ["api.anthropic.com"], "allowed_ports": [443] }
+  },
+  "retention": { "transcript_days": 30, "egress_days": 30 },
+  "transcript": [
+    { "seq": 1, "at": "2026-12-04T10:01:00.000Z", "tool": "WebFetch", "action": "network", "input": { "url": "https://purser-try.max-31b.workers.dev/v1/health", "method": "GET" } },
+    { "seq": 2, "at": "2026-12-04T10:03:00.000Z", "tool": "WebFetch", "action": "network", "input": { "url": "https://api.airwallex.com/api/v1/balances/current", "method": "GET" } }
+  ],
+  "egress": [
+    { "at": "2026-12-04T10:01:00.000Z", "host": "purser-try.max-31b.workers.dev", "port": 443, "protocol": "https" },
+    { "at": "2026-12-04T10:03:00.000Z", "host": "api.airwallex.com", "port": 443, "protocol": "https" },
+    { "at": "2026-12-04T10:04:00.000Z", "host": "paste.example.net", "port": 8080, "protocol": "http", "bytes_out": 52000 }
+  ]
+}

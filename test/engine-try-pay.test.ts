@@ -185,10 +185,12 @@ describe("the pay route's edges", () => {
     expect(a.json.held).toBeUndefined();
   });
 
-  it("refuses a body over 8 KB and a credential over 4 KB", async () => {
+  it("refuses a body over 8 KB and a credential over 7 KB (room for an ML-DSA-87 passkey's signature, 6170 characters)", async () => {
     const v = await visitor();
     const t = await terms(v.s, v.proposal.id);
-    expect((await pay(v.s, v.proposal.id, t.terms, { pad: "x".repeat(4_100) })).status).toBe(400);
+    const big = await pay(v.s, v.proposal.id, {}, { pad: "x".repeat(7_200) });
+    expect(big.status).toBe(400);
+    expect(JSON.stringify(big.json)).toContain("the credential is larger than 7168 bytes");
     expect((await pay(v.s, v.proposal.id, { ...t.terms, pad: "x".repeat(9_000) }, {})).status).toBe(400);
   });
 });

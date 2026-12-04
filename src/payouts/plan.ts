@@ -5,6 +5,7 @@
 // src/executors/supplierPayment.ts carries them out. The Kit 11 invoice_payment path (src/agents/euroBill.ts) is not
 // changed by this file.
 
+import { ap2Hook } from "../ap2/hook.js";
 import { batchReservedCents } from "./planContext.js";
 import { randomUUID } from "node:crypto";
 import type { AnyQuote, Balance, MarketRate, PayoutRail } from "../airwallex/port.js";
@@ -315,6 +316,10 @@ export async function proposeSupplierPayment(
     if (!(e instanceof ProposalRefused)) throw e;
     return escalate(`${e.reason}; a second copy is not paid again (another plan was filed while this one was being prepared)`);
   }
+  // AP2 (docs/security/agent-attestation.md): the payment's mandate chain, when the runner holds the proposing agent's
+  // key and the company's issuer key (src/ap2/ledger.ts). Never stops the filing: a missing chain is refused at
+  // execution only where the company requires one (approval.mandate_chain).
+  try { ap2Hook.filed?.(db as never, proposal.proposal_id, origin && origin.actor === "agent" ? { agent: origin.agent, model: origin.model } : null, now); } catch { /* recorded by the hook */ }
   // The terms as filed: with their number, and a second person's requirement when createProposal added one (30 Nov).
   return { kind: "proposed", proposal, terms: JSON.parse(proposal.terms_json) as SupplierPaymentTerms };
 }

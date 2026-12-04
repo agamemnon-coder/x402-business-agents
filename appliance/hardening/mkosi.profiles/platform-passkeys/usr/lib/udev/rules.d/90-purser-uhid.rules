@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MIT
+# /dev/uhid for root only (passkeyd runs as root, sandboxed by its unit).
+KERNEL=="uhid", SUBSYSTEM=="misc", OWNER="root", GROUP="root", MODE="0600"

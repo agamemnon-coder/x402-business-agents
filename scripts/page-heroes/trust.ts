@@ -19,7 +19,7 @@ export const FACTS = {
   },
   postQuantum: {
     scheme: "ed25519+ml-dsa-65", noble: "0.7.1", sigBytes: 3309, pubKeyBytes: 1952, tlsGroup: "X25519MLKEM768",
-    tlsHosts: ["kit11", "purser-try"], contexts: ["purser.checkpoint/v1", "purser.signed-manifest/v1"], cbom: "CycloneDX 1.6",
+    tlsHosts: ["kit11", "purser-try"], contexts: ["purser.checkpoint/v1", "purser.signed-manifest/v1", "purser.checkpoint-intent/v1", "purser.proof-bundle/v2"], cbom: "CycloneDX 1.7",
   },
   governance: { principles: 7, held: 5, partly: 2, frameworks: 9, requirements: 125, agents: ["Reader", "Checker", "Sourcing", "Support", "Treasury"] },
   diagrams: {
@@ -109,10 +109,10 @@ export function postQuantumSvg(theme: Theme): string {
   const chip = (x: number, y: number, w: number, text: string, col: string, cls = "") =>
     `<rect${cls ? ` class="${cls}"` : ""} x="${x}" y="${y}" width="${w}" height="30" rx="15" fill="${c.chip}" stroke="${col}" stroke-width="1.4"/><text x="${x + w / 2}" y="${y + 20}" text-anchor="middle" font-family="${MONO}" font-size="13.5" font-weight="800" fill="${col}">${esc(text)}</text>`;
   const rows: { name: string; algo: string; status: string; col: string }[] = [
-    { name: "Audit checkpoints, packs, evidence", algo: "Ed25519 + ML-DSA-65 (FIPS 204)", status: "hybrid", col: c.ok },
+    { name: "Checkpoints, intents, packs, evidence", algo: "Ed25519 + ML-DSA-65 (FIPS 204)", status: "hybrid", col: c.ok },
     { name: "TLS to kit11 and purser-try", algo: `${PQ.tlsGroup} (FIPS 203)`, status: "hybrid · measured", col: c.ok },
     { name: "Sealed data at rest", algo: "AES-256-GCM", status: "not threatened", col: c.accent },
-    { name: "A money row's intent", algo: "Ed25519, once per row", status: "classical, by design", col: amber },
+    { name: "A /try proof bundle, Purser's signature", algo: "Ed25519 + ML-DSA-65, the engine's", status: "hybrid · CLI checks both", col: c.ok },
     { name: "Passkeys, every approval", algo: "WebAuthn ES256 (P-256)", status: "classical: no PQ yet", col: amber },
   ];
   const top = 284, RH = 64, RG = 10;
@@ -143,7 +143,7 @@ ${mono(c, 48, 228, `sig_scheme: "${PQ.scheme}"`, c.accent, 13.5, 600)}
 ${mono(c, 48, 250, `ML-DSA-65: ${PQ.sigBytes.toLocaleString("en-US")} B signature, ${PQ.pubKeyBytes.toLocaleString("en-US")} B key`, c.sub, 12.5, 500)}
 ${list}
 ${foot(c, end + 18, `Nothing here is quantum-proof · @noble/post-quantum ${PQ.noble}, not audited`)}`;
-  return frame(c, 640, end + 42, `What holds against a quantum computer. Audit checkpoints, audit packs and compliance evidence carry an Ed25519 and an ML-DSA-65 signature (sig_scheme ${PQ.scheme}) and verify only when both do; an ML-DSA-65 signature is ${PQ.sigBytes} bytes, its key ${PQ.pubKeyBytes}. TLS to kit11 and purser-try: ${PQ.tlsGroup}, hybrid, measured. Sealed data at rest: AES-256-GCM, not threatened. A money row's intent: Ed25519, classical by design. Passkeys: WebAuthn ES256, classical, since no platform offers a post-quantum passkey yet. Nothing here is quantum-proof; the library, @noble/post-quantum ${PQ.noble}, is not independently audited.`, body);
+  return frame(c, 640, end + 42, `What holds against a quantum computer. Audit checkpoints, money rows' intents, audit packs and compliance evidence carry an Ed25519 and an ML-DSA-65 signature (sig_scheme ${PQ.scheme}) and verify only when both do, and so does the engine's signature on a /try proof bundle (npm run verify-bundle checks both halves; a browser only Ed25519); an ML-DSA-65 signature is ${PQ.sigBytes} bytes, its key ${PQ.pubKeyBytes}. TLS to kit11 and purser-try: ${PQ.tlsGroup}, hybrid, measured. Sealed data at rest: AES-256-GCM, not threatened. Passkeys: WebAuthn ES256, classical, since no platform offers a post-quantum passkey yet. Nothing here is quantum-proof; the library, @noble/post-quantum ${PQ.noble}, is not independently audited.`, body);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -280,7 +280,7 @@ export function trustSvgs(): Record<string, string> {
 
 export const ALT: Record<Slug, string> = {
   "zero-trust": "Six layers that do not trust each other, from the agent to the record: attacks run down the layers and each stops at the one that held, with how many each layer stopped; no money moved (animated)",
-  "post-quantum": "What holds against a quantum computer: audit checkpoints signed with Ed25519 and ML-DSA-65, both must verify; TLS with the hybrid X25519MLKEM768; sealed data AES-256-GCM; a money row's intent and the passkeys still classical (animated)",
+  "post-quantum": "What holds against a quantum computer: audit checkpoints, money rows' intents and /try proof bundles signed with Ed25519 and ML-DSA-65, both must verify; TLS with the hybrid X25519MLKEM768; sealed data AES-256-GCM; the passkeys still classical (animated)",
   "governance-boundaries": "A prompt is not a financial control: untrusted input and Claude agents above the line, with no key; below it Purser's code, the CFO's passkey, each rail's own limit and proof anyone can check (animated)",
   "governance-signers": "Who signs what: the CFO's passkey, a second person's passkey, a maintainer, the audit checkpoint key; Claude agents only propose and never sign (animated)",
   diagrams: "Purser in one line: an invoice comes in, Claude reads it, Purser's code checks it, the CFO's policy decides, above the limit the CFO signs the exact terms, a changed cent is refused, the rail pays, the books and the audit log record it (animated)",

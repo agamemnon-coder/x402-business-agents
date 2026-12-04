@@ -2,15 +2,19 @@
 // code, the phone creates a passkey against the window's challenge, and the runner pins the verified public key
 // here. Only the code's hash is stored, and one passkey is active at a time.
 
-import { createHash, createPublicKey, randomBytes, randomInt, type webcrypto } from "node:crypto";
+import { createHash, createPublicKey, randomInt, type webcrypto } from "node:crypto";
 type JsonWebKey = webcrypto.JsonWebKey;
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { checkpointRefusal } from "../audit/checkpointer.js";
+import { secureRandomB64u, secureRandomHex } from "../crypto/random.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { sha256Hex } from "../lib/terms.js";
 import { CODE_ALPHABET, CODE_LENGTH, normalizeCode } from "./code.js";
+import { COSE_KTY_AKP, isAkpKey, mlDsaKeyOf, mlDsaSpki } from "./mlDsa.js";
 import { sealPasskey } from "./seal.js";
+import { markNewCompanyHybrid } from "./pqLegGuard.js";
+import { revokeLegsOfPasskey } from "./pqLegRevoke.js";
 
 export { normalizeCode };
 
@@ -98,9 +102,9 @@ export function openEnrolment(db: DB, args: { rpId: string; origin: string; repl
     db.prepare("UPDATE passkey_enrolments SET status = 'CLOSED' WHERE status = 'OPEN'").run();
     const code = newCode();
     const window: EnrolmentWindow = {
-      window_id: `E-${randomBytes(4).toString("hex")}`,
-      challenge: randomBytes(32).toString("base64url"),
-      user_id: randomBytes(16).toString("base64url"),
+      window_id: `E-${secureRandomHex(4)}`,
+      challenge: secureRandomB64u(32),
+      user_id: secureRandomB64u(16),
       code_sha256: codeSha256(code)!,
       rp_id: args.rpId,
       origin: args.origin,
@@ -153,15 +157,40 @@ export function fingerprintOf(spkiSha256: string): string {
 
 const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
 
-/** SHA-256 of the passkey's public key as SPKI DER, from the COSE key the runner stores (ES256 or RS256). */
+/**
+ * SHA-256 of the passkey's public key as SPKI DER, from the COSE key the runner stores (ES256 or RS256; ML-DSA as
+ * RFC 9881 encodes it, src/passkey/mlDsa.ts).
+ */
 export function spkiSha256OfCose(publicKey: string): string {
   const cose = isoCBOR.decodeFirst<Map<number, number | Uint8Array>>(Buffer.from(publicKey, "base64url"));
   const kty = cose.get(1);
+  if (kty === COSE_KTY_AKP) {
+    const key = mlDsaKeyOf(cose);
+    if (key instanceof Error) throw key;
+    return createHash("sha256").update(mlDsaSpki(key)).digest("hex");
+  }
   let jwk: JsonWebKey;
   if (kty === 2) jwk = { kty: "EC", crv: "P-256", x: b64u(cose.get(-2) as Uint8Array), y: b64u(cose.get(-3) as Uint8Array) };
   else if (kty === 3) jwk = { kty: "RSA", n: b64u(cose.get(-1) as Uint8Array), e: b64u(cose.get(-2) as Uint8Array) };
   else throw new Error(`unsupported passkey key type ${String(kty)}`);
   return createHash("sha256").update(createPublicKey({ key: jwk, format: "jwk" }).export({ type: "spki", format: "der" })).digest("hex");
+}
+
+/**
+ * Whether an active passkey or security key of this ledger is post-quantum (a COSE AKP key, ML-DSA): a Worker then
+ * loads the ML-DSA code before the execution guard, which checks its signature synchronously, may need it.
+ */
+export function hasMlDsaKey(db: DB): boolean {
+  // A post-quantum leg (src/passkey/pqLeg.ts) is ML-DSA too: the execution guard re-verifies its stored signature
+  // synchronously, so a Worker must have the library loaded for a company with one.
+  for (const table of ["passkeys", "security_keys", "pq_legs"]) {
+    let rows: { public_key: string }[];
+    try { rows = db.prepare(`SELECT public_key FROM ${table} WHERE status = 'ACTIVE'`).all() as { public_key: string }[]; } catch { continue; }
+    for (const r of rows) {
+      try { if (isAkpKey(isoCBOR.decodeFirst<Map<number, unknown>>(Buffer.from(r.public_key, "base64url")))) return true; } catch { /* unreadable: not one */ }
+    }
+  }
+  return false;
 }
 
 export interface PendingPasskey {
@@ -245,9 +274,14 @@ export function recordPasskey(db: DB, p: NewPasskey, now = new Date(), confirmat
     const label = w.label ?? p.label;
     if (w.adds && db.prepare("SELECT 1 FROM passkeys WHERE status = 'ACTIVE' AND label = ?").get(label)) throw new Error(`${label} already has a passkey`);
     const old = w.adds ? undefined : (db.prepare("SELECT * FROM passkeys WHERE status = 'ACTIVE' AND label = ?").get(label) as PasskeyRow | undefined);
+    // Hybrid post-quantum approval (src/passkey/pqLegGuard.ts): a new company requires hybrid approvals, in force from
+    // its first post-quantum leg; a company that had keys before keeps its setting until its CFO binds one.
+    if (markNewCompanyHybrid(db, now)) audit(db, "system", "pq_policy.require_hybrid_on", null, { how: "new company: on by default; in force from its first post-quantum leg" }, now);
     if (old) {
       db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(old.credential_id);
       audit(db, "system", "passkey.revoked", old.credential_id, { replaced_by: p.credentialId }, now);
+      // 4 Dec review (M1): the replaced passkey's post-quantum legs stop with it (each logged where the key log is on).
+      revokeLegsOfPasskey(db, old.credential_id, "own", now);
     }
     db.prepare(
       `INSERT INTO passkeys (credential_id, public_key, counter, transports, rp_id, origin, label, aaguid, registration_json, enrolled_at, status)

@@ -1,0 +1,100 @@
+# purser-pq-scan as a composite GitHub Action: scans the checked-out repository's cryptography and writes a CycloneDX
+# CBOM, a PQ-readiness report and SARIF, uploads the SARIF to GitHub code scanning, and can fail the job under a score.
+# No secret is needed. Every action it uses is pinned to a commit SHA; its own build tool (TypeScript) is installed
+# with `npm ci` from packages/pq-scan/package-lock.json (integrity-pinned), and nothing else is downloaded.
+#
+#   permissions:
+#     contents: read
+#     security-events: write   # only for upload-sarif (the default); not needed with upload-sarif: "false"
+#   steps:
+#     - uses: actions/checkout@<sha>
+#     - uses: agamemnon-coder/x402-business-agents/packages/pq-scan@<sha>
+#       with:
+#         fail-under: "50"
+#
+# Inputs reach the scripts through environment variables, never by expansion inside them.
+name: purser-pq-scan
+description: "Purser Security: a CycloneDX CBOM, a post-quantum readiness report (NIST IR 8547) and SARIF for code scanning. Experimental."
+author: Max Geurtsen
+branding:
+  icon: shield
+  color: blue
+inputs:
+  path:
+    description: The repository directory to scan (its .pq-scan.json, if any, is read).
+    default: "."
+  roots:
+    description: Comma-separated directories to scan inside it, instead of .pq-scan.json's roots (default all).
+    default: ""
+  out:
+    description: Where to write cbom.cdx.json, pq-readiness.json and pq-scan.sarif.
+    default: pq-scan-out
+  fail-under:
+    description: Fail the job when the score (0 to 100) is under this; empty never fails.
+    default: ""
+  upload-sarif:
+    description: Upload the SARIF to GitHub code scanning ("true" or "false"); needs security-events write.
+    default: "true"
+  category:
+    description: The code scanning category for the SARIF upload.
+    default: purser-pq-scan
+outputs:
+  score:
+    description: The PQ-readiness score, 0 to 100.
+    value: ${{ steps.scan.outputs.score }}
+  grade:
+    description: The grade, A to F.
+    value: ${{ steps.scan.outputs.grade }}
+  cbom:
+    description: The path of the CycloneDX CBOM.
+    value: ${{ steps.scan.outputs.cbom }}
+  sarif:
+    description: The path of the SARIF file.
+    value: ${{ steps.scan.outputs.sarif }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: "22"
+    - name: Build purser-pq-scan
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --ignore-scripts --no-audit --no-fund
+        npm run build
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        PQ_SCAN_PATH: ${{ inputs.path }}
+        PQ_SCAN_ROOTS: ${{ inputs.roots }}
+        PQ_SCAN_OUT: ${{ inputs.out }}
+      run: |
+        args=("$PQ_SCAN_PATH" --out "$PQ_SCAN_OUT")
+        if [ -n "$PQ_SCAN_ROOTS" ]; then args+=(--roots "$PQ_SCAN_ROOTS"); fi
+        node "$GITHUB_ACTION_PATH/dist/cli.js" "${args[@]}" > "$RUNNER_TEMP/pq-scan-report.txt"
+        cat "$RUNNER_TEMP/pq-scan-report.txt"
+        { echo '### purser-pq-scan'; echo '```'; cat "$RUNNER_TEMP/pq-scan-report.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        node -e '
+          const fs = require("node:fs"), path = require("node:path");
+          const out = path.resolve(process.env.PQ_SCAN_OUT);
+          const r = JSON.parse(fs.readFileSync(path.join(out, "pq-readiness.json"), "utf8"));
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `score=${r.score.score}\ngrade=${r.score.grade}\ncbom=${path.join(out, "cbom.cdx.json")}\nsarif=${path.join(out, "pq-scan.sarif")}\n`);
+        '
+    - name: Upload SARIF to code scanning
+      if: ${{ inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif }}
+        category: ${{ inputs.category }}
+    - name: Hold the score
+      if: ${{ inputs.fail-under != '' }}
+      shell: bash
+      env:
+        PQ_SCAN_SCORE: ${{ steps.scan.outputs.score }}
+        PQ_SCAN_FAIL_UNDER: ${{ inputs.fail-under }}
+      run: |
+        if ! [[ "$PQ_SCAN_FAIL_UNDER" =~ ^[0-9]+$ ]]; then echo "fail-under must be a whole number" >&2; exit 2; fi
+        if [ "$PQ_SCAN_SCORE" -lt "$PQ_SCAN_FAIL_UNDER" ]; then echo "PQ-readiness score $PQ_SCAN_SCORE is under $PQ_SCAN_FAIL_UNDER" >&2; exit 1; fi
+        echo "PQ-readiness score $PQ_SCAN_SCORE (at least $PQ_SCAN_FAIL_UNDER)"

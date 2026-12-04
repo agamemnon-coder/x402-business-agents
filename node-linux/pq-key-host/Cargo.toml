@@ -1,0 +1,31 @@
+[package]
+name = "purser-pq-key-host"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+description = "Purser PQ key host: an ML-DSA-65 passkey whose seed is sealed by the TPM 2.0, behind Chrome native messaging. Test money only."
+publish = false
+
+# Every direct dependency is pinned exactly; Cargo.lock pins the rest and the build is `cargo build --release --locked`.
+# Why each one (docs/security/pq-key-host.md, "Dependencies"):
+#   libcrux-ml-dsa  Cryspen's ML-DSA (FIPS 204); its portable and AVX2 field arithmetic, NTT and serialization are
+#                   formally verified with hax and F* (the crate's README). Preferred over unverified crates.
+#   tss-esapi       the TPM 2.0 Enhanced System API (tpm2-tss) from Rust: one process, one TPM connection, no shell-outs.
+#   zeroize        wiping of the seed and the expanded signing key (mlock and mlockall come from libc).
+[dependencies]
+libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["std", "mldsa65"] }
+tss-esapi = { version = "=7.6.0", default-features = false }
+zeroize = "=1.9.2"
+sha2 = "=0.10.9"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+base64 = "=0.22.1"
+getrandom = "=0.2.17"
+libc = "=0.2.191"
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+strip = "symbols"

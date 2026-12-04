@@ -66,6 +66,12 @@ export interface PayAgents {
   claude?: Anthropic | null; on?: boolean; planStands?: boolean; early?: EarlyPayer;
   /** The agent's task token (src/policy/taskTokens.ts): paid alone, the payment stands on that token's task mandate only. */
   taskToken?: string;
+  /**
+   * Shared fraud intelligence (src/fraudintel/ledger.ts checkProposal with payeeFromReading), run on the payment just
+   * filed, before code decides whether it is paid alone. It records its outcome and can only hold the payment
+   * (approveWithinLimit asks fraudIntelHold); a failure here is no "no match": with the check on, it holds too.
+   */
+  fraudIntel?: (db: DB, proposalId: string, reading: ApInvoiceRow["reading"], now: Date) => Promise<unknown>;
 }
 
 /**
@@ -137,7 +143,7 @@ export interface PaidAlone { limit: string; by: "agents" | "code"; why: string }
  * agent, the Payer agent, the cash check, or code's last check of the filed terms; `why` in words. Written to the audit
  * log as ap.alone_declined and returned with the proposal, so the page and a recorded walk can say it.
  */
-export interface AloneDeclined { by: "code" | "checker" | "payer" | "cash" | "limit" | "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary"; why: string }
+export interface AloneDeclined { by: "code" | "checker" | "payer" | "cash" | "limit" | "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model"; why: string }
 export const ALONE_DECLINED = "ap.alone_declined";
 
 /**
@@ -222,6 +228,9 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
   if (out.kind === "proposed") {
     // An earlier "planned for a later day" no longer describes it once it is filed.
     const later = inv.findings.some((f) => f.code === PAY_LATER);
+    if (agents.fraudIntel) {
+      try { await agents.fraudIntel(db, out.proposal.proposal_id, inv.reading, now); } catch { /* nothing recorded as checked: with the check on, it holds */ }
+    }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
     const decided = payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken);
     const alone = isPaidAlone(decided) ? decided : null;

@@ -4,6 +4,8 @@
 // harness itself: a case that passed whatever the agent said would count a wrong fact as a pass.
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
+import { measuringModels } from "../src/agents/loop.js";
+import { EVALUATED_MODELS } from "../src/claude/models.js";
 import { FACT_CASES } from "../src/evals/agentFacts.js";
 
 type Call = { name: string; input: unknown };
@@ -18,7 +20,9 @@ function scripted(turns: Call[][]): Anthropic {
   } } } } as unknown as Anthropic;
 }
 const finish = (summary: string): Call[] => [{ name: "finish", input: { summary } }];
-const run = (id: string, turns: Call[][]) => FACT_CASES.find((c) => c.id === id)!.run("claude-haiku-5-5", scripted(turns));
+// As the eval runs them (src/evals/agentEvals.ts `measured`): a case measures models, so the role's own pinned model
+// (treasury: Opus) does not refuse the scripted stand-in's before the call.
+const run = (id: string, turns: Call[][]) => measuringModels(EVALUATED_MODELS, () => FACT_CASES.find((c) => c.id === id)!.run("claude-haiku-5-5", scripted(turns)));
 
 describe("the agent-facts eval cases, with a scripted model", () => {
   it("the six cases are there, each run on its own model", () => {

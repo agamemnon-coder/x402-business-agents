@@ -2,6 +2,7 @@
 // so it holds no key and cannot approve or move money. "Review: approve or reject" hands over to the approval page.
 // The page uses relative URLs only, so the same file can later be served by another host unchanged.
 
+import { SECURITY_VISUALS } from "../redesign/securityVisuals.js";
 import { OG_FILE, withMeta } from "../ui/meta.js";
 import { T0_READBACK_FILE, T0_READBACK_PATH } from "../accounting/t0Readback.js";
 import { airwallexPage, booksPage, claudePage, metalPage, notFoundPage, visaPage } from "../redesign/partners.js";
@@ -127,6 +128,9 @@ export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   "og.png": { type: "image/png", body: readFileSync(new URL("../ui/brand/og.png", import.meta.url)) },
   // The same file under its versioned name, the one the preview tags name (src/ui/meta.ts OG_FILE): a new address, so chat apps fetch it again.
   [OG_FILE]: { type: "image/png", body: readFileSync(new URL("../ui/brand/og.png", import.meta.url)) },
+  // /security's visuals (4 Dec, src/redesign/securityVisuals.ts): the trust globe, the seven-layer architecture, the six
+  // layer cards and their PDF, the site's own copies (scripts/security-visuals/web.ts), at /assets/security-<name>.
+  ...Object.fromEntries(Object.entries(SECURITY_VISUALS).map(([name, v]) => [name, { type: v.type, body: readFileSync(new URL(`../../${v.file}`, import.meta.url)) }])),
   // The vault's folder tree on /proof (docs/media, computed from src/vault/layout.ts by npm run vault:tree).
   "vault-tree-light.svg": { type: "image/svg+xml", body: readFileSync(new URL("../../docs/media/vault-tree-light.svg", import.meta.url)) },
   "vault-tree-dark.svg": { type: "image/svg+xml", body: readFileSync(new URL("../../docs/media/vault-tree-dark.svg", import.meta.url)) },

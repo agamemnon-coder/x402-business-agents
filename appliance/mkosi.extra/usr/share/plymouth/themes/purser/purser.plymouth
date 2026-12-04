@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Purser OS
+Description=Purser OS boot splash: the Purser Security mark, the disk PIN prompt and the boot's security states (Dutch and English)
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/purser
+ScriptFile=/usr/share/plymouth/themes/purser/purser.script

@@ -57,7 +57,7 @@ Two jobs, so the job that holds the model key cannot write anywhere:
 
 | Job | Token | Key | Can |
 |---|---|---|---|
-| `review` | `contents: read` | `KIT11_ANTHROPIC_API_KEY` | read the checkout; Claude has `Read`, `Grep` and `Glob`, nothing else: the change is written to `.pr-change/` before it runs, because a pre-approved `git diff` or `git log` would accept `--output=<file>` and could overwrite the comment script that runs after it in this job (`--permission-mode default`, so a call outside that list is refused): no other command, no edits, no web. At most 30 turns and 30 minutes. |
+| `review` | `contents: read` | `KIT11_ANTHROPIC_API_KEY` | read the checkout; Claude has `Read`, `Grep` and `Glob`, nothing else: the change is written to `.pr-change/` before it runs, because a pre-approved `git diff` or `git log` would accept `--output=<file>` and could overwrite the comment script that runs after it in this job (`--permission-mode default`, so a call outside that list is refused): no other command, no edits, no web. At most 40 turns and 30 minutes. |
 | `comment` | `pull-requests: write` | none | post the comment, or update the one it posted before. No checkout, no model. |
 
 Both run Harden-Runner with `egress-policy: block`: the review job reaches only the action's own hosts (GitHub, npm for

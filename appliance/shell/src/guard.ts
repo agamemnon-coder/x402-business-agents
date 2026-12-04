@@ -1,0 +1,196 @@
+// The appliance's own guard: Sentinel Guard's pattern (signals, detectors, findings, a fixed playbook) applied to this
+// machine's local signals. Run every minute by purser-guard.timer (purser-settingsd --guard, root, the same sandbox as
+// settingsd). Read-only towards everything but its own state file and the four actions below.
+//
+// It may only TIGHTEN. Its whole vocabulary is GUARD_ACTIONS: alert, lock the screen, reject new USB devices, drop the
+// link to N1. There is no action that unlocks, allows, brings a link up, enables or changes a setting; undoing any of
+// them is the operator's, in Settings, with the PIN and the security key. Alert and lock act at once (cheap to undo:
+// the approver logs in again); rejecting USB and dropping the link stop the keyboard's or the notary's work, so they are
+// proposals a person confirms with the operator PIN and a touch of the security key: a forged signal cannot take the
+// notary offline by itself. Findings of the Defense console (defense.ts) are advice: they raise an alert, never an action.
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { z } from "zod";
+
+export const GUARD_ACTIONS = ["alert", "lock_screen", "block_usb", "drop_link"] as const;
+export type GuardAction = (typeof GUARD_ACTIONS)[number];
+/** Acts at once. The others are proposals (PIN + key). */
+export const AUTO: ReadonlySet<GuardAction> = new Set<GuardAction>(["alert", "lock_screen"]);
+/** The only commands the guard ever runs, by action. Each one only takes something away. */
+export const COMMANDS: Readonly<Record<GuardAction, readonly (readonly string[])[]>> = {
+  alert: [],
+  lock_screen: [["loginctl", "terminate-user", "approver"]],
+  block_usb: [["usbguard", "set-parameter", "InsertedDevicePolicy", "reject"], ["usbguard", "set-parameter", "ImplicitPolicyTarget", "reject"]],
+  drop_link: [["networkctl", "down", "wg0"]],
+};
+export const STATE = "/var/lib/purser/guard/state.json";
+export const DEFENSE_FINDINGS = "/var/lib/purser-sandbox/defense/findings.jsonl";
+
+export type Severity = "critical" | "high" | "medium" | "low";
+const RANK: Record<Severity, number> = { critical: 3, high: 2, medium: 1, low: 0 };
+export const KINDS = ["usb-burst", "pin-burst", "journal-integrity", "selftest-regression", "firewall-spike", "link-drop", "defense-finding"] as const;
+export type Kind = (typeof KINDS)[number];
+
+export interface Signals {
+  at: string;
+  usb_blocked: number;
+  pin_failures: number;
+  pin_locked: boolean;
+  journal_ok: boolean | null;
+  selftest: Record<string, boolean> | null;
+  fw_drops: number;
+  link: string;
+  defense: DefenseFinding[];
+}
+export const DefenseFinding = z.strictObject({
+  schema: z.literal("purser.defense-finding/v1"),
+  id: z.string().regex(/^[a-z0-9-]{4,80}$/),
+  run: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+  target: z.string().max(80),
+  severity: z.enum(["critical", "high", "medium", "low"]),
+  title: z.string().max(200),
+  advice: z.string().max(1200),
+  evidence: z.string().max(400),
+  at: z.string().max(40),
+});
+export type DefenseFinding = z.infer<typeof DefenseFinding>;
+
+export interface Finding { id: string; kind: Kind; severity: Severity; at: string; summary: string }
+export interface Planned { id: string; action: GuardAction; finding: string; reason: string }
+export interface State {
+  at: string;
+  findings: Finding[];
+  actions: (Planned & { at: string; status: "done" | "failed" })[];
+  proposals: (Planned & { at: string })[];
+  last: { selftest: Record<string, boolean> | null; link: string; fw_baseline: number; defense_seen: string[] };
+}
+export const emptyState = (): State => ({ at: "", findings: [], actions: [], proposals: [], last: { selftest: null, link: "", fw_baseline: 0, defense_seen: [] } });
+
+const BOOT_CHAIN = new Set(["secure_boot", "pcr11_policy", "boot_integrity", "lockdown"]);
+
+/** The detectors: each a pure function of this minute's signals and what the guard remembered. */
+export function detect(s: Signals, last: State["last"]): Finding[] {
+  const out: Finding[] = [];
+  const f = (kind: Kind, severity: Severity, summary: string, key = "") => out.push({ id: `${kind}${key ? `-${key}` : ""}-${s.at.slice(0, 16).replace(/[^0-9]/g, "")}`, kind, severity, at: s.at, summary });
+  if (s.usb_blocked >= 3) f("usb-burst", "high", `${s.usb_blocked} USB devices blocked in 10 minutes`);
+  else if (s.usb_blocked >= 1) f("usb-burst", "low", `${s.usb_blocked} USB device(s) blocked`);
+  if (s.pin_locked) f("pin-burst", "critical", "the settings PIN is locked out after wrong tries");
+  else if (s.pin_failures >= 3) f("pin-burst", "high", `${s.pin_failures} wrong settings PINs in 10 minutes`);
+  if (s.journal_ok === false) f("journal-integrity", "critical", "journalctl --verify fails: the sealed journal was changed or damaged");
+  if (s.selftest && last.selftest) {
+    const regressed = Object.keys(s.selftest).filter((k) => last.selftest![k] === true && s.selftest![k] === false);
+    if (regressed.length) f("selftest-regression", regressed.some((k) => BOOT_CHAIN.has(k)) ? "critical" : "high", `self-test regressed: ${regressed.join(", ")}`);
+  }
+  const spike = Math.max(30, 5 * last.fw_baseline);
+  if (s.fw_drops > spike) f("firewall-spike", s.fw_drops > 4 * spike ? "high" : "medium", `${s.fw_drops} firewall drops in 10 minutes (baseline ${last.fw_baseline})`);
+  if (/^authenticated/.test(last.link) && !/^authenticated/.test(s.link)) f("link-drop", "medium", `the link to N1 dropped (${s.link || "no state"})`);
+  for (const d of s.defense) if (!last.defense_seen.includes(d.id)) f("defense-finding", d.severity, `Defense research: ${d.title}`, d.id);
+  return out;
+}
+
+/** The playbook: what each finding may lead to. Only GUARD_ACTIONS; defense findings only ever alert. */
+export function plan(findings: readonly Finding[]): { auto: Planned[]; proposals: Planned[] } {
+  const auto: Planned[] = [], proposals: Planned[] = [];
+  const add = (list: Planned[], action: GuardAction, f: Finding, reason: string) => {
+    if (!list.some((p) => p.action === action)) list.push({ id: `${action}-${f.id}`.slice(0, 120), action, finding: f.id, reason });
+  };
+  for (const f of findings) {
+    if (RANK[f.severity] >= RANK.medium) add(auto, "alert", f, f.summary);
+    if (f.kind === "defense-finding") continue; // advice only
+    if (f.kind === "pin-burst" && RANK[f.severity] >= RANK.high) add(auto, "lock_screen", f, "someone is guessing the settings PIN");
+    if (f.kind === "usb-burst" && f.severity === "high") { add(auto, "lock_screen", f, "a burst of unknown USB devices"); add(proposals, "block_usb", f, "reject every new USB device until reboot"); }
+    if (f.kind === "journal-integrity") add(auto, "lock_screen", f, "the evidence may have been changed");
+    if (f.kind === "selftest-regression" && f.severity === "critical") { add(auto, "lock_screen", f, "the boot chain no longer verifies"); add(proposals, "drop_link", f, "stop co-signing until the boot chain verifies again"); }
+    if (f.kind === "firewall-spike" && f.severity === "high") add(proposals, "drop_link", f, "a flood of refused traffic");
+  }
+  return { auto, proposals };
+}
+
+export interface GuardEnv { root: string; run: (cmd: string[]) => { status: number | null; stdout: string }; now: () => number; log: (e: Record<string, unknown>) => void }
+
+/** Run one action's commands. Anything outside GUARD_ACTIONS is refused: the guard has no other verbs. */
+export function execute(env: GuardEnv, action: string): { ok: boolean; detail: string } {
+  if (!(GUARD_ACTIONS as readonly string[]).includes(action)) { env.log({ event: "guard.refused", action: String(action).slice(0, 40), why: "not a tightening action" }); return { ok: false, detail: "the guard can only alert, lock, reject USB or drop the link" }; }
+  const cmds = COMMANDS[action as GuardAction];
+  const failed = cmds.map((c) => env.run([...c])).filter((r) => r.status !== 0).length;
+  return { ok: failed === 0, detail: failed ? `${failed} command(s) failed` : "done" };
+}
+
+const lines = (s: string) => s.split("\n").filter(Boolean);
+/** This minute's local signals, from the journal, purser-status, the notary's link and the Defense console's findings. */
+export function collect(env: GuardEnv): Signals {
+  const at = new Date(env.now()).toISOString();
+  const j = (args: string[]) => lines(env.run(["journalctl", "-o", "json", "--no-pager", "--since=-10min", ...args]).stdout).map((l) => { try { return JSON.parse(l) as Record<string, unknown>; } catch { return null; } }).filter((x): x is Record<string, unknown> => !!x);
+  const usb = j(["-u", "usbguard.service"]).filter((e) => /\b(block|reject)\b/i.test(String(e.MESSAGE ?? ""))).length;
+  const settingsEvents = j(["-u", "purser-settingsd.service"]).map((e) => String(e.MESSAGE ?? ""));
+  const pin = settingsEvents.filter((m) => m.includes('"reason":"pin_wrong"')).length;
+  let pinLocked = false;
+  try { pinLocked = (JSON.parse(readFileSync(join(env.root, "/var/lib/purser/settings/lockout.json"), "utf8")) as { locked_until?: number }).locked_until! > env.now(); } catch { /* none */ }
+  const verify = env.run(["journalctl", "--verify", "--quiet"]);
+  const fw = j(["-k"]).filter((e) => /purser-nft-(in|out|fwd)-drop/.test(String(e.MESSAGE ?? ""))).length;
+  let selftest: Record<string, boolean> | null = null;
+  try { selftest = Object.fromEntries((JSON.parse(env.run(["/usr/bin/purser-status", "--self-test", "--json"]).stdout) as { id: string; ok: boolean }[]).map((c) => [String(c.id).slice(0, 40), !!c.ok])); } catch { /* no answer */ }
+  let link = "";
+  try { link = String((JSON.parse(readFileSync(join(env.root, "/run/purser-notary/link.json"), "utf8")) as { state?: string }).state ?? ""); } catch { /* none */ }
+  const defense: DefenseFinding[] = [];
+  try { for (const l of lines(readFileSync(join(env.root, DEFENSE_FINDINGS), "utf8")).slice(-200)) { const r = DefenseFinding.safeParse(JSON.parse(l)); if (r.success) defense.push(r.data); } } catch { /* none yet */ }
+  return { at, usb_blocked: usb, pin_failures: pin, pin_locked: pinLocked, journal_ok: verify.status === null ? null : verify.status === 0, selftest, fw_drops: fw, link, defense };
+}
+
+export function loadState(root: string): State {
+  try { const s = JSON.parse(readFileSync(join(root, STATE), "utf8")) as State; return { ...emptyState(), ...s, last: { ...emptyState().last, ...s.last } }; } catch { return emptyState(); }
+}
+function saveState(root: string, s: State): void {
+  const f = join(root, STATE);
+  mkdirSync(dirname(f), { recursive: true });
+  writeFileSync(`${f}.part`, `${JSON.stringify(s)}\n`, { mode: 0o640 });
+  renameSync(`${f}.part`, f);
+}
+
+/** One pass: collect, detect, act on what may act at once, keep the rest as proposals. */
+export function guardPass(env: GuardEnv, signals = collect(env)): State {
+  const st = loadState(env.root);
+  const findings = detect(signals, st.last);
+  const { auto, proposals } = plan(findings);
+  for (const p of auto) {
+    const r = execute(env, p.action);
+    env.log({ event: "guard.action", action: p.action, finding: p.finding, reason: p.reason, ok: r.ok });
+    st.actions.push({ ...p, at: signals.at, status: r.ok ? "done" : "failed" });
+  }
+  for (const p of proposals) if (!st.proposals.some((x) => x.action === p.action)) { st.proposals.push({ ...p, at: signals.at }); env.log({ event: "guard.proposal", action: p.action, finding: p.finding, reason: p.reason }); }
+  st.findings = [...st.findings, ...findings].slice(-60);
+  st.actions = st.actions.slice(-60);
+  st.at = signals.at;
+  st.last = {
+    selftest: signals.selftest ?? st.last.selftest,
+    link: signals.link,
+    fw_baseline: Math.round((st.last.fw_baseline * 9 + Math.min(signals.fw_drops, 1000)) / 10),
+    defense_seen: [...new Set([...st.last.defense_seen, ...signals.defense.map((d) => d.id)])].slice(-500),
+  };
+  saveState(env.root, st);
+  return st;
+}
+
+/** A person confirmed a proposal (settingsd checked the PIN and the key first): run it, and drop it from the list. */
+export function confirm(env: GuardEnv, id: string): { ok: boolean; detail: string } {
+  const st = loadState(env.root);
+  const p = st.proposals.find((x) => x.id === id);
+  if (!p) return { ok: false, detail: "no such proposal (already done or dismissed)" };
+  const r = execute(env, p.action);
+  st.proposals = st.proposals.filter((x) => x.id !== id);
+  st.actions.push({ ...p, at: new Date(env.now()).toISOString(), status: r.ok ? "done" : "failed" });
+  saveState(env.root, st);
+  env.log({ event: "guard.confirmed", action: p.action, proposal: id, ok: r.ok });
+  return r;
+}
+
+/** Dismiss a proposal: nothing is run; it is logged. */
+export function dismiss(env: GuardEnv, id: string): { ok: boolean } {
+  const st = loadState(env.root);
+  const before = st.proposals.length;
+  st.proposals = st.proposals.filter((x) => x.id !== id);
+  if (st.proposals.length === before) return { ok: false };
+  saveState(env.root, st);
+  env.log({ event: "guard.dismissed", proposal: id });
+  return { ok: true };
+}

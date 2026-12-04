@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# The Purser OS shell: the kiosk's home screen (appliance/shell/src/server.ts). Serves fixed files with a strict CSP and
+# asks purser-settingsd for everything else. Confined by systemd's sandbox (docs/security/purser-os.md, "Confinement"):
+# its own user, no network namespace of its own (only the socket systemd hands it), no writes, no new privileges,
+# no capabilities, a system-call filter, no W^X memory (Node runs --jitless).
+[Unit]
+Description=Purser OS shell (home screen)
+Requires=purser-shell.socket
+After=purser-shell.socket purser-settingsd.socket
+
+[Service]
+ExecStart=/usr/libexec/purser/purser-shell
+User=purser-shell
+Group=purser-shell
+PrivateNetwork=yes
+IPAddressDeny=any
+SocketBindDeny=any
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+Environment=PURSER_SHELL_UI=/usr/lib/purser/shell/ui

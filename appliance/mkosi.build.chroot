@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# The image's own build step (inside the image's chroot, build packages overlaid, NO network: WithNetwork=no).
+# Everything it compiles or installs was fetched and checked against appliance/pins/inputs.env by build.sh first.
+# A component that is missing stops the build, unless the owner asked for placeholders (a test image), in which case
+# a unit that fails loudly is installed in its place and /usr/lib/purser/PLACEHOLDER lists what is missing.
+set -euo pipefail
+
+src="$SRCDIR/purser"
+inputs="$src/appliance/.inputs"
+missing=()
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+fail_or_placeholder() { # <component> <unit or binary path> <contract section>
+    if [ "${PURSER_ALLOW_PLACEHOLDERS:-0}" != 1 ]; then
+        echo "purser-appliance: REFUSED: $1 is missing (appliance/CONTRACT.md $3)" >&2
+        exit 1
+    fi
+    missing+=("$1 ($3)")
+}
+
+install -d "$DESTDIR/usr/lib/purser" "$DESTDIR/usr/libexec/purser" "$DESTDIR/usr/lib/systemd/system" "$DESTDIR/usr/bin"
+
+# --- Rosenpass (pinned commit, vendored crates) ---------------------------------------------------------------------
+(
+    cd "$inputs/rosenpass"
+    export CARGO_HOME="$work/cargo-home" SOURCE_DATE_EPOCH
+    cargo build --release --locked --offline --config cargo-vendor.toml -p rosenpass -p rp \
+        --target-dir "$work/rosenpass-target"
+)
+install -m 0755 "$work/rosenpass-target/release/rosenpass" "$DESTDIR/usr/bin/rosenpass"
+install -m 0755 "$work/rosenpass-target/release/rp" "$DESTDIR/usr/bin/rp"
+
+# --- Purser's Linux node components (another work stream; contract §1-§3, §5, §6) ------------------------------------
+if [ -x "$src/node-linux/install.sh" ]; then
+    "$src/node-linux/install.sh" --destdir "$DESTDIR" --builddir "$work/node-linux" \
+        --cargo-config "$inputs/pq-key-host-cargo.toml" --inputs "$inputs/node-linux" \
+        --profiles "${PROFILES:-}"
+    for f in /usr/libexec/purser/pq-key-host /usr/libexec/purser/notary-n2 /usr/libexec/purser/check.sh \
+        /usr/lib/purser/notary-n2/notary-n2.mjs /usr/lib/systemd/system/purser-notary-n2.service \
+        /usr/lib/systemd/system/purser-notary-n2-keys.service /usr/lib/systemd/system/purser-notary-link-firewall.service \
+        /usr/lib/systemd/system/purser-witness.service /usr/lib/systemd/system/purser-security-checks.timer; do
+        [ -e "$DESTDIR$f" ] || { echo "purser-appliance: REFUSED: node-linux/install.sh did not install $f (appliance/CONTRACT.md §1)" >&2; exit 1; }
+    done
+else
+    fail_or_placeholder "node-linux (key host, notary N2, witness, checks)" /usr/libexec/purser/pq-key-host "§1"
+    for unit in purser-notary-n2 purser-witness; do
+        cat >"$DESTDIR/usr/lib/systemd/system/$unit.service" <<EOF
+[Unit]
+Description=PLACEHOLDER for $unit: node-linux was not built into this image (appliance/CONTRACT.md §3)
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/placeholder-fail $unit
+[Install]
+WantedBy=multi-user.target
+EOF
+    done
+    ln -s placeholder-fail "$DESTDIR/usr/libexec/purser/pq-key-host"
+    ln -s placeholder-fail "$DESTDIR/usr/libexec/purser/check.sh"
+    ln -s placeholder-fail "$DESTDIR/usr/libexec/purser/notary-n2"
+fi
+
+# --- The PQ authenticator extension, force-installed for the approver (contract §4) ---------------------------------
+ext="$inputs/extension"
+if [ -s "$ext/extension-id.txt" ]; then
+    id="$(cat "$ext/extension-id.txt")"
+    version="$(cat "$ext/version.txt")"
+    d="$DESTDIR/usr/lib/purser/chromium"
+    install -d "$d/extension" "$d/native-messaging-hosts" "$d/policies/managed"
+    install -m 0644 "$ext/purser-pq-authenticator.crx" "$d/extension/purser-pq-authenticator.crx"
+    # A local update manifest: Chromium force-installs from it and never reaches the Chrome Web Store.
+    cat >"$d/extension/update.xml" <<EOF
+<?xml version='1.0' encoding='UTF-8'?>
+<gupdate xmlns='http://www.google.com/update2/response' protocol='2.0'>
+  <app appid='$id'>
+    <updatecheck codebase='file:///usr/lib/purser/chromium/extension/purser-pq-authenticator.crx' version='$version' />
+  </app>
+</gupdate>
+EOF
+    # The native messaging host: only this extension may start the key host.
+    jq -n --arg id "$id" '{name: "com.purser.pq_key_host",
+        description: "Purser PQ key host: ML-DSA-65 passkey sealed by the TPM (test money only)",
+        path: "/usr/libexec/purser/pq-key-host", type: "stdio",
+        allowed_origins: ["chrome-extension://\($id)/"]}' >"$d/native-messaging-hosts/com.purser.pq_key_host.json"
+    sed "s/@EXTENSION_ID@/$id/g" "$SRCDIR/purser/appliance/chromium/purser-policy.json.in" >"$d/policies/managed/purser.json"
+    jq -e . "$d/policies/managed/purser.json" >/dev/null
+else
+    fail_or_placeholder "pq-authenticator (the CRX and its extension id)" /usr/lib/purser/chromium "§4"
+fi
+
+# --- The Purser OS shell (contract §9): the home screen, its settings daemon, the kiosk's egress proxy, the update check
+shell="$inputs/shell"
+for f in purser-shell.cjs purser-settingsd.cjs purser-egress.cjs purser-update-check.cjs purser-fetchd.cjs purser-assistant.cjs \
+    ui/index.html ui/app.js ui/app.css ui/globe3d.js ui/land-mask.json vendor/three-0.170.0/three.module.min.js three.json sigstore.json; do
+    [ -s "$shell/$f" ] || { echo "purser-appliance: REFUSED: the Purser OS shell's $f is missing: run prepare-artifacts.sh (appliance/CONTRACT.md §9)" >&2; exit 1; }
+done
+install -d "$DESTDIR/usr/lib/purser/shell/ui"
+install -m 0644 "$shell"/purser-*.cjs "$DESTDIR/usr/lib/purser/shell/"
+install -m 0644 "$shell"/ui/* "$DESTDIR/usr/lib/purser/shell/ui/"
+# three.js r170, vendored (appliance/pins/three.json, checked by prepare-artifacts.sh), served by the shell itself.
+cp -r "$shell/vendor" "$DESTDIR/usr/lib/purser/shell/"
+install -m 0644 "$shell/three.json" "$DESTDIR/usr/lib/purser/shell/three.json"
+# Sigstore's pinned trust for the Updates centre's offline attestation check (appliance/pins/sigstore.json).
+install -m 0644 "$shell/sigstore.json" "$DESTDIR/usr/lib/purser/sigstore.json"
+
+# --- The secure browser's blocklist (fetch-inputs.sh checked it; its SHA-256 goes into the image, under the signatures)
+if [ -s "$inputs/web-blocklist.txt" ] && [ -s "$inputs/web-blocklist.source" ]; then
+    install -d "$DESTDIR/usr/lib/purser/web-blocklist"
+    install -m 0644 "$inputs/web-blocklist.txt" "$DESTDIR/usr/lib/purser/web-blocklist/domains.txt"
+    install -m 0644 "$inputs/web-blocklist.source" "$DESTDIR/usr/lib/purser/web-blocklist/SOURCE"
+else
+    echo "purser-appliance: no web blocklist (fetch-inputs.sh): the secure browser's proxy will refuse every host" >&2
+fi
+
+# --- The research sandbox (profile research-sandbox only; appliance/research-sandbox/README.md) ---------------------
+case ",${PROFILES:-}," in
+*,research-sandbox,*)
+    sbx="$DESTDIR/usr/lib/purser/sandbox"
+    install -d "$sbx/bin" "$sbx/vm" "$sbx/tools"
+    # Firecracker and the jailer, the pinned release binaries (SHA-256 checked again here, inside the build).
+    # shellcheck source=pins/inputs.env
+    . "$src/appliance/pins/inputs.env"
+    fcdir="$inputs/firecracker"
+    echo "$FIRECRACKER_BIN_SHA256  $fcdir/firecracker-$FIRECRACKER_VERSION-x86_64" | sha256sum -c --quiet
+    echo "$JAILER_BIN_SHA256  $fcdir/jailer-$FIRECRACKER_VERSION-x86_64" | sha256sum -c --quiet
+    install -m 0755 "$fcdir/firecracker-$FIRECRACKER_VERSION-x86_64" "$sbx/bin/firecracker"
+    install -m 0755 "$fcdir/jailer-$FIRECRACKER_VERSION-x86_64" "$sbx/bin/jailer"
+    # The bundled host tools (proxy, CLI, kill switch) and the in-VM hook.
+    for t in cli proxy hook killswitch defense-run; do
+        install -m 0644 "$inputs/sandbox-tools/purser-sandbox-$t.mjs" "$sbx/tools/purser-sandbox-$t.mjs"
+    done
+    # The VM image (built before this image by research-sandbox/vm/build-vm.sh; read-only here, inside verity /usr).
+    for f in vmlinux rootfs.erofs vm-manifest.json; do
+        [ -s "$inputs/sandbox-vm/$f" ] || { echo "purser-appliance: REFUSED: sandbox VM $f missing: run appliance/research-sandbox/vm/build-vm.sh" >&2; exit 1; }
+        install -m 0644 "$inputs/sandbox-vm/$f" "$sbx/vm/$f"
+    done
+    install -m 0644 "$src/appliance/research-sandbox/policy.json" "$sbx/policy.json"
+    install -m 0644 "$src/appliance/pins/inputs.env" "$sbx/pins.env"
+    install -d "$sbx/validation"
+    install -m 0644 "$src/appliance/research-sandbox/validation/escape-probe.md" "$sbx/validation/escape-probe.md"
+    install -D -m 0644 "$src/appliance/research-sandbox/sandbox.conf.example" "$DESTDIR/usr/share/factory/etc/purser/sandbox.conf"
+    cp -a "$src/appliance/research-sandbox/systemd/." "$DESTDIR/usr/lib/systemd/system/"
+    cat >"$DESTDIR/usr/bin/purser-sandbox" <<'EOF'
+#!/bin/sh
+exec /usr/bin/node /usr/lib/purser/sandbox/tools/purser-sandbox-cli.mjs "$@"
+EOF
+    chmod 0755 "$DESTDIR/usr/bin/purser-sandbox"
+    ;;
+esac
+
+# --- What is missing, written into the image so the self-check and the console say it ------------------------------
+if [ "${#missing[@]}" -gt 0 ]; then
+    printf '%s\n' "This image was built with placeholders (build.sh --allow-placeholders). Missing:" "${missing[@]}" \
+        >"$DESTDIR/usr/lib/purser/PLACEHOLDER"
+fi
+printf '%s\n' "${PURSER_COMMIT:-unknown}" >"$DESTDIR/usr/lib/purser/source-commit"

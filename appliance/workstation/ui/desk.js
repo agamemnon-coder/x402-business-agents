@@ -1,0 +1,542 @@
+// Purser OS Workstation's apps, one page per app (purser-app opens /#<app> in its own window). No framework, nothing
+// from elsewhere; the DOM is built with createElement and textContent only (the CSP requires Trusted Types and allows
+// none, so no string ever becomes HTML). Every button is either a registry action (act(): data-action, an id from
+// purser-desk's /api/actions, so the palette, the server and the page agree) or a local control (ui(): tabs, the
+// palette, a note in a list), and test/purser-os-workstation.test.ts holds both lists. Status is shown as the device
+// says it; nothing is green without a live answer.
+/* global document, window, location, fetch, setInterval, setTimeout, matchMedia, Event */
+"use strict";
+(function () {
+  var ACTIONS = Object.create(null), ROLE = "operator", SAMPLE = false, APP = "security", SUB = "", CACHE = {}, reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var main = document.getElementById("main");
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // DOM helpers: elements, text, icons (SVG paths through createElementNS; no markup strings)
+  function h(tag, attrs) {
+    var el = document.createElement(tag), i, a = attrs || {};
+    for (var k in a) {
+      if (k === "text") el.textContent = a[k];
+      else if (k === "cls") el.className = a[k];
+      else if (k === "style") el.style.cssText = a[k];
+      else if (k === "on") for (var ev in a.on) el.addEventListener(ev, a.on[ev]);
+      else if (a[k] !== null && a[k] !== undefined && a[k] !== false) el.setAttribute(k, a[k] === true ? "" : a[k]);
+    }
+    for (i = 2; i < arguments.length; i++) add(el, arguments[i]);
+    return el;
+  }
+  function add(el, c) { if (c === null || c === undefined || c === false) return; if (Array.isArray(c)) c.forEach(function (x) { add(el, x); }); else el.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c); }
+  var NS = "http://www.w3.org/2000/svg";
+  function s(tag, attrs) { var el = document.createElementNS(NS, tag); for (var k in attrs || {}) el.setAttribute(k, attrs[k]); for (var i = 2; i < arguments.length; i++) if (arguments[i]) el.appendChild(arguments[i]); return el; }
+  var ICON = {
+    security: ["M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z", "m9 12 2 2 4-4"],
+    approvals: ["M9 11l3 3L22 4", "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"],
+    cloud: ["M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"],
+    ask: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7", "M12 15.5h.01"],
+    agents: ["M12 5a2 2 0 1 0 0-.01", "M5 19a2 2 0 1 0 0-.01", "M19 19a2 2 0 1 0 0-.01", "M12 7v4", "M12 11 6.5 17.5", "M12 11l5.5 6.5"],
+    releases: ["M6 3v12", "M18 9a3 3 0 1 0 0-.01", "M6 21a3 3 0 1 0 0-.01", "M15 6a9 9 0 0 1-9 9"],
+    kb: ["M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"],
+    socials: ["M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6z", "M2 9h4v12H2z", "M4 4a2 2 0 1 0 0-.01"],
+    settings: ["M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 8 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.6 14H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 8a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 3.6V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"],
+    welcome: ["M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"],
+    migrate: ["M4 4h7v7H4z", "M13 4h7v7h-7z", "M4 13h7v7H4z", "M15 17h6", "M18 14l3 3-3 3"],
+    audit: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M9 15l2 2 4-4"],
+    search: ["M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z", "M21 21l-4.3-4.3"],
+    key: ["M15 7a4 4 0 1 1-3.9 5H3v3h3v3h3v-3h2.1A4 4 0 0 1 15 7z"],
+    play: ["M6 4l14 8-14 8z"],
+    ext: ["M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6", "M15 3h6v6", "M10 14 21 3"],
+    lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 0 1 8 0v4"],
+  };
+  function icon(name) { var g = s("svg", { viewBox: "0 0 24 24", class: "i", "aria-hidden": "true" }); (ICON[name] || []).forEach(function (d) { g.appendChild(s("path", { d: d })); }); return g; }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The server: only this page asks (the header); answers are data
+  function api(path, body) {
+    var o = { headers: { "X-Purser-Desk": "1" } };
+    if (body !== undefined) { o.method = "POST"; o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
+    return fetch(path, o).then(function (r) { return r.json(); }).catch(function () { return { ok: false, code: "unavailable", message: "purser-desk did not answer" }; });
+  }
+  function read(what) { return api("/api/read/" + what).then(function (r) { if (r.ok) CACHE[what] = r.data; return r; }); }
+
+  var LOCAL = { tab: 1, palette: 1, nav: 1, note: 1, node: 1, close: 1, cite: 1, pick: 1 };
+  /** A local control (not an action of the registry): tabs, the palette, a note or node to look at. */
+  function ui(kind, label, fn, extra) { if (!LOCAL[kind]) throw new Error("unknown local control " + kind); var b = h("button", Object.assign({ type: "button", "data-ui": kind, on: { click: fn } }, extra || {})); add(b, label); return b; }
+  /** A registry action's button: absent when the role may not take it; gated ones say so on the button. */
+  function act(id, run, o) {
+    var a = ACTIONS[id]; o = o || {};
+    if (!a) return null;
+    var b = h("button", { type: "button", cls: "btn" + (o.primary ? " primary" : "") + (a.gate === "pin+key" ? " gated" : ""), "data-action": id, title: a.hint, on: { click: function () { run(b); } } });
+    if (o.icon) b.appendChild(icon(o.icon));
+    if (o.label === "") b.setAttribute("aria-label", a.label); else add(b, o.label || a.label);
+    return b;
+  }
+  function toast(msg, kind) { var t = h("div", { cls: "toast " + (kind || ""), role: "status", text: msg }); document.body.appendChild(t); setTimeout(function () { t.remove(); }, 5200); }
+  /** Run a registry call; a gated one first says where to confirm (the secure screen, VT 9). */
+  function call(id, body, done) {
+    var a = ACTIONS["call." + id]; if (!a) return;
+    var gate = a.gate === "pin+key" ? secure(a.label) : null;
+    api("/api/call", { id: id, body: body || null }).then(function (r) { if (gate) gate.remove(); finish(r, done); });
+  }
+  function task(t, done) {
+    var a = ACTIONS["task." + t.kind]; if (!a) return;
+    var gate = a.gate === "pin+key" ? secure(a.label) : null;
+    pulse(t.kind, "running");
+    api("/api/task", { task: t }).then(function (r) { if (gate) gate.remove(); pulse(t.kind, r.ok ? "done" : "failed"); finish(r, done); });
+  }
+  function finish(r, done) {
+    if (r.ok) { if (r.message || r.summary) toast(r.message || r.summary, "ok"); if (r.open) window.open(r.open, "_blank", "noopener"); }
+    else toast((r.message || r.reason || "Refused") + "", "bad");
+    if (done) done(r);
+  }
+  /** The secure-screen notice: PIN and touch happen on Purser's own screen, never in this window. */
+  function secure(what) {
+    var o = document.getElementById("overlay");
+    var d = h("div", { cls: "dialog", role: "dialog", "aria-modal": "true" },
+      h("div", { cls: "row" }, icon("lock"), h("h2", { text: "Confirm on the secure screen", style: "margin:0" })),
+      h("p", { cls: "muted", text: "“" + what + "” changes something outside this machine. Purser switches to its own secure screen: check what it shows and your three words, type your PIN there and touch your security key. This window never sees the PIN." }),
+      h("div", { cls: "row" }, h("span", { cls: "dot info" }), h("span", { cls: "faint", text: "Waiting for the secure screen…" })));
+    o.textContent = ""; o.appendChild(d); o.hidden = false;
+    return { remove: function () { o.hidden = true; o.textContent = ""; } };
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The frame: rail of apps (the role's), palette, clock
+  var APPS = [["security", "Security Center", "SECURITY"], ["approvals", "Approvals", ""], ["cloud", "Purser Cloud", ""], ["audit", "Audit log", ""], ["agents", "Agents hub", "WORK"], ["ask", "Ask Purser", ""], ["kb", "Knowledge", ""], ["releases", "Release centre", ""], ["socials", "Socials", ""], ["settings", "Settings", "SYSTEM"], ["migrate", "Move from Windows", ""], ["welcome", "Welcome", ""]];
+  function rail() {
+    var r = document.getElementById("rail"); r.textContent = "";
+    APPS.forEach(function (a) {
+      if (!ACTIONS["open." + a[0]]) return;
+      if (a[2]) r.appendChild(h("div", { cls: "sec", text: a[2] }));
+      r.appendChild(ui("nav", [icon(a[0]), a[1]], function () { go(a[0]); }, { "aria-current": APP === a[0] ? "page" : null, "data-app": a[0] }));
+    });
+    r.appendChild(h("div", { cls: "spacer" }));
+    r.appendChild(h("div", { cls: "foot" }, h("b", { text: "Purser OS Workstation" }), h("br"), "45.2026.12 · signed image", h("br"), h("span", { cls: "tm", text: "Test money only" })));
+  }
+  function frame() {
+    var p = document.getElementById("palette-btn"); p.textContent = ""; p.setAttribute("data-ui", "palette");
+    add(p, [icon("search"), "Search apps and actions", h("kbd", { text: "Ctrl K" })]);
+    p.onclick = palette;
+    var role = document.getElementById("role"); role.textContent = ""; add(role, [h("span", { cls: "dot info" }), ROLE.charAt(0).toUpperCase() + ROLE.slice(1)]);
+    var smp = document.getElementById("sample"); smp.hidden = !SAMPLE; smp.textContent = "Sample data";
+    var c = document.getElementById("clock"); var tick = function () { c.textContent = new Date().toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }; tick(); setInterval(tick, 30000);
+  }
+  function go(app, sub) { location.hash = app + (sub ? "/" + sub : ""); }
+  window.addEventListener("hashchange", route);
+  document.addEventListener("keydown", function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palette(); } if (e.key === "Escape") { var o = document.getElementById("overlay"); if (!o.hidden && o.querySelector(".palette")) { o.hidden = true; o.textContent = ""; } } });
+
+  /** The command palette: every action of the role, searchable; Enter takes it. */
+  function palette() {
+    var o = document.getElementById("overlay"), list = h("ul", { role: "listbox" }), sel = 0, shown = [];
+    var input = h("input", { type: "search", placeholder: "Type an app or an action…", "aria-label": "Search actions" });
+    var take = function (a) { o.hidden = true; o.textContent = ""; if (a.kind === "open") go(a.app); else { go(a.app); setTimeout(function () { var b = document.querySelector('[data-action="' + a.id + '"]'); if (b) { b.scrollIntoView({ block: "center" }); b.focus(); if (!a.needs) b.click(); } }, 400); } };
+    var draw = function () {
+      var q = input.value.toLowerCase().trim(); list.textContent = "";
+      shown = Object.keys(ACTIONS).map(function (k) { return ACTIONS[k]; }).filter(function (a) { return !q || (a.label + " " + a.hint + " " + a.app).toLowerCase().indexOf(q) >= 0; }).slice(0, 40);
+      sel = Math.min(sel, Math.max(0, shown.length - 1));
+      shown.forEach(function (a, i) { list.appendChild(h("li", null, ui("pick", [icon(a.kind === "open" ? a.app : a.kind === "task" ? "play" : "key"), h("span", null, h("div", { text: a.label }), h("div", { cls: "hint", text: a.hint })), a.gate === "pin+key" ? h("span", { cls: "tag warn", text: "PIN + key" }) : h("span", { cls: "kbd", text: a.kind === "open" ? "Open" : "Run" })], function () { take(a); }, { "aria-selected": i === sel ? "true" : "false", "data-id": a.id }))); });
+    };
+    input.addEventListener("input", function () { sel = 0; draw(); });
+    input.addEventListener("keydown", function (e) { if (e.key === "ArrowDown") { sel = Math.min(sel + 1, shown.length - 1); draw(); e.preventDefault(); } if (e.key === "ArrowUp") { sel = Math.max(sel - 1, 0); draw(); e.preventDefault(); } if (e.key === "Enter" && shown[sel]) take(shown[sel]); });
+    o.textContent = ""; o.appendChild(h("div", { cls: "palette", role: "dialog", "aria-label": "Command palette" }, input, list)); o.hidden = false; draw(); input.focus();
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Shared pieces
+  function lvl(x) { return x === "ok" || x === "ready" || x === "authenticated" || x === "success" || x === "enforcing" || x === true ? "ok" : x === "warn" || x === "sealed" || x === "connecting" || x === "running" || x === "waiting" ? "warn" : x === "bad" || x === "down" || x === "degraded" || x === "failure" || x === "incident" ? "bad" : "off"; }
+  function pill(level, text) { return h("span", { cls: "pill" }, h("span", { cls: "dot " + level }), text); }
+  function kv(rows) { var d = h("dl", { cls: "kv" }); rows.forEach(function (r) { d.appendChild(h("dt", { text: r[0] })); d.appendChild(h("dd", { cls: r[2] ? r[2] + "-t" : "", text: r[1] })); }); return d; }
+  function head(title, lede, right) { return h("div", { cls: "row between", style: "align-items:flex-start;margin-bottom:6px" }, h("div", null, h("h1", { text: title }), lede ? h("p", { cls: "lede", text: lede }) : null), right || null); }
+  function ring(value, color, label) {
+    var r = 26, c = 2 * Math.PI * r, g = s("svg", { viewBox: "0 0 66 66", class: "ring", role: "img", "aria-label": label + " " + value });
+    g.appendChild(s("circle", { cx: 33, cy: 33, r: r, fill: "none", stroke: "rgba(157,184,255,.14)", "stroke-width": 6 }));
+    g.appendChild(s("circle", { cx: 33, cy: 33, r: r, fill: "none", stroke: color, "stroke-width": 6, "stroke-linecap": "round", "stroke-dasharray": (c * value / 100) + " " + c, transform: "rotate(-90 33 33)" }));
+    var t = s("text", { x: 33, y: 38, "text-anchor": "middle", fill: "#f3f6fc", "font-size": "17", "font-weight": "700", "font-family": "Inter" }); t.textContent = String(value); g.appendChild(t);
+    return h("div", { style: "text-align:center" }, g, h("div", { cls: "tag", style: "border:0;padding:2px 0", text: label }));
+  }
+  /** The companion's face (the shield with the feather), drawn as in the top bar: its mood's colour. */
+  function pet(mood) {
+    var col = { calm: "#34d399", alert: "#f87171", note: "#f5b544", nudge: "#6ea8ff", sleep: "#94a3b8" }[mood] || "#94a3b8";
+    var g = s("svg", { viewBox: "0 0 48 48", "aria-hidden": "true" });
+    g.appendChild(s("circle", { cx: 24, cy: 24, r: 22, fill: col, opacity: ".12" }));
+    g.appendChild(s("path", { d: "M37 26c0 8-5.6 12-12.3 14.3a1.6 1.6 0 0 1-1.1 0C17 38 11 34 11 26V14.4a1.6 1.6 0 0 1 1.6-1.6c3.2 0 7.2-1.9 10-4.4a1.9 1.9 0 0 1 2.4 0c2.8 2.5 6.8 4.4 10 4.4a1.6 1.6 0 0 1 1.6 1.6z", fill: "#121a2e", stroke: col, "stroke-width": "2" }));
+    g.appendChild(s("circle", { cx: 19.5, cy: 24, r: mood === "sleep" ? 0.9 : 1.9, fill: "#f3f6fc" }));
+    g.appendChild(s("circle", { cx: 28.5, cy: 24, r: mood === "sleep" ? 0.9 : 1.9, fill: "#f3f6fc" }));
+    g.appendChild(s("path", { d: mood === "alert" ? "M20 31.5q4-2.5 8 0" : mood === "calm" || mood === "note" ? "M20 30q4 3 8 0" : "M20.5 30.5h7", stroke: "#f3f6fc", "stroke-width": "1.7", fill: "none", "stroke-linecap": "round" }));
+    g.appendChild(s("path", { d: "M31 9.5c3.5-1 6 .5 7 3-2.6.1-4.4-.3-7-3z", fill: col, opacity: ".9" }));
+    return g;
+  }
+  function tabs(list, cur, onPick) { var t = h("div", { cls: "tabs", role: "tablist" }); list.forEach(function (x) { t.appendChild(ui("tab", x[1], function () { onPick(x[0]); }, { role: "tab", "aria-selected": x[0] === cur ? "true" : "false" })); }); return t; }
+  function empty(msg) { return h("div", { cls: "card low muted", text: msg }); }
+  function fail(r) { return h("div", { cls: "banner warn" }, h("span", { cls: "dot warn" }), h("div", null, h("b", { text: "No answer. " }), r.message || "purser-desk did not answer; nothing is shown as safe without it.")); }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Security Center
+  function viewSecurity(sub) {
+    sub = sub || "home";
+    return read("security").then(function (r) {
+      var box = h("div", { cls: "stack" });
+      box.appendChild(tabs([["home", "Home"], ["guard", "Guard"], ["defense", "Defense"], ["updates", "Updates"], ["keys", "Keys"], ["activity", "Activity"]], sub, function (x) { go("security", x); }));
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      var d = r.data;
+      if (sub === "home") {
+        var st = d.state, live = JSON.stringify([st.vault.state === "ready" ? "up" : st.vault.state === "unknown" ? "unknown" : "down", st.n1 === "authenticated" ? "up" : st.n1 === "down" ? "down" : "unknown"]);
+        var hero = h("section", { cls: "card hero" },
+          h("div", { cls: "copy" },
+            h("div", { cls: "eyebrow" }, h("span", { cls: "dot " + (d.overall === "ok" ? "ok" : d.overall === "alert" ? "bad" : "warn") }), "Purser OS Workstation"),
+            h("h1", null, "Your own world,", h("br"), h("span", { cls: "grad", text: "verified." })),
+            h("p", { cls: "muted", style: "max-width:360px", text: "The desktop runs the signed image; the vault holds the CFO's key and notary N2 behind a VM boundary. Each tile is a live answer: green only when it says so." }),
+            h("div", { cls: "tiles" },
+              tile("Image", d.image.signed ? "Signed, verified" : "NOT verified", d.image.booted + " · " + d.image.digest, d.image.signed ? "ok" : "bad"),
+              tile("Vault", { ready: "Ready, measured", sealed: "Sealed", degraded: "Degraded", down: "Not running", unknown: "Not checked" }[st.vault.state], "Firecracker microVM · vsock API only", lvl(st.vault.state)),
+              tile("N2 → N1", { authenticated: "Authenticated", connecting: "Connecting", down: "Down", not_configured: "Not set up", unknown: "Not checked" }[st.n1], "TLS 1.3 + X25519MLKEM768, dial-out only", lvl(st.n1)))),
+          h("canvas", { id: "globe", "data-live": live, "aria-label": "Trust network: this ThinkPad and N1" }));
+        box.appendChild(hero);
+        var defs = h("div", { cls: "grid g4" });
+        d.defences.forEach(function (x) { defs.appendChild(h("div", { cls: "card low" }, h("div", { cls: "row between" }, h("span", { cls: "faint", style: "font-size:12px;letter-spacing:.08em;text-transform:uppercase", text: x.name }), h("span", { cls: "dot " + lvl(x.level) })), h("div", { style: "font-weight:650;font-size:16px;margin-top:4px", text: x.value }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail }))); });
+        box.appendChild(defs);
+        box.appendChild(h("div", { cls: "grid g2" },
+          h("div", { cls: "card" }, h("h2", { text: "Guard" }), kv([["Open incidents", String(st.guard.incidents), st.guard.incidents ? "bad" : "ok"], ["Proposals", String(st.guard.proposals), st.guard.proposals ? "warn" : ""], ["Last pass", d.guard.last || "never"]]), h("div", { cls: "row", style: "margin-top:12px" }, act("task.guard.pass", function () { task({ kind: "guard.pass" }, function () { route(); }); }, { icon: "play" }))),
+          h("div", { cls: "card" }, h("h2", { text: "Companion" }), h("div", { cls: "companion" }, pet(d.pet.mood), h("div", null, h("div", { style: "font-weight:600", text: d.pet.says }), h("div", { cls: "faint", style: "font-size:12px", text: "Click the companion in the top bar to open Ask Purser. Turn it off in Settings." }))))));
+        setTimeout(function () { if (window.__purserGlobe) window.__purserGlobe(); }, 0);
+      } else if (sub === "guard") {
+        box.appendChild(head("Guard", "This machine's own detectors: USBGuard blocks, wrong PINs, the journal's seal, a self-test that regressed, firewall bursts, the link to N1, Defense findings. It only tightens; undoing is the operator's."));
+        box.appendChild(act("task.guard.pass", function () { task({ kind: "guard.pass" }, function () { route(); }); }, { icon: "play", primary: true }));
+        var t = h("table", null, h("tr", null, h("th", { text: "When" }), h("th", { text: "Kind" }), h("th", { text: "Severity" }), h("th", { text: "What" })));
+        d.guard.findings.forEach(function (f) { t.appendChild(h("tr", null, h("td", { cls: "mono", text: f.at.slice(5, 16).replace("T", " ") }), h("td", { text: f.kind }), h("td", null, h("span", { cls: "tag " + (f.severity === "critical" || f.severity === "high" ? "bad" : "warn"), text: f.severity })), h("td", { text: f.summary }))); });
+        box.appendChild(h("div", { cls: "card" }, d.guard.findings.length ? t : h("p", { cls: "muted", text: "No findings." })));
+      } else if (sub === "defense") {
+        box.appendChild(head("Defense", "Read-only research on your own systems only, in the Firecracker sandbox, with your own Claude connection. Off until you switch it on; every scan needs your PIN and key."));
+        var tg = h("select", { "aria-label": "Target" }); d.defense.targets.forEach(function (x) { tg.appendChild(h("option", { value: x[0], text: x[1] })); });
+        box.appendChild(h("div", { cls: "card row" }, h("span", { cls: "muted", text: "Target" }), tg, act("task.defense.scan", function () { task({ kind: "defense.scan", target: tg.value }); }, { icon: "play", primary: true })));
+        var ft = h("table", null, h("tr", null, h("th", { text: "Severity" }), h("th", { text: "Target" }), h("th", { text: "Finding" })));
+        d.defense.findings.forEach(function (f) { ft.appendChild(h("tr", null, h("td", null, h("span", { cls: "tag " + (f.severity === "high" ? "bad" : f.severity === "medium" ? "warn" : "info"), text: f.severity })), h("td", { cls: "mono", text: f.target }), h("td", { text: f.title }))); });
+        box.appendChild(h("div", { cls: "card" }, h("h2", { text: "Findings (advice: nothing changes a setting)" }), ft));
+      } else if (sub === "updates") {
+        box.appendChild(head("Updates", "bootc pulls the signed Workstation image from GitHub's registry; containers-policy checks its cosign signature before anything is staged. The new image starts at the next restart; the previous one stays one command away."));
+        var u = d.updates;
+        box.appendChild(h("div", { cls: "grid g3" },
+          h("div", { cls: "card" }, h("h2", { text: "Booted" }), kv([["Version", u.booted.version], ["Digest", u.booted.digest], ["Signature", u.booted.signed ? "verified" : "NOT verified", u.booted.signed ? "ok" : "bad"]])),
+          h("div", { cls: "card" }, h("h2", { text: "Staged" }), u.staged ? kv([["Version", u.staged.version], ["Digest", u.staged.digest], ["Applies", "at the next restart", "warn"]]) : h("p", { cls: "muted", text: "Nothing staged." })),
+          h("div", { cls: "card" }, h("h2", { text: "Rollback" }), u.rollback ? kv([["Version", u.rollback.version], ["Digest", u.rollback.digest]]) : h("p", { cls: "muted", text: "No previous image." }))));
+        box.appendChild(h("div", { cls: "card row" }, h("span", { cls: "muted", text: "Automatic: " + (u.auto ? "every 6 hours, signed images only" : "off") + " · last check " + u.last_check }), h("span", { style: "flex:1" }),
+          act("call.update.check", function () { call("update.check", null, function () { route(); }); }), act("call.update.stage", function () { call("update.stage"); }, { primary: true }), act("call.update.rollback", function () { call("update.rollback"); })));
+      } else if (sub === "keys") {
+        box.appendChild(head("Keys", "Where every key lives. Secrets are sealed to the TPM (systemd-creds) or held in the vault; none is ever shown again."));
+        var kt = h("table", null, h("tr", null, h("th", { text: "Key" }), h("th", { text: "Where" }), h("th", { text: "State" }), h("th", { text: "Rotation" })));
+        d.keys.forEach(function (k) { kt.appendChild(h("tr", null, h("td", { text: k.name }), h("td", { cls: "muted", text: k.where }), h("td", null, pill(lvl(k.level), k.state)), h("td", { cls: k.due ? "warn-t" : "muted", text: k.rotation }))); });
+        box.appendChild(h("div", { cls: "card" }, kt));
+        box.appendChild(h("div", { cls: "row" }, act("call.vault.status", function () { call("vault.status", null, function (r2) { if (r2.ok) toast("Vault: " + r2.data.vault + ", key host " + r2.data.key_host + ", N2 " + r2.data.n2, "ok"); }); }), act("open.settings", function () { go("settings"); }, { label: "Seal a token in Settings" })));
+      } else {
+        box.appendChild(head("Activity", "The security log: Purser's units, the vault, USBGuard, firewalld, SELinux denials, from the journal. Read-only."));
+        var at = h("table", null, h("tr", null, h("th", { text: "When" }), h("th", { text: "Unit" }), h("th", { text: "Message" })));
+        d.activity.forEach(function (e) { at.appendChild(h("tr", null, h("td", { cls: "mono", text: e.at }), h("td", null, h("span", { cls: "dot " + lvl(e.level), style: "display:inline-block;margin-right:8px" }), e.unit), h("td", { cls: "muted", text: e.message }))); });
+        box.appendChild(h("div", { cls: "card" }, at));
+      }
+      return box;
+    });
+  }
+  function tile(k, v, sub, level) { return h("div", { cls: "tile" }, h("div", { cls: "row between" }, h("div", { cls: "k", text: k }), h("span", { cls: "dot " + level })), h("div", { cls: "v " + level + "-t", text: v }), h("div", { cls: "s", text: sub })); }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Approvals
+  function viewApprovals() {
+    return read("approvals").then(function (r) {
+      var box = h("div", { cls: "stack" });
+      box.appendChild(head("Approvals", "Payments above the CFO's limit. Purser sends the exact terms to the vault; the vault hashes them itself and shows them on its own screen, where you check your three words and touch your security key. This window cannot approve.", act("call.approvals.refresh", function () { route(); })));
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      var d = r.data;
+      box.appendChild(h("div", { cls: "banner" }, h("span", { cls: "dot " + lvl(d.vault.vault) }), h("div", null, h("b", { text: "Vault " + d.vault.vault + ". " }), "Key host " + d.vault.key_host + " · security key " + d.vault.fido2 + " · N2 " + d.vault.n2 + " · " + d.vault.pending + " on its screen now. The strongest setup is still N2 on separate hardware.")));
+      if (!d.waiting.length) box.appendChild(empty("No approvals waiting."));
+      d.waiting.forEach(function (p) {
+        box.appendChild(h("div", { cls: "card appr" },
+          h("div", null, h("div", { cls: "row" }, h("span", { cls: "tag warn", text: "Waiting" }), h("span", { cls: "faint mono", text: p.proposal_id + " · expires " + p.expires_at.slice(11, 16) + " UTC" })),
+            h("div", { cls: "row", style: "margin-top:8px;align-items:baseline" }, h("div", { cls: "amount", text: p.currency + " " + p.amount }), h("div", { style: "font-size:16px;font-weight:600", text: "to " + p.payee })),
+            h("div", { cls: "muted", style: "margin-top:2px", text: p.memo }),
+            h("div", { cls: "hash", style: "margin-top:8px", text: "terms SHA-256 " + p.terms_sha256.slice(0, 16) + "… (the vault recomputes it)" })),
+          act("call.approvals.send_to_vault", function () { call("approvals.send_to_vault", { proposal_id: p.proposal_id }); }, { primary: true, icon: "lock" })));
+      });
+      return box;
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Purser Cloud
+  function viewCloud() {
+    return read("cloud").then(function (r) {
+      var box = h("div", { cls: "stack" });
+      box.appendChild(head("Purser Cloud", "Live from your Cloud: its health, Sentinel's scores, approvals waiting. The console opens in its own confined browser profile, which reaches only the Cloud host; you sign in with your passkey.", h("div", { cls: "row" }, act("call.cloud.sign_in", function () { call("cloud.sign_in"); }), act("call.cloud.open_console", function () { call("cloud.open_console"); }, { primary: true, icon: "ext" }))));
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      var d = r.data;
+      box.appendChild(h("div", { cls: "grid g4" },
+        h("div", { cls: "card" }, h("div", { cls: "faint", text: "Health" }), h("div", { style: "margin-top:8px" }, pill(lvl(d.health.state), d.health.label)), h("div", { cls: "faint mono", style: "margin-top:8px", text: d.host })),
+        h("div", { cls: "card row", style: "justify-content:space-around" }, ring(d.sentinel.design, "#6ea8ff", "Design"), ring(d.sentinel.operation, "#34d399", "Operation")),
+        h("div", { cls: "card" }, h("div", { cls: "faint", text: "Approvals waiting" }), h("div", { style: "font-size:40px;font-weight:720;letter-spacing:-.03em", cls: d.approvals_waiting ? "warn-t" : "", text: String(d.approvals_waiting) }), act("open.approvals", function () { go("approvals"); })),
+        h("div", { cls: "card" }, h("div", { cls: "faint", text: "Session" }), h("div", { style: "margin-top:8px" }, pill(d.session.signed_in ? "ok" : "off", d.session.signed_in ? "Signed in with a passkey" : "Not signed in")), h("div", { cls: "faint", style: "font-size:12px;margin-top:8px", text: d.session.note }))));
+      var sg = h("table", null, h("tr", null, h("th", { text: "Signal" }), h("th", { text: "State" }), h("th", { text: "Detail" })));
+      d.signals.forEach(function (x) { sg.appendChild(h("tr", null, h("td", { text: x.name }), h("td", null, pill(lvl(x.level), x.state)), h("td", { cls: "muted", text: x.detail }))); });
+      box.appendChild(h("div", { cls: "grid g2" }, h("div", { cls: "card" }, h("h2", { text: "Runtime signals" }), sg), h("div", { cls: "card" }, h("h2", { text: "Sentinel's next steps" }), h("ol", { cls: "muted" }, d.sentinel.next.map(function (n) { return h("li", { text: n, style: "margin-bottom:6px" }); })), act("task.cloud.status", function () { task({ kind: "cloud.status" }, function () { route(); }); }))));
+      return box;
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Ask Purser
+  function viewAsk() {
+    var q = h("textarea", { placeholder: "Ask about this machine, the vault, an approval or your notes…", style: "min-height:90px", "aria-label": "Question" });
+    var out = h("div", { cls: "stack" });
+    var box = h("div", { cls: "stack", style: "max-width:980px" }, head("Ask Purser", "Claude explains this machine's state and answers from your notes, citing each. It has no tools and changes nothing; machine state and notes go in as data."),
+      h("div", { cls: "card stack" }, q, h("div", { cls: "row between" }, h("span", { cls: "faint", style: "font-size:12px", text: "Uses your Claude connection (Settings). The question and the notes it cites are sent; your keys never are." }), act("call.ask.question", function (b) { b.disabled = true; call("ask.question", { question: q.value }, function (r) { b.disabled = false; if (r.ok) showAnswer(out, r.data); }); }, { primary: true, label: "Ask" }))), out);
+    if (CACHE.lastAnswer) showAnswer(out, CACHE.lastAnswer, CACHE.lastQuestion);
+    return Promise.resolve(box);
+  }
+  function showAnswer(out, a, question) {
+    out.textContent = "";
+    out.appendChild(h("div", { cls: "card stack" }, question ? h("div", { cls: "row" }, h("span", { cls: "tag info", text: "You asked" }), h("span", { cls: "muted", text: question })) : null, h("div", { cls: "answer", text: a.text }),
+      a.citations.length ? h("div", { cls: "row", style: "flex-wrap:wrap" }, h("span", { cls: "faint", style: "font-size:12px", text: "From your notes:" }), a.citations.map(function (c) { return ui("cite", [icon("kb"), c.replace(/\.md$/, "")], function () { go("kb", encodeURIComponent(c)); }, { cls: "cite" }); })) : null,
+      a.flagged.length ? h("div", { cls: "faint", text: "Dropped: " + a.flagged.join(", ") }) : null));
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Agents hub
+  function viewAgents(sub) {
+    return read("agents").then(function (r) {
+      var box = h("div", { cls: "stack" });
+      box.appendChild(head("Agents hub", "Purser's agents and capabilities as one network: edges carry data, pulses show what runs now. Start only defined tasks; anything that changes something outside this machine asks for your PIN and key on the secure screen. Money is approved only in the vault."));
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      var d = r.data, selId = sub || "guard";
+      var side = h("div", { cls: "card stack" });
+      var g = window.PurserGraph.agents(d, selId, reduced, function (id) { go("agents", id); });
+      box.appendChild(h("div", { cls: "hub" }, h("div", { cls: "card", style: "padding:6px" }, g), side));
+      var n = d.nodes.filter(function (x) { return x.id === selId; })[0] || d.nodes[0];
+      side.appendChild(h("div", null, h("div", { cls: "eyebrow" }, h("span", { cls: "dot " + lvl(n.state) }), n.group), h("h2", { style: "font-size:20px;margin:6px 0 4px", text: n.label }), h("p", { cls: "muted", style: "margin:0", text: n.desc })));
+      side.appendChild(kv([["State", n.state, lvl(n.state)], ["Last run", n.last || "never"], ["Runs today", String(n.runs)]]));
+      var tasksFor = d.tasks.filter(function (t) { return t.node === n.id; });
+      if (tasksFor.length) side.appendChild(h("div", { cls: "stack", style: "gap:8px" }, h("div", { cls: "faint", style: "font-size:12px;letter-spacing:.1em;text-transform:uppercase", text: "Tasks (from the catalogue)" }), tasksFor.map(function (t) { return taskButton(t, d); })));
+      else side.appendChild(h("p", { cls: "faint", text: n.id === "vault" ? "No task: approvals happen on the vault's own screen (Approvals)." : "No task from here: it runs inside Purser Cloud's engine." }));
+      if (n.id === "vault") side.appendChild(act("open.approvals", function () { go("approvals"); }));
+      side.appendChild(h("div", null, h("div", { cls: "faint", style: "font-size:12px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px", text: "Log" }), h("div", { cls: "log", text: n.log.join("\n") || "Nothing yet." })));
+      return box;
+    });
+  }
+  function taskButton(t, d) {
+    var id = "task." + t.kind;
+    if (t.kind === "defense.scan") { var sel = h("select", { "aria-label": "Target", style: "width:100%" }); d.targets.forEach(function (x) { sel.appendChild(h("option", { value: x[0], text: x[1] })); }); return h("div", { cls: "stack", style: "gap:8px" }, sel, act(id, function () { task({ kind: t.kind, target: sel.value }); })); }
+    if (/^release\./.test(t.kind)) { var tg = h("select", { "aria-label": "Tag", style: "width:100%" }); d.tags.forEach(function (x) { tg.appendChild(h("option", { value: x, text: x })); }); return h("div", { cls: "stack", style: "gap:8px" }, tg, act(id, function () { task({ kind: t.kind, tag: tg.value }); })); }
+    if (t.kind === "kb.summary") return act(id, function () { task({ kind: t.kind }); });
+    if (t.kind === "social.publish" || t.kind === "kb.sync") return act(id, function () { go(t.kind === "kb.sync" ? "kb" : "socials"); }, { label: t.label + "…" });
+    return act(id, function () { task({ kind: t.kind }, function () { route(); }); }, { icon: "play" });
+  }
+  function pulse(kind, state) { if (window.PurserGraph) window.PurserGraph.activity(kind, state); }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Release centre
+  function viewReleases() {
+    return read("releases").then(function (r) {
+      var box = h("div", { cls: "stack" });
+      box.appendChild(head("Release centre", "Tags, releases and CI from GitHub (a read-only token); notes drafted from the merged pull requests. Starting a workflow is a dispatch with a token that can do only that, after your PIN and key."));
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      var d = r.data, tag = h("select", { "aria-label": "Tag" });
+      d.view.tags.forEach(function (t) { tag.appendChild(h("option", { value: t.name, text: t.name })); });
+      box.appendChild(h("div", { cls: "card row", style: "flex-wrap:wrap" }, h("span", { cls: "muted", text: "Tag" }), tag, h("span", { style: "flex:1" }),
+        act("task.release.dry_run", function () { task({ kind: "release.dry_run", tag: tag.value }, function (x) { if (x.ok && x.data) { CACHE.dry = x.data; route(); } }); }, { icon: "play" }),
+        act("task.release.publish_dry_run", function () { task({ kind: "release.publish_dry_run", tag: tag.value }); }),
+        act("task.release.dispatch", function () { task({ kind: "release.dispatch", tag: tag.value }); }, { primary: true }),
+        act("task.release.publish", function () { task({ kind: "release.publish", tag: tag.value }); })));
+      var dry = CACHE.dry || d.dry_run;
+      var rel = h("table", null, h("tr", null, h("th", { text: "Release" }), h("th", { text: "Published" }), h("th", { text: "" })));
+      d.view.releases.forEach(function (x) { rel.appendChild(h("tr", null, h("td", null, h("b", { text: x.tag }), " ", h("span", { cls: "muted", text: x.name !== x.tag ? x.name : "" })), h("td", { cls: "mono", text: (x.published || "").slice(0, 10) }), h("td", null, x.prerelease ? h("span", { cls: "tag warn", text: "pre" }) : h("span", { cls: "tag ok", text: "signed" })))); });
+      var ci = h("table", null, h("tr", null, h("th", { text: "Workflow on main" }), h("th", { text: "State" }), h("th", { text: "Commit" })));
+      d.view.ci.forEach(function (x) { ci.appendChild(h("tr", null, h("td", { text: x.workflow }), h("td", null, pill(lvl(x.state), x.state)), h("td", { cls: "mono", text: x.sha }))); });
+      box.appendChild(h("div", { cls: "grid g2" }, h("div", { cls: "card" }, h("h2", { text: "Releases" }), rel), h("div", { cls: "card" }, h("h2", { text: "CI" }), ci, h("div", { style: "margin-top:10px" }, act("task.ci.status", function () { task({ kind: "ci.status" }, function () { route(); }); })))));
+      var checks = h("div", { cls: "stack", style: "gap:8px" });
+      (dry ? dry.checks : []).forEach(function (c) { checks.appendChild(h("div", { cls: "row" }, h("span", { cls: "dot " + (c.ok ? "ok" : "bad") }), h("b", { text: c.name }), h("span", { cls: "muted", text: c.detail }))); });
+      box.appendChild(h("div", { cls: "grid g2" }, h("div", { cls: "card" }, h("h2", { text: "Dry run for " + (dry ? dry.tag : "—") }), dry ? checks : h("p", { cls: "muted", text: "Run the dry run to see what release.yml's gate and publish.yml would check." })),
+        h("div", { cls: "card" }, h("h2", { text: "Release notes, drafted from merged pull requests" }), h("pre", { cls: "log", style: "max-height:260px", text: d.notes.markdown }))));
+      return box;
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Knowledge
+  function viewKb(sub) {
+    return read("kb").then(function (r) {
+      var box = h("div", { cls: "stack" });
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      var d = r.data, cur = sub ? decodeURIComponent(sub) : d.home;
+      var q = h("input", { type: "search", placeholder: "Search notes", "aria-label": "Search notes", style: "flex:1;min-width:0" });
+      var list = h("div", { cls: "notes-list" });
+      var drawList = function (items) { list.textContent = ""; items.forEach(function (n) { list.appendChild(ui("note", [n.title, n.readOnly ? h("span", { cls: "faint", style: "font-size:11px", text: "  docs" }) : null], function () { go("kb", encodeURIComponent(n.id || n.path)); }, { "aria-current": (n.id || n.path) === cur ? "true" : "false" })); }); };
+      var linked = {}; d.graph.edges.forEach(function (e) { linked[e.to] = true; });
+      var mine = d.graph.nodes.filter(function (n) { return !n.readOnly; }), docs = d.graph.nodes.filter(function (n) { return n.readOnly && linked[n.id]; });
+      drawList(mine);
+      var docsList = h("div", { cls: "notes-list" }); docs.forEach(function (n) { docsList.appendChild(ui("note", [n.title], function () { go("kb", encodeURIComponent(n.id)); }, { "aria-current": n.id === cur ? "true" : "false" })); });
+      var searchBtn = act("call.kb.search", function () { call("kb.search", { q: q.value }, function (x) { if (x.ok) drawList(x.data.map(function (m) { return { path: m.path, title: m.title }; })); }); }, { icon: "search", label: "" });
+      q.addEventListener("keydown", function (e) { if (e.key === "Enter" && searchBtn) searchBtn.click(); });
+      var left = h("div", { cls: "card stack", style: "gap:10px" }, h("div", { cls: "row" }, q, searchBtn), h("div", { cls: "row", style: "flex-wrap:wrap;gap:8px" }, act("call.kb.new_note", function () { call("kb.new_note", { title: "Untitled" }, function (x) { if (x.ok) go("kb", encodeURIComponent(x.data.path)); }); }), act("task.kb.sync", function () { task({ kind: "kb.sync" }); }, { label: "Sync" })), h("div", { cls: "faint", style: "font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin-top:6px", text: "Your notes" }), list, docs.length ? h("div", { cls: "faint", style: "font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin-top:6px", text: "Linked from the repository (read-only)" }) : null, docsList);
+      var mid = h("div", { cls: "card md" }), right = h("div", { cls: "stack" });
+      box.appendChild(h("div", { cls: "row between" }, h("div", null, h("h1", { text: "Knowledge" }), h("p", { cls: "lede", style: "margin:0", text: "Plain Markdown in ~/Purser/Knowledge, Obsidian-compatible, encrypted at rest with the disk. The repository's docs are linked read-only." })), act("task.kb.summary", function () { task({ kind: "kb.summary", note: cur }); })));
+      box.appendChild(h("div", { cls: "kb" }, left, mid, right));
+      api("/api/call", { id: "kb.open", body: { path: cur } }).then(function (x) {
+        if (!x.ok) { mid.appendChild(h("p", { cls: "muted", text: x.message })); return; }
+        var n = x.data;
+        mid.appendChild(h("div", { cls: "fm" }, n.tags.map(function (t) { return h("span", { cls: "tag info", text: "#" + t }); }), n.readOnly ? h("span", { cls: "tag", text: "read-only: repository docs" }) : null, h("span", { cls: "tag", text: n.path })));
+        mid.appendChild(markdown(n.body, n.resolved));
+        right.appendChild(h("div", { cls: "card" }, h("h2", { text: "Backlinks (" + n.backlinks.length + ")" }), n.backlinks.length ? h("div", { cls: "notes-list" }, n.backlinks.map(function (b) { return ui("note", b.replace(/\.md$/, ""), function () { go("kb", encodeURIComponent(b)); }); })) : h("p", { cls: "faint", text: "No note links here yet." })));
+        right.appendChild(h("div", { cls: "card", style: "padding:8px" }, h("h2", { style: "margin:8px 10px", text: "Graph" }), window.PurserGraph.notes(d.graph, cur, function (id) { go("kb", encodeURIComponent(id)); })));
+      });
+      return box;
+    });
+  }
+  /** A small Markdown reader: headings, lists, fenced code, paragraphs; inline code, bold and [[wikilinks]]. Text only. */
+  function markdown(src, resolved) {
+    var root = h("div"), lines = src.split("\n"), i = 0, para = [];
+    var flush = function () { if (para.length) { root.appendChild(inline(h("p"), para.join(" "), resolved)); para = []; } };
+    while (i < lines.length) {
+      var l = lines[i];
+      if (/^```/.test(l)) { flush(); var code = []; i++; while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]); root.appendChild(h("pre", { text: code.join("\n") })); i++; continue; }
+      var hm = /^(#{1,3})\s+(.*)$/.exec(l);
+      if (hm) { flush(); root.appendChild(inline(h("h" + hm[1].length), hm[2], resolved)); i++; continue; }
+      if (/^\s*[-*]\s+/.test(l)) { flush(); var ul = h("ul"); while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) ul.appendChild(inline(h("li"), lines[i++].replace(/^\s*[-*]\s+/, ""), resolved)); root.appendChild(ul); continue; }
+      if (!l.trim()) { flush(); i++; continue; }
+      para.push(l.trim()); i++;
+    }
+    flush();
+    return root;
+  }
+  function inline(el, text, resolved) {
+    var re = /(\[\[[^\]]+\]\]|`[^`]+`|\*\*[^*]+\*\*)/g, last = 0, m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      var t = m[0];
+      if (t[0] === "`") el.appendChild(h("code", { text: t.slice(1, -1) }));
+      else if (t[0] === "*") el.appendChild(h("strong", { text: t.slice(2, -2) }));
+      else { var inner = t.slice(2, -2), target = inner.split("|")[0].split("#")[0].trim(), label = inner.indexOf("|") >= 0 ? inner.split("|")[1] : target, to = resolved[target]; el.appendChild(ui("note", label, function (x) { return function () { if (x) go("kb", encodeURIComponent(x)); }; }(to), { cls: "wl" + (to ? "" : " missing"), title: to ? to : "No note yet" })); }
+      last = m.index + t.length;
+    }
+    if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+    return el;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Socials
+  function viewSocials(sub) {
+    return read("socials").then(function (r) {
+      var box = h("div", { cls: "stack" });
+      box.appendChild(head("Socials", "Draft posts with Claude, LinkedIn first. Claude proposes, you edit. Nothing is ever posted without your confirmation on the secure screen (PIN and key); there is no scheduling, no automated posting or engagement, and no scraping."));
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      var d = r.data, cur = d.drafts.filter(function (x) { return x.id === sub; })[0] || d.drafts[0];
+      var brief = h("input", { type: "text", placeholder: "What is the post about? (a brief for Claude)", style: "flex:1", "aria-label": "Brief" });
+      box.appendChild(h("div", { cls: "card row" }, brief, act("call.social.draft", function (b) { b.disabled = true; call("social.draft", { brief: brief.value }, function (x) { b.disabled = false; if (x.ok) go("socials", x.data.id); }); }, { primary: true })));
+      var listCol = h("div", { cls: "card notes-list" }, h("h2", { text: "Drafts" }), d.drafts.map(function (x) { return ui("note", [h("span", { cls: "tag " + (x.state === "published" ? "ok" : x.state === "confirmed" ? "info" : "") , text: x.state }), "  " + x.text.slice(0, 46) + "…"], function () { go("socials", x.id); }, { "aria-current": cur && x.id === cur.id ? "true" : "false" }); }));
+      if (!cur) { box.appendChild(h("div", { cls: "grid", style: "grid-template-columns:300px 1fr" }, listCol, empty("No drafts yet: write a brief above."))); return box; }
+      var ta = h("textarea", { "aria-label": "Post text", style: "min-height:260px" }); ta.value = cur.text;
+      var preview = h("div", { cls: "card", style: "background:#f3f2ef;color:#1d2226;border-radius:12px" },
+        h("div", { cls: "row" }, h("img", { src: "/mark.svg", width: "44", height: "44", alt: "" }), h("div", null, h("div", { style: "font-weight:650", text: d.author }), h("div", { style: "font-size:12px;color:#666", text: "Preview · not posted" }))),
+        h("p", { style: "white-space:pre-wrap;font-size:14px;line-height:1.5", text: cur.text }),
+        cur.visual ? h("div", { style: "border-radius:8px;height:180px;background:radial-gradient(400px 200px at 70% 30%,rgba(61,107,255,.5),transparent),linear-gradient(135deg,#05070d,#0a1020);display:grid;place-items:center;color:#a8c6ff;font:600 12px Inter;letter-spacing:.2em", text: "VISUAL · " + cur.visual.toUpperCase() }) : null);
+      box.appendChild(h("div", { cls: "grid", style: "grid-template-columns:300px 1fr 420px" }, listCol,
+        h("div", { cls: "card stack" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Edit" }), h("span", { cls: "faint", style: "font-size:12px", text: ta.value.length + " / 3000" })), ta,
+          h("div", { cls: "banner warn" }, h("span", { cls: "dot warn" }), h("div", null, h("b", { text: "Check every figure. " }), "Only numbers from Purser's committed records; Purser moves test money only. Editing clears a confirmation.")),
+          h("div", { cls: "row", style: "flex-wrap:wrap" }, act("call.social.edit", function () { call("social.edit", { id: cur.id, text: ta.value }, function () { route(); }); }), act("call.social.discard", function () { call("social.discard", { id: cur.id }, function () { go("socials"); }); }), h("span", { style: "flex:1" }),
+            act("task.social.publish", function () { task({ kind: "social.publish", draft: cur.id }, function () { route(); }); }, { primary: true, label: d.linkedin.connected ? "Publish to LinkedIn" : "Open in the browser to post" }))),
+        preview));
+      return box;
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Settings
+  function viewSettings() {
+    return read("settings").then(function (r) {
+      var box = h("div", { cls: "stack", style: "max-width:1100px" });
+      box.appendChild(head("Settings", "Purser's settings on this workstation. Keys and tokens are sealed to the TPM and never shown again; turning on anything that reaches outside asks for your PIN and key on the secure screen."));
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      var d = r.data, set = function (patch) { call("settings.set", patch, function () { route(); }); };
+      var model = d.claude.models && d.claude.models.length ? h("select", { "aria-label": "Model" }, d.claude.models.map(function (m) { return h("option", { value: m.id, text: m.name + "  (" + m.id + ")", selected: m.id === d.claude.model ? "selected" : null }); })) : h("input", { type: "text", value: d.claude.model || "", placeholder: "Model id, as your account lists it", "aria-label": "Model" });
+      var key = h("input", { type: "password", placeholder: "Paste a new API key to seal it", "aria-label": "API key", autocomplete: "off", spellcheck: "false", style: "flex:1" });
+      box.appendChild(h("div", { cls: "card stack" }, h("div", { cls: "row between" }, h("h2", { style: "margin:0", text: "Claude" }), pill(d.claude.connected ? "ok" : "off", d.claude.connected ? "Connected" : "Not connected")),
+        h("p", { cls: "muted", style: "margin:0", text: "One connection for Ask Purser, Defense, the agents hub and the knowledge base. The key is sealed to this machine's TPM; the model is your choice from the models your account offers." }),
+        kv([["API key", d.claude.key_sealed ? "Sealed to the TPM" : "Not set", d.claude.key_sealed ? "ok" : "off"], ["Model", d.claude.model || "Not chosen"]]),
+        h("div", { cls: "row" }, key, act("call.settings.seal_secret", function () { call("settings.seal_secret", { name: "purser-claude", value: key.value }, function () { key.value = ""; route(); }); })),
+        h("div", { cls: "row" }, h("span", { cls: "muted", text: "Model" }), model, act("call.settings.list_models", function () { call("settings.list_models", null, function () { route(); }); }), act("call.settings.set", function () { set({ claude: { model: model.value } }); }, { label: "Use this model" }))));
+      var integ = h("table", null, h("tr", null, h("th", { text: "Integration" }), h("th", { text: "Reaches" }), h("th", { text: "Token" }), h("th", { text: "" })));
+      d.integrations.forEach(function (x) { integ.appendChild(h("tr", null, h("td", null, h("b", { text: x.name }), h("div", { cls: "faint", style: "font-size:12px", text: x.detail })), h("td", { cls: "mono", text: x.host }), h("td", null, pill(x.sealed ? "ok" : "off", x.sealed ? "sealed" : "none")), h("td", null, act("call.settings.set", function () { var p = {}; p[x.key] = { enabled: !x.enabled }; set(p); }, { label: x.enabled ? "Turn off" : "Turn on" })))); });
+      box.appendChild(h("div", { cls: "card" }, h("h2", { text: "Integrations" }), integ));
+      var eg = h("table", null, h("tr", null, h("th", { text: "Who" }), h("th", { text: "To" }), h("th", { text: "Why" }), h("th", { text: "" })));
+      d.egress.forEach(function (x) { eg.appendChild(h("tr", null, h("td", { text: x.who }), h("td", { cls: "mono", text: x.host + ":" + x.port }), h("td", { cls: "muted", text: x.why }), h("td", null, pill(x.on ? "ok" : "off", x.on ? "allowed" : "off")))); });
+      box.appendChild(h("div", { cls: "card" }, h("h2", { text: "Purser's egress (read-only)" }), h("p", { cls: "faint", style: "margin-top:0", text: "Purser's own programs reach only these. The vault has no network device; N2 leaves through the broker's relay. Your browser and apps are not limited here." }), eg));
+      var roleSel = h("select", { "aria-label": "Role" }, ["operator", "approver", "auditor"].map(function (x) { return h("option", { value: x, text: x, selected: x === ROLE ? "selected" : null }); }));
+      box.appendChild(h("div", { cls: "grid g2" },
+        h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Companion" }), h("p", { cls: "muted", style: "margin:0", text: "The small shield in the top bar: calm when all is green, alert on a guard incident, a note when approvals wait, a nudge when an update or a key rotation is due. Two frames, a few redraws a minute; still under reduced motion." }), act("call.settings.set", function () { set({ companion: { enabled: !d.companion.enabled } }); }, { label: d.companion.enabled ? "Turn the companion off" : "Turn the companion on" })),
+        h("div", { cls: "card stack" }, h("h2", { style: "margin:0", text: "Role" }), h("p", { cls: "muted", style: "margin:0", text: "Operator administers and ships; approver (the CFO) approves in the vault and reads the Cloud; auditor reads the signed audit and changes nothing." }), h("div", { cls: "row" }, roleSel, act("call.role.switch", function () { call("role.switch", { role: roleSel.value }, function () { location.reload(); }); })))));
+      return box;
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Welcome, Move from Windows, Audit
+  function viewWelcome() {
+    return read("welcome").then(function (r) {
+      var box = h("div", { cls: "stack", style: "max-width:1000px" });
+      box.appendChild(h("div", { cls: "card", style: "padding:34px 36px;background:radial-gradient(600px 300px at 85% 0%,rgba(61,107,255,.22),transparent),var(--card)" }, h("div", { cls: "eyebrow" }, h("span", { cls: "dot ok" }), "Welcome to Purser OS Workstation"), h("h1", { style: "font-size:38px;margin-top:12px", text: "Your own world, built and connected." }), h("p", { cls: "muted", style: "max-width:640px", text: "Five steps. Each opens where it is done; you can come back here from the palette (Ctrl+K, “Welcome”)." })));
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      r.data.steps.forEach(function (st, i) {
+        box.appendChild(h("div", { cls: "card row" }, h("div", { style: "width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:" + (st.done ? "rgba(52,211,153,.15)" : "rgba(110,168,255,.12)") + ";color:" + (st.done ? "#34d399" : "#a8c6ff"), text: st.done ? "✓" : String(i + 1) }),
+          h("div", { style: "flex:1" }, h("div", { style: "font-weight:640", text: st.title }), h("div", { cls: "muted", style: "font-size:13px", text: st.detail })), act(st.action, function () { go(ACTIONS[st.action].app); }, { label: st.done ? "Review" : "Start" })));
+      });
+      box.appendChild(h("div", { cls: "row" }, act("call.welcome.done", function () { call("welcome.done", null, function () { go("security"); }); }, { primary: true })));
+      return box;
+    });
+  }
+  function viewMigrate() {
+    return read("migrate").then(function (r) {
+      var box = h("div", { cls: "stack", style: "max-width:1100px" });
+      box.appendChild(head("Move from Windows", "Dual-boot first. Purser reads the Windows partition read-only and copies your documents, browser bookmarks and Wi-Fi networks. BitLocker is left untouched: Purser never asks for its recovery key.", act("call.migrate.scan", function () { call("migrate.scan", null, function () { route(); }); })));
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      var d = r.data;
+      d.volumes.forEach(function (v) { box.appendChild(h("div", { cls: "card row" }, h("span", { cls: "dot " + (v.state === "ntfs" ? "ok" : "warn") }), h("div", { style: "flex:1" }, h("b", { text: (v.label || "Windows") + "  " }), h("span", { cls: "mono faint", text: v.dev + " · " + v.size }), h("div", { cls: "muted", style: "font-size:13px", text: v.note })), v.state === "bitlocker" ? h("span", { cls: "tag warn", text: "BitLocker: untouched" }) : h("span", { cls: "tag ok", text: "Read-only" }))); });
+      var items = h("div", { cls: "grid g3" });
+      d.items.forEach(function (it) { items.appendChild(h("div", { cls: "card stack", style: "gap:8px" }, h("h2", { style: "margin:0", text: it.title }), h("p", { cls: "muted", style: "margin:0;font-size:13px", text: it.detail }), h("div", null, pill(lvl(it.level), it.state)), act("call.migrate.import", function () { call("migrate.import", { what: it.id }, function () { route(); }); }, { label: "Import " + it.title.toLowerCase() }))); });
+      box.appendChild(items);
+      return box;
+    });
+  }
+  function viewAudit() {
+    return read("audit").then(function (r) {
+      var box = h("div", { cls: "stack" });
+      box.appendChild(head("Audit log", "Every action started here, allowed or refused: hash-chained, each line signed with Ed25519 and ML-DSA-65 by purser-gated, whose key the desktop cannot reach. Parameters are kept as their SHA-256 only.", h("div", { cls: "row" }, act("call.audit.verify", function () { call("audit.verify"); }, { primary: true }), act("call.audit.export", function () { call("audit.export"); }))));
+      if (!r.ok) { box.appendChild(fail(r)); return box; }
+      var d = r.data;
+      box.appendChild(h("div", { cls: "banner" }, h("span", { cls: "dot " + (d.verified ? "ok" : "bad") }), h("div", null, h("b", { text: d.verified ? d.count + " lines verify. " : "The log does NOT verify. " }), "Signing key " + d.key_id + " (Ed25519 + ML-DSA-65), sealed to the TPM.")));
+      var t = h("table", null, h("tr", null, h("th", { text: "#" }), h("th", { text: "When" }), h("th", { text: "Role" }), h("th", { text: "Action" }), h("th", { text: "Gate" }), h("th", { text: "Outcome" }), h("th", { text: "Detail" })));
+      d.entries.forEach(function (e) { t.appendChild(h("tr", null, h("td", { cls: "mono faint", text: String(e.seq) }), h("td", { cls: "mono", text: e.at.slice(5, 16).replace("T", " ") }), h("td", { text: e.role }), h("td", { cls: "mono", text: e.action }), h("td", null, e.gate === "pin+key" ? h("span", { cls: "tag warn", text: "PIN + key" }) : h("span", { cls: "faint", text: "—" })), h("td", null, pill(e.outcome === "done" ? "ok" : e.outcome === "refused" ? "bad" : e.outcome === "failed" ? "bad" : "info", e.outcome)), h("td", { cls: "muted", text: e.detail }))); });
+      box.appendChild(h("div", { cls: "card" }, t));
+      return box;
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Routing
+  // The views are a Map and the titles a table with no prototype: a name from the location hash can only be one of
+  // these keys, never "constructor", "__proto__" or another inherited name (CodeQL js/unvalidated-dynamic-method-call).
+  var VIEWS = new Map([["security", viewSecurity], ["approvals", viewApprovals], ["cloud", viewCloud], ["ask", viewAsk], ["agents", viewAgents], ["releases", viewReleases], ["kb", viewKb], ["socials", viewSocials], ["settings", viewSettings], ["welcome", viewWelcome], ["migrate", viewMigrate], ["audit", viewAudit]]);
+  var TITLES = Object.assign(Object.create(null), { security: "Security Center", approvals: "Approvals", cloud: "Purser Cloud", ask: "Ask Purser", agents: "Agents hub", releases: "Release centre", kb: "Knowledge", socials: "Socials", settings: "Settings", welcome: "Welcome", migrate: "Move from Windows", audit: "Audit log" });
+  /** The app a location hash names, or null: only an app of this page (an own key of VIEWS, never an inherited name)
+   *  whose open action this role has (an own key of ACTIONS). */
+  function appOf(name, views, actions) { var own = Object.prototype.hasOwnProperty; return typeof name === "string" && views.has(name) && own.call(actions, "open." + name) ? name : null; }
+  function route() {
+    var hsh = (location.hash || "#security").slice(1).split("/");
+    var asked = appOf(hsh[0], VIEWS, ACTIONS);
+    if (!asked && location.hash) toast("There is no app called \u201c" + hsh[0].slice(0, 40) + "\u201d here; the Security Center is shown.", "warn");
+    APP = asked || "security"; SUB = hsh.slice(1).join("/");
+    document.getElementById("app-title").textContent = TITLES[APP];
+    document.title = TITLES[APP] + " · Purser OS";
+    rail();
+    var view = VIEWS.get(APP) || viewSecurity;
+    view(SUB).then(function (el) { main.textContent = ""; main.appendChild(el); document.dispatchEvent(new Event("purser:rendered")); }, function (e) { main.textContent = ""; main.appendChild(fail({ message: "This view could not be drawn: " + String(e && e.message || e).slice(0, 160) })); document.dispatchEvent(new Event("purser:rendered")); });
+  }
+  api("/api/actions").then(function (r) {
+    if (r.ok) { ROLE = r.data.role; SAMPLE = r.data.sample; r.data.actions.forEach(function (a) { ACTIONS[a.id] = a; }); }
+    frame(); route();
+  });
+  window.__purserDesk = { actions: function () { return ACTIONS; } };
+})();

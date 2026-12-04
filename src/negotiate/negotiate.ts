@@ -246,12 +246,14 @@ const standing = (t: Turn | undefined): { amount: string; pay_by: string } | nul
  * The negotiation: turns in order, Sourcing first, until one side accepts the other's last terms that the rails let
  * stand (and its own accepting turn passes them too), or MAX_TURNS. No deal: the invoice as issued, by its due date.
  */
-export async function negotiate(o: { today: string; speak: Speak; mode: "live" | "recorded"; onTurn?: (t: Turn, best: BestOffer | null) => void; scene?: Scene }): Promise<Negotiation> {
+export async function negotiate(o: { today: string; speak: Speak; mode: "live" | "recorded"; onTurn?: (t: Turn, best: BestOffer | null) => void; scene?: Scene; tenant?: string }): Promise<Negotiation> {
   const scene = o.scene ?? sceneOf(o.today);
   const b = boundsOf(scene, o.today);
   const pb = policyOf(scene, o.today);
   const id = negotiationId();
-  const keys = { sourcing: await newAgentKey("try:sourcing", KEY_LABELS.sourcing), supplier: await newAgentKey("sim:supplier", KEY_LABELS.supplier) };
+  // Hybrid keys (Ed25519 + ML-DSA-65), of the company that negotiates (src/negotiate/offers.ts newAgentKey).
+  const kt = o.tenant ? { tenant: o.tenant } : {};
+  const keys = { sourcing: await newAgentKey("try:sourcing", KEY_LABELS.sourcing, kt), supplier: await newAgentKey("sim:supplier", KEY_LABELS.supplier, kt) };
   const turns: Turn[] = [];
   let micros = 0;
   let agreed: { amount: string; pay_by: string } | null = null;
@@ -293,7 +295,10 @@ export async function negotiate(o: { today: string; speak: Speak; mode: "live" |
   };
 }
 
-const publicOf = (k: SigningKey): AgentKey => ({ agent: k.agent, key_id: k.key_id, public_key: k.public_key, label: k.label });
+const publicOf = (k: SigningKey): AgentKey => ({
+  agent: k.agent, key_id: k.key_id, public_key: k.public_key, label: k.label,
+  ...(k.suite ? { suite: k.suite } : {}), ...(k.tenant ? { tenant: k.tenant } : {}), ...(k.pq_public_key ? { pq_public_key: k.pq_public_key } : {}),
+});
 
 const eurText = (c: number): string => `EUR ${money(c).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
 /** A share of the invoice off, in whole cents, rounded half up. */
@@ -324,7 +329,7 @@ export function recordedSpeak(today: string, scene?: Scene): Speak {
 }
 
 /** The recorded negotiation, labelled, with why it is shown. */
-export async function recordedNegotiation(today: string, reason: string, scene?: Scene): Promise<Negotiation> {
-  const n = await negotiate({ today, speak: recordedSpeak(today, scene), mode: "recorded", ...(scene ? { scene } : {}) });
+export async function recordedNegotiation(today: string, reason: string, scene?: Scene, tenant?: string): Promise<Negotiation> {
+  const n = await negotiate({ today, speak: recordedSpeak(today, scene), mode: "recorded", ...(scene ? { scene } : {}), ...(tenant ? { tenant } : {}) });
   return { ...n, reason, turns: n.turns.map((t) => ({ ...t, model: null, ms: null })) };
 }

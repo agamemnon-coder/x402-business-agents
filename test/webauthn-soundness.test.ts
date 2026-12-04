@@ -19,6 +19,7 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { jcs } from "@metalntwx/metal-pay/mandates";
 import type { InvoicePaymentTerms } from "../src/agents/euroBill.js";
+import { secureRandomBytes } from "../src/crypto/random.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../src/lib/terms.js";
 import { ENROLMENT_TTL_MS, openEnrolment, passkeyById, recordPasskey } from "../src/passkey/ledger.js";
@@ -60,9 +61,26 @@ function rawKey() {
 }
 type RawKey = ReturnType<typeof rawKey>;
 
-/** Stands in for the CSPRNG: every byte asked of crypto.getRandomValues is `byte`. */
-const csprngGives = (byte: number) => vi.spyOn(globalThis.crypto, "getRandomValues")
-  .mockImplementation(((a: ArrayBufferView) => { new Uint8Array(a.buffer, a.byteOffset, a.byteLength).fill(byte); return a; }) as typeof crypto.getRandomValues);
+/**
+ * Stands in for the CSPRNG: crypto.getRandomValues gives a known pattern, `byte`, then `byte + 1`, ... (mod 256), a new
+ * start at every call, and `drawn` keeps each output. The secure source's one self-test (src/crypto/random.ts) runs
+ * first, on the real CSPRNG. Since the 4 Dec review (finding 6) every draw is health-tested too, so the stand-in can no
+ * longer be one byte repeated or repeat itself: a source like that is refused, as it should be.
+ */
+const csprngGives = (byte: number) => {
+  secureRandomBytes(1);
+  const drawn: string[] = [];
+  let call = 0;
+  const spy = vi.spyOn(globalThis.crypto, "getRandomValues")
+    .mockImplementation(((a: ArrayBufferView) => {
+      const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+      const start = (byte + 7 * call++) & 0xff;
+      for (let i = 0; i < u.length; i++) u[i] = (start + i) & 0xff;
+      drawn.push(b64u(Buffer.from(u)));
+      return a;
+    }) as typeof crypto.getRandomValues);
+  return Object.assign(spy, { drawn });
+};
 
 // ── The runner's side ──
 
@@ -100,7 +118,7 @@ describe("1. challenges: random, single-use, short-lived; an approval's is deriv
     const spy = csprngGives(0xab);
     const fixed = (await (await relayPost(r, "/api/session/options", {})).json()) as { challenge: string; timeout_ms: number };
     // It is the CSPRNG's output, all 32 bytes of it: replace the CSPRNG and the challenge follows it.
-    expect(fixed.challenge).toBe(b64u(Buffer.alloc(32, 0xab)));
+    expect(spy.drawn).toContain(fixed.challenge);
     expect(spy.mock.calls.some(([a]) => a.byteLength === 32)).toBe(true);
     spy.mockRestore();
     const seen = new Set<string>();
@@ -124,7 +142,7 @@ describe("1. challenges: random, single-use, short-lived; an approval's is deriv
   it("/try/sign: each world's passkey challenge is 32 CSPRNG bytes of its own; another world's is refused", async () => {
     const { d } = desk();
     const spy = csprngGives(0x5a);
-    expect((await newWorld(d)).passkey_options.challenge).toBe(b64u(Buffer.alloc(32, 0x5a)));
+    expect(spy.drawn).toContain((await newWorld(d)).passkey_options.challenge);
     spy.mockRestore();
     const worlds = await Promise.all(Array.from({ length: 15 }, () => newWorld(desk().d)));
     expect(new Set(worlds.map((w) => w.passkey_options.challenge)).size).toBe(15);

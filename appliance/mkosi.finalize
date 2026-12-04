@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Last step before the image is sealed: only /usr is shipped (the root partition is made on the device), so the image's
+# /etc is kept as the factory copy in /usr/share/factory/etc, from which systemd-tmpfiles fills a new /etc at first
+# boot and after a factory reset.
+set -euo pipefail
+mkdir -p "$BUILDROOT/usr/share/factory"
+cp --archive --no-target-directory --update=none "$BUILDROOT/etc" "$BUILDROOT/usr/share/factory/etc"
+# Nothing in the factory /etc may be a secret: the image is public to anyone who has the update stick.
+keys="$(find "$BUILDROOT/usr/share/factory/etc" -type f \( -name '*.key' -o -name '*_key' -o -path '*/private/*' \) -size +0 -print)"
+if [ -n "$keys" ]; then
+    printf '%s\n' "$keys" >&2
+    echo "purser-appliance: REFUSED: key material in the factory /etc (above)" >&2
+    exit 1
+fi
+# No account in the image has a password (system accounts are locked; the people are made at first boot).
+for f in shadow gshadow; do
+    s="$BUILDROOT/usr/share/factory/etc/$f"
+    if [ -f "$s" ] && awk -F: '$2 ~ /^\$/ { found = 1 } END { exit !found }' "$s"; then
+        echo "purser-appliance: REFUSED: an account in the image's /etc/$f has a password hash" >&2
+        exit 1
+    fi
+done

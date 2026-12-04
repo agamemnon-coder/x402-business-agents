@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# The login screen on tty1: tuigreet asks for a user and password, in the Purser palette (the console's colours are
+# set on the kernel command line, vt.default_*, so "blue" is the brand's #6ea8ff and black its navy). The approver's
+# session is Chromium alone inside cage (a kiosk Wayland compositor) showing the Purser OS shell, the home screen at
+# http://127.0.0.1:8450 (appliance/shell/): no desktop, no terminal, no file manager. cage runs without -s, so
+# Ctrl+Alt+Fn cannot switch away from the kiosk; the operator reaches tty2 from the login screen (locked kiosk).
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --asterisks --width 64 --window-padding 2 --container-padding 2 --greeting 'Purser OS  ·  Purser Security  ·  inloggen / log in' --theme 'border=blue;text=white;prompt=green;time=gray;action=blue;button=yellow;container=black;input=white;greet=white;title=blue' --cmd '/usr/bin/cage -d -- /usr/bin/chromium-browser --ozone-platform=wayland --no-first-run --no-default-browser-check --disable-features=Translate --app=http://127.0.0.1:8450/ --start-fullscreen'"
+user = "greeter"

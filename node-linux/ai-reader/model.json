@@ -1,0 +1,12 @@
+{
+  "purpose": "The local, offline model the Purser AI security reader asks (advisory only). Read from the Hugging Face API on 4 Dec 2026; the SHA-256 is the file's Git LFS oid there.",
+  "repository": "Qwen/Qwen3-8B-GGUF",
+  "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+  "file": "Qwen3-8B-Q4_K_M.gguf",
+  "bytes": 5027783488,
+  "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+  "license": "apache-2.0",
+  "source_api": "https://huggingface.co/api/models/Qwen/Qwen3-8B-GGUF/tree/main",
+  "download": "https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/7c41481f57cb95916b40956ab2f0b139b296d974/Qwen3-8B-Q4_K_M.gguf",
+  "runtime": "llama.cpp llama-server, --offline, Unix socket only (systemd/purser-llm.service)"
+}

@@ -7,6 +7,9 @@ import type { ClaudeReader } from "../claude/reader.js";
 import { CHART } from "../config/gl.js";
 import type { DB } from "../db/open.js";
 import { apInstruction, ApReadingSchema, cleanText, parseApFallback, readingCheck, type ApReading } from "./reading.js";
+import { createHash } from "node:crypto";
+import { READER_SYSTEM } from "../claude/invoiceReading.js";
+import { aiProvenanceHook } from "../provenance/aiHook.js";
 
 /** What the inbox needs of a reader: ClaudeReader, or a stand-in in tests. */
 export interface Asker {
@@ -32,8 +35,9 @@ export const MODEL_TEXT_LIMIT = 50_000;
 export async function readDocument(db: DB, reader: Asker, text: string, docSha: string): Promise<{ reading: ApReading; readBy: string }> {
   const own = parseApFallback(text);
   if (!text.trim()) return { reading: own, readBy: "parser" };
+  const instruction = apInstruction(EXPENSE_ACCOUNTS), document = text.slice(0, MODEL_TEXT_LIMIT);
   const read = await reader.ask(
-    { task: `ap.read:${docSha.slice(0, 16)}`, role: "act", actor: "treasury", schema: ApReadingSchema, instruction: apInstruction(EXPENSE_ACCOUNTS), document: text.slice(0, MODEL_TEXT_LIMIT) },
+    { task: `ap.read:${docSha.slice(0, 16)}`, role: "act", actor: "treasury", schema: ApReadingSchema, instruction, document },
     () => own,
   );
   if (read.source !== "claude") return { reading: own, readBy: "parser" };
@@ -43,5 +47,10 @@ export async function readDocument(db: DB, reader: Asker, text: string, docSha: 
     audit(db, "treasury", "ap.reading_not_used", docSha, { reason: why, model: read.model });
     return { reading: own, readBy: "parser" };
   }
+  // AI provenance (docs/security/ai-provenance.md): the reading that is used, signed by the reader agent's key.
+  aiProvenanceHook.record?.(db as never, {
+    step: "reader", agent: "reader", docSha256: docSha, model: read.model ?? "", template: { id: "ap.read/v1", text: `${READER_SYSTEM}\n\n${instruction}` },
+    promptSha256: createHash("sha256").update(`${instruction}\n\n${document}`).digest("hex"), output: value,
+  }, new Date());
   return { reading: value, readBy: `claude:${read.model}` };
 }

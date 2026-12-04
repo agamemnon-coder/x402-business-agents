@@ -1,0 +1,16 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# PID 1 of a Purser DisposableVM (boot_args init=/usr/lib/purser-dispvm/init). Read-only erofs root, a tmpfs for the
+# work, /dev/vdb the untrusted file (read-only), /dev/vdc the result. No network device, no vsock, no host share. It
+# converts once and powers off (reboot=k: Firecracker exits); the host then deletes the whole jail.
+set -u
+PATH=/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mount -t tmpfs -o mode=0700,nosuid,nodev,size=768m tmpfs /tmp
+# Belt and braces: even if a network device appeared, nothing would be configured on it.
+ip link set lo down 2>/dev/null || true
+cd /tmp && /usr/lib/purser-dispvm/purser-dispvm-convert /dev/vdb /dev/vdc /tmp >/dev/null 2>&1
+sync
+reboot -f

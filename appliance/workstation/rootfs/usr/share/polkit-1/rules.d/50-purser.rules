@@ -1,0 +1,12 @@
+// Purser OS Workstation: exactly which units each Purser user may start, nothing else.
+polkit.addRule(function (action, subject) {
+  if (action.id !== "org.freedesktop.systemd1.manage-units" || action.lookup("verb") !== "start") return polkit.Result.NOT_HANDLED;
+  var unit = action.lookup("unit");
+  // The desktop user: a guard pass, checking and staging a signed update, the Windows import's mount helper.
+  if (subject.isInGroup("purser-desktop") && subject.local && subject.active && ["purser-guard.service", "purser-update-check.service", "purser-update-stage.service"].indexOf(unit) >= 0) return polkit.Result.YES;
+  // The trusted prompt: switching to its VT and back.
+  if (subject.user === "purser-vaultui" && (unit === "purser-vt@9.service" || unit === "purser-vt-back.service")) return polkit.Result.YES;
+  // purser-gated, after the PIN and the touch: a rollback, a Defense scan of a listed target.
+  if (subject.user === "purser-gate" && (unit === "purser-update-rollback.service" || /^purser-defense@(appliance-config|appliance-logs|repo|hosts)\.service$/.test(unit))) return polkit.Result.YES;
+  return polkit.Result.NOT_HANDLED;
+});

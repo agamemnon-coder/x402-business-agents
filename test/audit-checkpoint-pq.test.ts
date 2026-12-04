@@ -1,5 +1,5 @@
-// Hybrid post-quantum checkpoints (30 Nov; src/audit/pq.ts, docs/security/post-quantum.md): a new checkpoint and a
-// money row's intent carry ML-DSA-65 (FIPS 204) beside Ed25519, under the scheme marker "ed25519+ml-dsa-65" that both
+// Hybrid post-quantum checkpoints (30 Nov; src/audit/pq.ts, docs/security/post-quantum.md): a new checkpoint and, since
+// 4 Dec, a money row's intent carry ML-DSA-65 (FIPS 204) beside Ed25519, under the scheme marker "ed25519+ml-dsa-65" that both
 // keys sign; a hybrid record verifies only when both signatures do; a chain that went hybrid never takes an Ed25519-only
 // line again; and checkpoints written before stay verifiable with Ed25519 alone, labelled as such. A forger who can
 // make Ed25519 signatures (simulated here by an oracle that signs with the Ed25519 key and nothing else: what Shor's
@@ -140,19 +140,130 @@ describe("an attacker who can forge Ed25519 (a future quantum computer) cannot f
     expect(r.problems[0]!.detail).toContain("ML-DSA-65");
   });
 
-  // The limit, said out loud (docs/security/post-quantum.md): a money row's intent is Ed25519 alone (ML-DSA-65 is signed
-  // once per checkpoint, never per row). It bridges a row's commit and the checkpoint after it; a forger of Ed25519 can
-  // make one excuse a forged money row appended after the latest checkpoint. Every checkpoint already written still holds.
-  it("a money row's intent stays Ed25519-only: what it can excuse, and what it cannot", () => {
+  // Before 4 Dec a money row's intent was Ed25519 alone, and a forger of Ed25519 could make one excuse a forged money row
+  // appended after the latest checkpoint. Intents are hybrid now: that intent is a downgrade (more below).
+  it("a forged Ed25519-only intent for a money row after the latest hybrid checkpoint: refused (downgrade)", () => {
     const rows = rowsOf(3, [3]);
     const cp1 = hybrid(A, { n: 1, entries: 2, head: rows[1]!.row_hash, prev: GENESIS });
     const ib = { v: INTENT_SCHEMA, seq: 3, row_hash: rows[2]!.row_hash, ts: T, key_id: keyIdOf(pubA), public_key: pubA } as const;
     const forgedIntent = { ...ib, sig: forge(jcs(ib as unknown as Json)) } as Intent;
-    expect(verifyCheckpointedLedger({ rows, checkpoints: file(cp1, forgedIntent), trusted: [pubA] })).toMatchObject({ ok: true });
-    expect(signIntent(ib, A)).not.toHaveProperty("pq_sig");
-    // It excuses the tail only: the rows the hybrid checkpoint covers cannot be rewritten under it.
-    const rewritten = [...forged.slice(0, 2), rows[2]!];
-    expect(verifyCheckpointedLedger({ rows: rewritten, checkpoints: file(hybrid(A, { n: 1, entries: 2, head: real[1]!.row_hash, prev: GENESIS }), forgedIntent), trusted: [pubA] }).ok).toBe(false);
+    const r = verifyCheckpointedLedger({ rows, checkpoints: file(cp1, forgedIntent), trusted: [pubA] });
+    expect(r.ok).toBe(false);
+    expect(r.problems[0]).toMatchObject({ code: "downgrade", seq: 3 });
+    expect(r.problems[0]!.detail).toContain("Ed25519 alone, but the chain went hybrid (Ed25519 + ML-DSA-65) at checkpoint 1");
+    // Without the intent, the forged money row is what it is: uncovered.
+    expect(verifyCheckpointedLedger({ rows, checkpoints: file(cp1), trusted: [pubA] }).problems[0]).toMatchObject({ code: "uncovered_money", seq: 3 });
+  });
+});
+
+describe("a money row's intent is hybrid (4 Dec): Ed25519 and ML-DSA-65, both must verify, no downgrade", () => {
+  const rows = rowsOf(3, [3]);
+  const cp1 = hybrid(A, { n: 1, entries: 2, head: rows[1]!.row_hash, prev: GENESIS });
+  const ib = { v: INTENT_SCHEMA, seq: 3, row_hash: rows[2]!.row_hash, ts: T, key_id: keyIdOf(pubA), public_key: pubA } as const;
+  const intent = signIntent(ib, A, pqA);
+  const forge = ed25519Oracle(A);
+  /** An intent whose Ed25519 signature the forger makes over the body as given (marker and ML-DSA-65 key included). */
+  const forgedEd = (b: object, extra: object = {}) => ({ ...b, sig: forge(jcs(b as unknown as Json)), ...extra }) as Intent;
+  const signedIntentBody = (i: Intent) => { const { sig: _s, pq_sig: _p, ...b } = i; return b; };
+
+  it("carries both signatures under the scheme marker, and excuses its money row after the latest checkpoint", () => {
+    expect(intent).toMatchObject({ sig_scheme: HYBRID_SCHEME, pq_public_key: pqA.publicKey });
+    expect(Buffer.from(intent.pq_sig!, "base64url")).toHaveLength(ML_DSA_65.signature);
+    expect(parseCheckpoint(JSON.stringify(intent))).toEqual(intent);
+    // Its own FIPS 204 context: the same ML-DSA-65 signature is not one over a checkpoint, nor the other way round.
+    expect(pqVerify("intent", jcs(signedIntentBody(intent) as unknown as Json), intent.pq_sig!, pqA.publicKey)).toBe(true);
+    expect(pqVerify("checkpoint", jcs(signedIntentBody(intent) as unknown as Json), intent.pq_sig!, pqA.publicKey)).toBe(false);
+    const r = verifyCheckpointedLedger({ rows, checkpoints: file(cp1, intent), trusted: [pubA, pqA.publicKey] });
+    expect(r).toMatchObject({ ok: true, intentSchemes: { [HYBRID_SCHEME]: 1, ed25519: 0 } });
+  });
+
+  it("stripped of its ML-DSA-65 signature: malformed; stripped with its marker: Ed25519 signed the marker", () => {
+    const { pq_sig: _p, ...noPq } = intent;
+    expect(parseCheckpoint(JSON.stringify(noPq))).toBe("sig_scheme ed25519+ml-dsa-65 needs pq_public_key and pq_sig");
+    const { pq_sig: _q, sig_scheme: _s, pq_public_key: _k, ...stripped } = intent;
+    const r = verifyCheckpointedLedger({ rows, checkpoints: file(cp1, stripped), trusted: [pubA] });
+    expect(r.problems[0]).toMatchObject({ code: "bad_signature", seq: 3 });
+  });
+
+  it("an ML-DSA-65 signature that does not verify, its Ed25519 one forged to match: refused", () => {
+    // The forger changes the body (here its time), re-signs Ed25519, and keeps the real ML-DSA-65 signature it cannot make.
+    const b = { ...signedIntentBody(intent), ts: "2026-11-30T10:00:01.000Z" };
+    const r = verifyCheckpointedLedger({ rows, checkpoints: file(cp1, forgedEd(b, { pq_sig: intent.pq_sig })), trusted: [pubA] });
+    expect(r.problems[0]).toMatchObject({ code: "bad_signature", seq: 3 });
+    expect(r.problems[0]!.detail).toContain("ML-DSA-65 signature does not verify");
+  });
+
+  it("with an ML-DSA-65 key of the forger's own: refused, it is not the chain's key", () => {
+    const mine = pqSignerFor(ed());
+    const own = signIntent(ib, A, mine);
+    const b = signedIntentBody(own);
+    const forged = forgedEd(b, { pq_sig: own.pq_sig });
+    expect(pqVerify("intent", jcs(b as unknown as Json), forged.pq_sig!, mine.publicKey)).toBe(true);
+    const r = verifyCheckpointedLedger({ rows, checkpoints: file(cp1, forged), trusted: [pubA] });
+    expect(r.problems[0]).toMatchObject({ code: "unknown_key", seq: 3 });
+    expect(r.problems[0]!.detail).toContain(`ML-DSA-65 key ${mine.keyId}`);
+  });
+
+  it("downgrade: once an intent is hybrid, an Ed25519-only intent or checkpoint after it is refused, even before any hybrid checkpoint", () => {
+    const rows5 = rowsOf(5, [3, 4]);
+    const old1 = legacy(A, { n: 1, entries: 2, head: rows5[1]!.row_hash, prev: GENESIS });
+    const i3 = signIntent({ ...ib, row_hash: rows5[2]!.row_hash }, A, pqA);
+    const i4old = signIntent({ ...ib, seq: 4, row_hash: rows5[3]!.row_hash }, A);
+    const r = verifyCheckpointedLedger({ rows: rows5.slice(0, 4), checkpoints: file(old1, i3, i4old), trusted: [pubA] });
+    expect(r.problems[0]).toMatchObject({ code: "downgrade", seq: 4 });
+    expect(r.problems[0]!.detail).toContain("with the intent for row 3");
+    const old2 = legacy(A, { n: 2, entries: 3, head: rows5[2]!.row_hash, prev: checkpointId(old1) });
+    expect(verifyCheckpointedLedger({ rows: rows5.slice(0, 3), checkpoints: file(old1, i3, old2), trusted: [pubA] }).problems[0]).toMatchObject({ code: "downgrade", n: 2 });
+    // The success path: an Ed25519-only chain goes on hybrid at its first hybrid intent, and the checkpoint after carries its key.
+    const new2 = hybrid(A, { n: 2, entries: 3, head: rows5[2]!.row_hash, prev: checkpointId(old1) });
+    expect(verifyCheckpointedLedger({ rows: rows5.slice(0, 3), checkpoints: file(old1, i3, new2), trusted: [pubA] })).toMatchObject({ ok: true, schemes: { ed25519: 1, [HYBRID_SCHEME]: 1 }, intentSchemes: { [HYBRID_SCHEME]: 1 } });
+    // And a hybrid checkpoint after a hybrid intent must carry the intent's ML-DSA-65 key.
+    const B = ed();
+    const otherKey = hybrid(A, { n: 2, entries: 3, head: rows5[2]!.row_hash, prev: checkpointId(old1) }, pqSignerFor(B));
+    expect(verifyCheckpointedLedger({ rows: rows5.slice(0, 3), checkpoints: file(old1, i3, otherKey), trusted: [pubA] }).problems[0]).toMatchObject({ code: "unknown_key", n: 2 });
+  });
+
+  it("intents written before: Ed25519-only intents on an Ed25519-only chain verify as before, counted as such", () => {
+    const old1 = legacy(A, { n: 1, entries: 2, head: rows[1]!.row_hash, prev: GENESIS });
+    const oldIntent = signIntent(ib, A);
+    expect(oldIntent).not.toHaveProperty("pq_sig");
+    expect(verifyCheckpointedLedger({ rows, checkpoints: file(old1, oldIntent), trusted: [pubA] })).toMatchObject({ ok: true, intentSchemes: { ed25519: 1, [HYBRID_SCHEME]: 0 } });
+    // The residual, labelled: there a forger of Ed25519 could still write one (as for the checkpoints made before).
+    expect(verifyCheckpointedLedger({ rows, checkpoints: file(old1, forgedEd(ib)), trusted: [pubA] })).toMatchObject({ ok: true });
+  });
+
+  it("without the ML-DSA-65 library: the intent's Ed25519 half is checked, its ML-DSA-65 half said NOT checked, never ok", () => {
+    try {
+      simulatePqMissing(true);
+      const r = verifyCheckpointedLedger({ rows, checkpoints: file(legacy(A, { n: 1, entries: 2, head: rows[1]!.row_hash, prev: GENESIS }), intent), trusted: [pubA] });
+      expect(r.ok).toBe(false);
+      expect(r.problems).toEqual([expect.objectContaining({ code: "pq_not_checked", seq: 3 })]);
+      expect(r.problems[0]!.detail).toContain("1 hybrid intent(s) (row 3) was NOT checked");
+    } finally {
+      simulatePqMissing(false);
+    }
+  });
+
+  it("under the anchor: an intent's ML-DSA-65 half is verified only when it could still excuse a row after the latest checkpoint", () => {
+    const rows4 = rowsOf(4, [2, 4]);
+    const c1 = hybrid(A, { n: 1, entries: 1, head: rows4[0]!.row_hash, prev: GENESIS });
+    const i2 = signIntent({ ...ib, seq: 2, row_hash: rows4[1]!.row_hash }, A, pqA);
+    const c2 = hybrid(A, { n: 2, entries: 3, head: rows4[2]!.row_hash, prev: checkpointId(c1) });
+    // A forged intent slipped in under the anchor, naming the money row after the latest checkpoint.
+    const b4 = { ...signedIntentBody(i2), seq: 4, row_hash: rows4[3]!.row_hash };
+    const slipped = forgedEd(b4, { pq_sig: i2.pq_sig });
+    const through = { pqCheckedThrough: { n: 2, id: checkpointId(c2) } };
+    const ok = walkCheckpoints([c1, i2, c2].map((x) => parseCheckpoint(JSON.stringify(x))), [pubA], undefined, through);
+    expect(ok.problem).toBeNull();
+    const w = walkCheckpoints([c1, i2, slipped, c2].map((x) => parseCheckpoint(JSON.stringify(x))), [pubA], undefined, through);
+    expect(w.problem).toMatchObject({ code: "bad_signature", seq: 4 });
+    try {
+      simulatePqMissing(true);
+      // The library absent: i2 (row 2, covered by checkpoint 2) is not looked at again; the slipped one is NOT checked.
+      expect(walkCheckpoints([c1, i2, slipped, c2].map((x) => parseCheckpoint(JSON.stringify(x))), [pubA], undefined, through).state.pqUncheckedIntents).toEqual([4]);
+    } finally {
+      simulatePqMissing(false);
+    }
   });
 });
 
@@ -278,18 +389,21 @@ describe("the runner signs hybrid from now on, and takes over a chain written be
   const lines = () => splitCheckpointFile(readFileSync(fx.file!, "utf8")).map(parseCheckpoint) as (Checkpoint | Intent)[];
   const ledgerRows = (db: ReturnType<typeof openDb>) => db.prepare("SELECT * FROM audit_log ORDER BY seq").all() as AuditRowStored[];
 
-  it("each checkpoint is hybrid (a money row's intent Ed25519 alone); health names the ML-DSA-65 key", () => {
+  it("each checkpoint and each money row's intent is hybrid; health names the ML-DSA-65 key", () => {
     const db = openDb(":memory:");
     audit(db, "system", "refund.paid", "r1", { origin: null });
     const ls = lines();
     const cps = ls.filter((l): l is Checkpoint => l.v === CHECKPOINT_SCHEMA);
     expect(cps.length).toBeGreaterThan(0);
     expect(cps.map((l) => l.sig_scheme)).toEqual(cps.map(() => HYBRID_SCHEME));
-    expect(ls.filter((l) => l.v === INTENT_SCHEMA).map((l) => (l as { pq_sig?: string }).pq_sig)).toEqual([undefined]);
+    const intents = ls.filter((l): l is Intent => l.v === INTENT_SCHEMA);
+    expect(intents).toHaveLength(1);
+    expect(intents[0]).toMatchObject({ sig_scheme: HYBRID_SCHEME, pq_public_key: pqSignerFor(fx.key.key).publicKey });
+    expect(Buffer.from(intents[0]!.pq_sig!, "base64url")).toHaveLength(ML_DSA_65.signature);
     expect(checkpointRefusal(db, "payment")).toBeNull();
     const pq = pqSignerFor(fx.key.key);
     expect(checkpointHealth(db)).toMatchObject({ state: "ok", sig_scheme: HYBRID_SCHEME, pq_key_id: pq.keyId, pq_public_key: pq.publicKey });
-    expect(verifyCheckpointedLedger({ rows: ledgerRows(db), checkpoints: readFileSync(fx.file!, "utf8"), trusted: [fx.key.publicKey, pq.publicKey] })).toMatchObject({ ok: true, schemes: { ed25519: 0 } });
+    expect(verifyCheckpointedLedger({ rows: ledgerRows(db), checkpoints: readFileSync(fx.file!, "utf8"), trusted: [fx.key.publicKey, pq.publicKey] })).toMatchObject({ ok: true, schemes: { ed25519: 0 }, intentSchemes: { ed25519: 0, [HYBRID_SCHEME]: 1 } });
   });
 
   it("a chain written Ed25519-only before goes on hybrid: both verify, each labelled", () => {

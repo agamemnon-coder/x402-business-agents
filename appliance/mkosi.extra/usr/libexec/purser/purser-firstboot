@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# First boot of the Purser Security appliance, on tty1, with the owner at the keyboard (appliance/INSTALL.md, part D).
+# Runs once (purser-firstboot.service, ConditionPathExists=!/var/lib/purser/firstboot.done) before the login screen.
+#
+#   1. Show the TPM (discrete chip or firmware TPM) and the Secure Boot state; refuse to go on without Secure Boot.
+#   2. Re-bind the state partition: TPM2 + PIN (signed PCR 11 policy; + PCR 7 in dedicated mode), optional FIDO2 key,
+#      a recovery key shown once (the owner splits it: npm run key-split, appliance/KEYS.md), and remove the PIN-less
+#      TPM slot that systemd-repart made.
+#   3. Create the two people: "approver" (the browser session) and "operator" (administration with run0); the
+#      operator's settings PIN and FIDO2 key (Purser OS Settings: what loosens security needs both).
+#   4. The on-device keys and settings: the PQ key host's configuration (its ML-DSA-65 seed is made later, sealed by
+#      the TPM to the approver's PIN, when the approver creates the passkey from the extension), notary N2's key pair
+#      (sealed to the TPM) and its outbound link to N1, WireGuard and Rosenpass keys. PUBLIC halves are printed for
+#      registration; no secret leaves the machine.
+#   5. Seal the journal (Forward Secure Sealing; the verification key shown once).
+#   6. Run the security checks.
+set -euo pipefail
+
+say() { printf '\n== %s\n' "$*"; }
+die() { printf '\npurser-firstboot: STOPPED: %s\n' "$*" >&2; printf 'Nothing more was changed. Fix it, then: systemctl start purser-firstboot\n' >&2; exit 1; }
+ask_yes() { local a; read -r -p "$1 [type yes] " a; [ "$a" = yes ]; }
+
+# The state partition's LUKS2 device, and the disk it is on.
+root_dev="$(cryptsetup status "$(findmnt -no SOURCE /)" 2>/dev/null | awk '/device:/{print $2}')"
+[ -b "${root_dev:-}" ] || die "the root file system is not on a LUKS2 device (the image policy should have refused this boot)"
+disk="/dev/$(lsblk -no PKNAME "$root_dev" | head -1)"
+# Dual-boot if the disk also holds a Windows partition (Microsoft basic data or reserved), dedicated otherwise.
+if lsblk -no PARTTYPE "$disk" | grep -Eqi "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7|e3c9e316-0b5c-4db8-817d-f92df00215ae"; then
+    mode=dual-boot
+else
+    mode=dedicated
+fi
+install -d /etc/purser
+echo "$mode" >/etc/purser/install-mode
+
+say "1. Platform"
+sb="$(bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p' | head -1)"
+echo "Secure Boot: ${sb:-unknown}"
+case "$sb" in enabled*) ;; *) die "Secure Boot is not enabled: enrol the owner's keys first (appliance/KEYS.md, part 3)" ;; esac
+manu="$(tpm2_getcap properties-fixed 2>/dev/null | awk '/TPM2_PT_MANUFACTURER/{getline; print $2; exit}')"
+echo "TPM manufacturer: ${manu:-unknown} (INTC = Intel PTT firmware TPM in the CSME; NTC/IFX/STM = a discrete chip)"
+echo "Install mode: $mode"
+
+say "2. Disk encryption: TPM2 + PIN"
+pcrs=()
+if [ "$mode" = dedicated ]; then
+    # Dedicated: also PCR 7 (Secure Boot on, with the owner's keys). A dbx or key change then needs the recovery key
+    # once and a re-enrolment, which the owner does deliberately (appliance/INSTALL.md, "Firmware and dbx updates").
+    pcrs=(--tpm2-pcrs=7)
+fi
+echo "The PIN is asked at every boot, before anything else. 6 or more characters; the TPM locks out after repeated failures."
+systemd-cryptenroll "$root_dev" --unlock-tpm2-device=auto --wipe-slot=tpm2 \
+    --tpm2-device=auto --tpm2-with-pin=yes \
+    --tpm2-public-key=/usr/lib/purser/tpm2-pcr-public-key.pem --tpm2-public-key-pcrs=11 "${pcrs[@]}" ||
+    die "could not enrol TPM2+PIN"
+if ask_yes "Enrol a FIDO2 security key (YubiKey) as a second way to unlock?"; then
+    systemd-cryptenroll "$root_dev" --unlock-tpm2-device=auto --fido2-device=auto \
+        --fido2-with-client-pin=yes --fido2-with-user-presence=yes || die "could not enrol the FIDO2 key"
+fi
+echo "A recovery key follows. It is shown ONCE. Write it down for the key ceremony (split it 2 of 3 with"
+echo "npm run key-split on the offline machine, appliance/KEYS.md part 5); never photograph it, never type it here again."
+ask_yes "Ready to see the recovery key?" || die "the recovery key was not enrolled"
+systemd-cryptenroll "$root_dev" --unlock-tpm2-device=auto --recovery-key || die "could not enrol a recovery key"
+ask_yes "Have you written it down?" || die "write the recovery key down before going on"
+
+say "3. People"
+id approver >/dev/null 2>&1 || useradd --create-home --shell /usr/sbin/nologin --comment "Purser approver" approver
+id operator >/dev/null 2>&1 || useradd --create-home --groups wheel --comment "Purser operator" operator
+echo "Password for 'approver' (the browser session at the login screen):"
+passwd approver
+echo "Password for 'operator' (administration on tty2 with run0; different from the approver's):"
+passwd operator
+# Purser OS Settings: anything that loosens security needs the operator's settings PIN AND a touch of the operator's
+# own FIDO2 security key (appliance/shell/src/auth.ts). Without them, Settings can only tighten.
+echo "The operator's settings PIN (8 to 32 digits; not the disk PIN, not a password). Asked twice, not shown:"
+for _ in 1 2 3; do
+    read -r -s -p "Settings PIN: " pin1; echo
+    read -r -s -p "Again: " pin2; echo
+    if [[ "$pin1" =~ ^[0-9]{8,32}$ ]] && [ "$pin1" = "$pin2" ]; then break; fi
+    echo "8 to 32 digits, the same twice."; pin1=""
+done
+[ -n "${pin1:-}" ] || die "no settings PIN was set"
+printf '%s\n%s\n' "$pin1" "$pin2" | /usr/libexec/purser/purser-settingsd --set-pin || die "could not store the settings PIN"
+unset pin1 pin2
+echo "Plug in the operator's FIDO2 security key (YubiKey, Solo 2 or a Purser Key) and touch it when it blinks."
+/usr/libexec/purser/purser-settingsd --enrol-key || die "could not enrol the operator's security key for Settings"
+
+say "4. Keys made on this machine"
+if [ -e /usr/lib/purser/PLACEHOLDER ]; then
+    cat /usr/lib/purser/PLACEHOLDER
+    die "this is a placeholder image: the key host and the notary are not in it (appliance/CONTRACT.md)"
+fi
+install -d -m 0700 /etc/purser/network /etc/purser/rosenpass
+# The PQ key host (contract §2): its root-owned configuration names the one extension the image force-installs, the
+# relying party, and the signed PCR policy. The passkey itself is made by the approver from the extension (the key
+# host's "create": the seed is sealed by the TPM to the PIN the approver chooses), then registered in Purser.
+/usr/libexec/purser/pq-key-host --version || die "the PQ key host does not run"
+ext_origin="$(jq -r '.allowed_origins[0]' /usr/lib/purser/chromium/native-messaging-hosts/com.purser.pq_key_host.json)"
+[[ "$ext_origin" =~ ^chrome-extension://[a-p]{32}/$ ]] || die "the image's native messaging manifest names no extension"
+if [ ! -f /etc/purser/pq-key-host.json ]; then
+    read -r -p "Purser's host name, the passkey's relying party (e.g. app.example.com): " rp
+    [[ "$rp" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "'$rp' is not a host name"
+    jq -n --arg origin "$ext_origin" --arg rp "$rp" '{v: 1, allowedOrigin: $origin,
+        relyingParties: [{rpId: $rp, origins: ["https://\($rp)"]}], tcti: "device:/dev/tpmrm0",
+        pcrPolicy: {mode: "signed", literalPcrs: [], signedPcrs: [11],
+            publicKeyPem: "/usr/lib/purser/tpm2-pcr-public-key.pem", signatureJson: "/run/systemd/tpm2-pcr-signature.json"},
+        confirm: {kind: "zenity", program: "/usr/bin/zenity"}, pinentry: "/usr/bin/pinentry-gnome3", minPinLength: 8}' \
+        >/etc/purser/pq-key-host.json
+    chmod 0644 /etc/purser/pq-key-host.json
+    if [ "$mode" = dedicated ]; then
+        jq '.pcrPolicy.literalPcrs = [7]' /etc/purser/pq-key-host.json >/etc/purser/pq-key-host.json.new &&
+            mv /etc/purser/pq-key-host.json.new /etc/purser/pq-key-host.json && chmod 0644 /etc/purser/pq-key-host.json
+    fi
+fi
+echo "The approver creates the passkey after logging in: Purser, Settings, add the post-quantum passkey."
+# Notary N2 (contract §3): its key pair, made here and sealed to the TPM (signed PCR 11 policy; + PCR 7 in dedicated
+# mode); its PUBLIC keys are printed for the quorum's configuration (ops/go-live step 5.6).
+/usr/libexec/purser/notary-n2 --init
+# Its outbound link: N2 dials N1 and listens nowhere. N1 prints its address's key hash (event notary.public_keys,
+# key_sha256; compare it on paper) and its link TLS certificate (event notary.link_tls_cert, hub_cert: base64 DER, which
+# N2 pins). Leave empty to do it later with: run0 notary-n2 --configure-link <IP> <port> <hash> <hub_cert>.
+read -r -p "N1's IP address for N2's link (empty: later): " n1_ip
+if [ -n "$n1_ip" ]; then
+    read -r -p "N1's link port [7443]: " n1_port
+    read -r -p "N1's key_sha256 (64 hex): " n1_key
+    read -r -p "N1's hub_cert (base64, from its notary.link_tls_cert line): " n1_cert
+    /usr/libexec/purser/notary-n2 --configure-link "$n1_ip" "${n1_port:-7443}" "$n1_key" "$n1_cert" ||
+        echo "The link was not configured (above); do it later with run0 notary-n2 --configure-link."
+fi
+# The tunnel to N1: rp genkey makes the WireGuard key and the Rosenpass (Classic McEliece + ML-KEM) keypair in one
+# directory on the encrypted state partition; rp exchange then refreshes WireGuard's PSK every two minutes.
+umask 077
+[ -d /etc/purser/rosenpass/secret ] || rp genkey /etc/purser/rosenpass/secret
+[ -d /etc/purser/rosenpass/public ] || rp pubkey /etc/purser/rosenpass/secret /etc/purser/rosenpass/public
+echo "Public keys for N1 (public, copy them with the USB stick): /etc/purser/rosenpass/public"
+echo "Then write N1's endpoint into /etc/purser/network/tunnel.conf (appliance/INSTALL.md, step D6)."
+
+# The settings' files from the strict defaults and this machine's relying party (the kiosk's one allowed host).
+/usr/libexec/purser/purser-settingsd --apply
+
+say "5. The journal, sealed"
+# Forward Secure Sealing (journald Seal=yes): the sealing key stays here and changes every 15 minutes; the verification
+# key is shown ONCE, for the owner's paper (with the recovery key's, appliance/KEYS.md); it is a secret.
+if [ ! -e "/var/log/journal/$(cat /etc/machine-id)/fss" ]; then
+    ask_yes "Ready to see the journal's verification key?" || die "the journal sealing key was not made"
+    journalctl --setup-keys --interval=15min || die "could not make the journal sealing key"
+    ask_yes "Have you written it down?" || die "write the verification key down before going on"
+    journalctl --rotate
+fi
+
+say "6. Security checks"
+/usr/libexec/purser/purser-boot-check || die "the boot check failed (above)"
+/usr/libexec/purser/check.sh || die "node-linux/check.sh failed (above)"
+
+install -d /var/lib/purser
+date -u +%FT%TZ >/var/lib/purser/firstboot.done
+say "Done. The login screen follows. Reboot once now to test the PIN: systemctl reboot"

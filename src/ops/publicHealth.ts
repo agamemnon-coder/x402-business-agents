@@ -3,7 +3,11 @@
 
 export type Severity = "critical" | "warning";
 export interface Alert { code: string; severity: Severity; since: string | null; words: string }
-export interface Health { status: "ok" | "alert"; at: string; alerts: Alert[]; metrics: Record<string, number> }
+export interface Health {
+  status: "ok" | "alert"; at: string; alerts: Alert[]; metrics: Record<string, number>;
+  /** The integrity keys that are unset (posture review, 4 Dec; ./cryptoPosture.ts): names of keys, never a value. */
+  crypto_posture?: { state: "ok" | "degraded"; unset: string[] };
+}
 
 /** The relay calls the runner down after this long without a sync. */
 export const RUNNER_DOWN_AFTER_MS = 120_000;

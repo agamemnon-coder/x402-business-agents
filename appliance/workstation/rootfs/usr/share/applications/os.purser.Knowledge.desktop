@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Knowledge
+Comment=Your Markdown notes: search, backlinks, graph; Obsidian-compatible
+Exec=/usr/libexec/purser/purser-app kb
+Icon=os.purser.Knowledge
+Terminal=false
+Categories=Office;Utility;
+Keywords=notes;knowledge;markdown;obsidian;wiki;
+StartupWMClass=os.purser.Knowledge
+X-GNOME-UsesNotifications=false

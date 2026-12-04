@@ -7,6 +7,7 @@ import { agentName } from "../config/brand.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { stopped } from "./velocity.js";
+import { GUARD_PREFIX, guardPaused, isGuardKey } from "./guardHold.js";
 import { agentsOn } from "../config/agents.js";
 import { agentCardControls, cardLimitsFrom } from "./cardRules.js";
 import { cardControlOf, cardHoursProblem, cardHoursWords, currencyListProblem, mccListProblem } from "./cardHours.js";
@@ -18,8 +19,15 @@ import { payFromRule, payFromRules } from "./entities.js";
 import { aloneGate } from "./aloneGate.js";
 import { COOLDOWN_CHOICES, COOLDOWN_KEY } from "./cooldownRule.js";
 import { PAYEE_CHECK_AGE_CHOICES, PAYEE_CHECK_AGE_DEFAULT, PAYEE_CHECK_AGE_KEY } from "./payeeCheckRule.js";
+import { FRAUD_INTEL_CHOICES, FRAUD_INTEL_DEFAULT, FRAUD_INTEL_KEY } from "../fraudintel/rule.js";
 import { aaguidListProblem } from "./deviceBoundWords.js";
 import { STRUCTURING_HOURS_CHOICES, STRUCTURING_HOURS_DEFAULT, STRUCTURING_KEY } from "./structuringRule.js";
+import { MANDATE_CHAIN_CHOICES, MANDATE_CHAIN_KEY } from "../ap2/setting.js";
+import { MEASURED_ENGINE_KEY } from "./measuredEngineRule.js";
+import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "./pqPolicyRule.js";
+import { BANK_KEY_QUORUM_CHOICES, BANK_KEY_QUORUM_DEFAULT, BANK_KEY_QUORUM_KEY } from "../bankkey/rule.js";
+import { ANOMALY_MODEL_KEY, CALLBACK_KEY, FRAUD_DEFENSE_DEFAULTS, ON_OFF, VOP_KEY, VOP_NOT_POSSIBLE_CHOICES, VOP_NOT_POSSIBLE_KEY } from "./fraudDefenseRule.js";
+import { COOLING_HOURS_CHOICES, COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY, SECOND_CHANNEL_KEY, SECURE_TIME_MAX_AGE, SECURE_TIME_MAX_AGE_CHOICES, SECURE_TIME_REQUIRED } from "./paymentControlsRule.js";
 
 /** The secure defaults of the first-payment and new-payee rules (30 Nov, security review finding 2). */
 export const FIRST_PAYMENT_EUR = "250.00";
@@ -29,8 +37,12 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | "payout.funding_currency" | `floor.${string}` | `fee_reserve.${"LOCAL" | "SWIFT"}.${string}` | "platform.fee_bps" | "ap.alone_eur" | `pay_from.${string}`
   | "approval.policy_sod_eur" | "treasury.fx_threshold_eur"
   | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | "approval.anomaly_new_payee_eur" | `task_mandate.${string}`
-  | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids"
-  | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY;
+  | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids" | "approval.browser_confirmed_eur"
+  | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY
+  | `guard.${string}`
+  | typeof SECURE_TIME_REQUIRED | typeof SECURE_TIME_MAX_AGE | typeof SECOND_CHANNEL_KEY | typeof COOLING_HOURS_KEY | typeof COOLING_SMALL_KEY | typeof MICRO_VERIFY_KEY | typeof FRAUD_INTEL_KEY
+  | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY | typeof PQ_REQUIRED_KEY | typeof PQ_PIN_FALLBACK_KEY | typeof BANK_KEY_QUORUM_KEY
+  | typeof CALLBACK_KEY | typeof VOP_KEY | typeof VOP_NOT_POSSIBLE_KEY | typeof ANOMALY_MODEL_KEY;
 
 export interface Rule {
   key: PolicyKey;
@@ -81,6 +93,9 @@ const STATIC: Rule[] = [
   // Verification of Payee in the signed terms (v1.7.0, src/policy/payeeCheck.ts): terms v2 carry the payee check; one
   // older than this is refused at execution (a no_match always is). A day by default.
   { key: PAYEE_CHECK_AGE_KEY, label: "A signed payee check (Verification of Payee) is good for this many hours at execution", unit: "", kind: "choice", choices: [...PAYEE_CHECK_AGE_CHOICES], fallback: PAYEE_CHECK_AGE_DEFAULT },
+  // Shared fraud intelligence (src/fraudintel/, 4 Dec): on, a payment code would pay alone is checked first, and a reported
+  // payee, or no completed check, goes to the CFO. Off by default for every company.
+  { key: FRAUD_INTEL_KEY, label: "Check payees against shared fraud intelligence before code pays alone (a reported payee goes to the CFO)", unit: "", kind: "choice", choices: [...FRAUD_INTEL_CHOICES], fallback: FRAUD_INTEL_DEFAULT },
   // High-risk payments need Face ID and a security key (src/policy/secondKey.ts); every trigger is off until set.
   { key: "approval.second_key_eur", label: "High-risk payments need Face ID and a security key: at or above this amount", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
   { key: "approval.second_key_new_payee", label: "High-risk payments need Face ID and a security key: a payee first paid less than 30 days ago", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
@@ -102,6 +117,9 @@ const STATIC: Rule[] = [
   // Device-bound approval keys (30 Nov, finding 5, src/policy/deviceBound.ts): off by default, recommended.
   { key: "approval.device_bound", label: "Approval keys must be device-bound (a synced passkey is refused)", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
   { key: "approval.aaguids", label: "Approval keys: only these authenticator models (AAGUIDs, comma-separated)", unit: "", kind: "text", fallback: "" },
+  // Browser-confirmed approvals (Secure Payment Confirmation, src/policy/browserConfirmed.ts): above this, the browser
+  // itself must show the payee and amount the passkey signs. Off by default: Safari and Firefox do not implement SPC.
+  { key: "approval.browser_confirmed_eur", label: "Payments above this must be approved in the browser's own payment confirmation (Secure Payment Confirmation: Chrome or Edge)", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
   { key: "eur_floor", label: "EUR reserve floor", unit: "EUR", kind: "money", min: 0, max: MAX_FLOOR, fallback: "", agent: "treasury" },
   { key: "usd_floor", label: "USD reserve floor", unit: "USD", kind: "money", min: 0, max: MAX_FLOOR, fallback: "", agent: "treasury" },
   // Each agent's company card at Airwallex (K2). The card itself is synced to these, so Airwallex declines the rest.
@@ -217,6 +235,34 @@ export const SOD_RULE: Rule = {
 };
 
 /**
+ * The payment controls of 4 Dec (docs/security/payment-controls.md): secure time, the second channel for large payments
+ * and the payee cooling-off. Each is shown once set, like the SoD rule, so a policy that never set one keeps its hash.
+ */
+export const PAYMENT_CONTROL_RULES: Rule[] = [
+  { key: SECURE_TIME_REQUIRED, label: "Nothing runs without a time a quorum of Roughtime servers agreed on (secure time)", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
+  { key: SECURE_TIME_MAX_AGE, label: "Secure time: a measurement counts for this many seconds", unit: "", kind: "choice", choices: [...SECURE_TIME_MAX_AGE_CHOICES], fallback: "600" },
+  { key: SECOND_CHANNEL_KEY, label: "Payments at or above this also need a confirmation on a second device or by a second approver", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
+  { key: COOLING_HOURS_KEY, label: "A new or changed payee account waits this many hours before a payment above the small amount", unit: "", kind: "choice", choices: [...COOLING_HOURS_CHOICES], fallback: "0" },
+  { key: COOLING_SMALL_KEY, label: "What a payee account still cooling off may be paid", unit: "EUR", kind: "money", min: 0, max: 1000, fallback: "0.00" },
+  { key: MICRO_VERIFY_KEY, label: "A new or changed payee account also needs the one-cent verification code confirmed", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
+  // The post-quantum approval (src/passkey/pqLegGuard.ts, 4 Dec review M1 and L1): set only by a CFO-signed change.
+  { key: PQ_REQUIRED_KEY, label: "Every passkey approval also needs its post-quantum key's signature over the same terms (hybrid approval), from the company's first post-quantum key", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
+  { key: PQ_PIN_FALLBACK_KEY, label: "A post-quantum key unlocked with a PIN (weaker than the passkey's PRF) counts", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
+  // AP2 (src/ap2/setting.ts, docs/security/agent-attestation.md): every payment needs a verifying mandate chain.
+  { key: MANDATE_CHAIN_KEY, label: "Every payment needs a verifying AP2 mandate chain: the agent's attested capability, its intent, the checkout and payment mandates, the CFO's passkey", unit: "", kind: "choice", choices: [...MANDATE_CHAIN_CHOICES], fallback: "off" },
+  // The measured engine (docs/security/confidential-engine.md): off unless the company turns it on.
+  { key: MEASURED_ENGINE_KEY, label: "Payments run only on an engine in a confidential VM that attested the reviewed image for them (measured engine)", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
+  // The bank-key quorum (docs/security/bank-key-quorum.md): the Airwallex payout key is released per payment by the notaries.
+  { key: BANK_KEY_QUORUM_KEY, label: "Airwallex payouts run only on a bank key the approval notaries released for exactly that payment (bank-key quorum; auto: on once notaries and the sealed key exist)", unit: "", kind: "choice", choices: [...BANK_KEY_QUORUM_CHOICES], fallback: BANK_KEY_QUORUM_DEFAULT },
+  // The fraud defences (docs/security/fraud-defense.md): each only holds; off by default, so a policy that never set one
+  // keeps its hash.
+  { key: CALLBACK_KEY, label: "A new or changed payee account is paid nothing until a person called the supplier back on a contact from before the change and recorded it with their passkey", unit: "", kind: "choice", choices: [...ON_OFF], fallback: FRAUD_DEFENSE_DEFAULTS[CALLBACK_KEY] },
+  { key: VOP_KEY, label: "Verification of Payee before a first payment to an account or after a change: a close match or no match goes to the CFO", unit: "", kind: "choice", choices: [...ON_OFF], fallback: FRAUD_DEFENSE_DEFAULTS[VOP_KEY] },
+  { key: VOP_NOT_POSSIBLE_KEY, label: "Verification of Payee: a \"verification not possible\" answer goes to the CFO too (hold) or not (allow)", unit: "", kind: "choice", choices: [...VOP_NOT_POSSIBLE_CHOICES], fallback: FRAUD_DEFENSE_DEFAULTS[VOP_NOT_POSSIBLE_KEY] },
+  { key: ANOMALY_MODEL_KEY, label: "A payment the company's own anomaly model scores above its threshold goes to the CFO", unit: "", kind: "choice", choices: [...ON_OFF], fallback: FRAUD_DEFENSE_DEFAULTS[ANOMALY_MODEL_KEY] },
+];
+
+/**
  * The Treasury advisor's FX threshold (src/treasury/fxCore.ts): a forecast shortfall worth at least this in EUR gets a
  * suggested conversion, filed for the CFO's passkey. Empty: none is suggested. Shown once set, like the SoD rule.
  */
@@ -235,6 +281,14 @@ export function taskMandateRule(key: string): Rule | null {
 
 /** The rule for a key: a payout rule for any payable currency (shown or not yet), else one from the policy. */
 export function ruleFor(db: DB, key: string): Rule | undefined {
+  return ruleIn(db, key, null);
+}
+
+/**
+ * ruleFor, given the rule set when the caller has just read it (`all`: rules(db) of the same call). Only currentPolicy
+ * passes one, read in the same call, so no caller can hand in a stale set (4 Dec review, b).
+ */
+function ruleIn(db: DB, key: string, all: readonly Rule[] | null): Rule | undefined {
   if (key === "platform.fee_bps") return PLATFORM_FEE_RULE;
   const mandate = taskMandateRule(key);
   if (mandate) return mandate;
@@ -242,9 +296,18 @@ export function ruleFor(db: DB, key: string): Rule | undefined {
   // Which legal entity an agent may pay from (src/policy/entities.ts): only for an entity the company holds.
   if (key.startsWith("pay_from.")) return payFromRule(db, key) ?? undefined;
   if (key === SOD_RULE.key) return SOD_RULE;
+  // Sentinel Guard's restrictions (src/policy/guardHold.ts): on (the guard's, a tightening) or off (the CFO's passkey).
+  if (key.startsWith(GUARD_PREFIX)) return isGuardKey(key) ? { key: key as PolicyKey, label: `Sentinel Guard: ${key.slice(GUARD_PREFIX.length)}`, unit: "", kind: "choice", choices: ["on", "off"], fallback: "off" } : undefined;
   if (key === FX_THRESHOLD_RULE.key) return FX_THRESHOLD_RULE;
-  return payoutRule(key) ?? rules(db).find((r) => r.key === key);
+  const control = PAYMENT_CONTROL_RULES.find((r) => r.key === key);
+  if (control) return control;
+  // A fixed rule is the first of rules(db) with its key (rules(db) starts with STATIC), so it is found without reading
+  // the whole rule set from the ledger (perf, 4 Dec: currentPolicy read it once per rule). `all`: currentPolicy's rules(db).
+  return payoutRule(key) ?? STATIC_FIRST.get(key) ?? (all ?? rules(db)).find((r) => r.key === key);
 }
+
+/** The first STATIC rule with each key: what rules(db).find returns for that key, whatever the ledger holds. */
+const STATIC_FIRST: ReadonlyMap<string, Rule> = new Map([...STATIC].reverse().map((r) => [r.key, r]));
 
 /** Every rule, the allowed counterparties (Airwallex beneficiaries) and outside agents' cards (P1) included. */
 export function rules(db: DB): Rule[] {
@@ -274,7 +337,8 @@ export function rules(db: DB): Rule[] {
   // Which legal entity each agent may pay from: one rule per entity and agent, once the company holds entities.
   const sod = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(SOD_RULE.key) ? [SOD_RULE] : [];
   const fx = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(FX_THRESHOLD_RULE.key) ? [FX_THRESHOLD_RULE] : [];
-  return [...STATIC, ...payoutRules(db), ...pauseRules(db), ...outside, ...tasks, ...payees, ...airi, ...platform, ...alone, ...payFromRules(db), ...sod, ...fx];
+  const controls = PAYMENT_CONTROL_RULES.filter((r) => db.prepare("SELECT 1 FROM settings WHERE key = ?").get(r.key));
+  return [...STATIC, ...payoutRules(db), ...pauseRules(db), ...outside, ...tasks, ...payees, ...airi, ...platform, ...alone, ...payFromRules(db), ...sod, ...fx, ...controls];
 }
 
 /**
@@ -289,7 +353,8 @@ function pauseRules(db: DB): Rule[] {
 /** Whether the CFO has paused this agent (4.2). */
 export function paused(db: DB, agent: string): boolean {
   const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(`pause.${agent}`) as { value: string } | undefined;
-  return row?.value === "on";
+  // Sentinel Guard's pause (src/policy/guardHold.ts) stops the agent the same way; only the CFO's passkey lifts it.
+  return row?.value === "on" || guardPaused(db, agent);
 }
 
 export function policyValue(db: DB, key: string): string {
@@ -308,6 +373,7 @@ function display(r: Rule, value: string): string {
   if (r.key === "approval.four_eyes_eur" && value === "") return "off (one person approves)";
   if (r.key === SOD_RULE.key && value === "") return "off (one person approves a policy change)";
   if (r.key === "approval.second_key_eur" && value === "") return "off (Face ID alone)";
+  if (r.key === "approval.browser_confirmed_eur" && value === "") return "off (a passkey approves in any browser)";
   if (r.key === COOLDOWN_KEY) return value === "0" ? "off (an approved payment runs at once)" : `${value} minutes (an approved payment waits, and the CFO can cancel it)`;
   if (cardControlOf(r.key)?.control === "hours") return cardHoursWords(value);
   if (r.kind === "optional_money" && value === "") return "no extra limit (the mandate's cap applies)";
@@ -316,8 +382,12 @@ function display(r: Rule, value: string): string {
 }
 
 export function currentPolicy(db: DB): PolicyEntry[] {
-  return rules(db).map((r) => {
-    const value = policyValue(db, r.key);
+  // Within this one call (it writes nothing): the rule set and the settings are read once, not once per rule; each
+  // value is policyValue's (the setting, else the fallback of ruleFor's rule for the key), as before.
+  const all = rules(db);
+  const set = new Map((db.prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[]).map((r) => [r.key, r.value]));
+  return all.map((r) => {
+    const value = set.get(r.key) ?? ruleIn(db, r.key, all)?.fallback ?? "";
     return { ...r, value, display: display(r, value) };
   });
 }

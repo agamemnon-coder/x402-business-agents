@@ -1,0 +1,12 @@
+# OSV-Scanner reads this file for the Cargo.lock beside it (.github/workflows/osv-scanner.yml, the product scan).
+# One informational advisory, accepted until a fix exists upstream (docs/security/vex/README.md, 4 December 2026):
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0173"
+ignoreUntil = 2027-03-04
+reason = """proc-macro-error2 2.0.1 is unmaintained (an informational RustSec notice: no vulnerability, no affected \
+function, no fixed version). It is a procedural macro: its code runs inside rustc while the crate compiles and is \
+not in the built binary or WebAssembly. It arrives through hax-lib-macros 0.3.7 <- hax-lib 0.3.7 <- core-models 0.0.7 \
+<- libcrux-ml-dsa 0.0.12; core-models 0.0.7 is the newest release and requires hax-lib ^0.3.7, so nothing newer can be \
+chosen (hax-lib 0.4, already in this lockfile for libcrux itself, has dropped it). Re-read on the date above, or when \
+core-models moves to hax-lib 0.4."""

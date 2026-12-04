@@ -1,0 +1,6 @@
+# /usr/lib/sysusers.d/purser-node.conf: one system user per service, no login shell, no home (sysusers.d(5)).
+u purser-notary    - "Purser approval notary N2"        /var/lib/purser-notary    /usr/sbin/nologin
+u purser-witness   - "Purser checkpoint witness"        /var/lib/purser-witness   /usr/sbin/nologin
+u purser-caddy     - "Purser node mutual-TLS front"     /var/lib/purser-caddy     /usr/sbin/nologin
+u purser-llm       - "Purser local model (optional)"    /var/lib/purser-llm       /usr/sbin/nologin
+u purser-ai-reader - "Purser AI security reader (opt.)" /var/lib/purser-ai-reader /usr/sbin/nologin

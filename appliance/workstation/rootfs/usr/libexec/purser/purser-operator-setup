@@ -1,0 +1,24 @@
+#!/bin/bash
+# purser-operator-setup (run0 purser-operator-setup): enrol the operator for outward actions, once. The PIN (8 to 32
+# digits) is read here, twice, and only its scrypt record is kept (/etc/purser/workstation/operator-pin, readable by
+# purser-gated only); the operator's FIDO2 key is enrolled for the relying party purser-os.settings (one touch) and
+# only its public key and credential id are kept. Both are root-owned: the desktop user cannot replace them.
+set -euo pipefail
+umask 077
+d=/etc/purser/workstation
+work=$(mktemp -d /run/purser-operator.XXXXXX); trap 'rm -rf "$work"' EXIT
+read -r -s -p "Operator PIN (8 to 32 digits): " p1; echo
+read -r -s -p "Again: " p2; echo
+[ "$p1" = "$p2" ] || { echo "the two PINs differ" >&2; exit 2; }
+printf '%s' "$p1" | /usr/bin/purser hash-pin > "$work/pin"
+unset p1 p2
+grep -q '^scrypt\$' "$work/pin" || { cat "$work/pin" >&2; exit 2; }
+dev=$(fido2-token -L | sed -n 's/^\(\/dev\/hidraw[0-9]*\):.*/\1/p' | head -n1)
+[ -n "$dev" ] || { echo "plug in the operator's security key" >&2; exit 1; }
+printf '%s\npurser-os.settings\noperator\n%s\n' "$(head -c32 /dev/urandom | base64)" "$(head -c16 /dev/urandom | base64)" | fido2-cred -M "$dev" es256 > "$work/cred"
+fido2-cred -V -o "$work/key.pem" es256 < "$work/cred"
+# shellcheck disable=SC2016 # JavaScript, not shell
+node -e 'const fs=require("fs");const [c,pem]=process.argv.slice(1);process.stdout.write(JSON.stringify({rp_id:"purser-os.settings",credential_id:c,public_key_pem:fs.readFileSync(pem,"utf8"),type:"es256"}))' "$(sed -n 5p "$work/cred")" "$work/key.pem" > "$work/key.json"
+install -m 0640 -o root -g purser-gate "$work/pin" "$d/operator-pin"
+install -m 0644 -o root -g root "$work/key.json" "$d/operator-key.json"
+echo "Operator enrolled. Outward actions now ask for this PIN and a touch of this key on the secure screen."

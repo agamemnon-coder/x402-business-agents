@@ -6,7 +6,7 @@
 
 **Install Purser, do something with it in five minutes, set up a development environment, and remove it again.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Node.js 22.13 or newer, or 24](https://img.shields.io/badge/Node.js-22.13%2B_or_24-339933?style=flat-square&labelColor=1f2937)](#quick-start-no-keys-offline)&nbsp;[![Quick start: no keys, no network beyond npm](https://img.shields.io/badge/quick_start-no_keys_%C2%B7_offline-10b981?style=flat-square&labelColor=1f2937)](#quick-start-no-keys-offline)&nbsp;[![Three forms: the code, the MCP connector, the Claude Code plugin](https://img.shields.io/badge/forms-code_%C2%B7_MCP_connector_%C2%B7_Claude_Code_plugin-5996f9?style=flat-square&labelColor=1f2937)](#install-quick-start-and-uninstall)&nbsp;[![Nothing installed system-wide](https://img.shields.io/badge/system--wide_installs-none-0ea5e9?style=flat-square&labelColor=1f2937)](#where-purser-writes)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Node.js 22.20 or newer, or 24.5](https://img.shields.io/badge/Node.js-22.20%2B_or_24.5%2B-339933?style=flat-square&labelColor=1f2937)](#quick-start-no-keys-offline)&nbsp;[![Quick start: no keys, no network beyond npm](https://img.shields.io/badge/quick_start-no_keys_%C2%B7_offline-10b981?style=flat-square&labelColor=1f2937)](#quick-start-no-keys-offline)&nbsp;[![Three forms: the code, the MCP connector, the Claude Code plugin](https://img.shields.io/badge/forms-code_%C2%B7_MCP_connector_%C2%B7_Claude_Code_plugin-5996f9?style=flat-square&labelColor=1f2937)](#install-quick-start-and-uninstall)&nbsp;[![Nothing installed system-wide](https://img.shields.io/badge/system--wide_installs-none-0ea5e9?style=flat-square&labelColor=1f2937)](#where-purser-writes)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../README.md#built-with)
 
 [Quick start](#quick-start-no-keys-offline) · [Development](#the-development-environment) · [Running it live](#running-it-live-sandbox-and-testnet-keys) · [Where Purser writes](#where-purser-writes) · [Uninstall](#uninstall) · [MCP connector](#the-mcp-connector) · [Claude Code plugin](#the-claude-code-plugin)
 
@@ -26,7 +26,7 @@ Purser comes in three forms; each installs and uninstalls with its platform's us
 
 ## Quick start (no keys, offline)
 
-Requirements: Node.js 22.13 or newer (or 24), npm and git.
+Requirements: Node.js 22.20 or newer (or 24.5 or newer: the first releases that bundle OpenSSL 3.5), npm and git.
 
 ```sh
 git clone --filter=blob:none https://github.com/agamemnon-coder/x402-business-agents.git   # the history holds old film files: fetch only what you check out

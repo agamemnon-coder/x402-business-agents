@@ -16,7 +16,10 @@
 // job (./sealedFields.ts resealAll) seals every value under the current key again; once it reports none left under the
 // previous key, OAUTH_TOKEN_KEY_PREVIOUS is deleted (docs/security/key-management.md, docs/runbook.md).
 
+import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
+import { secureRandomBytes } from "../../src/crypto/random.js";
 import { fromB64, toB64u } from "./crypto.js";
+import { envelopeKeyId } from "./envelope.js";
 
 const enc = new TextEncoder();
 const V1 = "v1";
@@ -67,7 +70,7 @@ export const aadOf = (tenantId: string, provider: string, field: string) => `pur
 
 /** v1, kept for what was sealed before 30 Nov and for tests of it: the raw key, no key id. */
 export async function seal(key: CryptoKey, plain: string, aad: string): Promise<string> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = secureRandomBytes(12); // 96-bit random nonce, new for every value sealed
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(aad) }, key, enc.encode(plain)));
   return `${V1}.${toB64u(iv)}.${toB64u(ct)}`;
 }
@@ -77,22 +80,34 @@ async function open(key: CryptoKey, iv: string, ct: string, aad: string): Promis
   return new TextDecoder().decode(plain);
 }
 
+/** The crypto-agility switch (4 Dec; src/config/cryptoAgility.ts, kind sealed-format): a format off the list opens nothing. */
+function formatAllowed(v: typeof V1 | typeof V2): void {
+  const off = cryptoRefusal("sealed-format", v);
+  if (off) throw new SealError(`a ${v} sealed value: ${off}`);
+}
+
 /** Opens a v1 value with one key; a wrong key, a tampered value or another company's/field's value throws (and says no more). */
 export async function unseal(key: CryptoKey, sealed: string, aad: string): Promise<string> {
   const [v, iv, ct, extra] = sealed.split(".");
   if (v !== V1 || !iv || !ct || extra !== undefined) throw new SealError("not a sealed value");
+  formatAllowed(V1);
   try { return await open(key, iv, ct, aad); } catch { throw new SealError("a sealed token does not open for this company"); }
 }
 
 /** Seals under the keyring's current secret, its subkey for `purpose`, with its key id: v2.<kid>.<iv>.<ct>. */
 export async function sealWith(ring: SealKeyring, purpose: SealPurpose, plain: string, aad: string): Promise<string> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const iv = secureRandomBytes(12); // 96-bit random nonce, new for every value sealed
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(aad) }, ring.current.sub[purpose], enc.encode(plain)));
   return `${V2}.${ring.current.id}.${toB64u(iv)}.${toB64u(ct)}`;
 }
 
-/** Which secret sealed a value: its key id (v2), "v1" for the old format, or null for what is not a sealed value. */
+/**
+ * Which secret sealed a value: its key id (v2), "v1" for the old format, "v3:<kref>" for a value under a company's own
+ * key (./envelope.ts, opened only through ./tenantKeys.ts), or null for what is not a sealed value.
+ */
 export function sealedKeyId(sealed: string): string | null {
+  const v3 = envelopeKeyId(sealed);
+  if (v3) return v3;
   const p = sealed.split(".");
   if (p[0] === V2 && p.length === 4) return p[1]!;
   if (p[0] === V1 && p.length === 3) return V1;
@@ -109,6 +124,7 @@ export const needsReseal = (ring: SealKeyring, sealed: string): boolean => seale
  */
 export async function unsealWith(ring: SealKeyring, purpose: SealPurpose, sealed: string, aad: string): Promise<string> {
   const p = sealed.split(".");
+  if (p[0] === V1 || p[0] === V2) formatAllowed(p[0]);
   const fail = () => new SealError("a sealed value does not open for this company with this cloud's keys");
   if (p[0] === V2 && p.length === 4 && p[2] && p[3]) {
     const entry = p[1] === ring.current.id ? ring.current : ring.previous && p[1] === ring.previous.id ? ring.previous : null;
@@ -122,5 +138,6 @@ export async function unsealWith(ring: SealKeyring, purpose: SealPurpose, sealed
     }
     throw fail();
   }
+  if (envelopeKeyId(sealed)) throw new SealError("a value sealed under the company's own key opens only with that key (./tenantKeys.ts openForTenant)");
   throw new SealError("not a sealed value");
 }

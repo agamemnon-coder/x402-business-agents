@@ -6,6 +6,7 @@
 // reason (worker/src/agentLine.ts checkReason) before the page shows it. Pure: the Worker, the local relay, the
 // recording script and the tests run the same code.
 
+import { separationGate } from "../agentSeparation/capabilities.js";
 import { apiInputSchema } from "../agents/toolSchema.js";
 import { TIMING_EFFORT, TIMING_MAX_TURNS, TIMING_MODEL, TIMING_SYSTEM, TIMING_UNFINISHED, timingPrompt, timingTools, type TimingAdviceValue, type TimingFacts } from "../agents/timingCore.js";
 import type { AgentAsk, AgentRequest } from "./world.js";
@@ -49,7 +50,7 @@ export function adviceRequest(f: TimingFacts, extra: readonly string[], onAdvice
 }
 
 /** The agent's run: at most TIMING_MAX_TURNS calls within the deadline; the advice, or why there is none. Never throws. */
-export async function adviseTry(ask: AgentAsk, f: TimingFacts, extra: readonly string[], o: { deadlineMs?: number; now?: () => number; reasonCheck?: (a: TimingAdviceValue) => string | null } = {}): Promise<AdviceRun> {
+export async function adviseTry(ask: AgentAsk, f: TimingFacts, extra: readonly string[], o: { deadlineMs?: number; now?: () => number; reasonCheck?: (a: TimingAdviceValue) => string | null; sawUntrusted?: boolean } = {}): Promise<AdviceRun> {
   const now = o.now ?? Date.now;
   const started = now();
   const deadline = started + (o.deadlineMs ?? ADVICE_DEADLINE_MS);
@@ -57,9 +58,12 @@ export async function adviseTry(ask: AgentAsk, f: TimingFacts, extra: readonly s
   const { req, tools } = adviceRequest(f, extra, (a) => { advice = a; }, o.reasonCheck);
   const byName = new Map(tools.map((t) => [t.name, t]));
   const calls: AdviceCall[] = [];
-  let costUsd = 0, model: string | null = null, why: string | null = null, nudged = false, done = false;
+  // The same separation gate as the runner's loop (src/agentSeparation/capabilities.ts): the Treasury agent's timing
+  // job is a planner, given code's facts; a run marked as having read untrusted text is never handed a tool that acts.
+  const gate = separationGate({ agent: "treasury", job: "timing", ...(o.sawUntrusted === undefined ? {} : { sawUntrusted: o.sawUntrusted }), tools: tools.map((t) => t.name) });
+  let costUsd = 0, model: string | null = null, why: string | null = gate.start, nudged = false, done = false;
   try {
-    while (calls.length < TIMING_MAX_TURNS && !done) {
+    while (!gate.start && calls.length < TIMING_MAX_TURNS && !done) {
       const left = deadline - now();
       if (left <= 0) { why = `no advice within ${Math.round((o.deadlineMs ?? ADVICE_DEADLINE_MS) / 1000)} s`; break; }
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -87,7 +91,9 @@ export async function adviseTry(ask: AgentAsk, f: TimingFacts, extra: readonly s
         const tool = byName.get(use.name);
         let out: { text: string; blocked?: string; final?: boolean };
         let error = false;
+        const refused = tool ? gate.call(use.name, use.input) : null;
         if (!tool) { out = { text: `There is no tool called ${use.name}.`, blocked: "unknown tool" }; error = true; }
+        else if (refused) { out = { text: `${refused}; nothing was done`, blocked: "capability separation" }; error = true; }
         else {
           const fits = tool.input.safeParse(use.input);
           if (!fits.success) { out = { text: `The input does not fit ${use.name}'s schema. Nothing was done.`, blocked: "schema" }; error = true; }

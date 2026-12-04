@@ -3,7 +3,7 @@
 openapi: "3.1.0"
 info:
   title: Purser Cloud API
-  version: "1.7.1"
+  version: "1.8.0"
   description: "Everything a company's finance runs on, in one place: invoices, documents, suppliers, payments, the ledger and its reports. Test money only until a company goes live."
 servers:
   - url: "https://{host}"
@@ -157,6 +157,29 @@ components:
           type: array
           items:
             type: string
+        spc:
+          type: object
+          required:
+            - payeeName
+            - currency
+            - value
+            - displayName
+            - icon
+          description: "While it waits, a payment the browser can confirm itself (W3C Secure Payment Confirmation): what its own dialog must show. The engine accepts a browser-confirmed signature (clientDataJSON type payment.get) only if the browser showed exactly this; required: the company refuses a plain passkey signature for it (approval.browser_confirmed_eur)."
+          properties:
+            payeeName:
+              type: string
+            currency:
+              type: string
+            value:
+              type: string
+              description: "The amount as integer cents written with two decimals, like 1850.00"
+            displayName:
+              type: string
+            icon:
+              type: string
+            required:
+              type: boolean
     ProposalAnswer:
       type: object
       required:
@@ -310,7 +333,7 @@ paths:
       operationId: getHealth
       tags:
         - Company
-      summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and whether any security alarm was raised in the last 24 hours (security.ok: false when one was, or when the database does not answer; how many and which rule only in the platform operator's security log); 503 when something is down."
+      summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and whether any security alarm was raised in the last 24 hours (security.ok: false when one was, or when the database does not answer; how many and which rule only in the platform operator's security log), and whether every integrity key is set where the engine runs (integrity.ok; which one is unset only in GET /v1/status); 503 when something is down."
       security: []
       x-purser-needs: public
       responses:
@@ -331,7 +354,7 @@ paths:
       operationId: getCompanyStatus
       tags:
         - Company
-      summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes and the webhook (never its secret)."
+      summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value)."
       security:
         - bearer:
             - admin
@@ -566,6 +589,76 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/customer-key":
+    get:
+      operationId: getCustomerKey
+      tags:
+        - Access
+      summary: "The company's own key (Settings, Security, \"Your own key\"): mode (platform, byok or hyok), provider (aws-kms or gcp-kms), the key's ARN or resource name and its 8-character id, state (platform, migrating, enforced), when it was checked and since when it refuses Purser, if it does; which KMS this cloud reaches. Never key material: Purser holds none."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: setCustomerKey
+      tags:
+        - Access
+      summary: "Seal the company's secrets under its own key: { mode: byok | hyok, provider: aws-kms | gcp-kms, key: the key's ARN or Cloud KMS CryptoKey name }. Purser first makes and unwraps a data key under it (bound to the company), then seals every secret it keeps for the company under it, and from then on refuses any value under its own key. A signed-in owner after a fresh passkey assertion, never a key; every owner is told. { mode: platform } once set is refused (byok_downgrade_refused): revoking the key in the KMS is how it ends."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/customer-key/check":
+    post:
+      operationId: checkCustomerKey
+      tags:
+        - Access
+      summary: "Check the company's own key now: Purser makes and unwraps a data key under it. After access was restored in the KMS, this clears \"refuses Purser since\". The answer is the setting, as GET."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
       responses:
         "200":
           description: OK
@@ -1295,6 +1388,29 @@ paths:
       tags:
         - Platform
       summary: "The cloud's security event log for the platform operator, newest first (kind, since, limit up to 500): sign-ins and their failures, refusals, rate-limit hits, the admin's actions, key, passkey and policy changes, webhook signature failures, tamper alarms and the alarms they raised. Ids and networks only; never a secret."
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/admin/tls-probe":
+    get:
+      operationId: getV1AdminTlsProbe
+      tags:
+        - Platform
+      summary: "For the platform operator: the key exchange this Worker's fetch() negotiates with each partner host, as each Cloudflare-fronted host's /cdn-cgi/trace reports it (kex=). A fixed list of hosts, a GET without credentials; never an address from the request."
       security:
         - platformAdmin: []
       x-purser-needs: platform
@@ -3113,6 +3229,152 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/security/posture":
+    get:
+      operationId: getSecurityPosture
+      tags:
+        - Access
+      summary: "Purser Security's command centre: Purser Sentinel's design score (built and tested) and operation score (switched on and verified live), each security layer's status as its evidence gives it, the drift alarms and the advisor's advice (security/record/sentinel.json, advice only); each defence layer's score and status under one rule (src/sentinel/layers.ts), the open findings with their evidence and the person who approves each proposal, the post-quantum coverage of the CBOM and Purser Sentinel's latest briefing, as recorded in the repository (security/record/), with this company's runtime layer scored now from its own signals (?hours=, 24 by default, at most 168). A signed-in owner only; never another company's signals; it changes nothing."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/posture/device":
+    get:
+      operationId: getDeviceSecurityPosture
+      tags:
+        - Access
+      summary: "Purser Sentinel's posture for the workstation's Purser Cloud app: what GET /v1/security/posture answers, read with a Sentinel posture key (POST /v1/security/posture-keys), which reads this and nothing else, for its own company only; or by a signed-in owner. It changes nothing."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/posture-keys":
+    post:
+      operationId: createPostureKey
+      tags:
+        - Access
+      summary: "Make a Sentinel posture key for the workstation's Purser Cloud app: { name, expires_in_days? (at most 90) }. The key has the read scope and reads GET /v1/security/posture/device only, for this company only; it never writes, pays, approves or reads anything else. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; every owner is told. Returned once; revoked with DELETE /v1/keys/{id}."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/guard":
+    get:
+      operationId: getSecurityGuard
+      tags:
+        - Access
+      summary: "Sentinel Guard for this company (docs/security/sentinel-guard.md): its open incidents, the actions it took (hold a payment, pause an agent, freeze a payee, require a step-up, alert the owners, open an incident; each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed: an owner pulls it with the passkey), its daily canary and drift alarm, and whether its log chains. A signed-in owner only; read only."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/guard/{id}/undo":
+    post:
+      operationId: undoSecurityGuardAction
+      tags:
+        - Access
+      summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/signals":
+    get:
+      operationId: getSecuritySignals
+      tags:
+        - Access
+      summary: "This company's runtime signals for Purser Security, as purser.runtime-signals/v1 (src/sentinel/runtime.ts): failed passkey attempts, canary trips, structuring holds, webhook signatures that failed, rate-limit hits and integrity alarms in the window (?hours=, 24 by default, at most 168): counts, the busiest hour, the last time, the newest events by kind and time. An aggregate: no address, person or detail. A signed-in owner only; npm run purser-security -- --signals <file> reads it."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/keys":
     get:
       operationId: listApiKeys
@@ -3170,6 +3432,82 @@ paths:
                 - name
                 - scopes
               additionalProperties: false
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/keys/{id}/pq-channel":
+    post:
+      operationId: pinRunnerChannelKey
+      tags:
+        - Access
+      summary: "Pin a runner's hybrid public key (Ed25519 and ML-DSA-65, base64url: { ed25519, ml_dsa_65 }) to one of the company's sync keys, once. From then on every sync request with that key must carry the runner's proof (x-purser-pq-channel). A new runner key means a new API key."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/sync-pq":
+    get:
+      operationId: getSyncPqSetting
+      tags:
+        - Access
+      summary: "Whether the company requires the runner's post-quantum proof on every sync request (required: true for every company made from 4 Dec 2026)."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: setSyncPqSetting
+      tags:
+        - Access
+      summary: "Require the runner's post-quantum sync proof, or stop requiring it: { required: boolean }. Requiring it is a tightening any admin may make; stopping is a loosening only a signed-in owner makes, with a fresh passkey check (x-purser-step-up)."
       security:
         - bearer:
             - admin
@@ -4029,6 +4367,259 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/start":
+    post:
+      operationId: startPostQuantumLeg
+      tags:
+        - Engine (payments)
+      summary: "Start binding a post-quantum key (ML-DSA-65, made by the Purser PQ Authenticator browser extension) to the signed-in person's own approval passkey (a session only): the challenge of a ten-minute window, the relying party, the person, the passkey it binds to (partner), the credentials to exclude, and the active post-quantum keys that must vouch for a new one (vouch_keys). Once a company has bound one, every approval needs both signatures over the same terms. 409 with the reason when there is no passkey to bind to."
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/finish":
+    post:
+      operationId: finishPostQuantumLeg
+      tags:
+        - Engine (payments)
+      summary: "Finish binding the post-quantum key (a session only): { credential, partner_binding, pq_binding, vouch? }: the new ML-DSA credential (attestation none) and the signatures of the approval passkey and of the new key over SHA-256(\"purser/approve/v1\" || pqBindHash(passkey id, new key id, SHA-256 of its SPKI)); while another post-quantum key is active, vouch is that key's signature over the same. Answers { credential_id, partner_credential_id, label, replaced }. From then on an approval without both signatures is refused, and the post-quantum key alone approves nothing. 409 with the reason when it is refused."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                credential:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                partner_binding:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                pq_binding:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                vouch:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                wrap:
+                  type: object
+                  properties:
+                    version:
+                      type: number
+                      const: 1
+                    partner_credential_id:
+                      type: string
+                      maxLength: 1024
+                    company_id:
+                      type: string
+                      maxLength: 64
+                    wrapped_seed:
+                      type: string
+                      maxLength: 64
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    iv:
+                      type: string
+                      maxLength: 16
+                      pattern: "^[A-Za-z0-9_-]+$"
+                  required:
+                    - version
+                    - partner_credential_id
+                    - company_id
+                    - wrapped_seed
+                    - iv
+                  additionalProperties: false
+              required:
+                - credential
+                - partner_binding
+                - pq_binding
+              additionalProperties: false
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/wraps":
+    get:
+      operationId: getPostQuantumLegWraps
+      tags:
+        - Engine (payments)
+      summary: "The hybrid post-quantum approval's default kind of leg (an ML-DSA-87 key in the console's own Web Worker, unlocked by the passkey's PRF; a session only): the signed-in person's such legs with their wrapped seeds, { company_id, legs: [{ credential_id, partner_credential_id, company_id, alg, version, wrapped_seed, iv }] }. The seed is wrapped with AES-256-GCM under a key only that passkey's PRF output gives; the engine never has the seed or the PRF output and cannot unwrap it. Only the caller's own legs: whoever holds no approval key gets none."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/{credential}/revoke":
+    post:
+      operationId: revokePostQuantumLeg
+      tags:
+        - Engine (payments)
+      summary: "Remove a post-quantum key (a session only): { assertion } is that very key's signature over SHA-256(\"purser/approve/v1\" || pqRevokeHash(its id)); nothing else removes it. The company keeps requiring a post-quantum signature beside the passkey: its passkey approves nothing until a new one is bound. Answers { revoked }; 409 with the reason when it is refused."
+      parameters:
+        - name: credential
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                assertion:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+              required:
+                - assertion
+              additionalProperties: false
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/recovery":
+    post:
+      operationId: requestPostQuantumLegRecovery
+      tags:
+        - Engine (payments)
+      summary: "Ask to recover a lost post-quantum key (src/passkey/pqLegRecovery.ts; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { partner, reason }, the approval passkey whose post-quantum key was lost. Answers { recovery_id, challenge, confirm_by }: two different people (two accounts) confirm it within a day, each with their own approval passkey over the challenge (POST /v1/engine/passkey/pq/recovery/{id}/confirm); it then cools off 72 hours, any owner can cancel it, and after that the passkey's next post-quantum key binds without a vouch (POST /v1/engine/passkey/pq/finish), once. The company's hybrid requirement never lifts. Every owner is told. 403 for a caller who is not an owner, 409 with the reason."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/recovery/{id}/confirm":
+    post:
+      operationId: confirmPostQuantumLegRecovery
+      tags:
+        - Engine (payments)
+      summary: "Confirm a recovery of a post-quantum key (a signed-in owner after a fresh passkey assertion): { assertion } is the caller's own active approval passkey over the recovery's challenge. The second different person (another account; one person's two keys count once) starts the 72-hour cooling-off. Every owner is told. Answers { recovery_id, confirmed_by, not_before }; 403 for a caller who is not an owner, 409 with the reason."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/recovery/{id}/cancel":
+    post:
+      operationId: cancelPostQuantumLegRecovery
+      tags:
+        - Engine (payments)
+      summary: "Cancel a recovery of a post-quantum key that is not used yet (a signed-in owner after a fresh passkey assertion): an owner saw one they did not ask for. Every owner is told. Answers { cancelled }; 403 for a caller who is not an owner, 409 when it is not waiting."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/passkeys/{credential}/revoke":
     post:
       operationId: revokeApprovalKey
@@ -4187,6 +4778,11 @@ paths:
                   type: string
                   pattern: "^[0-9a-f]{64}$"
                 credential:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                pq:
                   type: object
                   propertyNames:
                     type: string
@@ -4615,6 +5211,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/keylog":
+    get:
+      operationId: getKeyLog
+      tags:
+        - Engine (payments)
+      summary: "Key transparency (docs/security/key-transparency.md): the company's approver-key log, every approval key ever enrolled, replaced or revoked and what authorised it, as the engine verified it. { on, state (off, ok, or the alarm: fork, rollback, tampered, bad_head), log_id (blinded), public_keys { ed25519, ml_dsa_65 }, head (the signed tree head: Ed25519 + ML-DSA-65), keys (each with can_approve: these are all the keys that can approve for the company), unlogged (approval keys in the database that the log does not hold: they approve nothing), problems, entries, consistency, inclusion }. ?from=<size> adds the consistency proof from the head of that size a client saw before; ?credential=<id> the inclusion proof of that key's enrolment. purser-client/keylog checks all of it on the client's side. Reads only; this company's log only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/vault/file":
     get:
       operationId: getArchiveFile
@@ -4918,7 +5537,7 @@ paths:
       operationId: payProposal
       tags:
         - Engine (payments)
-      summary: "Pay with your signature (a test company of the hands-on demo only; at most 8 KB, 30 a company): { terms, credential } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval. Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit."
+      summary: "Pay with your signature (a test company of the hands-on demo only; at most 16 KB, 30 a company): { terms, credential, pq? } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval. Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit."
       parameters:
         - name: id
           in: path

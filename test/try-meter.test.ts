@@ -34,7 +34,9 @@ describe("the price of one call, from a known usage object (src/claude/pricing.t
 });
 
 describe("an agent's run row holds every call it made (src/agents/loop.ts)", () => {
-  const tool: AgentTool<z.ZodType> = { name: "look", description: "Looks.", input: z.strictObject({}), run: async () => ({ text: "seen" }) };
+  // One of the Checker's own lookups, taking no input: since capability separation (4 Dec) a run that has read untrusted
+  // text is handed only known lookups and gives them none (src/agentSeparation/capabilities.ts).
+  const tool: AgentTool<z.ZodType> = { name: "verify_totals", description: "Looks.", input: z.strictObject({}), run: async () => ({ text: "seen" }) };
   // Thinking tokens are part of output_tokens (the API's billed total), so they are priced with the output.
   const usage = [
     { input_tokens: 1400, output_tokens: 210, cache_read_input_tokens: 0, cache_creation_input_tokens: 2100 },
@@ -44,7 +46,7 @@ describe("an agent's run row holds every call it made (src/agents/loop.ts)", () 
     const db = openDb(":memory:");
     let i = 0, attempts = 0;
     const replies = [
-      { content: [{ type: "tool_use", id: "t1", name: "look", input: {} }], stop_reason: "tool_use" },
+      { content: [{ type: "tool_use", id: "t1", name: "verify_totals", input: {} }], stop_reason: "tool_use" },
       { content: [{ type: "text", text: "Done." }], stop_reason: "end_turn" },
     ];
     const client = { beta: { messages: { create: async () => {

@@ -26,9 +26,12 @@ import { health, RECONCILE_EVERY_MS } from "../ops/health.js";
 import { checkpointStatus, checkpointTick } from "../audit/checkpointer.js";
 import { openEnrolment } from "../passkey/ledger.js";
 import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
+import { cryptoPosture, cryptoPostureWarning } from "../ops/cryptoPosture.js";
 import { enrolLink, relayConfig, viewerLink, type RelayConfig, mfaOn } from "../relay/config.js";
 import { startLocalRelay } from "../relay/local.js";
 import { RelayRunner } from "../relay/runner.js";
+import { refreshSecureTime, secureTimeRequired } from "../time/secureClock.js";
+import { udpThenTcp } from "../time/roughtimeTransport.js";
 import { approvalNotifierFromEnv, NOTIFY_ENV, notifyTargetsFromEnv } from "../integrations/approvalNotify.js";
 import { CONFIRMATION_KEY, recordConfirmationChannels } from "../policy/confirmationGate.js";
 import { policyValue } from "../policy/rules.js";
@@ -95,6 +98,9 @@ console.log(`viewer   ${viewerLink(cfg, signer.publicSpki)}  (open once on each 
 console.log(`key      ${displayKeyFingerprint(signer.publicSpki)}  (this runner's key; each run has its own, and a phone that knew another asks once before it uses this one)`);
 // Outside audit 1.4: signed audit checkpoints (src/audit/checkpointer.ts), on when PURSER_CHECKPOINT_KEY_FILE is set.
 console.log(`audit    checkpoints ${checkpointStatus(db)}`);
+// Posture review (4 Dec): an integrity key unset is never silent (src/ops/cryptoPosture.ts; /health crypto_posture too).
+const postureWarning = cryptoPostureWarning(cryptoPosture(db));
+if (postureWarning) console.warn(postureWarning);
 // D20: under MFA the viewer link changes every Monday; print the new one, so devices can renew without a restart.
 if (mfaOn()) {
   let shown = viewerLink(cfg, signer.publicSpki);
@@ -161,7 +167,13 @@ console.log(`notify   ${notify ? "on: Slack or Teams hears of each proposal that
 // payment for a person is not filed unless the CFO opted out (approval.confirmation, src/policy/confirmationGate.ts).
 recordConfirmationChannels(db, notifyTargetsFromEnv().targets.map((t) => t.channel));
 if (!notify && policyValue(db, CONFIRMATION_KEY) !== "opted_out") console.log("confirm  no Slack or Teams webhook: a payment for a person to approve is not filed until one is set, or the CFO opts out (approval.confirmation)");
-const runner = new RelayRunner({ db, cfg, fetch, execute, label, signer, onHook, draftPolicy, ask, notify, log: (line) => console.log(`${stamp()} ${line}`) });
+// 4 Dec (secure time): with time.secure_required on, Roughtime is measured before each approved proposal runs.
+const secureTime = async (d: typeof db) => {
+  if (!secureTimeRequired(d)) return;
+  const r = await refreshSecureTime(d, { transport: udpThenTcp() });
+  console.log(`${stamp()} time     ${r.ok ? `verified by ${r.outvoted.length ? "a quorum (outvoted: " + r.outvoted.join(", ") + ")" : "every server asked"}` : `no quorum: ${r.reason}`}`);
+};
+const runner = new RelayRunner({ db, cfg, fetch, execute, label, signer, onHook, draftPolicy, ask, notify, secureTime, log: (line) => console.log(`${stamp()} ${line}`) });
 let stopping = false;
 // D19: with the autonomous agents on, each agent runs as its own process beside the runner (npm run agent -- <name>);
 // their lines go to this log, prefixed. They stop with the runner. They start after the recovery below, so the

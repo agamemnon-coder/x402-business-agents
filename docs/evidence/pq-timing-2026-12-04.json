@@ -1,0 +1,119 @@
+{
+  "what": "dudect-style timing check of ML-DSA-65 signing in @noble/post-quantum 0.7.1: one fixed secret key against a pool of random secret keys, random messages, deterministic signing; Welch's t-test raw, under percentile crops and second order. npm run pq:timing, scripts/pq-timing.ts.",
+  "caution": "Opt-in, one machine, one moment. JavaScript has no constant-time guarantee; ML-DSA's rejection loop varies by design; a shared VM adds noise. Not a proof either way.",
+  "at": "2026-12-04T09:29:23.032Z",
+  "environment": {
+    "node": "22.23.5",
+    "v8": "12.4.254.21-node.57",
+    "platform": "linux 6.18.44-fc-v1252",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "load_average_1m_at_start": 44.84
+  },
+  "n": 10000,
+  "pool": 256,
+  "tests": [
+    {
+      "name": "raw",
+      "t": 0.833,
+      "n": [
+        5103,
+        4897
+      ]
+    },
+    {
+      "name": "below p6.7",
+      "t": 1.071,
+      "n": [
+        317,
+        352
+      ]
+    },
+    {
+      "name": "below p12.9",
+      "t": 0.231,
+      "n": [
+        628,
+        666
+      ]
+    },
+    {
+      "name": "below p18.8",
+      "t": 0.582,
+      "n": [
+        920,
+        957
+      ]
+    },
+    {
+      "name": "below p24.2",
+      "t": 0.901,
+      "n": [
+        1196,
+        1225
+      ]
+    },
+    {
+      "name": "below p29.3",
+      "t": 0.733,
+      "n": [
+        1446,
+        1482
+      ]
+    },
+    {
+      "name": "below p34.0",
+      "t": 1.113,
+      "n": [
+        1691,
+        1711
+      ]
+    },
+    {
+      "name": "below p38.4",
+      "t": 1.694,
+      "n": [
+        1928,
+        1916
+      ]
+    },
+    {
+      "name": "below p42.6",
+      "t": 1.866,
+      "n": [
+        2143,
+        2113
+      ]
+    },
+    {
+      "name": "below p46.4",
+      "t": 1.651,
+      "n": [
+        2337,
+        2304
+      ]
+    },
+    {
+      "name": "below p50.0",
+      "t": 1.362,
+      "n": [
+        2514,
+        2486
+      ]
+    },
+    {
+      "name": "second order (centred squares)",
+      "t": -0.922,
+      "n": [
+        5103,
+        4897
+      ]
+    }
+  ],
+  "max_abs_t": 1.866,
+  "verdict": "max |t| = 1.87 <= 4.5: no evidence of a time difference between the fixed key and random keys at 10000 measurements. NOT a proof of constant time (JavaScript gives no such guarantee; more measurements or another machine may show one).",
+  "medians_us": {
+    "fixed": 21989,
+    "random": 21360
+  }
+}

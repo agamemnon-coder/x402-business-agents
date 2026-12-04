@@ -1,0 +1,28 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Enrol a person's FIDO2 key for the OS login and run0 (pam-u2f; docs/security/purser-os-hardening.md, 9).
+#
+#   run0 purser-u2f-enrol <user>
+#
+# pamu2fcfg makes a credential on the key with user verification required (-N: the key's own PIN on every use) and
+# user presence (a touch), for the origin pam://purser-security; the line goes to /etc/purser/u2f_mappings and the
+# person is added to the group purser-u2f. From then on pam_u2f is REQUIRED for them at the login and for run0 (the
+# PAM stacks skip it only for people outside that group, i.e. not yet enrolled). Leaving the group needs run0, which
+# then needs the key.
+set -euo pipefail
+user="${1:?usage: purser-u2f-enrol <user>}"
+MAP="${PURSER_U2F_MAP:-/etc/purser/u2f_mappings}"
+[[ "$user" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "not a user name" >&2; exit 2; }
+id "$user" >/dev/null 2>&1 || { echo "no user $user" >&2; exit 2; }
+echo "Touch the security key when it blinks; it asks for its own PIN."
+line="$(pamu2fcfg -u "$user" -o pam://purser-security -i pam://purser-security -N)"
+# user:keyHandle,publicKey,coseType,options[:more credentials]
+[[ "$line" =~ ^$user(:[A-Za-z0-9+/=_-]+,[A-Za-z0-9+/=_-]+,(es256|eddsa|rs256),[+a-z]*)+$ ]] || { echo "REFUSED: pamu2fcfg's output is not a credential line" >&2; exit 1; }
+[[ "$line" == *",+pin"* || "$line" == *"+pin"* ]] || { echo "REFUSED: the credential does not require the key's PIN" >&2; exit 1; }
+install -d -m 0755 "$(dirname "$MAP")"
+touch "$MAP" && chmod 0644 "$MAP"
+grep -v "^$user:" "$MAP" >"$MAP.part" || true
+printf '%s\n' "$line" >>"$MAP.part"
+mv "$MAP.part" "$MAP"
+usermod -a -G purser-u2f "$user"
+echo "enrolled: $user now needs the PIN, this key, its PIN and a touch to log in and to use run0."

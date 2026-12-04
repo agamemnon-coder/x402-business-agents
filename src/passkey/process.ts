@@ -16,11 +16,15 @@ import { checkChanges, type PolicyChangeTerms } from "../executors/policyChange.
 import { approvedAlternative, createProposal, decide, expireDue, type ProposalRow } from "../policy/approvals.js";
 import { codeSha256, openWindow, passkeyById, pendPasskey } from "./ledger.js";
 import { sealRefusal } from "./seal.js";
+import { ML_DSA_COSE } from "./mlDsa.js";
+import { carriesPrfOutput, PRF_OUTPUT_SENT } from "./pqLegGuard.js";
 import { approvalRule, assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
 import { securityKeyById } from "./securityKey.js";
 import { ensureSecondKeyTables, factorsOf, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { personName } from "../lib/personName.js";
 import { deviceBoundOn, enrolmentRefusal, NOT_DEVICE_BOUND } from "../policy/deviceBound.js";
+import { browserConfirmRequired, notBrowserConfirmed } from "../policy/browserConfirmed.js";
+import { isSpcAssertion } from "./spc.js";
 
 /** One submission as the relay queued it. Only `ticket` and `body` are used; the body is checked from scratch. */
 export interface InboxItem {
@@ -32,6 +36,8 @@ export interface InboxItem {
 }
 
 const B64URL = z.string().regex(/^[A-Za-z0-9_-]+$/);
+/** The longest passkey signature, base64url: ML-DSA-87's 4627 bytes (src/passkey/mlDsa.ts). */
+const SIGNATURE_B64_MAX = Math.ceil((ML_DSA_COSE[-50]!.signature * 4) / 3);
 const CREDENTIAL = {
   id: B64URL.max(1024),
   rawId: B64URL.max(1024),
@@ -51,7 +57,8 @@ const AssertionBody = z.object({
   credential: z.object({
     ...CREDENTIAL,
     response: z.object({
-      clientDataJSON: B64URL.max(8192), authenticatorData: B64URL.max(8192), signature: B64URL.max(2048), userHandle: B64URL.max(512).optional(),
+      // A signature is at most ML-DSA-87's, 4627 bytes: 6170 base64url characters (an ES256 one is about 96).
+      clientDataJSON: B64URL.max(8192), authenticatorData: B64URL.max(8192), signature: B64URL.max(SIGNATURE_B64_MAX), userHandle: B64URL.max(512).optional(),
     }),
   }),
 });
@@ -109,6 +116,8 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
   };
   const body = parse(AssertionBody, item.body);
   if (!body) return refuse("malformed", null, "malformed submission");
+  // The passkey's PRF output unlocks a post-quantum key (src/passkey/pqLegGuard.ts): it never leaves the browser, never stored here.
+  if (carriesPrfOutput(body.credential)) return refuse("prf_output_sent", null, PRF_OUTPUT_SENT);
   const response = body.credential as AuthenticationResponseJSON;
   const sha = assertionSha256(response);
   const getProposal = (id: string) => db.prepare("SELECT * FROM proposals WHERE proposal_id = ?").get(id) as ProposalRow | undefined;
@@ -169,10 +178,14 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
     try { owner = ownerSignerOf(JSON.parse(p.terms_json) as OwnersExecuteTerms, pk.public_key); } catch { owner = null; }
     if (!owner) return refuse("not_owner", p.proposal_id, "this passkey is not an owner of the account, so it cannot sign this on chain");
   }
-  const v = await verifyApprovalSignature(response, signedHash, pk, pk.counter, approvalRule(p.kind));
+  // With the signed terms, so a browser-confirmed (SPC) signature is checked against their payee and amount (src/passkey/spc.ts).
+  const v = await verifyApprovalSignature(response, signedHash, pk, pk.counter, approvalRule(p.kind, undefined, JSON.parse(p.terms_json) as unknown));
   if (!v.ok) return refuse("bad_signature", p.proposal_id, v.reason);
   // A synced passkey approves nothing where the company requires device-bound approval keys (30 Nov, finding 5).
   if (v.backupEligible && deviceBoundOn(db)) return refuseAudited("not_device_bound", p.proposal_id, NOT_DEVICE_BOUND, pk.credential_id);
+  // Above the company's amount, only a passkey signature the browser itself confirmed (SPC) approves a payment; a
+  // security key, which cannot do SPC, is the second key of a high-risk payment and never the first (src/policy/browserConfirmed.ts).
+  if (!sk && !isSpcAssertion(response) && browserConfirmRequired(db, p)) return refuseAudited("not_browser_confirmed", p.proposal_id, notBrowserConfirmed(db), pk.credential_id);
 
   const approver = `${pk.label} (${sk ? "security key" : "passkey"} ${pk.credential_id.slice(0, 8)})`;
   const passkey = { credentialId: pk.credential_id, assertionSha256: sha, factor: sk ? "security_key" as const : "passkey" as const };
@@ -359,6 +372,7 @@ export async function processRegistration(db: DB, item: InboxItem, opts: { label
   };
   const body = parse(RegistrationBody, item.body);
   if (!body) return refuse("malformed", "malformed submission");
+  if (carriesPrfOutput(body.credential)) return refuse("prf_output_sent", PRF_OUTPUT_SENT);
   const response = body.credential as RegistrationResponseJSON;
   const pinned = passkeyById(db, response.id);
   if (pinned?.status === "ACTIVE") return { status: "enrolled", message: `passkey ${response.id.slice(0, 8)} is enrolled for ${pinned.label}`, credentialId: pinned.credential_id };

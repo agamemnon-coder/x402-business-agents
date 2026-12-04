@@ -37,7 +37,9 @@ const step = fc.record({
 });
 
 describe("available = limit − paid − pending − held (property)", () => {
-  it("holds the identity after any sequence, and never lets spent plus held pass a budget or the shared total", { timeout: 30_000 }, () => {
+  // 200 runs of up to 40 steps: about 4 s alone when written; 10 s on main's CI shard, 22 to 39 s on #555's (4 Dec), where
+  // each reserveSpend does more checks (about 1.5 times main's here). 90 s, so the run's own size decides, not the shard.
+  it("holds the identity after any sequence, and never lets spent plus held pass a budget or the shared total", { timeout: 90_000 }, () => {
     // 200 runs of up to 40 steps take about 4 s alone; under the full suite's load that passed the default 5 s.
     fc.assert(fc.property(fc.array(step, { maxLength: 40 }), (steps) => {
       const db = world();

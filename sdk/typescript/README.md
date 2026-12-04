@@ -6,7 +6,7 @@
 
 **List invoices, propose a payment and read its status from TypeScript; no dependencies, and no method approves.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![purser-client on npm, read from npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=1f2937&color=cb3837&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)&nbsp;[![Dependencies: none](https://img.shields.io/badge/dependencies-none-10b981?style=flat-square&labelColor=1f2937)](package.json)&nbsp;[![9 operations of openapi/purser.yaml](https://img.shields.io/badge/operations-9_of_openapi%2Fpurser.yaml-5996f9?style=flat-square&labelColor=1f2937)](../../openapi/purser.yaml)&nbsp;[![Approve: no method; only the CFO's passkey](https://img.shields.io/badge/approve-no_method-f43f5e?style=flat-square&labelColor=1f2937)](#it-cannot-approve)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#it-cannot-approve)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![purser-client on npm, read from npm](https://img.shields.io/npm/v/purser-client?style=flat-square&labelColor=1f2937&color=cb3837&label=npm%20purser-client)](https://www.npmjs.com/package/purser-client)&nbsp;[![Dependencies: none](https://img.shields.io/badge/dependencies-none-10b981?style=flat-square&labelColor=1f2937)](package.json)&nbsp;[![10 operations of openapi/purser.yaml](https://img.shields.io/badge/operations-10_of_openapi%2Fpurser.yaml-5996f9?style=flat-square&labelColor=1f2937)](../../openapi/purser.yaml)&nbsp;[![Approve: no method; only the CFO's passkey](https://img.shields.io/badge/approve-no_method-f43f5e?style=flat-square&labelColor=1f2937)](#it-cannot-approve)&nbsp;[![Money: test only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=1f2937)](#it-cannot-approve)
 
 [Install](#install) · [Quickstart](#quickstart) · [Agent frameworks](#use-with-agent-frameworks) · [It cannot approve](#it-cannot-approve) · [Notes](#notes)
 
@@ -15,7 +15,7 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset="../../docs/assets/pages/sdk-typescript-dark.svg"><img src="../../docs/assets/pages/sdk-typescript-light.svg" alt="Purser's TypeScript client in four steps: listInvoices, proposePayment to PENDING_APPROVAL with terms_sha256, the CFO signs the SHA-256 of the exact terms in Purser Cloud, getProposal to APPROVED and EXECUTED; no method approves (animated)" width="100%"></picture>
 
 A small, typed client for Purser Cloud's API. It lists invoices, proposes an invoice's payment for the CFO's approval
-and reads a proposal's status. It has no dependencies (the platform's `fetch`, Node 22.13 or later) and calls only the
+and reads a proposal's status. It has no dependencies (the platform's `fetch`, Node 22.20 or later, or 24.5 or later) and calls only the
 operations of [`openapi/purser.yaml`](../../openapi/purser.yaml), under their `operationId`s
 (`test/sdk-typescript.test.ts` checks every one).
 
@@ -152,6 +152,25 @@ sequenceDiagram
   Y->>P: getProposal(id)
   P-->>Y: APPROVED, then EXECUTED (or REJECTED, EXPIRED)
 ```
+
+## Check which keys can approve (key transparency)
+
+Purser Cloud keeps every approval key ever added, replaced or removed in a signed, append-only key log: an RFC 9162
+Merkle tree whose heads are signed with Ed25519 and ML-DSA-65. Do not take the server's word for which keys can
+approve. Check it yourself, against keys you pinned once and the head you kept last time:
+
+```ts
+import { checkKeyLog } from "purser-client/keylog";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js"; // or any ML-DSA-65 verifier
+
+const answer = await purser.getKeyLog({ from: seen?.size });
+const r = checkKeyLog(answer, { pins, previous: seen, mlDsa65: (pub, msg, sig, ctx) => ml_dsa65.verify(sig, msg, pub, { context: ctx }) });
+if (!r.ok) alarm(r.reason);                      // a fork, a rollback, a changed entry, another company's log
+else { seen = { size: r.head.size, root: r.head.root }; console.log(r.keys.filter((k) => k.can_approve)); }
+```
+
+`pins` is `{ logId, ed25519, mlDsa65 }`, taken from `log_id` and `public_keys` the first time. `checkInclusion` checks
+one entry with its proof. See [docs/security/key-transparency.md](../../docs/security/key-transparency.md).
 
 ## Notes
 

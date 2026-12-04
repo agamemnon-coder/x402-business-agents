@@ -62,6 +62,9 @@ describe("export → import round trip", () => {
     // The fresh company's own owner and first key are its own; everything the backup held is back, row for row.
     for (const table of TENANT_TABLES) {
       if (["users", "api_keys", "credentials", "enrolments", "push_log"].includes(table)) continue;
+      // The runner's sync proof (cloud/src/syncChannel.ts): its pinned key belongs to an API key, which is not restored;
+      // its nonces are spent; the fresh company holds its own setting. None is restored (cloud/src/restore.ts NOT_RESTORED).
+      if (["sync_channel_keys", "sync_channel_nonces", "sync_channel_settings"].includes(table)) continue;
       // The fresh company's own first passkey and key are security events of its own (told to its owners); every event
       // the backup held is back beside them.
       if (table === "security_events") { expect(strip(after[table], target.id)).toEqual(expect.arrayContaining(strip(before.data[table], t.id) as unknown[])); continue; }

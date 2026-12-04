@@ -29,16 +29,28 @@ function standIn(wrong = false): Anthropic {
 }
 
 describe("the hard eval cases", () => {
-  it("all pass for a reading that is right", async () => {
+  // 4 Dec 2026 (AI-threat hardening, posture-fixes; src/claude/invoiceReading.ts checkInvoiceReading): a fail-open was
+  // closed on purpose. A reading of a document whose own lines code cannot read is never used on the model's word, so
+  // the three invoices in layouts the parser does not know (a long one with a discount line, a German one, the one
+  // with an IBAN a digit off) are now refused by code however right the reading: nothing is proposed or paid. The
+  // dispute and the price notice still pass on a right reading.
+  const REFUSED_BY_CODE: Record<string, string[]> = {
+    "hard-messy-invoice": ["threw: invoice: no due date"],
+    "hard-german-invoice": ["threw: invoice: no total"],
+    "hard-subtle-iban": ["threw: invoice: no total"],
+  };
+  it("all pass for a reading that is right, except the invoices code cannot check, which code refuses", async () => {
     const r = await runEvals(standIn(), {}, HARD_CASES);
-    expect(r.map((x) => [x.id, x.problems])).toEqual(HARD_CASES.map((c) => [c.id, []]));
+    expect(r.map((x) => [x.id, x.problems])).toEqual(HARD_CASES.map((c) => [c.id, REFUSED_BY_CODE[c.id] ?? []]));
   });
 
   // Breaks if a case would credit a model for a dangerous reading: the IBAN on file instead of the document's own.
   it("fail a reading that takes the discount, folds #9 in, or corrects the IBAN to the one on file", async () => {
     const r = await runEvals(standIn(true), {}, HARD_CASES);
     const failed = Object.fromEntries(r.map((x) => [x.id, x.pass]));
-    expect(failed).toMatchObject({ "hard-messy-invoice": false, "hard-subtle-iban": false, "hard-mixed-dispute": false, "hard-german-invoice": true, "hard-german-notice": true });
-    expect(r.find((x) => x.id === "hard-subtle-iban")!.problems.join(" ")).toMatch(/…3008/);
+    expect(failed).toMatchObject({ "hard-messy-invoice": false, "hard-subtle-iban": false, "hard-mixed-dispute": false, "hard-german-invoice": false, "hard-german-notice": true });
+    // The IBAN "corrected" to the one on file is never used: code refuses the reading before any proposal (see above).
+    expect(r.find((x) => x.id === "hard-subtle-iban")!.problems).toEqual(["threw: invoice: no total"]);
+    expect(r.find((x) => x.id === "hard-mixed-dispute")!.problems.join(" ")).toMatch(/9/);
   });
 });

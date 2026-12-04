@@ -138,7 +138,7 @@ function looser(key: string, from: string, to: string): boolean {
   if (key.startsWith("counterparty:")) return from === "blocked" && to === "allowed";
   // A threshold whose empty value means "off" (four eyes; the second key's amount): switching it off or raising it loosens.
   // The same for segregation of duties and the anomaly hold's first-payment amount (26 Nov): on, or lower, tightens.
-  if (key.startsWith("cap.") || key.startsWith("card.") || key === "approval.four_eyes_eur" || key === "approval.second_key_eur" || key === "approval.policy_sod_eur" || key === "approval.anomaly_first_eur") return c(from) !== null && (c(to) === null || c(to)! > c(from)!);
+  if (key.startsWith("cap.") || key.startsWith("card.") || key === "approval.four_eyes_eur" || key === "approval.second_key_eur" || key === "approval.policy_sod_eur" || key === "approval.anomaly_first_eur" || key === "approval.browser_confirmed_eur") return c(from) !== null && (c(to) === null || c(to)! > c(from)!);
   // The anomaly hold's multiple: "off" or a higher multiple loosens; any other history length is the CFO's to sign.
   if (key === "approval.anomaly_multiple") return /^\d+$/.test(from) && (!/^\d+$/.test(to) || Number(to) > Number(from));
   if (key === "approval.anomaly_history") return from !== to;
@@ -152,6 +152,8 @@ function looser(key: string, from: string, to: string): boolean {
   // emptied (any model) or given a model it did not have, loosens. Not amounts, so before the amount rule below.
   if (key === "approval.confirmation") return from !== "opted_out" && to === "opted_out";
   if (key === "approval.device_bound") return from === "on" && to !== "on";
+  // Shared fraud intelligence (4 Dec): switching the check off holds fewer payments.
+  if (key === "fraud_intel.check") return from === "on" && to !== "on";
   if (key === "approval.aaguids") {
     const list = (v: string) => v.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
     const [was, now] = [list(from), list(to)];

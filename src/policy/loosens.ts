@@ -6,6 +6,14 @@ import { COOLDOWN_KEY, cooldownLoosens } from "./cooldownRule.js";
 import { aaguidsLoosen } from "./deviceBoundWords.js";
 import { PAYEE_CHECK_AGE_KEY, payeeCheckAgeLoosens } from "./payeeCheckRule.js";
 import { STRUCTURING_KEY, structuringLoosens } from "./structuringRule.js";
+import { paymentControlLoosens } from "./paymentControlsRule.js";
+import { FRAUD_INTEL_KEY, fraudIntelLoosens } from "../fraudintel/rule.js";
+import { MANDATE_CHAIN_KEY, mandateChainLoosens } from "../ap2/setting.js";
+import { measuredEngineLoosens } from "./measuredEngineRule.js";
+import { pqPolicyLoosens } from "./pqPolicyRule.js";
+import { bankKeyQuorumLoosens } from "../bankkey/rule.js";
+import { fraudDefenseLoosens } from "./fraudDefenseRule.js";
+import { syncPqLoosens } from "../config/syncPqRule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -30,6 +38,8 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   if (c.key === "approval.policy_sod_eur") return from !== null && (to === null || to > from);
   // A second key for high-risk payments: off, or a higher amount, loosens; on, or a lower amount, tightens.
   if (c.key === "approval.second_key_eur") return from !== null && (to === null || to > from);
+  // Browser-confirmed approvals (src/policy/browserConfirmed.ts): off, or a higher amount, loosens; on, or lower, tightens.
+  if (c.key === "approval.browser_confirmed_eur") return from !== null && (to === null || to > from);
   if (c.key.startsWith("approval.second_key_")) return c.from === "on" && c.to !== "on";
   // The anomaly hold (src/policy/anomaly.ts): off, or a higher multiple, loosens; on, or a lower one, tightens. A higher
   // amount for a first payment, or none, loosens. A different history length is a change the CFO signs either way.
@@ -40,6 +50,29 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   if (c.key === "approval.device_bound") return c.from === "on" && c.to !== "on";
   if (c.key === "approval.aaguids") return aaguidsLoosen(c.from, c.to);
   if (c.key === "approval.anomaly_history") return c.from !== c.to;
+  // 4 Dec (docs/security/payment-controls.md): secure time, the second channel and the payee cooling-off. Off, shorter,
+  // a higher threshold or small amount, an older measurement, or anything unreadable loosens.
+  const guarded = paymentControlLoosens(c.key, c.from, c.to);
+  if (guarded !== null) return guarded;
+  // The post-quantum approval (src/policy/pqPolicyRule.ts, 4 Dec review M1 and L1): the requirement off, or the PIN
+  // fallback on, loosens; the requirement on, or the fallback off, tightens.
+  const pq = pqPolicyLoosens(c.key, c.from, c.to);
+  if (pq !== null) return pq;
+  // The fraud defences (docs/security/fraud-defense.md): the call-back, Verification of Payee, its "not possible" hold
+  // and the anomaly model. Off, "allow", or anything unreadable loosens; checked before the generic "approval." rule.
+  const fraud = fraudDefenseLoosens(c.key, c.from, c.to);
+  if (fraud !== null) return fraud;
+  // AP2 mandate chains (src/ap2/setting.ts): required ("on") to anything else loosens; to "on" tightens.
+  if (c.key === MANDATE_CHAIN_KEY) return mandateChainLoosens(c.from, c.to);
+  // The measured engine (src/policy/measuredEngine.ts): off, or anything but "on", loosens; on tightens.
+  const measured = measuredEngineLoosens(c.key, c.from, c.to);
+  if (measured !== null) return measured;
+  // The runner's sync proof (src/config/syncPqRule.ts): required to anything else loosens; to required tightens.
+  const syncPq = syncPqLoosens(c.key, c.from, c.to);
+  if (syncPq !== null) return syncPq;
+  // The bank-key quorum (src/bankkey/rule.ts): on > auto > off; anything looser, or unreadable, loosens; tighter tightens.
+  const bankKey = bankKeyQuorumLoosens(c.key, c.from, c.to);
+  if (bankKey !== null) return bankKey;
   // A second person for an unusual amount (src/policy/usualAmount.ts): off, or a higher multiple, loosens; on, or a
   // lower one, tightens (so the phone may only lower it).
   if (c.key === "approval.two_people_multiple") return /^\d+$/.test(c.from) && (!/^\d+$/.test(c.to) || Number(c.to) > Number(c.from));
@@ -48,6 +81,8 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   if (c.key === COOLDOWN_KEY) return cooldownLoosens(c.from, c.to);
   // Verification of Payee (v1.7.0, src/policy/payeeCheck.ts): a longer age for a signed payee check loosens.
   if (c.key === PAYEE_CHECK_AGE_KEY) return payeeCheckAgeLoosens(c.from, c.to);
+  // Shared fraud intelligence (src/fraudintel/rule.ts): turning the check off loosens; turning it on tightens.
+  if (c.key === FRAUD_INTEL_KEY) return fraudIntelLoosens(c.from, c.to);
   if (c.key.startsWith("approval.")) return from !== null && to !== null && to > from;
   // The limit an agent may pay alone up to: set where there was none, or raised, loosens; lowered or removed tightens.
   if (c.key === "ap.alone_eur") return to !== null && (from === null || to > from);
@@ -67,5 +102,7 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // Which legal entity an agent may pay from (src/policy/entities.ts): allowing one loosens, blocking it tightens.
   if (c.key.startsWith("pay_from.")) return c.from !== "allowed" && c.to === "allowed";
   if (c.key === "freeze" || c.key.startsWith("stop.") || c.key.startsWith("pause.")) return c.from === "on" && c.to !== "on";
+  // Sentinel Guard's restrictions (src/policy/guardHold.ts): lifting one (on to anything else) loosens; the CFO signs it.
+  if (c.key.startsWith("guard.")) return c.from === "on" && c.to !== "on";
   return true;
 }

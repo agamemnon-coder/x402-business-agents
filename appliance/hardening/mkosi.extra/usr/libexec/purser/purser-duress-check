@@ -1,0 +1,58 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The duress PIN (GrapheneOS's "duress PIN", https://grapheneos.org/features#duress; docs/security/purser-os-hardening.md, 3).
+#
+#   purser-duress-check login   the PIN on stdin (pam_exec expose_authtok: NUL-terminated); the record is the file
+#                               /etc/purser/duress/duress.hash. Exit 0: not the duress PIN, the login goes on. Exit 1
+#                               after the wipe: PAM says "Login incorrect" as for any wrong PIN.
+#   purser-duress-check disk    the same at the disk prompt (purser-ask-password-agent, in the initrd); the record is
+#                               the TPM NV index 0x01800D05 (the root file system is not open yet). Exit 0 either way:
+#                               the agent then hands the typed PIN to systemd-cryptsetup, which fails like a wrong one.
+#
+# The wipe, by the record's scope:
+#   vault  TPM2_Clear (lockout hierarchy): the storage seed changes, so every object the TPM sealed is gone for good:
+#          the vault's sealed keys, N2's key, the systemd credentials, the boot TOTP and the disk's TPM key slot. The
+#          data on disk stays readable with the owner's split recovery key; the keys inside it never again.
+#          Then, at the login, the sealed-key files in /usr/lib/purser/duress/targets.conf are removed too.
+#   disk   all of that, and the LUKS2 key slots are erased (cryptsetup erase): nothing on the disk opens again.
+# No log line, no message: the screen shows what a wrong PIN shows. Off unless the owner set a duress PIN.
+set -uo pipefail
+PATH="${PURSER_DURESS_PATH:-/usr/bin:/usr/sbin}"
+mode="${1:-}"
+ROOT="${PURSER_DURESS_ROOT:-}"
+NV="${PURSER_DURESS_NV:-0x01800D05}"
+ROOTDEV="${PURSER_DURESS_ROOTDEV:-/dev/disk/by-partlabel/purser-appliance-root}"
+
+IFS= read -r -d '' pin || true
+[ -n "$pin" ] || exit 0
+
+record=""
+case "$mode" in
+login) [ -f "$ROOT/etc/purser/duress/duress.hash" ] && record="$(head -c 200 "$ROOT/etc/purser/duress/duress.hash")" ;;
+disk) record="$(tpm2_nvread -C o -s 49 "$NV" 2>/dev/null | od -An -tx1 -v | tr -d ' \n')"
+      [ ${#record} = 98 ] && record="${record:0:32} ${record:32:64} $([ "${record:96:2}" = 01 ] && echo disk || echo vault)" || record="" ;;
+*) exit 0 ;;
+esac
+[ -n "$record" ] || exit 0
+read -r salt hash scope <<<"$record"
+[[ "$salt" =~ ^[0-9a-f]{32}$ && "$hash" =~ ^[0-9a-f]{64}$ ]] || exit 0
+# shellcheck disable=SC2059
+got="$({ printf "$(sed 's/../\\x&/g' <<<"$salt")"; printf '%s' "$pin"; } | sha256sum | cut -c1-64)"
+unset pin
+[ "$got" = "$hash" ] || exit 0
+
+# The duress PIN. Destroy first, quickly, quietly.
+tpm2_clear -c l >/dev/null 2>&1 || tpm2_clear -c p >/dev/null 2>&1 || true
+if [ "$mode" = login ] && [ -f "$ROOT/usr/lib/purser/duress/targets.conf" ]; then
+    while IFS= read -r t; do
+        case "$t" in "" | \#*) continue ;; /*) ;; *) continue ;; esac
+        case "$t" in *..*) continue ;; esac
+        for f in $ROOT$t; do [ -e "$f" ] && rm -rf --one-file-system -- "$f"; done
+    done <"$ROOT/usr/lib/purser/duress/targets.conf"
+fi
+if [ "$scope" = disk ]; then
+    cryptsetup erase --batch-mode "$ROOTDEV" >/dev/null 2>&1 || true
+fi
+sync
+[ "$mode" = login ] && exit 1
+exit 0

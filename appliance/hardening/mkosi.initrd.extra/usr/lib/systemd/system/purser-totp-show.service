@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# The boot TOTP on the splash, in the initrd, before the disk PIN is asked (appliance/hardening/src/totp.ts).
+[Unit]
+Description=Purser OS: boot TOTP (anti-evil-maid)
+DefaultDependencies=no
+ConditionPathExists=/etc/initrd-release
+After=plymouth-start.service tpm2.target
+Wants=tpm2.target
+Before=cryptsetup-pre.target
+Conflicts=initrd-switch-root.target
+Before=initrd-switch-root.target
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/purser/purser-totp-show

@@ -1,0 +1,56 @@
+[package]
+name = "purser-stark"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+publish = false
+license = "MIT"
+description = "Purser's per-payment STARK: a Winterfell AIR proving a payment met the tenant's committed policy"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "purser-stark"
+path = "src/main.rs"
+required-features = ["prove"]
+
+[features]
+default = ["prove"]
+# The prover and the command line (std, OS randomness); the WASM verifier is built without it.
+prove = ["dep:winter-prover"]
+# A dishonest prover, for the committed refusal fixtures only (stark/fixtures/forged-*.json): never in a default build.
+forge = ["prove"]
+
+[dependencies]
+# Pinned exactly: the AIR's soundness depends on this version's constraint and FRI code (docs/security/stark-proofs.md).
+winter-air = { version = "=0.13.1", default-features = false }
+winter-crypto = { version = "=0.13.1", default-features = false }
+winter-math = { version = "=0.13.1", default-features = false }
+winter-utils = { version = "=0.13.1", default-features = false }
+winter-verifier = { version = "=0.13.1", default-features = false }
+winter-prover = { version = "=0.13.1", default-features = false, optional = true }
+serde = { version = "=1.0.228", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "=1.0.145", default-features = false, features = ["alloc"] }
+sha2 = { version = "=0.10.9", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+debug = false
+panic = "abort"
+
+# The WASM verifier: small, no unwinding.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# Tests run in this profile with debug assertions on (Winterfell then checks every trace against the AIR).
+[profile.dev]
+debug = 0
+opt-level = 1
+incremental = false

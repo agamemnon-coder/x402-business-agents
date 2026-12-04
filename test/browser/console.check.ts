@@ -7,7 +7,7 @@
 // npx tsx test/browser/console.check.ts [screenshot dir]
 import { TRY_DEMO_DEFAULTS } from "../../src/policy/companyDefaults.js";
 import { t as tr } from "../../src/ui/i18n.js";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { approvalChallengeOf } from "../../src/lib/challengeDomain.js";
 import { SIGNIN_DEMO_INVOICE } from "../../cloud/src/signInLook.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -21,6 +21,7 @@ import { handle, type CloudEnv } from "../../cloud/src/app.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { batchesFor, pushToCloud } from "../../src/cloudsync/client.js";
+import { REQUEST_HEADER, signerFromSeed, signRequest } from "../../src/crypto/pqChannelAuth.js";
 import { payApInvoice } from "../../src/ap/pay.js";
 import { DE, EN, NL } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
@@ -80,6 +81,11 @@ let skewMs = 0;
 const env = { ...cloudEnv(ORIGIN, join(dir, "blobs")), now: () => new Date(Date.now() + skewMs) };
 const server = await serve(env, PORT);
 const call = caller(ORIGIN);
+/** A sync request as the runner's client sends it: the body as sent, and the runner's proof over it (x-purser-pq-channel). */
+const signedSync = async (method: string, path: string, key: string, body: string) => {
+  const r = await fetch(`${ORIGIN}${path}`, { method, body, headers: { authorization: `Bearer ${key}`, "content-type": "application/json", [REQUEST_HEADER]: signRequest({ channel: "cloud-sync", role: "runner", signer: runnerKey, request: { method, path, body } }) } });
+  return { status: r.status, json: await r.json() as Record<string, unknown> };
+};
 const made = await call("POST", "/v1/admin/tenants", ADMIN, { slug: "northwind", name: "Northwind Outdoor (test company)", owner: { display_name: "The CFO" } });
 const starter = made.json.api_key as string;
 // The console is English unless a person chose Dutch (12 Nov); the company is set to English all the same, and the
@@ -194,12 +200,27 @@ await page.waitForSelector(".once code");
 const cmd = (await page.textContent(".once code")) ?? "";
 ok(/^PURSER_CLOUD_URL=http:\/\/localhost:\d+ PURSER_CLOUD_KEY=pck_k\w+_[\w-]+ npm run cloud -- push$/.test(cmd), "the first run gives the one command, with a sync key, once");
 const syncKey = /PURSER_CLOUD_KEY=(\S+)/.exec(cmd)![1]!;
+// A new company requires the runner's post-quantum proof on every sync request (cloud/src/syncChannel.ts). The runner
+// gets its hybrid key as an operator would set it up: a fresh PURSER_CLOUD_CHANNEL_SEED for this run only (32 random
+// bytes, never written or printed), whose public half (what `npm run cloud -- channel-key` prints) the owner pins to the
+// sync key with POST /v1/keys/{id}/pq-channel, signed in with the passkey.
+// The pin is a step-up route (cloud/src/stepUp.ts): with "Ask again before sensitive changes" on, a session needs a
+// passkey check under five minutes old. Here the owner signed in with the passkey moments ago and the setting is off (the
+// walk checks that below), so no step-up token is due; the step-up walk below sends one when the setting asks for it.
+const runnerKey = signerFromSeed(new Uint8Array(randomBytes(32)));
+const ownerSession = await page.evaluate(() => (JSON.parse(sessionStorage.getItem("purser.cloud.session") ?? "{}") as { token?: string }).token ?? "");
+const syncKeyId = /^pck_(k[A-Za-z0-9]{12})_/.exec(syncKey)![1]!;
+const pin = await call("POST", `/v1/keys/${syncKeyId}/pq-channel`, ownerSession, { ed25519: runnerKey.ed25519, ml_dsa_65: runnerKey.ml_dsa_65 });
+ok(pin.status === 201, `the owner pins the runner's hybrid key to the sync key (${pin.status})`);
+// Without the proof, a sync request with the key is refused; the runner's own requests carry it.
+ok((await call("GET", "/v1/sync/state", syncKey)).status === 401, "a sync request without the runner's post-quantum proof is refused");
 // The runner pushes with the sync key the first run made (the starter key only makes the first passkey).
-await pushToCloud(w.db, { url: ORIGIN, key: syncKey }, now);
+await pushToCloud(w.db, { url: ORIGIN, key: syncKey, channel: runnerKey }, now);
 // A supplier whose name is HTML, as any runner could push it: the console must show it as text.
 const one = (batchesFor(w.db, { audit: { seq: 0, hash: null }, ledger: { entry_id: 0, hash: null }, documents: [] }, { now }).find((b) => Array.isArray(b.invoices) && (b.invoices as unknown[]).length)!.invoices as { id: string; vendor: string; body: Record<string, unknown> }[])[0]!;
 const evil = '<img src=x onerror="document.title=\'pwned\'">Evil Supplies';
-const push = await call("POST", "/v1/sync", syncKey, { invoices: [{ ...one, id: "AP-9001", vendor: evil, status: "needs_review", body: { ...one.body, id: "AP-9001", vendor: evil, status: "needs_review", status_words: "Needs a person", invoice_no: "<b>X-1</b>", findings: [{ code: "duplicate", level: "review", detail: "<script>alert(1)</script> looks like an invoice on file" }] } }] });
+const evilBody = JSON.stringify({ invoices: [{ ...one, id: "AP-9001", vendor: evil, status: "needs_review", body: { ...one.body, id: "AP-9001", vendor: evil, status: "needs_review", status_words: "Needs a person", invoice_no: "<b>X-1</b>", findings: [{ code: "duplicate", level: "review", detail: "<script>alert(1)</script> looks like an invoice on file" }] } }] });
+const push = await signedSync("POST", "/v1/sync", syncKey, evilBody);
 ok(push.status === 200, "a supplier name with HTML in it is pushed like any other");
 // The screenshot shows the command with its key cut short (it is a throwaway key, but a key all the same).
 await page.evaluate(() => { const c = document.querySelector(".once code"); if (c) c.textContent = (c.textContent ?? "").replace(/(pck_k\w{4})\w*_[\w-]+/, "$1…"); });

@@ -15,6 +15,9 @@ import { ledgerEvalsDoc, runBooksCase, runControllerCase, runScheduleCase, type 
 import { spendGuard } from "../evals/coderSpend.js";
 import { MODELS } from "../claude/reader.js";
 import { recordEvalRun } from "../evals/manifest.js";
+import { measureModels } from "../agents/loop.js";
+// An eval measures agents on the models it is asked to (src/agents/loop.ts measureModels): any current, evaluated one.
+measureModels();
 
 const ALL = { haiku: MODELS.classify, sonnet: MODELS.act, opus: MODELS.review } as const;
 const args = process.argv.slice(2);

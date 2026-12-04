@@ -65,8 +65,10 @@ describe("with KIT11_ICC_RAIL absent", () => {
     const fetched = vi.fn(async () => { throw new Error("no network in tests"); });
     vi.stubGlobal("fetch", fetched);
     const db = openDb(":memory:");
-    const before = tables(db);
+    // Read after the approval: enrolling the CFO's first passkey makes the company's pq_policy table (its "require
+    // hybrid approvals", 4 Dec), which is the passkey's, not the rail's.
     const id = approvedProposal(db);
+    const before = tables(db);
     const rows = auditCount(db);
     await expect(execute(db, id)).rejects.toThrow("the ICC rail is off (KIT11_ICC_RAIL); nothing was run");
     expect(fetched).not.toHaveBeenCalled();
@@ -78,10 +80,13 @@ describe("with KIT11_ICC_RAIL absent", () => {
 
   it("the rail's own two doors are shut as well: nothing is filed, nothing runs, no table is made", async () => {
     const db = openDb(":memory:");
-    const before = tables(db);
+    let before = tables(db);
     const rows = auditCount(db);
     expect(await requestIccPurchase(db, req(), T0)).toEqual({ status: "refused", by: "purser", code: "PURSER_ICC_RAIL_OFF", reason: "the ICC rail is off (KIT11_ICC_RAIL); nothing was filed" });
+    expect(tables(db)).toEqual(before);
     const id = approvedProposal(db);
+    // The first passkey's enrolment makes pq_policy (the passkey's table, not the rail's): read again after it.
+    before = tables(db);
     const after = auditCount(db);
     const client = { createInstruction: vi.fn(), requestCredentials: vi.fn(), cancel: vi.fn() };
     expect(await executeIccPurchase(db, { client, passthrough: () => { throw new Error("not read"); } }, id)).toMatchObject({ status: "refused", code: "PURSER_ICC_RAIL_OFF" });
@@ -119,7 +124,10 @@ describe("the stand-in stays under test/", () => {
     // The rail's own code makes requests and reads answers; it builds no answer and holds no emulator of the API.
     const icc = sources(join(ROOT, "src/icc"));
     expect(icc.map((f) => relative(ROOT, f).split(sep).join("/"))).toEqual(expect.arrayContaining(["src/icc/auth.ts", "src/icc/callBudget.ts", "src/icc/client.ts", "src/icc/config.ts", "src/icc/deps.ts", "src/icc/instruction.ts", "src/icc/policy.ts", "src/icc/purchase.ts"]));
-    for (const file of icc) expect(readFileSync(file, "utf8"), file).not.toMatch(/new Response\(|createServer|stand-?in|emulat|mock/i);
+    // One exception, by line: the hybrid TLS transport (pq-closeout, 4 Dec) wraps the service's own answer, read from
+    // node:https, in a fetch Response; it builds no answer of its own.
+    const wraps = (file: string, text: string) => file.endsWith("src/icc/pqTransport.ts") ? text.replace(/resolve\(new Response\(status === 204 \|\| status === 304 \? null : Buffer\.concat\(chunks\), \{ status, headers: h \}\)\)/, "") : text;
+    for (const file of icc) expect(wraps(file, readFileSync(file, "utf8")), file).not.toMatch(/new Response\(|createServer|stand-?in|emulat|mock/i);
   });
 });
 
@@ -143,6 +151,10 @@ describe("with KIT11_ICC_RAIL=on", () => {
     const env: Record<string, string> = {
       KIT11_ICC_RAIL: "on", ICC_CALL_BUDGET: "3", ICC_CALL_LOG: join(dir, "calls.jsonl"), ICC_MERCHANT_ID: "purser_sandbox", ICC_JWT_KEY_ID: "jwt-key-1", ICC_JWT_PRIVATE_KEY_FILE: files.jwtKey,
       ICC_MLE_REQUEST_CERT_FILE: files.requestCert, ICC_MLE_RESPONSE_KEY_ID: "response-key-1", ICC_MLE_RESPONSE_PRIVATE_KEY_FILE: files.responseKey, ICC_INSTRUMENT_IDENTIFIER_ID: INSTRUMENT, ICC_ASSURANCE_FILE: assurance,
+      // pq-closeout (4 Dec): by default the client sends only over its own hybrid TLS transport (src/icc/pqTransport.ts,
+      // tested in test/icc-pq-transport.test.ts), which no fetch stand-in can answer; with the hybrid suite switched off
+      // it takes the classical path through fetch, which is what this test drives.
+      PURSER_CRYPTO_DISABLE: "icc-mle:purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1",
     };
     for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
     const standIn = new IccStandIn({ keys, merchantId: "purser_sandbox", jwtKeyId: "jwt-key-1", sharedKeyId: "shared-key-1", responseMleKeyId: "response-key-1" });
@@ -175,6 +187,10 @@ describe("with KIT11_ICC_RAIL=on", () => {
     const env: Record<string, string> = {
       KIT11_ICC_RAIL: "on", ICC_CALL_BUDGET: "3", ICC_CALL_LOG: join(dir, "calls.jsonl"), ICC_MERCHANT_ID: "purser_sandbox", ICC_JWT_KEY_ID: "jwt-key-1", ICC_JWT_PRIVATE_KEY_FILE: files.jwtKey,
       ICC_MLE_REQUEST_CERT_FILE: files.requestCert, ICC_MLE_RESPONSE_KEY_ID: "response-key-1", ICC_MLE_RESPONSE_PRIVATE_KEY_FILE: files.responseKey, ICC_INSTRUMENT_IDENTIFIER_ID: INSTRUMENT, ICC_ASSURANCE_FILE: assurance,
+      // pq-closeout (4 Dec): by default the client sends only over its own hybrid TLS transport (src/icc/pqTransport.ts,
+      // tested in test/icc-pq-transport.test.ts), which no fetch stand-in can answer; with the hybrid suite switched off
+      // it takes the classical path through fetch, which is what this test drives.
+      PURSER_CRYPTO_DISABLE: "icc-mle:purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1",
     };
     for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
     const standIn = new IccStandIn({ keys, merchantId: "purser_sandbox", jwtKeyId: "jwt-key-1", sharedKeyId: "shared-key-1", responseMleKeyId: "response-key-1" });

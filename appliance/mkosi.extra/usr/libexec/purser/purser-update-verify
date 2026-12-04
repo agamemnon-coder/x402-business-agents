@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Purser OS update checks, without root (purser-update runs them on its read-only staging copy before anything is
+# written; the tests run them on files).
+#
+#   purser-update-verify <staging dir>    every check below, in order; prints the new version on success
+#   purser-update-verify --raise-floor    after a boot is blessed (purser-version-floor.service): floor := max(floor,
+#                                         the running version). It never goes down. Also records the last verified
+#                                         boot (version and time) beside the floor.
+#   purser-update-verify --floor          print the floor (empty if none yet)
+#   purser-update-verify --metadata <dir> checks 1, 3, 4 and the channel on a release's signed files only (SHA256SUMS,
+#                                         its signature, the manifest): what purser-update-check fetches before an
+#                                         operator brings the image itself; prints the version. Never enough to install.
+#
+# The checks on a release:
+#   1. the post-quantum signature: SLH-DSA-SHA2-192s (FIPS 205) over SHA256SUMS, context purser.appliance-image/v1, by
+#      the release key inside this verity-protected image (/usr/lib/purser/appliance-release-key.pem);
+#   2. every file's SHA-256 as SHA256SUMS lists it;
+#   3. an image manifest for that version, not DEV, dirty or placeholder;
+#   4. no rollback: the new version is newer than the running one AND not older than the floor, the highest version
+#      this machine ever blessed (/var/lib/purser/update/version-floor, on the encrypted state partition). Booting an
+#      older slot by hand does not lower the floor, so it cannot be used to walk the machine back to an old release.
+#
+#   5. the channel: a release whose manifest says "candidate" is refused unless Settings, Updates allows candidates
+#      (CHANNEL=candidate in /etc/purser/update.conf); a manifest without a channel is a stable release.
+#
+# Paths can be pointed elsewhere for the tests: PURSER_RELEASE_KEY, PURSER_OS_RELEASE, PURSER_VERSION_FLOOR,
+# PURSER_UPDATE_CONF.
+set -euo pipefail
+
+KEY="${PURSER_RELEASE_KEY:-/usr/lib/purser/appliance-release-key.pem}"
+OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
+FLOOR="${PURSER_VERSION_FLOOR:-/var/lib/purser/update/version-floor}"
+UPDATE_CONF="${PURSER_UPDATE_CONF:-/etc/purser/update.conf}"
+CONTEXT=purser.appliance-image/v1
+VERSION_RE='[0-9]+(\.[0-9]+){1,5}'
+
+die() { printf 'purser-update: REFUSED: %s\n' "$*" >&2; exit 1; }
+running() { sed -n 's/^IMAGE_VERSION=//p' "$OS_RELEASE" | tr -d '"' | tail -1; }
+floor() { if [ -f "$FLOOR" ]; then head -1 "$FLOOR"; fi; }
+# newer A B: A > B in version order (sort -V); an empty B is older than anything.
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -1)" = "$1" ]; }
+
+case "${1:-}" in
+--floor)
+    floor
+    exit 0
+    ;;
+--raise-floor)
+    cur="$(running)"
+    [[ "$cur" =~ ^$VERSION_RE$ ]] || die "the running image has no IMAGE_VERSION"
+    old="$(floor)"
+    if [ -z "$old" ] || newer "$cur" "$old"; then
+        install -d -m 0755 "$(dirname "$FLOOR")"
+        printf '%s\n' "$cur" >"$FLOOR.part"
+        sync "$FLOOR.part" 2>/dev/null || true
+        mv "$FLOOR.part" "$FLOOR"
+        echo "purser-update: version floor is now $cur (was ${old:-none})"
+    else
+        echo "purser-update: version floor stays ${old} (running $cur)"
+    fi
+    # The last verified boot, for the shell's Updates screen: this version passed every boot check and was blessed.
+    printf '%s %s\n' "$cur" "$(date -u +%FT%TZ)" >"$(dirname "$FLOOR")/last-verified-boot.part"
+    mv "$(dirname "$FLOOR")/last-verified-boot.part" "$(dirname "$FLOOR")/last-verified-boot"
+    exit 0
+    ;;
+--metadata)
+    METADATA=1
+    shift
+    ;;
+"" | -*)
+    echo "usage: purser-update-verify <staging dir> | --metadata <dir> | --raise-floor | --floor" >&2
+    exit 2
+    ;;
+esac
+
+METADATA="${METADATA:-0}"
+stage="${1:?usage: purser-update-verify --metadata <dir>}"
+[ -f "$KEY" ] || die "no release key in this image ($KEY)"
+[ -f "$stage/SHA256SUMS" ] || die "$stage/SHA256SUMS is missing"
+sigfile="$stage/SHA256SUMS.slh-dsa.sig"
+[ -f "$sigfile" ] || die "SHA256SUMS.slh-dsa.sig is missing (made by appliance/scripts/sign-release.sh)"
+
+# 1. The signature. The file is the text format of scripts/appliance-pq-sign.ts; only the base64 signature is taken
+# from it, and the decision is OpenSSL's verification under this image's key.
+[ "$(head -1 "$sigfile")" = "purser-appliance-signature-v1" ] || die "not a Purser appliance signature file"
+grep -qx "algorithm: slh-dsa-sha2-192s" "$sigfile" || die "the signature is not SLH-DSA-SHA2-192s"
+grep -qx "context: $CONTEXT" "$sigfile" || die "the signature is not for $CONTEXT"
+sig="$(mktemp)"
+trap 'rm -f "$sig"' EXIT
+sed -n 's/^signature: //p' "$sigfile" | head -1 | base64 -d >"$sig" 2>/dev/null || die "the signature is not base64"
+[ "$(stat -c %s "$sig")" = 16224 ] || die "the signature is not 16,224 bytes"
+openssl pkeyutl -verify -pubin -inkey "$KEY" -rawin -in "$stage/SHA256SUMS" -sigfile "$sig" \
+    -pkeyopt "context-string:$CONTEXT" >/dev/null 2>&1 ||
+    die "the SLH-DSA signature over SHA256SUMS does not verify with this image's release key"
+echo "ok    SLH-DSA-SHA2-192s signature over SHA256SUMS (release key $(openssl pkey -pubin -in "$KEY" -outform DER | sha256sum | cut -c1-16)…)" >&2
+
+# 1b. The release attestation (scripts/release-attest.ts; docs/security/post-quantum.md, "Release attestation"): the
+# release tag's commit and tree signed with Ed25519 AND ML-DSA-87 AND SLH-DSA-SHA2-192s. Required once this image pins
+# the three keys (/usr/lib/purser/release-attest/<leg>.pem, from `npm run release-attest -- spki`); every leg must
+# verify, a missing leg is refused, and its commit must be the image manifest's source_commit (checked in step 3).
+ATTEST_KEYS="${PURSER_ATTEST_KEYS:-/usr/lib/purser/release-attest}"
+ATTEST_CONTEXT=purser.release-attestation/v1
+attested_commit=""
+if [ -d "$ATTEST_KEYS" ]; then
+    att=""
+    for f in "$stage"/*.purser-attestation; do [ -f "$f" ] && att="$f" && break; done
+    [ -n "$att" ] || die "this image requires a release attestation (*.purser-attestation) and the release carries none"
+    [ "$(head -1 "$att")" = "purser-release-attestation-file-v1" ] || die "not a Purser release attestation file"
+    grep -qx "context: $ATTEST_CONTEXT" "$att" || die "the attestation is not for $ATTEST_CONTEXT"
+    stmt="$(mktemp)"
+    asig="$(mktemp)"
+    trap 'rm -f "$sig" "$stmt" "$asig"' EXIT
+    awk 'f{print} /^--- statement$/{f=1}' "$att" >"$stmt"
+    [ "$(head -1 "$stmt")" = "purser-release-attestation-v1" ] || die "the attestation carries no statement"
+    for leg in ed25519 ml-dsa-87 slh-dsa-sha2-192s; do
+        [ -f "$ATTEST_KEYS/$leg.pem" ] || die "this image pins no $leg attestation key"
+        sed -n "s/^$leg: //p" "$att" | head -1 | base64 -d >"$asig" 2>/dev/null || die "the $leg signature is not base64"
+        [ -s "$asig" ] || die "the attestation's $leg leg is missing: all three legs are required"
+        if [ "$leg" = ed25519 ]; then opt=(); else opt=(-pkeyopt "context-string:$ATTEST_CONTEXT"); fi
+        openssl pkeyutl -verify -pubin -inkey "$ATTEST_KEYS/$leg.pem" -rawin -in "$stmt" -sigfile "$asig" "${opt[@]}" >/dev/null 2>&1 ||
+            die "the attestation's $leg signature does not verify with this image's key"
+    done
+    attested_commit="$(sed -n 's/^commit: //p' "$stmt" | head -1)"
+    echo "ok    release attestation: Ed25519, ML-DSA-87 and SLH-DSA-SHA2-192s over commit $attested_commit" >&2
+fi
+
+# The HSS/LMS signature (SHA256SUMS.hss.sig, once an HSS key is pinned) is NOT checked here: Fedora 45's OpenSSL 4.0.3
+# is built without enable-lms (its openssl.spec, 4 Dec 2026), and OpenSSL verifies LMS only with it, and the repository's
+# own verifier (src/crypto/lms/) is not in this image. install.sh and verify-release.sh check it (appliance/scripts/lib.sh
+# verify_release) before the first install; here the post-quantum check is SLH-DSA's, as before.
+
+# 2. The files: plain names only, each as listed.
+while read -r _ f; do
+    case "$f" in */* | .* | "") die "SHA256SUMS names '$f': only plain file names are allowed" ;; esac
+done <"$stage/SHA256SUMS"
+if [ "$METADATA" = 1 ]; then
+    # Only the manifest is here: it must match its line; the image files are checked when the operator installs.
+    (cd "$stage" && grep -E '  purser-appliance_[0-9.]+\.image\.json$' SHA256SUMS | sha256sum --strict --check --quiet) ||
+        die "the image manifest does not match SHA256SUMS"
+    echo "ok    the image manifest matches SHA256SUMS (metadata only: the image itself is checked at install)" >&2
+else
+    (cd "$stage" && sha256sum --strict --check --quiet SHA256SUMS) || die "a file does not match SHA256SUMS"
+    echo "ok    every file matches SHA256SUMS" >&2
+fi
+
+# 3. The manifest.
+new="$(sed -n 's/^[0-9a-f]\{64\}  purser-appliance_\([0-9][0-9.]*\)\.image\.json$/\1/p' "$stage/SHA256SUMS" | head -1)"
+[[ "$new" =~ ^$VERSION_RE$ ]] || die "SHA256SUMS names no image manifest"
+jq -e --arg v "$new" '.schema == "purser.appliance-image/v1" and .version == $v and (.placeholders | not)
+    and (.source_commit | test("-(dirty|DEV)") | not)' "$stage/purser-appliance_$new.image.json" >/dev/null ||
+    die "the image manifest is not a release image of $new"
+if [ -n "$attested_commit" ]; then
+    [ "$(jq -r .source_commit "$stage/purser-appliance_$new.image.json")" = "$attested_commit" ] ||
+        die "the attestation is for commit $attested_commit, not the image's source_commit"
+fi
+
+# 5. The channel.
+allowed=""
+[ -f "$UPDATE_CONF" ] && allowed="$(sed -n 's/^CHANNEL=\(stable\|candidate\)$/\1/p' "$UPDATE_CONF" | tail -1)"
+rel="$(jq -r '.channel // "stable"' "$stage/purser-appliance_$new.image.json")"
+case "$rel:${allowed:-stable}" in
+stable:*|candidate:candidate) ;;
+*) die "release $new is a $rel release and this machine takes ${allowed:-stable} releases only (Settings, Updates)" ;;
+esac
+
+# 4. No rollback.
+cur="$(running)"
+fl="$(floor)"
+newer "$new" "$cur" || die "version $new is not newer than the running $cur"
+if [ -n "$fl" ] && newer "$fl" "$new"; then
+    die "version $new is older than $fl, which this machine already ran and blessed (rollback refused)"
+fi
+echo "ok    $cur -> $new (floor ${fl:-none})" >&2
+
+# 6. Freshness (appliance/hardening/src/tuf.ts): timestamp.json, signed with the release key (SLH-DSA) and the
+# timestamp key (Ed25519 + ML-DSA-65), not expired, not older than the last one this machine trusted, naming exactly
+# this SHA256SUMS. Recorded as trusted only at install, never by the metadata check.
+FRESHNESS="${PURSER_UPDATE_FRESHNESS:-/usr/libexec/purser/purser-update-freshness}"
+if [ -x "$FRESHNESS" ]; then
+    if [ "$METADATA" = 1 ]; then "$FRESHNESS" "$stage" --status-only || die "the release's timestamp is not fresh (above)"
+    else "$FRESHNESS" "$stage" || die "the release's timestamp is not fresh (above)"; fi
+fi
+printf '%s\n' "$new"

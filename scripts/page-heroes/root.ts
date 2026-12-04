@@ -37,8 +37,8 @@ export const FACTS = {
       { versions: ["v1.5.1", "v1.5.4"], date: "26 and 27 Nov 2026" },
       { versions: ["v1.6.0"], date: "1 Dec 2026" },
       { versions: ["v1.6.1"], date: "1 and 2 Dec 2026" },
-      { versions: ["v1.7.0"], date: "2 Dec 2026" },
-      { versions: ["v1.7.1"], date: "3 Dec 2026" },
+      { versions: ["v1.7.0", "v1.7.1"], date: "2 and 3 Dec 2026" },
+      { versions: ["v1.8.0"], date: "4 Dec 2026" },
     ],
     /** The numbered intents under "What the project intends to do", in order, as their bold titles begin. */
     intents: ["Close the list before real money", "Make the record checkable offline", "Release properly", "Grow beyond one maintainer", "Keep the evidence honest"],
@@ -134,7 +134,7 @@ export function roadmapSvg(theme: Theme): string {
       mono(c, x + 30, y + 24, k.d, c.faint, 12, 600) +
       `<text x="${x + 14}" y="${y + 45}" font-family="${FONT}" font-size="14.5" font-weight="800" fill="${k.now ? col : c.title}">${esc(k.v)}</text>`;
   }).join("");
-  const rows = Math.ceil((rm.releases.length + 1) / 3); // every chip's row (four since v1.7.0: ten releases and today)
+  const rows = Math.ceil((rm.releases.length + 1) / 3); // every chip's row (four: eleven chips, v1.7.0 and v1.7.1 sharing one since v1.8.0, and today)
   const gridEnd = top + rows * ch + (rows - 1) * 10;
   const r = rail(c, rm.intents.map((t, i) => ({ n: String(i + 1), ic: ["shield", "log", "bolt", "plug", "book"][i]!, title: t.replace("Make the record checkable offline", "A record checkable offline"), code: INTENT_LINES[i]! })), gridEnd + 52, 72, 10);
   const nb = r.end + 16;

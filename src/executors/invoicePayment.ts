@@ -10,6 +10,7 @@
 // A lost answer is resolved by looking the request_id up, never by a blind resend with a new id; a transfer found that
 // way, or named by duplicate_request_id, is adopted only if it is exactly this payout (amount, currency, payee).
 
+import { releasedPayout } from "./releaseGate.js";
 import { describeTransferStatus, inAirwallexApproval } from "../airwallex/approvals.js";
 import { SWIFT_FEE_MAX_EUR_CENTS } from "../config/policy.js";
 import { originJson } from "../provenance/origin.js";
@@ -97,6 +98,8 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
       // rail (a SWIFT payee given a local beneficiary since) is a change of terms; nothing is converted or paid.
       const payee = payeeReason(db, t);
       if (payee) throw new Error(payee);
+      // And the release rules (src/executors/releaseGate.ts): the account and the amount through payoutInputs.
+      releasedPayout(db, t, sha);
       // Another payout for the same invoice (an older proposal approved elsewhere): stop before any conversion.
       // The bill as issued and a negotiation's agreed invoice of it are one bill (red team, runner finding 2).
       const other = otherPayoutForBill(db, t, sha);

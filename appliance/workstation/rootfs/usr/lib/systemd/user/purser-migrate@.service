@@ -1,0 +1,5 @@
+[Unit]
+Description=Purser: import %i from Windows, read-only
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-migrate %i

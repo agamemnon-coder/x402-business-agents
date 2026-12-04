@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Move from Windows
+Comment=Documents, bookmarks and Wi-Fi from Windows, read-only
+Exec=/usr/libexec/purser/purser-app migrate
+Icon=os.purser.Migrate
+Terminal=false
+Categories=System;Utility;
+Keywords=windows;migrate;import;bitlocker;
+StartupWMClass=os.purser.Migrate
+X-GNOME-UsesNotifications=false

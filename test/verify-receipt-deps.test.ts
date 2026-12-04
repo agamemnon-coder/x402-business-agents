@@ -21,10 +21,19 @@ describe("dependencies of the offline verifiers", () => {
   });
 
   it("the checkpoint and manifest code loads ML-DSA-65 lazily: never a static import", async () => {
-    for (const entry of ["src/audit/checkpoint.ts", "src/audit/pack.ts", "src/cli/verifyAudit.ts"]) {
+    for (const entry of ["src/audit/checkpoint.ts", "src/audit/pack.ts", "src/cli/verifyAudit.ts", "src/proof/bundleSignature.ts", "src/cli/verifyBundle.ts"]) {
       const pq = (await externals(entry)).filter((i) => i.path.startsWith("@noble/post-quantum"));
       expect(pq.length, entry).toBeGreaterThan(0);
       expect(pq.map((i) => i.kind), entry).toEqual(pq.map(() => "dynamic-import"));
     }
+  });
+
+  // 4 Dec: Purser's signature on a proof bundle is Ed25519 + ML-DSA-65. The /verify page's checks are plain JavaScript
+  // (PROOF_VERIFY_JS, WebCrypto only): they check the Ed25519 half and say the ML-DSA-65 half was NOT checked; the
+  // library is never in the page's script.
+  it("the /verify page's checks import nothing: plain WebCrypto only, no ML-DSA-65 library", async () => {
+    expect(await externals("src/proof/bundle.ts")).toEqual([]);
+    const { PROOF_VERIFY_JS } = await import("../src/proof/bundle.js");
+    expect(PROOF_VERIFY_JS).not.toMatch(/\bimport\b|\brequire\(|noble|ml_dsa/);
   });
 });

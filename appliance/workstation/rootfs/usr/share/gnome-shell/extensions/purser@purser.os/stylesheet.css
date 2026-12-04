@@ -1,0 +1,15 @@
+/* Purser OS Workstation top bar: the indicator and the companion, in the Purser palette. */
+.purser-indicator { spacing: 6px; }
+.purser-dot { width: 8px; height: 8px; border-radius: 4px; background-color: #94a3b8; }
+.purser-dot.ok { background-color: #34d399; }
+.purser-dot.attention { background-color: #f5b544; }
+.purser-dot.alert { background-color: #f87171; }
+.purser-badge { font-size: 10px; font-weight: 700; color: #05070d; background-color: #f5b544; border-radius: 8px; padding: 0 5px; min-width: 10px; text-align: center; }
+.purser-pet { padding: 0 4px; }
+.purser-row-label { color: #a3aec4; min-width: 140px; }
+.purser-row-value { font-weight: 600; }
+.purser-row-value.ok { color: #34d399; }
+.purser-row-value.warn { color: #f5b544; }
+.purser-row-value.bad { color: #f87171; }
+.purser-row-value.off { color: #94a3b8; }
+.purser-says { color: #a3aec4; font-style: italic; }

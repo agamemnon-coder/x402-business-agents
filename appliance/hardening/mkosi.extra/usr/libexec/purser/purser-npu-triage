@@ -1,0 +1,117 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: MIT
+# The local triage model's runner (purser-npu-triage@.service, socket-activated, one connection each; user purser-ai,
+# no network, no TPM, no credentials). One JSON line in ({"v":1,"text":...}), one out: the three label scores, or a
+# refusal. OpenVINO (python3-openvino, Fedora) compiles the model for the NPU when OpenVINO lists one, else the CPU.
+# The model is a sequence classifier exported to OpenVINO IR (model.xml/.bin) with a BERT WordPiece vocab.txt, in
+# /var/lib/purser/npu/model/, pinned by SHA-256 (over model.xml, model.bin, vocab.txt, in that order) in
+# /var/lib/purser/npu/model.sha256: anything else is refused. appliance/hardening/src/npu.ts reads the answer as
+# advice only.
+import hashlib
+import json
+import sys
+import unicodedata
+
+MODEL = "/var/lib/purser/npu/model"
+PIN = "/var/lib/purser/npu/model.sha256"
+MAX_TOKENS = 128
+
+
+def reply(obj):
+    sys.stdout.write(json.dumps(obj, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+    sys.exit(0)
+
+
+def wordpiece(text, vocab):
+    text = unicodedata.normalize("NFD", text.lower())
+    text = "".join(c for c in text if unicodedata.category(c) != "Mn")
+    words, cur = [], ""
+    for ch in text:
+        if ch.isspace():
+            if cur:
+                words.append(cur)
+            cur = ""
+        elif unicodedata.category(ch).startswith("P") or ch in "$+<=>^`|~":
+            if cur:
+                words.append(cur)
+            words.append(ch)
+            cur = ""
+        else:
+            cur += ch
+    if cur:
+        words.append(cur)
+    ids = [vocab["[CLS]"]]
+    for w in words:
+        start, pieces = 0, []
+        while start < len(w):
+            end, piece = len(w), None
+            while start < end:
+                sub = ("##" if start > 0 else "") + w[start:end]
+                if sub in vocab:
+                    piece = vocab[sub]
+                    break
+                end -= 1
+            if piece is None:
+                pieces = [vocab["[UNK]"]]
+                break
+            pieces.append(piece)
+            start = end
+        ids.extend(pieces)
+        if len(ids) >= MAX_TOKENS - 1:
+            break
+    return ids[: MAX_TOKENS - 1] + [vocab["[SEP]"]]
+
+
+def main():
+    try:
+        req = json.loads(sys.stdin.readline(8192))
+        text = req["text"]
+        assert req.get("v") == 1 and isinstance(text, str) and len(text) <= 2000
+    except Exception:  # noqa: BLE001
+        reply({"v": 1, "error": "bad_input"})
+    try:
+        pin = open(PIN).read().strip()
+        h = hashlib.sha256()
+        for f in ("model.xml", "model.bin", "vocab.txt"):
+            with open(f"{MODEL}/{f}", "rb") as fh:
+                h.update(fh.read())
+    except OSError:
+        reply({"v": 1, "error": "no_model"})
+    if h.hexdigest() != pin:
+        reply({"v": 1, "error": "model_mismatch"})
+    try:
+        import numpy as np
+        import openvino as ov
+        vocab = {t.rstrip("\n"): i for i, t in enumerate(open(f"{MODEL}/vocab.txt", encoding="utf-8"))}
+        ids = wordpiece(text, vocab)
+        core = ov.Core()
+        device = "NPU" if "NPU" in core.available_devices else "CPU"
+        model = core.read_model(f"{MODEL}/model.xml")
+        # The NPU compiles static shapes only: one fixed sequence length.
+        model.reshape({p.get_any_name(): [1, MAX_TOKENS] for p in model.inputs})
+        compiled = core.compile_model(model, device)
+        pad = MAX_TOKENS - len(ids)
+        feed = {}
+        for p in compiled.inputs:
+            n = p.get_any_name()
+            if "mask" in n:
+                feed[n] = np.array([[1] * len(ids) + [0] * pad], dtype=np.int64)
+            elif "type" in n:
+                feed[n] = np.zeros((1, MAX_TOKENS), dtype=np.int64)
+            else:
+                feed[n] = np.array([ids + [0] * pad], dtype=np.int64)
+        logits = compiled(feed)[compiled.outputs[0]][0].astype("float64")
+        if logits.shape[0] != 3:
+            reply({"v": 1, "error": "model_mismatch"})
+        e = np.exp(logits - logits.max())
+        scores = (e / e.sum()).tolist()
+        reply({"v": 1, "device": device, "model_sha256": pin, "scores": [round(s, 6) for s in scores]})
+    except SystemExit:
+        raise
+    except Exception:  # noqa: BLE001
+        reply({"v": 1, "error": "failed"})
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Install a new appliance version from a release directory (normally the owner's USB stick), A/B, verified first.
+#
+#   run0 purser-update /run/media/operator/PURSER/purser-appliance_2026.12.18.1
+#
+# Before anything is written, every check of purser-update-verify must pass on the staging copy: the SLH-DSA-SHA2-192s
+# release signature (FIPS 205) over SHA256SUMS under the key inside this verity-protected image, every file's
+# SHA-256, a release manifest, and no rollback (newer than the running version and not older than the highest version
+# this machine ever blessed). Then systemd-sysupdate writes the inactive slot (UKI + /usr + verity + verity signature)
+# from that read-only staging copy in RAM. At the next boot the firmware checks the UKI's Secure Boot signature and the
+# initrd checks the /usr verity signature (classical, RSA): an image must carry both kinds to boot. The new UKI boots
+# with 3 tries (TriesLeft=3): purser-boot-check and purser-health-check must pass before boot-complete.target, or the
+# try is not blessed, the machine reboots, and after the third failed try systemd-boot boots the previous version.
+set -euo pipefail
+
+die() { printf 'purser-update: REFUSED: %s\n' "$*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "run as root (run0 purser-update <dir>)"
+src="${1:?usage: purser-update <release directory>}"
+[ -f "$src/SHA256SUMS" ] || die "$src/SHA256SUMS is missing"
+[ -f "$src/SHA256SUMS.slh-dsa.sig" ] || die "$src/SHA256SUMS.slh-dsa.sig is missing (made by appliance/scripts/sign-release.sh)"
+
+stage=/run/purser-update/staging
+umount /run/purser-update 2>/dev/null || true
+rm -rf /run/purser-update
+install -d -m 0700 /run/purser-update
+mount -t tmpfs -o mode=0700,size=16G tmpfs /run/purser-update
+install -d -m 0700 "$stage"
+
+# Copy first, verify the copy: what is verified is what is installed (the stick cannot change it in between).
+cp --no-preserve=all -- "$src/SHA256SUMS" "$src/SHA256SUMS.slh-dsa.sig" "$stage/"
+awk '{print $2}' "$stage/SHA256SUMS" | while read -r f; do
+    case "$f" in */*|.*|"") die "SHA256SUMS names '$f': only plain file names are allowed" ;; esac
+    cp --no-preserve=all -- "$src/$f" "$stage/$f"
+done
+
+chmod -R a-w "$stage"
+new="$(/usr/libexec/purser/purser-update-verify "$stage")" || die "the release did not pass its checks (above); nothing was written"
+cur="$(sed -n 's/^IMAGE_VERSION=//p' /usr/lib/os-release | tr -d '"')"
+systemd-sysupdate --definitions=/usr/lib/sysupdate.d update "$new"
+echo "purser-update: $new is installed in the inactive slot. Reboot to use it (systemctl reboot); if it fails its"
+echo "boot checks three times, systemd-boot returns to $cur by itself."

@@ -5,6 +5,7 @@ import { ALONE_CAP_HELD, aloneCapRefusal } from "./aloneCap.js";
 import { confirmationRefusal } from "./confirmationGate.js";
 import { approvalHashOf } from "../metal/ownersExecute.js";
 import type { Json } from "@metalntwx/metal-pay/mandates";
+import { guardHoldRefusal } from "./guardHold.js";
 import { audit, type Actor } from "../audit/log.js";
 import { auditChainRefusal } from "../audit/intact.js";
 import { checkpointRefusal } from "../audit/checkpointer.js";
@@ -25,9 +26,10 @@ import { SPLIT_DAYS } from "../config/checkNumbers.js";
 import { fromCents } from "../lib/money.js";
 import { aloneLimitInForce, sourceWords } from "./aloneLimit.js";
 import { aloneGate } from "./aloneGate.js";
-import { ANOMALY_HELD, anomalyReasons } from "./anomaly.js";
+import { ANOMALY_HELD, ANOMALY_SCORED, anomalyCodes, anomalyReasons, anomalyScore } from "./anomaly.js";
 import { twoPeopleWhy, withTwoPeople } from "./usualAmount.js";
 import { ALONE_KINDS, approvalSignatureRefusal, POLICY_METHOD, WITHIN_LIMIT } from "./signedApproval.js";
+import { notaryRefusal } from "../notary/guard.js";
 import { requestedInside } from "../engine/requestedBy.js";
 import { blockedApprovals, recordBlocked } from "./blocked.js";
 import { payeeCheckRefusal } from "./payeeCheck.js";
@@ -35,6 +37,17 @@ import { personName, samePerson } from "../lib/personName.js";
 import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldownRefusal, signedBatchOf, windowToRecord } from "./cooldown.js";
 import { CANARY_CHECKED_AT_CREATE, canaryHold, canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
 import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
+import { learnedRefusal } from "../learning/guard.js";
+import { SECURE_TIME_REQUIRED, secureTimeRefusal, secureTimes } from "../time/secureClock.js";
+import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
+import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine.js";
+import { BANK_KEY_REFUSED, bankKeyRefusal, bankKeyResumeRefusal } from "../bankkey/vault.js";
+import { coolingRefusal } from "./payeeCooling.js";
+import { callbackRefusal } from "./callbackVerify.js";
+import { VOP_HELD, vopHold } from "./vop.js";
+import { ANOMALY_MODEL_HELD, anomalyModelHold } from "../fraudmodel/gate.js";
+import { FRAUD_INTEL_HELD, fraudIntelHold } from "../fraudintel/ledger.js";
+import { mandateChainGate } from "../ap2/gate.js";
 
 export type ProposalStatus =
   | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "SUPERSEDED"
@@ -208,13 +221,20 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
       const expected = args.decision === "APPROVED" ? approvalHashOf(p) : rejectionSha256(p.terms_sha256);
       if (args.signedSha256 !== expected) throw new Error(`the passkey signed other terms than ${p.proposal_id}'s`);
     }
-    if (expireIfDue(db, p, now)) {
+    // 4 Dec (secure time, src/time/secureClock.ts): never earlier than a verified floor, so a clock set back revives nothing.
+    if (expireIfDue(db, p, secureTimes(db, now).expiry)) {
       // A decision that arrives after the terms ran out records who tried, and approves nothing.
       audit(db, "human", "approval.too_late", p.proposal_id,
         { terms_sha256: p.terms_sha256, approver: args.approver, method: args.method, expires_at: p.expires_at, ...(passkey ? { passkey } : {}) }, now);
       return "EXPIRED";
     }
     if (!prefixMatches(p.terms_sha256, args.typedPrefix)) throw new Error("typed prefix does not match the terms hash");
+    // A learned suggestion that loosens the policy (posture review, 4 Dec; src/learning/guard.ts): not inside its
+    // cooling-off, and only by the CFO's passkey. A rejection is never held back.
+    if (args.decision === "APPROVED") {
+      const learned = learnedRefusal(p as ProposalRow & { created_at: string }, args.method, now);
+      if (learned) throw new Error(learned);
+    }
     // A batch approves only if every line is exactly what was signed and still waits; one changed line refuses it all.
     if (p.kind === BATCH_KIND && args.decision === "APPROVED") verifyBatch(db, p, now);
     const alternative = args.decision === "APPROVED" ? approvedAlternative(db, p) : null;
@@ -371,7 +391,31 @@ export function approveWithinLimit(db: DB, args: { proposalId: string; limit: { 
     const odd = anomalyReasons(db, p, now);
     if (odd.length) {
       audit(db, "system", ANOMALY_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reasons: odd.map((r) => r.slice(0, 300)) }, now);
+      const codes = anomalyCodes(odd);
+      audit(db, "system", ANOMALY_SCORED, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, codes, score: anomalyScore(codes), scorer: "rules" }, now);
       return no(`${p.proposal_id}: ${odd.join("; ")}`, "anomaly");
+    }
+    // Shared fraud intelligence (src/fraudintel/ledger.ts, 4 Dec): a payee another participant reported (a match recorded
+    // for these exact terms) is never paid alone; with fraud_intel.check on, neither is a payment with no completed check.
+    // It only holds: the CFO sees why and decides with the passkey, as for any payment.
+    const reported = fraudIntelHold(db, p);
+    if (reported) {
+      audit(db, "system", FRAUD_INTEL_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: reported.slice(0, 300) }, now);
+      return no(`${p.proposal_id}: ${reported}`, "fraud_intel");
+    }
+    // docs/security/fraud-defense.md: Verification of Payee before a first payment to an account or after a change
+    // (src/policy/vop.ts; payee.vop, off by default): a close match (the bank's name shown), a no match, no answer, or
+    // (by policy) "not possible" goes to the CFO. And the company's own anomaly model (src/fraudmodel/; fraud.anomaly_model,
+    // off by default): a score above its threshold goes to the CFO with its reasons. Both only hold; neither approves.
+    const vop = vopHold(db, p, now);
+    if (vop) {
+      audit(db, "system", VOP_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: vop.slice(0, 300) }, now);
+      return no(`${p.proposal_id}: ${vop}`, "vop");
+    }
+    const model = anomalyModelHold(db, p, now);
+    if (model) {
+      audit(db, "system", ANOMALY_MODEL_HELD, p.proposal_id, { proposal_id: p.proposal_id, agent: args.agent, reason: model.slice(0, 300) }, now);
+      return no(`${p.proposal_id}: ${model}`, "anomaly_model");
     }
     const policy = policyVersion(db, now);
     const approver = "Purser's code";
@@ -417,7 +461,7 @@ function aloneToPayee(db: DB, self: string, terms: PaymentTerms, currency: strin
 }
 
 /** Why code did not approve a payment alone; `code` names the governance rule when one refused (task mandate, token, anomaly). */
-export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" };
+export type WithinLimitRefusal = { ok: false; reason: string; code?: "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" };
 
 /**
  * The lines of a batch the CFO just decided: each line's own proposal gets the same decision, recorded against its own
@@ -476,15 +520,25 @@ export const resuming = {
 };
 
 export function beginExecution<T extends Terms>(db: DB, proposalId: string, preconditions: (terms: T) => void = () => {}, now = new Date()): T {
+  // 4 Dec (secure time, src/time/secureClock.ts): expiry is judged on the later of this clock and the verified floor, a
+  // wait (the cancel window, a payee's cooling-off) on the earlier of this clock and the verified ceiling, so a clock
+  // set back revives no expired approval and a clock set forward ends no wait early.
+  const clock = secureTimes(db, now);
   // Expiry is committed on its own, so the EXPIRED status survives the error thrown below.
   const expired = db.transaction(() => {
     const row = get(db, proposalId);
     // The expiry the CFO signed is the one inside the terms. The column is a copy the hash does not cover, so the
     // earlier of the two counts: pushing the column out buys no time (zero-trust matrix, 12 November).
     const p = { ...row, expires_at: signedExpiry(row) };
-    return (p.status === "APPROVED" || p.status === "FAILED") && Date.parse(p.expires_at) <= now.getTime() ? (expireIfDue(db, p, now), p.expires_at) : null;
+    return (p.status === "APPROVED" || p.status === "FAILED") && Date.parse(p.expires_at) <= clock.expiry.getTime() ? (expireIfDue(db, p, clock.expiry), p.expires_at) : null;
   }).immediate();
   if (expired) throw new Error(`${proposalId} expired at ${expired}; approval void`);
+  // With time.secure_required on, nothing begins without a fresh Roughtime quorum (fail closed). A wait, not a block: a
+  // restart's resume is not a new execution and goes on. 4 Dec review (B1): a policy change that only tightens (the
+  // emergency stop, a pause, a lower limit) moves no money and must still work in an incident, as at the audit-chain and
+  // checkpoint gates below; and the CFO's passkey may switch secure time off when no quorum can be had (secureTimeExempt).
+  const untimed = (get(db, proposalId).status === "EXECUTING" && resuming.has(db, proposalId)) || secureTimeExempt(db, get(db, proposalId)) ? null : secureTimeRefusal(db);
+  if (untimed) throw new Error(`${proposalId}: ${untimed}`);
   // 19 Nov, fourth round (red team rewrite-history): nothing the CFO approved runs on an audit log that no longer
   // verifies, except a policy change (the emergency stop, a pause, a limit), which moves no money and must still work
   // in an incident. A restart's resume is not a new execution: it was checked when it began.
@@ -521,6 +575,23 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
     recordBlocked(db, proposalId, canary, now);
     throw new Error(`${proposalId}: ${canary}`);
   }
+  // Sentinel Guard (src/policy/guardHold.ts, docs/security/sentinel-guard.md): a payment the guard held, or one to a payee
+  // it froze, never begins. Only tightening: a policy change is never held (the CFO's stop, pause and the undo of a
+  // guard restriction must run in an incident), and a restart's resume is not a new execution (its payout row may be
+  // at the bank: it settles by lookup, invariant 3). Recorded and committed on its own, as a canary refusal is.
+  const guardHeld = db.transaction(() => {
+    const p = get(db, proposalId);
+    if (p.status === "EXECUTING" && resuming.has(db, proposalId)) return null;
+    let t: unknown;
+    try { t = JSON.parse(p.terms_json); } catch { return null; }
+    const why = guardHoldRefusal(db, proposalId, t);
+    if (why) audit(db, "system", "execution.guard_held", proposalId, { reason: why }, now);
+    return why;
+  }).immediate();
+  if (guardHeld) {
+    recordBlocked(db, proposalId, guardHeld, now);
+    throw new Error(`${proposalId}: ${guardHeld}`);
+  }
   // Outside audit 1.4: with a checkpoint key configured, the ledger must also match its latest signed checkpoint
   // (src/audit/checkpointer.ts). A policy change that only tightens (the emergency stop, a pause, a lower limit) still
   // runs in an incident; one that loosens anything is checked, its chain included. Checked outside a transaction, so
@@ -528,11 +599,9 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   const unanchored = (() => {
     const p = get(db, proposalId);
     if (p.status === "EXECUTING" && resuming.has(db, proposalId)) return null;
-    const t = JSON.parse(p.terms_json) as { kind?: unknown; changes?: unknown };
+    const t = JSON.parse(p.terms_json) as { kind?: unknown };
     if (t.kind !== "policy_change") return checkpointRefusal(db, "payment", now);
-    const changes = Array.isArray(t.changes) ? (t.changes as { key?: unknown; from?: unknown; to?: unknown }[]) : [];
-    const looser = changes.some((c) => loosens({ key: String(c?.key ?? ""), from: String(c?.from ?? ""), to: String(c?.to ?? "") }));
-    return looser ? checkpointRefusal(db, "policy change", now) : null;
+    return onlyTightens(p.terms_json) ? null : checkpointRefusal(db, "policy change", now);
   })();
   if (unanchored) throw new Error(`${proposalId}: ${unanchored}`);
   // The hub gate (src/hub/gate.ts), an extra gate on top of every check below, never instead of one; off unless
@@ -550,7 +619,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   // 30 Nov (layer 4): an approved payment in the CFO's cancel window (src/policy/cooldown.ts) does not run before it
   // ends. A wait, not a block: nothing is recorded, and the runner's tick or the engine runs it once the window is over.
   // Asked again inside the write lock below.
-  const waiting = get(db, proposalId).status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;
+  const waiting = get(db, proposalId).status === "APPROVED" ? cooldownRefusal(db, proposalId, clock.waiting) : null;
   if (waiting) throw new Error(waiting);
   // Outside audit 2.1: a refusal below of a proposal that is APPROVED (the hash, the signature, the executor's own
   // preconditions: the EUR floor, a hold, a changed payee) is recorded with its reason and time (src/policy/blocked.ts),
@@ -560,7 +629,9 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   try {
     run = guard();
   } catch (e) {
-    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
+    // A missing second confirmation is a wait too (it comes from the second device), not a block; so is a missing
+    // measured-engine release (the engine attests, and it runs), and a missing bank-key release (the notaries answer).
+    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`) && !(e as Error).message.includes(`: ${SECOND_CHANNEL_REFUSED}:`) && !(e as Error).message.includes(`: ${MEASURED_ENGINE_REFUSED}:`) && !(e as Error).message.includes(`: ${BANK_KEY_REFUSED}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
     throw e;
   }
   if ("unsigned" in run) {
@@ -586,7 +657,9 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // terms. The stored passkey signatures behind it must verify, here, over these exact terms (or, for a payment code
         // approved within the limit to pay alone, its record and the limit it stood on: src/policy/signedApproval.ts). The
         // refusal is recorded and committed, as a ledger-tamper refusal is, and nothing moves to EXECUTING.
-        const unsigned = approvalSignatureRefusal(db, proposalId);
+        // 4 Dec: above the first tier of the company's notary policy, the co-signatures of enough distinct approval
+        // notaries over exactly these terms too (src/notary/guard.ts; off unless the company adopted a notary policy).
+        const unsigned = approvalSignatureRefusal(db, proposalId) ?? notaryRefusal(db, proposalId, now);
         if (unsigned) {
           audit(db, "system", REFUSED_UNSIGNED, proposalId, { reason: unsigned.slice(0, 400), terms_sha256: recomputed }, now);
           return { unsigned };
@@ -594,13 +667,42 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // Again inside the write lock, so nothing can change between the gate and the transition.
         const why = hubGateRefusal(db, p, now);
         if (why) throw new Error(why);
-        const wait = p.status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;
+        const wait = p.status === "APPROVED" ? cooldownRefusal(db, proposalId, clock.waiting) : null;
         if (wait) throw new Error(wait);
         // v1.7.0: terms v2 carry the payee check the CFO signed; a no_match, or one older than the policy allows, never
         // runs (src/policy/payeeCheck.ts). v1 terms carry none and run as before.
         const payee = payeeCheckRefusal(db, terms, now);
         if (payee) throw new Error(`${proposalId}: ${payee}`);
+        // 4 Dec (docs/security/payment-controls.md): at or above the company's threshold, a second confirmation over
+        // another channel, re-verified here over these exact terms (src/policy/secondChannel.ts); and no payment above
+        // the small amount to a payee account still cooling off after it was added or changed (src/policy/payeeCooling.ts).
+        const second = secondChannelRefusal(db, proposalId);
+        if (second) throw new Error(`${proposalId}: ${second}`);
+        // 4 Dec (docs/security/confidential-engine.md): with the company's measured engine on, a payment that moves money
+        // out runs only on a release to an engine instance that attested the reviewed image for exactly these terms
+        // (src/policy/measuredEngine.ts); off by default.
+        const measured = measuredEngineRefusal(db, proposalId, recomputed, now);
+        if (measured) throw new Error(`${proposalId}: ${measured}`);
+        // The bank-key quorum (docs/security/bank-key-quorum.md): with it on, an Airwallex payout runs only on a release
+        // of the bank key by the notary quorum for exactly these terms, recent, used once (src/bankkey/vault.ts).
+        const keyed = bankKeyRefusal(db, proposalId, recomputed, now);
+        if (keyed) throw new Error(`${proposalId}: ${keyed}`);
+        const cooling = coolingRefusal(db, terms as unknown as Record<string, unknown>, clock.waiting);
+        if (cooling) throw new Error(`${proposalId}: ${cooling}`);
+        // docs/security/fraud-defense.md: a new or changed payee account is paid nothing until a person's call-back on a
+        // contact from before the change verifies (src/policy/callbackVerify.ts; payee.callback_verify, off by default),
+        // and never while a supplier's denial on its known contact stands.
+        const callback = callbackRefusal(db, terms as unknown as Record<string, unknown>);
+        if (callback) throw new Error(`${proposalId}: ${callback}`);
+        // 4 Dec (AP2, docs/security/agent-attestation.md): with the company's approval.mandate_chain on, a payment runs
+        // only when its mandate chain verifies here: the agent's attested capability, its intent, Purser's checkout and
+        // payment mandates over exactly these terms, and the CFO's passkey over them (src/ap2/gate.ts; off by default).
+        const chain = mandateChainGate(db, proposalId, String(terms.kind), now);
+        if (chain) throw new Error(`${proposalId}: ${chain}`);
       }
+      // A resume never runs a payout under the bank-key quorum on this host's own key (src/bankkey/vault.ts).
+      const unkeyed = resume ? bankKeyResumeRefusal(db, proposalId) : null;
+      if (unkeyed) throw new Error(`${proposalId}: ${unkeyed}`);
       preconditions(terms);
       if (resume) return { terms };
       transition(db, proposalId, p.status, "EXECUTING");
@@ -610,12 +712,43 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   }
 }
 
+/**
+ * Whether stored terms are a policy change that only tightens: kind policy_change (inside the hashed terms), and no
+ * change loosens anything (src/policy/loosens.ts; an unreadable change loosens, fail closed). Unreadable terms: no.
+ */
+export function onlyTightens(termsJson: string): boolean {
+  let t: { kind?: unknown; changes?: unknown };
+  try { t = JSON.parse(termsJson) as typeof t; } catch { return false; }
+  if (t.kind !== "policy_change") return false;
+  const changes = Array.isArray(t.changes) ? (t.changes as { key?: unknown; from?: unknown; to?: unknown }[]) : [];
+  return !changes.some((c) => loosens({ key: String(c?.key ?? ""), from: String(c?.from ?? ""), to: String(c?.to ?? "") }));
+}
+
 /** The audit row of an execution refused because no verifying signature stands behind its approval (finding 1). */
 export const REFUSED_UNSIGNED = "execution.refused_unsigned";
 /** The error the execution guard throws for it. */
 export const unsignedRefusal = (reason: string) => `execution_refused_unsigned: ${reason}; no money moves on it`;
 
 /** When a proposal runs out: the expiry in its terms (the one the hash covers), or the column's when that is earlier or the terms cannot be read. */
+/**
+ * Whether a proposal may begin without a verified time though time.secure_required is on (4 Dec review, B1): a policy
+ * change, by the kind the CFO signed, none of whose changes loosens the policy (the emergency stop, a pause, a lower
+ * limit); or one whose only loosening is switching secure time itself off, approved with a passkey, whose signature over
+ * these exact terms the guard below verifies like any other (a typed approval never qualifies). Anything else loosening,
+ * a resume among them, and every payment, still waits for a quorum.
+ */
+function secureTimeExempt(db: DB, p: ProposalRow): boolean {
+  let t: { kind?: unknown; changes?: unknown };
+  try { t = JSON.parse(p.terms_json) as typeof t; } catch { return false; }
+  if (t.kind !== "policy_change" || !Array.isArray(t.changes) || t.changes.length === 0) return false;
+  const changes = (t.changes as { key?: unknown; from?: unknown; to?: unknown }[]).map((c) => ({ key: String(c?.key ?? ""), from: String(c?.from ?? ""), to: String(c?.to ?? "") }));
+  const looser = changes.filter((c) => loosens(c));
+  if (looser.length === 0) return true;
+  if (!looser.every((c) => c.key === SECURE_TIME_REQUIRED && c.from === "on" && c.to === "off")) return false;
+  const a = db.prepare("SELECT method FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(p.proposal_id) as { method: string } | undefined;
+  return a?.method === "passkey";
+}
+
 function signedExpiry(p: Pick<ProposalRow, "terms_json" | "expires_at">): string {
   let inTerms: unknown;
   try { inTerms = (JSON.parse(p.terms_json) as { expires_at?: unknown }).expires_at; } catch { return p.expires_at; }
@@ -725,7 +858,9 @@ export function signedTerms<T extends Terms>(db: DB, proposalId: string): { ok: 
 }
 
 /** Marks every proposal whose time ran out as EXPIRED, so no list shows it as still waiting. */
-export function expireDue(db: DB, now = new Date()): string[] {
+export function expireDue(db: DB, local = new Date()): string[] {
+  // 4 Dec: never earlier than the verified floor (src/time/secureClock.ts).
+  const now = secureTimes(db, local).expiry;
   // Timestamps are compared as instants, not strings: "…00Z" and "…00.000Z" are the same moment.
   const due = (db.prepare("SELECT * FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED')").all() as ProposalRow[])
     .filter((p) => Date.parse(p.expires_at) <= now.getTime());

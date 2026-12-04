@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# The uplink (Wi-Fi via iwd, or a USB-C Ethernet adapter): an address by DHCP and nothing else from it. DNS, NTP and
+# all traffic go through the tunnel (the firewall allows nothing else out); the network's own DNS is ignored.
+[Match]
+Type=wlan ether
+Name=!wg0
+
+[Network]
+DHCP=yes
+IPv6AcceptRA=yes
+LLMNR=no
+MulticastDNS=no
+LinkLocalAddressing=ipv6
+
+[DHCPv4]
+UseDNS=no
+UseNTP=no
+UseHostname=no
+UseDomains=no
+
+[IPv6AcceptRA]
+UseDNS=no
+UseDomains=no

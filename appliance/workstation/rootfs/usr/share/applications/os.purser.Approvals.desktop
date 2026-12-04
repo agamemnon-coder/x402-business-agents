@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Approvals
+Comment=Payments waiting for the CFO, approved on the vault's own screen
+Exec=/usr/libexec/purser/purser-app approvals
+Icon=os.purser.Approvals
+Terminal=false
+Categories=Office;Finance;
+Keywords=approve;payment;vault;cfo;
+StartupWMClass=os.purser.Approvals
+X-GNOME-UsesNotifications=true

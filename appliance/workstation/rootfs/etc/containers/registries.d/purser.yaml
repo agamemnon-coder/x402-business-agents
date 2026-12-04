@@ -1,0 +1,3 @@
+docker:
+  ghcr.io/agamemnon-coder/purser-os-workstation:
+    use-sigstore-attachments: true

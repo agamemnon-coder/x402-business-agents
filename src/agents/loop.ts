@@ -10,7 +10,8 @@ import { z } from "zod";
 import { audit, type Actor } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
 import { callCostMicros, costMicrosAtWorst, PRICES, type Usage } from "../claude/pricing.js";
-import { isStandIn, unexpectedModel } from "../claude/models.js";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { EVALUATED_MODELS, isStandIn, modelRefused, modelsFor, unexpectedModel } from "../claude/models.js";
 import { requestFingerprint, runningCommit, type RequestFingerprint } from "../claude/fingerprint.js";
 import "../lib/codeCommit.js";
 import { sha256Hex } from "../lib/terms.js";
@@ -21,6 +22,7 @@ import { parseOrigin, withOrigin } from "../provenance/origin.js";
 import { canaryIn, canaryInText, documentOf, tripCanary } from "../policy/canary.js";
 import { toolRefusal } from "../policy/principals.js";
 import { apiInputSchema } from "./toolSchema.js";
+import { forbiddenTools, separationGate } from "../agentSeparation/capabilities.js";
 
 export interface ToolResult {
   /** What Claude reads back. */
@@ -92,6 +94,37 @@ export interface AgentSpec {
    * model, or from a model other than spec.model (a dated alias of it passes), is not used: claude.model_unexpected, and the run ends unavailable.
    */
   evaluatedModels?: readonly string[];
+  /**
+   * The job this run does, as docs/evals/manifest.json names it (coder, schedule, timing, rails, decline…), when the
+   * agent does more than one; else the agent's own name is its role. It runs only on a model that job's eval measured
+   * (src/claude/models.ts ROLE_MODELS), unless evaluatedModels names another list.
+   */
+  role?: string;
+  /**
+   * Whether the prompt carries untrusted text (an invoice's words, a PDF, an email or webhook body): capability
+   * separation (src/agentSeparation/capabilities.ts, docs/security/agent-separation.md). true: the run is quarantined,
+   * it is never handed a tool that acts, and every call is checked against its role. false: the caller states the
+   * prompt holds typed fields and handles only (a planner). Absent: the agent's own role decides (AGENT_ROLES), and an
+   * agent with none is left to least privilege alone.
+   */
+  sawUntrusted?: boolean;
+}
+
+/** The audit event of a run or a call refused by capability separation. */
+export const CAPABILITY_REFUSED = "agent.capability_refused";
+
+const measuring = new AsyncLocalStorage<readonly string[]>();
+/**
+ * An eval that measures agents on models other than their roles' (npm run agent-evals -- --models haiku,sonnet,opus):
+ * the runs it starts from here on may use any of `models` (each still current: a retired or unknown model is refused
+ * all the same). Only eval scripts call this; the product's runs are held to their roles' models.
+ */
+export function measureModels(models: readonly string[] = EVALUATED_MODELS): void {
+  measuring.enterWith(models);
+}
+/** The same for one call (tests): `fn` and what it starts may use any of `models`. */
+export function measuringModels<T>(models: readonly string[], fn: () => T): T {
+  return measuring.run(models, fn);
 }
 
 /** A failure worth one retry: rate limit, server error, timeout or a dropped connection. */
@@ -103,6 +136,9 @@ function transient(err: unknown): boolean {
 /** Cost caps per agent per hour and per run (the ledger), in micro-USD; an alert row at 80 %. */
 export const AGENT_HOURLY_CAP_MICROS: Record<string, number> = { sourcing: 300_000, support: 600_000, treasury: 1_500_000 };
 export const RUN_CAP_MICROS = 8_000_000;
+/** The most turns and the most output tokens a turn any run may ask for (the agents ask for at most 12 and 16,000). */
+export const AGENT_TURNS_CEILING = 16;
+export const AGENT_TOKENS_CEILING = 16_000;
 function overCap(db: DB, agent: string, nowMs: number): string | null {
   const since = new Date(nowMs - 3_600_000).toISOString();
   const sum = (where: string, ...args: string[]) => (db.prepare(`SELECT COALESCE(SUM(json_extract(payload_json, '$.cost_usd_micros')), 0) AS s FROM audit_log WHERE event = 'agent.run' ${where}`).get(...args) as { s: number }).s;
@@ -147,8 +183,9 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
   let turns = 0, costMicros = 0, model: string | null = null, text = "";
   // The prompt carries ledger text (a refusal reason, another agent's message): redacted like everything else.
   const prompt = redactSecrets(spec.prompt);
-  const maxTurns = spec.maxTurns ?? 8;
-  const maxTokens = spec.maxTokens ?? 16000;
+  // 4 Dec 2026 (AI-threat hardening, OWASP LLM10): a ceiling no spec can lift, whatever a caller sets.
+  const maxTurns = Math.min(spec.maxTurns ?? 8, AGENT_TURNS_CEILING);
+  const maxTokens = Math.min(spec.maxTokens ?? 16000, AGENT_TOKENS_CEILING);
   const effort = spec.effort ?? "medium";
   // The tools as sent; a schema the API's form cannot take is the loop's own error once a client is there, as before.
   let tools: Anthropic.Beta.BetaTool[] | null = null;
@@ -176,6 +213,27 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
     return run;
   };
   if (!client) return finish("unavailable", "no KIT11_ANTHROPIC_API_KEY");
+  // 4 Dec 2026 (AI-threat hardening, OWASP LLM03): a model that is retired, unknown or off the run's list is never asked,
+  // so never billed and never given the tools; the check after each answer (unexpectedModel, below) stays. A stand-in
+  // script built in code (markStandIn) is not a model: it is held to neither.
+  // The models this run may use: its own list (a benchmark's, a test's stand-in), else an eval's that is measuring
+  // models (measuringModels), else those its role's eval measured (src/claude/models.ts ROLE_MODELS, by spec.role,
+  // else by the agent).
+  const allowedModels = spec.evaluatedModels ?? measuring.getStore() ?? modelsFor(spec.role ?? String(spec.agent));
+  const refusedModel = isStandIn(client) ? null : modelRefused(spec.model, allowedModels);
+  if (refusedModel) {
+    audit(db, spec.agent, "claude.model_unexpected", spec.task, { agent: spec.agent, path: "agent", asked: spec.model.slice(0, 80), served: "none: refused before the call", request_id: null, run_id: runId, reason: refusedModel, cost_usd_micros: 0 });
+    return finish("unavailable", `model refused before the call: ${refusedModel}`);
+  }
+
+  // Capability separation: a model that has read untrusted text is never handed a tool that acts. Checked before the
+  // model is asked anything, so it never even sees such a tool; the call-by-call check below stays as a second line.
+  const gate = separationGate({ agent: String(spec.agent), ...(spec.role ? { job: spec.role } : {}), ...(spec.sawUntrusted === undefined ? {} : { sawUntrusted: spec.sawUntrusted }), tools: spec.tools.map((t) => t.name) });
+  const sepRole = gate.role;
+  if (gate.start) {
+    audit(db, spec.agent, CAPABILITY_REFUSED, spec.task, { agent: spec.agent, role: sepRole, stage: "start", tools: forbiddenTools(sepRole, spec.tools.map((t) => t.name)).map((t) => t.slice(0, 80)), run_id: runId });
+    return finish("unavailable", gate.start);
+  }
 
   const byName = new Map(spec.tools.map((t) => [t.name, t]));
   if (!tools) tools = spec.tools.map((t) => ({ name: t.name, description: t.description, strict: true, input_schema: apiInputSchema(t.input) as Anthropic.Beta.BetaTool.InputSchema }));
@@ -243,7 +301,7 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
     claudeCalls.push({ request_id: requestId, model: res.model, tokens: usage, ms: clock() - asked, cost_usd_micros: callCost, ...(retried ? { retried: true } : {}) });
     // The model that answered must be the evaluated model asked for: any other answer is not used (no tool runs on it).
     // A stand-in script built in code (markStandIn) answers under its own label, never a model's: not held to the list.
-    const unexpected = isStandIn(client) ? null : unexpectedModel(spec.model, res.model, spec.evaluatedModels);
+    const unexpected = isStandIn(client) ? null : unexpectedModel(spec.model, res.model, allowedModels);
     if (unexpected) {
       audit(db, spec.agent, "claude.model_unexpected", spec.task, { agent: spec.agent, path: "agent", asked: spec.model, served: res.model, request_id: requestId, run_id: runId, reason: unexpected, cost_usd_micros: callCost });
       return finish("unavailable", `model unexpected: ${unexpected}`);
@@ -288,11 +346,17 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       // Least privilege (src/policy/principals.ts AGENT_TOOLS): a tool not on the agent's list never runs, even when code
       // handed it over; the refusal is audited (principal.tool_refused).
       const denied = tool ? toolRefusal(db, spec.agent, use.name, { via: "agent loop", task: spec.task }) : null;
+      // Capability separation, call by call: the role the run has, the tool's class, and (for a quarantined run) no input to a lookup.
+      const sep = tool && !denied ? gate.call(use.name, use.input) : null;
+      if (sep) audit(db, spec.agent, CAPABILITY_REFUSED, spec.task, { agent: spec.agent, role: sepRole, stage: "call", tool: use.name.slice(0, 80), run_id: runId });
       if (!tool) {
         out = { text: `There is no tool called ${use.name}.`, blocked: "unknown tool" };
         error = true;
       } else if (denied) {
         out = { text: `${denied}; nothing was done`, blocked: "least privilege" };
+        error = true;
+      } else if (sep) {
+        out = { text: `${sep}; nothing was done`, blocked: "capability separation" };
         error = true;
       } else {
         const fits = tool.input.safeParse(use.input);

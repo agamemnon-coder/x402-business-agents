@@ -1,0 +1,10 @@
+[Unit]
+Description=Purser OS Workstation: Purser's own services' egress (nftables, beside firewalld)
+After=firewalld.service
+ConditionPathExists=/etc/purser/workstation/workstation.nft
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/purser/workstation/workstation.nft
+[Install]
+WantedBy=multi-user.target

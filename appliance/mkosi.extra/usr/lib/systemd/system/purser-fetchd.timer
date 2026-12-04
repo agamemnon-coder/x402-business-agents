@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# Every 5 minutes while an integration is on (settingsd enables and disables this timer).
+[Unit]
+Description=Purser OS fetch, every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

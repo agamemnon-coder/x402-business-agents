@@ -6,9 +6,10 @@ import { withBaseline } from "./baseHeaders.js";
 import { KEY_RENEWAL_HEADER, renewalNotice } from "./keyExpiry.js";
 import { z } from "zod";
 import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
+import { CODE_MANIFEST_PATH } from "../../src/codeTransparency/manifest.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -25,11 +26,13 @@ import { endSession, listSessions } from "./sessions.js";
 import { WriteConflict } from "./tenant.js";
 import { TenantDb } from "./tenant.js";
 import { closeTenant, eraseUser, exportTenant, offboardTenant, PrivacyRefused } from "./privacy.js";
-import { FieldKeyMissing } from "./sealedFields.js";
+import { FieldKeyMissing, moveToCustomerKey } from "./sealedFields.js";
+import { checkCustomerKey, CustomerKeyDowngrade, CustomerKeyRefused, CustomerKeyUnavailable, customerKeyOf, SetCustomerKey, setCustomerKey } from "./tenantKeys.js";
 import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedExportParts, signedLink, stageExport } from "./exports.js";
 import { consoleResponse } from "./console.js";
 import { qrSvg } from "./qr.js";
 import { logEvent } from "./log.js";
+import type { IntegrityKeys } from "./integrityKeys.js";
 import { auditRequest, TRY_SESSION_NO_ALARM, type Audit } from "./securityAudit.js";
 import { platformAdmin } from "./adminKeys.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms } from "./securityLog.js";
@@ -43,6 +46,9 @@ import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type
 import { NewSink, removeSink, setSink, SinkRefused, sinkOf, forwardEvidence } from "./evidenceSink.js";
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
 import type { EngineApi } from "./engine/api.js";
+import { probeWorkerTls } from "./tlsProbe.js";
+import { ChannelPinRefused, checkSyncChannel, PinBody, pinRunnerKey, REQUEST_HEADER as PQ_SYNC_HEADER, setSyncPqRequired, syncPqRequired } from "./syncChannel.js";
+import { ChannelRefusal } from "../../src/crypto/pqChannelAuth.js";
 import { ENGINE_BODIES, engineRoutes } from "./engine/routes.js";
 import { API_SCHEMAS, INTERNAL_TAGS, isInternal, operationIdOf, SDK_OPERATIONS, TAG_DESCRIPTIONS, tagOf } from "./apiSpec.js";
 import { mcpPublicAnswer, SERVER_VERSION } from "./claude/mcp.js";
@@ -84,6 +90,9 @@ import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
 import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
 import { billsCsv, connectionsCatalogue, CSV_FORMATS, type CsvFormat, eventsOf, journalsCsv, statusesBefore } from "./connections.js";
+import { centrePosture } from "./securityCentre.js";
+import { guardGate, guardView, undoGuard } from "./guard.js";
+import { runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySignals.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
 
@@ -170,6 +179,8 @@ export interface CloudEnv {
   engineJurisdiction?: Placement;
   /** The deployed Worker (cloud/src/worker.ts): the cooling-off's floor of 24 hours holds. Absent (tests, local runs): it does not. */
   production?: boolean;
+  /** Which integrity keys are unset where the engine runs (./integrityKeys.ts; never a value). Absent (tests, local runs): not known. */
+  integrity?: IntegrityKeys;
   /** Whether the daily counters behind GET /v1/stats are on (cloud/src/edge/stats.ts). Absent: /v1/stats answers 404. */
   edge?: { stats?: boolean };
   /**
@@ -188,6 +199,11 @@ export interface CloudEnv {
    */
   askModel?: AskModel;
   askSecrets?: readonly string[];
+  /**
+   * Sentinel Guard (./guard.ts): the model the owner set for its triage (GUARD_MODEL; the pinned default otherwise) and
+   * whether the triage may run (a key and GUARD_TRIAGE not "off"). The guard itself runs from the cron either way.
+   */
+  guard?: { model?: string; triage: boolean };
   /**
    * A company connects accounts it already has by OAuth (cloud/src/connect.ts, docs/real-customers.md): its Airwallex
    * account and its Moneybird administration. Absent (the default): the /v1/connect routes answer 404.
@@ -271,16 +287,33 @@ async function textBody(c: Ctx, types: readonly string[], maxBytes: number): Pro
 /** application/json, with any parameters (a charset), in any case; nothing else (not text/json, not application/jsonp). */
 export const isJsonType = (v: string | null): boolean => /^application\/json\s*(?:;|$)/i.test((v ?? "").trim());
 
-async function body<T>(c: Ctx, schema: z.ZodType<T>, maxBytes = 1_000_000): Promise<T> {
+/** The JSON body's text, as sent (a sync proof signs these bytes), after the type and size checks. */
+async function rawJson(c: Ctx, maxBytes: number): Promise<string> {
   if (!isJsonType(c.req.headers.get("content-type"))) throw new UnsupportedMediaType("send the body as JSON with Content-Type: application/json");
   const len = Number(c.req.headers.get("content-length") ?? 0);
   if (len > maxBytes) throw new BadRequest(`the body is larger than ${maxBytes} bytes`);
-  const text = await readCapped(c.req, maxBytes);
+  return readCapped(c.req, maxBytes);
+}
+
+async function body<T>(c: Ctx, schema: z.ZodType<T>, maxBytes = 1_000_000, text?: string): Promise<T> {
+  text ??= await rawJson(c, maxBytes);
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { throw new BadRequest("the body is not JSON"); }
   const r = schema.safeParse(parsed);
   if (!r.success) throw new BadRequest(`the body does not fit: ${r.error.issues.slice(0, 3).map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; ")}`);
   return r.data;
+}
+
+/** The runner's post-quantum proof on a sync route (./syncChannel.ts): null when it passes, else the refusal. */
+async function pqSyncGate(c: Ctx, text: string | null): Promise<Response | null> {
+  try {
+    // The path signed is the path and the query as sent (a mail page's limit and cursor are signed too).
+    await checkSyncChannel({ sql: c.env.sql, tenantId: c.caller!.tenantId, caller: c.caller!, method: c.req.method, path: c.url.pathname + c.url.search, header: c.req.headers.get(PQ_SYNC_HEADER), body: text, now: wallClock(c) });
+    return null;
+  } catch (e) {
+    if (e instanceof ChannelRefusal) return json(401, { error: `post-quantum sync proof refused (${e.code}): ${e.message}`, code: "unauthorized" });
+    throw e;
+  }
 }
 
 const db = (c: Ctx) => c.db!;
@@ -341,6 +374,17 @@ function providerOf(c: Ctx): OAuthProviderName {
 /** A signed-in owner, for connecting or disconnecting an account (never a key: a key cannot consent for the company). */
 function ownerSession(c: Ctx): void {
   if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner connects or disconnects the company's accounts");
+}
+/** Purser Security's command centre and its signals (./securityCentre.ts): a signed-in owner of this company only. */
+function securityOwner(c: Ctx): void {
+  if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner opens Purser Security's command centre");
+}
+/** The signals' window in hours (?hours=, 1 to a week; 24 by default). */
+function signalHours(c: Ctx): number {
+  const v = c.url.searchParams.get("hours");
+  if (v === null) return 24;
+  if (!/^\d{1,3}$/.test(v) || Number(v) < 1 || Number(v) > SIGNAL_HOURS_MAX) throw new BadRequest(`hours must be a whole number from 1 to ${SIGNAL_HOURS_MAX}`);
+  return Number(v);
 }
 /** A signed-in owner only: not a key, not another role. */
 function ownerOnly(c: Ctx): void {
@@ -485,18 +529,23 @@ async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string
 }
 
 export const ROUTES: Route[] = [
-  { method: "GET", path: "/v1/health", summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and whether any security alarm was raised in the last 24 hours (security.ok: false when one was, or when the database does not answer; how many and which rule only in the platform operator's security log); 503 when something is down.", need: "public", run: async (c) => {
+  { method: "GET", path: "/v1/health", summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and whether any security alarm was raised in the last 24 hours (security.ok: false when one was, or when the database does not answer; how many and which rule only in the platform operator's security log), and whether every integrity key is set where the engine runs (integrity.ok; which one is unset only in GET /v1/status); 503 when something is down.", need: "public", run: async (c) => {
     const h = await cloudHealth(c.env.sql, c.env.blobs, c.env.version ?? "dev");
     // The security log's alarms of the last 24 hours (./securityLog.ts), as one boolean (v1.7.0): counts per rule told
     // anyone how near a threshold their own attempts were. The rows stay behind the platform admin's key.
     let security = { ok: false };
     try { security = { ok: (await securityAlarms(c.env.sql, c.now)).last_24h === 0 }; } catch { /* the database is down: d1 says so */ }
     // Which commit runs here and when it was built (scripts/deploy.ts stamps them; ASVS V1.14.4).
-    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security });
+    // Posture review (4 Dec): whether every integrity key is set where the engine runs, as one boolean (null: not known
+    // here); which one is unset only in GET /v1/status, for the company's owners.
+    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null } });
   } },
-  { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes and the webhook (never its secret).", need: "admin", run: async (c) => json(200, await companyStatus(c.env.sql, c.caller!.tenantId, c.now)) },
+  { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value).", need: "admin", run: async (c) => json(200, { ...(await companyStatus(c.env.sql, c.caller!.tenantId, c.now)), integrity: c.env.integrity ?? null }) },
   { method: "POST", path: "/v1/health/report", summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook.", need: "sync", run: async (c) => {
-    const r = await body(c, HealthReport, 64_000);
+    const text = await rawJson(c, 64_000);
+    const refused = await pqSyncGate(c, text);
+    if (refused) return refused;
+    const r = await body(c, HealthReport, 64_000, text);
     const out = await receiveReport(c.env.sql, c.caller!.tenantId, r, c.now, c.env.outbound, c.env.retryDelayMs);
     // The runner newly reports tampered terms or a broken chain: a tamper alarm in the security log (once, when raised).
     const tampered = out.raised.filter((code) => /tamper|chain_broken|chain_invalid/.test(code));
@@ -537,6 +586,19 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, b.step_up ? "security.step_up_on" : "security.step_up_off", { setting: "Ask again before sensitive changes" }, false);
     return json(200, out);
   } },
+  // The company's own key (./tenantKeys.ts, docs/security/byok.md, 4 Dec): which key in the company's KMS seals every
+  // secret Purser keeps for it. Owners set it with a fresh passkey; nobody sets it back to Purser's key.
+  { method: "GET", path: "/v1/security/customer-key", summary: "The company's own key (Settings, Security, \"Your own key\"): mode (platform, byok or hyok), provider (aws-kms or gcp-kms), the key's ARN or resource name and its 8-character id, state (platform, migrating, enforced), when it was checked and since when it refuses Purser, if it does; which KMS this cloud reaches. Never key material: Purser holds none.", need: "admin", run: async (c) =>
+    json(200, await customerKeyOf(c.caller!.tenantId)) },
+  { method: "POST", path: "/v1/security/customer-key", summary: "Seal the company's secrets under its own key: { mode: byok | hyok, provider: aws-kms | gcp-kms, key: the key's ARN or Cloud KMS CryptoKey name }. Purser first makes and unwraps a data key under it (bound to the company), then seals every secret it keeps for the company under it, and from then on refuses any value under its own key. A signed-in owner after a fresh passkey assertion, never a key; every owner is told. { mode: platform } once set is refused (byok_downgrade_refused): revoking the key in the KMS is how it ends.", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner sets the company's own key, with their passkey");
+    const b = await body(c, SetCustomerKey, 2_000);
+    const out = await setCustomerKey(c.env.sql, c.caller!.tenantId, b, c.caller!.principal, c.now, (id, at) => moveToCustomerKey(c.env.sql, id, at));
+    await tellWhoHears(c, "customer_key.set", { mode: out.mode, provider: out.provider, key: out.key_id, state: out.state }, true);
+    return json(200, out);
+  } },
+  { method: "POST", path: "/v1/security/customer-key/check", summary: "Check the company's own key now: Purser makes and unwraps a data key under it. After access was restored in the KMS, this clears \"refuses Purser since\". The answer is the setting, as GET.", need: "admin", run: async (c) =>
+    json(200, await checkCustomerKey(c.env.sql, c.caller!.tenantId, c.now)) },
   { method: "GET", path: "/v1/alerts", summary: "Approval alerts (Settings, Alerts): who hears that a payment waits for the CFO's Face ID and on which channel (e-mail, Slack, Teams, the signed webhook), targets masked, and the latest deliveries with their status. An alert only tells; nothing in it approves.", need: "admin", run: async (c) => json(200, await alertSettings(c.env.sql, c.caller!.tenantId, c.env.alerts, c.now)) },
   { method: "POST", path: "/v1/alerts/targets", summary: "Add an alert target: { channel: email | slack | teams, target } (an address, or a Slack or Teams webhook URL). A signed-in owner after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count); never a key. Every owner is told; the target hears nothing before active_from (24 hours by default) unless a second owner confirms it (POST /v1/alerts/pending/{id}/confirm). Answers the target masked.", need: "admin", run: async (c) => {
     const b = await body(c, NewTarget, 4_000);
@@ -584,6 +646,8 @@ export const ROUTES: Route[] = [
     return json(201, { account: await openAccount(c.env.sql, c.caller!.tenantId, p, b, c.caller!.principal, c.now) });
   } },
   { method: "GET", path: "/v1/airwallex/binding", summary: "The company's binding to its own Airwallex account, signed by Purser's platform key for an hour: the runner pays only from the account in it, only while it is active. 404 while there is none.", need: "sync", run: async (c) => {
+    const refused = await pqSyncGate(c, null);
+    if (refused) return refused;
     const b = await bindingOf(c.env.sql, c.caller!.tenantId, platformOf(c), c.now);
     return b ? json(200, b) : notFound("Airwallex account through Purser for this company yet");
   } },
@@ -636,6 +700,8 @@ export const ROUTES: Route[] = [
     return json(201, { connection: await finishConnect(c.env.sql, c.caller!.tenantId, c.caller!.principal, providerOf(c), env, { code: b.code, state: b.state, ...(b.realm_id ? { realmId: b.realm_id } : {}) }, c.now) });
   } },
   { method: "GET", path: "/v1/connect/{provider}/token", summary: "For the company's own runner (a sync key): a short-lived access token for the company's connected account, refreshed when needed. Every call for this company then uses it; it is never for another company.", need: "sync", run: async (c) => {
+    const refused = await pqSyncGate(c, null);
+    if (refused) return refused;
     const env = connectOf(c);
     return json(200, await accessToken(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
   } },
@@ -687,6 +753,10 @@ export const ROUTES: Route[] = [
     if (since && Number.isNaN(Date.parse(since))) throw new BadRequest("since must be a time like 2026-11-19T00:00:00Z");
     return json(200, await readSecurityLog(c.env.sql, { kind: c.url.searchParams.get("kind"), since, limit: Number(c.url.searchParams.get("limit") ?? 100) || 100 }));
   } },
+  { method: "GET", path: "/v1/admin/tls-probe", summary: "For the platform operator: the key exchange this Worker's fetch() negotiates with each partner host, as each Cloudflare-fronted host's /cdn-cgi/trace reports it (kex=). A fixed list of hosts, a GET without credentials; never an address from the request.", need: "platform", run: async (c) => {
+    if (!c.env.outbound) return json(502, { error: "no outbound fetch in this deployment", code: "upstream" });
+    return json(200, await probeWorkerTls(c.env.outbound));
+  } },
   { method: "POST", path: "/v1/admin/tenants", summary: "Create a company and its first owner; returns the owner's API key once.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ slug: NEW_SLUG, name: z.string().min(1).max(200), owner: z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional() }).strict() }).strict());
     if (await c.env.sql.first("SELECT 1 FROM tenants WHERE slug = ?", [b.slug])) return err(409, `the address ${b.slug} is taken`);
@@ -705,6 +775,8 @@ export const ROUTES: Route[] = [
     const ownerId = `u_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`;
     await t.apply([t.insert("users", { id: ownerId, display_name: b.owner.display_name, email: b.owner.email ?? null, role: "owner", created_at: iso })]);
     // The starter key (red team round 5): good only to make the first owner's passkey, for a week; that passkey revokes it.
+    // Every new company requires the runner's post-quantum sync proof (./syncChannel.ts, 4 Dec 2026).
+    await setSyncPqRequired(c.env.sql, id, true, "platform", c.now, `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`);
     const key = await firstApiKey(t, { name: "starter (first owner's passkey only)", scopes: ["read", "admin"], createdBy: ownerId, createdByUser: ownerId, expiresInDays: STARTER_KEY_DAYS, purpose: "first-owner", now: c.now });
     return json(201, { tenant: { id, slug: b.slug, name: b.name }, owner: { id: ownerId }, api_key: key.key, expires_at: key.expires_at, note: "the starter key is shown once and makes the first owner's passkey only; it stops working once that passkey exists" });
   } },
@@ -1034,7 +1106,10 @@ export const ROUTES: Route[] = [
   } },
 
   { method: "POST", path: "/v1/sync", summary: "The runner's push: vendors, invoices, documents, payments, the transactions register, ledger entries, audit rows. Idempotent. Never passkeys.", need: "sync", run: async (c) => {
-    const b = await body(c, SyncBatch, 50_000_000);
+    const text = await rawJson(c, 50_000_000);
+    const refused = await pqSyncGate(c, text);
+    if (refused) return refused;
+    const b = await body(c, SyncBatch, 50_000_000, text);
     // What the push changes is compared before and after it: the company's webhook hears payment.paid, approval.needed
     // and books.closed (cloud/src/connections.ts), once, for a change this push made.
     const before = await statusesBefore(db(c), b);
@@ -1059,16 +1134,21 @@ export const ROUTES: Route[] = [
     else await Promise.all(alerts);
     return json(200, { applied });
   } },
-  { method: "GET", path: "/v1/sync/state", summary: "Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds.", need: "sync", run: async (c) => json(200, await syncState(db(c))) },
+  { method: "GET", path: "/v1/sync/state", summary: "Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds.", need: "sync", run: async (c) => (await pqSyncGate(c, null)) ?? json(200, await syncState(db(c))) },
   { method: "GET", path: "/v1/mail/forwarding-confirmations", summary: "Gmail's forwarding confirmation codes that reached the company's Purser address in the last seven days (code and Gmail address only), for the owner who is setting up forwarding from Gmail.", need: "admin", run: async (c) => json(200, { items: await forwardingConfirmations(db(c), c.now) }) },
-  { method: "GET", path: "/v1/mail", summary: "Inbound e-mail waiting for the runner; paginated (limit, cursor).", need: "sync", run: async (c) => json(200, await paged<Record<string, unknown>>(db(c), "inbound_mail", "id", { status: "queued" }, c.url.searchParams, (r) => r)) },
+  { method: "GET", path: "/v1/mail", summary: "Inbound e-mail waiting for the runner; paginated (limit, cursor).", need: "sync", run: async (c) => (await pqSyncGate(c, null)) ?? json(200, await paged<Record<string, unknown>>(db(c), "inbound_mail", "id", { status: "queued" }, c.url.searchParams, (r) => r)) },
   { method: "GET", path: "/v1/mail/{id}/raw", summary: "One inbound e-mail, raw (RFC 822).", need: "sync", run: async (c) => {
+    const refused = await pqSyncGate(c, null);
+    if (refused) return refused;
     const m = await db(c).one<{ blob_key: string }>("inbound_mail", { id: c.params[0]! });
     const bytes = m && (await c.env.blobs.get(m.blob_key));
     return m && bytes ? new Response(new Uint8Array(bytes), { status: 200, headers: { "content-type": "message/rfc822", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-disposition": `attachment; filename="${c.params[0]!.replace(/[^A-Za-z0-9_-]/g, "")}.eml"` } }) : notFound("mail");
   } },
   { method: "POST", path: "/v1/mail/{id}/done", summary: "The runner filed (done) or refused an inbound e-mail.", need: "sync", run: async (c) => {
-    const b = await body(c, z.object({ status: z.enum(["done", "refused"]), note: z.string().max(500).optional() }).strict());
+    const text = await rawJson(c, 1_000_000);
+    const refused = await pqSyncGate(c, text);
+    if (refused) return refused;
+    const b = await body(c, z.object({ status: z.enum(["done", "refused"]), note: z.string().max(500).optional() }).strict(), 1_000_000, text);
     const t = db(c);
     const m = await t.one<{ status: string }>("inbound_mail", { id: c.params[0]! });
     if (!m) return notFound("mail");
@@ -1085,14 +1165,48 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/audit/checkpoint-keys", summary: "The public keys that sign the company's audit checkpoints in Purser Cloud's engine (raw, base64url): since 30 Nov each checkpoint is hybrid, signed with Ed25519 and ML-DSA-65 (FIPS 204), and both keys are listed, each with its algorithm, key id and when it was first seen: with the audit.checkpoint events the company's signed webhook receives, enough to check its ledger outside Purser (npm run verify-audit -- --trust <Ed25519 key>,<ML-DSA-65 key>). Public by nature; empty while checkpoints are off.", need: "read", run: async (c) => {
     let rows: { key_id: string; public_key: string; first_seen: string }[];
     try { rows = await c.env.sql.all("SELECT key_id, public_key, first_seen FROM engine_checkpoint_keys WHERE tenant_id = ? ORDER BY first_seen, key_id", [c.caller!.tenantId]); } catch { rows = []; }
-    // An Ed25519 key is 32 bytes (43 base64url characters); an ML-DSA-65 key 1952.
-    const keys = rows.map((k) => ({ ...k, algorithm: k.public_key.length === 43 ? "Ed25519" : "ML-DSA-65" }));
+    // An Ed25519 key is 32 bytes (43 base64url characters); an ML-DSA-65 key 1952 (2603); since 4 Dec an ML-DSA-87 key 2592 (3456).
+    const keys = rows.map((k) => ({ ...k, algorithm: k.public_key.length === 43 ? "Ed25519" : k.public_key.length === 3456 ? "ML-DSA-87" : "ML-DSA-65" }));
+    const pqNow = [...keys].reverse().find((k) => k.algorithm !== "Ed25519")?.algorithm ?? "ML-DSA-65";
     const anchor = await c.env.sql.first<{ key_id: string; n: number }>("SELECT key_id, n FROM engine_checkpoint_anchors WHERE tenant_id = ?", [c.caller!.tenantId]).catch(() => null);
-    return json(200, { algorithm: "Ed25519 + ML-DSA-65", sig_scheme: "ed25519+ml-dsa-65", keys, current: anchor?.key_id ?? null, latest_n: anchor?.n ?? null });
+    return json(200, { algorithm: `Ed25519 + ${pqNow}`, sig_scheme: `ed25519+${pqNow.toLowerCase()}`, keys, current: anchor?.key_id ?? null, latest_n: anchor?.n ?? null });
   } },
   { method: "GET", path: "/v1/security/events", summary: "What happened to the company's access: owner recoveries, staged exports and their downloads (newest last).", need: "admin", run: async (c) => {
     const rows = await db(c).select<{ id: string; at: string; kind: string; actor: string; detail_json: string }>("security_events", {}, { order: ["at", "id"] });
     return json(200, { items: rows.map((r) => ({ id: r.id, at: r.at, kind: r.kind, actor: r.actor, detail: JSON.parse(r.detail_json) as unknown })) });
+  } },
+  { method: "GET", path: "/v1/security/posture", summary: "Purser Security's command centre: Purser Sentinel's design score (built and tested) and operation score (switched on and verified live), each security layer's status as its evidence gives it, the drift alarms and the advisor's advice (security/record/sentinel.json, advice only); each defence layer's score and status under one rule (src/sentinel/layers.ts), the open findings with their evidence and the person who approves each proposal, the post-quantum coverage of the CBOM and Purser Sentinel's latest briefing, as recorded in the repository (security/record/), with this company's runtime layer scored now from its own signals (?hours=, 24 by default, at most 168). A signed-in owner only; never another company's signals; it changes nothing.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    return json(200, centrePosture(await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c))));
+  } },
+  { method: "GET", path: "/v1/security/posture/device", summary: "Purser Sentinel's posture for the workstation's Purser Cloud app: what GET /v1/security/posture answers, read with a Sentinel posture key (POST /v1/security/posture-keys), which reads this and nothing else, for its own company only; or by a signed-in owner. It changes nothing.", need: "read", run: async (c) => {
+    if (c.caller!.purpose !== POSTURE_KEY_PURPOSE) securityOwner(c);
+    return json(200, centrePosture(await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c))));
+  } },
+  { method: "POST", path: "/v1/security/posture-keys", summary: "Make a Sentinel posture key for the workstation's Purser Cloud app: { name, expires_in_days? (at most 90) }. The key has the read scope and reads GET /v1/security/posture/device only, for this company only; it never writes, pays, approves or reads anything else. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; every owner is told. Returned once; revoked with DELETE /v1/keys/{id}.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    const b = await body(c, z.object({ name: z.string().min(1).max(80), expires_in_days: z.number().int().min(1).max(POSTURE_KEY_MAX_DAYS).optional() }).strict(), 2_000);
+    const k = await newApiKey(db(c), { name: b.name, scopes: ["read"], caller: c.caller!, expiresInDays: b.expires_in_days ?? POSTURE_KEY_MAX_DAYS, purpose: POSTURE_KEY_PURPOSE, now: c.now });
+    // In the security events and told to every owner (the event's detail: the key's id, name and end; never its secret).
+    await tellWhoHears(c, "security.posture_key_made", { key_id: k.id, name: b.name.slice(0, 80), expires_at: k.expires_at }, true);
+    return json(201, { id: k.id, api_key: k.key, scopes: ["read"], purpose: POSTURE_KEY_PURPOSE, expires_at: k.expires_at, note: "shown once" });
+  } },
+  { method: "GET", path: "/v1/security/guard", summary: "Sentinel Guard for this company (docs/security/sentinel-guard.md): its open incidents, the actions it took (hold a payment, pause an agent, freeze a payee, require a step-up, alert the owners, open an incident; each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed: an owner pulls it with the passkey), its daily canary and drift alarm, and whether its log chains. A signed-in owner only; read only.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    return json(200, await guardView(c.env.sql, c.caller!.tenantId, c.now, { triage: c.env.guard?.triage ?? false, modelSetting: c.env.guard?.model }));
+  } },
+  { method: "POST", path: "/v1/security/guard/{id}/undo", summary: "Undo one of Sentinel Guard's actions (a hold, a pause, a frozen payee, a step-up) or dismiss one of its proposals: a signed-in owner, after a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count), never a key and never the guard. Answers { undone }; it is in the guard's log and the security events, and every owner is told. 409 when it no longer stands.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    // The router let this through only with a fresh passkey assertion of this signed-in owner (./stepUp.ts ASSERTION_ROUTES).
+    const proof = c.caller!.kind === "session" ? { kind: "passkey" as const, tenant: c.caller!.tenantId, person: c.caller!.principal, verified_at: c.now.toISOString() } : null;
+    const out = await undoGuard({ sql: c.env.sql, outbound: c.env.outbound, alerts: c.env.alerts, retryDelayMs: c.env.retryDelayMs, engine: c.env.engine }, c.caller!.tenantId, c.params[0]!, proof, c.now);
+    if (!out.ok) return err(out.code === "not_found" ? 404 : out.code === "passkey_required" ? 403 : 409, out.why);
+    await tellWhoHears(c, "guard.undone", { id: out.id }, false);
+    return json(200, { undone: out.id });
+  } },
+  { method: "GET", path: "/v1/security/signals", summary: "This company's runtime signals for Purser Security, as purser.runtime-signals/v1 (src/sentinel/runtime.ts): failed passkey attempts, canary trips, structuring holds, webhook signatures that failed, rate-limit hits and integrity alarms in the window (?hours=, 24 by default, at most 168): counts, the busiest hour, the last time, the newest events by kind and time. An aggregate: no address, person or detail. A signed-in owner only; npm run purser-security -- --signals <file> reads it.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    return json(200, await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c)));
   } },
   { method: "GET", path: "/v1/keys", summary: "The company's API keys (never their secrets); paginated (limit, cursor).", need: "admin", run: async (c) => json(200, await paged<Record<string, unknown>>(db(c), "api_keys", "id", {}, c.url.searchParams, withoutSecret)) },
   { method: "POST", path: "/v1/keys", summary: "A new API key; returned once.", need: "admin", run: async (c) => {
@@ -1101,6 +1215,29 @@ export const ROUTES: Route[] = [
     // person revokes the whole chain.
     const k = await newApiKey(db(c), { name: b.name, scopes: b.scopes, caller: c.caller!, ...(b.expires_in_days ? { expiresInDays: b.expires_in_days } : {}), now: c.now });
     return json(201, { id: k.id, api_key: k.key, expires_at: k.expires_at, note: "shown once" });
+  } },
+  { method: "POST", path: "/v1/keys/{id}/pq-channel", summary: "Pin a runner's hybrid public key (Ed25519 and ML-DSA-65, base64url: { ed25519, ml_dsa_65 }) to one of the company's sync keys, once. From then on every sync request with that key must carry the runner's proof (x-purser-pq-channel). A new runner key means a new API key.", need: "admin", run: async (c) => {
+    // The key first (404 for one this company does not hold), then the body.
+    if (!(await db(c).one("api_keys", { id: c.params[0]! }))) return notFound("API key");
+    const b = await body(c, PinBody, 4_000);
+    try {
+      return json(201, await pinRunnerKey(c.env.sql, c.caller!.tenantId, c.params[0]!, b, c.caller!.principal, c.now));
+    } catch (e) {
+      if (e instanceof ChannelPinRefused) return err(e.status, e.message);
+      throw e;
+    }
+  } },
+  { method: "GET", path: "/v1/security/sync-pq", summary: "Whether the company requires the runner's post-quantum proof on every sync request (required: true for every company made from 4 Dec 2026).", need: "admin", run: async (c) =>
+    json(200, { required: await syncPqRequired(c.env.sql, c.caller!.tenantId) }) },
+  { method: "POST", path: "/v1/security/sync-pq", summary: "Require the runner's post-quantum sync proof, or stop requiring it: { required: boolean }. Requiring it is a tightening any admin may make; stopping is a loosening only a signed-in owner makes, with a fresh passkey check (x-purser-step-up).", need: "admin", run: async (c) => {
+    const b = await body(c, z.object({ required: z.boolean() }).strict(), 1_000);
+    if (!b.required) {
+      if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner stops requiring the post-quantum sync proof, with their passkey (a loosening)");
+      if (!(await freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }))) throw new StepUpRequired();
+    }
+    const out = await setSyncPqRequired(c.env.sql, c.caller!.tenantId, b.required, c.caller!.principal, c.now, `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`);
+    await tellWhoHears(c, b.required ? "security.sync_pq_required" : "security.sync_pq_optional", { setting: "Post-quantum proof on the runner's sync" }, false);
+    return json(200, out);
   } },
   { method: "DELETE", path: "/v1/keys/{id}", summary: "Revoke an API key.", need: "admin", run: async (c) => {
     const t = db(c);
@@ -1217,7 +1354,9 @@ export const ROUTES: Route[] = [
   } },
 
   // The company's engine (cloud/src/engine/routes.ts): one block, the caller's own company only, 404 while no engine is wired.
-  ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, confirmed: confirmApproval }),
+  ...engineRoutes<Ctx>({ json, err, body, text: textBody, approved: (c, out) => stageApproved(c.env.sql, c.caller!.tenantId, out, c.now), tellOwners, confirmed: confirmApproval,
+    // Sentinel Guard's restrictions (./guard.ts): refuses, never allows; a policy change that only tightens is never gated, one that loosens meets the step-up.
+    guard: (c, route, proposal) => guardGate(c.env.sql, c.caller!.tenantId, { route, proposal: proposal ?? null, fresh: () => freshPasskey(c.env.sessionSecret, c.req, c.caller!, c.now, { signIn: false }) }) }),
   ...edgeRoutes<Ctx>({ json, err }),
 
   // The hands-on demo's engine routes (cloud/src/try/engineRoutes.ts): one block, the caller's own company only.
@@ -1340,6 +1479,14 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (url.pathname === "/.well-known/security.txt" && (req.method === "GET" || req.method === "HEAD")) {
       return new Response(SECURITY_TXT, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "max-age=3600", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains" } });
     }
+    // The deploy's signed code manifest (docs/security/code-transparency.md): the file the deploy put beside the static
+    // assets (scripts/deploy.ts stageServed), as it is. Public, read by the PQ Authenticator and the key host before they sign.
+    if (url.pathname === CODE_MANIFEST_PATH && (req.method === "GET" || req.method === "HEAD")) {
+      const r = env.asset ? await env.asset(CODE_MANIFEST_PATH) : null;
+      const headers = { "cache-control": "no-cache", "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000; includeSubDomains", "access-control-allow-origin": "*" };
+      if (r && r.ok) return new Response(req.method === "HEAD" ? null : r.body, { status: 200, headers: { ...headers, "content-type": "application/json; charset=utf-8" } });
+      return new Response("no code manifest is deployed here", { status: 404, headers: { ...headers, "content-type": "text/plain; charset=utf-8" } });
+    }
     // Ask Purser's page and its button module (cloud/src/ask/page.ts), on every deployment.
     // The page says plainly whether Claude answers here now (its model set, the switches claude and ask on).
     if ((req.method === "GET" || req.method === "HEAD") && (url.pathname === ASK_PATH || url.pathname === ASK_BUTTON_PATH)) return url.pathname === ASK_PATH ? askPageResponse(url, await askLive(env), url.searchParams.get("embed") === "1" ? null : await demoWaiting({ sql: env.sql, ...(env.blobs ? { blobs: env.blobs } : {}), origin: env.origin ?? "" })) : askButtonResponse();
@@ -1449,6 +1596,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         if (req.method !== "GET" || !isReadRoute(hit.r)) return err(403, "the demo company's public, read-only key reads the /v1 read API only (GET): it never writes, proposes or pays; make your own key in Purser Cloud");
         if (!(await withinRate(env.sql, `demo-api:${ip}`, now, { windowSec: 60, max: DEMO_API_PER_MINUTE }))) return err(429, "the demo company's public key: too many requests from this address; wait a minute");
       }
+      // A Sentinel posture key (./auth.ts POSTURE_KEY_PURPOSE) reads Sentinel's posture and nothing else: refused every
+      // other route before the route's own scope check.
+      if (caller.purpose === POSTURE_KEY_PURPOSE && !POSTURE_KEY_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "a Sentinel posture key reads Purser Sentinel's posture only (GET /v1/security/posture/device): it never writes or reads anything else");
       need(caller, hit.r.need);
       // The starter key makes the first owner's passkey and nothing else (red team round 5): who it is, the company's
       // name, and an enrolment for its own owner.
@@ -1518,6 +1668,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
     if (e instanceof MonitorRefused) return err(400, e.message);
     // A secret the cloud would keep, refused because it has no sealing key (./sealedFields.ts): nothing was stored.
     if (e instanceof FieldKeyMissing) return err(409, e.message);
+    // The company's own key (./tenantKeys.ts): a setting refused, or the key refusing Purser (revoked, access removed).
+    if (e instanceof CustomerKeyRefused) return json(e.status, { error: e.message, code: e.code });
+    if (e instanceof CustomerKeyUnavailable || e instanceof CustomerKeyDowngrade) return json(409, { error: e.message, code: e instanceof CustomerKeyUnavailable ? "customer_key_unavailable" : "customer_key_downgrade" });
     if (e instanceof PlatformRefused) return err(e.status, e.message);
     if (e instanceof RecoveryRefused) return err(e.status, e.message);
     if (e instanceof TryRefused) return tryError(json, e.status, e.code, e.message);

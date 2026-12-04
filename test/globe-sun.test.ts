@@ -1,5 +1,6 @@
 // The globe's day and night (src/ui/globe.ts): the subsolar point and the Sun's height at a place, against known
 // moments (equinox, solstices, the equation of time in early November) and places whose day or night is plain.
+import { runInNewContext, Script } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { globeScript, SUBSOLAR_JS, subsolar, sunAltitude } from "../src/ui/globe.js";
 
@@ -41,6 +42,21 @@ describe("day and night at a place", () => {
 });
 
 describe("the page's script", () => {
+  it("embeds the options as literals no text can break out of: a label with </script>, markup or U+2028 stays a string", () => {
+    const label = "</script><script>alert(1)</script><!-- & \u2028\u2029 -->";
+    const js = globeScript({ selector: "#g</script>", places: [[4.9, 52.37, label, true]], arcLabel: "A/B <b>", live: "#x&y" });
+    for (const bad of ["</script", "<script", "<!--", "<b>", "#x&y", "& \\u2028", "\u2028", "\u2029"]) expect(js.includes(bad), bad).toBe(false);
+    expect(js).toContain(`PLACES = [[4.9,52.37,${JSON.stringify(label).replace(/[<>/&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)},true]]`);
+    expect(() => new Script(js)).not.toThrow();
+    // What the script reads back is the label as given, not markup.
+    const PLACES = runInNewContext(/PLACES = (\[\[.*?\]\]), ARCL/.exec(js)![1]!) as unknown[][];
+    expect(PLACES[0]![2]).toBe(label);
+  });
+  it("takes its numbers only as finite numbers: anything else builds no script", () => {
+    expect(() => globeScript({ selector: "#g", places: [], maxR: Number.NaN })).toThrow(/finite/);
+    expect(() => globeScript({ selector: "#g", places: [], lift: "1; alert(1)" as unknown as number })).toThrow(/finite/);
+    expect(() => globeScript({ selector: "#g", places: [], dim: Infinity })).toThrow(/finite/);
+  });
   it("carries the same computation, written out as plain JavaScript (the same bytes whatever compiles the page)", () => {
     const fn = new Function(`return (${SUBSOLAR_JS});`)() as typeof subsolar;
     for (let ms = Date.parse("2026-01-01T00:00:00Z"); ms < Date.parse("2028-01-01T00:00:00Z"); ms += 7 * 3600_000 + 13 * 60_000) expect(fn(ms)).toEqual(subsolar(ms));

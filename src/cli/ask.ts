@@ -12,10 +12,14 @@ import { issuingFromEnv } from "../airwallex/issuing.js";
 import { askPurser, bookOnTaskCard } from "../agents/askPurser.js";
 import { Tools } from "../claude/tools.js";
 import { openDb } from "../db/open.js";
+import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { approvalHint } from "./hint.js";
 
 const args = process.argv.slice(2);
 const db = openDb();
+// The enrolment seal key, from outside the ledger (src/passkey/sealKeyFile.ts), as npm run relay loads it: the execution
+// guard re-checks a passkey approval's seal here, and without the key that check would pass anything (posture review, 4 Dec).
+loadRunnerSealKey();
 const sim = () => {
   const awx = issuingFromEnv(db);
   if (!awx) {

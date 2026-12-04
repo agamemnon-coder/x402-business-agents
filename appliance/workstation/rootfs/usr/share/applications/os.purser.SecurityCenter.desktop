@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Security Center
+Comment=The guard, the vault, defences, updates, keys and activity
+Exec=/usr/libexec/purser/purser-app security
+Icon=os.purser.SecurityCenter
+Terminal=false
+Categories=Settings;Security;System;
+Keywords=security;guard;vault;firewall;selinux;updates;keys;
+StartupWMClass=os.purser.SecurityCenter
+X-GNOME-UsesNotifications=true

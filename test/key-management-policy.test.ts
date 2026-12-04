@@ -17,13 +17,37 @@ function files(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+const CODE_DIRS = ["src", "cloud/src", "worker/src", "scripts"];
+
+/**
+ * The names held by string constants, across the code: `const X = "NAME"` gives X, and `const O = { p: "NAME" }` gives
+ * O.p. The code often reads a secret through one (`process.env[SEAL_KEY_ENV]`, `env(CHECKPOINT_ENV.key)`), and a name
+ * read that way is still a name the code reads (posture review, 4 Dec: three such keys were missing from the policy).
+ */
+function namedConstants(sources: Map<string, string>): Map<string, string> {
+  const named = new Map<string, string>();
+  for (const s of sources.values()) {
+    for (const m of s.matchAll(/\bconst\s+([A-Za-z_]\w*)\s*(?::\s*[\w<>[\], ]+)?=\s*["']([A-Z][A-Z0-9_]{2,})["']/g)) named.set(m[1]!, m[2]!);
+    for (const m of s.matchAll(/\bconst\s+([A-Za-z_]\w*)\s*=\s*\{([^{}]*)\}/g)) {
+      for (const p of m[2]!.matchAll(/\b([A-Za-z_]\w*)\s*:\s*["']([A-Z][A-Z0-9_]{2,})["']/g)) named.set(`${m[1]}.${p[1]}`, p[2]!);
+    }
+  }
+  return named;
+}
+
 /** Every secret-like name the code reads, with where. */
 function secretsInCode(): Map<string, string> {
   const found = new Map<string, string>();
   const add = (name: string, where: string) => { if (SECRET_NAME.test(name) && !found.has(name)) found.set(name, where); };
-  for (const f of ["src", "cloud/src", "worker/src", "scripts"].flatMap((d) => files(d))) {
-    const s = readFileSync(f, "utf8");
+  const sources = new Map(CODE_DIRS.flatMap((d) => files(d)).map((f) => [f, readFileSync(f, "utf8")] as const));
+  const named = namedConstants(sources);
+  for (const [f, s] of sources) {
     for (const m of s.matchAll(/\b(?:process\.env|env|b|bindings)\s*\??\.\s*([A-Z][A-Z0-9_]{2,})\b|process\.env\[\s*["']([A-Z][A-Z0-9_]+)["']\s*\]/g)) add(m[1] ?? m[2]!, f);
+    // Read through a constant: process.env[X], env[X], env?.[O.p], or a reader function env(X) / env(O.p).
+    for (const m of s.matchAll(/\b(?:process\.env|env|b|bindings)\s*\??\.?\s*\[\s*([A-Za-z_][\w.]*)\s*\]|\benv\(\s*([A-Za-z_][\w.]*)\s*\)/g)) {
+      const name = named.get(m[1] ?? m[2]!);
+      if (name) add(name, f);
+    }
   }
   // The Workers' env interfaces: a secret read by destructuring is still declared there.
   for (const f of ["cloud/src/worker.ts", "worker/src/index.ts"]) {
@@ -46,6 +70,11 @@ describe("the key-management policy (V1.6.1)", () => {
     expect(code.size).toBeGreaterThan(30);
     const missing = [...code].filter(([n]) => !listed.has(n)).map(([n, f]) => `${n} (${f})`);
     expect(missing).toEqual([]);
+  });
+
+  it("finds a secret the code reads through a named constant", () => {
+    const code = secretsInCode();
+    for (const n of ["PURSER_CHECKPOINT_KEY", "PURSER_CHECKPOINT_KEY_FILE", "PURSER_ENROLMENT_SEAL_KEY"]) expect(code.has(n), n).toBe(true);
   });
 
   it("gives each listed secret an owner, where it lives and a rotation period", () => {

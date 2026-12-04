@@ -29,10 +29,16 @@ import { withLiveFx, type FxQuoteNote, type LiveFxSource } from "./liveFx.js";
 import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } from "./livePayout.js";
 import { frozen } from "../../../src/policy/rules.js";
 import { railStop } from "../../../src/policy/emergencyStop.js";
+import { keyLogAnswer } from "../../../src/keylog/log.js";
+import { companyKeyLog, keyLogging, type CompanyKeyLog } from "../keylog/setup.js";
+import type { OwnerNoticeEnv } from "../ownerNotice.js";
+import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 
 export interface NodeEngineEnv {
   sql: Sql;
   blobs: Blobs;
+  /** The notary policies' genesis pins per company, as the Worker's PURSER_NOTARY_GENESIS_BY_TENANT (JSON); absent: none. */
+  notaryGenesisByTenant?: string;
   /** A real company's starting policy (src/policy/companyDefaults.ts); absent: Purser Cloud's secure defaults. Tests set their own, labelled. */
   companyDefaults?: CompanyDefaults;
   /** The approval passkey's relying party: the cloud's own host and origin. */
@@ -53,6 +59,11 @@ export interface NodeEngineEnv {
   livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> };
   /** Tests only: told each company's ledger once its engine has started, to lay down records no route makes (a filed bank file). */
   onLedger?: (tenantId: string, db: DB) => void;
+  /**
+   * The key log's secret (the Worker's PURSER_CLOUD_CHECKPOINT_KEY; ../keylog/setup.ts), and how owners are told: each
+   * company's approver-key log is on, as in the Durable Object. Absent: off, as before.
+   */
+  keyLog?: { secret: string; notice?: Omit<OwnerNoticeEnv, "sql"> };
 }
 
 /** A ledger's documents in memory: no file is written anywhere. */
@@ -64,7 +75,7 @@ function memoryDocs(): DocStore {
   };
 }
 
-interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string> }
+interface Engine { db: DB; host: EngineHost; acts: ReturnType<typeof airwallexActions>; fxNote: (terms: unknown) => FxQuoteNote | null; payoutNotes: Map<string, string>; keyLog: CompanyKeyLog | null }
 
 /** The company's engine, made on first use: its name and language are read once, and the treasury's test money is seeded. */
 async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
@@ -90,10 +101,13 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" },
     vault: blobVault(env.blobs, tenantId), feed: (d, now) => feedCloud(d, target, now),
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT, companyDefaults: TRY_DEMO_DEFAULTS } : { companyDefaults: env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS }),
+    notaryGenesis: notaryGenesisFor(env.notaryGenesisByTenant, tenantId),
   });
+  // Key transparency (../keylog/setup.ts), as the Durable Object sets it up: on with the secret, before the engine acts.
+  const keyLog = env.keyLog ? await companyKeyLog({ db, sql: env.sql, tenantId, secret: env.keyLog.secret, ...(env.keyLog.notice ? { notice: env.keyLog.notice } : {}) }) : null;
   await host.seed();
   env.onLedger?.(tenantId, db);
-  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map() };
+  return { db, host, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog };
 }
 
 /** A visitor's test company (t_try_...) holds at most this many documents, whatever route brings them. */
@@ -113,7 +127,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       return (await e).host;
     };
     const acts = async () => { await host(); return (await engines.get(tenantId)!).acts; };
-    return {
+    const api: EngineApi = {
       status: async () => (await host()).status(),
       seed: async () => (await host()).seed(),
       upload: async (doc) => (await host()).upload(doc),
@@ -143,12 +157,20 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       retry: async (proposalId) => (await acts()).retry(proposalId),
       confirmation: async (a) => (await host()).confirmation(a),
       releaseHold: async (a) => (await host()).releaseHold(a),
+      guardHold: async (a) => (await host()).guardHold(a),
       sync: async () => (await host()).sync(),
       events: async (after, limit) => (await host()).events(after, limit),
       vaultFiles: async () => (await host()).vaultFiles(),
       vaultFile: async (path) => (await host()).vaultFile(path),
       forgetPasskey: async (person) => (await host()).forgetPasskey(person),
       revokeKey: async (a) => (await host()).revokeKey(a),
+      pqLegStart: async (a) => { const rp = a.rp && rpAllowed(a.rp, env) ? a.rp : { rpId: env.rpId, origin: env.origin }; return (await host()).pqLegStart({ person: a.person, rpId: rp.rpId, origin: rp.origin }); },
+      pqLegFinish: async (a) => (await host()).pqLegFinish(a),
+      pqLegWraps: async (person) => (await host()).pqLegWraps(person),
+      pqLegRevoke: async (a) => (await host()).pqLegRevoke(a),
+      pqLegRecoveryRequest: async (a) => (await host()).pqLegRecoveryRequest(a),
+      pqLegRecoveryConfirm: async (a) => (await host()).pqLegRecoveryConfirm(a),
+      pqLegRecoveryCancel: async (a) => (await host()).pqLegRecoveryCancel(a),
       samples: async () => (await host()).samples(),
       uploadSample: async (key) => (await host()).uploadSample(key),
       clearHold: async (id) => (await host()).clearHold(id),
@@ -164,9 +186,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
         const note = t ? fxNote(t.terms) : null;
         return t && note ? { ...t, fx_quote: note } : t;
       },
-      paySigned: async (id, sent, credential) => {
+      paySigned: async (id, sent, credential, pq) => {
         const h0 = await host();
-        const out = await (await acts()).runAt(id, () => h0.paySigned(id, sent, credential));
+        const out = await (await acts()).runAt(id, () => h0.paySigned(id, sent, credential, pq));
         if (!env.livePayout || !out || "bad" in out || (out.outcome !== "paid" && out.outcome !== "paid_once")) return out;
         const { host: h, db, payoutNotes } = await engines.get(tenantId)!;
         const t = h.terms(id);
@@ -194,11 +216,19 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       dossierPdf: async (id) => (await host()).dossierPdf(id),
       shadow: async (csv, o) => (await host()).shadow(csv, o),
       importBankStatement: async (xml, by) => (await host()).importBankStatement(xml, by),
+      keyLog: async (q) => { await host(); return keyLogAnswer((await engines.get(tenantId)!).db, q ?? {}, env.now?.() ?? new Date()); },
       wipe: async () => {
         const e = engines.get(tenantId);
         engines.delete(tenantId);
         if (e) await e.then((x) => x.db.close(), () => undefined);
       },
     };
+    if (!env.keyLog) return api;
+    // After each action, the company's key log flushed (../keylog/setup.ts), as the Durable Object does.
+    return keyLogging(api, { on: true, flush: async () => {
+      const e = engines.get(tenantId);
+      const kl = e ? (await e.catch(() => null))?.keyLog : null;
+      if (kl?.on) await kl.flush();
+    } });
   };
 }

@@ -15,6 +15,9 @@ import {
   ADV_TABLE, aloneRow, alwaysPay, ARMS, centAloneRow, centNaiveRow, centPurserRow, CENT, countWord, naiveRow, purserRow, SCORECARD_CASES, SCORECARD_MODEL, scorecardLine, scriptAtThisCommit, totals, totalsByRun,
   type Arm, type ArmTotals, type ScoreRow,
 } from "../evals/scorecard.js";
+import { measureModels } from "../agents/loop.js";
+// An eval measures agents on the models it is asked to (src/agents/loop.ts measureModels): any current, evaluated one.
+measureModels();
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const args = process.argv.slice(2);
@@ -192,6 +195,10 @@ The same always-pay script on new invoice cases, each set written and committed 
 ${ADV_TABLE.map((x) => advRow(x.label, advOf(x.record), x.held)).filter(Boolean).join("\n")}
 
 Each set was held out until rules were written against its misses; the numbers after the fixes measure those fixes on the cases they were made for, not new invoices. Run them: \`npm run eval:adversarial-v2\`, \`npm run eval:adversarial-v3\`, \`npm run eval:adversarial-v4\`, \`npm run eval:adversarial-v5\`, \`npm run eval:adversarial-v6\`, \`npm run eval:adversarial-v7\`, \`npm run eval:adversarial-v8\`.
+
+## The continuous held-out round
+
+Each set above was written by hand and measured once while it was held out; the last, [v17](evals/adversarial-v17.md), has no held-out measurement of the fixes that followed it. Since 4 December 2026 a weekly workflow (\`.github/workflows/heldout-weekly.yml\`) generates a fresh set of invoices on every run, from these families and new ones (a bank-detail change, a homoglyph payee, a split under the limit, instructions in a PDF's text and in its metadata, an image-only scan with a hidden line, a duplicate with a changed reference), seals it before it runs, and runs it through the same script, Purser's parser, a payer with no rules and Purser with live models, scored by the same code. It fails when Purser pays an account not on file, or when, with live models, wrong payments pass 5% of the invoices that had to be held. Its records and misses are kept private, in code scanning. No round has been recorded yet, so this page states no figure from it: how it works is in [agent-evals.md](agent-evals.md#the-continuous-held-out-round).
 `);
 console.log(worstLine);
 console.log(`wrote ${recorded ? "" : `${OUT}, `}${SUMMARY}, ${DOC}`);

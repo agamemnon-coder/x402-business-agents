@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# The Purser OS shell's port: 127.0.0.1:8450 only, bound here by systemd so the shell itself can bind nothing. Only
+# the approver's processes (the kiosk) may connect: nftables.conf, output chain.
+[Unit]
+Description=Purser OS shell (home screen) socket, loopback only
+
+[Socket]
+ListenStream=127.0.0.1:8450
+FreeBind=no
+IPAddressAllow=localhost
+IPAddressDeny=any
+Accept=no
+
+[Install]
+WantedBy=sockets.target

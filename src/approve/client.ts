@@ -34,6 +34,12 @@ export interface PhoneProposal {
    * (signed by the runner with the rest; never part of the terms the passkey signs).
    */
   simulation?: string;
+  /**
+   * Secure Payment Confirmation (src/passkey/spc.ts): what the browser's own dialog must show for these terms, computed by
+   * the runner from the signed terms (signed with the state), and `required` when the company refuses a plain passkey
+   * signature for it (approval.browser_confirmed_eur). The runner checks what the browser signed against the terms.
+   */
+  spc?: { payeeName: string; currency: string; value: string; displayName: string; required?: true };
 }
 
 /** What the runner's replay says a waiting policy change would have done (PhoneProposal.simulation); null for anything else. */
@@ -291,6 +297,8 @@ export function policyLoosens(c: { key: string; from: string; to: string }): boo
   // A second key for high-risk payments (src/policy/secondKey.ts): off, or a higher amount, loosens.
   if (c.key === "approval.second_key_eur") return from !== null && (to === null || to > from);
   if (c.key.startsWith("approval.second_key_")) return c.from === "on" && c.to !== "on";
+  // Browser-confirmed approvals (src/policy/browserConfirmed.ts): off, or a higher amount, loosens.
+  if (c.key === "approval.browser_confirmed_eur") return from !== null && (to === null || to > from);
   // A second person for an unusual amount (src/policy/usualAmount.ts): off, or a higher multiple, loosens.
   if (c.key === "approval.two_people_multiple") return /^\d+$/.test(c.from) && (!/^\d+$/.test(c.to) || Number(c.to) > Number(c.from));
   // 30 Nov (src/policy/loosens.ts): the first-payment and new-payee amounts off or higher, opting out of the confirmation
@@ -1607,6 +1615,91 @@ export function againstAdvice(decision: "APPROVED" | "REJECTED", review: { recom
     : [];
 }
 
+// ── Secure Payment Confirmation (W3C SPC; src/passkey/spc.ts) ──
+// Where the browser has it (Chrome and Edge, on a computer or an Android phone; not Safari, Firefox or any browser on
+// iOS), an approval of a payment is signed through the browser's own payment dialog: the browser, not this script, shows
+// the payee, the amount and its currency, and writes them into what the passkey signs, so a modified page cannot show
+// one proposal and have another signed. The runner refuses the signature unless they are the signed terms' exactly.
+// Elsewhere the passkey signs as before, and the page says so (SPC_WORDS.passkey).
+
+/** The icon the browser's dialog shows: our own app icon on this origin (src/passkey/spc.ts SPC_ICON_PATH; signed with the rest). */
+export const SPC_ICON_PATH = "/assets/app-icon-192.png";
+/** The page's words for SPC in English (the payables pages read src/ui/i18n.ts ph.spc_*). */
+export const SPC_WORDS = {
+  waiting: "Your browser shows the payee and amount itself: check them there, then confirm with your passkey…",
+  label: "Confirmed by your browser: it shows the payee and amount you sign in its own window (Secure Payment Confirmation)",
+  passkey: "Signed with your passkey: this browser cannot show the payment itself (Secure Payment Confirmation is in Chrome and Edge, not Safari or Firefox), so check the terms on this page",
+  needed: "Not signed: your company requires this payment to be confirmed in the browser's own payment window (Secure Payment Confirmation), which this browser does not have. Open it in Chrome or Edge on a computer or an Android phone.",
+  fallback: "Your browser did not confirm this payment itself (cancelled, or this passkey is not set up for it). Nothing was signed. Tap again to sign with your passkey alone, checking the terms on this page.",
+} as const;
+/** Proposals whose SPC dialog did not sign on this page: the next press signs with the passkey alone (unless required). */
+const spcDeclined = new Set<string>();
+let spcProbe: Promise<boolean> | null = null;
+
+type SpcPaymentRequest = typeof PaymentRequest & { securePaymentConfirmationAvailability?: () => Promise<string> };
+
+/**
+ * Whether this browser can confirm a payment itself: PaymentRequest.securePaymentConfirmationAvailability() where the
+ * browser has it (Chrome 139+), else canMakePayment() on a request for the method. Feature detection only: neither says
+ * whether a credential on this device can sign (W3C SPC; MDN). Asked once per page.
+ */
+export function spcAvailable(): Promise<boolean> {
+  spcProbe ??= (async () => {
+    try {
+      const PR = (globalThis as { PaymentRequest?: SpcPaymentRequest }).PaymentRequest;
+      if (typeof PR !== "function") return false;
+      if (typeof PR.securePaymentConfirmationAvailability === "function") return (await PR.securePaymentConfirmationAvailability()) === "available";
+      const probe = new PR([{ supportedMethods: "secure-payment-confirmation", data: {
+        challenge: new Uint8Array(32), rpId: location.hostname, credentialIds: [new Uint8Array(16)], payeeName: "Purser",
+        instrument: { displayName: "Purser", icon: location.origin + SPC_ICON_PATH }, timeout: 60_000,
+      } }], { total: { label: "Total", amount: { currency: "EUR", value: "0.01" } } });
+      return await probe.canMakePayment();
+    } catch {
+      return false;
+    }
+  })();
+  return spcProbe;
+}
+
+/**
+ * The browser's payment dialog: it shows `s` (payee, total, instrument), and on the CFO's confirmation the passkey signs
+ * `challenge` (the approval challenge of the terms hash) with the payment in its client data. Throws as
+ * navigator.credentials.get would when nothing is signed.
+ */
+async function spcCredential(s: NonNullable<PhoneProposal["spc"]>, challenge: Uint8Array, credentials: { id: string }[]): Promise<PublicKeyCredential | null> {
+  const request = new PaymentRequest([{ supportedMethods: "secure-payment-confirmation", data: {
+    challenge, rpId: location.hostname, credentialIds: credentials.map((c) => b64urlToBytes(c.id)), payeeName: s.payeeName,
+    instrument: { displayName: s.displayName, icon: location.origin + SPC_ICON_PATH, iconMustBeShown: true }, timeout: 60_000,
+  } }], { total: { label: "Total", amount: { currency: s.currency, value: s.value } } });
+  const response = await request.show();
+  await response.complete("success").catch(() => undefined);
+  return (response.details ?? null) as PublicKeyCredential | null;
+}
+
+/** Errors of a payment-extension enrolment that mean "not here", not "cancelled": then a passkey is made without it. */
+const SPC_CREATE_UNSUPPORTED = new Set(["NotSupportedError", "TypeError", "SecurityError"]);
+
+/**
+ * Enrolment options for a passkey SPC can use (W3C SPC §3, Chrome's "Register a Secure Payment Confirmation"): the
+ * payment extension (isPayment), on this device's own authenticator (platform), discoverable, user verification required.
+ * The runner verifies the new passkey as any other (its clientDataJSON is webauthn.create).
+ */
+export function spcCapable(o: PublicKeyCredentialCreationOptions): PublicKeyCredentialCreationOptions {
+  return {
+    ...o,
+    authenticatorSelection: { ...o.authenticatorSelection, authenticatorAttachment: "platform", residentKey: "required", requireResidentKey: true, userVerification: "required" },
+    extensions: { ...o.extensions, payment: { isPayment: true } } as AuthenticationExtensionsClientInputs,
+  };
+}
+
+/** How this approval will be signed, in words for the sheet: by the browser's own dialog, or by the passkey alone. */
+export async function approvalMethodWords(o: PhoneProposal, lang?: PhoneLang): Promise<string | null> {
+  if (!o.spc || o.kind === "owners_execute") return null;
+  const spc = !spcDeclined.has(o.proposal_id) && await spcAvailable();
+  if (!spc && o.spc.required) return lang ? ph(lang, "ph.spc_needed") : SPC_WORDS.needed;
+  return spc ? (lang ? ph(lang, "ph.spc_label") : SPC_WORDS.label) : (lang ? ph(lang, "ph.passkey_label") : SPC_WORDS.passkey);
+}
+
 /**
  * Checks once more and asks the passkey (Face ID) to sign: an approval signs the terms hash (Block 1: an
  * owners_execute signs the account's Execute digest from the hashed terms), a rejection the rejection hash. Says on
@@ -1628,9 +1721,20 @@ async function askPasskey(o: PhoneProposal, terms: Obj, decision: "APPROVED" | "
     status.textContent = say("ph.expired", "This proposal has expired. Nothing was signed.");
     return { assertion: null, retry: false };
   }
+  // Secure Payment Confirmation: the browser itself shows the payee and amount the passkey signs (src/passkey/spc.ts).
+  const spc = rejecting || str(terms.kind) === "owners_execute" ? undefined : o.spc;
+  const useSpc = !!spc && !spcDeclined.has(o.proposal_id) && await spcAvailable();
+  if (spc?.required && !useSpc) {
+    status.textContent = say("ph.spc_needed", SPC_WORDS.needed);
+    return { assertion: null, retry: false };
+  }
+  if (useSpc) status.textContent = say("ph.spc_waiting", SPC_WORDS.waiting);
+  // A payment this browser cannot confirm itself: the passkey signs as before, and the page says so.
+  else if (spc) status.textContent = `${status.textContent} ${say("ph.passkey_label", SPC_WORDS.passkey)}.`;
   let cred: PublicKeyCredential | null;
   try {
-    cred = (await navigator.credentials.get({
+    if (useSpc) cred = await spcCredential(spc, await approvalChallenge(o.terms_sha256), credentials);
+    else cred = (await navigator.credentials.get({
       publicKey: {
         // An owners_execute signs the account's on-chain Execute digest as is (the contract checks it so); every other
         // decision signs the approval challenge of its hash.
@@ -1643,6 +1747,9 @@ async function askPasskey(o: PhoneProposal, terms: Obj, decision: "APPROVED" | "
       },
     })) as PublicKeyCredential | null;
   } catch (e) {
+    // The browser's dialog did not sign (cancelled, or a passkey enrolled without the payment extension): unless the
+    // company requires it, the next press signs with the passkey alone, labelled so.
+    if (useSpc && !spc?.required) { spcDeclined.add(o.proposal_id); status.textContent = say("ph.spc_fallback", SPC_WORDS.fallback); return { assertion: null, retry: true }; }
     status.textContent = passkeyError(e, lang);
     return { assertion: null, retry: true };
   }
@@ -1698,8 +1805,11 @@ function openSheet(o: PhoneProposal, terms: Obj, x: SheetContext): void {
     el("details", "all", [txt("summary", "", "All terms (exactly what is hashed)"), el("dl", "rows", f.rows.flatMap(([k, v]) => [txt("dt", "", k), txt("dd", "", v)])), termsTable(terms)]),
   ]);
   const status = el("div", "sheet-status");
+  // How it will be signed: by the browser's own payment dialog (SPC), or by the passkey alone, labelled (src/passkey/spc.ts).
+  const method = el("p", "fine sign-method");
+  if (!rejecting) void approvalMethodWords(o).then((w) => { if (w) method.textContent = w; });
   const actions = el("div", "sheet-actions", instead ? [backBtn, instead, confirm] : [backBtn, confirm]);
-  sheet.replaceChildren(el("div", "sheet-card", [body, status, actions]));
+  sheet.replaceChildren(el("div", "sheet-card", [body, method, status, actions]));
   sheet.hidden = false;
   sheet.setAttribute("role", "dialog");
   sheet.setAttribute("aria-modal", "true");
@@ -2239,15 +2349,22 @@ function enrolPage(): void {
     status.textContent = "Waiting for Face ID…";
     step("2");
     let cred: PublicKeyCredential | null;
+    const publicKey: PublicKeyCredentialCreationOptions = {
+      challenge: b64urlToBytes(o.challenge), rp: o.rp,
+      user: { id: b64urlToBytes(o.user.id), name: o.user.name, displayName: o.user.displayName },
+      pubKeyCredParams: o.pubKeyCredParams, timeout: o.timeout, attestation: o.attestation, authenticatorSelection: o.authenticatorSelection,
+      excludeCredentials: o.excludeCredentials.map((c) => ({ type: c.type, id: b64urlToBytes(c.id) })),
+    };
+    // Where the browser can confirm payments itself (SPC), the new passkey is made able to (the payment extension).
+    const spc = await spcAvailable();
     try {
-      cred = (await navigator.credentials.create({
-        publicKey: {
-          challenge: b64urlToBytes(o.challenge), rp: o.rp,
-          user: { id: b64urlToBytes(o.user.id), name: o.user.name, displayName: o.user.displayName },
-          pubKeyCredParams: o.pubKeyCredParams, timeout: o.timeout, attestation: o.attestation, authenticatorSelection: o.authenticatorSelection,
-          excludeCredentials: o.excludeCredentials.map((c) => ({ type: c.type, id: b64urlToBytes(c.id) })),
-        },
-      })) as PublicKeyCredential | null;
+      try {
+        cred = (await navigator.credentials.create({ publicKey: spc ? spcCapable(publicKey) : publicKey })) as PublicKeyCredential | null;
+      } catch (e) {
+        // A browser or device that cannot make a payment credential (no platform authenticator for it): a passkey as before.
+        if (!spc || !SPC_CREATE_UNSUPPORTED.has(String((e as { name?: unknown } | null)?.name))) throw e;
+        cred = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
+      }
     } catch (e) {
       status.textContent = passkeyError(e);
       go.disabled = false;

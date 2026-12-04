@@ -5,18 +5,21 @@
 // never enough: only when both agree on the IBAN (or account), the total, the currency, the invoice number, the supplier
 // and the reference, and the checks on the transcription find nothing, may a scan become ready, and it says it was read from a scan; anything
 // else goes to a person with the reading prefilled and the place on the page each field was read from. The payee is
-// always the supplier on file (the invoice-fraud check), whatever the image says.
+// always the supplier on file (the invoice-fraud check), whatever the image says. Since 4 Dec a second, different model reads the pages
+// with its own prompt (src/ap/secondReader.ts): any difference with it on the supplier, account, amount, currency or due
+// date, or no answer from it, holds the scan for a person.
 
 import PDFDocument from "pdfkit";
 import { z } from "zod";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import type { Asker } from "./read.js";
+import { SECOND_PREFIX, secondRead } from "./secondReader.js";
 import { ApReadingSchema, cleanText, ibanValid, type ApReading } from "./reading.js";
 
 /** The most pages of a scan sent to a model: an invoice has one or two; a longer scan goes to a person. */
 export const SCAN_MAX_PAGES = 3;
-/** Scanned documents read by a model per day (two calls each); past it, scans wait for a person. */
+/** Scanned documents read by a model per day (two calls each, and one by the second reader); past it, scans wait for a person. */
 export const SCAN_DAILY_DOCS = 200;
 /** The largest scan PDF sent to a model. */
 export const SCAN_MAX_BYTES = 10 * 1024 * 1024;
@@ -121,7 +124,7 @@ export function scanRefusal(db: DB, reader: Asker, pdf: Uint8Array, pages: numbe
  * Reads a scan twice and compares. Null when nothing usable came back (no key, a failure, or the first reading empty):
  * the caller leaves the scan to a person. Never more than two calls; the caller checks scanRefusal first.
  */
-export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: string, pages: number, expenseAccounts: Record<string, string>, now: Date): Promise<ScanResult | null> {
+export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: string, pages: number, expenseAccounts: Record<string, string>, now: Date, opts: { secondReadTimeoutMs?: number } = {}): Promise<ScanResult | null> {
   if (!reader.askPdf) return null;
   const ask = (order: "forward" | "reverse") => reader.askPdf!(
     { task: `ap.scan:${order}:${docSha.slice(0, 16)}`, role: "act", actor: "treasury", schema: ScanReadingSchema, instruction: instruction(expenseAccounts, order), pdf, effort: "medium" },
@@ -139,13 +142,25 @@ export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: s
   // No transcription, no text checks: never agreed (a person reads it).
   const complete = !!bankOf(a).replace(/\|/g, "") && !!a.total && !!a.currency && !!a.invoice_no && (!a.iban || ibanValid(a.iban)) && a.transcription.trim().length > 0;
   const { doc_kind, boxes, transcription, ...reading } = a;
-  return { reading, docKind: doc_kind, agreed: !!b && differ.length === 0 && complete, differ, boxes, model: first.model ?? "", readings: b ? 2 : 1, transcription };
+  const own = !!b && differ.length === 0 && complete;
+  // 4 Dec: an independent second reading by another model with another prompt (src/ap/secondReader.ts); plain code
+  // compares the supplier, account, amount, currency and due date, and any difference or no answer holds the scan.
+  // Asked only when the scan could otherwise be ready: one that already goes to a person costs no third call.
+  const indep = own ? await secondRead(db, reader, pdf, docSha, a, first.model, now, opts.secondReadTimeoutMs === undefined ? {} : { timeoutMs: opts.secondReadTimeoutMs }) : null;
+  return { reading, docKind: doc_kind, agreed: own && !!indep?.agreed, differ: [...differ, ...(indep?.differ ?? [])], boxes, model: first.model ?? "", readings: b ? 2 : 1, transcription };
 }
 
 /** The finding a scan carries: a warning when both readings agree, a person otherwise (naming what differs). */
 export function scanFinding(s: Pick<ScanResult, "agreed" | "differ" | "readings">): { code: string; level: "warn" | "review"; detail: string } {
-  if (s.agreed) return { code: "read_from_scan", level: "warn", detail: "read from a scan: two independent readings agree on the IBAN, total, currency, invoice number, supplier and reference; the code's checks ran on them and on the page's transcription as on any invoice" };
-  const why = s.readings < 2 ? "only one reading came back" : `the two readings differ on ${s.differ.map((d) => d.replace(/_/g, " ")).join(", ")}`;
+  if (s.agreed) return { code: "read_from_scan", level: "warn", detail: "read from a scan: two independent readings agree on the IBAN, total, currency, invoice number, supplier and reference, and a second model's own reading agrees on the supplier, account, amount, currency and due date; the code's checks ran on them and on the page's transcription as on any invoice" };
+  // The second reader's entries (src/ap/secondReader.ts) are said apart from the two readings'.
+  const own = s.differ.filter((d) => !d.startsWith(SECOND_PREFIX));
+  const indep = s.differ.filter((d) => d.startsWith(SECOND_PREFIX)).map((d) => d.slice(SECOND_PREFIX.length));
+  const second = indep.includes("answer") ? "the independent second reader (another model) gave no reading"
+    : indep.includes("model") ? "no reading by a second, different model was made"
+    : `the independent second reader (another model) does not agree on ${indep.map((d) => d.replace(/_/g, " ")).join(", ")}`;
+  const ownWhy = s.readings < 2 ? "only one reading came back" : `the two readings differ on ${own.map((d) => d.replace(/_/g, " ")).join(", ")}`;
+  const why = indep.length && s.readings >= 2 && !own.length ? second : indep.length ? `${ownWhy}, and ${second}` : ownWhy;
   return { code: "read_from_scan", level: "review", detail: `needs a person: read from a scan, and ${why}; a person checks each field against the page before it can be paid` };
 }
 

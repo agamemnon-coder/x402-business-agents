@@ -1,5 +1,7 @@
 // WebCrypto only (the Worker has no node:crypto by default): hashes, random tokens, HMAC and a constant-time compare.
 
+import { secureRandomBytes } from "../../src/crypto/random.js";
+
 const enc = new TextEncoder();
 
 export function toB64u(bytes: Uint8Array): string {
@@ -21,7 +23,7 @@ export async function sha256Hex(data: string | Uint8Array): Promise<string> {
 }
 
 export function randomToken(bytes = 32): string {
-  return toB64u(crypto.getRandomValues(new Uint8Array(bytes)));
+  return toB64u(secureRandomBytes(bytes));
 }
 
 /** Equal strings compared without an early exit (for secrets' hashes). */

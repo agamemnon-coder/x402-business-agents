@@ -1,0 +1,12 @@
+[Unit]
+Description=Purser apps' service, and the indicator's state
+Requires=purser-desk.socket
+[Service]
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-desk.mjs
+LoadCredentialEncrypted=purser-claude:%h/.config/credstore.encrypted/purser-claude.cred
+LoadCredentialEncrypted=purser-github-read:%h/.config/credstore.encrypted/purser-github-read.cred
+LoadCredentialEncrypted=purser-cloud:%h/.config/credstore.encrypted/purser-cloud.cred
+NoNewPrivileges=yes
+PrivateTmp=yes
+[Install]
+WantedBy=default.target

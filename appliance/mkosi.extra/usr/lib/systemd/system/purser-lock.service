@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# Lock: end the approver's session (the kiosk), so the login screen returns. Started by 90-purser-key-removal.rules
+# when a security key is pulled out, and by the shell's lock button (through settingsd: not exposed yet).
+[Unit]
+Description=Purser OS lock: end the approver's session
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/loginctl terminate-user approver

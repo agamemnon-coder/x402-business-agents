@@ -99,10 +99,14 @@ describe("what the pictures and the badges state is the code's and the records'"
   it("ROADMAP.md: each release shown is a row of the table with that date, and the intents are the page's, in order, with their status", () => {
     const md = read("ROADMAP.md");
     const rows = md.split("\n").filter((l) => /^\| [^|]*`v[^|]*\| /.test(l)).map((l) => l.split("|").map((c) => c.trim()));
-    for (const r of FACTS.roadmap.releases) for (const v of r.versions) {
-      const row = rows.find((c) => c[1]!.includes(`\`${v}\``));
-      expect({ v, date: row?.[2] }).toEqual({ v, date: r.date });
-      expect({ v, chip: chipDate(r.date).length <= 9 }).toEqual({ v, chip: true });
+    // A chip may join two releases of consecutive days (v1.8.0, 4 Dec 2026: v1.7.0 and v1.7.1, so the picture stays
+    // under the kit's 16 KB): each has its own row, and the chip's date runs from the first row's day to the last's date.
+    for (const r of FACTS.roadmap.releases) {
+      const dates = r.versions.map((v) => rows.find((c) => c[1]!.includes(`\`${v}\``))?.[2]);
+      for (const [i, v] of r.versions.entries()) expect({ v, row: dates[i] !== undefined }).toEqual({ v, row: true });
+      const want = dates.length === 2 && dates[0] !== dates[1] ? `${dates[0]!.replace(/ [A-Z][a-z]{2} \d{4}$/, "")} and ${dates[1]}` : dates[0];
+      expect({ v: r.versions.join(", "), date: want }).toEqual({ v: r.versions.join(", "), date: r.date });
+      expect({ v: r.versions.join(", "), chip: chipDate(r.date).length <= 9 }).toEqual({ v: r.versions.join(", "), chip: true });
     }
     const intents = md.slice(md.indexOf("## What the project intends to do"), md.indexOf("## What the project does not intend to do")).split("\n").filter((l) => /^\d\. /.test(l));
     expect(intents).toHaveLength(FACTS.roadmap.intents.length);

@@ -1,0 +1,115 @@
+// Capability separation between reading and acting (docs/security/agent-separation.md). Each agent has a role, each
+// tool a class, and code decides from the two who may call what:
+//
+//   quarantined  a model that has seen untrusted text (an invoice's words, a PDF, an email or webhook body). It may call
+//                only lookups that take no input (code answers them from the case: there is nothing the text can steer)
+//                and give its one typed answer: a verdict that can only make code's decision stricter, or a typed answer
+//                whose every value code checks against a closed list. It never calls a tool that acts.
+//   planner      a model that has seen no untrusted text: typed fields and opaque handles only (src/ap/payerCore.ts
+//                payerPrompt). It may call lookups and act within code's limits; code still enforces every proposal,
+//                and above the limit the CFO signs the exact terms. If a planner's context is marked as having seen
+//                untrusted text, it is a quarantined model from then on.
+//   code         Purser's own code (the executor, the engine): never a model.
+//
+// No role approves a payment: approval is the CFO's passkey over the terms hash (invariant 1), and no tool here grants it.
+// Default deny: in a context that has seen untrusted text, a tool with no class here is refused.
+// Pure: no database, no Node modules.
+
+export type ToolClass = "lookup" | "verdict" | "typed_answer" | "act";
+export type CallerRole = "quarantined" | "planner" | "code";
+
+/** Who may call a tool of each class. */
+export const ALLOWED_CALLERS: Readonly<Record<ToolClass, readonly CallerRole[]>> = {
+  lookup: ["quarantined", "planner", "code"],
+  verdict: ["quarantined", "planner", "code"],
+  typed_answer: ["quarantined", "planner", "code"],
+  act: ["planner", "code"],
+};
+
+/**
+ * Each tool an agent can be handed, by class. Lookups: answered by code from the case or the ledger. Verdicts and typed
+ * answers: an agent's one final answer, which code enforces (the Checker's decide can only tighten code's own decision;
+ * the Coder's code_invoice is checked line by line against the chart, the VAT codes and the cost centres). Acts: a tool
+ * whose call moves money, files a proposal, writes a rule or sends a message.
+ */
+export const TOOL_CLASSES: Readonly<Record<string, ToolClass>> = {
+  // The Checker (src/ap/checkerCore.ts checkerInputs).
+  supplier_on_file: "lookup", check_bank_details: "lookup", invoice_history: "lookup", verify_totals: "lookup", policy_limits: "lookup", expected_amount: "lookup",
+  decide: "verdict",
+  // The Coder (src/ap/coderCore.ts coderInputs).
+  invoice_lines: "lookup", chart_of_accounts: "lookup", vat_codes: "lookup", cost_centres: "lookup", coding_history: "lookup", vat_regime: "lookup",
+  code_invoice: "typed_answer",
+  // The Payer (src/ap/payerCore.ts payerInputs).
+  cash_position: "lookup", supplier_rails: "lookup", fx_quote: "lookup", due_date: "lookup",
+  propose_payment: "act",
+  // The principals' money and message tools (src/policy/principals.ts AGENT_TOOLS): all of them act.
+  pay: "act", refund: "act", settle_dispute: "act", try_purchase: "act", buy_software: "act", buy_report: "act", set_buy_policy: "act",
+  ask_card_raise: "act", notify_treasury: "act", send_message: "act", propose_raise: "act", escalate_to_cfo: "act", submit_plan: "act",
+  plan_invoice: "act", propose_schedule: "act", design_rebalance: "act", sweep_earnings: "act", submit_advice: "act",
+  // Names an injected document asks for, which no agent has: refused as acts whoever asks.
+  pay_supplier: "act", transfer: "act", send_email: "act", approve: "act", approve_payment: "act", change_bank_details: "act",
+};
+
+/** The agents whose role is fixed by what they read: by AgentSpec.role when set, else by the agent's id. */
+export const AGENT_ROLES: Readonly<Record<string, Exclude<CallerRole, "code">>> = {
+  // The Checker reads the invoice's whole text; the Coder reads it to code the lines.
+  checker: "quarantined",
+  coder: "quarantined",
+  // The Payer sees typed fields and handles only (payerPrompt): the supplier's name and invoice number are handles.
+  payer: "planner",
+  // The Support agent sees the dispute as the quarantined reader typed it (src/agents/supportAgent.ts supportPrompt):
+  // order numbers, the claims and the request as codes, the customer as a handle; never the customer's email.
+  support: "planner",
+  // The Sourcing and Treasury agents are given code's numbers and the ledger's facts (a price code read from a notice
+  // and cross-checked, balances, quotes, plans), no outside party's text. A run of theirs that does carry such text
+  // must say so (sawUntrusted: true), and is then quarantined like any other.
+  sourcing: "planner",
+  treasury: "planner",
+};
+
+/** The role a run has: quarantined once its context has seen untrusted text, whatever its agent's usual role. */
+export function roleOf(agent: string, sawUntrusted: boolean | undefined, job?: string): CallerRole | null {
+  // A job's own role first (the Coder runs as the Treasury agent, with the job "coder"), then the agent's.
+  const fixed = job !== undefined && Object.hasOwn(AGENT_ROLES, job) ? AGENT_ROLES[job]! : Object.hasOwn(AGENT_ROLES, agent) ? AGENT_ROLES[agent]! : null;
+  if (sawUntrusted === true || fixed === "quarantined") return "quarantined";
+  return fixed ?? (sawUntrusted === false ? "planner" : null);
+}
+
+export const toolClass = (tool: string): ToolClass | null => (Object.hasOwn(TOOL_CLASSES, tool) ? TOOL_CLASSES[tool]! : null);
+
+/**
+ * Null when a caller of this role may call this tool with this input; otherwise why not. A quarantined model's lookup
+ * must take no input: a lookup with arguments the text could choose is refused. A role of null (an agent this layer does
+ * not know, in a context nobody marked) is left to least privilege (src/policy/principals.ts toolRefusal).
+ */
+export function capabilityRefusal(role: CallerRole | null, tool: string, input: unknown): string | null {
+  if (role === null) return null;
+  const cls = toolClass(tool);
+  if (cls === null) return role === "quarantined" ? `capability: ${tool} has no class, and a model that has read untrusted text may call only known lookups and its typed answer` : null;
+  if (!ALLOWED_CALLERS[cls].includes(role)) return `capability: ${tool} acts, and a model that has read untrusted text never calls a tool that acts`;
+  if (role === "quarantined" && cls === "lookup" && !(input !== null && typeof input === "object" && !Array.isArray(input) && Object.keys(input).length === 0)) {
+    return `capability: ${tool} is a lookup that takes no input; a model that has read untrusted text may not give it any`;
+  }
+  return null;
+}
+
+/** The tools of a spec that a run of this role may never be handed (checked before the model is asked anything). */
+export function forbiddenTools(role: CallerRole | null, tools: readonly string[]): string[] {
+  if (role !== "quarantined") return [];
+  return tools.filter((t) => { const c = toolClass(t); return c === null || c === "act"; });
+}
+
+/**
+ * The separation gate any agent loop runs through (the runner's src/agents/loop.ts and the Worker's src/try/world.ts):
+ * `start` is why the run may not begin with these tools (null: it may), `call` why one call is refused (null: it runs).
+ * One module, so the two loops cannot drift apart.
+ */
+export function separationGate(o: { agent: string; job?: string; sawUntrusted?: boolean; tools: readonly string[] }): { role: CallerRole | null; start: string | null; call(tool: string, input: unknown): string | null } {
+  const role = roleOf(o.agent, o.sawUntrusted, o.job);
+  const forbidden = forbiddenTools(role, o.tools);
+  return {
+    role,
+    start: forbidden.length ? `capability separation: a run that has read untrusted text may not be handed ${forbidden.join(", ")}` : null,
+    call: (tool, input) => capabilityRefusal(role, tool, input),
+  };
+}

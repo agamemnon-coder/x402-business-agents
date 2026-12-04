@@ -1,0 +1,11 @@
+# The login screen (GDM): the Purser mark and a banner. The rest of GDM's look is GNOME Shell's own dark theme.
+[org/gnome/login-screen]
+logo='/usr/share/pixmaps/purser-login-logo.png'
+banner-message-enable=true
+banner-message-text='Purser OS Workstation · approvals happen only on the vault screen · test money only'
+disable-user-list=false
+
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+accent-color='blue'
+font-name='Inter 11'

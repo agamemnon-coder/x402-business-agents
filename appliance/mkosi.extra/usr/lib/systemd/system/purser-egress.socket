@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# The kiosk's proxy port: 127.0.0.1:8451 only; only the approver may connect (nftables.conf).
+[Unit]
+Description=Purser OS kiosk egress proxy socket
+
+[Socket]
+ListenStream=127.0.0.1:8451
+IPAddressAllow=localhost
+IPAddressDeny=any
+
+[Install]
+WantedBy=sockets.target

@@ -54,7 +54,8 @@
   "observability": { "enabled": true, "head_sampling_rate": 1, "logs": { "enabled": true, "invocation_logs": false } },
   // Daily: purge closed companies past their 7-year retention; clear spent challenges and old rate windows; then the
   // nightly autopilot (cloud/src/edge/autopilot.ts: each company's engine synced, its digest written; never a payment).
-  "triggers": { "crons": ["17 3 * * *"] }
+  // Every five minutes: Sentinel Guard (cloud/src/guard.ts), which only tightens (docs/security/sentinel-guard.md).
+  "triggers": { "crons": ["17 3 * * *", "*/5 * * * *"] }
   // AUTOPILOT=off or STATS=off (a var) switches the nightly autopilot or the daily counters off; both are on unset.
   //
   // Inbound e-mail filed into the company's engine through a Cloudflare Queue (cloud/src/edge/inbox.ts). Off until a

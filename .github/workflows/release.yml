@@ -106,6 +106,11 @@ jobs:
     needs: gate
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # The GitHub environment that holds the post-quantum signing key (PQ_RELEASE_SIGNING_KEY, 4 Dec 2026), so it can be
+    # limited to version tags (Settings, Environments, release: deployment tags v*). GitHub creates the environment on
+    # the first run if it does not exist; it needs no reviewer. Only the signing step below reads the secret.
+    environment:
+      name: release
     permissions:
       contents: write # create the release and upload its files
       id-token: write # sign the attestations (Sigstore, through this workflow's OIDC token)
@@ -189,6 +194,54 @@ jobs:
           sha256sum "x402-business-agents-$TAG.tar.gz" "x402-business-agents-$TAG.sbom.cdx.json" > SHA256SUMS
           cat SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
           echo "hashes=$(base64 -w0 SHA256SUMS)" >> "$GITHUB_OUTPUT"
+      # A post-quantum signature over SHA256SUMS (4 December 2026): SLH-DSA-SHA2-192s (FIPS 205, hash-based) with the
+      # maintainer's key, beside the classical signatures above and below (docs/security/post-quantum.md, "Release
+      # signature"). The secret key reaches this step alone, through env: never a `run:` interpolation, never printed,
+      # and unset once used. Without the secret (not set yet, or not given to this job) the release is
+      # made as before, with a notice. A tag from before this step has no script or no public key: skipped the same way.
+      # The public key the signature must match is the tag's own docs/security/pq-release-key.pub; a secret key for
+      # another key fails the step rather than publish a signature no one can check.
+      - name: Post-quantum signature over SHA256SUMS (SLH-DSA, when the key is set)
+        working-directory: dist
+        env:
+          PQ_RELEASE_SIGNING_KEY: ${{ secrets.PQ_RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "${PQ_RELEASE_SIGNING_KEY:-}" ]; then
+            echo "::notice title=Post-quantum signature::PQ_RELEASE_SIGNING_KEY is not set for this job, so $TAG has no SHA256SUMS.slh-dsa.sig (docs/security/post-quantum.md, the maintainer's steps)"
+            exit 0
+          fi
+          if [ ! -f ../scripts/pq-release-sign.ts ] || [ ! -f ../docs/security/pq-release-key.pub ]; then
+            unset PQ_RELEASE_SIGNING_KEY
+            echo "::notice title=Post-quantum signature::$TAG has no scripts/pq-release-sign.ts or no docs/security/pq-release-key.pub, so it has no SHA256SUMS.slh-dsa.sig"
+            exit 0
+          fi
+          node ../scripts/pq-release-sign.ts sign SHA256SUMS --expect-key ../docs/security/pq-release-key.pub > SHA256SUMS.slh-dsa.sig
+          unset PQ_RELEASE_SIGNING_KEY
+          checked="$(node ../scripts/pq-release-sign.ts verify SHA256SUMS SHA256SUMS.slh-dsa.sig --key ../docs/security/pq-release-key.pub)"
+          echo "SHA256SUMS.slh-dsa.sig: $checked" | tee -a "$GITHUB_STEP_SUMMARY"
+      # A post-quantum attestation of the tag itself (docs/security/post-quantum.md, "Release attestation"): the tag
+      # object, its commit and a SHA-256 of every file of its tree, signed with Ed25519 AND ML-DSA-87 AND SLH-DSA-SHA2-192s
+      # by the maintainer's hybrid key (scripts/release-attest.ts). The secret reaches this step alone, through env: never
+      # a `run:` interpolation, never printed, unset once used. Without the secret, or for a tag without the script or the
+      # public key, the release is made as before, with a notice. A secret for another key fails the step. No network, so
+      # Harden-Runner's list is unchanged; the job's permissions are unchanged (it writes to dist/, uploaded with the rest).
+      - name: Post-quantum attestation of the tag (Ed25519 + ML-DSA-87 + SLH-DSA, when the key is set)
+        env:
+          PQ_RELEASE_ATTEST_KEY: ${{ secrets.PQ_RELEASE_ATTEST_KEY }}
+        run: |
+          if [ -z "${PQ_RELEASE_ATTEST_KEY:-}" ]; then
+            echo "::notice title=Release attestation::PQ_RELEASE_ATTEST_KEY is not set for this job, so $TAG has no $TAG.purser-attestation (docs/security/post-quantum.md, Release attestation)"
+            exit 0
+          fi
+          if [ ! -f scripts/release-attest.ts ] || [ ! -f docs/security/release-attest-key.pub ]; then
+            unset PQ_RELEASE_ATTEST_KEY
+            echo "::notice title=Release attestation::$TAG has no scripts/release-attest.ts or no docs/security/release-attest-key.pub, so it has no $TAG.purser-attestation"
+            exit 0
+          fi
+          node scripts/release-attest.ts sign --tag "$TAG" --repo . --expect-key docs/security/release-attest-key.pub > "dist/$TAG.purser-attestation"
+          unset PQ_RELEASE_ATTEST_KEY
+          checked="$(node scripts/release-attest.ts verify "dist/$TAG.purser-attestation" --tag "$TAG" --repo . --key docs/security/release-attest-key.pub)"
+          echo "$TAG.purser-attestation: $checked" | tee -a "$GITHUB_STEP_SUMMARY"
       # actions/attest is GitHub's attestation action; attest-build-provenance (v4) and attest-sbom (v4, deprecated)
       # are wrappers around it, and their READMEs point new workflows here.
       - name: Attest build provenance (SLSA) for the tarball, the bill of materials and SHA256SUMS
@@ -238,6 +291,8 @@ jobs:
             echo "  gh attestation verify x402-business-agents-$TAG.tar.gz -R $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/release.yml --source-ref $GITHUB_REF --deny-self-hosted-runners"
             echo "  gh release verify $TAG -R $GITHUB_REPOSITORY && gh release verify-asset $TAG x402-business-agents-$TAG.tar.gz -R $GITHUB_REPOSITORY (once the release is published)"
             echo "  sha256sum -c SHA256SUMS"
+            if [ -f dist/SHA256SUMS.slh-dsa.sig ]; then echo "  npm run pq-release-verify -- SHA256SUMS SHA256SUMS.slh-dsa.sig --key <the published public key> (post-quantum, SLH-DSA)"; fi
+            if [ -f "dist/$TAG.purser-attestation" ]; then echo "  npm run verify-release -- $TAG.purser-attestation --tag $TAG (post-quantum, in a clone)"; fi
             echo "  slsa-verifier verify-artifact x402-business-agents-$TAG.tar.gz --provenance-path x402-business-agents-$TAG.slsa3.intoto.jsonl --source-uri github.com/$GITHUB_REPOSITORY --source-tag $TAG"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 

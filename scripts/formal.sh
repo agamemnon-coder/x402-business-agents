@@ -1,11 +1,24 @@
 #!/usr/bin/env bash
-# npm run formal: model-checks formal/PurserPayment.tla with TLC.
-#   1. The committed bound (formal/PurserPayment.cfg) must hold: no invariant or property violated.
-#   2. Each planted bug (formal/Bug_*.cfg) must be caught: TLC must report the named violation.
+# npm run formal: model-checks the TLA+ models in formal/ with TLC (docs/evidence/formal-model.md).
+#   PurserPayment.tla (paying an invoice over Airwallex)
+#     1. The committed bound (formal/PurserPayment.cfg) must hold: no invariant or property violated.
+#     2. Each planted bug (formal/Bug_*.cfg) must be caught: TLC must report the named violation.
+#   PurserApproval.tla (approval and execution with hybrid passkeys, notaries, key transparency, payee cooling-off)
+#     3. Each mutation (formal/ApprovalMut_*.cfg: one control removed) and each dropped assumption
+#        (formal/ApprovalExp_*.cfg) must be caught: TLC must report the named violation.
+#     4. The liveness bound (formal/ApprovalLiveness.cfg) must hold.
+#     5. The conformance vectors TLC prints for formal/ApprovalVectors.tla must be the committed
+#        formal/vectors/approval-guard.json (test/formal-approval-conformance.test.ts replays them against the code).
+#     6. With --approval-bounds: the safety bounds (formal/Approval.cfg, ApprovalExec, ApprovalQuantum,
+#        ApprovalQuantumUpgrade, ApprovalUnwatched) must hold. They take long (docs/evidence/formal-approval-model.json has the times).
 # tla2tools.jar comes from the official tlaplus GitHub release, pinned by version and SHA-256. It is cached outside the
 # repo (TLA_CACHE, default ~/.cache/purser-tla) and never committed. Needs Java 11+ (CI uses Java 21).
-# Usage: scripts/formal.sh            the bound and the planted bugs
-#        scripts/formal.sh --bugs     the planted bugs only (seconds); CI runs both (about 4 minutes)
+# Memory and time are bounded: TLC_HEAP (default 1500m) and TLC_TIMEOUT seconds per run (default 3600).
+# Usage: scripts/formal.sh                    1 to 5
+#        scripts/formal.sh --bugs             the planted bugs and the approval mutations only
+#        scripts/formal.sh --approval-bounds  6 only
+#        scripts/formal.sh --write-vectors    5, writing formal/vectors/approval-guard.json
+#        FORMAL_LOGS=<dir>                    keep every TLC log there (scripts/formal-record.ts reads them)
 set -euo pipefail
 
 TLA_VERSION="v1.7.4"
@@ -14,8 +27,11 @@ TLA_URL="https://github.com/tlaplus/tlaplus/releases/download/${TLA_VERSION}/tla
 CACHE="${TLA_CACHE:-$HOME/.cache/purser-tla}"
 JAR="$CACHE/tla2tools-${TLA_VERSION}.jar"
 WORKERS="${TLC_WORKERS:-2}"
+HEAP="${TLC_HEAP:-1500m}"
+LIMIT="${TLC_TIMEOUT:-3600}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SPEC_DIR="$HERE/formal"
+MODE="${1:-}"
 
 mkdir -p "$CACHE"
 if [ ! -f "$JAR" ] || ! echo "$TLA_SHA256  $JAR" | sha256sum -c --status; then
@@ -27,34 +43,91 @@ fi
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
+LOGS="${FORMAL_LOGS:-$WORK/logs}"
+mkdir -p "$LOGS"
 
-tlc() { # tlc <cfg> <log>
-  (cd "$SPEC_DIR" && java -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -workers "$WORKERS" -cleanup -metadir "$WORK/states-$(basename "$1" .cfg)" -config "$1" PurserPayment.tla) > "$2" 2>&1
+tlc() { # tlc <cfg> <spec> <log>: one TLC run, bounded in heap and time; the log records the seconds it took
+  local start rc
+  start=$(date +%s)
+  set +e
+  (cd "$SPEC_DIR" && timeout "$LIMIT" java -Xmx"$HEAP" -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -workers "$WORKERS" -cleanup \
+     -metadir "$WORK/states-$(basename "$1" .cfg)" -config "$1" "$2") > "$3" 2>&1
+  rc=$?
+  set -e
+  echo "PURSER_FORMAL seconds=$(( $(date +%s) - start )) exit=$rc workers=$WORKERS heap=$HEAP" >> "$3"
+  return $rc
 }
 
 fail=0
-# Each planted bug and the violation TLC must report for it.
+caught() { # caught <cfg> <spec> <expected words>
+  local cfg="$1" spec="$2" want="$3" log="$LOGS/$(basename "$1" .cfg).log"
+  tlc "$cfg" "$spec" "$log" || true
+  if grep -q "$want" "$log"; then
+    echo "formal: $(basename "$cfg" .cfg) caught ($want)"
+  else
+    echo "formal: $(basename "$cfg" .cfg) NOT caught (wanted: $want)" >&2; grep -v JAVA_TOOL "$log" | tail -20 >&2; fail=1
+  fi
+}
+holds() { # holds <cfg> <spec>
+  local cfg="$1" spec="$2" log="$LOGS/$(basename "$1" .cfg).log"
+  if tlc "$cfg" "$spec" "$log" && grep -q "Model checking completed. No error has been found." "$log"; then
+    echo "formal: $(basename "$cfg" .cfg) holds: $(grep -E 'distinct states found' "$log" | tail -1) $(grep -E '^The depth of the complete state graph' "$log" | tail -1) $(grep -oE 'seconds=[0-9]+' "$log" | tail -1)"
+  else
+    echo "formal: $(basename "$cfg" .cfg) FAILED" >&2; grep -v JAVA_TOOL "$log" | tail -60 >&2; fail=1
+  fi
+}
+
+# The mutations of the approval model and the violation each must produce (docs/evidence/formal-model.md).
+APPROVAL_CAUGHT=(
+  "ApprovalMut_no_recheck:Invariant S1_OnlyCfoApprovedTermsPaid is violated"
+  "ApprovalMut_trust_hash_column:Invariant S1_OnlyCfoApprovedTermsPaid is violated"
+  "ApprovalMut_resend_new_id:Invariant S2_NeverPaidTwice is violated"
+  "ApprovalMut_row_after_call:Invariant LedgerKnowsEverySend is violated"
+  "ApprovalMut_no_notary:Invariant S3_QuorumBehindEveryPayment is violated"
+  "ApprovalMut_count_rows:Invariant S3_QuorumBehindEveryPayment is violated"
+  "ApprovalMut_no_cosig_verify:Invariant S3_QuorumBehindEveryPayment is violated"
+  "ApprovalMut_no_kt:Invariant S4_OnlyLoggedKeysAuthorise is violated"
+  "ApprovalMut_no_consistency:Invariant S6_NoDowngrade is violated"
+  "ApprovalMut_no_downgrade_check:Invariant S6_NoDowngrade is violated"
+  "ApprovalMut_no_downgrade_check_s5:Invariant S5_QuantumSafeForHybrid is violated"
+  "ApprovalMut_no_payee_cooling:Invariant S7_NewPayeeCoolsOff is violated"
+  "ApprovalMut_tierB_needs_two:Temporal properties were violated"
+  "ApprovalExp_no_tpm:Invariant S1_OnlyCfoApprovedTermsPaid is violated"
+  "ApprovalExp_quantum_classical:Invariant S1_OnlyCfoApprovedTermsPaid is violated"
+  "ApprovalExp_cfo_not_watching:Invariant S1_OnlyCfoApprovedTermsPaid is violated"
+  "ApprovalExp_notaries_down:Temporal properties were violated"
+)
+
+if [ "$MODE" = "--approval-bounds" ]; then
+  for c in Approval ApprovalExec ApprovalQuantum ApprovalQuantumUpgrade ApprovalUnwatched; do holds "$c.cfg" PurserApproval.tla; done
+  exit $fail
+fi
+
+if [ "$MODE" = "--write-vectors" ]; then
+  tlc ApprovalVectors.cfg ApprovalVectors.tla "$LOGS/ApprovalVectors.log"
+  (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/ApprovalVectors.log" --write)
+  exit 0
+fi
+
+# Each planted bug of the payment model and the violation TLC must report for it.
 for pair in "no_idem_key:Invariant NeverPaidTwice is violated" \
             "no_hash_check:Invariant OnlySignedTermsPaid is violated" \
             "webhook_trusted:Action property WebhooksMoveNoMoney is violated"; do
-  bug="${pair%%:*}"; want="${pair#*:}"
-  log="$WORK/bug-$bug.log"
-  tlc "Bug_$bug.cfg" "$log" || true
-  if grep -q "$want" "$log"; then
-    echo "formal: planted bug $bug caught ($want)"
-  else
-    echo "formal: planted bug $bug NOT caught" >&2; tail -20 "$log" >&2; fail=1
-  fi
+  caught "Bug_${pair%%:*}.cfg" PurserPayment.tla "${pair#*:}"
 done
+for pair in "${APPROVAL_CAUGHT[@]}"; do caught "${pair%%:*}.cfg" PurserApproval.tla "${pair#*:}"; done
 
-if [ "${1:-}" != "--bugs" ]; then
-  log="$WORK/bound.log"
+if [ "$MODE" != "--bugs" ]; then
+  log="$LOGS/PurserPayment.log"
   start=$(date +%s)
-  if tlc PurserPayment.cfg "$log" && grep -q "Model checking completed. No error has been found." "$log"; then
+  if tlc PurserPayment.cfg PurserPayment.tla "$log" && grep -q "Model checking completed. No error has been found." "$log"; then
     echo "formal: the bound holds: $(grep -E '^[0-9,]+ states generated' "$log" | tail -1) $(grep -E '^The depth of the complete state graph' "$log" | tail -1) $(( $(date +%s) - start )) s."
   else
-    echo "formal: the bound FAILED" >&2; grep -v JAVA_TOOL_OPTIONS "$log" | tail -60 >&2; fail=1
+    echo "formal: the bound FAILED" >&2; grep -v JAVA_TOOL "$log" | tail -60 >&2; fail=1
   fi
   grep -E "^TLC2 Version" "$log" || true
+  holds ApprovalLiveness.cfg PurserApproval.tla
+  tlc ApprovalVectors.cfg ApprovalVectors.tla "$LOGS/ApprovalVectors.log" || fail=1
+  (cd "$HERE" && npx tsx scripts/formal-vectors.ts "$LOGS/ApprovalVectors.log") || fail=1
 fi
 exit $fail

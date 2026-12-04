@@ -35,6 +35,8 @@ export type Block = { type: string } & Record<string, unknown>;
 export interface ApiMessage { role: "user" | "assistant"; content: string | Block[] }
 export interface ToolDef { name: string; description: string; input_schema: Record<string, unknown> }
 export interface AskRequest {
+  /** The model asked; Ask Purser's own (ASK_MODEL) when unset. Sentinel Guard's triage names its pinned one (src/guard/triage.ts). */
+  model?: string;
   system: string;
   messages: ApiMessage[];
   maxTokens: number;
@@ -61,7 +63,7 @@ const HEADERS = (apiKey: string) => ({ "x-api-key": apiKey, "anthropic-version":
 /** The request body: adaptive thinking at low effort, the tools, and the prompt cached (the system, tools and file repeat each round). */
 export function askBody(req: AskRequest, stream: boolean): Record<string, unknown> {
   return {
-    model: ASK_MODEL, max_tokens: req.maxTokens, system: req.system, messages: req.messages,
+    model: req.model ?? ASK_MODEL, max_tokens: req.maxTokens, system: req.system, messages: req.messages,
     ...(req.tools?.length ? { tools: req.tools, tool_choice: { type: req.toolChoice ?? "auto" } } : {}),
     thinking: { type: "adaptive" }, output_config: { effort: "low" }, cache_control: { type: "ephemeral" },
     ...(stream ? { stream: true } : {}),

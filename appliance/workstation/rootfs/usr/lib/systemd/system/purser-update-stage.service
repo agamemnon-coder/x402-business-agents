@@ -1,0 +1,7 @@
+# Stage the newest signed image (bootc upgrade: pull, verify the signature by containers-policy, write the next
+# deployment). Nothing restarts: it applies at the next boot the person chooses.
+[Unit]
+Description=Purser: stage the newest signed Workstation image
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bootc upgrade --quiet

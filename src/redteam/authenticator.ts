@@ -2,7 +2,7 @@
 // hands the page. The tests use it to play the CFO's phone; the red team (src/redteam) uses it as the attacker's own
 // key. Every field it signs can be set wrong on purpose: origin, rpId, challenge, counter, user verification.
 
-import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 
@@ -15,6 +15,20 @@ const FLAG_UV = 0x04;
 const FLAG_BE = 0x08;
 const FLAG_BS = 0x10;
 const FLAG_AT = 0x40;
+
+/**
+ * What a browser writes into clientDataJSON when the passkey signs through Secure Payment Confirmation (SPC, W3C;
+ * src/passkey/spc.ts): the `payment` member, in the order Chromium writes it (content/browser/webauth/client_data_json.cc).
+ */
+export interface SpcClientPayment {
+  rpId: string;
+  topOrigin: string;
+  payeeName?: string;
+  payeeOrigin?: string;
+  total: { value: string; currency: string };
+  instrument: { icon: string; displayName: string; details?: string };
+  [more: string]: unknown;
+}
 
 export interface Ceremony {
   /** base64url, exactly as the page passes it in the options. */
@@ -40,10 +54,16 @@ export class FakeAuthenticator {
   readonly aaguid: string;
 
   /** "platform" plays a phone's passkey (Face ID); "cross-platform" a security key (USB or NFC, such as a YubiKey). */
-  constructor(readonly attachment: "platform" | "cross-platform" = "platform", o: { deviceBound?: boolean; aaguid?: string } = {}) {
+  /**
+   * `key`: a key this authenticator held before (exportKey()), so a throwaway test key can be used again across runs
+   * (the partner notaries' conformance kit, src/notary/conformance.ts); a fresh key otherwise.
+   */
+  constructor(readonly attachment: "platform" | "cross-platform" = "platform", o: { deviceBound?: boolean; aaguid?: string; key?: { pkcs8: string; credentialId: string } } = {}) {
     this.deviceBound = o.deviceBound === true;
     this.aaguid = o.aaguid ?? "00000000-0000-0000-0000-000000000000";
-    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const { privateKey, publicKey } = o.key
+      ? (() => { const k = createPrivateKey({ key: Buffer.from(o.key.pkcs8, "base64url"), format: "der", type: "pkcs8" }); return { privateKey: k, publicKey: createPublicKey(k) }; })()
+      : generateKeyPairSync("ec", { namedCurve: "P-256" });
     this.privateKey = privateKey;
     this.spkiSha256 = createHash("sha256").update(publicKey.export({ type: "spki", format: "der" })).digest("hex");
     const jwk = publicKey.export({ format: "jwk" });
@@ -52,7 +72,17 @@ export class FakeAuthenticator {
     this.cosePublicKey = isoCBOR.encode(new Map<number, number | Uint8Array>([
       [1, 2], [3, -7], [-1, 1], [-2, Buffer.from(jwk.x!, "base64url")], [-3, Buffer.from(jwk.y!, "base64url")],
     ]));
-    this.credentialId = b64url(randomBytes(16));
+    this.credentialId = o.key?.credentialId ?? b64url(randomBytes(16));
+  }
+
+  /** The private key (PKCS#8 DER, base64url) and credential id, to load it again: test keys only. */
+  exportKey(): { pkcs8: string; credentialId: string } {
+    return { pkcs8: this.privateKey.export({ format: "der", type: "pkcs8" }).toString("base64url"), credentialId: this.credentialId };
+  }
+
+  /** The public key as SubjectPublicKeyInfo DER, base64url (what a notary pins). */
+  spki(): string {
+    return createPublicKey(this.privateKey).export({ format: "der", type: "spki" }).toString("base64url");
   }
 
   private flags(c: Ceremony, extra = 0): number {
@@ -77,10 +107,15 @@ export class FakeAuthenticator {
     };
   }
 
-  /** What navigator.credentials.get() returns, serialised as the page sends it. */
-  sign(c: Ceremony & { userHandle?: string }): AuthenticationResponseJSON {
+  /**
+   * What navigator.credentials.get() returns, serialised as the page sends it. With `payment`, what a browser's Secure
+   * Payment Confirmation dialog returns instead (PaymentResponse.details): clientDataJSON of type "payment.get" with the
+   * payee, total and instrument the browser showed. `type` sets any other type, to test a refusal.
+   */
+  sign(c: Ceremony & { userHandle?: string; payment?: SpcClientPayment; type?: string }): AuthenticationResponseJSON {
     const authData = Buffer.concat([sha256(c.rpId), Buffer.from([this.flags(c)]), u32(c.counter ?? 0)]);
-    const clientDataJSON = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: c.challenge, origin: c.origin, crossOrigin: false }));
+    const type = c.type ?? (c.payment ? "payment.get" : "webauthn.get");
+    const clientDataJSON = Buffer.from(JSON.stringify({ type, challenge: c.challenge, origin: c.origin, crossOrigin: false, ...(c.payment ? { payment: c.payment } : {}) }));
     const signature = sign("sha256", Buffer.concat([authData, sha256(clientDataJSON)]), this.privateKey);
     return {
       id: this.credentialId, rawId: this.credentialId, type: "public-key",

@@ -12,5 +12,6 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["src", "test", "examples", "cloud/src", "scripts"]
+  "include": ["src", "test", "examples", "cloud/src", "scripts", "appliance", "ops", "packages/*/src", "packages/*/test"],
+  "exclude": ["packages/*/test/fixtures"]
 }

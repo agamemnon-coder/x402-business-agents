@@ -1,0 +1,206 @@
+# Fraud defences against AI-driven CFO and supplier fraud
+
+A language model makes the old frauds cheap: a "change of bank details" letter in the supplier's own voice, a CEO's or
+CFO's urgent request in the right tone, a run of invoices each just under the limit. The CFO's passkey over the exact
+terms (the money path, [CLAUDE.md](../../CLAUDE.md)) stops anyone from changing a payment after it was signed. It does
+not stop the CFO, or code within the CFO's limit, from paying a fraudster's account that looks right. These four
+controls aim at that gap.
+
+Every one of them **only adds a hold or a refusal, never an approval**. None of them can make a payment run that did not
+run before: a "match", a confirmed call-back or a low score lets the rules that were there before decide, as they did.
+Turning one off is a loosening ([src/policy/loosens.ts](../../src/policy/loosens.ts) through
+[src/policy/fraudDefenseRule.ts](../../src/policy/fraudDefenseRule.ts)): proposed on the runner, approved with Face ID.
+All are **off by default** (each section says why) and test money only, like the rest of Purser.
+
+| Control | Policy key (default) | Where it acts | Code | Tests |
+|---|---|---|---|---|
+| 1. Call-back on a known contact | `payee.callback_verify` (off) | execution guard: refuses every payment to the account | [callbackVerify.ts](../../src/policy/callbackVerify.ts) | [callback-verify.test.ts](../../test/callback-verify.test.ts), 13 |
+| 2. Verification of Payee | `payee.vop` (off), `payee.vop_not_possible` (hold) | code's approval alone: held for the CFO | [vop.ts](../../src/policy/vop.ts), fake [test/fakes/vop.ts](../../test/fakes/vop.ts) | [vop.test.ts](../../test/vop.test.ts), 10 |
+| 3. The company's own anomaly model | `fraud.anomaly_model` (off) | code's approval alone: held for the CFO | [src/fraudmodel/](../../src/fraudmodel/) | [anomaly-model.test.ts](../../test/anomaly-model.test.ts), 11 |
+| 4. Owner account hardening | none | the accounts around Purser | [owner-accounts.md](owner-accounts.md), [ownerAccounts.ts](../../src/ops/ownerAccounts.ts) | [owner-account-check.test.ts](../../test/owner-account-check.test.ts), 5 |
+
+What was already there and stays as it is: the payee change in three steps (a request, a person's verification, the
+CFO's approval: [payeeChange.ts](../../src/policy/payeeChange.ts)), Airwallex's account and name check before a payee is
+proposed ([payeeName.ts](../../src/airwallex/payeeName.ts)), the payee cooling-off and the one-cent micro-verification
+([payeeCooling.ts](../../src/policy/payeeCooling.ts)), the second channel for large payments
+([secondChannel.ts](../../src/policy/secondChannel.ts)), the anomaly hold on a payee's median
+([anomaly.ts](../../src/policy/anomaly.ts)), structuring detection and shared fraud intelligence
+([fraud-intel.md](fraud-intel.md)).
+
+## 1. The call-back
+
+**The attack.** An invoice says the supplier's bank changed and gives a number "for questions". The person who checks
+calls that number and reaches the fraudster, who confirms. The existing step 2 of a payee change asks a person to say,
+in free text, that they verified on a known contact; nothing checked that the contact was known, and a sentence is easy
+to type.
+
+**The control.**
+
+- **Master data, kept by a person.** `supplier_contacts` holds each supplier's phone numbers and addresses, each with
+  its source from a fixed list (`master_data`, `contract`, `onboarding_call`, `prior_correspondence`; "invoice" and
+  "email" are not on it) and the time it was added. Only a person adds one (`addSupplierContact`, actor `human`): an
+  agent reads the supplier's text, which may be the fraudster's.
+- **A task for a person**, opened for the new or changed account (`openCallbackTask`, anyone may open it: it changes
+  nothing). Its contact is one from the master data **as it stood before the change was requested**. A contact is
+  refused, with the reason recorded, when it was added at or after the request, when its source names the document the
+  change came with, or when its number or address appears in that document's text as Purser holds it (the invoice's
+  reading and findings, its extraction).
+- **The outcome, signed with the person's passkey.** One of five fixed codes, and no free text:
+  `CONFIRMED_ON_KNOWN_CONTACT`, `NO_ANSWER` (an attempt; the task stays open), `DENIED_BY_SUPPLIER`, `DETAILS_DIFFER`,
+  `CONTACT_UNREACHABLE`. The statement is canonical JSON of the task, the supplier, the account's SHA-256, the contact's
+  SHA-256, the code and the time; the passkey signs `SHA-256("purser/callback/v1" || SHA-256(statement))`. Its own tag,
+  so no approval, second-channel confirmation or sign-in assertion is ever a call-back, and the other way round. The
+  request is parsed with zod (`.strict()`: an extra field such as a note is refused), the assertion verified against an
+  enrolled, active passkey, never replayed, and good for 15 minutes.
+- **The hold.** With `payee.callback_verify` on, the execution guard
+  ([approvals.ts](../../src/policy/approvals.ts) `beginExecution`) refuses every payment, at any amount, to an account a
+  payee change or a new payee made (the accounts `payee_cooling` records) until a CONFIRMED outcome stands. It
+  re-verifies the stored assertion over the statement it recomputes, with the passkey as enrolled and still active: an
+  outcome changed in the database afterwards no longer counts. A recorded denial (`DENIED_BY_SUPPLIER`,
+  `DETAILS_DIFFER`) holds the account **whatever the policy says**.
+- **Paired with the micro-verification.** The same call on the same known contact is where the payee reads back the
+  one-cent code (`payee.micro_verify`); the cooling-off keeps its own terms. The call-back does not replace either.
+
+**Off by default**, because turning it on holds every payment to every account a change made from then on until a
+person has made the call, and the company needs its contacts in the master data first. Accounts that predate the
+cooling-off records are not covered: there is no change on record to verify.
+
+**Tests, refusals first:** a contact printed in the same invoice (a phone in any spacing, an address in any case), one
+named as taken from it, one added after the request; an agent adding a contact; a payment before the call-back held at
+EUR 10.00 and after a NO_ANSWER; an unenrolled key, an assertion over another outcome, a free-text field, an unknown
+code; an agent recording it (three actors, each refused and audited); a replay; a stored outcome changed afterwards; a
+stale statement; a denial holding with the policy off. Then a confirmed call-back lets the payment run.
+
+## 2. Verification of Payee
+
+**The scheme.** The EPC's *Verification Of Payee Scheme Rulebook*, EPC218-23, read in **version 2.0** (issued 27
+November 2026, effective 28 November 2027; [PDF](https://www.europeanpaymentscouncil.eu/sites/default/files/kb/file/2026-11/EPC218-23%20v2.0%20Verification%20Of%20Payee%20Scheme%20Rulebook.pdf),
+first 14 of 69 pages read). Its process (section 1, steps 3 to 5): the responding PSP checks the name against the
+account and answers a **Match**, a **Close Match**, in which case it "shall provide the Requesting PSP with the name of
+the Payment Counterparty associated with the Payment Counterparty's Payment Account", a **No Match**, or **Verification
+check not possible**; for anything but a match the payer is told, and for a No Match, a "not possible" or no answer, that
+paying "may lead to transferring Funds to a Payment Account not held by the Payment Counterparty". The version in force
+today is an earlier 1.x; the four outcomes are the same.
+
+**The control** (`src/policy/vop.ts`). `VopProvider.verify({ name, iban, bic })` returns the answer; Purser parses it
+with zod as data (an answer it cannot read is recorded as `not_possible`, never as a match; a close match without the
+returned name is not a close match) and records it (`vop_checks`). When the beneficiary is named, the IBAN asked about
+must hash to the one Purser holds for it, or nothing is asked. With `payee.vop` on, `approveWithinLimit` asks
+`vopHold` before code pays alone; for the first payment to an account, or the first since it changed:
+
+| Answer on record | Effect |
+|---|---|
+| match, current | nothing: the rules that were there before decide |
+| close match | held for the CFO, the bank's name shown: *the payee's bank holds …0101 as "Bergtex Textil Handels GmbH & Co. KG", not "Bergtex Textil GmbH"* |
+| no match | held for the CFO |
+| not possible | held for the CFO while `payee.vop_not_possible` is `hold` (the default); `allow` (a loosening) lets the other rules decide |
+| none, older than `approval.payee_check_max_age_hours`, or from before the change | held for the CFO |
+
+**Off by default**, because no provider is connected: turned on today, every first payment would wait for the CFO.
+
+**Providers.** None is connected; the tests use `FakeVop`. What exists:
+
+- **Airwallex** offers it: `POST /api/v1/beneficiaries/verify_account` ([guide](https://www.airwallex.com/docs/payouts/beneficiaries/verify-a-beneficiary-account),
+  read 4 December 2026) lists "Europe (SEPA countries) · LOCAL · SEPA Instant / SEPA · Verification of Payee (VoP) ·
+  name matching: Yes", and answers `VERIFIED` / `INVALID` / `CANNOT_VERIFY` / `EXTERNAL_SERVICE_UNAVAILABLE` with
+  `FULL_MATCH` / `PARTIAL_MATCH` / `NOT_MATCHED` and the resolved name. Purser already calls it before a payee is
+  proposed ([payeeName.ts](../../src/airwallex/payeeName.ts)). `vopFromAirwallex` maps its answer to the EPC outcomes
+  (a partial match with a name is a close match; one without is "not possible").
+- **Other routes**, named from public material and not evaluated: the company's own bank's VoP service (every euro-area
+  PSP that offers SEPA credit transfers must offer VoP under the Instant Payments Regulation, (EU) 2024/886), and VoP
+  and Confirmation of Payee hubs such as SurePay, iPiD and Banfico.
+
+**Wiring one in** needs: a `VopProvider` that calls it with the payee's full IBAN (Purser keeps only its hash and last
+four, so the call is made where the IBAN is in hand: the payee change, the payee add, or the invoice); a step in the
+payables flow that runs `runVop` before the payment is proposed; the provider's credentials as a secret (never in code
+or the ledger); its answer codes mapped to the four outcomes, with a test per code; and the decision about
+`payee.vop_not_possible` once its rate of "not possible" is known.
+
+**Tests, refusals first:** no answer on record (held, code `vop`, audited); a close match held with the bank's name; a
+no match; not possible held by default; an unreadable answer (and a close match with no name) as not possible; a check
+of another account refused before the provider is asked; an answer older than the policy, or from before a change, held.
+Then a match, and an account already paid, add nothing; off holds nothing; the Airwallex mapping.
+
+## 3. The anomaly model
+
+**What it is, plainly.** A small statistical model of the company's own, fitted on that company's paid history in its
+own ledger. **It is not a language model, and it is not Claude.** We cannot and do not fine-tune Claude; nothing in it
+is sent to a model; it learns nothing from other companies.
+
+**Method: per-feature robust scores, combined** ([model.ts](../../src/fraudmodel/model.ts)). Each feature of a payment
+becomes a tail probability under the company's history (how often something at least this unusual happened), and its
+contribution is that probability's surprisal in bits, `-log2(p)`, capped at 30. The score is the sum, so a payment a
+little unusual in four ways scores like one very unusual in one. Every contribution has its words, and the CFO sees the
+top three.
+
+| Feature | How it is scored |
+|---|---|
+| amount against the supplier's history | robust z-score: (amount − median) / (1.4826 × MAD), the scale at least 5% of the median; one-sided; p = 2(1 − Φ(z)) |
+| currency change | a currency the supplier was never paid in; p = the company's base rate (Laplace-smoothed) |
+| new account | an account the supplier was never paid to (a new supplier too); base rate |
+| time of day, day of week | in the company's time; p = the share of history in hours (days) at most as common as this one |
+| velocity of payments, of new payees | payments in 24 hours, new accounts in 7 days; p = the share of history with at least as many |
+| invoice-to-due-date gap | against the supplier's usual terms (else the company's); a quarter of the usual gap is one deviation; short is urgency |
+| round amount | a whole multiple of 100.00; base rate |
+| split near the limit | at 85–100% of the limit to pay alone, with another payment to the supplier in 7 days at half the limit or more, or together over it; base rate |
+
+**Fitting.** Deterministic: the same history, seed and time fit to the same bytes (a test holds it). The seed draws the
+training sample with a seeded mulberry32 when the history is longer than 5,000 payments, and is recorded. The threshold
+is fitted too: the 99.5th percentile of the history's own scores under the fitted model, never under 12 bits. Suppliers
+and accounts appear in the file only as hashes.
+
+**The file** ([file.ts](../../src/fraudmodel/file.ts)): versioned and signed per tenant with the hybrid signature the
+audit pack already uses ([src/audit/pack.ts](../../src/audit/pack.ts): Ed25519 over the canonical JSON, ML-DSA-65 beside
+it, both must verify), with the schema `purser.anomaly-model/v1` inside the signed body. `fitAndActivate`
+([gate.ts](../../src/fraudmodel/gate.ts)) fits on the ledger's executed payments, signs with a key the caller holds
+(never stored), and records the file, its hash and the pinned public keys as the tenant's active version. The tenant is
+derived from the company key (`SHA-256("purser/tenant/v1" || company key)`, first 16 bytes), so it names the company
+without revealing the key.
+
+**The hold.** With `fraud.anomaly_model` on, `approveWithinLimit` asks `anomalyModelHold`: at or above the threshold,
+the payment is never paid alone; the CFO sees the score and the reasons, in the form *"amount N robust deviations
+above this supplier's median (+B bits)"*, and decides with the passkey. With the setting on and no active model, or one
+whose file does not verify for this tenant (a changed byte, a hash that no longer matches, another key, another tenant,
+an older version swapped back), it holds too: fail closed. **The model never approves**: below the threshold it says
+nothing. **Off by default**, because a model needs a history to be fitted on and a person to activate it.
+
+**Tests, refusals first:** 10× the amount, a new account at 02:00 on a Saturday, and a payment split just under the
+limit are held, with their reasons; a tampered file (a raised threshold, a supplier's MAD widened, another key, not
+JSON) is refused; the hash, then the signature, refuse a file edited in the ledger; an older version swapped back is
+refused; another company's model, copied with its keys, is refused; with the model on, each of those holds. Then: normal
+payments of every supplier pass, the fit is deterministic, the seed draws the same sample.
+
+**Evaluation (SYNTHETIC).** [scripts/anomaly-model-eval.ts](../../scripts/anomaly-model-eval.ts) fits the model for five
+synthetic companies (seeds 11, 23, 37, 41, 59) on their payments before 1 November 2026, then scores their November
+payments as normal and 8 planted frauds of each of 6 kinds each. The figures, in
+[anomaly-model-eval.json](anomaly-model-eval.json) (`--check` holds the file to the code):
+
+| SYNTHETIC set | Figure |
+|---|---|
+| precision | 0.9958 |
+| recall | 0.9833 (240 planted) |
+| false positive rate | 0.0056 (1 of 178 normal) |
+| recall by kind | 1.0 for 10× amount, new account at night on a weekend, split under the limit, currency change, urgent new account; 0.9 for a burst of new payees |
+
+**These figures are synthetic and optimistic.** The generator's normal payments are clean (weekday business hours,
+±15% around a supplier's usual amount) and its frauds are planted along the same features the model scores, so the
+separation is easier than in a real ledger. They show the model does what it is meant to on the cases it was designed
+for; they say nothing about a real company's precision or recall, which no record shows yet.
+
+## 4. Owner account hardening
+
+An account that can change Purser's code, its DNS, its publishing or its bank access is a way around every control
+above. The checklist and the read-only checks: [owner-accounts.md](owner-accounts.md).
+
+## What is not done
+
+- **No VoP provider is connected**, and nothing in the payables flow calls `runVop` yet; `vopFromAirwallex` maps
+  Airwallex's answer but is not wired to a request.
+- **The call-back is not yet asked at the payee change's proposal**: it holds the payments, not the change itself, and
+  the older free-text verification step (step 2 of a payee change) is unchanged. No screen shows the task to a person
+  yet; the functions are there for one.
+- **Purser Cloud** (`cloud/src/`) does not run these controls yet: they are on the runner's ledger.
+- **The anomaly model is fitted on demand** (`fitAndActivate`); no job refits it, and its history uses today's limit to
+  pay alone for every past payment. The company's time zone is a fitting option (`utcOffsetMinutes`), not read from
+  its settings.
+- **No real-ledger figures** for the model: only the synthetic ones above.

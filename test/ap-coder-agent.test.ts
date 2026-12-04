@@ -25,6 +25,8 @@ import { DE, EN, NL } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { scriptedCoder, type CoderCall } from "./fakes/coderClient.js";
 import { pdfOf } from "./fakes/pdf.js";
+import { measuringModels } from "../src/agents/loop.js";
+import { EVALUATED_MODELS } from "../src/claude/models.js";
 
 const now = new Date("2026-11-08T10:00:00Z");
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
@@ -235,7 +237,8 @@ describe("codeInvoice", () => {
       seen.push(p.model);
       return { content: answer.map((c, k) => ({ type: "tool_use", id: `t${k}`, name: c.name, input: c.input })), stop_reason: "tool_use", model: p.model, usage: { input_tokens: 10, output_tokens: 10 } };
     } } } }) as never;
-    await codeInvoice(db, inv, NL, { client: spy([code("6200", "P21")]), now: () => now, model: "claude-sonnet-5-5" });
+    // An eval measuring the Coder on Sonnet says so (measuringModels); without it the Coder runs only on its own model.
+    await measuringModels(EVALUATED_MODELS, () => codeInvoice(db, inv, NL, { client: spy([code("6200", "P21")]), now: () => now, model: "claude-sonnet-5-5" }));
     const other = await filed(EN);
     await codeInvoice(db, other, EN, { client: spy([code("6200", null, "Down jackets are goods from the manufacturer.")]), now: () => now });
     expect(seen).toEqual(["claude-sonnet-5-5", CODER_MODEL]);

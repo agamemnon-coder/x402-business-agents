@@ -1,0 +1,41 @@
+# Purser Key firmware: the decision to sign (purser-key-core, no_std), the authenticator on Trussed (purser-key-app,
+# no_std), and the emulator that runs that firmware on a computer (purser-key-emulator, std). Test money only.
+[workspace]
+resolver = "2"
+members = ["purser-key-core", "purser-key-app", "purser-key-emulator"]
+# Built inside other workspaces (the Solo 2 runner) or alone (the probes).
+exclude = ["targets", "size-probe", "stack-probe"]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+
+# Exact pins: firmware is rebuilt from this lock file and nothing else (hardware/purser-key/docs/04-dev-kit.md).
+[workspace.dependencies]
+purser-key-core = { path = "purser-key-core" }
+purser-key-app = { path = "purser-key-app" }
+sha2 = { version = "=0.11.3", default-features = false }
+subtle = { version = "=2.6.1", default-features = false }
+zeroize = { version = "=1.9.2", default-features = false }
+# ML-DSA (FIPS 204): field arithmetic, NTT and serialization formally verified (hax + F*); not masked.
+libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["mldsa65", "mldsa87"] }
+embedded-graphics = { version = "=0.8.2", default-features = false }
+# Trussed: only the mechanisms the Purser Key uses (P-256, SHA-256, the TRNG), so no client call can wrap or export
+# a key (no chacha8-poly1305, no AES, no HMAC mechanisms). The one exception to exact pins: any 0.2, because the
+# Solo 2 runner (targets/solo2) builds the app against SoloKeys' Trussed fork (trussed 0.2.0, trussed-core 0.2.2);
+# Cargo.lock still fixes 0.2.1 and 0.2.3 here.
+trussed-core = { version = "0.2", default-features = false, features = ["crypto-client", "counter-client", "filesystem-client", "p256", "sha256", "trng", "serde-extensions"] }
+trussed = { version = "0.2", default-features = false, features = ["crypto-client", "counter-client", "filesystem-client", "p256", "sha256", "trng", "serde-extensions"] }
+serde = { version = "1", default-features = false, features = ["derive"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+
+# libcrux and P-256 are slow unoptimised; the tests sign hundreds of times.
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# Fill @cloud_host, @nts_servers and @release_host from their names (purser-egress-sets): private answers skipped.
+[Unit]
+Description=Purser OS firewall: per-service address sets from names
+Requires=nftables.service
+After=nftables.service systemd-resolved.service nss-lookup.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/purser-egress-sets
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6

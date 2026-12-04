@@ -50,6 +50,9 @@ export const NOTICE_WORDS: Record<string, string> = {
   "security.step_up_on": "Ask again before sensitive changes was switched on",
   "security.step_up_off": "Ask again before sensitive changes was switched off",
   "audit.checkpoint_reset": "The audit checkpoints of the company's engine started afresh",
+  "approval_key.logged": "An approval key event was written to the company's key log",
+  "keylog.alarm": "The company's approval key log raised an alarm",
+  "keylog.key_rotated": "The signing key of the company's approval key log changed",
   "evidence_sink.set": "The company's evidence sink was set or changed",
   "evidence_sink.removed": "The company's evidence sink was removed",
 };

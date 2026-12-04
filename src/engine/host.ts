@@ -42,6 +42,10 @@ import { confirmPasskey, activePasskey, openEnrolment, passkeyById, pendingPassk
 import { sealRefusal } from "../passkey/seal.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, startSecurityKey } from "../passkey/securityKey.js";
+import { logEnrolment, logRevocation } from "../keylog/hooks.js";
+import { revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
+import { cancelLegRecovery, confirmLegRecovery, requestLegRecovery } from "../passkey/pqLegRecovery.js";
+import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { policyValue } from "../policy/rules.js";
@@ -49,7 +53,9 @@ import { STOP_KEY, stopState, type StopState } from "../policy/emergencyStop.js"
 import { isBlocked } from "../policy/blocked.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { proposeViaRefusal, withRequester, type ProposeVia } from "./requestedBy.js";
-import { challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
+import { approvalRule, challengeFor, verifyApprovalSignature } from "../passkey/webauthn.js";
+import { spcRequestOf, spcTermsOf, type SpcRequest } from "../passkey/spc.js";
+import { browserConfirmRequired } from "../policy/browserConfirmed.js";
 import { phonePhrases, t } from "../ui/i18n.js";
 import { syncVault, type YearIndex } from "../vault/build.js";
 import { closedPeriods, invoiceDocs, receipts } from "../vault/data.js";
@@ -71,7 +77,8 @@ import { parseShadowCsv } from "../shadow/csv.js";
 import { shadowPolicyOf } from "../shadow/policy.js";
 import { replayShadow, type ShadowReport } from "../shadow/replay.js";
 import { importBankStatement, type ImportBy, type ImportResult } from "../payouts/statementRecon.js";
-import { beginExecution, cancelApproved, closeAsStale } from "../policy/approvals.js";
+import { beginExecution, cancelApproved, closeAsStale, onlyTightens } from "../policy/approvals.js";
+import { guardKeys, isGuardKey } from "../policy/guardHold.js";
 import { cancelWindowOf, confirmationOf, confirmationText, COOLDOWN_CHOICES, COOLDOWN_KEY, cooldownMinutes, cooldownRefusal, dueAfterWindow, signedBatchOf, waitingInWindow } from "../policy/cooldown.js";
 import { resumeInterrupted } from "../policy/saga.js";
 import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
@@ -83,6 +90,8 @@ import { checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddFo
 import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
+import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
+import { useNotaryGenesis } from "../notary/policyChain.js";
 
 /** The reader that always takes the parser: no model is asked, and the invoice says it was read by the parser. */
 export const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no model is asked: the parser reads" }) } as Asker;
@@ -161,6 +170,12 @@ export interface EngineDeps {
    * one approved before approvals were marked as held (engine_held_for_pay); it still finishes one left EXECUTING.
    */
   approvalsHeldForPay?: boolean;
+  /**
+   * This company's genesis pins of its notary policy (src/notary/policyChain.ts): Purser Cloud's Worker hands this
+   * company's own entry of PURSER_NOTARY_GENESIS_BY_TENANT (notaryGenesisFor). Absent or null: none. Never read from the
+   * process's environment, which every company in the isolate shares.
+   */
+  notaryGenesis?: string[] | null;
 }
 
 /**
@@ -202,6 +217,18 @@ export interface ProposalView {
    * (their credential ids, for allowCredentials), and which of the two keys have signed these terms so far.
    */
   second_key?: { reasons: string[]; message: string; security_keys: string[]; signed: { passkey: boolean; security_key: boolean } };
+  /**
+   * Secure Payment Confirmation (src/passkey/spc.ts), while it waits: what the browser's own dialog must show for these
+   * terms (payee, total, instrument with our icon), from the signed terms, and `required` when the company refuses a plain
+   * passkey signature for it (approval.browser_confirmed_eur). The engine checks what the browser signed against the terms.
+   */
+  spc?: SpcRequest & { required?: true };
+  /**
+   * A policy change only: whether it loosens the policy (any change that src/policy/loosens.ts counts as loosening, or
+   * terms that cannot be read). Sentinel Guard's gate (cloud/src/guard.ts guardGate) lets a tightening one through
+   * always, and holds a loosening one to its active require_step_up.
+   */
+  loosens?: boolean;
 }
 
 /**
@@ -419,6 +446,10 @@ export class EngineHost {
 
   constructor(deps: EngineDeps) {
     if (!docStoreOf(deps.db)) throw new Error("the engine host needs the ledger's own document store (useDocStore): it has no payables folder to write to");
+    // 4 Dec review (B1): nothing here measures Roughtime, so time.secure_required is refused rather than left to stop every payment.
+    markSecureTimeUnavailable(deps.db, SECURE_TIME_UNAVAILABLE_IN_ENGINE);
+    // Note on finding 1 (4 Dec review): this company's notary genesis pins, or none; never PURSER_NOTARY_GENESIS.
+    useNotaryGenesis(deps.db, deps.notaryGenesis ?? null);
     this.deps = deps;
   }
 
@@ -453,6 +484,10 @@ export class EngineHost {
     audit_checkpoints: CheckpointHealth;
     /** The CFO's cancel window (src/policy/cooldown.ts, 30 Nov): its minutes (0: off) and the approved payments waiting in it. */
     cancel_window: { minutes: number; waiting: { proposal_id: string; not_before: string }[]; held: ConfirmationHold[] };
+    /** 4 Dec: the post-quantum legs bound to approval keys (src/passkey/pqLeg.ts), and whether every approval needs one. */
+    pq?: { required: boolean; legs: ReturnType<typeof activeLegs> };
+    /** 4 Dec, the hybrid post-quantum approval's default: the company's "require hybrid approvals" (on, in force, how, since). */
+    require_hybrid: ReturnType<typeof hybridPolicyOf>;
   }> {
     const { db, rails } = this.deps;
     const pk = activePasskey(db);
@@ -468,7 +503,10 @@ export class EngineHost {
     return {
       mode: "test_money",
       passkey: pk ? { credential_id: pk.credential_id, label: pk.label } : null,
-      passkeys: keys,
+      ...(pqRequired(db) ? { pq: { required: true, legs: activeLegs(db) } } : {}),
+      // Each approval key says whether it is hybrid (a post-quantum leg bound) or classical (no post-quantum leg).
+      passkeys: keys.map((k) => { const l = activeLegOf(db, k.credential_id); return { ...k, kind: l ? "hybrid" as const : "classical" as const, kind_words: l ? legLabel(l) : CLASSICAL_LABEL }; }),
+      require_hybrid: hybridPolicyOf(db),
       balances: Object.fromEntries(Object.entries(balances).map(([currency, b]) => [currency, fromCents(b?.availableCents ?? 0)])),
       chains: { audit: verifyAuditChain(db).ok, ledger: verifyLedger(db).ok },
       reader: claude.on ? "claude" : "parser", agents: claude.on && this.deps.claude?.agents ? "live" : "code", spent_micros: claude.spent_micros ?? claudeCost(db, 0), cap_micros: claude.cap_micros,
@@ -756,7 +794,10 @@ export class EngineHost {
       const keys = (this.deps.db.prepare("SELECT credential_id FROM security_keys WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string }[]).map((r) => r.credential_id);
       second_key = { reasons, message: secondKeyMessage(reasons, { passkey: signed.passkey, securityKey: signed.security_key }), security_keys: keys, signed };
     }
-    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), facts, warnings, ...(second_key ? { second_key } : {}) };
+    const shown = p.status === "PENDING_APPROVAL" ? spcTermsOf(p.kind, JSON.parse(p.terms_json) as unknown) : null;
+    const spc = shown ? { ...spcRequestOf(shown, this.deps.rp.origin), ...(browserConfirmRequired(this.deps.db, p) ? { required: true as const } : {}) } : null;
+    return { id: p.proposal_id, kind: p.kind, status: p.status, terms_sha256: p.terms_sha256, challenge: challengeFor(p.terms_sha256), facts, warnings, ...(second_key ? { second_key } : {}), ...(spc ? { spc } : {}),
+      ...(p.kind === "policy_change" ? { loosens: !onlyTightens(p.terms_json) } : {}) };
   }
 
   /**
@@ -874,6 +915,28 @@ export class EngineHost {
     });
   }
 
+  /**
+   * Sentinel Guard's hold on one payment, inside this company's engine (src/policy/guardHold.ts guard.hold.<id>): on, the
+   * payment never begins, whether it waits out its cancel window, its confirmation or a retry (beginExecution refuses it).
+   * The Worker's guard switches it on (a tightening); only an owner's undo with a fresh passkey assertion (POST
+   * /v1/security/guard/{id}/undo, cloud/src/guard.ts) switches it off, and then it is paid when its window ends, every
+   * check asked again (cooldown_until, for the object's alarm). Audited both ways.
+   */
+  guardHold(a: { proposal_id: string; on: boolean; by: string }): Promise<{ ok: true; cooldown_until: string | null } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { db } = this.deps;
+      const key = guardKeys.hold(a.proposal_id);
+      if (!isGuardKey(key)) return { ok: false as const, reason: "not a proposal id" };
+      const now = this.now();
+      db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(key, a.on ? "on" : "off", now.toISOString());
+      audit(db, a.on ? "purser-guard" : "human", a.on ? "guard.hold_set" : "guard.hold_lifted", a.proposal_id, { by: a.by.slice(0, 100) }, now);
+      const p = db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(a.proposal_id) as { status: string } | undefined;
+      // Lifted: an approved payment is due when its window ends, or now when it has (the alarm asks every check again).
+      const until = !a.on && p?.status === "APPROVED" ? (cancelWindowOf(db, a.proposal_id)?.not_before ?? now.toISOString()) : null;
+      return { ok: true as const, cooldown_until: until };
+    });
+  }
+
   cancel(proposalId: string, by: string): Promise<{ ok: true; cancelled: string[] } | { ok: false; reason: string }> {
     return this.act(async () => cancelApproved(this.deps.db, proposalId, { by, how: "signed in to Purser Cloud with a passkey (session with the approve scope)" }, this.now()));
   }
@@ -970,16 +1033,19 @@ export class EngineHost {
         // with the help of the security key in the safe, which stays.
         const going = adding ? [] : (db.prepare("SELECT credential_id FROM passkeys WHERE status = 'ACTIVE' AND label = ? AND credential_id != ? ORDER BY enrolled_at, credential_id").all(waiting.label, id) as { credential_id: string }[]).map((r) => r.credential_id);
         replaced = going[0] ?? null;
+        const ms = how === "first" ? 0 : Number.isFinite(a.coolingOffMs) && a.coolingOffMs! >= 0 ? Math.floor(a.coolingOffMs!) : APPROVAL_KEY_COOLING_OFF_MS;
+        const cooling = ms > 0 ? new Date(now.getTime() + ms).toISOString() : null;
         // The new key (the ledger revokes the replaced one) and what the replaced key signed that has not run going back
         // for a new signature (voidSignedBy), in one transaction.
         try {
           voided = db.transaction((): string[] => {
             confirmPasskey(db, waiting.fingerprint, now);
+            // Key transparency (src/keylog, 4 Dec): the key and its entry in the company's key log commit together, or
+            // neither does; an enrolment the log refuses is not made (a no-op while the log is off).
+            logEnrolment(db, { credential_id: id, replaces: replaced, how, by, endorsement: a.endorsement, notBefore: cooling }, now);
             return going.length ? this.voidSignedBy(going, "the key was replaced by a new one", now) : [];
           })();
         } catch (e) { return { ok: false, reason: message(e) }; }
-        const ms = how === "first" ? 0 : Number.isFinite(a.coolingOffMs) && a.coolingOffMs! >= 0 ? Math.floor(a.coolingOffMs!) : APPROVAL_KEY_COOLING_OFF_MS;
-        const cooling = ms > 0 ? new Date(now.getTime() + ms).toISOString() : null;
         db.prepare("INSERT INTO engine_passkey_trust (credential_id, how, by, enrolled_at, cooling_until) VALUES (?, ?, ?, ?, ?) ON CONFLICT(credential_id) DO UPDATE SET how = excluded.how, by = excluded.by, enrolled_at = excluded.enrolled_at, cooling_until = excluded.cooling_until")
           .run(id, how, by, now.toISOString(), cooling);
         audit(db, "system", "passkey.key_authorised", id, { how, by, cooling_until: cooling, others_active: others.length }, now);
@@ -992,6 +1058,67 @@ export class EngineHost {
       }
       return { ok: true, credential_id: out.credentialId, how: trust?.how ?? "first", by: trust?.by ?? null, cooling_until: trust?.cooling_until ?? null, ...(replaced ? { replaced } : {}), ...(voided.length ? { voided } : {}) };
     });
+  }
+
+  /**
+   * 4 Dec: binds a post-quantum leg (src/passkey/pqLeg.ts) to the signed-in person's own hardware approval key: the
+   * window first, then the new ML-DSA credential with both keys' signatures over the binding (and an active leg's vouch
+   * while one is active). From then on this company's approvals need both signatures.
+   */
+  pqLegStart(a: { person: string; rpId: string; origin: string }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[] } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const partner = this.keysOf(a.person)[0];
+      if (!partner) return { ok: false, reason: "add your approval passkey first: the post-quantum key is bound to it" };
+      try {
+        return { ok: true, partner: partner.credential_id, ...startPqLeg(this.deps.db, { partner: partner.credential_id, rpId: a.rpId, origin: a.origin }, this.now()) };
+      } catch (e) { return { ok: false, reason: message(e) }; }
+    });
+  }
+
+  pqLegFinish(a: { person: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; wrap?: unknown }): Promise<PqLegFinished> {
+    return this.act(async () => {
+      const partner = this.keysOf(a.person)[0];
+      if (!partner) return { ok: false, reason: "add your approval passkey first: the post-quantum key is bound to it" };
+      return finishPqLeg(this.deps.db, { partner: partner.credential_id, credential: a.credential, partner_binding: a.partner_binding, pq_binding: a.pq_binding, ...(a.vouch !== undefined ? { vouch: a.vouch } : {}), ...(a.wrap !== undefined ? { wrap: a.wrap } : {}) }, this.now());
+    });
+  }
+
+  /**
+   * The hybrid post-quantum approval's default kind of leg (src/passkey/pqWorker.ts): the signed-in person's worker legs
+   * with their wrapped seeds, which only their passkey's PRF output opens, and the company's id every wrapping names.
+   */
+  pqLegWraps(person: string): Promise<ReturnType<typeof legWraps>> {
+    return this.act(async () => legWraps(this.deps.db, this.keysOf(person).map((k) => k.credential_id), this.now()));
+  }
+
+  /**
+   * 4 Dec: recovering a lost post-quantum leg (src/passkey/pqLegRecovery.ts). The cloud's routes take a signed-in owner
+   * after a fresh passkey assertion; here: a confirmation counts only with the signed-in person's own approval key (the
+   * account behind it decides who is a person), and every step is in the audit log. It never lifts the requirement.
+   */
+  pqLegRecoveryRequest(a: { by: string; partner: string; reason: string }): Promise<{ ok: true; recovery_id: string; challenge: string; confirm_by: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try { return { ok: true as const, ...requestLegRecovery(this.deps.db, { partner: a.partner, by: a.by, reason: a.reason }, "human", this.now()) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  pqLegRecoveryConfirm(a: { person: string; recovery_id: string; response: unknown }): Promise<{ ok: true; recovery_id: string; confirmed_by: string[]; not_before: string | null } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const id = (a.response as { id?: unknown } | null)?.id;
+      if (typeof id !== "string" || !this.keysOf(a.person).some((k) => k.credential_id === id)) return { ok: false as const, reason: "a recovery is confirmed with your own approval passkey only: this one is not yours, or not active" };
+      try { return { ok: true as const, ...confirmLegRecovery(this.deps.db, { recoveryId: a.recovery_id, response: a.response }, "human", this.now()) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  pqLegRecoveryCancel(a: { by: string; recovery_id: string }): Promise<{ ok: true; cancelled: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      try { cancelLegRecovery(this.deps.db, a.recovery_id, { by: a.by }, "human", this.now()); return { ok: true as const, cancelled: a.recovery_id }; } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /** Removes a post-quantum leg, only with its own signature; the company keeps requiring one. */
+  pqLegRevoke(a: { credential_id: string; assertion: unknown }): Promise<{ ok: true; revoked: string } | { ok: false; reason: string }> {
+    return this.act(async () => revokePqLeg(this.deps.db, a, this.now()));
   }
 
   /** How a key was authorised and until when it may not approve (none recorded: a key from before, or the first). */
@@ -1044,6 +1171,9 @@ export class EngineHost {
         for (const r of rows) {
           db.prepare("UPDATE passkeys SET status = 'REVOKED', label = '[erased]' WHERE credential_id = ?").run(r.credential_id);
           if (r.status === "ACTIVE") audit(db, "human", "passkey.revoked", r.credential_id, { reason: "the person was erased" }, now);
+          if (r.status === "ACTIVE") logRevocation(db, { credential_id: r.credential_id, how: "erasure" }, now);
+          // 4 Dec review (M1): its post-quantum legs stop with it, each logged.
+          revokeLegsOfPasskey(db, r.credential_id, "erasure", now);
         }
         // 2 Dec (approver continuity): what they signed that has not run goes back for someone still at the company, in
         // the same transaction as the revocation.
@@ -1143,6 +1273,9 @@ export class EngineHost {
       const voided = db.transaction((): string[] => {
         db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ? AND status = 'ACTIVE'").run(a.credential_id);
         audit(db, "human", "passkey.revoked", a.credential_id, { reason, by: a.by.slice(0, 120), mode: a.mode, how, ...(cooling ? { cooling_until: cooling.until } : {}) }, now);
+        logRevocation(db, { credential_id: a.credential_id, how: a.mode === "veto" ? "veto" : "own", by: a.by }, now);
+        // 4 Dec review (M1): its post-quantum legs stop with it, each logged; none of them vouches for anything again.
+        revokeLegsOfPasskey(db, a.credential_id, a.mode === "veto" ? "veto" : "own", now);
         return this.voidSignedBy([a.credential_id], a.mode === "veto" ? "stopped in its cooling-off" : "removed by its own person", now);
       })();
       return { ok: true as const, credential_id: a.credential_id, person, how, voided };
@@ -1154,7 +1287,7 @@ export class EngineHost {
    * executor run, on the host's rails, and then the payment is followed, booked, archived and fed. An error of the
    * executor or of what follows comes back in settled.error; the approval stays.
    */
-  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
+  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
@@ -1178,6 +1311,13 @@ export class EngineHost {
         return { status: "refused", code: "cooling_off", cooling_until: cooling.until, settled: null,
           message: `This approval key was added on ${cooling.since.slice(0, 16).replace("T", " ")} UTC (${HOW_WORDS[cooling.how]}) and is in its cooling-off until ${cooling.until.slice(0, 16).replace("T", " ")} UTC: a new or recovered key may not approve before then, so every owner can stop it. Nothing was paid.` };
       }
+      // 4 Dec (src/passkey/pqLeg.ts): once the company bound a post-quantum leg, the approval needs both signatures over
+      // the same terms: this passkey's and its bound ML-DSA leg's. Either alone is refused before anything is stored.
+      const leg = await checkPqLeg(db, { keyId, termsSha256: held?.terms_sha256 ?? a.terms_sha256, pq: a.pq });
+      if (!leg.ok) {
+        audit(db, "system", "pq_leg.refused", a.proposal_id, { credential: keyId ? keyId.slice(0, 8) : null, reason: leg.reason.slice(0, 240) }, now);
+        return { status: "refused", message: `${leg.reason}. Nothing was paid.`, settled: null };
+      }
       // Only these three fields travel: the decision is always an approval (rejecting is not one of the host's actions).
       const item: InboxItem = { ticket: "engine", kind: "assertion", proposal_id: null, body: JSON.stringify({ proposal_id: a.proposal_id, terms_sha256: a.terms_sha256, credential: a.credential }), received_at: now.toISOString() };
       // Open item A: an approval held for its Pay step is marked before it is stored, so a restart's resume never begins it
@@ -1190,6 +1330,8 @@ export class EngineHost {
       const out = await processAssertion(db, item, now);
       if (out.status === "refused") return { status: out.status, message: plainRefusal(out.message), settled: null };
       if (out.status !== "approved" || !out.proposalId) return { status: out.status, message: out.message, settled: null };
+      // The leg's signature, stored beside the passkey's before anything can run: the execution guard verifies both.
+      if (leg.leg && held) recordPqAssertion(db, { proposalId: out.proposalId, termsSha256: held.terms_sha256, leg: leg.leg, pq: a.pq, counter: leg.counter }, now);
       // The hands-on demo: the approval is stored and the payment held, for the one pay route (paySigned) to run.
       if (a.hold) return { status: out.status, message: out.message, settled: null, held: true };
       // 30 Nov (layer 4): what was signed, rendered here from the signed terms, for the cloud to send on a second channel
@@ -1739,7 +1881,7 @@ export class EngineHost {
    * and retry do), from the stored terms, which are then the signed ones. Nothing of a refused attempt is kept but its
    * audit row (try.pay, with no values).
    */
-  paySigned(proposalId: string, sent: Record<string, unknown>, credential: unknown): Promise<PaySignedResult | { bad: string } | null> {
+  paySigned(proposalId: string, sent: Record<string, unknown>, credential: unknown, pq?: unknown): Promise<PaySignedResult | { bad: string } | null> {
     return this.act(async () => {
       const { db } = this.deps;
       const now = this.now();
@@ -1771,8 +1913,15 @@ export class EngineHost {
       if (!pk) signature = { verified: false, reason: "This company has no approval passkey. Nothing was paid." };
       else {
         try {
-          const v = await verifyApprovalSignature(credential as AuthenticationResponseJSON, sentSha, pk, 0);
+          // With the sent terms: a signature the browser confirmed (SPC) is checked against the payee and amount sent.
+          const v = await verifyApprovalSignature(credential as AuthenticationResponseJSON, sentSha, pk, 0, approvalRule(String((sent as { kind?: unknown }).kind ?? ""), undefined, sent));
           signature = v.ok ? { verified: true, reason: "Your signature is over exactly these terms." } : { verified: false, reason: plainRefusal(v.reason) };
+          // 4 Dec: with a post-quantum leg bound, its ML-DSA signature over the sent terms too (src/passkey/pqLeg.ts).
+          if (signature.verified) {
+            const q = await checkPqLeg(db, { keyId: pk.credential_id, termsSha256: sentSha, pq, again: true });
+            if (!q.ok) signature = { verified: false, reason: `${q.reason}. Nothing was paid.` };
+            else if (q.leg) signature = { verified: true, reason: "Your passkey's and your post-quantum key's signatures are both over exactly these terms." };
+          }
         } catch {
           signature = { verified: false, reason: "This signature could not be read. Nothing was paid." };
         }

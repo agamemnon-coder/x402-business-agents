@@ -11,6 +11,7 @@
 
 import { encodeAbiParameters, encodeFunctionData, hashTypedData, hexToBigInt, bytesToHex, parseAbi, parseAbiParameters, type Address, type Hex } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
+import { secureRandomBytes } from "../crypto/random.js";
 
 export const ACCOUNT_BATCH_MODE: Hex = "0x0100000000000000000000000000000000000000000000000000000000000000";
 export const factoryAbi = parseAbi([
@@ -53,7 +54,7 @@ export function executeDigest(a: { chainId: number; account: Address; data: Hex;
 }
 
 /** A fresh nonce lane with the top bit clear (the account reserves set top bits for below-threshold lanes). */
-export function quorumLane(random: Uint8Array = crypto.getRandomValues(new Uint8Array(24))): bigint {
+export function quorumLane(random: Uint8Array = secureRandomBytes(24)): bigint {
   return hexToBigInt(bytesToHex(random)) >> 1n;
 }
 

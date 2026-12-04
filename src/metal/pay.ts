@@ -5,6 +5,7 @@
 import { decodePaymentRequiredHeader, decodePaymentResponseHeader } from "@x402/core/http";
 import { createMandatePaymentClient, refusalOf, signedOfferOf } from "@metalntwx/metal-pay/mandates";
 import type { Address, Hex } from "viem";
+import { ensurePqTls } from "../lib/pqTls.js";
 import { FACILITATOR_ROOT } from "./network.js";
 import type { LoadedMandate } from "./mandate.js";
 
@@ -34,6 +35,7 @@ export function nothingSettled(reason: string | undefined): boolean {
 export async function payUnderMandate(
   m: LoadedMandate, url: string, init: RequestInit = {}, guard?: (cents: number, payTo: string) => string | null,
 ): Promise<PayOutcome> {
+  ensurePqTls(); // X25519MLKEM768 offered first on the TLS to the seller and the facilitator (src/lib/pqTls.ts)
   const paying = createMandatePaymentClient({ credential: m.credential, signDigest: m.signDigest, network: "testnet" });
   let blocked: string | null = null;
   if (guard) {
@@ -101,6 +103,7 @@ export interface Settlement {
 
 /** The facilitator's public list of what settled to an address (oldest first, 500 a page). */
 export async function settlementsTo(payTo: Address, sinceMs: number): Promise<Settlement[]> {
+  ensurePqTls();
   const out: Settlement[] = [];
   let since = sinceMs;
   for (;;) {

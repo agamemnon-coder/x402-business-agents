@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# The secure browser's proxy port: 127.0.0.1:8460 only; only purser-web may connect (nftables.conf).
+[Unit]
+Description=Purser OS secure browser proxy socket
+
+[Socket]
+ListenStream=127.0.0.1:8460
+IPAddressAllow=localhost
+IPAddressDeny=any
+
+[Install]
+WantedBy=sockets.target

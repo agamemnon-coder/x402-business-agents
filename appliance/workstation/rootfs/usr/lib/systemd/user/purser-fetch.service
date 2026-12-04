@@ -1,0 +1,6 @@
+[Unit]
+Description=Purser fetch proxy: only the switched-on integrations' hosts
+Requires=purser-fetch.socket
+[Service]
+ExecStart=/usr/bin/node /usr/lib/purser/workstation/purser-fetch.mjs
+NoNewPrivileges=yes

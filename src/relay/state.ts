@@ -13,6 +13,8 @@ import { openWindow } from "../passkey/ledger.js";
 import { currentPolicy, type PolicyEntry } from "../policy/rules.js";
 import { pickLang, type Lang } from "../ui/i18n.js";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
+import { spcTermsOf, type SpcTerms } from "../passkey/spc.js";
+import { browserConfirmRequired } from "../policy/browserConfirmed.js";
 
 export interface RelayProposal {
   proposal_id: string;
@@ -40,6 +42,13 @@ export interface RelayProposal {
    * a read-only replay). Signed by the runner with the rest of the state; never part of the terms the passkey signs.
    */
   simulation?: string;
+  /**
+   * Secure Payment Confirmation (src/passkey/spc.ts): what the browser's own dialog must show for these terms (payee,
+   * currency, amount, instrument name), computed by the runner from the signed terms, and `required` when the company's
+   * rule (approval.browser_confirmed_eur) refuses a plain passkey signature for it. Absent for terms the browser cannot
+   * show as one payment. Signed with the state; the runner checks what the browser signed against the terms either way.
+   */
+  spc?: SpcTerms & { required?: true };
 }
 
 export interface RelayEnrolment {
@@ -140,9 +149,12 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
     let canonical = p.terms_json;
     let group = p.proposal_id;
     let advice: RelayProposal["agent_advice"];
+    let spc: RelayProposal["spc"];
     try {
       const terms = JSON.parse(p.terms_json) as Terms;
       canonical = canonicalTerms(terms);
+      const shown = spcTermsOf(p.kind, terms);
+      if (shown) spc = { ...shown, ...(browserConfirmRequired(db, p) ? { required: true as const } : {}) };
       // Price options are proposed together and change the same mandates in the same steps.
       if (p.kind === "mandate_replace") {
         group = `mandate_replace:${sha256(JSON.stringify(terms.steps ?? null)).slice(0, 16)}`;
@@ -162,6 +174,7 @@ export function buildRelayState(db: DB, cfg: { rpId: string; label?: string; rel
       proposal_id: p.proposal_id, kind: p.kind, group, canonical, terms_sha256: p.terms_sha256, expires_at: p.expires_at,
       created_by: p.created_by, created_at: p.created_at, review: parseReview(p.explanation), warnings,
       ...(advice ? { agent_advice: advice } : {}),
+      ...(spc ? { spc } : {}),
       ...policySimulation(db, p, now),
       ...(twoPeople ? { four_eyes: { approved_by: (db.prepare("SELECT person FROM cosignatures WHERE proposal_id = ? ORDER BY created_at").all(p.proposal_id) as { person: string }[]).map((x) => x.person), ...(unusual ? { why: unusual } : {}) } } : {}),
     };

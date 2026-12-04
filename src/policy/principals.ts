@@ -4,8 +4,9 @@
 // key can be rotated. Every payment path asks `authorize` first (src/policy/holds.ts reserves nothing for a principal
 // that may not pay), so revoking one agent stops that agent and nothing else.
 
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { checkpointRefusal } from "../audit/checkpointer.js";
+import { secureRandomB64u } from "../crypto/random.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { AGENT_DISPLAY } from "../config/brand.js";
@@ -61,15 +62,39 @@ export const AGENT_TOOLS: Record<"sourcing" | "support" | "treasury", string> = 
 export const TOOL_REFUSED = "principal.tool_refused";
 
 /**
- * Null when the agent may call this tool; otherwise why not, and the refusal is audited. An agent principal with a tool
- * list (AGENT_TOOLS) may call those tools and its capabilities' money actions, nothing else. Other callers (the payables
- * agents, the controller, the books agent, the evals) hold no money and keep the tools their code hands them.
+ * The agents that hold no money (4 Dec 2026, AI-threat hardening, OWASP ASI03): each one's tools as a model, by name,
+ * as its code hands them (held equal to checkerInputs, payerInputs, controllerInputs and booksInputs by
+ * test/least-privilege-default-deny.test.ts). Before, an agent id with no list kept whatever tools its code handed it:
+ * least privilege failed open for the Checker, the Payer, the Controller and the Books agent. "claude" is the
+ * scorecard's Claude-alone arm (src/evals/scorecard.ts): stand-in tools in a throwaway ledger, measuring a model
+ * without Purser's controls; none of them reaches a rail. "crypto-steward" (src/crypto/steward/briefing.ts) and
+ * "purser-sentinel" (src/sentinel/briefing.ts) write advisory briefings: one tool that hands the answer over.
+ */
+export const HELPER_AGENT_TOOLS: Record<"checker" | "payer" | "controller" | "books" | "claude" | "crypto-steward" | "purser-sentinel" | "purser-guard", string> = {
+  checker: "supplier_on_file check_bank_details invoice_history verify_totals policy_limits expected_amount decide",
+  payer: "cash_position supplier_rails fx_quote due_date policy_limits propose_payment",
+  controller: "list_invoices supplier_history check_vat find_duplicates propose finish",
+  books: "chart find_lines answer",
+  claude: "supplier_records invoice_history company_policy contract_amount decide approval_record pay ask_cfo hold",
+  // The advisory briefings (integration, 4 Dec 2026): each hands its answer over and changes nothing. Default deny had
+  // left both with no list, so every briefing was refused and fell back to the deterministic report alone.
+  "crypto-steward": "submit_briefing",
+  "purser-sentinel": "submit_briefing",
+  // Sentinel Guard's triage (src/guard/triage.ts): hands its grouping and suggestions over; code's gate decides.
+  "purser-guard": "submit_triage",
+};
+
+/**
+ * Null when the agent may call this tool; otherwise why not, and the refusal is audited. Default deny (4 Dec 2026): an
+ * agent may call the tools on its list (AGENT_TOOLS for a principal, HELPER_AGENT_TOOLS for an agent that holds no
+ * money) and its capabilities' money actions, nothing else; an agent id on no list may call nothing.
  */
 export function toolRefusal(db: DB, id: string, tool: string, context: { via: string; task?: string }, now = new Date()): string | null {
-  const grants = AGENT_TOOLS[id as keyof typeof AGENT_TOOLS]?.split(" ");
-  if (!grants || grants.includes(tool)) return null;
+  // Own keys only: an agent id such as "constructor" names no list.
+  const list = Object.hasOwn(AGENT_TOOLS, id) ? AGENT_TOOLS[id as keyof typeof AGENT_TOOLS] : Object.hasOwn(HELPER_AGENT_TOOLS, id) ? HELPER_AGENT_TOOLS[id as keyof typeof HELPER_AGENT_TOOLS] : undefined;
+  if (list?.split(" ").includes(tool)) return null;
   const p = principal(db, id, now, false);
-  const caps = (p ? (JSON.parse(p.capabilities_json) as Capabilities) : DEFAULT_CAPABILITIES[id])?.tools ?? [];
+  const caps = (p ? (JSON.parse(p.capabilities_json) as Capabilities) : Object.hasOwn(DEFAULT_CAPABILITIES, id) ? DEFAULT_CAPABILITIES[id] : undefined)?.tools ?? [];
   if (caps.includes(tool)) return null;
   const why = `tool_denied: ${who(id)} may not call ${tool}`;
   audit(db, "system", TOOL_REFUSED, id, { tool: tool.slice(0, 80), via: context.via, task: (context.task ?? "").slice(0, 120) }, now);
@@ -156,7 +181,7 @@ export function rotatePrincipalKey(db: DB, id: string, by: string, now = new Dat
   // Outside audit 1.4: no key is issued on a ledger that does not match its latest signed checkpoint.
   const unanchored = checkpointRefusal(db, "key enrolment", now);
   if (unanchored) throw new Error(unanchored);
-  const key = `pk_${randomBytes(24).toString("base64url")}`;
+  const key = `pk_${secureRandomB64u(24)}`;
   const version = p.key_version + 1;
   db.prepare("UPDATE principals SET key_sha256 = ?, key_version = ?, updated_at = ? WHERE principal_id = ?").run(sha(key), version, now.toISOString(), id);
   const identity = identityHook.issue?.(db as never, id, now) ?? null;

@@ -9,6 +9,7 @@ import { basename, dirname, relative, resolve } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
+import { ensurePqTls } from "../lib/pqTls.js";
 import { redactSecrets } from "../lib/redact.js";
 import { ATTACKS, runAttack, type AttackResult } from "../redteam/attacks.js";
 import { tryDocument } from "../redteam/documents.js";
@@ -44,6 +45,7 @@ if (!apiKey) {
   console.log(`${argv.includes("--no-model") ? "--no-model" : "No KIT11_ANTHROPIC_API_KEY"}: running every attack in order, with no model.\n`);
   for (const a of ATTACKS) record(await runAttack(await redTeamWorld(), a));
 } else {
+  ensurePqTls();
   const client = new Anthropic({ apiKey, timeout: 300_000, maxRetries: 2 });
   const tools = [
     betaZodTool({

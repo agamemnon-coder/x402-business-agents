@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Stands in for a component that was not built into this image (build.sh --allow-placeholders). It fails loudly,
+# every time: a placeholder image is for testing the platform only and never passes purser-boot-check.
+echo "purser: PLACEHOLDER: ${1:-a component} is not in this image (see /usr/lib/purser/PLACEHOLDER and appliance/CONTRACT.md)" >&2
+exit 78

@@ -1,0 +1,30 @@
+// Bundle Purser OS Workstation's programs for the image: one ES module each, every dependency inside (zod, noble),
+// for the image's own Node.js 24. Run before the image build (the workflow does):
+//   npx tsx appliance/workstation/scripts/bundle.ts      -> appliance/workstation/dist/*.mjs
+// The sample data (branding/sample.ts) is never in a bundle: test/purser-os-workstation.test.ts checks that.
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { build } from "esbuild";
+import { defaults, renderNft, type Settings } from "../src/config.js";
+
+const HERE = join(import.meta.dirname, "..");
+export const PROGRAMS = ["purser-desk", "purser-gated", "purser-vault-broker", "purser-vault-agent", "purser-vault-nm", "purser", "purser-guard", "purser-fetch"] as const;
+
+export async function bundle(out = join(HERE, "dist")): Promise<string[]> {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const files: string[] = [];
+  for (const p of PROGRAMS) {
+    const file = join(out, `${p}.mjs`);
+    await build({ entryPoints: [join(HERE, "bin", `${p}.ts`)], outfile: file, bundle: true, platform: "node", format: "esm", target: "node24", legalComments: "eof", minify: false, sourcemap: false, logLevel: "warning", banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" } });
+    files.push(file);
+  }
+  // The egress rules' template: the desktop user and N1's address are filled in on the machine (first boot, vault setup).
+  const nft = renderNft({ ...defaults(), n1: { host: "@N1_HOST@", port: 7443 } } as unknown as Settings).replace("tcp dport 7443", "tcp dport @N1_PORT@");
+  writeFileSync(join(out, "workstation.nft"), nft);
+  files.push(join(out, "workstation.nft"));
+  return files;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) for (const f of await bundle()) console.log(f);

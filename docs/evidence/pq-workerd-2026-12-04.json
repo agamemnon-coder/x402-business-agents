@@ -1,0 +1,123 @@
+{
+  "what": "Whether Cloudflare's workerd can be the second ML-DSA verifier of src/crypto/pqVerify.ts: the dual verifier run inside workerd (Miniflare, locally), for ML-DSA-44/65/87: a good signature, one with a flipped bit, a forgery with noble made to accept anything (lying), and a signature under a 2-byte context.",
+  "at": "2026-12-04T09:35:00.735Z",
+  "how": "src/crypto/pqVerify.ts and @noble/post-quantum 0.7.1 bundled by esbuild 0.28.2 into one Worker (the entry below), run by Miniflare 4.20260730.0 (installed outside this repository) with each workerd binary. Local workerd, not Cloudflare's network: the deployed runtime's version is Cloudflare's.",
+  "also_probed": "In both builds WebCrypto has no ML-DSA (importKey 'ML-DSA-65': NotSupportedError) and generateKeyPairSync accepts only rsa, ec, ed25519, x25519, dh. The newer build imports an ML-DSA SPKI and verifies with crypto.verify(null, ...); it rejects { key, context } with an argument error, so a context cannot be checked there. The older build cannot import the key ('Failed to parse public key'). SLH-DSA-SHA2-192s keys import in neither.",
+  "entry": "import { ml_dsa44, ml_dsa65, ml_dsa87 } from \"@noble/post-quantum/ml-dsa.js\";\nimport { mlDsaVerifyDual, onPqDisagreement, pqVerifyStatus } from \"../src/crypto/pqVerify.ts\";\n\nexport default {\n  async fetch(): Promise<Response> {\n    const alarms: unknown[] = [];\n    onPqDisagreement((e) => alarms.push(e));\n    const out: Record<string, unknown> = {};\n    const msg = new TextEncoder().encode(\"terms\");\n    for (const [level, lib] of [[44, ml_dsa44], [65, ml_dsa65], [87, ml_dsa87]] as const) {\n      const { publicKey, secretKey } = lib.keygen(new Uint8Array(32).fill(level));\n      const sig = lib.sign(msg, secretKey);\n      const bad = sig.slice(); bad[10]! ^= 1;\n      const lying = { ...lib, verify: () => true };\n      const t0 = Date.now();\n      out[`ML-DSA-${level}`] = {\n        good: mlDsaVerifyDual({ level, publicKey, message: msg, signature: sig, noble: lib, where: \"worker\" }),\n        flipped: mlDsaVerifyDual({ level, publicKey, message: msg, signature: bad, noble: lib, where: \"worker\" }),\n        forgeryWithLyingNoble: mlDsaVerifyDual({ level, publicKey, message: msg, signature: bad, noble: lying, where: \"worker\" }),\n        withContext: mlDsaVerifyDual({ level, publicKey, message: msg, signature: lib.sign(msg, secretKey, { context: new Uint8Array([1, 2]) }), context: new Uint8Array([1, 2]), noble: lib, where: \"worker\" }),\n        ms: Date.now() - t0,\n      };\n    }\n    out.status = pqVerifyStatus();\n    out.alarms = alarms.length;\n    return new Response(JSON.stringify(out, null, 1));\n  },\n};\n",
+  "runs": [
+    {
+      "runtime": "workerd 1.20261201.1 (from miniflare 5.20261201.0-beta)",
+      "compatibility_date": "2026-10-01",
+      "compatibility_flags": [
+        "nodejs_compat"
+      ],
+      "result": {
+        "ML-DSA-44": {
+          "good": true,
+          "flipped": false,
+          "forgeryWithLyingNoble": false,
+          "withContext": true,
+          "ms": 1115
+        },
+        "ML-DSA-65": {
+          "good": true,
+          "flipped": false,
+          "forgeryWithLyingNoble": false,
+          "withContext": true,
+          "ms": 170
+        },
+        "ML-DSA-87": {
+          "good": true,
+          "flipped": false,
+          "forgeryWithLyingNoble": false,
+          "withContext": true,
+          "ms": 211
+        },
+        "status": {
+          "mode": "on",
+          "native": {
+            "44": {
+              "verify": true,
+              "context": false,
+              "why": "this node:crypto does not honour a FIPS 204 context string (Node 22 ignores it, workerd refuses it): signatures under a context are checked by noble alone"
+            },
+            "65": {
+              "verify": true,
+              "context": false,
+              "why": "this node:crypto does not honour a FIPS 204 context string (Node 22 ignores it, workerd refuses it): signatures under a context are checked by noble alone"
+            },
+            "87": {
+              "verify": true,
+              "context": false,
+              "why": "this node:crypto does not honour a FIPS 204 context string (Node 22 ignores it, workerd refuses it): signatures under a context are checked by noble alone"
+            }
+          },
+          "counts": {
+            "dual": 9,
+            "single": 3,
+            "agreed": 6,
+            "disagreements": 3
+          }
+        },
+        "alarms": 3
+      }
+    },
+    {
+      "runtime": "workerd 1.20260730.1 (miniflare 4.20260730.0's own)",
+      "compatibility_date": "2026-07-30",
+      "compatibility_flags": [
+        "nodejs_compat"
+      ],
+      "result": {
+        "ML-DSA-44": {
+          "good": true,
+          "flipped": false,
+          "forgeryWithLyingNoble": true,
+          "withContext": true,
+          "ms": 204
+        },
+        "ML-DSA-65": {
+          "good": true,
+          "flipped": false,
+          "forgeryWithLyingNoble": true,
+          "withContext": true,
+          "ms": 82
+        },
+        "ML-DSA-87": {
+          "good": true,
+          "flipped": false,
+          "forgeryWithLyingNoble": true,
+          "withContext": true,
+          "ms": 145
+        },
+        "status": {
+          "mode": "on",
+          "native": {
+            "44": {
+              "verify": false,
+              "context": false,
+              "why": "node:crypto here cannot import an ML-DSA-44 key"
+            },
+            "65": {
+              "verify": false,
+              "context": false,
+              "why": "node:crypto here cannot import an ML-DSA-65 key"
+            },
+            "87": {
+              "verify": false,
+              "context": false,
+              "why": "node:crypto here cannot import an ML-DSA-87 key"
+            }
+          },
+          "counts": {
+            "dual": 0,
+            "single": 12,
+            "agreed": 0,
+            "disagreements": 0
+          }
+        },
+        "alarms": 0
+      }
+    }
+  ]
+}

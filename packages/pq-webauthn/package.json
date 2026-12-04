@@ -1,0 +1,64 @@
+{
+  "name": "purser-pq-webauthn",
+  "version": "0.1.0",
+  "description": "Verify post-quantum (ML-DSA, RFC 9964 COSE AKP) and hybrid ES256+ML-DSA WebAuthn passkeys as a relying party, with a policy that refuses downgrade. One pinned dependency. Experimental, not independently audited.",
+  "keywords": [
+    "webauthn",
+    "passkeys",
+    "passkey",
+    "fido2",
+    "post-quantum",
+    "pqc",
+    "ml-dsa",
+    "fips-204",
+    "rfc-9964",
+    "rfc-9881",
+    "cose",
+    "cose-akp",
+    "hybrid",
+    "relying-party"
+  ],
+  "license": "MIT",
+  "author": "Max Geurtsen",
+  "homepage": "https://github.com/agamemnon-coder/x402-business-agents/tree/main/packages/pq-webauthn#readme",
+  "bugs": "https://github.com/agamemnon-coder/x402-business-agents/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agamemnon-coder/x402-business-agents.git",
+    "directory": "packages/pq-webauthn"
+  },
+  "private": false,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": "^22.20.0 || >=24.5.0"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepack": "npm run build",
+    "check-pack": "node ../check-pack.mjs"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

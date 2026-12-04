@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Purser Releases
+Comment=Tags, releases, CI and release notes; workflow dispatch after PIN and key
+Exec=/usr/libexec/purser/purser-app releases
+Icon=os.purser.Releases
+Terminal=false
+Categories=Development;
+Keywords=release;ci;github;tags;
+StartupWMClass=os.purser.Releases
+X-GNOME-UsesNotifications=false

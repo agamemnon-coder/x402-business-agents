@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MIT
+# Notary N2's key pair, made on its first start if purser-firstboot has not made it already: notary-n2 --init makes
+# the hybrid pair (Ed25519 + ML-DSA-65) on a private tmpfs, seals both files with systemd-creds to the TPM 2.0 and the
+# host key under the owner's signed PCR 11 policy (+ PCR 7 in dedicated mode), and shreds the plaintext. Its public
+# keys go to the journal (journalctl -u purser-notary-n2-keys) and to `run0 notary-n2 --public`.
+
+[Unit]
+Description=Purser notary N2: make and seal its key pair (first start only)
+ConditionPathExists=!/etc/credstore.encrypted/purser-notary-n2-ed25519.pem.cred
+ConditionPathExists=/var/lib/purser/firstboot.done
+After=local-fs.target tpm2.target purser-firstboot.service
+Before=purser-notary-n2.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/purser/notary-n2 --init
+# The plaintext pair exists only in this tmpfs, for the seconds the seal takes.
+Environment=PURSER_TMPFS=%t/purser-notary-n2-keys
+RuntimeDirectory=purser-notary-n2-keys
+RuntimeDirectoryMode=0700
+UMask=0077
+PrivateNetwork=yes
+IPAddressDeny=any
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/credstore.encrypted /var/lib/purser /var/lib/systemd
+DevicePolicy=closed
+DeviceAllow=/dev/tpmrm0 rw
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

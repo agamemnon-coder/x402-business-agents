@@ -28,7 +28,15 @@ class FakeRail implements PlatformRail {
     this.links.push(a);
     return `https://www.airwallex.com/app/hosted/onboarding?code=fake-${this.links.length}`;
   }
-  async getAccount(accountId: string) { return { accountId, status: "SUBMITTED" }; }
+  /** The account as Airwallex holds it (invariant 5: the webhook only asks; this is what it reads back). */
+  bank = new Map<string, string>();
+  gets: string[] = [];
+  failGet: Error | null = null;
+  async getAccount(accountId: string) {
+    this.gets.push(accountId);
+    if (this.failGet) throw this.failGet;
+    return { accountId, status: this.bank.get(accountId) ?? "CREATED" };
+  }
 }
 
 let c: TestCloud;
@@ -104,9 +112,10 @@ describe("the account's status from Airwallex's webhooks", () => {
   beforeEach(async () => { await c.req("POST", "/v1/airwallex/account", { key: t.session, body: OPEN }); });
   const status = async () => ((await c.req("GET", "/v1/airwallex/account", { key: t.session })).json.account as { status: string }).status;
 
-  it("follows submitted, action required and active", async () => {
-    for (const [name, want] of [["account.submitted", "pending"], ["account.action_required", "action_required"], ["account.active", "active"]] as const) {
+  it("follows submitted, action required and active, as Airwallex's account object says", async () => {
+    for (const [name, bank, want] of [["account.submitted", "SUBMITTED", "pending"], ["account.action_required", "ACTION_REQUIRED", "action_required"], ["account.active", "ACTIVE", "active"]] as const) {
       c.clock.now = new Date(c.clock.now.getTime() + 1000);
+      rail.bank.set("acct_fake1", bank);
       expect((await c.req("POST", "/v1/airwallex/webhook", signed(event(name, "acct_fake1")))).status).toBe(200);
       expect(await status()).toBe(want);
     }
@@ -115,8 +124,49 @@ describe("the account's status from Airwallex's webhooks", () => {
   });
 
   it("shows a suspended account as refused", async () => {
+    rail.bank.set("acct_fake1", "SUSPENDED");
     await c.req("POST", "/v1/airwallex/webhook", signed(event("account.suspended", "acct_fake1")));
     expect(await status()).toBe("refused");
+  });
+
+  // Invariant 5 (posture review, 4 Dec): a webhook only asks. Its body used to set the status (account.active made the
+  // account active); now the status comes from the account object read back from Airwallex, whatever the body claims.
+  it("never takes the status from the body: a signed account.active while Airwallex holds it SUBMITTED leaves it pending", async () => {
+    rail.bank.set("acct_fake1", "SUBMITTED");
+    const r = await c.req("POST", "/v1/airwallex/webhook", signed(event("account.active", "acct_fake1")));
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ applied: true, status: "pending" });
+    expect(rail.gets).toEqual(["acct_fake1"]);
+    expect(await status()).toBe("pending");
+    // No binding that says active: the runner pays from nothing.
+    expect(((await c.req("GET", "/v1/airwallex/account", { key: t.session })).json.account as { status: string }).status).not.toBe("active");
+  });
+
+  it("a signed account.suspended while Airwallex holds the account ACTIVE leaves it active", async () => {
+    rail.bank.set("acct_fake1", "ACTIVE");
+    await c.req("POST", "/v1/airwallex/webhook", signed(event("account.active", "acct_fake1")));
+    c.clock.now = new Date(c.clock.now.getTime() + 1000);
+    expect((await c.req("POST", "/v1/airwallex/webhook", signed(event("account.suspended", "acct_fake1")))).json).toMatchObject({ applied: false });
+    expect(await status()).toBe("active");
+  });
+
+  it("changes nothing when Airwallex does not answer, and answers 502 so the event is delivered again", async () => {
+    rail.bank.set("acct_fake1", "ACTIVE");
+    rail.failGet = new Error("Airwallex 503");
+    expect((await c.req("POST", "/v1/airwallex/webhook", signed(event("account.active", "acct_fake1")))).status).toBe(502);
+    expect(await status()).toBe("created");
+  });
+
+  it("changes nothing when Airwallex answers about another account", async () => {
+    rail.getAccount = async () => ({ accountId: "acct_someoneelse1", status: "ACTIVE" });
+    expect((await c.req("POST", "/v1/airwallex/webhook", signed(event("account.active", "acct_fake1")))).json).toMatchObject({ applied: false });
+    expect(await status()).toBe("created");
+  });
+
+  it("asks Airwallex nothing about an account no company opened through Purser, or a signature that fails", async () => {
+    await c.req("POST", "/v1/airwallex/webhook", signed(event("account.active", "acct_nobody1")));
+    await c.req("POST", "/v1/airwallex/webhook", signed(event("account.active", "acct_fake1"), c.clock.now, "another-secret-0123456789"));
+    expect(rail.gets).toEqual([]);
   });
 
   it("refuses a bad, missing or old signature and changes nothing", async () => {
@@ -131,8 +181,10 @@ describe("the account's status from Airwallex's webhooks", () => {
   it("ignores an older event that arrives after a newer one", async () => {
     const early = signed(event("account.submitted", "acct_fake1"));
     c.clock.now = new Date(c.clock.now.getTime() + 2000);
+    rail.bank.set("acct_fake1", "ACTIVE");
     await c.req("POST", "/v1/airwallex/webhook", signed(event("account.active", "acct_fake1")));
-    await c.req("POST", "/v1/airwallex/webhook", early);
+    expect((await c.req("POST", "/v1/airwallex/webhook", early)).json).toMatchObject({ applied: false });
+    expect(rail.gets).toHaveLength(1); // the older event did not even ask: what was read after it is newer
     expect(await status()).toBe("active");
   });
 
@@ -142,6 +194,7 @@ describe("the account's status from Airwallex's webhooks", () => {
     await c.req("POST", "/v1/airwallex/account", { key: other.session, body: { ...OPEN, business_name: "Other (test)" } });
     expect((await c.req("POST", "/v1/airwallex/webhook", signed(event("account.active", "acct_nobody1")))).json).toMatchObject({ applied: false });
     expect((await c.req("POST", "/v1/airwallex/webhook", signed(event("payout.transfer.paid", "acct_fake1")))).json).toMatchObject({ applied: false });
+    rail.bank.set("acct_fake9", "ACTIVE");
     await c.req("POST", "/v1/airwallex/webhook", signed(event("account.active", "acct_fake9")));
     expect(await status()).toBe("created");
     expect(((await c.req("GET", "/v1/airwallex/account", { key: other.session })).json.account as { status: string }).status).toBe("active");

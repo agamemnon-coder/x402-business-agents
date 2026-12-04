@@ -31,13 +31,15 @@ describe("purser-client for npm (sdk/typescript)", () => {
     const ADAPTERS = ["guard", "ai-sdk", "openai-agents", "langchain"];
     expect(pkg.exports).toEqual({
       ".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+      // The approver-key log's verifier (key transparency, sdk/typescript/src/keylog.ts).
+      "./keylog": { types: "./dist/keylog.d.ts", default: "./dist/keylog.js" },
       ...Object.fromEntries(ADAPTERS.map((a) => [`./${a}`, { types: `./dist/adapters/${a}.d.ts`, default: `./dist/adapters/${a}.js` }])),
       "./package.json": "./package.json",
     });
 
     const out = temp("purser-npm-pack-");
     const packed = JSON.parse((await npm(["pack", "--json", "--pack-destination", out], join(ROOT, "sdk/typescript"))).stdout.replace(/^[^[]*/, "")) as { filename: string; files: { path: string }[] }[];
-    expect(packed[0]!.files.map((f) => f.path).sort()).toEqual(["LICENSE", "README.md", ...ADAPTERS.flatMap((a) => [`dist/adapters/${a}.d.ts`, `dist/adapters/${a}.js`]).sort(), "dist/index.d.ts", "dist/index.js", "package.json"]);
+    expect(packed[0]!.files.map((f) => f.path).sort()).toEqual(["LICENSE", "README.md", ...ADAPTERS.flatMap((a) => [`dist/adapters/${a}.d.ts`, `dist/adapters/${a}.js`]).sort(), "dist/index.d.ts", "dist/index.js", "dist/keylog.d.ts", "dist/keylog.js", "package.json"]);
 
     const app = temp("purser-npm-app-");
     writeFileSync(join(app, "package.json"), JSON.stringify({ name: "app", private: true, type: "module" }));
@@ -58,7 +60,7 @@ console.log(JSON.stringify({ ids, asked, ops: Object.keys(OPERATIONS).length, er
 `);
     // A bare environment: no NODE_OPTIONS, so no loader of any kind; the package's own JavaScript is what runs.
     const run = await exec(process.execPath, ["check.mjs"], { cwd: app, env: bareEnv(), encoding: "utf8" });
-    expect(JSON.parse(run.stdout)).toEqual({ ids: ["AP-0001"], asked: ["GET https://purser.example.com/v1/invoices?limit=5"], ops: 9, error: "PurserError", tools: ["function", "function", "propose_invoice_payment", "propose_invoice_payment"] });
+    expect(JSON.parse(run.stdout)).toEqual({ ids: ["AP-0001"], asked: ["GET https://purser.example.com/v1/invoices?limit=5"], ops: 10, error: "PurserError", tools: ["function", "function", "propose_invoice_payment", "propose_invoice_payment"] });
     expect(readdirSync(join(app, "node_modules/purser-client")).sort()).toEqual(["LICENSE", "README.md", "dist", "package.json"]);
   });
 });
@@ -86,7 +88,7 @@ describe("purser-client for PyPI (sdk/python)", () => {
     cpSync(join(ROOT, "sdk/python"), join(work, "src"), { recursive: true, filter: (p) => !/__pycache__|\.egg-info|[/\\]build$|[/\\]dist$/.test(p) });
     await exec(PYTHON, ["-m", "pip", "wheel", "--no-build-isolation", "--no-deps", "--no-index", "--disable-pip-version-check", "-q", "-w", join(work, "wheels"), join(work, "src")], { encoding: "utf8", timeout: 180_000 });
     const wheels = readdirSync(join(work, "wheels"));
-    expect(wheels).toEqual(["purser_client-1.7.1-py3-none-any.whl"]); // the clients carry the release's version: 1.7.1 since 3 Dec 2026
+    expect(wheels).toEqual(["purser_client-1.8.0-py3-none-any.whl"]); // the clients carry the release's version: 1.8.0 since 4 Dec 2026
 
     await exec(PYTHON, ["-m", "venv", join(work, "venv")], { encoding: "utf8", timeout: 120_000 });
     const py = join(work, "venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
@@ -99,6 +101,6 @@ print(json.dumps({"version": purser_client.__version__, "installed": purser_clie
   "name": m["Name"], "meta_version": m["Version"], "license": m["License-Expression"], "python": m["Requires-Python"],
   "requires": md.requires("purser-client"), "ops": len(purser_client.OPERATIONS), "repr": repr(purser_client.Purser("https://purser.example.com", "pck_test"))}))
 `], { cwd: work, encoding: "utf8", env: bareEnv(), timeout: 60_000 });
-    expect(JSON.parse(out.stdout)).toEqual({ version: "1.7.1", installed: true, name: "purser-client", meta_version: "1.7.1", license: "MIT", python: ">=3.10", requires: null, ops: 9, repr: "Purser('https://purser.example.com')" });
+    expect(JSON.parse(out.stdout)).toEqual({ version: "1.8.0", installed: true, name: "purser-client", meta_version: "1.8.0", license: "MIT", python: ">=3.10", requires: null, ops: 10, repr: "Purser('https://purser.example.com')" });
   });
 });

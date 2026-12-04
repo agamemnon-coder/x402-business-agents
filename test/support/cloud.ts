@@ -10,6 +10,9 @@ import type { EngineApi } from "../../cloud/src/engine/api.js";
 import type { NodeEngineEnv } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { d1Sql, type Sql } from "../../cloud/src/store.js";
+import { useTenantKeys } from "../../cloud/src/tenantKeys.js";
+import { isPqSyncRequest, pinRunnerKey } from "../../cloud/src/syncChannel.js";
+import { REQUEST_HEADER, signerFromSeed, signRequest, type ChannelSigner } from "../../src/crypto/pqChannelAuth.js";
 import { softPasskey } from "../../src/metal/softPasskey.js";
 import { signInChallengeFor } from "../../src/passkey/storedSignature.js";
 import { TRY_DEMO_DEFAULTS, type CompanyDefaults } from "../../src/policy/companyDefaults.js";
@@ -24,6 +27,8 @@ export interface TestCloud {
   clock: { now: Date };
   req(method: string, path: string, o?: { key?: string | null; body?: unknown; raw?: string; headers?: Record<string, string> }): Promise<{ status: number; json: Record<string, unknown> & { error?: string }; res: Response }>;
   fetch: (input: string, init?: RequestInit) => Promise<Response>;
+  /** The runner key this helper pinned to an API key and signs its sync requests with (undefined: none yet). */
+  runnerKey(apiKey: string): ChannelSigner | undefined;
   /**
    * A company as its owner leaves the first run: the owner's passkey enrolled with the starter key (which that revokes),
    * signed in, and a full read+sync+admin key made with that session. { bare: true }: straight after the platform made
@@ -59,7 +64,7 @@ export const TEST_CLOUD_DEFAULTS: CompanyDefaults = {
   label: "a test company's own values (the test sets them; not Purser Cloud's defaults)",
   values: { ...TRY_DEMO_DEFAULTS.values },
 };
-export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"] } = {}): TestCloud {
+export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; tryIt?: CloudEnv["tryIt"]; livePayout?: { source: PayoutSource; allowed: () => Promise<boolean> }; secureDefaults?: boolean; onLedger?: NodeEngineEnv["onLedger"]; keyLogSecret?: string } = {}): TestCloud {
   const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "cloud-"));
   // npm run test:d1 (CLOUD_DB=d1, test/support/d1.ts): a fresh local D1 database instead of better-sqlite3.
   const d1 = globalThis.__cloudD1?.next();
@@ -76,16 +81,53 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
     targetActivationHours: 0,
     ...(opts.tryIt ? { tryIt: opts.tryIt } : {}),
   };
+  // A company's own key (cloud/src/tenantKeys.ts): this database, no KMS reached unless a test says which (useTenantKeys).
+  useTenantKeys(sql);
   if (opts.engine) {
     // Loaded on first use: the engine is a large graph, and a cloud test that never asks for it does not pay for it.
     let engines: Promise<(tenantId: string) => EngineApi> | null = null;
-    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}), ...(opts.onLedger ? { onLedger: opts.onLedger } : {}), ...(opts.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }) })));
+    const load = () => (engines ??= import("../../cloud/src/engine/node.js").then((m) => m.nodeEngines({ sql, blobs: env.blobs, rpId: RP, origin: ORIGIN, now: () => clock.now, ...(opts.livePayout ? { livePayout: opts.livePayout } : {}), ...(opts.onLedger ? { onLedger: opts.onLedger } : {}), ...(opts.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }),
+      // Key transparency (cloud/src/keylog/setup.ts): each company's key log on, its owners told through the test's outbound.
+      ...(opts.keyLogSecret ? { keyLog: { secret: opts.keyLogSecret, notice: { outbound: (u: string, i: RequestInit) => (env.outbound ? env.outbound(u, i) : Promise.resolve(new Response("{}"))), retryDelayMs: 0 } } } : {}) })));
     // Every method passes the call on, as the Worker's stub of a company's Durable Object does.
     env.engine = (tenantId) => new Proxy({} as EngineApi, {
       get: (_t, method) => async (...args: unknown[]) => ((await load())(tenantId)[method as keyof EngineApi] as (...a: unknown[]) => unknown)(...args),
     });
   }
-  const fetchFn = (input: string, init?: RequestInit) => handle(new Request(input, init), env);
+  // The runner's post-quantum sync proof (cloud/src/syncChannel.ts): every company the platform makes requires it, so a
+  // sync request with an API key is signed here, as the runner's client signs it, by a runner key pinned to that API key
+  // on first use. A test of the proof itself sends its own x-purser-pq-channel header (an empty one: none), and is left
+  // as it is; runnerKey() gives the key a test pinned for an API key.
+  const runners = new Map<string, ChannelSigner>();
+  const pinning = new Map<string, Promise<ChannelSigner | null>>();
+  const signSync = async (input: string, init: RequestInit = {}): Promise<RequestInit> => {
+    const url = new URL(input);
+    const method = (init.method ?? "GET").toUpperCase();
+    if (!isPqSyncRequest(method, url.pathname)) return init;
+    const headers = new Headers(init.headers);
+    const token = /^Bearer (pck_(k[A-Za-z0-9]{12})_\S+)$/.exec(headers.get("authorization") ?? "");
+    if (!token || headers.has(REQUEST_HEADER)) return init;
+    // One pin per API key, also when two requests with it start at once (two runs pulling mail together): the second
+    // waits for the first's pin instead of failing its own and going unsigned.
+    let pin = pinning.get(token[1]!);
+    if (!pin) {
+      pin = (async () => {
+        const row = await sql.first<{ tenant_id: string; scopes: string }>("SELECT tenant_id, scopes FROM api_keys WHERE id = ?", [token[2]!]);
+        if (!row || !row.scopes.split(" ").includes("sync")) return null;
+        const s = signerFromSeed(crypto.getRandomValues(new Uint8Array(32)));
+        try { await pinRunnerKey(sql, row.tenant_id, token[2]!, s, "test-helper", clock.now); } catch { return null; }
+        runners.set(token[1]!, s);
+        return s;
+      })();
+      pinning.set(token[1]!, pin);
+    }
+    const signer = await pin;
+    if (!signer) return init;
+    const body = typeof init.body === "string" ? init.body : null;
+    headers.set(REQUEST_HEADER, signRequest({ channel: "cloud-sync", role: "runner", signer, request: { method, path: url.pathname + url.search, body }, now: clock.now }));
+    return { ...init, headers };
+  };
+  const fetchFn = async (input: string, init?: RequestInit) => handle(new Request(input, await signSync(input, init)), env);
   const req: TestCloud["req"] = async (method, path, o = {}) => {
     const headers: Record<string, string> = { ...(o.headers ?? {}) };
     if (o.key) headers.authorization = `Bearer ${o.key}`;
@@ -101,7 +143,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
     return { status: res.status, json, res };
   };
   return {
-    env, dir, clock, req, fetch: fetchFn,
+    env, dir, clock, req, fetch: fetchFn, runnerKey: (apiKey: string) => runners.get(apiKey),
     async tenant(slug, opts = {}) {
       const r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body: { slug, name: `${slug} test company`, owner: { display_name: "Owner" } } });
       if (r.status !== 201) throw new Error(JSON.stringify(r.json));

@@ -25,7 +25,7 @@ import urllib.request
 from typing import Any, Dict, Iterator, List, Optional
 
 __all__ = ["Purser", "PurserError", "OPERATIONS"]
-__version__ = "1.7.1"
+__version__ = "1.8.0"
 
 #: The operations this client calls, by OpenAPI operationId: (method, path).
 OPERATIONS: Dict[str, tuple] = {
@@ -38,6 +38,7 @@ OPERATIONS: Dict[str, tuple] = {
     "getBankFile": ("GET", "/v1/engine/proposals/{id}/bank-file"),
     "getPaymentDossier": ("GET", "/v1/engine/proposals/{id}/dossier"),
     "runShadowMode": ("POST", "/v1/engine/shadow"),
+    "getKeyLog": ("GET", "/v1/engine/keylog"),
 }
 
 _LOCAL = {"localhost", "127.0.0.1", "::1"}
@@ -224,3 +225,11 @@ class Purser:
             raise ValueError('alone_limit is an amount in EUR like "2000.00", or "none"')
         return self._call("runShadowMode", query={"alone_limit": alone_limit}, idempotency_key=idempotency_key,
                           body=csv.encode("utf-8"), content_type="text/csv")["report"]
+
+    def get_key_log(self, from_size: Optional[int] = None, credential: Optional[str] = None) -> Dict[str, Any]:
+        """The company's approver-key log (key transparency, a read key): the signed tree head, every entry, and the
+        proofs asked for. Check it yourself with purser_client.keylog.check_key_log against your pinned log id and keys
+        and the head you saw before: never take the server's word for which keys can approve."""
+        if from_size is not None and (not isinstance(from_size, int) or from_size < 0):
+            raise ValueError("from_size is the size of a tree head you saw: a whole number, 0 or more")
+        return self._call("getKeyLog", query={"from": from_size, "credential": credential})

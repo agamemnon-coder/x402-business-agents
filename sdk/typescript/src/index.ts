@@ -6,6 +6,9 @@
 // What it cannot do, on purpose: approve. Approving a payment is a signed-in person's passkey over the exact terms, in
 // Purser Cloud; the API refuses every key there, and this client has no method for it.
 
+import type { KeyLogAnswer } from "./keylog.js";
+export type { KeyLogAnswer } from "./keylog.js";
+
 /** A supplier invoice as the company's records hold it (OpenAPI: Invoice). */
 export interface Invoice {
   id: string;
@@ -99,6 +102,7 @@ export const OPERATIONS = {
   getBankFile: ["GET", "/v1/engine/proposals/{id}/bank-file"],
   getPaymentDossier: ["GET", "/v1/engine/proposals/{id}/dossier"],
   runShadowMode: ["POST", "/v1/engine/shadow"],
+  getKeyLog: ["GET", "/v1/engine/keylog"],
 } as const;
 export type OperationId = keyof typeof OPERATIONS;
 
@@ -114,7 +118,7 @@ export class PurserError extends Error {
 }
 
 /** This client's version, sent in its User-Agent (purser-client/<version>); the package's own (test/sdk-typescript.test.ts). */
-export const VERSION = "1.7.1";
+export const VERSION = "1.8.0";
 export const USER_AGENT = `purser-client/${VERSION}`;
 
 export interface PurserOptions {
@@ -319,6 +323,17 @@ export class Purser {
     const { aloneLimit, ...post } = o;
     if (aloneLimit !== undefined && aloneLimit !== "none" && !/^\d{1,9}\.\d{2}$/.test(aloneLimit)) throw new Error('aloneLimit is an amount in EUR like "2000.00", or "none"');
     return (await this.#call<{ report: ShadowReport }>("runShadowMode", undefined, { alone_limit: aloneLimit }, post, { type: "text/csv", text: csv })).report;
+  }
+
+  /**
+   * The company's approver-key log (key transparency, a read key): every approval key ever enrolled, replaced or
+   * revoked, the signed tree head and every entry; `from`: the size of the head you saw before (adds its consistency
+   * proof); `credential`: a key whose enrolment's inclusion proof you want. Do not take the server's word for it: check
+   * the answer with checkKeyLog from purser-client/keylog against the keys you pinned and the head you kept.
+   */
+  getKeyLog(q: { from?: number; credential?: string } = {}): Promise<KeyLogAnswer> {
+    if (q.from !== undefined && !(Number.isInteger(q.from) && q.from >= 0)) throw new Error("from is the size of a tree head you saw: a whole number, 0 or more");
+    return this.#call("getKeyLog", undefined, { from: q.from, credential: q.credential });
   }
 }
 

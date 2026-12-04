@@ -18,6 +18,9 @@ import { AP_SECTION_END, AP_SECTION_START, withApSection } from "../evals/agentE
 import { HOSTILE_RECORD } from "../evals/apHostile.js";
 import { evalCommit } from "../evals/commit.js";
 import { recordEvalRun } from "../evals/manifest.js";
+import { measureModels } from "../agents/loop.js";
+// An eval measures agents on the models it is asked to (src/agents/loop.ts measureModels): any current, evaluated one.
+measureModels();
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const OUT = resolve(ROOT, "docs/evals/ap-agents.json");

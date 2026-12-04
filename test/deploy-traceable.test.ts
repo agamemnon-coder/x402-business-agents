@@ -199,9 +199,9 @@ describe("build once, deploy that bundle (scripts/deploy.ts --build-only, --preb
   it("deploy.yml: a build job without secrets, and deploy jobs that verify the attestation before deploying the bundle", () => {
     type Step = { name?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, string> };
     const wf = parseYaml(readFileSync(".github/workflows/deploy.yml", "utf8")) as {
-      jobs: Record<string, { needs?: string | string[]; environment?: { name: string }; permissions: Record<string, string>; steps: Step[] }>;
+      jobs: Record<string, { needs?: string | string[]; if?: string; environment?: { name: string }; permissions: Record<string, string>; steps: (Step & { if?: string })[] }>;
     };
-    expect(Object.keys(wf.jobs)).toEqual(["build", "purser-try", "kit11"]);
+    expect(Object.keys(wf.jobs)).toEqual(["build", "code-manifest", "purser-try", "kit11"]);
     // The build: no environment, no secret, no install scripts; it builds, attests every file and keeps the bundles.
     const build = wf.jobs.build!;
     expect(build.environment).toBeUndefined();
@@ -211,7 +211,40 @@ describe("build once, deploy that bundle (scripts/deploy.ts --build-only, --preb
     expect(runs).toContain('npm run deploy -- --build-only "$RUNNER_TEMP/bundle"');
     expect([...runs.matchAll(/npm ci[^\n]*/g)].map((m) => m[0])).toEqual(["npm ci --ignore-scripts --no-audit --no-fund", "npm ci --ignore-scripts --no-audit --no-fund"]);
     expect(build.steps.find((s) => s.uses?.startsWith("actions/attest@"))?.with?.["subject-checksums"]).toBe("${{ runner.temp }}/bundle.sha256");
-    for (const [job, deps] of [["purser-try", "build"], ["kit11", ["build", "purser-try"]]] as const) {
+    // 4 Dec (docs/security/code-transparency.md): the code manifests are signed and published by their own job, the only
+    // one with the code transparency key and Purser's Rekor key; it builds nothing, and verifies the bundle first.
+    const cm = wf.jobs["code-manifest"]!;
+    expect(cm.needs).toBe("build");
+    expect(cm.environment?.name).toBe("code-transparency");
+    expect(cm.permissions).toEqual({ contents: "read", attestations: "read" });
+    const cmNames = cm.steps.map((s) => s.name ?? s.uses ?? s.run ?? "");
+    const cmVerify = cmNames.findIndex((n) => n.startsWith("Verify every file of the bundles"));
+    const cmSign = cmNames.findIndex((n) => n.startsWith("Sign the code manifests"));
+    expect(cmVerify).toBeGreaterThan(-1);
+    expect(cmVerify).toBeLessThan(cmSign);
+    expect(cm.steps[cmSign]!.run).toContain('npm run code-transparency -- publish --bundle "$RUNNER_TEMP/bundle" --out "$RUNNER_TEMP/code-manifests" --provenance "$PROVENANCE"');
+    for (const [name, j] of Object.entries(wf.jobs)) {
+      const keyed = j.steps.filter((s) => /secrets\.PURSER_(CODE_)?TRANSPARENCY_KEY/.test(JSON.stringify(s))).map((s) => s.name);
+      expect({ name, keyed }).toEqual({ name, keyed: name === "code-manifest" ? [cmNames[cmSign]] : [] });
+    }
+    expect(runs).not.toContain("--prebuilt");
+    expect((wf.jobs.build as unknown as { outputs: Record<string, string> }).outputs).toEqual({ provenance: "${{ steps.provenance.outputs.digest }}", code_transparency: "${{ steps.code-transparency.outputs.mode }}" });
+    // Staged rollout (4 Dec, docs/security/code-transparency.md): the mode is read from the repository (the committed
+    // public key file), never from a secret or an input; code-manifest runs only when enforced; a deploy job runs after
+    // it succeeded, or, staged only, when it was skipped; the manifests are downloaded only when enforced.
+    const mode = build.steps.find((s) => s.name === "Code transparency, enforced or staged")!;
+    expect(mode.run).toContain("if [ -f docs/transparency/code/purser-code-transparency.pub.json ]; then");
+    expect(mode.run).toContain("::warning title=Code transparency staged::");
+    expect(cm.if).toBe("github.ref == 'refs/heads/main' && needs.build.outputs.code_transparency == 'enforced'");
+    const ran = "needs.code-manifest.result == 'success' || (needs.code-manifest.result == 'skipped' && needs.build.outputs.code_transparency == 'staged')";
+    expect(wf.jobs["purser-try"]!.if).toContain(ran);
+    expect(wf.jobs.kit11!.if).toContain(ran);
+    expect(wf.jobs.kit11!.if).toContain("needs.purser-try.result == 'success'");
+    for (const job of ["purser-try", "kit11"]) {
+      expect(wf.jobs[job]!.if).toMatch(/^\$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && needs\.build\.result == 'success' && /);
+      expect(wf.jobs[job]!.steps.find((s) => s.with?.name === "code-manifests")?.if).toBe("needs.build.outputs.code_transparency == 'enforced'");
+    }
+    for (const [job, deps] of [["purser-try", ["build", "code-manifest"]], ["kit11", ["build", "code-manifest", "purser-try"]]] as const) {
       const j = wf.jobs[job]!;
       expect(j.needs).toEqual(deps);
       expect(j.environment?.name).toBe(job);
@@ -224,7 +257,8 @@ describe("build once, deploy that bundle (scripts/deploy.ts --build-only, --preb
       expect(verify).toBeLessThan(deploy);
       expect(j.steps[verify]!.run).toContain('gh attestation verify "$f" -R "$REPO" --signer-workflow "$REPO/.github/workflows/deploy.yml" --source-digest "$SHA" --source-ref refs/heads/main --deny-self-hosted-runners');
       expect(j.steps[verify]!.run).toContain(`find "$RUNNER_TEMP/bundle/${job}" -type f -print0`);
-      expect(j.steps[deploy]!.run).toBe(`npm run deploy -- --only ${job} --prebuilt "$RUNNER_TEMP/bundle"`);
+      expect(j.steps[deploy]!.run).toBe(`npm run deploy -- --only ${job} --prebuilt "$RUNNER_TEMP/bundle" --manifests "$RUNNER_TEMP/code-manifests"`);
+      expect(j.steps[verify]!.run).toContain('gh attestation verify "$RUNNER_TEMP/bundle/build-report.json"');
       // The Cloudflare token reaches the deploy step only; every install runs without install scripts.
       expect(j.steps.filter((s) => JSON.stringify(s).includes("secrets.CLOUDFLARE_API_TOKEN")).map((s) => s.name)).toEqual([names[deploy]]);
       for (const s of j.steps) if (s.run?.includes("npm ci")) expect(s.run).toBe("npm ci --ignore-scripts --no-audit --no-fund");

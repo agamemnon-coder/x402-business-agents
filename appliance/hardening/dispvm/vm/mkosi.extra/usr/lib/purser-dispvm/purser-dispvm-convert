@@ -1,0 +1,103 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: MIT
+# Inside the DisposableVM only (Qubes' qpdf-convert-server, re-done for Purser: https://github.com/QubesOS/qubes-app-linux-pdf-converter).
+# Reads the untrusted file from the read-only input device, renders it here, and writes ONLY pixels and plain text to
+# the output device:
+#   bytes 0..4095   "PURSER-DISPVM-OUT1\n" + one JSON line {"v":1,"pages":N,"text_bytes":T} (or {"v":1,"pages":0,
+#                   "text_bytes":0,"error":"..."}), zero padded
+#   then            T bytes of UTF-8 text (the PDF's text layer; empty for an image)
+#   then per page   u32 width, u32 height (big-endian), width*height*3 bytes of RGB
+# Everything here may be compromised by the file: the host trusts none of it beyond those numbers and bytes
+# (appliance/hardening/src/dispvm.ts, parseOutput). The VM has no network and is destroyed after this run.
+#
+#   purser-dispvm-convert <input device> <output device> [workdir]
+import json
+import os
+import struct
+import subprocess
+import sys
+
+HEADER = 4096
+MAX_PAGES = 50
+DPI = 100
+MAX_TEXT = 1024 * 1024
+MAX_SIDE = 5000
+
+
+def read_ppm(path):
+    with open(path, "rb") as f:
+        data = f.read()
+    # P6 <w> <h> <maxval>\n<rgb>, comments allowed in the header
+    fields, i = [], 0
+    while len(fields) < 4:
+        while data[i:i + 1].isspace():
+            i += 1
+        if data[i:i + 1] == b"#":
+            i = data.index(b"\n", i) + 1
+            continue
+        j = i
+        while not data[j:j + 1].isspace():
+            j += 1
+        fields.append(data[i:j])
+        i = j
+    i += 1
+    if fields[0] != b"P6" or fields[3] != b"255":
+        raise ValueError("not an 8-bit P6 image")
+    w, h = int(fields[1]), int(fields[2])
+    if not (0 < w <= MAX_SIDE and 0 < h <= MAX_SIDE):
+        raise ValueError("page too large")
+    rgb = data[i:i + w * h * 3]
+    if len(rgb) != w * h * 3:
+        raise ValueError("short image")
+    return w, h, rgb
+
+
+def write(out, pages, text, error=None):
+    head = {"v": 1, "pages": len(pages), "text_bytes": len(text)}
+    if error is not None:
+        head = {"v": 1, "pages": 0, "text_bytes": 0, "error": error[:200]}
+        pages, text = [], b""
+    hdr = (b"PURSER-DISPVM-OUT1\n" + json.dumps(head, separators=(",", ":")).encode() + b"\n").ljust(HEADER, b"\0")
+    with open(out, "r+b" if os.path.exists(out) else "wb") as f:
+        f.write(hdr)
+        f.write(text)
+        for w, h, rgb in pages:
+            f.write(struct.pack(">II", w, h))
+            f.write(rgb)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def main():
+    src, out = sys.argv[1], sys.argv[2]
+    work = sys.argv[3] if len(sys.argv) > 3 else "/tmp"
+    with open(src, "rb") as f:
+        head = f.read(HEADER).split(b"\n", 1)[0].decode("ascii", "replace").split(" ")
+        if len(head) != 3 or head[0] != "PURSER-DISPVM-IN1" or head[1] not in ("pdf", "png", "jpeg"):
+            return write(out, [], b"", "not a DispVM input")
+        kind, length = head[1], int(head[2])
+        doc = f.read(length)
+    path = os.path.join(work, "in." + kind)
+    with open(path, "wb") as f:
+        f.write(doc)
+    pages, text = [], b""
+    try:
+        if kind == "pdf":
+            subprocess.run(["pdftoppm", "-r", str(DPI), "-l", str(MAX_PAGES), path, os.path.join(work, "p")],
+                           check=True, timeout=50, capture_output=True)
+            t = subprocess.run(["pdftotext", "-enc", "UTF-8", "-layout", "-l", str(MAX_PAGES), path, "-"], timeout=30, capture_output=True)
+            text = t.stdout[:MAX_TEXT] if t.returncode == 0 else b""
+            names = sorted((n for n in os.listdir(work) if n.startswith("p") and n.endswith(".ppm")), key=lambda n: int(n[2:-4]) if n[2:-4].isdigit() else 0)
+        else:
+            subprocess.run(["magick", path + "[0]", "-auto-orient", "-resize", "%dx%d>" % (MAX_SIDE - 1, MAX_SIDE - 1), "-depth", "8", "ppm:" + os.path.join(work, "p-1.ppm")],
+                           check=True, timeout=50, capture_output=True)
+            names = ["p-1.ppm"]
+        for n in names[:MAX_PAGES]:
+            pages.append(read_ppm(os.path.join(work, n)))
+    except Exception as e:  # noqa: BLE001 - every failure is reported as a plain message, never re-raised
+        return write(out, [], b"", type(e).__name__)
+    write(out, pages, text)
+
+
+if __name__ == "__main__":
+    main()

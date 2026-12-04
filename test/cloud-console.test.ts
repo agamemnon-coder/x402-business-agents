@@ -50,6 +50,9 @@ describe("the console page", () => {
     expect(a.headers.get("x-content-type-options")).toBe("nosniff");
     expect(a.headers.get("referrer-policy")).toBe("no-referrer");
     expect(a.headers.get("permissions-policy")).toContain("publickey-credentials-get=(self)");
+    // Secure Payment Confirmation (cloud/src/consoleSpc.ts): the Payment Request API for this site only, never another origin.
+    expect(a.headers.get("permissions-policy")).toContain("payment=(self)");
+    expect(a.headers.get("permissions-policy")).not.toMatch(/payment=\([^)]*(\*|https?:)/);
   });
 
   it("has no inline handlers, no javascript: links and no style attributes, and its script parses", () => {
@@ -216,7 +219,8 @@ describe("the console of a cloud with an engine", () => {
     expect(js).toContain("function myAllow(eng,mine){const ks=(eng&&eng.my_passkeys)||[];");
     expect(js.match(/userVerification:'required'/g)!.length).toBeGreaterThanOrEqual(4);
     // What the passkey signed is sent as @simplewebauthn/server reads it.
-    expect(js).toContain("clientExtensionResults:c.getClientExtensionResults()");
+    // Without the PRF output (hybrid post-quantum approval, cloud/src/pqHybridUi.ts: it never leaves the page).
+    expect(js).toContain("clientExtensionResults:noPrfResults(c.getClientExtensionResults())");
     expect(js).toContain("terms_sha256:p.terms_sha256");
   });
 });

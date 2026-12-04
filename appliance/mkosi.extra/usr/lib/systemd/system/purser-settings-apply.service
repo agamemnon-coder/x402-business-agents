@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Every boot, before udev's first pass, the kiosk and USBGuard: write every file Settings decides again, from
+# /etc/purser/settings/settings.json or, without it, from the strict defaults. An edit by hand does not survive a boot.
+[Unit]
+Description=Purser OS settings: write the configuration they decide
+DefaultDependencies=no
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=systemd-udev-trigger.service usbguard.service greetd.service purser-egress.service chronyd.service sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/purser/purser-settingsd --apply
+
+[Install]
+WantedBy=sysinit.target

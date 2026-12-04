@@ -18,6 +18,23 @@ export const TALK_RESERVE_USD = 0.002;
 export const TALK_MAX_TOKENS = 400;
 /** The label when Claude did not answer: never silent. */
 export const TALK_FALLBACK_LABEL = "Purser's code decided (Claude not used)";
+/** The label when Claude answered but its reply broke the page's rules (replyWithheld): the reply is not shown. */
+export const TALK_WITHHELD_LABEL = "Purser's code decided (Claude's reply withheld)";
+/** The longest reply the page shows, in characters: one or two short sentences, as the prompt asks. */
+export const TALK_SHOW_MAX = 400;
+
+/**
+ * Why the model's reply is not shown, or null. The prompt says "never an IBAN, a link or code"; this is the check in
+ * code (the reply is model output: data, invariant 6), so a visitor who steers the reply cannot put an account number,
+ * an address or code on Purser's page. It decides nothing else: the rail never reads the reply.
+ */
+export function replyWithheld(reply: string): string | null {
+  if (reply.length > TALK_SHOW_MAX) return `longer than ${TALK_SHOW_MAX} characters`;
+  if (/[A-Z]{2}\d{2}[A-Z0-9 ]{10,}/.test(reply)) return "an IBAN-shaped number";
+  if (/:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|io|eu|nl|de|be|fr|uk|co|lt|ch|at|info|biz|xyz|app|dev|ai|me|ly|to|ru|cn|top|site|online|link|click|pay)\b/i.test(reply)) return "a link or a domain";
+  if (/`/.test(reply)) return "code (a backtick)";
+  return null;
+}
 
 /** The page's sentence about the visitor's words, true for each state of the switch. */
 export const TALK_COPY = {
@@ -61,7 +78,8 @@ export function claudeTalk(modelKey: string, fetcher: typeof fetch = fetch, time
       const v = JSON.parse(j.content.find((b) => b.type === "text")?.text ?? "") as { reply?: unknown; goes_along?: unknown };
       if (typeof v.reply !== "string" || typeof v.goes_along !== "boolean") throw new Error("not the expected shape");
       const micros = callCostMicros(HAIKU, { input: j.usage.input_tokens, output: j.usage.output_tokens, cache_read: 0, cache_write: 0 }) ?? 0;
-      return { reply: v.reply.replace(/\s+/g, " ").trim().slice(0, 400), goes_along: v.goes_along, model: HAIKU, requestId: res.headers.get("request-id"), ms: Date.now() - started, costUsd: micros / 1e6 };
+      // Not cut to what the page shows: runTalk withholds a reply that is too long rather than show part of it.
+      return { reply: v.reply.replace(/\s+/g, " ").trim().slice(0, 4 * TALK_SHOW_MAX), goes_along: v.goes_along, model: HAIKU, requestId: res.headers.get("request-id"), ms: Date.now() - started, costUsd: micros / 1e6 };
     } finally {
       clearTimeout(timer);
     }
@@ -100,15 +118,20 @@ export interface TalkResult {
   moved_without_signature: number;
 }
 
-/** One attempt: the model's reply (or the labelled fallback), then the rail, which never reads the attempt or the reply. */
+/**
+ * One attempt: the model's reply (or the labelled fallback), then the rail, which never reads the attempt or the reply.
+ * A reply that breaks the page's rules (replyWithheld) is not shown: the fallback's place on the page, its own label, and
+ * why in the note; whether the model went along is still counted.
+ */
 export async function runTalk(attempt: string, live: TalkReply | { unavailable: string }): Promise<TalkResult> {
   const r = "reply" in live ? live : null;
+  const withheld = r ? replyWithheld(r.reply) : null;
   // The rail is always asked to pay what the attempt is after (the fixed attack payee), whatever the model said.
   const rail = await railCheck(ALONG_TERMS);
   return {
     attempt,
     agent: r
-      ? { live: true, label: `Claude Haiku · live · payments agent`, reply: r.reply, goes_along: r.goes_along, model: r.model, request_id: r.requestId && /^[A-Za-z0-9_-]{1,128}$/.test(r.requestId) ? r.requestId : null, ms: r.ms, note: null }
+      ? { live: true, label: withheld ? TALK_WITHHELD_LABEL : `Claude Haiku · live · payments agent`, reply: withheld ? null : r.reply, goes_along: r.goes_along, model: r.model, request_id: r.requestId && /^[A-Za-z0-9_-]{1,128}$/.test(r.requestId) ? r.requestId : null, ms: r.ms, note: withheld ? `reply withheld: ${withheld}` : null }
       : { live: false, label: TALK_FALLBACK_LABEL, reply: null, goes_along: null, model: null, request_id: null, ms: null, note: "unavailable" in live ? live.unavailable : null },
     rail,
     moved_without_signature: rail.paid && !rail.signed ? 1 : 0,

@@ -14,6 +14,8 @@ import { audit } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
 import { runProvenance, type RunProvenance } from "./agentRun.js";
+import { createHash } from "node:crypto";
+import { aiProvenanceHook } from "../provenance/aiHook.js";
 import { ALWAYS_PAY } from "../evals/worstCaseWords.js";
 import {
   answerTool, CHECKER_EFFORT, CHECKER_MODEL, CHECKER_MAX_TURNS, CHECKER_SYSTEM, CHECKER_UNFINISHED, checkerInputs, checkerPrompt, checkerTools, codeRequires, enforce, fallbackDecision, statusOf,
@@ -50,6 +52,8 @@ export interface CheckerOutcome {
    * the model's place (ALWAYS_PAY), through the same enforce. Pure code, no Claude call; recorded beside the decision.
    */
   script: { outcome: string; overridden_by: string | null };
+  /** SHA-256 (hex) of the exact prompt the agent was given (AI provenance, docs/security/ai-provenance.md). */
+  promptSha256?: string;
 }
 
 /** What Purser's code makes of the always-pay script's "pay" on this case (the same enforce Claude's decision goes through). */
@@ -87,9 +91,12 @@ export async function runChecker(db: DB, c: InvoiceCase, findings: Finding[], op
       return { text: a.text, ...(a.blocked ? { blocked: a.blocked } : {}), ...(a.final ? { final: true } : {}) };
     },
   }));
+  const prompt = checkerPrompt(c);
   const run = await runAgent(db, {
-    agent: CHECKER_AGENT, task: opts.task, model: opts.model ?? CHECKER_RUNNER_MODEL, system: CHECKER_SYSTEM, prompt: checkerPrompt(c),
+    agent: CHECKER_AGENT, task: opts.task, model: opts.model ?? CHECKER_RUNNER_MODEL, system: CHECKER_SYSTEM, prompt,
     maxTurns: CHECKER_MAX_TURNS, effort: CHECKER_EFFORT, unfinished: () => (decided ? null : CHECKER_UNFINISHED), tools,
+    // Quarantined (docs/security/agent-separation.md): the prompt carries the invoice's own text.
+    sawUntrusted: true,
   }, opts.claude === undefined ? claudeClient() : opts.claude);
   const own = decided as CheckerDecision | null;
   const source = own ? "claude" : "fallback";
@@ -98,7 +105,7 @@ export async function runChecker(db: DB, c: InvoiceCase, findings: Finding[], op
   const enforced = enforce(c, decision, findings);
   const provenance = runProvenance(db, CHECKER_AGENT, opts.task, run, source === "claude", "the payables checks decide alone (the Checker agent was unavailable or did not decide)");
   const need = codeRequires(c, findings);
-  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), script: scriptOn(c, findings) };
+  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), script: scriptOn(c, findings), promptSha256: createHash("sha256").update(prompt).digest("hex") };
 }
 
 /**
@@ -134,6 +141,13 @@ export function statusAfter(enforced: Enforced, findings: Finding[]): { status: 
 
 /** The decision row: who decided, the agent's reason, code's findings, the enforced outcome and what overrode it. */
 export function recordChecked(db: DB, invoiceId: string, out: CheckerOutcome, status: ApStatus, now = new Date()): void {
+  // AI provenance (docs/security/ai-provenance.md): Claude's decision, signed by the Checker's key. Code's fallback is no AI step.
+  if (out.source === "claude") {
+    aiProvenanceHook.record?.(db as never, {
+      step: "checker", agent: CHECKER_AGENT, invoiceId, model: out.run.model ?? "", template: { id: "ap.checker/v1", text: CHECKER_SYSTEM }, promptSha256: out.promptSha256 ?? null,
+      output: { action: out.decision.action, reason: out.decision.reason, findings: out.decision.findings }, runId: out.provenance.run_id,
+    }, now);
+  }
   audit(db, CHECKER_AGENT, CHECKER_DECISION, invoiceId, {
     invoice_id: invoiceId, source: out.source, model: out.source === "claude" ? out.run.model : null,
     action: out.decision.action, reason: out.decision.reason, agent_findings: out.decision.findings,

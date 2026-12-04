@@ -4,15 +4,24 @@
 // answers asynchronously. So the guard re-verifies here, with node:crypto (as the receipt check in src/try/receipt.ts
 // does), making the checks verifyApprovalSignature (src/passkey/webauthn.ts) makes at counter 0, as `npm run verify`
 // does: a passkey assertion (webauthn.get), the challenge equal to the signed hash, the enrolled origin and not inside a
-// frame, the enrolled RP id, user present and user verified, and the signature over the authenticator data and the
-// client data's SHA-256 with the enrolled public key (ES256 or RS256, the two keys enrolment accepts).
-// test/stored-signature.test.ts holds the two verifiers to the same answer on the same inputs.
+// frame (for a payment the browser confirmed through SPC, type payment.get, also its payee and total equal to the
+// signed terms': src/passkey/spc.ts), the enrolled RP id, user present and user verified, and the signature over the
+// authenticator data and the
+// client data's SHA-256 with the enrolled public key (ES256 or RS256; or ML-DSA-44, -65 or -87, a post-quantum passkey
+// as RFC 9964 puts it in COSE, checked with @noble/post-quantum by src/passkey/mlDsa.ts).
+// test/stored-signature.test.ts holds the two verifiers to the same answer on the same inputs. For an ML-DSA passkey,
+// which @simplewebauthn/server cannot check without WebCrypto ML-DSA, verifyApprovalSignature uses this check itself.
 // Nothing runs at import: no key is parsed until a signature is checked.
+// The crypto-agility switch (4 Dec; src/config/cryptoAgility.ts): a passkey whose COSE algorithm, or a signature whose
+// challenge version (v1, v0), is taken off the list is refused here and in src/passkey/webauthn.ts, naming the switch.
 
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
+import { cryptoRefusal, KNOWN_SCHEMES } from "../config/cryptoAgility.js";
 import { APPROVE_TAG, legacyChallengeAllowed, SIGNIN_TAG } from "../lib/challengeDomain.js";
+import { isAkpKey, mlDsaKeyOf, mlDsaVerifies } from "./mlDsa.js";
+import { checkSpcClientData, SPC_TYPE, spcTermsOf, type SpcTerms } from "./spc.js";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const B64URL = /^[A-Za-z0-9_-]*$/;
@@ -49,17 +58,59 @@ export function signInChallengeFor(nonceB64u: string): string {
  * (an owners_execute's on-chain digest, which the contract checks as is). `signedAt`: when the record says it was
  * signed; before CHALLENGE_V1_SINCE a v0 (raw hash) signature is accepted too, as it was made then; after, never.
  */
-export interface ChallengeRule { raw?: boolean; signedAt?: string | null }
+export interface ChallengeRule {
+  raw?: boolean;
+  signedAt?: string | null;
+  /**
+   * What the browser had to show if the passkey signed through Secure Payment Confirmation (src/passkey/spc.ts): the
+   * signed terms' payee and amount. Absent (no terms given) or null (terms the browser cannot show as one payment): a
+   * browser-confirmed ("payment.get") signature is refused; a plain passkey one ("webauthn.get") is checked as before.
+   */
+  spc?: SpcTerms | null;
+  /** This exact challenge and no other (4 Dec: a second-channel confirmation, under its own tag, src/policy/secondChannel.ts). */
+  exact?: string;
+}
 
 /** The challenges `rule` accepts for `hashHex`, the expected one first. */
 export function acceptedChallenges(hashHex: string, rule: ChallengeRule = {}): string[] {
+  if (rule.exact !== undefined) return [rule.exact];
   if (rule.raw) return [rawChallengeFor(hashHex)];
-  return legacyChallengeAllowed(rule.signedAt) ? [challengeFor(hashHex), rawChallengeFor(hashHex)] : [challengeFor(hashHex)];
+  // The switch: a challenge version taken off the list is accepted nowhere; with none left, every approval is refused.
+  const v1 = cryptoRefusal("challenge-version", "v1") ? [] : [challengeFor(hashHex)];
+  const v0 = legacyChallengeAllowed(rule.signedAt) && !cryptoRefusal("challenge-version", "v0") ? [rawChallengeFor(hashHex)] : [];
+  if (!v1.length && !v0.length) throw new Error(cryptoRefusal("challenge-version", "v1")!);
+  return [...v1, ...v0];
 }
 
-/** The rule for an approval of `kind` recorded at `signedAt` (an owners_execute signs its on-chain digest raw). */
-export function approvalRule(kind: string | null | undefined, signedAt?: string | null): ChallengeRule {
-  return kind === "owners_execute" ? { raw: true } : { signedAt: signedAt ?? null };
+/** Why a raw-hash (v0) signature is refused: made after the switch to v1, or v0 taken off the crypto-agility list. */
+export function v0Refusal(rule: ChallengeRule = {}): string {
+  return (legacyChallengeAllowed(rule.signedAt) ? cryptoRefusal("challenge-version", "v0") : null) ?? V0_AFTER_SWITCH;
+}
+
+/**
+ * Why a passkey (its COSE public key, base64url) may not sign: its algorithm is one this code knows and it is off the
+ * crypto-agility list; or null. An algorithm the code does not know is left to the verifier, which refuses it in its
+ * own words (naming the key's type and algorithm).
+ */
+export function passkeyAlgRefusal(cosePublicKey: string): string | null {
+  let alg: unknown;
+  try { alg = isoCBOR.decodeFirst<Map<number, unknown>>(new Uint8Array(Buffer.from(cosePublicKey, "base64url"))).get(3); } catch { return null; } // unreadable: the verifier refuses it
+  return switchedOff(alg);
+}
+
+/** The switch's refusal of a known COSE algorithm, or null (unknown ones are the verifier's to refuse). */
+function switchedOff(alg: unknown): string | null {
+  return KNOWN_SCHEMES["passkey-alg"].includes(String(alg)) ? cryptoRefusal("passkey-alg", String(alg)) : null;
+}
+
+/**
+ * The rule for an approval of `kind` recorded at `signedAt` (an owners_execute signs its on-chain digest raw). Given
+ * the signed `terms`, a browser-confirmed (SPC) signature is checked against their payee and amount (src/passkey/spc.ts);
+ * without them it is refused.
+ */
+export function approvalRule(kind: string | null | undefined, signedAt?: string | null, terms?: unknown): ChallengeRule {
+  if (kind === "owners_execute") return { raw: true };
+  return terms === undefined ? { signedAt: signedAt ?? null } : { signedAt: signedAt ?? null, spc: spcTermsOf(String(kind ?? ""), terms) };
 }
 
 /** The scheme of a challenge a signature over `hashHex` carries: "v1", "v0" (raw) or null (neither). */
@@ -82,13 +133,28 @@ export interface PinnedKey { credential_id: string; public_key: string; rp_id: s
 const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest();
 
 /** The enrolled COSE key as a node:crypto key, with its algorithm: ES256 (P-256) or RS256, nothing else. */
-function keyOf(cosePublicKey: string): KeyObject {
-  const cose = isoCBOR.decodeFirst<Map<number, number | Uint8Array>>(new Uint8Array(Buffer.from(cosePublicKey, "base64url")));
+function keyOf(cose: Map<number, number | Uint8Array>): KeyObject {
   const b64 = (v: unknown) => Buffer.from(v as Uint8Array).toString("base64url");
   const [kty, alg] = [cose.get(1), cose.get(3)];
   if (kty === 2 && alg === -7 && cose.get(-1) === 1) return createPublicKey({ key: { kty: "EC", crv: "P-256", x: b64(cose.get(-2)), y: b64(cose.get(-3)) }, format: "jwk" });
   if (kty === 3 && alg === -257) return createPublicKey({ key: { kty: "RSA", n: b64(cose.get(-1)), e: b64(cose.get(-2)) }, format: "jwk" });
   throw new Error(`the enrolled key is not ES256 or RS256 (kty ${String(kty)}, alg ${String(alg)})`);
+}
+
+/**
+ * Whether `signature` over `data` is the enrolled key's: an AKP key (kty 7) is ML-DSA and nothing else
+ * (src/passkey/mlDsa.ts); any other key is ES256 or RS256 as before.
+ */
+function signedBy(cosePublicKey: string, data: Buffer, signature: Buffer): boolean {
+  const cose = isoCBOR.decodeFirst<Map<number, number | Uint8Array>>(new Uint8Array(Buffer.from(cosePublicKey, "base64url")));
+  const off = switchedOff(cose.get(3));
+  if (off) throw new Error(`the passkey's algorithm: ${off}`);
+  if (isAkpKey(cose)) {
+    const key = mlDsaKeyOf(cose);
+    if (key instanceof Error) throw key;
+    return mlDsaVerifies(key, data, signature);
+  }
+  return verify("sha256", data, keyOf(cose), signature);
 }
 
 /**
@@ -107,13 +173,19 @@ export function verifyStoredSignature(response: AuthenticationResponseJSON, sign
     if (![r.clientDataJSON, r.authenticatorData, r.signature].every((s) => B64URL.test(s))) return no("the stored signature is not base64url");
     const clientBytes = Buffer.from(r.clientDataJSON, "base64url");
     const client = JSON.parse(clientBytes.toString("utf8")) as { type?: unknown; challenge?: unknown; origin?: unknown; crossOrigin?: unknown; topOrigin?: unknown; tokenBinding?: unknown };
-    if (client.type !== "webauthn.get") return no(`the stored signature is not a passkey assertion (${String(client.type)})`);
+    // A passkey assertion, or one the browser confirmed through SPC, whose payment must then be the signed terms' (below).
+    const spc = client.type === SPC_TYPE;
+    if (client.type !== "webauthn.get" && !spc) return no(`the stored signature is not a passkey assertion (${String(client.type)})`);
     if (!acceptedChallenges(signedSha256, rule).includes(String(client.challenge))) {
-      return no(!rule.raw && client.challenge === rawChallengeFor(signedSha256) ? V0_AFTER_SWITCH : "the passkey signed other terms");
+      return no(!rule.raw && client.challenge === rawChallengeFor(signedSha256) ? v0Refusal(rule) : "the passkey signed other terms");
     }
     if (client.crossOrigin === true) return no("the passkey was used inside a frame on another site (cross-origin)");
     if (client.topOrigin) return no("the stored signature names a top origin outside a frame");
     if (client.origin !== key.origin) return no(`the passkey signed on ${String(client.origin)}, not ${key.origin}`);
+    if (spc) {
+      const shown = checkSpcClientData(r.clientDataJSON, { terms: rule.spc, rpId: key.rp_id, origin: key.origin });
+      if (!shown.ok) return shown;
+    }
     if (client.tokenBinding !== undefined) {
       const status = (client.tokenBinding as { status?: unknown } | null)?.status;
       if (typeof client.tokenBinding !== "object" || !["present", "supported", "notSupported"].includes(String(status))) return no("the stored signature's token binding is malformed");
@@ -126,7 +198,7 @@ export function verifyStoredSignature(response: AuthenticationResponseJSON, sign
     if (!(flags & FLAG_UP)) return no("User not present during authentication");
     if (!(flags & FLAG_UV)) return no("User verification required, but user could not be verified");
     if ((flags & FLAG_BS) && !(flags & FLAG_BE)) return no("the stored authenticator data has impossible backup flags");
-    const ok = verify("sha256", Buffer.concat([auth, sha256(clientBytes)]), keyOf(key.public_key), Buffer.from(r.signature, "base64url"));
+    const ok = signedBy(key.public_key, Buffer.concat([auth, sha256(clientBytes)]), Buffer.from(r.signature, "base64url"));
     return ok ? { ok: true } : no("the signature does not verify");
   } catch (e) {
     return no(((e instanceof Error ? e.message : String(e)) || "the stored signature cannot be checked").slice(0, 240));

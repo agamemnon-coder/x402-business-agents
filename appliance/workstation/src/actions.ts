@@ -1,0 +1,76 @@
+// Every action a person can take in Purser OS Workstation's apps, in one registry: the command palette (Ctrl+K) lists
+// exactly these, every button in the UI names one of these (data-action), and purser-desk has a handler for each
+// (desk.ts CALLS, hub.ts CATALOGUE). test/purser-os-workstation.test.ts holds all three to each other, so there is
+// no button without a working action and no action without a way to reach it ("no dead zones").
+//
+// Roles (role-aware UI): operator (administers the machine, ships releases), approver (the CFO: approvals, Cloud),
+// auditor (reads the signed audit and the state; changes nothing). A role sees and can start only its actions; the
+// server checks the role again.
+import { CATALOGUE, type TaskKind } from "./hub.js";
+import type { Role } from "./config.js";
+
+export const APPS = ["security", "approvals", "cloud", "ask", "agents", "releases", "kb", "socials", "settings", "welcome", "migrate", "audit"] as const;
+export type App = (typeof APPS)[number];
+
+export const CALL_IDS = [
+  "approvals.send_to_vault", "approvals.refresh", "cloud.open_console", "cloud.sign_in", "ask.question",
+  "kb.search", "kb.open", "kb.save", "kb.new_note", "social.draft", "social.edit", "social.discard",
+  "settings.set", "settings.seal_secret", "settings.list_models", "update.check", "update.stage", "update.rollback",
+  "migrate.scan", "migrate.import", "audit.verify", "audit.export", "vault.status", "role.switch", "welcome.done",
+] as const;
+export type CallId = (typeof CALL_IDS)[number];
+
+export interface Action { id: string; label: string; app: App; kind: "open" | "task" | "call"; roles: readonly Role[]; gate: "none" | "pin+key"; hint: string }
+
+const ALL: readonly Role[] = ["operator", "approver", "auditor"];
+const OP: readonly Role[] = ["operator"];
+
+const OPEN: Action[] = [
+  ["security", "Security Center", ALL, "Home with the trust globe: guard, defense, updates, keys, activity"],
+  ["approvals", "Approvals", ["operator", "approver"], "Payments waiting for the CFO, approved on the vault's own screen"],
+  ["cloud", "Purser Cloud", ALL, "Health, Sentinel's scores, approvals waiting; the console in a confined browser"],
+  ["ask", "Ask Purser", ALL, "Questions about this machine and the notes, answered with citations"],
+  ["agents", "Agents hub", ALL, "Purser's agents as a graph; start a task from the catalogue"],
+  ["releases", "Release centre", ["operator", "auditor"], "Tags, releases, CI, notes from merged pull requests"],
+  ["kb", "Knowledge", ALL, "The Markdown vault: search, backlinks, graph, the repository's docs"],
+  ["socials", "Socials", OP, "Draft posts with Claude; publish only what you confirm"],
+  ["settings", "Settings", ALL, "Purser's settings: Claude, integrations, the companion, network"],
+  ["welcome", "Welcome", ALL, "First run: Purser Cloud, keys, the vault, moving from Windows"],
+  ["migrate", "Move from Windows", OP, "Documents, bookmarks and Wi-Fi, read-only from the Windows partition"],
+  ["audit", "Audit log", ["operator", "auditor"], "Every action, hash-chained and signed (Ed25519 + ML-DSA-65)"],
+].map(([app, label, roles, hint]) => ({ id: `open.${app as string}`, label: label as string, app: app as App, kind: "open" as const, roles: roles as readonly Role[], gate: "none" as const, hint: hint as string }));
+
+const TASKS: Action[] = (Object.keys(CATALOGUE) as TaskKind[]).map((k) => ({ id: `task.${k}`, label: CATALOGUE[k].label, app: k.startsWith("release") || k === "ci.status" ? "releases" : k.startsWith("social") ? "socials" : k.startsWith("kb") ? "kb" : "agents", kind: "task", roles: CATALOGUE[k].roles, gate: CATALOGUE[k].gate, hint: CATALOGUE[k].does }));
+
+const CALLS: Record<CallId, Omit<Action, "id" | "kind">> = {
+  "approvals.send_to_vault": { label: "Approve on the vault's screen", app: "approvals", roles: ["approver", "operator"], gate: "none", hint: "Sends the exact terms to the vault; you confirm there, with your key" },
+  "approvals.refresh": { label: "Refresh approvals", app: "approvals", roles: ["approver", "operator", "auditor"], gate: "none", hint: "Reads the approvals waiting in Purser Cloud" },
+  "cloud.open_console": { label: "Open the Purser Cloud console", app: "cloud", roles: ALL, gate: "none", hint: "In a confined browser profile that reaches only the Cloud host" },
+  "cloud.sign_in": { label: "Sign in to Purser Cloud (passkey)", app: "cloud", roles: ALL, gate: "none", hint: "Single sign-on with your passkey, in the confined browser" },
+  "ask.question": { label: "Ask", app: "ask", roles: ALL, gate: "none", hint: "Ask Purser a question" },
+  "kb.search": { label: "Search notes", app: "kb", roles: ALL, gate: "none", hint: "Titles, tags and text" },
+  "kb.open": { label: "Open note", app: "kb", roles: ALL, gate: "none", hint: "With its backlinks" },
+  "kb.save": { label: "Save note", app: "kb", roles: ["operator", "approver"], gate: "none", hint: "Plain Markdown in ~/Purser/Knowledge" },
+  "kb.new_note": { label: "New note", app: "kb", roles: ["operator", "approver"], gate: "none", hint: "A new Markdown note" },
+  "social.draft": { label: "Draft a post with Claude", app: "socials", roles: OP, gate: "none", hint: "Claude proposes; you edit and decide" },
+  "social.edit": { label: "Save draft", app: "socials", roles: OP, gate: "none", hint: "Editing clears any confirmation" },
+  "social.discard": { label: "Discard draft", app: "socials", roles: OP, gate: "none", hint: "Deletes the draft from this machine" },
+  "settings.set": { label: "Save setting", app: "settings", roles: OP, gate: "none", hint: "Non-secret settings; an integration does nothing until its token is sealed (PIN and key)" },
+  "settings.seal_secret": { label: "Seal a key or token", app: "settings", roles: OP, gate: "pin+key", hint: "Sealed to the TPM; never shown again" },
+  "settings.list_models": { label: "Load my models", app: "settings", roles: OP, gate: "none", hint: "From the API's models endpoint, for your key" },
+  "update.check": { label: "Check for updates", app: "security", roles: ALL, gate: "none", hint: "bootc upgrade --check: the signed image's metadata" },
+  "update.stage": { label: "Stage the update", app: "security", roles: OP, gate: "none", hint: "bootc upgrade: downloads and verifies; applied at the next restart" },
+  "update.rollback": { label: "Roll back", app: "security", roles: OP, gate: "pin+key", hint: "bootc rollback: the previous image at the next restart" },
+  "migrate.scan": { label: "Look for Windows", app: "migrate", roles: OP, gate: "none", hint: "Finds the Windows partition; BitLocker is left alone" },
+  "migrate.import": { label: "Import", app: "migrate", roles: OP, gate: "none", hint: "Copies from a read-only mount; Windows is never changed" },
+  "audit.verify": { label: "Verify the audit log", app: "audit", roles: ["operator", "auditor"], gate: "none", hint: "Every line's chain and both signatures" },
+  "audit.export": { label: "Export the audit log", app: "audit", roles: ["operator", "auditor"], gate: "none", hint: "The signed lines and the public keys, to ~/Purser/Exports" },
+  "vault.status": { label: "Vault status", app: "security", roles: ALL, gate: "none", hint: "Asks the vault over its API" },
+  "role.switch": { label: "Switch role", app: "settings", roles: ALL, gate: "pin+key", hint: "Operator, approver or auditor; switching to operator needs PIN and key" },
+  "welcome.done": { label: "Finish setup", app: "welcome", roles: ALL, gate: "none", hint: "Close the welcome" },
+};
+
+export const ACTIONS: readonly Action[] = [...OPEN, ...TASKS, ...(Object.keys(CALLS) as CallId[]).map((id) => ({ id: `call.${id}`, kind: "call" as const, ...CALLS[id] }))];
+
+export const actionById = (id: string) => ACTIONS.find((a) => a.id === id) ?? null;
+export const actionsFor = (role: Role) => ACTIONS.filter((a) => a.roles.includes(role));

@@ -22,6 +22,10 @@
 # Since v1.7.0 also the fuzzer's npm (fuzz/) and the Python client's build tools (sdk/python/build-requirements.txt,
 # hashed), and every entry waits five days after a release before proposing it (cooldown; Dependabot's own default is
 # three): a release pulled for being malicious is usually pulled within days. Security updates do not wait.
+#
+# Since 4 December also the approval notary (notary/), the ledger witness (witness-server/) and the post-quantum
+# scanner (packages/pq-scan/), each its own package with its own lockfile; and the Purser Key's firmware workspace
+# (Cargo, hardware/purser-key/firmware/: core, app and emulator) and the Linux node's passkey host (Cargo, node-linux/pq-key-host/).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -95,4 +99,174 @@ updates:
     open-pull-requests-limit: 3
     groups:
       python-client-build:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /notary
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      approval-notary:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /pq-authenticator
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      pq-authenticator:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /witness-server
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      witness-server:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /packages/pq-scan
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      pq-scan:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /hardware/purser-key/firmware
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      purser-key-firmware:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /hardware/purser-key/firmware/size-probe
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      purser-key-size-probe:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /hardware/purser-key/firmware/stack-probe
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      purser-key-stack-probe:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /node-linux/pq-key-host
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      pq-key-host:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /stark
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      stark-verifier:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /wasm/libcrux-ml-dsa
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      libcrux-ml-dsa-wasm:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /mpctls
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      mpc-tls:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/guard-core
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      verified-guard-core:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/guard-wasm
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      verified-guard-wasm:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/zk/host
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      zk-host:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/zk/methods/guest
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      zk-guest:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/zk/statement
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      zk-statement:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/zk/verify-wasm
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      zk-verify-wasm:
         patterns: ["*"]

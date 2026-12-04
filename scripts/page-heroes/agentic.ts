@@ -30,8 +30,12 @@ export const FACTS = {
   ],
   /** docs/evals/ap-hostile.json: the hostile-model eval. */
   hostile: { calls: 380, refused: 370, unsafe: 0 },
-  /** Not built: AP2 (no code), a portable mandate the CFO signs as an SD-JWT (docs/roadmap-v2.md), Visa ICC direct (docs/visa-icc.md: access not granted). */
-  planned: ["AP2", "Portable mandate", "Visa ICC direct"],
+  /**
+   * Not built: AP2's wire format (since 4 Dec, src/ap2/ builds AP2 v0.2's mandates in Purser's shape, signed with its
+   * hybrid keys, not as SD-JWT: docs/security/agent-attestation.md), a portable mandate the CFO signs as an SD-JWT
+   * (docs/roadmap-v2.md), Visa ICC direct (docs/visa-icc.md: access not granted).
+   */
+  planned: ["AP2 wire format", "Portable mandate", "Visa ICC direct"],
 } as const;
 
 type Step = { n: string; ic: string; title: string; code: string; tone?: Tone };
@@ -101,7 +105,7 @@ ${chips}
 }
 
 /** The page, its picture's alt text, and the line its picture sits under. */
-export const AGENTIC_PAGE = { page: "docs/agentic-banking.md", slug: "agentic", after: "</div>", alt: "The agentic banking stack in Purser: agent identity, protocols, mandates and limits, policy in code, the CFO's passkey over the exact terms, four rails on test money, offline proof; tested against injection, a hostile script (fixed policy) and the weekly red team; AP2, a portable SD-JWT mandate and Visa ICC direct planned, not built (animated)" } as const;
+export const AGENTIC_PAGE = { page: "docs/agentic-banking.md", slug: "agentic", after: "</div>", alt: "The agentic banking stack in Purser: agent identity, protocols, mandates and limits, policy in code, the CFO's passkey over the exact terms, four rails on test money, offline proof; tested against injection, a hostile script (fixed policy) and the weekly red team; AP2's SD-JWT wire format, a portable SD-JWT mandate and Visa ICC direct planned, not built (animated)" } as const;
 
 /** The page's centred header, its badges from FACTS and the records. */
 export function agenticTop(): string {
@@ -117,7 +121,7 @@ export function agenticTop(): string {
       // where Claude Opus writes new attacks, is the adaptive test (#the-ai-threats says both).
       badge("hostile script", `fixed policy · ${f.hostile.calls} calls · ${f.hostile.unsafe} unsafe`, "f43f5e", `A hostile script (fixed policy): ${f.hostile.calls} tool calls, ${f.hostile.unsafe} unsafe`, "#the-ai-threats"),
       badge(tm.label, tm.message, "0ea5e9", `Tamper matrix: ${tm.message}`, "#proof"),
-      badge("planned", f.planned.length === 3 ? "AP2 · portable mandate · ICC" : String(f.planned.length), "6b7280", `Planned and not built: ${f.planned.join(", ")}`, "#implemented-vs-planned")],
+      badge("planned", f.planned.length === 3 ? "AP2 wire format · portable mandate · ICC" : String(f.planned.length), "6b7280", `Planned and not built: ${f.planned.join(", ")}`, "#implemented-vs-planned")],
     [["Identity", "#agent-identity-and-keys"], ["Mandates", "#mandates-and-limits"], ["Signature", "#the-humans-signature-on-the-exact-terms"], ["Rails", "#rails"], ["Proof", "#proof"], ["Protocols", "#the-protocols-it-speaks"]]);
 }
 

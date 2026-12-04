@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# Remove research sandbox runs older than RETENTION_DAYS (never under 30; a run whose logs do not verify is kept and
+# flagged). Every removal is recorded, with the removed run's chain heads, in the hash-chained index.
+[Unit]
+Description=Purser research sandbox: retention
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node /usr/lib/purser/sandbox/tools/purser-sandbox-cli.mjs prune
+IPAddressDeny=any
+ProtectHome=yes
+PrivateTmp=yes

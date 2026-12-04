@@ -1,0 +1,144 @@
+{
+  "what": "One MPC-TLS session (TLSNotary v0.1.0-beta.1, MPC mode, TLS 1.2 ECDHE P-256 AES-128-GCM): the Purser prover and a notary jointly fetch one transfer from the local fake bank, then a presentation of four fields. Prover and notary in one process over an in-memory channel: no network latency or bandwidth limit, so the time is a floor; bytes are counted on the prover's end of the channel.",
+  "made": "2026-12-04T13:52:34.027Z",
+  "command": "npm run mpc-tls:demo -- --runs 5 --fixtures --out docs/evidence/mpc-tls-2026-12-04.json",
+  "machine": {
+    "cpus": 4,
+    "cpu_model": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "mem_gb": 16,
+    "load_avg_1m_at_start": 17.3,
+    "note": "a shared machine: other builds ran at the same time, so times are not a clean benchmark"
+  },
+  "max_sent_bytes": 2048,
+  "max_recv_bytes": 4096,
+  "session_ms": {
+    "median": 2101,
+    "runs": [
+      2387,
+      2036,
+      2263,
+      1963,
+      2101
+    ]
+  },
+  "phases_ms": {
+    "attest": {
+      "median": 13,
+      "runs": [
+        79,
+        10,
+        13,
+        7,
+        40
+      ]
+    },
+    "prove_commit": {
+      "median": 506,
+      "runs": [
+        550,
+        506,
+        629,
+        399,
+        470
+      ]
+    },
+    "setup_preprocess": {
+      "median": 1139,
+      "runs": [
+        1345,
+        1175,
+        1106,
+        1139,
+        1103
+      ]
+    },
+    "tls_online": {
+      "median": 416,
+      "runs": [
+        411,
+        342,
+        513,
+        416,
+        486
+      ]
+    }
+  },
+  "presentation_ms": {
+    "median": 0,
+    "runs": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "prover_to_notary_bytes": {
+    "median": 39559102,
+    "runs": [
+      39559088,
+      39558948,
+      39559102,
+      39559202,
+      39559326
+    ]
+  },
+  "notary_to_prover_bytes": {
+    "median": 666646,
+    "runs": [
+      666646,
+      666828,
+      667220,
+      666464,
+      666646
+    ]
+  },
+  "peak_rss_kb_prover_and_notary": {
+    "median": 298016,
+    "runs": [
+      291280,
+      303672,
+      304980,
+      280624,
+      298016
+    ]
+  },
+  "presentation_bytes": {
+    "median": 7609,
+    "runs": [
+      7610,
+      7609,
+      7609,
+      7608,
+      7608
+    ]
+  },
+  "verify_ms": {
+    "median": 12.25,
+    "runs": [
+      18.1,
+      19.5,
+      12.3,
+      13.3,
+      7,
+      5.2,
+      6.4,
+      6.8,
+      14.4,
+      8.5,
+      9.2,
+      11,
+      18.6,
+      12.2,
+      20.5,
+      17.5,
+      17.1,
+      11.8,
+      10.2,
+      12.4
+    ],
+    "what": "WebAssembly verifier + Purser's policy, in Node, module already loaded"
+  },
+  "verifier_wasm_bytes": 864595,
+  "verified": true
+}

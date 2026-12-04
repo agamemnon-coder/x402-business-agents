@@ -1,0 +1,218 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<title>Purser Key render</title>
+<!-- Purser Key: concept render (three.js 0.170.0, PBR). Views: ?view=hero | top. Test data, fictional. -->
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<style>
+:root{--bg:#07080c;--ink:#f3f5fa;--mut:#aab3c5;--dim:#7d8699}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1600px;height:1000px;background:var(--bg);overflow:hidden}
+body{font-family:Inter,system-ui,sans-serif;color:var(--ink);position:relative}
+canvas#c{position:absolute;inset:0;width:1600px;height:1000px}
+.fade{position:absolute;inset:0;background:linear-gradient(90deg,#07080c 0%,rgba(7,8,12,.94) 26%,rgba(7,8,12,.55) 40%,rgba(7,8,12,0) 52%)}
+.l{position:absolute;left:84px;top:96px;width:560px}
+.lock{display:flex;align-items:center;gap:14px}
+.word{display:flex;align-items:baseline;gap:12px}
+.word b{font-size:30px;font-weight:700;letter-spacing:-.6px}
+.word span{font-size:13px;font-weight:600;letter-spacing:4px;color:#9db8ff;padding-left:12px;border-left:1px solid rgba(255,255,255,.22);line-height:20px}
+h1{margin-top:44px;font-size:76px;line-height:1.02;letter-spacing:-2.6px;font-weight:700}
+h1 em{font-style:normal;background:linear-gradient(90deg,#c9d8ff,#8fb0ff 50%,#7ee2bd);-webkit-background-clip:text;background-clip:text;color:transparent}
+p.sub{margin-top:26px;font-size:23px;line-height:1.45;color:var(--mut);max-width:540px}
+.specs{margin-top:36px;display:grid;grid-template-columns:auto auto;gap:10px 26px;font-size:16px;color:#dfe6f5;max-width:520px}
+.specs div{display:flex;gap:10px;align-items:center}
+.specs i{width:6px;height:6px;border-radius:50%;background:#7ee2bd;flex:none}
+.vig{position:absolute;inset:0;background:radial-gradient(ellipse 80% 75% at 62% 55%,rgba(0,0,0,0) 55%,rgba(3,4,7,.6) 100%)}
+.foot{position:absolute;left:84px;bottom:56px;font-size:14px;font-weight:600;letter-spacing:1.4px;color:var(--dim)}
+.cap{position:absolute;right:40px;bottom:30px;font-size:13px;color:#6f788b;letter-spacing:.3px}
+body.top .fade,body.top .l,body.top .foot{display:none}
+</style></head>
+<body>
+<canvas id="c"></canvas>
+<div class="vig"></div>
+<div class="fade"></div>
+<div class="l">
+  <div class="lock"><span id="mark"></span><div class="word"><b>Purser</b><span>SECURITY</span></div></div>
+  <h1>Purser Key</h1>
+  <p class="sub">The CFO's approval device. It shows the payment on its own screen and signs only what it shows, with <em style="font-style:normal;color:#dfe6f5">ES256 and ML-DSA-87 in one touch.</em></p>
+  <div class="specs">
+    <div><i></i>Trusted e-paper display</div><div><i></i>Fingerprint + confirm press</div>
+    <div><i></i>USB-C · NFC · BLE</div><div><i></i>FIDO2 / CTAP 2.2</div>
+    <div><i></i>ML-DSA (RFC 9964) leg</div><div><i></i>SLH-DSA-signed firmware</div>
+  </div>
+</div>
+<div class="foot">CONCEPT · DECEMBER 2026</div>
+<div class="cap">Concept render, not a product. Screen shows fictional test data.</div>
+<script type="module">
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { markSvg, FEATHER, SHIELD } from "./mark.js";
+
+const view = new URLSearchParams(location.search).get("view") || "hero";
+document.body.className = view;
+document.getElementById("mark").innerHTML = markSvg({ size: 46, tile: "#121a2e", shield: "gradient", id: "hdr" });
+await document.fonts.load("600 40px Inter"); await document.fonts.load("700 40px Inter"); await document.fonts.load("500 40px 'JetBrains Mono'"); await document.fonts.load("600 40px 'JetBrains Mono'");
+
+// ---------- dimensions (1 unit = 10 mm) ----------
+const W = 8.6, D = 5.2, H = 0.95, R = 1.05, B = 0.13;      // body: 86 x 52 x 9.5 mm, plan radius 10.5 mm
+const GI = 0.2, GW = W - 2 * GI, GD = D - 2 * GI;          // glass inset 2 mm
+const DX0 = 0.3, DW = 5.7, DH = 3.8;                       // e-paper window 57 x 38 mm (2.7" class, 3:2)
+const DY0 = (GD - DH) / 2;
+const FPX = DX0 + DW + (GW - DX0 - DW) / 2;                // fingerprint centre (from glass left)
+
+function rr(w, d, r) {
+  // explicit points, no duplicates: ExtrudeGeometry's bevel breaks (a notch) where two consecutive points coincide
+  const pts = [], N = 24, cx = w / 2 - r, cy = d / 2 - r;
+  for (const [sx, sy, a0] of [[1, -1, -Math.PI / 2], [1, 1, 0], [-1, 1, Math.PI / 2], [-1, -1, Math.PI]])
+    for (let i = 0; i <= N; i++) { const a = a0 + (i / N) * (Math.PI / 2); pts.push(new THREE.Vector2(sx * cx + r * Math.cos(a), sy * cy + r * Math.sin(a))); }
+  return new THREE.Shape(pts);
+}
+function planUV(geo, w, d) { // UV from plan position, before rotation (shape x, y)
+  const p = geo.attributes.position, uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + w / 2) / w, (p.getY(i) + d / 2) / d);
+  uv.needsUpdate = true; return geo;
+}
+
+// ---------- textures ----------
+const PAPER = "#e9e8e1", INK = "#16181c", GREY = "#5d626b", RED = "#b3261e";
+function markPath(ctx, x, y, s, stroke, lw) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s / 24, s / 24); ctx.translate(-12, -12);
+  ctx.strokeStyle = stroke; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = lw;
+  ctx.stroke(new Path2D(SHIELD));
+  ctx.save(); ctx.translate(12, 12); ctx.scale(0.48, 0.48); ctx.translate(-12, -12); ctx.lineWidth = lw * 1.95;
+  for (const d of FEATHER) ctx.stroke(new Path2D(d)); ctx.restore(); ctx.restore();
+}
+function drawScreen(g, w, h) {
+  // 264 x 176 e-paper drawn at 1200 x 800: what the device shows for the sample terms (test data, fictional).
+  g.fillStyle = PAPER; g.fillRect(0, 0, w, h);
+  const L = 58, Rr = w - 58;
+  markPath(g, L + 22, 74, 46, INK, 2.1);
+  g.fillStyle = INK; g.font = "600 44px Inter"; g.textBaseline = "alphabetic"; g.fillText("Approve payment", L + 62, 90);
+  g.fillStyle = RED; const pw = 118; g.beginPath(); g.roundRect(Rr - pw, 52, pw, 50, 25); g.fill();
+  g.fillStyle = PAPER; g.font = "700 28px Inter"; g.textAlign = "center"; g.fillText("TEST", Rr - pw / 2, 87); g.textAlign = "left";
+  g.fillStyle = INK; g.fillRect(L, 126, Rr - L, 3);
+  const label = (t, y) => { g.fillStyle = GREY; g.font = "500 28px Inter"; g.fillText(t, L, y); };
+  label("Pay", 178); g.fillStyle = INK; g.font = "700 98px Inter"; g.fillText("EUR 1,850.00", L - 4, 272);
+  label("To", 330); g.fillStyle = INK; g.font = "600 50px Inter"; g.fillText("Demo Supplier GmbH", L, 384);
+  label("IBAN", 440); g.fillStyle = INK; g.font = "500 44px 'JetBrains Mono'"; g.fillText("DE89 •••• •••• •••• ••30 00", L, 494);
+  g.fillStyle = GREY; g.font = "500 27px Inter"; g.fillText("Name check: match · Invoice DS-2026-0042", L, 546);
+  g.fillStyle = INK; g.fillRect(L, 578, Rr - L, 2);
+  label("Terms", 632); g.fillStyle = INK; g.font = "600 50px 'JetBrains Mono'"; g.fillText("0f2b c96f 21a3 10d8", L, 690);
+  g.fillStyle = GREY; g.font = "500 25px Inter"; g.fillText("ES256 + ML-DSA-87 · Purser Cloud sandbox", L, 750);
+  g.fillStyle = INK; g.font = "600 27px Inter"; g.textAlign = "right"; g.fillText("Touch + press ▸", Rr, 750); g.textAlign = "left";
+}
+function glassTexture() {
+  const cw = 2048, ch = Math.round(cw * GD / GW), c = document.createElement("canvas"); c.width = cw; c.height = ch;
+  const g = c.getContext("2d"), k = cw / GW;
+  g.fillStyle = "#06070a"; g.fillRect(0, 0, cw, ch);
+  // e-paper under the glass, with a hairline mask edge
+  const sc = document.createElement("canvas"); sc.width = 1200; sc.height = 800; drawScreen(sc.getContext("2d"), 1200, 800);
+  g.fillStyle = "#1a1c22"; g.fillRect(DX0 * k - 4, DY0 * k - 4, DW * k + 8, DH * k + 8);
+  g.drawImage(sc, DX0 * k, DY0 * k, DW * k, DH * k);
+  // printed mark and word above / below the sensor
+  markPath(g, FPX * k, (DY0 + 0.32) * k, 56, "#7a8190", 1.5);
+  g.fillStyle = "#6c7381"; g.font = "600 30px Inter"; g.textAlign = "center"; g.letterSpacing = "6px";
+  g.fillText("PURSER", FPX * k, (GD - DY0 - 0.16) * k);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;
+}
+function sensorTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d");
+  const grd = g.createRadialGradient(256, 256, 10, 256, 256, 256); grd.addColorStop(0, "#1b1f27"); grd.addColorStop(1, "#0b0d11");
+  g.fillStyle = grd; g.fillRect(0, 0, 512, 512);
+  g.strokeStyle = "rgba(150,165,190,.07)"; g.lineWidth = 2; for (let r = 12; r < 256; r += 9) { g.beginPath(); g.arc(256, 256, r, 0, 7); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function backTextures() {
+  // laser-etched anodised aluminium: the etch is lighter and rougher than the anodised face around it
+  const cw = 2048, ch = Math.round(cw * D / W);
+  const col = document.createElement("canvas"); col.width = cw; col.height = ch;
+  const rough = document.createElement("canvas"); rough.width = cw; rough.height = ch;
+  const a = col.getContext("2d"), r = rough.getContext("2d");
+  a.fillStyle = "#ffffff"; a.fillRect(0, 0, cw, ch); r.fillStyle = "rgb(0,92,0)"; r.fillRect(0, 0, cw, ch);
+  const etch = (fn) => { for (const [g, s] of [[a, "#d9dbe0"], [r, "rgb(0,190,0)"]]) { g.save(); g.fillStyle = s; g.strokeStyle = s; fn(g, s); g.restore(); } };
+  const cx = cw / 2, k = cw / W;
+  etch((g, s) => markPath(g, cx, ch * 0.4, 330, s, 1.7));
+  etch((g) => { g.font = "600 92px Inter"; g.textAlign = "center"; g.fillText("Purser Key", cx, ch * 0.4 + 300); });
+  etch((g) => { g.font = "600 34px Inter"; g.textAlign = "center"; g.letterSpacing = "10px"; g.fillText("PURSER SECURITY", cx, ch * 0.4 + 360); });
+  etch((g) => { g.font = "500 26px Inter"; g.textAlign = "center"; g.letterSpacing = "1px"; g.fillText("PK-1 concept · not certified · test money only", cx, ch - 0.55 * k); });
+  const c = new THREE.CanvasTexture(col); c.colorSpace = THREE.SRGBColorSpace; c.anisotropy = 16;
+  const rr2 = new THREE.CanvasTexture(rough); rr2.anisotropy = 16; return [c, rr2];
+}
+
+// ---------- renderer / scene ----------
+const CW = 1600, CH = 1000, DPR = 1.5;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("c"), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(DPR); renderer.setSize(CW, CH, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(); scene.background = new THREE.Color("#07080c");
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = 0.75;
+
+// ---------- the device ----------
+const alu = new THREE.MeshPhysicalMaterial({ color: "#4d525b", metalness: 1, roughness: 0.36, clearcoat: 0.3, clearcoatRoughness: 0.3 });
+const [backCol, backRough] = backTextures();
+function device() {
+  const g = new THREE.Group();
+  const body = new THREE.ExtrudeGeometry(rr(W - 2 * B, D - 2 * B, R - B), { depth: H - 2 * B, bevelEnabled: true, bevelThickness: B, bevelSize: B, bevelSegments: 10, curveSegments: 64 });
+  body.rotateX(-Math.PI / 2); body.translate(0, -(H - 2 * B) / 2, 0);
+  const m = new THREE.Mesh(body, alu); m.castShadow = true; m.receiveShadow = true; g.add(m);
+  // top glass slab (0.6 mm proud), its top face carrying the e-paper and print
+  const gs = rr(GW - 0.02, GD - 0.02, R - GI - 0.01), hole = new THREE.Path();
+  hole.absarc(-GW / 2 + FPX, 0, 0.69, 0, Math.PI * 2, true); gs.holes.push(hole);
+  const gl = planUV(new THREE.ExtrudeGeometry(gs, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 3, curveSegments: 64 }), GW, GD);
+  gl.rotateX(-Math.PI / 2);
+  const gt = glassTexture();
+  const glassTop = new THREE.MeshPhysicalMaterial({ color: "#ffffff", map: gt, emissiveMap: gt, emissive: "#ffffff", emissiveIntensity: 0.05, metalness: 0, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.03, specularIntensity: 0.6, envMapIntensity: 0.55 });
+  const glassEdge = new THREE.MeshPhysicalMaterial({ color: "#0b0d12", metalness: 0, roughness: 0.05, clearcoat: 1 });
+  const glass = new THREE.Mesh(gl, [glassTop, glassEdge]); glass.position.y = H / 2 - 0.012; glass.receiveShadow = true; g.add(glass);
+  // fingerprint sensor: sapphire disc in a polished chamfer ring, with the "ready" light around it
+  const fx = -GW / 2 + FPX, top = H / 2 + 0.02;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.045, 24, 128), new THREE.MeshPhysicalMaterial({ color: "#c9cdd4", metalness: 1, roughness: 0.12 }));
+  ring.rotation.x = Math.PI / 2; ring.position.set(fx, top, 0); g.add(ring);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.03, 96), new THREE.MeshPhysicalMaterial({ map: sensorTexture(), roughness: 0.25, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05 }));
+  disc.position.set(fx, H / 2 + 0.0, 0); g.add(disc);
+  const glow = new THREE.Mesh(new THREE.TorusGeometry(0.585, 0.01, 12, 160), new THREE.MeshBasicMaterial({ color: new THREE.Color("#7ee2bd").multiplyScalar(2.4), toneMapped: false }));
+  glow.rotation.x = Math.PI / 2; glow.position.set(fx, H / 2 + 0.018, 0); g.add(glow);
+  // USB-C on the right end
+  const port = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.62, 8, 24), new THREE.MeshStandardMaterial({ color: "#050506", roughness: 0.6 }));
+  port.rotation.x = Math.PI / 2; port.scale.set(1, 1, 1); port.position.set(W / 2 - 0.03, -0.02, 0);
+  port.scale.set(0.35, 1, 1); g.add(port);
+  const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, 0.52), new THREE.MeshStandardMaterial({ color: "#2a2b2f", roughness: 0.5 }));
+  tongue.position.set(W / 2 + 0.005, -0.02, 0); g.add(tongue);
+  // etched back
+  const bp = planUV(new THREE.ShapeGeometry(rr(W - 2 * B, D - 2 * B, R - B), 64), W, D);
+  bp.rotateX(Math.PI / 2);
+  const backMat = new THREE.MeshPhysicalMaterial({ color: "#4d525b", map: backCol, roughnessMap: backRough, metalness: 1, roughness: 1, clearcoat: 0.2, clearcoatRoughness: 0.4 });
+  const back = new THREE.Mesh(bp, backMat); back.position.y = -H / 2 - 0.002; g.add(back);
+  return g;
+}
+
+// floor
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: "#090a0e", roughness: 0.62, metalness: 0.0, envMapIntensity: 0.35 }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = -H / 2; floor.receiveShadow = true; scene.add(floor);
+
+const a = device(); scene.add(a);
+const camera = new THREE.PerspectiveCamera(26, CW / CH, 0.1, 200);
+if (view === "hero") {
+  a.position.set(2.0, 0, 1.5); a.rotation.y = -0.3;
+  const b = device(); b.rotation.set(Math.PI, 0.62, 0); b.position.set(-1.0, 0, -5.4); scene.add(b);
+  camera.position.set(2.2, 17.5, 22.5); camera.lookAt(1.3, -0.4, -1.4);
+  camera.setViewOffset(CW, CH, -330, -20, CW, CH);
+} else {
+  a.rotation.y = 0;
+  camera.fov = 25; camera.updateProjectionMatrix();
+  camera.position.set(0.6, 16.5, 10.5); camera.lookAt(0.25, 0, 0.15);
+}
+
+// lights
+const key = new THREE.DirectionalLight("#fff3e6", 2.0); key.position.set(-7, 14, 8); key.castShadow = true;
+key.shadow.mapSize.set(1536, 1536); Object.assign(key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12 }); key.shadow.radius = 6; key.shadow.bias = -0.0004; scene.add(key);
+const rim = new THREE.PointLight("#6f95ff", 90, 30, 1.6); rim.position.set(12, 3, -6); scene.add(rim);
+const warm = new THREE.PointLight("#ffb07a", 30, 20, 1.8); warm.position.set(-8, 3, 7); scene.add(warm);
+scene.add(new THREE.HemisphereLight("#3a4566", "#05060a", 0.45));
+
+// No bloom: it blooms the lit e-paper too, and an e-paper screen does not glow.
+renderer.render(scene, camera);
+window.__done = true;
+</script>
+</body></html>

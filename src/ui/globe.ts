@@ -101,16 +101,36 @@ export interface GlobeOptions {
    *  (its computed background colour): a small "connected" picture. */ links?: string;
   /** Stars behind the Earth, in the dark only: their number on a large canvas, and the elements they keep clear of. */
   stars?: readonly [n: number, avoid: string];
+  /** Live state (Purser OS's Home): an element whose data-live attribute is a JSON array with one state per place,
+   *  "up", "down" or "unknown", read again whenever it changes. Then the first place is the arcs' origin whatever its
+   *  green flag, every place and the arc to it are coloured by its state (green up, red down, grey unknown), and only an
+   *  arc whose place is up carries a running light: nothing is drawn green that the page's own live check did not say. */
+  live?: string;
 }
+
+/** A value as a JavaScript literal that is safe wherever the script goes (a file, or a <script> element of a page):
+ *  JSON with <, >, /, & and the line separators U+2028 and U+2029 written as \\u escapes, so no text the options
+ *  carry (a place's label, a selector) can close the script element, open a comment or markup, or end a line. */
+const lit = (v: unknown): string => {
+  const j = JSON.stringify(v);
+  if (j === undefined) throw new TypeError("globeScript: a value with no JSON form");
+  return j.replace(/[<>/&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+};
+/** A number of the options as the script gets it: a finite number, or no script at all. */
+const num = (n: number): string => {
+  if (typeof n !== "number" || !Number.isFinite(n)) throw new TypeError("globeScript: a number that is not finite");
+  return String(n);
+};
 
 export const globeScript = (o: GlobeOptions): string => `
 (function () {
-  var c = document.querySelector(${JSON.stringify(o.selector)}); if (!c || !c.getContext || !window.matchMedia) return;
+  var c = document.querySelector(${lit(o.selector)}); if (!c || !c.getContext || !window.matchMedia) return;
   var g = c.getContext("2d"); if (!g) return;
-  var LAND = ${JSON.stringify(LAND)}, PLACES = ${JSON.stringify(o.places)}, ARCL = ${JSON.stringify(o.arcLabel ?? "")}, AVOID = ${JSON.stringify(o.avoid ?? "")}, MAXR = ${o.maxR ?? 320};
-  var VIEW = ${JSON.stringify(o.view ?? [-58, 20, 14])}, HOR = ${JSON.stringify(o.horizon ?? null)}, DIM = ${o.dim ?? 1}, LIFT = ${o.lift ?? 0.5}, LABELS = ${o.labels !== false}, LINKS = ${JSON.stringify(o.links ?? "")}, lk = [];
+  var LAND = ${lit(LAND)}, PLACES = ${lit(o.places)}, ARCL = ${lit(o.arcLabel ?? "")}, AVOID = ${lit(o.avoid ?? "")}, MAXR = ${num(o.maxR ?? 320)};
+  var VIEW = ${lit(o.view ?? [-58, 20, 14])}, HOR = ${lit(o.horizon ?? null)}, DIM = ${num(o.dim ?? 1)}, LIFT = ${num(o.lift ?? 0.5)}, LABELS = ${o.labels !== false}, LINKS = ${lit(o.links ?? "")}, lk = [];
+  var LIVE = ${lit(o.live ?? "")}, liveS = null, LV = [], LIVEEL = LIVE ? document.querySelector(LIVE) : null;
   // Day and night as they are now (subsolar, above): the Sun's direction, again each minute; the cities' lights at night.
-  var SUN = ${SUBSOLAR_JS}, CITY = ${JSON.stringify(CITIES)}, STARS = ${JSON.stringify(o.stars ?? null)}, sunV = [1, 0, 0], sunAt = -1e9, sky = [], off = document.createElement("canvas"), og = off.getContext("2d"), oimg = null, OW = 0, OH = 0;
+  var SUN = ${SUBSOLAR_JS}, CITY = ${lit(CITIES)}, STARS = ${lit(o.stars ?? null)}, sunV = [1, 0, 0], sunAt = -1e9, sky = [], off = document.createElement("canvas"), og = off.getContext("2d"), oimg = null, OW = 0, OH = 0;
   var boxes = LAND.map(function (p) { var b = [999, 999, -999, -999]; p.forEach(function (q) { b[0] = Math.min(b[0], q[0]); b[1] = Math.min(b[1], q[1]); b[2] = Math.max(b[2], q[0]); b[3] = Math.max(b[3], q[1]); }); return b; });
   function inside(p, x, y) { var o = false; for (var i = 0, j = p.length - 1; i < p.length; j = i++) { var a = p[i], b = p[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) o = !o; } return o; }
   function land(lon, lat) { for (var k = 0; k < LAND.length; k++) { var b = boxes[k]; if (lon < b[0] || lon > b[2] || lat < b[1] || lat > b[3]) continue; if (inside(LAND[k], lon, lat)) return true; } return false; }
@@ -121,8 +141,8 @@ export const globeScript = (o: GlobeOptions): string => `
   for (var lo = -180; lo < 180; lo += 30) { gl = []; for (var la = -84; la <= 84; la += 3) { s3 = unit(lo, la); gl.push(s3[0], s3[1], s3[2]); } GRID.push(gl); }
   [-60, -30, 0, 30, 60].forEach(function (la) { gl = []; for (var lo2 = -180; lo2 <= 180; lo2 += 3) { s3 = unit(lo2, la); gl.push(s3[0], s3[1], s3[2]); } GRID.push(gl); });
   // The arcs: from the first green place to each other, a great circle lifted off the sphere in the middle.
-  var ARCS = [], O = PLACES.filter(function (p) { return p[3]; })[0], lifted = -1;
-  function arcs(lift) { if (lift === lifted) return; lifted = lift; ARCS = []; if (O) PLACES.forEach(function (p) { if (p === O) return; var a = unit(O[0], O[1]), b = unit(p[0], p[1]), d = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), pts = [];
+  var ARCS = [], ARCI = [], O = LIVE ? PLACES[0] : PLACES.filter(function (p) { return p[3]; })[0], lifted = -1;
+  function arcs(lift) { if (lift === lifted) return; lifted = lift; ARCS = []; ARCI = []; if (O) PLACES.forEach(function (p, pi) { if (p === O) return; ARCI.push(pi); var a = unit(O[0], O[1]), b = unit(p[0], p[1]), d = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))), pts = [];
     for (var i = 0; i <= 48; i++) { var t = i / 48, sa = Math.sin((1 - t) * d) / Math.sin(d), sb = Math.sin(t * d) / Math.sin(d), h = 1 + lift * Math.sin(Math.PI * t); pts.push([(a[0] * sa + b[0] * sb) * h, (a[1] * sa + b[1] * sb) * h, (a[2] * sa + b[2] * sb) * h]); }
     ARCS.push(pts); }); }
   arcs(LIFT);
@@ -158,7 +178,7 @@ export const globeScript = (o: GlobeOptions): string => `
   function size() { var r = c.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = Math.max(1, r.width); H = Math.max(1, r.height);
     c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); theme(); place(); lk = [];
     if (LINKS && c.parentElement) c.parentElement.querySelectorAll(LINKS).forEach(function (e) { var b = e.getBoundingClientRect(), m = /rgba?\\((\\d+), *(\\d+), *(\\d+)/.exec(getComputedStyle(e).backgroundColor);
-      if (b.width) lk.push([b.left - r.left - 3, b.top - r.top + b.height / 2, m ? m[1] + "," + m[2] + "," + m[3] : ink.join(",")]); });
+      if (b.width) lk.push([b.left - r.left - 3, b.top - r.top + b.height / 2, m ? m[1] + "," + m[2] + "," + m[3] : ink.join(","), !LIVE || e.getAttribute("data-state") === "up"]); });
     var n = Math.max(2500, Math.min(HOR ? 60000 : 30000, Math.round(4 * Math.PI * R * R / 4.2))); if (Math.abs(n - sampled) > sampled * 0.15) sample(n);
     OW = Math.min(200, Math.ceil(W / 6)); OH = Math.max(1, Math.ceil(H * OW / W)); off.width = OW; off.height = OH; oimg = og && og.createImageData(OW, OH);
     // The stars: seeded, so the same sky each time; none on the Earth, near its limb, or on the elements named.
@@ -182,6 +202,7 @@ export const globeScript = (o: GlobeOptions): string => `
   function under(x, y) { for (var k = 0; k < txt.length; k++) { var T = txt[k]; if (x > T[0] && x < T[2] && y > T[1] && y < T[3]) return true; } return false; }
   function frame(now) {
     raf = 0;
+    if (LIVEEL) { var ls = LIVEEL.getAttribute("data-live") || "[]"; if (ls !== liveS) { liveS = ls; try { LV = JSON.parse(ls); } catch (e) { LV = []; } if (!Array.isArray(LV)) LV = []; size(); } }
     if (lastF && now - lastF < 400 && now > 2000) { var dtF = now - lastF; emaF = emaF ? emaF * 0.92 + dtF * 0.08 : dtF; if (++nF > 45 && emaF > 70) still = true; } lastF = now;
     if (!t0) t0 = now; var el = still ? 0 : now - t0;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
@@ -222,14 +243,17 @@ export const globeScript = (o: GlobeOptions): string => `
       g.fillStyle = (lite ? "rgba(217,119,6," : "rgba(255,214,150,") + (0.9 * f2).toFixed(3) + ")"; g.beginPath(); g.arc(lx2, ly2, wide ? 1.3 : 0.9, 0, Math.PI * 2); g.fill(); }
     g.strokeStyle = rim; g.lineWidth = HOR ? 1.6 : wide ? 1.4 : 1; g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
     // The arcs: drawn where they are in front of the globe or off its disc, a light running along each.
-    var green = lite ? "22,163,74" : "74,222,128", vio = lite ? "81,140,235" : "180,208,254";
-    for (var A = 0; A < ARCS.length; A++) { var arc = ARCS[A], prev = null, run = still ? 0.6 : ((el / 4200) + A * 0.37) % 1;
+    var green = lite ? "22,163,74" : "74,222,128", vio = lite ? "81,140,235" : "180,208,254", red = "248,113,113", grey = "148,163,184";
+    function liveState(i) { var x = LV[i]; return x === "up" || x === "down" ? x : "unknown"; }
+    function liveRgb(i) { var x = liveState(i); return x === "up" ? green : x === "down" ? red : grey; }
+    for (var A = 0; A < ARCS.length; A++) { var arc = ARCS[A], prev = null, run = still ? 0.6 : ((el / 4200) + A * 0.37) % 1, ast = LIVE ? liveState(ARCI[A]) : "", acol = LIVE ? liveRgb(ARCI[A]) : "";
+      if (LIVE && ast !== "up") run = -9;
       g.lineWidth = wide ? 1.5 : 1;
       for (i = 0; i < arc.length; i++) { v = view(arc[i], cr, sr); var ok = v[2] > 0 || Math.hypot(v[0], v[1]) > 1.0, X = cx - v[0] * R, Y = cy - v[1] * R;
         // 26 Nov (Max: "the line stops in the middle"): behind the words the arc fades to a whisper rather than breaking off,
         // so it reads as one line from Amsterdam over the horizon; its light runs only where the arc is clear.
         var dim = ok && under(X, Y);
-        if (prev && ok && prev[2]) { var t = i / (arc.length - 1); g.strokeStyle = "rgba(" + (t < 0.5 ? green : vio) + "," + ((0.55 + 0.4 * Math.sin(Math.PI * t)) * (dim || prev[3] ? 0.14 : 1)).toFixed(3) + ")"; g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(X, Y); g.stroke(); }
+        if (prev && ok && prev[2]) { var t = i / (arc.length - 1); g.strokeStyle = "rgba(" + (LIVE ? acol : t < 0.5 ? green : vio) + "," + ((LIVE && ast === "unknown" ? 0.35 : 0.55 + 0.4 * Math.sin(Math.PI * t)) * (dim || prev[3] ? 0.14 : 1)).toFixed(3) + ")"; g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(X, Y); g.stroke(); }
         prev = [X, Y, ok, dim];
         if (ok && !dim && Math.abs(i / (arc.length - 1) - run) < 0.5 / (arc.length - 1)) { g.fillStyle = lite ? "rgba(81,140,235,.95)" : "rgba(255,255,255,.95)"; g.beginPath(); g.arc(X, Y, wide ? 2.2 : 1.6, 0, Math.PI * 2); g.fill(); }
       } }
@@ -241,7 +265,8 @@ export const globeScript = (o: GlobeOptions): string => `
     // The links: a thin curve from the first green place to each element named, a light running along each.
     if (O && lk.length) { v = view(unit(O[0], O[1]), cr, sr); if (v[2] > 0.06) { var ox = cx - v[0] * R, oy = cy - v[1] * R;
       for (var n2 = 0; n2 < lk.length; n2++) { var Q = lk[n2], mx = (ox + Q[0]) / 2, my = (oy + Q[1]) / 2 - Math.abs(Q[0] - ox) * 0.22 - (Q[1] - oy) * 0.15, lg = g.createLinearGradient(ox, oy, Q[0], Q[1]);
-        lg.addColorStop(0, "rgba(" + green + ",.75)"); lg.addColorStop(1, "rgba(" + Q[2] + ",.7)"); g.strokeStyle = lg; g.lineWidth = 1.1; g.beginPath(); g.moveTo(ox, oy); g.quadraticCurveTo(mx, my, Q[0], Q[1]); g.stroke();
+        lg.addColorStop(0, "rgba(" + (LIVE ? liveRgb(0) : green) + ",.75)"); lg.addColorStop(1, "rgba(" + Q[2] + ",.7)"); g.strokeStyle = lg; g.lineWidth = 1.1; g.beginPath(); g.moveTo(ox, oy); g.quadraticCurveTo(mx, my, Q[0], Q[1]); g.stroke();
+        if (!Q[3]) continue;
         var u2 = still ? 0.55 : ((el / 2800) + n2 * 0.27) % 1, w1 = 1 - u2; g.fillStyle = lite ? "rgba(" + Q[2] + ",1)" : "rgba(255,255,255,.95)"; g.beginPath();
         g.arc(w1 * w1 * ox + 2 * w1 * u2 * mx + u2 * u2 * Q[0], w1 * w1 * oy + 2 * w1 * u2 * my + u2 * u2 * Q[1], 1.6, 0, Math.PI * 2); g.fill(); } } }
     // The places: the green one pulses (still under reduced motion), each with a label on a plate, clear of the words.
@@ -250,11 +275,11 @@ export const globeScript = (o: GlobeOptions): string => `
     for (var k2 = 0; k2 < PLACES.length; k2++) {
       var P = PLACES[k2]; v = view(unit(P[0], P[1]), cr, sr);
       if (v[2] <= 0.06) continue;
-      var vx = cx - v[0] * R, vy = cy - v[1] * R, fade = Math.min(1, (v[2] - 0.06) / 0.2), rgb = P[3] ? green : vio;
-      if (P[3]) { g.globalAlpha = fade * (1 - pulse); g.strokeStyle = "rgb(" + rgb + ")"; g.lineWidth = 1.5; g.beginPath(); g.arc(vx, vy, 4 + pulse * Math.min(16, R * 0.18), 0, Math.PI * 2); g.stroke();
+      var vx = cx - v[0] * R, vy = cy - v[1] * R, fade = Math.min(1, (v[2] - 0.06) / 0.2), rgb = LIVE ? liveRgb(k2) : P[3] ? green : vio, hot = LIVE ? k2 === 0 && liveState(0) === "up" : P[3];
+      if (hot) { g.globalAlpha = fade * (1 - pulse); g.strokeStyle = "rgb(" + rgb + ")"; g.lineWidth = 1.5; g.beginPath(); g.arc(vx, vy, 4 + pulse * Math.min(16, R * 0.18), 0, Math.PI * 2); g.stroke();
         g.globalAlpha = fade; g.fillStyle = "rgba(" + rgb + ",.25)"; g.beginPath(); g.arc(vx, vy, 8, 0, Math.PI * 2); g.fill(); }
-      g.globalAlpha = fade; g.fillStyle = lite ? "#fff" : "rgba(10,18,32,.95)"; g.beginPath(); g.arc(vx, vy, P[3] ? 5 : 4, 0, Math.PI * 2); g.fill();
-      g.fillStyle = "rgb(" + rgb + ")"; g.beginPath(); g.arc(vx, vy, P[3] ? 3.5 : 2.8, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = fade; g.fillStyle = lite ? "#fff" : "rgba(10,18,32,.95)"; g.beginPath(); g.arc(vx, vy, hot ? 5 : 4, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "rgb(" + rgb + ")"; g.beginPath(); g.arc(vx, vy, hot ? 3.5 : 2.8, 0, Math.PI * 2); g.fill();
       if (LABELS && R >= 80 && P[2]) {
         // Outward from the globe's middle first, then the other side, below, above; never on words or another label.
         var w = g.measureText(P[2]).width + 16, out = vx >= cx, tries = [[out ? vx + 12 : vx - 12 - w, vy], [out ? vx - 12 - w : vx + 12, vy], [vx - w / 2, vy + 22], [vx - w / 2, vy - 22]], lx = 0, ly = 0, fit = false;

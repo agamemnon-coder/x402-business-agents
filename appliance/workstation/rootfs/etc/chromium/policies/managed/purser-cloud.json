@@ -1,0 +1,22 @@
+{
+  "ProxySettings": { "ProxyMode": "fixed_servers", "ProxyServer": "127.0.0.1:8452", "ProxyBypassList": "<-loopback>" },
+  "DnsOverHttpsMode": "off",
+  "ExtensionInstallBlocklist": ["*"],
+  "NativeMessagingBlocklist": ["*"],
+  "NativeMessagingAllowlist": ["com.purser.pq_key_host"],
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "MetricsReportingEnabled": false,
+  "DeveloperToolsAvailability": 2,
+  "DownloadRestrictions": 3,
+  "DefaultClipboardSetting": 2,
+  "ScreenCaptureAllowed": false,
+  "DefaultGeolocationSetting": 2,
+  "DefaultNotificationsSetting": 2,
+  "DefaultWebUsbGuardSetting": 2,
+  "DefaultWebHidGuardSetting": 2,
+  "DefaultSerialGuardSetting": 2
+}

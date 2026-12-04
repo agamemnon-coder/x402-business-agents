@@ -8,6 +8,10 @@ import "../policy/taskMandates.js";
 // Know your agent: on the runner, each principal gets its signing key pair when it is made (src/policy/agentIdentity.ts
 // installs itself). The cloud engine does not load it, so the Worker carries none of the signing code.
 import "../policy/agentIdentity.js";
+// AP2 mandate chains (src/ap2/ledger.ts): the execution guard's check and the filing hook register themselves.
+import "../ap2/ledger.js";
+// AI provenance (docs/security/ai-provenance.md): the recorder registers itself on src/provenance/aiHook.ts.
+import "../provenance/ai.js";
 
 // The schema and its migrations live in ./migrate.ts, which imports nothing from Node: a Durable Object runs the same
 // steps over its own SQLite (src/db/doSql.ts).

@@ -44,7 +44,10 @@ describe("S4: the baseline headers on the cloud's JSON answers, redirects and pl
   it("keeps each page's own policy: the console's nonce CSP, and the PDF frame's SAMEORIGIN and sandbox CSP", async () => {
     const page = await c.req("GET", "/", { key: null });
     expect(page.res.headers.get("content-security-policy")).toMatch(/script-src 'nonce-[^']+' 'self'/);
-    expectBase(page.res.headers);
+    expectBase(page.res.headers, ["permissions-policy"]);
+    // The console approves through Secure Payment Confirmation (4 Dec, spc-approvals): the Payment Request API for this
+    // site only, nothing else changed.
+    expect(page.res.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY.replace("payment=()", "payment=(self)"));
     const pdf = await c.req("GET", "/pdfview", { key: null });
     expect(pdf.res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
     expect(pdf.res.headers.get("content-security-policy")).toMatch(/^sandbox allow-scripts;/);

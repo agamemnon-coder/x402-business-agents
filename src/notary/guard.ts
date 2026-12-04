@@ -1,0 +1,316 @@
+// The approval notaries, on Purser's side (docs/security/approval-notary.md): independent co-signers outside Purser
+// Cloud's Cloudflare account. The CFO's passkey approval (and its post-quantum leg, when enrolled) is ALWAYS required and
+// is never one of the counted notaries; on top of it, by amount, the company's notary policy asks for co-signatures:
+//
+//   at or below the first tier (the CFO's solo limit)   no notary
+//   tier B, above the solo limit                       the CFO and any 1 of N1 (the Windows VPS), N2 (the Linux node)
+//   tier C, above a higher threshold                   the CFO and 2 distinct of N1, N2, N3 (the offline recovery
+//                                                      notary, brought online in a recovery ceremony)
+//
+// (the defaults; the tiers, k and the pinned notaries are the company's own). Each notary is pinned by its own hybrid
+// key and counts once, however many co-signatures it gave. The policy is the company's enrolment with the notaries
+// (src/notary/enrolment.ts), kept as a chain of versions that the guard verifies in full at every payment from a
+// genesis pin held OUTSIDE the database (src/notary/policyChain.ts; money-path review, 4 Dec, finding 1): each later
+// version approved by the CFO passkeys and recorded by the online notaries the version before it pinned. Each notary
+// names the hash of the policy it holds in every co-signature, so a co-signature counts only under the version in force.
+// A policy written into Purser's database alone (lowered k, its own notary keys and receipts, even a hash-chained audit
+// row) does not chain to the pin, and refuses every payment out.
+//
+// The hook in the execution guard is one call: notaryRefusal, beside approvalSignatureRefusal, in beginExecution (inside
+// the write lock) and hashFirst (before any outside call), and for a replacement payout. It is synchronous: it reads
+// co-signatures stored before (askNotaries, src/notary/client.ts, asks from execute() before the executor runs) and
+// verifies them here and now. Fail closed: too few distinct pinned notaries co-signing exactly these terms, this
+// request id, under this policy, with both halves valid, and the payment is refused as unsigned: no money moves.
+// Off unless a notary policy is in the database or a genesis pin is set (adoptNotaryPolicy); below the first tier nothing
+// changes.
+//
+//   kinds the notaries co-sign (a transfer to one payee under one request id): invoice_payment, supplier_payment;
+//   kinds that move no money out (exempt): a policy change, a payee change or addition, an agent onboarding, a mandate
+//     replacement, a firewall call that changes a payee, the notary enrolment itself, a conversion between the company's
+//     own balances;
+//   any other kind (a batch, refunds, a bank file, a card or a purchase, a firewall call that moves money out): paid at
+//     or below the first tier as before, by its amount in the policy's currency; above it, or with no amount the guard
+//     can read, refused while a notary policy is in force (no notary co-signs those kinds).
+
+import { createHash } from "node:crypto";
+import { audit, type Actor } from "../audit/log.js";
+import type { DB } from "../db/open.js";
+import { termsHash, type Terms } from "../lib/terms.js";
+import { verifyCosignature, type Cosignature, type PolicyReceipt } from "./cosignature.js";
+import { cents, genesisPins, readPolicyDoc, verifyChain, type NotaryPolicyDoc, type PolicyLink, type QuorumTier } from "./policyChain.js";
+import { bandOf, countedPartnerOperators, notaryKeyLog, partnerTierOf, PARTNER_ENROLMENT_KIND, type NotaryKeyLog, type PartnerReceipt, type PartnerStanding, type PartnerTier } from "./partners.js";
+
+export { readPolicyDoc, type NotaryPolicyDoc, type QuorumTier };
+
+export const NOTARIZED_KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment"]);
+export const NO_MONEY_OUT_KINDS: ReadonlySet<string> = new Set(["policy_change", "payee_change", "payee_add", "agent_onboard", "mandate_replace", "mcp_firewall_call", "notary_enrolment", PARTNER_ENROLMENT_KIND, "fx_conversion"]);
+/** The firewall's held call (src/mcpFirewall/firewall.ts FIREWALL_KIND): exempt only when it changes a payee, never when it moves money. */
+const FIREWALL_KIND = "mcp_firewall_call";
+
+/**
+ * Whether terms move no money out, so no notary tier applies (4 Dec review, B2): their kind is one of NO_MONEY_OUT_KINDS,
+ * except a firewall call whose signed action is anything but a payee change ("money_out", or one that cannot be read):
+ * that one forwards a transfer to the upstream, and is tiered by its amount like any payment.
+ */
+export function movesNoMoneyOut(terms: { kind?: unknown; action?: unknown }): boolean {
+  const kind = String(terms.kind);
+  if (kind === FIREWALL_KIND) return terms.action === "payee_change";
+  return NO_MONEY_OUT_KINDS.has(kind);
+}
+
+export const NOTARY_TABLES = `
+CREATE TABLE IF NOT EXISTS notary_policy_links (
+  version INTEGER PRIMARY KEY, policy_terms TEXT NOT NULL, policy_sha256 TEXT NOT NULL,
+  assertions_json TEXT NOT NULL, receipts_json TEXT NOT NULL, adopted_at TEXT NOT NULL, adopted_by TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notary_urls (name TEXT PRIMARY KEY, url TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notary_cosignatures (
+  cosignature_sha256 TEXT PRIMARY KEY, proposal_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, request_id TEXT NOT NULL,
+  key_id TEXT NOT NULL, cosignature_json TEXT NOT NULL, received_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notary_partner_cosignatures (
+  cosignature_sha256 TEXT PRIMARY KEY, proposal_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, request_id TEXT NOT NULL,
+  key_id TEXT NOT NULL, cosignature_json TEXT NOT NULL, received_at TEXT NOT NULL
+);`;
+
+const MONEY = /^(0|[1-9]\d{0,14})\.\d{2}$/;
+/** A clock difference a notary's time may be ahead of Purser's by. */
+const SKEW_MS = 5 * 60_000;
+
+/**
+ * The company's notary policy as Purser keeps it: the last version of the chain, verified from the genesis pin held
+ * outside the database (src/notary/policyChain.ts), or why it does not stand (`problem`), and where each notary is.
+ */
+export interface NotarySetting {
+  company: string; policyTerms: string; policySha256: string; doc: NotaryPolicyDoc; receipts: PolicyReceipt[]; urls: Record<string, string>;
+  /** When the online notaries let the last version count. */
+  activeFrom: string;
+  /** Why the chain does not stand (no pin, a link that does not verify); null when it does. */
+  problem: string | null;
+  /** The active partner notaries of the version in force, each with when it counts (./partners.ts). */
+  partners: PartnerStanding[];
+  /** The notary-key log of the chain (RFC 9162; every notary key registered or revoked); null when it does not stand. */
+  keyLog: NotaryKeyLog | null;
+}
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+const brokenDoc = (): NotaryPolicyDoc => ({ kind: "notary_enrolment", company: "?", version: "1", passkeys: [], policy: { currency: "XXX", min_people: "2" }, quorum: { notaries: [], tiers: [{ above: "0.00", k: "5", from: ["unreadable"] }] } });
+
+function linksOf(db: DB): PolicyLink[] {
+  try {
+    return db.prepare("SELECT version, policy_terms, policy_sha256, assertions_json, receipts_json FROM notary_policy_links ORDER BY version").all() as PolicyLink[];
+  } catch {
+    return []; // the table was never made
+  }
+}
+
+function urlsOf(db: DB): Record<string, string> {
+  try {
+    return Object.fromEntries((db.prepare("SELECT name, url FROM notary_urls").all() as { name: string; url: string }[]).map((r) => [r.name, r.url]));
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The policy in force, or null when the company has none: no version in the database AND no genesis pin outside it
+ * (the default: off). A version without a pin, a pin without a version, or a chain that does not verify is a policy
+ * that refuses (`problem`), never one that is off.
+ */
+export function notaryRequirement(db: DB): NotarySetting | null {
+  const links = linksOf(db);
+  const pins = genesisPins(db);
+  if (links.length === 0 && pins.length === 0) return null;
+  return settingOf(verifyChain(links, pins), urlsOf(db));
+}
+
+function settingOf(c: ReturnType<typeof verifyChain>, urls: Record<string, string>): NotarySetting {
+  if (!c.ok) return { company: "?", policyTerms: "", policySha256: "", doc: brokenDoc(), receipts: [], urls, activeFrom: "1970-01-01T00:00:00.000Z", problem: c.reason, partners: [], keyLog: null };
+  return { company: c.doc.company, policyTerms: c.terms, policySha256: c.sha256, doc: c.doc, receipts: c.receipts, urls, activeFrom: c.activeFrom, problem: null, partners: c.partners, keyLog: notaryKeyLog(c.genesis, c.keyEvents) };
+}
+
+/** Why the policy in force does not stand at `now`, or null: its chain verifies from the genesis pin, and it counts by now. */
+export function policyRefusal(s: NotarySetting, now = new Date()): string | null {
+  if (s.problem) return s.problem;
+  if (Date.parse(s.activeFrom) > now.getTime()) return `the notary policy counts at the notaries only from ${s.activeFrom}`;
+  return null;
+}
+
+/** The tier a payment falls in: by its amount in the policy's currency, else (another currency, unreadable) the strictest. */
+export function tierOf(s: NotarySetting, terms: { amount?: unknown; currency?: unknown }): QuorumTier | null {
+  const tiers = s.doc.quorum.tiers;
+  if (typeof terms.amount !== "string" || !MONEY.test(terms.amount) || terms.currency !== s.doc.policy.currency) return tiers.at(-1) ?? null;
+  const a = cents(terms.amount);
+  let found: QuorumTier | null = null;
+  for (const t of tiers) if (a > cents(t.above)) found = t;
+  return found;
+}
+
+/**
+ * Whether terms of this kind and amount need the notaries under `s`: null (they do not), or the words why they do. A
+ * kind that moves no money out never does; an amount in the policy's currency at or below the first tier never does.
+ */
+export function notaryNeed(s: NotarySetting, terms: { kind?: unknown; action?: unknown; amount?: unknown; currency?: unknown }): string | null {
+  if (movesNoMoneyOut(terms)) return null;
+  const cur = s.doc.policy.currency;
+  if (!tierOf(s, terms)) return null;
+  const { amount, currency } = terms;
+  const what = typeof amount === "string" && typeof currency === "string" ? `${currency} ${amount}` : "an amount the guard cannot read";
+  return typeof currency === "string" && currency !== cur
+    ? `${what} is in another currency than the notary policy (${cur}), so it counts as its highest tier`
+    : `${what} is above ${cur} ${tierOf(s, terms)!.above}`;
+}
+
+/** The co-signatures on record for these terms and request id. */
+function storedCosignatures(db: DB, proposalId: string, sha: string, rid: string): string[] {
+  try {
+    return (db.prepare("SELECT cosignature_json FROM notary_cosignatures WHERE proposal_id = ? AND terms_sha256 = ? AND request_id = ? ORDER BY received_at").all(proposalId, sha, rid) as { cosignature_json: string }[]).map((r) => r.cosignature_json);
+  } catch {
+    return [];
+  }
+}
+
+/** The notaries (by name) whose stored co-signature verifies for these terms and count in `tier`, and the first problem. */
+export function countedNotaries(s: NotarySetting, stored: string[], tier: QuorumTier, expected: { terms_sha256: string; request_id: string; expires_at: string }, now: Date): { names: Set<string>; problem: string | null } {
+  const names = new Set<string>();
+  let problem: string | null = null;
+  for (const json of stored) {
+    let c: Cosignature;
+    try { c = JSON.parse(json) as Cosignature; } catch { problem ??= "a stored co-signature cannot be read"; continue; }
+    const n = s.doc.quorum.notaries.find((x) => x.key_id === c.key_id);
+    if (!n) { problem ??= `a co-signature is from notary key ${String(c.key_id).slice(0, 16)}, which is not in the pinned set`; continue; }
+    if (!tier.from.includes(n.name)) { problem ??= `${n.name} does not count above ${s.doc.policy.currency} ${tier.above}`; continue; }
+    const v = verifyCosignature(c, n, { terms_sha256: expected.terms_sha256, request_id: expected.request_id, policy_sha256: s.policySha256 });
+    if (!v.ok) { problem ??= `${n.name}: ${v.reason}`; continue; }
+    const at = Date.parse(c.notarized_at);
+    if (!(at <= now.getTime() + SKEW_MS)) { problem ??= `${n.name}'s co-signature is dated in the future`; continue; }
+    if (!(at < Date.parse(expected.expires_at))) { problem ??= `${n.name} co-signed after the terms expired`; continue; }
+    names.add(n.name); // once per notary (one pinned key each), however many co-signatures it gave
+  }
+  return { names, problem };
+}
+
+/**
+ * Why `proposalId` may not run for want of the notaries' co-signatures, or null when it may (no notary policy, at or
+ * below the first tier, or k distinct pinned notaries of its tier co-signed exactly these terms, this request id, under
+ * the policy in force). `replacement`: a second payout of the same terms, which no notary co-signed. Writes nothing.
+ */
+export function notaryRefusal(db: DB, proposalId: string, now = new Date(), o: { replacement?: boolean } = {}): string | null {
+  const s = notaryRequirement(db);
+  if (!s) return null;
+  const p = db.prepare("SELECT kind, terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string; terms_json: string } | undefined;
+  if (!p) return `${proposalId}: no such proposal`;
+  let terms: Terms & { action?: unknown; amount?: unknown; currency?: unknown; transfer_request_id?: unknown };
+  let sha: string;
+  try {
+    terms = JSON.parse(p.terms_json) as typeof terms;
+    sha = termsHash(terms);
+  } catch {
+    return `${proposalId}: the stored terms cannot be read, so the notaries' co-signatures cannot be checked`;
+  }
+  const kind = String(terms.kind);
+  if (movesNoMoneyOut(terms)) return null;
+  // A policy on record that does not stand decides nothing, not even that a payment is below its tiers: fail closed.
+  const policy = policyRefusal(s, now);
+  if (policy) return `${proposalId}: a notary policy is on record, and ${policy}; no payment out runs until it stands, and no notary co-signature counts`;
+  const need = notaryNeed(s, terms);
+  if (!need) return null;
+  if (!NOTARIZED_KINDS.has(kind)) return `${proposalId}: ${need}, where the notaries must co-sign these exact terms, and no notary co-signs a ${kind}; pay it as single payments, or below the first tier`;
+  if (o.replacement) return `${proposalId}: ${need}: the notaries co-signed the first payout only (its request id), so a replacement above the first tier is a person's decision`;
+  const rid = terms.transfer_request_id;
+  if (typeof rid !== "string") return `${proposalId}: the terms name no request id for the notaries to co-sign`;
+  const tier = tierOf(s, terms)!;
+  const stored = storedCosignatures(db, proposalId, sha, rid);
+  const { names, problem } = countedNotaries(s, stored, tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now);
+  if (names.size < Number(tier.k)) {
+    const did = names.size === 0 ? "none did" : `only ${[...names].sort().join(" and ")} did`;
+    return `${proposalId}: ${need}, where ${tier.k} distinct notar${tier.k === "1" ? "y" : "ies"} of ${tier.from.join(", ")} must co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}`;
+  }
+  return partnerRefusal(db, s, proposalId, terms, sha, rid, now);
+}
+
+/** The partner tier and band these terms need under `s`, or null (no partner tier, or at or below its first threshold). */
+export function partnerNeed(s: NotarySetting, terms: { amount?: unknown; currency?: unknown }): { tier: PartnerTier; band: string } | null {
+  const t = partnerTierOf(s.doc.quorum.partners, s.doc.policy.currency, terms);
+  return t ? { tier: t, band: bandOf(s.doc.policy.currency, t) } : null;
+}
+
+/** The partner co-signatures on record for these terms and request id. */
+export function storedPartnerCosignatures(db: DB, proposalId: string, sha: string, rid: string): string[] {
+  try {
+    return (db.prepare("SELECT cosignature_json FROM notary_partner_cosignatures WHERE proposal_id = ? AND terms_sha256 = ? AND request_id = ? ORDER BY received_at").all(proposalId, sha, rid) as { cosignature_json: string }[]).map((r) => r.cosignature_json);
+  } catch {
+    return [];
+  }
+}
+
+/** The words the guard, the CLI and the console show when partners are short: the payment waits, never falls back. */
+export const PARTNER_LIVENESS = "the payment waits until enough partner notaries co-sign: the policy never falls back to fewer signers";
+
+/**
+ * Above a partner tier's threshold, on top of the owner notaries: k distinct OPERATORS among the tier's partners must
+ * have co-signed exactly these terms (./partners.ts countedPartnerOperators). Why not, or null.
+ */
+function partnerRefusal(db: DB, s: NotarySetting, proposalId: string, terms: { amount?: unknown; currency?: unknown; expires_at: string }, sha: string, rid: string, now: Date): string | null {
+  const need = partnerNeed(s, terms);
+  if (!need) return null;
+  const stored = storedPartnerCosignatures(db, proposalId, sha, rid);
+  const { operators, problem } = countedPartnerOperators(s.partners, stored, need.tier, { terms_sha256: sha, request_id: rid, band: need.band, expires_at: terms.expires_at }, now);
+  if (operators.size >= Number(need.tier.k)) return null;
+  const did = operators.size === 0 ? "none did" : `only ${[...operators].sort().join(" and ")} did`;
+  return `${proposalId}: above the partner threshold (${need.band}), ${need.tier.k} distinct partner operator${need.tier.k === "1" ? "" : "s"} of ${need.tier.from.join(", ")} must also co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}; ${PARTNER_LIVENESS}`;
+}
+
+/**
+ * Adopts a version of the notary policy: its exact canonical terms, the CFO's passkey assertions over them and the
+ * notaries' receipts. It is adopted only when the chain with it verifies from the genesis pin (src/notary/policyChain.ts):
+ * the first version must be the pinned one; a later one approved by the CFO's passkeys and recorded by the online
+ * notaries both of the version before it and its own; and it counts by `now`. `urls`: where Purser reaches each notary
+ * by name (not a trust anchor: a notary is its pinned key).
+ */
+export function adoptNotaryPolicy(db: DB, a: { terms: string; assertions: unknown[]; receipts: (PolicyReceipt | PartnerReceipt)[]; urls: Record<string, string> }, by: Actor, now = new Date()): void {
+  const doc = readPolicyDoc(a.terms);
+  for (const [name, url] of Object.entries(a.urls)) {
+    if (!pinnedNames(doc).includes(name)) throw new Error(`a URL is given for ${name}, which the policy does not pin`);
+    if (!/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(url)) throw new Error(`${name}'s URL is https://host[:port], with no path`);
+  }
+  const link: PolicyLink = { version: Number(doc.version), policy_terms: a.terms, policy_sha256: sha256(a.terms), assertions_json: JSON.stringify(a.assertions), receipts_json: JSON.stringify(a.receipts) };
+  const links = linksOf(db);
+  if (links.some((l) => l.version >= link.version)) throw new Error(`the notary policy is not adopted: version ${doc.version} is not above the versions on record`);
+  const chain = verifyChain([...links, link], genesisPins(db));
+  if (!chain.ok) throw new Error(`the notary policy is not adopted: ${chain.reason}`);
+  if (Date.parse(chain.activeFrom) > now.getTime()) throw new Error(`the notary policy is not adopted: it counts at the notaries only from ${chain.activeFrom}`);
+  db.exec(NOTARY_TABLES);
+  db.transaction(() => {
+    db.prepare("INSERT INTO notary_policy_links (version, policy_terms, policy_sha256, assertions_json, receipts_json, adopted_at, adopted_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(link.version, link.policy_terms, link.policy_sha256, link.assertions_json, link.receipts_json, now.toISOString(), by);
+    for (const [name, url] of Object.entries(a.urls)) db.prepare("INSERT INTO notary_urls (name, url) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET url = excluded.url").run(name, url);
+    audit(db, by, "notary.policy_adopted", doc.company, {
+      policy_sha256: link.policy_sha256, version: doc.version,
+      notaries: doc.quorum.notaries.map((n) => `${n.name} ${n.key_id}${n.online === "no" ? " (offline)" : ""}`),
+      tiers: doc.quorum.tiers.map((t) => `above ${doc.policy.currency} ${t.above}: ${t.k} of ${t.from.join(", ")}`),
+      ...(doc.quorum.partners ? {
+        partners: doc.quorum.partners.notaries.map((n) => `${n.name} ${n.key_id} (${n.operator}, ${n.status})`),
+        partner_tiers: doc.quorum.partners.tiers.map((t) => `above ${doc.policy.currency} ${t.above}: ${t.k} distinct operators of ${t.from.join(", ")}`),
+        notary_key_log_root: chain.ok ? notaryKeyLog(chain.genesis, chain.keyEvents).root : null,
+      } : {}),
+    }, now);
+  })();
+}
+
+/** Where Purser reaches a notary (a recovery ceremony brings N3 online; a moved notary keeps its key). Not a trust anchor. */
+export function setNotaryUrl(db: DB, name: string, url: string | null, by: Actor, now = new Date()): void {
+  const s = notaryRequirement(db);
+  if (!s || s.problem) throw new Error(`no notary policy stands: ${s?.problem ?? "none is in force"}`);
+  if (!pinnedNames(s.doc).includes(name)) throw new Error(`${name} is not pinned in the notary policy`);
+  if (url !== null && !/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(url)) throw new Error("a notary's URL is https://host[:port], with no path");
+  if (url === null) db.prepare("DELETE FROM notary_urls WHERE name = ?").run(name);
+  else db.prepare("INSERT INTO notary_urls (name, url) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET url = excluded.url").run(name, url);
+  audit(db, by, "notary.url_set", name, { url }, now);
+}
+
+/** Every notary name the policy pins: the owner's and the partners'. */
+const pinnedNames = (doc: NotaryPolicyDoc): string[] => [...doc.quorum.notaries.map((n) => n.name), ...(doc.quorum.partners?.notaries ?? []).map((n) => n.name)];
+
+/** The stored co-signature's own hash: its row id. */
+export const cosignatureSha256 = (json: string): string => sha256(json);

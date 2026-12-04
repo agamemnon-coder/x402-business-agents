@@ -1,0 +1,30 @@
+{
+  "schema": "purser.sandbox-policy/v1",
+  "api": {
+    "upstream": "https://api.anthropic.com",
+    "allow": [
+      { "method": "POST", "path": "/v1/messages" },
+      { "method": "POST", "path": "/v1/messages/count_tokens" }
+    ],
+    "allowQuery": ["beta=true"],
+    "maxRequestBytes": 33554432,
+    "maxResponseBytes": 67108864,
+    "forwardRequestHeaders": ["content-type", "accept", "anthropic-version", "anthropic-beta", "user-agent", "x-app", "x-stainless-*"],
+    "forwardResponseHeaders": ["content-type", "request-id", "anthropic-organization-id", "anthropic-ratelimit-*", "retry-after", "x-should-retry"]
+  },
+  "scope": {
+    "allowedHosts": ["127.0.0.1", "localhost", "::1"],
+    "stagingPort": 8787,
+    "workdir": "/work"
+  },
+  "tools": {
+    "readOnly": ["Read", "Glob", "Grep", "LS", "NotebookRead", "TodoWrite", "Task", "ExitPlanMode"],
+    "mutating": ["Edit", "MultiEdit", "Write", "NotebookEdit", "Bash"],
+    "forbidden": ["WebFetch", "WebSearch"],
+    "readOnlyBashPrefixes": [
+      "ls", "cat", "head", "tail", "wc", "rg", "grep", "file", "stat", "pwd", "tree", "jq",
+      "git log", "git show", "git diff", "git status", "git blame", "git grep", "git ls-files",
+      "node --version", "npm --version", "npm ls"
+    ]
+  }
+}

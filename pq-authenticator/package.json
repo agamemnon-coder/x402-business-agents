@@ -1,0 +1,17 @@
+{
+  "name": "purser-pq-authenticator",
+  "version": "0.1.0",
+  "description": "Purser PQ Authenticator: a Chromium MV3 extension that is a WebAuthn authenticator for Purser's own origins only, with ML-DSA-65 passkeys (COSE alg -49, RFC 9964). Test money only.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "pack": "node pack.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.4.0",
+    "@noble/post-quantum": "0.7.1",
+    "zod": "4.6.7"
+  }
+}

@@ -37,15 +37,20 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}",
   "POST /v1/webhook", "DELETE /v1/webhook",
   "POST /v1/evidence-sink", "DELETE /v1/evidence-sink",
+  // The company's own key (./tenantKeys.ts, 4 Dec): which key seals every secret Purser keeps for it.
+  "POST /v1/security/customer-key", "POST /v1/security/customer-key/check",
   "POST /v1/claude/connectors", "DELETE /v1/claude/connectors/{id}",
   "POST /v1/connect/{provider}/start", "DELETE /v1/connect/{provider}",
-  "POST /v1/keys", "DELETE /v1/keys/{id}",
+  "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/security/posture-keys",
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase",
   "POST /v1/export/staged", "POST /v1/close", "POST /v1/offboarding",
   "POST /v1/airwallex/account", "POST /v1/airwallex/onboarding-link", "POST /v1/company",
   "POST /v1/engine/security-key/start", "POST /v1/engine/security-key/finish",
   // The approval passkey itself: enrolling one replaces the person's earlier one (security review, 16 Nov).
   "POST /v1/engine/passkey/start", "POST /v1/engine/passkey/finish",
+  // The runner's post-quantum sync proof (./syncChannel.ts, 4 Dec): pinning a runner's key to a sync key, and requiring
+  // the proof or not (stopping it also needs a fresh passkey assertion in the route itself, whatever this setting says).
+  "POST /v1/keys/{id}/pq-channel", "POST /v1/security/sync-pq",
 ]);
 /**
  * Who hears about payments (security review item 1, 30 Nov): alert targets, chat hooks, the signed webhook, the
@@ -55,9 +60,14 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
  * told to every owner and waits out its activation, ./activation.ts.)
  */
 export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}",
-  "POST /v1/webhook", "DELETE /v1/webhook", "POST /v1/security/settings", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink"]);
+  "POST /v1/webhook", "DELETE /v1/webhook", "POST /v1/security/settings", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink",
+  "POST /v1/security/customer-key",
+  // Sentinel Guard (./guard.ts): undoing what it did is a person's, with a fresh passkey assertion.
+  "POST /v1/security/guard/{id}/undo",
+  // A Sentinel posture key for the workstation's Cloud app (./auth.ts POSTURE_KEY_PURPOSE): an owner's, with a fresh assertion.
+  "POST /v1/security/posture-keys"]);
 /** Step-up routes a key may not call at all: a signed-in owner only. */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys"]);
 /** Routes that need a fresh passkey check whatever the setting says: the setting itself, offboarding the company, and who hears about payments. */
 export const ALWAYS_STEP_UP_ROUTES: ReadonlySet<string> = new Set(["POST /v1/security/settings", "POST /v1/offboarding", ...ASSERTION_ROUTES]);
 

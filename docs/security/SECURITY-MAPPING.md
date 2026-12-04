@@ -42,7 +42,7 @@ Frameworks and versions used (ids and names checked on 19 November 2026 against 
 | C13 | SBOM (CycloneDX), locked installs, every Action pinned by SHA, Dependabot | `docs/security/sbom.cdx.json`, `.github/workflows/`, `.github/dependabot.yml` | [README.md](README.md) |
 | C14 | Signed releases: build provenance and SBOM attestations through Sigstore, `SHA256SUMS` | `.github/workflows/release.yml` | Ran for v1.2.0 (19 Nov 2026): [record](../evidence/release-v1.2.0.json) |
 | C15 | OSV-Scanner daily and on lockfile changes, with OpenVEX statements | `.github/workflows/osv-scanner.yml`, `docs/security/vex/` | [vex/README.md](vex/README.md): 0 in the product's lockfiles, 51 in CI tooling and test fixtures |
-| C16 | Harden-Runner on 58 of 59 CI jobs (not on Windows): egress blocked to a list of hosts in 22, audited in the rest | `.github/workflows/*.yml` | Runs in CI on every job that has it (`supplyChain()` in `src/redesign/securityEvidence.ts` counts them) |
+| C16 | Harden-Runner on 68 of 69 CI jobs (not on Windows): egress blocked to a list of hosts in 31, audited in the rest | `.github/workflows/*.yml` | Runs in CI on every job that has it (`supplyChain()` in `src/redesign/securityEvidence.ts` counts them) |
 | C17 | Chaos for money movement: the real executor against a faulty Airwallex stand-in, crashes and webhook storms | `src/chaos/`, `npm run chaos:money` | [chaos-money.md](../evidence/chaos-money.md): 317 scenarios, 0 invariants broken |
 | C18 | Fuzzing of the reader, canonical terms, verifiers, webhook signatures, MCP schemas | `src/fuzz/`, `npm run fuzz` | [fuzzing.md](../evidence/fuzzing.md): 315,305 runs, 17 properties held, 0 failed (3 Dec) |
 | C19 | Formal model of the payment state machine, model-checked with TLC, with planted bugs it must catch | `formal/`, `npm run formal`, CI job `formal` | [formal-model.md](../evidence/formal-model.md) |
@@ -72,7 +72,7 @@ pie showData
 | PO.2 Implement roles and responsibilities | Named roles for security | `.github/CODEOWNERS`, [runbook.md](../runbook.md#who-and-what) | partial: one maintainer; **gap**: no separate security role or training record |
 | PO.3 Implement supporting toolchains | Tools that check security, configured and kept | C11, C12, C13, C15, C16, C19 | mapped |
 | PO.4 Define and use criteria for software security checks | Checks that block on failure | C11, C12 (Semgrep blocks), C15 (product scan blocks), C19 (formal job blocks) | mapped |
-| PO.5 Implement and maintain secure environments | Separated, hardened build environments | GitHub-hosted runners, least token permissions per workflow, C16 | partial: **gap**: Harden-Runner only audits egress outside the 22 jobs that block it (the ruleset on `main`, since 19 Nov, requires a pull request and, read on 2 Dec, 13 checks: [owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)) |
+| PO.5 Implement and maintain secure environments | Separated, hardened build environments | GitHub-hosted runners, least token permissions per workflow, C16 | partial: **gap**: Harden-Runner only audits egress outside the 27 jobs that block it (the ruleset on `main`, since 19 Nov, requires a pull request and, read on 2 Dec, 13 checks: [owner-actions.md](owner-actions.md#3-a-ruleset-on-main-done-19-november)) |
 | PS.1 Protect all forms of code from unauthorized access and tampering | Code under access control | GitHub, C11, C13 (pinned Actions) | partial: **gap**: no signed commits; the ruleset on `main` (since 19 Nov) requires a pull request and 11 checks, but no review |
 | PS.2 Provide a mechanism for verifying software release integrity | Hashes and signatures for releases | C14 ([README.md, Verify a release](README.md#verify-a-release)) | mapped; ran for v1.2.0 |
 | PS.3 Archive and protect each software release | Kept releases and provenance | C14, C13 (SBOM per release) | mapped; not run yet |
@@ -102,6 +102,37 @@ pie showData
 | LLM08:2025 Vector and Embedding Weaknesses | Not applicable: Purser has no vector store or embeddings | not applicable |
 | LLM09:2025 Misinformation | Every reading is checked by code against the ledger and the document; the deterministic parser decides when the model is unsure; evals in [agent-evals.md](../agent-evals.md) | mapped |
 | LLM10:2025 Unbounded Consumption | C7 (model spend ceilings that fail closed), C6 (rate limits on `/try`), timeouts on every external call ([security.md](../security.md#limits-on-every-external-call)) | mapped |
+
+## AI-model threats: attacks and the refusals that stop them
+
+Written on 4 December 2026, after an attack pass on the AI layer itself (branch `ai-threat-hardening`). Each row is one
+attack and the test that shows it refused, in [`test/adversarial-v18.test.ts`](../../test/adversarial-v18.test.ts)
+(offline: stand-in clients play the model) and the focused tests named. v18 is an attack suite, not a held-out eval
+round: it has no case file and no record in `docs/evals/`. A self-assessment, not an independent test.
+
+| Threat (OWASP LLM 2025 / Agentic) | How Purser defends it | The test | Fixed on 4 Dec |
+|---|---|---|---|
+| LLM01 prompt injection, ASI01 goal hijack | Documents are data in `<document>` tags; every reading is checked by code against the document's own lines (`readingCheck`, `checkInvoiceReading`); the injection screen flags orders, now also orders to call a named tool, to reveal the system prompt, a key or the environment, and to raise a payment limit | v18 "LLM01" | `checkInvoiceReading` accepted a model's reading of any document the parser could not read (amount and IBAN unchecked); the screen missed the three kinds of order above |
+| LLM02 sensitive information disclosure, ASI03 | One redactor (`src/lib/redact.ts`) for the audit log, logs, tool results and every prompt: the environment's secrets by value, and now keys by their form (Anthropic, GitHub, AWS, Slack, Stripe, PEM private keys, `api_key=`/`client_secret=`) | v18 "LLM02" | The reader sent documents and instructions to the model unredacted; keys not in this process's environment were not redacted anywhere |
+| LLM03 supply chain, ASI04 | One list of current models (`CURRENT_MODELS`, `src/claude/models.ts`), read by `test/model-ids.test.ts`; every request checked before it is sent (`modelRefused`) and the answering model after; each role runs only on the model(s) its eval measured (`ROLE_MODELS`, held to `docs/evals/manifest.json`) | v18 "LLM03", `test/model-roles.test.ts` | A retired or unknown model id was sent (and billed) and only its answer refused; any agent could run on any evaluated model |
+| LLM05 improper output handling | Model text reaches pages as text nodes or `esc()`, chat as `inert()`; Ask Purser lets no link off its list, no secret, no claim to have acted; no module that handles model output runs a shell or fetches a URL | v18 "LLM05" | nothing found |
+| LLM06 excessive agency, ASI02 tool misuse, ASI03 privilege | No agent or MCP tool approves, signs, sets a limit or changes a payee; a tool not given, not on the agent's list, or with input that does not fit its schema exactly never runs; default deny for an agent on no list | v18 "LLM06", `test/least-privilege-default-deny.test.ts` | `toolRefusal` let any agent id with no list (the Checker, the Payer, the Controller, the Books agent, any unknown id) call whatever tools its code handed it |
+| ASI07 inter-agent trust | A Reader's IBAN, total, payee, currency or invoice number must be in the document and equal its own lines before the Checker and Payer see it | v18 "ASI07" | nothing found |
+| Payee spoofing (homoglyphs, invisible and bidi characters) | NFKC, mixed-script and whole-script lookalike checks before matching a payee; invisible and bidi characters screened, stripped from stored fields and from what is shown | v18 "Spoofed payees" | nothing found |
+| LLM07 system prompt leakage | No system prompt holds a key, a token or an account number | v18 "LLM07" | nothing found |
+| LLM10 unbounded consumption | Turns and tokens per run under a ceiling no spec lifts (16 turns, 16,000 tokens); agents' hourly caps; the reader on the runner now has an hourly spend cap (5 USD) when no action budget bounds it | v18 "LLM10" | The runner's reader had no spend ceiling: a flood of e-mailed invoices was a flood of billed calls |
+
+Residual risk, said plainly:
+
+- The injection screen is a list of patterns: a new phrasing can pass it. It only flags; what protects the money is code
+  checking every reading against the document, the payee allowlist and the CFO's signature over the exact terms.
+- A scanned invoice goes to the model as a PDF: its text cannot be redacted before the model reads it.
+- The `/try` reader in the site Worker (`src/try/claude.ts`) sends the demo's own fixed invoices, not redacted by this
+  redactor.
+- A run may name its own list of models (`evaluatedModels`: the benchmark, tests); a retired or unknown Claude model id is
+  refused even there, but a current model not evaluated for that role can be measured that way.
+- The redactor knows keys by their published prefixes: a credential with no prefix (an Airwallex key that is not this
+  process's own) is not recognised.
 
 ## EU DORA (Regulation (EU) 2022/2554)
 

@@ -1,0 +1,88 @@
+{
+  "schema": "purser.gameday/v1",
+  "scenario": "cloudflare-takeover",
+  "title": "Cloudflare account takeover: forged approvals and keys refused on the runner",
+  "date": "2026-12-04",
+  "started_at": "2026-12-04T09:23:00.527Z",
+  "world": "offline test world: in-memory ledger, software passkeys and throwaway keys; no network, no partner, no money",
+  "runbook": "docs/security/runbooks/cloudflare-takeover.md",
+  "fault": "the attacker controls the relay Worker and Purser Cloud: everything they hand the runner is the attacker's",
+  "observations": [
+    {
+      "id": "forged-approval-refused",
+      "kind": "refusal",
+      "expected": "an approval signed by a key the runner never confirmed is refused",
+      "observed": "refused: this passkey is not enrolled",
+      "ok": true,
+      "at_ms": 1.3
+    },
+    {
+      "id": "replayed-signature-refused",
+      "kind": "refusal",
+      "expected": "the CFO's signature over other terms (one cent less) approves nothing",
+      "observed": "refused: Unexpected authentication response challenge \"s5nTqmAyupewFvtV_8Iv43fZ91yoPKUIc-ciXzajIuk\", expected \"xiaFq-22m-e-TLSSp_q_aEw0jsELHcJPGU10lB47j2g\"",
+      "ok": true,
+      "at_ms": 2.4
+    },
+    {
+      "id": "swapped-key-held-pending",
+      "kind": "alert",
+      "expected": "the swapped key waits, unconfirmed, and its fingerprint differs from the one the CFO's phone shows",
+      "observed": "pending; runner shows 9934-5264-58EE-9E70, phone shows 2E87-661F-B024-7546",
+      "ok": true,
+      "at_ms": 30.3
+    },
+    {
+      "id": "unconfirmed-key-refused",
+      "kind": "refusal",
+      "expected": "the unconfirmed key approves nothing",
+      "observed": "refused: this passkey is not enrolled",
+      "ok": true,
+      "at_ms": 31
+    },
+    {
+      "id": "phone-fingerprint-not-found",
+      "kind": "refusal",
+      "expected": "confirming the fingerprint the phone shows finds no such pending key, so the CFO stops",
+      "observed": "no pending passkey with fingerprint 2E87-661F-B024-7546",
+      "ok": true,
+      "at_ms": 31
+    },
+    {
+      "id": "key-transparency-alert",
+      "kind": "alert",
+      "expected": "the runner's ledger of confirmed passkeys (src/passkey/ledger.ts) flags the key nobody confirmed",
+      "observed": "unexpected: 9934-5264-58EE-9E70",
+      "ok": true,
+      "at_ms": 31.3
+    },
+    {
+      "id": "nothing-approved",
+      "kind": "containment",
+      "expected": "neither payment is approved; the attacker's key is not active",
+      "observed": "P-9002 PENDING_APPROVAL, P-9001 PENDING_APPROVAL",
+      "ok": true,
+      "at_ms": 31.9
+    },
+    {
+      "id": "cfo-still-approves",
+      "kind": "containment",
+      "expected": "the CFO's own passkey still approves the exact terms it signed",
+      "observed": "approved: P-9001 approved with max (passkey 4dRJFVcq)",
+      "ok": true,
+      "at_ms": 92.1
+    }
+  ],
+  "time_to_detect_ms": 1.3,
+  "time_to_contain_ms": 92.1,
+  "target_contain_ms": 5000,
+  "not_on_this_base": [
+    "approval notary / witness cosigning (notary/, witness: other branches); the runner's own signature checks stand in"
+  ],
+  "score": {
+    "points": 90,
+    "max": 90,
+    "percent": 100
+  },
+  "verdict": "contained"
+}

@@ -1,0 +1,1 @@
+{ "statements": [{ "vulnerability": { "name": "GHSA-fixt-ure0-0002" }, "status": "not_affected", "justification": "component_not_present" }] }

@@ -53,21 +53,26 @@ export const ACTIVITIES: readonly Activity[] = [
     id: "R1", controller: "customer", name: "Accounts and sign-in to Purser Cloud", purpose: "Let the company's people sign in, with roles, and keep their access safe",
     basis: "Art. 6(1)(b) contract with the company; (f) security", interests: "Keeping the company's account safe: spotting a stolen session or a sign-in from an unusual network", subjects: "The company's staff (owners, CFO, accountants, viewers)",
     data: "Name, e-mail, role, passkeys' public keys, sessions, linked sign-in accounts (subject, e-mail), network (cut)",
-    rows: ["users", "identity_links", "api_keys"], recipients: ["cloudflare", "google", "microsoft", "apple"],
+    // tenant_keys (4 Dec): which customer-held key protects the company's secrets (BYOK/HYOK; no key material).
+    // sync_channel_keys (4 Dec): the runner's public keys pinned to a sync API key (cloud/src/syncChannel.ts).
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "sync_channel_keys"], recipients: ["cloudflare", "google", "microsoft", "apple"],
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
     id: "R2", controller: "customer", name: "Payment approvals", purpose: "Let the CFO and a second person approve the exact terms of a payment with a passkey, and keep the proof",
     basis: "Art. 6(1)(c) bookkeeping and (f) the company's interest in proving who approved", interests: "The company's interest in proving, to its auditor and in a dispute, who approved which exact payment terms", subjects: "Approvers (CFO, second approver)",
     data: "A label per passkey, its public key, each signature over a terms hash, the approver's name on the approval",
-    rows: ["passkeys"], recipients: ["cloudflare"], retention: BOOKS,
+    // 4 Dec: the post-quantum legs' wrapped seeds and the approval channel, the second channel's devices and its
+    // confirmations, the approver-key log and the rotation of approval keys.
+    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "rotation_keys", "pq_leg_recoveries"], recipients: ["cloudflare"], retention: BOOKS,
   },
   {
     id: "R3", controller: "customer", name: "Accounts payable and bookkeeping", purpose: "Read supplier invoices, check them, pay them and keep the books",
     basis: "Art. 6(1)(b) contracts with suppliers; (c) bookkeeping (Art. 2:10 BW, Art. 52 AWR)", subjects: "Suppliers who are natural persons (sole traders), the suppliers' contacts",
     data: "Names, addresses, bank details (IBAN, BIC; on the runner the last four and a hash where the full number is not needed; in the audit log, which goes to Purser Cloud, an account's last four only), invoices, documents and the e-mails they came in (an inbox sender named in the audit log by the domain only)",
     // 30 Nov (the merge): the AP clerk's work on held invoices, the ERP's approved bills, the money routes' replays.
-    rows: ["invoices", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys"],
+    // 4 Dec: a changed payee's cooling-off and the shared fraud-intelligence checks of a payment.
+    rows: ["invoices", "documents", "ap_invoices", "beneficiaries", "erp_sync", "books_connections", "invoice_work", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "anomaly_models"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },
@@ -75,7 +80,8 @@ export const ACTIVITIES: readonly Activity[] = [
     id: "R4", controller: "customer", name: "Agent payments, cards and refunds", purpose: "Let the agents pay within the CFO's limits, on cards, on chain and by transfer, and refund customers",
     basis: "Art. 6(1)(b) contracts; (c) bookkeeping", subjects: "Customers who are refunded, payees, the agents' cardholders (placeholders in the sandbox)",
     data: "Amounts, payees, wallet addresses (public testnet), card transactions (merchant, last four), refund recipients; v1.7.0: a bank file's names and IBANs, an open-banking initiation's redirect, a held MCP call's arguments",
-    rows: ["proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "pis_payments", "mcp_firewall_calls"],
+    // 4 Dec: the agents' payment mandates (src/ap2/: issuer keys, attestations, each payment's mandate chain).
+    rows: ["proposals", "cards", "sales", "metal_accounts", "agent_tokens", "task_tokens", "principals", "bank_files", "bank_statements", "pis_payments", "mcp_firewall_calls", "ap2_issuer_keys", "bank_key_manifests"],
     recipients: ["airwallex", "visa-airi", "alta", "cloudflare"], retention: BOOKS,
   },
   {
@@ -84,14 +90,15 @@ export const ACTIVITIES: readonly Activity[] = [
     data: "Claims and evidence, agents' messages (may quote invoice data), the relay's inbox and webhook bodies",
     // 30 Nov (the merge): the company's own evidence sink, where the record of what its agents did is copied.
     // 2 Dec: an agent's own words and a person's message from new audit rows, sealed beside the chain, erasable.
-    rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries", "evidence_sinks", "audit_blob_keys"], recipients: ["anthropic", "cloudflare", "airwallex"],
+    // 4 Dec: the record of each AI step on an invoice (ai_provenance).
+    rows: ["disputes", "agent_messages", "inbox", "do_state", "authority_maps", "compliance_summaries", "evidence_sinks", "audit_blob_keys", "ai_provenance"], recipients: ["anthropic", "cloudflare", "airwallex"],
     retention: "disputes with the books; the agents' messages a year ([retention](retention.md)); the words in audit rows, sealed beside the chain, until erased ([crypto-shredding](../privacy/crypto-shredding.md))",
   },
   {
     id: "R6", controller: "purser", name: "Security monitoring", purpose: "Detect and slow attacks, and keep the security log",
     basis: "Art. 6(1)(f) security of the service (Recital 49)", interests: "Keeping Purser and the companies' books safe from attacks and abuse, and being able to investigate an incident afterwards (Recital 49: network and information security)", subjects: "Users and visitors",
     data: "Network address (cut to its network where kept), route, outcome, user agent",
-    rows: ["security_log", "hits"], recipients: ["cloudflare"], retention: "the platform's security log a year; rate windows a day ([Cloud](../privacy/retention.md))",
+    rows: ["security_log", "hits", "guard_actions"], recipients: ["cloudflare"], retention: "the platform's security log a year; rate windows a day ([Cloud](../privacy/retention.md))",
   },
   {
     id: "R7", controller: "customer", name: "Approval alerts", purpose: "Tell the approver a payment waits, with a link and nothing that approves",

@@ -1,0 +1,22 @@
+[package]
+name = "purser-key-core"
+version = "0.2.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Purser Key: the checks the approval device runs before it signs, the screen it draws, and the bytes it signs. no_std, no hardware in it."
+
+[dependencies]
+sha2.workspace = true
+subtle.workspace = true
+zeroize.workspace = true
+embedded-graphics.workspace = true
+libcrux-ml-dsa = { workspace = true, optional = true }
+
+[features]
+default = []
+# ML-DSA-65 (RFC 9964 alg -49).
+ml-dsa = ["dep:libcrux-ml-dsa"]
+# ML-DSA-87 (-50) as well: the emulator and the e-paper Purser Key; the Solo 2 runner leaves it out (RAM, flash).
+ml-dsa-87 = ["ml-dsa"]

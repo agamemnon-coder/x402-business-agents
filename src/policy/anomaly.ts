@@ -23,6 +23,26 @@ import { USUAL_WINDOW_DAYS, usualBaseline } from "./usualAmount.js";
 import { plainCents } from "./withinLimit.js";
 
 export const ANOMALY_HELD = "payment.anomaly_held";
+/**
+ * The anomaly's score beside the hold (Sentinel Guard's anomaly-score detector, src/guard/detectors.ts): a proposal id,
+ * the agent, the rule codes that fired and a score in [0, 1]. Ids and codes only, never the payee's name or an amount.
+ * Today the score is the rules' (anomalyScore below); the fraud-defense model, when it is merged, writes its own score
+ * into the same event.
+ */
+export const ANOMALY_SCORED = "anomaly.scored";
+export type AnomalyCode = "first_payment" | "new_payee" | "unusual_amount" | "amount_unreadable";
+
+/** The rule codes of anomalyReasonsFrom's words (one per reason, in order). */
+export function anomalyCodes(reasons: readonly string[]): AnomalyCode[] {
+  return reasons.map((r) => (r === "amount unreadable" ? "amount_unreadable" : r.startsWith("first payment") ? "first_payment" : r.startsWith("new payee") ? "new_payee" : "unusual_amount"));
+}
+
+/** The rules' score: 0 when none fired; 0.8 for one rule; 0.9 for two or more; 0.95 for an amount that cannot be read. */
+export function anomalyScore(codes: readonly AnomalyCode[]): number {
+  if (!codes.length) return 0;
+  if (codes.includes("amount_unreadable")) return 0.95;
+  return codes.length > 1 ? 0.9 : 0.8;
+}
 
 /** The thresholds in force (the rules' fallbacks are the defaults): a multiple (null: off), how many paid invoices, a first-payment amount in cents (null: off). */
 export function anomalyThresholds(db: DB): AnomalyThresholds {

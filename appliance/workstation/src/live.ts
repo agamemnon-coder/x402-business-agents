@@ -1,0 +1,227 @@
+// purser-desk's production backend: every read and every action of the registry, wired to the real pieces.
+//
+//   the vault        /run/purser-vault/api.sock (the broker; vaultApi.ts on both sides)
+//   the gate         /run/purser-gate/gate.sock (purser-gated: the secure screen, PIN + key, tokens, the signed audit)
+//   Purser Cloud     https://<host>/v1/health (public) and its MCP server's read tools, with a read-only connector token
+//   Claude           claude.ts, the key from the user's sealed credential, the model from Settings
+//   GitHub           releases.ts with the read token; dispatches only through purser-gated
+//   the image        rpm-ostree status --json (read); bootc's check, stage and rollback as root units, which polkit lets
+//                    the desktop user start (check and stage) or only purser-gated (rollback)
+//   the guard        /var/lib/purser/guard/state.json (the Purser OS guard, unchanged)
+//   knowledge        ~/Purser/Knowledge and, read-only, ~/Purser/Repository/docs
+//
+// Approving a payment: "Approve on the vault's screen" opens the proposal in the confined Purser Cloud profile; the
+// page asks for the passkey; the PQ authenticator extension's native host there is purser-vault-nm (vaultNm.ts), which
+// passes the exact terms to the vault; the vault shows them on VT 9 and signs only after the touch.
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { z } from "zod";
+import { NODES, EDGES, CATALOGUE, runTask, type Executors, type Task } from "./hub.js";
+import type { AuditLog } from "./audit.js";
+import { acceptModel, ask, CREDENTIAL, listModels, sealSecret, type ModelList } from "./claude.js";
+import { defaults, egressRules, renderFetchConf, type Role, Settings } from "./config.js";
+import type { DeskBackend, Reply } from "./desk.js";
+import { askSocket, credential, proxiedHttp, readJson, writeAtomic } from "./io.js";
+import { buildIndex, loadVault, search, writeNote } from "./kb.js";
+import { draftNotes, dryRun, gitMergeLog, readReleases, type ReleaseView } from "./releases.js";
+import { DRAFT_SYSTEM, Draft, edit, newDraft } from "./socials.js";
+import { findWindows, bookmarksToHtml } from "./migrate.js";
+import { TARGETS } from "../../research-sandbox/host/defense.js";
+import { indicatorView, petView } from "../rootfs/usr/share/gnome-shell/extensions/purser@purser.os/state.js";
+
+const HOME = homedir();
+const P = {
+  settings: join(HOME, ".config/purser/settings.json"),
+  drafts: join(HOME, ".local/state/purser/drafts.json"),
+  kb: join(HOME, "Purser/Knowledge"),
+  repo: join(HOME, "Purser/Repository"),
+  exports: join(HOME, "Purser/Exports"),
+  state: join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.() ?? 1000}`, "purser/state.json"),
+  fetchConf: join(HOME, ".config/purser/egress-fetch.conf"),
+  vault: "/run/purser-vault/api.sock",
+  gate: "/run/purser-gate/gate.sock",
+  role: "/var/lib/purser-gate/role.json",
+  guard: "/var/lib/purser/guard/state.json",
+  update: "/var/lib/purser/update-check.json",
+};
+const rid = () => `d-${randomBytes(6).toString("hex")}`;
+const ok = (data?: unknown, message?: string, open?: string): Reply => ({ ok: true, data, message, open });
+const no = (code: string, message: string): Reply => ({ ok: false, code, message: message.slice(0, 200) });
+const run = (cmd: string, args: string[]) => { const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 60_000 }); return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" }; };
+
+export function settings(): Settings { const s = Settings.safeParse(readJson(P.settings, null)); return s.success ? s.data : defaults(); }
+function saveSettings(s: Settings): void { writeAtomic(P.settings, JSON.stringify(s, null, 2)); writeAtomic(P.fetchConf, renderFetchConf(s), 0o644); }
+function role(): Role { const r = z.object({ role: z.enum(["operator", "approver", "auditor"]) }).safeParse(readJson(P.role, null)); return r.success ? r.data.role : "operator"; }
+
+/** The audit lives in purser-gated (its key, its file); purser-desk only appends claims and reads. */
+const gatedAudit: AuditLog = {
+  append: (e) => { void askSocket(P.gate, { op: "audit", role: e.role, action: e.action, params: e.params ?? null, outcome: e.outcome, detail: e.detail.slice(0, 200) }); return { schema: "purser.ws-audit/v1", seq: 0, at: new Date().toISOString(), role: e.role, action: e.action, params_sha256: "0".repeat(64), gate: e.gate, outcome: e.outcome, detail: e.detail, prev_sha256: "0".repeat(64) }; },
+  lines: () => [],
+};
+
+async function vaultStatus(): Promise<{ vault: string; key_host: string; n2: string; pending: number; fido2: string; measured: boolean; image: string } | null> {
+  const r = (await askSocket(P.vault, { op: "status", id: rid() }, 10_000)) as { ok?: boolean; status?: never };
+  return r && r.ok && r.status ? r.status : null;
+}
+
+async function cloudMcp(host: string, tool: string): Promise<unknown> {
+  const token = credential("purser-cloud");
+  if (!token) throw new Error("no Purser Cloud connector token is sealed (Settings)");
+  const r = await proxiedHttp({ method: "POST", url: `https://${host}/mcp`, headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: tool, arguments: {} } }) });
+  if (r.status !== 200) throw new Error(`Purser Cloud answered HTTP ${r.status}`);
+  const res = (JSON.parse(r.body) as { result?: { structuredContent?: unknown; content?: { type: string; text?: string }[] } }).result;
+  return res?.structuredContent ?? JSON.parse(res?.content?.find((c) => c.type === "text")?.text ?? "null");
+}
+
+function deployments(): { booted: unknown; staged: unknown; rollback: unknown } {
+  try {
+    const st = JSON.parse(execFileSync("rpm-ostree", ["status", "--json"], { encoding: "utf8", timeout: 20_000 })) as { deployments: { booted?: boolean; staged?: boolean; version?: string; checksum: string; "container-image-reference"?: string; timestamp?: number }[] };
+    const view = (d: (typeof st.deployments)[number] | undefined) => d ? { version: d.version ?? "?", digest: `${d.checksum.slice(0, 8)}…${d.checksum.slice(-4)}`, signed: (d["container-image-reference"] ?? "").startsWith("ostree-image-signed:") } : null;
+    const booted = st.deployments.find((d) => d.booted);
+    return { booted: view(booted), staged: view(st.deployments.find((d) => d.staged)), rollback: view(st.deployments.find((d) => !d.booted && !d.staged)) };
+  } catch { return { booted: null, staged: null, rollback: null }; }
+}
+
+/** The state file the top-bar indicator and the companion read, from live answers only. */
+export async function deskState(cloudWaiting: number | null): Promise<Record<string, unknown>> {
+  const v = await vaultStatus();
+  const g = readJson<{ findings?: unknown[]; proposals?: unknown[] } | null>(P.guard, null);
+  const upd = readJson<{ available?: string | null } | null>(P.update, null);
+  return {
+    at: new Date().toISOString(),
+    guard: g ? { state: (g.findings ?? []).length ? "incident" : "ok", incidents: (g.findings ?? []).length, proposals: (g.proposals ?? []).length } : { state: "unknown" },
+    vault: v ? { state: v.vault === "ready" ? "ready" : v.vault, pending: v.pending } : { state: "down" },
+    n1: v ? v.n2 : "unknown",
+    approvals: { waiting: cloudWaiting },
+    update: { due: !!upd?.available, version: upd?.available ?? null },
+    keys: { rotation_due: false },
+  };
+}
+
+export function liveBackend(): DeskBackend {
+  let models: ModelList | null = null;
+  let cloudWaiting: number | null = null;
+  const drafts = () => z.array(Draft).catch([]).parse(readJson(P.drafts, []));
+  const saveDrafts = (d: Draft[]) => writeAtomic(P.drafts, JSON.stringify(d, null, 1));
+  const index = () => buildIndex(loadVault(P.kb, existsSync(join(P.repo, "docs")) ? join(P.repo, "docs") : null));
+  const ghRead = async (): Promise<ReleaseView> => { const t = credential("purser-github-read"); if (!t) throw new Error("no GitHub read token is sealed (Settings)"); return readReleases(proxiedHttp, settings().github.repo, t); };
+  const claudeKey = () => { const k = credential(CREDENTIAL); if (!k) throw new Error("no Claude key is sealed (Settings, Claude)"); return k; };
+  const model = () => { const m = settings().claude.model; if (!m) throw new Error("choose your model in Settings, Claude"); return m; };
+  const gated = (action: unknown, content?: unknown) => askSocket(P.gate, { op: "authorize", action, ...(content ? { content } : {}) }) as Promise<{ ok: boolean; grant?: string; code?: string; reason?: string }>;
+  const grants = new Map<string, string>();
+  const viaGate = async (action: unknown, content?: unknown): Promise<{ summary: string; data?: unknown }> => {
+    const key = JSON.stringify(action);
+    const grant = grants.get(key); grants.delete(key);
+    const r = (await askSocket(P.gate, { op: "execute", action, grant, ...(content ? { content } : {}) })) as { ok: boolean; summary?: string; data?: unknown; reason?: string };
+    if (!r.ok) throw new Error(r.reason ?? "the gate refused");
+    return { summary: r.summary ?? "done", data: r.data };
+  };
+  const contentFor = (t: Task) => { if (t.kind !== "social.publish") return undefined; const d = drafts().find((x) => x.id === t.draft); return d ? { text: d.text, visual: d.visual } : undefined; };
+
+  const executors: Executors = {
+    "guard.pass": async () => { const r = run("systemctl", ["start", "purser-guard.service"]); return { summary: r.status === 0 ? "Guard pass done" : "The guard pass did not start" }; },
+    "ci.status": async () => { const v = await ghRead(); return { summary: `CI on main: ${v.ci.filter((c) => c.state === "success").length} green, ${v.ci.filter((c) => c.state === "failure").length} failing`, data: v.ci }; },
+    "cloud.status": async () => { const h = settings().cloud_host; if (!h) throw new Error("no Purser Cloud host is set"); const d = (await cloudMcp(h, "pending_approvals")) as { invoices?: unknown[]; proposals?: unknown[] }; cloudWaiting = (d?.invoices?.length ?? 0) + (d?.proposals?.length ?? 0); return { summary: `${cloudWaiting} waiting in Purser Cloud` }; },
+    "release.dry_run": async (t) => { const v = await ghRead(); const pkg = (p: string) => readJson<{ version?: string } | null>(join(P.repo, p, "package.json"), null)?.version ?? null; return { summary: `Dry run for ${t.tag}`, data: { tag: t.tag, ...dryRun(t.tag, v, { sdk: pkg("sdk"), mcp: pkg("packages/mcp") }) } }; },
+    "kb.summary": async (t) => { const ix = index(); const notes = [...ix.notes.values()].filter((n) => !t.note || n.path === t.note || ix.backlinks(t.note).includes(n.path)).slice(0, 12).map((n) => ({ id: n.path, text: n.body })); const a = await ask(proxiedHttp, claudeKey(), { question: t.note ? `Summarise ${t.note} and the notes that link to it.` : "Summarise these notes: what is decided, what is open.", model: model(), notes }); if (!a.ok) throw new Error(a.text); writeNote(P.kb, `Summaries/${new Date().toISOString().slice(0, 10)}.md`, `---\ntitle: Summary ${new Date().toISOString().slice(0, 10)}\ntags: [summary]\n---\n${a.text}\n`); return { summary: "Summary written to Summaries/", data: a }; },
+    "defense.scan": (t) => viaGate(t),
+    "release.publish_dry_run": (t) => viaGate(t),
+    "release.dispatch": (t) => viaGate(t),
+    "release.publish": (t) => viaGate(t),
+    "social.publish": async (t) => { const r = await viaGate(t, contentFor(t)); saveDrafts(drafts().map((d) => (d.id === t.draft ? { ...d, state: (r.data as { via?: string } | undefined)?.via === "browser" ? "opened_in_browser" : "published" } : d))); return r; },
+    "kb.sync": async () => { const remote = settings().kb.sync_remote; if (!remote) throw new Error("no sync remote is set"); for (const a of [["add", "-A"], ["commit", "-q", "-m", `Purser notes ${new Date().toISOString()}`, "--allow-empty"], ["push", "-q", remote, "HEAD"]]) { const r = run("git", ["-C", P.kb, ...a]); if (r.status !== 0 && a[0] !== "commit") throw new Error(`git ${a[0]} failed`); } return { summary: "Knowledge base pushed" }; },
+  };
+
+  return {
+    role,
+    reads: {
+      state: () => deskState(cloudWaiting),
+      security: async () => {
+        const st = await deskState(cloudWaiting), dep = deployments() as { booted: { version: string; digest: string; signed: boolean } | null; staged: unknown; rollback: unknown };
+        const pet = petView(st, Date.now(), { enabled: settings().companion.enabled });
+        const sel = run("getenforce", []).stdout.trim() || "unknown";
+        const g = readJson<{ at?: string; findings?: { at: string; kind: string; severity: string; summary: string }[] } | null>(P.guard, null);
+        return {
+          state: st, overall: indicatorView(st, Date.now()).level,
+          image: { signed: !!dep.booted?.signed, booted: dep.booted?.version ?? "unknown", digest: dep.booted?.digest ?? "unknown" },
+          defences: [
+            { name: "SELinux", value: sel, detail: "targeted policy", level: sel === "Enforcing" ? "ok" : "bad" },
+            { name: "Firewall", value: run("firewall-cmd", ["--state"]).stdout.trim() === "running" ? "firewalld running" : "NOT running", detail: "zone purser", level: run("firewall-cmd", ["--state"]).status === 0 ? "ok" : "bad" },
+            { name: "USBGuard", value: run("systemctl", ["is-active", "usbguard"]).stdout.trim(), detail: "new devices blocked", level: run("systemctl", ["is-active", "usbguard"]).status === 0 ? "ok" : "bad" },
+            { name: "Updates", value: run("systemctl", ["is-enabled", "bootc-fetch-apply-updates.timer"]).stdout.trim(), detail: "bootc, signed images only", level: run("systemctl", ["is-enabled", "bootc-fetch-apply-updates.timer"]).status === 0 ? "ok" : "warn" },
+          ],
+          guard: { last: g?.at ?? null, findings: g?.findings ?? [] },
+          defense: { targets: TARGETS.map((t) => [t, t]), findings: [] },
+          updates: { ...dep, auto: true, last_check: readJson<{ at?: string } | null>(P.update, null)?.at ?? "never" },
+          keys: [
+            { name: "Claude API key", where: "systemd-creds (user), TPM", state: credential(CREDENTIAL) ? "Sealed" : "Not set", level: credential(CREDENTIAL) ? "ok" : "off", rotation: "owner's choice", due: false },
+            { name: "GitHub read token", where: "systemd-creds (user), TPM", state: credential("purser-github-read") ? "Sealed" : "Not set", level: credential("purser-github-read") ? "ok" : "off", rotation: "fine-grained, expiring", due: false },
+            { name: "Purser Cloud connector", where: "systemd-creds (user), TPM", state: credential("purser-cloud") ? "Sealed" : "Not set", level: credential("purser-cloud") ? "ok" : "off", rotation: "revocable in the Cloud", due: false },
+          ],
+          activity: run("journalctl", ["-o", "short-iso", "-n", "40", "--no-pager", "-u", "purser-*", "-u", "usbguard", "-u", "firewalld"]).stdout.split("\n").filter(Boolean).slice(-20).reverse().map((l) => ({ at: l.slice(11, 16), unit: (/\s([a-z0-9@._-]+)\[/.exec(l)?.[1] ?? "").slice(0, 40), level: /refus|deny|fail|block/i.test(l) ? "warn" : "ok", message: l.replace(/^\S+\s+\S+\s+/, "").slice(0, 200) })),
+          pet,
+        };
+      },
+      approvals: async () => {
+        const v = await vaultStatus(), h = settings().cloud_host;
+        const d = h ? ((await cloudMcp(h, "pending_approvals").catch(() => null)) as { invoices?: { id?: string; supplier?: string; amount?: string; currency?: string; memo?: string; expires_at?: string; terms_sha256?: string }[] } | null) : null;
+        const waiting = (d?.invoices ?? []).map((i) => ({ proposal_id: String(i.id ?? ""), payee: String(i.supplier ?? ""), amount: String(i.amount ?? ""), currency: String(i.currency ?? ""), memo: "Untrusted text from the supplier is not shown here", expires_at: String(i.expires_at ?? "1970-01-01T00:00:00Z"), terms_sha256: String(i.terms_sha256 ?? "0".repeat(64)) }));
+        cloudWaiting = d ? waiting.length : null;
+        return { vault: v ?? { vault: "down", key_host: "unknown", n2: "unknown", pending: 0, fido2: "unknown", measured: false, image: "0".repeat(16) }, waiting };
+      },
+      cloud: async () => {
+        const h = settings().cloud_host; if (!h) throw new Error("no Purser Cloud host is set (Welcome, step 1)");
+        const health = await proxiedHttp({ method: "GET", url: `https://${h}/v1/health`, headers: {} }).catch(() => ({ status: 0, body: "" }));
+        return { host: h, health: { state: health.status === 200 ? "ok" : "bad", label: health.status === 200 ? "Healthy" : health.status ? `HTTP ${health.status}` : "No answer" }, sentinel: { design: 0, operation: 0, next: ["Sentinel's scores need a read-only device key on Purser Cloud's side (purser-os-next.md #6); until then they show in the console."] }, approvals_waiting: cloudWaiting ?? 0, session: { signed_in: false, note: "Sign in with your passkey in the confined profile" }, signals: [] };
+      },
+      agents: async () => ({ nodes: NODES.map((n) => ({ ...n, state: "ok", last: null, runs: 0, log: [] })), edges: EDGES, tasks: (Object.keys(CATALOGUE) as (keyof typeof CATALOGUE)[]).map((k) => ({ kind: k, ...CATALOGUE[k] })), activity: [], targets: TARGETS.map((t) => [t, t]), tags: (await ghRead().catch(() => null))?.tags.map((t) => t.name) ?? [] }),
+      releases: async () => { const v = await ghRead(); const since = v.releases[0]?.tag ?? "v1.0-submission"; let log: string; try { log = gitMergeLog(P.repo, since); } catch { log = ""; } return { view: v, notes: draftNotes(log, since, settings().github.repo), dry_run: null }; },
+      kb: async () => { const ix = index(); return { home: ix.notes.has("Home.md") ? "Home.md" : ([...ix.notes.keys()][0] ?? "Home.md"), graph: ix.graph() }; },
+      socials: async () => ({ drafts: drafts(), linkedin: { connected: settings().linkedin.enabled, scope: "w_member_social" }, author: "You" }),
+      settings: async () => { const s = settings(); return { claude: { connected: !!credential(CREDENTIAL) && !!s.claude.model, key_sealed: !!credential(CREDENTIAL), model: s.claude.model, models: models?.ok ? models.models : [] }, integrations: [{ key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: s.github.enabled, sealed: !!credential("purser-github-read") }, { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: s.linkedin.enabled, sealed: false }], egress: egressRules(s), companion: s.companion }; },
+      welcome: async () => { const s = settings(); return { steps: [
+        { title: "Connect Purser Cloud", detail: "Your Cloud's host, then sign in with your passkey in the confined profile", action: "open.cloud", done: !!s.cloud_host },
+        { title: "Enrol your keys", detail: "The operator key with purser-gated; the CFO's security key in the vault", action: "open.security", done: (await vaultStatus())?.fido2 === "enrolled" },
+        { title: "Set up the vault", detail: "Measure its image, seal its keys to the TPM, choose your three words", action: "open.approvals", done: (await vaultStatus())?.vault === "ready" },
+        { title: "Connect Claude", detail: "Seal your API key and pick your model", action: "open.settings", done: !!credential(CREDENTIAL) && !!s.claude.model },
+        { title: "Move from Windows", detail: "Documents, bookmarks and Wi-Fi, read-only; BitLocker untouched", action: "open.migrate", done: existsSync(join(HOME, "Windows")) },
+      ] }; },
+      migrate: async () => { const r = run("lsblk", ["-J", "-o", "NAME,FSTYPE,LABEL,SIZE,PARTTYPENAME,MOUNTPOINT"]); return { volumes: r.status === 0 ? findWindows(r.stdout) : [], items: [{ id: "documents", title: "Documents", detail: "Documents, Pictures, Desktop, Music, Videos into ~/Windows", state: existsSync(join(HOME, "Windows")) ? "copied" : "not yet", level: existsSync(join(HOME, "Windows")) ? "ok" : "off" }, { id: "bookmarks", title: "Bookmarks", detail: "Edge's or Chrome's Bookmarks as a file Firefox imports", state: "not yet", level: "off" }, { id: "wifi", title: "Wi-Fi", detail: "From netsh wlan export … key=clear on a stick", state: "not yet", level: "off" }] }; },
+      audit: async () => { const r = (await askSocket(P.gate, { op: "audit.read" })) as { ok?: boolean; lines?: string[] }; const lines = r.ok ? r.lines ?? [] : []; return { verified: r.ok === true, count: lines.length, key_id: "purser-gated", entries: lines.map((l) => (JSON.parse(l) as { entry: unknown }).entry).reverse() }; },
+    },
+    calls: {
+      "approvals.send_to_vault": async (b) => { const id = z.object({ proposal_id: z.string().regex(/^[A-Za-z0-9_-]{2,64}$/) }).parse(b).proposal_id; const h = settings().cloud_host; if (!h) return no("no_cloud", "no Purser Cloud host is set"); return ok(null, "Opening the approval: the vault shows it on its own screen", `https://${h}/console#approvals/${encodeURIComponent(id)}`); },
+      "approvals.refresh": async () => { await executors["cloud.status"]({ kind: "cloud.status" }).catch(() => null); return ok(null, cloudWaiting === null ? "Purser Cloud did not answer" : `${cloudWaiting} waiting`); },
+      "cloud.open_console": async () => { const h = settings().cloud_host; return h ? ok(null, "Opening Purser Cloud", `https://${h}/console`) : no("no_cloud", "no Purser Cloud host is set"); },
+      "cloud.sign_in": async () => { const h = settings().cloud_host; return h ? ok(null, "Sign in with your passkey", `https://${h}/sign-in`) : no("no_cloud", "no Purser Cloud host is set"); },
+      "ask.question": async (b) => { const q = z.object({ question: z.string().min(3).max(2000) }).parse(b).question; const ix = index(); const notes = search(ix, q, 6).map((h) => ({ id: h.path, text: ix.notes.get(h.path)!.body })); return ok(await ask(proxiedHttp, claudeKey(), { question: q, model: model(), state: await deskState(cloudWaiting), notes })); },
+      "kb.search": async (b) => ok(search(index(), z.object({ q: z.string().max(200) }).parse(b).q)),
+      "kb.open": async (b) => { const p = z.object({ path: z.string().max(220) }).parse(b).path; const ix = index(); const n = ix.notes.get(p); return n ? ok({ path: n.path, title: n.title, body: n.body, tags: n.tags, readOnly: n.readOnly, backlinks: ix.backlinks(n.path), resolved: Object.fromEntries(n.links.map((l) => [l, ix.resolve(l)])) }) : no("not_found", "no such note"); },
+      "kb.save": async (b) => { const x = z.object({ path: z.string().max(220), text: z.string().max(1 << 20) }).parse(b); const r = writeNote(P.kb, x.path, x.text); return r.ok ? ok(null, "Saved") : no("refused", r.reason); },
+      "kb.new_note": async (b) => { const t = z.object({ title: z.string().regex(/^[A-Za-z0-9 _-]{1,80}$/) }).parse(b).title; let p = `${t}.md`, i = 2; while (existsSync(join(P.kb, p))) p = `${t} ${i++}.md`; const r = writeNote(P.kb, p, `# ${t}\n\n`); return r.ok ? ok({ path: p }, "New note") : no("refused", r.reason); },
+      "social.draft": async (b) => { const brief = z.object({ brief: z.string().min(3).max(1000) }).parse(b).brief; const facts = readJson<unknown>(join(P.repo, "docs/assets/test-summary.json"), {}); const r = await proxiedHttp({ method: "POST", url: "https://api.anthropic.com/v1/messages", headers: { "content-type": "application/json", "x-api-key": claudeKey(), "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: model(), max_tokens: 1500, system: DRAFT_SYSTEM, messages: [{ role: "user", content: `<facts>\n${JSON.stringify(facts).slice(0, 20_000)}\n</facts>\n<brief>\n${brief}\n</brief>` }] }) }); const text = r.status === 200 ? ((JSON.parse(r.body) as { content: { type: string; text?: string }[] }).content.filter((c) => c.type === "text").map((c) => c.text ?? "").join("\n").trim().slice(0, 3000)) : ""; if (!text) return no("failed", `Claude did not draft (HTTP ${r.status})`); const d = newDraft(text, null); saveDrafts([d, ...drafts()]); return ok({ id: d.id }, "Claude proposed a draft: read and edit it before anything else"); },
+      "social.edit": async (b) => { const x = z.object({ id: z.string(), text: z.string().min(1).max(3000) }).parse(b); saveDrafts(drafts().map((d) => (d.id === x.id ? edit(d, x.text) : d))); return ok(null, "Draft saved; any confirmation is cleared"); },
+      "social.discard": async (b) => { const id = z.object({ id: z.string() }).parse(b).id; saveDrafts(drafts().filter((d) => d.id !== id)); return ok(null, "Draft discarded"); },
+      "settings.set": async (b) => { const s = settings(); const patch = (b ?? {}) as Record<string, Record<string, unknown> | undefined>; const next = Settings.safeParse({ ...s, claude: { ...s.claude, ...(patch.claude ?? {}) }, github: { ...s.github, ...(patch.github ?? {}) }, linkedin: { ...s.linkedin, ...(patch.linkedin ?? {}) }, companion: { ...s.companion, ...(patch.companion ?? {}) } }); if (!next.success) return no("bad_setting", "not a valid setting"); if (patch.claude?.model !== undefined) { const m = acceptModel(patch.claude.model, models ?? { ok: false, reason: "", freeText: true }); if (!m.ok) return no("bad_model", m.reason); next.data.claude.enabled = true; } saveSettings(next.data); return ok(null, "Saved"); },
+      "settings.seal_secret": async (b) => { const x = z.object({ name: z.enum(["purser-claude", "purser-github-read", "purser-cloud", "purser-github-dispatch", "purser-linkedin"]), value: z.string() }).parse(b); if (x.name === "purser-github-dispatch" || x.name === "purser-linkedin") { const g = await gated({ kind: "settings.seal_secret", name: x.name, value: x.value }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "settings.seal_secret", name: x.name, value: x.value }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(null, "Sealed to the TPM in purser-gated") : no("failed", r.reason ?? "failed"); } const g = await gated({ kind: "settings.seal_secret", name: x.name, value: x.value }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = sealSecret(x.name, x.value, join(HOME, ".config/credstore.encrypted")); return r.ok ? ok(null, "Sealed to the TPM; restart purser-desk to use it") : no("failed", r.reason); },
+      "settings.list_models": async () => { models = await listModels(proxiedHttp, claudeKey()); return models.ok ? ok({ models: models.models.length }, `${models.models.length} models for this key`) : no("free_text", `${models.reason}: type the model id instead`); },
+      "update.check": async () => { const r = run("systemctl", ["start", "purser-update-check.service"]); return r.status === 0 ? ok(null, "Checked for a newer signed image") : no("failed", "the update check did not start"); },
+      "update.stage": async () => { const r = run("systemctl", ["start", "--no-block", "purser-update-stage.service"]); return r.status === 0 ? ok(null, "Staging the signed image; it applies at the next restart") : no("failed", "staging did not start"); },
+      "update.rollback": async () => { const g = await gated({ kind: "update.rollback" }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "update.rollback" }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(null, "The previous image starts at the next restart") : no("failed", r.reason ?? "failed"); },
+      "migrate.scan": async () => { const r = run("lsblk", ["-J", "-o", "NAME,FSTYPE,LABEL,SIZE,PARTTYPENAME,MOUNTPOINT"]); return r.status === 0 ? ok(findWindows(r.stdout), "Scanned; BitLocker volumes are left untouched") : no("failed", "lsblk failed"); },
+      "migrate.import": async (b) => { const what = z.object({ what: z.enum(["documents", "bookmarks", "wifi"]) }).parse(b).what; const r = run("systemctl", ["start", `purser-migrate@${what}.service`]); if (what === "bookmarks") { const src = join(HOME, "Windows/Bookmarks"); if (existsSync(src)) writeAtomic(join(HOME, "Windows/bookmarks.html"), bookmarksToHtml(readFileSync(src, "utf8")).html, 0o644); } return r.status === 0 ? ok(null, `Importing ${what}, read-only from Windows`) : no("failed", `purser-migrate@${what} did not start`); },
+      "audit.verify": async () => { const r = (await askSocket(P.gate, { op: "audit.read" })) as { ok?: boolean; lines?: string[] }; return r.ok ? ok({ count: r.lines?.length ?? 0 }, `${r.lines?.length ?? 0} lines read from purser-gated (it verifies each before it signs the next)`) : no("unavailable", "purser-gated did not answer"); },
+      "audit.export": async () => { const r = (await askSocket(P.gate, { op: "audit.read" })) as { ok?: boolean; lines?: string[] }; if (!r.ok) return no("unavailable", "purser-gated did not answer"); const f = join(P.exports, `audit-${new Date().toISOString().slice(0, 10)}.jsonl`); writeAtomic(f, `${(r.lines ?? []).join("\n")}\n`, 0o644); return ok({ file: f }, `Exported to ${f}`); },
+      "vault.status": async () => { const v = await vaultStatus(); return v ? ok(v) : no("down", "the vault did not answer"); },
+      "role.switch": async (b) => { const r0 = z.object({ role: z.enum(["operator", "approver", "auditor"]) }).parse(b).role; const g = await gated({ kind: "role.switch", role: r0 }); if (!g.ok) return no(g.code ?? "gate", g.reason ?? "refused"); const r = await askSocket(P.gate, { op: "execute", action: { kind: "role.switch", role: r0 }, grant: g.grant }) as { ok: boolean; reason?: string }; return r.ok ? ok(null, `Role: ${r0}`) : no("failed", r.reason ?? "failed"); },
+      "welcome.done": async () => { writeAtomic(join(HOME, ".config/purser/welcome-done"), new Date().toISOString(), 0o644); return ok(null, "Welcome closed"); },
+    },
+    task: (raw, pin) => runTask({
+      executors, audit: gatedAudit, role,
+      authorize: async (t: Task) => { const g = await gated(t, contentFor(t)); if (g.ok && g.grant) { grants.set(JSON.stringify(t), g.grant); return { ok: true }; } return { ok: false, code: "no_touch", reason: g.reason ?? "refused on the secure screen" }; },
+    }, raw, pin),
+  };
+}

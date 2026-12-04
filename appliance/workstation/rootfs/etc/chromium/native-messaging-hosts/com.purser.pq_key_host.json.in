@@ -1,0 +1,7 @@
+{
+  "name": "com.purser.pq_key_host",
+  "description": "Purser Vault: approvals go to the vault's own screen",
+  "path": "/usr/libexec/purser/purser-vault-nm",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://@EXTENSION_ID@/"]
+}

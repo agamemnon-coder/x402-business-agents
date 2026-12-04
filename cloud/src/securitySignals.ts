@@ -1,0 +1,79 @@
+// One company's runtime signals for Purser Security (GET /v1/security/signals, the command centre's runtime layer;
+// src/sentinel/runtime.ts holds the schema and the thresholds). An aggregate, for that company's signed-in owner: counts
+// in a window, the busiest hour, the last time each was seen, the newest events by kind and time. Every query carries
+// the company's id (security_log is one table across the cloud, so the clause is written here; audit_rows goes through
+// the tenant data layer, which adds it), and nothing is read that a count does not need: no address, no actor, no
+// route, no detail beyond telling a canary trip from another tamper alarm. A count Purser Cloud cannot make per company
+// is null, with the reason.
+
+import { RuntimeSignals, SIGNAL_IDS, SIGNALS_SCHEMA, type Signal, type SignalId } from "../../src/sentinel/runtime.js";
+import { securityLogTable } from "./securityLog.js";
+import type { Sql } from "./store.js";
+import type { TenantDb } from "./tenant.js";
+
+/** The audit row of a payment the structuring check sent to the CFO (src/policy/structuring.ts STRUCTURING_HELD). */
+export const STRUCTURING_EVENT = "payment.structuring_held";
+export const SIGNAL_HOURS_DEFAULT = 24;
+export const SIGNAL_HOURS_MAX = 24 * 7;
+/** Rows read from the security log per export, newest first. */
+export const SIGNAL_ROWS_MAX = 5000;
+
+const LOG_KINDS = ["passkey.failure", "tamper.alarm", "webhook.signature_failure", "rate.limited", "integrity.alarm"] as const;
+
+const SOURCE: Record<SignalId, string> = {
+  failed_passkey_attempts: "Purser Cloud's security log, kind passkey.failure, this company",
+  canary_trips: "Purser Cloud's security log, kind tamper.alarm with what canary_tripped, this company (cloud/src/engine/canaryAlarm.ts)",
+  structuring_alerts: `the audit rows the company's runner synced, event ${STRUCTURING_EVENT}`,
+  webhook_hmac_failures: "Purser Cloud's security log, kind webhook.signature_failure, this company",
+  rate_limit_hits: "Purser Cloud's security log, kind rate.limited, this company (at most 30 rows a minute per network are written)",
+  integrity_alarms: "Purser Cloud's security log, kinds integrity.alarm and tamper.alarm other than a canary, this company",
+  decoy_hits: "not per company: decoys answer sign-ins for companies that do not exist (cloud/src/auth.ts decoyChallenge), so no company has any",
+};
+
+/** Which signal a security-log row is, or null. Only `what` is read from its detail. */
+function signalOf(kind: string, detail: string): SignalId | null {
+  if (kind === "passkey.failure") return "failed_passkey_attempts";
+  if (kind === "webhook.signature_failure") return "webhook_hmac_failures";
+  if (kind === "rate.limited") return "rate_limit_hits";
+  if (kind === "integrity.alarm") return "integrity_alarms";
+  if (kind === "tamper.alarm") {
+    let what: unknown;
+    try { what = (JSON.parse(detail) as { what?: unknown }).what; } catch { what = null; }
+    return what === "canary_tripped" ? "canary_trips" : "integrity_alarms";
+  }
+  return null;
+}
+
+const hourOf = (iso: string) => iso.slice(0, 13);
+
+export async function runtimeSignals(sql: Sql, tdb: TenantDb, tenantId: string, now: Date, hours = SIGNAL_HOURS_DEFAULT): Promise<RuntimeSignals> {
+  const h = Math.min(SIGNAL_HOURS_MAX, Math.max(1, Math.floor(hours)));
+  const from = new Date(now.getTime() - h * 3_600_000).toISOString();
+  await securityLogTable(sql);
+  const rows = await sql.all<{ at: string; kind: string; detail_json: string }>(
+    `SELECT at, kind, detail_json FROM security_log WHERE tenant_id = ? AND at >= ? AND kind IN (${LOG_KINDS.map(() => "?").join(", ")}) ORDER BY seq DESC LIMIT ?`,
+    [tenantId, from, ...LOG_KINDS, SIGNAL_ROWS_MAX]);
+  const events: { at: string; signal: SignalId }[] = [];
+  for (const r of rows) { const s = signalOf(r.kind, r.detail_json); if (s) events.push({ at: r.at, signal: s }); }
+  let held: { ts: string }[] = [];
+  let structuringRead = true;
+  try { held = await tdb.select<{ ts: string }>("audit_rows", { event: STRUCTURING_EVENT, ts: { op: ">=", v: from } }, { order: ["ts"], desc: true, limit: SIGNAL_ROWS_MAX }); } catch { structuringRead = false; }
+  for (const r of held) events.push({ at: r.ts, signal: "structuring_alerts" });
+  events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+
+  const signals = {} as Record<SignalId, Signal>;
+  for (const id of SIGNAL_IDS) {
+    if (id === "decoy_hits" || (id === "structuring_alerts" && !structuringRead)) {
+      signals[id] = { count: null, peak_hour: null, last_at: null, source: id === "decoy_hits" ? SOURCE[id] : `${SOURCE[id]}: could not be read` };
+      continue;
+    }
+    const mine = events.filter((e) => e.signal === id);
+    const perHour = new Map<string, number>();
+    for (const e of mine) perHour.set(hourOf(e.at), (perHour.get(hourOf(e.at)) ?? 0) + 1);
+    signals[id] = { count: mine.length, peak_hour: Math.max(0, ...perHour.values()), last_at: mine[0] ? new Date(mine[0].at).toISOString() : null, source: SOURCE[id] };
+  }
+  return RuntimeSignals.parse({
+    schema: SIGNALS_SCHEMA, tenant: tenantId, generated_at: now.toISOString(), window: { from, to: now.toISOString(), hours: h },
+    signals, recent: events.slice(0, 20).map((e) => ({ at: new Date(e.at).toISOString(), signal: e.signal })),
+  });
+}

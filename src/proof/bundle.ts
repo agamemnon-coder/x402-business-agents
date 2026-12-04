@@ -7,6 +7,24 @@
 // The checks are one piece of plain JavaScript (PROOF_VERIFY_JS) that uses only WebCrypto, TextEncoder and atob/btoa,
 // which a browser and Node 22 both have. The /verify page places that text in its script; `npm run verify-bundle`
 // runs the very same text in Node (verifyProofBundle below). So the page and the command line are one code path.
+// One primitive differs (4 Dec): a post-quantum passkey's ML-DSA signature (COSE AKP, RFC 9964) is checked with
+// WebCrypto ML-DSA where the browser has it, and in Node with @noble/post-quantum, handed to the same text as
+// pvMlDsaVerify (src/proof/bundleNode.ts, from src/passkey/mlDsa.ts). Where neither is there, the signature check fails and says why: never passes.
+//
+// Purser's signature (4 Dec; docs/security/post-quantum.md): a bundle made since carries purser_signature, the engine's
+// countersignature over the whole file (src/proof/bundleSignature.ts signs it), with Ed25519 and ML-DSA-65 (FIPS 204)
+// under the company's audit checkpoint keys, both of which must verify. The plain JavaScript checks Ed25519 with WebCrypto;
+// ML-DSA-65 is not in WebCrypto, so it is checked only where the caller hands in a verifier (npm run verify-bundle does,
+// with the pinned library). Without one, the ML-DSA-65 half is said NOT checked: never a pass. A bundle without the
+// field is labelled "no Purser signature (before hybrid bundles)" and checked as before.
+
+// The per-payment STARK (4 Dec; docs/security/stark-proofs.md): a bundle may carry `stark`, a proof that the payment met
+// its tenant's committed policy, with the terms commitment's salt. It is checked by the pinned WebAssembly verifier the
+// caller hands in (o.starkVerify: npm run verify-bundle does, src/proof/starkNode.ts); without one it is said NOT
+// checked, never a pass, and a proof that does not hold, or is about other terms, fails the bundle.
+
+import type { StarkProofFile } from "./stark.js";
+import type { AiProvenanceBundle } from "../provenance/aiRecords.js";
 
 /** The bundle's format name. */
 export const PROOF_FORMAT = "purser.proof-bundle/v1";
@@ -26,12 +44,41 @@ export const PROOF_MEANS = [
   "Does not prove: who holds the key, or that it was Face ID (no attestation is checked). A test company: test money only.",
   "The decision and the ledger entries are the engine's record beside the signature: checked against the signed terms and their own hashes, not signed.",
 ] as const;
+/**
+ * What Purser's signature adds, for a bundle that carries one (4 Dec): word for word on /verify and in the command line.
+ * It says who made the file, not that the engine decided well.
+ */
+export const PROOF_SIGNED_MEANS = "Purser's signature (Ed25519 and ML-DSA-65, the company's audit checkpoint keys) covers the whole file: the decision and the ledger entries are as Purser's engine made them, not changed since. It proves who made the file, not that the decision was right.";
 /** The line of PROOF_MEANS that only a refusal's bundle (one with asked terms) bears out. */
 export const PROOF_REFUSAL_MEANS = PROOF_MEANS[1];
 /** What a valid bundle proves, for this bundle: the refusal line only when it carries the asked terms. */
 export function proofMeans(bundle: unknown): string[] {
   const refusal = typeof bundle === "object" && bundle !== null && (bundle as { asked?: unknown }).asked !== undefined;
-  return PROOF_MEANS.filter((l) => refusal || l !== PROOF_REFUSAL_MEANS);
+  const signed = typeof bundle === "object" && bundle !== null && (bundle as { purser_signature?: unknown }).purser_signature !== undefined;
+  return [...PROOF_MEANS.filter((l) => refusal || l !== PROOF_REFUSAL_MEANS), ...(signed ? [PROOF_SIGNED_MEANS] : [])];
+}
+
+/** The context of Purser's countersignature on a bundle: its FIPS 204 context and the prefix of what Ed25519 signs. */
+export const PROOF_SIGNATURE_V = "purser.proof-bundle/v2";
+/** Bundles made from this moment on are signed by the engine when its checkpoint key is on (made_at; the label only). */
+export const PROOF_SIGNED_SINCE = "2026-12-04T00:00:00.000Z";
+/** The labels of a bundle without Purser's signature, word for word. */
+export const PROOF_UNSIGNED = {
+  before: "no Purser signature (before hybrid bundles)",
+  after: "no Purser signature: the engine that made this file signed none (its checkpoint key was off), or the signature was taken off; it proves only what the passkey signed",
+} as const;
+
+/**
+ * Purser's countersignature (4 Dec): the engine's Ed25519 and ML-DSA-65 (or, a chain made since 4 Dec, ML-DSA-87) signatures over
+ * PROOF_SIGNATURE_V + "\n" + SHA-256 (hex) of the bundle's canonical JSON (RFC 8785), this field included without sig and
+ * pq_sig. The keys are the company's audit checkpoint keys (GET /v1/audit/checkpoint-keys).
+ */
+export interface ProofSignature {
+  v: typeof PROOF_SIGNATURE_V;
+  sig_scheme: "ed25519+ml-dsa-65" | "ed25519+ml-dsa-87";
+  key_id: string; public_key: string;
+  pq_key_id: string; pq_public_key: string;
+  sig: string; pq_sig: string;
 }
 
 /** One WebAuthn assertion, base64url, as a browser hands it over. */
@@ -62,7 +109,10 @@ export interface ProofBundle {
   rp_id: string;
   origin: string;
   assertion: ProofAssertion;
-  /** The passkey's public key as stored at enrolment: COSE, base64url. alg -7 is ES256 (P-256), -257 is RS256. */
+  /**
+   * The passkey's public key as stored at enrolment: COSE, base64url. alg -7 is ES256 (P-256), -257 is RS256; -48, -49
+   * and -50 are ML-DSA-44, -65 and -87 (a post-quantum passkey, COSE key type AKP, RFC 9964).
+   */
   public_key: { format: "cose"; cose: string; alg: number | null };
   /** What the engine decided, in its own words. */
   decision: {
@@ -85,10 +135,61 @@ export interface ProofBundle {
   };
   /** The ledger entries of this payment's invoice, and the whole ledger's head (the last entry's hash) and length. */
   ledger: { entries: ProofLedgerEntry[]; head: string | null; count: number };
+  /**
+   * Since 4 Dec (AP2, docs/security/agent-attestation.md): the payment's mandate chain, when the company filed one
+   * (src/ap2/store.ts): the agent's capability statement and intent, the checkout and payment mandates, the CFO's
+   * passkey. Covered by Purser's signature like every field; checked by npm run verify-bundle and npm run ap2 -- verify
+   * (src/proof/bundleNode.ts), not by the /verify page (its ML-DSA legs need the pinned library).
+   */
+  ap2?: Record<string, unknown>;
+  /**
+   * Since 4 Dec (docs/security/ai-provenance.md): the AI provenance of the invoice this payment pays, its records signed by
+   * each agent's hybrid key, the keys, and the AI steps the ledger shows. Checked by npm run verify-ai-provenance; covered
+   * by Purser's countersignature like the rest of the file. Context beside the signed terms, never part of them.
+   */
+  ai_provenance?: AiProvenanceBundle;
+  /** Since 4 Dec: the engine's countersignature over the whole file, Ed25519 + ML-DSA-65 (src/proof/bundleSignature.ts). */
+  purser_signature?: ProofSignature;
+  /**
+   * Optional, since 4 Dec: the payment's STARK proof (src/proof/stark.ts) and the salt of its terms commitment, so the
+   * commitment is re-derived from these terms. Inside what Purser's signature covers when the engine signs the file.
+   */
+  stark?: { proof: StarkProofFile; opening?: { terms_salt: string } };
 }
 
-export interface ProofCheck { check: string; ok: boolean; detail: string }
-export interface ProofResult { ok: boolean; checks: ProofCheck[] }
+/** A check; `unchecked`: it could not be made here (ML-DSA-65 in a browser), never a pass (ok is false). */
+export interface ProofCheck { check: string; ok: boolean; detail: string; unchecked?: true }
+export interface ProofResult {
+  /** Every check passed, an unchecked one aside (complete says whether there was one). */
+  ok: boolean;
+  checks: ProofCheck[];
+  /** False when a check could not be made here: the result is then not a full verification. */
+  complete: boolean;
+  /** Purser's signature: verified (both halves), unchecked (a half not checked here), failed, or none (labelled). */
+  purser: { state: "verified" | "unchecked" | "failed" | "none"; words: string };
+}
+
+/** What the caller can add to the checks: an ML-DSA verifier (npm run verify-bundle's), and keys it pins. */
+export interface ProofVerifyOptions {
+  /** ML-DSA (FIPS 204) of the signature's suite (sig_scheme) under the context, over the message (UTF-8): true, false, or "unavailable". */
+  pqVerify?: (context: string, message: string, signature: string, publicKey: string, sigScheme: string) => boolean | "unavailable";
+  /** The crypto-agility switch (src/config/cryptoAgility.ts), handed in by Node: why a suite is refused, or null. */
+  suiteRefusal?: (sigScheme: string) => string | null;
+  /** Public keys (base64url, raw) Purser's signature must be made with: the Ed25519 one and the ML-DSA-65 one. */
+  trusted?: string[];
+  /** AP2 (Node only, src/proof/bundleNode.ts): the company's issuer key ids the bundle's mandate chain may be signed by. */
+  ap2Issuers?: string[];
+  /**
+   * A post-quantum passkey's ML-DSA signature check (pvMlDsaVerify): the page uses WebCrypto ML-DSA where the browser
+   * has it; Node hands in @noble/post-quantum's through src/proof/bundleNode.ts, so this file imports nothing.
+   */
+  mlDsaVerify?: (name: string, pub: Uint8Array, sig: Uint8Array, data: Uint8Array) => Promise<boolean>;
+  /**
+   * The STARK proof's check (src/proof/starkNode.ts starkBundleVerify): the proof holds, is about the bundle's terms and,
+   * with the salt, its terms commitment is re-derived from them; "unavailable" where the verifier cannot be loaded.
+   */
+  starkVerify?: (proof: unknown, bundle: { terms_sha256: string; canonical: string; terms_salt: string | null }) => Promise<{ ok: boolean; detail: string } | "unavailable"> | { ok: boolean; detail: string } | "unavailable";
+}
 
 /**
  * The checks, in plain JavaScript (no backticks, no "${"): it defines verifyProofBundle(bundle) → Promise<{ ok, checks:
@@ -136,11 +237,32 @@ function pvCbor(u) {
   }
   return item();
 }
-// COSE to WebCrypto: EC2 P-256 (alg -7) or RSA (alg -257).
+// COSE AKP (kty 7, RFC 9964): ML-DSA-44 (alg -48), ML-DSA-65 (-49), ML-DSA-87 (-50): name, public key and signature bytes.
+var PV_ML_DSA = { "-48": ["ML-DSA-44", 1312, 2420], "-49": ["ML-DSA-65", 1952, 3309], "-50": ["ML-DSA-87", 2592, 4627] };
+// An ML-DSA signature (pure ML-DSA, the empty context): true or false; null when nothing here can check ML-DSA.
+// pvMlDsaVerify(name, publicKey, signature, data) is what the command line hands in; a browser uses WebCrypto ML-DSA.
+function pvMlDsa(k, sig, data) {
+  if (sig.length !== k.sigLen) return Promise.resolve(false);
+  var given = typeof pvMlDsaVerify === "function" ? pvMlDsaVerify : null;
+  if (given) return Promise.resolve().then(function () { return given(k.name, k.pub, sig, data); }).then(function (ok) { return ok === true; }, function () { return null; });
+  try {
+    return crypto.subtle.importKey("raw-public", k.pub, { name: k.name }, false, ["verify"])
+      .then(function (key) { return crypto.subtle.verify({ name: k.name }, key, sig, data); })
+      .then(function (ok) { return ok === true; }, function () { return null; });
+  } catch (e) { return Promise.resolve(null); }
+}
+// COSE to WebCrypto: EC2 P-256 (alg -7) or RSA (alg -257); or an ML-DSA key (AKP, kty 7), checked by pvMlDsa.
 function pvKey(cose) {
   var m = pvCbor(cose);
   if (!(m instanceof Map)) return Promise.reject(new Error("the public key is not a COSE map"));
   var kty = m.get(1), alg = m.get(3);
+  if (kty === 7) {
+    var p = typeof alg === "number" ? PV_ML_DSA[String(alg)] : undefined, pub = m.get(-1);
+    if (!p) return Promise.reject(new Error("an AKP key whose algorithm " + alg + " is not ML-DSA-44 (-48), ML-DSA-65 (-49) or ML-DSA-87 (-50)"));
+    if (m.has(-2)) return Promise.reject(new Error("the public key carries a private key (AKP priv)"));
+    if (!(pub instanceof Uint8Array) || pub.length !== p[1]) return Promise.reject(new Error("an " + p[0] + " public key is " + p[1] + " bytes, not " + (pub instanceof Uint8Array ? pub.length : "missing")));
+    return Promise.resolve({ alg: p[0], mlDsa: { name: p[0], pub: pub, sigLen: p[2] } });
+  }
   if (kty === 2 && m.get(-1) === 1 && (alg === -7 || alg === undefined)) {
     var jwk = { kty: "EC", crv: "P-256", x: pvToB64u(m.get(-2)), y: pvToB64u(m.get(-3)), ext: true };
     return crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]).then(function (k) { return { key: k, alg: "ES256", params: { name: "ECDSA", hash: "SHA-256" } }; });
@@ -167,8 +289,98 @@ function pvCents(s) { var m = /^(\d+)\.(\d{2})$/.exec(String(s)); return m ? Num
 function pvMoney(c) { var n = Math.abs(c); return (c < 0 ? "-" : "") + Math.floor(n / 100) + "." + String(n % 100).padStart(2, "0"); }
 
 // Anything at all is answered with checks, never a throw: a failure while reading the file is a failed check.
-function verifyProofBundle(b) {
-  try { return pvVerify(b); } catch (e) { return Promise.resolve({ ok: false, checks: [{ check: "error", ok: false, detail: e && typeof e.message === "string" ? e.message : "the file could not be read" }] }); }
+function verifyProofBundle(b, o) {
+  var r;
+  try { r = pvVerify(b); } catch (e) { r = Promise.resolve({ ok: false, checks: [{ check: "error", ok: false, detail: e && typeof e.message === "string" ? e.message : "the file could not be read" }] }); }
+  return r.then(function (x) { return pvStark(b, pvIsObj(o) ? o : {}, x); }).then(function (x) { return pvPurser(b, pvIsObj(o) ? o : {}, x); }).catch(function (e) {
+    return { ok: false, complete: true, purser: { state: "failed", words: "not checked" }, checks: [{ check: "error", ok: false, detail: e && e.message ? e.message : String(e) }] };
+  });
+}
+// The STARK proof (4 Dec; docs/security/stark-proofs.md), when the bundle carries one: checked only by the verifier the
+// caller hands in (o.starkVerify, the pinned WebAssembly build), else NOT checked: never a pass. A proof about other terms,
+// one that does not hold, or a salt that does not re-derive its terms commitment fails the bundle.
+function pvStark(b, o, r) {
+  if (!pvIsObj(b) || b.stark === undefined) return r;
+  function add(ok, detail, unchecked) {
+    r.checks.push(unchecked ? { check: "stark proof", ok: false, detail: detail, unchecked: true } : { check: "stark proof", ok: !!ok, detail: detail });
+    r.ok = r.checks.every(function (c) { return c.ok || c.unchecked === true; });
+    return r;
+  }
+  var st = b.stark, HEX = /^[0-9a-f]{64}$/;
+  var shaped = pvIsObj(st) && pvIsObj(st.proof) && pvIsObj(st.proof.public) && Object.keys(st).every(function (k) { return k === "proof" || k === "opening"; })
+    && (st.opening === undefined || (pvIsObj(st.opening) && Object.keys(st.opening).length === 1 && typeof st.opening.terms_salt === "string" && HEX.test(st.opening.terms_salt)));
+  if (!shaped) return add(false, "stark is not {proof, opening?: {terms_salt}}");
+  if (st.proof.public.terms_sha256 !== b.terms_sha256) return add(false, "the STARK proof is about terms " + pvShort(String(st.proof.public.terms_sha256)) + ", not this bundle's (" + pvShort(b.terms_sha256) + ")");
+  if (typeof o.starkVerify !== "function") return add(false, "NOT checked here: the STARK verifier (WebAssembly) is not loaded on this page; npm run verify-bundle checks it", true);
+  return Promise.resolve().then(function () { return o.starkVerify(st.proof, { terms_sha256: b.terms_sha256, canonical: typeof b.canonical === "string" ? b.canonical : "", terms_salt: st.opening ? st.opening.terms_salt : null }); })
+    .then(function (v) {
+      if (v === "unavailable") return add(false, "NOT checked here: the STARK verifier could not be loaded", true);
+      return add(pvIsObj(v) && v.ok === true, pvIsObj(v) && typeof v.detail === "string" ? v.detail : "the STARK verifier gave no answer");
+    }, function (e) { return add(false, "the STARK verifier failed: " + (e && e.message ? e.message : String(e))); });
+}
+// Purser's signature (4 Dec; src/proof/bundleSignature.ts signs it): Ed25519 and ML-DSA-65 (or ML-DSA-87, the suite
+// "ed25519+ml-dsa-87") over the context, a line break and SHA-256 of the whole file in canonical form, this field
+// without its two signatures. Ed25519 is checked with WebCrypto; ML-DSA only with the verifier the caller hands in
+// (o.pqVerify), else it is NOT checked: never a pass. Each suite: its ML-DSA name, key and signature lengths (base64url).
+var PV_SIG_V = "purser.proof-bundle/v2", PV_SIGNED_SINCE = "2026-12-04T00:00:00.000Z";
+var PV_HYBRIDS = { "ed25519+ml-dsa-65": ["ML-DSA-65", 2603, 4412], "ed25519+ml-dsa-87": ["ML-DSA-87", 3456, 6170] };
+var PV_UNSIGNED_BEFORE = "no Purser signature (before hybrid bundles)";
+var PV_UNSIGNED_AFTER = "no Purser signature: the engine that made this file signed none (its checkpoint key was off), or the signature was taken off; it proves only what the passkey signed";
+var PV_SIG_FIELDS = ["v", "sig_scheme", "key_id", "public_key", "pq_key_id", "pq_public_key", "sig", "pq_sig"];
+function pvEd(pub, sig, msg) {
+  return Promise.resolve().then(function () { return crypto.subtle.importKey("raw", pub, { name: "Ed25519" }, false, ["verify"]); })
+    .then(function (k) { return crypto.subtle.verify({ name: "Ed25519" }, k, sig, msg).then(function (ok) { return ok; }, function () { return false; }); }, function () { return "unavailable"; });
+}
+function pvPurser(b, o, r) {
+  var formatOk = r.checks.length > 0 && r.checks[0].check === "format" && r.checks[0].ok;
+  function finish(state, words) {
+    r.ok = r.checks.length > 0 && r.checks.every(function (c) { return c.ok || c.unchecked === true; });
+    r.complete = !r.checks.some(function (c) { return c.unchecked === true; });
+    r.purser = { state: state, words: words };
+    return r;
+  }
+  var s = formatOk ? b.purser_signature : undefined;
+  if (!formatOk) return finish("none", "not checked: the file is not a proof bundle");
+  if (s === undefined) return finish("none", typeof b.made_at === "string" && Date.parse(b.made_at) < Date.parse(PV_SIGNED_SINCE) ? PV_UNSIGNED_BEFORE : PV_UNSIGNED_AFTER);
+  function add(ok, detail, unchecked) {
+    r.checks.push(unchecked ? { check: "purser signature", ok: false, detail: detail, unchecked: true } : { check: "purser signature", ok: !!ok, detail: detail });
+    return finish(unchecked ? "unchecked" : ok ? "verified" : "failed", detail);
+  }
+  var B = /^[A-Za-z0-9_-]+$/, H16 = /^[0-9a-f]{16}$/;
+  var suite = pvIsObj(s) && typeof s.sig_scheme === "string" && Object.prototype.hasOwnProperty.call(PV_HYBRIDS, s.sig_scheme) ? PV_HYBRIDS[s.sig_scheme] : null;
+  var shaped = suite !== null && Object.keys(s).every(function (k) { return PV_SIG_FIELDS.indexOf(k) >= 0; }) && s.v === PV_SIG_V
+    && typeof s.public_key === "string" && s.public_key.length === 43 && B.test(s.public_key) && typeof s.pq_public_key === "string" && s.pq_public_key.length === suite[1] && B.test(s.pq_public_key)
+    && typeof s.sig === "string" && s.sig.length === 86 && B.test(s.sig) && typeof s.pq_sig === "string" && s.pq_sig.length === suite[2] && B.test(s.pq_sig)
+    && H16.test(String(s.key_id)) && H16.test(String(s.pq_key_id));
+  if (!shaped) return Promise.resolve(add(false, "purser_signature is not Purser's Ed25519 + ML-DSA-65 or ML-DSA-87 signature (" + PV_SIG_V + "): a field is missing, unknown or of the wrong size for its suite"));
+  var off = typeof o.suiteRefusal === "function" ? o.suiteRefusal(s.sig_scheme) : null;
+  if (off) return Promise.resolve(add(false, "Purser's signature is " + s.sig_scheme + ": " + off));
+  var PQ = suite[0];
+  var body = {}, head = {}, text;
+  Object.keys(b).forEach(function (k) { body[k] = b[k]; });
+  Object.keys(s).forEach(function (k) { if (k !== "sig" && k !== "pq_sig") head[k] = s[k]; });
+  body.purser_signature = head;
+  try { text = pvJcs(body); } catch (e) { return Promise.resolve(add(false, "the file has no canonical form to check the signature over: " + e.message)); }
+  var pub = pvB64u(s.public_key), pqPub = pvB64u(s.pq_public_key), sig = pvB64u(s.sig);
+  return Promise.all([pvShaHex(text), pvSha(pub).then(pvHex), pvSha(pqPub).then(pvHex)]).then(function (x) {
+    var h = x[0], msg = PV_SIG_V + "\n" + h, keys = "Ed25519 key " + s.key_id + " and " + PQ + " key " + s.pq_key_id;
+    if (x[1].slice(0, 16) !== s.key_id || x[2].slice(0, 16) !== s.pq_key_id) return add(false, "the key ids do not match the keys (" + keys + ")");
+    return pvEd(pub, sig, pvUtf8(msg)).then(function (ed) {
+      var pq;
+      try { pq = typeof o.pqVerify === "function" ? o.pqVerify(PV_SIG_V, msg, s.pq_sig, s.pq_public_key, s.sig_scheme) : "unavailable"; } catch (e) { pq = false; }
+      var over = " over SHA-256 " + pvShort(h) + " of the whole file";
+      if (ed === false) return add(false, "Ed25519 (key " + s.key_id + ") does not verify" + over + ": the file was changed after Purser signed it, or another key signed it");
+      if (pq === false) return add(false, PQ + " (key " + s.pq_key_id + ") does not verify" + over + ": the file was changed after Purser signed it (a forger of Ed25519 alone cannot make this half)");
+      var pins = Array.isArray(o.trusted) ? o.trusted : null;
+      if (pins && (pins.indexOf(s.public_key) < 0 || pins.indexOf(s.pq_public_key) < 0)) return add(false, "signed by " + keys + ", which " + (pins.indexOf(s.public_key) < 0 && pins.indexOf(s.pq_public_key) < 0 ? "are" : "is") + " not the pinned key" + (pins.indexOf(s.public_key) < 0 && pins.indexOf(s.pq_public_key) < 0 ? "s" : ""));
+      if (ed !== true || pq !== true) {
+        return add(false, (ed === true ? "Ed25519 (key " + s.key_id + ") verifies" + over : "Ed25519 (key " + s.key_id + ") NOT checked: this browser has no Ed25519 in WebCrypto")
+          + "; " + PQ + " (key " + s.pq_key_id + ") " + (pq === true ? "verifies" : "NOT checked here: there is no " + PQ + " in WebCrypto; npm run verify-bundle checks both halves"), true);
+      }
+      return add(true, "Purser's signature verifies, both halves, Ed25519 (key " + s.key_id + ") and " + PQ + " (key " + s.pq_key_id + ")," + over + ": the decision and the ledger entries are as the engine made them"
+        + (pins ? "; both keys pinned" : "; compare the key ids with the company's audit checkpoint keys (GET /v1/audit/checkpoint-keys)"));
+    });
+  });
 }
 function pvVerify(b) {
   var checks = [];
@@ -231,6 +443,13 @@ function pvVerify(b) {
     return pvSha(cdj).then(function (cdh) {
       var signed = new Uint8Array(ad.length + 32); signed.set(ad, 0); signed.set(cdh, ad.length);
       return pvKey(cose).then(function (k) {
+        if (k.mlDsa) {
+          return pvMlDsa(k.mlDsa, sig, signed).then(function (ok) {
+            add("signature", ok === true, ok === null ? k.alg + " cannot be checked here: this browser has no ML-DSA (WebCrypto); npm run verify-bundle checks it"
+              : k.alg + " " + (ok ? "verifies" : "does not verify") + " over authenticatorData + SHA-256(clientDataJSON) (" + pvShort(pvHex(cdh)) + ") with the public key");
+            return h;
+          });
+        }
         var s = k.alg === "ES256" ? pvDerToRaw(sig) : sig;
         if (!s) { add("signature", false, "the " + k.alg + " signature is not DER"); return h; }
         return crypto.subtle.verify(k.params, k.key, s, signed).then(function (ok) {
@@ -347,8 +566,13 @@ function pvVerify(b) {
 }
 `;
 
-/** The same text as /verify runs, run here: Node 22 has WebCrypto, TextEncoder and atob as a browser does. */
-export function verifyProofBundle(bundle: unknown): Promise<ProofResult> {
-  const fn = new Function(`${PROOF_VERIFY_JS}\nreturn verifyProofBundle;`)() as (b: unknown) => Promise<ProofResult>;
-  return fn(bundle);
+/**
+ * The same text as /verify runs, run here: Node 22 has WebCrypto, TextEncoder and atob as a browser does. Without
+ * o.mlDsaVerify a post-quantum passkey's ML-DSA signature is not checked (it fails and says why), and without
+ * o.pqVerify the ML-DSA-65 half of Purser's signature is NOT checked (complete false), as in a browser: npm run
+ * verify-bundle hands in both (src/proof/bundleNode.ts).
+ */
+export function verifyProofBundle(bundle: unknown, o: ProofVerifyOptions = {}): Promise<ProofResult> {
+  const fn = new Function("pvMlDsaVerify", `${PROOF_VERIFY_JS}\nreturn verifyProofBundle;`)(o.mlDsaVerify ?? null) as (b: unknown, o: ProofVerifyOptions) => Promise<ProofResult>;
+  return fn(bundle, o);
 }

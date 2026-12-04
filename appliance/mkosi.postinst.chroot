@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# After packages, the build step's output and mkosi.extra are in the image (inside its chroot, no network).
+set -euo pipefail
+inputs="$SRCDIR/purser/appliance/.inputs"
+kat="$SRCDIR/purser/appliance/pins/slh-dsa-kat"
+
+# 1. The public keys the running system checks against (made by build.sh from the owner's certificates).
+#    - the PCR 11 policy's public key, for systemd-cryptenroll --tpm2-public-key at first boot;
+#    - the post-quantum release key (SLH-DSA-SHA2-192s) that purser-update checks every new version against.
+install -D -m 0644 "$inputs/tpm2-pcr-public-key.pem" /usr/lib/purser/tpm2-pcr-public-key.pem
+install -D -m 0644 "$inputs/appliance-release-key.pem" /usr/lib/purser/appliance-release-key.pem
+
+# 2. This image's OpenSSL must verify SLH-DSA with a context string exactly as purser-update calls it. The known
+#    answer (pins/slh-dsa-kat/, made with @noble/post-quantum by scripts/appliance-pq-sign.ts kat) must verify, and
+#    the same signature over one changed byte must not. Otherwise the build stops: an image that could not check
+#    its own updates is never produced.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+base64 -d "$kat/signature.b64" >"$work/sig.bin"
+ctx="$(cat "$kat/context.txt")"
+openssl pkeyutl -verify -pubin -inkey "$kat/public-key.pem" -rawin -in "$kat/message.txt" -sigfile "$work/sig.bin" \
+    -pkeyopt "context-string:$ctx" >/dev/null ||
+    { echo "purser-appliance: REFUSED: this image's OpenSSL does not verify the SLH-DSA known answer" >&2; exit 1; }
+{ cat "$kat/message.txt"; printf 'x'; } >"$work/changed.txt"
+if openssl pkeyutl -verify -pubin -inkey "$kat/public-key.pem" -rawin -in "$work/changed.txt" -sigfile "$work/sig.bin" \
+    -pkeyopt "context-string:$ctx" >/dev/null 2>&1; then
+    echo "purser-appliance: REFUSED: OpenSSL accepted an SLH-DSA signature over a changed message" >&2
+    exit 1
+fi
+if openssl pkeyutl -verify -pubin -inkey "$kat/public-key.pem" -rawin -in "$kat/message.txt" -sigfile "$work/sig.bin" \
+    -pkeyopt "context-string:another-context" >/dev/null 2>&1; then
+    echo "purser-appliance: REFUSED: OpenSSL accepted an SLH-DSA signature under another context" >&2
+    exit 1
+fi
+
+# 3. PAM's configuration into /usr (read-only, verity-protected); /etc/pam.d stays empty.
+if [ -d /etc/pam.d ]; then
+    mkdir -p /usr/lib/pam.d
+    find /etc/pam.d -mindepth 1 -maxdepth 1 -exec mv -t /usr/lib/pam.d {} +
+    rmdir /etc/pam.d
+fi
+
+# 4. Fewer setuid programs: administration is run0 (polkit, the operator's password), not su or pkexec.
+for f in /usr/bin/su /usr/bin/pkexec /usr/bin/chfn /usr/bin/chsh /usr/bin/newgrp /usr/bin/gpasswd /usr/bin/chage; do
+    [ -e "$f" ] && chmod u-s,g-s "$f"
+done
+
+# 5. Identity: "Purser OS" in os-release (and so in the UKI's .osrel: the boot menu entry), the base distribution
+#    still visible to tools (ID, VERSION_ID), the paths and partition labels unchanged (IMAGE_ID, IMAGE_VERSION).
+"$SRCDIR/purser/appliance/scripts/brand-os-release.sh" /usr/lib/os-release
+
+# 6. usbguard-daemon refuses its configuration and rule files unless only root can read them (0600: USBGuard's
+#    Daemon::checkFilePermissions); git keeps 0644, so set it here, inside the verity-protected /usr.
+chmod 0600 /usr/lib/purser/usbguard/rules.conf /usr/lib/purser/usbguard/usbguard-daemon.conf
+
+# 7. The Plymouth theme is the default (plymouthd.defaults from mkosi.extra replaced Fedora's); check it is whole.
+for f in purser.plymouth purser.script mark.png panel-pin.png; do
+    [ -s "/usr/share/plymouth/themes/purser/$f" ] || { echo "purser-appliance: REFUSED: the Plymouth theme lacks $f" >&2; exit 1; }
+done
+grep -qx 'Theme=purser' /usr/share/plymouth/plymouthd.defaults || { echo "purser-appliance: REFUSED: plymouthd.defaults does not name the purser theme" >&2; exit 1; }

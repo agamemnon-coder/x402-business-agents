@@ -29,6 +29,8 @@ import { prepareDb } from "../../../src/db/migrate.js";
 import SCHEMA from "../../../src/db/schema.sql";
 import { feedCloud } from "../../../src/engine/feed.js";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
+import { hasMlDsaKey } from "../../../src/passkey/ledger.js";
+import { loadPasskeyMlDsa } from "../../../src/passkey/mlDsa.js";
 import { bankToText, keptAsItActs, standInBank } from "../../../src/engine/standInBank.js";
 // The full task-mandate gate (src/policy/aloneGate.ts), installed as the runner's ledger installs it (src/db/open.ts):
 // a mandate the CFO signed scopes what the agent pays alone here too, instead of the stand-in that refuses every one.
@@ -41,6 +43,8 @@ import type { EngineApi } from "./api.js";
 import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
 import { anchoring, checkpointResets, companyCheckpoints, type CheckpointSecrets } from "./checkpoints.js";
+import { companyKeyLog, keyLogging } from "../keylog/setup.js";
+import { keyLogAnswer } from "../../../src/keylog/log.js";
 import { canaryReporting } from "./canaryAlarm.js";
 import { resendEmail } from "../alerts.js";
 import { docChunks } from "./docChunks.js";
@@ -58,6 +62,7 @@ import { sandboxPayout, simulatePayout, withAlonePayout, type PayoutSource } fro
 import { on, readSwitches } from "../try/switches.js";
 import { frozen } from "../../../src/policy/rules.js";
 import { railStop } from "../../../src/policy/emergencyStop.js";
+import { notaryGenesisFor } from "../../../src/notary/policyChain.js";
 
 /** What the host needs of the object: its storage. */
 export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
@@ -65,6 +70,11 @@ export interface HostCtx { storage: DoStorage & { deleteAll(): Promise<void> } }
 /** DOCS absent (a deployment without R2): the read model's documents and the archive are kept in D1, as the Worker keeps them (../blobsSql.ts). */
 export interface HostEnv extends CheckpointSecrets {
   DB: D1Like; DOCS?: R2Like; RP_ID: string; ORIGIN: string;
+  /**
+   * The notary policies' genesis pins, per company (a Worker secret): {"<tenant id>": ["<sha256 hex>", ...]}. Each
+   * company's engine gets its own entry only (src/notary/policyChain.ts notaryGenesisFor). Unset: no company has one.
+   */
+  PURSER_NOTARY_GENESIS_BY_TENANT?: string;
   /** "on" in tests that run the real Worker only: a company starts with the test's values (src/policy/companyDefaults.ts TEST_RUN_DEFAULTS). Never set by a deployment. */
   ENGINE_TEST_DEFAULTS?: string;
   /** "on": the engine may read with Claude, under the caps (./claudeAccess.ts). Unset: the parser reads, as before. */
@@ -126,12 +136,18 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
 
   const db = doDb(storage, "company");
   prepareDb(db, SCHEMA, LEDGER);
+  // A post-quantum (ML-DSA) passkey's signature is checked again synchronously by the execution guard, and a Worker
+  // cannot load code synchronously: load it here, once per isolate, only for a company that has one enrolled.
+  if (hasMlDsaKey(db)) await loadPasskeyMlDsa();
   // Before the engine writes a row: the company's signed audit checkpoints, or off as before (./checkpoints.ts). The
   // secrets are read here and nowhere else; the derived key stays in this isolate's memory.
   // Security review item 4: a start afresh is told to every owner, and each new checkpoint goes to the company's webhook.
   const outbound = (url: string, init: RequestInit) => fetch(url, init);
   const notice = { outbound, retryDelayMs: 500, ...(env.RESEND_API_KEY && env.ALERT_EMAIL_FROM ? { alerts: { email: resendEmail({ apiKey: env.RESEND_API_KEY, from: env.ALERT_EMAIL_FROM }, outbound) } } : {}) };
   const checkpoints = await companyCheckpoints({ db, sql, tenantId, secrets: { PURSER_CLOUD_CHECKPOINT_KEY: env.PURSER_CLOUD_CHECKPOINT_KEY, PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS }, notice });
+  // 4 Dec, key transparency (../keylog/setup.ts): the company's approver-key log, its key derived from the same secret
+  // (its own salt); off without it. The execution guard then counts a passkey only as the log holds it.
+  const keyLog = await companyKeyLog({ db, sql, tenantId, secret: env.PURSER_CLOUD_CHECKPOINT_KEY, previousSecret: env.PURSER_CLOUD_CHECKPOINT_KEY_PREVIOUS, notice });
   useDocStore(db, docChunks(storage));
   // The object's own table, do_state (./object.ts made it and keeps the company's id in it): the bank and the seed's mark live there too.
   const state = {
@@ -194,6 +210,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // Speed (13 Nov, the owner's yes): the Payer proposes while the invoice is filed; Pay reads that answer when it is
     // finished and the plan is the same case. Its calls count against the same caps, and it runs only with room to spare.
     earlyPayer: true,
+    notaryGenesis: notaryGenesisFor(env.PURSER_NOTARY_GENESIS_BY_TENANT, tenantId),
   });
   // The treasury's test money, once in the object's life (the Node engine seeds at its start, which is once in its life too).
   if (state.get("seeded") === null) {
@@ -233,12 +250,20 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     retry: async (proposalId) => kept(acts.retry(proposalId)),
     confirmation: async (a) => host.confirmation(a),
     releaseHold: async (a) => host.releaseHold(a),
+    guardHold: async (a) => host.guardHold(a),
     sync: async () => kept(host.sync()),
     events: async (after, limit) => host.events(after, limit),
     vaultFiles: async () => host.vaultFiles(),
     vaultFile: async (path) => host.vaultFile(path),
     forgetPasskey: async (person) => host.forgetPasskey(person),
     revokeKey: async (a) => host.revokeKey(a),
+    pqLegStart: async (a) => { const rp = a.rp && rpAllowed(a.rp, own) ? a.rp : { rpId: own.rpId, origin: own.origin }; return host.pqLegStart({ person: a.person, rpId: rp.rpId, origin: rp.origin }); },
+    pqLegFinish: async (a) => host.pqLegFinish(a),
+    pqLegWraps: async (person) => host.pqLegWraps(person),
+    pqLegRevoke: async (a) => host.pqLegRevoke(a),
+    pqLegRecoveryRequest: async (a) => host.pqLegRecoveryRequest(a),
+    pqLegRecoveryConfirm: async (a) => host.pqLegRecoveryConfirm(a),
+    pqLegRecoveryCancel: async (a) => host.pqLegRecoveryCancel(a),
     samples: async () => host.samples(),
     uploadSample: async (key) => host.uploadSample(key),
     clearHold: async (id) => host.clearHold(id),
@@ -255,8 +280,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     },
     // Step 2 (./livePayout.ts): a paid test payment, once its signature was verified, also asked of the Airwallex sandbox
     // as one transfer (test money), under the switch awx_payout; the note on it comes with the answer.
-    paySigned: async (id, sent, credential) => {
-      const out = await kept(acts.runAt(id, () => host.paySigned(id, sent, credential)));
+    paySigned: async (id, sent, credential, pq) => {
+      const out = await kept(acts.runAt(id, () => host.paySigned(id, sent, credential, pq)));
       if (!payoutFor || !out || "bad" in out || (out.outcome !== "paid" && out.outcome !== "paid_once")) return out;
       const t = host.terms(id);
       if (!t) return out;
@@ -275,6 +300,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     dossierPdf: async (id) => host.dossierPdf(id),
     shadow: async (csv, o) => host.shadow(csv, o),
     importBankStatement: async (xml, by) => host.importBankStatement(xml, by),
+    keyLog: async (q) => keyLogAnswer(db, q ?? {}, new Date()),
     // The object does this itself (it must also forget this host); here for the interface's sake.
     wipe: async () => { await storage.deleteAll(); },
   };
@@ -288,7 +314,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   }, checkpoints), { db, sql, tenantId, state });
   // With checkpoints on, after each action the latest checkpoint it wrote is kept in D1 too. After each action, a canary
   // account found in it (src/policy/canary.ts) is this company's tamper alarm in the security log (./canaryAlarm.ts).
-  return { api: canaryReporting(anchoring(api, checkpoints), { db, sql, tenantId, state }), resume: restart.resume, pending: () => host.resumable(), reconcile: restart.reconcile, reconcilable: () => acts.reconcilable() };
+  // After each action too, the key log's new heads go to the witness and D1, and its new events and alarms to the owners.
+  return { api: canaryReporting(keyLogging(anchoring(api, checkpoints), keyLog), { db, sql, tenantId, state }), resume: restart.resume, pending: () => host.resumable(), reconcile: restart.reconcile, reconcilable: () => acts.reconcilable() };
 }
 
 /** Claude under the caps when the Worker says so (ENGINE_CLAUDE "on"); otherwise nothing, and the parser reads. */

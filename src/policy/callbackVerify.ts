@@ -1,0 +1,391 @@
+// Out-of-band verification of bank-detail changes (docs/security/fraud-defense.md, "1. The call-back"). The classic
+// supplier fraud, now written by a model in the supplier's voice: an invoice or an email says the bank details changed,
+// and the same message carries a phone number "for questions". A call to that number reaches the fraudster. So a new
+// payee account, or a payee's changed account, is verified on a channel the change did not arrive on:
+//
+//   1. a call-back task for a person, with a contact from the supplier master data as it stood BEFORE the change was
+//      requested (supplier_contacts, added by a person, never by an agent, never from an invoice or an email). A contact
+//      added after the request, one whose source is the document the change came with, or one whose number or address
+//      appears in that document's text is refused: it may be the fraudster's;
+//   2. the person calls, and records the outcome with their passkey: one of a fixed set of reason codes, no free text.
+//      The passkey signs SHA-256("purser/callback/v1" || outcome_sha256), where outcome_sha256 is SHA-256 of the
+//      canonical statement (the task, the supplier, the account's hash, the contact's hash, the code, the time). Under
+//      its own tag, so no approval, confirmation or sign-in assertion is ever a call-back, and no call-back an approval;
+//   3. until a CONFIRMED outcome stands, the execution guard (src/policy/approvals.ts beginExecution) refuses every
+//      payment to that account, at any amount, re-verifying the stored assertion over the recomputed statement with
+//      the passkey as enrolled (and still active). A DENIED outcome holds the account whatever the policy says.
+//
+// payee.callback_verify ("on"; off by default) turns the hold on; off loosens (src/policy/fraudDefenseRule.ts). It pairs
+// with the micro-verification (src/policy/payeeCooling.ts): the same call on the same known contact is where the payee
+// reads back the one-cent code, and the cooling-off still applies on its own terms. Nothing here approves anything.
+
+import { createHash } from "node:crypto";
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
+import { z } from "zod";
+import { audit, type Actor } from "../audit/log.js";
+import type { DB } from "../db/open.js";
+import { ibanSha } from "../agents/invoice.js";
+import { personName } from "../lib/personName.js";
+import { passkeyById } from "../passkey/ledger.js";
+import { sealRefusal } from "../passkey/seal.js";
+import { assertionSha256, verifyStoredSignature } from "../passkey/storedSignature.js";
+import { BATCH_KIND } from "./batchLines.js";
+import { CALLBACK_KEY } from "./fraudDefenseRule.js";
+import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
+
+export { CALLBACK_KEY };
+export const CALLBACK_TAG = "purser/callback/v1";
+/** How every refusal for want of a call-back begins. */
+export const CALLBACK_REFUSED = "call-back";
+/** How long a statement handed out to be signed stays good, and how far a recorded time may be from Purser's clock. */
+export const STATEMENT_TTL_MS = 15 * 60_000;
+
+/** Where a contact in the master data came from: a person's own records, never the document that asks for a change. */
+export const CONTACT_SOURCES = ["master_data", "contract", "onboarding_call", "prior_correspondence"] as const;
+/**
+ * The outcomes a person may record, and only these (no free text: a model's words never reach the record as a reason).
+ * Only CONFIRMED_ON_KNOWN_CONTACT lifts the hold; NO_ANSWER leaves it as it is; the rest close the task as failed.
+ */
+export const CALLBACK_OUTCOMES = ["CONFIRMED_ON_KNOWN_CONTACT", "NO_ANSWER", "DENIED_BY_SUPPLIER", "DETAILS_DIFFER", "CONTACT_UNREACHABLE"] as const;
+export type CallbackOutcome = (typeof CALLBACK_OUTCOMES)[number];
+
+export const CALLBACK_TABLES = `
+CREATE TABLE IF NOT EXISTS supplier_contacts (
+  contact_id TEXT PRIMARY KEY,
+  vendor TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('phone', 'email')),
+  value TEXT NOT NULL,
+  value_norm TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('master_data', 'contract', 'onboarding_call', 'prior_correspondence')),
+  source_ref TEXT,
+  added_by TEXT NOT NULL,
+  added_at TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'RETIRED'))
+);
+CREATE TABLE IF NOT EXISTS callback_tasks (
+  task_id TEXT PRIMARY KEY,
+  vendor TEXT NOT NULL,
+  account_sha256 TEXT NOT NULL,
+  account_last4 TEXT NOT NULL,
+  change_ref TEXT NOT NULL,
+  requested_at TEXT NOT NULL,
+  contact_id TEXT NOT NULL REFERENCES supplier_contacts(contact_id),
+  opened_by TEXT NOT NULL,
+  opened_at TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('OPEN', 'CONFIRMED', 'FAILED')),
+  outcome TEXT,
+  recorded_at TEXT,
+  outcome_sha256 TEXT,
+  credential_id TEXT,
+  person TEXT,
+  assertion_sha256 TEXT UNIQUE,
+  assertion_json TEXT
+);
+CREATE INDEX IF NOT EXISTS callback_tasks_account ON callback_tasks (vendor, account_sha256);`;
+export function ensureCallbackTables(db: DB): void { db.exec(CALLBACK_TABLES); }
+
+export interface ContactRow { contact_id: string; vendor: string; kind: "phone" | "email"; value: string; value_norm: string; source: string; source_ref: string | null; added_by: string; added_at: string; status: string }
+export interface CallbackTask {
+  task_id: string; vendor: string; account_sha256: string; account_last4: string; change_ref: string; requested_at: string; contact_id: string;
+  opened_by: string; opened_at: string; status: "OPEN" | "CONFIRMED" | "FAILED"; outcome: CallbackOutcome | null; recorded_at: string | null;
+  outcome_sha256: string | null; credential_id: string | null; person: string | null; assertion_sha256: string | null; assertion_json: string | null;
+}
+
+const HEX64 = /^[0-9a-f]{64}$/;
+const sha256 = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
+const setting = (db: DB, key: string): string => {
+  try { return (db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined)?.value ?? ""; } catch { return ""; }
+};
+export const callbackOn = (db: DB): boolean => setting(db, CALLBACK_KEY) === "on";
+
+/** A phone number as its digits (the last nine, so +49 30 … and 030 … are one number); an address in lower case. */
+export function normaliseContact(kind: "phone" | "email", value: string): string {
+  if (kind === "email") return value.trim().toLowerCase();
+  const digits = value.replace(/\D/g, "");
+  return digits.slice(-9);
+}
+
+/** Whether a document's text carries this contact: the phone's digits in any spacing, or the address. */
+export function textCarries(text: string, c: Pick<ContactRow, "kind" | "value_norm">): boolean {
+  if (!text || !c.value_norm) return false;
+  if (c.kind === "email") return text.toLowerCase().includes(c.value_norm);
+  return text.replace(/\D/g, "").includes(c.value_norm);
+}
+
+// --- the master data -----------------------------------------------------------------------------------------------
+
+const ContactSchema = z.object({
+  vendor: z.string().trim().min(2).max(200),
+  kind: z.enum(["phone", "email"]),
+  value: z.string().trim().min(5).max(200),
+  source: z.enum(CONTACT_SOURCES),
+  sourceRef: z.string().trim().max(120).nullable().default(null),
+}).superRefine((c, ctx) => {
+  if (c.kind === "phone" && !/^\+?[0-9 ()./-]{6,30}$/.test(c.value)) ctx.addIssue({ code: "custom", message: "not a phone number" });
+  if (c.kind === "email" && !/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(c.value)) ctx.addIssue({ code: "custom", message: "not an email address" });
+});
+
+/**
+ * Adds a contact to a supplier's master data. Only a person does this, from the company's own records (a contract, the
+ * onboarding call, earlier correspondence): an agent, a tool or a model never does, since the text it reads is the
+ * supplier's (or the fraudster's). The source is one of fixed codes; "invoice" and "email" are not among them.
+ */
+export function addSupplierContact(db: DB, input: unknown, actor: Actor, now = new Date()): ContactRow {
+  ensureCallbackTables(db);
+  if (actor !== "human") {
+    audit(db, "system", "callback.refused", "supplier_contacts", { actor: String(actor).slice(0, 40), why: "only a person adds a supplier contact" }, now);
+    throw new Error(`only a person adds a contact to the supplier master data; ${String(actor)} cannot`);
+  }
+  const c = ContactSchema.parse(input);
+  const n = (db.prepare("SELECT COUNT(*) AS n FROM supplier_contacts").get() as { n: number }).n;
+  const row: ContactRow = { contact_id: `K-${String(n + 1).padStart(4, "0")}`, vendor: c.vendor, kind: c.kind, value: c.value, value_norm: normaliseContact(c.kind, c.value), source: c.source, source_ref: c.sourceRef, added_by: "human", added_at: now.toISOString(), status: "ACTIVE" };
+  db.transaction(() => {
+    db.prepare("INSERT INTO supplier_contacts (contact_id, vendor, kind, value, value_norm, source, source_ref, added_by, added_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')")
+      .run(row.contact_id, row.vendor, row.kind, row.value, row.value_norm, row.source, row.source_ref, row.added_by, row.added_at);
+    // The contact's value is not logged: its hash and kind are enough to show which one was used.
+    audit(db, "human", "callback.contact_added", row.contact_id, { vendor: row.vendor, kind: row.kind, source: row.source, value_sha256: sha256(row.value_norm) }, now);
+  }).immediate();
+  return row;
+}
+
+// --- the task ------------------------------------------------------------------------------------------------------
+
+/** What a change is, for its call-back: whose, which account, when it was requested, and what it arrived with. */
+export interface ChangeToVerify {
+  vendor: string;
+  accountSha256: string;
+  accountLast4: string;
+  /** The change's own id (a payee change B-…, or a payee_add proposal P-…). */
+  changeRef: string;
+  /** When the change was requested: the master data counts as it stood before this. */
+  requestedAt: string;
+  /** The document or message the change came with (an invoice number, AP-…, or a document hash), or null. */
+  source: string | null;
+  /** The text it came with, as far as Purser holds it (the reading of that invoice, an email body). */
+  arrivedWith: string;
+}
+
+/** The text Purser holds of the document a change came with: the invoice's reading and findings, or its extraction. */
+export function textOfSource(db: DB, source: string | null): string {
+  if (!source) return "";
+  const parts: string[] = [];
+  const q = (sql: string, ...a: unknown[]) => { try { return db.prepare(sql).all(...a) as Record<string, string | null>[]; } catch { return []; } };
+  for (const r of q("SELECT reading_json, findings_json, review_note FROM ap_invoices WHERE id = ? OR invoice_no = ? OR doc_sha256 = ?", source, source, source)) parts.push(r.reading_json ?? "", r.findings_json ?? "", r.review_note ?? "");
+  for (const r of q("SELECT extracted_json FROM invoices WHERE invoice_no = ? OR doc_sha256 = ?", source, source)) parts.push(r.extracted_json ?? "");
+  for (const r of q("SELECT meta_json FROM ap_documents WHERE sha256 = ?", source)) parts.push(r.meta_json ?? "");
+  return parts.join("\n");
+}
+
+/** A payee change (src/policy/payeeChange.ts) as a change to verify. */
+export function changeOfPayeeChange(db: DB, changeId: string): ChangeToVerify {
+  const r = db.prepare("SELECT vendor, new_iban, source, created_at FROM payee_changes WHERE change_id = ?").get(changeId) as { vendor: string; new_iban: string; source: string | null; created_at: string } | undefined;
+  if (!r) throw new Error(`no payee change ${changeId}`);
+  return { vendor: r.vendor, accountSha256: ibanSha(r.new_iban), accountLast4: r.new_iban.slice(-4), changeRef: changeId, requestedAt: r.created_at, source: r.source, arrivedWith: textOfSource(db, r.source) };
+}
+
+/** Why this contact may not be used to verify this change, or null. */
+export function contactRefusal(c: ContactRow, change: ChangeToVerify): string | null {
+  if (c.vendor !== change.vendor) return `contact ${c.contact_id} is ${c.vendor}'s, not ${change.vendor}'s`;
+  if (c.status !== "ACTIVE") return `contact ${c.contact_id} is retired`;
+  if (Date.parse(c.added_at) >= Date.parse(change.requestedAt)) return `contact ${c.contact_id} was added at ${c.added_at}, after the change was requested (${change.requestedAt}): only the master data as it stood before the change counts`;
+  if (change.source && c.source_ref && c.source_ref.trim().toLowerCase() === change.source.trim().toLowerCase()) return `contact ${c.contact_id} was taken from ${change.source}, the document the change came with`;
+  if (textCarries(change.arrivedWith, c)) return `contact ${c.contact_id} appears in the document the change came with (${change.source ?? "its text"}): a number or address from the same invoice or email may be the fraudster's`;
+  return null;
+}
+
+const task = (db: DB, id: string): CallbackTask => {
+  ensureCallbackTables(db);
+  const r = db.prepare("SELECT * FROM callback_tasks WHERE task_id = ?").get(id) as CallbackTask | undefined;
+  if (!r) throw new Error(`no call-back task ${id}`);
+  return r;
+};
+export const callbackTask = task;
+
+/**
+ * Opens a call-back task for a person. Anyone may open one (it changes nothing); the contact is one from the master
+ * data before the change: the one named (refused with the reason when it does not qualify), else the oldest that does.
+ */
+export function openCallbackTask(db: DB, change: ChangeToVerify, by: Actor, now = new Date(), contactId?: string): CallbackTask & { contact: Pick<ContactRow, "kind" | "value" | "source"> } {
+  ensureCallbackTables(db);
+  if (!HEX64.test(change.accountSha256)) throw new Error("the account to verify is named by its SHA-256");
+  const contacts = db.prepare("SELECT * FROM supplier_contacts WHERE vendor = ? ORDER BY added_at, contact_id").all(change.vendor) as ContactRow[];
+  let chosen: ContactRow | undefined;
+  if (contactId) {
+    const c = db.prepare("SELECT * FROM supplier_contacts WHERE contact_id = ?").get(contactId) as ContactRow | undefined;
+    if (!c) throw new Error(`no contact ${contactId}`);
+    const why = contactRefusal(c, change);
+    if (why) {
+      audit(db, "system", "callback.refused", change.changeRef, { contact_id: c.contact_id, why: why.slice(0, 300) }, now);
+      throw new Error(`${why}; no call-back task was opened`);
+    }
+    chosen = c;
+  } else {
+    chosen = contacts.find((c) => contactRefusal(c, change) === null);
+    if (!chosen) {
+      audit(db, "system", "callback.refused", change.changeRef, { why: "no contact on file from before the change" }, now);
+      throw new Error(`${change.vendor} has no contact in the master data from before ${change.changeRef} was requested that the change did not bring with it; a person adds one from the company's own records (a contract, the onboarding call), never from the invoice or email`);
+    }
+  }
+  const n = (db.prepare("SELECT COUNT(*) AS n FROM callback_tasks").get() as { n: number }).n;
+  const id = `CB-${String(n + 1).padStart(4, "0")}`;
+  db.transaction(() => {
+    db.prepare("INSERT INTO callback_tasks (task_id, vendor, account_sha256, account_last4, change_ref, requested_at, contact_id, opened_by, opened_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')")
+      .run(id, change.vendor, change.accountSha256, change.accountLast4, change.changeRef, change.requestedAt, chosen!.contact_id, String(by), now.toISOString());
+    audit(db, by, "callback.opened", id, { vendor: change.vendor, change_ref: change.changeRef, account_last4: change.accountLast4, contact_id: chosen!.contact_id }, now);
+  }).immediate();
+  return { ...task(db, id), contact: { kind: chosen.kind, value: chosen.value, source: chosen.source } };
+}
+
+// --- the outcome, signed -------------------------------------------------------------------------------------------
+
+/** The statement a person's passkey signs: canonical JSON, keys sorted, nothing free-form in it. */
+export function callbackStatement(t: Pick<CallbackTask, "task_id" | "vendor" | "account_sha256" | "change_ref">, contact: Pick<ContactRow, "contact_id" | "value_norm">, outcome: CallbackOutcome, recordedAt: string): { statement: Record<string, string>; outcome_sha256: string; challenge: string } {
+  const statement: Record<string, string> = {
+    scheme: CALLBACK_TAG, task_id: t.task_id, vendor: t.vendor, account_sha256: t.account_sha256, change_ref: t.change_ref,
+    contact_id: contact.contact_id, contact_sha256: sha256(contact.value_norm), outcome, recorded_at: recordedAt,
+  };
+  const canonical = JSON.stringify(statement, Object.keys(statement).sort());
+  const outcomeSha = sha256(canonical);
+  return { statement, outcome_sha256: outcomeSha, challenge: callbackChallenge(outcomeSha) };
+}
+
+/** What the passkey signs for an outcome: SHA-256(tag || the statement's 32-byte hash), base64url. */
+export function callbackChallenge(outcomeSha256: string): string {
+  if (!HEX64.test(outcomeSha256)) throw new Error("an outcome hash is 64 lowercase hex characters");
+  return createHash("sha256").update(CALLBACK_TAG).update(Buffer.from(outcomeSha256, "hex")).digest("base64url");
+}
+
+const contactOf = (db: DB, id: string) => db.prepare("SELECT * FROM supplier_contacts WHERE contact_id = ?").get(id) as ContactRow | undefined;
+
+/** The statement to sign for this task and outcome now (shown to the person with the contact to call). */
+export function statementToSign(db: DB, taskId: string, outcome: CallbackOutcome, now = new Date()): ReturnType<typeof callbackStatement> {
+  const t = task(db, taskId);
+  const c = contactOf(db, t.contact_id);
+  if (!c) throw new Error(`${taskId}'s contact is gone`);
+  return callbackStatement(t, c, z.enum(CALLBACK_OUTCOMES).parse(outcome), now.toISOString());
+}
+
+const AssertionSchema = z.object({
+  id: z.string().min(1).max(1024), rawId: z.string().min(1).max(1024), type: z.literal("public-key"),
+  response: z.object({ clientDataJSON: z.string().max(8192), authenticatorData: z.string().max(8192), signature: z.string().max(8192), userHandle: z.string().max(1024).optional() }),
+  clientExtensionResults: z.record(z.string(), z.unknown()).default({}),
+  authenticatorAttachment: z.string().optional(),
+});
+const RecordSchema = z.object({
+  taskId: z.string().regex(/^CB-\d{4,9}$/),
+  outcome: z.enum(CALLBACK_OUTCOMES),
+  recordedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+  response: AssertionSchema,
+}).strict();
+
+/** Why a stored or offered assertion does not stand for this task's outcome, or the person it names. */
+function assertionProblem(db: DB, t: CallbackTask, outcome: CallbackOutcome, recordedAt: string, response: AuthenticationResponseJSON, live: boolean): { problem: string } | { person: string; outcome_sha256: string } {
+  const c = contactOf(db, t.contact_id);
+  if (!c) return { problem: "the task's contact is gone" };
+  const pk = passkeyById(db, response.id);
+  if (!pk) return { problem: "the outcome was not signed with an enrolled passkey" };
+  if (live && pk.status !== "ACTIVE") return { problem: "the passkey that recorded the outcome was revoked" };
+  const sealed = sealRefusal(db, pk);
+  if (sealed) return { problem: sealed };
+  const s = callbackStatement(t, c, outcome, recordedAt);
+  const v = verifyStoredSignature(response, s.outcome_sha256, { credential_id: pk.credential_id, public_key: pk.public_key, rp_id: pk.rp_id, origin: pk.origin }, { exact: s.challenge });
+  return v.ok ? { person: personName(pk.label), outcome_sha256: s.outcome_sha256 } : { problem: v.reason };
+}
+
+/**
+ * A person records the call-back's outcome with their passkey: a fixed code, the time the statement was made for, and
+ * the assertion over it. An agent, a tool or a model never records one (refused and recorded); free text is refused by
+ * the schema; an assertion over another statement, task or outcome does not verify.
+ */
+export function recordCallbackOutcome(db: DB, input: unknown, actor: Actor, now = new Date()): CallbackTask {
+  ensureCallbackTables(db);
+  if (actor !== "human") {
+    const id = typeof (input as { taskId?: unknown })?.taskId === "string" ? String((input as { taskId: string }).taskId).slice(0, 20) : "unknown";
+    audit(db, "system", "callback.refused", id, { actor: String(actor).slice(0, 40), why: "only a person records a call-back" }, now);
+    throw new Error(`only a person records a call-back, with their passkey; ${String(actor)} cannot`);
+  }
+  const r = RecordSchema.parse(input);
+  const response = r.response as unknown as AuthenticationResponseJSON;
+  const t = task(db, r.taskId);
+  if (t.status !== "OPEN") throw new Error(`${t.task_id} is ${t.status.toLowerCase()}; a recorded outcome is not changed (open a new task)`);
+  const age = now.getTime() - Date.parse(r.recordedAt);
+  if (age > STATEMENT_TTL_MS || age < -60_000) throw new Error(`the statement was made for ${r.recordedAt}; sign a fresh one`);
+  const sha = assertionSha256(response);
+  if (db.prepare("SELECT 1 FROM callback_tasks WHERE assertion_sha256 = ?").get(sha)) throw new Error("this assertion was already recorded: a call-back is never replayed");
+  const v = assertionProblem(db, t, r.outcome, r.recordedAt, response, true);
+  if ("problem" in v) {
+    audit(db, "system", "callback.refused", t.task_id, { why: v.problem.slice(0, 300) }, now);
+    throw new Error(`call-back outcome refused: ${v.problem}`);
+  }
+  // NO_ANSWER is an attempt: recorded in the audit log, the task stays open and the hold with it.
+  if (r.outcome === "NO_ANSWER") {
+    audit(db, "human", "callback.no_answer", t.task_id, { person: v.person, outcome_sha256: v.outcome_sha256, assertion_sha256: sha }, now);
+    return task(db, t.task_id);
+  }
+  const status = r.outcome === "CONFIRMED_ON_KNOWN_CONTACT" ? "CONFIRMED" : "FAILED";
+  db.transaction(() => {
+    const u = db.prepare("UPDATE callback_tasks SET status = ?, outcome = ?, recorded_at = ?, outcome_sha256 = ?, credential_id = ?, person = ?, assertion_sha256 = ?, assertion_json = ? WHERE task_id = ? AND status = 'OPEN'")
+      .run(status, r.outcome, r.recordedAt, v.outcome_sha256, response.id, v.person, sha, JSON.stringify(response), t.task_id);
+    if (u.changes !== 1) throw new Error(`${t.task_id} is no longer open`);
+    audit(db, "human", status === "CONFIRMED" ? "callback.confirmed" : "callback.failed", t.task_id, { vendor: t.vendor, account_last4: t.account_last4, outcome: r.outcome, person: v.person, outcome_sha256: v.outcome_sha256 }, now);
+  }).immediate();
+  return task(db, t.task_id);
+}
+
+// --- the execution guard -------------------------------------------------------------------------------------------
+
+/** The account a payment's beneficiary is, as a payee change or a new payee recorded it (payee_cooling), or null. */
+function accountOf(db: DB, beneficiaryId: string | undefined): { vendor: string; account_sha256: string; account_last4: string } | null {
+  if (!beneficiaryId) return null;
+  try {
+    return (db.prepare("SELECT vendor, account_sha256, account_last4 FROM payee_cooling WHERE beneficiary_id = ?").get(beneficiaryId) as { vendor: string; account_sha256: string; account_last4: string } | undefined) ?? null;
+  } catch { return null; }
+}
+
+function lineRefusal(db: DB, kind: string, terms: Record<string, unknown>, on: boolean): string | null {
+  if (!PAYMENT_KINDS.has(kind)) return null;
+  const t = paymentOf(kind, terms);
+  if (!t) return null;
+  const acct = accountOf(db, t.beneficiary_id);
+  if (!acct) return null;
+  let tasks: CallbackTask[];
+  try { tasks = db.prepare("SELECT * FROM callback_tasks WHERE vendor = ? AND account_sha256 = ? ORDER BY opened_at").all(acct.vendor, acct.account_sha256) as CallbackTask[]; } catch { tasks = []; }
+  // A supplier who said on its own known number that it changed nothing: held, whatever the policy.
+  const denied = tasks.find((x) => x.status === "FAILED" && x.outcome && x.outcome !== "CONTACT_UNREACHABLE" && x.assertion_json);
+  if (denied) {
+    let resp: AuthenticationResponseJSON | null;
+    try { resp = JSON.parse(denied.assertion_json!) as AuthenticationResponseJSON; } catch { resp = null; }
+    if (resp && "person" in assertionProblem(db, denied, denied.outcome!, denied.recorded_at!, resp, false)) {
+      return `${CALLBACK_REFUSED}: ${acct.vendor} answered ${denied.outcome} on its known contact (${denied.task_id}) for the account …${acct.account_last4}; nothing is paid to it`;
+    }
+  }
+  if (!on) return null;
+  let problem: string | null = null;
+  for (const x of tasks.filter((y) => y.status === "CONFIRMED")) {
+    let resp: AuthenticationResponseJSON;
+    try { resp = JSON.parse(x.assertion_json ?? "") as AuthenticationResponseJSON; } catch { problem ??= `${x.task_id}'s stored assertion cannot be read`; continue; }
+    if (assertionSha256(resp) !== x.assertion_sha256 || resp.id !== x.credential_id) { problem ??= `${x.task_id}'s stored assertion was changed`; continue; }
+    const v = assertionProblem(db, x, x.outcome!, x.recorded_at!, resp, true);
+    if ("person" in v && v.outcome_sha256 === x.outcome_sha256) return null;
+    problem ??= "problem" in v ? `${x.task_id}: ${v.problem}` : `${x.task_id}: the stored outcome hash is not its statement's`;
+  }
+  return `${CALLBACK_REFUSED}: ${acct.vendor}'s account …${acct.account_last4} is new or changed and ${problem ? `no recorded call-back verifies (${problem})` : "has no call-back confirmed on a known contact"}; a person calls the supplier on a contact from before the change and records it with their passkey; nothing is paid before then (an agent or a model cannot record it)`;
+}
+
+/** The execution guard's check: a payment, or any line of a batch, to an account whose call-back does not stand. */
+export function callbackRefusal(db: DB, terms: Record<string, unknown>): string | null {
+  let has: boolean;
+  try { has = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'callback_tasks'").get(); } catch { has = false; }
+  const on = callbackOn(db);
+  if (!on && !has) return null;
+  const kind = String(terms.kind ?? "");
+  if (kind === BATCH_KIND) {
+    const lines = Array.isArray(terms.lines) ? (terms.lines as { kind?: unknown; terms?: Record<string, unknown> }[]) : [];
+    for (const l of lines) {
+      const why = lineRefusal(db, String(l.kind), { ...(l.terms ?? {}), kind: String(l.kind) }, on);
+      if (why) return why;
+    }
+    return null;
+  }
+  return lineRefusal(db, kind, terms, on);
+}

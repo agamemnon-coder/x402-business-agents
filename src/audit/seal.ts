@@ -6,7 +6,8 @@
 //
 // Nothing here imports the log, so src/audit/log.ts can seal while it appends, in the same transaction.
 
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
+import { secureRandomBytes, secureRandomHex } from "../crypto/random.js";
 import type { DB } from "../db/open.js";
 
 /** What a row holds in place of the sealed text. */
@@ -32,14 +33,14 @@ export const sealedHash = (sealed: Buffer): string => createHash("sha256").updat
 
 /** Seals `text` under `keyId` (a new key for the record when none is given) and stores the blob. Call inside the row's transaction. */
 export function sealText(db: DB, text: string, keyId: string | undefined, now: Date): ErasableRef {
-  const id = keyId === undefined ? `rec:${randomBytes(12).toString("hex")}` : checkKeyId(keyId);
+  const id = keyId === undefined ? `rec:${secureRandomHex(12)}` : checkKeyId(keyId);
   const at = now.toISOString();
   let key = (db.prepare("SELECT key FROM audit_blob_keys WHERE key_id = ?").get(id) as { key: string } | undefined)?.key;
   if (!key) {
-    key = randomBytes(32).toString("base64");
+    key = Buffer.from(secureRandomBytes(32)).toString("base64");
     db.prepare("INSERT INTO audit_blob_keys (key_id, key, created_at) VALUES (?, ?, ?)").run(id, key, at);
   }
-  const iv = randomBytes(12);
+  const iv = secureRandomBytes(12); // 96-bit random nonce, new for every text sealed
   const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "base64"), iv, { authTagLength: 16 });
   cipher.setAAD(AAD(id));
   const sealed = Buffer.concat([iv, cipher.update(text, "utf8"), cipher.final(), cipher.getAuthTag()]);

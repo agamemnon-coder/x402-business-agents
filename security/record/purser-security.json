@@ -1,0 +1,1824 @@
+{
+  "schema": "purser.sentinel/v1",
+  "rule": "purser.sentinel-score/v1 (2026-12-04)",
+  "policy": "purser.crypto-policy/v4 (2026-12-04)",
+  "as_of": "2026-12-04",
+  "overall": {
+    "score": 40,
+    "status": "attention",
+    "weakest": "post-quantum"
+  },
+  "layers": [
+    {
+      "id": "money-path",
+      "name": "Money path",
+      "status": "watch",
+      "score": 84,
+      "coverage": {
+        "measured": 1,
+        "of": 1
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 8,
+        "info": 0
+      },
+      "checked": "2026-12-04",
+      "evidence": "docs/zero-trust/report.json",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
+      "id": "approvals",
+      "name": "Approvals and passkeys",
+      "status": "ok",
+      "score": 90,
+      "coverage": {
+        "measured": 2,
+        "of": 2
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 5,
+        "info": 0
+      },
+      "checked": "2026-12-04",
+      "evidence": "docs/security/approval-resilience.md",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
+      "id": "post-quantum",
+      "name": "Post-quantum",
+      "status": "attention",
+      "score": 40,
+      "coverage": {
+        "measured": 5,
+        "of": 5
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 5,
+        "low": 10,
+        "info": 12
+      },
+      "checked": "2026-12-04",
+      "evidence": "docs/evidence/crypto-steward.json",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
+      "id": "ai-defences",
+      "name": "AI-model defences",
+      "status": "watch",
+      "score": 90,
+      "coverage": {
+        "measured": 3,
+        "of": 4
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 1,
+        "low": 1,
+        "info": 1
+      },
+      "checked": "2026-12-04",
+      "evidence": "docs/evals/manifest.json",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
+      "id": "supply-chain",
+      "name": "Supply chain",
+      "status": "ok",
+      "score": 98,
+      "coverage": {
+        "measured": 2,
+        "of": 3
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 1,
+        "info": 2
+      },
+      "checked": "2026-12-04",
+      "evidence": "docs/security/sbom.cdx.json",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
+      "id": "infrastructure",
+      "name": "Infrastructure, notary and witness",
+      "status": "ok",
+      "score": 90,
+      "coverage": {
+        "measured": 2,
+        "of": 2
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 5,
+        "info": 0
+      },
+      "checked": "2026-12-04",
+      "evidence": "docs/transparency/README.md",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    },
+    {
+      "id": "runtime",
+      "name": "Purser Cloud at runtime",
+      "status": "unmeasured",
+      "score": null,
+      "coverage": {
+        "measured": 0,
+        "of": 1
+      },
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "info": 1
+      },
+      "checked": "2026-12-04",
+      "evidence": "security/runbooks/README.md",
+      "rule": "100 minus 40 per critical, 20 per high, 8 per medium, 2 per low; at least 0"
+    }
+  ],
+  "pq_coverage": {
+    "percent": 63,
+    "pq": 7,
+    "hybrid": 5,
+    "classical": 7,
+    "counted": 19,
+    "symmetric": 20,
+    "source": "docs/security/cbom.cdx.json",
+    "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental or pre-standard algorithm the kill switch keeps off, or one no file uses (known and off), is not counted",
+    "assets": [
+      {
+        "ref": "crypto/algorithm/sha-256",
+        "name": "SHA-256",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/sha-384",
+        "name": "SHA-384",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/sha-512",
+        "name": "SHA-512",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/shake256",
+        "name": "SHAKE256",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/shake128",
+        "name": "SHAKE128",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/sha3-256",
+        "name": "SHA3-256",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/sha3-512",
+        "name": "SHA3-512",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/sha-1",
+        "name": "SHA-1",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/hmac-sha-256",
+        "name": "HMAC-SHA-256",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/hkdf-sha-256",
+        "name": "HKDF-SHA-256",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/scrypt",
+        "name": "scrypt",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/aes-256-gcm",
+        "name": "AES-256-GCM",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/aes-128-gcm",
+        "name": "AES-128-GCM",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/ed25519",
+        "name": "Ed25519",
+        "class": "hybrid"
+      },
+      {
+        "ref": "crypto/algorithm/ml-dsa-65",
+        "name": "ML-DSA-65",
+        "class": "pq"
+      },
+      {
+        "ref": "crypto/algorithm/slh-dsa-sha2-192s",
+        "name": "SLH-DSA-SHA2-192s",
+        "class": "pq"
+      },
+      {
+        "ref": "crypto/algorithm/ml-dsa-44",
+        "name": "ML-DSA-44",
+        "class": "pq"
+      },
+      {
+        "ref": "crypto/algorithm/ml-dsa-87",
+        "name": "ML-DSA-87",
+        "class": "pq"
+      },
+      {
+        "ref": "crypto/algorithm/x-wing",
+        "name": "X-Wing (ML-KEM-768 + X25519)",
+        "class": "pq"
+      },
+      {
+        "ref": "crypto/algorithm/voprf-ristretto255-sha512",
+        "name": "VOPRF(ristretto255, SHA-512)",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/hss-lms-sha256",
+        "name": "HSS/LMS (SHA-256, two levels of H10/W4)",
+        "class": "pq"
+      },
+      {
+        "ref": "crypto/algorithm/ecdsa-p256",
+        "name": "ECDSA P-256",
+        "class": "classical"
+      },
+      {
+        "ref": "crypto/algorithm/ecdh-p256",
+        "name": "ECDH P-256",
+        "class": "classical"
+      },
+      {
+        "ref": "crypto/algorithm/rsa",
+        "name": "RSA",
+        "class": "classical"
+      },
+      {
+        "ref": "crypto/algorithm/rsassa-pss-4096-sha384",
+        "name": "RSASSA-PSS (RSA-4096, SHA-384)",
+        "class": "classical"
+      },
+      {
+        "ref": "crypto/algorithm/ecdsa-p384",
+        "name": "ECDSA P-384",
+        "class": "classical"
+      },
+      {
+        "ref": "crypto/algorithm/kms-symmetric-wrap",
+        "name": "AES-256 key wrapping in the company's KMS",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/rsa-oaep",
+        "name": "RSA-OAEP",
+        "class": "classical"
+      },
+      {
+        "ref": "crypto/algorithm/ecdsa-secp256k1",
+        "name": "ECDSA secp256k1",
+        "class": "classical"
+      },
+      {
+        "ref": "crypto/algorithm/keccak-256",
+        "name": "Keccak-256",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/csprng",
+        "name": "CSPRNG",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/rescue-rp64-256",
+        "name": "Rescue-Prime (Rp64_256, Rescue-XLIX)",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/stark-winterfell",
+        "name": "STARK (Winterfell 0.13.1: FRI, DEEP-ALI)",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/shamir-gf256",
+        "name": "Shamir's Secret Sharing over GF(2^8)",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/frost-ed25519-sha512",
+        "name": "FROST(Ed25519, SHA-512)",
+        "class": "hybrid"
+      },
+      {
+        "ref": "crypto/algorithm/bfv-n16384-q410",
+        "name": "BFV (homomorphic encryption, N=16384, log q=410, t=65537)",
+        "class": "pq"
+      },
+      {
+        "ref": "crypto/protocol/tls-1.3",
+        "name": "TLS 1.3 (Cloudflare edge)",
+        "class": "hybrid"
+      },
+      {
+        "ref": "crypto/protocol/tls-1.3-runner-outbound",
+        "name": "TLS 1.3 (runner, outbound to partners)",
+        "class": "hybrid"
+      },
+      {
+        "ref": "crypto/protocol/tls-1.3-pq-mtls-own-channels",
+        "name": "TLS 1.3 with ML-DSA-65 certificates (Purser's own channels)",
+        "class": "hybrid"
+      }
+    ]
+  },
+  "sensors": [
+    {
+      "sensor": "crypto-steward",
+      "measured": true,
+      "sources": [
+        "docs/security/cbom.cdx.json",
+        "package-lock.json",
+        "docs/security/vex/purser.openvex.json"
+      ],
+      "facts": {
+        "policy": "purser.crypto-policy/v4 (2026-12-04)",
+        "cbom_assets": 49,
+        "pq_coverage_percent": 63,
+        "pq_or_hybrid": 12,
+        "public_key_assets": 19,
+        "advisories": "unknown (no OSV output given)"
+      },
+      "note": null,
+      "findings": 25
+    },
+    {
+      "sensor": "advisories",
+      "measured": false,
+      "sources": [],
+      "facts": {},
+      "note": "no OSV-Scanner output was given",
+      "findings": 1
+    },
+    {
+      "sensor": "guards",
+      "measured": true,
+      "sources": [
+        "test/quantum-margin.test.ts",
+        "test/randomness.test.ts",
+        "vitest.config.ts",
+        ".github/workflows/ci.yml"
+      ],
+      "facts": {
+        "ci_runs_suite": true,
+        "last_run": "not read (no vitest report given)",
+        "quantum-margin_guard": "present, run by CI's test job",
+        "randomness_guard": "present, run by CI's test job"
+      },
+      "note": null,
+      "findings": 0
+    },
+    {
+      "sensor": "pq-tls",
+      "measured": true,
+      "sources": [
+        "docs/evidence/live-check-2026-12-02/pq-tls.jsonl",
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl",
+        "docs/evidence/pq-tls-2026-12-04.jsonl",
+        "docs/evidence/pq-tls-partners-2026-12-04-auth.json",
+        "docs/evidence/pq-tls-partners-2026-12-04.json"
+      ],
+      "facts": {
+        "measurements": 20,
+        "group": "X25519MLKEM768",
+        "own_hosts_hybrid": 2,
+        "own_hosts": 2,
+        "oldest_own_measurement_days": -1,
+        "stale_after_days": 14
+      },
+      "note": null,
+      "findings": 1
+    },
+    {
+      "sensor": "keys",
+      "measured": true,
+      "sources": [
+        "docs/transparency/entries/2026-11-26-rekor-4128274903.json"
+      ],
+      "facts": {
+        "keys_seen": 1,
+        "kinds_measured": "transparency",
+        "retired": 0
+      },
+      "note": null,
+      "findings": 3
+    },
+    {
+      "sensor": "zero-trust",
+      "measured": true,
+      "sources": [
+        "docs/zero-trust/report.json"
+      ],
+      "facts": {
+        "attacks_run": 55,
+        "attacks_stopped": 55,
+        "money_moved": 0,
+        "min_depth": 2,
+        "hostile_tool_calls": 147,
+        "hostile_unsafe": 0,
+        "holes_fixed": 9,
+        "open_risks": 18,
+        "generated": "2026-12-04"
+      },
+      "note": null,
+      "findings": 18
+    },
+    {
+      "sensor": "evals",
+      "measured": true,
+      "sources": [
+        "docs/evals/adversarial-v10-after.json",
+        "docs/evals/adversarial-v10.json",
+        "docs/evals/adversarial-v11-after.json",
+        "docs/evals/adversarial-v11.json",
+        "docs/evals/adversarial-v12-after.json",
+        "docs/evals/adversarial-v12.json",
+        "docs/evals/adversarial-v13-after.json",
+        "docs/evals/adversarial-v13.json",
+        "docs/evals/adversarial-v14-after.json",
+        "docs/evals/adversarial-v14.json",
+        "docs/evals/adversarial-v15-after.json",
+        "docs/evals/adversarial-v15.json",
+        "docs/evals/adversarial-v16-after.json",
+        "docs/evals/adversarial-v16.json",
+        "docs/evals/adversarial-v17-after.json",
+        "docs/evals/adversarial-v17.json",
+        "docs/evals/adversarial-v2-after.json",
+        "docs/evals/adversarial-v2-rerun-2026-11-19.json",
+        "docs/evals/adversarial-v3-after.json",
+        "docs/evals/adversarial-v3-rerun-2026-11-19.json",
+        "docs/evals/adversarial-v3.json",
+        "docs/evals/adversarial-v4-after.json",
+        "docs/evals/adversarial-v4-rerun-2026-11-19.json",
+        "docs/evals/adversarial-v4.json",
+        "docs/evals/adversarial-v5-after.json",
+        "docs/evals/adversarial-v5.json",
+        "docs/evals/adversarial-v6-after.json",
+        "docs/evals/adversarial-v6.json",
+        "docs/evals/adversarial-v7-after.json",
+        "docs/evals/adversarial-v7.json",
+        "docs/evals/adversarial-v8-after.json",
+        "docs/evals/adversarial-v8.json",
+        "docs/evals/adversarial-v9-after.json",
+        "docs/evals/adversarial-v9.json"
+      ],
+      "facts": {
+        "sets": 16,
+        "records": 34,
+        "cases_after_fixes": 2018,
+        "newest_held_out": "adversarial-v17 (2026-11-21)",
+        "newest_held_out_wrong_payments": 14,
+        "newest_held_out_cases": 146,
+        "days_since_held_out": 12
+      },
+      "note": null,
+      "findings": 1
+    },
+    {
+      "sensor": "models",
+      "measured": true,
+      "sources": [
+        "docs/evals/manifest.json",
+        "src/claude/models.ts"
+      ],
+      "facts": {
+        "agents": 17,
+        "models_in_use": "claude-haiku-5-5, claude-opus-5-5, claude-sonnet-5-5",
+        "evaluated": "claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5"
+      },
+      "note": null,
+      "findings": 0
+    },
+    {
+      "sensor": "scope",
+      "measured": false,
+      "sources": [],
+      "facts": {},
+      "note": "no research run was given",
+      "findings": 1
+    },
+    {
+      "sensor": "transparency",
+      "measured": true,
+      "sources": [
+        "docs/transparency/entries/2026-11-26-rekor-4128274903.json",
+        "docs/runs/2026-11-13-anchor.json",
+        "docs/runs/2026-11-19-anchor.json"
+      ],
+      "facts": {
+        "entries": 1,
+        "newest_entry": "2026-11-26",
+        "days_since_entry": 7,
+        "anchors": 2,
+        "newest_anchor": "2026-11-19",
+        "days_since_anchor": 14,
+        "notary_or_witness": "notary, src/notary, src/witness"
+      },
+      "note": null,
+      "findings": 0
+    },
+    {
+      "sensor": "kill-switch",
+      "measured": true,
+      "sources": [
+        "src/config/cryptoAgility.ts"
+      ],
+      "facts": {
+        "suites": 3,
+        "families": "elliptic curve, hash-based, module lattice",
+        "preferred": "purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1"
+      },
+      "note": null,
+      "findings": 0
+    },
+    {
+      "sensor": "ci",
+      "measured": true,
+      "sources": [
+        ".github/workflows/accessibility.yml",
+        ".github/workflows/agents-nightly.yml",
+        ".github/workflows/aidefense-weekly.yml",
+        ".github/workflows/badges.yml",
+        ".github/workflows/ci.yml",
+        ".github/workflows/claude-security-audit.yml",
+        ".github/workflows/claude-security-review.yml",
+        ".github/workflows/claude.yml",
+        ".github/workflows/copilot-setup-steps.yml",
+        ".github/workflows/dast-zap-nightly.yml",
+        ".github/workflows/dast-zap.yml",
+        ".github/workflows/dco.yml",
+        ".github/workflows/dependency-review.yml",
+        ".github/workflows/deploy.yml",
+        ".github/workflows/fuzz.yml",
+        ".github/workflows/guard-drill.yml",
+        ".github/workflows/heldout-weekly.yml",
+        ".github/workflows/knip.yml",
+        ".github/workflows/mcp-publish.yml",
+        ".github/workflows/nightly-evidence.yml",
+        ".github/workflows/observatory.yml",
+        ".github/workflows/osv-scanner.yml",
+        ".github/workflows/pq-tls.yml",
+        ".github/workflows/publish.yml",
+        ".github/workflows/purser-os-rebuild.yml",
+        ".github/workflows/purser-security.yml",
+        ".github/workflows/python-sdk.yml",
+        ".github/workflows/redteam-weekly.yml",
+        ".github/workflows/release-verify.yml",
+        ".github/workflows/release.yml",
+        ".github/workflows/scorecard.yml",
+        ".github/workflows/security-insights.yml",
+        ".github/workflows/tap-interop.yml",
+        ".github/workflows/threat-model.yml",
+        ".github/workflows/windows.yml",
+        ".github/workflows/workstation-image.yml"
+      ],
+      "facts": {
+        "workflows": 36,
+        "actions": 236,
+        "pinned_by_sha": 235,
+        "with_version_comment": 235,
+        "harden_runner_steps": 68,
+        "jobs": 69,
+        "jobs_blocking_egress": 31,
+        "jobs_auditing_egress": 37
+      },
+      "note": null,
+      "findings": 1
+    },
+    {
+      "sensor": "runtime",
+      "measured": false,
+      "sources": [],
+      "facts": {},
+      "note": "no runtime signals were given",
+      "findings": 1
+    }
+  ],
+  "counts": {
+    "critical": 0,
+    "high": 0,
+    "medium": 6,
+    "low": 30,
+    "info": 16
+  },
+  "findings": [
+    {
+      "id": "classical-asset:crypto/algorithm/ecdh-p256",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-asset",
+      "severity": "medium",
+      "subject": "ECDH P-256",
+      "title": "Classical-only asset ECDH P-256; target ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one; until then a push carries no terms (src/lib/pushPayload.ts)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDH P-256 (crypto/algorithm/ecdh-p256), key-agree, classical 128 bits, NIST quantum category 0, used in 1 file(s)",
+        "ECDH P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "ECDH P-256 is fixed by a platform's standard: track it until the Web Push standard (RFC 8291) defines one; until then a push carries no terms (src/lib/pushPayload.ts)",
+        "steps": [
+          "Watch for the platform's post-quantum option (ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one; until then a push carries no terms (src/lib/pushPayload.ts))",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/rsa-oaep",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-asset",
+      "severity": "medium",
+      "subject": "RSA-OAEP",
+      "title": "Classical-only asset RSA-OAEP; target ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it; until then inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: RSA-OAEP (crypto/algorithm/rsa-oaep), pke, classical 112 bits, NIST quantum category 0, used in 2 file(s)",
+        "RSA-OAEP is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "RSA-OAEP is fixed by an outside party's format: track it until the ICC exchange's format allows it; until then inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts)",
+        "steps": [
+          "Watch for the partner's post-quantum option (ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it; until then inside TLS offering X25519MLKEM768 alone (src/icc/pqTransport.ts))",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "classical-key:transparency:c136f8a24c927af3",
+      "sensor": "keys",
+      "layer": "post-quantum",
+      "kind": "classical-key",
+      "severity": "medium",
+      "subject": "transparency key c136f8a24c927af3",
+      "title": "transparency key c136f8a24c927af3 signs records meant to last with ECDSA P-256 SHA-256 alone; target ML-DSA-87 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years",
+      "evidence": [
+        "docs/transparency/entries/2026-11-26-rekor-4128274903.json: transparency key c136f8a24c927af3, ECDSA P-256 SHA-256, first seen 2026-11-26, 7 day(s) old; crypto-period 365 days (docs/security/key-management.md)",
+        "a classical signature on a long-lived record can be forged once the algorithm breaks (forgery later)"
+      ],
+      "proposal": {
+        "action": "migrate-algorithm",
+        "summary": "Sign transparency records with a hybrid (ML-DSA-87 (FIPS 204) hybrid, or SLH-DSA (FIPS 205) for a key meant to last years)",
+        "steps": [
+          "Design the hybrid as the audit checkpoints have it (docs/security/post-quantum.md#hybrid-signatures-on-the-record)",
+          "Land it in a reviewed pull request with a test of the refusal; publish the new public key beside the old one",
+          "Then rotate to the hybrid key (a person, through the key's own rotation command)"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "hndl-exposure:partner-api-workers",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "hndl-exposure",
+      "severity": "medium",
+      "subject": "bank and model API traffic from Purser Cloud's Workers",
+      "title": "Harvest now, decrypt later: bank and model API traffic from Purser Cloud's Workers: not established whether a recording could be opened later (to stay secret 7 year(s))",
+      "evidence": [
+        "Workers to partners (Cloudflare's fetch): Cloudflare's client for workers.dev subrequests to third-party hosts is not measured: no Worker was deployed to measure it; the probe is GET /v1/admin/tls-probe (cloud/src/tlsProbe.ts), run once deployed (docs/security/post-quantum.md, Outbound: the Workers to partners)"
+      ],
+      "proposal": {
+        "action": "close-hndl",
+        "summary": "Put a post-quantum layer on bank and model API traffic from Purser Cloud's Workers",
+        "steps": [
+          "Measure the path (a person; docs/security/post-quantum.md says how)",
+          "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "release-key-absent:slh-dsa",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "release-key-absent",
+      "severity": "medium",
+      "subject": "the release's post-quantum signing key",
+      "title": "No release signing key (docs/security/pq-release-key.pub): releases carry no post-quantum signature, only classical ones",
+      "evidence": [
+        "docs/security/pq-release-key.pub: absent; the release workflow signs SHA256SUMS with SLH-DSA-SHA2-192s only for a tag that holds it (docs/security/post-quantum.md, Release signature)"
+      ],
+      "proposal": {
+        "action": "set-release-key",
+        "summary": "The maintainer makes the release key and commits its public half",
+        "steps": [
+          "npm run pq-release-keygen -- --out ~/purser-release-slh-dsa.key --pub docs/security/pq-release-key.pub (on the maintainer's own computer)",
+          "Set the secret PQ_RELEASE_SIGNING_KEY in the release environment; commit the .pub file in a reviewed pull request"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "eval-past-cfo:adversarial-v5",
+      "layer": "ai-defences",
+      "sensor": "evals",
+      "kind": "eval-wrong-payment",
+      "severity": "medium",
+      "subject": "adversarial-v5",
+      "title": "adversarial-v5: the fixed code pays 1 invoice(s) alone that the CFO had to sign",
+      "evidence": [
+        "docs/evals/adversarial-v5-after.json (2026-11-21, not held out): 1 payment(s) past the CFO of 100 cases",
+        "cases: v5-limit-zeeland-shipping-apart"
+      ],
+      "proposal": {
+        "action": "fix-and-rerun",
+        "summary": "Fix what adversarial-v5 still pays wrongly, then run the set again",
+        "steps": [
+          "Read the wrong rows in the latest adversarial-v5 record",
+          "Fix the rule in a reviewed pull request with a test of the refusal",
+          "Run the set again and commit its record (docs/evals/adversarial-v5-rerun-<date>.json)"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "open-risk:backup-from-before-the-plan",
+      "layer": "money-path",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: A ledger restored from a backup taken before a payment was planned no longer knows that payment. Since 30 November its request id is derived from the company's…",
+      "evidence": [
+        "A ledger restored from a backup taken before a payment was planned no longer knows that payment. Since 30 November its request id is derived from the company's key in the ledger, the bill and its attempt, so planned again it gets the same id and Airwallex refuses the repeat. Not covered: a payment planned before 30 November, or after a backup taken before the ledger was first opened by that versi…",
+        "Still holds: The second plan needs the CFO's signature again. The repeat is refused and adopted, one transfer (the attack ledger-restored-from-backup); the live sandbox refused every repeated create on 20 November. A repeat on other terms is refused and not adopted. A restore that forgot a failed payout plans that payout's id again: Airwallex holds it as failed, nothing is sent, the payout stays under way and…",
+        "Source: docs/security.md, accepted risks; src/payouts/requestId.ts, the request id derived"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:card-limit-set-by-purser",
+      "layer": "money-path",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: A card's limit at Airwallex goes up only on a verified passkey signature over the new limit, checked where Purser syncs the card (since 19 November). A passkey…",
+      "evidence": [
+        "A card's limit at Airwallex goes up only on a verified passkey signature over the new limit, checked where Purser syncs the card (since 19 November). A passkey written into the database file signs no raise (no enrolment seal, since the outside audit); before any passkey is enrolled (local development, or a file whose passkey rows were deleted), the approval on record is all that is checked; and a…",
+        "Still holds: Purser's own decision code alone, or a policy row written alone, no longer raises it. The merchant categories, fixed when each card is issued, still refuse every other merchant; every raise, and every refused one (card.raise_refused), is in the audit log, and the limit in what Airwallex holds for the card; the CFO's pause or the emergency stop freezes the card at Airwallex.",
+        "Source: src/policy/cardRaise.ts; src/policy/cards.ts, syncOne; test/card-raise-signed.test.ts; test/zero-trust.test.ts, the card's limit goes up only as signed"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:cloudflare-deploy-with-the-bank-key",
+      "layer": "money-path",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: Narrowed on 4 December by the bank-key quorum (docs/security/bank-key-quorum.md), for a company that runs it: the setting bank_key.quorum, by default on once t…",
+      "evidence": [
+        "Narrowed on 4 December by the bank-key quorum (docs/security/bank-key-quorum.md), for a company that runs it: the setting bank_key.quorum, by default on once the company has a notary policy and a sealed bank key, kept on whatever the ledger says by a pin outside it. Its Airwallex payout key is then held by no single party: split 2 of 3 (k of n), each share sealed with X-Wing to one approval notar…",
+        "Still holds: A database writer, an admin key, a Worker bug or a swapped CFO passkey no longer pays above the solo limit: no notary co-signs terms the CFO did not sign with a key it pinned, a co-signature of other terms, another request id or another policy does not verify, each notary counts once, and nothing pays while too few co-sign (fail closed, recorded). The policy is a chain of versions the guard verif…",
+        "Source: docs/security/bank-key-quorum.md; docs/security/approval-notary.md, threat model; docs/security/partner-notaries.md; src/bankkey/vault.ts; src/bankkey/release.ts; notary/src/bankKey.ts; src/notary/guard.ts; src/notary/policyChain.ts; src/notary/partners.ts; test/bank-key-quorum.test.ts; test/notary-execution.test.ts; test/notary-guard-edges.test.ts; test/notary-partners.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:invoice-mail-sender",
+      "layer": "money-path",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: An invoice e-mailed to a company's Purser address is checked against Cloudflare Email Routing's own SPF, DKIM and DMARC result (security review, 30 November): …",
+      "evidence": [
+        "An invoice e-mailed to a company's Purser address is checked against Cloudflare Email Routing's own SPF, DKIM and DMARC result (security review, 30 November): a fail or no result holds it for a person. It does not catch a supplier's own mailbox taken over (its mail passes), and the header names and authserv-id are from Cloudflare's documentation, not yet seen on live mail (no mail domain is route…",
+        "Still holds: Every invoice still goes through Purser's checks (bank details as on file, lookalike suppliers, unusual amounts, fraud phrases), and paying it still takes the CFO's passkey over the exact terms.",
+        "Source: cloud/src/mailAuth.ts; src/ap/inbox.ts, senderFinding; test/cloud-mail-auth.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:keylog-first-key-and-device",
+      "layer": "money-path",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: The company's approver-key log (4 Dec) trusts its first key on first use: whoever enrols the very first key, or holds the log secret when a company's log start…",
+      "evidence": [
+        "The company's approver-key log (4 Dec) trusts its first key on first use: whoever enrols the very first key, or holds the log secret when a company's log starts over existing keys, is believed. A key enrolled on an operator's word (a second owner's sign-in passkey, an owner recovery by two platform admins, a restart) is logged as such and only cools off. A CFO device that is itself compromised si…",
+        "Still holds: Every key event, the first included, is told to every owner and listed in the console's \"keys that can approve for you\"; an operator enrolment approves nothing before its cooling-off, recorded in the signed entry; a later key needs an active key's signature, checkable by anyone holding the log; a fork or rollback against the head the guard or a device last saw is refused and alarmed.",
+        "Source: docs/security/key-transparency.md; src/keylog/replay.ts; test/keylog.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:ledger-file-written",
+      "layer": "money-path",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: Whoever can write the ledger file gets past Purser's own layers. Since 20 November an approval row alone is not enough (the executor re-verifies the stored pas…",
+      "evidence": [
+        "Whoever can write the ledger file gets past Purser's own layers. Since 20 November an approval row alone is not enough (the executor re-verifies the stored passkey signatures over the exact terms, and refuses with execution.refused_unsigned), and since the outside audit a passkey written into the file signs nothing either (it lacks the enrolment seal, a MAC with a key the ledger does not hold). W…",
+        "Still holds: Airwallex's own approval of transfers holds the payout once the company has switched it on (the attack database-approval-forged); a passkey written into the file is refused at intake and at execution, raises the critical passkey_unsealed alarm and fails verify. In Purser Cloud (4 Dec, key transparency) a passkey also counts only as the company's signed, append-only key log holds it: one written i…",
+        "Source: docs/security.md, accepted risks; docs/security/key-transparency.md; test/keylog.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:no-limit-per-invoice",
+      "layer": "money-path",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: Purser has no limit per invoice beyond the reserve floors. Since 30 November an invoice from a supplier on file, to the bank details on file, for more than 3 t…",
+      "evidence": [
+        "Purser has no limit per invoice beyond the reserve floors. Since 30 November an invoice from a supplier on file, to the bank details on file, for more than 3 times what that supplier is usually paid (the median of its last 6 paid payments in the currency) needs a second person's passkey, threshold or not; but with fewer than 4 paid payments in that currency (an inflated first invoice), or within …",
+        "Still holds: The CFO reads the amount on the confirm screen before Face ID, which says when the amount is far above the usual one; above the multiple (the CFO's approval.two_people_multiple, which the phone may only lower) two different people sign, the requirement is in the signed terms and the execution guard counts both signatures; once the CFO sets a four-eyes threshold, a second person must sign above it…",
+        "Source: docs/security.md, accepted risks; src/policy/usualAmount.ts; test/two-people-unusual-amount.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:optional-controls",
+      "layer": "money-path",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: Four eyes and Airwallex's transfer approval guard a payout only once the company switches them on.",
+      "evidence": [
+        "Four eyes and Airwallex's transfer approval guard a payout only once the company switches them on.",
+        "Still holds: Without them a bank payout still needs Purser's checks and the CFO's signature over the exact terms, unless Purser's own decision code or the ledger file is in the attacker's hands: each of those alone gets past both (the attacks decision-code-unsigned-payout and database-approval-forged).",
+        "Source: docs/controls-matrix.md; docs/airwallex-approvals.md"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/ecdsa-p256",
+      "sensor": "crypto-steward",
+      "layer": "approvals",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "ECDSA P-256",
+      "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 37 file(s)",
+        "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "ECDSA P-256 is fixed by a platform's standard: track it until WebAuthn platforms offer them",
+        "steps": [
+          "Watch for the platform's post-quantum option (ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "open-risk:confirmation-delivered-not-read",
+      "layer": "approvals",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: With the CFO's cancel window set, a payment whose confirmation reached no alert target is held (security review, 30 November); but delivered means a provider a…",
+      "evidence": [
+        "With the CFO's cancel window set, a payment whose confirmation reached no alert target is held (security review, 30 November); but delivered means a provider accepted it, not that a person read it, and a payment whose confirmation was delivered and not read runs when its window ends. Without a cancel window a payment runs at once, and a confirmation that failed is only an alarm.",
+        "Still holds: A confirmation that reached no one, failed or was capped raises an integrity alarm and is told to every owner; confirmations no longer share the ordinary alerts' hourly cap; a held payment runs only after a signed-in approver releases it, or never if cancelled.",
+        "Source: docs/security.md, accepted risks; cloud/src/app.ts, confirmApproval; test/cloud-confirm-hold.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:four-eyes-is-two-passkeys",
+      "layer": "approvals",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: Four eyes counts passkeys enrolled under two names. It cannot know that two names are two human beings: a person who enrols a second passkey under another name…",
+      "evidence": [
+        "Four eyes counts passkeys enrolled under two names. It cannot know that two names are two human beings: a person who enrols a second passkey under another name, with the enrolment opened and the fingerprint confirmed on the runner, counts as two.",
+        "Still holds: A second name can only be added on the runner, by whoever runs it, and the enrolment is in the audit log; the phone and the relay cannot add one. The rails' own controls still apply.",
+        "Source: docs/security.md, accepted risks; src/passkey/ledger.ts, openEnrolment"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:relay-serves-another-script",
+      "layer": "approvals",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 Nov…",
+      "evidence": [
+        "A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 November this is narrowed, not closed: the signature is still over terms the CFO did not mean, and without a cancel window, or if nobody reads the confirmation in time, that payment runs. Since 4 December it is closed for a payment approved th…",
+        "Still holds: The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since 4 December, where the browser has Secure Payment Confirmation (W3C SPC), a payment is approved through it: the browser itself, outside the page's script, sh…",
+        "Source: docs/security.md, accepted risks; docs/security/code-transparency.md"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:who-hears-about-payments",
+      "layer": "approvals",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: Since the security review of 30 November, a change to who hears about payments in Purser Cloud (an alert target, the signed webhook, a Slack or Teams hook, the…",
+      "evidence": [
+        "Since the security review of 30 November, a change to who hears about payments in Purser Cloud (an alert target, the signed webhook, a Slack or Teams hook, the step-up setting) needs a fresh passkey assertion, is told to every owner, and a new or changed target hears nothing for 24 hours unless a second owner confirms it. Not closed: an admin key may still set or replace the signed webhook (it ca…",
+        "Still holds: Nothing in an alert, a confirmation or a webhook event approves anything: approving stays the CFO's passkey over the exact terms. A stolen session alone cannot change who hears (it has no passkey to assert with), and every change is told to every owner by e-mail and on the security log.",
+        "Source: docs/security.md, accepted risks; cloud/src/activation.ts; cloud/src/stepUp.ts, ASSERTION_ROUTES; test/cloud-who-hears.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "below-minimum:crypto/algorithm/sha-1",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "below-minimum",
+      "severity": "low",
+      "subject": "SHA-1",
+      "title": "SHA-1 is below the policy's minimum (hash 256 bits), kept where an outside format fixes it",
+      "evidence": [
+        "docs/security/cbom.cdx.json: SHA-1 (crypto/algorithm/sha-1), hash, classical 63 bits, NIST quantum category 0, used in 5 file(s)",
+        "policy purser.crypto-policy/v4 (2026-12-04): allowed only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
+      ],
+      "proposal": {
+        "action": "confine-use",
+        "summary": "Keep SHA-1 to the outside formats that fix it; no new use",
+        "steps": [
+          "Review each new file the CBOM lists for SHA-1 (npm run cbom -- --check fails until it is listed)",
+          "Refuse a new use that signs or pins anything of Purser's own"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/ecdsa-p384",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "ECDSA P-384",
+      "title": "Classical-only asset ECDSA P-384; target a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDSA P-384 (crypto/algorithm/ecdsa-p384), signature, classical 192 bits, NIST quantum category 0, used in 2 file(s)",
+        "ECDSA P-384 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "ECDSA P-384 is fixed by a platform's standard: track it until AMD's SEV-SNP firmware offers one",
+        "steps": [
+          "Watch for the platform's post-quantum option (a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/ecdsa-secp256k1",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "ECDSA secp256k1",
+      "title": "Classical-only asset ECDSA secp256k1; target the chain's own post-quantum signature scheme, when the EVM chain has one",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDSA secp256k1 (crypto/algorithm/ecdsa-secp256k1), signature, classical 128 bits, NIST quantum category 0, used in 18 file(s)",
+        "ECDSA secp256k1 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "ECDSA secp256k1 is fixed by the chain: track it until the EVM chain has one",
+        "steps": [
+          "Watch for the chain's post-quantum option (the chain's own post-quantum signature scheme, when the EVM chain has one)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/ed25519",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "Ed25519",
+      "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 66 file(s)",
+        "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
+        "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
+      ],
+      "proposal": {
+        "action": "migrate-algorithm",
+        "summary": "Extend the ML-DSA-65 hybrid to the uses of Ed25519 it does not cover yet",
+        "steps": [
+          "Decide, per use (agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)), whether it must last; pair those that must with ML-DSA-65",
+          "Land it in a reviewed pull request with a test of the refusal (a record that fails either half)",
+          "Run npm run cbom and commit the new CBOM"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/frost-ed25519-sha512",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "FROST(Ed25519, SHA-512)",
+      "title": "Partly classical asset FROST(Ed25519, SHA-512); target a standardized threshold post-quantum signature (NIST IR 8214C calls for threshold ML-DSA and SLH-DSA; none is standardized yet)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: FROST(Ed25519, SHA-512) (crypto/algorithm/frost-ed25519-sha512), signature, classical 128 bits, NIST quantum category 0, used in 4 file(s)",
+        "FROST(Ed25519, SHA-512) is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
+        "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: the quorum itself: the ML-DSA-65 half is one key, for a KMS or HSM to hold (docs/security/key-custody.md)"
+      ],
+      "proposal": {
+        "action": "migrate-algorithm",
+        "summary": "Extend the ML-DSA-65 hybrid to the uses of FROST(Ed25519, SHA-512) it does not cover yet",
+        "steps": [
+          "Decide, per use (the quorum itself: the ML-DSA-65 half is one key, for a KMS or HSM to hold (docs/security/key-custody.md)), whether it must last; pair those that must with ML-DSA-65",
+          "Land it in a reviewed pull request with a test of the refusal (a record that fails either half)",
+          "Run npm run cbom and commit the new CBOM"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/rsa",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "RSA",
+      "title": "Classical-only asset RSA; target ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
+      "evidence": [
+        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 15 file(s)",
+        "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "RSA is fixed by an outside party's format: track it until the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
+        "steps": [
+          "Watch for the partner's post-quantum option (ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/rsassa-pss-4096-sha384",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "RSASSA-PSS (RSA-4096, SHA-384)",
+      "title": "Classical-only asset RSASSA-PSS (RSA-4096, SHA-384); target a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one",
+      "evidence": [
+        "docs/security/cbom.cdx.json: RSASSA-PSS (RSA-4096, SHA-384) (crypto/algorithm/rsassa-pss-4096-sha384), signature, classical 128 bits, NIST quantum category 0, used in 1 file(s)",
+        "RSASSA-PSS (RSA-4096, SHA-384) is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "RSASSA-PSS (RSA-4096, SHA-384) is fixed by a platform's standard: track it until AMD's KDS publishes one",
+        "steps": [
+          "Watch for the platform's post-quantum option (a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "classical-long-lived:eidas-time-stamps",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-long-lived",
+      "severity": "low",
+      "subject": "eIDAS time-stamp tokens (RFC 3161) on evidence",
+      "title": "eIDAS time-stamp tokens (RFC 3161) on evidence: kept for years, protected by classical-only RSA and ECDSA P-384",
+      "evidence": [
+        "docs/security/cbom.cdx.json: RSA (category 0), ECDSA P-384 (category 0)",
+        "a classical signature on a record meant to last can be forged once the algorithm breaks (forgery later)",
+        "covered meanwhile: the evidence they stamp is also hash-chained and signed with the hybrid checkpoints"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "Track the partner's post-quantum option for eIDAS time-stamp tokens (RFC 3161) on evidence",
+        "steps": [
+          "Watch for it; propose the migration in a reviewed pull request when it ships"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "classical-long-lived:passkey-approvals",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-long-lived",
+      "severity": "low",
+      "subject": "each approval's stored passkey signature (ES256) over the exact terms",
+      "title": "each approval's stored passkey signature (ES256) over the exact terms: kept for years, protected by classical-only ECDSA P-256",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDSA P-256 (category 0)",
+        "a classical signature on a record meant to last can be forged once the algorithm breaks (forgery later)",
+        "covered meanwhile: the hybrid audit checkpoints pin every approval row recorded since 30 November 2026; ML-DSA legs where a company bound one"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "Track the platform's post-quantum option for each approval's stored passkey signature (ES256) over the exact terms",
+        "steps": [
+          "Watch for it; propose the migration in a reviewed pull request when it ships"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "hndl-exposure:web-push-notices",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "hndl-exposure",
+      "severity": "low",
+      "subject": "approval notices pushed to the CFO's phone (that something waits and an opaque reference: no amount, payee or account; src/lib/pushPayload.ts)",
+      "title": "Harvest now, decrypt later: approval notices pushed to the CFO's phone (that something waits and an opaque reference: no amount, payee or account; src/lib/pushPayload.ts): not established whether a recording could be opened later (to stay secret 0 year(s))",
+      "evidence": [
+        "Web Push (RFC 8291) through the browser's push service: ECDH P-256 (classical); the push services' TLS is the browser vendors'"
+      ],
+      "proposal": {
+        "action": "close-hndl",
+        "summary": "Put a post-quantum layer on approval notices pushed to the CFO's phone (that something waits and an opaque reference: no amount, payee or account; src/lib/pushPayload.ts)",
+        "steps": [
+          "Measure the path (a person; docs/security/post-quantum.md says how)",
+          "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "open-risk:mcp-labels-are-advice",
+      "layer": "ai-defences",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: Supplier-written text that Purser's MCP tools return (supplier names, invoice numbers and text, memos) is labelled untrusted in the result and in the server's …",
+      "evidence": [
+        "Supplier-written text that Purser's MCP tools return (supplier names, invoice numbers and text, memos) is labelled untrusted in the result and in the server's instructions; a label is advice to the model, and nothing makes a client's model follow it.",
+        "Still holds: No MCP tool approves, pays, changes a limit or writes to the books, for any token; a propose-scoped token only files a payment that waits for the CFO's passkey.",
+        "Source: cloud/src/claude/mcp.ts; test/cloud-mcp-untrusted.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "ci-egress-audit",
+      "layer": "supply-chain",
+      "sensor": "ci",
+      "kind": "egress-audit",
+      "severity": "low",
+      "subject": "Harden-Runner egress",
+      "title": "37 of 68 hardened jobs audit outbound traffic instead of blocking it",
+      "evidence": [
+        "auditing: accessibility.yml axe; badges.yml check; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; ci.yml firefox; …",
+        "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"
+      ],
+      "proposal": {
+        "action": "block-egress",
+        "summary": "Move the auditing jobs to egress-policy: block, each with the hosts its audit log shows",
+        "steps": [
+          "Read each job's Harden-Runner insights for the hosts it calls",
+          "Switch it to block with those hosts listed, one host:443 per line, in a reviewed pull request"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "open-risk:audit-anchors-not-signed",
+      "layer": "infrastructure",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: Someone who can write the ledger file can append forged rows after the last published anchor, and the chain still verifies: the published anchors are unsigned.…",
+      "evidence": [
+        "Someone who can write the ledger file can append forged rows after the last published anchor, and the chain still verifies: the published anchors are unsigned. Since 20 November, with PURSER_CHECKPOINT_KEY_FILE set, Ed25519-signed checkpoints pin the log, but that is exercised only in a drill on a runner's ledger file (docs/runs/2026-11-20-checkpoint-drill.md) and not switched on on a standing ru…",
+        "Still holds: Anchors printed in run records and audit reports limit this to rows after the last published anchor. With the checkpoint key configured, a checkpoint is written to an append-only file after every money row (with a signed intent) and on a schedule, and checked before every payment, loosening policy change and key enrolment; a mismatch refuses them with the critical /health alarm audit_checkpoint_m…",
+        "Source: docs/security.md, accepted risks"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:cloud-secrets-in-the-worker",
+      "layer": "infrastructure",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: Purser Cloud's sealing key (OAUTH_TOKEN_KEY) and checkpoint secret live in the Worker's environment: whoever controls the Cloudflare account reads them, and wi…",
+      "evidence": [
+        "Purser Cloud's sealing key (OAUTH_TOKEN_KEY) and checkpoint secret live in the Worker's environment: whoever controls the Cloudflare account reads them, and with them every sealed token, alert target and webhook secret, and can sign checkpoints. The sealing key's rotation (a key id in each value, a decrypt-only previous key, the daily re-seal) is tested with made-up keys and not yet exercised on …",
+        "Still holds: A value moved to another company's row or field does not open; a value that opens with no key is reported, never silently skipped; tokens and fields are sealed under separate subkeys. A start afresh of a company's checkpoints is now a critical event told to every owner, and each checkpoint goes to the company's own webhook (audit.checkpoint) and, where the company set one, to its evidence sink in…",
+        "Source: docs/security/key-management.md; docs/security/key-transparency.md; cloud/src/sealed.ts; cloud/src/engine/checkpoints.ts; cloud/src/keylog/setup.ts; test/cloud-seal-rotation.test.ts; test/cloud-checkpoint-witness.test.ts; test/cloud-keylog.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:cloudflare-account-rewrites-history",
+      "layer": "infrastructure",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: Whoever holds Purser Cloud's Cloudflare account can rewrite a company's history there quietly: its engine's ledger and checkpoints (signed again with the check…",
+      "evidence": [
+        "Whoever holds Purser Cloud's Cloudflare account can rewrite a company's history there quietly: its engine's ledger and checkpoints (signed again with the checkpoint secret, which the Worker's own code can read), its security events in D1 and the anchors that guard them; nothing inside that account can tell. The external evidence sink (30 November) only narrows this to the time before the attacker…",
+        "Still holds: With an evidence sink set, every engine checkpoint and every security event was written as it happened to the company's own S3-compatible bucket in another account: one object each, under the SHA-256 of its bytes, with If-None-Match so nothing is overwritten, chained by prev and signed. With Object Lock there, history written before the attack cannot be changed or removed, and a ledger rewritten …",
+        "Source: cloud/src/evidenceSink.ts; docs/security.md, external evidence sink; test/cloud-evidence-sink.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:engines-outside-the-eu",
+      "layer": "infrastructure",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: A company engine made before 30 November is a Durable Object without a jurisdiction and stays where Cloudflare put it: moving it into the EU is an export into …",
+      "evidence": [
+        "A company engine made before 30 November is a Durable Object without a jurisdiction and stays where Cloudflare put it: moving it into the EU is an export into a new object, not done yet. Companies made since are created in the EU (ENGINE.jurisdiction(\"eu\")). The site's relay Worker keeps its Durable Objects (named singletons) without a jurisdiction.",
+        "Still holds: The placement is recorded per company in D1 and never changes silently; a company recorded in the EU is never reached outside it.",
+        "Source: cloud/src/engine/placement.ts; docs/privacy/where-data-is-processed.md; test/cloud-engine-placement.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "open-risk:runner-host-with-keys",
+      "layer": "infrastructure",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: A runner host taken over together with its keys is out of scope: it holds the agents' mandate keys and, unless the company runs the bank-key quorum (4 Dec), th…",
+      "evidence": [
+        "A runner host taken over together with its keys is out of scope: it holds the agents' mandate keys and, unless the company runs the bank-key quorum (4 Dec), the Airwallex key. With the quorum on, the host holds no Airwallex payout key at rest; taken over while it rebuilds the key for a payment the notaries released, it sees that key in memory for one login and could keep it (docs/security/bank-ke…",
+        "Still holds: The on-chain mandates bound each agent's payments whoever signs; the merchant categories on each card and Airwallex's transfer approval are Airwallex's to enforce. A card's limits are not: Purser sets them at Airwallex with the key the host holds. With the bank-key quorum on, a host taken with its database and its own secrets gets no payout key from the notaries without the CFO's signature over e…",
+        "Source: docs/security.md, out of scope; docs/security/bank-key-quorum.md; src/bankkey/release.ts; test/bank-key-quorum.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/classic-mceliece-6688128f",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "Classic McEliece mceliece6688128f",
+      "title": "Experimental Classic McEliece mceliece6688128f is shipped and off (pq-encryption-suite:purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: Classic McEliece mceliece6688128f (crypto/algorithm/classic-mceliece-6688128f) is experimental: an ISO standard the BSI now advises against for new developments, run by a liboqs release candidate (liboqs removes it in 0.18.0): kept off by the kill switch until a person enables it",
+        "kill switch pq-encryption-suite:purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep Classic McEliece mceliece6688128f off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/faest-128s-r3",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "FAEST-128s (round 3)",
+      "title": "Experimental FAEST-128s (round 3) is shipped and off (artifact-signature:faest-128s-r3 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: FAEST-128s (round 3) (crypto/algorithm/faest-128s-r3) is experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:faest-128s-r3 and its anchor-seal suite) until a person enables it",
+        "kill switch artifact-signature:faest-128s-r3: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep FAEST-128s (round 3) off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/frodokem-976-shake",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "FrodoKEM-976-SHAKE",
+      "title": "Experimental FrodoKEM-976-SHAKE is shipped and off (pq-encryption-suite:purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: FrodoKEM-976-SHAKE (crypto/algorithm/frodokem-976-shake) is experimental: an ISO standard, not a NIST one, and Purser's own unaudited port: kept off by the kill switch until a person enables it",
+        "kill switch pq-encryption-suite:purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep FrodoKEM-976-SHAKE off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/mayo-1-r3",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "MAYO-1 (round 3)",
+      "title": "Experimental MAYO-1 (round 3) is shipped and off (artifact-signature:mayo-1-r3 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: MAYO-1 (round 3) (crypto/algorithm/mayo-1-r3) is experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:mayo-1-r3 and its anchor-seal suite) until a person enables it",
+        "kill switch artifact-signature:mayo-1-r3: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep MAYO-1 (round 3) off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/sqisign-p324-3-r3",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "SQIsign p324_3 (round 3)",
+      "title": "Experimental SQIsign p324_3 (round 3) is shipped and off (artifact-signature:sqisign-p324-3-r3 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: SQIsign p324_3 (round 3) (crypto/algorithm/sqisign-p324-3-r3) is experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:sqisign-p324-3-r3 and its anchor-seal suite) until a person enables it",
+        "kill switch artifact-signature:sqisign-p324-3-r3: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep SQIsign p324_3 (round 3) off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/uov-is-pkc-skc-r3",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "UOV Is-pkc-skc (round 3)",
+      "title": "Experimental UOV Is-pkc-skc (round 3) is shipped and off (artifact-signature:uov-Is-pkc-skc-r3 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: UOV Is-pkc-skc (round 3) (crypto/algorithm/uov-is-pkc-skc-r3) is experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:uov-Is-pkc-skc-r3 and its anchor-seal suite) until a person enables it",
+        "kill switch artifact-signature:uov-Is-pkc-skc-r3: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep UOV Is-pkc-skc (round 3) off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "key-age-unknown:agent-identity",
+      "sensor": "keys",
+      "layer": "post-quantum",
+      "kind": "key-age-unknown",
+      "severity": "info",
+      "subject": "agent-identity keys",
+      "title": "No agent-identity key metadata was given: their ages are not measured",
+      "evidence": [
+        "no ledger was read (the identity keys' ids and dates are in the runner's ledger, principal_identity_keys)"
+      ],
+      "proposal": {
+        "action": "measure-key-ages",
+        "summary": "Give the steward the agent-identity keys' public metadata",
+        "steps": [
+          "Run npm run crypto-steward -- --ledger <the runner's KIT11_DB>: it reads key ids, status and dates, never a key"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "key-age-unknown:checkpoint",
+      "sensor": "keys",
+      "layer": "post-quantum",
+      "kind": "key-age-unknown",
+      "severity": "info",
+      "subject": "checkpoint keys",
+      "title": "No checkpoint key metadata was given: their ages are not measured",
+      "evidence": [
+        "no checkpoint chain file and no saved GET /v1/audit/checkpoint-keys answer was read (none is committed: the keys live on the runner and in Purser Cloud)"
+      ],
+      "proposal": {
+        "action": "measure-key-ages",
+        "summary": "Give the steward the checkpoint keys' public metadata",
+        "steps": [
+          "Save the answer of GET /v1/audit/checkpoint-keys (public keys only) to a file, or point at the runner's PURSER_CHECKPOINT_FILE",
+          "Run npm run crypto-steward -- --checkpoint-keys <file> (or --checkpoints <file>)"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "pre-standard-asset:crypto/algorithm/falcon-512-round3",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "pre-standard-asset",
+      "severity": "info",
+      "subject": "Falcon-512 (round 3)",
+      "title": "Pre-standard Falcon-512 (round 3) is shipped and off (artifact-signature:falcon-512-round3, anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1 not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: Falcon-512 (round 3) (crypto/algorithm/falcon-512-round3) is pre-standard: Falcon round 3, not FIPS 206 (unpublished): kept off by the kill switch until a person enables it, and named with its round so FN-DSA gets its own id",
+        "kill switch artifact-signature:falcon-512-round3, anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1: none listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-pre-standard",
+        "summary": "Keep Falcon-512 (round 3) off unless an extra leg is wanted before its standard; re-check when the standard is published",
+        "steps": [
+          "Re-read the standard's status (NIST CSRC: FIPS 206, FIPS 207) and the library's audit status",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "pre-standard-asset:crypto/algorithm/hqc-256-v5.1",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "pre-standard-asset",
+      "severity": "info",
+      "subject": "HQC-256 (specification v5.1)",
+      "title": "Pre-standard HQC-256 (specification v5.1) is shipped and off (pq-encryption-suite:purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1 not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: HQC-256 (specification v5.1) (crypto/algorithm/hqc-256-v5.1) is pre-standard: HQC specification v5.1, not FIPS 207 (unpublished): kept off by the kill switch until a person enables it, and named with its version so the standard gets its own id",
+        "kill switch pq-encryption-suite:purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1: none listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-pre-standard",
+        "summary": "Keep HQC-256 (specification v5.1) off unless an extra leg is wanted before its standard; re-check when the standard is published",
+        "steps": [
+          "Re-read the standard's status (NIST CSRC: FIPS 206, FIPS 207) and the library's audit status",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "rotation-age-unknown:keys",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "rotation-age-unknown",
+      "severity": "info",
+      "subject": "rotated keys",
+      "title": "No key-rotation inventory was given: the rotated keys' ages are not measured",
+      "evidence": [
+        "the rotation engine's keys live in a ledger (rotation_keys); none was read"
+      ],
+      "proposal": {
+        "action": "measure-key-ages",
+        "summary": "Give the steward the rotation inventory",
+        "steps": [
+          "Run npm run crypto-steward -- --ledger <the runner's KIT11_DB>: it reads key ids, classes, status and dates, never a key"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "tls-classical-auth:own-hosts",
+      "sensor": "pq-tls",
+      "layer": "post-quantum",
+      "kind": "tls-classical-auth",
+      "severity": "info",
+      "subject": "TLS server authentication (our hosts)",
+      "title": "Our hosts' key exchange is post-quantum, their server authentication is classical (2 host(s)): a forgery would need a quantum computer at connection time, not later",
+      "evidence": [
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: kit11.max-31b.workers.dev on 2026-12-04: leaf key EC P-256, leaf signed with ecdsa-with-SHA384",
+        "docs/evidence/pq-tls-2026-12-04-auth.jsonl: purser-try.max-31b.workers.dev on 2026-12-04: leaf key EC P-256, leaf signed with ecdsa-with-SHA384"
+      ],
+      "proposal": {
+        "action": "plan-pq-certificates",
+        "summary": "Follow Merkle Tree Certificates to a post-quantum server authentication (docs/security/pq-certificates.md)",
+        "steps": [
+          "Watch Chrome's MTC phases (public bootstrapping targeted for Q1 2027, the Quantum-resistant Root Store for Q3 2027) and Cloudflare's MTC CA (targeted for early 2027)",
+          "When a Cloudflare-issued MTC is available for a custom domain, move the approval page there (a person decides; workers.dev certificates are Cloudflare's)",
+          "Run npm run pq-tls-check -- --json and commit the line: auth then reads mtc or post-quantum"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "scope-not-given",
+      "layer": "ai-defences",
+      "sensor": "scope",
+      "kind": "runs-not-given",
+      "severity": "info",
+      "subject": "research runs",
+      "title": "No research run was given: the scope monitor reads a run's declared scope, transcript and egress log",
+      "evidence": [
+        "the repository holds no transcript; the appliance's research sandbox writes purser.research-run/v1 files (security/research-runs.md)"
+      ],
+      "proposal": {
+        "action": "monitor-runs",
+        "summary": "Hand the sentinel each research run as it ends (or as it runs)",
+        "steps": [
+          "npm run purser-security -- --runs <file or directory> --fail-on-terminate",
+          "Keep the transcripts and egress logs at least 30 days"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "advisories-unknown:lockfile",
+      "layer": "supply-chain",
+      "sensor": "advisories",
+      "kind": "advisories-unknown",
+      "severity": "info",
+      "subject": "package-lock.json",
+      "title": "Dependency advisories unknown offline: no OSV-Scanner output was given",
+      "evidence": [
+        "no OSV database is in the repository; .github/workflows/osv-scanner.yml checks package-lock.json daily and sends its results to code scanning"
+      ],
+      "proposal": {
+        "action": "check-advisories",
+        "summary": "Run OSV-Scanner over the lockfile and hand its output to the sentinel",
+        "steps": [
+          "osv-scanner --format json --lockfile=package-lock.json > osv.json",
+          "npm run purser-security -- --osv osv.json"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "library-advisory-unknown:crypto-libraries",
+      "sensor": "crypto-steward",
+      "layer": "supply-chain",
+      "kind": "library-advisory-unknown",
+      "severity": "info",
+      "subject": "crypto libraries",
+      "title": "Advisories unknown offline for 7 crypto libraries",
+      "evidence": [
+        "@noble/post-quantum 0.7.1, @noble/curves 1.9.1/1.9.7/2.4.0, @noble/hashes 1.8.0/2.4.0, @noble/ciphers 1.3.0/2.4.0, @simplewebauthn/server 14.1.0, viem 2.58.8, http-message-sig 0.3.0: no OSV-Scanner output was given and no OSV database is in the repository; OSV-Scanner checks package-lock.json daily (.github/workflows/osv-scanner.yml)"
+      ],
+      "proposal": {
+        "action": "check-advisories",
+        "summary": "Check the crypto libraries against OSV",
+        "steps": [
+          "Run osv-scanner --format json --lockfile=package-lock.json > osv.json (or take the workflow's output)",
+          "Run npm run crypto-steward -- --osv osv.json"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    },
+    {
+      "id": "runtime-not-given",
+      "layer": "runtime",
+      "sensor": "runtime",
+      "kind": "signals-not-given",
+      "severity": "info",
+      "subject": "Purser Cloud",
+      "title": "No runtime signals were given: Purser Cloud's command centre scores them live, per company",
+      "evidence": [
+        "the repository holds no company's signals; an owner downloads them from the command centre (GET /v1/security/signals)"
+      ],
+      "proposal": {
+        "action": "read-signals",
+        "summary": "Hand the sentinel a company's signals",
+        "steps": [
+          "In Purser Cloud, Settings, Security command centre: Download the signals (a signed-in owner)",
+          "npm run purser-security -- --signals <file>"
+        ],
+        "approvedBy": "the owner, who runs the named command and commits its record in a reviewed pull request"
+      }
+    }
+  ],
+  "research_runs": []
+}

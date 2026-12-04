@@ -37,8 +37,10 @@ export const EXPORT_README = "Purser's sync format, purser.cloud-sync/v1: this t
   + "'company' names it and 'made_at' is when this file was made (UTC). 'batches' holds, in order, the documents (each invoice's file in base64, with its SHA-256), "
   + "then the suppliers, invoices, payments, transactions, the ledger's entries and the audit log; each ledger entry and each audit row is chained to the one before it by its hash. "
   + "Test company: made-up data, test money, a simulated bank; nothing real moved. The same records as a PDF a person reads: GET /v1/engine/export.pdf.";
-export const PAY_BODY_MAX_BYTES = 8_000;
-export const CREDENTIAL_MAX_BYTES = 4_096;
+/** 16 KB since 4 Dec: room for both signatures of a company with a post-quantum leg (an ML-DSA-87 leg alone is about 6.6 KB). */
+export const PAY_BODY_MAX_BYTES = 16_000;
+/** Room for a post-quantum passkey's assertion (4 Dec): an ML-DSA-87 signature alone is 6170 base64url characters. */
+export const CREDENTIAL_MAX_BYTES = 7_168;
 export const EXPORT_MAX_BYTES = 5_000_000;
 
 /** One more of something a test company may do only so often in its life; past the limit, a 429 a person can read. */
@@ -81,7 +83,7 @@ export const TRY_ENGINE_ROUTES = ["GET /v1/engine/samples", "POST /v1/engine/sam
   "GET /v1/engine/proposals/{id}/terms", "POST /v1/engine/proposals/{id}/pay", "POST /v1/engine/proposals/{id}/payout/simulate", "GET /v1/engine/export", "GET /v1/engine/export.pdf",
   "POST /v1/engine/invoices/{id}/clear", "POST /v1/engine/invoices/{id}/reject"] as const;
 
-const Pay = z.object({ terms: z.record(z.string(), z.unknown()), credential: z.record(z.string(), z.unknown()) }).strict();
+const Pay = z.object({ terms: z.record(z.string(), z.unknown()), credential: z.record(z.string(), z.unknown()), pq: z.record(z.string(), z.unknown()).optional() }).strict();
 
 export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): EngineRoute<C>[] {
   const { json, err } = kit;
@@ -124,14 +126,15 @@ export function tryEngineRoutes<C extends TryEngineCtx>(kit: EngineKit<C>): Engi
       const t = await e.terms(c.params[0]!);
       return t ? json(200, t) : err(404, "no proposal");
     }) },
-    { method: "POST", path: "/v1/engine/proposals/{id}/pay", summary: "Pay with your signature (a test company of the hands-on demo only; at most 8 KB, 30 a company): { terms, credential } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval. Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit.", need: "approve", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/proposals/{id}/pay", summary: "Pay with your signature (a test company of the hands-on demo only; at most 16 KB, 30 a company): { terms, credential, pq? } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval. Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit.", need: "approve", run: on(async (c, e) => {
       if (!isTryTenant(c.caller!.tenantId)) throw new AuthError(403, "only a test company of the hands-on demo pays through this route; approve pays at once elsewhere");
       const since = c.now.toISOString();
       const b = await kit.body(c, Pay, PAY_BODY_MAX_BYTES);
       if (JSON.stringify(b.credential).length > CREDENTIAL_MAX_BYTES) throw new BadRequest(`the credential is larger than ${CREDENTIAL_MAX_BYTES} bytes`);
       if (!(await e.proposal(c.params[0]!))) return err(404, "no proposal");
       await countFor(c, "trypay", PAYS_PER_COMPANY, `This test company has tried to pay ${PAYS_PER_COMPANY} times, its limit. Start a new one to try again.`);
-      const out = await e.paySigned(c.params[0]!, b.terms, b.credential);
+      if (b.pq !== undefined && JSON.stringify(b.pq).length > CREDENTIAL_MAX_BYTES) throw new BadRequest(`the post-quantum signature is larger than ${CREDENTIAL_MAX_BYTES} bytes`);
+      const out = await e.paySigned(c.params[0]!, b.terms, b.credential, b.pq);
       await tallyPay(c.env.sql, out, c.now);
       await stagePay(c.env.sql, c.caller!.tenantId, b.terms, out, c.now);
       if (!out) return err(404, "no proposal");

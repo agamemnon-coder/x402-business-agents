@@ -1,0 +1,167 @@
+# Purser OS Workstation: build the bootable container image (appliance/workstation/Containerfile, Fedora Silverblue 45's
+# bootc image pinned by digest), lint it with bootc's own checks, and, when started by hand with publish: true on the
+# default branch or a tag, sign it with the owner's sigstore key and push it to ghcr.io/agamemnon-coder/purser-os-workstation.
+# The image is too large to build in a development container (about 8 GB unpacked); this is where it is built.
+#
+# Hardening as the repository's other workflows: permissions {} at the top, each job asks for what it uses; every
+# action pinned by its full commit SHA; Harden-Runner blocking all egress but the listed hosts (Fedora's master mirror,
+# not the mirror list, so the hosts are known; quay.io for the base image; GitHub for the checkout, Node and
+# Firecracker's release; ghcr.io only in the publish job).
+#
+# Publishing needs: the repository secret WORKSTATION_SIGNING_KEY (a sigstore private key, made by the owner:
+# appliance/INSTALL.md, "Purser OS Workstation", W1) and its passphrase WORKSTATION_SIGNING_PASSPHRASE, and the public
+# half committed as appliance/workstation/keys/image-signing.pub. Without them the job refuses to publish.
+name: workstation-image
+
+on:
+  pull_request:
+    paths:
+      - "appliance/workstation/**"
+      - "appliance/pins/inputs.env"
+      - "appliance/mkosi.extra/usr/share/plymouth/**"
+      - ".github/workflows/workstation-image.yml"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Sign and push the image to ghcr.io (default branch or a tag only)"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: workstation-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            codeload.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            raw.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            quay.io:443
+            cdn01.quay.io:443
+            cdn02.quay.io:443
+            cdn03.quay.io:443
+            dl.fedoraproject.org:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Install and test the workstation's code
+        run: |
+          npm ci --ignore-scripts
+          npx vitest run test/purser-os-workstation.test.ts
+      - name: Bundle the programs
+        run: npx tsx appliance/workstation/scripts/bundle.ts
+      - name: Free disk space for an 8 GB image
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      # Only these two repositories, on dl.fedoraproject.org: the image's own repo files (fedora-repos keeps them in
+      # /usr/share/dnf5/repos.d, besides /etc/yum.repos.d) are hidden for the build, so dnf never asks for the mirror list
+      # (mirrors.fedoraproject.org), the Cisco openh264 repository or the updates archive, which the egress block refuses.
+      # A release's packages sit under .../x86_64/os/, the updates' under .../x86_64/.
+      # Signatures are checked (gpgcheck=1) against Fedora 45's key where fedora-gpg-keys installs it, /usr/share/pki/rpm-gpg
+      # (the -x86_64 name there is a link to -primary; /etc/pki/rpm-gpg is empty), as Fedora's own repo files do.
+      - name: Point dnf at Fedora's master mirror (known hosts for the egress block)
+        run: |
+          mkdir -p "$RUNNER_TEMP/repos" "$RUNNER_TEMP/no-repos"
+          for r in fedora updates; do
+            case $r in fedora) p=releases/45/Everything/x86_64/os ;; updates) p=updates/45/Everything/x86_64 ;; esac
+            printf '[%s]\nname=%s\nbaseurl=https://dl.fedoraproject.org/pub/fedora/linux/%s/\nenabled=1\ngpgcheck=1\nrepo_gpgcheck=0\ngpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary\n' "$r" "$r" "$p" > "$RUNNER_TEMP/repos/$r.repo"
+          done
+      - name: Build the image (podman, the full profile)
+        env:
+          VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('45.{0}', github.run_number) }}
+        run: |
+          podman build \
+            --volume "$RUNNER_TEMP/repos:/etc/yum.repos.d:ro,Z" \
+            --volume "$RUNNER_TEMP/no-repos:/usr/share/dnf5/repos.d:ro,Z" \
+            --build-arg "IMAGE_VERSION=$VERSION" \
+            -f appliance/workstation/Containerfile \
+            -t localhost/purser-os-workstation:ci appliance/
+      - name: Check what the image says about itself
+        run: |
+          podman run --rm --entrypoint /bin/sh localhost/purser-os-workstation:ci -c '
+            grep -q "^NAME=\"Purser OS Workstation\"" /usr/lib/os-release
+            test -x /usr/lib/purser/sandbox/bin/firecracker
+            test -f /usr/share/gnome-shell/extensions/purser@purser.os/schemas/gschemas.compiled
+            getenforce 2>/dev/null || true
+            bootc container lint'
+      - name: Save the image for the publish job
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: podman save --format oci-archive -o "$RUNNER_TEMP/purser-os-workstation.tar" localhost/purser-os-workstation:ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        with:
+          name: purser-os-workstation-oci
+          path: ${{ runner.temp }}/purser-os-workstation.tar
+          retention-days: 1
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # push the image to this repository's package
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: appliance/workstation/keys
+      - name: Refuse without the owner's signing key
+        env:
+          KEY: ${{ secrets.WORKSTATION_SIGNING_KEY }}
+        run: |
+          test -n "$KEY" || { echo "::error::WORKSTATION_SIGNING_KEY is not set: nothing is published unsigned"; exit 1; }
+          test -f appliance/workstation/keys/image-signing.pub || { echo "::error::appliance/workstation/keys/image-signing.pub is missing: devices could not verify the image"; exit 1; }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: purser-os-workstation-oci
+          path: ${{ runner.temp }}
+      - name: Sign with the owner's sigstore key and push (podman, sigstore attachments)
+        env:
+          KEY: ${{ secrets.WORKSTATION_SIGNING_KEY }}
+          PASS: ${{ secrets.WORKSTATION_SIGNING_PASSPHRASE }}
+          TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'latest' }}
+        run: |
+          umask 077
+          printf '%s' "$KEY" > "$RUNNER_TEMP/k"; printf '%s' "$PASS" > "$RUNNER_TEMP/p"
+          trap 'rm -f "$RUNNER_TEMP/k" "$RUNNER_TEMP/p"' EXIT
+          printf '%s' "$TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          mkdir -p "$HOME/.config/containers/registries.d"
+          printf 'docker:\n  ghcr.io/agamemnon-coder/purser-os-workstation:\n    use-sigstore-attachments: true\n' > "$HOME/.config/containers/registries.d/purser.yaml"
+          podman load -i "$RUNNER_TEMP/purser-os-workstation.tar"
+          podman push --sign-by-sigstore-private-key "$RUNNER_TEMP/k" --sign-passphrase-file "$RUNNER_TEMP/p" \
+            localhost/purser-os-workstation:ci "docker://ghcr.io/agamemnon-coder/purser-os-workstation:$TAG"

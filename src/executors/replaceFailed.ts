@@ -33,6 +33,7 @@ import { signedTerms, unsignedRefusal } from "../policy/approvals.js";
 import { auditChainRefusal } from "../audit/intact.js";
 import { checkpointRefusal } from "../audit/checkpointer.js";
 import { approvalSignatureRefusal } from "../policy/signedApproval.js";
+import { notaryRefusal } from "../notary/guard.js";
 import { hubGateRefusal } from "../hub/gate.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 import { refuseIfInAwxBatch } from "../policy/awxBatchLink.js";
@@ -81,7 +82,8 @@ function guardRefusal(db: DB, rail: unknown, proposalId: string, t: Terms, now: 
   if (tampered) return tampered;
   const unanchored = checkpointRefusal(db, "payment", now);
   if (unanchored) return unanchored;
-  const unsigned = approvalSignatureRefusal(db, proposalId);
+  // 4 Dec: each notary co-signs one payout per terms; above the first notary tier a replacement is a person's decision.
+  const unsigned = approvalSignatureRefusal(db, proposalId) ?? notaryRefusal(db, proposalId, now, { replacement: true });
   if (unsigned) return unsignedRefusal(unsigned);
   const p = db.prepare("SELECT proposal_id, kind, terms_json, terms_sha256, created_by, status FROM proposals WHERE proposal_id = ?").get(proposalId) as Parameters<typeof hubGateRefusal>[1];
   const hub = hubGateRefusal(db, p, now);

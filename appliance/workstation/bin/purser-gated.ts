@@ -1,0 +1,58 @@
+// purser-gated (system service, user purser-gate): the operator's gate for outward actions, the holder of the outward
+// tokens and the signer of the audit log (gated.ts). Socket /run/purser-gate/gate.sock (group purser-desktop, 0660).
+import { appendFileSync, readFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { z } from "zod";
+import { OperatorKey } from "../../shell/src/auth.js";
+import { type HybridKeys, newHybridKeys } from "../../shell/src/admin.js";
+import { createAudit } from "../src/audit.js";
+import { readLine } from "../src/broker.js";
+import { createGated, type Outward } from "../src/gated.js";
+import { askSocket, credential, proxiedHttp, readJson, writeAtomic } from "../src/io.js";
+import { dispatch } from "../src/releases.js";
+import { confirm, newDraft, publish } from "../src/socials.js";
+import { spawnSync } from "node:child_process";
+
+const ETC = "/etc/purser/workstation", VAR = "/var/lib/purser-gate";
+if (process.argv.includes("--new-audit-key")) { process.stdout.write(JSON.stringify(newHybridKeys())); process.exit(0); }
+const keys = JSON.parse(credential("purser-audit-key") ?? "null") as HybridKeys;
+const logFile = `${VAR}/audit.jsonl`;
+let start: string[];
+try { start = readFileSync(logFile, "utf8").split("\n").filter(Boolean); } catch { start = []; }
+const audit = createAudit(keys, { start, write: (l) => appendFileSync(logFile, `${l}\n`, { mode: 0o640 }), secrets: () => [credential("purser-github-dispatch") ?? "", credential("purser-linkedin") ?? ""] });
+const words = readJson<{ phrase?: [string, string, string] }>(`${ETC}/phrase.json`, {}).phrase ?? ["purser", "vault", "phrase"];
+const repo = readJson<{ github?: { repo?: string } }>(`${ETC}/repo.json`, {}).github?.repo ?? "agamemnon-coder/x402-business-agents";
+const sys = (args: string[]) => { const r = spawnSync("systemctl", args, { encoding: "utf8", timeout: 60_000 }); if (r.status !== 0) throw new Error(`systemctl ${args[0]} failed`); };
+
+const gated = createGated({
+  state: () => ({ pinRecord: (() => { try { return readFileSync(`${ETC}/operator-pin`, "utf8"); } catch { return null; } })(), key: OperatorKey.safeParse(readJson(`${ETC}/operator-key.json`, null)).data ?? null, lockout: z.object({ failures: z.number(), lockouts: z.number(), locked_until: z.number() }).catch({ failures: 0, lockouts: 0, locked_until: 0 }).parse(readJson(`${VAR}/lockout.json`, null)) }),
+  saveLockout: (l) => writeAtomic(`${VAR}/lockout.json`, JSON.stringify(l)),
+  prompt: (p) => askSocket("/run/purser-vault-prompt/prompt.sock", p, 180_000),
+  phrase: words,
+  audit,
+  execute: async (a: Outward, content) => {
+    switch (a.kind) {
+      case "release.dispatch": case "release.publish": case "release.publish_dry_run": {
+        const t = credential("purser-github-dispatch"); if (!t) throw new Error("no dispatch token is sealed");
+        return { summary: await dispatch(proxiedHttp, repo, t, a.kind, a.tag) };
+      }
+      case "social.publish": {
+        if (!content) throw new Error("no post text");
+        const r = await publish(confirm(newDraft(content.text, content.visual as never)), { http: proxiedHttp, token: credential("purser-linkedin"), author: readJson<{ author?: string }>(`${ETC}/linkedin.json`, {}).author ?? null });
+        if (!r.ok) throw new Error(r.reason);
+        return { summary: r.detail, data: { via: r.via, url: r.url } };
+      }
+      case "defense.scan": sys(["start", "--no-block", `purser-defense@${a.target}.service`]); return { summary: `Defense scan of ${a.target} started in the sandbox` };
+      case "kb.sync": return { summary: "confirmed; purser-desk pushes the notes" };
+      case "settings.seal_secret": {
+        const r = spawnSync("systemd-creds", ["encrypt", "--with-key=host+tpm2", `--name=${a.name}`, "-", `/etc/credstore.encrypted/${a.name}.cred`], { input: a.value, encoding: "utf8", timeout: 30_000 });
+        if (r.status !== 0) throw new Error("systemd-creds refused");
+        return { summary: `${a.name} sealed to the TPM` };
+      }
+      case "role.switch": writeAtomic(`${VAR}/role.json`, JSON.stringify({ role: a.role }), 0o644); return { summary: `role ${a.role}` };
+      case "update.rollback": sys(["start", "purser-update-rollback.service"]); return { summary: "rollback staged for the next restart" };
+      default: throw new Error(`${a.kind} is not an outward action`);
+    }
+  },
+});
+createServer((s) => { void readLine(s, 64 * 1024, 200_000).then(async (line) => s.end(`${JSON.stringify(line === null ? { ok: false, code: "too_large" } : await gated.handle(line))}\n`)); }).listen(process.env.LISTEN_FDS === "1" ? { fd: 3 } : "/run/purser-gate/gate.sock");

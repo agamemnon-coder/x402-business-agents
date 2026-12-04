@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+# WireGuard + Rosenpass to notary N1: the WireGuard PSK is renewed by Rosenpass's post-quantum key exchange.
+[Unit]
+Description=Purser tunnel to N1 (WireGuard with a Rosenpass PSK)
+Requires=purser-network.service
+After=network-online.target purser-network.service
+Wants=network-online.target
+ConditionPathExists=/etc/purser/network/tunnel.conf
+
+[Service]
+ExecStart=/usr/libexec/purser/purser-tunnel up
+ExecStartPost=/usr/libexec/purser/purser-tunnel address
+Restart=on-failure
+RestartSec=10
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+SystemCallArchitectures=native
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

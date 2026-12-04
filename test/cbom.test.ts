@@ -1,5 +1,5 @@
-// The Cryptography Bill of Materials (docs/security/cbom.cdx.json, CycloneDX 1.6; npm run cbom, scripts/cbom.ts) cannot
-// go stale: this test greps the product code (src, cloud/src, worker/src; generated *.gen.ts copies aside) for every
+// The Cryptography Bill of Materials (docs/security/cbom.cdx.json, CycloneDX 1.7; npm run cbom, scripts/cbom.ts) cannot
+// go stale: this test greps the product code (src, cloud/src, worker/src, notary/src, pq-authenticator/src; generated *.gen.ts copies aside) for every
 // cryptographic primitive it imports or calls (node:crypto, WebCrypto algorithm names, the noble and viem imports), with
 // its own list of what each token means, and holds the CBOM to it: every primitive found is an asset there, and every
 // file that uses it is among that asset's occurrences. A token this test does not know fails it, so a new algorithm
@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCbom, CBOM_PATH, SCAN_ROOTS } from "../scripts/cbom.js";
 
-interface Component { name: string; "bom-ref": string; cryptoProperties: { assetType: string; algorithmProperties?: { nistQuantumSecurityLevel?: number } }; evidence?: { occurrences?: { location: string }[] }; properties?: { name: string; value: string }[] }
+interface Component { name: string; "bom-ref": string; cryptoProperties: { assetType: string; algorithmProperties?: { nistQuantumSecurityLevel?: number; curve?: string; ellipticCurve?: string; algorithmFamily?: string }; protocolProperties?: { cipherSuites?: { tlsGroups?: string[] }[] } }; evidence?: { occurrences?: { location: string }[] }; properties?: { name: string; value: string }[] }
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {
@@ -18,12 +18,21 @@ function files(dir: string): string[] {
   });
 }
 
-/** Token (regex over the source) → the asset it means, or a function of the match. Independent of scripts/cbom.ts. */
-const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/createHash\("([a-z0-9-]+)"/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!] ?? `unknown hash ${m[1]}`],
+/** @noble/post-quantum's modules: the asset each import means (ml-dsa.js: none by itself, the parameter set's name does). */
+const PQ_MODULES = new Map<string, string | null>([["/ml-dsa.js", null], ["/slh-dsa.js", "SLH-DSA-SHA2-192s"], ["/hybrid.js", "X-Wing (ML-KEM-768 + X25519)"], ["/falcon.js", "Falcon-512 (round 3)"]]);
+
+/**
+ * Token (regex over the source) → the asset it means, or a function of the match; null: the token alone names no asset
+ * (another token in the same file does). Independent of scripts/cbom.ts.
+ */
+const TOKENS: [RegExp, (m: RegExpMatchArray) => string | null][] = [
+  [/createHash\("([a-z0-9-]+)"/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512", shake256: "SHAKE256", shake128: "SHAKE128" })[m[1]!] ?? `unknown hash ${m[1]}`],
+  [/"ecdsa-p256-sha256"/g, () => "ECDSA P-256"],
   [/createHmac\("([a-z0-9-]+)"/g, (m) => (m[1] === "sha256" ? "HMAC-SHA-256" : `unknown HMAC ${m[1]}`)],
   [/create(?:Cipheriv|Decipheriv)\("([a-z0-9-]+)"/g, (m) => (m[1] === "aes-256-gcm" ? "AES-256-GCM" : `unknown cipher ${m[1]}`)],
   [/hkdf(?:Sync)?\("([a-z0-9]+)"/g, (m) => (m[1] === "sha256" ? "HKDF-SHA-256" : `unknown HKDF ${m[1]}`)],
+  // SHA-3 (FIPS 202) by its node:crypto name: the hashes an evidence record (src/ers/ers.ts) may be renewed onto.
+  [/"(sha3-[0-9]+)"/g, (m) => ({ "sha3-256": "SHA3-256", "sha3-512": "SHA3-512" })[m[1]!] ?? `unknown hash ${m[1]}`],
   [/generateKeyPair(?:Sync)?\("([a-z0-9-]+)"/g, (m) => ({ ed25519: "Ed25519", ec: "ECDSA P-256", rsa: "RSA" })[m[1]!] ?? `unknown key type ${m[1]}`],
   [/digest\("(SHA-[0-9]+)"/g, (m) => m[1]!],
   [/"(sha1|sha384|sha512)"/g, (m) => ({ sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!]!],
@@ -32,11 +41,26 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/namedCurve: "([A-Za-z0-9-]+)"/g, (m) => (m[1] === "P-256" || m[1] === "prime256v1" ? "ECDSA P-256" : `unknown curve ${m[1]}`)],
   [/"(?:Ed25519|ed25519)"/g, () => "Ed25519"],
   [/"rsa"/g, () => "RSA"],
-  [/from "@noble\/post-quantum\/ml-dsa\.js"|import\("@noble\/post-quantum\/ml-dsa\.js"\)/g, () => "ML-DSA-65"],
-  [/from "@noble\/([a-z-]+)[^"]*"/g, (m) => (m[1] === "post-quantum" ? "ML-DSA-65" : `unknown noble ${m[1]}`)],
+  // ML-DSA by the parameter set the file names (since 4 Dec 2026 src/witness/tlog.ts imports the module for ML-DSA-44
+  // alone): the import itself names none.
+  [/\bml_dsa(44|65|87)\b/g, (m) => `ML-DSA-${m[1]}`],
+  [/@noble\/post-quantum\/slh-dsa\.js/g, () => "SLH-DSA-SHA2-192s"],
+  // @noble/curves' ed25519 module holds several curves: what a file imports from it names the asset.
+  [/import \{([^}]*)\} from "@noble\/curves\/ed25519\.js"/g, (m) => (/\bed25519\b/.test(m[1]!) ? "Ed25519" : /\bristretto255\b/.test(m[1]!) ? "VOPRF(ristretto255, SHA-512)" : /\bx25519\b/.test(m[1]!) ? "X25519" : null)],
+  // An ML-DSA key's OID (RFC 9881) in quotes: where a raw key becomes an SPKI, to fingerprint it or to hand it to the
+  // platform's own ML-DSA as the second verifier (src/crypto/pqVerify.ts).
+  [/"2\.16\.840\.1\.101\.3\.4\.3\.(17|18|19)"/g, (m) => ({ "17": "ML-DSA-44", "18": "ML-DSA-65", "19": "ML-DSA-87" })[m[1]!]!],
+  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? (m[2] === "/ed25519.js" ? null : `unknown curve module ${m[2]}`) : m[0].includes("@noble/hashes/scrypt") ? "scrypt" : `unknown noble ${m[1]}`)],
+  [/\bFRODOKEM_976_SHAKE\b/g, () => "FrodoKEM-976-SHAKE"],
+  // Pre-standard (4 Dec 2026): HQC of the specification v5.1 by its library, Falcon round 3 by its module (above).
+  [/"@webpqc\/hqc"/g, () => "HQC-256 (specification v5.1)"],
   [/\bkeccak256\b/g, () => "Keccak-256"],
+  // RFC 9497's OPRF over the ristretto255 group (src/fraudintel/voprf.ts): the group's name in the code.
+  [/\bristretto255\b/g, () => "VOPRF(ristretto255, SHA-512)"],
   [/\b(?:privateKeyToAccount|signTypedData|recoverTypedDataAddress|secp256k1)\b/g, () => "ECDSA secp256k1"],
   [/\b(?:randomBytes|getRandomValues|randomUUID)\b/g, () => "CSPRNG"],
+  // Homomorphic encryption (4 Dec; src/fhe/): Microsoft SEAL's BFV through node-seal, the FHE prototype's only scheme.
+  [/"node-seal(?:\/[a-z]+)?"/g, () => "BFV (homomorphic encryption, N=16384, log q=410, t=65537)"],
 ];
 
 const root = new URL("..", import.meta.url).pathname;
@@ -47,6 +71,7 @@ for (const dir of SCAN_ROOTS) {
     const text = readFileSync(f, "utf8");
     for (const [re, name] of TOKENS) for (const m of text.matchAll(re)) {
       const n = name(m);
+      if (n === null) continue;
       if (!found.has(n)) found.set(n, new Set());
       found.get(n)!.add(rel);
     }
@@ -56,9 +81,25 @@ for (const dir of SCAN_ROOTS) {
 describe("the Cryptography Bill of Materials", () => {
   const committed = JSON.parse(readFileSync(join(root, CBOM_PATH), "utf8")) as { bomFormat: string; specVersion: string; components: Component[] };
 
-  it("is CycloneDX 1.6, and the committed file is what npm run cbom generates now", () => {
-    expect(committed).toMatchObject({ bomFormat: "CycloneDX", specVersion: "1.6" });
+  it("is CycloneDX 1.7, and the committed file is what npm run cbom generates now", () => {
+    expect(committed).toMatchObject({ bomFormat: "CycloneDX", specVersion: "1.7" });
     expect(`${JSON.stringify(buildCbom(), null, 2)}\n`).toBe(readFileSync(join(root, CBOM_PATH), "utf8"));
+  });
+
+  it("uses CycloneDX 1.7's crypto fields: ellipticCurve and algorithmFamily from its enums, never the deprecated curve", () => {
+    // Copied from https://cyclonedx.org/schema/cryptography-defs.schema.json (1.7): the values this file may use.
+    const curves = ["nist/P-256", "nist/P-384", "other/Ed25519", "other/Curve25519", "secg/secp256k1", "x962/prime256v1"];
+    const families = ["AES", "ECDH", "ECDSA", "EdDSA", "HKDF", "HMAC", "ML-DSA", "ML-KEM", "RSAES-OAEP", "RSASSA-PKCS1", "SHA-1", "SHA-2", "SHA-3", "SLH-DSA"];
+    for (const c of committed.components) {
+      const a = c.cryptoProperties.algorithmProperties;
+      expect({ c: c.name, curve: a?.curve }).toEqual({ c: c.name, curve: undefined });
+      if (a?.ellipticCurve !== undefined) expect({ c: c.name, ok: curves.includes(a.ellipticCurve) }).toEqual({ c: c.name, ok: true });
+      if (a?.algorithmFamily !== undefined) expect({ c: c.name, ok: families.includes(a.algorithmFamily) }).toEqual({ c: c.name, ok: true });
+    }
+    const by = (n: string) => committed.components.find((c) => c.name === n)!.cryptoProperties.algorithmProperties!;
+    expect([by("Ed25519").ellipticCurve, by("ECDSA P-256").ellipticCurve, by("ML-DSA-87").algorithmFamily]).toEqual(["other/Ed25519", "nist/P-256", "ML-DSA"]);
+    const tls = committed.components.find((c) => c.name === "TLS 1.3 (Cloudflare edge)")!;
+    expect(tls.cryptoProperties.protocolProperties!.cipherSuites!.every((s) => s.tlsGroups?.includes("X25519MLKEM768"))).toBe(true);
   });
 
   it("knows every cryptographic token the code uses (none unknown)", () => {

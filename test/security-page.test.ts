@@ -9,11 +9,16 @@ import { describe, expect, it } from "vitest";
 import { committedWall } from "../src/redesign/evidenceWall.js";
 import { evidenceWall } from "../src/redesign/evidenceWallData.js";
 import { ARCH_BOUNDARIES, ARCH_CSS, ARCH_LAYERS, archFiles, archHtml } from "../src/redesign/securityArch.js";
-import { EVIDENCE_CSS, evidenceItems, formalModel, itemHref, mutation, securityEvidence, wallTile } from "../src/redesign/securityEvidence.js";
+import { EVIDENCE_CSS, evidenceItems, formalModel, itemHref, mutation, securityEvidence, vex as vexFigures, wallTile } from "../src/redesign/securityEvidence.js";
 import { securityPage } from "../src/redesign/security.js";
+import { MARK_ART_CSS, SITE_HERO_CSS, pqFacts, securityLayers, siteFigureHtml } from "../src/redesign/securityHero.js";
+import { ADVISORY_NEW, DEFENCES_CSS, otherClassical, quoteOk, reportTimeline, securityDefences, stillClassical } from "../src/redesign/securityDefences.js";
+import { countOf, esc, icon } from "../src/redesign/ui.js";
+import { FACTS as ROOT_FACTS } from "../scripts/page-heroes/root.js";
 import { buildPages } from "../src/relay/assets.js";
 import { pageResponse, type Pages } from "../worker/src/core.js";
 import { scriptBlocks } from "./support/scriptBlocks.js";
+import { cardsData, globeAlt, SECURITY_VISUALS } from "../src/redesign/securityVisuals.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const json = <T>(p: string) => JSON.parse(read(p)) as T;
@@ -176,8 +181,13 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     const broken = structuredClone(rec) as unknown as NonNullable<Parameters<typeof mutation>[0]>;
     broken.groups!.terms!.left_after = [];
     expect(() => mutation(broken)).toThrow(/group terms left 1 mutants but classes 0/);
-    const vex = json<{ statements: { status: string }[] }>("docs/security/vex/purser.openvex.json").statements.filter((s) => s.status !== "fixed").length;
-    expect(byId["e-scan"]!.note).toContain(`its ${vex} findings are in CI tooling and test fixtures`);
+    const open = json<{ statements: { status: string; justification?: string }[] }>("docs/security/vex/purser.openvex.json").statements.filter((s) => s.status !== "fixed");
+    // Since 4 December one open statement is an informational notice on a compile-time macro under a product lockfile
+    // (RUSTSEC-2026-0173, vulnerable_code_not_present): the note says so, and how many of the rest are tooling.
+    const buildOnly = open.filter((s) => s.justification === "vulnerable_code_not_present").length;
+    expect(buildOnly).toBe(1);
+    expect(byId["e-scan"]!.note).toContain(`its ${open.length} findings: ${open.length - 1} in CI tooling and test fixtures, 1 a build-time macro's notice; none in what runs, each with an OpenVEX statement.`);
+    expect(vexFigures({ statements: [{ status: "not_affected", justification: "vulnerable_code_not_in_execute_path" }] }).notInProduct).toBe(false);
     const wf = readdirSync(new URL("../.github/workflows", import.meta.url)).map((f) => read(`.github/workflows/${f}`)).join("\n");
     const uses = [...wf.matchAll(/^\s*(?:-\s+)?uses:\s*([^\s#]+)/gm)].map((m) => m[1]!).filter((u) => !u.startsWith("./"));
     // Every Action pinned to a full commit SHA, with one exception (the owner's decision, 19 November 2026): the SLSA
@@ -224,5 +234,116 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     expect(readme).toMatch(/^## How to verify$/m);
     // Its figures are the page's, each in bold in its row.
     for (const i of items) expect({ id: i.id, fig: readme.includes(`**${i.fig}**`) }).toEqual({ id: i.id, fig: true });
+  });
+});
+
+// 4 Dec 2026 (owner: "put the security page on our site, where the Purser logo turns into a shield, animated, with
+// visuals"): the hero's animated mark beside the heading with the four layers it names (src/redesign/securityHero.ts),
+// then four layers of defence, what is still classical, and at the end how to report a vulnerability
+// (src/redesign/securityDefences.ts). Every quote is the doc's, word for word; every figure is its record's.
+describe("the mark turns into a shield; four layers of defence; what is still classical; how to report", () => {
+  const page = securityPage(), main = /<main[\s\S]*<\/main>/.exec(page)![0], text = textOf(main);
+
+  it("shows the animated mark in the hero, as an image with its own words, with no style or script of its own", () => {
+    const hero = main.slice(main.indexOf('<section class="sxh"'), main.indexOf('<ul class="sxstats"'));
+    expect(hero).toContain(siteFigureHtml(icon, esc));
+    expect(hero).toMatch(/<svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Purser's mark turns into a shield[^"]+\(animated\)">/);
+    expect(hero).not.toMatch(/<style|<script|\sstyle="/);
+    for (const l of securityLayers()) expect(text).toContain(`${l.title} ${l.line}`);
+    expect(page).toContain(MARK_ART_CSS);
+    expect(SITE_HERO_CSS).toContain("@media (prefers-reduced-motion: reduce) { .sxm-lock, li.sxm-l { animation: none; } }");
+    // The mark's colours follow the site's theme selectors, both ways.
+    expect(SITE_HERO_CSS).toContain('@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sxm {');
+    expect(SITE_HERO_CSS).toContain(':root[data-theme="dark"] .sxm {');
+    for (const css of [SITE_HERO_CSS, DEFENCES_CSS]) for (const m of css.matchAll(/font-size: ([\d.]+)px/g)) expect(Number(m[1])).toBeGreaterThanOrEqual(14);
+  });
+
+  it("runs: the hero, the four layers, what is still classical, the architecture, the categories, the limits, then how to report", () => {
+    const order = ['class="sxm"', 'class="sxstats"', 'id="defences"', 'id="classical"', 'id="arch"', 'id="c-approval"', 'id="s-notyet"', 'id="not-finished"', 'id="report"'].map((s) => page.indexOf(s));
+    expect(order.every((i) => i > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    for (const id of ["defences", "classical", "report"]) expect(main).toContain(`<a href="#${id}">`);
+  });
+
+  it("gives each layer in its doc's words, one figure from its record, and the evidence it rests on", () => {
+    const ds = securityDefences(), items = evidenceItems(), f = pqFacts();
+    expect(ds.map((d) => [d.id, d.title])).toEqual([["d-money", "The money path"], ["d-pq", "Post-quantum"], ["d-ai", "AI-model defences"], ["d-supply", "Supply chain"]]);
+    for (const d of ds) {
+      for (const q of d.quotes) { expect(quoteOk(q)).toBe(q); expect(text).toContain(`“${q.quote}”`); }
+      expect(d.evidence.length).toBeGreaterThanOrEqual(3);
+      for (const e of d.evidence) expect(main).toContain(`href="${REPO}${e.to}"`);
+      expect(main).toContain(`<b>${esc(d.fig.fig)}</b><span>${esc(d.fig.label)}</span>`);
+    }
+    const fig = (id: string) => ds.find((d) => d.id === id)!.fig.fig;
+    expect(fig("d-money")).toBe(items.find((i) => i.id === "e-chaos")!.fig);
+    expect(fig("d-ai")).toBe(items.find((i) => i.id === "e-hostile")!.fig);
+    expect(fig("d-supply")).toBe(items.find((i) => i.id === "e-pinned")!.fig);
+    expect(fig("d-pq")).toBe(countOf(f.tlsHosts, f.tlsOf));
+    expect(() => quoteOk({ doc: "docs/assurance.md", quote: "A model approves a payment." })).toThrow(/no longer says/);
+  });
+
+  it("says plainly what is still classical, in post-quantum.md's words, with the algorithms read from it", () => {
+    const c = stillClassical(), f = pqFacts();
+    // Since 4 Dec 2026 a money row's intent is hybrid (post-quantum.md's table): no longer on the list; a doc that says it
+    // is classical again is refused until the list has its row back.
+    expect(c.rows.map((r) => [r.what, r.alg])).toEqual([["Passkeys, on every approval", f.passkey], ["Web Push, partners' tokens, the testnet chain", "ECDH P-256 · RSA · secp256k1"]]);
+    expect([f.passkey, f.intent]).toEqual(["ES256", "Ed25519 + ML-DSA-65"]);
+    expect(() => stillClassical({ ...f, intent: "Ed25519" })).toThrow(/money row's intent is Ed25519 alone/);
+    for (const q of [c.intro, c.library, ...c.rows.flatMap((r) => [r.why, r.meanwhile, ...(r.then ? [r.then] : [])])]) { expect(quoteOk(q)).toBe(q); expect(text).toContain(`“${q.quote}”`); }
+    expect(read("docs/security/cbom.cdx.json")).toMatch(/secp256k1/);
+    expect(() => otherClassical(read("docs/security/post-quantum.md").replace("ECDH P-256, RSA, secp256k1 | Classical", "ECDH P-256 | Hybrid"))).toThrow(/other classical/);
+  });
+
+  it("says how to report, with SECURITY.md's own timeline and GitHub's private form; refuses a SECURITY.md that changed it", () => {
+    const t = reportTimeline();
+    expect(t).toEqual({ ack: ROOT_FACTS.security.ackDays, assess: ROOT_FACTS.security.assessDays, disclose: ROOT_FACTS.security.discloseDays });
+    const report = main.slice(main.indexOf('id="report"'));
+    expect(report).toContain(`href="${ADVISORY_NEW}"`);
+    expect(report).toContain(`href="${REPO}SECURITY.md"`);
+    expect(report).toContain('href="https://kit11.max-31b.workers.dev/.well-known/security.txt"');
+    expect(read("SECURITY.md")).toContain("https://kit11.max-31b.workers.dev/.well-known/security.txt");
+    expect(textOf(report)).toContain(`Within ${t.ack} working days`);
+    expect(textOf(report)).toContain("“Never report a vulnerability in a public issue, pull request or discussion.”");
+    expect(() => reportTimeline(read("SECURITY.md").replace("| Within 3 working days of the report |", "| Soon |"))).toThrow(/acknowledged/);
+  });
+});
+
+// 4 Dec 2026 (owner: Purser Security its own place on the site): the trust globe first, the seven layers, the six cards
+// and their PDF, every file served by the site itself (no other host, no script), each card's words and statuses the
+// generated ones (scripts/security-visuals/, from status.ts).
+describe("/security's visuals: the globe, the seven layers, the six cards, the PDF", () => {
+  const pages = buildPages() as Pages;
+  const html = pages.security!;
+  const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? "";
+
+  it("puts the globe first, then the hero, then the layers, the cards and the PDF before the defences", () => {
+    const order = ['class="sxv sxv-globe"', 'class="sxh"', 'id="trust-layers"', 'class="sxv-cards"', "Download the six layers (PDF)", 'id="defences"'].map((s) => main.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(main).toContain('<source media="(max-width: 640px)" srcset="/assets/security-trust-globe-1080x1080.webp" width="1080" height="1080">');
+    expect(main).toContain('<img src="/assets/security-trust-globe-1600x900.webp" alt="The Purser Security trust network, statuses as of 4 December 2026:');
+    expect(main).toContain('srcset="/assets/security-trust-architecture-tall-light.svg"');
+  });
+
+  it("serves every visual from the site, with its type, and links nothing on another host", async () => {
+    for (const [name, v] of Object.entries(SECURITY_VISUALS)) {
+      const res = pageResponse(new Request(`https://x.test/assets/${name}`), pages);
+      expect({ name, status: res?.status, type: res?.headers.get("content-type")?.split(";")[0] }).toEqual({ name, status: 200, type: v.type });
+      expect(exists(v.file)).toBe(true);
+    }
+    const srcs = [...main.matchAll(/(?:src|srcset)="([^"]+)"/g)].map((m) => m[1]!).filter((s) => s.includes("security-"));
+    expect(srcs.length).toBeGreaterThan(8);
+    for (const s of srcs) expect(s.startsWith("/assets/security-")).toBe(true);
+    expect(main).not.toMatch(/<iframe|three(\.module)?\.js|cdn\.jsdelivr/);
+  });
+
+  it("says each card's words and statuses as generated", () => {
+    const d = cardsData();
+    expect(d.cards.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6]);
+    for (const c of d.cards) {
+      expect(main).toContain(`<figcaption>${esc(c.title)}</figcaption>`);
+      for (const p of c.pills) expect(main).toContain(esc(`${p.text}: ${d.status[p.status]!.label}`));
+    }
+    expect(globeAlt()).toMatch(/integrated, not live/);
   });
 });

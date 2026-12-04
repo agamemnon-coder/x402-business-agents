@@ -43,6 +43,12 @@ function header(f: string, lines: string[]): { mark: number; glance: number } {
   // The jump row: three links or more on one line, separated by " · ".
   expect(lines[10]).toMatch(/^\[[^\]!][^\]]*\]\([^)\s]+\)(?: · \[[^\]]+\]\([^)\s]+\)){2,}$/);
   expect(lines.slice(11, 14)).toEqual(["", "</div>", ""]);
+  // 4 Dec 2026 (owner: the security hero at the top of docs/security/README.md): a page may show one animated picture
+  // of docs/assets/pages right under the header, then At a glance.
+  if (/^<picture><source media="\(prefers-color-scheme: dark\)" srcset="[^"]*assets\/pages\/[a-z-]+-dark\.svg"><img src="[^"]*assets\/pages\/[a-z-]+-light\.svg" alt="[^"]{40,}" width="100%"><\/picture>$/.test(lines[14] ?? "")) {
+    expect(lines[15]).toBe("");
+    return { mark: 2, glance: 16 };
+  }
   return { mark: 2, glance: 14 };
 }
 

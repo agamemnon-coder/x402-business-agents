@@ -19,10 +19,12 @@ import type { DB } from "../db/open.js";
 import type { GateAnswer, PlanGate, PlannedPayment } from "../payouts/planGate.js";
 import { parseOrigin } from "../provenance/origin.js";
 import { runProvenance, type RunProvenance } from "./agentRun.js";
+import { createHash } from "node:crypto";
+import { aiProvenanceHook } from "../provenance/aiHook.js";
 import { apInvoice } from "./store.js";
 import { aloneLimit } from "../world/settings.js";
 import {
-  answerPayerTool, enforceProposal, fallbackProposal, PAYER_EFFORT, PAYER_MODEL, PAYER_MAX_TURNS, PAYER_SYSTEM, PAYER_UNFINISHED, payerInputs, payerPrompt, payerTools, railFromRoute,
+  answerPayerTool, enforceProposal, revealPayerText, fallbackProposal, PAYER_EFFORT, PAYER_MODEL, PAYER_MAX_TURNS, PAYER_SYSTEM, PAYER_UNFINISHED, payerInputs, payerPrompt, payerTools, railFromRoute,
   type EnforcedProposal, type PaymentCase, type PaymentProposal, type PayerToolName,
 } from "./payerCore.js";
 
@@ -48,6 +50,13 @@ export interface PayerOutcome {
   run: AgentRun;
   task: string;
   provenance: RunProvenance;
+  /** SHA-256 (hex) of the exact prompt the agent was given (AI provenance, docs/security/ai-provenance.md). */
+  promptSha256?: string;
+  /**
+   * The reason as the CFO reads it: the planner wrote {payee} and {invoice_number}; code puts the case's own words in
+   * their place, made inert (src/ap/payerCore.ts revealPayerText). The proposal keeps the model's text as written.
+   */
+  reasonForPeople?: string;
 }
 
 export interface PayerOptions {
@@ -75,9 +84,12 @@ export async function runPayer(db: DB, c: PaymentCase, opts: PayerOptions): Prom
       return { text: a.text, ...(a.blocked ? { blocked: a.blocked } : {}), ...(a.final ? { final: true } : {}) };
     },
   }));
+  const prompt = payerPrompt(c);
   const run = await runAgent(db, {
-    agent: PAYER_AGENT, task: opts.task, model: opts.model ?? PAYER_RUNNER_MODEL, system: PAYER_SYSTEM, prompt: payerPrompt(c),
+    agent: PAYER_AGENT, task: opts.task, model: opts.model ?? PAYER_RUNNER_MODEL, system: PAYER_SYSTEM, prompt,
     maxTurns: PAYER_MAX_TURNS, effort: PAYER_EFFORT, unfinished: () => (proposed ? null : PAYER_UNFINISHED), tools,
+    // The planner (docs/security/agent-separation.md): payerPrompt gives it typed fields and handles, no supplier text.
+    sawUntrusted: false,
   }, opts.claude === undefined ? claudeClient() : opts.claude);
   const own = proposed as PaymentProposal | null;
   const source = own ? "claude" : "fallback";
@@ -86,7 +98,7 @@ export async function runPayer(db: DB, c: PaymentCase, opts: PayerOptions): Prom
   const enforced = enforceProposal(c, proposal);
   const next = nextOf(c, enforced);
   const provenance = runProvenance(db, PAYER_AGENT, opts.task, run, source === "claude", "the engine's own payment plan stands (the Payer agent was unavailable or did not propose)");
-  return { source, proposal, enforced, overridden: source === "claude" && next === "hold", next, run, task: opts.task, provenance };
+  return { source, proposal, enforced, overridden: source === "claude" && next === "hold", next, run, task: opts.task, provenance, promptSha256: createHash("sha256").update(prompt).digest("hex"), reasonForPeople: revealPayerText(c, proposal.reason) };
 }
 
 /** What follows from an enforced proposal on its case. */
@@ -109,7 +121,7 @@ export function earlyCaseKey(c: PaymentCase): string {
 export function onPayCase(c: PaymentCase, early: PayerOutcome): PayerOutcome {
   const enforced = enforceProposal(c, early.proposal);
   const next = nextOf(c, enforced);
-  return { ...early, enforced, next, overridden: early.source === "claude" && next === "hold" };
+  return { ...early, enforced, next, overridden: early.source === "claude" && next === "hold", reasonForPeople: revealPayerText(c, early.proposal.reason) };
 }
 
 /**
@@ -133,9 +145,19 @@ export function paymentCase(plan: PlannedPayment, about: { invoiceId: string | n
 
 /** The decision row: who proposed, the agent's reason, the enforced outcome with code's reason, and what follows. */
 export function recordProposed(db: DB, about: { invoiceId: string; invoiceNo: string }, out: PayerOutcome, now: Date, extra: Record<string, Json> = {}): void {
+  // AI provenance (docs/security/ai-provenance.md): Claude's proposal, signed by the Payer's key. Code's own plan is no AI step.
+  if (out.source === "claude") {
+    aiProvenanceHook.record?.(db as never, {
+      step: "payer", agent: PAYER_AGENT, invoiceId: about.invoiceId, model: out.run.model ?? "", template: { id: "ap.payer/v1", text: PAYER_SYSTEM }, promptSha256: out.promptSha256 ?? null,
+      output: { rail: out.proposal.rail, pay_on: out.proposal.pay_on, pay_currency: out.proposal.pay_currency, reason: out.proposal.reason }, runId: out.provenance.run_id,
+    }, now);
+  }
   audit(db, PAYER_AGENT, PAYER_DECISION, about.invoiceId, {
     invoice_id: about.invoiceId, invoice_no: about.invoiceNo, source: out.source, model: out.source === "claude" ? out.run.model : null,
-    rail: out.proposal.rail, pay_on: out.proposal.pay_on, pay_currency: out.proposal.pay_currency, reason: out.proposal.reason,
+    rail: out.proposal.rail, pay_on: out.proposal.pay_on, pay_currency: out.proposal.pay_currency,
+    // The CFO's view reads this row: the reason with the handles filled in by code, inert; the model's own text beside it
+    // when it differs (AI provenance keeps the text as written).
+    reason: out.reasonForPeople ?? out.proposal.reason, ...(out.reasonForPeople !== undefined && out.reasonForPeople !== out.proposal.reason ? { reason_as_written: out.proposal.reason } : {}),
     outcome: out.enforced.outcome, overridden_by: out.enforced.overridden_by, overridden: out.overridden, why: out.enforced.why, next: out.next,
     terms: out.enforced.terms as unknown as Json,
     task: out.task, run_id: out.provenance.run_id, request_ids: out.provenance.request_ids, origin: out.provenance.origin as Json | null,
@@ -168,7 +190,7 @@ export function payerGate(db: DB, about: { invoiceId: string; invoiceNo: string;
     const who = out.source === "claude" ? "the Payer agent's proposal" : "code's own plan (the Payer agent was unavailable)";
     const terms = out.enforced.terms;
     const off = out.next === "hold" || !terms ? `${who} is held by code: ${out.enforced.why}`
-      : out.next === "pay_later" ? `the Payer agent plans to pay it on ${terms.pay_on}, not today: ${out.proposal.reason} Nothing is filed for the CFO until then; pay it again on or after that day`
+      : out.next === "pay_later" ? `the Payer agent plans to pay it on ${terms.pay_on}, not today: ${out.reasonForPeople ?? out.proposal.reason} Nothing is filed for the CFO until then; pay it again on or after that day`
       // The terms the CFO signs are the engine's: the enforced proposal must be for that route and that funding.
       : terms.method !== plan.method || (terms.conversion !== null) !== (plan.quote !== null) ? `${who} does not match the engine's plan (${plan.method}${plan.quote ? ", with a conversion" : ""}), so nothing is filed`
       : null;

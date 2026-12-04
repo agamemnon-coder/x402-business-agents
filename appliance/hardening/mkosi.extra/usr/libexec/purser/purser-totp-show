@@ -1,0 +1,43 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The boot TOTP on the splash (purser-totp-show.service, in the initrd, before the disk PIN is asked). It unseals the
+# secret through TPM2_PolicyPCR and shows the code (purser.script, "purser-totp:"), refreshed every 30 s, until the
+# initrd switches root. Not enrolled: nothing is shown. Enrolled but the TPM refuses (the PCRs changed: firmware, its
+# settings, Secure Boot's keys): "purser-totp:none", a red panel saying not to type the PIN.
+#
+#   purser-totp-show            on the splash, until stopped
+#   purser-totp-show --once     print the code (or "none") and exit: 0 shown, 1 refused, 2 not enrolled
+set -uo pipefail
+here="$(dirname "$(readlink -f "$0")")"
+# shellcheck source=purser-totp-lib
+. "$here/purser-totp-lib"
+umask 077
+work="$(mktemp -d -p "${TOTP_WORK:-/run}" purser-totp-show.XXXXXX)"
+export TOTP_WORK="$work"
+trap 'shred -u "$work"/secret 2>/dev/null; rm -rf "$work"' EXIT
+
+pcrs="$(tpm2_nvread -C o "$TOTP_PCRS_NV" 2>/dev/null | tr -cd '0-9,')"
+show() { if [ "${1:-}" = once ]; then printf '%s\n' "$2"; else plymouth display-message --text="purser-totp:$2" 2>/dev/null || true; fi; }
+if [ -z "$pcrs" ]; then
+    [ "${1:-}" = --once ] && { echo "not enrolled"; exit 2; }
+    exit 0
+fi
+pcrs="$(check_pcrs "$pcrs" 2>/dev/null)" || pcrs=""
+if [ -z "$pcrs" ] || ! totp_unseal "$pcrs" "$work/secret"; then
+    if [ "${1:-}" = --once ]; then echo none; exit 1; fi
+    show splash none
+    exit 0
+fi
+if [ "${1:-}" = --once ]; then
+    totp_code "$work/secret" "${PURSER_TOTP_NOW:-$(date +%s)}"
+    exit 0
+fi
+last=""
+while :; do
+    now="$(date +%s)"
+    code="$(totp_code "$work/secret" "$now")"
+    [ -n "$last" ] && plymouth hide-message --text="purser-totp:$last" 2>/dev/null
+    show splash "${code:0:3} ${code:3}"
+    last="${code:0:3} ${code:3}"
+    sleep $((30 - now % 30))
+done

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Let WireGuard and Rosenpass reach N1's endpoint, and nothing else, before the link comes up.
+[Unit]
+Description=Purser tunnel endpoint into the firewall
+Requires=nftables.service
+After=nftables.service
+Before=network-pre.target
+Wants=network-pre.target
+ConditionPathExists=/etc/purser/network/tunnel.conf
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/purser/purser-tunnel firewall
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,43 @@
+{
+  "$comment": "purser-pq-scan's settings for Purser itself (packages/pq-scan, docs/security/products.md): the same scope as npm run cbom (scripts/cbom.ts SCAN_ROOTS), Purser's own wrappers and names around the platform's cryptography (its random helpers, its TLS setup, the KMS signers' algorithm name, its FROST modules), and the Crypto Steward's policy facts (src/crypto/steward/policy.ts ALGORITHM_RULES and LEGACY_ALLOWED). packages/pq-scan/test/purser.test.ts holds the scan to docs/security/cbom.cdx.json and the steward's findings.",
+  "roots": ["src", "cloud/src", "worker/src", "notary/src", "pq-authenticator/src"],
+  "patterns": {
+    "crypto/algorithm/csprng": ["\\bsecureRandom(?:Bytes|Hex|B64u)\\b"],
+    "crypto/protocol/tls-key-exchange": ["\\bensurePqTls\\("],
+    "crypto/algorithm/hkdf-sha-256": ["\\bhkdfExpand\\("],
+    "crypto/algorithm/ecdsa-p256": ["[\"'`]ecdsa-p256-sha256[\"'`]"],
+    "crypto/algorithm/frost-ed25519-sha512": ["crypto/frost/[a-z]+\\.js[\"'`]", "from [\"'`]\\./frost\\.js[\"'`]"],
+    "crypto/algorithm/kms-symmetric-wrap": ["purser\\.kek/v3\\|tenant="],
+    "crypto/algorithm/x-wing": ["\\bX_WING\\.(?:keygen|encap|decap)\\("],
+    "crypto/algorithm/stark-winterfell": ["purser_stark_verify\\.wasm", "import \\{[^}]*\\} from [\"'`]\\./stark\\.js[\"'`]"],
+    "crypto/algorithm/rescue-rp64-256": ["purser_stark_verify\\.wasm", "import \\{[^}]*\\} from [\"'`]\\./stark\\.js[\"'`]"],
+    "crypto/algorithm/hss-lms-sha256": ["crypto/lms/[a-z]+\\.js[\"'`]", "\\bsignAtReservedIndex\\b"]
+  },
+  "legacyAllowed": {
+    "crypto/algorithm/sha-1": "only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
+  },
+  "owners": {
+    "crypto/algorithm/ecdsa-p256": "platform",
+    "crypto/algorithm/ecdh-p256": "platform",
+    "crypto/algorithm/rsa": "partner",
+    "crypto/algorithm/rsa-oaep": "partner",
+    "crypto/algorithm/ecdsa-secp256k1": "chain",
+    "crypto/algorithm/ecdsa-p384": "platform",
+    "crypto/algorithm/rsassa-pss-4096-sha384": "platform"
+  },
+  "targets": {
+    "crypto/algorithm/ed25519": "ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
+    "crypto/algorithm/ecdsa-p256": "ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
+    "crypto/algorithm/ecdh-p256": "ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one",
+    "crypto/algorithm/rsa": "ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
+    "crypto/algorithm/rsa-oaep": "ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it",
+    "crypto/algorithm/ecdsa-secp256k1": "the chain's own post-quantum signature scheme, when the EVM chain has one",
+    "crypto/algorithm/frost-ed25519-sha512": "a standardized threshold post-quantum signature (NIST IR 8214C calls for threshold ML-DSA and SLH-DSA; none is standardized yet)",
+    "crypto/algorithm/ecdsa-p384": "a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one",
+    "crypto/algorithm/rsassa-pss-4096-sha384": "a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one"
+  },
+  "hybridWith": {
+    "crypto/algorithm/ed25519": "crypto/algorithm/ml-dsa-65",
+    "crypto/algorithm/frost-ed25519-sha512": "crypto/algorithm/ml-dsa-65"
+  }
+}

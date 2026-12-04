@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Purser OS hardening (appliance/hardening/), bundled by appliance/hardening/scripts/prepare.sh. Node without its JIT.
+exec /usr/libexec/purser/node --jitless /usr/lib/purser/hardening/purser-hardening.cjs "$@"

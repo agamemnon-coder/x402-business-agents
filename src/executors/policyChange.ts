@@ -12,6 +12,9 @@ import { policyValue, ruleFor, validateChange } from "../policy/rules.js";
 import { autonomyOn } from "../config/agents.js";
 import { publish, type AgentName } from "../autonomy/bus.js";
 import { personName } from "../lib/personName.js";
+import { approvalMethod, learnedRefusal, type LearnedTerms } from "../learning/guard.js";
+import { SECURE_TIME_REQUIRED, secureTimeUnavailable } from "../time/secureClock.js";
+import { BROWSER_CONFIRMED_KEY, browserConfirmedRefusal } from "../policy/browserConfirmed.js";
 
 export type PolicyChange = {
   key: string;
@@ -24,6 +27,7 @@ export interface PolicyChangeTerms extends Terms {
   kind: "policy_change";
   changes: PolicyChange[];
   reason: string;
+  // learned (a learned suggestion that loosens the policy, src/learning/guard.ts LearnedTerms): its cooling-off and evidence.
   // proposed_by (a string, only when a person is named): who proposed it, never its approver (src/policy/policySod.ts);
   // proposed_by_id beside it in the Cloud: that signed-in person's user id, whose keys never approve it (src/engine/host.ts).
 }
@@ -58,6 +62,12 @@ export function checkChanges(db: DB, changes: PolicyChange[]): void {
     if (label !== undefined && c.label !== label) throw new Error(`${c.key} is labelled ${JSON.stringify(c.label)}, not ${JSON.stringify(label)}`);
     const problem = validateChange(db, c);
     if (problem) throw new Error(problem);
+    // 4 Dec review (B1): where nothing measures the time (Purser Cloud's engine), secure time is never switched on.
+    const never = c.key === SECURE_TIME_REQUIRED && c.to === "on" ? secureTimeUnavailable(db) : null;
+    if (never) throw new Error(`${c.label} cannot be switched on here: ${never}`);
+    // The browser's payment dialog and a post-quantum leg exclude each other (src/policy/browserConfirmed.ts).
+    const both = c.key === BROWSER_CONFIRMED_KEY ? browserConfirmedRefusal(db, c.to) : null;
+    if (both) throw new Error(both);
   }
 }
 
@@ -69,7 +79,7 @@ export function checkChanges(db: DB, changes: PolicyChange[]): void {
  * out, the terms are as before; but a person's change (createdBy "human") that loosens the policy above the threshold
  * is refused without one, since nobody could then tell its proposer from its approver. An agent's proposal is its own.
  */
-export function proposePolicyChange(db: DB, req: { changes: { key: string; to: string }[]; reason: string; ttlMs?: number; proposedBy?: string; signedInAs?: string; signedInId?: string }, createdBy: Actor, now = new Date()): ProposalRow {
+export function proposePolicyChange(db: DB, req: { changes: { key: string; to: string }[]; reason: string; ttlMs?: number; proposedBy?: string; signedInAs?: string; signedInId?: string; learned?: LearnedTerms }, createdBy: Actor, now = new Date()): ProposalRow {
   const changes = req.changes.map((c) => ({ key: c.key, label: ruleFor(db, c.key)?.label ?? c.key, from: policyValue(db, c.key), to: c.to }));
   checkChanges(db, changes);
   if (req.proposedBy !== undefined && !PERSON.test(req.proposedBy)) throw new Error(`not a person's name: ${JSON.stringify(req.proposedBy)} (lower-case letters, digits and dashes)`);
@@ -88,7 +98,7 @@ export function proposePolicyChange(db: DB, req: { changes: { key: string; to: s
   const terms: PolicyChangeTerms = {
     schema: TERMS_SCHEMA, kind: "policy_change", proposal_id: nextProposalId(db),
     expires_at: new Date(now.getTime() + (req.ttlMs ?? PROPOSAL_TTL_MS)).toISOString().replace(/\.\d{3}Z$/, "Z"),
-    changes, reason: req.reason, ...(by !== undefined ? { proposed_by: by } : {}), ...(byId !== undefined ? { proposed_by_id: byId } : {}),
+    changes, reason: req.reason, ...(req.learned ? { learned: req.learned } : {}), ...(by !== undefined ? { proposed_by: by } : {}), ...(byId !== undefined ? { proposed_by_id: byId } : {}),
   };
   return createProposal(db, { terms, createdBy }, now);
 }
@@ -104,6 +114,11 @@ export function executePolicyChange(db: DB, proposalId: string, now = new Date()
   if (touchesPause(pending)) throw new Error(`${proposalId} pauses or resumes an agent: it runs with the chain (executePauseChange), not here`);
   const terms = beginExecution<PolicyChangeTerms>(db, proposalId, (t) => {
     if (t.kind !== "policy_change") throw new Error(`${proposalId} is not a policy change`);
+    // A learned loosening (posture review, 4 Dec): not before its cooling-off, and only on the CFO's passkey approval,
+    // checked here again so an approval written around decide() is refused all the same (src/learning/guard.ts).
+    const row = db.prepare("SELECT proposal_id, kind, terms_json, created_at FROM proposals WHERE proposal_id = ?").get(proposalId) as { proposal_id: string; kind: string; terms_json: string; created_at: string };
+    const learned = learnedRefusal(row, approvalMethod(db, proposalId), now);
+    if (learned) throw new Error(learned);
     checkChanges(db, t.changes);
   }, now);
   applyPolicyChanges(db, proposalId, terms, now);

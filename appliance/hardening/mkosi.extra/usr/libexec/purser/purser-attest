@@ -1,0 +1,45 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The laptop's side of remote attestation (src/attest/deviceAttestation.ts; docs/security/purser-os-hardening.md, 7).
+#
+#   purser-attest enrol                 make the EK (TCG default RSA template) and an AK (restricted, signing, RSA 2048,
+#                                       SHA-256) and keep the AK at 0x81010002; print the EK, its certificate (from the
+#                                       TPM's NV) and the AK, for N1's enrolment
+#   purser-attest activate <cred file>  answer N1's challenge: TPM2_ActivateCredential with the EK; prints the secret (hex)
+#   purser-attest quote <nonce hex>     the evidence for one attestation: a quote over PCRs 0,2,7,11 (and 10 with IMA)
+#                                       with that nonce, the PCR values and the IMA list, as JSON
+# The verifier never trusts anything printed here: it checks the quote's signature, the nonce, every PCR against the
+# pinned policy, and the AK's binding to the EK.
+set -euo pipefail
+AK=0x81010002
+work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+cd "$work"
+ek() { tpm2_createek -c ek.ctx -G rsa -u ek.pub >/dev/null; }
+case "${1:-}" in
+enrol)
+    ek
+    tpm2_evictcontrol -C o -c "$AK" >/dev/null 2>&1 || true
+    tpm2_createak -C ek.ctx -c ak.ctx -G rsa -g sha256 -s rsassa -u ak.pub -n ak.name -f tss >/dev/null
+    tpm2_evictcontrol -C o -c ak.ctx "$AK" >/dev/null
+    tpm2_readpublic -c ek.ctx -f tss -o ek.tss >/dev/null
+    printf '{"ek_public":"%s","ak_public":"%s","ek_cert":"%s"}\n' "$(base64 -w0 ek.tss)" "$(base64 -w0 ak.pub)" \
+        "$(tpm2_nvread 0x01c00002 2>/dev/null | base64 -w0 || true)"
+    ;;
+activate)
+    ek
+    tpm2_startauthsession --policy-session -S s.ctx >/dev/null
+    tpm2_policysecret -S s.ctx -c e >/dev/null
+    tpm2_activatecredential -c "$AK" -C ek.ctx -i "${2:?credential file}" -o secret -P "session:s.ctx" >/dev/null
+    tpm2_flushcontext s.ctx >/dev/null
+    od -An -tx1 -v secret | tr -d ' \n'; echo
+    ;;
+quote)
+    nonce="${2:?nonce hex}"; [[ "$nonce" =~ ^[0-9a-f]{64}$ ]] || { echo "the nonce is 32 bytes, hex" >&2; exit 2; }
+    pcrs=0,2,7,11; ima=()
+    if [ -r /sys/kernel/security/ima/ascii_runtime_measurements_sha256 ]; then pcrs=0,2,7,10,11; cp /sys/kernel/security/ima/ascii_runtime_measurements_sha256 ima.txt; ima=(--ima ima.txt); fi
+    tpm2_readpublic -c "$AK" -f tss -o ak.pub >/dev/null
+    tpm2_quote -c "$AK" -l "sha256:$pcrs" -q "$nonce" -m attest.bin -s sig.bin -o pcrs.bin -F values -g sha256 >/dev/null
+    /usr/libexec/purser/purser-hardening attest-evidence --ak ak.pub --attest attest.bin --sig sig.bin --pcrs pcrs.bin --pcrs-list "$pcrs" "${ima[@]}"
+    ;;
+*) echo "usage: purser-attest enrol | activate <credential file> | quote <nonce hex>" >&2; exit 2 ;;
+esac

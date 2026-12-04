@@ -4,9 +4,9 @@
 // refused. That report comes from the browser, not from an attested statement of the key: Purser keeps attestation
 // "none", as for passkeys. A security key never approves on its own (src/policy/approvals.ts).
 
-import { randomBytes } from "node:crypto";
 import type { RegistrationResponseJSON } from "@simplewebauthn/server";
 import { checkpointRefusal } from "../audit/checkpointer.js";
+import { secureRandomB64u, secureRandomHex } from "../crypto/random.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { sha256Hex } from "../lib/terms.js";
@@ -32,7 +32,7 @@ export function startSecurityKey(db: DB, a: { label: string; rpId: string; origi
   ensureSecondKeyTables(db);
   if (!db.prepare("SELECT 1 FROM passkeys WHERE status = 'ACTIVE' AND label = ?").get(a.label)) throw new Error("add your passkey (Face ID) first: a security key is your second key");
   db.prepare("UPDATE security_key_windows SET status = 'CLOSED' WHERE status = 'OPEN' AND label = ?").run(a.label);
-  const w = { window_id: `S-${randomBytes(4).toString("hex")}`, challenge: randomBytes(32).toString("base64url"), user_id: randomBytes(16).toString("base64url"), label: a.label, rp_id: a.rpId, origin: a.origin, expires_at: new Date(now.getTime() + WINDOW_MS).toISOString() };
+  const w = { window_id: `S-${secureRandomHex(4)}`, challenge: secureRandomB64u(32), user_id: secureRandomB64u(16), label: a.label, rp_id: a.rpId, origin: a.origin, expires_at: new Date(now.getTime() + WINDOW_MS).toISOString() };
   db.prepare("INSERT INTO security_key_windows (window_id, challenge, user_id, label, rp_id, origin, expires_at, status) VALUES (@window_id, @challenge, @user_id, @label, @rp_id, @origin, @expires_at, 'OPEN')").run(w);
   // Every credential already known (passkeys and security keys): the authenticator must make a new one.
   const exclude = [...(db.prepare("SELECT credential_id FROM passkeys WHERE status = 'ACTIVE'").all() as { credential_id: string }[]),

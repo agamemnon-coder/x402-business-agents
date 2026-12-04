@@ -1,0 +1,18 @@
+#!/bin/bash
+# purser-ws-firstboot: what can only be done on this machine, once. USBGuard's policy from the devices attached now
+# (the keyboard, the security keys you plugged in), new ones blocked; Flathub with its verified subset only; the
+# egress rules for the desktop user; the audit signing key, made here and sealed to the TPM for purser-gated.
+set -euo pipefail
+install -d -m 0755 /var/lib/purser
+if [ ! -s /etc/usbguard/rules.conf ]; then usbguard generate-policy > /etc/usbguard/rules.conf; chmod 0600 /etc/usbguard/rules.conf; fi
+sed -i 's/^ImplicitPolicyTarget=.*/ImplicitPolicyTarget=block/; s/^PresentDevicePolicy=.*/PresentDevicePolicy=apply-policy/' /etc/usbguard/usbguard-daemon.conf
+systemctl enable --now usbguard.service
+flatpak remote-delete --system --force flathub 2>/dev/null || true
+flatpak remote-add --system --if-not-exists --subset=verified flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+user=$(getent group purser-desktop | cut -d: -f4 | cut -d, -f1)
+if [ -n "$user" ]; then sed "s/@DESKTOP_USER@/$user/g" /usr/lib/purser/workstation/workstation.nft > /etc/purser/workstation/workstation.nft; systemctl enable --now purser-ws-nft.service; fi
+if [ ! -e /etc/credstore.encrypted/purser-audit-key.cred ]; then
+  install -d -m 0700 /etc/credstore.encrypted
+  node /usr/lib/purser/workstation/purser-gated.mjs --new-audit-key | systemd-creds encrypt --with-key=host+tpm2 --name=purser-audit-key - /etc/credstore.encrypted/purser-audit-key.cred
+fi
+touch /var/lib/purser/firstboot.done

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+# The research sandbox's always-on parts: the kill switch listens for its key combination; the retention timer prunes
+# transcripts older than the retention period (never under 30 days). Runs themselves are started by the operator.
+enable purser-sandbox-killswitch.service
+enable purser-sandbox-retention.timer

@@ -19,13 +19,13 @@
       }
     ],
     "component": {
-      "bom-ref": "x402-business-agents@1.7.1",
+      "bom-ref": "x402-business-agents@1.8.0",
       "type": "library",
       "name": "x402-business-agents",
-      "version": "1.7.1",
+      "version": "1.8.0",
       "scope": "required",
       "description": "AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.",
-      "purl": "pkg:npm/x402-business-agents@1.7.1",
+      "purl": "pkg:npm/x402-business-agents@1.8.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -1972,6 +1972,53 @@
         {
           "alg": "SHA-512",
           "content": "d5b9cf42a4b14ae737222e8c841caca160a0e7c8fdeda523b82499ac64a60f136ab72b488b493cbad51e9c0c1364de15e665d7606b15508f73781ab2fa304e49"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "@webpqc/hqc@0.1.0",
+      "type": "library",
+      "name": "@webpqc/hqc",
+      "version": "0.1.0",
+      "scope": "required",
+      "author": "Ajitomi Daisuke",
+      "description": "An HQC (Hamming Quasi-Cyclic) implementation written in TypeScript for various JavaScript runtimes",
+      "purl": "pkg:npm/%40webpqc/hqc@0.1.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/@webpqc/hqc"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/@webpqc/hqc/-/hqc-0.1.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/dajiaji/webpqc.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/dajiaji/webpqc/tree/main/packages/hqc#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/dajiaji/webpqc/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c539dbab4a54ce86c5be42d798c3fd85a92d33f3b0c32bef44ed260446c5203f9d45bc8399ee3fa94f7025c1f6f6c5caa57ee5bd2a33ba2b6891be09f3f8f820"
         }
       ],
       "licenses": [
@@ -9055,15 +9102,17 @@
   ],
   "dependencies": [
     {
-      "ref": "x402-business-agents@1.7.1",
+      "ref": "x402-business-agents@1.8.0",
       "dependsOn": [
         "@anthropic-ai/sdk@1.14.0",
         "@metalntwx/metal-agent@0.3.3",
         "@metalntwx/metal-pay@0.3.4",
         "@metalntwx/metal-ts@0.3.2",
         "@modelcontextprotocol/sdk@1.32.2",
+        "@noble/curves@1.9.7",
         "@noble/post-quantum@0.7.1",
         "@simplewebauthn/server@14.1.0",
+        "@webpqc/hqc@0.1.0",
         "@x402/core@2.32.0",
         "@x402/express@2.32.0",
         "@x402/fetch@2.32.0",
@@ -9412,6 +9461,10 @@
     },
     {
       "ref": "@stablelib/base64@1.0.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "@webpqc/hqc@0.1.0",
       "dependsOn": []
     },
     {

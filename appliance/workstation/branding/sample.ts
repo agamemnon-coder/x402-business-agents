@@ -1,0 +1,218 @@
+// Labelled sample data for Purser OS Workstation's screenshots (appliance/workstation/branding/render.ts) and for the
+// tests that click every action. Only the renderer and the tests import this; purser-desk's production entry point
+// uses live.ts (test/purser-os-workstation.test.ts holds the bundle to that). The top bar says "Sample data".
+//
+// Real wherever it can be: the hub runs the real catalogue, role checks and gate (with a sample touch that is never
+// given, so gated tasks are refused here as they would be without the operator); the audit is really hash-chained and
+// signed (Ed25519 + ML-DSA-65, a key made for the run); the knowledge base is the real parser over sample notes and the
+// repository's own docs/; the egress table is config.ts's; release notes come from this repository's git history.
+// The money is test money: the suppliers and amounts are made up.
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { newHybridKeys, publicOf } from "../../shell/src/admin.js";
+import { hashPin } from "../../shell/src/auth.js";
+import { termsHash, type Terms } from "../../../src/lib/terms.js";
+import { CATALOGUE, EDGES, NODES, runTask, type Executors, type Task } from "../src/hub.js";
+import { createAudit, verifyAudit } from "../src/audit.js";
+import { defaults, egressRules, type Role, type Settings } from "../src/config.js";
+import type { DeskBackend, Reply } from "../src/desk.js";
+import { gate } from "../src/gate.js";
+import { buildIndex, loadVault, search, type Index } from "../src/kb.js";
+import { draftNotes, dryRun, type ReleaseView } from "../src/releases.js";
+import { newDraft, type Draft } from "../src/socials.js";
+import { TARGETS } from "../../research-sandbox/host/defense.js";
+
+const ROOT = join(import.meta.dirname, "..", "..", "..");
+export const SAMPLE_KB = join(import.meta.dirname, "sample-kb");
+const TARGET_LABELS: Record<string, string> = { "appliance-config": "This machine's configuration", "appliance-logs": "This machine's logs (7 days)", repo: "The Purser repository", hosts: "Purser's own hosts" };
+
+export type Variant = "healthy" | "incident";
+
+export function sampleBackend(now: number, variant: Variant = "healthy", role: Role = "operator"): DeskBackend & { audit: ReturnType<typeof createAudit>; index: Index } {
+  const iso = (minAgo: number) => new Date(now - minAgo * 60_000).toISOString();
+  const hhmm = (minAgo: number) => iso(minAgo).slice(11, 16);
+  const settings: Settings = { ...defaults(), cloud_host: "purser-cloud.example", role, claude: { enabled: true, model: "claude-opus-5-5" }, github: { enabled: true, repo: "agamemnon-coder/x402-business-agents" }, n1: { host: "203.0.113.10", port: 7443 } };
+  const currentRole: Role = role;
+  const keys = newHybridKeys();
+  const audit = createAudit(keys, { now: () => new Date(now) });
+  const incident = variant === "incident";
+  const state = { at: iso(0), guard: { state: incident ? "incident" : "ok", incidents: incident ? 1 : 0, proposals: incident ? 1 : 0 }, vault: { state: "ready", pending: 0 }, n1: "authenticated", approvals: { waiting: 2 }, update: { due: false }, keys: { rotation_due: false } };
+  const notes = loadVault(SAMPLE_KB, join(ROOT, "docs"));
+  const index = buildIndex(notes);
+
+  const terms = (id: string, payee: string, amount: string, memo: string): Terms => ({ schema: "kit11.approval-terms/v1", kind: "supplier_payment", proposal_id: id, expires_at: new Date(now + 47 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z"), payee, amount, currency: "EUR", memo } as Terms);
+  const waiting = [terms("P-2412-0031", "Demo Supplier GmbH", "12,400.00", "Invoice AP-1188, tents and canopies (sample)"), terms("P-2412-0034", "Fjord Textiles AS", "1,850.00", "Invoice AP-1191, merino base layers (sample)")];
+
+  let tags = ["v1.7.0", "v1.6.1", "v1.6.0", "v1.5.4"];
+  const view: ReleaseView = {
+    releases: [{ tag: "v1.7.0", name: "Purser v1.7.0", published: "2026-12-02T16:10:00Z", prerelease: false, draft: false, url: "https://github.com/agamemnon-coder/x402-business-agents/releases/tag/v1.7.0", notes: "" }, { tag: "v1.6.1", name: "v1.6.1", published: "2026-11-28T11:02:00Z", prerelease: false, draft: false, url: "https://github.com/agamemnon-coder/x402-business-agents/releases/tag/v1.6.1", notes: "" }],
+    tags: tags.map((t, i) => ({ name: t, sha: `${"0123456789abcdef".slice(i)}${"a".repeat(40)}`.slice(0, 40) })),
+    ci: [{ workflow: "CI", state: "success", sha: "635359b", at: iso(38), url: "https://github.com" }, { workflow: "CodeQL", state: "success", sha: "635359b", at: iso(38), url: "https://github.com" }, { workflow: "OSV-Scanner", state: "success", sha: "635359b", at: iso(41), url: "https://github.com" }, { workflow: "Purser OS Workstation image", state: "running", sha: "635359b", at: iso(6), url: "https://github.com" }],
+  };
+  let log: string;
+  try { log = execFileSync("git", ["-C", ROOT, "log", "--first-parent", "--format=%cs%x09%s%x09%b", "v1.5.0..v1.7.0"], { encoding: "utf8", maxBuffer: 8 << 20 }); } catch { log = ""; }
+  const notesDraft = draftNotes(log, "v1.5.0", settings.github.repo);
+  tags = ["v1.8.0", ...tags];
+  view.tags.unshift({ name: "v1.8.0", sha: "635359b2" + "0".repeat(32) });
+
+  let drafts: Draft[] = [
+    { ...newDraft("Purser OS Workstation: my laptop is now a daily desktop and an approval vault at once.\n\nThe desktop is an atomic, signed Fedora image. The CFO's passkey and our notary N2 live in a separate microVM on the same machine; the desktop can only ask it, over a typed API. An approval shows on the vault's own screen, and only a touch of a hardware key signs it.\n\nSeparate hardware is still stronger, and we say so in the docs.\n\nPurser moves test money only (sandbox and testnet).", "workstation-desktop", new Date(now - 3_600_000)), id: "d-7c1e9a42b0" },
+    { ...newDraft("Every Purser release is Sigstore-signed with SLSA provenance. [figure] releases so far.", "purser-security-mark", new Date(now - 86_400_000)), id: "d-19f02c6d88" },
+  ];
+
+  const touchNever = () => ({ ok: false as const, reason: "the sample has no security key (renders and tests)" });
+  const gateState = { pinRecord: hashPin("12345678", 1 << 10), key: null, lockout: { failures: 0, lockouts: 0, locked_until: 0 } };
+  const executors: Executors = {
+    "guard.pass": async () => ({ summary: incident ? "Guard pass: 1 open incident (USB burst), 1 proposal" : "Guard pass: no finding" }),
+    "ci.status": async () => ({ summary: "CI on main: 3 green, 1 running", data: view.ci }),
+    "cloud.status": async () => ({ summary: "Purser Cloud: healthy, 2 approvals waiting" }),
+    "release.dry_run": async (t) => ({ summary: `Dry run for ${t.tag}`, data: { tag: t.tag, ...dryRun(t.tag, view, { sdk: "1.8.0", mcp: "1.8.0" }) } }),
+    "kb.summary": async (t) => ({ summary: `Summary of ${t.note ?? "the vault"} ready (sample)` }),
+    "defense.scan": async () => ({ summary: "not run in the sample" }),
+    "release.publish_dry_run": async () => ({ summary: "not run in the sample" }),
+    "release.dispatch": async () => ({ summary: "not run in the sample" }),
+    "release.publish": async () => ({ summary: "not run in the sample" }),
+    "social.publish": async () => ({ summary: "not run in the sample" }),
+    "kb.sync": async () => ({ summary: "not run in the sample" }),
+  };
+  const activity: { node: string; state: string; at: string }[] = [{ node: "defense", state: "running", at: iso(1) }, { node: "release", state: "running", at: iso(6) }];
+  const ok = (data?: unknown, message?: string): Reply => ({ ok: true, data, message });
+  const no = (code: string, message: string): Reply => ({ ok: false, code, message });
+  const gated = (what: string): Reply => no("gate", `${what}: confirm on the secure screen (the sample has no operator key, so this is refused here)`);
+
+  // A few real audit lines (signed), as the log would hold after a morning's work.
+  audit.append({ role: "operator", action: "guard.pass", params: { kind: "guard.pass" }, gate: "none", outcome: "done", detail: "Guard pass: no finding" });
+  audit.append({ role: "operator", action: "release.dry_run", params: { kind: "release.dry_run", tag: "v1.8.0" }, gate: "none", outcome: "done", detail: "Dry run for v1.8.0: 3 of 4 checks hold" });
+  audit.append({ role: "operator", action: "release.dispatch", params: { kind: "release.dispatch", tag: "v1.8.0" }, gate: "pin+key", outcome: "refused", detail: "refused on the secure screen" });
+  audit.append({ role: "approver", action: "approvals.send_to_vault", params: { proposal_id: "P-2412-0031" }, gate: "none", outcome: "done", detail: "terms sent to the vault; confirmed there" });
+  audit.append({ role: "operator", action: "social.publish", params: { kind: "social.publish", draft: "d-19f02c6d88" }, gate: "pin+key", outcome: "refused", detail: "wrong PIN" });
+  audit.append({ role: "operator", action: "unknown", params: { kind: "shell.exec" }, gate: "none", outcome: "refused", detail: "not in the catalogue" });
+  audit.append({ role: "operator", action: "defense.scan", params: { kind: "defense.scan", target: "repo" }, gate: "pin+key", outcome: "started", detail: "Defense scan of an in-scope target" });
+
+  const backend: DeskBackend & { audit: typeof audit; index: Index } = {
+    sample: true,
+    audit,
+    index,
+    role: () => currentRole,
+    reads: {
+      state: async () => state,
+      security: async () => ({
+        state, overall: incident ? "alert" : "attention",
+        image: { signed: true, booted: "45.20261204.1", digest: "sha256:7f3a…c19e" },
+        defences: [
+          { name: "Secure Boot", value: "On", detail: "the owner's db key + Fedora's shim", level: "ok" },
+          { name: "SELinux", value: "Enforcing", detail: "targeted policy, 0 denials today", level: "ok" },
+          { name: "Disk", value: "LUKS2, TPM2 + PIN", detail: "PCR 7 + signed PCR 11 policy", level: "ok" },
+          { name: "Firewall", value: "firewalld: purser", detail: "inbound: nothing; outbound per service", level: "ok" },
+          { name: "USBGuard", value: "New devices blocked", detail: incident ? "1 blocked in a burst" : "3 enrolled", level: incident ? "warn" : "ok" },
+          { name: "Apps", value: "Flathub, verified only", detail: "14 apps, all verified", level: "ok" },
+          { name: "Browser", value: "Firefox, hardened", detail: "enterprise policies, no telemetry", level: "ok" },
+          { name: "Updates", value: "Automatic, signed", detail: "bootc, every 6 h, cosign-verified", level: "ok" },
+        ],
+        guard: { last: `${hhmm(1)} today`, findings: incident ? [{ at: iso(3), kind: "usb-burst", severity: "high", summary: "6 USB devices blocked in 40 s on port 2 (USBGuard)" }, { at: iso(80), kind: "selftest-regression", severity: "medium", summary: "firewalld zone changed outside Purser; restored" }] : [{ at: iso(80), kind: "selftest-regression", severity: "medium", summary: "firewalld zone changed outside Purser; restored" }] },
+        defense: { targets: TARGETS.map((t) => [t, TARGET_LABELS[t] ?? t]), findings: [{ severity: "medium", target: "repo", title: "A workflow pins an action by tag, not SHA (sample)" }, { severity: "low", target: "appliance-config", title: "journald retention below 30 days (sample)" }] },
+        updates: { booted: { version: "45.20261204.1", digest: "sha256:7f3a…c19e", signed: true }, staged: null, rollback: { version: "45.20261201.0", digest: "sha256:02be…91d0" }, auto: true, last_check: `${hhmm(52)} today` },
+        keys: [
+          { name: "CFO passkey (ML-DSA-65)", where: "Vault, sealed to the TPM (vault policy)", state: "Ready", level: "ok", rotation: "yearly · next 2027-11", due: false },
+          { name: "Notary N2 (Ed25519 + ML-DSA-65)", where: "Vault, sealed to the TPM", state: "Ready", level: "ok", rotation: "yearly", due: false },
+          { name: "Vault security key", where: "YubiKey 5C NFC, enrolled in the vault", state: "Enrolled", level: "ok", rotation: "—", due: false },
+          { name: "Operator key", where: "Solo 2, enrolled with purser-gated", state: "Enrolled", level: "ok", rotation: "—", due: false },
+          { name: "Audit signing key", where: "purser-gated, sealed to the TPM", state: "Sealed", level: "ok", rotation: "yearly", due: false },
+          { name: "Claude API key", where: "systemd-creds, TPM", state: "Sealed", level: "ok", rotation: "owner's choice", due: false },
+          { name: "GitHub read token", where: "systemd-creds, TPM", state: "Sealed", level: "ok", rotation: "expires in 41 days", due: false },
+          { name: "GitHub dispatch token", where: "purser-gated, TPM", state: "Sealed", level: "ok", rotation: "expires in 41 days", due: false },
+          { name: "LinkedIn token", where: "—", state: "Not set", level: "off", rotation: "—", due: false },
+        ],
+        activity: [
+          { at: `${hhmm(1)}`, unit: "purser-guard", level: "ok", message: "pass: no new finding" },
+          { at: `${hhmm(4)}`, unit: "purser-vault", level: "ok", message: "status: ready, measured image 9c41e0d27a55b3f1" },
+          { at: `${hhmm(9)}`, unit: "purser-vault-broker", level: "warn", message: "refused a desktop request: not_in_api" },
+          { at: `${hhmm(12)}`, unit: "usbguard", level: incident ? "bad" : "ok", message: incident ? "blocked 6 devices on port 2" : "allowed enrolled YubiKey 5C" },
+          { at: `${hhmm(31)}`, unit: "bootc", level: "ok", message: "no update: 45.20261204.1 is the newest signed image" },
+          { at: `${hhmm(44)}`, unit: "setroubleshoot", level: "ok", message: "0 AVC denials since boot" },
+        ],
+        pet: incident ? { mood: "alert", says: "A guard incident needs you." } : { mood: "note", says: "2 approvals waiting." },
+      }),
+      approvals: async () => ({
+        vault: { vault: "ready", measured: true, image: "9c41e0d27a55b3f1", key_host: "ready", n2: "authenticated", pending: 0, fido2: "enrolled" },
+        waiting: waiting.map((t) => ({ proposal_id: t.proposal_id, payee: String(t.payee), amount: String(t.amount), currency: String(t.currency), memo: String(t.memo), expires_at: t.expires_at, terms_sha256: termsHash(t) })),
+      }),
+      cloud: async () => ({
+        host: "purser-cloud.example", health: { state: "ok", label: "Healthy" },
+        sentinel: { design: 83, operation: 43, next: ["Merge the PRF-unlocked hybrid passkey, deploy it to the preview, approve one test payment with both legs and commit the evidence.", "Install notary N1 (the VPS in France) and N2 (the Linux node), set the genesis pin, co-sign one test payment and commit the evidence.", "Set the key log's Worker secret on the preview, connect the outside witness and commit a cosigned head."] },
+        approvals_waiting: 2, session: { signed_in: true, note: "Passkey sign-in in the confined Cloud profile, 18 min ago" },
+        signals: [{ name: "Execution guard", state: "holding", level: "ok", detail: "0 tampered terms in 24 h" }, { name: "Webhooks", state: "verified", level: "ok", detail: "HMAC checked, 0 refused" }, { name: "Key log", state: "witness pending", level: "warn", detail: "no cosigned head yet" }, { name: "Notaries", state: "N1 · N2 live", level: "ok", detail: "N3 not deployed" }],
+      }),
+      agents: async () => ({
+        nodes: NODES.map((n) => ({ ...n, state: n.id === "defense" ? "running" : n.id === "release" ? "running" : n.id === "vault" ? "ready" : n.id === "guard" && incident ? "waiting" : "ok", last: n.id === "guard" ? `${hhmm(1)} today` : n.id === "defense" ? `started ${hhmm(1)}` : `${hhmm(30 + n.id.length * 7)} today`, runs: 3 + n.id.length % 5, log: n.id === "guard" ? [`${hhmm(1)} pass started (catalogue: guard.pass)`, `${hhmm(1)} signals: usb 0, pins 0, journal sealed, selftest 15/15, fw drops 4 (baseline 6), link authenticated`, `${hhmm(1)} no finding; nothing to tighten`] : n.id === "defense" ? [`${hhmm(1)} defense.scan target=repo (PIN + key confirmed on the secure screen)`, `${hhmm(1)} Firecracker VM up: no network device, repo disk read-only`, `${hhmm(0)} reading .github/workflows (Read, Glob, Grep only)`] : [`${hhmm(40)} idle`] })),
+        edges: EDGES, tasks: (Object.keys(CATALOGUE) as (keyof typeof CATALOGUE)[]).map((k) => ({ kind: k, ...CATALOGUE[k] })), activity, targets: TARGETS.map((t) => [t, TARGET_LABELS[t] ?? t]), tags,
+      }),
+      releases: async () => ({ view, notes: notesDraft, dry_run: { tag: "v1.8.0", ...dryRun("v1.8.0", view, { sdk: "1.8.0", mcp: "1.7.0" }) } }),
+      kb: async () => ({ home: "Vault.md", graph: index.graph() }),
+      socials: async () => ({ drafts, linkedin: { connected: false, scope: "w_member_social" }, author: "Purser · owner" }),
+      settings: async () => ({
+        claude: { connected: true, key_sealed: true, model: settings.claude.model, models: [{ id: "claude-opus-5-5", name: "Claude Opus 5.5" }, { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" }, { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" }] },
+        integrations: [
+          { key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: true, sealed: true },
+          { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: false, sealed: false },
+        ],
+        egress: egressRules(settings), companion: settings.companion,
+      }),
+      welcome: async () => ({ steps: [
+        { title: "Connect Purser Cloud", detail: "Your Cloud's host, then sign in with your passkey in the confined profile", action: "open.cloud", done: true },
+        { title: "Enrol your keys", detail: "The operator key with purser-gated; the CFO's security key in the vault", action: "open.security", done: true },
+        { title: "Set up the vault", detail: "Measure its image, seal its keys to the TPM, choose your three words", action: "open.approvals", done: true },
+        { title: "Connect Claude", detail: "Seal your API key and pick your model", action: "open.settings", done: true },
+        { title: "Move from Windows", detail: "Documents, bookmarks and Wi-Fi, read-only; BitLocker untouched", action: "open.migrate", done: false },
+      ] }),
+      migrate: async () => ({
+        volumes: [{ dev: "/dev/nvme0n1p3", label: "Windows", size: "412G", state: "bitlocker", note: "BitLocker: left untouched. Copy what you need from inside Windows to a USB stick, then import from there." }, { dev: "/dev/sda1", label: "PURSER-MOVE", size: "58G", state: "ntfs", note: "Readable: mounted read-only to import from." }],
+        items: [
+          { id: "documents", title: "Documents", detail: "Documents, Pictures, Desktop, Music, Videos into ~/Windows", state: "2,318 files copied", level: "ok" },
+          { id: "bookmarks", title: "Bookmarks", detail: "Edge's bookmarks as a file Firefox imports", state: "214 bookmarks ready", level: "ok" },
+          { id: "wifi", title: "Wi-Fi", detail: "From netsh wlan export … key=clear on the stick", state: "3 networks; 1 needs its password", level: "warn" },
+        ],
+      }),
+      audit: async () => {
+        const lines = audit.lines();
+        const v = verifyAudit(lines, [publicOf(keys)]);
+        return { verified: v.ok, count: lines.length, key_id: publicOf(keys).key_id, entries: lines.map((l) => (JSON.parse(l) as { entry: unknown }).entry).reverse() };
+      },
+    },
+    calls: {
+      "approvals.send_to_vault": async () => ok(null, "Sent to the vault: check its screen and your three words, then touch your key"),
+      "approvals.refresh": async () => ok(null, "2 approvals waiting"),
+      "cloud.open_console": async () => ok(null, "Opening Purser Cloud in its confined profile"),
+      "cloud.sign_in": async () => ok(null, "Sign in with your passkey in the confined profile"),
+      "ask.question": async () => ok({ ok: true, text: "The vault is ready and measured, and N2's link to N1 is authenticated, so an approval can be signed now. Two payments are waiting: open Approvals and send one to the vault. Its own screen shows the payee, the amount and the terms hash it computed itself, with your three words; touch your security key only if all of that matches what you meant to approve [[Vault.md]].\n\nIf the three words are missing or wrong, refuse and follow the guard runbook [[Runbooks/Guard incident.md]].", citations: ["Vault.md", "Runbooks/Guard incident.md"], dropped: [], flagged: [] }),
+      "kb.search": async (b) => ok(search(index, String((b as { q?: unknown } | null)?.q ?? ""))),
+      "kb.open": async (b) => {
+        const p = String((b as { path?: unknown } | null)?.path ?? "");
+        const n = index.notes.get(p);
+        if (!n) return no("not_found", "No such note");
+        return ok({ path: n.path, title: n.title, body: n.body, tags: n.tags, readOnly: n.readOnly, backlinks: index.backlinks(n.path), resolved: Object.fromEntries(n.links.map((l) => [l, index.resolve(l)])) });
+      },
+      "kb.save": async () => ok(null, "Saved"),
+      "kb.new_note": async () => ok({ path: "Untitled.md" }, "New note"),
+      "social.draft": async () => ok({ id: drafts[0]!.id }, "Claude proposed a draft: read and edit it before anything else"),
+      "social.edit": async (b) => { const x = b as { id?: string; text?: string }; drafts = drafts.map((d) => (d.id === x.id && typeof x.text === "string" ? { ...d, text: x.text, confirmed_sha256: null, state: "draft" } : d)); return ok(null, "Draft saved; any confirmation is cleared"); },
+      "social.discard": async (b) => { drafts = drafts.filter((d) => d.id !== (b as { id?: string }).id); return ok(null, "Draft discarded"); },
+      "settings.set": async () => ok(null, "Saved"),
+      "settings.seal_secret": async () => gated("Seal a token"),
+      "settings.list_models": async () => ok({ models: 3 }, "3 models for this key"),
+      "update.check": async () => ok(null, "No newer signed image"),
+      "update.stage": async () => ok(null, "Nothing to stage"),
+      "update.rollback": async () => gated("Roll back"),
+      "migrate.scan": async () => ok(null, "Found 2 volumes; BitLocker left untouched"),
+      "migrate.import": async () => ok(null, "Imported (sample)"),
+      "audit.verify": async () => { const v = verifyAudit(audit.lines(), [publicOf(keys)]); return v.ok ? ok(v, `${v.count} lines verify (Ed25519 + ML-DSA-65)`) : no("broken", v.reason); },
+      "audit.export": async () => ok(null, "Exported to ~/Purser/Exports"),
+      "vault.status": async () => ok({ vault: "ready", key_host: "ready", n2: "authenticated" }),
+      "role.switch": async () => gated("Switch role"),
+      "welcome.done": async () => ok(null, "Welcome closed"),
+    },
+    task: (raw, pin) => runTask({ executors, authorize: (t: Task, p) => gate(gateState, t, p, touchNever, now).result, audit, role: () => currentRole, onActivity: (node, s) => { activity.unshift({ node, state: s, at: new Date().toISOString() }); } }, raw, pin),
+  };
+  return backend;
+}
+

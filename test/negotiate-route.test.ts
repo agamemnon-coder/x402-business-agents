@@ -3,13 +3,14 @@
 // answers when Claude is off, capped or failing, a company negotiates at most 3 times, and the agreed terms are signed
 // with /try's own flow: filed, proposed (canonical JSON, SHA-256, the passkey's challenge), approved with a passkey,
 // one changed cent refused, the signed terms paid. Nothing reaches the network.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { negotiateClaudeOf, NEGOTIATIONS_PER_COMPANY } from "../cloud/src/try/negotiateRoutes.js";
 import { TRY_ROUTES } from "../cloud/src/try/gate.js";
 import { isTryEngineRequest } from "../worker/src/tryEngine.js";
 import { CHANGED_IBAN, type AgentAnswer } from "../src/negotiate/negotiate.js";
 import { agreementSha256 } from "../src/negotiate/rails.js";
 import { sha256Hex } from "../src/lib/terms.js";
+import { loadAgentPq } from "../src/crypto/agentIdentitySuite.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 
@@ -32,6 +33,11 @@ async function visitor(): Promise<string> {
   return r.json.session as string;
 }
 
+// The offers are signed with hybrid keys (Ed25519 + ML-DSA-65): the ML-DSA code is loaded once here, not inside a test's
+// time. A negotiation now makes two ML-DSA keys and four ML-DSA signatures, and the filing checks four more: on a loaded
+// machine the first one, which also starts the company's engine, takes longer than vitest's 5 s.
+beforeAll(() => loadAgentPq(), 60_000);
+vi.setConfig({ testTimeout: 30_000 });
 beforeAll(async () => {
   c = testCloud({ engine: true, tryIt: {} });
   c.env.negotiateClaude = negotiateClaudeOf(c.env.sql, "on", "not-a-real-key", fakeClaude);

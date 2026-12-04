@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Step 6 of purser-update-verify: the release's timestamp.json (appliance/hardening/src/tuf.ts).
+exec /usr/libexec/purser/purser-hardening freshness "$@"

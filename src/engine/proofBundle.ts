@@ -1,6 +1,8 @@
 // The proof bundle of one /try payment (src/proof/bundle.ts says what it holds and what checks it), made by the engine
 // from what it already has at the pay route: the stored terms, the credential the browser sent, the company's
 // passkey (its public key and rpId), the decision, and the ledger. Only a test company's (the hands-on demo's).
+// 4 Dec: countersigned by the engine with the company's audit checkpoint key pair, Ed25519 and ML-DSA-65
+// (src/proof/bundleSignature.ts), when its checkpoints are on; else it goes unsigned, labelled so by the checks.
 
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import type { DB } from "../db/open.js";
@@ -9,6 +11,10 @@ import { canonicalTerms, termsHash, type Terms } from "../lib/terms.js";
 import type { PasskeyRow } from "../passkey/ledger.js";
 import { CHALLENGE_SCHEME } from "../lib/challengeDomain.js";
 import { PROOF_FORMAT, type ProofBundle, type ProofLedgerEntry } from "../proof/bundle.js";
+import { signProofBundle } from "../proof/bundleSignature.js";
+import { storedChain } from "../ap2/store.js";
+import { checkpointSigner, checkpointStore, signerForChain, type CheckpointSigner } from "../audit/checkpointer.js";
+import { aiProvenanceBundle, ledgerTenant } from "../provenance/aiRecords.js";
 
 const B64U = /^[A-Za-z0-9_-]{1,8192}$/;
 /** At most this many of the invoice's entries travel in the file. */
@@ -25,7 +31,7 @@ function assertionOf(credential: unknown): ProofBundle["assertion"] | null {
   return { credential_id: f[0] as string, authenticatorData: f[1] as string, clientDataJSON: f[2] as string, signature: f[3] as string };
 }
 
-/** COSE's alg (key 3) of the stored key: -7 is ES256, -257 RS256. */
+/** COSE's alg (key 3) of the stored key: -7 is ES256, -257 RS256, -48/-49/-50 ML-DSA-44/65/87 (RFC 9964). */
 function coseAlg(cose: string): number | null {
   try {
     const m = isoCBOR.decodeFirst<Map<number, unknown>>(new Uint8Array(Buffer.from(cose, "base64url")));
@@ -78,13 +84,23 @@ export function proofBundle(db: DB, p: ProofInput): ProofBundle | null {
     : { terms: p.sent, canonical: canonicalTerms(p.sent as unknown as Terms), sha256: termsHash(p.sent as unknown as Terms) };
   const negotiated = invoice ? db.prepare("SELECT payload_json FROM audit_log WHERE event = 'ap.negotiated' AND subject = ? ORDER BY seq DESC LIMIT 1").get(invoice.id) as { payload_json: string } | undefined : undefined;
   const negotiation = negotiated ? JSON.parse(negotiated.payload_json) as NonNullable<ProofBundle["negotiation"]> : undefined;
-  return {
+  const chain = storedChain(db, p.proposalId);
+  // The AI provenance of the invoice it pays (docs/security/ai-provenance.md), when the ledger shows an AI step or holds a record.
+  const aiProvenance = (() => { try { return aiProvenanceBundle(db, p.proposalId, ledgerTenant(db)); } catch { return null; } })();
+  const bundle: ProofBundle = {
     format: PROOF_FORMAT, note: PROOF_NOTE, made_at: p.now.toISOString(), proposal_id: p.proposalId, challenge_scheme: CHALLENGE_SCHEME,
     terms: p.stored, canonical, terms_sha256: sha, rp_id: p.passkey.rp_id, origin: p.passkey.origin, assertion,
     public_key: { format: "cose", cose: p.passkey.public_key, alg: coseAlg(p.passkey.public_key) },
     decision: p.decision,
     ...(asked ? { asked } : {}),
     ...(negotiation ? { negotiation } : {}),
+    // AP2 (docs/security/agent-attestation.md): the payment's mandate chain, when one was filed (read with SQL only).
+    ...(chain ? { ap2: chain } : {}),
+    ...(aiProvenance ? { ai_provenance: aiProvenance } : {}),
     ledger: { entries: paymentEntries(rows, { invoiceId: invoice?.id ?? null, transferRequestId, conversionId }), head: rows.length ? rows[rows.length - 1]!.entry_hash : null, count: rows.length },
   };
+  // This company's key (its host's, in Purser Cloud): a broken or absent one signs nothing, and the bundle says so.
+  let signer: CheckpointSigner | null;
+  try { signer = checkpointSigner(db); if (signer) signer = signerForChain(signer, checkpointStore(db).read()); } catch { signer = null; }
+  return signer ? signProofBundle(bundle, signer) : bundle;
 }

@@ -49,3 +49,55 @@ path = "CODE_OF_CONDUCT.md"
 precedence = "override"
 SPDX-FileCopyrightText = ["Organization for Ethical Source (Contributor Covenant, https://www.contributor-covenant.org)", "2026 Max Geurtsen"]
 SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# The per-payment STARK's verifier compiled to WebAssembly (npm run stark:wasm, docs/security/stark-proofs.md): Purser's
+# code linked with Winterfell 0.13.1 (MIT) and Rust's standard library, serde, serde_json and sha2 (each MIT OR
+# Apache-2.0, taken under MIT here).
+[[annotations]]
+path = "stark/wasm/purser_stark_verify.wasm"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Max Geurtsen", "Facebook, Inc. and its affiliates (Winterfell)", "The Rust Project Developers", "Erick Tryzelaar and David Tolnay (serde, serde_json)", "The RustCrypto Project Developers (sha2)"]
+SPDX-License-Identifier = "MIT"
+
+# The experimental post-quantum families compiled to WebAssembly (npm run pq-zoo:wasm, src/crypto/pqzoo/,
+# docs/security/pq-families-research.md): Purser's shell (wasm/pq-zoo/zoo.c) linked with liboqs 0.17.0-rc1 (MIT; its
+# src/common/common.c in part Apache-2.0) and each family's upstream code as liboqs lists it (docs/algorithms/*.yml):
+# MAYO Apache-2.0, UOV CC0-1.0 OR Apache-2.0, SQIsign Apache-2.0, FAEST MIT, Classic McEliece public domain; and
+# wasi-libc (wasi-sdk 25.0; MIT among its options).
+[[annotations]]
+path = ["src/crypto/pqzoo/mayo-1-r3.wasm", "src/crypto/pqzoo/sqisign-p324-3-r3.wasm"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Max Geurtsen", "The Open Quantum Safe project authors (liboqs)", "The MAYO team and the SQIsign team (their round-3 implementations)", "The wasi-libc authors"]
+SPDX-License-Identifier = "MIT AND Apache-2.0"
+
+[[annotations]]
+path = ["src/crypto/pqzoo/uov-is-pkc-skc-r3.wasm"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Max Geurtsen", "The Open Quantum Safe project authors (liboqs)", "The UOV team (pqov)", "The wasi-libc authors"]
+SPDX-License-Identifier = "MIT AND Apache-2.0 AND (CC0-1.0 OR Apache-2.0)"
+
+[[annotations]]
+path = ["src/crypto/pqzoo/faest-128s-r3.wasm"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Max Geurtsen", "The Open Quantum Safe project authors (liboqs)", "The FAEST team (faest-ref)", "The wasi-libc authors"]
+SPDX-License-Identifier = "MIT AND Apache-2.0"
+
+[[annotations]]
+path = ["src/crypto/pqzoo/classic-mceliece-6688128f-iso.wasm"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Max Geurtsen", "The Open Quantum Safe project authors (liboqs)", "The Classic McEliece team (public domain)", "The wasi-libc authors"]
+SPDX-License-Identifier = "MIT AND Apache-2.0 AND LicenseRef-Public-Domain"
+
+# The MPC-TLS presentation verifier compiled to WebAssembly (npm run mpc-tls:wasm, docs/security/mpc-tls.md): Purser's
+# code linked with TLSNotary v0.1.0-beta.1 and 90 other crates. Every crate, its version and its licence, and the
+# alternative taken where a crate offers a choice, are in mpctls/wasm/THIRD-PARTY.txt (npm run mpc-tls:third-party,
+# from mpctls/Cargo.lock): Apache-2.0 only (bcs; ring with ISC; blake3 and constant_time_eq taken under it), ISC
+# (rustls-webpki, untrusted, ring), BSD-2-Clause (arrayref), BSD-3-Clause (subtle), CC0-1.0 (tiny-keccak) and
+# CDLA-Permissive-2.0 (webpki-roots and webpki-root-certs: Mozilla's root certificates as data), Unicode-3.0 (the
+# Unicode data tables in unicode-ident, beside MIT, through wasm-bindgen-shared), the rest MIT.
+# test/mpc-tls-licensing.test.ts holds this expression to the notice's.
+[[annotations]]
+path = "mpctls/wasm/purser_mpctls_verify.wasm"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Max Geurtsen", "The TLSNotary Developers (tlsn, mpz, tlsn-utils)", "Brian Smith (ring, rustls-webpki, untrusted)", "The BoringSSL Authors (ring)", "The Rust Project Developers", "Mozilla and the webpki-roots contributors (webpki-roots, webpki-root-certs)", "The respective authors of the crates listed in mpctls/wasm/THIRD-PARTY.txt"]
+SPDX-License-Identifier = "MIT AND ISC AND Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND CC0-1.0 AND CDLA-Permissive-2.0 AND Unicode-3.0"

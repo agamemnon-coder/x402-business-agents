@@ -1,0 +1,19 @@
+{
+ "what": "The FIDO Metadata Service (MDS3) BLOB fetched from https://mds3.fidoalliance.org/ (following its redirect) on 2026-12-04 and verified offline with src/passkey/mds.ts verifyMdsBlob (RS256, x5c chain to the pinned GlobalSign Root CA - R3). The BLOB itself is not committed (the FIDO Alliance's legal terms govern its use); its SHA-256 is.",
+ "fetched_at": "2026-12-04",
+ "blob_sha256": "6c32ecb145b532249b1c823b2a1da0ab3f2c6befb1e4b4c7783146fe12b193a0",
+ "verified": true,
+ "jws_alg": "RS256",
+ "signer": "CN=mds.fidoalliance.org, O=Fido Alliance, Inc.",
+ "root_sha256": "cbb522d7b7f127ad6a0113865bdf1cd4102e7d0759af635a7cf4720dc963c53b",
+ "no": 305,
+ "nextUpdate": "2027-01-01",
+ "entries": 548,
+ "entries_naming_ml_dsa_in_authenticationAlgorithms": 0,
+ "entries_listing_cose_ml_dsa_in_getInfo_algorithms": [
+  { "aaguid": "244eb29e-e090-4e49-81fe-1f20f8d3b8f4", "description": "CanoKey Canary", "getInfo_algorithms": [-7, -8, -49, -54], "authenticationAlgorithms": ["secp256r1_ecdsa_sha256_raw", "ed25519_eddsa_sha512_raw"], "attestationTypes": ["basic_full"], "status": "NOT_FIDO_CERTIFIED (2026-09-21)" }
+ ],
+ "entries_with_yubico_or_yubikey_in_description": 144,
+ "entries_refused_by_status": 1,
+ "note": "-49 is COSE ML-DSA-65 (RFC 9964). One model's getInfo lists it; no entry's authenticationAlgorithms names ML-DSA. Not tested with any physical key."
+}

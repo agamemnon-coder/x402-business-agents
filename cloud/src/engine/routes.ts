@@ -57,6 +57,12 @@ export interface EngineKit<C extends EngineCtx> {
    * /v1/security/events, actor the caller) and an event to the company's alert webhook (security.<kind, dots as _>).
    */
   tellOwners?(c: C, kind: string, detail: Record<string, string | null>): Promise<void>;
+  /**
+   * Sentinel Guard's restrictions (cloud/src/guard.ts guardGate): a hold, a frozen payee, a paused paying agent or a
+   * step-up the guard asked for, on the routes that approve, release or pay. It only refuses; null lets the route go on.
+   * A policy change is never gated (the CFO's emergency stop and pause must work in an incident).
+   */
+  guard?(c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][]; loosens?: boolean } | null): Promise<{ status: number; code: string; error: string } | null>;
 }
 
 /** The default cooling-off of a new approval key (src/engine/host.ts APPROVAL_KEY_COOLING_OFF_MS), and its floor in production. */
@@ -102,7 +108,19 @@ const Assertion = z.object({ authenticatorData: z.string().max(4000), clientData
  */
 const PasskeyFinish = z.object({ code: z.string().min(1).max(32), credential: Credential, endorsement: Credential.optional(),
   cosign: z.object({ credential_id: z.string().min(8).max(400), assertion: Assertion }).strict().optional() }).strict();
-const Approve = z.object({ terms_sha256: z.string().regex(/^[0-9a-f]{64}$/, "the SHA-256 of the terms, in hex"), credential: Credential }).strict();
+const Approve = z.object({ terms_sha256: z.string().regex(/^[0-9a-f]{64}$/, "the SHA-256 of the terms, in hex"), credential: Credential, pq: Credential.optional() }).strict();
+/** 4 Dec: a post-quantum leg (src/passkey/pqLeg.ts): the new ML-DSA credential and both keys' signatures binding them. */
+/**
+ * wrap: the hybrid post-quantum approval's default kind of leg (src/passkey/pqWorker.ts), its ML-DSA seed wrapped under
+ * the passkey's PRF output (the engine keeps it and cannot open it): { version 1, partner_credential_id, company_id,
+ * wrapped_seed (48 bytes), iv (12 bytes) }, base64url. Required for that kind of leg, refused for any other.
+ */
+const PqWrap = z.object({ version: z.literal(1), partner_credential_id: z.string().max(1024), company_id: z.string().max(64), wrapped_seed: z.string().regex(/^[A-Za-z0-9_-]+$/).max(64), iv: z.string().regex(/^[A-Za-z0-9_-]+$/).max(16) }).strict();
+const PqLegFinish = z.object({ credential: Credential, partner_binding: Credential, pq_binding: Credential, vouch: Credential.optional(), wrap: PqWrap.optional() }).strict();
+const PqLegRevoke = z.object({ assertion: Credential }).strict();
+const PqLegRecoveryAsk = z.object({ partner: z.string().regex(/^[A-Za-z0-9_-]{8,1024}$/), reason: z.string().trim().min(10).max(500) }).strict();
+const PqLegRecoveryConfirm = z.object({ assertion: Credential }).strict();
+const RECOVERY_ID = /^R-[0-9a-f]{16}$/;
 /** `add` (2 Dec): one more approval key beside the person's own (a security key for the company safe, a second device). */
 const PasskeyStart = z.object({ add: z.boolean().optional() }).strict();
 
@@ -121,7 +139,7 @@ const Cooldown = z.object({ minutes: z.union([z.literal(0), z.literal(5), z.lite
 
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
-  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve,
+  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown,
 };
@@ -202,6 +220,20 @@ const CALLBACK_NOTE = "Recorded: the bank details were confirmed on a call to a 
 
 const FILE_TYPES: Record<string, string> = { pdf: "application/pdf", json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8" };
 
+/**
+ * The caller of a leg-recovery route (src/passkey/pqLegRecovery.ts): a signed-in owner of this company (the role, not
+ * only the admin scope), with their passkey (an OIDC sign-in reads only), after a fresh passkey assertion. The tenant is
+ * the caller's own: the engine named is c.caller.tenantId's. Their user id, or an AuthError / StepUpRequired.
+ */
+async function recoveryOwner(c: EngineCtx): Promise<string> {
+  const who = c.caller!;
+  if (who.kind !== "session" || !who.user) throw new AuthError(403, "only a signed-in owner recovers a post-quantum key, with their passkey; a key cannot");
+  if (who.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to recover a post-quantum key");
+  if (who.role !== "owner") throw new AuthError(403, "only an owner of this company asks for, confirms or cancels the recovery of a post-quantum key");
+  if (!c.env.sessionSecret || !(await freshPasskey(c.env.sessionSecret, c.req, who, c.now, { signIn: false }))) throw new StepUpRequired();
+  return who.user;
+}
+
 export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRoute<C>[] {
   const { json, err } = kit;
   /** A held invoice of the caller's engine (the clerk's work is on those only): 404 when unknown, 409 when not held. */
@@ -212,6 +244,11 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     return isHeld(inv) ? inv : err(409, `the invoice is ${inv.status.replace(/_/g, " ")}, not held; only a held invoice is worked here`);
   };
   /** The caller's own company's engine, or 404 when this cloud has none. */
+  /** The guard's answer as a response, or null to go on. */
+  const guarded = async (c: C, route: "approve" | "release" | "pay" | "batch", proposal?: { id: string; kind: string; facts: [string, string][]; loosens?: boolean } | null): Promise<Response | null> => {
+    const g = kit.guard ? await kit.guard(c, route, proposal) : null;
+    return g ? kit.json(g.status, { error: g.error, code: g.code }) : null;
+  };
   const on = (run: (c: C, engine: EngineApi) => Promise<Response>) => async (c: C): Promise<Response> => {
     const engine = c.env.engine?.(c.caller!.tenantId);
     return engine ? run(c, engine) : err(404, "the engine is not switched on for this cloud");
@@ -269,6 +306,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     { method: "GET", path: "/v1/engine/invoices", summary: "The engine's invoices: status, whether it can be paid, what the checks found, and its payment proposal if one was filed; { items }.", need: "read", run: on(async (_c, e) => json(200, { items: await e.invoices() })) },
     { method: "POST", path: "/v1/engine/invoices/{id}/pay", summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone (a test company of /try): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves.", need: "propose", run: on(async (c, e) => {
       if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
+      const paused = await guarded(c, "pay");
+      if (paused) return paused;
       const out = await e.propose(c.params[0]!);
       return out.ok ? json(200, { proposal: out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
     }) },
@@ -342,6 +381,63 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       if (out.voided?.length) await tell("approval.voided", { person: user, reason: "replaced", proposals: out.voided.join(" ") });
       return json(200, { credential_id: out.credential_id, how: out.how, cooling_until: out.cooling_until, ...(out.how !== "first" && ms === 0 ? { cooling_note: TRY_COOLING_NOTE } : {}) });
     }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/start", summary: "Start binding a post-quantum key (ML-DSA-65, made by the Purser PQ Authenticator browser extension) to the signed-in person's own approval passkey (a session only): the challenge of a ten-minute window, the relying party, the person, the passkey it binds to (partner), the credentials to exclude, and the active post-quantum keys that must vouch for a new one (vouch_keys). Once a company has bound one, every approval needs both signatures over the same terms. 409 with the reason when there is no passkey to bind to.", need: "approve", run: on(async (c, e) => {
+      const user = signedIn(c);
+      const name = await displayName(c, user);
+      const s = await e.pqLegStart({ person: user, rp: { rpId: c.env.rpId, origin: c.env.origin } });
+      if (!s.ok) return err(409, s.reason);
+      return json(200, { challenge: s.challenge, rp: { id: c.env.rpId, name: "Purser" }, user: { id: s.user_id, name, displayName: name }, partner: s.partner, exclude: s.exclude, vouch_keys: s.vouch_keys });
+    }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/finish", summary: "Finish binding the post-quantum key (a session only): { credential, partner_binding, pq_binding, vouch? }: the new ML-DSA credential (attestation none) and the signatures of the approval passkey and of the new key over SHA-256(\"purser/approve/v1\" || pqBindHash(passkey id, new key id, SHA-256 of its SPKI)); while another post-quantum key is active, vouch is that key's signature over the same. Answers { credential_id, partner_credential_id, label, replaced }. From then on an approval without both signatures is refused, and the post-quantum key alone approves nothing. 409 with the reason when it is refused.", need: "approve", run: on(async (c, e) => {
+      const user = signedIn(c);
+      const b = await kit.body(c, PqLegFinish, 64_000);
+      const out = await e.pqLegFinish({ person: user, credential: b.credential, partner_binding: b.partner_binding, pq_binding: b.pq_binding, ...(b.vouch !== undefined ? { vouch: b.vouch } : {}), ...(b.wrap !== undefined ? { wrap: b.wrap } : {}) });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "approval_key.pq_bound", { person: user, credential: out.credential_id.slice(0, 12), partner: out.partner_credential_id.slice(0, 12), label: out.label, replaced: out.replaced ? out.replaced.slice(0, 12) : null });
+      return json(200, out);
+    }) },
+    { method: "GET", path: "/v1/engine/passkey/pq/wraps", summary: "The hybrid post-quantum approval's default kind of leg (an ML-DSA-87 key in the console's own Web Worker, unlocked by the passkey's PRF; a session only): the signed-in person's such legs with their wrapped seeds, { company_id, legs: [{ credential_id, partner_credential_id, company_id, alg, version, wrapped_seed, iv }] }. The seed is wrapped with AES-256-GCM under a key only that passkey's PRF output gives; the engine never has the seed or the PRF output and cannot unwrap it. Only the caller's own legs: whoever holds no approval key gets none.", need: "read", run: on(async (c, e) => {
+      // A key (or a session without a person) holds no approval key, so it has no leg: none, not a refusal.
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user) return json(200, { company_id: null, legs: [] });
+      const user = who.user;
+      return json(200, await e.pqLegWraps(user));
+    }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/{credential}/revoke", summary: "Remove a post-quantum key (a session only): { assertion } is that very key's signature over SHA-256(\"purser/approve/v1\" || pqRevokeHash(its id)); nothing else removes it. The company keeps requiring a post-quantum signature beside the passkey: its passkey approves nothing until a new one is bound. Answers { revoked }; 409 with the reason when it is refused.", need: "approve", run: on(async (c, e) => {
+      const user = signedIn(c);
+      const b = await kit.body(c, PqLegRevoke, 16_000);
+      const out = await e.pqLegRevoke({ credential_id: c.params[0]!, assertion: b.assertion });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "approval_key.pq_removed", { person: user, credential: out.revoked.slice(0, 12) });
+      return json(200, out);
+    }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/recovery", summary: "Ask to recover a lost post-quantum key (src/passkey/pqLegRecovery.ts; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { partner, reason }, the approval passkey whose post-quantum key was lost. Answers { recovery_id, challenge, confirm_by }: two different people (two accounts) confirm it within a day, each with their own approval passkey over the challenge (POST /v1/engine/passkey/pq/recovery/{id}/confirm); it then cools off 72 hours, any owner can cancel it, and after that the passkey's next post-quantum key binds without a vouch (POST /v1/engine/passkey/pq/finish), once. The company's hybrid requirement never lifts. Every owner is told. 403 for a caller who is not an owner, 409 with the reason.", need: "admin", run: on(async (c, e) => {
+      const user = await recoveryOwner(c);
+      const b = await kit.body(c, PqLegRecoveryAsk, 4_000);
+      const out = await e.pqLegRecoveryRequest({ by: await displayName(c, user), partner: b.partner, reason: b.reason });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "approval_key.pq_recovery_requested", { person: user, partner: b.partner.slice(0, 12), recovery: out.recovery_id, confirm_by: out.confirm_by });
+      return json(200, out);
+    }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/recovery/{id}/confirm", summary: "Confirm a recovery of a post-quantum key (a signed-in owner after a fresh passkey assertion): { assertion } is the caller's own active approval passkey over the recovery's challenge. The second different person (another account; one person's two keys count once) starts the 72-hour cooling-off. Every owner is told. Answers { recovery_id, confirmed_by, not_before }; 403 for a caller who is not an owner, 409 with the reason.", need: "admin", run: on(async (c, e) => {
+      const user = await recoveryOwner(c);
+      const id = c.params[0] ?? "";
+      if (!RECOVERY_ID.test(id)) return err(404, "no such recovery");
+      const b = await kit.body(c, PqLegRecoveryConfirm, 16_000);
+      const out = await e.pqLegRecoveryConfirm({ person: user, recovery_id: id, response: b.assertion });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "approval_key.pq_recovery_confirmed", { person: user, recovery: id, confirmations: String(out.confirmed_by.length), not_before: out.not_before });
+      return json(200, out);
+    }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/recovery/{id}/cancel", summary: "Cancel a recovery of a post-quantum key that is not used yet (a signed-in owner after a fresh passkey assertion): an owner saw one they did not ask for. Every owner is told. Answers { cancelled }; 403 for a caller who is not an owner, 409 when it is not waiting.", need: "admin", run: on(async (c, e) => {
+      const user = await recoveryOwner(c);
+      const id = c.params[0] ?? "";
+      if (!RECOVERY_ID.test(id)) return err(404, "no such recovery");
+      const out = await e.pqLegRecoveryCancel({ by: await displayName(c, user), recovery_id: id });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "approval_key.pq_recovery_cancelled", { person: user, recovery: id });
+      return json(200, out);
+    }) },
     { method: "POST", path: "/v1/engine/passkeys/{credential}/revoke", summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so.", need: "read", run: on(async (c, e) => {
       const user = signedIn(c);
       if (c.caller!.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to stop a key");
@@ -393,11 +489,13 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       signedIn(c);
       const p = await e.proposal(c.params[0]!);
       if (!p) return err(404, "no proposal");
+      const held = await guarded(c, "approve", p);
+      if (held) return held;
       const b = await kit.body(c, Approve, 64_000);
       // A policy change may pull or lift the emergency stop: what it stood at before, to tell every owner when it moves.
       const stopBefore = p.kind === "policy_change" ? (await e.status()).emergency_stop?.on ?? null : null;
       // A visitor's test company (hands-on demo): the approval is stored and the payment held for the one pay route.
-      const out = await e.approve({ proposal_id: c.params[0]!, terms_sha256: b.terms_sha256, credential: b.credential, ...(c.caller!.tenantId.startsWith("t_try_") ? { hold: true } : {}) });
+      const out = await e.approve({ proposal_id: c.params[0]!, terms_sha256: b.terms_sha256, credential: b.credential, ...(b.pq !== undefined ? { pq: b.pq } : {}), ...(c.caller!.tenantId.startsWith("t_try_") ? { hold: true } : {}) });
       // A key in its cooling-off (review finding 2): refused with its reason, in the security log (a 403) and told to the owners.
       if (out.code === "cooling_off") {
         await kit.tellOwners?.(c, "approval.refused_cooling_off", { person: c.caller!.user, proposal: c.params[0]!, cooling_until: out.cooling_until ?? null });
@@ -423,7 +521,10 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     }) },
     { method: "POST", path: "/v1/engine/proposals/{id}/release", summary: "Release an approved payment held because the confirmation of what was signed reached no alert target (a session only; the approve scope: the CFO, or an owner of a company with no CFO). It is then paid when its cancel window ends, at once when that has passed, every check asked again. Answers { released, status, settled }; payment.hold_released is in the audit log and every owner is told. 409 with the reason when it is not held. A key cannot release.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
-      if (!(await e.proposal(c.params[0]!))) return err(404, "no proposal");
+      const rp = await e.proposal(c.params[0]!);
+      if (!rp) return err(404, "no proposal");
+      const held = await guarded(c, "release", rp);
+      if (held) return held;
       const out = await e.releaseHold({ proposal_id: c.params[0]!, by: await displayName(c, user) });
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "payment.hold_released", { person: user, proposal: c.params[0]! });
@@ -456,6 +557,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     }) },
     { method: "POST", path: "/v1/engine/batch", summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned.", need: "admin", run: on(async (c, e) => {
       const b = await kit.body(c, Batch, 4_000);
+      const paused = await guarded(c, "batch");
+      if (paused) return paused;
       const out = await e.proposeBatch(b.invoice_ids);
       return out.ok ? json(201, out) : json(409, { error: out.reason, not_planned: out.not_planned ?? [] });
     }) },
@@ -476,6 +579,12 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       }
     }) },
     { method: "GET", path: "/v1/engine/vault", summary: "The files of the company's archive as its indexes list them: { files: [{ path, kind, bytes, sha256, added_at }] }.", need: "read", run: on(async (_c, e) => json(200, { files: await e.vaultFiles() })) },
+    { method: "GET", path: "/v1/engine/keylog", summary: "Key transparency (docs/security/key-transparency.md): the company's approver-key log, every approval key ever enrolled, replaced or revoked and what authorised it, as the engine verified it. { on, state (off, ok, or the alarm: fork, rollback, tampered, bad_head), log_id (blinded), public_keys { ed25519, ml_dsa_65 }, head (the signed tree head: Ed25519 + ML-DSA-65), keys (each with can_approve: these are all the keys that can approve for the company), unlogged (approval keys in the database that the log does not hold: they approve nothing), problems, entries, consistency, inclusion }. ?from=<size> adds the consistency proof from the head of that size a client saw before; ?credential=<id> the inclusion proof of that key's enrolment. purser-client/keylog checks all of it on the client's side. Reads only; this company's log only.", need: "read", run: on(async (c, e) => {
+      const from = c.url.searchParams.has("from") ? whole(c, "from", 0, 1_000_000, 0) : undefined;
+      const credential = c.url.searchParams.get("credential") ?? undefined;
+      if (credential !== undefined && !/^[A-Za-z0-9_-]{8,400}$/.test(credential)) throw new BadRequest("credential is a passkey's credential id (base64url)");
+      return json(200, await e.keyLog({ ...(from !== undefined ? { from } : {}), ...(credential ? { credential } : {}) }));
+    }) },
     { method: "GET", path: "/v1/engine/vault/file", summary: "One file of the archive, ?path= as the list gives it; 404 for a path the archive's index does not list.", need: "read", run: on(async (c, e) => {
       const path = c.url.searchParams.get("path") ?? "";
       const bytes = path && path.length <= 1000 ? await e.vaultFile(path) : null;

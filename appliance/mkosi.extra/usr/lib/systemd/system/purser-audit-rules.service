@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# Load the audit rules from /usr (verity-protected) and lock them (-e 2) until the next boot.
+[Unit]
+Description=Purser kernel audit rules
+DefaultDependencies=no
+After=local-fs.target systemd-journald.service
+Before=sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/auditctl -R /usr/lib/purser/audit/purser.rules
+
+[Install]
+WantedBy=sysinit.target
