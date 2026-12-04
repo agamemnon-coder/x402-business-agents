@@ -1,4 +1,4 @@
-// npm run verify-bundle -- purser-proof.json [--trust <ed25519 key>,<ml-dsa-65 key>]
+// npm run verify-bundle -- purser-proof.json [--trust <ed25519 key>,<ml-dsa-65 key>] [--trust-issuer <AP2 issuer key id>]
 // Checks a /try proof bundle offline: the same checks, the same code as the /verify page (src/proof/bundle.ts), run
 // with Node's own WebCrypto. No network, no server, no key of ours. Exit 0 when every check passes, 1 when one fails,
 // one could not be made, or the file cannot be read.
@@ -17,15 +17,18 @@ import { pqProofVerify } from "../proof/bundleSignature.js";
 const args = process.argv.slice(2);
 const at = args.indexOf("--trust");
 const trust = at >= 0 ? (args[at + 1] ?? "") : null;
-const file = args.find((a, i) => !a.startsWith("--") && (at < 0 || i !== at + 1));
-if (!file || trust === "") { console.error("usage: npm run verify-bundle -- purser-proof.json [--trust <ed25519 key>,<ml-dsa-65 key>]"); process.exit(1); }
+// AP2 (4 Dec, docs/security/agent-attestation.md): the company's issuer key id a bundle's mandate chain must be signed by.
+const ai = args.indexOf("--trust-issuer");
+const issuer = ai >= 0 ? (args[ai + 1] ?? "") : null;
+const file = args.find((a, i) => !a.startsWith("--") && (at < 0 || i !== at + 1) && (ai < 0 || i !== ai + 1));
+if (!file || trust === "" || issuer === "") { console.error("usage: npm run verify-bundle -- purser-proof.json [--trust <ed25519 key>,<ml-dsa-65 key>] [--trust-issuer <AP2 issuer key id>]"); process.exit(1); }
 let json: unknown;
 try { json = JSON.parse(readFileSync(file, "utf8")); } catch (e) { console.error(`cannot read ${file} as JSON: ${(e as Error).message}`); process.exit(1); }
-const r = await verifyProofBundle(json, { pqVerify: pqProofVerify, ...(trust ? { trusted: trust.split(",").map((k) => k.trim().replace(/^(ed25519|ml-dsa-65|ml-dsa-87):/, "")).filter(Boolean) } : {}) });
+const r = await verifyProofBundle(json, { pqVerify: pqProofVerify, ...(issuer ? { ap2Issuers: [issuer] } : {}), ...(trust ? { trusted: trust.split(",").map((k) => k.trim().replace(/^(ed25519|ml-dsa-65|ml-dsa-87):/, "")).filter(Boolean) } : {}) });
 for (const c of r.checks) console.log(`${c.unchecked ? "NOT CHECKED" : c.ok ? "pass" : "FAIL"}  ${c.check.padEnd(15)} ${c.detail}`);
 if (r.purser.state === "none") console.log(`note  ${r.purser.words}`);
 const failed = r.checks.filter((c) => !c.ok && !c.unchecked).map((c) => c.check);
 console.log(r.ok && r.complete ? `\nVALID: ${file}\n${proofMeans(json).join("\n")}`
-  : r.ok ? `\nNOT FULLY CHECKED: ${file} (${r.checks.filter((c) => c.unchecked).map((c) => c.check).join(", ")}: install the dependencies, npm ci, and check again)`
+  : r.ok ? `\nNOT FULLY CHECKED: ${file} (${r.checks.filter((c) => c.unchecked).map((c) => c.check).join(", ")}: ${r.checks.some((c) => c.unchecked && c.check.startsWith("ap2")) ? "pin the AP2 issuer key with --trust-issuer, or " : ""}install the dependencies, npm ci, and check again)`
     : `\nNOT VALID: ${file} (${failed.join(", ")})`);
 process.exit(r.ok && r.complete ? 0 : 1);

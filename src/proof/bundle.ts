@@ -127,6 +127,13 @@ export interface ProofBundle {
   };
   /** The ledger entries of this payment's invoice, and the whole ledger's head (the last entry's hash) and length. */
   ledger: { entries: ProofLedgerEntry[]; head: string | null; count: number };
+  /**
+   * Since 4 Dec (AP2, docs/security/agent-attestation.md): the payment's mandate chain, when the company filed one
+   * (src/ap2/store.ts): the agent's capability statement and intent, the checkout and payment mandates, the CFO's
+   * passkey. Covered by Purser's signature like every field; checked by npm run verify-bundle and npm run ap2 -- verify
+   * (src/proof/bundleNode.ts), not by the /verify page (its ML-DSA legs need the pinned library).
+   */
+  ap2?: Record<string, unknown>;
   /** Since 4 Dec: the engine's countersignature over the whole file, Ed25519 + ML-DSA-65 (src/proof/bundleSignature.ts). */
   purser_signature?: ProofSignature;
 }
@@ -151,6 +158,8 @@ export interface ProofVerifyOptions {
   suiteRefusal?: (sigScheme: string) => string | null;
   /** Public keys (base64url, raw) Purser's signature must be made with: the Ed25519 one and the ML-DSA-65 one. */
   trusted?: string[];
+  /** AP2 (Node only, src/proof/bundleNode.ts): the company's issuer key ids the bundle's mandate chain may be signed by. */
+  ap2Issuers?: string[];
   /**
    * A post-quantum passkey's ML-DSA signature check (pvMlDsaVerify): the page uses WebCrypto ML-DSA where the browser
    * has it; Node hands in @noble/post-quantum's through src/proof/bundleNode.ts, so this file imports nothing.
