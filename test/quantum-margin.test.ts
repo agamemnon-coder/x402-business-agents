@@ -42,7 +42,7 @@ function hits(code: string): Rule[] {
       if (Number(m[2]) * (m[1] === "subarray" ? 8 : perChar) < 128) out.push("short-hmac");
     }
   }
-  for (const m of code.matchAll(/(?:randomBytes|getRandomValues\(\s*new Uint8Array)\(\s*(\d+)\s*\)/g)) if (Number(m[1]) < 16) out.push("short-random");
+  for (const m of code.matchAll(/(?:secureRandom(?:Bytes|Hex|B64u)|randomBytes|getRandomValues\(\s*new Uint8Array)\(\s*(\d+)\s*\)/g)) if (Number(m[1]) < 16) out.push("short-random");
   return out;
 }
 
@@ -73,9 +73,9 @@ const ALLOWED: Allowed[] = [
   { file: "worker/src/webPush.ts", rule: "aes-128", line: /"content-encoding": "aes128gcm"/, reason: "the same RFC 8291 header" },
   { file: "scripts/cbom.ts", rule: "aes-128", line: /aes128gcm|AES-128-GCM|aes-128-gcm/, reason: "the CBOM's catalogue entry and pattern for the Web Push use above; it computes nothing" },
   // 96-bit GCM IVs (NIST SP 800-38D's recommended size; unique per key, from the CSPRNG).
-  { file: "cloud/src/sealed.ts", rule: "short-random", line: /const iv = crypto\.getRandomValues\(new Uint8Array\(12\)\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
-  { file: "src/audit/seal.ts", rule: "short-random", line: /const iv = randomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
-  { file: "src/icc/auth.ts", rule: "short-random", line: /contentKey = randomBytes\(32\), iv = randomBytes\(12\)/, reason: "AES-256-GCM IV (96 bits) beside a 256-bit content key" },
+  { file: "cloud/src/sealed.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
+  { file: "src/audit/seal.ts", rule: "short-random", line: /const iv = secureRandomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
+  { file: "src/icc/auth.ts", rule: "short-random", line: /contentKey = Buffer\.from\(secureRandomBytes\(32\)\.buffer\), iv = Buffer\.from\(secureRandomBytes\(12\)/, reason: "AES-256-GCM IV (96 bits) beside a 256-bit content key" },
   { file: "scripts/sealed-findings.mjs", rule: "short-random", line: /const iv = randomBytes\(12\)/, reason: "AES-256-GCM IV, 96 bits as SP 800-38D recommends" },
   // SHA-1 inside partner and standard formats, where its collision weakness is not what the protocol rests on.
   { file: "src/eidas/tsa.ts", rule: "sha1", line: /createHash\(essAlg === OID\.sha256 \? "sha256" : "sha1"\)/, reason: "an RFC 3161 token's ESS signing-certificate attribute v1 (RFC 2634 ESSCertID) names its certificate by SHA-1; v2 (RFC 5035) is SHA-256 and preferred. It only identifies the certificate: the token's CMS signature and the chain are checked separately" },
@@ -83,7 +83,7 @@ const ALLOWED: Allowed[] = [
   { file: "src/icc/auth.ts", rule: "sha1", line: /"RSA-OAEP": "sha1"/, reason: "the same RFC 7518 alg name mapped to its OAEP hash" },
   { file: "src/eidas/tsa.ts", rule: "short-random", line: /nonce: Uint8Array = randomBytes\(8\)/, reason: "an RFC 3161 request nonce (64 bits, as OpenSSL's ts uses): it pairs a response with its request; the token's signature, not the nonce's secrecy, is what protects it" },
   // Identifiers, not secrets: guessing one gives nothing.
-  { file: "src/audit/seal.ts", rule: "short-random", line: /rec:\$\{randomBytes\(12\)/, reason: "a sealed record's id (96 bits), not key material; the sealing key and IV are separate" },
+  { file: "src/audit/seal.ts", rule: "short-random", line: /rec:\$\{secureRandomHex\(12\)/, reason: "a sealed record's id (96 bits), not key material; the sealing key and IV are separate" },
   { file: "cloud/src/try/start.ts", rule: "short-random", line: /getRandomValues\(new Uint8Array\(8\)\)/, reason: "a /try demo world's display id, not a secret" },
   { file: "scripts/engine-smoke.ts", rule: "short-random", line: /smoke-\$\{randomBytes\(5\)/, reason: "a smoke test's tenant slug" },
   { file: "src/agents/loop.ts", rule: "short-random", line: /run-\$\{spec\.agent\}/, reason: "an agent run's id in logs" },
@@ -93,8 +93,10 @@ const ALLOWED: Allowed[] = [
   { file: "src/erp/moneybird.ts", rule: "short-random", line: /purser-\$\{Array\.from\(crypto\.getRandomValues\(new Uint8Array\(12\)\)/, reason: "a multipart MIME boundary" },
   { file: "src/vault/gdrive.ts", rule: "short-random", line: /purser_\$\{randomBytes\(12\)/, reason: "a multipart MIME boundary" },
   { file: "src/negotiate/negotiate.ts", rule: "short-random", line: /neg_\$\{/, reason: "a negotiation's id" },
-  { file: "src/passkey/ledger.ts", rule: "short-random", line: /window_id: `E-\$\{randomBytes\(4\)/, reason: "an approval window's id; the window's challenge is 32 bytes" },
-  { file: "src/passkey/securityKey.ts", rule: "short-random", line: /window_id: `S-\$\{randomBytes\(4\)/, reason: "a security-key window's id; its challenge is 32 bytes and user id 16" },
+  { file: "src/e2e/stopDrill.ts", rule: "short-random", line: /proposal_id: `C-\$\{secureRandomHex\(4\)/, reason: "a drill's policy-change proposal id (a label in the signed terms, 32 bits); the passkey's challenge is 32 bytes" },
+  { file: "src/e2e/governanceLive.ts", rule: "short-random", line: /proposal_id: `C-\$\{secureRandomHex\(4\)/, reason: "the same proposal-id label in the live governance drill" },
+  { file: "src/passkey/ledger.ts", rule: "short-random", line: /window_id: `E-\$\{secureRandomHex\(4\)/, reason: "an approval window's id; the window's challenge is 32 bytes" },
+  { file: "src/passkey/securityKey.ts", rule: "short-random", line: /window_id: `S-\$\{secureRandomHex\(4\)/, reason: "a security-key window's id; its challenge is 32 bytes and user id 16" },
   { file: "src/redteam/night.ts", rule: "short-random", line: /nonce: `nonce-\$\{randomBytes\(8\)/, reason: "the red team's TAP test message nonce (replay id in a test harness against a sandbox), not a key" },
   { file: "src/visa/tapLiveRun.ts", rule: "short-random", line: /cardSuffix \?\? `tap-/, reason: "a sandbox card label" },
   { file: "src/visa/tapLiveRun.ts", rule: "short-random", line: /keyId: `purser-sourcing-live-\$\{randomBytes\(6\)/, reason: "a key's public id, not key material" },

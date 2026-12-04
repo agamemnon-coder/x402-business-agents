@@ -120,6 +120,14 @@ export const ASSETS: Asset[] = [
     implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily",
   },
   {
+    name: "SLH-DSA-SHA2-192s", ref: "crypto/algorithm/slh-dsa-sha2-192s", oid: "2.16.840.1.101.3.4.3.22",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "192s", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
+    uses: has(/@noble\/post-quantum\/slh-dsa\.js/),
+    usedFor: "the hash-based leg of the anchor seal over anchor heads and Merkle roots (purser.anchor-seal/v1, context purser.anchor-root/v1); its own key from PURSER_SEAL_SLH_DSA_SEED, never derived from another",
+    quantum: "Post-quantum (FIPS 205, stateless hash-based): rests only on SHA-2 (SHA-256 and SHA-512), no lattice or group assumption. Paired with Ed25519 and, in the full suite, ML-DSA-65; every leg must verify.",
+    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily",
+  },
+  {
     name: "ML-DSA-44", ref: "crypto/algorithm/ml-dsa-44", oid: "2.16.840.1.101.3.4.3.17",
     algorithm: { primitive: "signature", parameterSetIdentifier: "44", cryptoFunctions: ["verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
     uses: has(/\bml_dsa44\b/),

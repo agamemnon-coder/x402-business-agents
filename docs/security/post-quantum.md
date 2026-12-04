@@ -160,7 +160,7 @@ the lockfile, MIT licence.
 - **Loaded lazily:** a dynamic import where Purser Cloud sets a company's checkpoints up, and in Node a synchronous
   load the first time a checkpoint is signed or a hybrid record verified (`test/verify-receipt-deps.test.ts`); for an
   ML-DSA passkey (4 Dec), a dynamic import where its signature is first checked, or in Node a synchronous load, and
-  never a static import (`src/passkey/mlDsa.ts`, `test/passkey-pq.test.ts`). Nothing else in the product imports it.
+  never a static import (`src/passkey/mlDsa.ts`, `test/passkey-pq.test.ts`); and the anchor seal's ML-DSA-65 and SLH-DSA legs, a dynamic import (`src/anchor/rootSeal.ts`). Nothing else in the product imports it.
   Outside the product, `scripts/pq-release-sign.ts` imports its SLH-DSA module.
 
 ### Size and CPU

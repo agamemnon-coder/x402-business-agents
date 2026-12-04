@@ -10,7 +10,8 @@
 // as before and labelled "no Purser signature (before hybrid bundles)".
 
 import { readFileSync } from "node:fs";
-import { proofMeans, verifyProofBundle } from "../proof/bundle.js";
+import { proofMeans } from "../proof/bundle.js";
+import { verifyProofBundleNode as verifyProofBundle } from "../proof/bundleNode.js";
 import { pqProofVerify } from "../proof/bundleSignature.js";
 
 const args = process.argv.slice(2);

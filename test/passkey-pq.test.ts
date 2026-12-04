@@ -20,7 +20,8 @@ import { processAssertion, processRegistration, type InboxItem } from "../src/pa
 import { verifyStoredSignature } from "../src/passkey/storedSignature.js";
 import { challengeFor, reverifyPasskeyApprovals, verifyApprovalSignature, verifyEnrolmentResponse } from "../src/passkey/webauthn.js";
 import { beginExecution, createProposal } from "../src/policy/approvals.js";
-import { PROOF_VERIFY_JS, verifyProofBundle, type ProofBundle, type ProofResult } from "../src/proof/bundle.js";
+import { PROOF_VERIFY_JS, type ProofBundle, type ProofResult } from "../src/proof/bundle.js";
+import { verifyProofBundleNode as verifyProofBundle } from "../src/proof/bundleNode.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { CREDENTIAL_MAX_BYTES, PAY_BODY_MAX_BYTES } from "../cloud/src/try/engineRoutes.js";
 import { ADMIN_TOKEN, ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, testCloud, type TestCloud } from "./support/cloud.js";
@@ -233,7 +234,7 @@ describe("the synchronous re-check and the async verifier give the same answer f
 
   it("the library is never a static import of the passkey code, and a Worker loads it only for a company with an ML-DSA key", async () => {
     const { build } = await import("esbuild");
-    for (const entry of ["src/passkey/webauthn.ts", "src/passkey/storedSignature.ts", "src/proof/bundle.ts", "cloud/src/engine/hostWorker.ts"]) {
+    for (const entry of ["src/passkey/webauthn.ts", "src/passkey/storedSignature.ts", "src/proof/bundleNode.ts", "cloud/src/engine/hostWorker.ts"]) {
       const r = await build({ entryPoints: [entry], bundle: true, platform: "node", packages: "external", format: "esm", metafile: true, write: false, logLevel: "silent", loader: { ".sql": "text" } });
       const pq = Object.values(r.metafile.inputs).flatMap((m) => m.imports.filter((i) => i.external && i.path.startsWith("@noble/post-quantum")).map((i) => i.kind));
       expect({ entry, kinds: [...new Set(pq)] }).toEqual({ entry, kinds: ["dynamic-import"] });

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:b5109358-8665-5cdd-8a41-5e14fef24e11",
+  "serialNumber": "urn:uuid:363d20c8-dbbc-58cb-a68b-aacfe80a963b",
   "version": 1,
   "metadata": {
     "component": {
@@ -81,6 +81,9 @@
           },
           {
             "location": "src/anchor/merkle.ts"
+          },
+          {
+            "location": "src/anchor/rootSeal.ts"
           },
           {
             "location": "src/ap/autopilot.ts"
@@ -824,6 +827,9 @@
             "location": "src/airwallex/binding.ts"
           },
           {
+            "location": "src/anchor/rootSeal.ts"
+          },
+          {
             "location": "src/audit/checkpoint.ts"
           },
           {
@@ -834,6 +840,9 @@
           },
           {
             "location": "src/audit/pq.ts"
+          },
+          {
+            "location": "src/cli/anchorSeal.ts"
           },
           {
             "location": "src/cli/verifyAudit.ts"
@@ -927,6 +936,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/anchor/rootSeal.ts"
+          },
+          {
             "location": "src/audit/pq.ts"
           },
           {
@@ -946,6 +958,52 @@
         {
           "name": "purser:implementation",
           "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/slh-dsa-sha2-192s",
+      "name": "SLH-DSA-SHA2-192s",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "192s",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.3.22"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/anchor/rootSeal.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum (FIPS 205, stateless hash-based): rests only on SHA-2 (SHA-256 and SHA-512), no lattice or group assumption. Paired with Ed25519 and, in the full suite, ML-DSA-65; every leg must verify."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "the hash-based leg of the anchor seal over anchor heads and Merkle roots (purser.anchor-seal/v1, context purser.anchor-root/v1); its own key from PURSER_SEAL_SLH_DSA_SEED, never derived from another"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily"
         }
       ]
     },
@@ -1933,6 +1991,7 @@
         "crypto/algorithm/aes-128-gcm",
         "crypto/algorithm/ed25519",
         "crypto/algorithm/ml-dsa-65",
+        "crypto/algorithm/slh-dsa-sha2-192s",
         "crypto/algorithm/ml-dsa-44",
         "crypto/algorithm/ml-dsa-87",
         "crypto/algorithm/ecdsa-p256",

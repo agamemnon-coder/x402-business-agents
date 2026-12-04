@@ -9,7 +9,7 @@
 // runs the very same text in Node (verifyProofBundle below). So the page and the command line are one code path.
 // One primitive differs (4 Dec): a post-quantum passkey's ML-DSA signature (COSE AKP, RFC 9964) is checked with
 // WebCrypto ML-DSA where the browser has it, and in Node with @noble/post-quantum, handed to the same text as
-// pvMlDsaVerify (src/passkey/mlDsa.ts). Where neither is there, the signature check fails and says why: never passes.
+// pvMlDsaVerify (src/proof/bundleNode.ts, from src/passkey/mlDsa.ts). Where neither is there, the signature check fails and says why: never passes.
 //
 // Purser's signature (4 Dec; docs/security/post-quantum.md): a bundle made since carries purser_signature, the engine's
 // countersignature over the whole file (src/proof/bundleSignature.ts signs it), with Ed25519 and ML-DSA-65 (FIPS 204)
@@ -17,8 +17,6 @@
 // ML-DSA-65 is not in WebCrypto, so it is checked only where the caller hands in a verifier (npm run verify-bundle does,
 // with the pinned library). Without one, the ML-DSA-65 half is said NOT checked: never a pass. A bundle without the
 // field is labelled "no Purser signature (before hybrid bundles)" and checked as before.
-
-import { loadPasskeyMlDsa, ML_DSA_COSE, mlDsaVerifies } from "../passkey/mlDsa.js";
 
 /** The bundle's format name. */
 export const PROOF_FORMAT = "purser.proof-bundle/v1";
@@ -151,6 +149,11 @@ export interface ProofVerifyOptions {
   pqVerify?: (context: string, message: string, signature: string, publicKey: string) => boolean | "unavailable";
   /** Public keys (base64url, raw) Purser's signature must be made with: the Ed25519 one and the ML-DSA-65 one. */
   trusted?: string[];
+  /**
+   * A post-quantum passkey's ML-DSA signature check (pvMlDsaVerify): the page uses WebCrypto ML-DSA where the browser
+   * has it; Node hands in @noble/post-quantum's through src/proof/bundleNode.ts, so this file imports nothing.
+   */
+  mlDsaVerify?: (name: string, pub: Uint8Array, sig: Uint8Array, data: Uint8Array) => Promise<boolean>;
 }
 
 /**
@@ -500,20 +503,13 @@ function pvVerify(b) {
 }
 `;
 
-/** An ML-DSA signature, checked with @noble/post-quantum (Node 22 has no WebCrypto ML-DSA): pvMlDsaVerify. */
-async function mlDsaWithNoble(name: string, pub: Uint8Array, sig: Uint8Array, data: Uint8Array): Promise<boolean> {
-  const entry = Object.entries(ML_DSA_COSE).find(([, p]) => p.name === name);
-  if (!entry || !(await loadPasskeyMlDsa())) throw new Error(`${name} cannot be checked here`);
-  return mlDsaVerifies({ alg: Number(entry[0]), params: entry[1], pub }, data, sig);
-}
-
 /**
- * The same text as /verify runs, run here: Node 22 has WebCrypto, TextEncoder and atob as a browser does. A
- * post-quantum passkey's ML-DSA signature is checked with the library (pvMlDsaVerify). Without o.pqVerify, the
- * ML-DSA-65 half of Purser's signature is NOT checked (complete false), as in a browser: npm run verify-bundle hands in
- * the library's (src/proof/bundleSignature.ts pqProofVerify).
+ * The same text as /verify runs, run here: Node 22 has WebCrypto, TextEncoder and atob as a browser does. Without
+ * o.mlDsaVerify a post-quantum passkey's ML-DSA signature is not checked (it fails and says why), and without
+ * o.pqVerify the ML-DSA-65 half of Purser's signature is NOT checked (complete false), as in a browser: npm run
+ * verify-bundle hands in both (src/proof/bundleNode.ts).
  */
 export function verifyProofBundle(bundle: unknown, o: ProofVerifyOptions = {}): Promise<ProofResult> {
-  const fn = new Function("pvMlDsaVerify", `${PROOF_VERIFY_JS}\nreturn verifyProofBundle;`)(mlDsaWithNoble) as (b: unknown, o: ProofVerifyOptions) => Promise<ProofResult>;
+  const fn = new Function("pvMlDsaVerify", `${PROOF_VERIFY_JS}\nreturn verifyProofBundle;`)(o.mlDsaVerify ?? null) as (b: unknown, o: ProofVerifyOptions) => Promise<ProofResult>;
   return fn(bundle, o);
 }
