@@ -25,6 +25,14 @@ import { RequestId } from "./vaultApi.js";
 export const CONFIRM_DOMAIN = "purser-vault/confirm/v1";
 export const VAULT_RP = "purser-vault.local";
 const B64U = /^[A-Za-z0-9_-]+$/;
+/** A credential id, as WebAuthn writes it: base64url without padding (16 to 512 characters). The prompt converts it to
+ *  base64 for fido2-assert itself. */
+export const CRED_ID = /^[A-Za-z0-9_-]{16,512}$/;
+/** A credential id in base64 (fido2-cred's output) or base64url, as base64url: the one alphabet the prompt accepts. */
+export function credentialIdB64u(id: string): string {
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(id) || (/[+/]/.test(id) && /[_-]/.test(id))) throw new Error("not a base64 or base64url credential id");
+  return id.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
 
 /** What the security key signs to confirm one approval: bound to that approval's challenge, never reusable for another. */
 export function confirmChallenge(approvalChallengeB64u: string): Buffer {
@@ -44,7 +52,7 @@ export const PromptRequest = z.strictObject({
   terms_sha256: z.string().regex(/^[0-9a-f]{64}$/),
   phrase: z.tuple([z.string().regex(/^[a-z]{3,12}$/), z.string().regex(/^[a-z]{3,12}$/), z.string().regex(/^[a-z]{3,12}$/)]),
   /** The vault's enrolled security key (its credential id, public): which credential the key is asked for. */
-  credential_id: z.string().regex(/^[A-Za-z0-9+/=]{16,512}$/),
+  credential_id: z.string().regex(CRED_ID),
   /** base64 of confirmChallenge(): what the key must sign. */
   confirm_challenge: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
 });
@@ -73,7 +81,7 @@ export const OutwardPrompt = z.strictObject({
   rows: z.array(z.tuple([z.string().regex(/^[a-z][a-z0-9_.]{0,40}$/), Line])).max(12),
   phrase: z.tuple([z.string().regex(/^[a-z]{3,12}$/), z.string().regex(/^[a-z]{3,12}$/), z.string().regex(/^[a-z]{3,12}$/)]),
   rp_id: z.string().max(64),
-  credential_id: z.string().regex(/^[A-Za-z0-9+/=]{16,512}$/),
+  credential_id: z.string().regex(CRED_ID),
   confirm_challenge: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
 });
 export type OutwardPrompt = z.infer<typeof OutwardPrompt>;
@@ -84,7 +92,7 @@ export const OutwardAnswer = z.discriminatedUnion("decision", [
 export type OutwardAnswer = z.infer<typeof OutwardAnswer>;
 
 /** The security key the person enrolled inside the vault (public data only). */
-export const EnrolledKey = z.strictObject({ rp_id: z.literal(VAULT_RP), credential_id: z.string().regex(/^[A-Za-z0-9+/=]{16,512}$/), public_key_pem: z.string().startsWith("-----BEGIN PUBLIC KEY-----") });
+export const EnrolledKey = z.strictObject({ rp_id: z.literal(VAULT_RP), credential_id: z.string().regex(CRED_ID), public_key_pem: z.string().startsWith("-----BEGIN PUBLIC KEY-----") });
 export type EnrolledKey = z.infer<typeof EnrolledKey>;
 
 /**
@@ -115,7 +123,7 @@ export function printable(v: unknown): string {
 export function promptView(r: PromptRequest): { title: string; phrase: string; rows: [string, string][]; hash: string[]; touch: string } {
   const hash = r.terms_sha256.match(/.{1,16}/g)!.map((g) => g.match(/.{4}/g)!.join(" "));
   return {
-    title: r.kind === "supplier_payment" || r.kind === "payout" ? "Approve this payment" : `Approve: ${r.kind.replace(/_/g, " ")}`,
+    title: r.kind === "supplier_payment" || r.kind === "payout" ? "Approve this payment" : r.kind === "passkey_enrolment" ? "Enrol the vault's passkey in Purser Cloud" : `Approve: ${r.kind.replace(/_/g, " ")}`,
     phrase: r.phrase.join(" · "),
     rows: [["proposal", r.proposal_id], ...r.fields, ["expires", r.expires_at]],
     hash,

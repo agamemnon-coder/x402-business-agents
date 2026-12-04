@@ -11,7 +11,7 @@ import { z } from "zod";
 import { type AuditLog } from "./audit.js";
 import { type GateState, gate, outwardChallenge, createGrants } from "./gate.js";
 import { CATALOGUE, Task, type TaskKind } from "./hub.js";
-import { type OutwardPrompt, OutwardAnswer, verifyTouch } from "./prompt.js";
+import { credentialIdB64u, type OutwardPrompt, OutwardAnswer, verifyTouch } from "./prompt.js";
 import type { Lockout, Touch } from "../../shell/src/auth.js";
 import { ROLES } from "./config.js";
 
@@ -77,7 +77,9 @@ export function createGated(d: GatedDeps) {
     if (!st.key || !st.pinRecord) return { ok: false, code: "no_operator", reason: "no operator PIN and key are enrolled" };
     const challenge = outwardChallenge(bound(a.data, content));
     const request = rid();
-    const raw2 = await d.prompt({ request, mode: "outward", title: view.title, rows: view.rows, phrase: d.phrase, rp_id: st.key.rp_id, credential_id: st.key.credential_id, confirm_challenge: challenge.toString("base64") }).catch(() => null);
+    let credentialId: string;
+    try { credentialId = credentialIdB64u(st.key.credential_id); } catch { return { ok: false, code: "no_operator", reason: "the operator key's credential id is neither base64 nor base64url" }; }
+    const raw2 = await d.prompt({ request, mode: "outward", title: view.title, rows: view.rows, phrase: d.phrase, rp_id: st.key.rp_id, credential_id: credentialId, confirm_challenge: challenge.toString("base64") }).catch(() => null);
     const ans = OutwardAnswer.safeParse(raw2);
     if (!ans.success || ans.data.request !== request || ans.data.decision === "refuse") {
       d.audit.append({ role: role(), action: a.data.kind, params: view.params, gate: "pin+key", outcome: "refused", detail: "refused on the secure screen" });

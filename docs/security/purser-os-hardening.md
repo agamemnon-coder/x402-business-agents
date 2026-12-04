@@ -139,8 +139,9 @@ committed: the runner answers `no_model` until the owner installs one and pins i
 
 ## 10. A lost or stolen laptop
 
-The owner signs a `purser/device-lost/v1` report with their passkey (challenge SHA-256("purser/approve/v1" || hash),
-hash = SHA-256("purser/device-lost/v1" || 0 || JCS(report))). N1, N3 and Purser Cloud each verify it
+The owner signs a `purser/device-lost/v1` report with their passkey, in the report's own domain, never the approval's
+(hash = SHA-256("purser/device-lost/v1" || 0 || JCS(report)); challenge = SHA-256("purser/device-lost/v1" || 1 || hash ||
+nonce), the nonce one-time, issued by Purser Cloud). N1, N3 and Purser Cloud each verify it
 (`acceptLostReport`) and log the revocations: N2's notary key and the vault's approval keys. `countedWithRevocations`
 then drops a revoked key's co-signature from the quorum, and `mayCoSign` refuses the laptop. If the laptop boots online
 and receives the report over its N2 link, `purser-lost-check` verifies it with the owner's pinned passkeys and runs

@@ -39,6 +39,8 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/evidence-sink", "DELETE /v1/evidence-sink",
   // The company's own key (./tenantKeys.ts, 4 Dec): which key seals every secret Purser keeps for it.
   "POST /v1/security/customer-key", "POST /v1/security/customer-key/check",
+  // A lost laptop (./deviceLost.ts): revoking its notary and vault keys; the report itself carries the owner's passkey.
+  "POST /v1/security/devices/lost/challenge", "POST /v1/security/devices/lost",
   "POST /v1/claude/connectors", "DELETE /v1/claude/connectors/{id}",
   "POST /v1/connect/{provider}/start", "DELETE /v1/connect/{provider}",
   "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/security/posture-keys",

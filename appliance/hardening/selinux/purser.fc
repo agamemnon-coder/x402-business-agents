@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# File contexts of Purser OS's services (purser.te).
+/usr/libexec/purser/purser-settingsd	--	gen_context(system_u:object_r:purser_settingsd_exec_t,s0)
+/usr/libexec/purser/purser-shell	--	gen_context(system_u:object_r:purser_shell_exec_t,s0)
+/usr/libexec/purser/purser-fetchd	--	gen_context(system_u:object_r:purser_fetchd_exec_t,s0)
+/usr/libexec/purser/purser-egress	--	gen_context(system_u:object_r:purser_fetchd_exec_t,s0)
+/usr/libexec/purser/notary-n2	--	gen_context(system_u:object_r:purser_notary_exec_t,s0)
+/var/lib/purser/settings(/.*)?		gen_context(system_u:object_r:purser_settings_var_t,s0)
+/var/lib/purser/notary(/.*)?		gen_context(system_u:object_r:purser_notary_var_t,s0)
+/var/lib/purser/fetch(/.*)?		gen_context(system_u:object_r:purser_fetch_var_t,s0)
+/var/lib/purser/vault(/.*)?		gen_context(system_u:object_r:purser_vault_var_t,s0)
+/run/purser(/.*)?			gen_context(system_u:object_r:purser_run_t,s0)

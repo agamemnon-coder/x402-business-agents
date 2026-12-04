@@ -14,7 +14,7 @@ import type { DB } from "../db/open.js";
 import { canonicalTerms, termsHash, type Terms } from "../lib/terms.js";
 import { hashFirst, signedHashRefusal } from "../policy/hashFirst.js";
 import { loadNotaryPq, verifyCosignature } from "./cosignature.js";
-import { cosignatureSha256, countedNotaries, NOTARIZED_KINDS, NOTARY_TABLES, notaryNeed, notaryRefusal, notaryRequirement, partnerNeed, policyRefusal, storedPartnerCosignatures, tierOf, type NotarySetting } from "./guard.js";
+import { cosignatureSha256, countedQuorum, NOTARIZED_KINDS, NOTARY_TABLES, notaryNeed, notaryRefusal, notaryRequirement, partnerNeed, policyRefusal, storedPartnerCosignatures, tierOf, type NotarySetting } from "./guard.js";
 import { countedPartnerOperators, partnerRequest, verifyPartnerCosignature } from "./partners.js";
 import { legAssertionsFor } from "../passkey/pqLeg.js";
 import { pqRequired } from "../passkey/pqLegGuard.js";
@@ -117,7 +117,7 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
   for (const name of tier.from) {
     const n = s.doc.quorum.notaries.find((x) => x.name === name)!;
     const url = s.urls[name];
-    const counted = countedNotaries(s, stored(), tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now()).names;
+    const counted = countedQuorum(db, s, stored(), tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now()).names;
     if (counted.size >= Number(tier.k)) break;
     if (counted.has(name)) continue; // one co-signature per notary counts; asking it again adds nothing
     if (!url) { said.push(`${name}: no URL (offline)`); continue; }
@@ -166,7 +166,7 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
     audit(db, "system", "notary.disagreement", proposalId, { terms_sha256: sha, request_id: rid, cosigned: agreed.join(" "), refused: disagreed.map((d) => d.notary).join(" "), code: disagreed[0]!.code }, now());
   }
   // The partners, only once the owner's notaries of this tier co-signed (a partner is asked on top of them, never instead).
-  if (countedNotaries(s, stored(), tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now()).names.size >= Number(tier.k)) {
+  if (countedQuorum(db, s, stored(), tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now()).names.size >= Number(tier.k)) {
     await askPartners(db, s, proposalId, { terms, sha, rid, assertions, hybridRequired }, send, now, said);
   }
   return notaryRefusal(db, proposalId, now()) === null ? { outcome: "cosigned", detail: said.join("; ") } : { outcome: "short", detail: said.join("; ") };

@@ -7,6 +7,8 @@
 //   freshness <dir> [--status-only]    TUF-style timestamp check of a release directory (purser-update-verify)
 //   timestamp-sign ...         release side, offline: make timestamp.json (see usage)
 //   dispvm-convert <hex name>  convert one file from the DispVM inbox (purser-dispvm-convert@.service)
+//   invoice-text <file>        an invoice PDF's text for Purser's reader, read ONLY through the DispVM (src/ap/pdfText.ts
+//                              with the DispVM reader installed by usePdfReader; never parsed in this process)
 //   backup                     the encrypted backup (purser-backup.service)
 //   attest-evidence ...        the laptop's attestation evidence from tpm2_quote's files (purser-attest)
 //   triage <text>              ask the local model (advice only)
@@ -18,6 +20,8 @@ import { parsePublicKeyFile } from "../../../src/crypto/pqenc/keys.js";
 import { Settings, defaults as mainDefaults } from "../../shell/src/settings.js";
 import { BACKUP, newPassword, plan, wrapPassword } from "../src/backup.js";
 import { convert, deviceBoot, DISPVM } from "../src/dispvm.js";
+import { installDispvmPdfReader } from "../src/dispvmPdfReader.js";
+import { pdfText } from "../../../src/ap/pdfText.js";
 import { appnetCommands, appnetPlan, appnetRuleset, autoReboot, parseSessions, type RebootState } from "../src/graphene.js";
 import { triage } from "../src/npu.js";
 import { checkPasskeydConf, PASSKEYD, passkeydConf, passkeydPam } from "../src/platformPasskey.js";
@@ -130,6 +134,18 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       r.pngs.forEach((png, i) => writeAtomic(`${base}.page-${i + 1}.png`, png, 0o640));
       return 0;
     }
+    case "invoice-text": {
+      // The appliance's invoice reading: the DispVM reader is installed before any PDF is read, so pdfText never falls
+      // back to parsing in this process; a refusal of the DispVM is an error, and nothing is printed.
+      installDispvmPdfReader({ run, bootAndWait: deviceBoot(run), now: Date.now, log });
+      const file = args[0] ?? "";
+      if (!file || !existsSync(file)) { process.stderr.write("usage: purser-hardening invoice-text <file.pdf>\n"); return 2; }
+      try {
+        const r = await pdfText(readFileSync(file));
+        process.stdout.write(`${JSON.stringify({ pages: r.pages, text: r.text })}\n`);
+        return 0;
+      } catch (e) { log({ event: "invoice_text.refused", reason: String((e as Error).message).slice(0, 200) }); return 1; }
+    }
     case "backup": {
       const credDir = process.env.CREDENTIALS_DIRECTORY ?? "";
       if (!credDir || !existsSync(join(credDir, "purser-backup.password"))) { log({ event: "backup.refused", reason: "no sealed backup password (purser-backup --init)" }); return 1; }
@@ -159,11 +175,11 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     case "lost-check": {
       // A device-lost report that reached this laptop over its N2 link (src/notary/revocation.ts): verified with the
       // owner's pinned passkeys; if it is genuine and about this laptop, the sealed vault keys are wiped.
-      const notice = (() => { try { return JSON.parse(text("/run/purser-notary/lost.json") ?? "") as { report?: unknown; assertion?: unknown }; } catch { return null; } })();
+      const notice = (() => { try { return JSON.parse(text("/run/purser-notary/lost.json") ?? "") as { report?: unknown; assertion?: unknown; nonce?: unknown }; } catch { return null; } })();
       if (!notice) return 0;
       const owners = (() => { try { return JSON.parse(text("/etc/purser/owner-passkeys.json") ?? "[]") as PasskeyRow[]; } catch { return []; } })();
       const device = (text("/etc/hostname") ?? "").trim();
-      const v = verifyLostNotice(notice.report, notice.assertion as never, owners, device);
+      const v = verifyLostNotice(notice.report, notice.assertion as never, owners, device, notice.nonce);
       log({ event: "lost.notice", verified: v.ok, ...(v.ok ? { report_sha256: v.report_sha256 } : { reason: v.reason }) });
       if (!v.ok) return 1;
       writeAtomic("/var/lib/purser/lost.json", `${JSON.stringify({ at: new Date().toISOString(), report_sha256: v.report_sha256 })}\n`, 0o600);

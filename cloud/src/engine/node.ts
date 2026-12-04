@@ -163,6 +163,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       vaultFiles: async () => (await host()).vaultFiles(),
       vaultFile: async (path) => (await host()).vaultFile(path),
       forgetPasskey: async (person) => (await host()).forgetPasskey(person),
+      notaryRevoke: async (revocations) => (await host()).notaryRevoke(revocations),
       revokeKey: async (a) => (await host()).revokeKey(a),
       pqLegStart: async (a) => { const rp = a.rp && rpAllowed(a.rp, env) ? a.rp : { rpId: env.rpId, origin: env.origin }; return (await host()).pqLegStart({ person: a.person, rpId: rp.rpId, origin: rp.origin }); },
       pqLegFinish: async (a) => (await host()).pqLegFinish(a),

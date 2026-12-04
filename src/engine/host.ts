@@ -92,6 +92,7 @@ import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwa
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
+import { recordNotaryRevocations } from "../notary/guard.js";
 
 /** The reader that always takes the parser: no model is asked, and the invoice says it was read by the parser. */
 export const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no model is asked: the parser reads" }) } as Asker;
@@ -1154,6 +1155,18 @@ export class EngineHost {
     if (a.cosigned?.by) return { how: "cosigned", by: a.cosigned.by.slice(0, 120) };
     if (a.recovered?.by) return { how: "recovery", by: a.recovered.by.slice(0, 120) };
     return null;
+  }
+
+  /**
+   * Notary keys revoked by a lost-laptop report the cloud verified (cloud/src/deviceLost.ts): from now on the notary
+   * guard does not count their co-signatures (src/notary/guard.ts countedQuorum). Only ever removes trust.
+   */
+  notaryRevoke(revocations: { key_id: string; kind: string; device: string; revoked_at: string; report_sha256: string }[]): Promise<{ recorded: number }> {
+    return this.act(async () => {
+      const recorded = recordNotaryRevocations(this.deps.db, revocations);
+      audit(this.deps.db, "system", "notary.keys_revoked", revocations[0]?.device ?? "device", { keys: revocations.filter((r) => r.kind === "notary").map((r) => r.key_id), report_sha256: revocations[0]?.report_sha256 ?? "" }, this.now());
+      return { recorded };
+    });
   }
 
   /**

@@ -259,9 +259,9 @@ what their job needs (`config.ts`; the Settings app shows the table, read-only):
   their own users, not by a custom SELinux module (as on the appliance, purser-os.md "Confinement").
 - **The security key belongs to the vault's prompt.** The desktop browser cannot use that key for other sites. A second
   key for daily use can be given to the desktop by its exact vendor, product and serial (a udev rule the owner adds).
-- **GDM's own background** is GNOME Shell's theme; the image sets the logo and banner (supported) and the wallpaper is
-  shown on the lock screen; replacing GDM's background needs the shell's theme resource rebuilt, which the image does
-  not do (a GNOME update would silently undo it).
+- **GDM's own background** is GNOME Shell's theme: the image build rebuilds its theme resource with the Purser globe
+  behind the login (`purser-gdm-background`, rerun on every image build, so a GNOME update cannot silently undo it; the
+  build fails if GNOME moves the resource).
 - **GNOME Settings has no panel API**: the Security Center and Purser Settings are their own apps, pinned in the dash,
   in the indicator's menu, in the palette and found by "security" in the overview.
 - **Purser Cloud's side**: Sentinel's scores need a read-only device key (purser-os-next.md #6); the vault's passkey must

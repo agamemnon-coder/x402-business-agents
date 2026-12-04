@@ -11,6 +11,11 @@ INPUTS_DIR=${INPUTS_DIR:-$(cd ../.. && pwd)/.inputs}
 mkdir -p out
 mkosi --force build
 install -D -m 0644 ../dist/purser-vault-agent.mjs mkosi.output/vault-root/usr/lib/purser/workstation/purser-vault-agent.mjs
+# Notary N2's bundle (notary/src/n2.ts, by scripts/bundle.ts): code only. Its keys are made on the device, at each start,
+# from the seed the host's TPM unseals (src/vaultN2.ts); no key file is ever in vault-root.
+[ -f ../dist/notary-n2.mjs ] || { echo "bundle first: npx tsx appliance/workstation/scripts/bundle.ts (notary-n2.mjs)" >&2; exit 1; }
+install -D -m 0644 ../dist/notary-n2.mjs mkosi.output/vault-root/usr/lib/purser/notary-n2/notary-n2.mjs
+if find mkosi.output/vault-root -name 'notary-*.pem' -o -name 'notary-*.seed' | grep -q .; then echo "a notary key file is in vault-root: refused" >&2; exit 1; fi
 mkfs.erofs -T 1796342400 -U clear --all-root out/rootfs.erofs mkosi.output/vault-root
 # The guest kernel: the research sandbox's build (the same pinned Linux 6.1 LTS and Firecracker guest config).
 [ -f "$INPUTS_DIR/sandbox-vm/vmlinux" ] || ../../research-sandbox/vm/build-vm.sh

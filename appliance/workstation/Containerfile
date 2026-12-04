@@ -72,6 +72,7 @@ RUN set -eux; \
       firewall-offline-cmd --set-default-zone=purser; \
       systemctl enable purser-vault-prompt.service; \
       dconf update; \
+      /usr/libexec/purser/purser-gdm-background; \
       plymouth-set-default-theme purser; \
       kver=$(ls /usr/lib/modules); \
       dracut --no-hostonly --kver "$kver" --reproducible --add ostree --force "/usr/lib/modules/$kver/initramfs.img"; \

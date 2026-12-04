@@ -6,7 +6,7 @@
 import { connect, type PeerCertificate, type TLSSocket } from "node:tls";
 import type { Answer, Log } from "./http.js";
 import type { NotaryKeys } from "./keys.js";
-import { frame, FrameReader, Handshake, EXPORTER_LABEL, LinkRefusal, parseFrame, pingSchema, reqSchema, RequestIds, TLS_OPTIONS } from "./dialout.js";
+import { attestReqSchema, frame, FrameReader, Handshake, EXPORTER_LABEL, LinkRefusal, lostSchema, parseFrame, pingSchema, reqSchema, RequestIds, TLS_OPTIONS } from "./dialout.js";
 import { certDer, certPem, certSha256 } from "./selfCert.js";
 
 /** id-ml-dsa-65 (2.16.840.1.101.3.4.3.18) as DER, the AlgorithmIdentifier's OID of an ML-DSA-65 certificate. */
@@ -28,6 +28,12 @@ export interface LinkClientOptions {
   idleMs?: number;
   handshakeMs?: number;
   onStatus?: (s: LinkStatus) => void;
+  /** This machine's attestation evidence for the hub's nonce (on Purser OS: purser-attest, a TPM quote). Absent or
+   *  failing: the answer is null, and a hub that requires attestation relays nothing here. */
+  attest?: (nonce: Buffer) => Promise<Record<string, unknown> | null>;
+  /** A lost-laptop report the hub forwarded: data, handed to the device's own check (purser-lost-check verifies it
+   *  with the owner's pinned passkeys before anything is wiped). */
+  onLost?: (notice: Record<string, unknown>) => void;
 }
 
 export interface LinkClient { stop(): Promise<void>; status(): LinkStatus }
@@ -104,6 +110,19 @@ export function startLinkClient(o: LinkClientOptions): LinkClient {
             const t = (f as { t?: unknown } | null)?.t;
             if (t === "ping") { const p = parseFrame(pingSchema, f, "ping"); s.write(frame({ t: "pong", id: p.id })); continue; }
             if (t === "pong") { parseFrame(pingSchema, f, "pong"); continue; }
+            if (t === "attest-req") {
+              const q = parseFrame(attestReqSchema, f, "attest-req");
+              const answer = (evidence: Record<string, unknown> | null) => { if (!s.destroyed) s.write(frame({ t: "attest", nonce: q.nonce, evidence })); };
+              if (!o.attest) { answer(null); continue; }
+              o.attest(Buffer.from(q.nonce, "base64url")).then((e) => answer(e && typeof e === "object" ? e : null), () => answer(null));
+              continue;
+            }
+            if (t === "lost") {
+              const l = parseFrame(lostSchema, f, "lost");
+              o.log({ ts: now().toISOString(), level: "warn", event: "link.lost_report", hub_key_id: hubKeyId });
+              try { o.onLost?.(l.notice); } catch { /* the device's check decides; a failing handler changes nothing here */ }
+              continue;
+            }
             const r = parseFrame(reqSchema, f, "request");
             ids.accept(r.id);
             let a: Answer;
