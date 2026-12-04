@@ -12,7 +12,7 @@
 // Worker's bundle through this file.
 import { z } from "zod";
 import { verifyAssertion } from "../../../worker/src/webauthn.js";
-import { AuthError, companyHasCfo, type Caller } from "../auth.js";
+import { AuthError, companyHasCfo, deviceOfAttestKey, type Caller } from "../auth.js";
 import { continuityOf, vetoRefusal } from "../continuity.js";
 import { cancelRecoveriesOf } from "../recovery.js";
 import { freshPasskey, StepUpRequired } from "../stepUp.js";
@@ -229,6 +229,13 @@ const FILE_TYPES: Record<string, string> = { pdf: "application/pdf", json: "appl
  * only the admin scope), with their passkey (an OIDC sign-in reads only), after a fresh passkey assertion. The tenant is
  * the caller's own: the engine named is c.caller.tenantId's. Their user id, or an AuthError / StepUpRequired.
  */
+/**
+ * Who fetches a laptop's attestation nonces and posts its quotes: that laptop's own device-attest key, nothing else
+ * (../auth.ts DEVICE_ATTEST_PREFIX). An admin key or a session could otherwise spend the laptop's nonces or post a
+ * failing quote that takes its N2 key's trust away; the narrow key can do only that, for one device.
+ */
+const ATTEST_KEY_ONLY = "only this laptop's own device-attest key (POST /v1/security/device-attest-keys) fetches its attestation nonces and posts its quotes; an admin key, a session or another device's key cannot";
+
 /** A signed-in owner after a fresh passkey assertion, never a key: who pins a laptop's attestation policy. */
 async function deviceOwner(c: EngineCtx): Promise<string> {
   const who = c.caller!;
@@ -433,15 +440,17 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       await kit.tellOwners?.(c, "notary.device_registered", { person: user, device: out.device, key: out.key_id.slice(0, 16) });
       return json(200, { device: out.device, key_id: out.key_id, policy_id: out.policy_id });
     }) },
-    { method: "POST", path: "/v1/engine/notary/devices/{device}/nonce", summary: "A one-time nonce for a registered laptop's next TPM quote (src/notary/deviceFeed.ts): 32 bytes, base64url, valid five minutes, at most eight open. The laptop's purser-attest quotes over it and hands the evidence to POST .../attest. Answers { nonce, expires_at }; 409 for a device with no policy pinned or one reported lost (any lost-laptop report, whatever keys it names).", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/notary/devices/{device}/nonce", summary: "A one-time nonce for a registered laptop's next TPM quote (src/notary/deviceFeed.ts): 32 bytes, base64url, valid five minutes, at most eight open. The laptop's purser-attest quotes over it and hands the evidence to POST .../attest. Only that laptop's own device-attest key (POST /v1/security/device-attest-keys) calls it: an admin key, a session or another device's key is refused (403). Answers { nonce, expires_at }; 409 for a device with no policy pinned or one reported lost (any lost-laptop report, whatever keys it names).", need: "read", run: on(async (c, e) => {
       const device = c.params[0] ?? "";
       if (!DEVICE.test(device)) return err(404, "no such device");
+      if (deviceOfAttestKey(c.caller!.purpose) !== device) return err(403, ATTEST_KEY_ONLY);
       const out = await e.notaryAttestNonce(device);
       return out.ok ? json(200, { nonce: out.nonce, expires_at: out.expires_at }) : err(409, out.reason);
     }) },
-    { method: "POST", path: "/v1/engine/notary/devices/{device}/attest", summary: "A registered laptop's TPM quote over the engine's nonce: { nonce, evidence } (purser-attest's evidence: AK public area, the quote, its signature, the PCR values, optionally the IMA list). The engine checks it against the pinned policy (attestDevice) and records the verdict the payment guard reads: passing, the laptop's notary key counts until the policy's max age; failing, it does not count. The nonce is used once, whatever the quote says. Answers { ok: true, at, max_age_seconds } or { ok: false, reason }; 409 for a used, expired or unknown nonce, or a device reported lost (nothing is recorded).", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/notary/devices/{device}/attest", summary: "A registered laptop's TPM quote over the engine's nonce: { nonce, evidence } (purser-attest's evidence: AK public area, the quote, its signature, the PCR values, optionally the IMA list). The engine checks it against the pinned policy (attestDevice) and records the verdict the payment guard reads: passing, the laptop's notary key counts until the policy's max age; failing, it does not count. The nonce is used once, whatever the quote says. Only that laptop's own device-attest key calls it: an admin key, a session or another device's key is refused (403). Answers { ok: true, at, max_age_seconds } or { ok: false, reason }; 409 for a used, expired or unknown nonce, or a device reported lost (nothing is recorded).", need: "read", run: on(async (c, e) => {
       const device = c.params[0] ?? "";
       if (!DEVICE.test(device)) return err(404, "no such device");
+      if (deviceOfAttestKey(c.caller!.purpose) !== device) return err(403, ATTEST_KEY_ONLY);
       const b = await kit.body(c, NotaryAttest, 5_000_000);
       const out = await e.notaryAttest({ device, nonce: b.nonce, evidence: b.evidence });
       if (out.ok) return json(200, { ok: true, at: out.at, max_age_seconds: out.max_age_seconds });

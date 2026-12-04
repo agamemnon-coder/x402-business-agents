@@ -43,7 +43,7 @@ export const STEP_UP_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/security/devices/lost/challenge", "POST /v1/security/devices/lost",
   "POST /v1/claude/connectors", "DELETE /v1/claude/connectors/{id}",
   "POST /v1/connect/{provider}/start", "DELETE /v1/connect/{provider}",
-  "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/security/posture-keys",
+  "POST /v1/keys", "DELETE /v1/keys/{id}", "POST /v1/security/posture-keys", "POST /v1/security/device-attest-keys",
   "POST /v1/users", "POST /v1/users/{id}/enrolment", "DELETE /v1/users/{id}/passkeys/{credential}", "POST /v1/users/{id}/erase",
   "POST /v1/export/staged", "POST /v1/close", "POST /v1/offboarding",
   "POST /v1/airwallex/account", "POST /v1/airwallex/onboarding-link", "POST /v1/company",
@@ -67,9 +67,11 @@ export const ASSERTION_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/t
   // Sentinel Guard (./guard.ts): undoing what it did is a person's, with a fresh passkey assertion.
   "POST /v1/security/guard/{id}/undo",
   // A Sentinel posture key for the workstation's Cloud app (./auth.ts POSTURE_KEY_PURPOSE): an owner's, with a fresh assertion.
-  "POST /v1/security/posture-keys"]);
+  "POST /v1/security/posture-keys",
+  // A laptop's device-attest key (./auth.ts DEVICE_ATTEST_PREFIX): an owner's, with a fresh assertion.
+  "POST /v1/security/device-attest-keys"]);
 /** Step-up routes a key may not call at all: a signed-in owner only. */
-export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys"]);
+export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/alerts/targets", "DELETE /v1/alerts/targets/{id}", "POST /v1/chat-hooks/{product}", "DELETE /v1/chat-hooks/{product}", "POST /v1/security/settings", "POST /v1/offboarding", "POST /v1/alerts/pending/{id}/confirm", "POST /v1/evidence-sink", "DELETE /v1/evidence-sink", "POST /v1/security/customer-key", "POST /v1/security/guard/{id}/undo", "POST /v1/security/posture-keys", "POST /v1/security/device-attest-keys"]);
 /** Routes that need a fresh passkey check whatever the setting says: the setting itself, offboarding the company, and who hears about payments. */
 export const ALWAYS_STEP_UP_ROUTES: ReadonlySet<string> = new Set(["POST /v1/security/settings", "POST /v1/offboarding", ...ASSERTION_ROUTES]);
 

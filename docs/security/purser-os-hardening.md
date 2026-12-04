@@ -126,11 +126,20 @@ fresh passkey; only tightens: until then the key counts as before). The engine h
 quotes over it, and the engine checks the quote against the pinned policy (`attestDevice`). No verdict is taken on
 anyone's word; a failing quote is recorded too. **Owner steps (on the device):** enrol the laptop's TPM
 (`purser-attest enrol` and `activate`, as for N1) and write its `purser.device-attestation-policy/v1`; pin it with N2's
-key id (`notary-n2 --public`) through `POST /v1/engine/notary/devices`; then, on the laptop, at least every
-`max_age_seconds` (a systemd timer; until a narrower scope exists it needs an admin API key of the company, sealed with
-`systemd-creds`): fetch a nonce, convert it to hex (append one `=`, then `basenc --base64url -d | xxd -p -c 64`),
-run `purser-attest quote <nonce hex>` and post its JSON as `evidence` with the nonce to `.../attest`. Until the first passing quote the laptop's N2 co-signatures do not count, so pin a laptop only
-when the timer runs. Tested: test/notary-attestation-feed.test.ts.
+key id (`notary-n2 --public`) through `POST /v1/engine/notary/devices`; make the laptop its **device-attest key**
+(`POST /v1/security/device-attest-keys` with `{ device, name }`: a signed-in owner with a fresh passkey; shown once) and
+seal it on the laptop with `systemd-creds`; then, on the laptop, at least every `max_age_seconds` (a systemd timer):
+fetch a nonce, convert it to hex (append one `=`, then `basenc --base64url -d | xxd -p -c 64`), run
+`purser-attest quote <nonce hex>` and post its JSON as `evidence` with the nonce to `.../attest`. Until the first
+passing quote the laptop's N2 co-signatures do not count, so pin a laptop only when the timer runs.
+
+**The device-attest key** (`cloud/src/auth.ts DEVICE_ATTEST_PREFIX`) is bound to one device: read scope, at most 90
+days, and it calls that device's `.../nonce` and `.../attest` and nothing else (every other route and every other device
+answer 403). The two routes take **only** that key: an admin key, a session or another device's key is refused, so a
+stolen admin key can no longer spend a laptop's nonces or post a failing quote that takes its N2 key's trust away, and
+the laptop holds no admin key at all. A lost-laptop report for the device revokes its device-attest keys in the same
+batch as the report (`cloud/src/deviceLost.ts`), and none is made for a device reported lost (409). Tested:
+test/notary-attestation-feed.test.ts, test/cloud-device-attest-key.test.ts.
 
 ## 8. The local model
 

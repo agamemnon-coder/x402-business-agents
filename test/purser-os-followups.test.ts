@@ -25,7 +25,7 @@ import { cosign } from "../notary/src/cosign.js";
 import { countedQuorum, recordDeviceAttestation, recordNotaryRevocations, registerDeviceKey, type NotarySetting } from "../src/notary/guard.js";
 import { openDb } from "../src/db/open.js";
 import { pinOf } from "./support/notaryWorld.js";
-import { cloudAssertion, ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, testCloud } from "./support/cloud.js";
+import { cloudAssertion, ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, stepUpHeaders, testCloud } from "./support/cloud.js";
 import { termsHash, type Terms } from "../src/lib/terms.js";
 import { parsePublic, policyPcrDigest } from "../src/attest/tpm2.js";
 import type { DevicePolicy } from "../src/attest/deviceAttestation.js";
@@ -333,7 +333,7 @@ describe("3. the lost-laptop report in Purser Cloud's key log: one time, the own
   }
   const record = (sql: ReturnType<typeof sqliteSql>, o: { challengeId: string; assertion: ReturnType<typeof signWith>; report?: unknown; user?: string; credential?: OwnerCredential | null; now?: Date }) =>
     recordLostReport(sql, { tenantId: "t-north", user: o.user ?? "u-owner", challengeId: o.challengeId, report: o.report ?? report(), assertion: o.assertion, credential: o.credential === undefined ? cred() : o.credential, bump: async () => undefined, origin: ORIGIN, rpId: "cloud.purser.test", now: o.now ?? AT });
-  const freshSql = async () => { const sql = sqliteSql(); await sql.exec("CREATE TABLE IF NOT EXISTS challenges (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, challenge TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)"); return sql; };
+  const freshSql = async () => { const sql = sqliteSql(); await sql.exec("CREATE TABLE IF NOT EXISTS challenges (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, challenge TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)"); await sql.exec("CREATE TABLE IF NOT EXISTS api_keys (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, purpose TEXT, revoked_at TEXT)"); return sql; };
 
   it("records the revocations after the owner's passkey over the report's one-time challenge; a replay is refused; the other company sees none", async () => {
     const sql = await freshSql();
@@ -413,7 +413,9 @@ describe("3. the lost-laptop report in Purser Cloud's key log: one time, the own
     try {
       c.clock.now = new Date(NOW);
       const north = await c.tenant("north");
-      const nonceOf = async () => c.req("POST", "/v1/engine/notary/devices/purser-n2-thinkpad/nonce", { key: north.session });
+      const made = await c.req("POST", "/v1/security/device-attest-keys", { key: north.session, headers: await stepUpHeaders(c, north.session, north.ownerPasskey), body: { device: "purser-n2-thinkpad", name: "timer" } });
+      const attestKey = made.json.api_key as string;
+      const nonceOf = async () => c.req("POST", "/v1/engine/notary/devices/purser-n2-thinkpad/nonce", { key: attestKey });
       expect(await nonceOf()).toMatchObject({ status: 409, json: { error: expect.stringMatching(/no attestation policy/) } });
       const r = report({ company: north.id, reported_at: c.clock.now.toISOString(), revoke: { notary_key_ids: [], vault_key_ids: ["cd".repeat(8)] } });
       const ch = await c.req("POST", "/v1/security/devices/lost/challenge", { key: north.session, body: { report: r } });
@@ -421,8 +423,10 @@ describe("3. the lost-laptop report in Purser Cloud's key log: one time, the own
       const ok = await c.req("POST", "/v1/security/devices/lost", { key: north.session, body: { challenge_id: ch.json.challenge_id, report: r, credential_id: north.ownerPasskey.credential_id, assertion: cloudAssertion(north.ownerPasskey, challenge) } });
       expect(ok.status, JSON.stringify(ok.json)).toBe(200);
       expect(ok.json).toMatchObject({ engine: "revoked", revocations: [{ kind: "vault" }] });
-      expect(await nonceOf()).toMatchObject({ status: 409, json: { error: expect.stringMatching(/purser-n2-thinkpad was reported lost/) } });
-      expect(await c.req("POST", "/v1/engine/notary/devices/purser-n2-thinkpad/attest", { key: north.session, body: { nonce: "A".repeat(43), evidence: {} } })).toMatchObject({ status: 409, json: { error: expect.stringMatching(/was reported lost/) } });
+      // The laptop's device-attest key went with the report; the engine refuses the laptop whoever asks.
+      expect((await nonceOf()).status).toBe(401);
+      expect(await c.env.engine!(north.id).notaryAttestNonce("purser-n2-thinkpad")).toMatchObject({ ok: false, reason: expect.stringMatching(/purser-n2-thinkpad was reported lost/) });
+      expect(await c.env.engine!(north.id).notaryAttest({ device: "purser-n2-thinkpad", nonce: "A".repeat(43), evidence: {} })).toMatchObject({ ok: false, reason: expect.stringMatching(/was reported lost/) });
     } finally { c.close(); }
   });
 });

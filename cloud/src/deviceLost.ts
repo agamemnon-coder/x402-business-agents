@@ -18,6 +18,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { LostNonce, LostReport, lostChallengeOf, lostReportHash, type Revocation } from "../../src/notary/lostReport.js";
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
+import { DEVICE_ATTEST_PREFIX } from "./auth.js";
 import type { Sql } from "./store.js";
 
 export const DEVICE_REVOCATIONS = "CREATE TABLE IF NOT EXISTS device_revocations (tenant_id TEXT NOT NULL, key_id TEXT NOT NULL, kind TEXT NOT NULL, device TEXT NOT NULL, revoked_at TEXT NOT NULL, report_sha256 TEXT NOT NULL, by_user TEXT NOT NULL, PRIMARY KEY (tenant_id, key_id))";
@@ -111,6 +112,8 @@ export async function recordLostReport(sql: Sql, o: { tenantId: string; user: st
   const marker = `${iso} ${randomBytes(9).toString("base64url")}`;
   await sql.batch([
     { sql: "UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", params: [marker, o.challengeId, o.tenantId, iso] },
+    // The laptop's device-attest keys (./auth.ts DEVICE_ATTEST_PREFIX), whatever keys the report names: revoked with it.
+    { sql: "UPDATE api_keys SET revoked_at = ? WHERE tenant_id = ? AND purpose = ? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM challenges WHERE id = ? AND tenant_id = ? AND used_at = ?)", params: [iso, o.tenantId, `${DEVICE_ATTEST_PREFIX}${c.report.device}`, o.challengeId, o.tenantId, marker] },
     // A key revoked once stays revoked: a later report never un-revokes or re-dates it.
     ...revocations.map((r) => ({ sql: "INSERT INTO device_revocations (tenant_id, key_id, kind, device, revoked_at, report_sha256, by_user) SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM challenges WHERE id = ? AND tenant_id = ? AND used_at = ?) ON CONFLICT (tenant_id, key_id) DO NOTHING", params: [o.tenantId, r.key_id, r.kind, r.device, r.revoked_at, r.report_sha256, o.user, o.challengeId, o.tenantId, marker] })),
   ]);

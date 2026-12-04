@@ -20,7 +20,7 @@ import { loadOrCreateKeys, type NotaryKeys } from "../notary/src/keys.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pinOf } from "./support/notaryWorld.js";
-import { testCloud } from "./support/cloud.js";
+import { stepUpHeaders, testCloud } from "./support/cloud.js";
 
 const fx = (f: string) => readFileSync(new URL(`fixtures/tpm2/${f}`, import.meta.url));
 const NONCE = Buffer.from(fx("nonce.hex").toString().trim(), "hex").toString("base64url");
@@ -153,7 +153,7 @@ describe("the attestation feed: the engine's own record the payment guard reads"
 });
 
 describe("the routes: an owner with a fresh passkey pins a laptop; a key cannot", () => {
-  it("refuses a key and a session without a fresh passkey assertion; a nonce for an unknown laptop is 409", async () => {
+  it("refuses a key and a session without a fresh passkey assertion; a nonce for an unknown laptop is 409 (its device-attest key)", async () => {
     const c = testCloud({ engine: true });
     try {
       c.clock.now = new Date(NOW);
@@ -163,7 +163,11 @@ describe("the routes: an owner with a fresh passkey pins a laptop; a key cannot"
       const plain = await c.req("POST", "/v1/engine/notary/devices", { key: north.session, body });
       expect(plain.status, JSON.stringify(plain.json)).not.toBe(200);
       expect(JSON.stringify(plain.json)).toMatch(/step/i);
-      expect((await c.req("POST", "/v1/engine/notary/devices/purser-n9-unknown/nonce", { key: north.session })).status).toBe(409);
+      // The nonce routes take the laptop's own device-attest key only (test/cloud-device-attest-key.test.ts).
+      expect((await c.req("POST", "/v1/engine/notary/devices/purser-n9-unknown/nonce", { key: north.session })).status).toBe(403);
+      const k = await c.req("POST", "/v1/security/device-attest-keys", { key: north.session, headers: await stepUpHeaders(c, north.session, north.ownerPasskey), body: { device: "purser-n9-unknown", name: "timer" } });
+      expect(k.status, JSON.stringify(k.json)).toBe(201);
+      expect((await c.req("POST", "/v1/engine/notary/devices/purser-n9-unknown/nonce", { key: k.json.api_key as string })).status).toBe(409);
       expect((await c.req("POST", "/v1/engine/notary/devices/Not_A_Device/nonce", { key: north.session })).status).toBe(404);
     } finally { c.close(); }
   });
