@@ -219,6 +219,29 @@ jobs:
           unset PQ_RELEASE_SIGNING_KEY
           checked="$(node ../scripts/pq-release-sign.ts verify SHA256SUMS SHA256SUMS.slh-dsa.sig --key ../docs/security/pq-release-key.pub)"
           echo "SHA256SUMS.slh-dsa.sig: $checked" | tee -a "$GITHUB_STEP_SUMMARY"
+      # A post-quantum attestation of the tag itself (docs/security/post-quantum.md, "Release attestation"): the tag
+      # object, its commit and a SHA-256 of every file of its tree, signed with Ed25519 AND ML-DSA-87 AND SLH-DSA-SHA2-192s
+      # by the maintainer's hybrid key (scripts/release-attest.ts). The secret reaches this step alone, through env: never
+      # a `run:` interpolation, never printed, unset once used. Without the secret, or for a tag without the script or the
+      # public key, the release is made as before, with a notice. A secret for another key fails the step. No network, so
+      # Harden-Runner's list is unchanged; the job's permissions are unchanged (it writes to dist/, uploaded with the rest).
+      - name: Post-quantum attestation of the tag (Ed25519 + ML-DSA-87 + SLH-DSA, when the key is set)
+        env:
+          PQ_RELEASE_ATTEST_KEY: ${{ secrets.PQ_RELEASE_ATTEST_KEY }}
+        run: |
+          if [ -z "${PQ_RELEASE_ATTEST_KEY:-}" ]; then
+            echo "::notice title=Release attestation::PQ_RELEASE_ATTEST_KEY is not set for this job, so $TAG has no $TAG.purser-attestation (docs/security/post-quantum.md, Release attestation)"
+            exit 0
+          fi
+          if [ ! -f scripts/release-attest.ts ] || [ ! -f docs/security/release-attest-key.pub ]; then
+            unset PQ_RELEASE_ATTEST_KEY
+            echo "::notice title=Release attestation::$TAG has no scripts/release-attest.ts or no docs/security/release-attest-key.pub, so it has no $TAG.purser-attestation"
+            exit 0
+          fi
+          node scripts/release-attest.ts sign --tag "$TAG" --repo . --expect-key docs/security/release-attest-key.pub > "dist/$TAG.purser-attestation"
+          unset PQ_RELEASE_ATTEST_KEY
+          checked="$(node scripts/release-attest.ts verify "dist/$TAG.purser-attestation" --tag "$TAG" --repo . --key docs/security/release-attest-key.pub)"
+          echo "$TAG.purser-attestation: $checked" | tee -a "$GITHUB_STEP_SUMMARY"
       # actions/attest is GitHub's attestation action; attest-build-provenance (v4) and attest-sbom (v4, deprecated)
       # are wrappers around it, and their READMEs point new workflows here.
       - name: Attest build provenance (SLSA) for the tarball, the bill of materials and SHA256SUMS
@@ -269,6 +292,7 @@ jobs:
             echo "  gh release verify $TAG -R $GITHUB_REPOSITORY && gh release verify-asset $TAG x402-business-agents-$TAG.tar.gz -R $GITHUB_REPOSITORY (once the release is published)"
             echo "  sha256sum -c SHA256SUMS"
             if [ -f dist/SHA256SUMS.slh-dsa.sig ]; then echo "  npm run pq-release-verify -- SHA256SUMS SHA256SUMS.slh-dsa.sig --key <the published public key> (post-quantum, SLH-DSA)"; fi
+            if [ -f "dist/$TAG.purser-attestation" ]; then echo "  npm run verify-release -- $TAG.purser-attestation --tag $TAG (post-quantum, in a clone)"; fi
             echo "  slsa-verifier verify-artifact x402-business-agents-$TAG.tar.gz --provenance-path x402-business-agents-$TAG.slsa3.intoto.jsonl --source-uri github.com/$GITHUB_REPOSITORY --source-tag $TAG"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 

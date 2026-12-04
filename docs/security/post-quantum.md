@@ -792,9 +792,13 @@ Refusals tested in `test/release-attest.test.ts`:
 - each missing leg, a broken leg, and another key;
 - on the appliance: no attestation when one is required, a missing leg, a broken leg and another commit.
 
-**Not done.** No attestation key exists yet. The release workflow does not make or upload the file either, because
-workflows were not changed here. Until it does, the maintainer signs a tag with
-`npm run release-attest -- sign --tag vX.Y.Z > vX.Y.Z.purser-attestation` and attaches the file to the release.
+**In the release workflow** ([release.yml](../../.github/workflows/release.yml), job `release`): one step, after the
+SLH-DSA signature over `SHA256SUMS`, signs the tag into `dist/<tag>.purser-attestation` with the secret
+`PQ_RELEASE_ATTEST_KEY`, verifies it against the tag's `docs/security/release-attest-key.pub` and uploads it with the
+release. Without the secret, or for a tag without the script or the public key, it skips with a notice.
+
+**Not done.** No attestation key exists yet, so no release carries the file. Until the maintainer makes the key
+offline, commits its public half and sets the secret on the `release` environment, the step skips.
 
 ## Passkeys: not post-quantum yet
 
