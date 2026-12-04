@@ -84,7 +84,6 @@ export const PasskeyAuthSchema = z.strictObject({
     authenticatorAttachment: z.string().max(40).optional(),
   }),
 });
-export type PasskeyAuth = z.infer<typeof PasskeyAuthSchema>;
 
 const ChainSchema = z.strictObject({
   format: z.literal(CHAIN_FORMAT),

@@ -40,7 +40,6 @@ export const OPERATOR_ENROLMENTS = ["cosigned", "recovery", "restart", "adopted"
 /** An operator's word for a revocation: a revocation only takes power away. */
 export const OPERATOR_REVOCATIONS = ["own", "veto", "erasure"] as const;
 
-export type KeyEvent = (typeof KEY_EVENTS)[number];
 export type KeyType = (typeof KEY_TYPES)[number];
 
 const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);

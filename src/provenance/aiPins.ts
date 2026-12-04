@@ -20,8 +20,6 @@ export const TEMPLATE_TEXT = {
   payer: () => PAYER_SYSTEM,
 } as const;
 export const TEMPLATE_ID = { reader: "ap.read/v1", checker: "ap.checker/v1", payer: "ap.payer/v1" } as const;
-export type AiStep = keyof typeof TEMPLATE_TEXT;
-export const AI_STEPS: readonly AiStep[] = ["reader", "checker", "payer"];
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 

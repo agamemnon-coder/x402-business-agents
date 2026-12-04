@@ -13,7 +13,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { approvalChallengeOf } from "../src/lib/challengeDomain.js";
 import { rejectionSha256, termsHash, TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import {
-  CreateAnswer, encodeNativeMessage, ErrorAnswer, HelloAnswer, keyOfCreateAnswer, PQ_KEY_HOST_PROTOCOL, PqKeyHostAnswer, SignAnswer, verifyHostAssertion,
+  CreateAnswer, encodeNativeMessage, ErrorAnswer, HelloAnswer, keyOfCreateAnswer, PQ_KEY_HOST_MAX_REQUEST, PQ_KEY_HOST_PROTOCOL, PqKeyHostAnswer, SignAnswer,
+  verifyHostAssertion,
 } from "../src/passkey/pqKeyHost.js";
 import type { MlDsaKey } from "../src/passkey/mlDsa.js";
 import { callHost, EXTENSION_ORIGIN, freePortPair, makeRig, ORIGIN, RP_ID, rigUnavailable, SoftTpm, type Rig } from "./support/pqKeyHostRig.js";
@@ -290,7 +291,7 @@ describe.skipIf(why !== null)(`PQ key host on a software TPM${why ? ` (skipped: 
 
     it("refuses a frame over 64 KiB and stops reading", async () => {
       const big = Buffer.alloc(4);
-      big.writeUInt32LE(64 * 1024 + 1, 0);
+      big.writeUInt32LE(PQ_KEY_HOST_MAX_REQUEST + 1, 0);
       const { answers, code } = await callHost(rig, [big, encodeNativeMessage({ protocol: P, id: "z", op: "hello" })]);
       expect(answers).toHaveLength(1);
       expect(ErrorAnswer.parse(answers[0]).error.code).toBe("bad_message");
