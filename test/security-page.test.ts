@@ -278,8 +278,11 @@ describe("the mark turns into a shield; four layers of defence; what is still cl
 
   it("says plainly what is still classical, in post-quantum.md's words, with the algorithms read from it", () => {
     const c = stillClassical(), f = pqFacts();
-    expect(c.rows.map((r) => [r.what, r.alg])).toEqual([["Passkeys, on every approval", f.passkey], ["A money row's intent", f.intent], ["Web Push, partners' tokens, the testnet chain", "ECDH P-256 · RSA · secp256k1"]]);
-    expect([f.passkey, f.intent]).toEqual(["ES256", "Ed25519"]);
+    // Since 4 Dec 2026 a money row's intent is hybrid (post-quantum.md's table): no longer on the list; a doc that says it
+    // is classical again is refused until the list has its row back.
+    expect(c.rows.map((r) => [r.what, r.alg])).toEqual([["Passkeys, on every approval", f.passkey], ["Web Push, partners' tokens, the testnet chain", "ECDH P-256 · RSA · secp256k1"]]);
+    expect([f.passkey, f.intent]).toEqual(["ES256", "Ed25519 + ML-DSA-65"]);
+    expect(() => stillClassical({ ...f, intent: "Ed25519" })).toThrow(/money row's intent is Ed25519 alone/);
     for (const q of [c.intro, c.library, ...c.rows.flatMap((r) => [r.why, r.meanwhile, ...(r.then ? [r.then] : [])])]) { expect(quoteOk(q)).toBe(q); expect(text).toContain(`“${q.quote}”`); }
     expect(read("docs/security/cbom.cdx.json")).toMatch(/secp256k1/);
     expect(() => otherClassical(read("docs/security/post-quantum.md").replace("ECDH P-256, RSA, secp256k1 | Classical", "ECDH P-256 | Hybrid"))).toThrow(/other classical/);

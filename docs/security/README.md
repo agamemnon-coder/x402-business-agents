@@ -12,7 +12,7 @@
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/security-shield-dark.svg"><img src="../assets/pages/security-shield-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys and a money row's intent still classical (animated)" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/security-shield-dark.svg"><img src="../assets/pages/security-shield-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys still classical (animated)" width="100%"></picture>
 
 | At a glance | Record |
 |---|---|

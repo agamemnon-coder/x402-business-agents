@@ -13,7 +13,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { C, esc, eyebrow, FONT, frame, icon, mono, pageFile, pagePicture, type Theme, type Tone } from "../page-kit.js";
-import { COPPER, MARK_ART_CSS, MARK_ART_VARS, lockupSvg, markArt, pqFacts, securityLayers, securityMarkSvg, type Layer, type PqFacts } from "../../src/redesign/securityHero.js";
+import { COPPER, MARK_ART_CSS, MARK_ART_VARS, intentHybrid, lockupSvg, markArt, pqFacts, securityLayers, securityMarkSvg, type Layer, type PqFacts } from "../../src/redesign/securityHero.js";
 
 export const SLUG = "security-shield";
 export const SITE = "https://kit11.max-31b.workers.dev/security";
@@ -31,7 +31,8 @@ const TONE: Record<Layer["tone"], Tone> = { classical: "red", pq: "green", recor
 
 /** The title and the honest line under the picture, from the facts. */
 export const TITLE = "Passkey on the terms, hybrid on the record";
-export const classicalLine = (f: PqFacts) => `Still classical: passkeys (${f.passkey}) and a money row's intent (${f.intent}).`;
+// Since 4 Dec 2026 a money row's intent is hybrid (post-quantum.md's table): only the passkeys are still classical.
+export const classicalLine = (f: PqFacts) => (intentHybrid(f) ? `Still classical: passkeys (${f.passkey}); a money row's intent is now hybrid.` : `Still classical: passkeys (${f.passkey}) and a money row's intent (${f.intent}).`);
 export const FOOT = "Nothing here is quantum-proof · test money only";
 
 /** The words the picture says to a screen reader. */
@@ -40,7 +41,7 @@ export function alt(f: PqFacts = pqFacts()): string {
   return `Purser Security: Purser's mark turns into a shield, the feather inside it; then four layers: ${l.map((x) => `${x.title} (${x.line})`).join("; ")}. ${classicalLine(f)} ${FOOT.replace(" · test", ". Test")}. (animated)`;
 }
 /** The short alt text the pages use for the <img>. */
-export const ALT = "Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys and a money row's intent still classical (animated)";
+export const ALT = "Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys still classical (animated)";
 
 /** The animated picture, dark or light. */
 export function shieldSvg(theme: Theme, f: PqFacts = pqFacts()): string {

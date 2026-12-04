@@ -7,7 +7,7 @@
 
 import { outLink, repoHref, repoText } from "./productPage.js";
 import { EV_TAG_WORDS, evidenceItems, itemHref, securityEvidence, type EvGroup, type EvItem } from "./securityEvidence.js";
-import { PQ_DOC, pqFacts, type PqFacts } from "./securityHero.js";
+import { PQ_DOC, intentHybrid, pqFacts, type PqFacts } from "./securityHero.js";
 import { picon } from "./proofIcons.js";
 import { countOf, esc } from "./ui.js";
 import { SITE_URL } from "../ui/siteUrl.js";
@@ -129,19 +129,17 @@ export function otherClassical(doc: string): { alg: string; chain: string } {
 export interface Classical { what: string; alg: string; why: Quote; meanwhile: Quote; then?: Quote; anchor: string }
 export function stillClassical(f: PqFacts = pqFacts(), doc: string = repoText(PQ_DOC)): { intro: Quote; rows: Classical[]; library: Quote } {
   const others = otherClassical(doc);
+  // Since 4 Dec 2026 a money row's intent is hybrid (post-quantum.md's table, read by pqFacts): no longer a row here. A doc
+  // that says it is classical again is refused, so this list is put back by a person, in the doc's words, not left short.
+  if (!intentHybrid(f)) throw new Error(`${PQ_DOC} says a money row's intent is ${f.intent} alone: /security's list of what is still classical needs its row back`);
   return {
     intro: { doc: PQ_DOC, quote: 'It claims nothing more: nothing here is "quantum-proof".' },
     rows: [
       {
         what: "Passkeys, on every approval", alg: f.passkey, anchor: "#passkeys-not-post-quantum-yet",
-        why: { doc: PQ_DOC, quote: "WebAuthn and FIDO2 platforms (Apple, Google, Microsoft, security keys) offer no post-quantum algorithm yet, so this cannot be changed on our side alone." },
+        why: { doc: PQ_DOC, quote: "WebAuthn and FIDO2 platforms (Apple, Google, Microsoft, security keys) do not make post-quantum passkeys yet." },
         meanwhile: { doc: PQ_DOC, quote: "An approval expires in minutes and is used once" },
-        then: { doc: PQ_DOC, quote: "When authenticators offer one: list it first in pubKeyCredParams beside ES256 (-7) at enrolment" },
-      },
-      {
-        what: "A money row's intent", alg: f.intent, anchor: "#hybrid-signatures-on-the-record",
-        why: { doc: PQ_DOC, quote: "ML-DSA-65 is signed once per checkpoint, never per row (the CPU budget, below)." },
-        meanwhile: { doc: PQ_DOC, quote: "every checkpoint already written still holds." },
+        then: { doc: PQ_DOC, quote: "Purser's side is ready for the day they do" },
       },
       {
         what: OTHERS, alg: others.alg, anchor: "#harvest-now-decrypt-later",

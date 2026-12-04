@@ -11,7 +11,7 @@ import { svgRules } from "../scripts/page-kit.js";
 import { ALT, BRAND, PLACES, SITE, SLUG, alt, classicalLine, picture, place, securitySvgs } from "../scripts/page-heroes/security.js";
 import { FACTS as TRUST } from "../scripts/page-heroes/trust.js";
 import { HYBRID_SCHEME } from "../src/audit/pq.js";
-import { CBOM, FEATHER, GEOMETRY, GRADIENT, MARK_ART_CSS, PQ_DOC, SHIELD, TILE, markArt, pqFacts, securityLayers, securityMarkSvg } from "../src/redesign/securityHero.js";
+import { CBOM, FEATHER, GEOMETRY, GRADIENT, MARK_ART_CSS, PQ_DOC, SHIELD, TILE, intentHybrid, markArt, pqFacts, securityLayers, securityMarkSvg } from "../src/redesign/securityHero.js";
 import { countOf } from "../src/redesign/ui.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -93,7 +93,10 @@ describe("the mark: the header's feather inside the reference shield", () => {
 describe("what the picture says: the records' words, and a refusal when they change", () => {
   it("reads each layer from post-quantum.md and the CBOM, the same as the code and the post-quantum picture", () => {
     const f = pqFacts();
-    expect(f).toEqual({ passkey: "ES256", scheme: HYBRID_SCHEME, schemeWords: "Ed25519 + ML-DSA-65", tlsGroup: TRUST.postQuantum.tlsGroup, tlsHosts: TRUST.postQuantum.tlsHosts.length, tlsOf: TRUST.postQuantum.tlsHosts.length, cbom: TRUST.postQuantum.cbom, intent: "Ed25519" });
+    // Since 4 Dec 2026 a money row's intent is hybrid (post-quantum.md's table), so only the passkeys are still classical.
+    expect(f).toEqual({ passkey: "ES256", scheme: HYBRID_SCHEME, schemeWords: "Ed25519 + ML-DSA-65", tlsGroup: TRUST.postQuantum.tlsGroup, tlsHosts: TRUST.postQuantum.tlsHosts.length, tlsOf: TRUST.postQuantum.tlsHosts.length, cbom: TRUST.postQuantum.cbom, intent: "Ed25519 + ML-DSA-65" });
+    expect(intentHybrid(f)).toBe(true);
+    expect(classicalLine(f)).toBe("Still classical: passkeys (ES256); a money row's intent is now hybrid.");
     expect(securityLayers(f).map((l) => [l.title, l.line])).toEqual([
       ["Passkey over exact terms", "ES256 (classical) · SHA-256 of the terms"],
       ["Hybrid ML-DSA signatures", "Ed25519 + ML-DSA-65 · audit checkpoints"],
@@ -106,18 +109,22 @@ describe("what the picture says: the records' words, and a refusal when they cha
       expect(svg).toContain(classicalLine(f).replace(/'/g, "'"));
       expect(svg).toContain(`aria-label="${alt(f).replace(/"/g, "&quot;")}"`);
     }
-    // The honest line is post-quantum.md's: passkeys and a money row's intent stay classical; nothing is quantum-proof.
+    // The honest line is post-quantum.md's: the passkeys stay classical, a money row's intent is hybrid; nothing is quantum-proof.
     const doc = read(PQ_DOC);
-    expect(doc).toContain("A money row's intent stays Ed25519.");
+    expect(doc).toContain("| A money row's intent (written per money row) | Ed25519 **and** ML-DSA-65, both must verify |");
     expect(doc).toContain('nothing here is\n"quantum-proof"');
   });
 
   it("refuses a doc that no longer says what a label states, and counts a host that fails", () => {
     const doc = read(PQ_DOC), cbom = read(CBOM);
     expect(() => pqFacts(doc.replace("Every approval is a WebAuthn passkey signature", "An approval is a signature"), cbom)).toThrow(/passkey/);
-    expect(() => pqFacts(doc.replace(/sig_scheme: "[^"]+"/g, "sig_scheme: x"), cbom)).toThrow(/sig_scheme/);
+    // Across a line break too (the proof-bundle section writes `sig_scheme:` at the end of a line).
+    expect(() => pqFacts(doc.replace(/sig_scheme:\s+"[^"]+"/g, "sig_scheme: x"), cbom)).toThrow(/sig_scheme/);
     expect(() => pqFacts(doc.replace("verifies only\n  when **both** do", "verifies when either does"), cbom)).toThrow(/both signatures/);
-    expect(() => pqFacts(doc.replace("A money row's intent stays Ed25519.", "A money row's intent is hybrid."), cbom)).toThrow(/intent/);
+    expect(() => pqFacts(doc.replace(/^\| A money row's intent .*\n/m, ""), cbom)).toThrow(/intent/);
+    // A doc that says the intent is classical again: the picture says so, it does not keep calling it hybrid.
+    const classical = pqFacts(doc.replace("| A money row's intent (written per money row) | Ed25519 **and** ML-DSA-65, both must verify |", "| A money row's intent (written per money row) | Ed25519 |"), cbom);
+    expect([classical.intent, intentHybrid(classical), classicalLine(classical)]).toEqual(["Ed25519", false, "Still classical: passkeys (ES256) and a money row's intent (Ed25519)."]);
     expect(() => pqFacts(doc, cbom.replace('"CycloneDX"', '"SPDX"'))).toThrow(/CycloneDX/);
     expect(() => pqFacts(doc.replace(/^\| \d{4}-\d\d-\d\d \| `[^\n]*\n/gm, ""), cbom)).toThrow(/no TLS measurement/);
     const failed = pqFacts(doc.replace("| `X25519MLKEM768` | pq-hybrid |", "| `X25519MLKEM768` | classical |"), cbom);
@@ -143,7 +150,7 @@ describe("where the picture is shown", () => {
     const block = readme.slice(readme.indexOf("\n## Security\n"), readme.indexOf("\n## The proof\n"));
     expect(block).toContain(`TLS to ${countOf(f.tlsHosts, f.tlsOf, true)} public hosts uses ${f.tlsGroup}`);
     expect(block).toContain(`audit checkpoints carry ${f.schemeWords.replace(" + ", " and ")} signatures, both must verify`);
-    expect(block).toContain(`Still classical: the passkeys (${f.passkey}) and a money row's intent (${f.intent}); nothing here is quantum-proof.`);
+    expect(block).toContain(`Since 4 December a money row's intent is hybrid too (${f.intent.replace(" + ", " and ")}). Still classical: the passkeys (${f.passkey}); nothing here is quantum-proof.`);
     for (const h of [...block.matchAll(/\]\(([^)#]+)\)/g)].map((m) => m[1]!).filter((x) => !x.startsWith("http"))) expect({ h, there: there(h) }).toEqual({ h, there: true });
     expect(block).toContain(`](${SITE})`);
   });

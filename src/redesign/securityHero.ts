@@ -153,14 +153,20 @@ export interface PqFacts {
   tlsGroup: string; tlsHosts: number; tlsOf: number;
   /** The CBOM's format and version, from the file itself. */
   cbom: string;
-  /** What signs a money row's intent: classical, by design (signed per row, until the next hybrid checkpoint). */
+  /**
+   * What signs a money row's intent, from post-quantum.md's summary table: "Ed25519 + ML-DSA-65" since 4 Dec 2026
+   * (hybrid intents, both must verify); a single algorithm if the doc says it is classical again.
+   */
   intent: string;
 }
+
+/** Whether a money row's intent is hybrid (two algorithms, both must verify), as post-quantum.md's table says. */
+export const intentHybrid = (f: Pick<PqFacts, "intent">): boolean => f.intent.includes(" + ");
 
 /** What docs/security/post-quantum.md and the CBOM say today; a record that no longer says it: an error. */
 export function pqFacts(text: string = repoText(PQ_DOC), cbom: string = repoText(CBOM)): PqFacts {
   const f = flat(text);
-  const passkey = /Every approval is a WebAuthn passkey signature, (ES\d+) \(ECDSA P-256\), over the hash of the exact terms\./.exec(f)?.[1];
+  const passkey = /Every approval is a WebAuthn passkey signature over the hash of the exact terms\. Today that signature is (ES\d+) \(ECDSA P-256\)/.exec(f)?.[1];
   if (!passkey) throw new Error(`${PQ_DOC} no longer says which algorithm every approval's passkey signs with`);
   const scheme = /sig_scheme: "([a-z0-9-]+\+[a-z0-9-]+)"/.exec(f)?.[1];
   if (!scheme) throw new Error(`${PQ_DOC} no longer names the hybrid sig_scheme`);
@@ -172,8 +178,10 @@ export function pqFacts(text: string = repoText(PQ_DOC), cbom: string = repoText
   const groups = [...new Set(rows.map((r) => r[2]!))];
   if (groups.length !== 1) throw new Error(`${PQ_DOC}: more than one TLS group measured (${groups.join(", ")})`);
   const hosts = new Set(rows.map((r) => r[1]!)), ok = new Set(rows.filter((r) => r[3] === "pq-hybrid").map((r) => r[1]!));
-  const intent = /A money row's intent stays ([A-Za-z0-9-]+)\./.exec(f)?.[1];
-  if (!intent) throw new Error(`${PQ_DOC} no longer says what signs a money row's intent`);
+  // The summary table's row: "Ed25519 **and** ML-DSA-65, both must verify" (hybrid, since 4 Dec 2026), or one algorithm.
+  const im = /^\| A money row's intent[^|\n]*\| ([A-Za-z0-9-]+)(?: \*\*and\*\* ([A-Za-z0-9-]+), both must verify)? \|/m.exec(text);
+  if (!im) throw new Error(`${PQ_DOC} no longer says what signs a money row's intent`);
+  const intent = im[2] ? `${im[1]} + ${im[2]}` : im[1]!;
   const bom = JSON.parse(cbom) as { bomFormat?: string; specVersion?: string };
   if (bom.bomFormat !== "CycloneDX" || !bom.specVersion) throw new Error(`${CBOM} is not a CycloneDX file`);
   return { passkey, scheme, schemeWords: scheme.split("+").map(word).join(" + "), tlsGroup: groups[0]!, tlsHosts: ok.size, tlsOf: hosts.size, cbom: `${bom.bomFormat} ${bom.specVersion}`, intent };

@@ -74,9 +74,9 @@
 
 ## Security
 
-<a href="https://kit11.max-31b.workers.dev/security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-shield-dark.svg"><img src="docs/assets/pages/security-shield-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys and a money row's intent still classical (animated)" width="100%"></picture></a>
+<a href="https://kit11.max-31b.workers.dev/security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-shield-dark.svg"><img src="docs/assets/pages/security-shield-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys still classical (animated)" width="100%"></picture></a>
 
-**Above its limit, the CFO's passkey signs the exact terms; audit checkpoints carry Ed25519 and ML-DSA-65 signatures, both must verify; TLS to both public hosts uses X25519MLKEM768.** Still classical: the passkeys (ES256) and a money row's intent (Ed25519); nothing here is quantum-proof. [/security](https://kit11.max-31b.workers.dev/security) · [post-quantum, measured](docs/security/post-quantum.md) · [every measure, with its record](docs/security/README.md) · [report a vulnerability privately](SECURITY.md)
+**Above its limit, the CFO's passkey signs the exact terms; audit checkpoints carry Ed25519 and ML-DSA-65 signatures, both must verify; TLS to both public hosts uses X25519MLKEM768.** Since 4 December a money row's intent is hybrid too (Ed25519 and ML-DSA-65). Still classical: the passkeys (ES256); nothing here is quantum-proof. [/security](https://kit11.max-31b.workers.dev/security) · [post-quantum, measured](docs/security/post-quantum.md) · [every measure, with its record](docs/security/README.md) · [report a vulnerability privately](SECURITY.md)
 
 ## The proof
 
