@@ -114,3 +114,55 @@ export function certParts(der: Uint8Array): CertParts {
   }
   return { signatureAlgorithm: oidOf(algOid), extensions };
 }
+
+/** An INTEGER's value as lowercase hex without leading zero bytes (a certificate's or a CRL entry's serial number). */
+export function intHexOf(t: Tlv): string {
+  if (t.tag !== 0x02 || t.value.length === 0) throw new DerError("not an INTEGER");
+  let i = 0;
+  while (i < t.value.length - 1 && t.value[i] === 0) i++;
+  return Buffer.from(t.value.subarray(i)).toString("hex");
+}
+
+/** A UTCTime or GeneralizedTime (RFC 5280 4.1.2.5: Z, seconds, no fraction) as a Date. */
+export function timeOf(t: Tlv): Date {
+  const s = Buffer.from(t.value).toString("latin1");
+  const m = t.tag === 0x17 ? /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(s) : t.tag === 0x18 ? /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(s) : null;
+  if (!m) throw new DerError("not a UTCTime or GeneralizedTime in RFC 5280's form");
+  const y = t.tag === 0x17 ? (Number(m[1]) < 50 ? 2000 : 1900) + Number(m[1]) : Number(m[1]);
+  return new Date(Date.UTC(y, Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])));
+}
+
+/** A certificate revocation list's parts (RFC 5280 section 5.1): what it signs, by whom, when, and the serials it lists. */
+export interface CrlParts {
+  /** The DER of tbsCertList: what the signature covers. */
+  tbs: Uint8Array;
+  signatureAlgorithm: string;
+  /** The BIT STRING's contents (a DER ECDSA-Sig-Value for ecdsa-with-SHA256). */
+  signature: Uint8Array;
+  /** The issuer Name's DER, compared byte for byte with the issuing certificate's subject. */
+  issuer: Uint8Array;
+  thisUpdate: Date;
+  nextUpdate: Date | null;
+  /** Revoked serial numbers, lowercase hex as intHexOf writes them. */
+  revoked: string[];
+}
+
+/** Reads a DER CRL (v2). Reads only: the caller checks the signature, the issuer and the dates. */
+export function crlParts(der: Uint8Array): CrlParts {
+  const crl = parseDer(der);
+  const [tbs, sigAlg, sig] = crl.tag === 0x30 ? children(crl) : [];
+  if (!tbs || !sigAlg || !sig || tbs.tag !== 0x30 || sigAlg.tag !== 0x30 || sig.tag !== 0x03) throw new DerError("not a CRL");
+  if (sig.value[0] !== 0) throw new DerError("a CRL signature with unused bits");
+  const f = children(tbs);
+  let i = 0;
+  if (f[i]?.tag === 0x02) i++; // version v2
+  const alg = f[i++], issuer = f[i++], thisUpdate = f[i++];
+  if (!alg || alg.tag !== 0x30 || !issuer || issuer.tag !== 0x30 || !thisUpdate) throw new DerError("a CRL without its algorithm, issuer or thisUpdate");
+  let nextUpdate: Date | null = null;
+  if (f[i] && (f[i]!.tag === 0x17 || f[i]!.tag === 0x18)) nextUpdate = timeOf(f[i++]!);
+  const revoked: string[] = [];
+  if (f[i]?.tag === 0x30) for (const entry of children(f[i]!)) revoked.push(intHexOf(children(entry)[0]!));
+  const outerAlg = oidOf(children(sigAlg)[0]!);
+  if (oidOf(children(alg)[0]!) !== outerAlg) throw new DerError("the CRL names two signature algorithms");
+  return { tbs: tbs.der, signatureAlgorithm: outerAlg, signature: sig.value.subarray(1), issuer: issuer.der, thisUpdate: timeOf(thisUpdate), nextUpdate, revoked };
+}
