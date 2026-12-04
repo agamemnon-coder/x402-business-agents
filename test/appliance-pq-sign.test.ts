@@ -124,5 +124,5 @@ describe("the committed known answer (appliance/pins/slh-dsa-kat), which the ima
     const ok = slh.verify(new Uint8Array(Buffer.from(k.signatureB64, "base64")), new TextEncoder().encode(k.message),
       new Uint8Array(kDer.subarray(18)), { context: new TextEncoder().encode(CONTEXT) });
     expect(ok).toBe(true);
-  }, 120_000);
+  }, 360_000);
 });

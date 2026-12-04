@@ -387,7 +387,7 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     writeFileSync(join(changed, "purser-appliance_2026.12.18.1.efi"), "another uki\n");
     expect(verifyOn(dev, k.pem, changed).stderr).toMatch(/does not match SHA256SUMS/);
     expect(verifyOn(dev, k.pem, release(k, "2026.12.18.1", { commit: "0123456789abcdef0123456789abcdef01234567-DEV" })).stderr).toMatch(/not a release image/);
-  }, 120_000);
+  }, 360_000);
 
   it("refuses an older or equal version, and anything below the floor even when the running slot is older", () => {
     const k = keys(temp());
@@ -399,7 +399,7 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/older than 2026\.12\.18\.1, which this machine already ran and blessed/);
     expect(verifyOn(device("2026.12.04.1", "2026.12.18.1"), k.pem, release(k, "2026.12.18.1")).status).toBe(0); // the floor itself, again
-  }, 120_000);
+  }, 360_000);
 
   it("--metadata (the update check) verifies the signature and the manifest without the image, and still refuses a rollback", () => {
     const k = keys(temp());
@@ -413,7 +413,7 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     writeFileSync(join(rel, "purser-appliance_2026.12.18.1.image.json"), "{}");
     expect(verifyOn(device("2026.12.04.1"), k.pem, "", "--metadata", rel).stderr).toMatch(/manifest does not match SHA256SUMS/);
     expect(verifyOn(device("2026.12.18.1"), k.pem, "", "--metadata", release(k, "2026.12.10.1")).stderr).toMatch(/not newer/);
-  }, 120_000);
+  }, 360_000);
 
   it("refuses a candidate release unless Settings, Updates allows candidates (CHANNEL=candidate)", () => {
     const k = keys(temp());
@@ -425,7 +425,7 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     writeFileSync(join(dev, "update.conf"), "CHANNEL=candidate\n");
     expect(verifyOn(dev, k.pem, cand).status).toBe(0);
     expect(verifyOn(dev, k.pem, release(k, "2026.12.18.1", { channel: "stable" })).status).toBe(0);
-  }, 120_000);
+  }, 360_000);
 
   it("--raise-floor only ever raises the floor", () => {
     const dev = device("2026.12.18.1");

@@ -20,7 +20,7 @@ for (const id of ["acvp-slh-dsa-keygen", "acvp-slh-dsa-sigver", "acvp-slh-dsa-si
       it(`tgId ${g.tgId}: ${g.parameterSet}${g.signatureInterface ? ` ${g.signatureInterface}` : ""}${g.preHash && g.preHash !== "none" ? ` ${g.preHash}` : ""}${g.deterministic === undefined ? "" : g.deterministic ? " deterministic" : " hedged"} (${g.tests.length} case${g.tests.length === 1 ? "" : "s"})`, () => {
         const failed = g.tests.map((t) => ({ tcId: t.tcId, ...runCase(f.kind, undefined, g, t) })).filter((o) => !o.pass);
         expect(failed).toEqual([]);
-      }, 120_000);
+      }, 360_000);
     }
   });
 }

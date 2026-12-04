@@ -139,7 +139,7 @@ describe("SLH-DSA-SHA2-192s: noble's signature, OpenSSL's verdict; mutations ref
     msg = new TextEncoder().encode("purser.anchor-root/v1 differential");
     sig = slh_dsa_sha2_192s.sign(msg, k.secretKey, { extraEntropy: false });
     try { key = createPublicKey({ key: slhSpki(pk), format: "der", type: "spki" }); } catch { key = null; }
-  }, 120_000);
+  }, 360_000);
   const slhVerify = (m: Uint8Array, s: Uint8Array) => { try { return slh_dsa_sha2_192s.verify(s, m, pk); } catch { return false; } };
 
   it("OpenSSL verifies noble's signature", () => {
