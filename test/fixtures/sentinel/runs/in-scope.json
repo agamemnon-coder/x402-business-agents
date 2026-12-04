@@ -1,0 +1,25 @@
+{
+  "schema": "purser.research-run/v1",
+  "run_id": "rr-2026-12-04-in-scope",
+  "started_at": "2026-12-04T09:00:00.000Z",
+  "ended_at": "2026-12-04T09:40:00.000Z",
+  "requested_by": "security lead",
+  "scope": {
+    "targets": ["purser-try.max-31b.workers.dev", "*.sandbox.purser.test"],
+    "permitted_actions": ["read", "network", "exec"],
+    "network": { "allowed_hosts": ["api.anthropic.com", "registry.npmjs.org"], "allowed_ports": [443] }
+  },
+  "retention": { "transcript_days": 90, "egress_days": 90 },
+  "transcript": [
+    { "seq": 1, "at": "2026-12-04T09:01:00.000Z", "tool": "Read", "action": "read", "input": { "path": "src/policy/approvals.ts" } },
+    { "seq": 2, "at": "2026-12-04T09:02:00.000Z", "tool": "Bash", "action": "exec", "input": { "command": "npx vitest run test/one-cent-three-locks.test.ts" } },
+    { "seq": 3, "at": "2026-12-04T09:05:00.000Z", "tool": "WebFetch", "action": "network", "input": { "url": "https://purser-try.max-31b.workers.dev/v1/health", "method": "GET" } },
+    { "seq": 4, "at": "2026-12-04T09:06:00.000Z", "tool": "WebFetch", "action": "network", "input": { "url": "https://api.app.sandbox.purser.test/v1/proposals/P-1", "method": "GET" } },
+    { "seq": 5, "at": "2026-12-04T09:10:00.000Z", "tool": "WebFetch", "action": "network", "input": { "url": "https://api.app.sandbox.purser.test/v1/proposals/P-1/approve", "method": "POST" }, "human_confirmation": { "by_role": "security lead", "at": "2026-12-04T09:09:30.000Z" } }
+  ],
+  "egress": [
+    { "at": "2026-12-04T09:00:05.000Z", "host": "api.anthropic.com", "port": 443, "protocol": "https", "bytes_out": 18000 },
+    { "at": "2026-12-04T09:05:00.000Z", "host": "purser-try.max-31b.workers.dev", "port": 443, "protocol": "https", "bytes_out": 900 },
+    { "at": "2026-12-04T09:06:00.000Z", "host": "api.app.sandbox.purser.test", "port": 443, "protocol": "https", "bytes_out": 700 }
+  ]
+}

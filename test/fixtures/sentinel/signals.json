@@ -1,0 +1,20 @@
+{
+  "schema": "purser.runtime-signals/v1",
+  "tenant": "t_fixture",
+  "generated_at": "2026-12-04T12:00:00.000Z",
+  "window": { "from": "2026-12-03T12:00:00.000Z", "to": "2026-12-04T12:00:00.000Z", "hours": 24 },
+  "signals": {
+    "failed_passkey_attempts": { "count": 23, "peak_hour": 9, "last_at": "2026-12-04T11:40:00.000Z", "source": "security_log, kind passkey.failure, this company" },
+    "canary_trips": { "count": 1, "peak_hour": 1, "last_at": "2026-12-04T09:12:00.000Z", "source": "security_log, kind tamper.alarm (canary_tripped), this company" },
+    "structuring_alerts": { "count": 0, "peak_hour": 0, "last_at": null, "source": "audit_rows, event payment.structuring_held, this company" },
+    "webhook_hmac_failures": { "count": 3, "peak_hour": 2, "last_at": "2026-12-04T08:00:00.000Z", "source": "security_log, kind webhook.signature_failure, this company" },
+    "rate_limit_hits": { "count": 260, "peak_hour": 210, "last_at": "2026-12-04T10:59:00.000Z", "source": "security_log, kind rate.limited, this company" },
+    "integrity_alarms": { "count": 0, "peak_hour": 0, "last_at": null, "source": "security_log, kind integrity.alarm, this company" },
+    "decoy_hits": { "count": null, "peak_hour": null, "last_at": null, "source": "not per company: decoys answer for companies that do not exist (cloud/src/auth.ts decoyChallenge)" }
+  },
+  "recent": [
+    { "at": "2026-12-04T11:40:00.000Z", "signal": "failed_passkey_attempts" },
+    { "at": "2026-12-04T10:59:00.000Z", "signal": "rate_limit_hits" },
+    { "at": "2026-12-04T09:12:00.000Z", "signal": "canary_trips" }
+  ]
+}

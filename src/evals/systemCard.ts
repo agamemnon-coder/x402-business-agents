@@ -46,6 +46,7 @@ export const NOT_GATED: readonly { agent: string; file: string; why: string }[] 
   { agent: "the autonomous agents (wakes)", file: "src/autonomy/runtime.ts", why: "behind KIT11_AUTONOMY; its red team and variation records are in docs/evals/, without a per-request manifest entry" },
   { agent: "the scorecard's Claude alone and Claude with Purser", file: "src/evals/scorecard.ts", why: "an eval harness itself, not a product path" },
   { agent: "the Crypto Steward's briefing", file: "src/cli/cryptoSteward.ts", why: "advisory only (npm run crypto-steward -- --brief): it reads code's findings about Purser's cryptography, stripped of anything key-shaped, and writes a plain-words briefing through one tool that changes nothing; no eval record in docs/evals/ yet" },
+  { agent: "Purser Sentinel's analyst (Purser Security)", file: "src/cli/purserSecurity.ts", why: "advisory only (npm run purser-security -- --brief): it reads code's scored findings across Purser's defence layers (a research run's flags, never its transcript), stripped of anything key-shaped, and writes a plain-words briefing through one tool that changes nothing; it cannot add, drop or re-grade a finding; no eval record in docs/evals/ yet" },
 ];
 
 /** Uses out of scope (the AI policy's prohibited uses, docs/compliance/ai-policy.md). */

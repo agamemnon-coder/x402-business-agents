@@ -207,6 +207,7 @@
     "cbom": "tsx scripts/cbom.ts",
     "key-split": "tsx src/cli/keySplit.ts",
     "crypto-steward": "tsx src/cli/cryptoSteward.ts",
+    "purser-security": "tsx src/cli/purserSecurity.ts",
     "submission": "tsx src/cli/submission.ts",
     "social-preview": "tsx src/cli/socialPreview.ts",
     "visuals": "tsx src/cli/visuals.ts",

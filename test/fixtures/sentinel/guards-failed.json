@@ -1,0 +1,7 @@
+{
+  "numTotalTests": 12,
+  "testResults": [
+    { "name": "/work/x402-business-agents/test/quantum-margin.test.ts", "status": "failed", "assertionResults": [] },
+    { "name": "/work/x402-business-agents/test/randomness.test.ts", "status": "passed", "assertionResults": [] }
+  ]
+}
