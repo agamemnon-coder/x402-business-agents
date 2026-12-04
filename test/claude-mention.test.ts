@@ -111,7 +111,8 @@ describe("@claude in issues and pull requests", () => {
     expect(args).not.toMatch(/vitest|npm run/);
     // No web, and no edit of what `npx tsc` runs or the npm settings it runs under.
     const denied = /--disallowedTools "([^"]+)"/.exec(args)![1]!.split(",");
-    expect(denied).toEqual(["WebFetch", "WebSearch", "Edit(node_modules/**)", "Edit(package-lock.json)", "Edit(.npmrc)"]);
+    // Each file-editing tool is denied the same paths by name (an Edit rule covers them all in Claude Code; said twice).
+    expect(denied).toEqual(["WebFetch", "WebSearch", ...["Edit", "MultiEdit", "Write"].flatMap((t) => ["node_modules/**", "package-lock.json", ".npmrc"].map((p) => `${t}(${p})`))]);
     // The header says the same, and says the action adds its own tools.
     for (const w of ["--permission-mode default", "auto mode", "mcp__github_comment__update_claude_comment", "WebFetch and WebSearch are denied"]) expect({ w, in: text.replace(/\n# /g, " ").includes(w) }).toEqual({ w, in: true });
     expect(text).not.toContain("nothing else is pre-approved");

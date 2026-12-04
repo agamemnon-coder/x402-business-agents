@@ -18,7 +18,8 @@
 # auto mode, where a safety review may pass a tool call that no rule allows; in default mode a call outside the list is
 # refused, as no one is there to approve it. The list: Read, Glob and Grep; Edit(*), MultiEdit(*) and Write(*), which
 # pre-approve edits in the checkout only (a bare Edit would pre-approve any file on the runner), never in .git or
-# .claude (Claude Code's protected paths), node_modules, package-lock.json or .npmrc (--disallowedTools), so the
+# .claude (Claude Code's protected paths), node_modules, package-lock.json or .npmrc (--disallowedTools, for Edit,
+# MultiEdit and Write each, though an Edit rule already covers every file-editing tool), so the
 # compiler that `npx tsc` runs is the one the lockfile names, under npm settings Claude did not write; git commands:
 # none (a pre-approved `git diff` or `git log` would also accept --output=<file>, which writes any file; the action
 # brings its own git tools); and two fixed commands that run no code from the checkout,
@@ -116,4 +117,4 @@ jobs:
             --max-turns 40
             --permission-mode default
             --allowedTools "Read,Glob,Grep,Edit(*),MultiEdit(*),Write(*),Bash(npm ci --ignore-scripts),Bash(npx tsc --noEmit -p .)"
-            --disallowedTools "WebFetch,WebSearch,Edit(node_modules/**),Edit(package-lock.json),Edit(.npmrc)"
+            --disallowedTools "WebFetch,WebSearch,Edit(node_modules/**),Edit(package-lock.json),Edit(.npmrc),MultiEdit(node_modules/**),MultiEdit(package-lock.json),MultiEdit(.npmrc),Write(node_modules/**),Write(package-lock.json),Write(.npmrc)"
