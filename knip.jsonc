@@ -16,11 +16,16 @@
     "test/browser/**/*.ts",
     "test/support/**/*.ts",
     "test/fixtures/world-runner.ts",
-    "examples/**/*.ts"
+    "examples/**/*.ts",
+    // Purser Security's packages: each one's public entry (its package.json exports and bin) and its tests.
+    "packages/*/src/index.ts",
+    "packages/*/src/cli.ts",
+    "packages/*/test/**/*.test.ts"
   ],
-  "project": ["src/**/*.ts", "scripts/**/*.ts", "cloud/src/**/*.ts", "cloud/scripts/**/*.ts", "worker/src/**/*.ts", "test/**/*.ts", "examples/**/*.ts"],
-  // The formal model's generated Dafny output (npm run formal) is not TypeScript of this project.
-  "ignore": ["formal/**"],
+  "project": ["src/**/*.ts", "scripts/**/*.ts", "cloud/src/**/*.ts", "cloud/scripts/**/*.ts", "worker/src/**/*.ts", "test/**/*.ts", "examples/**/*.ts", "packages/*/src/**/*.ts", "packages/*/test/**/*.ts"],
+  // The formal model's generated Dafny output (npm run formal) is not TypeScript of this project; the scanner's
+  // fixture repositories (packages/pq-scan/test/fixtures) are data it reads.
+  "ignore": ["formal/**", "packages/*/test/fixtures/**"],
   "ignoreExportsUsedInFile": true,
   // System tools the film, record and test scripts call when they are installed; not npm packages.
   "ignoreBinaries": ["ffmpeg", "ffprobe", "openssl", "xmllint"],

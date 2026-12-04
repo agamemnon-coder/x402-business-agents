@@ -46,6 +46,10 @@ integrations/n8n/dist/
 sdk/python/build/
 sdk/python/dist/
 sdk/python/*.egg-info/
+# Purser Security's open tools (packages/pq-webauthn, packages/pq-scan): npm run build in each; and pq-scan's own
+# install of its build tool (npm ci in packages/pq-scan, as its GitHub Action does).
+packages/*/dist/
+packages/*/node_modules/
 *.tgz
 
 # Python bytecode caches
