@@ -1,0 +1,135 @@
+// npm run witness -- publish --store <dir> --sources <sources.json> [--witnesses <witnesses.json>] [--no-rekor] [--no-tsa] [--no-ots]
+// npm run witness -- upgrade --store <dir> [--esplora https://blockstream.info/api]
+// npm run witness -- verify  --store <dir> --source <ref> --checkpoints <file> --trust <public key>... [--witnesses <file>] [--network test]
+// npm run witness -- verify  --store <dir> --source <ref> --tree-head <size>:<root hex> [--witnesses <file>]
+// npm run witness -- log-key --out <file outside the repo>
+// npm run witness -- log-vkey
+// (src/witness/; docs/security/long-term-evidence.md, docs/security/witness-vps.md.)
+//
+// publish: the latest head of each source, blinded, in one batch, to Sigstore Rekor (signed by the transparency key:
+// PURSER_TRANSPARENCY_KEY or PURSER_TRANSPARENCY_KEY_FILE), to an RFC 3161 TSA beside it (PURSER_WITNESS_TSA_URL;
+// Rekor v2 gives no time of its own), to the OpenTimestamps calendars, and to the named witnesses of witnesses.json
+// ([{"label": "vps-windows", "url": "https://<host>/witness", "vkey": "<its vkey>"}], every key pinned) through the
+// head log (its key: PURSER_HEAD_LOG_KEY or PURSER_HEAD_LOG_KEY_FILE). sources.json: [{"ref": "<company>",
+// "checkpoints": "<file>", "trusted": ["<checkpoint public key>"]}, {"ref": "key-transparency", "tree_head":
+// {"size": <n>, "root": "<hex>"}}]. A witness that is not configured is left out and named; a run no witness took
+// keeps nothing and exits 1.
+// upgrade: each batch's OpenTimestamps proof asked of its calendars again, and the Bitcoin headers it names fetched.
+// verify: offline. Exit 0 when every head is witnessed, 1 on a conflict, 3 when heads are not witnessed yet. Pins:
+// Rekor's and Purser's committed keys, PURSER_TSA_CERTS (SHA-256 of TSA certificates; unset: the TSA's trust is not
+// checked, and said so), PURSER_HEAD_LOG_VKEY and the witness list's vkeys.
+// log-key: a new head-log key; prints its vkey (public), for each witness's WITNESS_LOG_VKEYS.
+
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { requestTimestamp } from "../eidas/tsa.js";
+import { httpRekor, keyId, REKOR_URL } from "../transparency/rekor.js";
+import { loadSigner, readPurserKey, rekorTrust } from "../transparency/transparency.js";
+import { DEFAULT_ORIGIN, generateLogKey, loadLogKey, logVkey } from "../witness/keys.js";
+import { DEFAULT_CALENDAR_WHITELIST, DEFAULT_CALENDARS, fetchHeaders, httpCalendar, parseDetached, serializeDetached, upgrade } from "../witness/ots.js";
+import { publishHeads, readWitnessList, WitnessStore, type CompanyInput, type PublishDeps, type TreeHeadInput } from "../witness/publish.js";
+import { formatVkey, httpWitness, parseVkey } from "../witness/tlog.js";
+import { verifyTreeHead, verifyWitnessedChain, type WitnessTrust, type WitnessVerifyResult } from "../witness/verify.js";
+
+const root = resolve(import.meta.dirname, "../..");
+const [cmd, ...args] = process.argv.slice(2);
+const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
+const many = (name: string) => args.flatMap((a, i) => (a === name ? [args[i + 1] ?? ""] : []));
+const env = process.env;
+const origin = env.PURSER_HEAD_LOG_ORIGIN ?? DEFAULT_ORIGIN;
+const list = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+const calendars = () => (list(env.PURSER_OTS_CALENDARS).length ? list(env.PURSER_OTS_CALENDARS) : [...DEFAULT_CALENDARS]);
+const whitelist = () => (list(env.PURSER_OTS_WHITELIST).length ? list(env.PURSER_OTS_WHITELIST) : [...DEFAULT_CALENDAR_WHITELIST]);
+const witnesses = () => (opt("--witnesses") ? readWitnessList(readFileSync(resolve(opt("--witnesses")!), "utf8")) : []);
+const usage = () => { console.error("usage: npm run witness -- publish --store <dir> --sources <file> [--witnesses <file>] | upgrade --store <dir> | verify --store <dir> --source <ref> (--checkpoints <file> --trust <key>... | --tree-head <size>:<root>) | log-key --out <file> | log-vkey"); process.exit(2); };
+const fail = (e: unknown, code = 2): never => { console.error((e as Error).message.split("\n")[0]); process.exit(code); };
+
+const storeDir = opt("--store");
+
+if (cmd === "publish") {
+  if (!storeDir || !opt("--sources")) usage();
+  const store = new WitnessStore(resolve(storeDir!));
+  const companies: CompanyInput[] = [], others: TreeHeadInput[] = [];
+  try {
+    const cfg = JSON.parse(readFileSync(resolve(opt("--sources")!), "utf8")) as { ref: string; checkpoints?: string; trusted?: string[]; tree_head?: { size: number; root: string } }[];
+    for (const c of cfg) {
+      if (c.tree_head) others.push({ source: c.ref, n: c.tree_head.size, id: c.tree_head.root, salt: store.salt(c.ref) });
+      else companies.push({ ref: c.ref, salt: store.salt(c.ref), checkpoints: readFileSync(resolve(c.checkpoints ?? ""), "utf8"), trusted: c.trusted ?? [] });
+    }
+  } catch (e) { fail(e); }
+  const deps: PublishDeps = { now: new Date() };
+  const left: string[] = [];
+  if (!args.includes("--no-rekor")) {
+    try { deps.rekor = { client: httpRekor(env.REKOR_URL ?? REKOR_URL), trust: rekorTrust(root), key: loadSigner(root), publicKeyPem: readPurserKey(root) }; } catch (e) { left.push(`rekor (${(e as Error).message})`); }
+  }
+  if (!args.includes("--no-tsa")) {
+    const url = env.PURSER_WITNESS_TSA_URL;
+    if (url && /^https:\/\//.test(url)) deps.tsa = { url, stamp: (d) => requestTimestamp(url, d) };
+    else left.push("RFC 3161 TSA (PURSER_WITNESS_TSA_URL is not an https:// URL)");
+  }
+  if (!args.includes("--no-ots")) deps.ots = { calendars: calendars().map((u) => httpCalendar(u)) };
+  let named: ReturnType<typeof readWitnessList> = [];
+  try { named = witnesses(); } catch (e) { fail(e); }
+  if (!named.length) left.push("cosigning witnesses (no --witnesses list)");
+  else {
+    try {
+      deps.headLog = { state: store.headLog(origin), key: loadLogKey(root), witnesses: named.map((w) => ({ client: httpWitness(w.vkey.name, w.url), vkey: w.vkey })) };
+    } catch (e) { left.push(`cosigning witnesses (${(e as Error).message})`); }
+  }
+  for (const l of left) console.log(`left out  ${l}`);
+  try {
+    const r = await publishHeads(companies, deps, new Set(store.sources().flatMap((c) => store.receipts(c).map((x) => x.commitment))), others);
+    for (const s of r.skipped) console.log(`skipped   ${s.source}: ${s.why}`);
+    if (!r.batch) { console.log("nothing new to publish"); process.exit(0); }
+    store.keep(r);
+    console.log(`batch     ${r.batch.digest}  (${r.receipts.length} head${r.receipts.length === 1 ? "" : "s"})`);
+    if (r.batch.rekor) console.log(`rekor     index ${r.batch.rekor.entry.logIndex}`);
+    if (r.batch.tsa) console.log(`tsa       ${r.batch.tsa.url}`);
+    if (r.batch.ots) console.log(`ots       pending at ${r.batch.ots.calendars.join(", ")} (npm run witness -- upgrade, in a few hours)`);
+    if (r.batch.headlog) console.log(`head log  ${r.batch.headlog.origin} size ${r.batch.headlog.size}, cosigned`);
+    for (const m of r.batch.missed) console.log(`missed    ${m}`);
+  } catch (e) { fail(e, 1); }
+} else if (cmd === "upgrade") {
+  if (!storeDir) usage();
+  const store = new WitnessStore(resolve(storeDir!));
+  const headers = store.headers();
+  let n = 0;
+  for (const b of store.batches()) {
+    if (!b.ots) continue;
+    const d = parseDetached(Buffer.from(b.ots.proof, "base64"));
+    if (await upgrade(d, whitelist())) { b.ots.proof = serializeDetached(d).toString("base64"); store.writeBatch(b); n++; }
+    try { Object.assign(headers, await fetchHeaders(serializeDetached(d), opt("--esplora") ?? "https://blockstream.info/api")); } catch (e) { console.error(`headers: ${(e as Error).message}`); }
+  }
+  store.writeHeaders(headers);
+  console.log(`upgraded ${n} proof(s); ${Object.keys(headers).length} Bitcoin header(s) kept`);
+} else if (cmd === "verify") {
+  const ref = opt("--source"), file = opt("--checkpoints"), th = opt("--tree-head");
+  if (!storeDir || !ref || (!file && !th)) usage();
+  const store = new WitnessStore(resolve(storeDir!));
+  const trust: WitnessTrust = {
+    rekor: { purserKeyPem: readPurserKey(root), log: rekorTrust(root) },
+    tsa: list(env.PURSER_TSA_CERTS).length ? { trustedCerts: list(env.PURSER_TSA_CERTS) } : {},
+    ots: { calendars: whitelist(), headers: store.headers(), network: opt("--network") === "test" ? "test" : "bitcoin" },
+  };
+  let named: ReturnType<typeof readWitnessList> = [];
+  try { named = witnesses(); } catch (e) { fail(e); }
+  if (env.PURSER_HEAD_LOG_VKEY && named.length) trust.headLog = { log: parseVkey(env.PURSER_HEAD_LOG_VKEY), witnesses: named.map((w) => w.vkey) };
+  const base = { salt: store.salt(ref!), receipts: store.receipts(ref!), batches: (d: string) => store.batch(d), trust };
+  let r: WitnessVerifyResult;
+  if (th) {
+    const m = /^(\d+):([0-9a-f]{64})$/.exec(th);
+    if (!m) fail(new Error("--tree-head <size>:<root hash, 64 hex>"));
+    r = verifyTreeHead({ ...base, n: Number(m![1]), id: m![2]! });
+  } else r = verifyWitnessedChain({ ...base, checkpoints: readFileSync(resolve(file!), "utf8"), trusted: many("--trust") });
+  console.log(`rekor key ${keyId(trust.rekor!.log.publicKeyPem).slice(0, 16)}…   tsa ${trust.tsa?.trustedCerts ? "pinned" : "not pinned"}   witnesses ${named.map((w) => w.label).join(", ") || "none pinned"}`);
+  for (const h of r.heads) console.log(`  ${String(h.n).padStart(5)}  ${h.status.padEnd(16)} ${h.existed_by ? `existed by ${h.existed_by}` : ""}  ${h.witnesses.map((w) => `${w.kind}:${w.by}`).join(", ")}`);
+  for (const p of r.problems) console.log(`  ${p.code.toUpperCase()}${p.n ? ` (${p.n})` : ""}: ${p.detail}`);
+  console.log(r.verdict === "witnessed" ? "WITNESSED" : r.verdict === "conflict" ? "CONFLICT" : "NOT WITNESSED (yet)");
+  process.exit(r.verdict === "witnessed" ? 0 : r.verdict === "conflict" ? 1 : 3);
+} else if (cmd === "log-key") {
+  const out = opt("--out");
+  if (!out) usage();
+  try { console.log(`wrote the head-log key to ${resolve(out!)} (mode 0600). Its vkey (public; each witness's WITNESS_LOG_VKEYS, and PURSER_HEAD_LOG_VKEY for verifiers):\n${generateLogKey(root, out!, origin)}`); } catch (e) { fail(e); }
+} else if (cmd === "log-vkey") {
+  try { console.log(formatVkey(logVkey(origin, loadLogKey(root)))); } catch (e) { fail(e); }
+} else usage();

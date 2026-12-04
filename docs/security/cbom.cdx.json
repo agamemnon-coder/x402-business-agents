@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:f2704b61-8d0a-5a33-bb85-90ad27e88738",
+  "serialNumber": "urn:uuid:0309c7f3-943d-5812-959c-ddd87c6ec67b",
   "version": 1,
   "metadata": {
     "component": {
@@ -138,6 +138,9 @@
           },
           {
             "location": "src/eidas/jades.ts"
+          },
+          {
+            "location": "src/eidas/tsa.ts"
           },
           {
             "location": "src/erp/businessCentral.ts"
@@ -329,6 +332,15 @@
             "location": "src/visa/tapSig.ts"
           },
           {
+            "location": "src/witness/heads.ts"
+          },
+          {
+            "location": "src/witness/ots.ts"
+          },
+          {
+            "location": "src/witness/tlog.ts"
+          },
+          {
             "location": "src/workplace/googleSignIn.ts"
           },
           {
@@ -492,6 +504,94 @@
         {
           "name": "purser:used-for",
           "value": "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sha3-256",
+      "name": "SHA3-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "256",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 2,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.2.8"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/eidas/tsa.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack (FIPS 202; NIST category 2). A different construction (Keccak) from SHA-2: a renewal target if SHA-2 weakens."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "evidence records (RFC 4998, src/ers/ers.ts): a hash a record's tree may be renewed onto, and the time-stamp it asks for"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/sha3-512",
+      "name": "SHA3-512",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "512",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.2.10"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/eidas/tsa.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack (FIPS 202; NIST category 5)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "evidence records (RFC 4998, src/ers/ers.ts): the hash a record's tree is renewed onto when SHA-256 is retired (hash-tree renewal)"
         },
         {
           "name": "purser:implementation",
@@ -872,6 +972,12 @@
             "location": "src/visa/tapSig.ts"
           },
           {
+            "location": "src/witness/keys.ts"
+          },
+          {
+            "location": "src/witness/tlog.ts"
+          },
+          {
             "location": "cloud/src/app.ts"
           },
           {
@@ -928,6 +1034,9 @@
           },
           {
             "location": "src/passkey/mlDsa.ts"
+          },
+          {
+            "location": "src/witness/tlog.ts"
           }
         ]
       },
@@ -972,6 +1081,9 @@
         "occurrences": [
           {
             "location": "src/passkey/mlDsa.ts"
+          },
+          {
+            "location": "src/witness/tlog.ts"
           }
         ]
       },
@@ -1669,6 +1781,12 @@
             "location": "src/visa/tapSig.ts"
           },
           {
+            "location": "src/witness/heads.ts"
+          },
+          {
+            "location": "src/witness/ots.ts"
+          },
+          {
             "location": "cloud/src/agentPhoneCard.ts"
           },
           {
@@ -1923,6 +2041,8 @@
         "crypto/algorithm/sha-256",
         "crypto/algorithm/sha-384",
         "crypto/algorithm/sha-512",
+        "crypto/algorithm/sha3-256",
+        "crypto/algorithm/sha3-512",
         "crypto/algorithm/sha-1",
         "crypto/algorithm/hmac-sha-256",
         "crypto/algorithm/hkdf-sha-256",

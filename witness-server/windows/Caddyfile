@@ -1,0 +1,33 @@
+# Caddy in front of Purser's services on the owner's server (docs/security/witness-vps.md). One site, one HTTPS port
+# (443): each service has its own path and its own local port. install-witness.ps1 writes this file only when there is
+# none, replacing witness.example.fr with the -Domain given and the marker below with Caddyfile.witness; the approval
+# notary's installer adds its own block the same way.
+{
+	# Only 443 is open in the firewall: no redirect listener on 80, and the certificate is obtained by the
+	# TLS-ALPN-01 challenge, on 443 itself.
+	auto_https disable_redirects
+}
+
+witness.example.fr {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+
+	# {WITNESS_BLOCK}
+
+	# The approval notary (notary/, its own service and port) goes here, as its own guide says, e.g.
+	#	handle_path /notary/* {
+	#		reverse_proxy 127.0.0.1:<the notary's port>
+	#	}
+
+	handle {
+		respond 404
+	}
+}

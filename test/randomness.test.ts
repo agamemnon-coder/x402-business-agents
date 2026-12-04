@@ -95,6 +95,8 @@ const CALL_SITES: { file: string; what: string; must: RegExp; times?: number }[]
   { file: "src/negotiate/offers.ts", what: "signed offer nonce", must: /nonce: o\.nonce \?\? b64u\(secureRandomBytes\(18\)\),/ },
   { file: "cloud/src/agentCards.ts", what: "agent card action nonce", must: /nonce: randomToken\(12\)/ },
   { file: "src/metal/fourEyes.ts", what: "four-eyes quorum nonce lane", must: /random: Uint8Array = secureRandomBytes\(24\)/ },
+  // The salt that blinds a company's published checkpoint heads (src/witness/heads.ts): guessable, it would name the company.
+  { file: "src/witness/heads.ts", what: "a company's witness salt", must: /return Buffer\.from\(secureRandomBytes\(32\)\)\.toString\("hex"\);/ },
 ];
 
 describe("the secret-making call sites draw from the secure source", () => {

@@ -1,0 +1,7 @@
+	# Purser's witness (witness-server/): https://<domain>/witness/add-checkpoint, /witness/vkey, /witness/healthz.
+	handle_path /witness/* {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy 127.0.0.1:8441
+	}

@@ -24,6 +24,8 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/createHmac\("([a-z0-9-]+)"/g, (m) => (m[1] === "sha256" ? "HMAC-SHA-256" : `unknown HMAC ${m[1]}`)],
   [/create(?:Cipheriv|Decipheriv)\("([a-z0-9-]+)"/g, (m) => (m[1] === "aes-256-gcm" ? "AES-256-GCM" : `unknown cipher ${m[1]}`)],
   [/hkdf(?:Sync)?\("([a-z0-9]+)"/g, (m) => (m[1] === "sha256" ? "HKDF-SHA-256" : `unknown HKDF ${m[1]}`)],
+  // SHA-3 (FIPS 202) by its node:crypto name: the hashes an evidence record (src/ers/ers.ts) may be renewed onto.
+  [/"(sha3-[0-9]+)"/g, (m) => ({ "sha3-256": "SHA3-256", "sha3-512": "SHA3-512" })[m[1]!] ?? `unknown hash ${m[1]}`],
   [/generateKeyPair(?:Sync)?\("([a-z0-9-]+)"/g, (m) => ({ ed25519: "Ed25519", ec: "ECDSA P-256", rsa: "RSA" })[m[1]!] ?? `unknown key type ${m[1]}`],
   [/digest\("(SHA-[0-9]+)"/g, (m) => m[1]!],
   [/"(sha1|sha384|sha512)"/g, (m) => ({ sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!]!],
