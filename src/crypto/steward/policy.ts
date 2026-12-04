@@ -73,6 +73,10 @@ export const ALGORITHM_RULES: Readonly<Record<string, AlgorithmRule>> = {
   rsa: { target: "ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move", owner: "partner" },
   rsa_oaep: { target: "ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it", owner: "partner" },
   ecdsa_secp256k1: { target: "the chain's own post-quantum signature scheme, when the EVM chain has one", owner: "chain" },
+  frost_ed25519_sha512: {
+    target: "a standardized threshold post-quantum signature (NIST IR 8214C calls for threshold ML-DSA and SLH-DSA; none is standardized yet)", owner: "purser", hybridWith: "ml_dsa_65",
+    notCovered: "the quorum itself: the ML-DSA-65 half is one key, for a KMS or HSM to hold (docs/security/key-custody.md)",
+  },
 };
 
 /**
@@ -116,7 +120,7 @@ export const TLS_RULES = {
 /** Cryptographic libraries whose versions and advisories are watched (package-lock.json). */
 export const LIBRARY_RULES: readonly { name: string; why: string; pinExactly: boolean }[] = [
   { name: "@noble/post-quantum", why: "ML-DSA-65 for the hybrid checkpoints and manifests", pinExactly: true },
-  { name: "@noble/curves", why: "elliptic curves inside viem and @noble/post-quantum", pinExactly: false },
+  { name: "@noble/curves", why: "edwards25519 for FROST threshold signing (src/crypto/frost/); elliptic curves inside viem and @noble/post-quantum", pinExactly: true },
   { name: "@noble/hashes", why: "hashes inside viem and @noble/post-quantum", pinExactly: false },
   { name: "@noble/ciphers", why: "ciphers inside @noble/post-quantum", pinExactly: false },
   { name: "@simplewebauthn/server", why: "passkey (WebAuthn) verification on every approval", pinExactly: true },

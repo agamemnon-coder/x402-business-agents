@@ -19,7 +19,7 @@
     "critical": 0,
     "high": 0,
     "medium": 3,
-    "low": 5,
+    "low": 6,
     "info": 3
   },
   "findings": [
@@ -109,7 +109,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 22 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 27 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -149,7 +149,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 23 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 30 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: a money row's intent, agents' signed offers, Visa TAP and agent identity keys stay Ed25519 alone"
       ],
@@ -158,6 +158,27 @@
         "summary": "Extend the ML-DSA-65 hybrid to the uses of Ed25519 it does not cover yet",
         "steps": [
           "Decide, per use (a money row's intent, agents' signed offers, Visa TAP and agent identity keys stay Ed25519 alone), whether it must last; pair those that must with ML-DSA-65",
+          "Land it in a reviewed pull request with a test of the refusal (a record that fails either half)",
+          "Run npm run cbom and commit the new CBOM"
+        ]
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/frost-ed25519-sha512",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "FROST(Ed25519, SHA-512)",
+      "title": "Partly classical asset FROST(Ed25519, SHA-512); target a standardized threshold post-quantum signature (NIST IR 8214C calls for threshold ML-DSA and SLH-DSA; none is standardized yet)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: FROST(Ed25519, SHA-512) (crypto/algorithm/frost-ed25519-sha512), signature, classical 128 bits, NIST quantum category 0, used in 4 file(s)",
+        "FROST(Ed25519, SHA-512) is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)",
+        "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: the quorum itself: the ML-DSA-65 half is one key, for a KMS or HSM to hold (docs/security/key-custody.md)"
+      ],
+      "proposal": {
+        "action": "migrate-algorithm",
+        "summary": "Extend the ML-DSA-65 hybrid to the uses of FROST(Ed25519, SHA-512) it does not cover yet",
+        "steps": [
+          "Decide, per use (the quorum itself: the ML-DSA-65 half is one key, for a KMS or HSM to hold (docs/security/key-custody.md)), whether it must last; pair those that must with ML-DSA-65",
           "Land it in a reviewed pull request with a test of the refusal (a record that fails either half)",
           "Run npm run cbom and commit the new CBOM"
         ]

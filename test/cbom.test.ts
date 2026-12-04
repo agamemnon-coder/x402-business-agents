@@ -20,7 +20,8 @@ function files(dir: string): string[] {
 
 /** Token (regex over the source) → the asset it means, or a function of the match. Independent of scripts/cbom.ts. */
 const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/createHash\("([a-z0-9-]+)"/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!] ?? `unknown hash ${m[1]}`],
+  [/createHash\("([a-z0-9-]+)"/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512", shake256: "SHAKE256" })[m[1]!] ?? `unknown hash ${m[1]}`],
+  [/"ecdsa-p256-sha256"/g, () => "ECDSA P-256"],
   [/createHmac\("([a-z0-9-]+)"/g, (m) => (m[1] === "sha256" ? "HMAC-SHA-256" : `unknown HMAC ${m[1]}`)],
   [/create(?:Cipheriv|Decipheriv)\("([a-z0-9-]+)"/g, (m) => (m[1] === "aes-256-gcm" ? "AES-256-GCM" : `unknown cipher ${m[1]}`)],
   [/hkdf(?:Sync)?\("([a-z0-9]+)"/g, (m) => (m[1] === "sha256" ? "HKDF-SHA-256" : `unknown HKDF ${m[1]}`)],
@@ -34,7 +35,7 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/"rsa"/g, () => "RSA"],
   [/from "@noble\/post-quantum\/ml-dsa\.js"|import\("@noble\/post-quantum\/ml-dsa\.js"\)/g, () => "ML-DSA-65"],
   [/@noble\/post-quantum\/slh-dsa\.js/g, () => "SLH-DSA-SHA2-192s"],
-  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? ({ "/ml-dsa.js": "ML-DSA-65", "/slh-dsa.js": "SLH-DSA-SHA2-192s" })[m[2]!] ?? `unknown post-quantum ${m[2]}` : `unknown noble ${m[1]}`)],
+  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? ({ "/ml-dsa.js": "ML-DSA-65", "/slh-dsa.js": "SLH-DSA-SHA2-192s" })[m[2]!] ?? `unknown post-quantum ${m[2]}` : m[1] === "curves" ? "FROST(Ed25519, SHA-512)" : `unknown noble ${m[1]}`)],
   [/\bkeccak256\b/g, () => "Keccak-256"],
   [/\b(?:privateKeyToAccount|signTypedData|recoverTypedDataAddress|secp256k1)\b/g, () => "ECDSA secp256k1"],
   [/\b(?:randomBytes|getRandomValues|randomUUID)\b/g, () => "CSPRNG"],

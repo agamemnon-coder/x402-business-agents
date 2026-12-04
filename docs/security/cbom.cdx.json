@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:363d20c8-dbbc-58cb-a68b-aacfe80a963b",
+  "serialNumber": "urn:uuid:5b5ebe61-1254-5a44-adab-24e0996d0260",
   "version": 1,
   "metadata": {
     "component": {
@@ -107,6 +107,9 @@
             "location": "src/audit/seal.ts"
           },
           {
+            "location": "src/cli/frost.ts"
+          },
+          {
             "location": "src/cli/judge.ts"
           },
           {
@@ -128,7 +131,19 @@
             "location": "src/compliance/compile.ts"
           },
           {
+            "location": "src/crypto/frost/frost.ts"
+          },
+          {
             "location": "src/crypto/shamir.ts"
+          },
+          {
+            "location": "src/crypto/signer/awsKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/gcpKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
           },
           {
             "location": "src/dashboard/health.ts"
@@ -483,6 +498,12 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/crypto/frost/dkg.ts"
+          },
+          {
+            "location": "src/crypto/frost/frost.ts"
+          },
+          {
             "location": "src/eidas/tsa.ts"
           }
         ]
@@ -499,6 +520,50 @@
         {
           "name": "purser:implementation",
           "value": "node:crypto"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/shake256",
+      "name": "SHAKE256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "512 (64-byte output)",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.2.12"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/signer/signer.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack (FIPS 202 XOF, 256-bit security strength). Kept."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "ML-DSA's message representative mu (FIPS 204 Algorithm 7, external mu), computed locally so a KMS signs Purser's FIPS 204 context strings: AWS KMS MessageType EXTERNAL_MU, Cloud KMS Digest.externalMu (src/crypto/signer/)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto (OpenSSL)"
         }
       ]
     },
@@ -587,6 +652,9 @@
             "location": "src/chaos/money.ts"
           },
           {
+            "location": "src/crypto/signer/awsKms.ts"
+          },
+          {
             "location": "src/e2e/cardDrill.ts"
           },
           {
@@ -637,7 +705,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "webhook signatures (ours and the partners'), session and API-key digests, the relay's tokens"
+          "value": "webhook signatures (ours and the partners'), session and API-key digests, the relay's tokens, AWS Signature Version 4 on the KMS signer's requests (src/crypto/signer/awsKms.ts; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -845,10 +913,31 @@
             "location": "src/cli/anchorSeal.ts"
           },
           {
+            "location": "src/cli/frost.ts"
+          },
+          {
             "location": "src/cli/verifyAudit.ts"
           },
           {
             "location": "src/cli/visa.ts"
+          },
+          {
+            "location": "src/crypto/frost/files.ts"
+          },
+          {
+            "location": "src/crypto/signer/awsKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/gcpKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/local.ts"
+          },
+          {
+            "location": "src/crypto/signer/pkcs11.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
           },
           {
             "location": "src/e2e/checkpointDrill.ts"
@@ -942,6 +1031,12 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/crypto/signer/local.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           }
         ]
@@ -953,7 +1048,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests and Purser's signature on a /try proof bundle (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts)"
+          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests and Purser's signature on a /try proof bundle (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -1032,6 +1127,12 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/crypto/signer/local.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           }
         ]
@@ -1043,7 +1144,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "post-quantum passkeys (COSE alg -48, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 and ML-DSA-87 (src/passkey/mlDsa.ts)"
+          "value": "post-quantum passkeys (COSE alg -48, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 and ML-DSA-87 (src/passkey/mlDsa.ts); the pluggable signer checks a KMS's or an HSM's ML_DSA_44 signature before returning it (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -1076,6 +1177,12 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/crypto/signer/local.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           }
         ]
@@ -1087,7 +1194,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 (src/passkey/mlDsa.ts)"
+          "value": "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 (src/passkey/mlDsa.ts); the pluggable signer checks a KMS's or an HSM's ML_DSA_87 signature before returning it (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -1123,6 +1230,21 @@
         "occurrences": [
           {
             "location": "src/approve/client.ts"
+          },
+          {
+            "location": "src/crypto/signer/awsKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/gcpKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/local.ts"
+          },
+          {
+            "location": "src/crypto/signer/pkcs11.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
           },
           {
             "location": "src/dossier/dossier.ts"
@@ -1196,7 +1318,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens"
+          "value": "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens; a key in a KMS or HSM behind the pluggable signer (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -1595,6 +1717,9 @@
             "location": "src/cli/reliability.ts"
           },
           {
+            "location": "src/crypto/frost/frost.ts"
+          },
+          {
             "location": "src/crypto/random.ts"
           },
           {
@@ -1859,6 +1984,61 @@
     },
     {
       "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/frost-ed25519-sha512",
+      "name": "FROST(Ed25519, SHA-512)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "curve": "Edwards25519",
+          "parameterSetIdentifier": "t-of-n, n <= 255 (2 of 3 by default); RFC 9591 section 6.1",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/cli/frost.ts"
+          },
+          {
+            "location": "src/crypto/frost/dkg.ts"
+          },
+          {
+            "location": "src/crypto/frost/files.ts"
+          },
+          {
+            "location": "src/crypto/frost/frost.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Broken by Shor's algorithm like Ed25519 (RFC 9591 section 7: post-quantum security is not a goal). It protects custody, not quantum resistance: the ML-DSA-65 half of hybrid records answers that, and there is no standardized threshold ML-DSA (NIST IR 8214C, January 2026, calls for submissions; docs/security/key-custody.md)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "threshold signing (npm run frost): a t-of-n quorum of custodians makes an ordinary Ed25519 signature under one group key (the checkpoint key can be split keeping its public key), so the classical key never exists whole after key generation; trusted dealer (RFC 9591 Appendix C) or a Pedersen DKG; offline today, never on the money path (docs/security/key-custody.md)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "src/crypto/frost/ (in this repository, RFC 9591 Appendix E.1 test vectors matched byte for byte) over @noble/curves 1.9.7's edwards25519 (pinned exactly; MIT); not independently audited"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "bom-ref": "crypto/protocol/tls-1.3",
       "name": "TLS 1.3 (Cloudflare edge)",
       "cryptoProperties": {
@@ -1984,6 +2164,7 @@
         "crypto/algorithm/sha-256",
         "crypto/algorithm/sha-384",
         "crypto/algorithm/sha-512",
+        "crypto/algorithm/shake256",
         "crypto/algorithm/sha-1",
         "crypto/algorithm/hmac-sha-256",
         "crypto/algorithm/hkdf-sha-256",
@@ -2002,6 +2183,7 @@
         "crypto/algorithm/keccak-256",
         "crypto/algorithm/csprng",
         "crypto/algorithm/shamir-gf256",
+        "crypto/algorithm/frost-ed25519-sha512",
         "crypto/protocol/tls-1.3",
         "crypto/protocol/tls-1.3-runner-outbound"
       ]
