@@ -16,10 +16,10 @@ import { badge, C, CI_BADGE, esc, eyebrow, FONT, frame, icon, mono, MONO, pageFi
 export const FACTS = {
   coverage: {
     // docs/evidence/coverage.json: run.commit, scopes.product.after; vitest.config.ts thresholds; test/coverage-areas.ts.
-    run: "7d42f9209",
-    files: 880,
-    statements: { covered: 71_994, total: 75_739 },
-    branches: { covered: 54_817, total: 63_720 },
+    run: "a005340a",
+    files: 1_367,
+    statements: { covered: 108_969, total: 116_846 },
+    branches: { covered: 79_760, total: 94_552 },
     floor: { statements: 91, branches: 80 },
     areas: 13,
     areaFloor: 90,

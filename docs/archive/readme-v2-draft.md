@@ -101,7 +101,7 @@ Running it live (sandbox keys, an Alta RPC): [run-it.md](../run-it.md).
 | `worker/` | The hosted site and relay (Cloudflare Worker): /try/sign, the phone-to-runner relay | 31 |
 | `contracts/` | Solidity contracts used on Alta testnet, with their ABIs | 7 |
 | `test/` | Unit, integration and browser checks | 1601 |
-| `docs/` | Run logs, records, security, plans (the generated visuals in `docs/assets/` not counted) | 1179 |
+| `docs/` | Run logs, records, security, plans (the generated visuals in `docs/assets/` not counted) | 1180 |
 | `fixtures/` | Test invoices, including the hostile ones (bank change, look-alike, injection) | 37 |
 
 ## Tests and CI

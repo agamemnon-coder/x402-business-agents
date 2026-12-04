@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "label": "coverage, run on 7d42f9209",
-  "message": "95.1% statements · 86.0% branches",
+  "label": "coverage, run on a005340a",
+  "message": "93.3% statements · 84.4% branches",
   "color": "brightgreen",
   "record": "docs/evidence/coverage.json"
 }

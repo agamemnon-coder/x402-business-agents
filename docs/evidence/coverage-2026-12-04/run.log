@@ -1,0 +1,41 @@
+# The coverage run of 4 Dec 2026 on commit a005340a (claude/proofs-refresh: main at 282975a1 plus records and docs; src, cloud/src and worker/src are 282975a1's), Node v22.23.5, Linux, 4 CPUs shared with other jobs.
+# The disk could not hold one unsharded run's V8 temporary files, so it ran in 4 shards with blob reports, merged with coverage:
+#   npx vitest run --coverage --coverage.reportOnFailure --exclude test/cloud-engine-bundle.test.ts --pool=forks --maxWorkers=3 --testTimeout=90000 --silent --shard=N/4 --reporter=blob --outputFile.blob=<dir>/blob-N.json   (N = 1 to 4)
+#   npx vitest --merge-reports=<dir> --coverage --coverage.reportOnFailure --coverage.reporter=json-summary --coverage.reporter=text-summary --reporter=json --outputFile.json=<file>
+#   npx tsx test/coverage-areas.ts
+# coverage-summary.json beside this file is the merge's coverage/coverage-summary.json, paths made relative to the repository.
+
+## The merged report's counts (vitest's JSON report)
+numTotalTests: 15768
+numPassedTests: 15719
+numFailedTests: 3
+numPendingTests: 46
+numTodoTests: 0
+test files: 1397
+failed:
+  test/proof-index.test.ts > docs/evidence/proof-index.md is the index of the page as built now (npm run proof:index)
+  test/proof-index.test.ts > docs/evidence/proof-index.md has one row for each figure the page shows, in the page's order, with its value and its records
+  test/headline-numbers.test.ts > one set of headline numbers JUDGES.md's column for main names this version and counts docs/runs/ as it is
+
+## vitest's coverage text summary (the merge)
+=============================== Coverage summary ===============================
+Statements   : 93.25% ( 108969/116846 )
+Branches     : 84.35% ( 79760/94552 )
+Functions    : 95.05% ( 25045/26348 )
+Lines        : 97.09% ( 81170/83598 )
+================================================================================
+
+## npx tsx test/coverage-areas.ts
+ok    money           98.4% of 1273 lines (floor 90%, goal 90%)
+ok    policy          98.4% of 5115 lines (floor 90%, goal 90%)
+ok    passkey         96.0% of 1731 lines (floor 90%, goal 90%)
+ok    executors       96.7% of 1292 lines (floor 90%, goal 90%)
+ok    relay           97.5% of 279 lines (floor 90%, goal 90%)
+ok    clearing       100.0% of 54 lines (floor 90%, goal 90%)
+ok    ap agents       99.8% of 909 lines (floor 90%, goal 90%)
+ok    tokenize        98.2% of 783 lines (floor 90%, goal 90%)
+ok    zerotrust       98.1% of 159 lines (floor 90%, goal 90%)
+ok    cloud engine    95.9% of 1232 lines (floor 90%, goal 90%)
+ok    payouts         98.0% of 759 lines (floor 90%, goal 90%)
+ok    worker payouts 100.0% of 181 lines (floor 90%, goal 90%)
+ok    terms          100.0% of 59 lines (floor 90%, goal 90%)

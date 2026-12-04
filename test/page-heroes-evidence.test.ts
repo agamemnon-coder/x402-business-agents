@@ -76,7 +76,7 @@ describe("the evidence pages' headers and pictures", () => {
     expect(areas.length).toBe(k.areas);
     expect(new Set(areas)).toEqual(new Set([k.areaFloor]));
     // The page's own headline says the same.
-    expect(read("docs/evidence/coverage.md")).toContain(`**The product now: 95.1% of statements (71,994 of 75,739) and 86.0% of branches (54,817 of 63,720), in 880 files.**`);
+    expect(read("docs/evidence/coverage.md")).toContain(`**The product now: 93.3% of statements (108,969 of 116,846) and 84.4% of branches (79,760 of 94,552), in 1,367 files.**`);
   });
 
   it("formal model: the page's result, the spec's bound and properties, the planted bugs scripts/formal.sh checks", () => {
