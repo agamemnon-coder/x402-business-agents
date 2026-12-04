@@ -184,10 +184,15 @@ notary's account and Administrators only).
 names N1, that is an outage, never a loosening: tier B then pays through N2 only, tier C stops (fail closed). Taking N1
 out of the policy is a new policy version the CFO signs.
 
-**Open:** the appliance reaches N1 through WireGuard with a Rosenpass pre-shared key (`purser-tunnel`), and Rosenpass
-has no Windows peer ([linux-node.md](../../docs/security/linux-node.md)). This script sets up no tunnel endpoint on N1;
-until one exists (Rosenpass on a Linux machine beside N1, or in WSL2 on it, neither tried), the appliance's tunnel does
-not come up, and N2 is not reachable from outside the ThinkPad (step 5).
+**N1 is also N2's hub.** N2 on the ThinkPad dials out to N1 and answers over that one connection, so nothing on the
+laptop listens and no tunnel is needed ([linux-node.md, "Notary N2 on Purser OS: the outbound (dial-out)
+link"](../../docs/security/linux-node.md#notary-n2-on-purser-os-the-outbound-dial-out-link)). Once N2 has printed its
+`key_sha256` (step 5.5), run this script again with `-LinkPeerN2 <that key_sha256>`: the notary service then also
+listens on TCP 7443 (TLS 1.3, X25519MLKEM768 only, N2's pinned hybrid key), the firewall opens that port, and N2's
+routes appear at `https://notary1.<domain>/peer/n2/`. It prints N1's own `key_sha256` (`node dist\cli.js dialout-key`),
+which N2 pins. The WireGuard + Rosenpass tunnel (`purser-tunnel`) is still not set up on N1 (Rosenpass has no Windows
+peer): the approver's browser on the appliance has no way out until it is, or until the firewall allows it directly
+(see "Still open" in step 5).
 
 ## 4. The appliance's keys: the offline ceremony
 
@@ -213,11 +218,10 @@ step 5).
 **Who, where:** the owner, with the ThinkPad X1 Carbon Gen 12, dual-boot first. Every step below links the part of
 [appliance/INSTALL.md](../../appliance/INSTALL.md) that has the details; each has its check.
 
-**Blocked today, by code, not by a key:** the image build stops at `appliance/scripts/check-components.sh` because two
-components of [appliance/CONTRACT.md](../../appliance/CONTRACT.md) exist on no branch yet: `node-linux/install.sh`
-(§1, the installer the build calls) and N2's `notary-n2` program with `node-linux/systemd/purser-notary-n2.service`
-(§3); and `appliance/pins/packages.lock` is written by the first real build. Until they exist only a DEV or placeholder
-image builds, which no installer accepts. Steps 5.1 to 5.7 are ready for when they do.
+**What changed:** the components that stopped the build now exist (`node-linux/install.sh`, N2's `notary-n2` and its
+units, the extension's `pack`), so `appliance/scripts/check-components.sh` prints `all components present` on this
+branch. `appliance/pins/packages.lock` is still written by the first real build (5.1, `--write-lock`). N2 no longer
+waits for a tunnel: it dials N1 itself (step 3, "N1 is also N2's hub").
 
 | Step | Command (details) | Check |
 |---|---|---|
@@ -225,11 +229,23 @@ image builds, which no installer accepts. Steps 5.1 to 5.7 are ready for when th
 | 5.2 Sign it offline | On the offline machine: `appliance/scripts/sign-release.sh <stick>/mkosi.output appliance-release.secret`, then `shred -u appliance-release.secret` ([KEYS part 6](../../appliance/KEYS.md#part-6-signing-a-release-every-update)) | it ends `OK: SHA256SUMS … is signed with slh-dsa-sha2-192s …` |
 | 5.3 Write the sticks | The Fedora 45 live USB with Fedora Media Writer or `dd`, read back and hashed; `PURSER-INSTALL` with `mkosi.output/`, `sb-auth/` and the repository ([INSTALL B9, B10](../../appliance/INSTALL.md#part-b-the-build-machine)) | `sudo head -c <iso size> /dev/sdX \| sha256sum` equals the ISO's; `repo/appliance/scripts/verify-release.sh mkosi.output` on the stick prints `release ok: …` |
 | 5.4 Dual-boot install | Back up Windows and its BitLocker key, shrink C: by 32 GB or more, suspend BitLocker, then from the live USB: `sudo appliance/scripts/install.sh --mode dual-boot --disk /dev/nvme0n1 --release <stick>/mkosi.output --sb-auth <stick>/sb-auth --gpt-backup <stick>/gpt-backup-$(date +%F).bin`; then Setup Mode, F12, hold the space bar, enrol ([INSTALL A, C](../../appliance/INSTALL.md#part-c-install)) | `lsblk -o NAME,SIZE,PARTLABEL /dev/nvme0n1`: `purser-esp`, slot A, three `_empty`, Windows unchanged; firmware: Secure Boot On, User Mode; Windows still boots (BitLocker re-armed, C6) |
-| 5.5 First boot | `purser-firstboot` on tty1: PIN, optional YubiKey, the recovery key once (split it, KEYS part 5), two passwords, the on-device keys ([INSTALL D](../../appliance/INSTALL.md#part-d-first-boot-of-the-appliance)) | `run0 /usr/libexec/purser/purser-boot-check` (every line ok); `bootctl status` (Secure Boot: enabled (user)); `cat /sys/kernel/security/lockdown` (`[confidentiality]`); after a reboot the PIN opens the disk ([INSTALL E](../../appliance/INSTALL.md#part-e-checks)) |
-| 5.6 Register N2's public key | `purser-firstboot` prints N2's public keys (`notary-n2 --init`, CONTRACT §3); `run0 /usr/libexec/purser/notary-n2 --init` is its source of truth | `notaries.N2.key_id` in `public-values.json` and `keys.N2` in the policy settings file equal what the appliance printed (compare on paper) |
-| 5.7 N2 answers | On the appliance: `run0 systemctl status purser-notary-n2` (active) and its health on `10.73.0.2:7443`; from outside, through N1's tunnel, once it exists (step 3, Open) | `npm run go-live:status`: `ON  Notary N2 … answers with the pinned key_id` while the appliance runs; `OFF` while the ThinkPad is off or in Windows (expected: tier B then pays through N1) |
+| 5.5 First boot | `purser-firstboot` on tty1: PIN, optional YubiKey, the recovery key once (split it, KEYS part 5), two passwords, Purser's host name for the key host, N2's key pair (made and sealed to the TPM under the signed PCR 11 policy; it prints the public keys and `key_sha256`), and N1's link settings (leave empty the first time: 5.6) ([INSTALL D](../../appliance/INSTALL.md#part-d-first-boot-of-the-appliance)) | `run0 /usr/libexec/purser/purser-boot-check` (every line ok); `run0 purser-status` (Secure Boot on, PCR 11 policy signed by the image's key, a discrete TPM, N2's key sealed); after a reboot the PIN opens the disk ([INSTALL E](../../appliance/INSTALL.md#part-e-checks)) |
+| 5.6 Pin N1 and N2 to each other | On N1: step 3's script again with `-LinkPeerN2 <N2's key_sha256>`; it prints N1's `key_sha256`. On the appliance: `run0 /usr/libexec/purser/notary-n2 --configure-link <N1's IP> 7443 <N1's key_sha256>`. N2's public keys: `run0 /usr/libexec/purser/notary-n2 --public` is their source of truth | Both hashes compared on paper (their first 16 hex are the key_ids); `notaries.N2` in `public-values.json` is `{ "url": "https://notary1.<domain>/peer/n2", "key_id": <N2's key_id> }`; `keys.N2` in the policy settings file is the JSON `--public` printed |
+| 5.7 N2 answers | On the appliance: `run0 purser-status` shows `Notary N2 link  authenticated since …`; `run0 systemctl status purser-notary-n2` (active). From anywhere: `curl -s https://notary1.<domain>/peer/n2/healthz` gives N2's key_id | `npm run go-live:status`: `ON  Notary N2 … answers with the pinned key_id` while the appliance runs; `OFF` (`peer_unreachable`) while the ThinkPad is off or in Windows (expected: tier B then pays through N1) |
+| 5.8 Updates | `run0 purser-update <stick>/mkosi.output` (a newer signed release): it refuses a bad or foreign signature, a changed file, a DEV build, and any version older than the running one or the highest this machine ever blessed. The new slot boots on trial (3 tries): if `purser-health-check` fails (N2's key does not unseal, the key host does not run) it reboots, and the previous slot boots after the last try | `run0 purser-status`: `Boot counting  blessed` and `Version floor` the new version after a good boot |
 
-**Turn it off:** N2: `run0 systemctl disable --now purser-notary-n2` (an outage, as for N1). The appliance: boot
+**Only on the ThinkPad** (no container can check these): that the image builds and boots, the TPM seal and unseal of
+N2's key under the signed PCR 11 policy, that the link to N1 comes up through the home router (and that N1's Node
+offers X25519MLKEM768: Node 26's bundled OpenSSL), the A/B update and its fallback, and that the key host's dialogs
+(zenity, pinentry-gnome3) show over Chromium in cage.
+
+**Still open:** the approver's browser leaves the appliance only through `wg0`, whose Rosenpass peer on N1 does not
+exist (step 3). Until it does (or the firewall gets a direct, allowlisted HTTPS rule for the approver), the browser on
+the appliance cannot reach Purser Cloud. The witness on the appliance listens on 127.0.0.1 only and is not relayed by
+the link yet.
+
+**Turn it off:** N2: `run0 systemctl disable --now purser-notary-n2` (an outage, as for N1); or on N1, run step 3's
+script without `-LinkPeerN2` (the hub and its port close; N2 is then unreachable). The appliance: boot
 Windows; to remove it, restore the GPT backup (`sgdisk --load-backup=<file> /dev/nvme0n1`) and "Restore Factory Keys"
 in the firmware (Supervisor password).
 

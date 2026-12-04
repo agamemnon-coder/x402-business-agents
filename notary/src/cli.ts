@@ -1,5 +1,7 @@
 // The notary's console, run by the owner on the VPS (never over the network):
 //   node dist/cli.js keys                       the public keys to pin in Purser (the key pair must exist: start once)
+//   node dist/cli.js dialout-key                   the SHA-256 of those keys, which a linked notary pins for this hub
+//                                               (HUB_KEY_SHA256 in N2's notary-link.conf; notary/src/dialout.ts)
 //   node dist/cli.js enrol <bundle.json> [--replace] [--yes]
 //                                               a company's enrolment, from the bundle Purser exports
 //                                               (npm run notary -- bundle <proposal id>): shows each passkey's
@@ -11,30 +13,38 @@
 //                                               shows each passkey's fingerprint, the bands and the window, asks for
 //                                               "yes", records it and prints the signed receipt for the company
 //   node dist/cli.js partner-show <tenant>      a partner's enrolment in force for a tenant reference
-// Restart the notary after an enrolment: it reads its store at start. NOTARY_DATA_DIR as for the server.
+// Restart the notary after an enrolment: it reads its store at start. NOTARY_DATA_DIR (and NOTARY_KEYS_DIR, when the
+// key files are elsewhere) as for the server.
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { readEnrolment } from "./enrolment.js";
 import { defaultDataDir, ED25519_FILE, loadOrCreateKeys, publicKeys } from "./keys.js";
+import { keySha256 } from "./dialout.js";
 import { enrolOnConsole } from "./notarize.js";
 import { PartnerStore, partnerEnrolOnConsole, readPartnerEnrolment } from "./partner.js";
 import { NotaryStore } from "./store.js";
 import { fingerprint } from "./webauthn.js";
 
 const dir = process.env.NOTARY_DATA_DIR ?? defaultDataDir();
+const keysDir = process.env.NOTARY_KEYS_DIR ?? dir;
 const [cmd, arg, ...flags] = process.argv.slice(2);
 const out = (s: string) => process.stdout.write(`${s}\n`);
 
 function keys() {
-  if (!existsSync(join(dir, ED25519_FILE))) throw new Error(`no key pair in ${dir}: start the notary once, it makes one`);
-  return loadOrCreateKeys(dir).keys;
+  if (!existsSync(join(keysDir, ED25519_FILE))) throw new Error(`no key pair in ${keysDir}: start the notary once, it makes one`);
+  return loadOrCreateKeys(keysDir).keys;
 }
 
 async function main(): Promise<void> {
   if (cmd === "keys") {
     out(JSON.stringify(publicKeys(keys()), null, 2));
+    return;
+  }
+  if (cmd === "dialout-key") {
+    const k = keys();
+    out(JSON.stringify({ key_id: k.keyId, key_sha256: keySha256({ ed25519: k.ed25519Public, ml_dsa_65: k.mlDsaPublic }) }, null, 2));
     return;
   }
   if (cmd === "show" && arg) {
@@ -99,7 +109,7 @@ async function main(): Promise<void> {
     out(JSON.stringify(r.receipt));
     return;
   }
-  out("usage: cli.js keys | enrol <bundle.json> [--replace] [--yes] | show <company> | partner-enrol <bundle.json> [--replace] [--yes] | partner-show <tenant>");
+  out("usage: cli.js keys | dialout-key | enrol <bundle.json> [--replace] [--yes] | show <company> | partner-enrol <bundle.json> [--replace] [--yes] | partner-show <tenant>");
   process.exitCode = 2;
 }
 

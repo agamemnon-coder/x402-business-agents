@@ -33,6 +33,10 @@ report() { # id status detail
 }
 ROOT=0
 [ "$(id -u)" -eq 0 ] && ROOT=1
+# On Purser OS (the appliance image, appliance/) the same checks run with the appliance's layout: nothing listens but
+# loopback (N2 dials out), updates are image-based (purser-update), the key host is in /usr/libexec/purser.
+APPLIANCE=0
+grep -qx 'VARIANT_ID=purser-appliance' "${PURSER_OS_RELEASE:-/usr/lib/os-release}" 2>/dev/null && APPLIANCE=1
 efivar() { # name-guid: the variable's last data byte as a number, or empty
   local f="/sys/firmware/efi/efivars/$1"
   [ -r "$f" ] && od -An -t u1 -j 4 -N 1 "$f" 2>/dev/null | tr -d ' '
@@ -176,12 +180,16 @@ fi
 
 # --- Listening sockets: loopback and the WireGuard address only --------------------------------------------------------------------
 if have ss; then
-  open=$(ss -Htlnu 2>/dev/null | awk '{print $5}' | grep -vE '^(127\.|\[::1\]|::1|10\.77\.0\.2:)' | sort -u | tr '\n' ' ')
-  [ -z "$open" ] && report listeners PASS "loopback and 10.77.0.2 only" || report listeners FAIL "listening elsewhere: $open"
+  allowed='^(127\.|\[::1\]|::1|10\.77\.0\.2:)'; where="loopback and 10.77.0.2 only"
+  [ $APPLIANCE -eq 1 ] && { allowed='^(127\.|\[::1\]|::1)'; where="loopback only (notary N2 dials out)"; }
+  open=$(ss -Htlnu 2>/dev/null | awk '{print $5}' | grep -vE "$allowed" | sort -u | tr '\n' ' ')
+  [ -z "$open" ] && report listeners PASS "$where" || report listeners FAIL "listening elsewhere: $open"
 else
   report listeners SKIP "ss not found"
 fi
-if have wg && [ $ROOT -eq 1 ]; then
+if [ $APPLIANCE -eq 1 ]; then
+  report wireguard SKIP "Purser OS: notary N2 uses its outbound link (TLS 1.3, X25519MLKEM768), not wg-purser"
+elif have wg && [ $ROOT -eq 1 ]; then
   if wg show wg-purser >/dev/null 2>&1; then
     report wireguard PASS "wg-purser up"
     psk=$(wg show wg-purser preshared-keys 2>/dev/null | awk '{print $2}' | sort -u)
@@ -213,13 +221,19 @@ fi
 
 # --- Services: sandboxed -----------------------------------------------------------------------------------------------------------------
 if have systemd-analyze && have systemctl; then
-  for u in purser-notary purser-witness purser-caddy purser-llm purser-ai-reader; do
+  units="purser-notary purser-witness purser-caddy purser-llm purser-ai-reader"
+  [ $APPLIANCE -eq 1 ] && units="purser-notary-n2 purser-witness"
+  for u in $units; do
     systemctl cat "$u.service" >/dev/null 2>&1 || { report "sandbox:$u" SKIP "not installed"; continue; }
     line=$(systemd-analyze security --no-pager "$u.service" 2>/dev/null | grep "Overall exposure level")
     score=$(printf '%s' "$line" | sed -n 's/.*: *\([0-9.]*\) .*/\1/p')
     if [ -n "$score" ] && awk -v s="$score" 'BEGIN{exit !(s<=2.0)}'; then report "sandbox:$u" PASS "$line"; else report "sandbox:$u" FAIL "${line:-no score}"; fi
   done
-  systemctl is-enabled dnf5-automatic.timer >/dev/null 2>&1 && report auto-updates PASS "dnf5-automatic.timer enabled" || report auto-updates FAIL "dnf5-automatic.timer not enabled"
+  if [ $APPLIANCE -eq 1 ]; then
+    report auto-updates PASS "Purser OS: image updates through purser-update (SLH-DSA-signed, A/B, no downgrade)"
+  else
+    systemctl is-enabled dnf5-automatic.timer >/dev/null 2>&1 && report auto-updates PASS "dnf5-automatic.timer enabled" || report auto-updates FAIL "dnf5-automatic.timer not enabled"
+  fi
 else
   report sandbox SKIP "systemd-analyze not found"
 fi
@@ -239,8 +253,10 @@ else
 fi
 
 # --- The PQ key host --------------------------------------------------------------------------------------------------------------------------
-if [ -x /usr/local/lib/purser/purser-pq-key-host ]; then
-  report pq-key-host PASS "$(/usr/local/lib/purser/purser-pq-key-host --version 2>/dev/null)"
+KEYHOST=/usr/local/lib/purser/purser-pq-key-host
+[ $APPLIANCE -eq 1 ] && KEYHOST=/usr/libexec/purser/pq-key-host
+if [ -x "$KEYHOST" ]; then
+  report pq-key-host PASS "$("$KEYHOST" --version 2>/dev/null)"
   cfg=/etc/purser/pq-key-host.json
   if [ -f "$cfg" ]; then
     perm=$(stat -c '%U %a' "$cfg")

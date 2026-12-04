@@ -8,8 +8,9 @@ build (`mkosi.build.chroot`) checks what was installed. **A missing piece stops 
 fails loudly every time, `/usr/lib/purser/PLACEHOLDER` lists what is missing, `purser-boot-check` fails (so the image is
 never blessed by boot counting), `purser-firstboot` stops before making keys, and `sign-release.sh` refuses to sign it.
 
-As of 4 December 2026, on branch `security-appliance` (from `pq-integration`), none of `node-linux/` and
-`pq-authenticator/` is present yet: the default build stops at §1.
+As of 4 December 2026, on branch `purser-os`, every piece below is present and `check-components.sh` prints
+`all components present`; §5 (`ai-reader`) is refused by `node-linux/install.sh` until it is built, and §7's `staging`
+script does not exist yet.
 
 ## §0 Users, paths and ports the image defines
 
@@ -17,7 +18,7 @@ As of 4 December 2026, on branch `security-appliance` (from `pq-integration`), n
 |---|---|---|
 | `approver` | person (made at first boot) | The browser session (greetd → cage → Chromium), shell `nologin` |
 | `operator` | person (made at first boot) | Administration on tty2 with `run0`; group `wheel`; the research sandbox CLI |
-| `purser-notary` | system (sysusers) | Notary N2 (§3) |
+| `purser-notary` | system (sysusers) | Notary N2 (§3): may open TCP to its hub only, binds nothing |
 | `purser-witness` | system | The witness (§3) |
 | `purser-ai` | system, groups `render`, `accel` | The local AI reader (§5) |
 | `purser-sbx`, `purser-sbx-proxy` | system | The research sandbox's jailed VM and its proxy (§7) |
@@ -30,22 +31,28 @@ As of 4 December 2026, on branch `security-appliance` (from `pq-integration`), n
 | `/var/lib/purser/<component>/` | device | Component state |
 | `/etc/credstore.encrypted/` | device | systemd credentials sealed with `--with-key=host+tpm2` |
 
-Network: inbound only on `wg0`, TCP 7443 (notary N2) and, with `remote-admin`, 22. Outbound: through `wg0` only (DNS,
-NTP, TCP 443 and 7443). The tunnel's far end (N1) is 10.73.0.1, this machine 10.73.0.2.
+Network: no inbound port (with `remote-admin`, TCP 22 on `wg0`). Outbound: notary N2's user to the one hub address
+and port of `/etc/purser/notary-link.conf` (the `@notary_link` set); everything else through `wg0` only (DNS, NTP,
+TCP 443). The tunnel's far end (N1) is 10.73.0.1, this machine 10.73.0.2.
 
 ## §1 `node-linux/install.sh`
 
 Called by the image build inside the image's chroot, **without network**:
 
 ```
-node-linux/install.sh --destdir <DESTDIR> --builddir <dir> --cargo-config <file> --profiles <comma list>
+node-linux/install.sh --destdir <DESTDIR> --builddir <dir> --cargo-config <file> --inputs <dir> --profiles <comma list>
 ```
 
 - `--cargo-config` is the `cargo vendor` configuration `prepare-artifacts.sh` wrote for `node-linux/pq-key-host`'s
   crates; builds use `cargo build --release --locked --offline --config <file>`.
+- `--inputs` is `appliance/.inputs/node-linux/`: `prepare-artifacts.sh` bundles `notary/src/n2.ts` and
+  `notary/src/cli.ts` (`notary-n2/notary-n2.mjs`, `notary-n2/notary-console.mjs`) and `witness-server/server.mjs`
+  (`witness/server.mjs`) with the pinned esbuild, each from its own lock file (`npm ci`).
 - It installs at least: `/usr/libexec/purser/pq-key-host` (§2), `/usr/libexec/purser/notary-n2` (§3),
-  `/usr/libexec/purser/check.sh` (§6), `/usr/lib/systemd/system/purser-notary-n2.service`,
-  `/usr/lib/systemd/system/purser-witness.service`, `/usr/lib/systemd/system/purser-security-checks.{service,timer}`.
+  `/usr/libexec/purser/node` (a link to the image's Node.js: `nodejs24` is in the image's packages),
+  `/usr/libexec/purser/check.sh` (§6), `/usr/lib/purser/notary-n2/`, `/usr/lib/purser/witness/`,
+  `/usr/lib/systemd/system/purser-notary-n2.service`, `purser-notary-n2-keys.service`,
+  `purser-notary-link-firewall.service`, `purser-witness.service`, `purser-security-checks.{service,timer}`.
 - Nothing under `/etc` (the image's `/etc` is only a factory copy) and no secret anywhere.
 - With `ai-reader` in `--profiles`: §5.
 
@@ -55,15 +62,23 @@ node-linux/install.sh --destdir <DESTDIR> --builddir <dir> --cargo-config <file>
 - The image writes its native-messaging manifest itself, from the extension id of §4:
   `/usr/lib/purser/chromium/native-messaging-hosts/com.purser.pq_key_host.json` (linked from
   `/etc/chromium/native-messaging-hosts/`), `allowed_origins` = that one extension.
-- `pq-key-host --enroll --user approver`: run once by `purser-firstboot`; makes the ML-DSA-65 seed sealed by the TPM
-  and prints the public key. Exit non-zero on any failure.
+- Its configuration `/etc/purser/pq-key-host.json` (root, 0644) is written by `purser-firstboot`: the image's extension
+  id, the relying party the owner names, the signed PCR 11 policy (+ PCR 7 in dedicated mode), zenity and
+  pinentry-gnome3 for the confirmation and the PIN. The passkey itself is made by the approver from the extension
+  (the key host's `create`: the seed is sealed by the TPM to the PIN); the key host has no `--enroll` option.
 
 ## §3 Notary N2 and the witness
 
-- `/usr/libexec/purser/notary-n2 --init`: run once by `purser-firstboot`; makes N2's signing key on this machine and
-  prints its public key for the quorum's configuration.
-- `purser-notary-n2.service` (User=`purser-notary`, listens on 10.73.0.2:7443 only) and `purser-witness.service`
-  (User=`purser-witness`, outbound only), both `WantedBy=multi-user.target`, both `After=purser-tunnel.service`.
+- `/usr/libexec/purser/notary-n2 --init`: run by `purser-firstboot` (or `purser-notary-n2-keys.service` at N2's first
+  start); makes N2's Ed25519 + ML-DSA-65 key pair on a private tmpfs, seals both files with `systemd-creds` to TPM2 +
+  host key under the signed PCR 11 policy (+ PCR 7 in dedicated mode) into
+  `/etc/credstore.encrypted/purser-notary-n2-{ed25519.pem,ml-dsa-65.seed}.cred`, and prints the public keys (the same
+  JSON as N1's `cli.js keys`) and, on stderr, `key_sha256` for N1's hub. Run again, it prints them and makes nothing.
+- `notary-n2 --configure-link <hub IP> <port> <hub key_sha256>` writes `/etc/purser/notary-link.conf` and the unit's
+  `IPAddressAllow=` drop-in; `--public` and `--console <enrol|show|keys …>` use the sealed keys.
+- `purser-notary-n2.service` (User=`purser-notary`; **listens nowhere**: `SocketBindDeny=any`; dials its hub,
+  notary/src/dialout.ts) and `purser-witness.service` (User=`purser-witness`, 127.0.0.1:8441 only, starts once
+  `/etc/purser/witness.env` exists), both `WantedBy=multi-user.target`.
 - While this machine is off, or booted into Windows in dual-boot mode, N2 does not answer: the quorum must not need it
   (docs/security/appliance.md, "Availability").
 

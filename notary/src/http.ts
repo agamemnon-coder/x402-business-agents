@@ -9,6 +9,8 @@
 //     GET  /v1/keys            the notary's public keys (pin them from the console's output, not from here)
 //     GET  /healthz            up, with the key id and the role
 // A route of the other role answers 404: a partner notary never takes a payment's terms.
+// With a notary link hub (NOTARY_DIALOUT_LISTEN, notary/src/dialoutHub.ts), also the routes of each linked notary
+// under /peer/<name>/..., relayed over that notary's outbound link: its answers are its own, signed with its own key.
 // Bodies are JSON, at most 256 KiB; requests are rate limited per client address and in total (429). Every request is
 // logged as one JSON line: the route, the outcome, the company, the terms hash and request id, never the terms or a
 // signature. `handle` is the same logic without a socket: the tests call it in-process.
@@ -118,8 +120,13 @@ function readBody(req: IncomingMessage): Promise<string | null> {
  * The server. `trustProxy`: the client address is the first X-Forwarded-For entry (Caddy in front, on the same host or
  * network); otherwise the socket's address.
  */
-export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trustProxy: boolean; role?: NotaryRole; partners?: PartnerStore }): Server {
+export type Relay = (peer: string, method: string, path: string, body: string | null, client: string) => Promise<Answer>;
+export const PEER_PATH = /^\/peer\/([a-z0-9][a-z0-9-]{0,15})(\/healthz|\/v1\/keys|\/v1\/notarize|\/v1\/enrol|\/v1\/link|\/v1\/link-key)$/;
+
+export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trustProxy: boolean; role?: NotaryRole; partners?: PartnerStore; relay?: Relay }): Server {
   const handle = handler(d, o);
+  // Relayed requests count against this server's own rate limit first (then against the linked notary's).
+  const allowRelay = rateLimiter(o.limits ?? DEFAULT_LIMITS, d.now);
   return createServer((req, res) => {
     const send = (a: Answer) => {
       const text = JSON.stringify(a.body);
@@ -131,6 +138,16 @@ export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trus
     const path = (req.url ?? "/").split("?")[0] ?? "/";
     const method = req.method ?? "GET";
     if (method === "POST" && !String(req.headers["content-type"] ?? "").startsWith("application/json")) return send({ status: 415, body: { ok: false, code: "json_only" } });
+    const peer = o.relay ? PEER_PATH.exec(path) : null;
+    if (peer && o.relay) {
+      const relay = o.relay;
+      return readBody(req).then(async (body) => {
+        if (!allowRelay(client)) return send({ status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
+        const a = await relay(peer[1]!, method, peer[2]!, method === "POST" ? body : null, client);
+        o.log({ ts: d.now().toISOString(), level: a.status >= 500 ? "warn" : "info", route: "relay", peer: peer[1], path: peer[2], status: a.status, client });
+        send(a);
+      }, () => send({ status: 413, body: { ok: false, code: "too_large" } }));
+    }
     readBody(req).then((body) => send(handle(method, path, method === "POST" ? body : null, client)), () => send({ status: 413, body: { ok: false, code: "too_large" } }));
   });
 }

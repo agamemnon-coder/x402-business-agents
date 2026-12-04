@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+# Once this boot is blessed, the version floor rises to this version and never goes down: purser-update then refuses
+# anything older, and purser-health-check refuses to bless an older slot booted by hand (rollback prevention).
+[Unit]
+Description=Purser OS version floor (no rollback below a blessed version)
+# As systemd-bless-boot.service: no default dependencies, so wanting it from a target makes no ordering cycle with
+# boot-complete.target.
+DefaultDependencies=no
+Requires=boot-complete.target
+After=local-fs.target boot-complete.target systemd-bless-boot.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/purser/purser-update-verify --raise-floor
+PrivateNetwork=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/purser
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

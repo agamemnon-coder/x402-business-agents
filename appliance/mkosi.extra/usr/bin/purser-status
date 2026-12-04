@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# purser-status: what Purser OS's measured boot looks like right now. Read-only: it reads UEFI variables, the files
+# systemd-stub published for this boot, the TPM's fixed properties and PCR 11, and N2's seal record; it writes,
+# enrols, unseals and starts nothing.
+#
+#   purser-status           one line per item
+#   purser-status --json    the same as one JSON object (strings only)
+#
+# Run it as the operator with run0 for the TPM lines (the TPM device needs root or group tss); without, they say
+# "unreadable". Items: the version and slot, Secure Boot (on / setup mode / off), the PCR 11 policy (the signed
+# policy's public key in the image, this boot's signature from the UKI and whether its key fingerprint matches, PCR 11
+# not zero), the TPM (a discrete chip or a firmware TPM, from its manufacturer id), notary N2's key (sealed or not,
+# how, and no plain-text copy on disk), N2's link, the version floor, and boot counting (blessed or on trial).
+#
+# Paths can be pointed elsewhere for the tests: PURSER_OS_RELEASE, PURSER_EFIVARS, PURSER_PCR_PUBLIC_KEY,
+# PURSER_PCR_SIGNATURE, PURSER_CREDSTORE, PURSER_N2_SEALED, PURSER_N2_STATE, PURSER_RUN, PURSER_VERSION_FLOOR,
+# PURSER_ETC.
+set -uo pipefail
+export LC_ALL=C
+
+OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
+EFIVARS="${PURSER_EFIVARS:-/sys/firmware/efi/efivars}"
+PCR_KEY="${PURSER_PCR_PUBLIC_KEY:-/usr/lib/purser/tpm2-pcr-public-key.pem}"
+PCR_SIG="${PURSER_PCR_SIGNATURE:-/run/systemd/tpm2-pcr-signature.json}"
+CREDSTORE="${PURSER_CREDSTORE:-/etc/credstore.encrypted}"
+SEALED="${PURSER_N2_SEALED:-/var/lib/purser/notary-n2-sealed.json}"
+N2_STATE="${PURSER_N2_STATE:-/var/lib/purser/notary}"
+RUN="${PURSER_RUN:-/run}"
+FLOOR="${PURSER_VERSION_FLOOR:-/var/lib/purser/update/version-floor}"
+ETC="${PURSER_ETC:-/etc/purser}"
+GLOBAL=8be4df61-93ca-11d2-aa0d-00e098032b8c
+LOADER=4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
+
+JSON=0
+[ "${1:-}" = "--json" ] && JSON=1
+have() { command -v "$1" >/dev/null 2>&1; }
+esc() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+rows=()
+row() { # key label value
+    if [ "$JSON" = 1 ]; then rows+=("\"$1\":\"$(esc "$3")\""); else printf '%-16s %s\n' "$2" "$3"; fi
+}
+efibyte() { # name-guid: the variable's first data byte (after the 4 attribute bytes), as a number
+    local f="$EFIVARS/$1"
+    [ -r "$f" ] && od -An -t u1 -j 4 -N 1 "$f" 2>/dev/null | tr -d ' '
+}
+osr() { sed -n "s/^$1=//p" "$OS_RELEASE" 2>/dev/null | tr -d '"' | tail -1; }
+
+# --- The system ------------------------------------------------------------------------------------------------------
+version="$(osr IMAGE_VERSION)"
+row os "System" "$(osr PRETTY_NAME) (image ${version:-unknown}, $(cat "$ETC/install-mode" 2>/dev/null || echo "install mode not recorded yet"))"
+
+# --- Secure Boot -----------------------------------------------------------------------------------------------------
+if [ ! -d "$EFIVARS" ]; then
+    row secure_boot "Secure Boot" "unknown: not booted in UEFI mode (or efivarfs not mounted)"
+else
+    sb="$(efibyte "SecureBoot-$GLOBAL")"; setup="$(efibyte "SetupMode-$GLOBAL")"; deployed="$(efibyte "DeployedMode-$GLOBAL")"
+    if [ "$sb" = 1 ] && [ "$setup" = 0 ]; then
+        s="on (user mode)"; [ "$deployed" = 1 ] && s="on (deployed mode)"
+    elif [ "$setup" = 1 ]; then
+        s="SETUP MODE: the firmware accepts new keys; enrol the owner's keys (appliance/KEYS.md part 3)"
+    else
+        s="OFF"
+    fi
+    row secure_boot "Secure Boot" "$s"
+fi
+
+# --- The PCR 11 policy -----------------------------------------------------------------------------------------------
+if [ ! -f "$PCR_KEY" ]; then
+    pol="NONE: no PCR policy public key in the image ($PCR_KEY)"
+else
+    fp="$(openssl pkey -pubin -in "$PCR_KEY" -outform DER 2>/dev/null | sha256sum | cut -c1-64)"
+    if [ ! -f "$PCR_SIG" ]; then
+        pol="key ${fp:0:16}… in the image, but NO signature for this boot ($PCR_SIG): the boot is not a signed UKI"
+    elif ! have jq; then
+        pol="key ${fp:0:16}…, signature present (jq missing: not read)"
+    else
+        n="$(jq -r --arg fp "$fp" '[.sha256[]? | select((.pcrs == [11]) and (.pkfp == $fp))] | length' "$PCR_SIG" 2>/dev/null)"
+        other="$(jq -r --arg fp "$fp" '[.sha256[]? | select(.pkfp != $fp)] | length' "$PCR_SIG" 2>/dev/null)"
+        if [ "${n:-0}" -gt 0 ] && [ "${other:-0}" = 0 ]; then
+            pol="signed: $n PCR 11 phase signature(s) by key ${fp:0:16}… (the image's)"
+        elif [ "${n:-0}" -gt 0 ]; then
+            pol="signed by key ${fp:0:16}…, and ${other} signature(s) by ANOTHER key"
+        else
+            pol="NOT signed by the image's key ${fp:0:16}… (this boot's signature names another key or no PCR 11)"
+        fi
+    fi
+fi
+if have tpm2_pcrread; then
+    p11="$(tpm2_pcrread sha256:11 2>/dev/null | sed -n 's/^ *11 *: *0x\([0-9A-Fa-f]*\).*/\1/p' | tr 'A-F' 'a-f')"
+    case "$p11" in
+        "") pol="$pol; PCR 11 unreadable (run0)" ;;
+        0000000000000000000000000000000000000000000000000000000000000000) pol="$pol; PCR 11 is ZERO (nothing measured)" ;;
+        *) pol="$pol; PCR 11 ${p11:0:16}…" ;;
+    esac
+fi
+row pcr11_policy "PCR 11 policy" "$pol"
+
+# --- The TPM ---------------------------------------------------------------------------------------------------------
+if have tpm2_getcap; then
+    manu="$(tpm2_getcap properties-fixed 2>/dev/null | awk '/TPM2_PT_MANUFACTURER/{f=1} f && /value:/{gsub(/"/,"",$2); print $2; exit}')"
+    case "$manu" in
+        "") t="unreadable (run0, or no TPM)" ;;
+        INTC) t="firmware TPM: Intel PTT in the CSME (INTC). The X1 Carbon Gen 12 has a discrete TPM: select it in the BIOS" ;;
+        AMD|MSFT) t="firmware TPM ($manu)" ;;
+        *) t="discrete TPM chip ($manu)" ;;
+    esac
+else
+    t="unknown (tpm2-tools missing)"
+fi
+row tpm "TPM" "$t"
+
+# --- Notary N2's key -------------------------------------------------------------------------------------------------
+ed="$CREDSTORE/purser-notary-n2-ed25519.pem.cred" ml="$CREDSTORE/purser-notary-n2-ml-dsa-65.seed.cred"
+plain="$(find "$N2_STATE" -maxdepth 1 -type f \( -name 'notary-ed25519.pem' -o -name 'notary-ml-dsa-65.seed' \) 2>/dev/null | head -1)"
+if [ -n "$plain" ]; then
+    k="PLAIN-TEXT KEY ON DISK: $plain (it must only ever be a sealed credential)"
+elif [ -f "$ed" ] && [ -f "$ml" ]; then
+    how="$(jq -r '"\(.binding), sealed \(.sealed_at), key_id \(.key_id)"' "$SEALED" 2>/dev/null || true)"
+    k="sealed (systemd-creds: ${how:-no seal record at $SEALED})"
+elif [ -f "$ed" ] || [ -f "$ml" ]; then
+    k="HALF A PAIR: one of the two sealed files is missing"
+else
+    k="not made yet (notary-n2 --init, or its first start)"
+fi
+row notary_key "Notary N2 key" "$k"
+link="$RUN/purser-notary/link.json"
+if [ -r "$link" ] && have jq; then
+    l="$(jq -r '"\(.state) since \(.since), hub \(.hub) (key \(.hub_key_id)), \(.served) answered\(if .last_error then ", last error: " + .last_error else "" end)"' "$link" 2>/dev/null)"
+else
+    act="$(systemctl is-active purser-notary-n2.service 2>/dev/null | head -1)"
+    l="service ${act:-unknown} (no link status; run0 to read it)"
+fi
+row notary_link "Notary N2 link" "$l"
+
+# --- Updates ---------------------------------------------------------------------------------------------------------
+row version_floor "Version floor" "$(head -1 "$FLOOR" 2>/dev/null || echo "none yet (set after the first blessed boot)")"
+if [ -e "$EFIVARS/LoaderBootCountPath-$LOADER" ]; then
+    row boot_counting "Boot counting" "ON TRIAL: this version is not blessed yet (purser-health-check decides)"
+else
+    row boot_counting "Boot counting" "blessed (or booted without a counter)"
+fi
+
+if [ "$JSON" = 1 ]; then
+    (IFS=,; printf '{%s}\n' "${rows[*]}")
+fi
+exit 0

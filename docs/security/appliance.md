@@ -15,7 +15,7 @@ at the end of [appliance/README.md](../../appliance/README.md#checked-here-and-n
 | Asset | Where | Why it matters |
 |---|---|---|
 | The approver's ML-DSA-65 key | sealed by the TPM, used by the key host (`node-linux/pq-key-host`) | It co-signs approvals beside the passkey |
-| Notary N2's key | the encrypted state partition | One of the quorum's three notaries |
+| Notary N2's key | two `systemd-creds` credentials sealed to the TPM 2.0 + host key under the signed PCR 11 policy (+ PCR 7 dedicated), on the encrypted state partition | One of the quorum's three notaries |
 | What the approver sees | Chromium + the PQ authenticator | An approval is only as good as the screen it was given on |
 | The research sandbox's transcripts and the API key | encrypted state partition; a TPM-bound credential | CVP obligations: retention, no key leakage |
 | The image itself | the disk, the update stick, the build machine | Whoever changes it owns everything above |
@@ -57,6 +57,7 @@ is systemd's prompt, on the Purser image, after the Lenovo logo.
 |---|---|---|
 | nftables **default deny** in, out and forward; out only DHCP and WireGuard/Rosenpass to N1; everything else inside the tunnel | Scanning and reaching the machine from the local network; exfiltration to arbitrary hosts outside the tunnel | Traffic that looks legitimate inside the tunnel (HTTPS to an allowed site) |
 | WireGuard with a **Rosenpass** post-quantum PSK | Interception and, for recorded traffic, later decryption by a quantum computer (harvest now, decrypt later) | A compromise of N1 itself |
+| Notary N2's **outbound link** to N1: no listening socket (`SocketBindDeny=any`, no input rule), TLS 1.3 with X25519MLKEM768 only, both ends proven by pinned Ed25519 + ML-DSA-65 keys over the TLS exporter, increasing request ids, zod-parsed frames | Reaching N2 from the internet or the home network; a man in the middle; a replayed handshake or request; a classical-only downgrade | N1 (the hub) delaying or dropping N2's answers (it cannot forge them: Purser checks N2's pinned key); the hub reading what it relays until end-to-end encryption to N2 exists |
 | Chromium policy: only Purser's origins, only the PQ authenticator (force-installed), only its native-messaging host, no downloads, no devtools | Phishing pages, malicious extensions, drive-by downloads, other programs posing as the key host | A browser zero-day on a Purser origin |
 | No sshd by default; no package manager; read-only `/usr`; kernel lockdown; module signatures enforced; Bluetooth, FireWire, Thunderbolt networking not loadable; sysctl hardening; usbguard | Most ways in, and most ways to persist after a compromise (nothing can be installed into `/usr`, an update needs an SLH-DSA-signed release) | Root persistence in `/etc` or `/var` after a successful exploit; it is cleared only by a factory reset |
 | Audit rules locked at boot (`-e 2`), journal forwarded to the Purser Security agent | An intruder erasing the record of what was done before forwarding | An intruder who stops forwarding first (the agent should alert on silence) |
@@ -85,6 +86,7 @@ the operator only, with a FIDO2 key only (touch required), and only post-quantum
 | Release signature over the image | SLH-DSA-SHA2-192s (FIPS 205) | Yes (hash-based) |
 | The approver's co-signature | ML-DSA-65 (FIPS 204), TPM-sealed seed | Yes |
 | Tunnel to N1 | WireGuard (X25519) + Rosenpass PSK (Classic McEliece + ML-KEM) | Yes for confidentiality, as long as Rosenpass runs |
+| N2's link to N1 | TLS 1.3 X25519MLKEM768; Ed25519 + ML-DSA-65 over the exporter | Yes: hybrid key exchange and hybrid authentication |
 | SSH (remote-admin profile) | mlkem768x25519-sha256 | Yes for key exchange |
 | Secure Boot, the PCR policy, the verity signature | RSA-2048 / RSA-3072 | **No.** Firmware and TPMs verify only classical signatures today. A quantum attacker could forge them; the SLH-DSA check before install and update narrows the window to an attacker who can also write the disk directly. |
 | Disk encryption | AES-256-XTS (LUKS2), the TPM's sealing (symmetric) | Symmetric: Grover's algorithm halves the margin; 256-bit keys keep 128 |
@@ -126,8 +128,11 @@ It works, and it is weaker than a dedicated machine. Use it as a transition; **t
 ## Known limits (said plainly)
 
 - **Signed PCR policies do not expire.** Any UKI the owner ever signed with the current `pcr` key unseals the disk.
-  An attacker who kept an old, vulnerable signed image could boot it. Remedy: after a release that fixes something
-  serious, rotate the `pcr` key and re-bind the disk (KEYS.md, part 7), or revoke the old UKIs' hashes in dbx.
+  An attacker who kept an old, vulnerable signed image could boot it. The version floor narrows this: `purser-update`
+  refuses to install anything below the highest version the machine ever blessed, and `purser-health-check` refuses to
+  bless an older slot booted by hand. It does not close it: an old image from before the floor existed does not check
+  it, and the TPM still unseals for it. Remedy: after a release that fixes something serious, rotate the `pcr` key and
+  re-bind the disk (KEYS.md, part 7), or revoke the old UKIs' hashes in dbx.
 - **Firmware TPM or discrete TPM.** `purser-firstboot` shows which one the machine has. A firmware TPM lives in Intel's
   CSME (its bugs are its bugs); a discrete TPM's bus can be sniffed with physical access (systemd uses encrypted TPM
   sessions against that). Either way the PIN is what stands between a thief and the key.
