@@ -57,11 +57,20 @@ export const AGENT_ROLES: Readonly<Record<string, Exclude<CallerRole, "code">>> 
   coder: "quarantined",
   // The Payer sees typed fields and handles only (payerPrompt): the supplier's name and invoice number are handles.
   payer: "planner",
+  // The Support agent sees the dispute as the quarantined reader typed it (src/agents/supportAgent.ts supportPrompt):
+  // order numbers, the claims and the request as codes, the customer as a handle; never the customer's email.
+  support: "planner",
+  // The Sourcing and Treasury agents are given code's numbers and the ledger's facts (a price code read from a notice
+  // and cross-checked, balances, quotes, plans), no outside party's text. A run of theirs that does carry such text
+  // must say so (sawUntrusted: true), and is then quarantined like any other.
+  sourcing: "planner",
+  treasury: "planner",
 };
 
 /** The role a run has: quarantined once its context has seen untrusted text, whatever its agent's usual role. */
-export function roleOf(agent: string, sawUntrusted: boolean | undefined): CallerRole | null {
-  const fixed = Object.hasOwn(AGENT_ROLES, agent) ? AGENT_ROLES[agent]! : null;
+export function roleOf(agent: string, sawUntrusted: boolean | undefined, job?: string): CallerRole | null {
+  // A job's own role first (the Coder runs as the Treasury agent, with the job "coder"), then the agent's.
+  const fixed = job !== undefined && Object.hasOwn(AGENT_ROLES, job) ? AGENT_ROLES[job]! : Object.hasOwn(AGENT_ROLES, agent) ? AGENT_ROLES[agent]! : null;
   if (sawUntrusted === true || fixed === "quarantined") return "quarantined";
   return fixed ?? (sawUntrusted === false ? "planner" : null);
 }
@@ -88,4 +97,19 @@ export function capabilityRefusal(role: CallerRole | null, tool: string, input: 
 export function forbiddenTools(role: CallerRole | null, tools: readonly string[]): string[] {
   if (role !== "quarantined") return [];
   return tools.filter((t) => { const c = toolClass(t); return c === null || c === "act"; });
+}
+
+/**
+ * The separation gate any agent loop runs through (the runner's src/agents/loop.ts and the Worker's src/try/world.ts):
+ * `start` is why the run may not begin with these tools (null: it may), `call` why one call is refused (null: it runs).
+ * One module, so the two loops cannot drift apart.
+ */
+export function separationGate(o: { agent: string; job?: string; sawUntrusted?: boolean; tools: readonly string[] }): { role: CallerRole | null; start: string | null; call(tool: string, input: unknown): string | null } {
+  const role = roleOf(o.agent, o.sawUntrusted, o.job);
+  const forbidden = forbiddenTools(role, o.tools);
+  return {
+    role,
+    start: forbidden.length ? `capability separation: a run that has read untrusted text may not be handed ${forbidden.join(", ")}` : null,
+    call: (tool, input) => capabilityRefusal(role, tool, input),
+  };
 }

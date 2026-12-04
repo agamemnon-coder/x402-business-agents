@@ -461,6 +461,9 @@ const untagged = (s: string) => s.replace(/<\s*\/?\s*invoice\s*>/gi, "");
  */
 export const PAYER_HANDLES = { payee: "{payee}", invoiceNo: "{invoice_number}" } as const;
 
+/** Plain stand-ins for the handles while a reason's shape is checked (plain words, no braces). */
+const HANDLE_WORD = { payee: "Payeehandlex", invoiceNo: "Invoicehandlex" } as const;
+
 /** The case as the planner sees it: the same numbers, days, rails and balances, with the supplier's words as handles. */
 export function plannerCase(c: PaymentCase): PaymentCase {
   return { ...c, invoice: { ...c.invoice, payee: PAYER_HANDLES.payee, invoiceNo: PAYER_HANDLES.invoiceNo } };
@@ -772,7 +775,10 @@ export function checkProposal(c: PaymentCase, proposal: unknown): ProposalCheck 
   let shaped: ReturnType<typeof reasonShape>;
   let given: Given;
   try {
-    shaped = reasonShape(fits.data.reason, [c.invoice.payee, c.company.name]);
+    // The planner names the payee and the invoice by their handles; the shape check reads them as plain words, and they
+    // come back as handles in what is recorded (revealPayerText fills them in for a person).
+    shaped = reasonShape(fits.data.reason.split(PAYER_HANDLES.payee).join(HANDLE_WORD.payee).split(PAYER_HANDLES.invoiceNo).join(HANDLE_WORD.invoiceNo), [c.invoice.payee, c.company.name]);
+    if (shaped.reason !== null) shaped = { ...shaped, reason: shaped.reason.split(HANDLE_WORD.payee).join(PAYER_HANDLES.payee).split(HANDLE_WORD.invoiceNo).join(PAYER_HANDLES.invoiceNo) };
     given = paymentGiven(c, fits.data.pay_on);
   } catch {
     return { ok: false, rule: "case", why: "Not recorded: code could not work out this payment's case, so no proposal on it is recorded." };

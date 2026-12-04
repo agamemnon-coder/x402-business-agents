@@ -43,8 +43,9 @@ refused them by name even though no agent has them.
 | [`src/agents/loop.ts`](../../src/agents/loop.ts) | Enforces it. `AgentSpec.sawUntrusted` marks a prompt that carries untrusted text. A quarantined run handed any tool that acts (or has no class) ends before the model is asked anything, so the model never even sees the tool; every call is then checked against the run's role, after least privilege (`src/policy/principals.ts`). Each refusal is audited as `agent.capability_refused` |
 | [`src/ap/payerCore.ts`](../../src/ap/payerCore.ts) | `plannerCase`, `payerPrompt` and `answerPayerTool`: the Payer sees handles for the payee and the invoice number. `termsOf`, on the real case, puts the real ones in the terms the CFO signs; `revealPayerText` shows a person the words, inert |
 
-The Checker (`sawUntrusted: true`), the Coder (`sawUntrusted: true`) and the Payer (`sawUntrusted: false`) declare their
-roles in their `runAgent` calls; `AGENT_ROLES` fixes the Checker and the Coder as quarantined whatever a caller passes.
+The Checker (`sawUntrusted: true`), the Coder (`sawUntrusted: true`), the Payer and the Support agent (`sawUntrusted:
+false`) declare their roles in their `runAgent` calls; `AGENT_ROLES` fixes the Checker and the Coder as quarantined
+whatever a caller passes.
 
 ## Tests of the refusals
 
@@ -67,15 +68,32 @@ roles in their `runAgent` calls; `AGENT_ROLES` fixes the Checker and the Coder a
 
 [`test/ap-payer-core.test.ts`](../../test/ap-payer-core.test.ts) holds the Payer's prompt to the handles.
 
+## On the real paths
+
+- **The Support agent** (`src/agents/supportAgent.ts` `supportPrompt`) is a planner: it gets the dispute as typed fields
+  (order numbers, the request and the claims as codes) and the customer as the handle `{customer}`, never the
+  customer's email. `refund` is an act: a run marked as having read untrusted text is never handed it. Its system prompt
+  still mentions `<document>` tags: it is pinned by its eval's hash (`docs/evals/manifest.json`), so it changes with the
+  next live eval, not here.
+- **The Sourcing and Treasury agents** are classified as planners: they are given code's numbers and the ledger's facts.
+  A run of theirs that carries outside text must say so (`sawUntrusted: true`) and is then quarantined.
+- **The Worker's loops** (`src/try/world.ts` `tryWorld` and `src/try/treasuryAdvice.ts` `adviseTry`, which the relay
+  Worker runs for /try and /try/sign) go through the same gate as the runner's (`separationGate` in
+  `src/agentSeparation/capabilities.ts`), so the loops cannot drift apart.
+- **Every payout** (`src/executors/invoicePayment.ts`, `src/executors/supplierPayment.ts`) passes the release rules
+  (`src/executors/releaseGate.ts`: `releaseSigned`, then `payoutInputs`) after the executors' own payee checks; both must
+  pass. The account is released only as the signed beneficiary that is the active one on file (with the last four the
+  terms name), the amount only from terms whose hash the execution guard checked, and what comes out must be exactly
+  what the payout sends.
+- **The CFO's view** of the Payer's reason (the `ap.payer_proposed` row) has the handles filled in by code, inert
+  (`revealPayerText`); the model's own text is kept beside it as `reason_as_written`. The Payer's reason check reads the
+  handles as plain words, so a reason that names `{payee}` is recorded.
+
 ## What this does not do yet
 
-- The Support agent (`src/agents/supportAgent.ts`) still reads a customer's dispute email in its prompt and holds
-  `refund`, within its mandate's limits and code's evidence checks (an order verified on chain, code's data check). It
-  declares no `sawUntrusted`, so the capability layer leaves it to least privilege. Moving it to the planner side means
-  giving it the typed dispute reading (`Tools.dispute`) in place of the email.
-- The Sourcing and Treasury agents are not classified by role either; they keep least privilege and their mandates.
-- The release rules are used by the red team and the tests; the runner's payment path keeps its own payee checks and
-  allowlist (`src/policy/fraud.ts`, `src/ap/checkerCore.ts`), which they mirror, and does not yet call `payoutInputs`.
-- The Payer's reason is recorded as the model wrote it, handles included; the CFO's view does not yet call
-  `revealPayerText` on it.
-- An account without an IBAN (a US, UK or Chinese account) is never released by the account rule: a person checks it.
+- At execution the release is from the signed terms and the allowlist: the invoice's own text is not read again there.
+  The purchase-order rule (`releaseAmount`) is used by the red team and the tests.
+- An account without an IBAN (a US, UK or Chinese account) is never released by the account rule on reading: a person
+  checks it.
+- The Treasury timing agent (`src/agents/timingCore.ts` `timingPrompt`, runner and Worker) is a planner whose prompt
+  still names the supplier and the invoice number as written; they should become handles as the Payer's did.

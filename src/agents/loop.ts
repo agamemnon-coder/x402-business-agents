@@ -22,7 +22,7 @@ import { parseOrigin, withOrigin } from "../provenance/origin.js";
 import { canaryIn, canaryInText, documentOf, tripCanary } from "../policy/canary.js";
 import { toolRefusal } from "../policy/principals.js";
 import { apiInputSchema } from "./toolSchema.js";
-import { capabilityRefusal, forbiddenTools, roleOf } from "../agentSeparation/capabilities.js";
+import { forbiddenTools, separationGate } from "../agentSeparation/capabilities.js";
 
 export interface ToolResult {
   /** What Claude reads back. */
@@ -228,11 +228,11 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
 
   // Capability separation: a model that has read untrusted text is never handed a tool that acts. Checked before the
   // model is asked anything, so it never even sees such a tool; the call-by-call check below stays as a second line.
-  const sepRole = roleOf(spec.role ?? String(spec.agent), spec.sawUntrusted);
-  const forbidden = forbiddenTools(sepRole, spec.tools.map((t) => t.name));
-  if (forbidden.length > 0) {
-    audit(db, spec.agent, CAPABILITY_REFUSED, spec.task, { agent: spec.agent, role: sepRole, stage: "start", tools: forbidden.map((t) => t.slice(0, 80)), run_id: runId });
-    return finish("unavailable", `capability separation: a run that has read untrusted text may not be handed ${forbidden.join(", ")}`);
+  const gate = separationGate({ agent: String(spec.agent), ...(spec.role ? { job: spec.role } : {}), ...(spec.sawUntrusted === undefined ? {} : { sawUntrusted: spec.sawUntrusted }), tools: spec.tools.map((t) => t.name) });
+  const sepRole = gate.role;
+  if (gate.start) {
+    audit(db, spec.agent, CAPABILITY_REFUSED, spec.task, { agent: spec.agent, role: sepRole, stage: "start", tools: forbiddenTools(sepRole, spec.tools.map((t) => t.name)).map((t) => t.slice(0, 80)), run_id: runId });
+    return finish("unavailable", gate.start);
   }
 
   const byName = new Map(spec.tools.map((t) => [t.name, t]));
@@ -347,7 +347,7 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       // handed it over; the refusal is audited (principal.tool_refused).
       const denied = tool ? toolRefusal(db, spec.agent, use.name, { via: "agent loop", task: spec.task }) : null;
       // Capability separation, call by call: the role the run has, the tool's class, and (for a quarantined run) no input to a lookup.
-      const sep = tool && !denied ? capabilityRefusal(sepRole, use.name, use.input) : null;
+      const sep = tool && !denied ? gate.call(use.name, use.input) : null;
       if (sep) audit(db, spec.agent, CAPABILITY_REFUSED, spec.task, { agent: spec.agent, role: sepRole, stage: "call", tool: use.name.slice(0, 80), run_id: runId });
       if (!tool) {
         out = { text: `There is no tool called ${use.name}.`, blocked: "unknown tool" };

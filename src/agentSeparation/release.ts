@@ -22,9 +22,9 @@ import type { QuarantinedInvoice } from "./quarantine.js";
 const RELEASED = Symbol("purser.released");
 
 /** An amount a rule released: the purchase order's, in integer cents. Only releaseAmount makes one. */
-export interface ReleasedAmount { readonly [RELEASED]: "amount"; readonly cents: number; readonly currency: string; readonly rule: "amount_matches_parse_and_po" }
+export interface ReleasedAmount { readonly [RELEASED]: "amount"; readonly cents: number; readonly currency: string; readonly rule: "amount_matches_parse_and_po" | "signed_terms" }
 /** An account a rule released: the allowlisted beneficiary on file. Only releaseAccount makes one. */
-export interface PayoutAccount { readonly [RELEASED]: "account"; readonly beneficiary_id: string; readonly name: string; readonly iban_last4: string; readonly rule: "payee_checks" }
+export interface PayoutAccount { readonly [RELEASED]: "account"; readonly beneficiary_id: string; readonly name: string; readonly iban_last4: string; readonly rule: "payee_checks" | "signed_terms_on_file" }
 
 export type Release<T> = { ok: true; value: T } | { ok: false; why: string; codes?: string[] };
 
@@ -59,6 +59,31 @@ export function releaseAccount(q: QuarantinedInvoice, rule: { allowlist: readonl
   const b = finding.allowlisted;
   if (!b || b.iban_sha256 !== sha) return { ok: false, why: "the account is not the one on file for this supplier" };
   return { ok: true, value: Object.freeze({ [RELEASED]: "account", beneficiary_id: b.beneficiary_id, name: b.name, iban_last4: b.iban_last4, rule: "payee_checks" }) as PayoutAccount };
+}
+
+/**
+ * The rule on the payment path (src/executors/releaseGate.ts), at execution: the values come from terms whose hash the
+ * execution guard has checked against the CFO's signature or the policy's limit (invariants 1 and 2), and the account
+ * from the allowlist. The account is released only when the signed beneficiary is the active one on file, with the
+ * last four the terms name; the amount only as a two-decimal amount in a three-letter currency under a terms hash.
+ * The executor's own payee checks run as well; both must pass.
+ */
+export function releaseSigned(
+  t: { beneficiary_id: string; amount: string; currency: string; iban_last4?: string },
+  onFile: { beneficiary_id: string; name: string; iban_last4: string; status: string } | null,
+  signed: { terms_sha256: string },
+): { account: Release<PayoutAccount>; amount: Release<ReleasedAmount> } {
+  const account: Release<PayoutAccount> = !onFile || onFile.beneficiary_id !== t.beneficiary_id ? { ok: false, why: `the signed payee ${t.beneficiary_id} is not on file` }
+    : onFile.status !== "ACTIVE" ? { ok: false, why: `the signed payee ${t.beneficiary_id} is no longer the active account on file (${onFile.status})` }
+    : t.iban_last4 !== undefined && t.iban_last4 !== onFile.iban_last4 ? { ok: false, why: "the signed account's last four are not the account on file" }
+    : { ok: true, value: Object.freeze({ [RELEASED]: "account", beneficiary_id: onFile.beneficiary_id, name: onFile.name, iban_last4: onFile.iban_last4, rule: "signed_terms_on_file" }) as PayoutAccount };
+  const m = /^(0|[1-9]\d{0,12})\.(\d{2})$/.exec(t.amount);
+  const cents = m ? Number(m[1]) * 100 + Number(m[2]) : NaN;
+  const amount: Release<ReleasedAmount> = !/^[0-9a-f]{64}$/.test(signed.terms_sha256) ? { ok: false, why: "no terms hash: nothing signed releases the amount" }
+    : !m || !Number.isSafeInteger(cents) || cents <= 0 ? { ok: false, why: `the signed amount ${JSON.stringify(t.amount)} is not a positive two-decimal amount` }
+    : !/^[A-Z]{3}$/.test(t.currency) ? { ok: false, why: "the signed currency is not a three-letter code" }
+    : { ok: true, value: Object.freeze({ [RELEASED]: "amount", cents, currency: t.currency, rule: "signed_terms" }) as ReleasedAmount };
+  return { account, amount };
 }
 
 /** Where a message to a supplier goes: the contact on file for the released beneficiary. Never an address from a text. */
