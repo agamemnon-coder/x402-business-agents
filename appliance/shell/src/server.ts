@@ -96,7 +96,7 @@ export function vendorAssets(vendorDir: string): Map<string, Buffer> {
 /** The files the shell serves: these, and nothing else (no directory, no path from the request reaches the disk). */
 export function loadAssets(uiDir: string, vendorDir = join(uiDir, "..", "vendor", "three-0.170.0")): Map<string, { type: string; body: Buffer }> {
   const m = new Map<string, { type: string; body: Buffer }>();
-  for (const [route, file] of [["/", "index.html"], ["/app.js", "app.js"], ["/app.css", "app.css"], ["/globe3d.js", "globe3d.js"]] as const) {
+  for (const [route, file] of [["/", "index.html"], ["/app.js", "app.js"], ["/app.css", "app.css"], ["/globe3d.js", "globe3d.js"], ["/security.js", "security.js"]] as const) {
     m.set(route, { type: TYPES[file.slice(file.lastIndexOf("."))]!, body: readFileSync(join(uiDir, file)) });
   }
   m.set("/globe.js", { type: TYPES[".js"]!, body: Buffer.from(GLOBE_JS) });

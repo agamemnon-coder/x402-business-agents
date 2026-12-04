@@ -114,7 +114,8 @@ describe("production mode never loads sample data", () => {
 
 // =====================================================================================================================
 describe("every button maps to a real call", () => {
-  const app = read(A("shell/ui/app.js"));
+  // The Security Center (appliance/hardening) draws its screen from its own file, with app.js's helpers.
+  const app = read(A("shell/ui/app.js")) + read(A("shell/ui/security.js"));
   it("every action, change and read the UI sends is one settingsd knows; every action settingsd knows has a button", () => {
     const acts = new Set([...app.matchAll(/act\(\{ action: "([a-z_.]+)"/g)].map((m) => m[1]!));
     const changes = new Set([...app.matchAll(/(?:change|sw|seg)\("([a-z_]+\.[a-z_]+)"/g)].map((m) => m[1]!));

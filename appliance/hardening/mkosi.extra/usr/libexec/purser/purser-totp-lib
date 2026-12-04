@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# Shared by purser-totp-enrol and purser-totp-show (sourced, never run). The TOTP of RFC 6238 (HMAC-SHA-1, 30 s,
+# 6 digits) with openssl, the same as appliance/hardening/src/totp.ts (the tests hold the two to each other).
+# The NV layout (TCG owner range): the secret at PURSER_TOTP_NV (policy read only: TPM2_PolicyPCR over the PCRs at
+# enrolment), and the PCR list, as text, at PURSER_TOTP_PCRS_NV (readable by anyone: it is not a secret).
+TOTP_NV="${PURSER_TOTP_NV:-0x018094AF}"
+TOTP_PCRS_NV="${PURSER_TOTP_PCRS_NV:-0x018094B0}"
+
+# check_pcrs <list>: firmware PCRs only (0-7), 0 and 7 always; prints the sorted list.
+check_pcrs() {
+    [[ "$1" =~ ^[0-9]{1,2}(,[0-9]{1,2})*$ ]] || { echo "PCRs are numbers separated by commas, e.g. 0,2,7" >&2; return 1; }
+    local p sorted
+    sorted="$(tr , '\n' <<<"$1" | sort -n -u | paste -sd,)"
+    for p in ${sorted//,/ }; do
+        [ "$p" -le 7 ] || { echo "PCR $p is not a firmware PCR (0-7)" >&2; return 1; }
+    done
+    [[ ",$sorted," == *",0,"* && ",$sorted," == *",7,"* ]] || { echo "PCR 0 and PCR 7 are always included" >&2; return 1; }
+    printf '%s\n' "$sorted"
+}
+
+# totp_code <secret file> <unix time>
+totp_code() {
+    local key counter mac off bin
+    key="$(od -An -tx1 -v "$1" | tr -d ' \n')"
+    counter="$(printf '%016x' $(($2 / 30)))"
+    # shellcheck disable=SC2059
+    mac="$(printf "$(sed 's/../\\x&/g' <<<"$counter")" | openssl dgst -sha1 -mac HMAC -macopt "hexkey:$key" -r | cut -d' ' -f1)"
+    off=$((16#${mac:39:1}))
+    bin=$(((16#${mac:$((off * 2)):8}) & 0x7fffffff))
+    printf '%06d\n' $((bin % 1000000))
+}
+
+# totp_unseal <pcr list> <out file>: the secret, if and only if the PCRs are as at enrolment.
+totp_unseal() {
+    local s rc=0
+    s="$(mktemp -p "${TOTP_WORK:-/run}" totp-session.XXXXXX)"
+    tpm2_startauthsession --policy-session -S "$s" >/dev/null 2>&1 || { rm -f "$s"; return 1; }
+    tpm2_policypcr -S "$s" -l "sha256:$1" >/dev/null 2>&1 &&
+        tpm2_nvread -P "session:$s" -s 20 -o "$2" "$TOTP_NV" >/dev/null 2>&1 || rc=1
+    tpm2_flushcontext "$s" >/dev/null 2>&1 || true
+    rm -f "$s"
+    return "$rc"
+}

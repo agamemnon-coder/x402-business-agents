@@ -1,0 +1,121 @@
+// Remote attestation of a Purser OS laptop (Keylime-style: https://keylime.dev/; docs/security/purser-os-hardening.md, 7).
+// The laptop proves its measured boot to notary N1 and to Purser Cloud; N1 co-signs, and the Cloud lets the laptop's
+// notary N2 count toward an approval, only while the laptop's latest attestation matched the pinned policy.
+//
+// Enrolment (once, with the owner present, like Keylime's registrar):
+//   1. the laptop sends its EK public area, its EK certificate (and chain) and a new AK public area;
+//   2. checkEkCertificate: the EK is a real TPM's, by a pinned manufacturer root (Intel's, for the X1 Carbon's PTT);
+//   3. makeCredential: a random secret, encrypted so that only that TPM can recover it, and only for that AK;
+//   4. the laptop answers with TPM2_ActivateCredential's result; checkActivation compares it in constant time;
+//   5. the AK's Name is pinned in the policy (ak_name). From then on only quotes by that AK count.
+// Attestation (each link handshake and at least every max_age_seconds):
+//   N1 sends a fresh 32-byte nonce; the laptop answers with tpm2_quote over the policy's PCRs (sha256 bank) with that
+//   nonce, the PCR values, and (optional) the IMA list; attestDevice checks the quote (src/attest/tpm2.ts), then
+//   every PCR against the policy: firmware PCRs 0, 2 and 7 against their pinned values, PCR 11 against the signed
+//   policy digests of the blessed releases (systemd-measure's .pcrs files: the same signature the disk key is sealed
+//   under, so "a UKI the owner signed" is proven, not claimed), and PCR 10 against the IMA list replayed, every file in
+//   it on the allowlist.
+// Everything from the laptop is data: parsed with zod, then checked; a field the policy does not name is refused.
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { checkEkCertificate, makeCredential, parsePublic, policyPcrDigest, replayIma, TPM_ALG, Tpm2Error, verifyQuote, type TpmPublic } from "./tpm2.js";
+
+const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
+const b64 = z.string().regex(/^[A-Za-z0-9+/]+={0,2}$/).max(16384);
+
+export const DevicePolicy = z.object({
+  schema: z.literal("purser.device-attestation-policy/v1"),
+  device: z.string().regex(/^[a-z0-9-]{1,64}$/),
+  /** The AK's Name (nameAlg || H(TPMT_PUBLIC)), hex, pinned at enrolment. */
+  ak_name: z.string().regex(/^000b[0-9a-f]{64}$/),
+  /** Firmware PCRs and their allowed values (more than one while a firmware update rolls out). */
+  pcrs: z.record(z.string().regex(/^(0|1|2|3|4|5|6|7)$/), z.array(hex64).min(1).max(8)),
+  /** PCR 11: the TPM2_PolicyPCR digests systemd-measure signed for the blessed releases' "ready" phase. */
+  pcr11_policies: z.array(hex64).min(1).max(64),
+  ima: z.object({ required: z.boolean(), allow: z.record(z.string().max(4096), z.array(hex64).max(8)) }).strict().optional(),
+  max_age_seconds: z.number().int().min(60).max(86400),
+}).strict();
+export type DevicePolicy = z.infer<typeof DevicePolicy>;
+
+export const Evidence = z.object({
+  ak_public: b64,
+  attest: b64,
+  signature: b64,
+  pcrs: z.record(z.string().regex(/^([0-9]|1[0-9]|2[0-3])$/), hex64),
+  ima: z.string().max(4 * 1024 * 1024).optional(),
+}).strict();
+export type Evidence = z.infer<typeof Evidence>;
+
+export type AttestCode = "bad_evidence" | "unknown_ak" | "quote" | "pcr_missing" | "pcr_not_allowed" | "pcr11_not_blessed" | "ima_mismatch" | "ima_not_allowed" | "ima_missing";
+export type Attestation =
+  | { ok: true; device: string; at: string; reset_count: number; restart_count: number; pcrs: Record<string, string>; ima_files: number }
+  | { ok: false; code: AttestCode; reason: string };
+
+const refuse = (code: AttestCode, reason: string): Attestation => ({ ok: false, code, reason });
+
+/** One attestation, checked against the pinned policy for this nonce. */
+export function attestDevice(raw: unknown, policy: DevicePolicy, nonce: Uint8Array, now: Date): Attestation {
+  const e = Evidence.safeParse(raw);
+  if (!e.success) return refuse("bad_evidence", "the evidence is not what a Purser OS laptop sends");
+  let ak: TpmPublic;
+  try { ak = parsePublic(Buffer.from(e.data.ak_public, "base64")); } catch (x) { return refuse("bad_evidence", `the AK: ${(x as Error).message}`); }
+  if (ak.name.toString("hex") !== policy.ak_name) return refuse("unknown_ak", "the quote is by an AK this policy did not enrol");
+  const want = [...new Set([...Object.keys(policy.pcrs).map(Number), 11, ...(policy.ima ? [10] : [])])].sort((a, b) => a - b);
+  const values = new Map<number, Buffer>();
+  for (const [k, v] of Object.entries(e.data.pcrs)) values.set(Number(k), Buffer.from(v, "hex"));
+  let quoted: Map<number, Buffer>;
+  try {
+    const q = verifyQuote({ attest: Buffer.from(e.data.attest, "base64"), signature: Buffer.from(e.data.signature, "base64"), ak, nonce, pcrValues: new Map([[TPM_ALG.SHA256, values]]) });
+    if (q.attest.selection.length !== 1 || q.attest.selection[0]!.hash !== TPM_ALG.SHA256) return refuse("quote", "the quote is not over the SHA-256 bank alone");
+    quoted = q.pcrs.get(TPM_ALG.SHA256)!;
+    for (const p of want) if (!quoted.has(p)) return refuse("pcr_missing", `PCR ${p} is not in the quote`);
+    for (const p of quoted.keys()) if (!want.includes(p)) return refuse("pcr_missing", `PCR ${p} is quoted but not in the policy`);
+    for (const [p, allowed] of Object.entries(policy.pcrs)) if (!allowed.includes(quoted.get(Number(p))!.toString("hex"))) return refuse("pcr_not_allowed", `PCR ${p} is not an allowed value: firmware, its settings or Secure Boot changed`);
+    const pol = policyPcrDigest([11], new Map([[11, quoted.get(11)!]])).toString("hex");
+    if (!policy.pcr11_policies.includes(pol)) return refuse("pcr11_not_blessed", "PCR 11 is not that of a release the owner signed (its policy digest is not in a blessed .pcrs)");
+    let imaFiles = 0;
+    if (policy.ima) {
+      if (e.data.ima === undefined) { if (policy.ima.required) return refuse("ima_missing", "the IMA list is required"); }
+      else {
+        const r = replayIma(e.data.ima);
+        if (!r.pcr10.equals(quoted.get(10)!)) return refuse("ima_mismatch", "the IMA list does not replay to the quoted PCR 10");
+        for (const f of r.entries) {
+          if (f.path === "boot_aggregate") continue;
+          if (!(policy.ima.allow[f.path] ?? []).includes(f.fileHash)) return refuse("ima_not_allowed", `${f.path.slice(0, 120)} is not on the allowlist`);
+        }
+        imaFiles = r.entries.length;
+      }
+    }
+    return { ok: true, device: policy.device, at: now.toISOString(), reset_count: q.attest.resetCount, restart_count: q.attest.restartCount, pcrs: Object.fromEntries([...quoted].map(([k, v]) => [String(k), v.toString("hex")])), ima_files: imaFiles };
+  } catch (x) {
+    if (x instanceof Tpm2Error) return refuse("quote", `${x.code}: ${x.message}`);
+    return refuse("bad_evidence", "the evidence could not be read");
+  }
+}
+
+/** The enrolment challenge: a secret, and the credential the laptop's TPM must activate (tpm2_activatecredential -i). */
+export function enrolChallenge(o: { ekPublic: Uint8Array; ekCertDer: Uint8Array; ekChainPem: readonly string[]; ekRootSpkiSha256: readonly string[]; akPublic: Uint8Array; now: Date }): { secret: Buffer; credential: Buffer; akName: string } {
+  const ek = parsePublic(o.ekPublic);
+  checkEkCertificate(ek, o.ekCertDer, o.ekChainPem, o.ekRootSpkiSha256, o.now);
+  const ak = parsePublic(o.akPublic);
+  const secret = randomBytes(32);
+  return { secret, credential: makeCredential(ek, ak.name, secret).tpm2toolsFile, akName: ak.name.toString("hex") };
+}
+export const checkActivation = (secret: Buffer, answer: Buffer) => answer.length === secret.length && timingSafeEqual(answer, secret);
+
+/** The digest that identifies a policy version (logged with every decision). */
+export const policyId = (p: DevicePolicy) => createHash("sha256").update(JSON.stringify(p)).digest("hex").slice(0, 16);
+
+/**
+ * N1's rule before it co-signs, and Purser Cloud's before N2's co-signature counts: the laptop's latest attestation
+ * passed, under this policy, recently enough. No attestation, a failed one, or an old one: refused (fail closed).
+ */
+export function mayCoSign(latest: Attestation | null, policy: DevicePolicy, now: Date, o: { reportedLost?: boolean } = {}): { ok: true } | { ok: false; reason: string } {
+  // A laptop the owner reported lost (src/notary/revocation.ts, refusedDevice) is refused for good, attested or not.
+  if (o.reportedLost) return { ok: false, reason: `${policy.device} was reported lost: its attestation is refused from then on` };
+  if (!latest) return { ok: false, reason: `${policy.device} has not attested: N1 does not co-sign for it` };
+  if (!latest.ok) return { ok: false, reason: `${policy.device}'s attestation failed (${latest.code}): N1 does not co-sign for it` };
+  const age = (now.getTime() - Date.parse(latest.at)) / 1000;
+  if (!(age >= 0 && age <= policy.max_age_seconds)) return { ok: false, reason: `${policy.device}'s attestation is ${Math.round(age)} s old, over ${policy.max_age_seconds}: attest again` };
+  return { ok: true };
+}

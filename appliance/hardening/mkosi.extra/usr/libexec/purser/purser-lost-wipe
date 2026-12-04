@@ -1,0 +1,17 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# The laptop was reported lost (src/notary/revocation.ts) and the owner's passkey signature on the report verified
+# here (purser-hardening lost-check): wipe the sealed vault keys, as the duress PIN's "vault" scope does. TPM2_Clear
+# (every TPM-sealed key is gone), then the sealed-key files in /usr/lib/purser/duress/targets.conf; the disk's data
+# stays readable with the owner's split recovery key. Then reboot.
+set -uo pipefail
+PATH="${PURSER_DURESS_PATH:-/usr/bin:/usr/sbin}"
+ROOT="${PURSER_DURESS_ROOT:-}"
+tpm2_clear -c l >/dev/null 2>&1 || true
+while IFS= read -r t; do
+    case "$t" in "" | \#*) continue ;; /*) ;; *) continue ;; esac
+    case "$t" in *..*) continue ;; esac
+    for f in $ROOT$t; do [ -e "$f" ] && rm -rf --one-file-system -- "$f"; done
+done <"$ROOT/usr/lib/purser/duress/targets.conf"
+sync
+[ -n "$ROOT" ] || systemctl --no-block reboot

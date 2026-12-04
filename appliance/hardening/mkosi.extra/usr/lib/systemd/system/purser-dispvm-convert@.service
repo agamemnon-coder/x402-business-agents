@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Convert one untrusted file from /var/lib/purser/dispvm/inbox (its name, hex-encoded, is %i) in a DisposableVM and
+# write the safe PDF, the page images and the plain text to /var/lib/purser/dispvm/out. Root only to start the VM unit;
+# no network.
+[Unit]
+Description=Purser DisposableVM conversion %i
+
+[Service]
+Type=oneshot
+ExecStartPre=/bin/sh -c 'echo "DISPVM_UID=$(id -u purser-dispvm)" >/run/purser-dispvm/ids.env; echo "DISPVM_GID=$(id -g purser-dispvm)" >>/run/purser-dispvm/ids.env'
+ExecStart=/usr/libexec/purser/purser-hardening dispvm-convert %i
+PrivateNetwork=yes
+ProtectHome=yes
+RuntimeDirectory=purser-dispvm
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=150

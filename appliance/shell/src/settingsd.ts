@@ -22,6 +22,7 @@ import { ROLE_FILES } from "./admin.js";
 import { guardPass } from "./guard.js";
 import { commands, defaults, DEFS, propose, render, Settings, type Direction } from "./settings.js";
 import { v2, V2_ACTIONS, V2_READS } from "./v2.js";
+import { hardening, HARDENING_ACTIONS, HARDENING_READS } from "../../hardening/src/service.js";
 
 export const SOCKET = "/run/purser/settingsd.sock";
 export const FILES = {
@@ -32,13 +33,14 @@ export const FILES = {
   keyHost: "/etc/purser/pq-key-host.json",
 } as const;
 
-const READS = ["status", "notary", "updates", "keys", "activity", "firewall", "time", "usb", "wifi", "recovery", "settings", "selftest", ...V2_READS] as const;
+const READS = ["status", "notary", "updates", "keys", "activity", "firewall", "time", "usb", "wifi", "recovery", "settings", "selftest", ...V2_READS, ...HARDENING_READS] as const;
 const ActionRequest = z.discriminatedUnion("action", [
   z.object({ op: z.literal("action"), action: z.literal("usb.allow_once"), device: z.number().int().min(1).max(1_000_000), pin: z.string().max(64).optional() }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("wifi.forget"), network: z.string().regex(/^[A-Za-z0-9=._ -]{1,96}\.(psk|open|8021x)$/) }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("update.check") }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("factory_reset"), pin: z.string().max(64).optional(), confirm: z.string().max(64) }).strict(),
   ...V2_ACTIONS,
+  ...HARDENING_ACTIONS,
 ]);
 /** Every action settingsd knows (the "every button maps to a real call" test holds the UI to this list). */
 export const ACTIONS = ActionRequest.options.map((o) => o.shape.action.value);
@@ -145,6 +147,7 @@ export function settingsd(env: Env) {
   function action(r: Extract<Request, { action: "usb.allow_once" | "wifi.forget" | "update.check" | "factory_reset" }>): Reply {
     switch (r.action) {
       case "usb.allow_once": {
+        if (existsSync(p("/etc/purser/lockdown.conf"))) return fail("lockdown", "Lockdown Mode is on: no new USB device is allowed.");
         const refused = authorize({ action: "usb.allow_once", device: r.device }, r.pin);
         if (refused) return refused;
         // Not permanent: usbguard allow-device without -p; the device is blocked again when it is unplugged.
@@ -177,7 +180,7 @@ export function settingsd(env: Env) {
     }
   }
 
-  function read(what: Exclude<(typeof READS)[number], (typeof V2_READS)[number]>): Reply {
+  function read(what: Exclude<(typeof READS)[number], (typeof V2_READS)[number] | (typeof HARDENING_READS)[number]>): Reply {
     const sh = (cmd: string[]) => env.run(cmd);
     const json = (path: string) => { try { return JSON.parse(readText(p(path)) ?? "") as unknown; } catch { return null; } };
     switch (what) {
@@ -211,7 +214,7 @@ export function settingsd(env: Env) {
         const previous = ukis.find((u) => u.version !== current) ?? null;
         const conf = readText(p("/etc/purser/update.conf")) ?? "";
         const check = z.object({ checked_at: z.string(), source: z.string(), available: z.string(), verified: z.boolean(), detail: z.string() }).strict().safeParse(json("/var/lib/purser/update-check/check.json"));
-        return { ok: true, current, previous, slots: ukis, last_verified_boot: lv ? { version: lv[1], at: lv[2] } : null, last_update: ukis.map((u) => u.installed).sort().pop() ?? "", floor: (readText(p("/var/lib/purser/update/version-floor")) ?? "").trim(), channel: /^CHANNEL=(.*)$/m.exec(conf)?.[1] ?? "stable", check: check.success ? check.data : null, github: json("/var/lib/purser/fetch/updates.json"), github_on: load().integrations.updates_github };
+        return { ok: true, current, previous, slots: ukis, last_verified_boot: lv ? { version: lv[1], at: lv[2] } : null, last_update: ukis.map((u) => u.installed).sort().pop() ?? "", floor: (readText(p("/var/lib/purser/update/version-floor")) ?? "").trim(), channel: /^CHANNEL=(.*)$/m.exec(conf)?.[1] ?? "stable", check: check.success ? check.data : null, freshness: json("/var/lib/purser/update-check/freshness.json"), rebuild: json("/var/lib/purser/update-check/rebuild.json"), github: json("/var/lib/purser/fetch/updates.json"), github_on: load().integrations.updates_github };
       }
       case "keys": {
         const hostVersion = sh(["/usr/libexec/purser/pq-key-host", "--version"]);
@@ -284,15 +287,20 @@ export function settingsd(env: Env) {
   }
   const more = v2({ p, run: env.run, now: env.now, log: env.log, hostname: env.hostname, load, authorize, commit, read: (w) => read(w) });
   const isV2Read = (w: string): w is (typeof V2_READS)[number] => (V2_READS as readonly string[]).includes(w);
+  // appliance/hardening: Lockdown Mode, auto reboot, duress PIN, per-app network, DispVMs, firmware, backups.
+  const hard = hardening({ p, run: env.run, now: env.now, log: env.log, load, authorize: (s, pin) => authorize(s, pin), operatorPinRecord: () => readText(p(FILES.pin)) ?? "" });
+  const isHardRead = (w: string): w is (typeof HARDENING_READS)[number] => (HARDENING_READS as readonly string[]).includes(w);
+  const isHardAction = (a: string) => HARDENING_ACTIONS.some((o) => o.shape.action.value === a);
 
   function handle(raw: unknown): Reply {
     const r = Request.safeParse(raw);
     if (!r.success) return fail("bad_request", "Not a request settingsd knows.");
     const q = r.data;
-    if (q.op === "read") return isV2Read(q.what) ? more.read(q.what) : read(q.what as Parameters<typeof read>[0]);
+    if (q.op === "read") return isV2Read(q.what) ? more.read(q.what) : isHardRead(q.what) ? hard.read(q.what) : read(q.what as Parameters<typeof read>[0]);
     if (q.op === "change") return change(q.key, q.value, q.pin);
     if (q.action === "usb.allow_once" || q.action === "wifi.forget" || q.action === "update.check" || q.action === "factory_reset") return action(q);
-    return more.action(q);
+    if (isHardAction(q.action)) return hard.action(q as Parameters<typeof hard.action>[0]);
+    return more.action(q as Parameters<typeof more.action>[0]);
   }
 
   /** Every boot: the files from the settings (or the strict defaults), and the radio's state. */

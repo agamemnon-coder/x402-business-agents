@@ -1,0 +1,194 @@
+# Purser OS hardening: what was borrowed, from whom, and what it closes
+
+Branch `purser-os-hardening` (4 December 2026), on Purser OS v2. Every control below is real code in `appliance/hardening/`
+(or `src/attest/`, `src/notary/revocation.ts`), tested without the ThinkPad in `test/purser-os-hardening.test.ts` and
+`test/attest-tpm2.test.ts`. What only the X1 Carbon Gen 12 can show is said per item. The Settings rule holds for all of
+them: turning a protection on is one click; turning it off (or anything that can destroy keys, install firmware or grant
+an app more) needs the operator's PIN and a touch of the security key, and is logged. Test money only.
+
+| # | Control | Source project (its own docs) | Threat it closes | Where |
+|---|---|---|---|---|
+| 1 | DisposableVMs for untrusted files; "convert to trusted PDF" | Qubes OS [DisposableVMs](https://doc.qubes-os.org/en/latest/user/how-to-guides/how-to-use-disposables.html), [qubes-app-linux-pdf-converter](https://github.com/QubesOS/qubes-app-linux-pdf-converter) | A malicious invoice, PDF or attachment exploiting a parser on the machine that holds the keys | `src/dispvm.ts`, `dispvm/vm/`, `purser-dispvm@.service` |
+| 2 | Boot TOTP sealed to the PCRs (anti-evil-maid) | [tpm2-totp](https://github.com/tpm2-software/tpm2-totp), [Heads TPM TOTP](https://osresearch.net/Keys/#tpm-totp) | Firmware, its settings or Secure Boot's keys changed while the laptop was out of sight; typing the disk PIN into a fake prompt | `src/totp.ts`, `purser-totp-enrol`, `purser-totp-show`, the splash panel |
+| 3a | Auto reboot after N hours locked (default 18) | [GrapheneOS features](https://grapheneos.org/features) (auto reboot) | Keys in RAM on a powered, locked, stolen laptop (cold boot, DMA) | `src/graphene.ts`, `purser-auto-reboot.timer` |
+| 3b | Duress PIN (off by default) | GrapheneOS [duress PIN](https://grapheneos.org/features#duress) | Coercion to unlock | `purser-duress-check`, `purser-ask-password-agent` (initrd), PAM |
+| 3c | Per-app network permission | GrapheneOS "Network" permission; `flatpak override --unshare=network` (flatpak-override(1)) | An app phoning home or exfiltrating | `apps.network`, nftables `socket cgroupv2`, `purser-appnet-sync` |
+| 3d | hardened_malloc preloaded | [GrapheneOS hardened_malloc](https://github.com/GrapheneOS/hardened_malloc), as [secureblue](https://secureblue.dev/features) ships it | Heap memory-corruption exploits in every dynamically linked program | `mkosi.build.hardening.chroot`, `tmpfiles.d/purser-hardening.conf` |
+| 4 | Lockdown Mode | Apple [Lockdown Mode](https://support.apple.com/en-us/105120) | The rare targeted attack: JIT bugs, document previews, new USB devices, optional egress | `src/settings.ts` (render, commands) |
+| 5 | secureblue kernel arguments, sysctls, userns policy, disabled services | secureblue [kargs](https://secureblue.dev/articles/kargs), [sysctl](https://github.com/secureblue/secureblue/blob/live/files/system/usr/lib/sysctl.d/55-hardening.conf), [userns](https://secureblue.dev/articles/userns), [features](https://secureblue.dev/features) | Kernel attack surface, speculative-execution leaks, user-namespace privilege escalation | `mkosi.conf.d/50-hardening.conf`, `91-purser-secureblue.conf`, `service.d/50-purser-userns.conf`, `05-purser-secureblue.preset` |
+| 6 | Signed, expiring timestamp per release | [TUF specification](https://theupdateframework.github.io/specification/latest/) (timestamp role, client workflow 5.4) | Freeze attacks ("no update" while one is withheld), rollback of the metadata | `src/tuf.ts`, step 6 of `purser-update-verify` |
+| 7 | Remote attestation to N1 and Purser Cloud | [Keylime](https://keylime.dev/) (registrar, verifier); TPM 2.0 Library Parts 1-3 | A tampered N2 laptop co-signing; "boot verified" being only N2's own word | `src/attest/tpm2.ts`, `src/attest/deviceAttestation.ts`, `purser-attest` |
+| 8 | Local triage model on the NPU | OpenVINO (Fedora: `openvino`, `python3-openvino`, `libopenvino-intel-npu-plugin`, `intel-npu-driver`, `intel-npu-compiler`) | Dependence on one cloud model for first-pass triage; data leaving the machine | `src/npu.ts`, `purser-npu-triage`, profile `npu-triage` |
+| 9a | Login and run0 with the FIDO2 key and its PIN | [pam-u2f](https://developers.yubico.com/pam-u2f/) | A shoulder-surfed or guessed PIN alone opening the session or root | `etc/pam.d/{greetd,login,polkit-1}`, `purser-u2f-enrol` |
+| 9b | Encrypted backups, key wrapped hybrid | [restic](https://restic.readthedocs.io/); the repository's X-Wing envelope (`src/crypto/pqenc/`) | Loss of the laptop's data; a backup stick that opens without the owner | `src/backup.ts`, `purser-backup.service` |
+| 9c | Firmware panel | fwupd [Host Security ID](https://fwupd.github.io/libfwupdplugin/hsi.html) | Blindness below Secure Boot (Boot Guard, ME, SPI lock, dbx age) | `src/firmware.ts` |
+| 10 | Report a lost laptop | Purser's passkey ceremony | A stolen N2 key or vault key still trusted | `src/notary/revocation.ts`, `purser-lost-check`, `purser-lost-wipe` |
+| 11 | Signed rescue USB | systemd's ParticleOS model (signed UKI, verity /usr) | A broken update or hardware change with no trusted way back | `rescue/`, `src/rescue.ts` |
+| 12 | Platform passkeys | [passkeyd](https://github.com/bjn7/passkeyd) (v1.9.3, Nov 2026); see also [tpm-fido](https://github.com/psanford/tpm-fido), [credentialsd](https://github.com/linux-credentials/credentialsd) | Phishable passwords for the desktop's other web logins | `src/platformPasskey.ts`, profile `platform-passkeys` |
+| 13 | Independent rebuild check | Reproducible Builds; GitHub build provenance | A compromised build machine | `src/rebuild.ts`, `scripts/rebuild-check.sh`, `.github/workflows/purser-os-rebuild.yml` |
+| 14 | App permissions manager | [Flatseal](https://github.com/tchx84/Flatseal); flatpak-override(1), flatpak-metadata(5) | Apps holding more than they need (sockets, devices, folders, portals) | `src/flatpakPerms.ts`, the Security Center |
+
+## 1. DisposableVMs
+
+A file enters only through the inbox (`/var/lib/purser/dispvm/inbox`): `admitInput` refuses a relative path, a symlink,
+anything that resolves outside the inbox or under the vault, the keys, `/home`, `/etc` or `/run/purser`, an unknown type
+(PDF, PNG and JPEG only, by magic bytes) and anything over 32 MiB. A fresh Firecracker microVM (the research sandbox's
+pinned binaries, under the jailer, its own user `purser-dispvm`) boots with exactly three drives: its read-only root,
+the input (read-only) and a fixed-size output device. **No network device, no vsock, no host share**; its kernel is
+built without `VIRTIO_NET`, `VSOCKETS` or `INET`. Inside, `pdftoppm`/`pdftotext` (or ImageMagick for images) render the
+pages; the guest writes only width, height, RGB pixels and UTF-8 text. The host reads those numbers under hard limits
+(`parseOutput`), strips control, bidirectional and zero-width characters from the text, and writes a **new PDF from the
+pixels alone** plus PNGs and the text. The rebuilt PDF is scanned (`activeContent`) and refused if it held any active
+name. The jail is deleted whatever happened. Purser's invoice reading uses this path through `src/ap/pdfText.ts`'s
+`usePdfReader` hook (the reader to install is the DispVM's; see follow-ups). **Tests:** a hostile PDF with a JavaScript
+OpenAction, a link, a launch action, an embedded file and a form comes out with none of them and still readable; the VM
+spec has no network device; every refused path. **ThinkPad only:** the VM itself (KVM).
+
+## 2. The boot TOTP
+
+tpm2-totp is not packaged in Fedora 45, so the same scheme is done with tpm2-tools: a 20-byte secret in TPM NV index
+`0x018094AF` whose **only** read authorisation is TPM2_PolicyPCR over PCRs 0, 2 and 7 (configurable, firmware PCRs only,
+0 and 7 always); no owner or auth read. `run0 purser-totp-enrol` shows the QR code once, checks the code by unsealing
+exactly as the boot does, and shreds the secret. In the initrd, before the disk PIN, `purser-totp-show` puts the code on
+the splash in large digits ("compare with your authenticator app"), or a red "NO BOOT CODE: do not type your PIN" when
+the TPM refuses. **Owner steps:** enrol after the first boot and after every firmware update (PCR 0 changes).
+**Tests:** RFC 6238 vectors, the bash and TS codes agree, the PCR policy digest, and against swtpm: enrol, the code
+matches, the NV index has no owner read, an extended PCR 7 shows no code.
+
+## 3. GrapheneOS-style controls
+
+- **Auto reboot** (Security Center; 6-72 h or off; default 18): "locked" is no active unlocked user session; counted
+  from boot if nobody unlocked since; never during an update install.
+- **Duress PIN** (off by default). At the disk prompt (Purser's initrd password agent, which replaces systemd's Plymouth
+  agent) or the login (PAM `pam_exec`, before `pam_unix`), the duress PIN runs TPM2_Clear: the storage seed changes, so
+  every TPM-sealed key is gone (the vault's, N2's, the systemd credentials, the TOTP, the disk's TPM slot); at the login
+  the sealed-key files in `/usr/lib/purser/duress/targets.conf` are removed too; scope "disk" also erases the LUKS2 key
+  slots. Then it fails like a wrong PIN. **Trade-offs, read before enabling:** destroying data under coercion can be an
+  offence (obstruction, destruction of evidence) in some jurisdictions and can provoke a coercer; a forensic examiner may
+  see that a wipe happened (a cleared TPM, missing files), and the record of a duress PIN exists (a salted SHA-256 in
+  `/etc/purser/duress` and a TPM NV index, which also reveals that one is set; guessing it offline yields only the duress
+  PIN). The data stays readable with the owner's split recovery key in "vault" scope. Without Plymouth (a console
+  fallback), the disk prompt is systemd's console agent and does not check it.
+- **Per-app network:** a Flatpak override `shared=!network;` for every app unless allowed (Lockdown: all), and an nftables
+  table rejecting the sockets of any denied app's cgroup (`app-flatpak-<id>-*.scope`), synced every 5 s; the override is
+  the primary control, the kernel set the backstop.
+- **hardened_malloc** (GrapheneOS, tag 2026113000, commit `c5b1ae0b…`) built in the image and preloaded by
+  `/etc/ld.so.preload` (made by tmpfiles at boot, so the build never runs with it), with `vm.max_map_count = 1048576`.
+  Statically linked programs (Firecracker) are unaffected. **ThinkPad only:** compatibility of every program with it.
+
+## 4. Lockdown Mode
+
+On (one click): Chromium's `DefaultJavaScriptJitSetting: 2` (no JIT, so no WebAssembly), `AlwaysOpenPdfExternally`
+(previews go to the DisposableVM; `/etc/purser/lockdown.conf` says `PREVIEWS=dispvm`, `KNOWN_ONLY=1` for the apps), the
+device APIs and downloads off; USBGuard rejects every hot-plugged device except the enrolled security keys (so Lockdown
+can still be turned off); `usb.allow_once` and firmware installs are refused; the optional egress users
+(`purser-fetch`, the secure browser and their proxies, the sandbox proxy) get nothing out; the optional services are
+masked for this boot; every app loses its network. Off needs the PIN and the key.
+
+## 5. secureblue, merged
+
+Kernel arguments from secureblue's "standard" list that `mkosi.conf` did not already set (Intel only; `loglevel` and
+`rd.emergency` keep Purser's values), plus `bdev_allow_write_mounted=0` and `oops=panic` from its "unstable" list;
+`nosmt=force` is not adopted (it halves the cores; `mitigations=auto,nosmt` already disables SMT where needed). Sysctls:
+only those not in `90-purser.conf` (the test holds the two files to no common key; Purser's `ptrace_scope = 2` stays).
+User namespaces: secureblue confines them with SELinux; Purser OS, until SELinux enforces, denies them to every system
+service (`RestrictNamespaces=~user` type-wide) and allows them for the user manager (Flatpak), the browser and the
+greeter. **Trivalent** is not in Fedora's repositories (secureblue's own), so it is not adopted; Lockdown carries the
+policies that matter for this kiosk. Services secureblue disables (cups, geoclue, passim, avahi, ModemManager…) are
+disabled by preset; sshd is left to the remote-admin profile.
+
+## 6. TUF-style freshness
+
+Each release gets `timestamp.json`: version (only rises), expiry (at most 31 days), the release, SHA256SUMS's hash and
+length; signed twice: SLH-DSA-SHA2-192s by the existing release key under its own context
+`purser.appliance-timestamp/v1`, and Ed25519 + ML-DSA-65 by the timestamp key (the scheme of Purser OS's signed bundles).
+`purser-update-verify` step 6 refuses a missing, expired, too-long, rolled-back (lower version, or same version with
+other content), wrongly signed or mismatching timestamp; the update check fetches it and the Updates centre shows the
+freshness. **Owner steps:** `purser-hardening timestamp-keygen` once on the offline machine, commit the public file as
+`appliance/pins/appliance-timestamp-keys.json`; per release and at least every 31 days, `timestamp-sign` offline.
+
+## 7. Remote attestation
+
+`src/attest/tpm2.ts` parses TPMS_ATTEST, TPMT_PUBLIC and TPMT_SIGNATURE, verifies the AK's signature, our nonce, and the
+PCR digest; `makeCredential` does TPM2_MakeCredential in software (KDFa, AES-CFB, OAEP "IDENTITY") so the AK is bound to
+the EK, whose certificate must chain to a pinned manufacturer root. The policy pins the AK's Name, firmware PCRs 0/2/7,
+and PCR 11 by the **signed PCR policy digests of the blessed releases** (systemd-measure's `.pcrs`), plus an optional IMA
+allowlist (replayed into PCR 10). `mayCoSign` is N1's rule: a passing attestation younger than `max_age_seconds`, from a
+laptop not reported lost. **Tests:** a quote recorded from swtpm (fixtures) and every refusal; with swtpm installed, live
+credential activation for the right AK and not for another. **Follow-up:** N1's link handshake calling it.
+
+## 8. The local model
+
+Fedora 45 packages OpenVINO with the NPU plugin and the NPU user-space driver; OpenVINO GenAI is not packaged, so the
+model is a small sequence classifier (OpenVINO IR + WordPiece vocab), pinned by SHA-256, run by `purser-npu-triage`
+(socket-activated, user `purser-ai`, no network, the NPU device only) on the NPU when OpenVINO lists one, else the CPU.
+Its answer is three scores, zod-parsed into advice; it never reaches a command, a setting or an approval. No model is
+committed: the runner answers `no_model` until the owner installs one and pins its hash.
+
+## 9. Login, backups, firmware
+
+- greetd, the console login and polkit (run0): faillock, the duress check (login only), the account PIN, then for an
+  enrolled person (`run0 purser-u2f-enrol <user>`, group `purser-u2f`) pam_u2f with `pinverification=1 userpresence=1`.
+- restic to the backup stick; its password a TPM-sealed systemd credential, and wrapped with X-Wing to the owner's
+  recipient key beside the repository (restore path). Never on a command line. **Owner steps:** put the recipient
+  public key at `/etc/purser/backup-recipient.pub`; `systemd-creds encrypt --with-key=tpm2 --name=purser-backup.password`
+  of `purser-hardening backup-password`.
+- Firmware panel from `fwupdmgr security --json` and `get-devices --json`: Boot Guard (enabled, verified, ACM, policy,
+  OTP), ME version and modes, SPI lock, Secure Boot, dbx version and age; cabinet files from a stick, installed with PIN +
+  key. **ThinkPad only:** every value.
+
+## 10. A lost or stolen laptop
+
+The owner signs a `purser/device-lost/v1` report with their passkey (challenge SHA-256("purser/approve/v1" || hash),
+hash = SHA-256("purser/device-lost/v1" || 0 || JCS(report))). N1, N3 and Purser Cloud each verify it
+(`acceptLostReport`) and log the revocations: N2's notary key and the vault's approval keys. `countedWithRevocations`
+then drops a revoked key's co-signature from the quorum, and `mayCoSign` refuses the laptop. If the laptop boots online
+and receives the report over its N2 link, `purser-lost-check` verifies it with the owner's pinned passkeys and runs
+`purser-lost-wipe` (TPM2_Clear and the sealed-key files). **Follow-ups:** the Cloud/phone page and the N1/N3 key-log
+endpoints that call it; N1 delivering the report over the link.
+
+## 11. The rescue USB
+
+`appliance/hardening/rescue/`: Fedora 45, ESP + signed UKI + verity-signed `/usr`, no network drivers, `purser-rescue`
+with `check`, `rollback` (marks the newest UKI bad, `+0`, so systemd-boot starts the previous slot; the version floor is
+not lowered), `export-logs` and `re-enrol` (a new TPM2+PIN slot under the signed PCR 11 policy after a hardware change).
+It holds no key: the recovery key is typed when needed. **Write and verify:** `sudo build-rescue.sh --keys <dir>`;
+offline `purser-hardening rescue-sign`; before `dd`, `purser-hardening rescue-verify --sums SHA256SUMS --sig
+SHA256SUMS.rescue.sig --key appliance/pins/appliance-release-key.pub`. Its context `purser.appliance-rescue/v1` means a
+rescue signature never passes as a release, nor the other way (tested).
+
+## 12. Platform passkeys
+
+passkeyd (pinned v1.9.3, built from source in profile `platform-passkeys`) presents a TPM-backed FIDO2 authenticator over
+uhid; Purser OS configures it TPM-only, user verification always (PAM: a fingerprint when a reader and a finger exist,
+else the account PIN), and refuses to start it otherwise (`passkeyd-check`). tpm-fido is U2F-only and unmaintained since
+2023; credentialsd is an API proposal whose TPM authenticator is not there yet. Purser's own origin keeps the PQ key host's
+hybrid ML-DSA leg; a passkeyd credential is not an enrolled approval passkey, so it approves nothing. **ThinkPad only:**
+the build and the browser flow; not run here.
+
+## 13. The independent rebuild
+
+`rebuild-check.sh` verifies the release's signature, rebuilds its source commit with the rebuilder's own signing keys and
+the owner's published public certificates, and compares file by file: the `/usr` partition, its verity root hash and the
+manifest must match; signed artifacts (UKIs, the verity signature, the full disk image) are expected to differ and are
+listed. The manual workflow `purser-os-rebuild.yml` attests SHA256SUMS only when that holds; the Updates centre shows
+"independently rebuilt: yes" only for an attestation from that workflow's identity. **Honest status:** no build has been
+compared yet (no KVM or keys here); appliance/SUPPLY-CHAIN.md lists what may still differ (signing times, the rpm
+database, the initrd's cpio).
+
+## 14. App permissions
+
+For each Flatpak app: what it asks for (`flatpak info --show-permissions`), the owner's overrides, and what results:
+network, IPC, sockets, devices, folders (none/ro/rw/create) and bus names. Revoking is one click, granting needs the PIN
+and the key; the override is Flatpak's own keyfile in `/var/lib/flatpak/overrides/`.
+
+## Follow-ups (not done on this branch)
+
+- Wire N1's link handshake and Purser Cloud to `attestDevice`/`mayCoSign`, and the lost-report page and key-log
+  endpoints to `acceptLostReport`; N1 forwarding the report to the laptop.
+- Install the DispVM PDF reader with `usePdfReader` in whichever appliance process reads invoices (the workstation's
+  apps); a `dispvmPdfReader` adapter around `convert`.
+- Run every image-level item on the ThinkPad: the DispVM boot, the initrd agent and TOTP panel, hardened_malloc
+  compatibility, passkeyd, the rescue image, a first reproducibility comparison.
+- SELinux enforcing (purser-os-next.md #9) to replace the systemd-only userns policy with secureblue's.
+- The PAM stacks replace greetd's, login's and polkit-1's: the workstation branch must not ship its own copies.

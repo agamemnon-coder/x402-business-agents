@@ -101,7 +101,7 @@ for p in "$@"; do
     case "$p" in
         ai-reader) want node-linux/ai-reader "§5" "the optional local AI reader (Intel NPU)" ;;
         research-sandbox) want appliance/research-sandbox/host/proxy.ts "§7" "the research sandbox's host tools" ;;
-        remote-admin) ;;
+        remote-admin | npu-triage | platform-passkeys) ;;
         *) die "unknown profile $p" ;;
     esac
 done

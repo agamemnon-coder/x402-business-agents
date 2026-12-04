@@ -34,7 +34,7 @@ while [ $# -gt 0 ]; do
 done
 [ "$(id -u)" = 0 ] || die "run as root (mkosi needs loop devices and to own the image's files)"
 for p in "${profiles[@]}"; do
-    case "$p" in research-sandbox|ai-reader|remote-admin) ;; *) die "unknown profile $p" ;; esac
+    case "$p" in research-sandbox|ai-reader|remote-admin|npu-triage|platform-passkeys) ;; *) die "unknown profile $p" ;; esac
 done
 
 # 1. The builder is the pinned one.
@@ -113,6 +113,9 @@ fi
 [ -f "$release_pub" ] || die "appliance/pins/appliance-release-key.pub is missing: make the release key first (appliance/KEYS.md, part 2)"
 (cd "$REPO_DIR" && node scripts/appliance-pq-sign.ts spki --key "$release_pub") >"$INPUTS_DIR/appliance-release-key.pem"
 "$APPLIANCE_DIR/scripts/prepare-artifacts.sh" "$keys" "${profiles[@]}"
+# Purser OS hardening (appliance/hardening/): hardened_malloc, the DisposableVM image, its bundle and timestamp keys.
+"$APPLIANCE_DIR/hardening/scripts/build-inputs.sh"
+"$APPLIANCE_DIR/hardening/scripts/prepare.sh" "$keys" "$dev"
 for p in "${profiles[@]}"; do
     # The sandbox's VM image: its own mkosi build from the same pinned composes (research-sandbox/vm/).
     [ "$p" = research-sandbox ] && "$APPLIANCE_DIR/research-sandbox/vm/build-vm.sh"

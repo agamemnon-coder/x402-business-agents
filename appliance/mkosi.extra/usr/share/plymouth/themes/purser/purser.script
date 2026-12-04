@@ -83,7 +83,31 @@ STATE["update-blessed"] = "msg-update-blessed.png";
 STATE["shutdown"] = "msg-shutdown.png";
 STATE["reboot"] = "msg-reboot.png";
 
+# The boot code (appliance/hardening, purser-totp-show; anti-evil-maid): "purser-totp:123 456" in large digits near
+# the top, with the instruction to compare; "purser-totp:none" in red: the TPM refused, so do not type the PIN.
+totp = Sprite();
+totp.SetZ(6);
+totp_note = Sprite();
+totp_note.SetZ(6);
+fun show_totp(code) {
+  if (code == "none") {
+    totp.SetImage(Image.Text("NO BOOT CODE", 0.97, 0.44, 0.44, 1, "Inter Bold 40"));
+    totp_note.SetImage(Image.Text("De TPM weigert: typ uw pincode NIET  ·  The TPM refused: do NOT type your PIN", 0.97, 0.44, 0.44, 1, "Inter 15"));
+  } else {
+    totp.SetImage(Image.Text(code, 0.93, 0.95, 0.99, 1, "Inter Bold 56"));
+    totp_note.SetImage(Image.Text("Vergelijk met uw app  ·  Compare with your authenticator app", 0.64, 0.68, 0.77, 1, "Inter 15"));
+  }
+  center(totp, cx, Y0 + 90 * 2 * k);
+  center(totp_note, cx, Y0 + 130 * 2 * k);
+  totp.SetOpacity(1);
+  totp_note.SetOpacity(1);
+}
+
 fun message_callback(text) {
+  if (text.SubString(0, 12) == "purser-totp:") {
+    show_totp(text.SubString(12, 20));
+    return;
+  }
   if (text.SubString(0, 7) == "purser:") {
     key = text.SubString(7, 40);
     if (STATE[key]) {

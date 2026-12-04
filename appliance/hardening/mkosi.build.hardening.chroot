@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# appliance/hardening's build step (inside the image's chroot, no network). Its inputs were fetched and checked by
+# appliance/hardening/scripts/build-inputs.sh and bundled by appliance/hardening/scripts/prepare.sh.
+set -euo pipefail
+src="$SRCDIR/purser"
+inputs="$src/appliance/.inputs"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# --- hardened_malloc (GrapheneOS), the default variant, preloaded by /etc/ld.so.preload (tmpfiles) -------------------
+# shellcheck disable=SC1091
+. <(grep -E '^HARDENED_MALLOC_(TAG|COMMIT)=[0-9a-f]+$' "$src/appliance/hardening/pins.env")
+hm="$inputs/hardened_malloc"
+[ "$(git -C "$hm" rev-parse HEAD)" = "$HARDENED_MALLOC_COMMIT" ] || { echo "purser-appliance: REFUSED: hardened_malloc is not at $HARDENED_MALLOC_COMMIT" >&2; exit 1; }
+cp -r "$hm" "$work/hm"
+make -C "$work/hm" -j"$(nproc)" VARIANT=default CC=gcc >/dev/null
+install -D -m 0755 "$work/hm/out/libhardened_malloc.so" "$DESTDIR/usr/lib64/libhardened_malloc.so"
+
+# --- The hardening program and the Security Center's page ------------------------------------------------------------
+h="$inputs/hardening"
+[ -s "$h/purser-hardening.cjs" ] || { echo "purser-appliance: REFUSED: purser-hardening.cjs is missing: run appliance/hardening/scripts/prepare.sh" >&2; exit 1; }
+install -D -m 0644 "$h/purser-hardening.cjs" "$DESTDIR/usr/lib/purser/hardening/purser-hardening.cjs"
+# The timestamp keys the device trusts (TUF freshness): the owner's, made in the key ceremony (KEYS.md).
+install -D -m 0644 "$h/appliance-timestamp-keys.json" "$DESTDIR/usr/lib/purser/appliance-timestamp-keys.json"
+
+# --- The DisposableVM: Firecracker and the jailer (the research sandbox's pinned release), its kernel and root image --
+# shellcheck source=/dev/null
+. "$src/appliance/pins/inputs.env"
+fcdir="$inputs/firecracker"
+echo "$FIRECRACKER_BIN_SHA256  $fcdir/firecracker-$FIRECRACKER_VERSION-x86_64" | sha256sum -c --quiet
+echo "$JAILER_BIN_SHA256  $fcdir/jailer-$FIRECRACKER_VERSION-x86_64" | sha256sum -c --quiet
+install -D -m 0755 "$fcdir/firecracker-$FIRECRACKER_VERSION-x86_64" "$DESTDIR/usr/lib/purser/dispvm/bin/firecracker"
+install -D -m 0755 "$fcdir/jailer-$FIRECRACKER_VERSION-x86_64" "$DESTDIR/usr/lib/purser/dispvm/bin/jailer"
+for f in vmlinux rootfs.erofs dispvm-manifest.json; do
+    [ -s "$inputs/dispvm/$f" ] || { echo "purser-appliance: REFUSED: DispVM $f missing: run appliance/hardening/scripts/build-inputs.sh" >&2; exit 1; }
+    install -D -m 0644 "$inputs/dispvm/$f" "$DESTDIR/usr/lib/purser/dispvm/vm/$f"
+done
+
+# --- passkeyd (profile platform-passkeys): built from the pinned commit, offline, with its vendored crates -----------
+case ",${PROFILES:-}," in
+*,platform-passkeys,*)
+    . <(grep -E '^PASSKEYD_COMMIT=[0-9a-f]+$' "$src/appliance/hardening/pins.env")
+    [ "$(git -C "$inputs/passkeyd" rev-parse HEAD)" = "$PASSKEYD_COMMIT" ] || { echo "purser-appliance: REFUSED: passkeyd is not at $PASSKEYD_COMMIT" >&2; exit 1; }
+    cp -r "$inputs/passkeyd" "$work/passkeyd"
+    (cd "$work/passkeyd" && CARGO_HOME="$work/cargo-home" cargo build --release --locked --offline --config cargo-vendor.toml \
+        --config "build.rustflags=['--remap-path-prefix=$work=/build']")
+    install -D -m 0755 "$work/passkeyd/target/release/passkeyd" "$DESTDIR/usr/bin/passkeyd"
+    # Its prompts (passkeyd.conf's FRONT_* defaults: /usr/lib/passkeyd/passkeyd-ice-*).
+    install -d "$DESTDIR/usr/lib/passkeyd"
+    find "$work/passkeyd/target/release" -maxdepth 1 -type f -name 'passkeyd-*' -perm -u+x -exec install -m 0755 -t "$DESTDIR/usr/lib/passkeyd" {} +
+    ;;
+esac

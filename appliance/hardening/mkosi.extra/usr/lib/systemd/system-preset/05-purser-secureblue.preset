@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+# Services secureblue disables and masks by default (https://secureblue.dev/features, "Attack surface reduction":
+# cups, geoclue, passim and others), for any that a package pulls into Purser OS. Read before 10-purser.preset.
+# sshd is not here: the remote-admin profile manages it, and the kernel argument systemd.ssh_auto=no stops systemd's
+# own socket-activated SSH (systemd-ssh-generator).
+disable cups.service
+disable cups.socket
+disable cups.path
+disable cups-browsed.service
+disable geoclue.service
+disable passim.service
+disable avahi-daemon.service
+disable avahi-daemon.socket
+disable ModemManager.service
+disable bluetooth.service
+disable abrtd.service
+disable abrt-journal-core.service
+disable rpcbind.service
+disable rpcbind.socket
+disable nfs-client.target
+disable sssd.service
+disable sssd-kcm.socket
+disable kdump.service
+disable systemd-homed.service
+# Purser OS hardening's own units.
+enable purser-hardening-apply.service
+enable purser-auto-reboot.timer
+enable purser-appnet-sync.timer
+enable purser-lost-check.path
