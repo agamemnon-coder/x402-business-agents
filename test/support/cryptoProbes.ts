@@ -28,6 +28,10 @@ import type { Kek, KekContext } from "../../src/crypto/kek/kek.js";
 import { generateRecipient } from "../../src/crypto/pqenc/keys.js";
 import { openWithLocalKey, openWithRecipient, sealToRecipient, sealWithLocalKey } from "../../src/crypto/pqenc/envelope.js";
 import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, resolveSuite } from "../../src/crypto/pqenc/suites.js";
+import { issueAttestation, verifyAttestation } from "../../src/ap2/attestation.js";
+import { publicKeyOf } from "../../src/ap2/sign.js";
+import { newHybridKeyText } from "../../src/policy/agentIdentity.js";
+import { SUITE_ED25519, SUITE_HYBRID_65, SUITE_HYBRID_87, type AgentSuite } from "../../src/crypto/agentIdentitySuite.js";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { PqAuthenticator, type PqAlg } from "./pqAuthenticator.js";
 import { PSI_SUITE } from "../../src/fraudintel/suite.js";
@@ -222,6 +226,19 @@ const psi = async (): Promise<ProbeResult> => {
   }
 };
 
+/** An agent's capability statement (src/ap2/attestation.ts), its issuer's key and its agent's key both of `suite`. */
+const attestation = (suite: AgentSuite) => async (): Promise<ProbeResult> => {
+  const tenant = "ten_probe";
+  const keyOf = (agent: string) => suite === SUITE_ED25519
+    ? generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }).toString()
+    : newHybridKeyText({ tenant, agent, level: suite === SUITE_HYBRID_87 ? "ml-dsa-87" : "ml-dsa-65" });
+  const issuerText = keyOf("company:issuer"), agentText = keyOf("ap:payer");
+  const now = new Date("2026-12-04T09:00:00Z");
+  const signed = issueAttestation({ issuerKeyText: issuerText, tenant, agent: "payer", agentKey: publicKeyOf(agentText, { tenant, agent: "ap:payer" }), codeDigest: `sha256:${"a".repeat(64)}`, now, ttlMs: 3600_000, nonce: "probe-nonce-0123456789" });
+  const v = verifyAttestation(signed, { tenant, issuers: [publicKeyOf(issuerText, { tenant, agent: "company:issuer" })], requireHybrid: false, now });
+  return v.ok ? { ok: true, reason: "verified" } : { ok: false, reason: v.why };
+};
+
 export const PROBES: Probe[] = [
   ...([-50, -49, -48] as const).flatMap((alg): Probe[] => [
     { scheme: `passkey-alg:${alg}`, where: "src/passkey/storedSignature.ts (the execution guard's re-check)", genuine: true, needs: ["challenge-version:v1"], run: stored(() => mlDsa(alg), challengeFor) },
@@ -252,6 +269,9 @@ export const PROBES: Probe[] = [
   { scheme: `pq-encryption-suite:${SUITE_LOCAL}`, where: "src/crypto/pqenc/ (a ledger backup under the owner's key)", genuine: true, run: pqenc(SUITE_LOCAL) },
   { scheme: `pq-encryption-suite:${SUITE_TWO_FAMILY}`, where: "src/crypto/pqenc/ (the two-family archive suite)", genuine: false, committedOff: true, run: pqenc(SUITE_TWO_FAMILY) },
   { scheme: `psi-suite:${PSI_SUITE}`, where: "src/fraudintel/ (a contribution and a check, client, evaluator and store)", genuine: true, needs: [`pq-encryption-suite:${SUITE_X_WING}`], run: psi },
+  { scheme: `agent-suite:${SUITE_HYBRID_65}`, where: "src/ap2/attestation.ts (an agent's capability statement)", genuine: true, run: attestation(SUITE_HYBRID_65) },
+  { scheme: `agent-suite:${SUITE_HYBRID_87}`, where: "src/ap2/attestation.ts (an agent's capability statement)", genuine: true, run: attestation(SUITE_HYBRID_87) },
+  { scheme: `agent-suite:${SUITE_ED25519}`, where: "src/ap2/attestation.ts (an agent's capability statement, classical only)", genuine: true, run: attestation(SUITE_ED25519) },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */

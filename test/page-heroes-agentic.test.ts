@@ -2,7 +2,8 @@
 // scripts/page-heroes/agentic.ts. This file holds that the files are what the generator draws, that the page opens
 // with the header and picture it builds, that the pictures keep the kit's rules, that every badge and jump link leads
 // somewhere real, and that every name and number in the picture and the badges is the code's or a record's, the
-// things labelled planned included (no AP2 code, the portable mandate on the roadmap, Visa ICC access not granted).
+// things labelled planned included (AP2's wire format: its mandates are built in Purser's shape, not as SD-JWT; the
+// portable mandate on the roadmap; Visa ICC access not granted).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -134,12 +135,14 @@ describe("what the picture and the badges state is the code's and the records'",
     expect(drill.summary.failed).toBe(0);
   });
 
-  it("what is labelled planned is not built: no AP2 code, the portable mandate on the roadmap, Visa ICC not granted", () => {
-    expect(FACTS.planned).toEqual(["AP2", "Portable mandate", "Visa ICC direct"]);
+  it("what is labelled planned is not built: AP2's wire format, the portable mandate on the roadmap, Visa ICC not granted", () => {
+    expect(FACTS.planned).toEqual(["AP2 wire format", "Portable mandate", "Visa ICC direct"]);
     const walk = (d: string): string[] => readdirSync(new URL(d, ROOT), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(`${d}${e.name}/`) : e.name.endsWith(".ts") ? [`${d}${e.name}`] : []);
+    // AP2 is named only where its mandates are built in Purser's shape (src/ap2/, the guard and the bundle that carry
+    // them) and in the reading aid of /try/negotiate; nothing sends or reads AP2's SD-JWT wire format.
     const ap2 = ["src/", "cloud/src/", "worker/src/"].flatMap(walk).filter((f) => /\bAP2\b/.test(read(f)));
-    // The one mention is the reading aid in /try/negotiate, which says it is not AP2.
-    expect(ap2).toEqual(["src/negotiate/offers.ts"]);
+    expect(ap2.filter((f) => !f.startsWith("src/ap2/"))).toEqual(["src/cli/ap2.ts", "src/cli/verifyBundle.ts", "src/config/cryptoAgility.ts", "src/crypto/agentIdentitySuite.ts", "src/db/open.ts", "src/engine/proofBundle.ts", "src/negotiate/offers.ts", "src/payouts/plan.ts", "src/policy/approvals.ts", "src/policy/loosens.ts", "src/policy/rules.ts", "src/proof/bundle.ts", "src/proof/bundleNode.ts"]);
+    expect(read("src/ap2/mandates.ts")).toContain("Not AP2's wire format: the mandates are not SD-JWTs");
     expect(read("src/negotiate/offers.ts")).toContain("not AP2-compatible");
     const roadmap = read("docs/roadmap-v2.md");
     expect(roadmap).toContain("Portable agent mandates");
