@@ -6,9 +6,9 @@
 //   NOTARY_ENROL_DELAY_HOURS   how long a signed enrolment change waits before it counts (default 24)
 //   NOTARY_RATE_PER_CLIENT, NOTARY_RATE_TOTAL   requests per minute (default 30 and 300)
 //   NOTARY_KEYS_DIR            where the two key files are, if not in NOTARY_DATA_DIR
-//   NOTARY_LINK_LISTEN         host:port: also be the hub of the notary link (notary/src/linkHub.ts), e.g. 0.0.0.0:7443,
+//   NOTARY_DIALOUT_LISTEN         host:port: also be the hub of the notary link (notary/src/dialoutHub.ts), e.g. 0.0.0.0:7443,
 //                              for notaries that dial out (N2 on the ThinkPad); their routes appear under /peer/<name>/
-//   NOTARY_LINK_PEERS          name=<SHA-256 of that notary's public keys>, comma-separated (required with the above)
+//   NOTARY_DIALOUT_PEERS          name=<SHA-256 of that notary's public keys>, comma-separated (required with the above)
 //
 // At every start it prints its public keys (one JSON line, event "notary.public_keys"): the owner compares them and pins
 // them in Purser. The first start makes the key pair (event "notary.keys_created"). Logs are JSON lines on stdout.
@@ -16,8 +16,8 @@
 import { cosign, cosignatureVerifies } from "./cosign.js";
 import { notaryServer, type Log, type Relay } from "./http.js";
 import { defaultDataDir, loadOrCreateKeys, publicKeys } from "./keys.js";
-import { keySha256 } from "./link.js";
-import { parsePeers, startLinkHub, type LinkHub } from "./linkHub.js";
+import { keySha256 } from "./dialout.js";
+import { parsePeers, startLinkHub, type LinkHub } from "./dialoutHub.js";
 import { NotaryStore } from "./store.js";
 
 const env = process.env;
@@ -35,10 +35,10 @@ log({ ts: new Date().toISOString(), level: "info", event: "notary.public_keys", 
 const store = new NotaryStore(dir);
 const deps = { keys, store, now: () => new Date(), enrolDelayMs: num(env.NOTARY_ENROL_DELAY_HOURS, 24) * 3_600_000 };
 let hub: LinkHub | undefined;
-if (env.NOTARY_LINK_LISTEN) {
-  const m = /^(.+):(\d{1,5})$/.exec(env.NOTARY_LINK_LISTEN);
-  if (!m) throw new Error("NOTARY_LINK_LISTEN is host:port");
-  hub = await startLinkHub({ keys, listen: { host: m[1]!.replace(/^\[|\]$/g, ""), port: Number(m[2]) }, peers: parsePeers(env.NOTARY_LINK_PEERS ?? ""), log });
+if (env.NOTARY_DIALOUT_LISTEN) {
+  const m = /^(.+):(\d{1,5})$/.exec(env.NOTARY_DIALOUT_LISTEN);
+  if (!m) throw new Error("NOTARY_DIALOUT_LISTEN is host:port");
+  hub = await startLinkHub({ keys, listen: { host: m[1]!.replace(/^\[|\]$/g, ""), port: Number(m[2]) }, peers: parsePeers(env.NOTARY_DIALOUT_PEERS ?? ""), log });
 }
 const relay: Relay | undefined = hub?.relay;
 const server = notaryServer(deps, {

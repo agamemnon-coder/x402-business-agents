@@ -185,11 +185,11 @@ names N1, that is an outage, never a loosening: tier B then pays through N2 only
 out of the policy is a new policy version the CFO signs.
 
 **N1 is also N2's hub.** N2 on the ThinkPad dials out to N1 and answers over that one connection, so nothing on the
-laptop listens and no tunnel is needed ([linux-node.md, "Notary N2 on Purser OS: the outbound
-link"](../../docs/security/linux-node.md#notary-n2-on-purser-os-the-outbound-link)). Once N2 has printed its
+laptop listens and no tunnel is needed ([linux-node.md, "Notary N2 on Purser OS: the outbound (dial-out)
+link"](../../docs/security/linux-node.md#notary-n2-on-purser-os-the-outbound-dial-out-link)). Once N2 has printed its
 `key_sha256` (step 5.5), run this script again with `-LinkPeerN2 <that key_sha256>`: the notary service then also
 listens on TCP 7443 (TLS 1.3, X25519MLKEM768 only, N2's pinned hybrid key), the firewall opens that port, and N2's
-routes appear at `https://notary1.<domain>/peer/n2/`. It prints N1's own `key_sha256` (`node dist\cli.js link-key`),
+routes appear at `https://notary1.<domain>/peer/n2/`. It prints N1's own `key_sha256` (`node dist\cli.js dialout-key`),
 which N2 pins. The WireGuard + Rosenpass tunnel (`purser-tunnel`) is still not set up on N1 (Rosenpass has no Windows
 peer): the approver's browser on the appliance has no way out until it is, or until the firewall allows it directly
 (see "Still open" in step 5).

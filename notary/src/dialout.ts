@@ -1,5 +1,5 @@
 // The notary link: how a notary that cannot be reached from the internet (N2, on the owner's ThinkPad behind home NAT)
-// still answers. The notary DIALS OUT to a hub (N1's notary process, notary/src/linkHub.ts) and keeps one long-lived
+// still answers. The notary DIALS OUT to a hub (N1's notary process, notary/src/dialoutHub.ts) and keeps one long-lived
 // connection open; the hub relays requests for that notary over it and carries the answers back. Nothing on the
 // notary's machine listens. docs/security/linux-node.md, "Notary N2: the outbound link".
 //
@@ -16,10 +16,10 @@
 // Handshake (both ends at once, after TLS): each sends hello {role, nonce, its public keys}; each checks the peer's
 // role is the other one and the SHA-256 of the peer's public keys is the pinned one, then sends auth = both signatures
 // over
-//   "purser.notary/link/v1" ‖ 0x00 ‖ role ‖ 0x00 ‖ exporter (32) ‖ hub nonce (32) ‖ notary nonce (32)
+//   "purser.notary/dial-out/v1" ‖ 0x00 ‖ role ‖ 0x00 ‖ exporter (32) ‖ hub nonce (32) ‖ notary nonce (32)
 //                         ‖ SHA-256(hub keys) (32) ‖ SHA-256(notary keys) (32)
 // with its own role (so an end's signature can never be reflected back as the other's), ML-DSA-65 under the context
-// string "purser.notary/link/v1". The context differs from the co-signature's and the policy receipt's
+// string "purser.notary/dial-out/v1". The context differs from the co-signature's and the policy receipt's
 // (notary/src/cosign.ts), so a link signature can never pass for either.
 //
 // After the handshake: the hub sends req {id, method, path, body, client}; ids start at 1 and only go up (a repeated
@@ -31,14 +31,16 @@ import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { z } from "zod";
 import type { NotaryKeys } from "./keys.js";
 
-export const LINK_CONTEXT = "purser.notary/link/v1";
+export const LINK_CONTEXT = "purser.notary/dial-out/v1";
 /** The TLS exporter label (RFC 8446 7.5): the link's 32 bytes of channel binding. */
-export const EXPORTER_LABEL = "EXPORTER-purser-notary-link-v1";
+export const EXPORTER_LABEL = "EXPORTER-purser-notary-dial-out-v1";
 /** The only TLS 1.3 key exchange group offered by either end. */
 export const TLS_GROUP = "X25519MLKEM768";
 export const MAX_FRAME = 1024 * 1024;
-/** The paths a hub may relay: the notary's own HTTP routes (notary/src/http.ts), nothing else. */
-export const RELAY_PATHS = ["/healthz", "/v1/keys", "/v1/notarize", "/v1/enrol"] as const;
+/** The paths a hub may relay: the notary's own HTTP routes (notary/src/http.ts), nothing else. /v1/link and
+ * /v1/link-key are the post-quantum end-to-end link's (HPKE to the notary's own key, branch pq-phase3): relayed as they
+ * are, so the hub carries a sealed body it cannot read; a notary without that link answers them 404. */
+export const RELAY_PATHS = ["/healthz", "/v1/keys", "/v1/notarize", "/v1/enrol", "/v1/link", "/v1/link-key"] as const;
 export type Role = "hub" | "notary";
 
 const enc = new TextEncoder();

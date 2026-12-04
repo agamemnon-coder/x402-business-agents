@@ -77,7 +77,7 @@ node-linux/install.sh --destdir <DESTDIR> --builddir <dir> --cargo-config <file>
 - `notary-n2 --configure-link <hub IP> <port> <hub key_sha256>` writes `/etc/purser/notary-link.conf` and the unit's
   `IPAddressAllow=` drop-in; `--public` and `--console <enrol|show|keys …>` use the sealed keys.
 - `purser-notary-n2.service` (User=`purser-notary`; **listens nowhere**: `SocketBindDeny=any`; dials its hub,
-  notary/src/link.ts) and `purser-witness.service` (User=`purser-witness`, 127.0.0.1:8441 only, starts once
+  notary/src/dialout.ts) and `purser-witness.service` (User=`purser-witness`, 127.0.0.1:8441 only, starts once
   `/etc/purser/witness.env` exists), both `WantedBy=multi-user.target`.
 - While this machine is off, or booted into Windows in dual-boot mode, N2 does not answer: the quorum must not need it
   (docs/security/appliance.md, "Availability").

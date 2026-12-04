@@ -18,9 +18,9 @@
 # It never asks for or writes a secret: the notary makes its own key pair on first start, inside the data folder.
 #
 # With -LinkPeerN2 <N2's key_sha256> (64 hex, printed by the ThinkPad's notary-n2 --init), the notary is also the hub
-# of the notary link (notary/src/link.ts): it accepts N2's outbound connection on TCP -LinkPort (default 7443; TLS 1.3,
+# of the notary link (notary/src/dialout.ts): it accepts N2's outbound connection on TCP -LinkPort (default 7443; TLS 1.3,
 # X25519MLKEM768 only, N2 proven by that pinned key) and serves N2's routes at https://<Domain>/peer/n2/. The firewall
-# then also opens that port. N2's pin of this hub: node dist\cli.js link-key (printed at the end).
+# then also opens that port. N2's pin of this hub: node dist\cli.js dialout-key (printed at the end).
 
 [CmdletBinding()]
 param(
@@ -156,7 +156,7 @@ try {
 # 3. The services (WinSW 2: one executable per service, its XML beside it; logs rolled by size, 10 files of 10 MB).
 $linkEnv = ""
 if ($LinkPeerN2) {
-  $linkEnv = "<env name=""NOTARY_LINK_LISTEN"" value=""0.0.0.0:$LinkPort"" />`r`n  <env name=""NOTARY_LINK_PEERS"" value=""n2=$LinkPeerN2"" />"
+  $linkEnv = "<env name=""NOTARY_DIALOUT_LISTEN"" value=""0.0.0.0:$LinkPort"" />`r`n  <env name=""NOTARY_DIALOUT_PEERS"" value=""n2=$LinkPeerN2"" />"
 }
 $notaryXml = @"
 <service>
@@ -243,6 +243,6 @@ $env:NOTARY_DATA_DIR = $DataDir
 & $Node (Join-Path $AppDir "dist\cli.js") keys
 if ($LinkPeerN2) {
   Write-Host "Notary link hub on TCP $LinkPort for N2 ($($LinkPeerN2.Substring(0, 16))...). N2 pins this hub's key_sha256:"
-  & $Node (Join-Path $AppDir "dist\cli.js") link-key
+  & $Node (Join-Path $AppDir "dist\cli.js") dialout-key
 }
 Write-Host "Next: back the key files up (docs/security/approval-notary.md, key backup), then enrol the company on this console."

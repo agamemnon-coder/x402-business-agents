@@ -1,4 +1,4 @@
-// An ephemeral, self-signed Ed25519 X.509 certificate for the notary link's TLS server (notary/src/link.ts). Node's TLS
+// An ephemeral, self-signed Ed25519 X.509 certificate for the notary link's TLS server (notary/src/dialout.ts). Node's TLS
 // needs a certificate to serve TLS 1.3, but the link does not trust it: who is at the other end is proven afterwards
 // by the hybrid notary keys signing the TLS session's exporter value (channel binding), so this certificate only has to
 // be well formed. A new key pair is made at every start and never written to disk. DER by hand (RFC 5280, RFC 8410):

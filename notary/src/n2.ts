@@ -1,6 +1,6 @@
 // Notary N2 on Purser OS (the ThinkPad appliance): the same notary as N1 (the same decision code, notarize.ts through
 // http.ts `handler`, the same store and the same key format), with its own key pair, reached ONLY through its outbound
-// link to the hub in N1's process (notary/src/link.ts). It opens no listening socket, and its systemd unit forbids it
+// link to the hub in N1's process (notary/src/dialout.ts). It opens no listening socket, and its systemd unit forbids it
 // to bind one (SocketBindDeny=any, node-linux/systemd/purser-notary-n2.service).
 //
 //   node notary-n2.mjs keys <dir>     make the key pair in <dir> (a private tmpfs: node-linux/n2/notary-n2 seals it with
@@ -9,7 +9,7 @@
 //   node notary-n2.mjs run            serve over the link. Environment:
 //       NOTARY_KEYS_DIR     the two key files (the unit's RuntimeDirectory, filled from its encrypted credentials)
 //       NOTARY_DATA_DIR     the store (enrolments.jsonl, notarized.jsonl), on the encrypted state partition
-//       NOTARY_LINK_CONF    the hub to dial (default /etc/purser/notary-link.conf): KEY=VALUE lines, read as data
+//       NOTARY_DIALOUT_CONF    the hub to dial (default /etc/purser/notary-link.conf): KEY=VALUE lines, read as data
 //       NOTARY_STATUS_FILE  where the link's state is written for purser-status (optional)
 //       NOTARY_RATE_PER_CLIENT, NOTARY_RATE_TOTAL, NOTARY_ENROL_DELAY_HOURS   as for the server (main.ts)
 // A missing key pair is a refusal in `run`: the running notary never makes keys (they would not be sealed).
@@ -20,8 +20,8 @@ import { join } from "node:path";
 import { cosign, cosignatureVerifies } from "./cosign.js";
 import { handler, type Log } from "./http.js";
 import { ED25519_FILE, loadOrCreateKeys, ML_DSA_FILE, publicKeys, type NotaryKeys } from "./keys.js";
-import { keySha256 } from "./link.js";
-import { startLinkClient } from "./linkClient.js";
+import { keySha256 } from "./dialout.js";
+import { startLinkClient } from "./dialoutClient.js";
 import { NotaryStore } from "./store.js";
 
 export interface LinkConf { host: string; port: number; keySha256: string }
@@ -48,10 +48,10 @@ export function parseLinkConf(text: string): LinkConf {
 
 const sha = (k: NotaryKeys) => keySha256({ ed25519: k.ed25519Public, ml_dsa_65: k.mlDsaPublic });
 /** On stdout exactly what N1's console prints (cli.js keys), so it goes into the policy settings as it is (keys.N2);
- * the key hash N1's hub pins (NOTARY_LINK_PEERS) on stderr. */
+ * the key hash N1's hub pins (NOTARY_DIALOUT_PEERS) on stderr. */
 function print(k: NotaryKeys): void {
   process.stdout.write(`${JSON.stringify(publicKeys(k), null, 2)}\n`);
-  process.stderr.write(`key_sha256 ${sha(k)}  (for N1's NOTARY_LINK_PEERS=n2=<this>; its first 16 hex are the key_id)\n`);
+  process.stderr.write(`key_sha256 ${sha(k)}  (for N1's NOTARY_DIALOUT_PEERS=n2=<this>; its first 16 hex are the key_id)\n`);
 }
 
 function existing(dir: string): NotaryKeys {
@@ -67,7 +67,7 @@ function run(env: NodeJS.ProcessEnv): void {
   const keys = existing(keysDir);
   const probe = cosign(keys, "0".repeat(64), "0".repeat(64), "self-test", new Date().toISOString());
   if (!cosignatureVerifies(probe, publicKeys(keys))) throw new Error("the notary's key pair failed its self-test; nothing is served");
-  const conf = parseLinkConf(readFileSync(env.NOTARY_LINK_CONF ?? "/etc/purser/notary-link.conf", "utf8"));
+  const conf = parseLinkConf(readFileSync(env.NOTARY_DIALOUT_CONF ?? "/etc/purser/notary-link.conf", "utf8"));
   log({ ts: new Date().toISOString(), level: "info", event: "notary.public_keys", ...publicKeys(keys), key_sha256: sha(keys) });
   const store = new NotaryStore(dataDir);
   const handle = handler({ keys, store, now: () => new Date(), enrolDelayMs: num(env.NOTARY_ENROL_DELAY_HOURS, 24) * 3_600_000 }, {

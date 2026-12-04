@@ -1,4 +1,4 @@
-// The notary link (notary/src/link.ts, linkClient.ts, linkHub.ts): N2 dials out to the hub in N1's process and answers
+// The notary link (notary/src/dialout.ts, dialoutClient.ts, dialoutHub.ts): N2 dials out to the hub in N1's process and answers
 // over that one connection, so nothing on the ThinkPad listens. Real TLS 1.3 on 127.0.0.1, no other network. Covers
 // the refusals: a wrong peer key (both directions), a classical-only TLS peer, a replayed handshake and a replayed
 // request id, frames before the handshake; and that a reconnect after a drop works and that N2 binds no socket.
@@ -11,9 +11,9 @@ import { connect, createServer, type TLSSocket } from "node:tls";
 import { afterEach, describe, expect, it } from "vitest";
 import { handler, notaryServer, type Answer } from "../notary/src/http.js";
 import { loadOrCreateKeys, type NotaryKeys } from "../notary/src/keys.js";
-import { EXPORTER_LABEL, frame, FrameReader, Handshake, keySha256, LinkRefusal, RequestIds, TLS_OPTIONS, transcript, signTranscript, transcriptVerifies } from "../notary/src/link.js";
-import { startLinkClient, type LinkStatus } from "../notary/src/linkClient.js";
-import { parsePeers, startLinkHub, type LinkHub } from "../notary/src/linkHub.js";
+import { EXPORTER_LABEL, frame, FrameReader, Handshake, keySha256, LinkRefusal, RequestIds, TLS_OPTIONS, transcript, signTranscript, transcriptVerifies } from "../notary/src/dialout.js";
+import { startLinkClient, type LinkStatus } from "../notary/src/dialoutClient.js";
+import { parsePeers, startLinkHub, type LinkHub } from "../notary/src/dialoutHub.js";
 import { parseLinkConf } from "../notary/src/n2.js";
 import { NotaryStore } from "../notary/src/store.js";
 import { ephemeralCert } from "../notary/src/selfCert.js";
@@ -280,7 +280,7 @@ describe("N2's process and configuration", () => {
     const h = await hub(kHub, { n2: pub.key_sha256 });
     const conf = join(tmp(), "notary-link.conf");
     writeFileSync(conf, `HUB_ADDRESS=127.0.0.1\nHUB_PORT=${h.port()}\nHUB_KEY_SHA256=${sha(kHub)}\n`);
-    const child = spawn(process.execPath, ["--import", "tsx", join(ROOT, "notary/src/n2.ts"), "run"], { env: { ...process.env, NOTARY_KEYS_DIR: keysDir, NOTARY_DATA_DIR: dataDir, NOTARY_LINK_CONF: conf }, stdio: "ignore" });
+    const child = spawn(process.execPath, ["--import", "tsx", join(ROOT, "notary/src/n2.ts"), "run"], { env: { ...process.env, NOTARY_KEYS_DIR: keysDir, NOTARY_DATA_DIR: dataDir, NOTARY_DIALOUT_CONF: conf }, stdio: "ignore" });
     closers.push(() => { child.kill("SIGKILL"); });
     await until(() => h.connected("n2"), 20_000);
     expect((await h.relay("n2", "GET", "/healthz", null, "t")).body.key_id).toBe(pub.key_id);

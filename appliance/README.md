@@ -38,7 +38,7 @@ and the CVP research sandbox. Test money only: no live key, no production endpoi
   runs) or boot counting returns to the previous slot.
 - **Notary N2 with no open port.** N2 dials out to N1 and answers over that link (TLS 1.3 with X25519MLKEM768, both
   ends proven by their pinned Ed25519 + ML-DSA-65 keys); its key is sealed by the TPM under the signed PCR 11 policy
-  ([linux-node.md](../docs/security/linux-node.md#notary-n2-on-purser-os-the-outbound-link)).
+  ([linux-node.md](../docs/security/linux-node.md#notary-n2-on-purser-os-the-outbound-dial-out-link)).
 - **`purser-status`** shows, read-only: Secure Boot, the PCR 11 policy, the TPM type, N2's sealed key and link, the
   version floor and boot counting.
 - **No package manager** on the running system; **nftables default deny** in every direction; **WireGuard with a
@@ -113,6 +113,6 @@ Added on branch `purser-os` (4 December 2026), checked the same way: `check-comp
 with `systemd-creds` faked; the notary link over real TLS 1.3 with X25519MLKEM768 on loopback, its refusals and a
 reconnect; `purser-update-verify`'s refusals with real SLH-DSA signatures; the health check and `purser-status` with
 stub commands; `systemd-analyze security --offline` on N2's unit (0.9); `nft -c` on the ruleset; shellcheck on every
-changed script (test/purser-os.test.ts, test/notary-link.test.ts). **Only on the ThinkPad:** the TPM seal and unseal
+changed script (test/purser-os.test.ts, test/notary-dialout.test.ts). **Only on the ThinkPad:** the TPM seal and unseal
 of N2's key under the signed PCR 11 policy, the link through the home router, the A/B fallback, the boot menu's name,
 and that zenity and pinentry-gnome3 show over Chromium in cage.

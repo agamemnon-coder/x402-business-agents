@@ -1,5 +1,5 @@
-// The hub's end of the notary link (notary/src/link.ts), run inside N1's notary process when NOTARY_LINK_LISTEN is set
-// (notary/src/main.ts). It accepts TLS 1.3 (X25519MLKEM768 only) from the notaries pinned in NOTARY_LINK_PEERS, proves
+// The hub's end of the notary link (notary/src/dialout.ts), run inside N1's notary process when NOTARY_DIALOUT_LISTEN is set
+// (notary/src/main.ts). It accepts TLS 1.3 (X25519MLKEM768 only) from the notaries pinned in NOTARY_DIALOUT_PEERS, proves
 // itself with N1's own hybrid key, and relays the requests N1's HTTP server receives under /peer/<name>/... to that
 // notary over its link (http.ts). The hub cannot forge an answer: Purser checks every co-signature against the key it
 // pinned for that notary (src/notary/client.ts), so a hub can only delay or drop, which a quorum already tolerates.
@@ -10,13 +10,13 @@
 import { createServer, type TLSSocket } from "node:tls";
 import type { Answer, Log } from "./http.js";
 import type { NotaryKeys } from "./keys.js";
-import { EXPORTER_LABEL, frame, FrameReader, Handshake, LinkRefusal, parseFrame, pingSchema, RELAY_PATHS, resSchema, TLS_OPTIONS } from "./link.js";
+import { EXPORTER_LABEL, frame, FrameReader, Handshake, LinkRefusal, parseFrame, pingSchema, RELAY_PATHS, resSchema, TLS_OPTIONS } from "./dialout.js";
 import { ephemeralCert } from "./selfCert.js";
 
 export interface LinkHubOptions {
   keys: NotaryKeys;
   listen: { host: string; port: number };
-  /** name -> SHA-256 of that notary's public keys (link.ts keySha256). */
+  /** name -> SHA-256 of that notary's public keys (dialout.ts keySha256). */
   peers: Record<string, string>;
   log: Log;
   now?: () => Date;
@@ -148,12 +148,12 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
   });
 }
 
-/** NOTARY_LINK_PEERS: "name=<64 hex>,name=<64 hex>". */
+/** NOTARY_DIALOUT_PEERS: "name=<64 hex>,name=<64 hex>". */
 export function parsePeers(v: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const part of v.split(",").map((x) => x.trim()).filter(Boolean)) {
     const m = /^([a-z0-9][a-z0-9-]{0,15})=([0-9a-f]{64})$/.exec(part);
-    if (!m) throw new Error("NOTARY_LINK_PEERS is name=<SHA-256 of the notary's public keys, 64 hex>, comma-separated");
+    if (!m) throw new Error("NOTARY_DIALOUT_PEERS is name=<SHA-256 of the notary's public keys, 64 hex>, comma-separated");
     out[m[1]!] = m[2]!;
   }
   return out;

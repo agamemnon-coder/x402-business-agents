@@ -1,4 +1,4 @@
-// The notary's end of the notary link (notary/src/link.ts): it dials the hub, proves itself with its hybrid key, checks
+// The notary's end of the notary link (notary/src/dialout.ts): it dials the hub, proves itself with its hybrid key, checks
 // the hub's pinned key, then answers each relayed request with the notary's own handler (notary/src/http.ts `handler`,
 // the same decision code the HTTP server runs). It opens no listening socket. After a drop it dials again, with a
 // growing pause (1 s doubling to 60 s, with jitter), and the pause starts over after a link that authenticated.
@@ -6,7 +6,7 @@
 import { connect, type TLSSocket } from "node:tls";
 import type { Answer, Log } from "./http.js";
 import type { NotaryKeys } from "./keys.js";
-import { frame, FrameReader, Handshake, EXPORTER_LABEL, LinkRefusal, parseFrame, pingSchema, reqSchema, RequestIds, TLS_OPTIONS } from "./link.js";
+import { frame, FrameReader, Handshake, EXPORTER_LABEL, LinkRefusal, parseFrame, pingSchema, reqSchema, RequestIds, TLS_OPTIONS } from "./dialout.js";
 
 export interface LinkStatus { state: "connecting" | "authenticated" | "down"; since: string; hub_key_id: string; last_error?: string; served: number }
 

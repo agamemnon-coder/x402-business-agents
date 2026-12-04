@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Notary N2 on Purser OS (appliance/CONTRACT.md §3; docs/security/linux-node.md, "Notary N2 on Purser OS"). The same
 # notary as N1 with its own key pair, reached only through its OUTBOUND link to the hub in N1's process
-# (notary/src/link.ts): it dials out, so nothing on this machine listens, and SocketBindDeny=any below makes sure it
+# (notary/src/dialout.ts): it dials out, so nothing on this machine listens, and SocketBindDeny=any below makes sure it
 # cannot. Test money only.
 #
 # Keys: two systemd credentials sealed to the TPM 2.0 and the host key, bound to the owner's signed PCR 11 policy
@@ -28,7 +28,7 @@ Group=purser-notary
 Environment=NODE_ENV=production
 Environment=NOTARY_KEYS_DIR=%t/purser-notary
 Environment=NOTARY_DATA_DIR=%S/purser/notary
-Environment=NOTARY_LINK_CONF=/etc/purser/notary-link.conf
+Environment=NOTARY_DIALOUT_CONF=/etc/purser/notary-link.conf
 Environment=NOTARY_STATUS_FILE=%t/purser-notary/link.json
 LoadCredentialEncrypted=notary-ed25519.pem:/etc/credstore.encrypted/purser-notary-n2-ed25519.pem.cred
 LoadCredentialEncrypted=notary-ml-dsa-65.seed:/etc/credstore.encrypted/purser-notary-n2-ml-dsa-65.seed.cred

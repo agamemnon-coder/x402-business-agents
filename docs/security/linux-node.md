@@ -214,7 +214,7 @@ The **recovery notary key** for the quorum is never on this node while it runs: 
 Shamir-split 2-of-3 with `npm run key-split`, and put together only in a recovery ceremony
 ([recovery-notary-key.md](../../node-linux/provision/recovery-notary-key.md)).
 
-## Notary N2 on Purser OS: the outbound link
+## Notary N2 on Purser OS: the outbound (dial-out) link
 
 On the appliance image (Purser OS, [appliance/](../../appliance/README.md)) N2 is reached without any open port on the
 ThinkPad and without a tunnel: **N2 dials out** to a hub in N1's notary process and keeps one long-lived connection;
@@ -229,12 +229,12 @@ Purser runner ──HTTPS──▶ Caddy on N1 ──▶ N1's notary (127.0.0.1:
 
 | Layer | What | Where |
 |---|---|---|
-| Transport | TLS 1.3 only, **X25519MLKEM768 as the only group** either end offers: a classical-only peer cannot finish the handshake | [`notary/src/link.ts`](../../notary/src/link.ts) `TLS_OPTIONS` |
-| Who is at each end | The TLS certificates are ephemeral and not trusted. Each end signs, with **Ed25519 and ML-DSA-65** (its notary key, context `purser.notary/link/v1`), its role, the TLS session's **exporter value** (RFC 8446 7.5), both ends' fresh nonces and both key hashes. Each end pins the other's key hash (SHA-256 of the two public keys; its first 16 hex are the key_id). A man in the middle has two TLS sessions with two exporter values and cannot sign for either end | `Handshake` in `link.ts` |
+| Transport | TLS 1.3 only, **X25519MLKEM768 as the only group** either end offers: a classical-only peer cannot finish the handshake | [`notary/src/dialout.ts`](../../notary/src/dialout.ts) `TLS_OPTIONS` |
+| Who is at each end | The TLS certificates are ephemeral and not trusted. Each end signs, with **Ed25519 and ML-DSA-65** (its notary key, context `purser.notary/dial-out/v1`), its role, the TLS session's **exporter value** (RFC 8446 7.5), both ends' fresh nonces and both key hashes. Each end pins the other's key hash (SHA-256 of the two public keys; its first 16 hex are the key_id). A man in the middle has two TLS sessions with two exporter values and cannot sign for either end | `Handshake` in `dialout.ts` |
 | Messages | 4-byte length + JSON, at most 1 MiB, parsed with zod (strict) before use: data, never instructions. Requests carry ids that only go up; a repeated or older id, a frame before the handshake, or a frame of any other shape ends the connection | `RequestIds`, `reqSchema` |
-| What N2 answers | Only the notary's own four routes (`/healthz`, `/v1/keys`, `/v1/notarize`, `/v1/enrol`), through the same `handler` N1 runs (notarize.ts): the same checks, its own key, its own store | [`notary/src/n2.ts`](../../notary/src/n2.ts) |
-| The hub | Optional in N1's process (`NOTARY_LINK_LISTEN`, `NOTARY_LINK_PEERS=n2=<key_sha256>`), N1's own key. It relays `/peer/n2/...` and can delay or drop, never forge: Purser checks each co-signature against N2's pinned key (`src/notary/client.ts`) | [`notary/src/linkHub.ts`](../../notary/src/linkHub.ts), `install.ps1 -LinkPeerN2` |
-| Reconnect | After a drop N2 dials again, 1 s doubling to 60 s with jitter; pings every 25 s keep the NAT mapping, 75 s of silence drops the link. A new authenticated link from N2 replaces the old one at the hub | [`notary/src/linkClient.ts`](../../notary/src/linkClient.ts) |
+| What N2 answers | Only the notary's own routes (`/healthz`, `/v1/keys`, `/v1/notarize`, `/v1/enrol`, and pq-phase3's `/v1/link`, `/v1/link-key`), through the same `handler` N1 runs (notarize.ts): the same checks, its own key, its own store | [`notary/src/n2.ts`](../../notary/src/n2.ts) |
+| The hub | Optional in N1's process (`NOTARY_DIALOUT_LISTEN`, `NOTARY_DIALOUT_PEERS=n2=<key_sha256>`), N1's own key. It relays `/peer/n2/...` and can delay or drop, never forge: Purser checks each co-signature against N2's pinned key (`src/notary/client.ts`) | [`notary/src/dialoutHub.ts`](../../notary/src/dialoutHub.ts), `install.ps1 -LinkPeerN2` |
+| Reconnect | After a drop N2 dials again, 1 s doubling to 60 s with jitter; pings every 25 s keep the NAT mapping, 75 s of silence drops the link. A new authenticated link from N2 replaces the old one at the hub | [`notary/src/dialoutClient.ts`](../../notary/src/dialoutClient.ts) |
 
 On the ThinkPad, `purser-notary-n2.service` runs as `purser-notary` with an empty capability set,
 `ProtectSystem=strict`, `PrivateTmp`, `NoNewPrivileges`, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`,
@@ -252,7 +252,7 @@ unit's private credentials at each start: a boot the owner did not sign cannot. 
 ([pq-key-host.md](pq-key-host.md)) is **not** used for this: it seals only its own ML-DSA seed, behind the approver's
 PIN, in an interactive dialog, and a notary must start unattended. `systemd-creds` applies the same boot policy.
 
-**Tests** ([test/notary-link.test.ts](../../test/notary-link.test.ts), real TLS on 127.0.0.1): a hub with another key
+**Tests** ([test/notary-dialout.test.ts](../../test/notary-dialout.test.ts), real TLS on 127.0.0.1): a hub with another key
 is refused by N2 and gets no answer; a notary not pinned is refused by the hub; a classical-only TLS client cannot
 connect; a recorded handshake replayed into another session does not verify, nor does one end's signature reflected
 back; each half of the hybrid signature is required; a repeated request id gets one answer and ends the link; a request
@@ -260,10 +260,15 @@ before the handshake, or of another shape, gets none; after the hub goes away an
 answers; the running N2 process holds no listening socket. [test/purser-os.test.ts](../../test/purser-os.test.ts)
 covers the unit, the seal (systemd-creds faked) and the firewall.
 
-**End-to-end encryption to N2 (HPKE).** The hub sees the requests it relays (the same terms N1 itself is sent). The
-pq-phase3 branch's HPKE end-to-end notary encryption was not on any branch on 4 December 2026; when it lands it
-composes without change to the link: the runner encrypts the body to N2's key, the hub relays opaque bytes, and N2
-decrypts inside its handler. The link does not depend on it.
+**With the end-to-end post-quantum link (HPKE, branch `pq-phase3`).** Branch `pq-phase3` (commit 8e5d9952, 4 December
+2026) adds a different layer with a similar name: Purser seals each notary request to the notary's X-Wing key with RFC
+9180 HPKE and signs it with Ed25519 + ML-DSA-65 (`POST /v1/link`, its key at `GET /v1/link-key`, its own
+`notary/src/link.ts` and `test/notary-link.test.ts`). The two compose without change: the dial-out link here is the
+transport that gets a request to N2 at all; HPKE is end to end between Purser and N2 inside it. The hub relays
+`/peer/n2/v1/link` and `/peer/n2/v1/link-key` as it relays the other routes, so with HPKE it carries a sealed body it
+cannot read (today it sees the same plaintext terms N1 itself is sent). To keep the two from colliding when the
+branches meet, this one's code is named dial-out (`notary/src/dialout*.ts`, `NOTARY_DIALOUT_*`, context
+`purser.notary/dial-out/v1`, `cli.js dialout-key`). Neither depends on the other.
 
 ## A USB Purser Key, later (the M5Stack Cardputer)
 
@@ -293,7 +298,7 @@ that one device by its id.
 - **Rosenpass** (post-quantum key exchange feeding WireGuard's preshared key) documents Linux only; there is no Windows
   peer for it, so N1's link relies on the mTLS layer, and Rosenpass is for Linux-to-Linux peers
   ([rosenpass.md](../../node-linux/wireguard/rosenpass.md)). On Purser OS, N2 needs neither: it dials N1 over its own
-  outbound link ("Notary N2 on Purser OS: the outbound link" above).
+  outbound link ("Notary N2 on Purser OS: the outbound (dial-out) link" above).
 - **SSH**: [`50-purser-node.conf`](../../node-linux/ssh/50-purser-node.conf) offers only `mlkem768x25519-sha256` and
   `sntrup761x25519-sha512`, keys only, FIDO keys only, on the tunnel address. OpenSSH 10.0 made
   mlkem768x25519-sha256 the default; 10.1 warns when a connection negotiates a non-post-quantum key exchange; Fedora 45
