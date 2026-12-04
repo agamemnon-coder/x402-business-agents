@@ -210,6 +210,12 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `KIT11_GDRIVE_TOKEN` | Google Drive access for the archive export | runner environment | company owner | as Google sets |
 | `KIT11_GRAPH_TOKEN` | Microsoft Graph access for mail | runner environment | company owner | as Microsoft sets |
 | `PURSER_FIREWALL_UPSTREAM_TOKEN` | The bearer the MCP approval firewall (`npm run mcp:firewall`, src/cli/mcpFirewall.ts) sends to an HTTP upstream finance MCP server; read from the environment only, never the command line, and never passed to a stdio upstream | runner environment | company owner | as the upstream sets |
+| `PURSER_BANK_KEY_EXECUTOR` | The runner's name as the bank-key manifest pins it (an executor a notary may release to); not a secret, read beside the identity below (src/bankkey/release.ts) | runner environment | maintainer | with the manifest |
+| `PURSER_BANK_KEY_IDENTITY` | The runner's Ed25519 executor identity key (PEM), which signs each one-use key it asks the notaries to release a share to; its public half is pinned in the bank-key manifest (src/bankkey/release.ts, docs/security/bank-key-quorum.md) | runner environment (the owner's machine) | maintainer | 1 year, with a new manifest; at once on suspicion |
+| `PURSER_BANK_KEY_PIN` | The SHA-256 of the bank-key manifest the runner accepts, held outside the ledger so a ledger writer cannot swap the manifest (src/bankkey/vault.ts); public, a pin | runner environment | maintainer | with the manifest |
+| `PURSER_TRANSPARENCY_HYBRID_KEY` | The owner's Ed25519 key (PKCS#8 PEM) for the hybrid co-signature on a transparency statement logged in Rekor, beside the ML-DSA half (src/transparency/hybridCosign.ts) | owner's disk or environment | maintainer | 1 year; at once on suspicion |
+| `PURSER_TRANSPARENCY_HYBRID_KEY_FILE` | Path of the file holding that key, instead of the variable: outside the repository, mode 0600 | owner's disk | maintainer | as `PURSER_TRANSPARENCY_HYBRID_KEY` |
+| `PQ_ZOO_SECRET` | The seed of an experimental family's release leg (the secret file's one line) for `npm run pq-zoo-sign` (scripts/pq-zoo-sign.ts); off by default, never on the payment path | the owner's offline machine | maintainer | at once on suspicion, with a new pinned public key |
 
 ### Not read from the environment
 

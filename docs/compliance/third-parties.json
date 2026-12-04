@@ -106,9 +106,10 @@
       "service": "The source repository, pull requests, Actions CI, releases with Sigstore provenance, security alerts",
       "functions": ["Change control (PC-21): every change through a pull request and CI"],
       "criticality": "important",
-      "hosts": [],
+      "hosts": ["api.github.com"],
       "data_shared": [
-        { "level": "Public", "what": "The source code and its records (test money only); no company data" }
+        { "level": "Public", "what": "The source code and its records (test money only); no company data" },
+        { "level": "Secret", "what": "The owner's own read-only token, only to read that account's own 2FA status (npm run owner-account-check: src/ops/ownerAccounts.ts); never printed" }
       ],
       "location": "not documented in this repository",
       "contract": "none: the maintainer's account on GitHub's standard terms",
@@ -390,6 +391,20 @@
       "substitutes": "Any other Esplora instance (--esplora), or a Bitcoin node of one's own",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
       "code": ["src/witness/ots.ts", "src/cli/witness.ts"]
+    },
+    {
+      "id": "npm",
+      "name": "npm registry",
+      "service": "The public JavaScript package registry: Purser's dependencies and its published packages (purser-pq-webauthn, purser-pq-scan)",
+      "functions": ["Reads each published package's visibility, publishers and how its latest version was published (npm run owner-account-check: src/ops/ownerAccounts.ts)"],
+      "criticality": "optional",
+      "hosts": ["registry.npmjs.org"],
+      "data_shared": [{ "level": "Public", "what": "Purser's own package names; no company or personal data" }],
+      "location": "npm's public registry",
+      "contract": "none: the public registry on its terms of use",
+      "substitutes": "Another registry or a git dependency; the check itself is optional",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/ops/ownerAccounts.ts"]
     }
   ]
 }
