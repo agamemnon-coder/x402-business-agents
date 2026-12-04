@@ -4,8 +4,11 @@
 // link of a chain that the execution guard verifies in full, at every payment, from a GENESIS pin held outside the
 // ledger:
 //
-//   genesis   PURSER_NOTARY_GENESIS (the runner's environment; in Purser Cloud a Worker secret handed to the engine
-//             with useNotaryGenesis): the SHA-256 of the first policy version the owner adopted. Version 1's document
+//   genesis   PURSER_NOTARY_GENESIS (the runner's environment, one company), or in Purser Cloud the company's own entry
+//             of the Worker secret PURSER_NOTARY_GENESIS_BY_TENANT ({"<tenant id>": ["<sha256>", ...]}), which the engine
+//             host hands to its ledger with useNotaryGenesis (src/engine/host.ts, notaryGenesisFor below); an engine
+//             ledger never reads the process's environment, which every company in the isolate shares, and a company
+//             with no entry has no pin: the SHA-256 of the first policy version the owner adopted. Version 1's document
 //             must hash to it, carry the CFO's passkey approval by the keys it pins, and the receipts of every online
 //             notary it pins.
 //   change    version n+1 must carry the CFO's passkey approval verifying against the CFO keys pinned in version n
@@ -20,7 +23,8 @@
 //
 // The documents are read strictly (finding 3): notary names and key material each pinned once, every key id derived
 // from its keys (so a co-signature cannot be relabelled as another notary's), tiers strictly ascending, each tier's
-// notaries pinned and no more than it names. The CFO's assertions are checked with Purser's own stored-signature
+// notaries pinned and no more than it names; and no CFO passkey credential id or public key pinned twice, under one
+// person or two (so one signature cannot be relabelled as a second person's). The CFO's assertions are checked with Purser's own stored-signature
 // verifier (src/passkey/storedSignature.ts) against COSE keys rebuilt from the pinned SubjectPublicKeyInfo.
 
 import { createHash, createPublicKey } from "node:crypto";
@@ -82,9 +86,32 @@ export function quorumProblem(q: NotaryPolicyDoc["quorum"]): string | null {
   return q.partners ? partnersProblem(q.partners, q.notaries, q.tiers[0]?.above) : null;
 }
 
+/**
+ * Why the pinned CFO passkeys are not well formed, or null (4 Dec review, finding 3): no credential id and no public key
+ * pinned twice, under one person or two. A WebAuthn assertion's `id` is not signed, so with one key pinned under two
+ * credential ids (or two names) one signature, relabelled, would count as two people. Both are compared as the bytes
+ * they decode to, the key as the COSE key Purser verifies with (an ES256 key by its point, however its SPKI encodes it).
+ */
+export function passkeysProblem(passkeys: NotaryPolicyDoc["passkeys"]): string | null {
+  const ids = new Set<string>();
+  const keys = new Set<string>();
+  for (const k of passkeys) {
+    const id = Buffer.from(k.credential_id, "base64url").toString("hex");
+    if (ids.has(id)) return "a passkey credential id is pinned twice";
+    ids.add(id);
+    let key: string;
+    try { key = coseOfSpki(k.alg, k.spki); } catch { key = `${k.alg}:${Buffer.from(k.spki, "base64url").toString("hex")}`; }
+    if (keys.has(key)) return "the same passkey public key is pinned twice";
+    keys.add(key);
+  }
+  return null;
+}
+
 /** Reads a policy document strictly; throws saying why it is not one. */
 export function readPolicyDoc(text: string): NotaryPolicyDoc {
   const doc = policyDoc.parse(JSON.parse(text));
+  const keys = passkeysProblem(doc.passkeys);
+  if (keys) throw new Error(`the CFO's passkeys: ${keys}`);
   const why = quorumProblem(doc.quorum);
   if (why) throw new Error(`the notary quorum: ${why}`);
   return doc;
@@ -224,8 +251,22 @@ function verifyChainOnce(links: PolicyLink[], genesis: string[]): ChainResult {
   return last!;
 }
 
+/**
+ * One company's genesis pins from Purser Cloud's per-company secret (PURSER_NOTARY_GENESIS_BY_TENANT: a JSON object of
+ * tenant id to SHA-256 hex pins), or null when it names none for this company. A secret that cannot be read names none:
+ * a company with a policy in its ledger then has no pin and refuses every payment out (fail closed); one without stays off.
+ */
+export function notaryGenesisFor(secret: string | undefined, tenantId: string): string[] | null {
+  if (!secret) return null;
+  let map: unknown;
+  try { map = JSON.parse(secret); } catch { return null; }
+  const parsed = z.record(z.string(), z.array(z.string().regex(HEX64)).min(1).max(8)).safeParse(map);
+  if (!parsed.success || !Object.prototype.hasOwnProperty.call(parsed.data, tenantId)) return null;
+  return parsed.data[tenantId]!;
+}
+
 const genesisOverride = new WeakMap<DB, string[] | null>();
-/** The genesis pins for this ledger (Purser Cloud's engine hands the company's from a Worker secret; tests set their own). */
+/** The genesis pins for this ledger (Purser Cloud's engine hands the company's own, or null for none; tests set their own). */
 export function useNotaryGenesis(db: DB, pins: string[] | null): void {
   genesisOverride.set(db, pins);
 }

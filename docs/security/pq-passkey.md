@@ -38,7 +38,9 @@ hardware by enrolling that authenticator as the leg (section 6): **no server cha
   can use it. The TPM key host removes the seed from the browser entirely;
 - the PIN fallback is weaker: a copied browser profile can be guessed offline at scrypt's cost. The leg says in its
   signed bytes how it was unlocked (`purser-uv`: `prf`, `pin`, `tpm`), and Purser refuses `pin` unless the company
-  allows it (no company does by default; no route sets it yet: it is meant to be a signed policy change);
+  allows it: no company does by default, and only the CFO's signed policy change of `approval.pq_pin_fallback` to
+  `on` allows it (a loosening, so Face ID), counted only while that change's passkey signature verifies (4 Dec review,
+  L1; the earlier `pq_policy.pin_fallback` row allows nothing);
 - the extension is a supply chain of its own (section 8), and Chrome desktop only for now;
 - attestation is "none" for every leg, so its AAGUID and its `purser-uv` are the authenticator's own claim. The label
   the console shows (section 4) is what the authenticator says it is; the security above does not rest on it.
@@ -176,7 +178,10 @@ page (Purser origin)                 extension
   (`approvalSignatureRefusal` -> `pqLegRefusal`) re-verifies it over the exact terms, synchronously, before any transfer.
 - `POST /v1/engine/passkey/pq/{credential}/revoke` `{ assertion }`: only the leg's own signature over
   SHA-256("purser/approve/v1" ‖ SHA-256("purser.pq-leg.revoke/v1\n" id)) removes it; the requirement stays, so the
-  passkey approves nothing until a new leg is bound.
+  passkey approves nothing until a new leg is bound. A new leg then needs an active leg's vouch, or a recovery that two
+  people confirmed with their own passkeys and that cooled off for 72 hours (`src/passkey/pqLegRecovery.ts`); a passkey
+  that is revoked, replaced or erased takes its legs with it, and each leg's binding and revocation is in the company's
+  key log where it is on (key type `pq_approval_key`, authorisation `pq_bound`).
 - `purser-uv`: Purser's own authenticators (their AAGUIDs) must say `prf` or `tpm`, or `pin` where allowed; another
   ML-DSA authenticator (a security key, a password manager, Chrome's) verified the person by its own means, which its UV
   flag states.

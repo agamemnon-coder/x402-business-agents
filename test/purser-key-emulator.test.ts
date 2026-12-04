@@ -18,6 +18,10 @@ import { checkPqLeg, finishPqLeg, pqBindHash, PURSER_KEY_EMULATOR_AAGUID, record
 import { PURSER_PQ_AAGUIDS } from "../src/passkey/pqLegGuard.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { beginExecution, createProposal } from "../src/policy/approvals.js";
+import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
+import { PQ_PIN_FALLBACK_KEY } from "../src/policy/pqPolicyRule.js";
+import { pinFallbackAllowed } from "../src/passkey/pqLegGuard.js";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { emulatorBinary, PurserKeyEmulator, PurserKeyError } from "../scripts/purser-key/emulator.js";
 import { isoBase64URL, parseAuthenticatorData, decodeAttestationObject } from "@simplewebauthn/server/helpers";
 
@@ -77,8 +81,19 @@ describe.skipIf(!BIN)("the Purser Key emulator as Purser's approval key", () => 
     hwId = hw.id;
     // 2. Its ML-DSA-87 credential, bound to it as the post-quantum leg: both keys sign one binding in one press.
     const w = startPqLeg(db, { partner: hwId, ...C }, t0);
-    // The emulator says how it verified (purser-uv "pin"); this company accepts a PIN-verified leg.
-    db.prepare("INSERT INTO pq_policy (key, value, at) VALUES ('pin_fallback', 'allowed', ?)").run(t0.toISOString());
+    // The emulator says how it verified (purser-uv "pin"). A PIN-verified leg counts only once the company allows it by
+    // a signed policy change (review-fixes L1: approval.pq_pin_fallback, a loosening; no unsigned flag). The device
+    // signs payment terms only, so a second approver of the company (a software passkey) signs that change here.
+    const owner = new FakeAuthenticator();
+    const ow = openEnrolment(db, { ...C, addPerson: "owner" }, t0);
+    await processRegistration(db, item("registration", { code: ow.code, credential: owner.register({ challenge: ow.window.challenge, ...C }) }), { label: "owner" }, t0);
+    confirmPasskey(db, fingerprintOf(owner.spkiSha256), t0);
+    expect(pinFallbackAllowed(db)).toBe(false);
+    const change = proposePolicyChange(db, { changes: [{ key: PQ_PIN_FALLBACK_KEY, to: "on" }], reason: "the company accepts the Purser Key's PIN-verified leg" }, "human", t0);
+    const signed = await processAssertion(db, item("assertion", { proposal_id: change.proposal_id, terms_sha256: change.terms_sha256, credential: owner.sign({ challenge: challengeFor(change.terms_sha256), ...C, counter: 1 }) }, change.proposal_id), t0);
+    expect(signed.status, JSON.stringify(signed)).toBe("approved");
+    executePolicyChange(db, change.proposal_id, t0);
+    expect(pinFallbackAllowed(db)).toBe(true);
     const pq = await key.makeCredential({ ...C, challenge: w.challenge, alg: -50, pin: PIN });
     pqId = pq.id;
     const bindChallenge = challengeFor(pqBindHash(hwId, pqId, spkiSha256OfCose(publicKeyOf(pq))));

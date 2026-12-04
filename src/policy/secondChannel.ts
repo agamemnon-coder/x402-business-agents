@@ -61,6 +61,16 @@ CREATE TABLE IF NOT EXISTS second_channel_devices (
   seal TEXT,
   status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'REVOKED'))
 );
+CREATE TABLE IF NOT EXISTS second_channel_enrolments (
+  window_id TEXT PRIMARY KEY,
+  open_nonce TEXT NOT NULL UNIQUE,
+  device_nonce TEXT UNIQUE,
+  opened_by TEXT,
+  opener_credential TEXT,
+  requested_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('REQUESTED', 'OPEN', 'USED'))
+);
 CREATE TABLE IF NOT EXISTS second_channel_challenges (
   nonce TEXT PRIMARY KEY,
   proposal_id TEXT NOT NULL,
@@ -146,8 +156,15 @@ export function secondChannelNeeded(db: DB, p: { kind: string; terms_json: strin
 
 // --- the second device ---------------------------------------------------------------------------------------------
 
+const AssertionSchema = z.object({
+  id: z.string().min(1).max(1024), rawId: z.string().min(1).max(1024), type: z.literal("public-key"),
+  response: z.object({ clientDataJSON: z.string().max(8192), authenticatorData: z.string().max(8192), signature: z.string().max(8192), userHandle: z.string().max(1024).optional() }),
+  clientExtensionResults: z.record(z.string(), z.unknown()).default({}),
+  authenticatorAttachment: z.string().optional(),
+});
 const PushSchema = z.object({ endpoint: z.string().url().startsWith("https://").max(1024), keys: z.object({ p256dh: z.string().regex(/^[A-Za-z0-9_-]{80,100}$/), auth: z.string().regex(/^[A-Za-z0-9_-]{20,24}$/) }) });
 const DeviceSchema = z.object({
+  windowId: z.string().regex(/^W-[0-9a-f]{16}$/),
   credentialId: z.string().regex(/^[A-Za-z0-9_-]{16,1024}$/),
   person: z.string().min(1).max(120),
   label: z.string().min(1).max(120),
@@ -155,15 +172,98 @@ const DeviceSchema = z.object({
   rpId: z.string().min(1).max(253),
   origin: z.string().url().startsWith("https://"),
   push: PushSchema.nullable(),
+  /** The new device's assertion over the window's enrolment challenge, with the key registered here (L3). */
+  response: AssertionSchema,
 });
 
 interface DeviceRow { credential_id: string; person: string; label: string; public_key: string; rp_id: string; origin: string; push_json: string | null; enrolled_at: string; seal: string | null; status: string }
 const sealFields = (d: Pick<DeviceRow, "credential_id" | "public_key" | "rp_id" | "origin" | "label" | "enrolled_at">) => ({ credential_id: d.credential_id, public_key: d.public_key, rp_id: d.rp_id, origin: d.origin, label: `second-channel:${d.label}`, enrolled_at: d.enrolled_at });
 
+// --- enrolling a second device (4 Dec review, L3) -----------------------------------------------------------------
+//
+// A second device is only as good as the way it got in: one written in with a raw public key would let whoever can call
+// the registration (or write its input) add a confirming key of their own. So it is enrolled in a short window:
+//   1. a person asks for a window (requestSecondDeviceWindow): a fresh nonce, good for ENROL_TTL_MS on the secure clock;
+//   2. the CFO's passkey opens it (openSecondDeviceWindow): an active, sealed passkey signs
+//      SHA-256("purser/second-device/open/v1" || nonce); the window is then the signer's, with a second fresh nonce;
+//   3. the new device proves it holds its key (registerSecondDevice): it signs
+//      SHA-256("purser/second-device/enrol/v1" || that nonce) with the key it registers, verified with that very key.
+// Each window enrols one device, for the person whose passkey opened it, and is then used. Under their own tags, so no
+// approval, confirmation or sign-in assertion ever opens a window or enrols a device. Sealed as before when a seal key
+// is configured.
+
+export const ENROL_OPEN_TAG = "purser/second-device/open/v1";
+export const ENROL_DEVICE_TAG = "purser/second-device/enrol/v1";
+export const ENROL_TTL_MS = 15 * 60_000;
+
+/** What the CFO's passkey signs to open a window, and what the new device signs to enrol in it. */
+export function enrolmentChallenge(tag: typeof ENROL_OPEN_TAG | typeof ENROL_DEVICE_TAG, nonceHex: string): string {
+  if (!HEX64.test(nonceHex)) throw new Error("a nonce is 64 lowercase hex characters");
+  return createHash("sha256").update(tag).update(Buffer.from(nonceHex, "hex")).digest("base64url");
+}
+
+interface EnrolmentRow { window_id: string; open_nonce: string; device_nonce: string | null; opened_by: string | null; opener_credential: string | null; requested_at: string; expires_at: string; status: string }
+
+function liveWindow(db: DB, windowId: string, want: "REQUESTED" | "OPEN", now: Date): EnrolmentRow {
+  const w = db.prepare("SELECT * FROM second_channel_enrolments WHERE window_id = ?").get(windowId) as EnrolmentRow | undefined;
+  if (!w) throw new Error(`no second-device enrolment window ${windowId}`);
+  if (w.status !== want) throw new Error(`the enrolment window ${windowId} is ${w.status.toLowerCase()}${want === "OPEN" && w.status === "REQUESTED" ? ": the CFO's passkey has not opened it" : ""}; a window enrols one device, once`);
+  if (secureTimes(db, now).expiry.getTime() >= Date.parse(w.expires_at)) throw new Error(`the enrolment window ${windowId} expired at ${w.expires_at}; ask for a new one`);
+  return w;
+}
+
+/** Step 1: a person asks for a window. Answers what the CFO's passkey must sign to open it. */
+export function requestSecondDeviceWindow(db: DB, actor: Actor, now = new Date(), nonce: Buffer = randomBytes(32)): { window_id: string; challenge: string; expires_at: string } {
+  if (actor !== "human") throw new Error("only a person asks to enrol a second device; an agent or a tool never does");
+  ensureSecondChannelTables(db);
+  const n = nonce.toString("hex");
+  const t = secureTimes(db, now).expiry;
+  const w = { window_id: `W-${randomBytes(8).toString("hex")}`, expires_at: new Date(t.getTime() + ENROL_TTL_MS).toISOString() };
+  db.transaction(() => {
+    db.prepare("INSERT INTO second_channel_enrolments (window_id, open_nonce, requested_at, expires_at, status) VALUES (?, ?, ?, ?, 'REQUESTED')").run(w.window_id, n, t.toISOString(), w.expires_at);
+    audit(db, "human", "second_channel.enrolment_requested", w.window_id, { expires_at: w.expires_at }, now);
+  }).immediate();
+  return { ...w, challenge: enrolmentChallenge(ENROL_OPEN_TAG, n) };
+}
+
+const OpenSchema = z.object({ windowId: z.string().regex(/^W-[0-9a-f]{16}$/), response: AssertionSchema });
+
 /**
- * Registers a second device's passkey (its credential, as its own enrolment ceremony pinned it) and its Web Push
- * subscription. Only a person does this, and the credential is no passkey or security key the ledger already holds: a
- * key that approves never also confirms. Sealed like a passkey (src/passkey/seal.ts) when a seal key is configured.
+ * Step 2: the CFO's passkey opens the window: an active passkey, sealed when sealing is on, signs the window's open
+ * challenge. Answers what the new device must sign to enrol in it. Refused and recorded otherwise.
+ */
+export function openSecondDeviceWindow(db: DB, input: unknown, actor: Actor, now = new Date(), nonce: Buffer = randomBytes(32)): { window_id: string; challenge: string; opened_by: string; expires_at: string } {
+  if (actor !== "human") throw new Error("only a person's passkey opens a second-device enrolment window");
+  ensureSecondChannelTables(db);
+  const o = OpenSchema.parse(input);
+  const response = o.response as unknown as AuthenticationResponseJSON;
+  const out = db.transaction((): { window_id: string; challenge: string; opened_by: string; expires_at: string } | { refused: string } => {
+    const w = liveWindow(db, o.windowId, "REQUESTED", now);
+    const pk = passkeyById(db, response.id);
+    if (!pk || pk.status !== "ACTIVE") return { refused: "the signing credential is not an active passkey that approves payments" };
+    const sealed = sealRefusal(db, pk);
+    if (sealed) return { refused: sealed };
+    const v = verifyStoredSignature(response, w.open_nonce, { credential_id: pk.credential_id, public_key: pk.public_key, rp_id: pk.rp_id, origin: pk.origin }, { exact: enrolmentChallenge(ENROL_OPEN_TAG, w.open_nonce) });
+    if (!v.ok) return { refused: v.reason };
+    const person = personName(pk.label);
+    const n = nonce.toString("hex");
+    const u = db.prepare("UPDATE second_channel_enrolments SET status = 'OPEN', device_nonce = ?, opened_by = ?, opener_credential = ? WHERE window_id = ? AND status = 'REQUESTED'").run(n, person, pk.credential_id, w.window_id);
+    if (u.changes !== 1) throw new Error(`the enrolment window ${w.window_id} was opened meanwhile`);
+    audit(db, "human", "second_channel.enrolment_opened", w.window_id, { opened_by: person, credential: pk.credential_id.slice(0, 16), assertion_sha256: assertionSha256(response), expires_at: w.expires_at }, now);
+    return { window_id: w.window_id, challenge: enrolmentChallenge(ENROL_DEVICE_TAG, n), opened_by: person, expires_at: w.expires_at };
+  }).immediate();
+  if ("refused" in out) {
+    audit(db, "system", "second_channel.enrolment_refused", o.windowId, { step: "open", reason: out.refused.slice(0, 300) }, now);
+    throw new Error(`the enrolment window is not opened: ${out.refused}`);
+  }
+  return out;
+}
+
+/**
+ * Step 3: registers a second device's passkey and its Web Push subscription in a window the CFO's passkey opened. Only
+ * a person does this; the device is that person's; the credential is no passkey or security key the ledger already holds
+ * (a key that approves never also confirms); and the device signs the window's enrolment challenge with the very key it
+ * registers. Sealed like a passkey (src/passkey/seal.ts) when a seal key is configured. The window is then used.
  */
 export function registerSecondDevice(db: DB, input: unknown, actor: Actor, now = new Date()): DeviceRow {
   if (actor !== "human") throw new Error("only a person registers a second device; an agent or a tool never does");
@@ -176,12 +276,25 @@ export function registerSecondDevice(db: DB, input: unknown, actor: Actor, now =
   const row: DeviceRow = { credential_id: d.credentialId, person: personName(d.person), label: d.label, public_key: d.publicKey, rp_id: d.rpId, origin: d.origin, push_json: d.push ? JSON.stringify(d.push) : null, enrolled_at: now.toISOString(), seal: null, status: "ACTIVE" };
   const key = enrolmentSealKey();
   if (key) row.seal = sealOf(key, sealFields(row));
-  db.transaction(() => {
+  const response = d.response as unknown as AuthenticationResponseJSON;
+  const out = db.transaction((): DeviceRow | { refused: string } => {
+    const w = liveWindow(db, d.windowId, "OPEN", now);
+    if (!w.opened_by || !w.device_nonce) throw new Error(`the enrolment window ${w.window_id} is not open`);
+    if (row.person !== w.opened_by) return { refused: `the window was opened by ${w.opened_by}'s passkey, for ${w.opened_by}'s own second device, not ${row.person}'s` };
+    const v = verifyStoredSignature(response, w.device_nonce, { credential_id: row.credential_id, public_key: row.public_key, rp_id: row.rp_id, origin: row.origin }, { exact: enrolmentChallenge(ENROL_DEVICE_TAG, w.device_nonce) });
+    if (!v.ok) return { refused: `the new device did not sign the window's challenge with the key it registers: ${v.reason}` };
+    const used = db.prepare("UPDATE second_channel_enrolments SET status = 'USED' WHERE window_id = ? AND status = 'OPEN'").run(w.window_id);
+    if (used.changes !== 1) throw new Error(`the enrolment window ${w.window_id} was used meanwhile`);
     db.prepare("INSERT INTO second_channel_devices (credential_id, person, label, public_key, rp_id, origin, push_json, enrolled_at, seal, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')")
       .run(row.credential_id, row.person, row.label, row.public_key, row.rp_id, row.origin, row.push_json, row.enrolled_at, row.seal);
-    audit(db, "human", "second_channel.device_registered", row.credential_id.slice(0, 16), { person: row.person, label: row.label, push: row.push_json !== null }, now);
+    audit(db, "human", "second_channel.device_registered", row.credential_id.slice(0, 16), { person: row.person, label: row.label, push: row.push_json !== null, window_id: w.window_id, opened_by: w.opened_by, sealed: row.seal !== null }, now);
+    return row;
   }).immediate();
-  return row;
+  if ("refused" in out) {
+    audit(db, "system", "second_channel.enrolment_refused", d.windowId, { step: "register", reason: out.refused.slice(0, 300) }, now);
+    throw new Error(`the second device is not registered: ${out.refused}`);
+  }
+  return out;
 }
 
 export function revokeSecondDevice(db: DB, credentialId: string, actor: Actor, now = new Date()): void {
@@ -339,12 +452,6 @@ export async function notifySecondDevices(db: DB, proposalId: string, deps: { se
 
 // --- the confirmation ----------------------------------------------------------------------------------------------
 
-const AssertionSchema = z.object({
-  id: z.string().min(1).max(1024), rawId: z.string().min(1).max(1024), type: z.literal("public-key"),
-  response: z.object({ clientDataJSON: z.string().max(8192), authenticatorData: z.string().max(8192), signature: z.string().max(8192), userHandle: z.string().max(1024).optional() }),
-  clientExtensionResults: z.record(z.string(), z.unknown()).default({}),
-  authenticatorAttachment: z.string().optional(),
-});
 const ConfirmSchema = z.object({ nonce: z.string().regex(HEX64), response: AssertionSchema });
 
 /** Why this confirmation does not count for this proposal now, or null: the checks of the guard and of confirm alike. */

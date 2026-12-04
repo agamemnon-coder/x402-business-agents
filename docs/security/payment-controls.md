@@ -69,7 +69,10 @@ At the guard ([`secureClock.ts`](../../src/time/secureClock.ts)):
 The floor of every verified measurement is stored (`secure_time_readings`) and survives a restart: true time only moves
 forward, so an old floor is still a floor. The ceiling is only carried with this process's monotonic clock and never
 read back from the database. With `time.secure_required` on, nothing begins unless this process holds a measurement
-younger than `time.secure_max_age_seconds` that a quorum agreed on: no quorum, no payment. Audit timestamps: a row
+younger than `time.secure_max_age_seconds` that a quorum agreed on: no quorum, no payment. A policy change that only
+tightens (the emergency stop, a pause, a lower limit) still runs without one, as it does on a broken audit chain, and so
+does switching secure time off when the CFO approves it with the passkey; any other loosening waits for a quorum
+(`secureTimeExempt` in [`src/policy/approvals.ts`](../../src/policy/approvals.ts)). Audit timestamps: a row
 stamped before a verified floor recorded earlier in the chain is listed by `auditTimeAnomalies`.
 
 **RFC detail worth knowing.** The RFC's prose spells the signature context strings "Roughtime v1 …"; its own Appendix B
@@ -82,7 +85,9 @@ refused; with fake servers a liar is outvoted, a bad signature and another nonce
 time, fewer than three operators is refused, a bundle with an unpinned key or a broken chain is refused.
 [secure-clock.test.ts](../../test/secure-clock.test.ts): a clock set back cannot revive an expired approval (at the
 guard, at `decide`, in `expireDue`, and after a restart); a clock set forward cannot end the cancel window; with
-`time.secure_required` on, no measurement or no quorum refuses and a quorum lets it run.
+`time.secure_required` on, no measurement or no quorum refuses and a quorum lets it run; without a quorum the emergency
+stop, a pause and switching secure time off on the passkey still run, while a payment, a resume, any other loosening and
+switching it off without a passkey are refused; Purser Cloud's engine refuses to switch it on.
 
 ### Where the time is measured
 
@@ -100,8 +105,10 @@ runner does. What is in place:
   [`recordProofBundle`](../../src/time/secureClock.ts), which verifies it again against the pinned keys first. It
   gives a floor only.
 
-So in Purser Cloud the floor applies whenever a bundle was recorded, and `time.secure_required` must stay off until a
-TCP measurement from a Worker is seen to work: switched on there today it would refuse every payment (fail closed). Not
+So in Purser Cloud the floor applies whenever a bundle was recorded, and `time.secure_required` stays off until a TCP
+measurement from a Worker is seen to work: switched on there today it would refuse every payment (fail closed), so the
+engine refuses the change that would switch it on, with the reason (`markSecureTimeUnavailable`, checked in
+`checkChanges` of [`src/executors/policyChange.ts`](../../src/executors/policyChange.ts)). Not
 measured live here either: this build's sandbox has no UDP and no TCP route to the servers.
 
 ## 2. A second channel for large payments
@@ -116,7 +123,11 @@ threshold, the guard now asks for a second confirmation over a channel that page
 
 - **(a) A second device.** A person registers the device's own passkey credential and its Web Push subscription
   ([`registerSecondDevice`](../../src/policy/secondChannel.ts); never a credential that approves payments, sealed like
-  a passkey when a seal key is set). Purser issues a fresh 32-byte nonce for the approved proposal and pushes a notice
+  a passkey when a seal key is set), only in an enrolment window: a person asks for one
+  (`requestSecondDeviceWindow`), the CFO's active, sealed passkey opens it by signing
+  `SHA-256("purser/second-device/open/v1" ‖ nonce)` (`openSecondDeviceWindow`), and the new device signs
+  `SHA-256("purser/second-device/enrol/v1" ‖ a second nonce)` with the very key it registers. One device per window, for
+  the person whose passkey opened it, within 15 minutes on the secure clock; no raw public key is ever taken alone. Purser issues a fresh 32-byte nonce for the approved proposal and pushes a notice
   signed with Purser's Ed25519 notice key: amount, payee, account's last four, the terms hash and the nonce, as the
   device checks with the pinned key ([`signNotice`](../../src/policy/secondChannel.ts), sent with the relay's Web Push,
   [`worker/src/webPush.ts`](../../worker/src/webPush.ts)). The CFO confirms on that device with a second passkey
@@ -135,7 +146,9 @@ threshold, the guard now asks for a second confirmation over a channel that page
 assertion again, or an old assertion for a new nonce); the approving credential confirming (same device), or
 registered as a second device; the approver as their own second person; another proposal's confirmation moved onto
 this one; an expired challenge; a device revoked before the payment began; an agent registering a device. A notice
-changed in transit does not verify.
+changed in transit does not verify. Enrolment: no window, a window nobody opened, a raw key with no signature; a window
+opened by a stranger's authenticator, a revoked or unsealed passkey, or a passkey signing another challenge; a device
+signing with another key or the open challenge, another person's device; a window used twice, or expired.
 
 ## 3. New-payee cooling-off
 
@@ -154,7 +167,11 @@ this adds what banks do after a change: no large payment to the new account at o
   sent with a request id derived from the company's key, the row written SUBMITTING before the bank is called and only
   exactly that payment adopted after a lost answer (invariant 3). The payee reads the code on their statement and tells
   it back on a contact the company already had; a person enters it. Five wrong codes lock the account until a new
-  change. Modelled in the Airwallex fake (`statementOf`).
+  change. The code and its stored check come from a key derived with HKDF from the company's key and, on a runner with
+  one, the enrolment seal key held outside the ledger; the check is an HMAC, never a plain SHA-256 of a 30-bit code
+  that a database reader could reverse. Nothing is sent, and the rail is not called, while a hold stands (the emergency
+  stop, the treasury agent stopped or paused, the payee blocked, a canary account behind it: `payee.micro_held`).
+  Modelled in the Airwallex fake (`statementOf`).
 - **The CFO's own confirmation of the change**, showing the old account beside the new one: the `payee_change` terms
   (old `…last4`, the new IBAN, who verified it and how; four eyes at any amount) and
   [`accountChangeView`](../../src/policy/payeeCooling.ts). At the guard, the change behind a cooling account must have
@@ -166,7 +183,9 @@ this adds what banks do after a change: no large payment to the new account at o
 **Refusal tests** ([payee-cooling.test.ts](../../test/payee-cooling.test.ts)): a payment to a changed account inside
 the window (recorded as a block); the window after a restart; the policy lowered afterwards; a clock set forward; a
 change whose approved terms were edited; micro-verification not done, started or confirmed by an agent, a model or an
-outside agent, text that is no code, a wrong code, five wrong codes; and no second micro payment after a lost answer.
+outside agent, text that is no code, a wrong code, five wrong codes, the right code read with another seal key; no
+micro payment while the emergency stop, a pause or a blocked payee stands; and no second micro payment after a lost
+answer.
 
 ## Policy keys
 
@@ -194,8 +213,8 @@ at the four-eyes threshold, and `time.secure_required` on on the runner. None is
 - **Wiring not done here.** The notary's and witness's timestamps, the passkey ceremony windows and the console's
   approval flow are other modules; they can call `secureTimes` and `refreshSecureTime`, and do not yet.
 - **A second channel is as independent as its device.** A person holding both the CFO's phone and the second device
-  unlocked confirms both. Registering a second device takes a person; its enrolment ceremony on the device is the
-  passkey ceremony's, not new code here. The Web Push send and the notice's signature are tested with a fake sender.
+  unlocked confirms both. Registering a second device takes a person and a window the CFO's passkey opened; its
+  enrolment ceremony on the device is the passkey ceremony's, not new code here, and no route calls it yet. The Web Push send and the notice's signature are tested with a fake sender.
 - **Cooling-off covers accounts Purser itself added or changed.** An account written into the ledger file directly has
   no cooling record (the database file is already outside every layer of Purser's own code: see
   [zero-trust.md](../zero-trust.md#open-risks)). A payee paid only through the MCP approval firewall names no

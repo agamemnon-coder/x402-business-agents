@@ -97,7 +97,10 @@ the owner starts that connection again.
 **The company (its own KMS):**
 
 - AWS: a symmetric key (`SYMMETRIC_DEFAULT`), named by its ARN, not an alias. Its key policy allows Purser's principal
-  `kms:GenerateDataKey` and `kms:Decrypt`, only for its own tenant id:
+  `kms:GenerateDataKey` and `kms:Decrypt` **only with a `kms:EncryptionContext:purser:tenant` condition that names the
+  company's own tenant id**, on both actions. This is required, not advice: Purser's principal is one for every company,
+  so without the condition the key would also serve any other company that named it, and its owner could not tell their
+  own use from another's in CloudTrail.
 
   ```json
   {
@@ -110,8 +113,18 @@ the owner starts that connection again.
   }
   ```
 
+  **Purser checks it** when the key is set: after the round trip under the company's own context, it asks
+  `GenerateDataKey` and `Decrypt` under a made-up tenant id (`purser-probe:<random>`), and both must be refused as
+  `AccessDeniedException` (KMS evaluates the key policy before any cryptography). A key that makes a data key for the
+  made-up tenant, or whose `Decrypt` gets as far as the ciphertext (`InvalidCiphertextException`: the policy let the call
+  through), is refused with 409 `customer_key_context_not_enforced`, naming the condition to add; any other answer is
+  refused as `customer_key_unusable`. Nothing is saved. The two probes show in the company's CloudTrail as denied calls.
+  (`tenantContextEnforced` in `cloud/src/tenantKeys.ts`.)
 - Google Cloud: a symmetric key (`ENCRYPT_DECRYPT`), named `projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>`
-  (no version); Purser's service account gets `roles/cloudkms.cryptoKeyEncrypterDecrypter` on that key only.
+  (no version), **for this one company**; Purser's service account gets `roles/cloudkms.cryptoKeyEncrypterDecrypter`
+  on that key only. Cloud KMS has no counterpart of the encryption-context condition (an IAM condition cannot name the
+  additional authenticated data), so **Purser cannot check it there**: the binding to the tenant is the AAD alone (a
+  wrapping made for one company does not unwrap for another), and a key shared between companies would serve both.
 
 Then an owner opens Settings, Security, **Your own key**, picks the KMS, BYOK or HYOK, pastes the key's name and
 confirms with the passkey. API: `GET`/`POST /v1/security/customer-key`, `POST /v1/security/customer-key/check`
@@ -147,7 +160,9 @@ it is in the company's export and purged with it.
   with the cache warm too; a KMS answering a 16-byte data key, another key or a bad CRC32C refused; BYOK keeps a key a
   minute and drops it on revocation, HYOK asks every time; v3 beside v2 in `sealed.ts`.
 - `test/cloud-customer-key.test.ts`: only a signed-in owner with a fresh passkey sets it (an API key, a CFO and a
-  session without step-up are refused); an unusable key, an alias and an unreachable provider are refused with nothing
+  session without step-up are refused); an AWS key whose policy has no tenant condition, conditions `GenerateDataKey`
+  but leaves `Decrypt` open, or names another company is refused with nothing saved; an unusable key, an alias and an
+  unreachable provider are refused with nothing
   saved; existing secrets move to v3 and still open, another company's stay v2; a v3 value in another company's row
   does not open; the way back, another key, and a platform-sealed or plain value planted after enforcement are refused;
   a revoked key: secrets unreadable, a new one refused, one security event, other companies unaffected, and it works

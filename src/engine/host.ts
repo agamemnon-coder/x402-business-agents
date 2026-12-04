@@ -43,6 +43,7 @@ import { sealRefusal } from "../passkey/seal.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, startSecurityKey } from "../passkey/securityKey.js";
 import { logEnrolment, logRevocation } from "../keylog/hooks.js";
+import { revokeLegsOfPasskey } from "../passkey/pqLegRevoke.js";
 import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
@@ -87,6 +88,8 @@ import { checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddFo
 import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
+import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
+import { useNotaryGenesis } from "../notary/policyChain.js";
 
 /** The reader that always takes the parser: no model is asked, and the invoice says it was read by the parser. */
 export const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no model is asked: the parser reads" }) } as Asker;
@@ -165,6 +168,12 @@ export interface EngineDeps {
    * one approved before approvals were marked as held (engine_held_for_pay); it still finishes one left EXECUTING.
    */
   approvalsHeldForPay?: boolean;
+  /**
+   * This company's genesis pins of its notary policy (src/notary/policyChain.ts): Purser Cloud's Worker hands this
+   * company's own entry of PURSER_NOTARY_GENESIS_BY_TENANT (notaryGenesisFor). Absent or null: none. Never read from the
+   * process's environment, which every company in the isolate shares.
+   */
+  notaryGenesis?: string[] | null;
 }
 
 /**
@@ -429,6 +438,10 @@ export class EngineHost {
 
   constructor(deps: EngineDeps) {
     if (!docStoreOf(deps.db)) throw new Error("the engine host needs the ledger's own document store (useDocStore): it has no payables folder to write to");
+    // 4 Dec review (B1): nothing here measures Roughtime, so time.secure_required is refused rather than left to stop every payment.
+    markSecureTimeUnavailable(deps.db, SECURE_TIME_UNAVAILABLE_IN_ENGINE);
+    // Note on finding 1 (4 Dec review): this company's notary genesis pins, or none; never PURSER_NOTARY_GENESIS.
+    useNotaryGenesis(deps.db, deps.notaryGenesis ?? null);
     this.deps = deps;
   }
 
@@ -1103,6 +1116,8 @@ export class EngineHost {
           db.prepare("UPDATE passkeys SET status = 'REVOKED', label = '[erased]' WHERE credential_id = ?").run(r.credential_id);
           if (r.status === "ACTIVE") audit(db, "human", "passkey.revoked", r.credential_id, { reason: "the person was erased" }, now);
           if (r.status === "ACTIVE") logRevocation(db, { credential_id: r.credential_id, how: "erasure" }, now);
+          // 4 Dec review (M1): its post-quantum legs stop with it, each logged.
+          revokeLegsOfPasskey(db, r.credential_id, "erasure", now);
         }
         // 2 Dec (approver continuity): what they signed that has not run goes back for someone still at the company, in
         // the same transaction as the revocation.
@@ -1203,6 +1218,8 @@ export class EngineHost {
         db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ? AND status = 'ACTIVE'").run(a.credential_id);
         audit(db, "human", "passkey.revoked", a.credential_id, { reason, by: a.by.slice(0, 120), mode: a.mode, how, ...(cooling ? { cooling_until: cooling.until } : {}) }, now);
         logRevocation(db, { credential_id: a.credential_id, how: a.mode === "veto" ? "veto" : "own", by: a.by }, now);
+        // 4 Dec review (M1): its post-quantum legs stop with it, each logged; none of them vouches for anything again.
+        revokeLegsOfPasskey(db, a.credential_id, a.mode === "veto" ? "veto" : "own", now);
         return this.voidSignedBy([a.credential_id], a.mode === "veto" ? "stopped in its cooling-off" : "removed by its own person", now);
       })();
       return { ok: true as const, credential_id: a.credential_id, person, how, voided };

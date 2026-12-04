@@ -252,7 +252,7 @@ export function checkKeyLog(answer: KeyLogAnswer, o: CheckOptions): CheckResult 
       else if (!e.key || sha(b64uToBytes(e.key.spki)) !== e.fingerprint) problem = "the fingerprint is not the key's";
       else if (auth.kind === "first_key") problem = i === 0 ? null : "first_key is valid only as the log's first entry";
       else if (auth.kind === "approver_key") problem = signed(endorsementHash(e.credential_id, e.fingerprint));
-      else if (!["cosigned", "recovery", "restart", "adopted"].includes(auth.how)) problem = `"${auth.how}" does not enrol a key`;
+      else if (!["cosigned", "recovery", "restart", "adopted", "pq_bound"].includes(auth.how)) problem = `"${auth.how}" does not enrol a key`;
       else if (auth.how === "adopted" && (!genesis || i === 0)) problem = "a key is adopted only in the log's first run of entries";
       else if (auth.how !== "adopted" && !e.not_before) problem = "a key enrolled on an operator's word needs its cooling-off";
       if (e.event === "replace") {

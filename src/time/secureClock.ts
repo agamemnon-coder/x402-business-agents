@@ -57,6 +57,18 @@ const setting = (db: DB, key: string): string => {
 };
 
 export function secureTimeRequired(db: DB): boolean { return setting(db, SECURE_TIME_REQUIRED) === "on"; }
+
+/**
+ * Ledgers whose host never measures the time (4 Dec review, B1): Purser Cloud's engine (src/engine/host.ts). Nothing there
+ * calls refreshSecureTime (only the runner's relay does, src/cli/relay.ts), and a Durable Object's in-memory anchor would
+ * not outlive its eviction anyway, so time.secure_required on would only stop every payment. Such a ledger refuses to
+ * switch it on (src/executors/policyChange.ts checkChanges) and says why, instead of promising a check it cannot make.
+ */
+const unmeasured = new WeakMap<object, string>();
+export const SECURE_TIME_UNAVAILABLE_IN_ENGINE = "Purser Cloud does not measure Roughtime yet, so secure time would stop every payment; it is available on a runner (npm run relay)";
+export function markSecureTimeUnavailable(db: DB, why: string): void { unmeasured.set(db, why); }
+/** Why this ledger's host cannot measure secure time, or null where it can. */
+export function secureTimeUnavailable(db: DB): string | null { return unmeasured.get(db) ?? null; }
 function maxAgeMs(db: DB): number {
   const v = setting(db, SECURE_TIME_MAX_AGE);
   return (/^\d{1,6}$/.test(v) && Number(v) > 0 ? Number(v) : DEFAULT_MAX_AGE_SECONDS) * 1000;
@@ -104,7 +116,8 @@ export function secureTimeRefusal(db: DB, o: { monotonic?: () => number } = {}):
   if (!secureTimeRequired(db)) return null;
   const t = secureTimes(db, new Date(0), o);
   if (t.fresh) return null;
-  return `${SECURE_TIME_REFUSED}: the CFO's policy requires a time a quorum of Roughtime servers agreed on, and this process has none from the last ${Math.round(maxAgeMs(db) / 1000)} seconds; nothing begins until one is measured`;
+  const never = secureTimeUnavailable(db);
+  return `${SECURE_TIME_REFUSED}: the CFO's policy requires a time a quorum of Roughtime servers agreed on, and this process has none from the last ${Math.round(maxAgeMs(db) / 1000)} seconds; nothing begins until one is measured${never ? ` (${never}: the CFO can switch it off with the passkey)` : ""}`;
 }
 
 export type RefreshResult = { ok: true; lo: number; hi: number | null; bundle_sha256: string; outvoted: string[] } | { ok: false; reason: string; outvoted: string[] };

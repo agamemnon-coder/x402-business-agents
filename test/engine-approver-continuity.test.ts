@@ -15,6 +15,9 @@ import { beginExecution } from "../src/policy/approvals.js";
 import { approvalSignatureRefusal } from "../src/policy/signedApproval.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
+import { SoftLeg } from "./support/pqLeg.js";
+import { finishPqLeg, pqBindHash, startPqLeg } from "../src/passkey/pqLeg.js";
+import { challengeFor } from "../src/passkey/webauthn.js";
 import { pdfOf } from "./fakes/pdf.js";
 
 const RP = "engine.test";
@@ -388,5 +391,40 @@ describe("the execution guard and a key that is no longer active (even if voidSi
     expect(proposalStatus(w.db, p.id)).toBe("EXECUTED");
     w.db.prepare("UPDATE passkeys SET status = 'REVOKED' WHERE credential_id = ?").run(carla.credentialId);
     expect(approvalSignatureRefusal(w.db, p.id)).toBeNull();
+  });
+});
+
+// 4 Dec review (M1): an approval key that stops takes its post-quantum legs with it, so none of them vouches again.
+describe("a stopped approval key's post-quantum legs stop with it", () => {
+  async function bindLeg(w: World, phone: FakeAuthenticator): Promise<SoftLeg> {
+    const leg = new SoftLeg();
+    const c = { origin: ORIGIN, rpId: RP };
+    const win = startPqLeg(w.db, { partner: phone.credentialId, ...c }, w.clock.now);
+    const ch = challengeFor(pqBindHash(phone.credentialId, leg.id, leg.spkiSha256));
+    const out = await finishPqLeg(w.db, { partner: phone.credentialId, credential: await leg.register({ challenge: win.challenge, ...c }), partner_binding: sign(w, phone, ch), pq_binding: await leg.sign({ challenge: ch, ...c }) }, w.clock.now);
+    expect(out).toMatchObject({ ok: true });
+    return leg;
+  }
+  const legStatus = (db: DB, id: string) => (db.prepare("SELECT status FROM pq_legs WHERE credential_id = ?").get(id) as { status: string }).status;
+
+  it("removed by its own person (revokeKey own): its leg is revoked and audited", async () => {
+    const w = world();
+    const phone = new FakeAuthenticator(), safe = new FakeAuthenticator();
+    await enrol(w, phone, CARLA);
+    await enrol(w, safe, CARLA, { add: true, by: phone, coolingOffMs: 0 });
+    const leg = await bindLeg(w, phone);
+    expect(await w.host.revokeKey({ credential_id: phone.credentialId, by: "u_carla", mode: "own" })).toMatchObject({ ok: true });
+    expect(legStatus(w.db, leg.id)).toBe("REVOKED");
+    expect(JSON.parse(audits(w.db, "pq_leg.revoked").at(-1)!.payload_json)).toMatchObject({ partner: phone.credentialId, passkey_how: "own" });
+  });
+
+  it("its person erased (forgetPasskey): every leg of their keys is revoked", async () => {
+    const w = world();
+    const phone = new FakeAuthenticator();
+    await enrol(w, phone, CARLA);
+    const leg = await bindLeg(w, phone);
+    await w.host.forgetPasskey("u_carla");
+    expect(legStatus(w.db, leg.id)).toBe("REVOKED");
+    expect(JSON.parse(audits(w.db, "pq_leg.revoked").at(-1)!.payload_json)).toMatchObject({ passkey_how: "erasure" });
   });
 });

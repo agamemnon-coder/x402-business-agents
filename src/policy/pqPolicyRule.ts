@@ -1,0 +1,19 @@
+// The post-quantum approval's two policy keys (4 Dec review, M1 and L1), on their own with no imports, so the CFO
+// policy's rules (src/policy/rules.ts) and what loosens them (src/policy/loosens.ts, pure; the relay Worker reads it)
+// read them without the passkey code.
+//
+//   approval.pq_required      "on": every passkey approval also needs its bound post-quantum leg's signature over the
+//                             same terms, in force from the company's first leg (src/passkey/pqLegGuard.ts pqRequired).
+//                             On for a new company by default; switched on or off only by a CFO-signed policy change.
+//   approval.pq_pin_fallback  "on": a leg that says it was unlocked with a PIN (purser-uv "pin") counts. Off by default;
+//                             counts only when the CFO's signed policy change that switched it on verifies (pinFallbackAllowed).
+
+export const PQ_REQUIRED_KEY = "approval.pq_required";
+export const PQ_PIN_FALLBACK_KEY = "approval.pq_pin_fallback";
+
+/** Whether a change of one of these keys loosens the policy, or null for any other key: from "on" to anything else, or to "on" from anything else. */
+export function pqPolicyLoosens(key: string, from: string, to: string): boolean | null {
+  if (key === PQ_REQUIRED_KEY) return from === "on" && to !== "on";
+  if (key === PQ_PIN_FALLBACK_KEY) return from !== "on" && to === "on";
+  return null;
+}

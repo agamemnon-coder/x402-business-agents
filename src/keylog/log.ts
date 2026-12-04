@@ -233,7 +233,8 @@ export function appendKeyEvent(db: DB, ev: KeyEventInput, now: Date): KeyLogEntr
   }
   const old = ev.replaces ? replay.keys.get(ev.replaces) : undefined;
   const entry = KeyLogEntry.parse({
-    v: "purser.keylog.entry/v1", log: l.logId, seq: entries.length, event: ev.event, key_type: ev.key_type ?? "passkey",
+    // A revocation names the key's own type as the log holds it (a post-quantum leg's is pq_approval_key).
+    v: "purser.keylog.entry/v1", log: l.logId, seq: entries.length, event: ev.event, key_type: ev.key_type ?? (ev.key ? "passkey" : (replay.keys.get(ev.credential_id)?.key_type as KeyType | undefined) ?? "passkey"),
     credential_id: ev.credential_id, fingerprint, algorithm, ...(key ? { key } : {}),
     ...(ev.replaces ? { replaces: { credential_id: ev.replaces, fingerprint: old?.fingerprint ?? "0".repeat(64) } } : {}),
     at: now.toISOString(), ...(ev.not_before ? { not_before: ev.not_before } : {}), authorised_by: ev.authorised_by,
@@ -334,7 +335,10 @@ export function keyLogView(db: DB, now: Date): KeyLogView {
   const base = { on: true, log_id: l.logId, public_keys: { ed25519: l.pinned.publicKey, ml_dsa_65: l.pinned.pqPublicKey } };
   const v = verify(db, l);
   const db_ = db.prepare("SELECT credential_id, public_key, label, status FROM passkeys").all() as { credential_id: string; public_key: string; label: string; status: string }[];
-  const rowOf = new Map(db_.map((r) => [r.credential_id, r]));
+  // A post-quantum leg the log holds (pq_approval_key, src/keylog/hooks.ts logLegEnrolment) is shown beside its own row.
+  let legs: typeof db_;
+  try { legs = db.prepare("SELECT credential_id, public_key, label, status FROM pq_legs").all() as typeof db_; } catch { legs = []; }
+  const rowOf = new Map([...legs, ...db_].map((r) => [r.credential_id, r]));
   if (!v.ok) return { ...base, state: v.kind, reason: v.reason, head: null, keys: [], unlogged: db_.filter((r) => r.status === "ACTIVE").map((r) => ({ credential_id: r.credential_id, label: r.label })), problems: [] };
   const keys: KeyLogKeyView[] = [...v.log.replay.keys.values()].map((k) => {
     const { key: _key, ...rest } = k;
