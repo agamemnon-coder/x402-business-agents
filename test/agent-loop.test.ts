@@ -39,6 +39,9 @@ const add: AgentTool<z.ZodObject<{ a: z.ZodNumber; b: z.ZodNumber }>> = {
   name: "verify_totals", description: "Adds two numbers.", input: z.strictObject({ a: z.number(), b: z.number() }),
   run: async ({ a, b }) => ({ text: String(a + b) }),
 };
+// Since capability separation (4 Dec, src/agentSeparation/capabilities.ts) the Checker, which reads untrusted text, may
+// give its lookups no input; the tests of a tool run with input use the Payer (a planner) and one of its own lookups.
+const payerAdd: AgentTool<z.ZodObject<{ a: z.ZodNumber; b: z.ZodNumber }>> = { ...add, name: "policy_limits" };
 const spec = (tools: AgentTool<z.ZodType>[], extra: Partial<Parameters<typeof runAgent>[1]> = {}) =>
   // "claude-test" is the fake's model: the run is told it may use it (the loop holds every other run to EVALUATED_MODELS).
   ({ agent: "checker" as const, task: "test", model: "claude-test", system: "You add numbers.", prompt: "What is 2 + 3?", tools, evaluatedModels: ["claude-test"], ...extra });
@@ -80,10 +83,10 @@ describe("the agent loop", () => {
 
   it("runs a tool Claude asks for, sends the result back, and finishes with Claude's words", async () => {
     const db = openDb(":memory:");
-    const { client, sent } = fake([use("t1", "verify_totals", { a: 2, b: 3 }), say("2 + 3 is 5.")]);
-    const r = await runAgent(db, spec([add]), client);
+    const { client, sent } = fake([use("t1", "policy_limits", { a: 2, b: 3 }), say("2 + 3 is 5.")]);
+    const r = await runAgent(db, spec([payerAdd], { agent: "payer" }), client);
     expect(r.status).toBe("done");
-    expect(r.calls).toEqual([{ tool: "verify_totals", input: { a: 2, b: 3 }, text: "5" }]);
+    expect(r.calls).toEqual([{ tool: "policy_limits", input: { a: 2, b: 3 }, text: "5" }]);
     expect(r.text).toBe("2 + 3 is 5.");
     const second = sent[1] as { messages: { role: string; content: unknown }[] };
     expect(second.messages.at(-1)).toEqual({ role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "5" }] });
@@ -103,11 +106,11 @@ describe("the agent loop", () => {
   it("never runs a tool on input that does not fit its schema; Claude gets the reason", async () => {
     const db = openDb(":memory:");
     let ran = 0;
-    const counting = { ...add, run: async (i: { a: number; b: number }) => { ran++; return add.run(i); } };
-    const { client, sent } = fake([use("t1", "verify_totals", { a: "2", b: 3 }), say("I could not add them.")]);
-    const r = await runAgent(db, spec([counting]), client);
+    const counting = { ...payerAdd, run: async (i: { a: number; b: number }) => { ran++; return add.run(i); } };
+    const { client, sent } = fake([use("t1", "policy_limits", { a: "2", b: 3 }), say("I could not add them.")]);
+    const r = await runAgent(db, spec([counting], { agent: "payer" }), client);
     expect(ran).toBe(0);
-    expect(r.calls[0]).toMatchObject({ tool: "verify_totals", blocked: "schema" });
+    expect(r.calls[0]).toMatchObject({ tool: "policy_limits", blocked: "schema" });
     const result = (sent[1] as { messages: { content: { is_error?: boolean; content: string }[] }[] }).messages.at(-1)!.content[0]!;
     expect(result.is_error).toBe(true);
     expect(result.content).toMatch(/does not fit/);

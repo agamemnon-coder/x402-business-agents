@@ -51,6 +51,9 @@ describe("the engine's deployment of its own on test money (cloud/wrangler.try.j
       "vars.ENGINE_CLAUDE": [undefined, "on"],
       // Hourly, for the sweep of the visitors' companies; the cloud's own daily job is safe to run every hour.
       "triggers.crons.0": [base.get("triggers.crons.0"), "17 * * * *"],
+      // Sentinel Guard's pass every five minutes (4 Dec, cloud/src/guard.ts GUARD_CRON) is the cloud's: the try deployment
+      // was given none, as the guard branch built it (its visitor companies are throwaway and swept hourly).
+      "triggers.crons.1": [base.get("triggers.crons.1"), undefined],
       // Next to its D1 database (WEUR), not next to the visitor: each request makes several D1 calls in a row (12 Nov, speed).
       "placement.mode": [undefined, "targeted"],
       "placement.region": [undefined, "aws:eu-central-1"],
