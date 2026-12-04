@@ -120,7 +120,11 @@ describe("the evidence pages' headers and pictures", () => {
     expect((spec.match(/^(S\d_\w+|LedgerKnowsEverySend|Completes) ==/gm) ?? []).length).toBe(a.properties);
     const vec = json<{ vectors: { group: string }[] }>("formal/vectors/approval-guard.json");
     expect(vec.vectors.length).toBe(a.vectors);
-    expect(vec.vectors.filter((v) => v.group === "base").length).toBe(a.replayed);
+    // Replayed on the real guard: every group's vectors, each bound by test/formal-approval-conformance.test.ts (all five since 4 Dec).
+    const conformance = read("test/formal-approval-conformance.test.ts");
+    const groups = [...new Set(vec.vectors.map((v) => v.group))];
+    for (const g of groups) expect({ g, bound: new RegExp(`\\b${g}: \\{ code: \\[[^\\]]*\\], bound: true`).test(conformance) }).toEqual({ g, bound: true });
+    expect(vec.vectors.length).toBe(a.replayed);
   });
 
   it("mutation testing: the record, as src/redesign/securityEvidence.ts reads it", () => {

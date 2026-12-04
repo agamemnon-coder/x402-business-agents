@@ -42,7 +42,7 @@ export const FACTS = {
       mutations: 13,
       assumptions: 4,
       vectors: 376,
-      replayed: 72,
+      replayed: 376,
     },
   },
   mutation: {
