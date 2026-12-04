@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# The boot's security states on the Purser splash (purser-boot-splash.service, after the platform check, before the
+# login screen). Read-only: it reads the boot check's result, systemd-boot's boot-counting variable and the UKIs on
+# the ESP, and only tells Plymouth which picture to show ("purser:<state>", purser.script); it decides nothing.
+#   integrity-ok / integrity-fail   purser-boot-check passed / failed (this boot will not be blessed)
+#   update-trial                    this version boots on trial (boot counting; purser-health-check decides)
+#   update-fallback                 a newer version used up its tries: systemd-boot fell back to this one
+#
+# Paths can be pointed elsewhere for the tests: PURSER_EFIVARS, PURSER_ESP_LINUX, PURSER_OS_RELEASE.
+set -uo pipefail
+export LC_ALL=C
+EFIVARS="${PURSER_EFIVARS:-/sys/firmware/efi/efivars}"
+ESP_LINUX="${PURSER_ESP_LINUX:-/efi/EFI/Linux}"
+OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
+TRIAL="$EFIVARS/LoaderBootCountPath-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+
+plymouth --ping 2>/dev/null || exit 0
+say() { plymouth display-message --text="purser:$1"; }
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -1)" = "$1" ]; }
+
+if systemctl is-failed --quiet purser-boot-check.service; then
+    integrity="integrity-fail"
+else
+    integrity="integrity-ok"
+fi
+say "$integrity"
+
+cur="$(sed -n 's/^IMAGE_VERSION=//p' "$OS_RELEASE" | tr -d '"' | tail -1)"
+update=""
+if [ -e "$TRIAL" ]; then
+    update="update-trial"
+else
+    for f in "$ESP_LINUX"/purser-appliance_*+0-*.efi; do
+        [ -e "$f" ] || continue
+        v="$(basename "$f" | sed -n 's/^purser-appliance_\([0-9.]*\)+0-[0-9]*\.efi$/\1/p')"
+        if [ -n "$v" ] && [ -n "$cur" ] && newer "$v" "$cur"; then update="update-fallback"; fi
+    done
+fi
+if [ -n "$update" ]; then
+    sleep 1
+    say "$update"
+fi
+# A failed check matters most: it is what stays on the screen.
+if [ "$integrity" = integrity-fail ] && [ -n "$update" ]; then
+    sleep 1
+    say integrity-fail
+fi
+exit 0

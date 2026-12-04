@@ -148,7 +148,9 @@ elif ! diff -u "$lock" "$out/$base.packages"; then
     die "the image's packages differ from pins/packages.lock (diff above): the pinned composes resolved differently"
 fi
 
-# 8. The SBOM and the image manifest.
+# 8. The SBOM and the image manifest. PURSER_CHANNEL=candidate marks a candidate release (a device takes it only when
+#    Settings, Updates allows candidates; purser-update-verify checks it).
+case "${PURSER_CHANNEL:-stable}" in stable | candidate) ;; *) die "PURSER_CHANNEL must be stable or candidate" ;; esac
 "$APPLIANCE_DIR/scripts/sbom.sh" "$out" "$base"
 jq -n \
     --arg schema "purser.appliance-image/v1" \
@@ -159,10 +161,11 @@ jq -n \
     --arg up "$FEDORA_UPDATES_COMPOSE" --arg up_repomd "$FEDORA_UPDATES_REPOMD_SHA256" \
     --arg profiles "$profile_list" \
     --arg placeholders "$placeholders" \
+    --arg channel "${PURSER_CHANNEL:-stable}" \
     --arg sde "${SOURCE_DATE_EPOCH:-1796342400}" \
     --rawfile roothash "$out/$base.roothash" \
     --rawfile pcrs "$out/$base.pcrs" \
-    '{schema: $schema, version: $version, source_commit: $commit, builder: $mkosi,
+    '{schema: $schema, version: $version, channel: $channel, source_commit: $commit, builder: $mkosi,
       fedora: {ga: {compose: $ga, repomd_sha256: $ga_repomd}, updates: {compose: $up, repomd_sha256: $up_repomd}},
       profiles: ($profiles | split(",") | map(select(. != ""))), placeholders: ($placeholders == "1"),
       source_date_epoch: ($sde | tonumber), usr_roothash: ($roothash | rtrimstr("\n")),

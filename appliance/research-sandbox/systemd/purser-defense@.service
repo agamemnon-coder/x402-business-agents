@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# One Defense console run, "Security research (your own systems)" (research-sandbox/host/defense-run.ts), started by
+# purser-settingsd after the operator's PIN and key, the location statement and the scope check. Off by default
+# (Settings, Claude). The VM, the API proxy and the logs are the research sandbox's own (purser-sandbox-vm@,
+# purser-sandbox-proxy@ in defense mode); transcripts are kept on the encrypted state partition for at least 30 days.
+[Unit]
+Description=Purser Defense console run %i (your own systems only; read-only; advice)
+ConditionPathExists=/usr/lib/purser/sandbox/policy.json
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/purser/node /usr/lib/purser/sandbox/tools/purser-sandbox-defense-run.mjs %i
+TimeoutStartSec=2h30min

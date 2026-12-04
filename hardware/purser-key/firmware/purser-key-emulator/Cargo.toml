@@ -8,7 +8,7 @@ publish.workspace = true
 description = "Purser Key emulator: the Purser Key firmware (purser-key-app on Trussed) run on a computer, with the e-paper screen written as PNG. Software, test money only."
 
 [dependencies]
-purser-key-core = { workspace = true, features = ["ml-dsa"] }
+purser-key-core = { workspace = true, features = ["ml-dsa", "ml-dsa-87"] }
 purser-key-app = { workspace = true, features = ["backend"] }
 trussed = { workspace = true, features = ["virt"] }
 trussed-core.workspace = true

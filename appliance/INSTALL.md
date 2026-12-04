@@ -145,7 +145,11 @@ unsigned image and this part shrinks to the signing.
 2. It shows the Secure Boot state and the TPM (manufacturer `INTC` = Intel PTT, a firmware TPM; anything else = a
    discrete chip), then asks for the **disk PIN** (asked at every boot from now on), offers a **FIDO2 key** (YubiKey),
    and shows the **recovery key once**: write it down, then split it on the offline machine (KEYS.md part 5).
-3. It asks the passwords of `approver` (the browser) and `operator` (administration, tty2, `run0`).
+3. It asks the passwords of `approver` (the browser) and `operator` (administration, tty2, `run0`), then the
+   operator's **settings PIN** (8 to 32 digits, twice; not the disk PIN) and a touch of the operator's **FIDO2 security
+   key** (YubiKey, Solo 2 or a Purser Key) to enrol it for Settings. Purser OS Settings asks for both before any change
+   that loosens security; without them it can only tighten. Use a key you keep with you: it also locks the screen when
+   you pull it out.
 4. It asks **Purser's host name** (the passkey's relying party) and writes the key host's configuration; the approver
    makes the passkey later, from the extension, with a PIN of their own (its seed is sealed by the TPM then). It makes
    **notary N2's key pair**, seals it to the TPM (signed PCR 11 policy; + PCR 7 in dedicated mode) and prints the
@@ -154,12 +158,15 @@ unsigned image and this part shrinks to the signing.
    `key_id` into `ops/go-live/public-values.json` (`notaries.N2`), its `key_sha256` to N1 (`-LinkPeerN2`):
    ops/go-live/README.md, steps 3 and 5. Copy `/etc/purser/rosenpass/public` to N1 (a stick: `run0 usbguard
    allow-device <id>` first; `usbguard list-devices` shows the id).
+   It then writes the settings' files from the strict defaults, with Purser's host name as the kiosk's one allowed
+   host (Settings, Network changes it later), and seals the journal: it shows the journal's **verification key once**
+   (Forward Secure Sealing); write it down with the recovery key (KEYS.md), it is a secret.
 5. **N2's link to N1** (once N1 runs with `-LinkPeerN2` and has printed its own `key_sha256`): as operator,
    `run0 /usr/libexec/purser/notary-n2 --configure-link <N1's IPv4 or IPv6> 7443 <N1's key_sha256>`. N2 dials out to
    N1 (TLS 1.3, X25519MLKEM768, both ends proven by their pinned hybrid keys); nothing on this machine listens.
    `run0 purser-status` shows `Notary N2 link  authenticated since …`.
 6. Wi-Fi, as operator on tty2: `run0 iwctl station wlan0 connect "<network>"`.
-7. The tunnel to N1 (the approver's browser and DNS/NTP go through it; N2 does not need it): write `/etc/purser/network/tunnel.conf` (`run0 nano` is not installed: use `run0 tee`):
+7. The tunnel to N1 (the approver's browser, DNS over TLS and NTS time go through it; N2 does not need it): write `/etc/purser/network/tunnel.conf` (`run0 nano` is not installed: use `run0 tee`):
    ```
    N1_ENDPOINT=<N1's public IPv4>
    WG_PORT=51820
@@ -170,24 +177,42 @@ unsigned image and this part shrinks to the signing.
    ```
    copy N1's Rosenpass public directory to `/etc/purser/rosenpass/n1-public`, then
    `run0 systemctl restart purser-network purser-tunnel`.
-8. USBGuard: allow your YubiKey permanently: `run0 sh -c 'usbguard generate-policy | grep -i yubico > /etc/usbguard/rules.d/50-yubikey.conf'`
-   (check the line names your key's serial), `run0 systemctl restart usbguard`.
+8. USBGuard blocks every new USB device. Enrol your security keys (and an external keyboard, if you use one) in the
+   shell: **Settings, USB, Blocked devices, Enrol** (the operator's PIN and key; it writes
+   `/etc/usbguard/rules.d/50-purser-enrolled.conf` by exact id and serial). By hand it still works, but a rule file must
+   be 0600 or usbguard-daemon refuses to start: `run0 sh -c 'umask 077; usbguard generate-policy | grep -i yubico >
+   /etc/usbguard/rules.d/50-yubikey.conf'`, then `run0 systemctl restart usbguard`.
 9. The Security agent's journal forwarding: CONTRACT.md §6.
 10. Research sandbox (profile `research-sandbox`): docs/security/research-sandbox.md, "Setting up" (the API key into a
    TPM-bound credential, the allowed countries, the validation runs) before any research run.
-11. Reboot once and enter the PIN: the disk opens; without the PIN, or after tampering with the boot chain, it does not.
+11. Reboot once and enter the PIN in the Purser splash: the disk opens; without the PIN, or after tampering with the
+   boot chain, it does not (the splash then asks for the recovery key instead, in red: report it).
+12. The kiosk cannot switch to another console (Ctrl+Alt+Fn does nothing inside it: cage runs without VT switching). To
+   reach tty2 as operator, end the kiosk session first (pull the security key, close the window with Alt+F4, or let
+   it lock), then press Ctrl+Alt+F2 at the login screen.
+13. Log in as approver: the kiosk opens the Purser OS shell. Home should show **Boot integrity verified**, every tile
+   green except those not set up yet, and the globe's arc to N1 green once N2's link is up
+   ([docs/security/purser-os.md](../docs/security/purser-os.md)). Run **Settings, Security self-test** once: every
+   line should say PASS except what you have not set up yet (N2's key before step 4 is done, NTS before the tunnel).
 
 ## Part E. Checks
 
 ```sh
 run0 /usr/libexec/purser/purser-boot-check        # platform invariants: every line "ok"
 run0 /usr/libexec/purser/purser-health-check      # Purser's health: the key host runs, N2 unsealed its key and stays up
-run0 purser-status                                # Secure Boot, the PCR 11 policy, the TPM, N2's sealed key and link
+run0 purser-status --self-test                    # PASS/FAIL per check with the fix (the shell: Settings, Security self-test)
+run0 purser-status                                # Secure Boot, the PCR 11 policy, the TPM, N2's key and link, and
+                                                  # lockdown, cmdline, sysctl, USBGuard, SSH, audit, auto-lock, journal,
+                                                  # time; last line "Boot integrity  verified: ..."
 run0 /usr/libexec/purser/check.sh                 # Purser's own checks (node-linux)
 bootctl status | grep -E "Secure Boot|Setup Mode" # enabled (user); no setup mode
 run0 systemd-cryptenroll "$(run0 cryptsetup status root | awk '/device:/{print $2}')"   # tpm2 (with PIN), recovery, fido2; no PIN-less tpm2
 cat /sys/kernel/security/lockdown                 # [confidentiality]
 run0 nft list ruleset | grep policy               # every chain: policy drop
+run0 nft list set inet purser cloud_host          # the Purser Cloud host's addresses only (purser-egress-sets)
+resolvectl status | grep -E "DNSSEC|DNSOverTLS"   # DNSSEC=yes, DNSOverTLS=yes
+chronyc -N authdata                               # every source NTS
+run0 usbguard list-devices --blocked              # anything new is blocked
 ```
 
 In Chromium (as approver): `chrome://policy` lists the extension as force-installed and every other extension blocked.
@@ -198,7 +223,8 @@ longer opens the disk (PCR 7 changed); turn Secure Boot back on.
 
 1. Build the next version (`appliance/mkosi.version` bumped, `build.sh`), sign it offline (KEYS.md part 6), copy
    `mkosi.output/` to a stick.
-2. On the appliance, as operator: `run0 usbguard allow-device <id>`, then
+2. On the appliance: plug in the stick and allow it once (the shell: **Settings, USB, Allow once**, with the operator's
+   PIN and key; or as operator `run0 usbguard allow-device <id>`), then, as operator,
    `run0 /usr/libexec/purser/purser-update <stick>/mkosi.output`, then `systemctl reboot`.
 3. It refuses an unsigned, altered, older or DEV release before writing anything (`purser-update-verify`), and any
    version older than the highest this machine ever blessed (the version floor, `/var/lib/purser/update/version-floor`,
@@ -209,7 +235,13 @@ longer opens the disk (PCR 7 changed); turn Secure Boot back on.
    systemd-boot boots the previous version. `run0 purser-status` shows `Boot counting  blessed` once it is kept.
    Firmware's own downgrades are refused by the BIOS's "Secure Rollback Prevention" (Part C).
 
-**Firmware and dbx.** Download Lenovo's `.cab` for the X1 Carbon Gen 12 from LVFS on the build machine, then
+With a release host set (Settings, Updates; empty by default), `purser-update-check` fetches only a release's signed
+metadata from it every day and the shell's Updates screen shows whether a newer, verified version exists; the image
+itself still comes by stick and is installed by the operator. A **candidate** release installs only when Settings,
+Updates allows candidates.
+
+**Firmware and dbx.** fwupd's online metadata refresh is off (its timer is disabled: firmware comes as offline cabinet
+files). Download Lenovo's `.cab` for the X1 Carbon Gen 12 from LVFS on the build machine, then
 `run0 fwupdmgr install <file>.cab` (fwupd checks the cabinet's signature). In dedicated mode the disk is bound to PCR 7,
 so a firmware or dbx change asks once for the recovery key; afterwards re-bind with the first-boot command
 (`systemd-cryptenroll … --wipe-slot=tpm2 --tpm2-with-pin=yes --tpm2-public-key=/usr/lib/purser/tpm2-pcr-public-key.pem

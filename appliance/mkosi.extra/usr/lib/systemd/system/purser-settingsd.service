@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+# purser-settingsd (appliance/shell/src/settingsd.ts): the one privileged part of the shell. Root, because what it
+# changes is root's (USBGuard, Chromium's managed policy, logind, chrony, journald, rfkill); confined to exactly those
+# files (ReadWritePaths), no network at all, the FIDO2 key (hidraw) and the TPM's status the only devices. Loosening a
+# setting needs the operator's PIN and security key; every change is in the journal (PURSER_SETTINGS_EVENT=).
+[Unit]
+Description=Purser OS settings daemon (PIN and security key for anything that loosens)
+Requires=purser-settingsd.socket
+After=purser-settingsd.socket
+
+[Service]
+ExecStart=/usr/libexec/purser/purser-settingsd
+PrivateNetwork=yes
+IPAddressDeny=any
+SocketBindDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+NoNewPrivileges=yes
+ProtectSystem=strict
+# /etc/purser as a directory: settingsd writes each file as name.part and renames it into place, which a file-only bind
+# mount refuses (EROFS on the .part, EBUSY on the rename). The files it must never write stay read-only.
+ReadWritePaths=/etc/purser /etc/chromium/policies/managed
+ReadOnlyPaths=-/etc/purser/pq-key-host.json -/etc/purser/sandbox.conf -/etc/purser/fleet.json
+# Purser OS v2: sealed keys (systemd-creds writes them), the guard's state, exports, bundles, the assistant's and the
+# Defense console's requests.
+ReadWritePaths=-/etc/credstore.encrypted -/var/lib/purser/guard -/var/lib/purser/admin -/var/lib/purser/exports
+ReadWritePaths=-/var/lib/purser/bundles -/var/lib/purser/assistant -/var/lib/purser-sandbox/defense
+ReadWritePaths=/etc/systemd/logind.conf.d /etc/systemd/journald.conf.d /etc/usbguard/rules.d /etc/modprobe.d /etc/chrony.d
+ReadWritePaths=/run/udev/rules.d /var/lib/purser/settings /var/lib/iwd
+ProtectHome=read-only
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-hidraw rw
+DeviceAllow=/dev/tpmrm0 rw
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@resources @mount @swap @reboot @module @raw-io @obsolete @cpu-emulation @debug
+UMask=0077

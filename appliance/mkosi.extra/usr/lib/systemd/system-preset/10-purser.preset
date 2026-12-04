@@ -4,7 +4,7 @@
 enable nftables.service
 enable systemd-networkd.service
 enable systemd-resolved.service
-enable systemd-timesyncd.service
+enable chronyd.service
 enable iwd.service
 enable systemd-journal-upload.service
 enable purser-audit-rules.service
@@ -20,12 +20,27 @@ enable purser-witness.service
 enable purser-security-checks.timer
 enable greetd.service
 enable usbguard.service
-enable bolt.service
-enable fwupd-refresh.timer
 enable systemd-bless-boot.service
 enable systemd-boot-random-seed.service
 enable thermald.service
 enable pcscd.socket
+# Purser OS: the shell (home screen), its settings daemon and the boot's settings, the kiosk's egress proxy and the
+# firewall's address sets, the update check (Settings, Updates turns its timer off), the splash's boot states.
+enable purser-shell.socket
+enable purser-settingsd.socket
+enable purser-settings-apply.service
+enable purser-egress.socket
+enable purser-egress-sets.timer
+enable purser-update-check.timer
+# Purser OS v2: the guard every minute; the fetch and browser proxies listen (only their users may connect); purser-fetchd
+# runs only once an integration is on (settingsd enables its timer).
+enable purser-guard.timer
+enable purser-egress-fetch.socket
+enable purser-web-proxy.socket
+disable purser-fetchd.timer
+disable purser-browser.service
+enable purser-boot-splash.service
+enable purser-lock-sleep.service
 # The research sandbox's units are enabled by its profile's preset (research-sandbox).
 disable sshd.service
 disable sshd.socket
@@ -37,3 +52,10 @@ disable cups.socket
 disable ModemManager.service
 disable NetworkManager.service
 disable auditd.service
+# No Thunderbolt authorisation daemon: with the firmware's "User Authorization" no Thunderbolt/USB4 PCIe device is
+# ever authorised, so no device gets PCIe (DMA) access through the port (USB and DisplayPort over USB-C still work).
+disable bolt.service
+# chrony keeps the time (NTS); fwupd's metadata refresh would reach the internet (firmware comes as offline cabinets).
+disable systemd-timesyncd.service
+disable fwupd-refresh.timer
+disable chrony-wait.service

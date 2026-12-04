@@ -1,0 +1,16 @@
+[package]
+name = "purser-solo2"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.94"
+license = "MIT"
+publish = false
+description = "Purser Key on a SoloKeys Solo 2 Hacker: the Purser authenticator as a CTAPHID vendor-command app, the touch button as its confirm, the host as its screen. no_std. Built inside the Solo 2 firmware workspace (see ../README.md)."
+
+[dependencies]
+purser-key-app = { path = "../../../purser-key-app", features = ["backend"] }
+purser-key-core = { path = "../../../purser-key-core", features = ["ml-dsa"] }
+ctaphid-dispatch = "0.4"
+heapless-bytes = "0.5"
+# The user-presence request (the touch button, Trussed's UI) and the uptime clock (for the reading time).
+trussed-core = { version = "0.2", features = ["ui-client", "management-client"] }

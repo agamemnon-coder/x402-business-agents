@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Purser OS: purser-assistant (appliance/shell/), bundled by appliance/scripts/prepare-artifacts.sh.
+exec /usr/libexec/purser/node --jitless /usr/lib/purser/shell/purser-assistant.cjs "$@"

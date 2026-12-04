@@ -3,7 +3,7 @@
 // were not scanned; Dependabot did not look at fuzz/ or sdk/python/. This test finds the repository's lockfiles on
 // disk and holds osv-scanner.yml to all of them, and dependabot.yml to each directory with a manifest it can update,
 // with a cooldown before a new release is proposed.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -13,7 +13,8 @@ function lockfiles(dir = ".", out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     if (SKIP.has(name)) continue;
     const p = dir === "." ? name : join(dir, name);
-    if (statSync(p).isDirectory()) lockfiles(p, out);
+    // lstat: a symbolic link is not followed (the appliance image's font links resolve only inside the image).
+    if (lstatSync(p).isDirectory()) lockfiles(p, out);
     else if (/(^|[-.])package-lock\.json$|requirements\.txt$|^Cargo\.lock$/.test(name)) out.push(p);
   }
   return out.sort();

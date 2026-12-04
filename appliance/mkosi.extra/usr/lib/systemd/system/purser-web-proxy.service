@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MIT
+# purser-egress --web (appliance/shell/src/egress.ts, blocklist.ts): the secure browser's only way out. HTTPS to public
+# host names only, never an address, a local name or a name on the pinned malware and phishing list; names through
+# the local resolver (DNSSEC, DNS over TLS), private answers refused. No list in the image: every host refused.
+[Unit]
+Description=Purser OS secure browser proxy (HTTPS, blocklist, no local hosts)
+Requires=purser-web-proxy.socket
+After=purser-web-proxy.socket nss-lookup.target
+ConditionPathExists=/etc/purser/browser.conf
+
+[Service]
+ExecStart=/usr/libexec/purser/purser-egress --web
+User=purser-webproxy
+Group=purser-webproxy
+RuntimeDirectory=purser-web-proxy
+RuntimeDirectoryMode=0755
+RestrictAddressFamilies=AF_INET AF_UNIX
+SocketBindDeny=any
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources

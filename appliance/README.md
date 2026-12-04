@@ -12,6 +12,7 @@ and the CVP research sandbox. Test money only: no live key, no production endpoi
 | [SUPPLY-CHAIN.md](SUPPLY-CHAIN.md) | What is pinned and how, reproducibility (and what still differs), the SBOM, the signatures |
 | [CONTRACT.md](CONTRACT.md) | What the image expects from `node-linux/`, `pq-authenticator/` and the Security agent |
 | [research-sandbox/](research-sandbox/README.md) | The CVP research sandbox (opt-in profile) |
+| [docs/security/purser-os.md](../docs/security/purser-os.md) | The boot splash, the home screen, Settings (what each writes, what loosening needs), the firewall and the other defences |
 | [docs/security/appliance.md](../docs/security/appliance.md) | The threat model: what each mechanism stops, and what it does not |
 
 ## What it is
@@ -39,9 +40,23 @@ and the CVP research sandbox. Test money only: no live key, no production endpoi
 - **Notary N2 with no open port.** N2 dials out to N1 and answers over that link (TLS 1.3 with X25519MLKEM768, both
   ends proven by their pinned Ed25519 + ML-DSA-65 keys); its key is sealed by the TPM under the signed PCR 11 policy
   ([linux-node.md](../docs/security/linux-node.md#notary-n2-on-purser-os-the-outbound-dial-out-link)).
+- **A branded, quiet boot**: the Plymouth theme `purser` from the initrd on (the Purser Security mark on navy, the disk
+  PIN prompt in Dutch and English, the TPM, integrity and update states), then the login in the same palette.
+- **The Purser OS shell** is the kiosk's home screen: a local web app on 127.0.0.1:8450 (strict CSP, no network of its
+  own) with Home (the trust globe with live link state, the measured-boot tiles), Approvals, Notary N2, Updates, Keys,
+  Activity and **Settings**: screen lock, USB, radios, network, time, updates, privacy, recovery, factory reset. Each
+  setting writes real configuration; tightening is one click, **loosening needs the operator's PIN and a touch of their
+  security key** and is logged, and a **security self-test** (the same checks as `purser-status --self-test`)
+  ([purser-os.md](../docs/security/purser-os.md), with an end-to-end threat model and its residual risks).
+- **A locked kiosk**: no devtools, downloads, printing, file dialogs, popups, clipboard reads or screen capture, two
+  origins only, no VT switching, Ctrl+Alt+Del masked; the session ends on idle, when the security key is pulled, and
+  before every sleep; no Thunderbolt authorisation daemon.
 - **`purser-status`** shows, read-only: Secure Boot, the PCR 11 policy, the TPM type, N2's sealed key and link, the
-  version floor and boot counting.
-- **No package manager** on the running system; **nftables default deny** in every direction; **WireGuard with a
+  version floor and boot counting, lockdown, the hardened command line and sysctl set, USBGuard, SSH, audit, auto-lock,
+  the sealed journal, NTS time, the kiosk's egress, and one boot-integrity line.
+- **No package manager** on the running system; **nftables default deny** in every direction, outbound a per-service
+  allowlist (N2 to N1:7443, the kiosk to the Purser Cloud host through a filtering proxy, chrony to its NTS servers,
+  the update check to the release host, DNS over TLS from the local resolver alone); **WireGuard with a
   Rosenpass post-quantum PSK** to notary N1; **no sshd** by default (a `remote-admin` profile adds one, tunnel-only,
   FIDO2-only, `mlkem768x25519-sha256`); the journal with kernel audit records forwarded to the Purser Security agent;
   **fwupd** for firmware (offline cabinet files).
@@ -94,6 +109,9 @@ are from the pinned composes' metadata.
 | `mkosi.extra/usr/lib/sysupdate.d/` | The A/B update transfers (from `purser-update`'s verified staging copy) |
 | `mkosi.extra/usr/libexec/purser/` | `purser-firstboot`, `purser-boot-check`, `purser-health-check`, `purser-update`, `purser-update-verify`, `purser-tunnel` |
 | `mkosi.extra/usr/bin/purser-status` | The read-only measured-boot status |
+| `shell/` | The Purser OS shell (home screen), `purser-settingsd`, the egress proxy, the update check (TypeScript, bundled by `prepare-artifacts.sh`) |
+| `mkosi.extra/usr/share/plymouth/`, `mkosi.initrd.conf/` | The boot splash (theme `purser`) and its place in the initrd |
+| `branding/` | `render.ts` (the splash's images and the screenshots in `branding/screens/`), `sample.ts` (the labelled sample data) |
 | `mkosi.build.chroot`, `mkosi.postinst.chroot`, `mkosi.finalize` | Components into the image; the SLH-DSA known-answer check; the factory `/etc` |
 | `pins/` | Every pinned input (`inputs.env`), Fedora's key, the SLH-DSA known answer |
 | `scripts/` | `build.sh`, `verify-pins.sh`, `fetch-inputs.sh`, `sbom.sh`, `sign-release.sh`, `repro-check.sh`, `make-sb-auth.sh`, `install.sh`, `brand-os-release.sh` |
@@ -116,3 +134,9 @@ stub commands; `systemd-analyze security --offline` on N2's unit (0.9); `nft -c`
 changed script (test/purser-os.test.ts, test/notary-dialout.test.ts). **Only on the ThinkPad:** the TPM seal and unseal
 of N2's key under the signed PCR 11 policy, the link through the home router, the A/B fallback, the boot menu's name,
 and that zenity and pinentry-gnome3 show over Chromium in cage.
+
+Added on branch `purser-os-ui` (4 December 2026), checked the same way (test/purser-os-shell.test.ts, details in
+[purser-os.md](../docs/security/purser-os.md#checked-here-and-not)): the shell, settingsd and the egress proxy; every
+setting's files and every loosening's refusal; the splash's files; one test per firewall rule and `nft -c`; the new
+`purser-status` lines. **Only on the ThinkPad:** the splash and the PIN prompt in the initrd, Chromium's idle lock in
+cage, the security keys, NTS and DNS over TLS through the tunnel, the factory reset.

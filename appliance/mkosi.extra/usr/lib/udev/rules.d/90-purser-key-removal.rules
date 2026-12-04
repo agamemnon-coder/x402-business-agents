@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Lock when the security key is removed: when a FIDO security key (YubiKey, Solo 2, a Purser Key; systemd's
+# 60-fido-id.rules marks them ID_SECURITY_TOKEN=1) leaves, the approver's session ends and the login screen returns.
+# On by default. Settings, Screen lock can turn it off (the operator's PIN and security key): purser-settings-apply then
+# masks this file with an empty /run/udev/rules.d/90-purser-key-removal.rules (udev(7): /run overrides /usr/lib).
+ACTION=="remove", SUBSYSTEM=="hidraw", ENV{ID_SECURITY_TOKEN}=="1", RUN+="/usr/bin/systemctl --no-block start purser-lock.service"

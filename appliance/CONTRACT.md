@@ -137,3 +137,23 @@ One JSON object per line (`appliance/research-sandbox/host/events.ts` is the sch
 | `detail` | flat map of short strings, numbers, booleans | rule names, counts; never a secret |
 
 The agent may terminate a run itself by stopping `purser-sandbox-proxy@<run>.service` (the VM is `BindsTo=` it).
+
+## §9 Purser OS itself (this tree)
+
+What the image carries from `appliance/` itself; `check-components.sh` names each one that is missing, with this
+section. Built by `prepare-artifacts.sh` (the shell, bundled as CommonJS with the pinned esbuild) and installed by
+`mkosi.build.chroot` into `/usr/lib/purser/shell/` (`purser-shell.cjs`, `purser-settingsd.cjs`, `purser-egress.cjs`,
+`purser-update-check.cjs`, `ui/`); the build stops without them.
+
+| Piece | Path in the image | Users, units, ports |
+|---|---|---|
+| The shell (home screen) | `/usr/libexec/purser/purser-shell` | `purser-shell`; `purser-shell.socket` 127.0.0.1:8450; only `approver` may connect (nftables) |
+| The settings daemon | `/usr/libexec/purser/purser-settingsd` | root; `purser-settingsd.socket` `/run/purser/settingsd.sock` (group `purser-shell`, 0660); `purser-settings-apply.service` (`--apply`, every boot); `--set-pin`, `--enrol-key` at first boot only |
+| The kiosk's egress proxy | `/usr/libexec/purser/purser-egress` | `purser-egress`; `purser-egress.socket` 127.0.0.1:8451; reads `/etc/purser/egress.conf` |
+| The firewall's address sets | `/usr/libexec/purser/purser-egress-sets` | root, CAP_NET_ADMIN; `purser-egress-sets.{service,timer}` |
+| The update check | `/usr/libexec/purser/purser-update-check` | `purser-update`; `purser-update-check.{service,timer}`; `/var/lib/purser/update-check/check.json` |
+| The boot splash | `/usr/share/plymouth/themes/purser/`, `plymouthd.defaults`; in the initrd by `mkosi.initrd.conf/` | `purser-boot-splash.service` |
+| Lock | `/usr/lib/udev/rules.d/90-purser-key-removal.rules`, `/usr/lib/systemd/logind.conf.d/50-purser.conf` | `purser-lock.service` |
+| Settings' state | `/etc/purser/settings/` (settings.json, operator-pin 0600, operator-key.json) and `/var/lib/purser/settings/lockout.json` | root |
+
+The files each setting writes, and what loosening needs: [docs/security/purser-os.md](../docs/security/purser-os.md).

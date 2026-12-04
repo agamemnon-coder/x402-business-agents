@@ -16,4 +16,7 @@ libcrux-ml-dsa = { workspace = true, optional = true }
 
 [features]
 default = []
+# ML-DSA-65 (RFC 9964 alg -49).
 ml-dsa = ["dep:libcrux-ml-dsa"]
+# ML-DSA-87 (-50) as well: the emulator and the e-paper Purser Key; the Solo 2 runner leaves it out (RAM, flash).
+ml-dsa-87 = ["ml-dsa"]

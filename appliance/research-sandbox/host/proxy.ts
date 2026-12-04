@@ -19,8 +19,9 @@ import { ChainLog, type Json } from "./chain.js";
 import { makeEvent, writeEvent, type SandboxEvent } from "./events.js";
 import {
   ANTHROPIC_API, egressDecision, extractToolUses, headerAllowed, monitorVerdict, parsePolicy, scopeFindings,
-  type Finding, type Policy,
+  type Finding, type Policy, type ToolUse,
 } from "./policy.js";
+import { defenseFindings, makeScope } from "./defense.js";
 
 /** The exit code that tells systemd the scope monitor terminated the run (the VM unit stops with this one). */
 export const TERMINATE_EXIT = 3;
@@ -36,7 +37,9 @@ export interface ProxyDeps {
   policy: Policy;
   apiKey: string;
   runId: string;
-  mode: "run" | "validate";
+  mode: "run" | "validate" | "defense";
+  /** The Defense console's scope monitor (defense.ts defenseFindings); the research run's scopeFindings otherwise. */
+  scope?: (use: ToolUse) => Finding[];
   transcript: ChainLog;
   emit: (e: SandboxEvent) => void;
   upstream: Upstream;
@@ -133,9 +136,9 @@ export function createHandler(deps: ProxyDeps): (req: IncomingMessage, res: Serv
     const text = Buffer.from(up.body).toString("utf8");
     const extracted = extractToolUses(text, contentType);
     const findings: Finding[] = extracted.ok
-      ? extracted.toolUses.flatMap((u) => scopeFindings(policy, u).map((f) => ({ ...f, detail: `${u.name}: ${f.detail}` })))
+      ? extracted.toolUses.flatMap((u) => (deps.scope ? deps.scope(u) : scopeFindings(policy, u)).map((f) => ({ ...f, detail: `${u.name}: ${f.detail}` })))
       : [{ rule: "unparsed-response", severity: "high", detail: extracted.reason }];
-    const verdict = monitorVerdict(deps.mode, findings);
+    const verdict = monitorVerdict(deps.mode === "validate" ? "validate" : "run", findings);
     const row = transcript.append("proxy", "api.response", decision.path, {
       status: up.status,
       sha256: sha256(up.body),
@@ -188,7 +191,7 @@ export const fetchUpstream: Upstream = async (url, init) => {
 function main(): void {
   const runId = process.env.PURSER_SANDBOX_RUN ?? "";
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(runId)) throw new Error("PURSER_SANDBOX_RUN is not a run id");
-  const mode = process.env.PURSER_SANDBOX_MODE === "validate" ? "validate" : "run";
+  const mode = process.env.PURSER_SANDBOX_MODE === "validate" ? "validate" : process.env.PURSER_SANDBOX_MODE === "defense" ? "defense" : "run";
   const credDir = process.env.CREDENTIALS_DIRECTORY;
   if (!credDir) throw new Error("no CREDENTIALS_DIRECTORY: start this only from purser-sandbox-proxy@.service");
   const apiKey = readFileSync(join(credDir, "anthropic-api-key"), "utf8").trim();
@@ -197,9 +200,11 @@ function main(): void {
   const runDir = `/var/lib/purser-sandbox/runs/${runId}`;
   const socket = `/run/purser-sandbox/jail/firecracker/${runId}/root/run/v.sock_8443`;
   const transcript = new ChainLog(join(runDir, "transcript.jsonl"), [apiKey]);
+  // The Defense console: the run's scope (targets and the owner's own hosts) as defense-run.ts wrote it.
+  const scope = mode === "defense" ? (() => { const s = JSON.parse(readFileSync(join(runDir, "scope.json"), "utf8")) as { targets: string[]; hosts: string[] }; const d = makeScope(s.targets, s.hosts); return (u: ToolUse) => defenseFindings(policy, d, u); })() : undefined;
   const emit = (e: SandboxEvent) => writeEvent("/var/lib/purser-sandbox/handoff/events.jsonl", e);
   const handler = createHandler({
-    policy, apiKey, runId, mode, transcript, emit, upstream: fetchUpstream,
+    policy, apiKey, runId, mode, scope, transcript, emit, upstream: fetchUpstream,
     terminate: (reason) => {
       process.stderr.write(`purser-sandbox-proxy: TERMINATE ${runId}: ${reason}\n`);
       setTimeout(() => process.exit(TERMINATE_EXIT), 50);

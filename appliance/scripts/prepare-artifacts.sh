@@ -60,13 +60,36 @@ if [ -f "$REPO_DIR/node-linux/install.sh" ]; then
     note "notary N2 and the witness bundled into $out"
 fi
 
+# --- The Purser OS shell (appliance/shell/; appliance/CONTRACT.md §9) ------------------------------------------------
+# Six programs (the shell, its settings daemon, the egress proxies, the update check, purser-fetchd, the assistant) and
+# the UI's files, bundled with the repository's pinned esbuild from the repository's own lock file. Always: it is part
+# of this tree. three.js r170 is copied as vendored and checked against appliance/pins/three.json first.
+[ -x "$REPO_DIR/node_modules/.bin/esbuild" ] || die "run npm ci in the repository first (the pinned esbuild bundles the shell)"
+out="$INPUTS_DIR/shell"
+rm -rf "$out" && mkdir -p "$out/ui"
+# CommonJS, not ESM: under node --jitless (the units' MemoryDenyWriteExecute=yes), Node 22's ESM facade of node:http
+# touches its lazy WebSocket export, which loads undici and needs WebAssembly, which --jitless turns off.
+for entry in shell settingsd egress update-check fetchd assistant; do
+    "$REPO_DIR/node_modules/.bin/esbuild" "$REPO_DIR/appliance/shell/bin/purser-$entry.ts" \
+        --bundle --platform=node --target=node22 --format=cjs --legal-comments=inline \
+        --banner:js='// Purser OS: bundled by appliance/scripts/prepare-artifacts.sh. Test money only.' \
+        --outfile="$out/purser-$entry.cjs"
+done
+cp "$REPO_DIR/appliance/shell/ui/index.html" "$REPO_DIR/appliance/shell/ui/app.js" "$REPO_DIR/appliance/shell/ui/app.css" \
+    "$REPO_DIR/appliance/shell/ui/globe3d.js" "$REPO_DIR/appliance/shell/ui/land-mask.json" "$out/ui/"
+vendor="$REPO_DIR/appliance/shell/vendor/three-0.170.0"
+node -e 'const p=require(process.argv[1]),c=require("crypto"),f=require("fs");for(const[n,v]of Object.entries(p.files)){const h=c.createHash("sha256").update(f.readFileSync(process.argv[2]+"/"+n)).digest("hex");if(h!==v.sha256){console.error("three.js "+n+": not the pinned SHA-256");process.exit(1)}}' \
+    "$REPO_DIR/appliance/pins/three.json" "$vendor" || die "the vendored three.js does not match appliance/pins/three.json"
+mkdir -p "$out/vendor" && cp -r "$vendor" "$out/vendor/" && cp "$REPO_DIR/appliance/pins/three.json" "$REPO_DIR/appliance/pins/sigstore.json" "$out/"
+note "the Purser OS shell bundled into $out"
+
 # --- The research sandbox's tools -------------------------------------------------------------------------------------
 for p in "$@"; do
     [ "$p" = research-sandbox ] || continue
     [ -x "$REPO_DIR/node_modules/.bin/esbuild" ] || die "run npm ci in the repository first (the pinned esbuild bundles the sandbox tools)"
     out="$INPUTS_DIR/sandbox-tools"
     rm -rf "$out" && mkdir -p "$out"
-    for entry in cli proxy hook killswitch; do
+    for entry in cli proxy hook killswitch defense-run; do
         "$REPO_DIR/node_modules/.bin/esbuild" "$REPO_DIR/appliance/research-sandbox/host/$entry.ts" \
             --bundle --platform=node --target=node22 --format=esm --legal-comments=inline \
             --banner:js='// Purser research sandbox: bundled by appliance/scripts/prepare-artifacts.sh. Test money only.' \

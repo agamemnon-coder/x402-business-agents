@@ -1,0 +1,2 @@
+Plymouth's label plugin falls back to /usr/share/fonts/Plymouth.ttf when fc-match is not in the initrd
+(plymouth src/plugins/controls/label-freetype/plugin.c, FONT_FALLBACK): these links make that Inter.

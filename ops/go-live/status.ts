@@ -70,7 +70,11 @@ export function readPublicValues(root: string): PublicValues {
 export function applianceComponents(root: string): string[] {
   const f = join(root, "appliance/scripts/check-components.sh");
   if (!existsSync(f)) return [];
-  return [...readFileSync(f, "utf8").matchAll(/^want ([^\s"]+)/gm)].map((m) => m[1]!);
+  const text = readFileSync(f, "utf8");
+  // The script names some paths through its own variables (E=appliance/mkosi.extra since purser-os-ui): expand them.
+  const vars = new Map([...text.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)=([^\s"$]+)$/gm)].map((m) => [m[1]!, m[2]!] as const));
+  const expand = (p: string) => p.replace(/\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?/g, (all, name: string) => vars.get(name) ?? all);
+  return [...text.matchAll(/^want ([^\s"]+)/gm)].map((m) => expand(m[1]!));
 }
 
 async function get(o: StatusOptions, url: string): Promise<{ status: number; body: unknown } | null> {

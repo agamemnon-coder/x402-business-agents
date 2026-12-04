@@ -49,3 +49,13 @@ done
 # 5. Identity: "Purser OS" in os-release (and so in the UKI's .osrel: the boot menu entry), the base distribution
 #    still visible to tools (ID, VERSION_ID), the paths and partition labels unchanged (IMAGE_ID, IMAGE_VERSION).
 "$SRCDIR/purser/appliance/scripts/brand-os-release.sh" /usr/lib/os-release
+
+# 6. usbguard-daemon refuses its configuration and rule files unless only root can read them (0600: USBGuard's
+#    Daemon::checkFilePermissions); git keeps 0644, so set it here, inside the verity-protected /usr.
+chmod 0600 /usr/lib/purser/usbguard/rules.conf /usr/lib/purser/usbguard/usbguard-daemon.conf
+
+# 7. The Plymouth theme is the default (plymouthd.defaults from mkosi.extra replaced Fedora's); check it is whole.
+for f in purser.plymouth purser.script mark.png panel-pin.png; do
+    [ -s "/usr/share/plymouth/themes/purser/$f" ] || { echo "purser-appliance: REFUSED: the Plymouth theme lacks $f" >&2; exit 1; }
+done
+grep -qx 'Theme=purser' /usr/share/plymouth/plymouthd.defaults || { echo "purser-appliance: REFUSED: plymouthd.defaults does not name the purser theme" >&2; exit 1; }

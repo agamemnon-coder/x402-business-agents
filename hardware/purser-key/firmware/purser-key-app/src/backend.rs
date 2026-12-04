@@ -23,15 +23,26 @@ use crate::ext::{ChunkReply, GeneratedReply, MlDsaExtension, MlDsaReply, MlDsaRe
 #[derive(Default)]
 pub struct MlDsaBackend;
 
-/// Its per-client state: the output buffer (a public key or a signature, never a secret).
+/// Its per-client state: the output buffer (a public key or a signature, never a secret), and the room the
+/// expanded key pair takes while one signature is made ([`mldsa::Scratch`], wiped before the call returns), so that
+/// on a board only libcrux's own working set is on the stack (measurements.json, `cortex_m33_qemu`). A runner with
+/// many Trussed clients keeps one context for the client that has this backend, not one per client (about 12 KB).
 pub struct MlDsaContext {
     out: [u8; mldsa::MAX_SIGNATURE],
     len: usize,
+    scratch: mldsa::Scratch,
+}
+
+impl MlDsaContext {
+    /// An empty context (`const`, for a `static` on a board).
+    pub const fn new() -> Self {
+        MlDsaContext { out: [0; mldsa::MAX_SIGNATURE], len: 0, scratch: mldsa::Scratch::new() }
+    }
 }
 
 impl Default for MlDsaContext {
     fn default() -> Self {
-        MlDsaContext { out: [0; mldsa::MAX_SIGNATURE], len: 0 }
+        Self::new()
     }
 }
 
@@ -113,10 +124,13 @@ impl ExtensionImpl<MlDsaExtension> for MlDsaBackend {
                 let (alg, mut seed) = load(&ks, &r.key)?;
                 let mut rnd = [0u8; 32];
                 ks.rng().fill_bytes(&mut rnd);
-                let n = mldsa::sign(alg, seed, &r.message, rnd, &mut ctx.out).map_err(|_| Error::FunctionFailed);
+                let n = mldsa::sign_with(alg, seed, &r.message, rnd, &mut ctx.scratch, &mut ctx.out)
+                    .map_err(|_| Error::FunctionFailed);
                 rnd.zeroize();
                 // A faulted ML-DSA signature can leak the key: every signature is verified before it leaves
-                // (hardware/purser-key/docs/06-threat-model-and-certification.md, section 2).
+                // (hardware/purser-key/docs/06-threat-model-and-certification.md, section 2). Against a public key
+                // derived again from the seed, not the one the signing run expanded, so a fault in that run's key
+                // expansion is caught too.
                 let pk_len = mldsa::public_key(alg, seed, &mut pk).map_err(|_| Error::FunctionFailed);
                 seed.zeroize();
                 let (n, pk_len) = (n?, pk_len?);
