@@ -1,0 +1,7 @@
+{
+  "$comment": "The hybrid fixture declares its pairs: a pattern can see Ed25519 and ML-DSA-65 in one file, not that both must verify.",
+  "hybridWith": {
+    "crypto/algorithm/ed25519": "crypto/algorithm/ml-dsa-65",
+    "crypto/algorithm/x25519": "crypto/algorithm/ml-kem-768"
+  }
+}

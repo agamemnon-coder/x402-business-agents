@@ -31,6 +31,10 @@ defence layers with the function that enforces each and the test that shows it r
 ([layers.md](../../security/layers.md)), Purser Sentinel (`npm run purser-security`, which scores every layer nightly
 under one rule), the runbooks for a bad day, the crypto and AI-model policies, and the scope monitor for research runs.
 
+Two of these measures are now open tools other teams can use, as Purser Security's first products, both experimental
+and not yet published: a verifier for post-quantum and hybrid passkeys and a post-quantum readiness scanner
+([products.md](products.md)).
+
 ## How a payment is guarded
 
 | Layer | Trust boundary after it | Controls that sit there |

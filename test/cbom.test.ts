@@ -18,8 +18,14 @@ function files(dir: string): string[] {
   });
 }
 
-/** Token (regex over the source) → the asset it means, or a function of the match. Independent of scripts/cbom.ts. */
-const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
+/** @noble/post-quantum's modules: the asset each import means (ml-dsa.js: none by itself, the parameter set's name does). */
+const PQ_MODULES = new Map<string, string | null>([["/ml-dsa.js", null], ["/slh-dsa.js", "SLH-DSA-SHA2-192s"], ["/hybrid.js", "X-Wing (ML-KEM-768 + X25519)"]]);
+
+/**
+ * Token (regex over the source) → the asset it means, or a function of the match; null: the token alone names no asset
+ * (another token in the same file does). Independent of scripts/cbom.ts.
+ */
+const TOKENS: [RegExp, (m: RegExpMatchArray) => string | null][] = [
   [/createHash\("([a-z0-9-]+)"/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512", shake256: "SHAKE256" })[m[1]!] ?? `unknown hash ${m[1]}`],
   [/"ecdsa-p256-sha256"/g, () => "ECDSA P-256"],
   [/createHmac\("([a-z0-9-]+)"/g, (m) => (m[1] === "sha256" ? "HMAC-SHA-256" : `unknown HMAC ${m[1]}`)],
@@ -35,9 +41,11 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/namedCurve: "([A-Za-z0-9-]+)"/g, (m) => (m[1] === "P-256" || m[1] === "prime256v1" ? "ECDSA P-256" : `unknown curve ${m[1]}`)],
   [/"(?:Ed25519|ed25519)"/g, () => "Ed25519"],
   [/"rsa"/g, () => "RSA"],
-  [/from "@noble\/post-quantum\/ml-dsa\.js"|import\("@noble\/post-quantum\/ml-dsa\.js"\)/g, () => "ML-DSA-65"],
+  // ML-DSA by the parameter set the file names (since 4 Dec 2026 src/witness/tlog.ts imports the module for ML-DSA-44
+  // alone): the import itself names none.
+  [/\bml_dsa(44|65|87)\b/g, (m) => `ML-DSA-${m[1]}`],
   [/@noble\/post-quantum\/slh-dsa\.js/g, () => "SLH-DSA-SHA2-192s"],
-  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? ({ "/ml-dsa.js": "ML-DSA-65", "/slh-dsa.js": "SLH-DSA-SHA2-192s", "/hybrid.js": "X-Wing (ML-KEM-768 + X25519)" })[m[2]!] ?? `unknown post-quantum ${m[2]}` : m[1] === "curves" ? "FROST(Ed25519, SHA-512)" : `unknown noble ${m[1]}`)],
+  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? "FROST(Ed25519, SHA-512)" : `unknown noble ${m[1]}`)],
   [/\bkeccak256\b/g, () => "Keccak-256"],
   [/\b(?:privateKeyToAccount|signTypedData|recoverTypedDataAddress|secp256k1)\b/g, () => "ECDSA secp256k1"],
   [/\b(?:randomBytes|getRandomValues|randomUUID)\b/g, () => "CSPRNG"],
@@ -51,6 +59,7 @@ for (const dir of SCAN_ROOTS) {
     const text = readFileSync(f, "utf8");
     for (const [re, name] of TOKENS) for (const m of text.matchAll(re)) {
       const n = name(m);
+      if (n === null) continue;
       if (!found.has(n)) found.set(n, new Set());
       found.get(n)!.add(rel);
     }

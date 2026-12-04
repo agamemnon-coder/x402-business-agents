@@ -22,6 +22,9 @@
 # Since v1.7.0 also the fuzzer's npm (fuzz/) and the Python client's build tools (sdk/python/build-requirements.txt,
 # hashed), and every entry waits five days after a release before proposing it (cooldown; Dependabot's own default is
 # three): a release pulled for being malicious is usually pulled within days. Security updates do not wait.
+#
+# Since 4 December also the approval notary (notary/), the ledger witness (witness-server/) and the post-quantum
+# scanner (packages/pq-scan/), each its own package with its own lockfile.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -95,4 +98,34 @@ updates:
     open-pull-requests-limit: 3
     groups:
       python-client-build:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /notary
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      approval-notary:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /witness-server
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      witness-server:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /packages/pq-scan
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      pq-scan:
         patterns: ["*"]

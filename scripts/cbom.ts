@@ -35,8 +35,12 @@ interface Asset {
   implementation: string;
 }
 
-const has = (...res: RegExp[]) => (text: string) => res.some((r) => r.test(text));
-const ed25519Re = /"(?:Ed25519|ed25519)"/;
+// A pattern names a string literal with double quotes; it matches any quote style (single quotes and backticks too: a
+// browser script inside a TypeScript string, such as crypto.subtle.digest('SHA-256', ...) in cloud/src/console.ts).
+const anyQuote = (r: RegExp) => new RegExp(r.source.replace(/"/g, "[\"'`]"), r.flags);
+const has = (...res: RegExp[]) => { const all = res.map(anyQuote); return (text: string) => all.some((r) => r.test(text)); };
+// The name as a literal, or a call on @noble/curves' ed25519 (FROST's own Ed25519 arithmetic, src/crypto/frost/frost.ts).
+const ed25519Re = anyQuote(/"(?:Ed25519|ed25519)"|\bed25519\.(?:sign|verify|getPublicKey)\(/);
 
 export const ASSETS: Asset[] = [
   {
@@ -114,7 +118,7 @@ export const ASSETS: Asset[] = [
   {
     name: "AES-256-GCM", ref: "crypto/algorithm/aes-256-gcm", oid: "2.16.840.1.101.3.4.1.46",
     algorithm: { primitive: "ae", parameterSetIdentifier: "256", mode: "gcm", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
-    uses: (t) => /createCipheriv\("aes-256-gcm"|createDecipheriv\("aes-256-gcm"/.test(t) || (/"AES-GCM"/.test(t) && !/aes128gcm/.test(t)),
+    uses: (t) => anyQuote(/createCipheriv\("aes-256-gcm"|createDecipheriv\("aes-256-gcm"/).test(t) || (anyQuote(/"AES-GCM"/).test(t) && !/aes128gcm/.test(t)),
     usedFor: "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the AEAD of sealed exports, audit packs and ledger backups (src/crypto/pqenc/, HPKE AEAD id 0x0002)",
     quantum: "Grover's search leaves about 128 bits: fine against harvest-now-decrypt-later for what is sealed at rest. Kept.",
     implementation: "node:crypto and WebCrypto",
@@ -122,7 +126,7 @@ export const ASSETS: Asset[] = [
   {
     name: "AES-128-GCM", ref: "crypto/algorithm/aes-128-gcm", oid: "2.16.840.1.101.3.4.1.6",
     algorithm: { primitive: "ae", parameterSetIdentifier: "128", mode: "gcm", cryptoFunctions: ["encrypt"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
-    uses: (t) => /"AES-GCM"/.test(t) && /aes128gcm/.test(t),
+    uses: (t) => anyQuote(/"AES-GCM"/).test(t) && /aes128gcm/.test(t),
     usedFor: "Web Push messages (RFC 8188 aes128gcm, as the push standard fixes it), a short notice to the CFO's phone",
     quantum: "Grover's search leaves about 64 bits in theory; the standard fixes it, and the message is a short-lived notice. The ECDH P-256 key agreement in front of it is the weaker part (below).",
     implementation: "WebCrypto",
@@ -138,7 +142,8 @@ export const ASSETS: Asset[] = [
   {
     name: "ML-DSA-65", ref: "crypto/algorithm/ml-dsa-65", oid: "2.16.840.1.101.3.4.3.18",
     algorithm: { primitive: "signature", parameterSetIdentifier: "65", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
-    uses: has(/@noble\/post-quantum\/ml-dsa\.js/),
+    // ml_dsa65 by name (src/witness/tlog.ts imports the same module for ML-DSA-44 only).
+    uses: has(/\bml_dsa65\b/, /name:\s*"ML-DSA-65"/),
     usedFor: "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle and the approver-key log's tree heads (sig_scheme ed25519+ml-dsa-65, context purser.keylog.head/v1); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2) and key rotations (purser.agent-key-rotation/v1), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)",
     quantum: "Post-quantum (FIPS 204, module-lattice). On the audit record paired with Ed25519, never alone: a flaw in either is not enough to forge. A passkey is one key, as its platform makes it.",
     implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily",

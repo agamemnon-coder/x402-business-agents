@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:c2fbe970-0fc6-5137-931e-bfe700a6abd1",
+  "serialNumber": "urn:uuid:dfc92ea4-252a-57fd-a5dc-c32260b94fa0",
   "version": 1,
   "metadata": {
     "component": {
@@ -407,6 +407,9 @@
             "location": "cloud/src/connect.ts"
           },
           {
+            "location": "cloud/src/console.ts"
+          },
+          {
             "location": "cloud/src/crypto.ts"
           },
           {
@@ -414,6 +417,9 @@
           },
           {
             "location": "cloud/src/evidenceSink.ts"
+          },
+          {
+            "location": "cloud/src/keyLogView.ts"
           },
           {
             "location": "cloud/src/monitor.ts"
@@ -432,6 +438,9 @@
           },
           {
             "location": "cloud/src/try/botCheck.ts"
+          },
+          {
+            "location": "cloud/src/vaultView.ts"
           },
           {
             "location": "cloud/src/walletPass.ts"
@@ -1082,6 +1091,9 @@
             "location": "src/crypto/frost/files.ts"
           },
           {
+            "location": "src/crypto/frost/frost.ts"
+          },
+          {
             "location": "src/crypto/signer/awsKms.ts"
           },
           {
@@ -1240,9 +1252,6 @@
           },
           {
             "location": "src/passkey/mlDsa.ts"
-          },
-          {
-            "location": "src/witness/tlog.ts"
           },
           {
             "location": "notary/src/cosign.ts"

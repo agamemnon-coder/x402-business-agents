@@ -1,0 +1,34 @@
+{
+  "$comment": "purser-pq-scan's settings for Purser itself (packages/pq-scan, docs/security/products.md): the same scope as npm run cbom (scripts/cbom.ts SCAN_ROOTS), Purser's own wrappers and names around the platform's cryptography (its random helpers, its TLS setup, the KMS signers' algorithm name, its FROST modules), and the Crypto Steward's policy facts (src/crypto/steward/policy.ts ALGORITHM_RULES and LEGACY_ALLOWED). packages/pq-scan/test/purser.test.ts holds the scan to docs/security/cbom.cdx.json and the steward's findings.",
+  "roots": ["src", "cloud/src", "worker/src", "notary/src"],
+  "patterns": {
+    "crypto/algorithm/csprng": ["\\bsecureRandom(?:Bytes|Hex|B64u)\\b"],
+    "crypto/protocol/tls-key-exchange": ["\\bensurePqTls\\("],
+    "crypto/algorithm/hkdf-sha-256": ["\\bhkdfExpand\\("],
+    "crypto/algorithm/ecdsa-p256": ["[\"'`]ecdsa-p256-sha256[\"'`]"],
+    "crypto/algorithm/frost-ed25519-sha512": ["crypto/frost/[a-z]+\\.js[\"'`]", "from [\"'`]\\./frost\\.js[\"'`]"]
+  },
+  "legacyAllowed": {
+    "crypto/algorithm/sha-1": "only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
+  },
+  "owners": {
+    "crypto/algorithm/ecdsa-p256": "platform",
+    "crypto/algorithm/ecdh-p256": "platform",
+    "crypto/algorithm/rsa": "partner",
+    "crypto/algorithm/rsa-oaep": "partner",
+    "crypto/algorithm/ecdsa-secp256k1": "chain"
+  },
+  "targets": {
+    "crypto/algorithm/ed25519": "ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
+    "crypto/algorithm/ecdsa-p256": "ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
+    "crypto/algorithm/ecdh-p256": "ML-KEM-768 (FIPS 203), hybrid with X25519 (X25519MLKEM768), when the Web Push standard (RFC 8291) defines one",
+    "crypto/algorithm/rsa": "ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
+    "crypto/algorithm/rsa-oaep": "ML-KEM-768 (FIPS 203) key transport, when the ICC exchange's format allows it",
+    "crypto/algorithm/ecdsa-secp256k1": "the chain's own post-quantum signature scheme, when the EVM chain has one",
+    "crypto/algorithm/frost-ed25519-sha512": "a standardized threshold post-quantum signature (NIST IR 8214C calls for threshold ML-DSA and SLH-DSA; none is standardized yet)"
+  },
+  "hybridWith": {
+    "crypto/algorithm/ed25519": "crypto/algorithm/ml-dsa-65",
+    "crypto/algorithm/frost-ed25519-sha512": "crypto/algorithm/ml-dsa-65"
+  }
+}
