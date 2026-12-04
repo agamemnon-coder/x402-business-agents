@@ -7,6 +7,7 @@ import { aaguidsLoosen } from "./deviceBoundWords.js";
 import { PAYEE_CHECK_AGE_KEY, payeeCheckAgeLoosens } from "./payeeCheckRule.js";
 import { STRUCTURING_KEY, structuringLoosens } from "./structuringRule.js";
 import { paymentControlLoosens } from "./paymentControlsRule.js";
+import { measuredEngineLoosens } from "./measuredEngineRule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -47,6 +48,9 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // a higher threshold or small amount, an older measurement, or anything unreadable loosens.
   const guarded = paymentControlLoosens(c.key, c.from, c.to);
   if (guarded !== null) return guarded;
+  // The measured engine (src/policy/measuredEngine.ts): off, or anything but "on", loosens; on tightens.
+  const measured = measuredEngineLoosens(c.key, c.from, c.to);
+  if (measured !== null) return measured;
   // A second person for an unusual amount (src/policy/usualAmount.ts): off, or a higher multiple, loosens; on, or a
   // lower one, tightens (so the phone may only lower it).
   if (c.key === "approval.two_people_multiple") return /^\d+$/.test(c.from) && (!/^\d+$/.test(c.to) || Number(c.to) > Number(c.from));

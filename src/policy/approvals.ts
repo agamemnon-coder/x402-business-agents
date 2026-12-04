@@ -39,6 +39,7 @@ import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
 import { learnedRefusal } from "../learning/guard.js";
 import { secureTimeRefusal, secureTimes } from "../time/secureClock.js";
 import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
+import { MEASURED_ENGINE_REFUSED, measuredEngineRefusal } from "./measuredEngine.js";
 import { coolingRefusal } from "./payeeCooling.js";
 
 export type ProposalStatus =
@@ -580,8 +581,9 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   try {
     run = guard();
   } catch (e) {
-    // A missing second confirmation is a wait too (it comes from the second device), not a block.
-    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`) && !(e as Error).message.includes(`: ${SECOND_CHANNEL_REFUSED}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
+    // A missing second confirmation is a wait too (it comes from the second device), not a block; so is a missing
+    // measured-engine release (the engine attests, and it runs).
+    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`) && !(e as Error).message.includes(`: ${SECOND_CHANNEL_REFUSED}:`) && !(e as Error).message.includes(`: ${MEASURED_ENGINE_REFUSED}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
     throw e;
   }
   if ("unsigned" in run) {
@@ -628,6 +630,11 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // the small amount to a payee account still cooling off after it was added or changed (src/policy/payeeCooling.ts).
         const second = secondChannelRefusal(db, proposalId);
         if (second) throw new Error(`${proposalId}: ${second}`);
+        // 4 Dec (docs/security/confidential-engine.md): with the company's measured engine on, a payment that moves money
+        // out runs only on a release to an engine instance that attested the reviewed image for exactly these terms
+        // (src/policy/measuredEngine.ts); off by default.
+        const measured = measuredEngineRefusal(db, proposalId, recomputed, now);
+        if (measured) throw new Error(`${proposalId}: ${measured}`);
         const cooling = coolingRefusal(db, terms as unknown as Record<string, unknown>, clock.waiting);
         if (cooling) throw new Error(`${proposalId}: ${cooling}`);
       }
