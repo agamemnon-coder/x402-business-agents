@@ -253,6 +253,8 @@
     "fuzz": "tsx --require ./test/support/no-network.cjs src/cli/fuzz.ts",
     "formal": "bash scripts/formal.sh",
     "formal:dafny": "bash scripts/formal-dafny.sh",
+    "formal:record": "tsx scripts/formal-record.ts",
+    "libcrux:wasm": "bash scripts/libcrux-wasm.sh",
     "badges": "tsx scripts/badges.ts",
     "badges:check": "node scripts/badges-check.ts",
     "reconcile": "tsx src/cli/reconcile.ts",

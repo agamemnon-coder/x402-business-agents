@@ -34,6 +34,16 @@ export const FACTS = {
     bugs: [["no_idem_key", "NeverPaidTwice"], ["no_hash_check", "OnlySignedTermsPaid"], ["webhook_trusted", "WebhooksMoveNoMoney"]],
     tlc: "2.19",
     release: "v1.7.4",
+    // docs/evidence/formal-approval-model.json (TLC's runs of formal/PurserApproval.tla), formal/vectors/approval-guard.json.
+    approval: {
+      states: "4,049,100",
+      attackerSteps: 2,
+      properties: 9,
+      mutations: 13,
+      assumptions: 4,
+      vectors: 376,
+      replayed: 72,
+    },
   },
   mutation: {
     // docs/evidence/mutation-testing.json, read by mutation() in src/redesign/securityEvidence.ts.
@@ -146,7 +156,7 @@ ${footer(c, fy, "doc", "A line that ran is not a result checked.", "the money ar
 
 // ---- docs/evidence/formal-model.md ---------------------------------------------------------------------------------
 export function formalSvg(theme: Theme): string {
-  const c = C[theme], k = F.formal, b = k.bound;
+  const c = C[theme], k = F.formal, b = k.bound, a = k.approval;
   const held = [...k.invariants.map((p) => [p, "invariant"]), [k.properties[0], "action"], [k.properties[1], "liveness"]] as const;
   const list: Step[] = [
     { ic: "doc", title: "The spec and its bound", code: "formal/PurserPayment.tla", h: 124,
@@ -164,16 +174,21 @@ export function formalSvg(theme: Theme): string {
         const yy = y + 72 + i * 23;
         return mono(c, TX, yy, bug, c.bad, 12.5, 600) + mono(c, TX + 136, yy, `→ ${prop}`, c.sub, 12.5, 500) + text(c, CX + W - 18, yy, "caught", c.ok, 12, 700, "end");
       }).join("") },
+    { ic: "face", title: "The approval model (4 Dec)", code: "formal/PurserApproval.tla", green: true, h: 158,
+      extra: (c, y) => text(c, TX, y + 88, `hybrid passkeys · notary quorum · key log · payee cooling-off`, c.sub, 13) +
+        mono(c, TX, y + 110, `${a.properties} properties hold · ${a.states} states`, c.ok, 12.5, 700) +
+        mono(c, TX, y + 130, `${a.mutations} of ${a.mutations} controls removed: caught`, c.title, 12.5, 600) +
+        mono(c, TX, y + 150, `${a.vectors} vectors · ${a.replayed} replayed on the real guard`, c.sub, 12.5, 500) },
   ];
   const s = steps(c, 104, list);
   const fy = s.end + 22;
   const body = `
 ${eyebrow(c, `TLA+ · TLC ${k.tlc} · ${k.release}`, "Every interleaving, within the bound")}
-<ellipse class="halo" cx="330" cy="${(s.mids[0]! + s.mids[3]!) / 2}" rx="320" ry="320" fill="url(#h)"/>
-${rail(c, s.mids[0]!, s.mids[3]!)}
+<ellipse class="halo" cx="330" cy="${(s.mids[0]! + s.mids[4]!) / 2}" rx="320" ry="360" fill="url(#h)"/>
+${rail(c, s.mids[0]!, s.mids[4]!)}
 ${s.out}
 ${footer(c, fy, "lock", "An abstraction of the code, not the code.", "npm run formal · CI job formal")}`;
-  return frame(c, 640, fy + 84, `The formal model: 1, the spec formal/PurserPayment.tla with its bound, ${b.proposals} proposals, ${b.crashes} crashes, ${b.edits} edit, ${b.losses} losses, ${b.runs} runs, webhooks unbounded; 2, TLC ${k.tlc} walks every state: ${k.states} distinct states, depth ${k.depth}, no error; 3, what must hold: ${[...k.invariants, ...k.properties].join(", ")}; 4, planted bugs must be caught: ${k.bugs.map(([x, p]) => `${x} breaks ${p}`).join(", ")}. An abstraction of the code, not the code.`, body);
+  return frame(c, 640, fy + 84, `The formal models: 1, the spec formal/PurserPayment.tla with its bound, ${b.proposals} proposals, ${b.crashes} crashes, ${b.edits} edit, ${b.losses} losses, ${b.runs} runs, webhooks unbounded; 2, TLC ${k.tlc} walks every state: ${k.states} distinct states, depth ${k.depth}, no error; 3, what must hold: ${[...k.invariants, ...k.properties].join(", ")}; 4, planted bugs must be caught: ${k.bugs.map(([x, p]) => `${x} breaks ${p}`).join(", ")}; 5, the approval model formal/PurserApproval.tla with hybrid passkeys, the notary quorum, the key log and the payee cooling-off: ${a.properties} properties hold over ${a.states} states, ${a.mutations} of ${a.mutations} controls removed are caught, ${a.vectors} vectors, ${a.replayed} replayed against the real guard. An abstraction of the code, not the code.`, body);
 }
 
 // ---- docs/evidence/mutation-testing.md -----------------------------------------------------------------------------
@@ -286,17 +301,18 @@ export const PAGES: readonly { page: string; slug: Slug; after: string; alt: str
   },
   {
     page: "docs/evidence/formal-model.md", slug: "evidence-formal-model", after: "</div>",
-    alt: `The formal model: the spec formal/PurserPayment.tla and its bound; TLC walks every state, ${fm.states} distinct states, no error; four invariants and two properties must hold; three planted bugs must be caught (animated)`,
-    header: pageHeader("docs/evidence/formal-model.md", "Formal model of the payment state machine (TLA+, TLC)",
-      "A TLA+ model of paying an invoice over Airwallex, checked by TLC in every interleaving within a stated bound, and what it leaves out.",
+    alt: `The formal models: the spec formal/PurserPayment.tla and its bound; TLC walks every state, ${fm.states} distinct states, no error; four invariants and two properties must hold; three planted bugs must be caught; and the approval model formal/PurserApproval.tla: ${fm.approval.properties} properties hold, ${fm.approval.mutations} of ${fm.approval.mutations} controls removed are caught, ${fm.approval.replayed} vectors replayed against the real guard (animated)`,
+    header: pageHeader("docs/evidence/formal-model.md", "Formal models of the payment and approval state machines (TLA+, TLC)",
+      "TLA+ models of paying an invoice over Airwallex and of approving and executing it under hybrid passkeys, notaries and key transparency, checked by TLC in every interleaving within stated bounds, and what they leave out.",
       [
         CI_BADGE,
         badge("TLA+ model", `${fm.states} states, 0 errors`, "15803d", `TLA+ model: ${fm.states} distinct states, 0 errors`, "#result"),
         badge("checked", `${fm.invariants.length} invariants · ${fm.properties.length} properties`, "15803d", `${fm.invariants.length} invariants and ${fm.properties.length} temporal properties hold`, "#the-properties"),
         badge("planted bugs", `${fm.bugs.length} of ${fm.bugs.length} caught`, "15803d", `Planted bugs: ${fm.bugs.length} of ${fm.bugs.length} caught`, "#planted-bugs-the-model-can-fail"),
+        badge("approval model", `${fm.approval.mutations} of ${fm.approval.mutations} controls removed caught`, "15803d", `Approval model: ${fm.approval.properties} properties hold; ${fm.approval.mutations} of ${fm.approval.mutations} controls removed are caught`, "#the-approval-model-4-december-2026"),
         badge("TLC", `${fm.tlc} · tlaplus ${fm.release}, SHA-256 pinned`, "2563eb", `TLC ${fm.tlc} from tlaplus ${fm.release}, its SHA-256 pinned in scripts/formal.sh`, "../../scripts/formal.sh"),
       ],
-      [["Result", "#result"], ["Properties", "#the-properties"], ["Actions and code", "#each-action-and-the-code-it-models"], ["What it leaves out", "#what-the-model-leaves-out-and-its-assumptions"], ["Planted bugs", "#planted-bugs-the-model-can-fail"], ["Run it", "#run-it"]]),
+      [["Result", "#result"], ["Properties", "#the-properties"], ["Actions and code", "#each-action-and-the-code-it-models"], ["What it leaves out", "#what-the-model-leaves-out-and-its-assumptions"], ["Planted bugs", "#planted-bugs-the-model-can-fail"], ["Approval model", "#the-approval-model-4-december-2026"], ["Run it", "#run-it"]]),
   },
   {
     page: "docs/evidence/mutation-testing.md", slug: "evidence-mutation-testing", after: "</div>",

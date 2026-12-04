@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:dd0e832b-5b79-57bb-a5b6-88ac3bcfe12f",
+  "serialNumber": "urn:uuid:b43ab1ec-62a0-5324-8a52-9f855ecd45fd",
   "version": 1,
   "metadata": {
     "component": {
@@ -187,6 +187,18 @@
           },
           {
             "location": "src/erp/source.ts"
+          },
+          {
+            "location": "src/evals/heldout/generate.ts"
+          },
+          {
+            "location": "src/evals/heldout/live.ts"
+          },
+          {
+            "location": "src/evals/heldout/run.ts"
+          },
+          {
+            "location": "src/evals/heldout/seal.ts"
           },
           {
             "location": "src/evals/simRails.ts"
@@ -2433,6 +2445,9 @@
           },
           {
             "location": "src/erp/moneybird.ts"
+          },
+          {
+            "location": "src/evals/heldout/seal.ts"
           },
           {
             "location": "src/gameday/quantumBreak.ts"
