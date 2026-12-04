@@ -43,7 +43,7 @@ import { sealRefusal } from "../passkey/seal.js";
 import { processAssertion, processRegistration, type InboxItem } from "../passkey/process.js";
 import { finishSecurityKey, startSecurityKey } from "../passkey/securityKey.js";
 import { logEnrolment, logRevocation } from "../keylog/hooks.js";
-import { activeLegs, checkPqLeg, finishPqLeg, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
+import { activeLegOf, activeLegs, checkPqLeg, CLASSICAL_LABEL, finishPqLeg, hybridPolicyOf, legLabel, legWraps, pqRequired, recordPqAssertion, revokePqLeg, startPqLeg, type PqLegFinished } from "../passkey/pqLeg.js";
 import { ACTIVE_FACTOR, ensureSecondKeyTables, SECOND_KEY_KEYS, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
 import { proposePolicyChange } from "../executors/policyChange.js";
 import { policyValue } from "../policy/rules.js";
@@ -465,6 +465,8 @@ export class EngineHost {
     cancel_window: { minutes: number; waiting: { proposal_id: string; not_before: string }[]; held: ConfirmationHold[] };
     /** 4 Dec: the post-quantum legs bound to approval keys (src/passkey/pqLeg.ts), and whether every approval needs one. */
     pq?: { required: boolean; legs: ReturnType<typeof activeLegs> };
+    /** 4 Dec, the hybrid post-quantum approval's default: the company's "require hybrid approvals" (on, in force, how, since). */
+    require_hybrid: ReturnType<typeof hybridPolicyOf>;
   }> {
     const { db, rails } = this.deps;
     const pk = activePasskey(db);
@@ -481,7 +483,9 @@ export class EngineHost {
       mode: "test_money",
       passkey: pk ? { credential_id: pk.credential_id, label: pk.label } : null,
       ...(pqRequired(db) ? { pq: { required: true, legs: activeLegs(db) } } : {}),
-      passkeys: keys,
+      // Each approval key says whether it is hybrid (a post-quantum leg bound) or classical (no post-quantum leg).
+      passkeys: keys.map((k) => { const l = activeLegOf(db, k.credential_id); return { ...k, kind: l ? "hybrid" as const : "classical" as const, kind_words: l ? legLabel(l) : CLASSICAL_LABEL }; }),
+      require_hybrid: hybridPolicyOf(db),
       balances: Object.fromEntries(Object.entries(balances).map(([currency, b]) => [currency, fromCents(b?.availableCents ?? 0)])),
       chains: { audit: verifyAuditChain(db).ok, ledger: verifyLedger(db).ok },
       reader: claude.on ? "claude" : "parser", agents: claude.on && this.deps.claude?.agents ? "live" : "code", spent_micros: claude.spent_micros ?? claudeCost(db, 0), cap_micros: claude.cap_micros,
@@ -1027,12 +1031,20 @@ export class EngineHost {
     });
   }
 
-  pqLegFinish(a: { person: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown }): Promise<PqLegFinished> {
+  pqLegFinish(a: { person: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; wrap?: unknown }): Promise<PqLegFinished> {
     return this.act(async () => {
       const partner = this.keysOf(a.person)[0];
       if (!partner) return { ok: false, reason: "add your approval passkey first: the post-quantum key is bound to it" };
-      return finishPqLeg(this.deps.db, { partner: partner.credential_id, credential: a.credential, partner_binding: a.partner_binding, pq_binding: a.pq_binding, ...(a.vouch !== undefined ? { vouch: a.vouch } : {}) }, this.now());
+      return finishPqLeg(this.deps.db, { partner: partner.credential_id, credential: a.credential, partner_binding: a.partner_binding, pq_binding: a.pq_binding, ...(a.vouch !== undefined ? { vouch: a.vouch } : {}), ...(a.wrap !== undefined ? { wrap: a.wrap } : {}) }, this.now());
     });
+  }
+
+  /**
+   * The hybrid post-quantum approval's default kind of leg (src/passkey/pqWorker.ts): the signed-in person's worker legs
+   * with their wrapped seeds, which only their passkey's PRF output opens, and the company's id every wrapping names.
+   */
+  pqLegWraps(person: string): Promise<ReturnType<typeof legWraps>> {
+    return this.act(async () => legWraps(this.deps.db, this.keysOf(person).map((k) => k.credential_id), this.now()));
   }
 
   /** Removes a post-quantum leg, only with its own signature; the company keeps requiring one. */

@@ -104,7 +104,13 @@ const PasskeyFinish = z.object({ code: z.string().min(1).max(32), credential: Cr
   cosign: z.object({ credential_id: z.string().min(8).max(400), assertion: Assertion }).strict().optional() }).strict();
 const Approve = z.object({ terms_sha256: z.string().regex(/^[0-9a-f]{64}$/, "the SHA-256 of the terms, in hex"), credential: Credential, pq: Credential.optional() }).strict();
 /** 4 Dec: a post-quantum leg (src/passkey/pqLeg.ts): the new ML-DSA credential and both keys' signatures binding them. */
-const PqLegFinish = z.object({ credential: Credential, partner_binding: Credential, pq_binding: Credential, vouch: Credential.optional() }).strict();
+/**
+ * wrap: the hybrid post-quantum approval's default kind of leg (src/passkey/pqWorker.ts), its ML-DSA seed wrapped under
+ * the passkey's PRF output (the engine keeps it and cannot open it): { version 1, partner_credential_id, company_id,
+ * wrapped_seed (48 bytes), iv (12 bytes) }, base64url. Required for that kind of leg, refused for any other.
+ */
+const PqWrap = z.object({ version: z.literal(1), partner_credential_id: z.string().max(1024), company_id: z.string().max(64), wrapped_seed: z.string().regex(/^[A-Za-z0-9_-]+$/).max(64), iv: z.string().regex(/^[A-Za-z0-9_-]+$/).max(16) }).strict();
+const PqLegFinish = z.object({ credential: Credential, partner_binding: Credential, pq_binding: Credential, vouch: Credential.optional(), wrap: PqWrap.optional() }).strict();
 const PqLegRevoke = z.object({ assertion: Credential }).strict();
 /** `add` (2 Dec): one more approval key beside the person's own (a security key for the company safe, a second device). */
 const PasskeyStart = z.object({ add: z.boolean().optional() }).strict();
@@ -355,10 +361,17 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
     { method: "POST", path: "/v1/engine/passkey/pq/finish", summary: "Finish binding the post-quantum key (a session only): { credential, partner_binding, pq_binding, vouch? }: the new ML-DSA credential (attestation none) and the signatures of the approval passkey and of the new key over SHA-256(\"purser/approve/v1\" || pqBindHash(passkey id, new key id, SHA-256 of its SPKI)); while another post-quantum key is active, vouch is that key's signature over the same. Answers { credential_id, partner_credential_id, label, replaced }. From then on an approval without both signatures is refused, and the post-quantum key alone approves nothing. 409 with the reason when it is refused.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);
       const b = await kit.body(c, PqLegFinish, 64_000);
-      const out = await e.pqLegFinish({ person: user, credential: b.credential, partner_binding: b.partner_binding, pq_binding: b.pq_binding, ...(b.vouch !== undefined ? { vouch: b.vouch } : {}) });
+      const out = await e.pqLegFinish({ person: user, credential: b.credential, partner_binding: b.partner_binding, pq_binding: b.pq_binding, ...(b.vouch !== undefined ? { vouch: b.vouch } : {}), ...(b.wrap !== undefined ? { wrap: b.wrap } : {}) });
       if (!out.ok) return err(409, out.reason);
       await kit.tellOwners?.(c, "approval_key.pq_bound", { person: user, credential: out.credential_id.slice(0, 12), partner: out.partner_credential_id.slice(0, 12), label: out.label, replaced: out.replaced ? out.replaced.slice(0, 12) : null });
       return json(200, out);
+    }) },
+    { method: "GET", path: "/v1/engine/passkey/pq/wraps", summary: "The hybrid post-quantum approval's default kind of leg (an ML-DSA-87 key in the console's own Web Worker, unlocked by the passkey's PRF; a session only): the signed-in person's such legs with their wrapped seeds, { company_id, legs: [{ credential_id, partner_credential_id, company_id, alg, version, wrapped_seed, iv }] }. The seed is wrapped with AES-256-GCM under a key only that passkey's PRF output gives; the engine never has the seed or the PRF output and cannot unwrap it. Only the caller's own legs: whoever holds no approval key gets none.", need: "read", run: on(async (c, e) => {
+      // A key (or a session without a person) holds no approval key, so it has no leg: none, not a refusal.
+      const who = c.caller!;
+      if (who.kind !== "session" || !who.user) return json(200, { company_id: null, legs: [] });
+      const user = who.user;
+      return json(200, await e.pqLegWraps(user));
     }) },
     { method: "POST", path: "/v1/engine/passkey/pq/{credential}/revoke", summary: "Remove a post-quantum key (a session only): { assertion } is that very key's signature over SHA-256(\"purser/approve/v1\" || pqRevokeHash(its id)); nothing else removes it. The company keeps requiring a post-quantum signature beside the passkey: its passkey approves nothing until a new one is bound. Answers { revoked }; 409 with the reason when it is refused.", need: "approve", run: on(async (c, e) => {
       const user = signedIn(c);

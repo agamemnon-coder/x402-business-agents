@@ -13,6 +13,7 @@ import { autonomyOn } from "../config/agents.js";
 import { publish, type AgentName } from "../autonomy/bus.js";
 import { personName } from "../lib/personName.js";
 import { approvalMethod, learnedRefusal, type LearnedTerms } from "../learning/guard.js";
+import { BROWSER_CONFIRMED_KEY, browserConfirmedRefusal } from "../policy/browserConfirmed.js";
 
 export type PolicyChange = {
   key: string;
@@ -60,6 +61,9 @@ export function checkChanges(db: DB, changes: PolicyChange[]): void {
     if (label !== undefined && c.label !== label) throw new Error(`${c.key} is labelled ${JSON.stringify(c.label)}, not ${JSON.stringify(label)}`);
     const problem = validateChange(db, c);
     if (problem) throw new Error(problem);
+    // The browser's payment dialog and a post-quantum leg exclude each other (src/policy/browserConfirmed.ts).
+    const both = c.key === BROWSER_CONFIRMED_KEY ? browserConfirmedRefusal(db, c.to) : null;
+    if (both) throw new Error(both);
   }
 }
 

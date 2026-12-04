@@ -119,9 +119,14 @@ async function awxSign(p){
   if(!(await me()).scopes.includes('approve'))throw new Error(t('cs.eng.cfo_approves'));
   const mine=eng&&eng.my_passkey;
   if(!mine)throw new Error(t('cs.eng.setup'));
-  // Through the browser's own payment dialog where it can (Secure Payment Confirmation, cloud/src/consoleSpc.ts).
-  const c=await approvalCredential(p,myAllow(eng,mine),false);
-  return engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:{terms_sha256:p.terms_sha256,credential:signedOf(c)}})}
+  // Through the browser's own payment dialog where it can (Secure Payment Confirmation, cloud/src/consoleSpc.ts), except
+  // for a key with a post-quantum worker leg (./pqHybridUi.ts): that one signs through WebAuthn with its PRF, and the
+  // body carries the leg's signature too (approvalBody), as on the payment card.
+  const allow=myAllow(eng,mine);
+  await pqWraps();
+  const legged=allow.some((a)=>!!pqLegOf(b64u(a.id)));
+  const c=await approvalCredential(p,allow,legged,pqExt());
+  return engineCall('/v1/engine/proposals/'+encodeURIComponent(p.id)+'/approve',{method:'POST',body:await approvalBody(c,p)})}
 // On Invoices: Pay all ready (one batch, one signature) and Money in (a deposit on the bank's simulation). Owners only.
 function awxBar(o){
   const bar=el('div','card panel awx');const said=el('div','');said.setAttribute('role','status');

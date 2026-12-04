@@ -20,6 +20,7 @@ import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { supplierPaymentEur } from "./fourEyes.js";
 import { policyValue } from "./rules.js";
+import { pqRequired } from "../passkey/pqLegGuard.js";
 
 export const BROWSER_CONFIRMED_KEY = "approval.browser_confirmed_eur";
 
@@ -74,4 +75,26 @@ export function browserConfirmRequired(db: DB, p: { kind: string; terms_json: st
 /** The words of a refusal of a passkey approval the browser did not confirm, above the company's amount. */
 export function notBrowserConfirmed(db: DB): string {
   return `the company requires payments above EUR ${policyValue(db, BROWSER_CONFIRMED_KEY)} to be approved in the browser's own payment confirmation (Secure Payment Confirmation, ${BROWSER_CONFIRMED_KEY}), and this passkey signature was not: approve it in Chrome or Edge, on a computer or an Android phone`;
+}
+
+/**
+ * The failure code of the one combination nothing can sign (integration, 4 Dec 2026): above approval.browser_confirmed_eur
+ * a payment needs the browser's own payment dialog (SPC), and in a company with a post-quantum leg (pqRequired) every
+ * approval needs that leg, whose worker key unlocks only with the passkey's PRF output, which SPC's payment dialog never
+ * returns. Both on would leave nothing able to approve above the amount, so the combination is refused where either is
+ * written; neither check is ever skipped at the guard.
+ */
+export const BROWSER_CONFIRMED_WITH_PQ_LEG = "browser_confirmed_with_pq_leg";
+
+/** Why approval.browser_confirmed_eur may not be set to `to` in this company, or null. */
+export function browserConfirmedRefusal(db: DB, to: string): string | null {
+  if (to.trim() === "" || !pqRequired(db)) return null;
+  return `${BROWSER_CONFIRMED_WITH_PQ_LEG}: this company approves with a post-quantum leg, which signs only through the passkey's own ceremony (with its PRF), never through the browser's payment dialog; requiring the browser's confirmation above ${to} EUR would leave nothing able to approve those payments, so it is refused`;
+}
+
+/** Why a first post-quantum leg may not be bound while the browser's confirmation is required, or null. */
+export function pqLegWithBrowserConfirmedRefusal(db: DB): string | null {
+  const v = policyValue(db, BROWSER_CONFIRMED_KEY);
+  if (v === "" || pqRequired(db)) return null;
+  return `${BROWSER_CONFIRMED_WITH_PQ_LEG}: this company requires the browser's own payment confirmation above ${v} EUR (${BROWSER_CONFIRMED_KEY}), which cannot carry a post-quantum leg's signature; turn that setting off before binding a post-quantum key`;
 }

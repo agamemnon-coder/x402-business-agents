@@ -4224,6 +4224,33 @@ paths:
                   propertyNames:
                     type: string
                   additionalProperties: {}
+                wrap:
+                  type: object
+                  properties:
+                    version:
+                      type: number
+                      const: 1
+                    partner_credential_id:
+                      type: string
+                      maxLength: 1024
+                    company_id:
+                      type: string
+                      maxLength: 64
+                    wrapped_seed:
+                      type: string
+                      maxLength: 64
+                      pattern: "^[A-Za-z0-9_-]+$"
+                    iv:
+                      type: string
+                      maxLength: 16
+                      pattern: "^[A-Za-z0-9_-]+$"
+                  required:
+                    - version
+                    - partner_credential_id
+                    - company_id
+                    - wrapped_seed
+                    - iv
+                  additionalProperties: false
               required:
                 - credential
                 - partner_binding
@@ -4233,6 +4260,29 @@ paths:
         - bearer:
             - approve
       x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/wraps":
+    get:
+      operationId: getPostQuantumLegWraps
+      tags:
+        - Engine (payments)
+      summary: "The hybrid post-quantum approval's default kind of leg (an ML-DSA-87 key in the console's own Web Worker, unlocked by the passkey's PRF; a session only): the signed-in person's such legs with their wrapped seeds, { company_id, legs: [{ credential_id, partner_credential_id, company_id, alg, version, wrapped_seed, iv }] }. The seed is wrapped with AES-256-GCM under a key only that passkey's PRF output gives; the engine never has the seed or the PRF output and cannot unwrap it. Only the caller's own legs: whoever holds no approval key gets none."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK

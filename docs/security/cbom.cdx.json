@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:2d77b706-0b3d-5ba0-a249-4ec290aac48a",
+  "serialNumber": "urn:uuid:dd0e832b-5b79-57bb-a5b6-88ac3bcfe12f",
   "version": 1,
   "metadata": {
     "component": {
@@ -256,6 +256,9 @@
           },
           {
             "location": "src/passkey/ledger.ts"
+          },
+          {
+            "location": "src/passkey/pqClient.ts"
           },
           {
             "location": "src/passkey/pqKeyHost.ts"
@@ -972,6 +975,9 @@
             "location": "src/keylog/head.ts"
           },
           {
+            "location": "src/passkey/pqClient.ts"
+          },
+          {
             "location": "cloud/src/cardSignature.ts"
           },
           {
@@ -995,7 +1001,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the ML-DSA-65 and ML-DSA-87 seeds from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1, purser/checkpoint/ml-dsa-87/v1; the code transparency key's under purser/code-manifest/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner"
+          "value": "each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the ML-DSA-65 and ML-DSA-87 seeds from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1, purser/checkpoint/ml-dsa-87/v1; the code transparency key's under purser/code-manifest/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); in the console's dedicated worker, the key that wraps the default post-quantum leg's ML-DSA-87 seed, from the hardware passkey's PRF output (info purser/pq-approval-key/wrap/v1, src/passkey/pqClient.ts); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner"
         },
         {
           "name": "purser:implementation",
@@ -1083,6 +1089,9 @@
             "location": "src/icc/auth.ts"
           },
           {
+            "location": "src/passkey/pqClient.ts"
+          },
+          {
             "location": "cloud/src/envelope.ts"
           },
           {
@@ -1100,7 +1109,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the AEAD of sealed exports, audit packs and ledger backups (src/crypto/pqenc/, HPKE AEAD id 0x0002)"
+          "value": "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), the ICC exchange's content keys, and the AEAD of sealed exports, audit packs and ledger backups (src/crypto/pqenc/, HPKE AEAD id 0x0002), and the default post-quantum leg's wrapped ML-DSA-87 seed (wrapped and unwrapped only in the console's dedicated worker under the passkey's PRF output; the engine keeps it and cannot unwrap it, src/passkey/pqClient.ts)"
         },
         {
           "name": "purser:implementation",
@@ -1400,6 +1409,12 @@
             "location": "src/passkey/mlDsa.ts"
           },
           {
+            "location": "src/passkey/pqClient.ts"
+          },
+          {
+            "location": "src/passkey/pqShared.ts"
+          },
+          {
             "location": "notary/src/cosign.ts"
           },
           {
@@ -1581,6 +1596,12 @@
             "location": "src/passkey/mlDsa.ts"
           },
           {
+            "location": "src/passkey/pqClient.ts"
+          },
+          {
+            "location": "src/passkey/pqShared.ts"
+          },
+          {
             "location": "notary/src/webauthn.ts"
           },
           {
@@ -1595,7 +1616,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964): asked for first at enrolment since 4 Dec 2026 (the highest level), verified at approval and by the execution guard (src/passkey/mlDsa.ts); made and signed by the Purser PQ Authenticator extension as the post-quantum leg beside the hardware passkey, the highest level a page offers (pq-authenticator/src/core/webauthn.ts, src/passkey/pqLeg.ts). And the hybrid record suite ed25519+ml-dsa-87 (4 Dec 2026): audit checkpoints, money rows' intents and Purser's signature on a proof bundle, verified everywhere and signed for a chain whose suite it is (PURSER_RECORD_SUITE, or first on the crypto-agility list); key derived from the Ed25519 seed by HKDF-SHA-256 (info purser/checkpoint/ml-dsa-87/v1). The post-quantum half of an agent identity or offer key of suite purser.agent-id/ed25519+ml-dsa-87/v1, when its owner chooses that level (the default is ML-DSA-65). The pluggable signer checks a KMS's or an HSM's ML_DSA_87 signature before returning it (src/crypto/signer/; not wired in)"
+          "value": "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964): asked for first at enrolment since 4 Dec 2026 (the highest level), verified at approval and by the execution guard (src/passkey/mlDsa.ts); made and signed by the Purser PQ Authenticator extension as the post-quantum leg beside the hardware passkey, the highest level a page offers (pq-authenticator/src/core/webauthn.ts, src/passkey/pqLeg.ts); and the default kind of that leg, the hybrid post-quantum approval: made, unwrapped (the passkey's PRF) and signed in Purser Cloud's own dedicated Web Worker (src/passkey/pqWorker.ts, pqClient.ts). And the hybrid record suite ed25519+ml-dsa-87 (4 Dec 2026): audit checkpoints, money rows' intents and Purser's signature on a proof bundle, verified everywhere and signed for a chain whose suite it is (PURSER_RECORD_SUITE, or first on the crypto-agility list); key derived from the Ed25519 seed by HKDF-SHA-256 (info purser/checkpoint/ml-dsa-87/v1). The post-quantum half of an agent identity or offer key of suite purser.agent-id/ed25519+ml-dsa-87/v1, when its owner chooses that level (the default is ML-DSA-65). The pluggable signer checks a KMS's or an HSM's ML_DSA_87 signature before returning it (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -2450,7 +2471,13 @@
             "location": "src/passkey/ledger.ts"
           },
           {
+            "location": "src/passkey/pqClient.ts"
+          },
+          {
             "location": "src/passkey/pqLeg.ts"
+          },
+          {
+            "location": "src/passkey/pqWorker.ts"
           },
           {
             "location": "src/passkey/sealKeyFile.ts"

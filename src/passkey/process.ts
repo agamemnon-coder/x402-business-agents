@@ -17,6 +17,7 @@ import { approvedAlternative, createProposal, decide, expireDue, type ProposalRo
 import { codeSha256, openWindow, passkeyById, pendPasskey } from "./ledger.js";
 import { sealRefusal } from "./seal.js";
 import { ML_DSA_COSE } from "./mlDsa.js";
+import { carriesPrfOutput, PRF_OUTPUT_SENT } from "./pqLegGuard.js";
 import { approvalRule, assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
 import { securityKeyById } from "./securityKey.js";
 import { ensureSecondKeyTables, factorsOf, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
@@ -115,6 +116,8 @@ export async function processAssertion(db: DB, item: InboxItem, now = new Date()
   };
   const body = parse(AssertionBody, item.body);
   if (!body) return refuse("malformed", null, "malformed submission");
+  // The passkey's PRF output unlocks a post-quantum key (src/passkey/pqLegGuard.ts): it never leaves the browser, never stored here.
+  if (carriesPrfOutput(body.credential)) return refuse("prf_output_sent", null, PRF_OUTPUT_SENT);
   const response = body.credential as AuthenticationResponseJSON;
   const sha = assertionSha256(response);
   const getProposal = (id: string) => db.prepare("SELECT * FROM proposals WHERE proposal_id = ?").get(id) as ProposalRow | undefined;
@@ -369,6 +372,7 @@ export async function processRegistration(db: DB, item: InboxItem, opts: { label
   };
   const body = parse(RegistrationBody, item.body);
   if (!body) return refuse("malformed", "malformed submission");
+  if (carriesPrfOutput(body.credential)) return refuse("prf_output_sent", PRF_OUTPUT_SENT);
   const response = body.credential as RegistrationResponseJSON;
   const pinned = passkeyById(db, response.id);
   if (pinned?.status === "ACTIVE") return { status: "enrolled", message: `passkey ${response.id.slice(0, 8)} is enrolled for ${pinned.label}`, credentialId: pinned.credential_id };

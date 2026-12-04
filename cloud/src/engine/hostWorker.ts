@@ -251,6 +251,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     revokeKey: async (a) => host.revokeKey(a),
     pqLegStart: async (a) => { const rp = a.rp && rpAllowed(a.rp, own) ? a.rp : { rpId: own.rpId, origin: own.origin }; return host.pqLegStart({ person: a.person, rpId: rp.rpId, origin: rp.origin }); },
     pqLegFinish: async (a) => host.pqLegFinish(a),
+    pqLegWraps: async (person) => host.pqLegWraps(person),
     pqLegRevoke: async (a) => host.pqLegRevoke(a),
     samples: async () => host.samples(),
     uploadSample: async (key) => host.uploadSample(key),

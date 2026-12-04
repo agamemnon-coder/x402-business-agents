@@ -182,8 +182,15 @@ page (Purser origin)                 extension
   flag states.
 - `GET /v1/engine` lists the legs: "post-quantum passkey (ML-DSA-87, Purser PQ Authenticator)", "post-quantum passkey
   (ML-DSA-65, hardware-sealed (TPM), Purser PQ key host)", or "post-quantum passkey (ML-DSA-65)" for another
-  authenticator. The console and /try pages do not call these routes yet (they were being edited concurrently); the
-  page side is `src/passkey/pqLegPage.ts` (`PurserPqLeg.bind/approve/revoke`), ready to inline.
+  authenticator; and "hybrid post-quantum approval (passkey + ML-DSA-87, unlocked by the passkey's PRF)" for the
+  console's own worker leg (below).
+- **The console's worker leg, the default kind** (4 Dec, [post-quantum.md](post-quantum.md#hybrid-post-quantum-approval-passkey--ml-dsa-87-today)):
+  Purser Cloud's console binds an ML-DSA-87 leg made by its own dedicated Web Worker (`src/passkey/pqWorker.ts`,
+  AAGUID `42b68eaf-284d-4e0a-a383-f0e7e8885558`, `purser-uv: "prf"`), its seed wrapped under the hardware passkey's PRF
+  output; `finish` then also takes `wrap` (the wrapped seed for this passkey and company, kept in `pq_leg_wraps`;
+  `GET /v1/engine/passkey/pq/wraps` hands a person their own), and accepts this kind backup-eligible (it is as synced as
+  its passkey). Every other rule above is the same code. The /try pages do not call these routes yet; their page side is
+  `src/passkey/pqLegPage.ts` (`PurserPqLeg.bind/approve/revoke`), ready to inline.
 
 ## 5. The native PQ key host protocol, `purser.pq-key-host/v1` (for the host's implementer)
 

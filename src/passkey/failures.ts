@@ -13,6 +13,8 @@ export const FAILURE_CODES = [
   "terms_hash_mismatch", "policy_invalid", "policy_exists", "policy_loosens", "not_device_bound", "not_browser_confirmed",
   // enrolment
   "no_enrol_window", "wrong_enrol_code", "enrol_verify_failed", "enrol_credential_mismatch", "enrol_store_error", "aaguid_not_allowed",
+  // a credential that carried the passkey's PRF output (the hybrid post-quantum approval's key; src/passkey/pqLegGuard.ts)
+  "prf_output_sent",
 ] as const;
 export type FailureCode = (typeof FAILURE_CODES)[number];
 

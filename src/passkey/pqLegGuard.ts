@@ -7,6 +7,17 @@ import { isoBase64URL, parseAuthenticatorData } from "@simplewebauthn/server/hel
 import type { DB } from "../db/open.js";
 import { verifyStoredSignature } from "./storedSignature.js";
 
+/**
+ * A credential that carries the passkey's PRF output (clientExtensionResults.prf.results, which toJSON() includes,
+ * WebAuthn L3 10.1.4): the key to a worker leg's wrapped seed (the hybrid post-quantum approval's default). It never
+ * leaves the browser; one that does is refused, never stored.
+ */
+export const PRF_OUTPUT_SENT = "the credential carries the passkey's PRF output (clientExtensionResults.prf.results): that is the key to the post-quantum key and never leaves the browser; nothing was stored";
+export function carriesPrfOutput(credential: unknown): boolean {
+  const r = (credential as { clientExtensionResults?: { prf?: { results?: unknown } } } | null)?.clientExtensionResults;
+  return !!r && typeof r === "object" && !!r.prf && typeof r.prf === "object" && r.prf.results !== undefined;
+}
+
 /** The authenticator extension in the signed authenticator data that says how the leg verified its user. */
 export const UV_EXTENSION = "purser-uv";
 
@@ -61,7 +72,38 @@ export function uvMethodOf(authenticatorData: string): string | null {
 
 /** Why this leg's user verification does not count here, or null. */
 /** The AAGUIDs of Purser's own software authenticator and of its native PQ key host: they say how they unlocked (purser-uv). */
-export const PURSER_PQ_AAGUIDS: readonly string[] = ["8f5c3a61-4d2e-4b7a-9c3e-2a6d5f1b0e47", "3b9e0c27-7f41-4d58-a2c6-91e4d7b0f5a3"];
+export const PURSER_PQ_AAGUIDS: readonly string[] = ["8f5c3a61-4d2e-4b7a-9c3e-2a6d5f1b0e47", "3b9e0c27-7f41-4d58-a2c6-91e4d7b0f5a3", "42b68eaf-284d-4e0a-a383-f0e7e8885558"];
+/**
+ * The third: the console's own dedicated Web Worker (src/passkey/pqWorker.ts), the hybrid post-quantum approval's
+ * default kind of leg (4 Dec). Its ML-DSA seed is wrapped under the hardware passkey's PRF output and kept by the engine
+ * wrapped (pq_leg_wraps), so every device of that passkey can sign; it always says purser-uv "prf".
+ */
+export const PQ_PRF_WORKER_AAGUID = PURSER_PQ_AAGUIDS[2]!;
+
+/**
+ * The company's "require hybrid approvals" (4 Dec, the owner's decision), in words for the console: on for a new
+ * company (its first approval key enrolled from this version on), off for an existing one until its CFO binds a first
+ * post-quantum leg; in force (pqRequired) from the first leg, and never lifted. Read only.
+ */
+export function hybridPolicyOf(db: DB): { on: boolean; enforced: boolean; how: string; since: string | null } {
+  const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pq_policy'").get() !== undefined;
+  const row = (key: string) => (has ? (db.prepare("SELECT value, at FROM pq_policy WHERE key = ?").get(key) as { value: string; at: string } | undefined) : undefined);
+  const enforced = pqRequired(db);
+  const since = row("required_since")?.value ?? null;
+  const fresh = row("require_hybrid")?.value === "on";
+  return { on: fresh || enforced, enforced, since, how: enforced ? (fresh ? "on for a new company; in force since its first post-quantum leg" : "in force since the company's first post-quantum leg")
+    : fresh ? "on for a new company: in force from its first post-quantum leg" : "off for an existing company until its CFO binds a post-quantum leg" };
+}
+
+/**
+ * A new company (the ledger's first approval key is being enrolled): "require hybrid approvals" on. Called by
+ * recordPasskey (src/passkey/ledger.ts) before it inserts the key; a ledger that had keys is left as it is. True when set.
+ */
+export function markNewCompanyHybrid(db: DB, now: Date): boolean {
+  if (db.prepare("SELECT 1 FROM passkeys LIMIT 1").get()) return false;
+  db.exec("CREATE TABLE IF NOT EXISTS pq_policy (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL)");
+  return db.prepare("INSERT OR IGNORE INTO pq_policy (key, value, at) VALUES ('require_hybrid', 'on', ?)").run(now.toISOString()).changes === 1;
+}
 
 /**
  * Why this leg's user verification does not count here, or null. Purser's own authenticator (its AAGUID) must say how
