@@ -757,7 +757,7 @@
           "fig": "Both",
           "whole": true,
           "label": "public hosts negotiated post-quantum hybrid TLS (X25519MLKEM768)",
-          "note": "Each offered X25519MLKEM768 alone, the certificate checked against public roots and Cloudflare's trace agreeing; 30 Nov. A client that does not offer it gets classical TLS. Passkeys stay classical (ES256).",
+          "note": "Each offered X25519MLKEM768 alone, the certificate checked against public roots and Cloudflare's trace agreeing; 30 Nov. A client that does not offer it gets classical TLS. Audit checkpoints signed with Ed25519 and ML-DSA-65 since 30 Nov, both must verify. Passkeys stay classical (ES256).",
           "tag": "site",
           "tone": "ok",
           "href": "https://github.com/agamemnon-coder/x402-business-agents/blob/main/docs/security/post-quantum.md#tls-key-exchange",
