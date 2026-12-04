@@ -483,6 +483,59 @@ zero, one byte repeated, or equal to each other mean a broken or stubbed source,
   are not different and 32 bytes each, or a value sealed twice gets the same IV. It also checks that the self-test
   refuses a zero, repeating or replaying source.
 
+## Crypto Steward
+
+An agent that watches Purser's cryptography and proposes changes. It never holds, sees or generates a key, and never
+changes anything itself: a person approves each proposal through the step it names. `npm run crypto-steward`
+(`src/crypto/steward/`, `src/cli/cryptoSteward.ts`) prints the report, offline.
+
+**What it watches**, from facts the repository holds (no secret, no network):
+
+- every asset in the [CBOM](cbom.cdx.json), its algorithm, strength and quantum category;
+- a pinned, versioned policy (`src/crypto/steward/policy.ts`, `purser.crypto-policy/v1`): NIST IR 8547 (initial
+  public draft) as dates, quantum-vulnerable algorithms of 112-bit strength deprecated after 2030 and every
+  quantum-vulnerable algorithm disallowed after 2035; FIPS 203 (ML-KEM), 204 (ML-DSA) and 205 (SLH-DSA) as targets;
+  minimum sizes; each key's crypto-period from [key-management.md](key-management.md);
+- key ages from public metadata only: the transparency key's id and its first Rekor entry, and when given a checkpoint
+  chain file (`--checkpoints`), a saved `GET /v1/audit/checkpoint-keys` answer (`--checkpoint-keys`) or the runner's
+  ledger opened read-only for the agent identity keys' ids and dates (`--ledger`); a public key's bytes are not kept;
+- the recorded TLS measurements (`docs/evidence/**/pq-tls*.jsonl`, [above](#tls-key-exchange)) for our two hosts and
+  the partners' API hosts (Airwallex, Anthropic, Alta, Rekor);
+- the versions of `@noble/post-quantum` and the other crypto libraries in `package-lock.json`, against an OSV-Scanner
+  output when one is given (`--osv`) and the [VEX statements](vex/README.md); no OSV database is in the repository, so without
+  the scanner's output their advisories are reported as **unknown**, never as none.
+
+**What it finds**: a classical asset and its target (`classical-asset`), a size below the minimum (`below-minimum`), a
+long-lived key that signs with a classical algorithm alone (`classical-key`), a key over or near its crypto-period
+(`key-over-age`) or whose age it was not given (`key-age-unknown`), a host without ML-KEM (`tls-no-mlkem`) or never or
+not recently measured (`tls-unmeasured`), a library advisory, unknown advisories, or a loose pin. Each finding has a
+severity, its evidence and a proposed action, and the same facts on the same day give the same report, byte for byte:
+`npm run crypto-steward -- --record` writes [`docs/evidence/crypto-steward.json`](../evidence/crypto-steward.json), and
+`test/crypto-steward.test.ts` fails when it is not what its own day gives (re-record it when the CBOM or the TLS
+evidence changes). The first one, 4 December 2026: 15 findings, 0 critical, 0 high, 7 medium, 5 low, 3 info. The
+medium ones: ECDH P-256 (Web Push) and RSA-OAEP (the ICC exchange), fixed by their standards; the transparency key,
+ECDSA P-256 alone on records meant to last; four partner hosts whose key exchange was never measured.
+
+**The agent (optional).** `npm run crypto-steward -- --brief` asks Claude Opus 5.5 (`claude-opus-5-5`, on the
+evaluated list, through the same agent loop as every agent) for a short briefing in plain words. It receives the
+findings only, after code has stripped anything that looks like a key (a PEM block, base64 over 40 characters, hex
+over 32), and refuses to send if anything is left. Its one tool hands the briefing over and changes nothing; the answer
+is parsed with zod and is data: code keeps only items that name a finding of the report, and the answer can neither
+add, drop nor re-grade a finding. Without `KIT11_ANTHROPIC_API_KEY` there is no call, and the report stands alone. It
+is outside the model change gate ([system-card.md](../system-card.md)): advisory, with no eval record yet.
+
+**How a proposal is approved.** `npm run crypto-steward -- --propose` writes each new or re-graded finding to the
+ledger's audit trail as `crypto.steward_proposal` (status `proposed`, the steps, "a person's approval: the steward
+executes nothing"), and `resolved` once a later run no longer sees it. A person decides; the change is made by the step
+the proposal names: a reviewed pull request for code (a hybrid, a pin, a new host for the nightly TLS check), or the
+owner's own command for a key (`npm run transparency -- keygen --replace`, `npm run principals -- rotate`, the
+checkpoint key's rotation). The executor of a rotation is a separate, deterministic, human-approved step, not part of
+the steward. `test/crypto-steward.test.ts` holds that nothing under `src/crypto/steward/` imports anything but itself,
+zod, `node:fs` and `node:path`: it cannot sign, pay, write a key or reach the network.
+
+**Next step.** No schedule runs it yet. Running `npm run crypto-steward -- --check` (and the report) beside the nightly
+PQ TLS check would need no new secret; it is left for a later change.
+
 ## Verify it yourself
 
 ```
@@ -493,6 +546,7 @@ npm run pq-tls-partners -- --out <file.json>                     # what each par
 npx vitest run test/pq-tls-outbound.test.ts test/pq-tls-check.test.ts
 npm run cbom -- --check                                          # the CBOM is the code's
 npm --prefix <your clone> run pq-release-verify                  # in a release's folder: its SLH-DSA signature, once a key is set
+npm run crypto-steward                                           # the Crypto Steward's findings and proposals, offline
 npx vitest run test/audit-checkpoint-pq.test.ts test/audit-pack-pq.test.ts test/cbom.test.ts test/verify-receipt-deps.test.ts
 npx vitest run test/pq-release-sign.test.ts                      # sign, verify, one byte flipped, another key; release.yml's step
 npx vitest run test/randomness.test.ts                            # secrets from the OS CSPRNG; Math.random kept out

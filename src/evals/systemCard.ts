@@ -45,6 +45,7 @@ export const NOT_GATED: readonly { agent: string; file: string; why: string }[] 
   { agent: "the dry run's Airi rail choice (vic3)", file: "src/airi/vic3.ts", why: "a dry-run harness for the Visa sandbox; no eval record in docs/evals/" },
   { agent: "the autonomous agents (wakes)", file: "src/autonomy/runtime.ts", why: "behind KIT11_AUTONOMY; its red team and variation records are in docs/evals/, without a per-request manifest entry" },
   { agent: "the scorecard's Claude alone and Claude with Purser", file: "src/evals/scorecard.ts", why: "an eval harness itself, not a product path" },
+  { agent: "the Crypto Steward's briefing", file: "src/cli/cryptoSteward.ts", why: "advisory only (npm run crypto-steward -- --brief): it reads code's findings about Purser's cryptography, stripped of anything key-shaped, and writes a plain-words briefing through one tool that changes nothing; no eval record in docs/evals/ yet" },
 ];
 
 /** Uses out of scope (the AI policy's prohibited uses, docs/compliance/ai-policy.md). */
