@@ -86,7 +86,11 @@ describe("the first screen (section D, 6 Nov)", () => {
     // fewer badge rows): the two badge rows together under the title, then the pitch, then the Purser Security block.
     const story = [mark, lineOf(lines, `# Purser · ${HERO}`), ciRow, qualityRow, pitch, lineOf(lines, readmeDemoLine()), lineOf(lines, pictures), lineOf(lines, links)];
     expect(inOrder([top.start, ...story, top.end])).toBe(true);
-    const navAt = lineOf(lines, nav[0]!);
+    // 4 Dec 2026, later (owner, screenshots of GitHub on a phone): the Purser Security block's text is left aligned in a
+    // <div align="left"> of its own too, so the contents are the first such line after that block.
+    const securityBlock = readmeSecurityBlock(README), securityEnd = lineOf(lines, securityBlock[0]!) + securityBlock.length;
+    const navAt = lines.indexOf(nav[0]!, securityEnd);
+    expect(lines.indexOf(nav[0]!, navAt + 1)).toBe(-1);
     expect(lines.slice(navAt, navAt + nav.length)).toEqual(nav);
     const tracksAt = lineStarting(lines, "| Sponsor track |");
     const tracks = tableFrom(lines, tracksAt);
@@ -162,7 +166,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(lines[submission]).toContain("(entered for the Founder's Choice Award, the Judges' Choice Award, the Metal Award and the Visa Award)");
     const kit = lines.findIndex((l) => l.startsWith(`**Kit 11, step by step.** ${KIT11_RUN_LINE}`));
     expect(kit).toBeGreaterThan(proof);
-    expect(kit).toBeLessThanOrEqual(93 + navTextMarkdown().split("\n").length); // 93 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, a line and five points with their records, 10 lines). 83 since 4 Dec 2026, later (the owner: the trust globe in the README's Security section, above the architecture, its picture and caption, 4 lines); 79 since 4 Dec 2026 (owner: the security page "also on our repo and README": the Security section, its picture and two lines, 6 lines, above "The proof"); + the contents and their blank line since 1 Dec 2026 (owner: clickable chapters); 72 since 21 Nov (review: the JUDGES.md line and "What is not finished", 8 lines, above "The proof")
+    expect(kit).toBeLessThanOrEqual(98 + navTextMarkdown().split("\n").length); // 98 since 4 Dec 2026, later still (owner, screenshots of GitHub on a phone: the Purser Security block without its table, the shield full width and the text under it, +5 lines). 93 since 4 Dec 2026, latest (owner: post-quantum clearly in the README: "## Post-quantum" under Security, a line and five points with their records, 10 lines). 83 since 4 Dec 2026, later (the owner: the trust globe in the README's Security section, above the architecture, its picture and caption, 4 lines); 79 since 4 Dec 2026 (owner: the security page "also on our repo and README": the Security section, its picture and two lines, 6 lines, above "The proof"); + the contents and their blank line since 1 Dec 2026 (owner: clickable chapters); 72 since 21 Nov (review: the JUDGES.md line and "What is not finished", 8 lines, above "The proof")
     expect(lines.slice(proof + 1, kit).filter((l) => l.startsWith("- **"))).toHaveLength(6);
     expect(README_WHAT).toBe(HOME_SUB);
     // The banner (13 Nov, evening, owner) and the animated flow (15 Nov, Max), one line, now in the gallery.
