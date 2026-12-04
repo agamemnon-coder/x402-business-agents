@@ -176,6 +176,7 @@ describe("egress blocked where the release, the packages and the deploys are mad
     "mcp-publish.yml": { publish: [...GITHUB, "objects.githubusercontent.com:443", "release-assets.githubusercontent.com:443", "token.actions.githubusercontent.com:443", "registry.modelcontextprotocol.io:443"] },
     "deploy.yml": {
       build: [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, ...SIGSTORE],
+      "code-manifest": [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", "rekor.sigstore.dev:443"],
       "purser-try": [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", "api.cloudflare.com:443", "purser-try.max-31b.workers.dev:443"],
       kit11: [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", "api.cloudflare.com:443", "kit11.max-31b.workers.dev:443"],
     },

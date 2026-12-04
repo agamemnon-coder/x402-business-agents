@@ -196,7 +196,7 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     algorithm: { primitive: "signature", curve: "Edwards25519", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     quantum: "Broken by Shor's algorithm on a large quantum computer: pair it with ML-DSA where a signature must last.",
     detect: {
-      js: any(new RegExp(`${q}(?:Ed25519|ed25519)${q}`), /\bed25519\.(?:sign|verify|getPublicKey)\(/),
+      js: any(new RegExp(`${q}(?:Ed25519|ed25519)${q}`), /\bed25519\.(?:sign|verify|getPublicKey)\(/, /@noble\/curves\/ed25519(?:\.js)?["']/),
       python: any(/\bEd25519PrivateKey\b/, /\bEd25519PublicKey\b/, /nacl\.signing/),
       go: any(/\bed25519\.(?:Sign|Verify|GenerateKey)\(/),
       java: any(/"Ed25519"/),

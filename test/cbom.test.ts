@@ -45,7 +45,7 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string | null][] = [
   // alone): the import itself names none.
   [/\bml_dsa(44|65|87)\b/g, (m) => `ML-DSA-${m[1]}`],
   [/@noble\/post-quantum\/slh-dsa\.js/g, () => "SLH-DSA-SHA2-192s"],
-  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? "FROST(Ed25519, SHA-512)" : `unknown noble ${m[1]}`)],
+  [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? (m[2] === "/ed25519.js" ? "Ed25519" : `unknown curve module ${m[2]}`) : `unknown noble ${m[1]}`)],
   [/\bkeccak256\b/g, () => "Keccak-256"],
   [/\b(?:privateKeyToAccount|signTypedData|recoverTypedDataAddress|secp256k1)\b/g, () => "ECDSA secp256k1"],
   [/\b(?:randomBytes|getRandomValues|randomUUID)\b/g, () => "CSPRNG"],

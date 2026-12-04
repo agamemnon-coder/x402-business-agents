@@ -39,8 +39,9 @@ interface Asset {
 // browser script inside a TypeScript string, such as crypto.subtle.digest('SHA-256', ...) in cloud/src/console.ts).
 const anyQuote = (r: RegExp) => new RegExp(r.source.replace(/"/g, "[\"'`]"), r.flags);
 const has = (...res: RegExp[]) => { const all = res.map(anyQuote); return (text: string) => all.some((r) => r.test(text)); };
-// The name as a literal, or a call on @noble/curves' ed25519 (FROST's own Ed25519 arithmetic, src/crypto/frost/frost.ts).
-const ed25519Re = anyQuote(/"(?:Ed25519|ed25519)"|\bed25519\.(?:sign|verify|getPublicKey)\(/);
+// The name as a literal, a call on @noble/curves' ed25519, or its import (FROST's own Ed25519 arithmetic in
+// src/crypto/frost/, the second channel's signed notices, Roughtime's signed responses).
+const ed25519Re = anyQuote(/"(?:Ed25519|ed25519)"|\bed25519\.(?:sign|verify|getPublicKey)\(|@noble\/curves\/ed25519\.js"/);
 
 export const ASSETS: Asset[] = [
   {
@@ -55,7 +56,7 @@ export const ASSETS: Asset[] = [
     name: "SHA-384", ref: "crypto/algorithm/sha-384", oid: "2.16.840.1.101.3.4.2.2",
     algorithm: { primitive: "hash", parameterSetIdentifier: "384", cryptoFunctions: ["digest"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 4 },
     uses: has(/"sha384"/, /digest\("SHA-384"/),
-    usedFor: "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it",
+    usedFor: "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; the code manifest's file and script hashes and the Subresource Integrity of the app's script (since 4 Dec, docs/security/code-transparency.md)",
     quantum: "Not broken by a known quantum attack (NIST category 4).",
     implementation: "node:crypto",
   },
@@ -111,7 +112,7 @@ export const ASSETS: Asset[] = [
     name: "HKDF-SHA-256", ref: "crypto/algorithm/hkdf-sha-256",
     algorithm: { primitive: "kdf", parameterSetIdentifier: "256", cryptoFunctions: ["keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
     uses: has(/hkdf(?:Sync)?\("sha256"/, /"HKDF"/, /\bhkdfExpand\(/),
-    usedFor: "each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner",
+    usedFor: "each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1; the code transparency key's under purser/code-manifest/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner",
     quantum: "Symmetric (HMAC-SHA-256 inside): not broken by a known quantum attack. Kept.",
     implementation: "node:crypto and WebCrypto",
   },
@@ -135,16 +136,15 @@ export const ASSETS: Asset[] = [
     name: "Ed25519", ref: "crypto/algorithm/ed25519", oid: "1.3.101.112",
     algorithm: { primitive: "signature", curve: "Edwards25519", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
     uses: (t) => ed25519Re.test(t),
-    usedFor: "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, Purser's signature on a /try proof bundle, the approver-key log's signed tree heads (hybrid with ML-DSA-65), agent identity keys, agents' signed requests and signed offers (the classical leg of suites purser.agent-id/ed25519+ml-dsa-65/v1 and +ml-dsa-87/v1), Visa TAP and RFC 9421 message signatures, the A2A card's JWS",
+    usedFor: "audit checkpoints and their money rows' intents, the audit pack's and the compliance evidence's manifests, Purser's signature on a /try proof bundle, each deploy's code manifest (the code transparency key, its own key), the approver-key log's signed tree heads (hybrid with ML-DSA-65), agent identity keys, agents' signed requests and signed offers (the classical leg of suites purser.agent-id/ed25519+ml-dsa-65/v1 and +ml-dsa-87/v1), Visa TAP and RFC 9421 message signatures, the A2A card's JWS",
     quantum: "Broken by Shor's algorithm on a large quantum computer. Since 30 Nov 2026 checkpoints and manifests are hybrid with ML-DSA-65 (both must verify), since 4 Dec 2026 money rows' intents, proof bundles' signatures, the approver-key log's tree heads, agent identity keys, agents' signed requests and offers too (an Ed25519-only proof from a hybrid agent is refused as a downgrade); records and agent keys before are Ed25519-only and labelled. Visa TAP, RFC 9421 message signatures and the A2A card's JWS stay Ed25519 as their standards fix it (the Crypto Steward's waiting-on-outside-party list).",
     implementation: "node:crypto and WebCrypto",
   },
   {
     name: "ML-DSA-65", ref: "crypto/algorithm/ml-dsa-65", oid: "2.16.840.1.101.3.4.3.18",
     algorithm: { primitive: "signature", parameterSetIdentifier: "65", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
-    // ml_dsa65 by name (src/witness/tlog.ts imports the same module for ML-DSA-44 only).
     uses: has(/\bml_dsa65\b/, /name:\s*"ML-DSA-65"/),
-    usedFor: "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle and the approver-key log's tree heads (sig_scheme ed25519+ml-dsa-65, context purser.keylog.head/v1); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2) and key rotations (purser.agent-key-rotation/v1), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)",
+    usedFor: "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle, the approver-key log's tree heads (context purser.keylog.head/v1) and each deploy's code manifest (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2) and key rotations (purser.agent-key-rotation/v1), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)",
     quantum: "Post-quantum (FIPS 204, module-lattice). On the audit record paired with Ed25519, never alone: a flaw in either is not enough to forge. A passkey is one key, as its platform makes it.",
     implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily",
   },

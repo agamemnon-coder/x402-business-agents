@@ -123,7 +123,9 @@ co-sign a payment above the CFO's solo limit, their threat model and their deplo
 ([approval-notary.md](approval-notary.md)); the keys that can approve kept in a signed,
 append-only key log (RFC 9162 Merkle tree, Ed25519 + ML-DSA-65 tree heads) that the execution guard, the CFO's device,
 the SDKs and an outside witness check, so a key added or swapped in the database approves nothing
-([key-transparency.md](key-transparency.md)); Claude reviews every pull request's diff for security flaws in
+([key-transparency.md](key-transparency.md)); the code people run made verifiable, as Meta's Code Verify does for WhatsApp Web: reproducible Worker builds, a
+signed code manifest per deploy in Sigstore's Rekor, a deploy gate, and the verifier the PQ Authenticator and the TPM
+key host call before they sign ([code-transparency.md](code-transparency.md)); Claude reviews every pull request's diff for security flaws in
 context, beside CodeQL and Semgrep ([ai-security-review.md](ai-security-review.md)), and all the AI around the code, `@claude` and the weekly AI security audit included, with their limits ([ai-engineering.md](../ai-engineering.md)); the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix
 ([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)). The owner's Linux
 security node (a dedicated ThinkPad: the CFO's ML-DSA-65 passkey sealed by its TPM 2.0, notary N2 and a witness in
@@ -157,6 +159,7 @@ Everything below runs offline on a clone, with no key of ours, unless it says ot
 | The formal model (downloads TLC once, pinned by SHA-256) | `npm run formal` |
 | The Cryptography Bill of Materials is the code's ([post-quantum.md](post-quantum.md)) | `npm run cbom -- --check` |
 | Post-quantum encryption: the X-Wing and HPKE vectors byte for byte, and every refusal of a changed or misdirected envelope ([pq-encryption.md](pq-encryption.md)) | `npx vitest run test/pq-encryption.test.ts test/pq-encryption-cli.test.ts` |
+| The code a site serves is its deploy's code manifest: built twice identically, signed (Ed25519 + ML-DSA-65), in Rekor; every file and approval-page script as listed ([code-transparency.md](code-transparency.md)) | `npm run code-transparency -- check-live` (reads the live sites); the refusals offline: `npx vitest run test/code-transparency.test.ts` |
 | Our public hosts negotiate X25519MLKEM768 (post-quantum TLS key exchange) | `npm run pq-tls-check` |
 | A company's checkpoint heads were witnessed outside Cloudflare, and never rewritten (with the receipts store) | `npm run witness -- verify --store <dir> --source <ref> --checkpoints <file> --trust <key>` |
 | An archived file against its evidence record (RFC 4998) | `npm run ers -- verify <file>` |
