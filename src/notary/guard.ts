@@ -71,6 +71,14 @@ CREATE TABLE IF NOT EXISTS notary_cosignatures (
 CREATE TABLE IF NOT EXISTS notary_partner_cosignatures (
   cosignature_sha256 TEXT PRIMARY KEY, proposal_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, request_id TEXT NOT NULL,
   key_id TEXT NOT NULL, cosignature_json TEXT NOT NULL, received_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notary_key_revocations (
+  key_id TEXT PRIMARY KEY, device TEXT NOT NULL, revoked_at TEXT NOT NULL, report_sha256 TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notary_device_revocations (device TEXT PRIMARY KEY, revoked_at TEXT NOT NULL, report_sha256 TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notary_device_keys (key_id TEXT PRIMARY KEY, device TEXT NOT NULL, registered_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS notary_device_attestations (
+  device TEXT PRIMARY KEY, ok INTEGER NOT NULL, attested_at TEXT NOT NULL, max_age_seconds INTEGER NOT NULL, reason TEXT
 );`;
 
 const MONEY = /^(0|[1-9]\d{0,14})\.\d{2}$/;
@@ -191,6 +199,108 @@ export function countedNotaries(s: NotarySetting, stored: string[], tier: Quorum
 }
 
 /**
+ * The key log and the devices' attestation as the guard reads them (src/notary/revocation.ts, src/attest/): the
+ * notary keys revoked by a lost-laptop report, the devices reported lost (every report, whatever keys it names), and the
+ * notary keys that live on a laptop (N2) with that laptop's latest attestation verdict. Unreadable tables are an empty
+ * log (a fresh database has none).
+ */
+interface DeviceTrust { revoked: Map<string, string>; lost: Set<string>; deviceOf: Map<string, string>; attested: Map<string, { ok: boolean; at: string; max: number; reason: string | null }> }
+function deviceTrust(db: DB): DeviceTrust {
+  const t: DeviceTrust = { revoked: new Map(), lost: new Set(), deviceOf: new Map(), attested: new Map() };
+  // Each table on its own (approval review, 4 Dec): a table that is missing (a ledger from before it existed) only ever
+  // means "nothing of that kind", never that the others go unread. One try around all four let a missing later table
+  // skip every pin read after it, so a pinned, unattested key counted again: fail open. A missing pin table means no key
+  // is pinned (as before); a missing attestation table means no laptop attested (its pinned key does not count).
+  const each = <R>(sql: string, take: (r: R) => void): void => {
+    let rows: R[];
+    try { rows = db.prepare(sql).all() as R[]; } catch { return; /* no such table yet */ }
+    for (const r of rows) take(r);
+  };
+  each<{ key_id: string; device: string }>("SELECT key_id, device FROM notary_key_revocations", (r) => { t.revoked.set(r.key_id, r.device); t.lost.add(r.device); });
+  each<{ device: string }>("SELECT device FROM notary_device_revocations", (r) => t.lost.add(r.device));
+  each<{ key_id: string; device: string }>("SELECT key_id, device FROM notary_device_keys", (r) => t.deviceOf.set(r.key_id, r.device));
+  each<{ device: string; ok: number; attested_at: string; max_age_seconds: number; reason: string | null }>("SELECT device, ok, attested_at, max_age_seconds, reason FROM notary_device_attestations", (r) => t.attested.set(r.device, { ok: r.ok === 1, at: r.attested_at, max: r.max_age_seconds, reason: r.reason }));
+  return t;
+}
+
+/** Why a notary key's co-signature may not count now, or null. A revoked key never; a laptop's key only while that
+ *  laptop's latest attestation passed within its max age and the laptop was not reported lost by any report, whatever
+ *  keys the report named (fail closed). */
+function deviceRefusal(t: DeviceTrust, keyId: string, now: Date): string | null {
+  if (t.revoked.has(keyId)) return `key ${keyId.slice(0, 16)} was revoked (its device ${t.revoked.get(keyId)} was reported lost)`;
+  const device = t.deviceOf.get(keyId);
+  if (device === undefined) return null;
+  if (t.lost.has(device)) return `key ${keyId.slice(0, 16)} is on ${device}, which was reported lost`;
+  const a = t.attested.get(device);
+  if (!a) return `key ${keyId.slice(0, 16)} is on ${device}, which has not attested`;
+  if (!a.ok) return `key ${keyId.slice(0, 16)} is on ${device}, whose attestation failed${a.reason ? ` (${a.reason.slice(0, 80)})` : ""}`;
+  const age = (now.getTime() - Date.parse(a.at)) / 1000;
+  if (!(age >= 0 && age <= a.max)) return `key ${keyId.slice(0, 16)} is on ${device}, whose attestation is ${Math.round(age)} s old, over ${a.max}`;
+  return null;
+}
+
+/**
+ * countedNotaries with the key log and the devices' attestation applied: a revoked key's co-signature, or one by a
+ * laptop's key while that laptop is unattested, is not counted (and is named as the problem). What notaryRefusal and
+ * the notary client count.
+ */
+export function countedQuorum(db: DB, s: NotarySetting, stored: string[], tier: QuorumTier, expected: { terms_sha256: string; request_id: string; expires_at: string }, now: Date): { names: Set<string>; problem: string | null } {
+  const t = deviceTrust(db);
+  let problem: string | null = null;
+  const kept = stored.filter((json) => {
+    let id = "";
+    try { id = String((JSON.parse(json) as { key_id?: unknown }).key_id ?? ""); } catch { return true; }
+    const why = deviceRefusal(t, id, now);
+    if (!why) return true;
+    const n = s.doc.quorum.notaries.find((x) => x.key_id === id);
+    problem ??= `${n?.name ?? "a notary"}'s co-signature does not count: ${why}`;
+    return false;
+  });
+  const r = countedNotaries(s, kept, tier, expected, now);
+  return { names: r.names, problem: problem ?? r.problem };
+}
+
+const DEVICE_NAME = /^[a-z0-9-]{1,64}$/;
+
+/**
+ * Record a verified lost-laptop report (the engine's notaryRevoke): the notary keys it names, and the DEVICE itself for
+ * every report, whatever keys it names (one that names only vault keys, or none, still stops that laptop's N2 key from
+ * counting, and its attestation feed). `lost` carries the report's device when it names no key at all. Never un-revokes.
+ * Returns the notary keys newly revoked.
+ */
+export function recordNotaryRevocations(db: DB, revocations: readonly { key_id: string; kind: string; device: string; revoked_at: string; report_sha256: string }[], lost?: { device: string; revoked_at: string; report_sha256: string }): number {
+  db.exec(NOTARY_TABLES);
+  let n = 0;
+  const ins = db.prepare("INSERT INTO notary_key_revocations (key_id, device, revoked_at, report_sha256) VALUES (?, ?, ?, ?) ON CONFLICT(key_id) DO NOTHING");
+  const dev = db.prepare("INSERT INTO notary_device_revocations (device, revoked_at, report_sha256) VALUES (?, ?, ?) ON CONFLICT(device) DO NOTHING");
+  db.transaction(() => {
+    for (const r of [...revocations, ...(lost ? [lost] : [])]) if (DEVICE_NAME.test(r.device)) dev.run(r.device, r.revoked_at, r.report_sha256);
+    for (const r of revocations) if (r.kind === "notary" && /^[0-9a-f]{16,64}$/.test(r.key_id)) n += ins.run(r.key_id, r.device, r.revoked_at, r.report_sha256).changes;
+  })();
+  return n;
+}
+
+/** Why `device` may no longer attest or have its key counted: a lost-laptop report named it (any report), or null. */
+export function deviceLostRefusal(db: DB, device: string): string | null {
+  const t = deviceTrust(db);
+  return t.lost.has(device) ? `${device} was reported lost: it attests nothing and its notary key counts for nothing` : null;
+}
+
+/** Pin a notary key to the laptop it lives on: from then on it counts only while that laptop attests. */
+export function registerDeviceKey(db: DB, keyId: string, device: string, now: Date): void {
+  if (!/^[0-9a-f]{16,64}$/.test(keyId) || !DEVICE_NAME.test(device)) throw new Error("a key id is hex and a device name a-z0-9-");
+  db.exec(NOTARY_TABLES);
+  db.prepare("INSERT INTO notary_device_keys (key_id, device, registered_at) VALUES (?, ?, ?) ON CONFLICT(key_id) DO NOTHING").run(keyId, device, now.toISOString());
+}
+
+/** A laptop's latest attestation verdict (src/attest/linkAttestation.ts, as N1 checked it). */
+export function recordDeviceAttestation(db: DB, a: { device: string; ok: boolean; at: string; max_age_seconds: number; reason?: string | null }): void {
+  db.exec(NOTARY_TABLES);
+  db.prepare("INSERT INTO notary_device_attestations (device, ok, attested_at, max_age_seconds, reason) VALUES (?, ?, ?, ?, ?) ON CONFLICT(device) DO UPDATE SET ok = excluded.ok, attested_at = excluded.attested_at, max_age_seconds = excluded.max_age_seconds, reason = excluded.reason")
+    .run(a.device, a.ok ? 1 : 0, a.at, a.max_age_seconds, a.reason ?? null);
+}
+
+/**
  * Why `proposalId` may not run for want of the notaries' co-signatures, or null when it may (no notary policy, at or
  * below the first tier, or k distinct pinned notaries of its tier co-signed exactly these terms, this request id, under
  * the policy in force). `replacement`: a second payout of the same terms, which no notary co-signed. Writes nothing.
@@ -221,7 +331,7 @@ export function notaryRefusal(db: DB, proposalId: string, now = new Date(), o: {
   if (typeof rid !== "string") return `${proposalId}: the terms name no request id for the notaries to co-sign`;
   const tier = tierOf(s, terms)!;
   const stored = storedCosignatures(db, proposalId, sha, rid);
-  const { names, problem } = countedNotaries(s, stored, tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now);
+  const { names, problem } = countedQuorum(db, s, stored, tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now);
   if (names.size < Number(tier.k)) {
     const did = names.size === 0 ? "none did" : `only ${[...names].sort().join(" and ")} did`;
     return `${proposalId}: ${need}, where ${tier.k} distinct notar${tier.k === "1" ? "y" : "ies"} of ${tier.from.join(", ")} must co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}`;

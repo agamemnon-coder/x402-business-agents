@@ -19,6 +19,7 @@ import { keyPath } from "../metal/agentCli.js";
 import { randomBytes } from "node:crypto";
 import { openDb } from "../db/open.js";
 import { execute } from "../executors/index.js";
+import { useNotaryLinkFromEnv } from "../notary/client.js";
 import { recoverHolds } from "../policy/holds.js";
 import { recoverRecordPulls } from "../agents/sourcing.js";
 import { resumeInterrupted } from "../policy/saga.js";
@@ -74,6 +75,9 @@ const db = openDb();
 holdRunnerLock(db, db.name, "relay", group, osProcesses);
 // The enrolment seal key, from outside the ledger (src/passkey/sealKeyFile.ts): only sealed passkeys decide anything.
 loadRunnerSealKey();
+// The post-quantum notary link (src/notary/linkSetup.ts): configured, every co-signature ask and bank-key release goes
+// over it, never in plaintext; a half or malformed configuration refuses them (payments wait). Not configured: HTTPS.
+const notaryLink = useNotaryLinkFromEnv(db);
 
 const args = process.argv.slice(2);
 const once = args.includes("--once");
@@ -93,6 +97,7 @@ if (args.includes("--local")) {
 const label = process.env.KIT11_APPROVER ?? "max";
 const stamp = () => new Date().toISOString().slice(11, 19);
 console.log(`relay    ${cfg.url}/  (approvals ${cfg.url}/approve/<id>; ledger ${process.env.KIT11_DB ?? "data/kit11.sqlite"})`);
+console.log(`notaries ${notaryLink === "link" ? "over the post-quantum link (PURSER_NOTARY_LINK_SEED, _PINS)" : "over HTTPS (no notary link configured)"}`);
 const signer = displayKey(keyPath("relay-display-key.pem"));
 console.log(`viewer   ${viewerLink(cfg, signer.publicSpki)}  (open once on each device: it unlocks the dashboard and pins this runner's key; it approves nothing${mfaOn() ? "; with MFA on it reads only and expires after next week: the CFO's actions need a passkey sign-in" : ""})`);
 console.log(`key      ${displayKeyFingerprint(signer.publicSpki)}  (this runner's key; each run has its own, and a phone that knew another asks once before it uses this one)`);

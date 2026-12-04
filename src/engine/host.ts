@@ -92,6 +92,8 @@ import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwa
 import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
+import { recordNotaryRevocations } from "../notary/guard.js";
+import { useNotaryLinkFromEnv } from "../notary/client.js";
 
 /** The reader that always takes the parser: no model is asked, and the invoice says it was read by the parser. */
 export const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no model is asked: the parser reads" }) } as Asker;
@@ -176,6 +178,14 @@ export interface EngineDeps {
    * process's environment, which every company in the isolate shares.
    */
   notaryGenesis?: string[] | null;
+  /**
+   * Where the post-quantum notary link is configured (src/notary/linkSetup.ts: PURSER_NOTARY_LINK_SEED and _PINS):
+   * this host's environment unless given. Configured, the engine's co-signature asks and, where it is an executor
+   * (PURSER_BANK_KEY_EXECUTOR), its bank-key releases go over the link (src/notary/client.ts useNotaryLinkFromEnv); a
+   * half or malformed configuration refuses every notary call (the payment waits). Not configured: HTTPS, as before.
+   * The link is Purser's own identity, the same for every company of the host, like the executor's identity.
+   */
+  notaryLinkEnv?: NodeJS.ProcessEnv;
 }
 
 /**
@@ -450,6 +460,7 @@ export class EngineHost {
     markSecureTimeUnavailable(deps.db, SECURE_TIME_UNAVAILABLE_IN_ENGINE);
     // Note on finding 1 (4 Dec review): this company's notary genesis pins, or none; never PURSER_NOTARY_GENESIS.
     useNotaryGenesis(deps.db, deps.notaryGenesis ?? null);
+    useNotaryLinkFromEnv(deps.db, deps.notaryLinkEnv ?? (typeof process === "undefined" ? {} : process.env));
     this.deps = deps;
   }
 
@@ -1154,6 +1165,55 @@ export class EngineHost {
     if (a.cosigned?.by) return { how: "cosigned", by: a.cosigned.by.slice(0, 120) };
     if (a.recovered?.by) return { how: "recovery", by: a.recovered.by.slice(0, 120) };
     return null;
+  }
+
+  /**
+   * A lost-laptop report the cloud verified (cloud/src/deviceLost.ts): the notary keys it names and the device itself
+   * (every report, whatever keys it names; `lost` carries the device when it names none). From now on the notary guard
+   * counts no co-signature of a revoked key or of a key on that device, and the device gets no attestation nonce and no
+   * quote of it is taken (src/notary/guard.ts countedQuorum, deviceFeed.ts). Only ever removes trust.
+   */
+  notaryRevoke(revocations: { key_id: string; kind: string; device: string; revoked_at: string; report_sha256: string }[], lost?: { device: string; revoked_at: string; report_sha256: string }): Promise<{ recorded: number }> {
+    return this.act(async () => {
+      const recorded = recordNotaryRevocations(this.deps.db, revocations, lost);
+      audit(this.deps.db, "system", "notary.keys_revoked", lost?.device ?? revocations[0]?.device ?? "device", { keys: revocations.filter((r) => r.kind === "notary").map((r) => r.key_id), report_sha256: lost?.report_sha256 ?? revocations[0]?.report_sha256 ?? "" }, this.now());
+      return { recorded };
+    });
+  }
+
+  /**
+   * The attestation feed (src/notary/deviceFeed.ts): pin a Purser OS laptop's device policy and the N2 notary key on it
+   * (only tightens: from then on that key's co-signatures count only while the laptop attests), hand out a one-time
+   * nonce for its next TPM quote, and check that quote here against the pinned policy, recording the verdict the payment
+   * guard reads (src/notary/guard.ts countedQuorum). Loaded on use (the TPM quote parser is the engine's only user).
+   */
+  notaryDevice(a: { key_id: string; policy: unknown }): Promise<{ ok: true; device: string; key_id: string; policy_id: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { registerNotaryDevice } = await import("../notary/deviceFeed.js");
+      try {
+        const out = registerNotaryDevice(this.deps.db, a, this.now());
+        audit(this.deps.db, "human", "notary.device_registered", out.device, { key_id: out.key_id, policy_id: out.policy_id }, this.now());
+        return { ok: true as const, ...out };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  notaryAttestNonce(device: string): Promise<{ ok: true; nonce: string; expires_at: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { attestationNonce } = await import("../notary/deviceFeed.js");
+      try { return { ok: true as const, ...attestationNonce(this.deps.db, device, this.now()) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  notaryAttest(a: { device: string; nonce: string; evidence: unknown }): Promise<{ ok: true; device: string; at: string; max_age_seconds: number } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { feedAttestation } = await import("../notary/deviceFeed.js");
+      try {
+        const v = feedAttestation(this.deps.db, a.device, { nonce: a.nonce, evidence: a.evidence }, this.now());
+        audit(this.deps.db, "system", v.ok ? "notary.device_attested" : "notary.device_attestation_failed", v.device, v.ok ? { at: v.at, max_age_seconds: v.max_age_seconds } : { reason: v.reason }, this.now());
+        return v.ok ? v : { ok: false as const, reason: v.reason };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
   }
 
   /**

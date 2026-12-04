@@ -9,7 +9,7 @@ import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { CODE_MANIFEST_PATH } from "../../src/codeTransparency/manifest.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, DEVICE_ATTEST_KEY_MAX_DAYS, DEVICE_ATTEST_PREFIX, DEVICE_ATTEST_ROUTES, DEVICE_NAME, deviceOfAttestKey, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -91,6 +91,7 @@ import { forwardingConfirmations } from "./mail.js";
 import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
 import { billsCsv, connectionsCatalogue, CSV_FORMATS, type CsvFormat, eventsOf, journalsCsv, statusesBefore } from "./connections.js";
 import { centrePosture } from "./securityCentre.js";
+import { DEVICE_REVOCATIONS, deviceRevocations, LostBody, LostChallengeBody, recordLostReport, startLostReport } from "./deviceLost.js";
 import { guardGate, guardView, undoGuard } from "./guard.js";
 import { runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySignals.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
@@ -586,6 +587,36 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, b.step_up ? "security.step_up_on" : "security.step_up_off", { setting: "Ask again before sensitive changes" }, false);
     return json(200, out);
   } },
+  // A lost or stolen Purser OS laptop (./deviceLost.ts, docs/security/purser-os-hardening.md 10): the owner's
+  // device-bound passkey over the exact report, on a one-time challenge, revokes the notary and vault keys it names, for
+  // this company only, and the company's engine stops counting the revoked notary keys' co-signatures.
+  { method: "POST", path: "/v1/security/devices/lost/challenge", summary: "Start a lost-laptop report (purser/device-lost/v1: company, device, reported_at within the last 24 hours, revoke { notary_key_ids, vault_key_ids }, wipe) for this company: a one-time challenge for the signed-in owner and this exact report, valid five minutes: { challenge_id, report_sha256, nonce }. The page derives what the passkey signs (the report's own domain, src/notary/revocation.ts lostChallengeOf); nothing is recorded.", need: "admin", run: async (c) => {
+    const who = c.caller!;
+    if (who.kind !== "session" || !who.user) return err(403, "only a signed-in owner reports a lost laptop, with their own passkey; a key cannot");
+    const b = await body(c, LostChallengeBody, 8_000);
+    const r = await startLostReport(c.env.sql, { tenantId: who.tenantId, user: who.user, report: b.report, now: c.now });
+    return r.ok ? json(200, { challenge_id: r.challenge_id, report_sha256: r.report_sha256, nonce: r.nonce }) : err(r.status, r.reason);
+  } },
+  { method: "POST", path: "/v1/security/devices/lost", summary: "Report a lost or stolen Purser OS laptop: { challenge_id, report, credential_id, assertion }, the signed-in owner's own device-bound passkey over the report's one-time challenge. Records the revocation of the notary and vault keys the report names, for this company only (a revoked key stays revoked; the challenge is used once), and the company's engine revokes the device itself, whatever keys the report names: it no longer counts the revoked notary keys' co-signatures nor those of any notary key on that device, and the device's attestation feed is refused; the device's device-attest keys are revoked with the report. Answers { report_sha256, revocations }. 403 for a used or expired challenge, another company's or a stale report, another person's passkey or a signature that does not verify; 403 with code device_bound_passkey_required for a synced (backup-eligible) passkey, saying how to add a device-bound one.", need: "admin", run: async (c) => {
+    const who = c.caller!;
+    if (who.kind !== "session" || !who.user) return err(403, "only a signed-in owner reports a lost laptop, with their own passkey; a key cannot");
+    const b = await body(c, LostBody, 16_000);
+    const cred = await c.db!.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: b.credential_id });
+    const person = cred ? await c.db!.one<{ role: string; erased_at: string | null }>("users", { id: cred.user_id }) : null;
+    const out = await recordLostReport(c.env.sql, {
+      tenantId: who.tenantId, user: who.user, challengeId: b.challenge_id, report: b.report, assertion: b.assertion, origin: c.env.origin, rpId: c.env.rpId, now: c.now,
+      credential: cred && person ? { ...cred, role: person.role, erased_at: person.erased_at } : null,
+      bump: async (counter) => { await c.db!.apply([c.db!.update("credentials", { credential_id: b.credential_id, counter: { op: "<=", v: counter } }, { counter })]); },
+    });
+    if (!out.ok) return out.code ? json(out.status, { error: out.reason, code: out.code }) : err(out.status, out.reason);
+    // The engine's guard reads its own copy (src/notary/guard.ts countedQuorum); the D1 rows stay the record. The device
+    // itself is revoked there for every report, whatever keys it names (a report of vault keys only still stops N2).
+    if (c.env.engine) await c.env.engine(who.tenantId).notaryRevoke(out.revocations, { device: out.device, revoked_at: out.revoked_at, report_sha256: out.report_sha256 });
+    await tellWhoHears(c, "security.device_lost", { device: out.device, keys: String(out.revocations.length) }, false);
+    return json(200, { report_sha256: out.report_sha256, revocations: out.revocations, engine: c.env.engine ? "revoked" : "no engine" });
+  } },
+  { method: "GET", path: "/v1/security/devices/revocations", summary: "The company's revoked device keys from lost-laptop reports: { revocations: [{ key_id, kind (notary, vault, or device: the reported device itself, key_id device:<device>, one for every report whatever keys it names), device, company, revoked_at, report_sha256 }] }, oldest first. This company's only.", need: "admin", run: async (c) =>
+    json(200, { revocations: await deviceRevocations(c.env.sql, c.caller!.tenantId) }) },
   // The company's own key (./tenantKeys.ts, docs/security/byok.md, 4 Dec): which key in the company's KMS seals every
   // secret Purser keeps for it. Owners set it with a fresh passkey; nobody sets it back to Purser's key.
   { method: "GET", path: "/v1/security/customer-key", summary: "The company's own key (Settings, Security, \"Your own key\"): mode (platform, byok or hyok), provider (aws-kms or gcp-kms), the key's ARN or resource name and its 8-character id, state (platform, migrating, enforced), when it was checked and since when it refuses Purser, if it does; which KMS this cloud reaches. Never key material: Purser holds none.", need: "admin", run: async (c) =>
@@ -1191,6 +1222,17 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, "security.posture_key_made", { key_id: k.id, name: b.name.slice(0, 80), expires_at: k.expires_at }, true);
     return json(201, { id: k.id, api_key: k.key, scopes: ["read"], purpose: POSTURE_KEY_PURPOSE, expires_at: k.expires_at, note: "shown once" });
   } },
+  { method: "POST", path: "/v1/security/device-attest-keys", summary: "Make a device-attest key for one Purser OS laptop's attestation timer: { device, name, expires_in_days? (at most 90) }. The key is bound to that device: it calls POST /v1/engine/notary/devices/{device}/nonce and .../attest for that device only, and those two routes take no other caller (not an admin key, not a session); it never writes, pays, approves or reads anything else, for this company only. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; refused (409) for a device a lost-laptop report named; every owner is told. A lost-laptop report for the device revokes it. Returned once; revoked with DELETE /v1/keys/{id}.", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner makes a device-attest key, with their passkey; a key cannot");
+    const b = await body(c, z.object({ device: z.string().regex(DEVICE_NAME), name: z.string().min(1).max(80), expires_in_days: z.number().int().min(1).max(DEVICE_ATTEST_KEY_MAX_DAYS).optional() }).strict(), 2_000);
+    await c.env.sql.exec(DEVICE_REVOCATIONS);
+    const lost = await c.env.sql.first<{ device: string }>("SELECT device FROM device_revocations WHERE tenant_id = ? AND device = ? LIMIT 1", [c.caller!.tenantId, b.device]);
+    if (lost) return err(409, `${b.device} was reported lost: it gets no device-attest key`);
+    const purpose = `${DEVICE_ATTEST_PREFIX}${b.device}` as const;
+    const k = await newApiKey(db(c), { name: b.name, scopes: ["read"], caller: c.caller!, expiresInDays: b.expires_in_days ?? DEVICE_ATTEST_KEY_MAX_DAYS, purpose, now: c.now });
+    await tellWhoHears(c, "security.device_attest_key_made", { key_id: k.id, device: b.device, name: b.name.slice(0, 80), expires_at: k.expires_at }, true);
+    return json(201, { id: k.id, api_key: k.key, scopes: ["read"], purpose, device: b.device, expires_at: k.expires_at, note: "shown once" });
+  } },
   { method: "GET", path: "/v1/security/guard", summary: "Sentinel Guard for this company (docs/security/sentinel-guard.md): its open incidents, the actions it took (hold a payment, pause an agent, freeze a payee, require a step-up, alert the owners, open an incident; each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed: an owner pulls it with the passkey), its daily canary and drift alarm, and whether its log chains. A signed-in owner only; read only.", need: "admin", run: async (c) => {
     securityOwner(c);
     return json(200, await guardView(c.env.sql, c.caller!.tenantId, c.now, { triage: c.env.guard?.triage ?? false, modelSetting: c.env.guard?.model }));
@@ -1599,6 +1641,10 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // A Sentinel posture key (./auth.ts POSTURE_KEY_PURPOSE) reads Sentinel's posture and nothing else: refused every
       // other route before the route's own scope check.
       if (caller.purpose === POSTURE_KEY_PURPOSE && !POSTURE_KEY_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "a Sentinel posture key reads Purser Sentinel's posture only (GET /v1/security/posture/device): it never writes or reads anything else");
+      // A device-attest key (./auth.ts DEVICE_ATTEST_PREFIX) fetches its own laptop's attestation nonces and posts its
+      // quotes, nothing else: refused every other route, and the same routes for any other device, before the route's own check.
+      const attestDevice = deviceOfAttestKey(caller.purpose);
+      if ((attestDevice !== null || caller.purpose?.startsWith(DEVICE_ATTEST_PREFIX)) && !(DEVICE_ATTEST_ROUTES.has(`${req.method} ${hit.r.path}`) && hit.p?.[0] === attestDevice)) return err(403, "a device-attest key fetches its own laptop's attestation nonce and posts its quote only (POST /v1/engine/notary/devices/{its device}/nonce and .../attest): it never writes or reads anything else");
       need(caller, hit.r.need);
       // The starter key makes the first owner's passkey and nothing else (red team round 5): who it is, the company's
       // name, and an enrolment for its own owner.

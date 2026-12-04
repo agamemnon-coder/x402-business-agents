@@ -97,6 +97,9 @@ export const SDK_OPERATIONS: Record<string, OperationExtra> = {
  */
 export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/health": "getHealth",
+  "POST /v1/security/devices/lost/challenge": "lostDeviceChallenge",
+  "POST /v1/security/devices/lost": "reportLostDevice",
+  "GET /v1/security/devices/revocations": "listDeviceRevocations",
   "GET /v1/status": "getCompanyStatus",
   "POST /v1/health/report": "reportRunnerHealth",
   "GET /v1/integrations": "getIntegrations",
@@ -214,6 +217,10 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/security/posture": "getSecurityPosture",
   "GET /v1/security/posture/device": "getDeviceSecurityPosture",
   "POST /v1/security/posture-keys": "createPostureKey",
+  "POST /v1/security/device-attest-keys": "createDeviceAttestKey",
+  "POST /v1/engine/notary/devices": "registerNotaryDevice",
+  "POST /v1/engine/notary/devices/{device}/nonce": "notaryDeviceAttestationNonce",
+  "POST /v1/engine/notary/devices/{device}/attest": "attestNotaryDevice",
   "POST /v1/engine/passkey/pq/recovery": "requestPostQuantumLegRecovery",
   "POST /v1/engine/passkey/pq/recovery/{id}/confirm": "confirmPostQuantumLegRecovery",
   "POST /v1/engine/passkey/pq/recovery/{id}/cancel": "cancelPostQuantumLegRecovery",

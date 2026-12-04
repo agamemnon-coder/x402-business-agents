@@ -44,6 +44,9 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
+          # quay.io serves the base image's layer blobs by redirect: to its CDN (cdnNN.quay.io) or, as on 76f857b9 (job
+          # 145232030464, "dial tcp 54.185.253.63:443: i/o timeout"), straight to its S3 bucket in us-east-1. Only that
+          # one S3 endpoint is allowed; each blob is still checked against the base image's pinned digest (ARG BASE).
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -57,6 +60,7 @@ jobs:
             cdn01.quay.io:443
             cdn02.quay.io:443
             cdn03.quay.io:443
+            s3.us-east-1.amazonaws.com:443
             dl.fedoraproject.org:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -25,13 +25,15 @@
 #      (CHANNEL=candidate in /etc/purser/update.conf); a manifest without a channel is a stable release.
 #
 # Paths can be pointed elsewhere for the tests: PURSER_RELEASE_KEY, PURSER_OS_RELEASE, PURSER_VERSION_FLOOR,
-# PURSER_UPDATE_CONF.
+# PURSER_UPDATE_CONF, PURSER_HSS_KEY, PURSER_HSS_VERIFY.
 set -euo pipefail
 
 KEY="${PURSER_RELEASE_KEY:-/usr/lib/purser/appliance-release-key.pem}"
 OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
 FLOOR="${PURSER_VERSION_FLOOR:-/var/lib/purser/update/version-floor}"
 UPDATE_CONF="${PURSER_UPDATE_CONF:-/etc/purser/update.conf}"
+HSS_KEY="${PURSER_HSS_KEY:-/usr/lib/purser/appliance-hss-key.pub}"
+HSS_VERIFY="${PURSER_HSS_VERIFY:-/usr/libexec/purser/purser-hss-verify}"
 CONTEXT=purser.appliance-image/v1
 VERSION_RE='[0-9]+(\.[0-9]+){1,5}'
 
@@ -125,10 +127,25 @@ if [ -d "$ATTEST_KEYS" ]; then
     echo "ok    release attestation: Ed25519, ML-DSA-87 and SLH-DSA-SHA2-192s over commit $attested_commit" >&2
 fi
 
-# The HSS/LMS signature (SHA256SUMS.hss.sig, once an HSS key is pinned) is NOT checked here: Fedora 45's OpenSSL 4.0.3
-# is built without enable-lms (its openssl.spec, 4 Dec 2026), and OpenSSL verifies LMS only with it, and the repository's
-# own verifier (src/crypto/lms/) is not in this image. install.sh and verify-release.sh check it (appliance/scripts/lib.sh
-# verify_release) before the first install; here the post-quantum check is SLH-DSA's, as before.
+# 1c. The second post-quantum signature: HSS/LMS (RFC 8554, SP 800-208) over SHA256SUMS (SHA256SUMS.hss.sig, made by
+# sign-release.sh with scripts/lms-sign.ts, context purser.appliance-image/v1), required once this image pins an HSS key
+# (/usr/lib/purser/appliance-hss-key.pub, from appliance/pins/): a missing or wrong signature is refused. Fedora 45's
+# OpenSSL 4.0.3 is built without enable-lms, so the repository's own verifier (src/crypto/lms/signer.ts), bundled as
+# purser-hss-verify, decides. The update check (--metadata) checks it when the release carries it, and refuses no
+# release for fetching only the SLH-DSA signature: the install (this script without --metadata) requires it.
+if [ -f "$HSS_KEY" ]; then
+    hss_sig="$stage/SHA256SUMS.hss.sig"
+    if [ -f "$hss_sig" ]; then
+        "$HSS_VERIFY" "$stage/SHA256SUMS" "$hss_sig" "$HSS_KEY" 2>"$stage/.hss-verify.log" ||
+            die "the HSS/LMS signature over SHA256SUMS does not verify with this image's HSS key: $(tail -1 "$stage/.hss-verify.log" 2>/dev/null)"
+        rm -f "$stage/.hss-verify.log"
+        echo "ok    HSS/LMS signature over SHA256SUMS (this image's HSS key)" >&2
+    elif [ "$METADATA" = 1 ]; then
+        echo "note  HSS/LMS signature not fetched: it is required, and checked, at install" >&2
+    else
+        die "this image pins an HSS key: the release needs SHA256SUMS.hss.sig too (made by appliance/scripts/sign-release.sh --hss)"
+    fi
+fi
 
 # 2. The files: plain names only, each as listed.
 while read -r _ f; do

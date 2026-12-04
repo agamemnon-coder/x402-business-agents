@@ -1212,8 +1212,10 @@ it shows: none of the terms. Tests (`test/notary-link.test.ts`):
 - Purser's and the notary's code agreeing on the bytes, both ways.
 
 **Not done.** No deployed notary has a link key yet: the owner pins Purser's link keys on N1 and N2 and their link keys
-in Purser. Purser's link identity is derived from a 32-byte seed (`linkIdentityFromSeed`), and no host derives or stores
-that seed yet. A notary's seen-id store is in memory: after a restart, a request replayed within the 120 s window is
+in Purser. Purser's link identity is derived from a 32-byte seed (`linkIdentityFromSeed`); the runner and the engine
+read it, with the notaries' pins, from `PURSER_NOTARY_LINK_SEED` and `PURSER_NOTARY_LINK_PINS` and then send every
+notary request over the link (`src/notary/linkSetup.ts`; the steps in [bank-key-quorum.md](bank-key-quorum.md#the-notary-link-in-production)),
+but no host has been given a seed yet. A notary's seen-id store is in memory: after a restart, a request replayed within the 120 s window is
 taken again. The co-signature it gets back is one the guard would accept anyway, and it pays nothing twice: the payout
 row and the request id are what stop a double payment.
 

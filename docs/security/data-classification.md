@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![292 tables, each once, by protection level](https://img.shields.io/badge/tables-292_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 25 tables](https://img.shields.io/badge/Secret-25_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 181 tables](https://img.shields.io/badge/Restricted-181_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 86 tables](https://img.shields.io/badge/Internal-86_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![299 tables, each once, by protection level](https://img.shields.io/badge/tables-299_%C2%B7_each_once%2C_by_level-5996f9?style=flat-square&labelColor=1f2937)](#inventory)&nbsp;[![Secret: 25 tables](https://img.shields.io/badge/Secret-25_tables-f43f5e?style=flat-square&labelColor=1f2937)](#secret)&nbsp;[![Restricted: 181 tables](https://img.shields.io/badge/Restricted-181_tables-f59e0b?style=flat-square&labelColor=1f2937)](#restricted)&nbsp;[![Internal: 93 tables](https://img.shields.io/badge/Internal-93_tables-0ea5e9?style=flat-square&labelColor=1f2937)](#internal)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -21,11 +21,11 @@ Every table Purser creates, by protection level, with the requirements each leve
 pie showData
   title The tables by protection level
   "Restricted" : 181
-  "Internal" : 86
+  "Internal" : 93
   "Secret" : 25
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 292 tables, each named once; Restricted 181, Internal 86, Secret 25; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 299 tables, each named once; Restricted 181, Internal 93, Secret 25; none Public.</sub>
 
 ### Secret
 
@@ -142,6 +142,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `pq_legs`, `pq_leg_windows`, `pq_leg_assertions`, `pq_leg_attestations`, `pq_policy`, `app_enclave_legs` | Internal | `description` | Since 4 December: the CFO's post-quantum signing legs: public keys, enrolment windows, verified assertions over terms' SHA-256, attestation chains and statuses, the leg policy, and App Attest legs (public key and receipt) (src/passkey/pqLeg.ts, pqSecurityKeyLeg.ts, pqLegGuard.ts, appEnclaveCheck.ts); runner SQLite |
 | `principal_identity_pq`, `principal_identity_revoked`, `agent_identity_settings` | Internal | `name` | Since 4 December: the agents' post-quantum identity keys, public halves only, their revocations and the identity settings (src/policy/agentIdentity.ts); runner SQLite |
 | `notary_policy_links`, `notary_urls`, `notary_cosignatures`, `notary_partner_cosignatures` | Internal | `name`, `url` | Since 4 December: the approval notaries: the policy each adopted, their URLs, and each co-signature over a payment's terms' SHA-256 (src/notary/guard.ts); runner SQLite |
+| `notary_key_revocations`, `notary_device_revocations`, `notary_device_keys`, `notary_device_attestations`, `notary_device_policies`, `notary_attest_nonces` | Internal | none | Since 4 December: what the payment guard reads about the notaries' devices: notary keys a lost-laptop report revoked (key id, device, the report's hash), every device a lost-laptop report named (device, when, the report's hash), the laptop each pinned notary key lives on, each laptop's pinned attestation policy (AK Name, PCR values, release policies; public measurements), the one-time nonces for its quotes, and its latest attestation verdict (src/notary/guard.ts countedQuorum, src/notary/deviceFeed.ts); runner SQLite, engine DO |
+| `device_revocations` | Internal | none | Since 4 December: a company's revoked device keys from lost-laptop reports its owner signed: key id, kind (notary or vault), device, when, the report's hash and the owner who reported it (cloud/src/deviceLost.ts); exported and purged with the company; D1 (cloud) |
 | `measured_engine_challenges`, `measured_engine_releases`, `measured_engine_state` | Internal | `name` | Since 4 December: the measured-engine release: nonces issued over terms' SHA-256, each release (platform, measurement, key fingerprint, manifest commit) and the TCB high-water mark (src/policy/measuredEngine.ts, measuredEngineRelease.ts); runner SQLite |
 | `secure_time_readings` | Internal | none | Since 4 December: the secure clock's readings: the agreed time interval, which sources agreed or were outvoted, and the signed bundle (src/time/secureClock.ts); runner SQLite |
 | `supplier_contacts`, `callback_tasks`, `vop_checks` | Restricted | `account_last4`, `matched_name`, `person`, `value`, `value_norm`, `vendor` | The fraud defences: each supplier's known contacts (a phone number or an e-mail address, and where it came from), each call-back on one of them recorded with a person's passkey, and each Verification of Payee answer with the name the bank matched; accounts by hash and last four digits only (src/policy/callbackVerify.ts, src/policy/vop.ts); runner SQLite, engine DO |

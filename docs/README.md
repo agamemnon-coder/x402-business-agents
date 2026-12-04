@@ -6,7 +6,7 @@
 
 **Every Purser document, grouped by what you need it for; test money only throughout.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Tests: from assets/test-summary.json](https://img.shields.io/badge/tests%2C%20last%20full%20run-10239%20passing-15803d?style=flat-square&labelColor=0b1730)](assets/test-summary.json)&nbsp;[![Coverage: from badges/coverage.json](https://img.shields.io/badge/coverage%2C%20run%20on%207d42f9209-95.1%25%20statements%20%C2%B7%2086.0%25%20branches-15803d?style=flat-square&labelColor=0b1730)](evidence/coverage.md)&nbsp;[![Dafny: from badges/dafny.json](https://img.shields.io/badge/Dafny-172%20verified%2C%200%20errors-15803d?style=flat-square&labelColor=0b1730)](evidence/formal-proofs.md)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper%20matrix-894%2F894%20refused-15803d?style=flat-square&labelColor=0b1730)](evidence/tamper-matrix.md)&nbsp;[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-475569?style=flat-square&labelColor=0b1730)](airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-475569?style=flat-square&labelColor=0b1730)](metal-award.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Tests: from assets/test-summary.json](https://img.shields.io/badge/tests%2C%20last%20full%20run-15663%20passing-15803d?style=flat-square&labelColor=0b1730)](assets/test-summary.json)&nbsp;[![Coverage: from badges/coverage.json](https://img.shields.io/badge/coverage%2C%20run%20on%207d42f9209-95.1%25%20statements%20%C2%B7%2086.0%25%20branches-15803d?style=flat-square&labelColor=0b1730)](evidence/coverage.md)&nbsp;[![Dafny: from badges/dafny.json](https://img.shields.io/badge/Dafny-172%20verified%2C%200%20errors-15803d?style=flat-square&labelColor=0b1730)](evidence/formal-proofs.md)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](https://img.shields.io/badge/tamper%20matrix-894%2F894%20refused-15803d?style=flat-square&labelColor=0b1730)](evidence/tamper-matrix.md)&nbsp;[![Airwallex: sandbox](https://img.shields.io/badge/Airwallex-sandbox-475569?style=flat-square&labelColor=0b1730)](airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](https://img.shields.io/badge/Alta_%28formerly_Metal%29-testnet-475569?style=flat-square&labelColor=0b1730)](metal-award.md)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-d97706?style=flat-square&labelColor=0b1730)](../README.md#built-with)
 
 [Start here](#start-here) · [Pick your path](#pick-your-path) · [Contents](#contents) · [Product](#product) · [Security & compliance](#security--compliance) · [Evidence & runs](#evidence--runs) · [Operations](#operations) · [Contributing](#contributing) · [History](#history)
 
@@ -14,7 +14,7 @@
 
 | At a glance | Record |
 |---|---|
-| **10,239 tests passing**, 0 failed, in the last full run of the suite, on commit `c9cce6545` (coverage is a separate run: [evidence/coverage.md](evidence/coverage.md)) | [assets/test-summary.json](assets/test-summary.json) |
+| **15,663 tests passing**, 0 failed, in the last full run of the suite, on commit `76f857b9` (coverage is a separate run: [evidence/coverage.md](evidence/coverage.md)) | [assets/test-summary.json](assets/test-summary.json) |
 | **40 live runs**, the last on 26 Nov 2026 | [runs/README.md](runs/README.md) |
 | **262 checks passed**, 3 could not run here, 0 failed | [evidence/verification-2026-11-20.md](evidence/verification-2026-11-20.md) |
 | **48 of 48** red-team attacks stopped, 0 caught afterwards (full re-run of 20 Nov, a test world, not held out) | [redteam/rerun-2026-11-20.md](redteam/rerun-2026-11-20.md) |
@@ -59,6 +59,7 @@ Or read only the path for who you are. Test money throughout: the Airwallex sand
 - [controls-matrix.md](controls-matrix.md): each risk, its control, who enforces it, its test and its evidence.
 - [security/asvs-l2.md](security/asvs-l2.md): every ASVS Level 2 requirement against the code; a self-assessment, no third party has tested it yet.
 - [security/README.md](security/README.md): every security measure with its committed record, and how to check each yourself.
+- [security/post-quantum.md](security/post-quantum.md): what is post-quantum today, on which channel, measured, and what is still classical; nothing here is quantum-proof.
 
 **A CFO**
 
@@ -222,6 +223,7 @@ the longer list.
 ## Security & compliance
 
 - [security/README.md](security/README.md): **the security artefacts**: the software bill of materials and the supply-chain and static-analysis checks.
+- **Purser Security, new in [v1.8.0](releases/v1.8.0.md):** [post-quantum](security/post-quantum.md) on every channel Purser owns and [hybrid post-quantum passkeys](security/pq-passkey.md) (experimental); the AI defence, [Sentinel Guard](security/sentinel-guard.md) and [agent separation](security/agent-separation.md); the [formal proofs](evidence/formal-proofs.md) and the [verified core](security/verified-core.md); [Purser OS](security/purser-os.md) (not booted yet).
 - [security.md](security.md): the threat model, the attacks and what stops each one.
 - [security/requirements.md](security/requirements.md): what you can and cannot expect in terms of security: assumptions, secure design principles, the common weaknesses countered, hardening, input validation and cryptography.
 - [security/openssf-silver.md](security/openssf-silver.md): the OpenSSF Best Practices silver criteria, one by one, with the evidence and what is still open.

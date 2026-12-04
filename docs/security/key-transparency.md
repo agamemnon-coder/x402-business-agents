@@ -83,6 +83,16 @@ Purser now does the same for approval keys.
   that pins heads, the company's webhook, or the outside witness once it cosigns. As the KEYTRANS architecture says,
   self-consistency alone cannot detect a fork. Until the witness cosigns and the guard checks that cosignature, the
   witness hand-off only publishes heads.
+- **No witness is registered on `onKeyLogHead` yet** (checked 4 Dec, follow-up branch): nothing in the Worker calls
+  it, so `publishKeyLogHead` hands each head to nobody (`handed: 0`). It is more than a registration. The witness that
+  exists (`witness-server/`, C2SP tlog-witness) cosigns a C2SP checkpoint signed by a log key it pins, with a
+  consistency proof from the last size it cosigned; a key-log head is a `TreeHead` signed by the log's Ed25519 and
+  ML-DSA-65 keys. Wiring it needs: (1) the head as a C2SP checkpoint (origin per blinded log id, size, root), signed
+  with a note key the witness pins; (2) the consistency proof from the witness's size, from the company's stored
+  entries; (3) an outbound call from the Durable Object to the witness with a timeout, its 409 (size held) answered with
+  a new proof; (4) the cosignature verified against the witness's pinned key and kept beside the head, so the guard
+  (`keyLogRefusal`) can require it. Until then the company's webhook (`keylog.head`) and the D1 anchor are the outside
+  copies.
 - **Security keys** (the second factor for high-risk payments) are not in the log yet. A high-risk payment still needs
   a logged passkey, so an unlogged security key alone approves nothing. The `key_type` field already has
   `security_key`, so it can be logged by calling `logEnrolment` and checked with `keyLogRefusal` at its own verify point.

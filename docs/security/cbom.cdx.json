@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:a5a5541a-96cf-5129-864a-39c8abaa037b",
+  "serialNumber": "urn:uuid:9d47cce5-5a0e-56b8-a2cc-7651bd6e2398",
   "version": 1,
   "metadata": {
     "component": {
@@ -351,13 +351,13 @@
             "location": "src/notary/link.ts"
           },
           {
+            "location": "src/notary/lostReport.ts"
+          },
+          {
             "location": "src/notary/partners.ts"
           },
           {
             "location": "src/notary/policyChain.ts"
-          },
-          {
-            "location": "src/notary/revocation.ts"
           },
           {
             "location": "src/openBanking/pis.ts"
@@ -3593,6 +3593,9 @@
             "location": "src/notary/conformance.ts"
           },
           {
+            "location": "src/notary/deviceFeed.ts"
+          },
+          {
             "location": "src/notary/link.ts"
           },
           {
@@ -3734,6 +3737,9 @@
             "location": "cloud/src/crypto.ts"
           },
           {
+            "location": "cloud/src/deviceLost.ts"
+          },
+          {
             "location": "cloud/src/engine/checkpoints.ts"
           },
           {
@@ -3792,6 +3798,9 @@
           },
           {
             "location": "notary/src/dialout.ts"
+          },
+          {
+            "location": "notary/src/dialoutHub.ts"
           },
           {
             "location": "notary/src/keys.ts"

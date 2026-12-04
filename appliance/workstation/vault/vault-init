@@ -11,5 +11,18 @@ socat VSOCK-LISTEN:5100,fork UNIX-CONNECT:/run/vault/api.sock &
 socat UNIX-LISTEN:/run/vault/prompt.sock,fork,mode=0600 VSOCK-CONNECT:2:5101 &
 socat UNIX-LISTEN:/run/vault/seed.sock,mode=0600 VSOCK-CONNECT:2:5103 &
 socat TCP-LISTEN:7443,bind=127.0.0.1,fork VSOCK-CONNECT:2:5102 &
-[ -x /usr/libexec/purser/notary-n2 ] && /usr/libexec/purser/notary-n2 --hub 127.0.0.1:7443 &
+# Notary N2 (node-linux's bundle, notary/src/n2.ts): its keys are derived by the agent from the seed the host's TPM
+# unsealed (src/vaultN2.ts) onto this VM's tmpfs, never in the image. It starts once they exist and the owner's
+# notary-link.conf is on the config disk (HUB_ADDRESS=127.0.0.1, HUB_PORT=7443: the relayed link to N1).
+if [ -f /usr/lib/purser/notary-n2/notary-n2.mjs ] && [ -f /etc/vault/notary-link.conf ]; then
+  mkdir -p -m 0700 /run/purser-notary/data
+  (
+    i=0
+    while [ ! -s /run/purser-notary/keys/notary-ml-dsa-65.seed ] && [ "$i" -lt 120 ]; do sleep 1; i=$((i + 1)); done
+    [ -s /run/purser-notary/keys/notary-ml-dsa-65.seed ] || exit 0
+    NOTARY_KEYS_DIR=/run/purser-notary/keys NOTARY_DATA_DIR=/run/purser-notary/data \
+      NOTARY_DIALOUT_CONF=/etc/vault/notary-link.conf NOTARY_STATUS_FILE=/run/purser-notary/link.json \
+      exec node /usr/lib/purser/notary-n2/notary-n2.mjs run
+  ) &
+fi
 exec node /usr/lib/purser/workstation/purser-vault-agent.mjs

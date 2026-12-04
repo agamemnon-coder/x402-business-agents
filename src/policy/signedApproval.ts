@@ -34,6 +34,7 @@ import { fourEyes } from "./fourEyes.js";
 import { aloneDecision } from "./withinLimit.js";
 import { signedTwoPeople } from "./usualAmount.js";
 import { personName } from "../lib/personName.js";
+import { countPeople, signerOf, type Signer } from "./samePeople.js";
 import { pqLegRefusal } from "../passkey/pqLegGuard.js";
 import { isSpcAssertion } from "../passkey/spc.js";
 import { browserConfirmRequired, BROWSER_CONFIRMED_KEY } from "./browserConfirmed.js";
@@ -74,7 +75,7 @@ function named(approver: string): { people: string[]; securityKey: boolean } {
  * run, even if nothing sent the proposal back (src/engine/host.ts voidSignedBy). Once a payment is EXECUTING or EXECUTED
  * its signatures stand as they were made: a resume finishes it, and verify still reads what ran as signed.
  */
-function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_assertions", p: Proposal, signed: string, keyOf: (id: string, verifiedAt: string) => (PinnedKey & { label: string; enrolled_at: string; status?: string }) | string | null, live: boolean, browserConfirmed = false): { labels: Set<string>; problem: string | null; rows: number } {
+function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_assertions", p: Proposal, signed: string, keyOf: (id: string, verifiedAt: string) => (PinnedKey & { label: string; enrolled_at: string; status?: string }) | string | null, live: boolean, browserConfirmed = false): { labels: Set<string>; signers: Signer[]; problem: string | null; rows: number } {
   // The signed terms, so a browser-confirmed (SPC) signature is checked against their payee and amount (src/passkey/spc.ts).
   let terms: unknown;
   try { terms = JSON.parse(p.terms_json) as unknown; } catch { terms = null; }
@@ -86,6 +87,7 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
     stored = []; // no such table: nothing was ever signed with a security key here
   }
   const labels = new Set<string>();
+  const signers: Signer[] = [];
   let problem: string | null = null;
   for (const s of stored) {
     const key = keyOf(s.credential_id, s.verified_at);
@@ -105,12 +107,13 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
         if (why === null && browserConfirmed && !isSpcAssertion(response)) why = `signed by ${s.credential_id.slice(0, 8)} without the browser's own payment confirmation (Secure Payment Confirmation), which the company requires above its amount (${BROWSER_CONFIRMED_KEY})`;
       }
     }
-    // Whose key, as four eyes reads a name (src/lib/personName.ts): a person's added key in Purser Cloud is labelled on
-    // their name ("Carla CFO (key 2)", 2 Dec), and two keys of one person are one person here too.
-    if (why === null && key && typeof key !== "string") labels.add(personName(key.label));
+    // Whose key: its account where the ledger records one, and its name as four eyes reads it (./samePeople.ts). A
+    // person's added key in Purser Cloud is labelled on their name ("Carla CFO (key 2)", 2 Dec), and is on their
+    // account: two keys of one person are one person here, however they are labelled.
+    if (why === null && key && typeof key !== "string") { labels.add(personName(key.label)); signers.push(signerOf(db, key.credential_id, key.label)); }
     else problem ??= why;
   }
-  return { labels, problem, rows: stored.length };
+  return { labels, signers, problem, rows: stored.length };
 }
 
 /** Why `p`'s passkey approval is not backed by verifying signatures over its exact terms, or null when it is. */
@@ -147,7 +150,9 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
     if (viaBatch !== "not in a batch") return viaBatch;
   }
   if (own.labels.size === 0) return `${id}: approved as a passkey approval, but ${own.rows === 0 ? "no passkey signature is stored for its terms" : `no stored passkey signature verifies over its exact terms (${own.problem})`}`;
-  if (own.labels.size < needs) return `${id}: needs the passkey signatures of ${needs} different people, and ${own.labels.size} verif${own.labels.size === 1 ? "ies" : "y"}${own.problem ? ` (${own.problem})` : ""}`;
+  // Different people: the same account or the same name is one person; one person's keys count once (./samePeople.ts).
+  const distinct = countPeople(own.signers);
+  if (distinct < needs) return `${id}: needs the passkey signatures of ${needs} different people, and ${distinct} verif${distinct === 1 ? "ies" : "y"}${distinct < own.labels.size ? " (keys of one account count as one person)" : ""}${own.problem ? ` (${own.problem})` : ""}`;
   if (securityKey) {
     const sk = verifiedSigners(db, "security_key_assertions", p, signed, (cid) => {
       try { return (db.prepare("SELECT * FROM security_keys WHERE credential_id = ?").get(cid) as (PinnedKey & { label: string; enrolled_at: string; status: string }) | undefined) ?? null; } catch { return null; }

@@ -25,7 +25,8 @@ const shot = async (p: Page, name: string) => { if (shots) await p.screenshot({ 
 
 const tmp = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "pq-ext-"));
 const ext = join(tmp, "extension");
-execFileSync(process.execPath, [new URL("../../pq-authenticator/build.mjs", import.meta.url).pathname, ext], { stdio: "inherit" });
+// A dev build: only it allows http://localhost, where this check serves Purser (a release build refuses it).
+execFileSync(process.execPath, [new URL("../../pq-authenticator/build.mjs", import.meta.url).pathname, "--dev", ext], { stdio: "inherit" });
 const cloud = await pqCloud();
 const { origin } = cloud;
 

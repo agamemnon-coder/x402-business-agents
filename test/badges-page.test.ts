@@ -47,7 +47,8 @@ describe("the badges and charts on the README and docs/badges.md", () => {
   it("finds them: the README's rows and the whole page, charts included", () => {
     expect(PAGES).toEqual(["README.md", "docs/badges.md"]);
     const on = (p: string) => badges.filter((b) => b.page === p);
-    expect(on("README.md").length).toBeGreaterThanOrEqual(30);
+    // 20 since 4 Dec 2026 (owner: fewer badges on the README: 28 as built, the full set stays on docs/badges.md); 30 before.
+    expect(on("README.md").length).toBeGreaterThanOrEqual(20);
     expect(on("docs/badges.md").length).toBeGreaterThanOrEqual(60);
     expect(on("docs/badges.md").filter((b) => b.url.includes("shieldcn.dev/chart/")).length).toBe(10); // five charts, light and dark
   });
@@ -107,6 +108,13 @@ describe("docs/badges.md", () => {
     for (const t of md.split(/^## /m).slice(1, 6).filter((s) => s.includes("| Badge | Reads | 30 Nov 2026 |"))) {
       for (const row of t.split("\n").filter((l) => /^\| (\[!\[|<a )/.test(l))) expect({ row: row.slice(0, 80), cells: row.split(/(?<!\\)\|/).length }).toEqual({ row: row.slice(0, 80), cells: 5 });
     }
+  });
+
+  it("shows the tests badge's value as the record has it (docs/assets/test-summary.json), never an older count", () => {
+    // 4 Dec: the row still said 10239 after the test-badge merge recorded 15,663; the record is the only source.
+    const passed = (JSON.parse(read("docs/assets/test-summary.json")) as { passed: number }).passed;
+    const row = md.split("\n").find((l) => l.includes("`$.passed` in [assets/test-summary.json]"))!;
+    expect(row.split("|").at(-2)!.trim()).toMatch(new RegExp(`^${passed}\\b`));
   });
 
   it("puts no package badge or download chart up while no package is published", () => {

@@ -485,6 +485,20 @@ describe("recovering a lost leg: who is a person (4 Dec verification)", () => {
     d.db.prepare("INSERT INTO engine_passkey_people (credential_id, person) VALUES (?, 'u_max'), (?, 'u_anna')").run(d.hw.credentialId, anna.hw.credentialId);
     expect((await confirmBoth(d, anna))()).toMatchObject({ confirmed_by: ["max", "anna"], not_before: expect.any(String) });
   });
+
+  it("refuses two accounts under one display name: the same account OR the same name is one person (src/policy/samePeople.ts)", async () => {
+    const c = await company();
+    expect(await bind(c, new SoftLeg())).toMatchObject({ ok: true });
+    // Another key under max's name (in Purser Cloud a second account can carry the same display name).
+    const namesake = { hw: new FakeAuthenticator(), counter: 0 };
+    const w = openEnrolment(c.db, { ...C, extraKey: "max (treasury)" }, t0);
+    await processRegistration(c.db, item("registration", { code: w.code, credential: namesake.hw.register({ challenge: w.window.challenge, ...C }) }), { label: "max (treasury)" }, t0);
+    confirmPasskey(c.db, fingerprintOf(namesake.hw.spkiSha256), t0);
+    c.db.exec("CREATE TABLE IF NOT EXISTS engine_passkey_people (credential_id TEXT PRIMARY KEY, person TEXT NOT NULL)");
+    c.db.prepare("INSERT INTO engine_passkey_people (credential_id, person) VALUES (?, 'u_max'), (?, 'u_other')").run(c.hw.credentialId, namesake.hw.credentialId);
+    expect(await confirmBoth(c, namesake)).toThrow(/max already confirmed this recovery: it takes two different people/);
+    expect(c.db.prepare("SELECT status FROM pq_leg_recoveries").get()).toEqual({ status: "REQUESTED" });
+  });
 });
 
 describe("a binding window is judged on the secure clock (4 Dec review)", () => {

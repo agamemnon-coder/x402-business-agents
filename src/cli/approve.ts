@@ -4,6 +4,7 @@
 
 import { openDb } from "../db/open.js";
 import { execute } from "../executors/index.js";
+import { useNotaryLinkFromEnv } from "../notary/client.js";
 import { closeBlocked, decide } from "../policy/approvals.js";
 import { isBlocked } from "../policy/blocked.js";
 import { cooldownRefusal } from "../policy/cooldown.js";
@@ -31,6 +32,7 @@ const waiting = result === "APPROVED" ? cooldownRefusal(db, proposalId, new Date
 if (waiting) {
   console.log(waiting);
 } else if (result === "APPROVED") {
+  useNotaryLinkFromEnv(db); // the notary link, when this host configures it (src/notary/linkSetup.ts)
   await execute(db, proposalId);
   console.log(`${proposalId} executed`);
 }

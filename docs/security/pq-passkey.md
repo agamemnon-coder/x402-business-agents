@@ -115,9 +115,12 @@ hardware by enrolling that authenticator as the leg (section 6): **no server cha
 
 ## 3. The Purser PQ Authenticator (`pq-authenticator/`)
 
-A Chromium MV3 extension, built by `node pq-authenticator/build.mjs [out]` (esbuild; @noble/post-quantum 0.7.1,
+A Chromium MV3 extension, built by `node pq-authenticator/build.mjs [--dev] [out]` (esbuild; @noble/post-quantum 0.7.1,
 @noble/hashes 2.4.0 and zod 4.6.7 pinned exactly in its `package.json` and bundled; no CDN, no remote code, no eval;
-`BUILD.json` lists each file's SHA-256). Load `pq-authenticator/dist/` unpacked (chrome://extensions, Developer mode).
+`BUILD.json` lists each file's SHA-256 and the build's `mode`). Load `pq-authenticator/dist/` unpacked
+(chrome://extensions, Developer mode). Two modes, one build-time flag (`__PURSER_DEV_BUILD__`, read by
+`src/core/purser.ts` `DEV_BUILD`): **release** (`npm run build`, the default; what `npm run pack` packs, and the only
+build it packs) and **dev** (`npm run build:dev`, for the local browser check only).
 
 ```
 page (Purser origin)                 extension
@@ -132,12 +135,19 @@ page (Purser origin)                 extension
                                                                           └─ unwrap seed, ML-DSA sign, wipe (service worker only)
 ```
 
-- **Origins**: `https://purser-try.max-31b.workers.dev`, `https://kit11.max-31b.workers.dev`, and `http://localhost`
-  (any port) for tests. Content scripts are injected there only (manifest `matches`), and the service worker checks the
-  tab's origin again from `MessageSender.origin`. The RP ID must be the origin's own host.
+- **Origins**: `https://purser-try.max-31b.workers.dev` and `https://kit11.max-31b.workers.dev`; `http://localhost`
+  (any port) **in a dev build only**: a release build's manifest does not match it and its service worker refuses it
+  (the source run unbuilt, as in the tests, refuses it too). Content scripts are injected there only (manifest
+  `matches`), and the service worker checks the tab's origin again from `MessageSender.origin`. The RP ID must be the
+  origin's own host.
 - **What it takes**: a `create` only when the RP offers ML-DSA **and** asks for a Purser leg
   (`extensions.purserPqLeg`); a `get` only when `allowCredentials` names one of its own credentials for this origin.
   Everything else (every hardware passkey) goes to the browser's own WebAuthn, untouched.
+- **The page's options, parsed strictly**: `takeCreate` and `takeGet` read the page's WebAuthn options only after a
+  strict zod parse (`src/core/options.ts`: WebAuthn Level 3's JSON options, the claim as exactly one of `terms`, `bind`,
+  `vouch` or `revoke`, unknown keys refused). A request it would take that carries anything Purser's page does not send
+  is refused, never half read; one that is not for it still falls through. The claim is then recomputed into the
+  challenge (`explain`), when the request is taken and again when signing. Tested: test/pq-authenticator-options.test.ts.
 - **Which ML-DSA**: ML-DSA-87 (-50) when offered, else ML-DSA-65 (-49): the highest level the application supports
   ([CIRG statement 1, 30 Nov 2026](https://cirg.org/statements/1/)). Purser's leg page offers both, so it makes -87.
 - **What you see is what you sign**: the page passes its claim in `extensions.purser` (`terms`, `bind`, `vouch` or

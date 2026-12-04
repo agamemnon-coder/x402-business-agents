@@ -33,6 +33,7 @@ import { passkeyById, spkiSha256OfCose } from "./ledger.js";
 import { ML_DSA_COSE } from "./mlDsa.js";
 import { completeLegBinding, ensurePqLegTables, legById, openLegWindow, type PqLegFinished } from "./pqLeg.js";
 import { APP_ENCLAVE_AAGUID, type PqLegRow } from "./pqLegGuard.js";
+import { legAttestationRequired } from "./pqSecurityKeyLeg.js";
 
 /** The client data's tag: what an App Attest attestation over it means. */
 export const APP_BIND_TAG = "purser.app-enclave.bind/v1";
@@ -94,6 +95,12 @@ export async function finishAppEnclaveLeg(
   const pub = Buffer.from(req.data.public_key, "base64url");
   if (pub.length !== ML_DSA_COSE[APP_ENCLAVE_ALG]!.publicKey) return { ok: false, reason: `the app's key is not an ML-DSA-65 public key (${ML_DSA_COSE[APP_ENCLAVE_ALG]!.publicKey} bytes, not ${pub.length})` };
 
+  // Where the company binds only attested legs (./pqSecurityKeyLeg.ts legAttestationRequired), an app-enclave leg is
+  // held to the attestation as fully as Apple's allows: the production environment, and the validation category
+  // enforced (a policy that only reads it, or an attestation without it, is not enough). Only ever refuses more.
+  const required = legAttestationRequired(db);
+  if (required && policy.environment !== "production") return { ok: false, reason: "this company binds only attested post-quantum keys: an app-enclave key is bound only with a production App Attest attestation" };
+  if (required && !(policy.validationCategories && policy.validationCategories.length > 0)) return { ok: false, reason: "this company binds only attested post-quantum keys: an app-enclave key is bound only where the App Attest validation category is enforced (the policy names the categories accepted)" };
   // Apple App Attest: the genuine app, on a genuine device, attested this exact client data.
   let attested;
   try {
@@ -102,6 +109,10 @@ export async function finishAppEnclaveLeg(
     const reason = `Apple App Attest: ${e instanceof AppAttestError ? e.message : "the attestation cannot be read"}`;
     audit(db, "system", "pq_leg.app_attest_refused", a.partner, { reason: reason.slice(0, 240) }, now);
     return { ok: false, reason };
+  }
+  if (required && attested.validationCategory === null) {
+    audit(db, "system", "pq_leg.app_attest_refused", a.partner, { reason: "no validation category while attestation is required" }, now);
+    return { ok: false, reason: "this company binds only attested post-quantum keys: the App Attest attestation carries no validation category, so it is not one Apple's checks fully cover" };
   }
   // The client data is data: parsed strictly, then held to this window and this key.
   let cd: AppBindClientData;

@@ -1,0 +1,42 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# purser-gdm-background: the login screen's (GDM's) background is GNOME Shell's theme, inside
+# gnome-shell-theme.gresource, with no setting for it. This rebuilds that resource at IMAGE BUILD time with one rule
+# added to every stylesheet in it: the Purser globe behind the login (#lockDialogGroup). Every image build reruns it on
+# the new GNOME, so an update cannot silently undo it; when the resource or its stylesheets are not where GNOME keeps
+# them, the build fails (it never ships a half-themed login).
+#   purser-gdm-background [root]     (Containerfile, full profile; root defaults to /)
+set -euo pipefail
+# The tools it needs (glib2-devel on Fedora, installed by the Containerfile's full profile): missing, the build fails.
+for t in gresource glib-compile-resources; do
+  command -v "$t" >/dev/null 2>&1 || { echo "purser-gdm-background: $t is not in the image (glib2-devel): refused" >&2; exit 1; }
+done
+root="${1:-}"
+res="$root/usr/share/gnome-shell/gnome-shell-theme.gresource"
+img="/usr/share/backgrounds/purser/purser-globe-night.jpg"
+[ -f "$res" ] || { echo "purser-gdm-background: no $res (GNOME Shell moved its theme): refused" >&2; exit 1; }
+[ -f "$root$img" ] || { echo "purser-gdm-background: no $img in the image" >&2; exit 1; }
+work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+mapfile -t files < <(gresource list "$res")
+css=0
+for f in "${files[@]}"; do
+  out="$work/files${f}"
+  mkdir -p "$(dirname "$out")"
+  gresource extract "$res" "$f" > "$out"
+  case "$f" in
+    *.css)
+      css=$((css + 1))
+      printf '\n/* Purser OS: the login background */\n#lockDialogGroup { background: #05070d url("file://%s"); background-size: cover; background-position: center; }\n' "$img" >> "$out" ;;
+  esac
+done
+[ "$css" -gt 0 ] || { echo "purser-gdm-background: no stylesheet in $res: refused" >&2; exit 1; }
+prefix="$(printf '%s\n' "${files[@]}" | head -n1 | sed 's|^\(/org/gnome/shell/theme\)/.*|\1|')"
+{
+  printf '<?xml version="1.0" encoding="UTF-8"?>\n<gresources>\n  <gresource prefix="%s">\n' "$prefix"
+  for f in "${files[@]}"; do printf '    <file>%s</file>\n' "${f#"$prefix"/}"; done
+  printf '  </gresource>\n</gresources>\n'
+} > "$work/theme.xml"
+glib-compile-resources --sourcedir="$work/files$prefix" --target="$work/new.gresource" "$work/theme.xml"
+# The rule must be in what GDM will load.
+gresource list "$work/new.gresource" | while read -r f; do case "$f" in *.css) gresource extract "$work/new.gresource" "$f" | grep -q 'Purser OS: the login background' || exit 1;; esac; done
+install -m 0644 "$work/new.gresource" "$res"

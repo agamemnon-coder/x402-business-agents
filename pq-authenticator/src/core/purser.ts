@@ -13,12 +13,20 @@
 
 import { concat, equal, fromHex, sha256, sha256Hex, utf8 } from "./bytes.js";
 
-/** Purser's own origins: the hands-on demo, the site, and localhost (any port) for the tests. Never any other site. */
+/** Purser's own origins: the hands-on demo and the site. Never any other site. */
 export const ALLOWED_ORIGINS = ["https://purser-try.max-31b.workers.dev", "https://kit11.max-31b.workers.dev"] as const;
+
+/** Set by the build (esbuild define, ../../build.mjs): true only in a dev build (`npm run build:dev`). */
+declare const __PURSER_DEV_BUILD__: boolean | undefined;
+/**
+ * Whether this is a dev build: only then is http://localhost (any port) a Purser origin, for local tests. A release
+ * build (`npm run build`, what is packed and force-installed) refuses localhost, and so does this code run unbuilt.
+ */
+export const DEV_BUILD: boolean = typeof __PURSER_DEV_BUILD__ === "boolean" && __PURSER_DEV_BUILD__;
 
 export function originAllowed(origin: unknown): origin is string {
   if (typeof origin !== "string") return false;
-  return (ALLOWED_ORIGINS as readonly string[]).includes(origin) || /^http:\/\/localhost(?::\d{1,5})?$/.test(origin);
+  return (ALLOWED_ORIGINS as readonly string[]).includes(origin) || (DEV_BUILD && /^http:\/\/localhost(?::\d{1,5})?$/.test(origin));
 }
 
 /** The RP ID for this origin: its host, the only one Purser uses (workers.dev is a public suffix). Anything else: an Error. */

@@ -25,6 +25,8 @@ export const MAX_FRAME = 16 * 1024;
 /** At most this many approvals wait for the person at once; more are refused (a flood cannot queue prompts). */
 export const MAX_PENDING = 4;
 
+/** The kind the trusted prompt shows the vault's passkey enrolment under; no approval may carry it. */
+export const ENROL_KIND = "passkey_enrolment";
 export const RequestId = z.string().regex(/^[a-z0-9][a-z0-9-]{7,39}$/);
 const Hex64 = z.string().regex(/^[0-9a-f]{64}$/);
 // eslint-disable-next-line no-control-regex -- refusing control characters is the point
@@ -46,7 +48,9 @@ export const ApiTerms = z
     expires_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),
   })
   .catchall(termValue(1))
-  .refine((t) => Object.keys(t).length <= 40, "too many members");
+  .refine((t) => Object.keys(t).length <= 40, "too many members")
+  // The prompt's enrolment screen is the vault's own (enrol.request): terms can never borrow its kind or its title.
+  .refine((t) => t.kind !== ENROL_KIND, "the enrolment's kind is the vault's own, never an approval's");
 export type ApiTerms = z.infer<typeof ApiTerms>;
 
 export const ApiRequest = z.discriminatedUnion("op", [
@@ -56,9 +60,14 @@ export const ApiRequest = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("approval.request"), id: RequestId, terms: ApiTerms, expect_terms_sha256: Hex64 }),
   z.strictObject({ op: z.literal("approval.result"), id: RequestId, request: RequestId }),
   z.strictObject({ op: z.literal("approval.cancel"), id: RequestId, request: RequestId }),
+  /** Enrol the vault's passkey in Purser Cloud (the extension's "create", through purser-vault-nm): the vault shows the
+   *  relying party, the account and its key's SHA-256 on the trusted prompt and, after the touch, hands out its PUBLIC
+   *  key only. The relying party must be the vault's own (set at its setup), never the desktop's choice. */
+  z.strictObject({ op: z.literal("enrol.request"), id: RequestId, rp_id: z.string().min(1).max(253).regex(/^[a-z0-9.-]+$/), user_name: Text(64).pipe(z.string().min(1)) }),
+  z.strictObject({ op: z.literal("enrol.result"), id: RequestId, request: RequestId }),
 ]);
 export type ApiRequest = z.infer<typeof ApiRequest>;
-export const API_OPS = ["status", "approval.request", "approval.result", "approval.cancel"] as const;
+export const API_OPS = ["status", "approval.request", "approval.result", "approval.cancel", "enrol.request", "enrol.result"] as const;
 
 export const VaultStatus = z.strictObject({
   vault: z.enum(["ready", "sealed", "degraded"]),
@@ -91,10 +100,30 @@ export const ApprovalState = z.discriminatedUnion("state", [
 ]);
 export type ApprovalState = z.infer<typeof ApprovalState>;
 
-export const REFUSALS = ["not_json", "too_large", "not_in_api", "bad_terms", "hash_mismatch", "expired", "busy", "unknown_request", "duplicate", "sealed", "internal"] as const;
+/** The vault's passkey as Purser Cloud's enrolment receives it (public data only): base64url, ML-DSA-65 (COSE -49). */
+export const Enrolment = z.strictObject({
+  credential_id: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
+  rp_id: z.string().max(253),
+  alg: z.literal(-49),
+  /** The raw ML-DSA-65 public key (1952 bytes) and its COSE_Key (kty AKP), base64url. */
+  public_key: z.string().regex(/^[A-Za-z0-9_-]{2603}$/),
+  public_key_cose: z.string().regex(/^[A-Za-z0-9_-]+$/).max(2700),
+  spki_sha256: Hex64,
+});
+export type Enrolment = z.infer<typeof Enrolment>;
+export const EnrolState = z.discriminatedUnion("state", [
+  z.strictObject({ state: z.literal("waiting"), spki_sha256: Hex64 }),
+  z.strictObject({ state: z.literal("created"), spki_sha256: Hex64, enrolment: Enrolment }),
+  z.strictObject({ state: z.literal("refused"), spki_sha256: Hex64, reason: Text(200) }),
+  z.strictObject({ state: z.literal("expired"), spki_sha256: Hex64 }),
+]);
+export type EnrolState = z.infer<typeof EnrolState>;
+
+export const REFUSALS = ["not_json", "too_large", "not_in_api", "bad_terms", "hash_mismatch", "expired", "busy", "unknown_request", "duplicate", "sealed", "internal", "wrong_rp"] as const;
 export const ApiReply = z.union([
   z.strictObject({ ok: z.literal(true), id: RequestId, status: VaultStatus }),
   z.strictObject({ ok: z.literal(true), id: RequestId, request: RequestId, approval: ApprovalState }),
+  z.strictObject({ ok: z.literal(true), id: RequestId, request: RequestId, enrolment: EnrolState }),
   z.strictObject({ ok: z.literal(false), id: RequestId.nullable(), code: z.enum(REFUSALS), message: Text(200) }),
 ]);
 export type ApiReply = z.infer<typeof ApiReply>;
@@ -110,7 +139,7 @@ export function parseRequest(line: string): Parsed<ApiRequest> {
   const op = (raw as { op?: unknown } | null)?.op;
   if (typeof op !== "string" || !(API_OPS as readonly string[]).includes(op)) return { ok: false, code: "not_in_api", message: "that is not an operation of the vault's API", id: idOf(raw) };
   const r = ApiRequest.safeParse(raw);
-  if (!r.success) return { ok: false, code: op === "approval.request" ? "bad_terms" : "not_in_api", message: `refused by the API's schema: ${r.error.issues[0]?.path.join(".") || "shape"}`.slice(0, 200), id: idOf(raw) };
+  if (!r.success) return { ok: false, code: op === "approval.request" || op === "enrol.request" ? "bad_terms" : "not_in_api", message: `refused by the API's schema: ${r.error.issues[0]?.path.join(".") || "shape"}`.slice(0, 200), id: idOf(raw) };
   return { ok: true, value: r.data };
 }
 

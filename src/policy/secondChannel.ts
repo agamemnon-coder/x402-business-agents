@@ -30,7 +30,8 @@ import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { pushPayloadRefusal } from "../lib/pushPayload.js";
-import { personName } from "../lib/personName.js";
+import { personName, samePerson } from "../lib/personName.js";
+import { sameSigner, signerOf, type Signer } from "./samePeople.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { passkeyById } from "../passkey/ledger.js";
 import { enrolmentSealKey, sealOf, sealRefusal } from "../passkey/seal.js";
@@ -319,19 +320,38 @@ function deviceKey(db: DB, credentialId: string, live: boolean): (PinnedKey & { 
 
 // --- who already signed --------------------------------------------------------------------------------------------
 
-/** Every credential that signed this proposal's approval (passkeys and security keys), and the people the approval names. */
-function approvalSigners(db: DB, proposalId: string): { credentials: Set<string>; people: Set<string> } {
+/**
+ * Every credential that signed this proposal's approval (passkeys and security keys), and the people who approved it:
+ * each approving passkey with its account where the ledger records one (./samePeople.ts), and each name on the approval
+ * that no such passkey stands for, with no account (so the name rule applies to it).
+ */
+function approvalSigners(db: DB, proposalId: string): { credentials: Set<string>; people: Signer[] } {
   const credentials = new Set<string>();
   for (const table of ["passkey_assertions", "security_key_assertions", "second_factors"]) {
     try {
       for (const r of db.prepare(`SELECT credential_id FROM ${table} WHERE proposal_id = ?`).all(proposalId) as { credential_id: string }[]) credentials.add(r.credential_id);
     } catch { /* no such table here */ }
   }
-  const a = db.prepare("SELECT approver FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { approver: string } | undefined;
-  const people = new Set((a?.approver ?? "").split(" + ").filter(Boolean).map((x) => personName(x)));
+  const people: Signer[] = [];
+  const keys: { credential_id: string; label: string }[] = [];
   try {
-    for (const r of db.prepare("SELECT approver FROM cosignatures WHERE proposal_id = ?").all(proposalId) as { approver: string }[]) people.add(personName(r.approver));
+    for (const r of db.prepare("SELECT credential_id FROM passkey_assertions WHERE proposal_id = ?").all(proposalId) as { credential_id: string }[]) {
+      const pk = passkeyById(db, r.credential_id);
+      if (pk) keys.push({ credential_id: pk.credential_id, label: pk.label });
+    }
+  } catch { /* no such table here */ }
+  try {
+    for (const r of db.prepare("SELECT credential_id, person FROM cosignatures WHERE proposal_id = ?").all(proposalId) as { credential_id: string; person: string }[]) keys.push({ credential_id: r.credential_id, label: r.person });
   } catch { /* no cosignatures here */ }
+  for (const k of keys) people.push(signerOf(db, k.credential_id, k.label));
+  const a = db.prepare("SELECT approver FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { approver: string } | undefined;
+  const names = (a?.approver ?? "").split(" + ").filter(Boolean).map((x) => personName(x));
+  try {
+    for (const r of db.prepare("SELECT approver FROM cosignatures WHERE proposal_id = ?").all(proposalId) as { approver: string }[]) names.push(personName(r.approver));
+  } catch { /* no cosignatures here */ }
+  // A name a signing key of that name stands for is that key's person (its account, where it has one); any other name
+  // is kept with no account, so a confirmer of that name is refused.
+  for (const n of names) if (!people.some((x) => samePerson(x.name, n))) people.push({ name: n, account: null });
   return { credentials, people };
 }
 
@@ -471,7 +491,9 @@ function confirmationProblem(db: DB, c: { proposal_id: string; terms_sha256: str
     const sealed = sealRefusal(db, pk);
     if (sealed) return { problem: sealed };
     const person = personName(pk.label);
-    if (signers.people.has(person)) return { problem: `${person} approved this payment; a second approver is another person (four eyes)` };
+    // Another person: neither the same account nor the same name as an approver (./samePeople.ts).
+    const me = signerOf(db, pk.credential_id, pk.label);
+    if (signers.people.some((x) => sameSigner(x, me))) return { problem: `${person} approved this payment${me.account !== null && signers.people.some((x) => x.account === me.account && !samePerson(x.name, person)) ? " (with another key of the same account)" : ""}; a second approver is another person (four eyes)` };
     key = { credential_id: pk.credential_id, public_key: pk.public_key, rp_id: pk.rp_id, origin: pk.origin, person };
   }
   const v = verifyStoredSignature(c.response, c.terms_sha256, key, { exact: confirmationChallenge(c.terms_sha256, c.nonce) });

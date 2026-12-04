@@ -91,7 +91,7 @@ fi
 
 # --- The Purser OS shell (contract §9): the home screen, its settings daemon, the kiosk's egress proxy, the update check
 shell="$inputs/shell"
-for f in purser-shell.cjs purser-settingsd.cjs purser-egress.cjs purser-update-check.cjs purser-fetchd.cjs purser-assistant.cjs \
+for f in purser-shell.cjs purser-settingsd.cjs purser-egress.cjs purser-update-check.cjs purser-fetchd.cjs purser-assistant.cjs purser-hss-verify.cjs \
     ui/index.html ui/app.js ui/app.css ui/globe3d.js ui/land-mask.json vendor/three-0.170.0/three.module.min.js three.json sigstore.json; do
     [ -s "$shell/$f" ] || { echo "purser-appliance: REFUSED: the Purser OS shell's $f is missing: run prepare-artifacts.sh (appliance/CONTRACT.md §9)" >&2; exit 1; }
 done

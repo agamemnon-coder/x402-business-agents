@@ -13,6 +13,11 @@
 //   NOTARY_DIALOUT_PEERS          name=<SHA-256 of that notary's public keys>, comma-separated (required with the above);
 //                              the hub's TLS certificate is made once beside the keys (link-tls-*.pem) and printed at each
 //                              start (event "notary.link_tls_cert"): its hub_cert goes into each dialing notary's HUB_CERT
+//   NOTARY_DIALOUT_DEVICE_PEERS, NOTARY_DIALOUT_DEVICE_POLICIES, NOTARY_ATTEST_VERIFIER, NOTARY_COMPANY,
+//   NOTARY_REVOCATIONS_FILE, NOTARY_LOST_NOTICES_DIR
+//                              the laptops on the link must attest (TPM quote) before anything is relayed to them, and
+//                              a lost laptop's report is forwarded to it (./linkAttestConfig.ts); a device peer without
+//                              a policy, or policies without a verifier, and the notary refuses to start
 //   NOTARY_LINK_PURSER_KEYS    Purser's public link keys, {ed25519, ml_dsa_65, key_id} (JSON; public): switches the
 //                              post-quantum link on (POST /v1/link; ./link.ts), with an X-Wing link key in the data volume
 //   NOTARY_LINK_REQUIRED       "1": the plaintext routes are refused; the notary answers Purser only over the link
@@ -28,6 +33,7 @@ import { defaultDataDir, loadOrCreateKeys, publicKeys } from "./keys.js";
 import { PartnerStore } from "./partner.js";
 import { keySha256 } from "./dialout.js";
 import { parsePeers, startLinkHub, type LinkHub } from "./dialoutHub.js";
+import { linkAttestationFrom } from "./linkAttestConfig.js";
 import { certDer, certSha256, linkCert } from "./selfCert.js";
 import { NotaryStore } from "./store.js";
 import { linkPublicKey, loadOrCreateLinkKey, parsePurserPin } from "./link.js";
@@ -63,7 +69,10 @@ if (env.NOTARY_DIALOUT_LISTEN) {
   const tls = linkCert(env.NOTARY_KEYS_DIR ?? dir);
   const der = certDer(tls.cert);
   log({ ts: new Date().toISOString(), level: "info", event: "notary.link_tls_cert", cert_sha256: certSha256(der), hub_cert: der.toString("base64"), note: "HUB_CERT= in each dialing notary's notary-link.conf" });
-  hub = await startLinkHub({ keys, listen: { host: m[1]!.replace(/^\[|\]$/g, ""), port: Number(m[2]) }, peers: parsePeers(env.NOTARY_DIALOUT_PEERS ?? ""), log, tls });
+  const peers = parsePeers(env.NOTARY_DIALOUT_PEERS ?? "");
+  const attest = await linkAttestationFrom(env, peers, (e) => log({ ts: new Date().toISOString(), level: "info", event: "link.attest", ...e }));
+  if (attest.attestation) log({ ts: new Date().toISOString(), level: "info", event: "link.attestation_required", peers: Object.keys(peers).filter((p) => attest.attestation!.required(p)) });
+  hub = await startLinkHub({ keys, listen: { host: m[1]!.replace(/^\[|\]$/g, ""), port: Number(m[2]) }, peers, log, tls, ...attest });
 }
 const relay: Relay | undefined = hub?.relay;
 const server = notaryServer(deps, {

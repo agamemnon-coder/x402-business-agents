@@ -18,14 +18,16 @@ ARG EXTENSION_ID=""
 ARG IMAGE_VERSION=dev
 
 # Packages from Fedora's own repositories (dnf5 checks Fedora's signatures). The desktop already has GNOME, Firefox,
-# Ptyxis, firewalld, SELinux, Flatpak, Plymouth and bootc; Purser adds what its pieces need.
+# Ptyxis, firewalld, SELinux, Flatpak, Plymouth and bootc; Purser adds what its pieces need. The full profile's login
+# background (/usr/libexec/purser/purser-gdm-background) needs gresource and glib-compile-resources, which Fedora ships
+# in glib2-devel, not in the desktop image; plymouth-scripts (plymouth-set-default-theme) is named so it is never assumed.
 # (A build behind a TLS-inspecting proxy may pass that proxy's CA as the secret build-ca; CI does not.)
 RUN --mount=type=cache,target=/var/cache/libdnf5 --mount=type=secret,id=build-ca,required=false \
     set -eux; \
     ca=""; if [ -s /run/secrets/build-ca ]; then ca="--setopt=sslcacert=/run/secrets/build-ca"; fi; \
     common="usbguard nodejs24 socat fido2-tools rsms-inter-fonts jetbrains-mono-fonts-all erofs-utils"; \
     if [ "$PROFILE" = full ]; then \
-      dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label; \
+      dnf -y install $ca --setopt=install_weak_deps=False $common chromium cage plymouth-plugin-script plymouth-plugin-label plymouth-scripts glib2-devel; \
       dnf -y remove gnome-tour || true; \
     else \
       dnf -y install $ca --setopt=install_weak_deps=False $common glib2 desktop-file-utils; \
@@ -72,6 +74,7 @@ RUN set -eux; \
       firewall-offline-cmd --set-default-zone=purser; \
       systemctl enable purser-vault-prompt.service; \
       dconf update; \
+      /usr/libexec/purser/purser-gdm-background; \
       plymouth-set-default-theme purser; \
       kver=$(ls /usr/lib/modules); \
       dracut --no-hostonly --kver "$kver" --reproducible --add ostree --force "/usr/lib/modules/$kver/initramfs.img"; \

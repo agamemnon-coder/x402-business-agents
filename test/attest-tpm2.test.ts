@@ -13,9 +13,10 @@ import { attestDevice, checkActivation, enrolChallenge, mayCoSign, policyId, typ
 import { makeCredential, parsePublic, pcrValuesFromRead, policyPcrDigest, replayIma, Tpm2Error, TPM_ALG, verifyQuote } from "../src/attest/tpm2.js";
 import { certDer, ephemeralCert } from "../notary/src/selfCert.js";
 import type { NotarySetting } from "../src/notary/guard.js";
-import { acceptLostReport, countedWithRevocations, lostReportHash, refusedDevice, revokedSets, verifyLostNotice, type LostReport } from "../src/notary/revocation.js";
+import { acceptLostReport, countedWithRevocations, lostChallengeOf, lostReportHash, refusedDevice, revokedSets, verifyLostNotice, type LostReport } from "../src/notary/revocation.js";
 import type { PasskeyRow } from "../src/passkey/ledger.js";
-import { challengeFor } from "../src/passkey/storedSignature.js";
+import { challengeFor, verifyStoredSignature } from "../src/passkey/storedSignature.js";
+import { verifyApprovalSignature } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { cosign } from "../notary/src/cosign.js";
 import { loadOrCreateKeys } from "../notary/src/keys.js";
@@ -140,22 +141,31 @@ describe("a lost or stolen laptop", () => {
   const ownerKey = pinned(owner);
   const n1 = loadOrCreateKeys(temp()).keys, n2 = loadOrCreateKeys(temp()).keys, n3 = loadOrCreateKeys(temp()).keys;
   const report: LostReport = { schema: "purser/device-lost/v1", company: "northwind", device: "purser-n2-thinkpad", reported_at: "2026-12-04T11:00:00Z", revoke: { notary_key_ids: [pinOf(n2).key_id], vault_key_ids: ["ab".repeat(8)] }, wipe: true };
-  const sign = (a: FakeAuthenticator, r: LostReport) => a.sign({ challenge: challengeFor(lostReportHash(r)), origin: ORIGIN, rpId: RP, counter: 3 });
+  const NONCE_L = Buffer.alloc(32, 4).toString("base64url");
+  const sign = (a: FakeAuthenticator, r: LostReport) => a.sign({ challenge: lostChallengeOf(lostReportHash(r), NONCE_L), origin: ORIGIN, rpId: RP, counter: 3 });
 
   it("revocation needs the owner's passkey over the exact report", async () => {
-    const ok = await acceptLostReport(report, sign(owner, report), [ownerKey]);
+    const ok = await acceptLostReport(report, sign(owner, report), [ownerKey], NONCE_L);
     expect(ok).toMatchObject({ ok: true, revocations: [{ key_id: pinOf(n2).key_id, kind: "notary" }, { kind: "vault" }] });
-    expect(await acceptLostReport(report, sign(thief, report), [ownerKey])).toMatchObject({ ok: false, reason: expect.stringContaining("not signed by an enrolled owner passkey") });
+    expect(await acceptLostReport(report, sign(thief, report), [ownerKey], NONCE_L)).toMatchObject({ ok: false, reason: expect.stringContaining("not signed by an enrolled owner passkey") });
     const other = { ...report, revoke: { ...report.revoke, notary_key_ids: [pinOf(n1).key_id] } };
-    expect(await acceptLostReport(other, sign(owner, report), [ownerKey])).toMatchObject({ ok: false });
-    expect(await acceptLostReport({ ...report, extra: 1 }, sign(owner, report), [ownerKey])).toMatchObject({ ok: false });
-    expect(await acceptLostReport(report, sign(owner, report), [{ ...ownerKey, status: "REVOKED" }])).toMatchObject({ ok: false });
+    expect(await acceptLostReport(other, sign(owner, report), [ownerKey], NONCE_L)).toMatchObject({ ok: false });
+    expect(await acceptLostReport({ ...report, extra: 1 }, sign(owner, report), [ownerKey], NONCE_L)).toMatchObject({ ok: false });
+    expect(await acceptLostReport(report, sign(owner, report), [{ ...ownerKey, status: "REVOKED" }], NONCE_L)).toMatchObject({ ok: false });
+    // Its own domain, both ways: an approval-domain signature over the report's hash is no report, and a report's
+    // signature is no approval of terms that would hash the same.
+    const approvalSig = owner.sign({ challenge: challengeFor(lostReportHash(report)), origin: ORIGIN, rpId: RP, counter: 4 });
+    expect(await acceptLostReport(report, approvalSig, [ownerKey], NONCE_L)).toMatchObject({ ok: false });
+    expect(verifyLostNotice(report, approvalSig, [ownerKey], "purser-n2-thinkpad", NONCE_L)).toMatchObject({ ok: false });
+    expect(await verifyApprovalSignature(sign(owner, report), lostReportHash(report), ownerKey, 0)).toMatchObject({ ok: false });
+    expect(verifyStoredSignature(sign(owner, report), lostReportHash(report), ownerKey)).toMatchObject({ ok: false });
+    expect(lostChallengeOf(lostReportHash(report), NONCE_L)).not.toBe(challengeFor(lostReportHash(report)));
     // A report's hash is never a payment's: the domain tag comes first.
     expect(lostReportHash(report)).not.toBe(createHash("sha256").update(JSON.stringify(report)).digest("hex"));
   });
 
   it("a revoked N2 is refused by the quorum, and its laptop's attestation from then on", async () => {
-    const ok = await acceptLostReport(report, sign(owner, report), [ownerKey]);
+    const ok = await acceptLostReport(report, sign(owner, report), [ownerKey], NONCE_L);
     if (!ok.ok) throw new Error("setup");
     const pin = (name: string, k: typeof n1) => ({ name, ...pinOf(k), online: "yes" as const });
     const s = { company: "northwind", policySha256: "cd".repeat(32), doc: { policy: { currency: "EUR" }, quorum: { notaries: [pin("N1", n1), pin("N2", n2), pin("N3", n3)], tiers: [] } } } as unknown as NotarySetting;
@@ -178,9 +188,10 @@ describe("a lost or stolen laptop", () => {
 
   it("the laptop, back online, checks the report itself and wipes its sealed vault keys", () => {
     const a = sign(owner, report);
-    expect(verifyLostNotice(report, a, [ownerKey], "purser-n2-thinkpad")).toMatchObject({ ok: true });
-    expect(verifyLostNotice(report, a, [ownerKey], "another-laptop")).toMatchObject({ ok: false });
-    expect(verifyLostNotice(report, sign(thief, report), [ownerKey], "purser-n2-thinkpad")).toMatchObject({ ok: false });
+    expect(verifyLostNotice(report, a, [ownerKey], "purser-n2-thinkpad", NONCE_L)).toMatchObject({ ok: true });
+    expect(verifyLostNotice(report, a, [ownerKey], "purser-n2-thinkpad", Buffer.alloc(32, 5).toString("base64url"))).toMatchObject({ ok: false });
+    expect(verifyLostNotice(report, a, [ownerKey], "another-laptop", NONCE_L)).toMatchObject({ ok: false });
+    expect(verifyLostNotice(report, sign(thief, report), [ownerKey], "purser-n2-thinkpad", NONCE_L)).toMatchObject({ ok: false });
     const root = temp(), bin = temp(), log = join(temp(), "calls");
     mkdirSync(join(root, "usr/lib/purser/duress"), { recursive: true }); mkdirSync(join(root, "var/lib/purser/vault"), { recursive: true });
     writeFileSync(join(root, "usr/lib/purser/duress/targets.conf"), readFileSync("appliance/hardening/mkosi.extra/usr/lib/purser/duress/targets.conf"));

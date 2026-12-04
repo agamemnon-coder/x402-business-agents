@@ -9,15 +9,20 @@
 // payment is useless; a replayed release is refused; one cent changed and a notary refuses its share; zeroisation and no
 // plaintext anywhere; notaries down means wait, never a fallback; a stop or a pause works without the notaries.
 import { generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { execute, type BankKeyDeps } from "../src/executors/index.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { proposePolicyChange } from "../src/executors/policyChange.js";
 import { executePauseChange, type PauseChain } from "../src/policy/pause.js";
 import { resumeInterrupted } from "../src/policy/saga.js";
-import { useNotaryTransport, type NotaryTransport } from "../src/notary/client.js";
+import { notaryTransportOf, useNotaryLinkFromEnv, useNotaryTransport, type NotaryTransport } from "../src/notary/client.js";
+import { openDb } from "../src/db/open.js";
+import { useDocStore } from "../src/ap/docStore.js";
+import { EngineHost, parserOnly } from "../src/engine/host.js";
+import { standInBank } from "../src/engine/standInBank.js";
 import { canonicalTerms, termsHash, type Terms } from "../src/lib/terms.js";
 import { frozen, loosens, paused, PAYMENT_CONTROL_RULES } from "../src/policy/rules.js";
 import { BANK_KEY_QUORUM_KEY } from "../src/bankkey/rule.js";
@@ -42,7 +47,7 @@ const status = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals
 const rawEd = (k: KeyObject) => k.export({ format: "jwk" }).x!;
 
 /** The notary world, with a bank key sealed 2 of 3 to N1, N2, N3 and installed on each console; N3 offline (no URL). */
-async function world(o: { tiers?: [string, string]; aloneDayMax?: string } = {}) {
+async function world(o: { tiers?: [string, string]; aloneDayMax?: string; installed?: false } = {}) {
   const w = await notaryWorld(o.tiers ? { tiers: o.tiers } : {});
   const logs: Record<string, unknown>[] = [];
   const bk = Object.fromEntries(NAMES.map((n) => [n, { kem: nk.loadOrCreateBankKeyKem(w.notaries[n].dir), store: new nk.BankKeyStore(w.notaries[n].dir) }])) as Record<NotaryName, nk.BankKeyNotary>;
@@ -72,7 +77,7 @@ async function world(o: { tiers?: [string, string]; aloneDayMax?: string } = {})
     if (!r.ok) throw new Error(`${n} did not install its share: ${r.reason}`);
   });
   adoptBankKeyManifest(w.db, sealed.manifest, "cli");
-  useNotaryTransport(w.db, transport());
+  if (o.installed !== false) useNotaryTransport(w.db, transport()); // installed: false, as an entry point that installs nothing
   const auth = new FakeAirwallexAuth();
   const deps = (down?: Set<NotaryName>, extra: Partial<BankKeyDeps> = {}): BankKeyDeps => ({ executor, transport: transport(down), login: airwallexLogin({ fetchImpl: auth.fetchImpl }), railsFor: (a) => auth.guardedRails(w.rail, a), ...extra });
   const run = (down?: Set<NotaryName>, extra?: Partial<BankKeyDeps>) => execute(w.db, w.proposalId, undefined, hub, undefined, deps(down, extra));
@@ -536,3 +541,150 @@ describe("the two sides agree on the bytes", () => {
     expect(JSON.stringify(out)).not.toContain(TEST_API_KEY);
   });
 });
+
+describe("in production: the runner's and the engine's notary transport from their environment (src/notary/linkSetup.ts)", () => {
+  /** Notaries that each hold a link key and Purser's pinned link keys; `required`: plaintext is refused. */
+  function linkedNotaries(w: World, required: boolean) {
+    const seed = new Uint8Array(randomBytes(32));
+    const purser = linkIdentityFromSeed(seed);
+    const purserPin = { ed25519: linkPin(purser).ed25519, ml_dsa_65: linkPin(purser).ml_dsa_65, key_id: purser.keyId };
+    const linked = Object.fromEntries(NAMES.map((n) => {
+      const kem = linkKemFromSeed(new Uint8Array(randomBytes(32)));
+      const handle = handler(w.notaries[n].deps, { log: () => {}, bankKey: w.bk[n], link: { kem, purser: purserPin, required } });
+      return [n, { handle, pin: { ...pinOf(w.notaries[n].keys), kem_public_key: Buffer.from(kem.publicKey).toString("base64url") } satisfies LinkPin }];
+    })) as Record<NotaryName, { handle: ReturnType<typeof handler>; pin: LinkPin }>;
+    const paths: string[] = [];
+    const raw: NotaryTransport = async (url, body) => {
+      const n = NAMES.find((k) => url.startsWith(URLS[k]))!;
+      paths.push(new URL(url).pathname);
+      const a = linked[n].handle("POST", new URL(url).pathname, body, "purser-test");
+      return { status: a.status, text: JSON.stringify(a.body) };
+    };
+    const dir = mkdtempSync(join(tmpdir(), "purser-link-"));
+    const seedFile = join(dir, "notary-link.seed");
+    writeFileSync(seedFile, `${Buffer.from(seed).toString("hex")}\n`, { mode: 0o600 });
+    const pinsFile = join(dir, "notary-link-pins.json");
+    const pins = Object.fromEntries(NAMES.map((n) => [URLS[n], linked[n].pin]));
+    writeFileSync(pinsFile, JSON.stringify(pins));
+    return { linked, raw, paths, seedFile, pinsFile, pins, dir, env: { PURSER_NOTARY_LINK_SEED: seedFile, PURSER_NOTARY_LINK_PINS: pinsFile } as NodeJS.ProcessEnv };
+  }
+  /** The payment as production runs it: no transport handed in, so the ledger's own (notaryTransportOf) carries everything. */
+  const runAsProduction = (w: World) => execute(w.db, w.proposalId, undefined, hub, undefined, { executor: w.executor, login: airwallexLogin({ fetchImpl: w.auth.fetchImpl }), railsFor: (a) => w.auth.guardedRails(w.rail, a) });
+
+  it("with a link configured, the co-signature asks and the release go over the link only, and it pays; notaries that require the link", async () => {
+    const w = await world();
+    const L = linkedNotaries(w, true);
+    expect(useNotaryLinkFromEnv(w.db, L.env, L.raw)).toBe("link");
+    await runAsProduction(w);
+    expect(w.rail.transfers).toHaveLength(1);
+    expect(L.paths.length).toBeGreaterThanOrEqual(3); // a co-signature ask and at least two releases
+    expect(new Set(L.paths)).toEqual(new Set(["/v1/link"]));
+    expect(w.bk.N1.store.head().size).toBe(1);
+  }, 120_000);
+
+  it("without one, the release goes as today: plaintext to /v1/bank-key/release, through the ledger's transport, and it pays", async () => {
+    const w = await world();
+    expect(useNotaryLinkFromEnv(w.db, {}, async () => { throw new Error("must not be used"); })).toBe("plaintext");
+    await runAsProduction(w);
+    expect(w.rail.transfers).toHaveLength(1);
+    expect(w.calls.map((c) => c.path)).toContain("/v1/bank-key/release");
+    expect(w.calls.map((c) => c.path)).not.toContain("/v1/link");
+  }, 120_000);
+
+  it("fails closed: a seed without pins, a seed readable by others, pins whose key id is not theirs: nothing is sent, the payment waits", async () => {
+    const w = await world();
+    const L = linkedNotaries(w, true);
+    const badPins = join(L.dir, "bad-pins.json");
+    writeFileSync(badPins, JSON.stringify({ ...L.pins, [URLS.N1]: { ...L.pins[URLS.N1]!, key_id: "0".repeat(16) } }));
+    const openSeed = join(L.dir, "open.seed");
+    writeFileSync(openSeed, readFileSync(L.seedFile), { mode: 0o644 });
+    chmodSync(openSeed, 0o644);
+    const cases: [NodeJS.ProcessEnv, RegExp][] = [
+      [{ PURSER_NOTARY_LINK_SEED: L.seedFile }, /needs both/],
+      [{ PURSER_NOTARY_LINK_PINS: L.pinsFile }, /needs both/],
+      [{ ...L.env, PURSER_NOTARY_LINK_SEED: "" }, /PURSER_NOTARY_LINK_SEED set but empty/],
+      [{ ...L.env, PURSER_NOTARY_LINK_PINS: badPins }, /refused \(the key_id is not the SHA-256 of these keys\)/],
+      [{ ...L.env, PURSER_NOTARY_LINK_PLAINTEXT: URLS.N1 }, /link key pinned: link only/],
+    ];
+    if (process.platform !== "win32") cases.push([{ ...L.env, PURSER_NOTARY_LINK_SEED: openSeed }, /readable by others/]);
+    for (const [env, why] of cases) {
+      expect(useNotaryLinkFromEnv(w.db, env, L.raw)).toBe("link");
+      await expect(runAsProduction(w)).rejects.toThrow(BankKeyWaiting);
+      expect(L.paths, JSON.stringify(Object.keys(env))).toEqual([]);
+      expect(w.rail.transfers).toEqual([]);
+      expect(events(w.db, "bank_key.unreachable").map((e) => e.payload_json).join("\n")).toMatch(why);
+    }
+    // A notary base with no pin gets nothing in plaintext, unless named as not moved to the link yet.
+    const onlyN1 = join(L.dir, "n1-pins.json");
+    writeFileSync(onlyN1, JSON.stringify({ [URLS.N1]: L.pins[URLS.N1] }));
+    const sent: string[] = [];
+    const t = notaryTransportOfAfter(w.db, { ...L.env, PURSER_NOTARY_LINK_PINS: onlyN1 }, async (url) => { sent.push(url); return { status: 200, text: "{}" }; });
+    await expect(t(`${URLS.N2}/v1/bank-key/release`, "{}")).rejects.toThrow(/no link key is pinned/);
+    const t2 = notaryTransportOfAfter(w.db, { ...L.env, PURSER_NOTARY_LINK_PINS: onlyN1, PURSER_NOTARY_LINK_PLAINTEXT: URLS.N2 }, async (url) => { sent.push(url); return { status: 200, text: "{}" }; });
+    await t2(`${URLS.N2}/v1/bank-key/release`, "{}");
+    expect(sent).toEqual([`${URLS.N2}/v1/bank-key/release`]);
+  }, 120_000);
+
+  it("refuses plaintext at the point of use: the link set in the environment and nothing installed (as the autopilot, the approvals page, a switch-on call execute()), it goes over the link or nowhere", async () => {
+    // Notaries that would ACCEPT plaintext (not required): a request sent in plaintext would be answered and recorded.
+    const w = await world({ installed: false });
+    const L = linkedNotaries(w, false);
+    const fetched: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: { body: string }) => {
+      fetched.push(new URL(url).pathname);
+      const r = await L.raw(url, init.body);
+      return new Response(r.text, { status: r.status });
+    });
+    try {
+      vi.stubEnv("PURSER_NOTARY_LINK_SEED", L.seedFile);
+      vi.stubEnv("PURSER_NOTARY_LINK_PINS", L.pinsFile);
+      await runAsProduction(w);
+      expect(w.rail.transfers).toHaveLength(1);
+      expect(fetched.length).toBeGreaterThanOrEqual(3); // the co-signature ask and the releases
+      expect(new Set(fetched)).toEqual(new Set(["/v1/link"]));
+      // An empty seed (PURSER_NOTARY_LINK_SEED=) is a misconfiguration, not "no link": nothing is sent at all.
+      for (const [seed, pins] of [["", L.pinsFile], [L.seedFile, ""], ["", ""]] as const) {
+        const w2 = await world({ installed: false });
+        const L2 = linkedNotaries(w2, false);
+        fetched.length = 0;
+        vi.stubGlobal("fetch", async (url: string, init: { body: string }) => { fetched.push(new URL(url).pathname); const r = await L2.raw(url, init.body); return new Response(r.text, { status: r.status }); });
+        vi.stubEnv("PURSER_NOTARY_LINK_SEED", seed === "" ? "" : L2.seedFile);
+        vi.stubEnv("PURSER_NOTARY_LINK_PINS", pins === "" ? "" : L2.pinsFile);
+        await expect(runAsProduction(w2)).rejects.toThrow();
+        expect(fetched, `seed=${JSON.stringify(seed)} pins=${JSON.stringify(pins)}`).toEqual([]);
+        expect(L2.paths).toEqual([]);
+        expect(w2.rail.transfers).toEqual([]);
+        expect(events(w2.db, "notary.unreachable").map((e) => e.payload_json).join("\n")).toMatch(/misconfigured, nothing is sent: PURSER_NOTARY_LINK_(SEED|PINS)( and PURSER_NOTARY_LINK_PINS)? set but empty/);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  }, 120_000);
+
+  it("the engine installs it at start from its environment (an engine that is an executor releases over the link); none configured, it keeps the ledger's transport", async () => {
+    const w = await world();
+    const L = linkedNotaries(w, true);
+    const ledger = (env: NodeJS.ProcessEnv, before?: NotaryTransport) => {
+      const db = openDb(":memory:");
+      const kept = new Map<string, Buffer>();
+      useDocStore(db, { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (path) => kept.get(path)! });
+      if (before) useNotaryTransport(db, before);
+      const bank = standInBank({ load: () => null, save: () => {} });
+      new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Cloud Co", lang: "en" }, vault: null, feed: null, notaryLinkEnv: env });
+      return db;
+    };
+    // Configured: the engine's transport is the link (an unpinned notary gets nothing; nothing touches the network).
+    await expect(notaryTransportOf(ledger(L.env))("https://elsewhere.notary.test/v1/bank-key/release", "{}")).rejects.toThrow(/no link key is pinned/);
+    await expect(notaryTransportOf(ledger({ PURSER_NOTARY_LINK_SEED: L.seedFile }))(`${URLS.N1}/v1/bank-key/release`, "{}")).rejects.toThrow(/misconfigured.*needs both/);
+    // Not configured: the transport the ledger had stays.
+    const plain: NotaryTransport = async () => ({ status: 418, text: "plain" });
+    expect(await notaryTransportOf(ledger({}, plain))(`${URLS.N1}/v1/bank-key/release`, "{}")).toEqual({ status: 418, text: "plain" });
+  });
+});
+
+/** The ledger's transport right after the link is set up from `env` over `inner`. */
+function notaryTransportOfAfter(db: DB, env: NodeJS.ProcessEnv, inner: NotaryTransport): NotaryTransport {
+  useNotaryLinkFromEnv(db, env, inner);
+  return notaryTransportOf(db);
+}

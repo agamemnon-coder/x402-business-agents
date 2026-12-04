@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# The release's HSS/LMS signature check (appliance/shell/bin/purser-hss-verify.ts, bundled into the image's shell
+# directory by appliance/scripts/prepare-artifacts.sh): purser-hss-verify <file> <signature file> <public key file>.
+exec /usr/libexec/purser/node --jitless /usr/lib/purser/shell/purser-hss-verify.cjs "$@"

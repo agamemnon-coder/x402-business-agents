@@ -17,7 +17,7 @@ import Gtk from "gi://Gtk?version=4.0";
 import Gdk from "gi://Gdk?version=4.0";
 
 const SOCK = "/run/purser-vault-prompt/prompt.sock";
-const B64 = /^[A-Za-z0-9+/]{43}=$/, WORD = /^[a-z]{3,12}$/, ID = /^[a-z0-9][a-z0-9-]{7,39}$/, CRED = /^[A-Za-z0-9+/=]{16,512}$/;
+const B64 = /^[A-Za-z0-9+/]{43}=$/, WORD = /^[a-z]{3,12}$/, ID = /^[a-z0-9][a-z0-9-]{7,39}$/, CRED = /^[A-Za-z0-9_-]{16,512}$/;
 const CSS = `
 window { background: linear-gradient(180deg, #05070d, #0a1020); color: #f3f6fc; font-family: Inter; }
 .panel { background: rgba(15,23,41,.94); border: 1px solid rgba(157,184,255,.24); border-radius: 24px; padding: 34px 40px; }
@@ -47,12 +47,15 @@ function run(argv, input) {
 }
 const systemctl = (unit) => run(["systemctl", "start", unit]);
 
+/** WebAuthn's base64url credential id (the only alphabet accepted here) as the base64 fido2-assert reads. */
+const b64OfB64u = (s) => { const t = s.replace(/-/g, "+").replace(/_/g, "/"); return t + "=".repeat((4 - (t.length % 4)) % 4); };
+
 /** One touch: fido2-assert -G with user presence over the challenge, for the enrolled credential. Raw output only. */
 async function touch(challengeB64, rpId, credentialId) {
   const list = await run(["fido2-token", "-L"]);
   const dev = /^(\/dev\/hidraw\d+):/m.exec(list.out)?.[1];
   if (!dev) return null;
-  const got = await run(["fido2-assert", "-G", "-t", "up=true", dev], `${challengeB64}\n${rpId}\n${credentialId}\n`);
+  const got = await run(["fido2-assert", "-G", "-t", "up=true", dev], `${challengeB64}\n${rpId}\n${b64OfB64u(credentialId)}\n`);
   const l = got.out.split("\n");
   return got.ok && l[0] === challengeB64 && l[1] === rpId ? { client_data_hash: l[0], authenticator_data: l[2], signature: l[3] } : null;
 }
@@ -71,7 +74,7 @@ app.connect("activate", () => {
     const outer = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, halign: Gtk.Align.CENTER, valign: Gtk.Align.CENTER });
     const panel = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 14, css_classes: ["panel"], width_request: 820 });
     panel.append(new Gtk.Label({ label: "PURSER VAULT · TRUSTED SCREEN", xalign: 0, css_classes: ["eyebrow"] }));
-    panel.append(new Gtk.Label({ label: r.mode === "outward" ? clean(r.title) : r.kind === "supplier_payment" ? "Approve this payment" : `Approve: ${clean(r.kind)}`, xalign: 0, css_classes: ["title"] }));
+    panel.append(new Gtk.Label({ label: r.mode === "outward" ? clean(r.title) : r.kind === "supplier_payment" ? "Approve this payment" : r.kind === "passkey_enrolment" ? "Enrol the vault's passkey in Purser Cloud" : `Approve: ${clean(r.kind)}`, xalign: 0, css_classes: ["title"] }));
     panel.append(new Gtk.Label({ label: `Your words: ${r.phrase.join(" · ")}`, xalign: 0, css_classes: ["phrase"] }));
     const grid = new Gtk.Grid({ column_spacing: 24, row_spacing: 8 });
     const rows = r.mode === "outward" ? r.rows : [["proposal", r.proposal_id], ...r.fields, ["expires", r.expires_at]];

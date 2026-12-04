@@ -115,7 +115,31 @@ the EK, whose certificate must chain to a pinned manufacturer root. The policy p
 and PCR 11 by the **signed PCR policy digests of the blessed releases** (systemd-measure's `.pcrs`), plus an optional IMA
 allowlist (replayed into PCR 10). `mayCoSign` is N1's rule: a passing attestation younger than `max_age_seconds`, from a
 laptop not reported lost. **Tests:** a quote recorded from swtpm (fixtures) and every refusal; with swtpm installed, live
-credential activation for the right AK and not for another. **Follow-up:** N1's link handshake calling it.
+credential activation for the right AK and not for another. N1's link hub calls it on every link
+(`notary/src/linkAttestConfig.ts`).
+
+**The engine's own feed** (`src/notary/deviceFeed.ts`; routes `POST /v1/engine/notary/devices`, `.../{device}/nonce`,
+`.../{device}/attest`). The payment guard (`src/notary/guard.ts countedQuorum`) counts a laptop's N2 co-signature only
+while that laptop's latest attestation, checked by the engine itself, passed within the policy's max age, and never
+after a lost report. The owner pins the laptop's device policy and its N2 key in the engine (a signed-in owner with a
+fresh passkey; only tightens: until then the key counts as before). The engine hands out a one-time nonce, the laptop
+quotes over it, and the engine checks the quote against the pinned policy (`attestDevice`). No verdict is taken on
+anyone's word; a failing quote is recorded too. **Owner steps (on the device):** enrol the laptop's TPM
+(`purser-attest enrol` and `activate`, as for N1) and write its `purser.device-attestation-policy/v1`; pin it with N2's
+key id (`notary-n2 --public`) through `POST /v1/engine/notary/devices`; make the laptop its **device-attest key**
+(`POST /v1/security/device-attest-keys` with `{ device, name }`: a signed-in owner with a fresh passkey; shown once) and
+seal it on the laptop with `systemd-creds`; then, on the laptop, at least every `max_age_seconds` (a systemd timer):
+fetch a nonce, convert it to hex (append one `=`, then `basenc --base64url -d | xxd -p -c 64`), run
+`purser-attest quote <nonce hex>` and post its JSON as `evidence` with the nonce to `.../attest`. Until the first
+passing quote the laptop's N2 co-signatures do not count, so pin a laptop only when the timer runs.
+
+**The device-attest key** (`cloud/src/auth.ts DEVICE_ATTEST_PREFIX`) is bound to one device: read scope, at most 90
+days, and it calls that device's `.../nonce` and `.../attest` and nothing else (every other route and every other device
+answer 403). The two routes take **only** that key: an admin key, a session or another device's key is refused, so a
+stolen admin key can no longer spend a laptop's nonces or post a failing quote that takes its N2 key's trust away, and
+the laptop holds no admin key at all. A lost-laptop report for the device revokes its device-attest keys in the same
+batch as the report (`cloud/src/deviceLost.ts`), and none is made for a device reported lost (409). Tested:
+test/notary-attestation-feed.test.ts, test/cloud-device-attest-key.test.ts.
 
 ## 8. The local model
 
@@ -139,13 +163,38 @@ committed: the runner answers `no_model` until the owner installs one and pins i
 
 ## 10. A lost or stolen laptop
 
-The owner signs a `purser/device-lost/v1` report with their passkey (challenge SHA-256("purser/approve/v1" || hash),
-hash = SHA-256("purser/device-lost/v1" || 0 || JCS(report))). N1, N3 and Purser Cloud each verify it
+The owner signs a `purser/device-lost/v1` report with their passkey, in the report's own domain, never the approval's
+(hash = SHA-256("purser/device-lost/v1" || 0 || JCS(report)); challenge = SHA-256("purser/device-lost/v1" || 1 || hash ||
+nonce), the nonce one-time, issued by Purser Cloud). N1, N3 and Purser Cloud each verify it
 (`acceptLostReport`) and log the revocations: N2's notary key and the vault's approval keys. `countedWithRevocations`
 then drops a revoked key's co-signature from the quorum, and `mayCoSign` refuses the laptop. If the laptop boots online
 and receives the report over its N2 link, `purser-lost-check` verifies it with the owner's pinned passkeys and runs
-`purser-lost-wipe` (TPM2_Clear and the sealed-key files). **Follow-ups:** the Cloud/phone page and the N1/N3 key-log
-endpoints that call it; N1 delivering the report over the link.
+`purser-lost-wipe` (TPM2_Clear and the sealed-key files). **Follow-ups:** the Cloud/phone page and N3's key-log
+endpoint that call it.
+
+**The device itself is revoked by every report.** The company's engine records the reported device (not only the notary
+keys a report names; `src/notary/guard.ts recordNotaryRevocations`, `notary_device_revocations`): a report that names
+only the laptop's vault keys, or no key at all, still stops the N2 key pinned to that laptop from counting
+(`deviceRefusal`), and the engine hands that laptop no attestation nonce and takes no quote from it
+(`src/notary/deviceFeed.ts`). Tested: test/notary-attestation-feed.test.ts and test/purser-os-followups.test.ts (a report
+with `notary_key_ids: []`).
+
+**Device-bound passkeys only.** In Purser Cloud (`POST /v1/security/devices/lost/challenge`, then
+`POST /v1/security/devices/lost`; cloud/src/deviceLost.ts) the report is signed by the signed-in owner's own passkey, and
+only a device-bound one: an assertion whose authenticator data says the credential is backup eligible (a synced passkey,
+in iCloud Keychain, Google Password Manager or another synced password manager) is refused, so a copy of the owner's
+passkey in a cloud account can neither revoke the company's notary and vault keys nor be used to. That decision stays.
+An owner who has no device-bound passkey gets a 403 with the code `device_bound_passkey_required` that says how to add
+one; nothing is recorded and the one-time challenge stays usable for five minutes:
+
+1. Start your own passkey enrolment: `POST /v1/users/<your id>/enrolment` (a signed-in owner; it returns the invite
+   link and its QR code).
+2. Open the link and enrol a **security key** (a FIDO2 key such as a YubiKey) or a passkey kept **on this device only**,
+   not saved to a synced password manager.
+3. Report the laptop again, signing with that passkey.
+
+Keep that key apart from the laptop it may have to revoke. Tested: test/purser-os-followups.test.ts, "the lost-laptop
+report in Purser Cloud's key log" (the refusal, its code and its instructions, unit and route).
 
 ## 11. The rescue USB
 
@@ -184,8 +233,10 @@ and the key; the override is Flatpak's own keyfile in `/var/lib/flatpak/override
 
 ## Follow-ups (not done on this branch)
 
-- Wire N1's link handshake and Purser Cloud to `attestDevice`/`mayCoSign`, and the lost-report page and key-log
-  endpoints to `acceptLostReport`; N1 forwarding the report to the laptop.
+- The lost-report page in Purser Cloud's console, and N3's key-log endpoint calling `acceptLostReport` (the Cloud's
+  routes, N1's link attestation and forwarding, and the engine's attestation feed are done).
+- The laptop's attestation timer (fetch a nonce, `purser-attest quote`, post the evidence) as a unit in the image: the
+  steps are in 7, run by hand or by the owner's own timer until then.
 - Install the DispVM PDF reader with `usePdfReader` in whichever appliance process reads invoices (the workstation's
   apps); a `dispvmPdfReader` adapter around `convert`.
 - Run every image-level item on the ThinkPad: the DispVM boot, the initrd agent and TOTP panel, hardened_malloc

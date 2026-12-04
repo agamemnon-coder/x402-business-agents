@@ -64,6 +64,16 @@ export const reqSchema = z.object({
 }).strict();
 export const resSchema = z.object({ t: z.literal("res"), id, status: z.number().int().min(100).max(599), body: z.record(z.string(), z.unknown()) }).strict();
 export const pingSchema = z.object({ t: z.enum(["ping", "pong"]), id }).strict();
+/** Attestation on the link (docs/security/purser-os-hardening.md, 7): after the handshake a hub that requires it sends
+ * a fresh 32-byte nonce; the notary answers with its TPM quote's evidence (or null: it has none), which the hub checks
+ * with its injected verifier (Purser's src/attest/linkAttestation.ts: attestDevice and mayCoSign). Until a passing
+ * answer the hub relays nothing to that notary; a failing one ends the link. Evidence is data: the hub's verifier parses
+ * it with zod. */
+export const attestReqSchema = z.object({ t: z.literal("attest-req"), nonce: b64u(NONCE) }).strict();
+export const attestSchema = z.object({ t: z.literal("attest"), nonce: b64u(NONCE), evidence: z.record(z.string(), z.unknown()).nullable() }).strict();
+/** A lost-laptop report (src/notary/revocation.ts LostReport and the owner's assertion), forwarded by the hub to the
+ * notary's machine: data the device verifies itself with the owner's pinned passkeys (purser-lost-check). */
+export const lostSchema = z.object({ t: z.literal("lost"), notice: z.record(z.string(), z.unknown()) }).strict();
 export type Hello = z.infer<typeof helloSchema>;
 export type Auth = z.infer<typeof authSchema>;
 export type Req = z.infer<typeof reqSchema>;

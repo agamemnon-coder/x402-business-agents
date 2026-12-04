@@ -20,6 +20,7 @@ import { acceptedChallenges, approvalRule, assertionSha256, challengeFor, passke
 import { sealRefusal } from "./seal.js";
 import { policyApprovalCheck, POLICY_METHOD, sourceWords } from "../policy/signedApproval.js";
 import { checkSpcClientData, isSpcAssertion, SPC_TYPE } from "./spc.js";
+import { countPeople, signerOf } from "../policy/samePeople.js";
 
 /**
  * ES256 (every phone passkey) and RS256 (some Windows Hello keys), checked by @simplewebauthn/server. A post-quantum
@@ -295,7 +296,9 @@ export async function reverifyPasskeyApprovals(db: DB): Promise<Check[]> {
       if (typeof r === "string") { failed = r; break; }
       signers.push(r);
     }
-    if (!failed && new Set(signers.map((x) => x.label)).size < needs) failed = `needs ${needs} different people's signatures, has ${new Set(signers.map((x) => x.label)).size}`;
+    // Different people as the execution guard counts them (src/policy/samePeople.ts): the same account or the same name is one person.
+    const people = countPeople(signers.map((x) => signerOf(db, x.id, x.label)));
+    if (!failed && people < needs) failed = `needs ${needs} different people's signatures, has ${people}`;
     if (failed) { checks.push({ ok: false, what, detail: failed }); continue; }
     const over = a.decision === "APPROVED" ? `over ${a.approved_sha256.slice(0, 8)}…` : `rejecting ${a.approved_sha256.slice(0, 8)}…`;
     checks.push({ ok: true, what, detail: `signed by ${signers.map((x) => `${x.label}'s passkey ${x.id.slice(0, 8)}`).join(" and ")} ${over}` });

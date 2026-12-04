@@ -2,7 +2,7 @@
 // verify-it-yourself and what is live and what is simulated stay; the long sections are docs/ files, one line each.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { navMarkdown } from "../scripts/readme-nav-svg.js";
+import { navTextMarkdown } from "../scripts/readme-nav.js";
 import { README_DOCS, movedBody, readmeFull } from "./readmeFull.js";
 
 const README = readFileSync(new URL("../README.md", import.meta.url), "utf8");
@@ -28,8 +28,8 @@ describe("the README, short (15 Nov)", () => {
   it("links each moved section's file once, under its heading or in its row of More, and each file holds the words the README had", () => {
     for (const f of README_DOCS) {
       expect({ f, there: existsSync(new URL(`../${f}`, import.meta.url)) }).toEqual({ f, there: true });
-      // The contents (1 Dec 2026, scripts/readme-nav-svg.ts) link some of these again, as a map: once outside it.
-      expect({ f, links: README.replace(navMarkdown(), "").split(`](${f})`).length - 1 }).toEqual({ f, links: 1 });
+      // The contents (1 Dec 2026, scripts/readme-nav.ts) link some of these again, as a map: once outside it.
+      expect({ f, links: README.replace(navTextMarkdown(), "").split(`](${f})`).length - 1 }).toEqual({ f, links: 1 });
       expect(movedBody(f).length).toBeGreaterThan(100);
     }
     expect(words(readmeFull())).toBeGreaterThan(6000);

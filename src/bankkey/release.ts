@@ -182,7 +182,9 @@ export async function releaseBankKey(db: DB, proposalId: string, o: { executor: 
     v: pq ? BANK_KEY_RELEASE_V3 : BANK_KEY_RELEASE_V2, company: m.company, manifest_sha256: vault.sha256, terms: canonicalTerms(terms), terms_sha256: sha, request_id: rid, assertions, hybrid_required: hybridRequired, cosignatures,
     nonce, executor: ex.name, executor_key: b64u(kem.publicKey), ...executorSigs, sent_at: sentAt,
   });
-  const send = o.transport ?? notaryTransportOf(db);
+  // The link when the environment configures it, installed at this point of use if no entry point did; never plaintext.
+  let send: NotaryTransport;
+  try { send = o.transport ?? notaryTransportOf(db); } catch (e) { throw new BankKeyWaiting((e as Error).message.slice(0, 300)); }
   const record = (event: string, payload: Record<string, string>) => audit(db, "system", event, proposalId, { terms_sha256: sha, request_id: rid, nonce_sha256: nonceSha, ...payload }, now());
   record("bank_key.release_asked", { manifest_sha256: vault.sha256, executor: ex.name, k: m.k });
   const shares: Uint8Array[] = [];

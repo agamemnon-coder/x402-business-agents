@@ -103,6 +103,7 @@ verify the attestation chain to Google's roots, the attestation challenge and th
 | Pinned at binding | the public key (as a COSE AKP key, RFC 9964), its SPKI SHA-256 (in the audit log), the origin `ios:app-id:<App ID>`, the RP id; the App Attest key, App ID and environment (`app_enclave_legs`) |
 | What it signs | WebAuthn-shaped, so the existing verifiers check it unchanged: authenticatorData = SHA-256(RP id) ‖ 0x85 (UP, UV, ED) ‖ counter ‖ CBOR {"purser-uv": "secure-enclave"}; clientDataJSON = {type webauthn.get, challenge, origin ios:app-id:…}; ML-DSA-65 over authenticatorData ‖ SHA-256(clientDataJSON) |
 | User verification | `purser-uv: secure-enclave` counts for this kind only, and this kind needs it (`uvRefusal`) |
+| Where the company requires attested legs | (`requireLegAttestation`, as for the security-key leg) an app-enclave leg binds only with a **production** App Attest attestation, under a policy that **enforces** the validation category (`validationCategories` named), and an attestation that carries one; otherwise refused (`test/app-enclave-leg.test.ts`). Without the requirement nothing changes. |
 
 **Binding.** The console opens the usual binding window (`startPqLeg`). The app then does the following:
 

@@ -112,6 +112,12 @@ if [ "$dev" = 1 ]; then
 fi
 [ -f "$release_pub" ] || die "appliance/pins/appliance-release-key.pub is missing: make the release key first (appliance/KEYS.md, part 2)"
 (cd "$REPO_DIR" && node scripts/appliance-pq-sign.ts spki --key "$release_pub") >"$INPUTS_DIR/appliance-release-key.pem"
+# The second post-quantum release key (HSS/LMS), once the owner pinned one: purser-update-verify then requires its
+# signature too (purser-hss-verify). A DEV build pins none.
+rm -f "$INPUTS_DIR/appliance-hss-key.pub"
+if [ "$dev" != 1 ] && [ -f "$APPLIANCE_DIR/pins/appliance-hss-key.pub" ]; then
+    cp "$APPLIANCE_DIR/pins/appliance-hss-key.pub" "$INPUTS_DIR/appliance-hss-key.pub"
+fi
 "$APPLIANCE_DIR/scripts/prepare-artifacts.sh" "$keys" "${profiles[@]}"
 # Purser OS hardening (appliance/hardening/): hardened_malloc, the DisposableVM image, its bundle and timestamp keys.
 "$APPLIANCE_DIR/hardening/scripts/build-inputs.sh"

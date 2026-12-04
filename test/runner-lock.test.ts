@@ -224,6 +224,24 @@ describe("npm run stop -- <world>: exactly that world, verified", () => {
     expect(t.signals).toEqual([{ pgid: 100, signal: "SIGTERM" }]);
   });
 
+  it("a process caught exiting after SIGTERM (its environment already gone, ps still lists it) is waited for, not taken for left over", async () => {
+    const { a, t } = twoWorlds();
+    // After the SIGTERM, 101 is exiting: /proc shows it running with an empty environment (no run token), and ps lists
+    // it for two more looks; then it is a zombie. The stop waits for ps too, and succeeds.
+    const signalGroup = t.signalGroup.bind(t);
+    let psLooks = 0;
+    t.signalGroup = (pgid, sig) => {
+      signalGroup(pgid, sig);
+      t.add({ pid: 101, pgid: 100, token: null, envReadable: true, state: "R", cmd: "node child (exiting)" });
+    };
+    const psGroup = t.psGroup.bind(t);
+    t.psGroup = (pgid) => { if (pgid === 100 && t.procs.some((p) => p.pid === 101) && ++psLooks >= 3) t.procs = t.procs.filter((p) => p.pid !== 101); return psGroup(pgid); };
+    const r = await stopWorld(a.path, deps(t));
+    expect(r, r.message).toMatchObject({ ok: true, message: expect.stringMatching(/world world-a stopped/) });
+    expect(t.signals).toEqual([{ pgid: 100, signal: "SIGTERM" }]);
+    expect(lockOf(a.db)).toBeNull();
+  });
+
   it("still signals nothing when an unreadable process stays in the group", async () => {
     const { a, t } = twoWorlds();
     t.add({ pid: 103, pgid: 100, token: null, envReadable: false, cmd: "sh -c sleep 600" });

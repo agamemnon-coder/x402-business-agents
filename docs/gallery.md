@@ -27,7 +27,7 @@ Moved from the [README](../README.md) on 15 November, to keep it short.
 
 *The banner and the animated flow (an illustration; test money), which opened the README until 21 Nov 2026, when the owner asked for the logo, the tags, a small demo and the three steps on top.*
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/stats-dark.svg"><img src="assets/readme/stats-light.svg" alt="Four figures from the records: 10,239 tests passing in the last full run (docs/assets/test-summary.json); 24 Claude decisions and 86 Alta payments in the main run of 3 November; 0 wrong payments in the worst-case AI test" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme/stats-dark.svg"><img src="assets/readme/stats-light.svg" alt="Four figures from the records: 15,663 tests passing in the last full run (docs/assets/test-summary.json); 24 Claude decisions and 86 Alta payments in the main run of 3 November; 0 wrong payments in the worst-case AI test" width="100%"></picture>
 
 *Four figures from the records: the last full test run, and the main run of 3 November (Claude's decisions and the Alta payments in that run; the worst-case AI test of 15 Nov). Newer figures: the proof strip and /proof's evidence wall.*
 

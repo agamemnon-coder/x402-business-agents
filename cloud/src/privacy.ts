@@ -37,6 +37,11 @@ export async function exportTenant(sql: Sql, tenantId: string): Promise<Record<s
     const secret = SECRET_COLUMNS[t];
     out[t] = secret ? rows.map((r) => { const copy = { ...r }; delete copy[secret]; return copy; }) : rows;
   }
+  // Made on first use (./deviceLost.ts): the company's revoked device keys, when it ever reported a laptop lost.
+  try { out.device_revocations = await sql.all("SELECT key_id, kind, device, revoked_at, report_sha256, by_user FROM device_revocations WHERE tenant_id = ? ORDER BY revoked_at, key_id", [tenantId]); } catch (e) {
+    if (!/no such table/i.test(e instanceof Error ? e.message : String(e))) throw e;
+    out.device_revocations = [];
+  }
   const docs = await db.select<{ sha256: string; filename: string; mime: string; size: number }>("documents", {}, { order: ["sha256"] });
   out.documents_to_fetch = docs.map((d) => ({ sha256: d.sha256, filename: d.filename, mime: d.mime, size: d.size, path: `/v1/documents/${d.sha256}` }));
   return out;
@@ -268,7 +273,7 @@ export async function offboardTenant(sql: Sql, a: { tenantId: string; by: string
 }
 
 /** Tables made on first use that also hold a company's rows: purged with it (each may not exist yet). */
-const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors"] as const;
+const LAZY_TENANT_TABLES = ["sessions", "recovery_requests", "export_links_used", "storage_use", "card_designs", "target_activations", "engine_checkpoint_resets", "engine_checkpoint_keys", "engine_placements", "idempotency_keys", "evidence_outbox", "evidence_cursors", "device_revocations"] as const;
 
 /**
  * The scheduled job: closed companies past their retention day are removed, rows and documents; a tombstone stays.

@@ -37,6 +37,28 @@ export const POSTURE_KEY_PURPOSE = "sentinel-posture";
 export const POSTURE_KEY_ROUTES: ReadonlySet<string> = new Set(["GET /v1/security/posture/device"]);
 /** A posture key lives at most this long: the device asks its owner for a new one. */
 export const POSTURE_KEY_MAX_DAYS = 90;
+/**
+ * A device-attest key (4 Dec, money-path review finding 4): the key a Purser OS laptop's attestation timer runs with.
+ * Bound to ONE device (its purpose is "device-attest:<device>"), with the read scope, it calls only that device's
+ * attest-nonce and attest routes (DEVICE_ATTEST_ROUTES; cloud/src/app.ts refuses it every other route, and every other
+ * device, before the route's own check), and those routes take no other caller: not an admin key, not a session. Made
+ * only by a signed-in owner after a fresh passkey assertion, never for a device reported lost; a lost-laptop report for
+ * its device revokes it (cloud/src/deviceLost.ts); revoked like any key (DELETE /v1/keys/{id}).
+ */
+export const DEVICE_ATTEST_PREFIX = "device-attest:";
+export type DeviceAttestPurpose = `device-attest:${string}`;
+/** The only routes a device-attest key may call, and only with its own device in the path ("METHOD path"). */
+export const DEVICE_ATTEST_ROUTES: ReadonlySet<string> = new Set(["POST /v1/engine/notary/devices/{device}/nonce", "POST /v1/engine/notary/devices/{device}/attest"]);
+/** A device-attest key lives at most this long: the owner makes the laptop a new one. */
+export const DEVICE_ATTEST_KEY_MAX_DAYS = 90;
+/** A device name as the engine's attestation feed takes it (src/notary/deviceFeed.ts). */
+export const DEVICE_NAME = /^[a-z0-9-]{1,64}$/;
+/** The device a device-attest key is bound to, or null for any other caller. */
+export const deviceOfAttestKey = (purpose: string | null | undefined): string | null => {
+  if (!purpose?.startsWith(DEVICE_ATTEST_PREFIX)) return null;
+  const d = purpose.slice(DEVICE_ATTEST_PREFIX.length);
+  return DEVICE_NAME.test(d) ? d : null;
+};
 export const isConnector = (purpose: string | null | undefined): boolean => purpose === "claude" || purpose === "claude-propose" || purpose === "claude-demo";
 /** The demo company's connector token: public on purpose (read only, made-up data); kept apart from guest.ts so auth needs no seed. */
 export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
@@ -110,10 +132,12 @@ export const KEY_MAX_DAYS = 365;
  * key made a year-long read+sync+admin key that outlived its revoke). The insert commits only while the caller is still
  * live (a key minted while its person was being erased outlived the erasure).
  */
-export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE; now: Date }): Promise<{ id: string; key: string; expires_at: string }> {
+export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | DeviceAttestPurpose; now: Date }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
   // A posture key reads and nothing else, and only a signed-in owner makes one (never a key, never a key's key).
   if (a.purpose === POSTURE_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via)) throw new AuthError(403, "a Sentinel posture key has the read scope only, and only a signed-in owner makes one");
+  // A device-attest key: one device, the read scope, a signed-in owner's (never a key, never a key's key).
+  if (a.purpose?.startsWith(DEVICE_ATTEST_PREFIX) && (deviceOfAttestKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > DEVICE_ATTEST_KEY_MAX_DAYS)) throw new AuthError(403, "a device-attest key is bound to one device, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
   const days = a.expiresInDays ?? KEY_DEFAULT_DAYS;
   let expires_at = new Date(a.now.getTime() + days * 86_400_000).toISOString();
   let parent: string | null = null;

@@ -16,6 +16,7 @@ import { APP_ATTEST_PRODUCTION_ROOTS, APPLE_APP_ATTEST_ROOT_PEM, APPLE_APP_ATTES
 import { APP_BIND_TAG, appEnclaveOf, finishAppEnclaveLeg } from "../src/passkey/appEnclave.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
 import { processAssertion, processRegistration, type InboxItem } from "../src/passkey/process.js";
+import { requireLegAttestation } from "../src/passkey/pqSecurityKeyLeg.js";
 import { activeLegs, APP_ENCLAVE_AAGUID, APP_ENCLAVE_LABEL, checkPqLeg, finishPqLeg, legById, pqBindHash, pqRequired, recordPqAssertion, startPqLeg } from "../src/passkey/pqLeg.js";
 import { legKindOf, pqLegRefusal, PQ_LEG_KINDS, uvRefusal } from "../src/passkey/pqLegGuard.js";
 import { verifyStoredSignature } from "../src/passkey/storedSignature.js";
@@ -333,3 +334,29 @@ describe("the Swift reference (apps/ios/PurserApproveKit, not built here) names 
   });
 });
 
+
+describe("where the company binds only attested legs (legAttestationRequired), an app-enclave leg too, fully", () => {
+  const category = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return new Map<string, unknown>([["apple_validation_category_01", new Uint8Array(b)]]); };
+  const ENFORCED: AppAttestPolicy = { ...POLICY, validationCategories: [4] };
+  it("refuses a development attestation, a policy that only reads the validation category, and an attestation without one; binds the full one", async () => {
+    const c = await company();
+    requireLegAttestation(c.db, "max", t0);
+    const app = new SoftAppEnclave(ca);
+    // The policy every earlier test binds with reads the category but does not enforce it: not enough now.
+    expect(await bindApp(c, app)).toMatchObject({ ok: false, reason: expect.stringMatching(/validation category is enforced/) });
+    expect(await bindApp(c, new SoftAppEnclave(ca, APP_ID, "development"), { policy: { ...ENFORCED, environment: "development" } })).toMatchObject({ ok: false, reason: expect.stringMatching(/production App Attest attestation/) });
+    // Enforced, but the attestation carries no category.
+    expect(await bindApp(c, app, { policy: ENFORCED })).toMatchObject({ ok: false, reason: expect.stringMatching(/carries no validation category/) });
+    // Another category than the one accepted.
+    expect(await bindApp(c, app, { policy: ENFORCED, request: (w) => app.bindRequest(w, { attest: { extensions: category(3) } }) })).toMatchObject({ ok: false, reason: expect.stringMatching(/validation category is 3/) });
+    expect(legById(c.db, app.id)).toBeNull();
+    // Production, enforced, carried: bound.
+    expect(await bindApp(c, app, { policy: ENFORCED, request: (w) => app.bindRequest(w, { attest: { extensions: category(4) } }) })).toMatchObject({ ok: true });
+    expect(legById(c.db, app.id)?.status).toBe("ACTIVE");
+  });
+
+  it("without the requirement nothing changes: the policy that reads the category still binds", async () => {
+    const c = await company();
+    expect(await bindApp(c, new SoftAppEnclave(ca))).toMatchObject({ ok: true });
+  });
+});

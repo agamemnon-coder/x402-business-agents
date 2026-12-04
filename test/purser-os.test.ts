@@ -277,6 +277,7 @@ describe("the extension's pack script (CRX3)", () => {
     const dist = temp("purser-os-dist-");
     writeFileSync(join(dist, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "t", version: "0.1.0" }));
     writeFileSync(join(dist, "background.js"), "console.log(1)\n");
+    writeFileSync(join(dist, "BUILD.json"), JSON.stringify({ mode: "release" })); // pack.mjs packs a release build only
     const key = join(temp(), "crx.pem");
     writeFileSync(key, generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
     const out = temp();
@@ -413,6 +414,49 @@ describe("purser-update-verify: the release signature and no rollback", () => {
     writeFileSync(join(rel, "purser-appliance_2026.12.18.1.image.json"), "{}");
     expect(verifyOn(device("2026.12.04.1"), k.pem, "", "--metadata", rel).stderr).toMatch(/manifest does not match SHA256SUMS/);
     expect(verifyOn(device("2026.12.18.1"), k.pem, "", "--metadata", release(k, "2026.12.10.1")).stderr).toMatch(/not newer/);
+  }, 360_000);
+
+  it("an image that pins an HSS key requires the release's HSS/LMS signature: missing, changed or another key's is refused", async () => {
+    const k = keys(temp());
+    const h = temp("purser-os-hss-");
+    const lms = (await import("../scripts/lms-sign.js")).main;
+    const quiet = () => undefined;
+    for (const n of ["hss", "other"]) expect(lms(["keygen", "--secret", join(h, `${n}.secret`), "--pub", join(h, `${n}.pub`), "--state", join(h, `${n}/hss.state`), "--counter", join(h, `${n}c/hss.counter`)], quiet)).toBe(0);
+    // The verifier as the image carries it: appliance/shell/bin/purser-hss-verify.ts bundled (CommonJS), behind a wrapper.
+    const out = await build({ entryPoints: [join(ROOT, "appliance/shell/bin/purser-hss-verify.ts")], bundle: true, platform: "node", target: "node22", format: "cjs", write: false, logLevel: "silent" });
+    writeFileSync(join(h, "purser-hss-verify.cjs"), out.outputFiles[0]!.text);
+    const wrapper = join(h, "purser-hss-verify");
+    writeFileSync(wrapper, `#!/bin/sh\nexec "${process.execPath}" "${join(h, "purser-hss-verify.cjs")}" "$@"\n`, { mode: 0o755 });
+    const dev = device("2026.12.04.1");
+    const hssOn = (stage: string, ...extra: string[]) => run(VERIFY, [...(extra.length ? extra : [stage])], { PATH: `${opensslShim()}:${process.env.PATH}`, PURSER_RELEASE_KEY: k.pem, PURSER_OS_RELEASE: join(dev, "os-release"), PURSER_VERSION_FLOOR: join(dev, "floor"), PURSER_UPDATE_CONF: join(dev, "update.conf"), PURSER_HSS_KEY: join(h, "hss.pub"), PURSER_HSS_VERIFY: wrapper });
+    const signHss = (rel: string, who: "hss" | "other") => {
+      expect(lms(["sign", join(rel, "SHA256SUMS"), "--context", "appliance-image", "--secret", join(h, `${who}.secret`), "--expect-key", join(h, `${who}.pub`), "--state", join(h, `${who}/hss.state`), "--counter", join(h, `${who}c/hss.counter`)], quiet)).toBe(0);
+    };
+    // Missing: refused at install; the update check (metadata) notes it and goes on.
+    const rel = release(k, "2026.12.18.1");
+    expect(hssOn(rel).stderr).toMatch(/pins an HSS key: the release needs SHA256SUMS\.hss\.sig too/);
+    const meta = hssOn("", "--metadata", rel);
+    expect(meta.status, meta.stderr).toBe(0);
+    expect(meta.stderr).toMatch(/HSS\/LMS signature not fetched: it is required, and checked, at install/);
+    // Signed with the pinned key: accepted.
+    signHss(rel, "hss");
+    const ok = hssOn(rel);
+    expect(ok.status, ok.stderr).toBe(0);
+    expect(ok.stderr).toMatch(/ok {4}HSS\/LMS signature over SHA256SUMS/);
+    // One bit of the signature changed: refused.
+    const sigPath = join(rel, "SHA256SUMS.hss.sig");
+    const text = readFileSync(sigPath, "utf8");
+    const b64 = /^signature: (.+)$/m.exec(text)![1]!;
+    const flipped = Buffer.from(b64, "base64"); flipped[500] = flipped[500]! ^ 1;
+    writeFileSync(sigPath, text.replace(b64, flipped.toString("base64")));
+    expect(hssOn(rel).stderr).toMatch(/HSS\/LMS signature over SHA256SUMS does not verify with this image's HSS key/);
+    expect(hssOn("", "--metadata", rel).stderr).toMatch(/HSS\/LMS signature over SHA256SUMS does not verify/);
+    // Another HSS key's signature: refused.
+    const rel2 = release(k, "2026.12.18.1");
+    signHss(rel2, "other");
+    expect(hssOn(rel2).stderr).toMatch(/does not verify with this image's HSS key: refused: signed by another key/);
+    // An image that pins no HSS key: as before.
+    expect(verifyOn(dev, k.pem, release(k, "2026.12.18.1")).status).toBe(0);
   }, 360_000);
 
   it("refuses a candidate release unless Settings, Updates allows candidates (CHANNEL=candidate)", () => {
