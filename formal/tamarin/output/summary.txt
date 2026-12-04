@@ -1,0 +1,20 @@
+Tamarin version 1.10.0
+Maude version 3.5
+== model (unmutated)
+executable (exists-trace): verified (14 steps)
+executable_with_every_classical_key_broken (exists-trace): verified (16 steps)
+cfo_signature_over_exact_terms (all-traces): verified (43 steps)
+classical_compromise_alone_insufficient (all-traces): verified (35 steps)
+notary_quorum_of_distinct_notaries (all-traces): verified (176 steps)
+no_replay (all-traces): verified (2 steps)
+no_single_party_pays_a_new_payee (all-traces): verified (41 steps)
+== mut_classical_only -D=MUT_CLASSICAL_ONLY
+classical_compromise_alone_insufficient (all-traces): falsified - found trace (16 steps)
+== mut_trust_hash_column -D=MUT_TRUST_HASH_COLUMN
+cfo_signature_over_exact_terms (all-traces): falsified - found trace (15 steps)
+== mut_same_notary_twice -D=MUT_SAME_NOTARY_TWICE
+notary_quorum_of_distinct_notaries (all-traces): falsified - found trace (13 steps)
+== mut_no_allowlist -D=MUT_NO_ALLOWLIST
+no_single_party_pays_a_new_payee (all-traces): falsified - found trace (12 steps)
+== mut_no_bank_dedup -D=MUT_NO_BANK_DEDUP
+no_replay (all-traces): falsified - found trace (22 steps)
