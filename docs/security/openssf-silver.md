@@ -25,7 +25,7 @@ The silver level requires the front page to show the badge and link to it. This 
 this line at the top of `README.md`, with the other badges:
 
 ```markdown
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/16923/badge)](https://www.bestpractices.dev/projects/16923)
+[![OpenSSF Best Practices](https://img.shields.io/badge/openssf_best_practices-silver-c0c0c0?style=flat-square&labelColor=555555)](https://www.bestpractices.dev/projects/16923)
 ```
 
 The badge shows the level the project has by itself (now *passing*, later *silver*). After that,
