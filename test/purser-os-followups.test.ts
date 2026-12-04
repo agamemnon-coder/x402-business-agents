@@ -344,7 +344,8 @@ describe("3. the lost-laptop report in Purser Cloud's key log: one time, the own
     const out = await record(sql, { challengeId: ch.challenge_id, assertion: a });
     expect(out).toMatchObject({ ok: true, revocations: [{ key_id: "ab".repeat(8), kind: "notary", company: "t-north" }, { key_id: "cd".repeat(8), kind: "vault" }] });
     expect(await record(sql, { challengeId: ch.challenge_id, assertion: a })).toMatchObject({ ok: false, status: 403, reason: expect.stringContaining("unknown, used or expired") });
-    expect(await deviceRevocations(sql, "t-north")).toHaveLength(2);
+    // The notary key, the vault key and the device itself (a device row for every report).
+    expect((await deviceRevocations(sql, "t-north")).map((r) => r.kind).sort()).toEqual(["device", "notary", "vault"]);
     expect(await deviceRevocations(sql, "t-south")).toEqual([]);
   });
   it("refuses a stale or future report, an expired challenge, another company's report, another report or person on the challenge, a stranger's passkey, a synced passkey, an approval-domain signature", async () => {
@@ -404,7 +405,7 @@ describe("3. the lost-laptop report in Purser Cloud's key log: one time, the own
       expect(ok.status, JSON.stringify(ok.json)).toBe(200);
       expect(ok.json).toMatchObject({ engine: "revoked" });
       expect((await c.req("POST", "/v1/security/devices/lost", { key: north.session, body: body(north.ownerPasskey) })).status).toBe(403);
-      expect((await c.req("GET", "/v1/security/devices/revocations", { key: north.session })).json.revocations).toHaveLength(2);
+      expect((await c.req("GET", "/v1/security/devices/revocations", { key: north.session })).json.revocations).toHaveLength(3); // two keys and the device
       expect((await c.req("GET", "/v1/security/devices/revocations", { key: south.session })).json.revocations).toEqual([]);
     } finally { c.close(); }
   });

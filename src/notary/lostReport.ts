@@ -16,7 +16,11 @@ export const LostReport = z.object({
 }).strict();
 export type LostReport = z.infer<typeof LostReport>;
 
-export interface Revocation { key_id: string; kind: "notary" | "vault"; device: string; company: string; revoked_at: string; report_sha256: string }
+/**
+ * One revocation of a lost-laptop report: a notary key, a vault key, or (kind "device", key_id "device:<device>") the
+ * device itself, which Purser Cloud records for every report, whatever keys it names (refusedDevice reads the device).
+ */
+export interface Revocation { key_id: string; kind: "notary" | "vault" | "device"; device: string; company: string; revoked_at: string; report_sha256: string }
 
 /** JCS (RFC 8785) for the plain strings, booleans and arrays a report holds. */
 function jcs(v: unknown): string {

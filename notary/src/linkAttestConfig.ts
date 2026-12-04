@@ -22,7 +22,7 @@ import { z } from "zod";
 import type { PeerAttestation } from "./dialoutHub.js";
 
 const Policy = z.object({ schema: z.literal("purser.device-attestation-policy/v1"), device: z.string().regex(/^[a-z0-9-]{1,64}$/) }).passthrough();
-const Revocations = z.array(z.object({ key_id: z.string(), kind: z.enum(["notary", "vault"]), device: z.string(), company: z.string(), revoked_at: z.string(), report_sha256: z.string() }).strict()).max(10_000);
+const Revocations = z.array(z.object({ key_id: z.string(), kind: z.enum(["notary", "vault", "device"]), device: z.string(), company: z.string(), revoked_at: z.string(), report_sha256: z.string() }).strict()).max(10_000);
 type Revocation = z.infer<typeof Revocations>[number];
 
 /** What the verifier module exports (structural: src/attest/linkAttestation.ts linkAttestation). */

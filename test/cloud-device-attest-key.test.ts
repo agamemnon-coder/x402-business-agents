@@ -154,4 +154,18 @@ describe("a lost-laptop report revokes the laptop's device-attest key", () => {
     expect((await nonce(other.key, OTHER)).status).toBe(200);
     expect((await nonce(kb.key)).status).toBe(200);
   });
+
+  it("refuses: a report that names no key at all still records the device in the Cloud: listed, its key revoked, no new key", async () => {
+    const k = await attestKey(A);
+    await reportLost(A, report(A, { revoke: { notary_key_ids: [], vault_key_ids: [] } }));
+    // GET /v1/security/devices/revocations (what N1's revocation file is made from) names the device.
+    const list = await c.req("GET", "/v1/security/devices/revocations", { key: A.session });
+    expect(list.json.revocations).toEqual([expect.objectContaining({ key_id: `device:${LAPTOP}`, kind: "device", device: LAPTOP, company: A.id })]);
+    expect((await nonce(k.key)).status).toBe(401);
+    const again = await c.req("POST", ROUTE, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: { device: LAPTOP, name: "again" } });
+    expect(again).toMatchObject({ status: 409, json: { error: expect.stringMatching(/reported lost/) } });
+    // Another company's list stays empty, and its laptop of the same name still gets a key.
+    expect((await c.req("GET", "/v1/security/devices/revocations", { key: B.session })).json.revocations).toEqual([]);
+    await attestKey(B);
+  });
 });

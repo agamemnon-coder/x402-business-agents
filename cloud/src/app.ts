@@ -615,7 +615,7 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, "security.device_lost", { device: out.device, keys: String(out.revocations.length) }, false);
     return json(200, { report_sha256: out.report_sha256, revocations: out.revocations, engine: c.env.engine ? "revoked" : "no engine" });
   } },
-  { method: "GET", path: "/v1/security/devices/revocations", summary: "The company's revoked device keys from lost-laptop reports: { revocations: [{ key_id, kind (notary or vault), device, company, revoked_at, report_sha256 }] }, oldest first. This company's only.", need: "admin", run: async (c) =>
+  { method: "GET", path: "/v1/security/devices/revocations", summary: "The company's revoked device keys from lost-laptop reports: { revocations: [{ key_id, kind (notary, vault, or device: the reported device itself, key_id device:<device>, one for every report whatever keys it names), device, company, revoked_at, report_sha256 }] }, oldest first. This company's only.", need: "admin", run: async (c) =>
     json(200, { revocations: await deviceRevocations(c.env.sql, c.caller!.tenantId) }) },
   // The company's own key (./tenantKeys.ts, docs/security/byok.md, 4 Dec): which key in the company's KMS seals every
   // secret Purser keeps for it. Owners set it with a fresh passkey; nobody sets it back to Purser's key.

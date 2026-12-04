@@ -655,7 +655,7 @@ paths:
       operationId: listDeviceRevocations
       tags:
         - Access
-      summary: "The company's revoked device keys from lost-laptop reports: { revocations: [{ key_id, kind (notary or vault), device, company, revoked_at, report_sha256 }] }, oldest first. This company's only."
+      summary: "The company's revoked device keys from lost-laptop reports: { revocations: [{ key_id, kind (notary, vault, or device: the reported device itself, key_id device:<device>, one for every report whatever keys it names), device, company, revoked_at, report_sha256 }] }, oldest first. This company's only."
       security:
         - bearer:
             - admin

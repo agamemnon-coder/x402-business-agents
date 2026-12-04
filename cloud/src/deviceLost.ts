@@ -114,6 +114,9 @@ export async function recordLostReport(sql: Sql, o: { tenantId: string; user: st
     { sql: "UPDATE challenges SET used_at = ? WHERE id = ? AND tenant_id = ? AND used_at IS NULL AND expires_at > ?", params: [marker, o.challengeId, o.tenantId, iso] },
     // The laptop's device-attest keys (./auth.ts DEVICE_ATTEST_PREFIX), whatever keys the report names: revoked with it.
     { sql: "UPDATE api_keys SET revoked_at = ? WHERE tenant_id = ? AND purpose = ? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM challenges WHERE id = ? AND tenant_id = ? AND used_at = ?)", params: [iso, o.tenantId, `${DEVICE_ATTEST_PREFIX}${c.report.device}`, o.challengeId, o.tenantId, marker] },
+    // The device itself, for every report, whatever keys it names (one naming none still revokes the laptop: N1's
+    // revocation file and the device-attest key check read this row). Its key_id is the device's own, "device:<name>".
+    { sql: "INSERT INTO device_revocations (tenant_id, key_id, kind, device, revoked_at, report_sha256, by_user) SELECT ?, ?, 'device', ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM challenges WHERE id = ? AND tenant_id = ? AND used_at = ?) ON CONFLICT (tenant_id, key_id) DO NOTHING", params: [o.tenantId, `device:${c.report.device}`, c.report.device, iso, c.sha, o.user, o.challengeId, o.tenantId, marker] },
     // A key revoked once stays revoked: a later report never un-revokes or re-dates it.
     ...revocations.map((r) => ({ sql: "INSERT INTO device_revocations (tenant_id, key_id, kind, device, revoked_at, report_sha256, by_user) SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM challenges WHERE id = ? AND tenant_id = ? AND used_at = ?) ON CONFLICT (tenant_id, key_id) DO NOTHING", params: [o.tenantId, r.key_id, r.kind, r.device, r.revoked_at, r.report_sha256, o.user, o.challengeId, o.tenantId, marker] })),
   ]);
@@ -126,5 +129,5 @@ export async function recordLostReport(sql: Sql, o: { tenantId: string; user: st
 export async function deviceRevocations(sql: Sql, tenantId: string): Promise<Revocation[]> {
   await sql.exec(DEVICE_REVOCATIONS);
   const rows = await sql.all<{ key_id: string; kind: string; device: string; revoked_at: string; report_sha256: string }>("SELECT key_id, kind, device, revoked_at, report_sha256 FROM device_revocations WHERE tenant_id = ? ORDER BY revoked_at, key_id", [tenantId]);
-  return rows.map((r) => ({ key_id: r.key_id, kind: r.kind === "vault" ? "vault" : "notary", device: r.device, company: tenantId, revoked_at: r.revoked_at, report_sha256: r.report_sha256 }));
+  return rows.map((r) => ({ key_id: r.key_id, kind: r.kind === "vault" ? "vault" : r.kind === "device" ? "device" : "notary", device: r.device, company: tenantId, revoked_at: r.revoked_at, report_sha256: r.report_sha256 }));
 }
