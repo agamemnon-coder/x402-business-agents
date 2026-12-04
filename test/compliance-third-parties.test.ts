@@ -55,6 +55,27 @@ const NOT_CALLED: Record<string, string> = {
   "zeeland-betalen.nl": "a made-up payment page in an eval case",
   "mueller-zahlung.de": "a made-up payment page in an eval case",
   "www.mueller-soehne-gurtband.de": "a made-up supplier in an eval case",
+  // 4 Dec (the security rounds): sources cited in comments and pinned roots' origins, never fetched by the code.
+  "signal.org": "a link to Signal's Double Ratchet specification, in a comment (src/approve/pqchannel/ratchet.ts)",
+  "security.apple.com": "a link to Apple's PQ3 write-up, in a comment (src/approve/pqchannel/ratchet.ts)",
+  "certificates.trustedservices.intel.com": "where Intel's SGX/TDX root certificate and its CRL were downloaded once; the root is pinned in the code (src/attest/intelRoot.ts), never fetched at run time",
+  "kdsintf.amd.com": "AMD's Key Distribution Service, named in a comment; the verifier takes the certificates from the guest's report or the caller (src/attest/sevSnp.ts)",
+  "download.01.org": "links to Intel's DCAP specifications, in comments",
+  "api.portal.trustedservices.intel.com": "a link to Intel's PCS API documentation; the collateral is passed in, never fetched by the verifier (src/attest/tdx.ts)",
+  "cirg.org": "a cited CIRG statement on crypto-agility and security levels, in comments",
+  "engineering.fb.com": "a link to Meta's code-verify write-up, in a comment",
+  "slsa.dev": "SLSA's provenance predicate type, a name in a manifest, never fetched",
+  "docs.aws.amazon.com": "links to AWS KMS documentation, in comments",
+  "docs.cloud.google.com": "links to Cloud KMS documentation, in comments",
+  "blog.google": "a cited Chrome security post behind a Crypto Steward rule, in a comment",
+  "www.rfc-editor.org": "links to RFCs (RFC 9116), in comments and a check's text",
+  "developer.apple.com": "links to Apple's App Attest documentation, in comments",
+  "www.apple.com": "where Apple's App Attestation root was downloaded once; the root is pinned in the code (src/passkey/appAttestRoot.ts)",
+  "www.w3.org": "links to W3C specifications (WebAuthn, Secure Payment Confirmation), in comments",
+  "fidoalliance.org": "links to the FIDO Metadata Service specification, in comments",
+  "mds3.fidoalliance.org": "the MDS3 BLOB's origin, named in a comment: the BLOB is passed in and verified offline (src/passkey/mds.ts), never fetched by the code",
+  "secure.globalsign.com": "where the GlobalSign root the MDS3 BLOB chains to was downloaded once; it is pinned in the code (src/passkey/mds.ts)",
+  "opentimestamps.org": "a link to OpenTimestamps, in a comment",
 };
 /** Placeholders, tests and Purser's own deployments, by the shape of the name. */
 const OWN_OR_PLACEHOLDER = /(^|\.)(example(\.[a-z]+)?|test|invalid|local|internal)$|\.workers\.dev$|^example\./;

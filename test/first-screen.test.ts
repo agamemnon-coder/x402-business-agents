@@ -149,7 +149,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(lines[submission]).toContain("(entered for the Founder's Choice Award, the Judges' Choice Award, the Metal Award and the Visa Award)");
     const kit = lines.findIndex((l) => l.startsWith(`**Kit 11, step by step.** ${KIT11_RUN_LINE}`));
     expect(kit).toBeGreaterThan(proof);
-    expect(kit).toBeLessThanOrEqual(79 + navMarkdown().split("\n").length); // 79 since 4 Dec 2026 (owner: the security page "also on our repo and README": the Security section, its picture and two lines, 6 lines, above "The proof"); + the contents and their blank line since 1 Dec 2026 (owner: clickable chapters); 72 since 21 Nov (review: the JUDGES.md line and "What is not finished", 8 lines, above "The proof")
+    expect(kit).toBeLessThanOrEqual(83 + navMarkdown().split("\n").length); // 83 since 4 Dec 2026, later (the owner: the trust globe in the README's Security section, above the architecture, its picture and caption, 4 lines); 79 since 4 Dec 2026 (owner: the security page "also on our repo and README": the Security section, its picture and two lines, 6 lines, above "The proof"); + the contents and their blank line since 1 Dec 2026 (owner: clickable chapters); 72 since 21 Nov (review: the JUDGES.md line and "What is not finished", 8 lines, above "The proof")
     expect(lines.slice(proof + 1, kit).filter((l) => l.startsWith("- **"))).toHaveLength(6);
     expect(README_WHAT).toBe(HOME_SUB);
     // The banner (13 Nov, evening, owner) and the animated flow (15 Nov, Max), one line, now in the gallery.
@@ -190,7 +190,7 @@ describe("the first screen (section D, 6 Nov)", () => {
     expect(README).not.toContain("Text names only");
     expect(TRY_IT).toBe("Try it in 2 minutes.");
     expect(FILM_URL).toBe("https://youtu.be/gEUm8RlhZac");
-    expect(lines.findIndex((l) => l === "## The business hypothesis")).toBeLessThan(332 + navMarkdown().split("\n").length); // 332 since 4 Dec 2026 (owner: a Security section near the top, +6 lines; at 351 as built, the contents included); + the contents since 1 Dec 2026 (owner: clickable chapters); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes", +26 lines (305 as built)
+    expect(lines.findIndex((l) => l === "## The business hypothesis")).toBeLessThan(336 + navMarkdown().split("\n").length); // 336 since 4 Dec 2026, later (the owner: the trust globe above the Security section's architecture, 4 lines); 332 since 4 Dec 2026 (owner: a Security section near the top, +6 lines; at 351 as built, the contents included); + the contents since 1 Dec 2026 (owner: clickable chapters); 325 since 26 Nov 2026 (Max: "add [colour] to the readme": the diagrams' palette classes, 7 lines, and the sequence's two coloured blocks, 4 lines; 322 as built); 320 since 21 Nov 2026, later (owner: an architecture that flows, in view under How it works: +6 lines, 311 as built); 310 since 21 Nov 2026 (owner: show what competitors advertise): the SDK quickstart under "Try it in 2 minutes", +26 lines (305 as built)
   });
 
   it("opens Home under its heading with the idea, three figures, Try as the one primary button, Watch and Pilot, one sandbox line", () => {

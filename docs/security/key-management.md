@@ -144,6 +144,8 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `APPROVAL_KEY_COOLING_HOURS` | Not a secret: the cooling-off before a new approval key may approve (72 h by default) | Worker var | maintainer | not applicable |
 | `ALERT_TARGET_DELAY_HOURS` | Not a secret: how long a new or changed alert target, webhook or chat hook hears nothing unless a second owner confirms it (24 h by default; security review, 30 Nov) | Worker var | maintainer | not applicable |
 | `ENGINE_JURISDICTION` | Not a secret: where a company made from now on gets its engine object (`eu` by default, or `global`) | Worker var | maintainer | not applicable |
+| `BYOK_AWS_ACCESS_KEY_ID` | Purser's own IAM principal for companies' AWS KMS keys ("Your own key", cloud/src/tenantKeys.ts, docs/security/byok.md): its access key id, allowed only `kms:GenerateDataKey` and `kms:Decrypt`, on keys in other accounts whose key policy names it; unset, "Your own key" does not offer AWS KMS | Worker secret | maintainer | 90 days, with `BYOK_AWS_SECRET_ACCESS_KEY`; at once on suspicion (deactivate it in IAM) |
+| `BYOK_AWS_SECRET_ACCESS_KEY` | The secret half of that access key; never in a log or an error | Worker secret | maintainer | as `BYOK_AWS_ACCESS_KEY_ID` |
 
 ### The site and relay (`kit11`; Worker secrets)
 
@@ -205,6 +207,9 @@ Every secret the code reads. Crypto-period: the longest a value is used before i
 | `KIT11_GDRIVE_TOKEN` | Google Drive access for the archive export | runner environment | company owner | as Google sets |
 | `KIT11_GRAPH_TOKEN` | Microsoft Graph access for mail | runner environment | company owner | as Microsoft sets |
 | `PURSER_FIREWALL_UPSTREAM_TOKEN` | The bearer the MCP approval firewall (`npm run mcp:firewall`, src/cli/mcpFirewall.ts) sends to an HTTP upstream finance MCP server; read from the environment only, never the command line, and never passed to a stdio upstream | runner environment | company owner | as the upstream sets |
+| `PURSER_HEAD_LOG_KEY` | The head log's Ed25519 key (PEM) that signs Purser's checkpoint-head log, so a witness cosigns only that log's checkpoints (src/witness/keys.ts, src/witness/publish.ts); its public half, a C2SP vkey, is public and pinned by the witnesses | owner's disk or environment | maintainer | 1 year; at once on suspicion (a new log origin, the witnesses re-pinned) |
+| `PURSER_HEAD_LOG_KEY_FILE` | Path of the file holding that key, instead of the variable: outside the repository, mode 0600 | owner's disk | maintainer | as `PURSER_HEAD_LOG_KEY` |
+| `PQ_RELEASE_SIGNING_KEY` | The maintainer's SLH-DSA-SHA2-192s release key (the secret key file's one line) that signs a release's and an appliance image's `SHA256SUMS` (scripts/pq-release-sign.ts, scripts/appliance-pq-sign.ts); its public half is `docs/security/pq-release-key.pub` | GitHub environment secret for the release workflow; the owner's offline machine (appliance/KEYS.md) | maintainer | years (hash-based, stateless): at once on suspicion, with a new committed public key |
 
 ### Not read from the environment
 

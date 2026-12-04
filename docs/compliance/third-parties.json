@@ -87,17 +87,18 @@
       "service": "Workers, D1, R2, Durable Objects, Queues, Email Routing, Workers Logs, Turnstile: the approval relay and Purser Cloud",
       "functions": ["Serves the phone's approval pages and relays signed approvals to the runner", "Hosts Purser Cloud and its data"],
       "criticality": "critical",
-      "hosts": ["api.cloudflare.com", "challenges.cloudflare.com"],
+      "hosts": ["api.cloudflare.com", "challenges.cloudflare.com", "cloudflare-dns.com"],
       "data_shared": [
         { "level": "Restricted", "what": "Everything Purser Cloud stores and every request it serves (the books, documents, people, security logs)" },
-        { "level": "Secret", "what": "Sealed tokens and key hashes Purser Cloud keeps (never a secret in the clear)" }
+        { "level": "Secret", "what": "Sealed tokens and key hashes Purser Cloud keeps (never a secret in the clear)" },
+        { "level": "Public", "what": "DNS-over-HTTPS questions about Purser's own domain names (npm run domain-check: src/domainCheck/checks.ts)" }
       ],
       "location": "D1 placed in western Europe (--location weur); R2 bucket in the EU jurisdiction; Durable Objects and logs not pinned (docs/privacy/data-inventory.md)",
       "contract": "none negotiated: the maintainer's account on Cloudflare's standard terms",
       "substitutes": "Without the relay no passkey approval reaches the runner, so payments above the limits wait (they fail safe); Purser Cloud would move to another Workers-compatible host",
       "exit_plan": "exit-plans.md#cloudflare",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["worker/src/", "cloud/src/", "src/relay/"]
+      "code": ["worker/src/", "cloud/src/", "src/relay/", "src/domainCheck/checks.ts"]
     },
     {
       "id": "github",
@@ -222,13 +223,16 @@
       "service": "Sign-in, Gmail and Drive as invoice sources, Sheets",
       "functions": ["Sign-in to Purser Cloud (opt-in)", "Invoice source (opt-in)"],
       "criticality": "optional",
-      "hosts": ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "gmail.googleapis.com", "sheets.googleapis.com"],
-      "data_shared": [{ "level": "Restricted", "what": "A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder" }],
+      "hosts": ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "gmail.googleapis.com", "sheets.googleapis.com", "cloudkms.googleapis.com"],
+      "data_shared": [
+        { "level": "Restricted", "what": "A sign-in request (Purser receives the account's subject and e-mail); invoices read from the mailbox or folder" },
+        { "level": "Secret", "what": "A company's own key (BYOK/HYOK, docs/security/byok.md): a data key wrapped or unwrapped under the company's Cloud KMS key, in the company's own Google Cloud account, never Purser's (src/crypto/kek/gcpKmsKek.ts); digests to sign where an owner configures the pluggable signer for Cloud KMS (src/crypto/signer/gcpKms.ts)" }
+      ],
       "location": "The provider's (docs/privacy/data-inventory.md)",
       "contract": "none: developer apps",
       "substitutes": "Passkey sign-in without a linked account; other invoice sources",
       "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/workplace/", "src/vault/gdrive.ts", "cloud/src/oidc.ts"]
+      "code": ["src/workplace/", "src/vault/gdrive.ts", "cloud/src/oidc.ts", "src/crypto/kek/gcpKmsKek.ts", "src/crypto/signer/gcpKms.ts"]
     },
     {
       "id": "apple",
@@ -324,6 +328,48 @@
       "code": [
         "src/transparency/"
       ]
+    },
+    {
+      "id": "opentimestamps",
+      "name": "OpenTimestamps calendars",
+      "service": "Public timestamp calendars that commit a digest into the Bitcoin blockchain",
+      "functions": ["Timestamps the audit checkpoint heads the witness publishes (npm run witness: src/witness/ots.ts)"],
+      "criticality": "optional",
+      "hosts": ["a.pool.opentimestamps.org", "b.pool.opentimestamps.org", "a.pool.eternitywall.com", "ots.btc.catallaxy.com"],
+      "data_shared": [{ "level": "Public", "what": "A SHA-256 digest of a checkpoint head; no company or personal data" }],
+      "location": "public calendar servers run by their operators (OpenTimestamps, Eternity Wall, Catallaxy)",
+      "contract": "none: public calendars, no terms recorded",
+      "substitutes": "Any other OpenTimestamps calendar (the list is configurable), or Rekor and the C2SP cosigners alone",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/witness/ots.ts"]
+    },
+    {
+      "id": "blockstream",
+      "name": "Blockstream Esplora",
+      "service": "A public Bitcoin block explorer API",
+      "functions": ["Reads the Bitcoin block headers an OpenTimestamps proof names, to verify it (npm run witness -- upgrade, its default --esplora)"],
+      "criticality": "optional",
+      "hosts": ["blockstream.info"],
+      "data_shared": [{ "level": "Public", "what": "Bitcoin block heights; no company or personal data" }],
+      "location": "Blockstream's public service",
+      "contract": "none: Blockstream's public API on its terms of use",
+      "substitutes": "Any Esplora instance (--esplora), or one's own Bitcoin node",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/witness/ots.ts", "src/cli/witness.ts"]
+    },
+    {
+      "id": "crt-sh",
+      "name": "crt.sh (Sectigo)",
+      "service": "A public search of Certificate Transparency logs",
+      "functions": ["Lists the certificates issued for Purser's own domains, to alert on one from an unknown issuer (npm run domain-check: src/domainCheck/ct.ts)"],
+      "criticality": "optional",
+      "hosts": ["crt.sh"],
+      "data_shared": [{ "level": "Public", "what": "Purser's own domain names; no company or personal data" }],
+      "location": "Sectigo's public service",
+      "contract": "none: a public service, no terms recorded",
+      "substitutes": "Another Certificate Transparency monitor, or the CT logs' own APIs",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["src/domainCheck/ct.ts"]
     }
   ]
 }

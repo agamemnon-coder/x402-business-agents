@@ -26,7 +26,7 @@ import type { DB } from "../db/open.js";
 import { ibanSha } from "../agents/invoice.js";
 import { normaliseAccount, normaliseSupplierVat, type Identifier } from "./identifiers.js";
 import { FRAUD_INTEL_DEFAULT, FRAUD_INTEL_KEY } from "./rule.js";
-import { FraudIntelError } from "./suite.js";
+import { FraudIntelError } from "./errors.js";
 import type { BindingLookup } from "./evaluator.js";
 import type { Category, CheckResult, FraudIntelClient, Match } from "./client.js";
 
