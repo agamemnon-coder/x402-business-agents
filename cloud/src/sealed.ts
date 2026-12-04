@@ -18,6 +18,7 @@
 
 import { secureRandomBytes } from "../../src/crypto/random.js";
 import { fromB64, toB64u } from "./crypto.js";
+import { envelopeKeyId } from "./envelope.js";
 
 const enc = new TextEncoder();
 const V1 = "v1";
@@ -92,8 +93,13 @@ export async function sealWith(ring: SealKeyring, purpose: SealPurpose, plain: s
   return `${V2}.${ring.current.id}.${toB64u(iv)}.${toB64u(ct)}`;
 }
 
-/** Which secret sealed a value: its key id (v2), "v1" for the old format, or null for what is not a sealed value. */
+/**
+ * Which secret sealed a value: its key id (v2), "v1" for the old format, "v3:<kref>" for a value under a company's own
+ * key (./envelope.ts, opened only through ./tenantKeys.ts), or null for what is not a sealed value.
+ */
 export function sealedKeyId(sealed: string): string | null {
+  const v3 = envelopeKeyId(sealed);
+  if (v3) return v3;
   const p = sealed.split(".");
   if (p[0] === V2 && p.length === 4) return p[1]!;
   if (p[0] === V1 && p.length === 3) return V1;
@@ -123,5 +129,6 @@ export async function unsealWith(ring: SealKeyring, purpose: SealPurpose, sealed
     }
     throw fail();
   }
+  if (envelopeKeyId(sealed)) throw new SealError("a value sealed under the company's own key opens only with that key (./tenantKeys.ts openForTenant)");
   throw new SealError("not a sealed value");
 }

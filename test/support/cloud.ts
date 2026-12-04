@@ -10,6 +10,7 @@ import type { EngineApi } from "../../cloud/src/engine/api.js";
 import type { NodeEngineEnv } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { d1Sql, type Sql } from "../../cloud/src/store.js";
+import { useTenantKeys } from "../../cloud/src/tenantKeys.js";
 import { softPasskey } from "../../src/metal/softPasskey.js";
 import { signInChallengeFor } from "../../src/passkey/storedSignature.js";
 import { TRY_DEMO_DEFAULTS, type CompanyDefaults } from "../../src/policy/companyDefaults.js";
@@ -76,6 +77,8 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
     targetActivationHours: 0,
     ...(opts.tryIt ? { tryIt: opts.tryIt } : {}),
   };
+  // A company's own key (cloud/src/tenantKeys.ts): this database, no KMS reached unless a test says which (useTenantKeys).
+  useTenantKeys(sql);
   if (opts.engine) {
     // Loaded on first use: the engine is a large graph, and a cloud test that never asks for it does not pay for it.
     let engines: Promise<(tenantId: string) => EngineApi> | null = null;

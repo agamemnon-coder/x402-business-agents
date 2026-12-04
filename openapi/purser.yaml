@@ -579,6 +579,76 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/security/customer-key":
+    get:
+      operationId: getCustomerKey
+      tags:
+        - Access
+      summary: "The company's own key (Settings, Security, \"Your own key\"): mode (platform, byok or hyok), provider (aws-kms or gcp-kms), the key's ARN or resource name and its 8-character id, state (platform, migrating, enforced), when it was checked and since when it refuses Purser, if it does; which KMS this cloud reaches. Never key material: Purser holds none."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: setCustomerKey
+      tags:
+        - Access
+      summary: "Seal the company's secrets under its own key: { mode: byok | hyok, provider: aws-kms | gcp-kms, key: the key's ARN or Cloud KMS CryptoKey name }. Purser first makes and unwraps a data key under it (bound to the company), then seals every secret it keeps for the company under it, and from then on refuses any value under its own key. A signed-in owner after a fresh passkey assertion, never a key; every owner is told. { mode: platform } once set is refused (byok_downgrade_refused): revoking the key in the KMS is how it ends."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "always: a signed-in owner, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/customer-key/check":
+    post:
+      operationId: checkCustomerKey
+      tags:
+        - Access
+      summary: "Check the company's own key now: Purser makes and unwraps a data key under it. After access was restored in the KMS, this clears \"refuses Purser since\". The answer is the setting, as GET."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/alerts":
     get:
       operationId: getAlertSettings

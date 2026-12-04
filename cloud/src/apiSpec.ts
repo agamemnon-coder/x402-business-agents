@@ -108,6 +108,10 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/invoices/{id}/callback-confirmed": "confirmSupplierCallback",
   "GET /v1/security/settings": "getSecuritySettings",
   "POST /v1/security/settings": "setSecuritySettings",
+  // The company's own key (cloud/src/tenantKeys.ts, 4 Dec).
+  "GET /v1/security/customer-key": "getCustomerKey",
+  "POST /v1/security/customer-key": "setCustomerKey",
+  "POST /v1/security/customer-key/check": "checkCustomerKey",
   "GET /v1/alerts": "getAlertSettings",
   "POST /v1/alerts/targets": "addAlertTarget",
   "DELETE /v1/alerts/targets/{id}": "removeAlertTarget",
