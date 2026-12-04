@@ -16,13 +16,15 @@ export type FindingKind =
   | "classical-asset" | "below-minimum"
   | "classical-key" | "key-over-age" | "key-age-unknown"
   | "tls-no-mlkem" | "tls-unmeasured" | "tls-p256-ca"
-  | "library-advisory" | "library-advisory-unknown" | "library-unpinned";
+  | "library-advisory" | "library-advisory-unknown" | "library-unpinned"
+  | "experimental-asset";
 
 export type ProposalAction =
   | "migrate-algorithm" | "track-outside-party" | "confine-use"
   | "rotate-key" | "measure-key-ages"
   | "add-pq-tls-host" | "ask-partner-for-ml-kem" | "remeasure-tls" | "replace-certificate"
-  | "update-library" | "pin-library" | "check-advisories";
+  | "update-library" | "pin-library" | "check-advisories"
+  | "review-experimental";
 
 export interface Proposal {
   action: ProposalAction;
@@ -122,6 +124,38 @@ function assetFindings(assets: readonly CbomAsset[], cbomSource: string, now: Da
     });
   }
   return out;
+}
+
+// --- Experimental algorithms (shipped, behind the kill switch) ---------------------------------------------------------
+
+/**
+ * An algorithm the CBOM marks experimental (not standardised by NIST, or Purser's own unaudited code): info while the
+ * kill switch keeps it off, medium once someone turns it on, so the person who did sees it named every day.
+ */
+function experimentalFindings(assets: readonly CbomAsset[], cbomSource: string): Finding[] {
+  return assets.filter((a) => a.experimental).map((a): Finding => {
+    const x = a.experimental!;
+    const evidence = [`${cbomSource}: ${a.name} (${a.ref}) is experimental: ${x.why}`, `kill switch ${x.killSwitch}: ${x.enabled ? "listed (or not stated as off), so treated as ON" : "not listed, so off (fail closed)"} (src/config/cryptoAgility.ts, as the CBOM records it)`];
+    return x.enabled
+      ? {
+        id: `experimental-asset:${a.ref}`, kind: "experimental-asset", severity: "medium", subject: a.name,
+        title: `Experimental ${a.name} is turned ON (${x.killSwitch}): confirm it is meant to be`,
+        evidence,
+        proposal: {
+          action: "review-experimental", summary: `Confirm that ${a.name} is meant to be on, or take it off the list`,
+          steps: ["A person confirms the reviewed change that listed it (docs/security/pq-families-research.md says what it adds)", `To turn it off: remove ${x.killSwitch.replace(/^[a-z-]+:/, "")} from the list in src/config/cryptoAgility.ts, or PURSER_CRYPTO_DISABLE=${x.killSwitch} at once`, "It never replaces the standard algorithm beside it: check the suite still carries ML-KEM"],
+        },
+      }
+      : {
+        id: `experimental-asset:${a.ref}`, kind: "experimental-asset", severity: "info", subject: a.name,
+        title: `Experimental ${a.name} is shipped and off (${x.killSwitch} is not listed)`,
+        evidence,
+        proposal: {
+          action: "review-experimental", summary: `Keep ${a.name} off until its standing changes; re-read it then`,
+          steps: ["Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)", "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"],
+        },
+      };
+  });
 }
 
 // --- Keys ------------------------------------------------------------------------------------------------------------
@@ -293,6 +327,7 @@ export interface StewardReport {
 export function computeFindings(facts: StewardFacts, now: Date): Finding[] {
   const all = [
     ...assetFindings(facts.cbom.assets, facts.cbom.source, now),
+    ...experimentalFindings(facts.cbom.assets, facts.cbom.source),
     ...keyFindings(facts.keys, facts.keySources, now),
     ...tlsFindings(facts.tls, now),
     ...libraryFindings(facts.libraries, facts.advisorySource),

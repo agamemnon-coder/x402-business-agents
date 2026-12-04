@@ -13,7 +13,7 @@ const APPROVER: Record<ProposalAction, string> = {
   "migrate-algorithm": APPROVED_BY.pr, "confine-use": APPROVED_BY.pr, "update-library": APPROVED_BY.pr, "pin-library": APPROVED_BY.pr,
   "add-pq-tls-host": APPROVED_BY.pr, "track-outside-party": APPROVED_BY.ownerPartner, "ask-partner-for-ml-kem": APPROVED_BY.ownerPartner,
   "rotate-key": APPROVED_BY.ownerRotates, "measure-key-ages": APPROVED_BY.ownerCommand, "check-advisories": APPROVED_BY.ownerCommand,
-  "remeasure-tls": APPROVED_BY.ownerCommand,
+  "remeasure-tls": APPROVED_BY.ownerCommand, "review-experimental": APPROVED_BY.pr,
   // A certificate chain with a P-256 CA key (pq-hardening-2's TLS check): the host's provider or CA changes it, at the owner's ask.
   "replace-certificate": APPROVED_BY.ownerPartner,
 };
@@ -69,13 +69,14 @@ export interface PqCoverage {
 }
 
 export function pqCoverage(cbom: StewardFacts["cbom"]): PqCoverage {
-  const assets = cbom.assets.map((a) => ({ ref: a.ref, name: a.name, class: pqClassOf(a, cbom.assets) }));
+  // An experimental algorithm the kill switch keeps off protects nothing yet: it is not counted (FrodoKEM, 4 Dec 2026).
+  const assets = cbom.assets.filter((a) => !a.experimental || a.experimental.enabled).map((a) => ({ ref: a.ref, name: a.name, class: pqClassOf(a, cbom.assets) }));
   const n = (c: PqClass) => assets.filter((a) => a.class === c).length;
   const counted = n("pq") + n("hybrid") + n("classical");
   return {
     percent: counted ? Math.round((100 * (n("pq") + n("hybrid"))) / counted) : 0, pq: n("pq"), hybrid: n("hybrid"), classical: n("classical"), counted,
     symmetric: n("symmetric"), source: cbom.source,
-    rule: "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols",
+    rule: "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental algorithm the kill switch keeps off is not counted",
     assets,
   };
 }

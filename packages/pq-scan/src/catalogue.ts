@@ -97,6 +97,12 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     detect: { js: any(new RegExp(`createHash\\(${q}shake256${q}`)), python: any(/hashlib\.shake_256\b/), go: any(/\bsha3\.(?:NewShake256|ShakeSum256)\(/) },
   },
   {
+    name: "SHAKE128", ref: "crypto/algorithm/shake128", oid: "2.16.840.1.101.3.4.2.11",
+    algorithm: { primitive: "hash", parameterSetIdentifier: "256 (variable output)", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
+    quantum: "Not broken by a known quantum attack (an extendable-output function of the SHA-3 family; NIST category 2).",
+    detect: { js: any(new RegExp(`createHash\\(${q}shake128${q}`)), python: any(/hashlib\.shake_128\b/), go: any(/\bsha3\.(?:NewShake128|ShakeSum128)\(/) },
+  },
+  {
     name: "SHA3-256", ref: "crypto/algorithm/sha3-256", oid: "2.16.840.1.101.3.4.2.8",
     algorithm: { primitive: "hash", parameterSetIdentifier: "256", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
     quantum: "Not broken by a known quantum attack: Grover's search leaves about 128 bits against preimages (NIST category 2).",
@@ -385,6 +391,12 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     detect: { js: any(/@noble\/post-quantum\/hybrid(?:\.js)?["']/, /\bml_kem768_x25519\b/) },
   },
   {
+    name: "FrodoKEM-976-SHAKE", ref: "crypto/algorithm/frodokem-976-shake",
+    algorithm: { primitive: "kem", parameterSetIdentifier: "FrodoKEM-976-SHAKE (standard, salted)", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
+    quantum: "Post-quantum, plain (unstructured) lattice LWE: a conservative KEM on other mathematics than ML-KEM's module lattices; standardised by ISO, not by NIST.",
+    detect: { js: any(/\bFRODOKEM_976_SHAKE\b/, lit("FrodoKEM-976-SHAKE")) },
+  },
+  {
     name: "HQC-256", ref: "crypto/algorithm/hqc-256",
     algorithm: { primitive: "kem", parameterSetIdentifier: "HQC-5", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     quantum: "Post-quantum, code-based (quasi-cyclic codes), selected by NIST in March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published.",
@@ -409,4 +421,4 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
 ];
 
 export const PQ_SIGNATURES = new Set(["crypto/algorithm/ml-dsa-44", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s"]);
-export const PQ_KEMS = new Set(["crypto/algorithm/ml-kem-768", "crypto/algorithm/x-wing", "crypto/algorithm/hqc-256"]);
+export const PQ_KEMS = new Set(["crypto/algorithm/ml-kem-768", "crypto/algorithm/x-wing", "crypto/algorithm/hqc-256", "crypto/algorithm/frodokem-976-shake"]);

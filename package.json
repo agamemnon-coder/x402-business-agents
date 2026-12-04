@@ -219,6 +219,7 @@
     "pq:bench": "tsx scripts/pq-bench.ts",
     "pq:timing": "tsx scripts/pq-timing.ts",
     "fraudintel:demo": "tsx scripts/fraudintel-demo.ts",
+    "frodokem-kat": "tsx scripts/frodokem-kat.ts",
     "key-split": "tsx src/cli/keySplit.ts",
     "recovery-drill": "tsx src/cli/recoveryDrill.ts",
     "domain-check": "tsx src/cli/domainCheck.ts",

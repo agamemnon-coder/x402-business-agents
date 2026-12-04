@@ -26,7 +26,7 @@ const PQ_MODULES = new Map<string, string | null>([["/ml-dsa.js", null], ["/slh-
  * (another token in the same file does). Independent of scripts/cbom.ts.
  */
 const TOKENS: [RegExp, (m: RegExpMatchArray) => string | null][] = [
-  [/createHash\("([a-z0-9-]+)"/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512", shake256: "SHAKE256" })[m[1]!] ?? `unknown hash ${m[1]}`],
+  [/createHash\("([a-z0-9-]+)"/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512", shake256: "SHAKE256", shake128: "SHAKE128" })[m[1]!] ?? `unknown hash ${m[1]}`],
   [/"ecdsa-p256-sha256"/g, () => "ECDSA P-256"],
   [/createHmac\("([a-z0-9-]+)"/g, (m) => (m[1] === "sha256" ? "HMAC-SHA-256" : `unknown HMAC ${m[1]}`)],
   [/create(?:Cipheriv|Decipheriv)\("([a-z0-9-]+)"/g, (m) => (m[1] === "aes-256-gcm" ? "AES-256-GCM" : `unknown cipher ${m[1]}`)],
@@ -51,6 +51,7 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string | null][] = [
   // platform's own ML-DSA as the second verifier (src/crypto/pqVerify.ts).
   [/"2\.16\.840\.1\.101\.3\.4\.3\.(17|18|19)"/g, (m) => ({ "17": "ML-DSA-44", "18": "ML-DSA-65", "19": "ML-DSA-87" })[m[1]!]!],
   [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? (PQ_MODULES.has(m[2]!) ? PQ_MODULES.get(m[2]!)! : `unknown post-quantum ${m[2]}`) : m[1] === "curves" ? (m[2] === "/ed25519.js" ? null : `unknown curve module ${m[2]}`) : m[0].includes("@noble/hashes/scrypt") ? "scrypt" : `unknown noble ${m[1]}`)],
+  [/\bFRODOKEM_976_SHAKE\b/g, () => "FrodoKEM-976-SHAKE"],
   [/\bkeccak256\b/g, () => "Keccak-256"],
   // RFC 9497's OPRF over the ristretto255 group (src/fraudintel/voprf.ts): the group's name in the code.
   [/\bristretto255\b/g, () => "VOPRF(ristretto255, SHA-512)"],

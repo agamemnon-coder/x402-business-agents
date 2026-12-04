@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:ab4c9056-a234-5e93-91f9-4e28eb7842b1",
+  "serialNumber": "urn:uuid:d75d91cc-6a8d-5297-beec-2fcc5ebcc05f",
   "version": 1,
   "metadata": {
     "component": {
@@ -714,6 +714,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/crypto/pqenc/frodokem.ts"
+          },
+          {
             "location": "src/crypto/signer/signer.ts"
           },
           {
@@ -728,7 +731,52 @@
         },
         {
           "name": "purser:used-for",
-          "value": "ML-DSA's message representative mu (FIPS 204 Algorithm 7, external mu), computed locally so a KMS signs Purser's FIPS 204 context strings: AWS KMS MessageType EXTERNAL_MU, Cloud KMS Digest.externalMu (src/crypto/signer/)"
+          "value": "ML-DSA's message representative mu (FIPS 204 Algorithm 7, external mu), computed locally so a KMS signs Purser's FIPS 204 context strings: AWS KMS MessageType EXTERNAL_MU, Cloud KMS Digest.externalMu (src/crypto/signer/); FrodoKEM's hashes and noise (G, H, F and the samples' seed expansion; src/crypto/pqenc/frodokem.ts, experimental)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto (OpenSSL)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/shake128",
+      "name": "SHAKE128",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "algorithmFamily": "SHA-3",
+          "parameterSetIdentifier": "256 (variable output)",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 2,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.2.11"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/pqenc/frodokem.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack (FIPS 202 XOF, 128-bit security strength): here a public pseudorandom expansion, not a secret."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "FrodoKEM's public matrix A, generated row by row from SHAKE128(row || seedA) (the SHAKE variants; src/crypto/pqenc/frodokem.ts, experimental and off by default)"
         },
         {
           "name": "purser:implementation",
@@ -1842,6 +1890,62 @@
         {
           "name": "purser:implementation",
           "value": "none shipped (candidates refused: @oqs/liboqs-js 0.15.1, @webpqc/hqc 0.1.0, @lib-q/hqc 0.0.12, hqc 1.0.5; reasons in docs/security/pq-encryption.md)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/frodokem-976-shake",
+      "name": "FrodoKEM-976-SHAKE",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "parameterSetIdentifier": "FrodoKEM-976-SHAKE (standard, salted)",
+          "cryptoFunctions": [
+            "keygen",
+            "encapsulate",
+            "decapsulate"
+          ],
+          "classicalSecurityLevel": 192,
+          "nistQuantumSecurityLevel": 3,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/pqenc/frodokem.ts"
+          },
+          {
+            "location": "src/crypto/pqenc/suites.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, plain (unstructured) LWE: ISO/IEC 18033-2:2006/Amd 2:2026 (5 June 2026), recommended at 976 and 1344 by BSI TR-02102-1 (2026-01) and named by ANSSI (2023) as a conservative option; not a NIST standard. Beside ML-KEM-768, never instead: an attack on ML-KEM's module structure does not reach it, a general LWE break reaches both (docs/security/pq-families-research.md)."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing by default: the second lattice family of the experimental archive suite purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1 (X-Wing AND FrodoKEM-976, the two-family combiner of src/crypto/pqenc/kems.ts), for archives meant to last 10+ years; FrodoKEM-1344-SHAKE is implemented and KAT-tested beside it, in no suite"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "src/crypto/pqenc/frodokem.ts (in this repository: a port of the reference C at PQCrypto-LWEKE e1edeb3a, all 100 counts of the official FrodoKEM-976-SHAKE and -1344-SHAKE KAT files matched; not independently audited)"
+        },
+        {
+          "name": "purser:status",
+          "value": "experimental: an ISO standard, not a NIST one, and Purser's own unaudited port: kept off by the kill switch until a person enables it"
+        },
+        {
+          "name": "purser:kill-switch",
+          "value": "pq-encryption-suite:purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1 (not listed: off; src/config/cryptoAgility.ts)"
         }
       ]
     },
@@ -3103,6 +3207,7 @@
         "crypto/algorithm/sha-384",
         "crypto/algorithm/sha-512",
         "crypto/algorithm/shake256",
+        "crypto/algorithm/shake128",
         "crypto/algorithm/sha3-256",
         "crypto/algorithm/sha3-512",
         "crypto/algorithm/sha-1",
@@ -3119,6 +3224,7 @@
         "crypto/algorithm/x-wing",
         "crypto/algorithm/voprf-ristretto255-sha512",
         "crypto/algorithm/hqc-256",
+        "crypto/algorithm/frodokem-976-shake",
         "crypto/algorithm/ecdsa-p256",
         "crypto/algorithm/ecdh-p256",
         "crypto/algorithm/rsa",

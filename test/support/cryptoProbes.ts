@@ -27,7 +27,7 @@ import { kekRefId, openEnvelope, sealEnvelope, type TenantKek } from "../../clou
 import type { Kek, KekContext } from "../../src/crypto/kek/kek.js";
 import { generateRecipient } from "../../src/crypto/pqenc/keys.js";
 import { openWithLocalKey, openWithRecipient, sealToRecipient, sealWithLocalKey } from "../../src/crypto/pqenc/envelope.js";
-import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, resolveSuite } from "../../src/crypto/pqenc/suites.js";
+import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, SUITE_X_WING_FRODO, resolveSuite } from "../../src/crypto/pqenc/suites.js";
 import { issueAttestation, verifyAttestation } from "../../src/ap2/attestation.js";
 import { publicKeyOf } from "../../src/ap2/sign.js";
 import { newHybridKeyText } from "../../src/policy/agentIdentity.js";
@@ -298,6 +298,8 @@ export const PROBES: Probe[] = [
   // Threshold ML-DSA (src/crypto/threshold/mlDsa.ts): a research prototype, known and left off the committed list.
   ...([44, 65, 87] as const).map((level) => ({ scheme: `threshold-signature:${THRESHOLD_SCHEME_IDS[level]}` as const, where: "src/crypto/threshold/mlDsa.ts (threshold ML-DSA key generation, without the prototype's acknowledgement)", genuine: false, committedOff: true as const, run: threshold(level) })),
   { scheme: `pq-channel-suite:${CHANNEL_SUITE}`, where: "src/approve/pqchannel/ratchet.ts (the approval channel to the app, opened and used)", genuine: true, run: pqChannel },
+  // Experimental (FrodoKEM, ISO not NIST): known, off as committed, refused naming the switch.
+  { scheme: `pq-encryption-suite:${SUITE_X_WING_FRODO}`, where: "src/crypto/pqenc/ (the experimental X-Wing + FrodoKEM-976 suite)", genuine: false, committedOff: true, run: pqenc(SUITE_X_WING_FRODO) },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */

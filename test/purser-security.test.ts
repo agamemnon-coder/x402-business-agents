@@ -204,8 +204,10 @@ describe("the Crypto Steward as sensors", () => {
   // with ML-DSA-65 (its steward rule), and the SEV-SNP verifier's ECDSA P-384 and RSASSA-PSS are classical.
   it("post-quantum coverage of the repository's CBOM: 6 post-quantum and 4 hybrid of 17 public-key assets (59%)", () => {
     const cov = JSON.parse(readFileSync(RECORD, "utf8")).pq_coverage as ReturnType<typeof pqCoverage>;
-    // psi-fraud-intel's VOPRF(ristretto255, SHA-512) is CycloneDX primitive "other": outside the public-key count, as the rule says.
-    expect(cov).toMatchObject({ percent: 59, pq: 6, hybrid: 4, classical: 7, counted: 17, symmetric: 17 });
+    // 4 Dec: SHAKE128 (FrodoKEM's matrix A) is a 17th symmetric asset; FrodoKEM itself, experimental and off, is not counted.
+    // and psi-fraud-intel's VOPRF(ristretto255, SHA-512), CycloneDX primitive "other", is outside the public-key count too.
+    expect(cov).toMatchObject({ percent: 59, pq: 6, hybrid: 4, classical: 7, counted: 17, symmetric: 18 });
+    expect(cov.assets.map((a) => a.name)).not.toContain("FrodoKEM-976-SHAKE");
     const cls = Object.fromEntries(cov.assets.map((a) => [a.name, a.class]));
     expect(cls).toMatchObject({ "ML-DSA-65": "pq", "SLH-DSA-SHA2-192s": "pq", Ed25519: "hybrid", "ECDSA P-256": "classical", "SHA-256": "symmetric" });
     const ed = { ref: "crypto/algorithm/ed25519", name: "Ed25519", assetType: "algorithm" as const, primitive: "signature", classicalBits: 128, quantumCategory: 0, kexGroups: [], occurrences: 3 };
