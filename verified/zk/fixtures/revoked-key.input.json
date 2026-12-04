@@ -1,0 +1,102 @@
+{
+ "salt": "79b116cd09f70c4814e38eadcb76e011f076bf81262adab8820c71375a26797b",
+ "guard": {
+  "terms": "{\"amount\":\"2400.00\",\"currency\":\"EUR\",\"expires_at\":\"2026-12-04T11:00:00Z\",\"invoice_no\":\"BTX-2026-118\",\"kind\":\"invoice_payment\",\"proposal_id\":\"P-0042\",\"schema\":\"kit11.approval-terms/v1\",\"transfer_request_id\":\"r-try-btx-2026-118\",\"vendor\":\"Bergtex Textil GmbH\"}",
+  "status": "APPROVED",
+  "column_sha256": "5e7789c37e3b225103afd6a1e2fd50c5d0b67f7ad33089f11fe3bddfd39c6968",
+  "column_expires_at_ms": 1796382000000,
+  "approval": {
+   "approved": true,
+   "approved_sha256": "5e7789c37e3b225103afd6a1e2fd50c5d0b67f7ad33089f11fe3bddfd39c6968",
+   "method": "passkey",
+   "approved_at_ms": 1796376600000,
+   "people_named": 1,
+   "keys": [
+    1
+   ],
+   "within": null
+  },
+  "sigs": [
+   {
+    "leg": "es",
+    "key": 1,
+    "message": "345a91f86eec801b3eac813ee77e03f3b0e55d8bd98832eb474ba86ecb15f09d"
+   }
+  ],
+  "keys": [
+   {
+    "id": 1,
+    "person": 1,
+    "sealed": true,
+    "active": true
+   }
+  ],
+  "log": {
+   "on": true,
+   "consistent": true,
+   "entries": [
+    {
+     "ev": "enrol",
+     "key": 1,
+     "ty": "classical",
+     "endorsed": true
+    },
+    {
+     "ev": "revoke",
+     "key": 1
+    }
+   ],
+   "cooled": []
+  },
+  "cosigs": [
+   {
+    "notary": 0,
+    "terms_sha256": "5e7789c37e3b225103afd6a1e2fd50c5d0b67f7ad33089f11fe3bddfd39c6968",
+    "valid": true
+   }
+  ],
+  "payee": {
+   "state": "established"
+  },
+  "bill": "21a4b43fd5b55ac262c3e38f73ec1907e482c3a350be20a205b851d8c141c402",
+  "ledger": [],
+  "clock": {
+   "now_ms": 1796378400000,
+   "floor_ms": 1796378340000,
+   "ceiling_ms": 1796378460000,
+   "fresh": true
+  },
+  "audit_chain_intact": true,
+  "checkpoint_ok": true,
+  "policy": {
+   "secure_time_required": true,
+   "cancel_window_ms": 600000,
+   "four_eyes": false,
+   "pq_leg_required": false,
+   "small_amount_cents": 100,
+   "notary": {
+    "currency": "EUR",
+    "stands": true,
+    "tiers": [
+     {
+      "above_cents": 100000,
+      "k": 1,
+      "from": [
+       0,
+       1
+      ]
+     },
+     {
+      "above_cents": 1000000,
+      "k": 2,
+      "from": [
+       0,
+       1,
+       2
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

@@ -13,7 +13,9 @@
 #            (sdk/python/build-requirements.txt); since 4 December the ledger witness on the owner's server
 #            (witness-server/package-lock.json) and the post-quantum scanner's build tool
 #            (packages/pq-scan/package-lock.json), and the Purser Key's firmware workspace (core, app and emulator:
-#            hardware/purser-key/firmware/Cargo.lock) and its flash-size probe (size-probe/Cargo.lock). Reported to code scanning, never blocking: none of it ships or runs in
+#            hardware/purser-key/firmware/Cargo.lock) and its flash-size probe (size-probe/Cargo.lock); the MPC-TLS prototype
+#            (mpctls/Cargo.lock) and the verified guard core and its zero-knowledge proof (verified/*/Cargo.lock), research
+#            builds off the payment path whose WebAssembly is committed. Reported to code scanning, never blocking: none of it ships or runs in
 #            the payment path. Each such finding has an OpenVEX statement in docs/security/vex/ (see its README).
 # test/dependency-scanning.test.ts finds the lockfiles on disk and holds this list to all of them.
 # The scanner action is google/osv-scanner-action pinned by commit, with osv-scanner 2.7.1 inside its image.
@@ -92,6 +94,13 @@ jobs:
             --lockfile=packages/pq-scan/package-lock.json
             --lockfile=hardware/purser-key/firmware/Cargo.lock
             --lockfile=hardware/purser-key/firmware/size-probe/Cargo.lock
+            --lockfile=mpctls/Cargo.lock
+            --lockfile=verified/guard-core/Cargo.lock
+            --lockfile=verified/guard-wasm/Cargo.lock
+            --lockfile=verified/zk/host/Cargo.lock
+            --lockfile=verified/zk/methods/guest/Cargo.lock
+            --lockfile=verified/zk/statement/Cargo.lock
+            --lockfile=verified/zk/verify-wasm/Cargo.lock
       # osv-scanner exits non-zero both on findings and on a failed scan; a failed scan writes no SARIF.
       - name: Both scans completed
         run: |

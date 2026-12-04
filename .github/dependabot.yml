@@ -190,3 +190,73 @@ updates:
     groups:
       libcrux-ml-dsa-wasm:
         patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /mpctls
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      mpc-tls:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/guard-core
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      verified-guard-core:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/guard-wasm
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      verified-guard-wasm:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/zk/host
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      zk-host:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/zk/methods/guest
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      zk-guest:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/zk/statement
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      zk-statement:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /verified/zk/verify-wasm
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      zk-verify-wasm:
+        patterns: ["*"]

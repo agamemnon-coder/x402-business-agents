@@ -1,0 +1,13 @@
+[package]
+name = "purser-guard-io"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+publish = false
+license = "MIT"
+description = "The JSON input and output of Purser's verified guard core, shared by its WebAssembly build and the zkVM guest"
+
+[dependencies]
+purser-guard-core = { path = "../guard-core" }
+serde = { version = "=1.0.228", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "=1.0.145", default-features = false, features = ["alloc"] }

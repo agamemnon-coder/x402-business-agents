@@ -121,6 +121,9 @@
       "fhe-scheme": [
         "purser.fhe/bfv-n16384-q410-t65537/v1"
       ],
+      "mpc-tls-proof": [
+        "purser.mpctls/tlsn-0.1.0-beta.1/tls12-p256-aes128gcm+notary-p256/v0"
+      ],
       "notary-link": [
         "purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"
       ],
@@ -186,6 +189,9 @@
       ],
       "fhe-scheme": [
         "purser.fhe/bfv-n16384-q410-t65537/v1"
+      ],
+      "mpc-tls-proof": [
+        "purser.mpctls/tlsn-0.1.0-beta.1/tls12-p256-aes128gcm+notary-p256/v0"
       ],
       "notary-link": [
         "purser.notary-link/x-wing+ed25519+ml-dsa-65/v1"

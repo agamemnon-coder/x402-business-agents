@@ -1,0 +1,36 @@
+[package]
+name = "purser-guard-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+publish = false
+license = "MIT"
+description = "The pure decision of Purser's execution guard (beginExecution, hashFirst) as a no_std Rust core, model-checked with Kani"
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = []
+# Mutations: each removes exactly one control, so `cargo kani --features mut_*` must FAIL the harness that names it
+# (docs/security/verified-core.md, "Each proof fails without its control"). Never in a real build.
+mut_no_hash = []
+mut_no_signature = []
+mut_no_revocation = []
+mut_no_bill = []
+mut_no_policy_exempt = []
+
+[dependencies]
+# SHA-256 of the canonical terms and of the approval challenge; no_std, pinned exactly.
+sha2 = { version = "=0.10.9", default-features = false }
+
+[dev-dependencies]
+serde_json = { version = "=1.0.145" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[profile.release]
+opt-level = 3
+debug = false
+panic = "abort"

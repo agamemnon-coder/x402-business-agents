@@ -1,0 +1,23 @@
+[package]
+name = "purser-guard-wasm"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+publish = false
+license = "MIT"
+description = "Purser's verified guard core as WebAssembly, for the differential tests in Node (test/verified-guard-core.test.ts)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+purser-guard-io = { path = "../guard-io" }
+serde_json = { version = "=1.0.145", default-features = false, features = ["alloc"] }
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
+debug = false

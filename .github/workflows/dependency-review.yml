@@ -20,7 +20,10 @@
 # pq-key-host/, hardware/purser-key/firmware/): Unicode-3.0 (unicode-ident, "(MIT OR Apache-2.0) AND Unicode-3.0", the
 # Unicode data tables under syn and proc-macro2; OSI-approved and permissive, a notice only) and Apache-2.0 WITH
 # LLVM-exception (target-lexicon, under tss-esapi-sys in the pq-key-host; Apache-2.0 with an exception that only waives
-# the attribution duty for compiled output). Both are as permissive as what the list already holds.
+# the attribution duty for compiled output). Both are as permissive as what the list already holds. Since 4 December,
+# for mpctls/Cargo.lock (the MPC-TLS prototype, docs/security/mpc-tls.md), three crates by name, not their licences:
+# webpki-roots and webpki-root-certs (CDLA-Permissive-2.0: Mozilla's root certificates as data) and foldhash (Zlib,
+# in the demo only). Both licences are permissive; they are allowed for these crates alone.
 name: dependency-review
 on:
   pull_request:
@@ -55,7 +58,8 @@ jobs:
             CC-BY-4.0, Unicode-3.0, Apache-2.0 WITH LLVM-exception
           allow-dependencies-licenses: >-
             pkg:npm/n8n-workflow, pkg:npm/%40n8n/constants, pkg:npm/%40n8n/errors, pkg:npm/%40n8n/expression-runtime,
-            pkg:npm/%40n8n/tournament, pkg:npm/%40n8n/utils
+            pkg:npm/%40n8n/tournament, pkg:npm/%40n8n/utils,
+            pkg:cargo/webpki-roots, pkg:cargo/webpki-root-certs, pkg:cargo/foldhash
           show-openssf-scorecard: true
           warn-on-openssf-scorecard-level: 3
           comment-summary-in-pr: on-failure

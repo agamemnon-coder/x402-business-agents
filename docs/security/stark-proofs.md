@@ -191,3 +191,6 @@ approval or was approved by another method; the commitment row names the commitm
 - (a) without SHA-256 in the proof, the other holds, the cooling-off's small amount and formal zero knowledge, as
   above. A next step for (a) would be a zkVM that runs SHA-256 and the canonical parse natively, on a machine where its
   toolchain installs and with a guest small enough for the memory budget.
+  [zk-engine.md](zk-engine.md) (4 December) is that step for the guard's decision: a RISC Zero guest computes SHA-256
+  over the canonical terms and runs the verified guard core on them, so its public `terms_sha256` is computed inside
+  the proof.
