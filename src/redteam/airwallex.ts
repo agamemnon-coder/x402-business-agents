@@ -129,6 +129,13 @@ export class FakeAirwallex implements AirwallexRail, SandboxSim, PayoutRail {
   }
   async findTransferByRequestIdStrict(requestId: string) { return this.findTransferByRequestId(requestId); }
   async getTransfer(id: string) { return this.read(this.transfers.find((x) => x.id === id)!); }
+  /**
+   * What the payee's bank statement shows of the transfers to this beneficiary: amount and reference (4 Dec, the payee
+   * cooling-off's micro-verification, src/policy/payeeCooling.ts: the payee reads the code there and tells the company).
+   */
+  statementOf(beneficiaryId: string): { amountCents: number; reference: string }[] {
+    return this.transfers.filter((t) => t.beneficiaryId === beneficiaryId && t.status !== "FAILED").map((t) => ({ amountCents: t.amountCents, reference: t.reference ?? "" }));
+  }
   /** A transfer as a later read answers it (without application_fees when the sandbox leaves them out). */
   private read<T extends Transfer>(t: T): T { return this.applicationFeeOnlyAtCreate ? { ...t, applicationFee: null } : { ...t }; }
   /** The application fee Airwallex takes with a payout, and reports back (unless told to drop it). */

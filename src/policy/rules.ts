@@ -20,6 +20,7 @@ import { COOLDOWN_CHOICES, COOLDOWN_KEY } from "./cooldownRule.js";
 import { PAYEE_CHECK_AGE_CHOICES, PAYEE_CHECK_AGE_DEFAULT, PAYEE_CHECK_AGE_KEY } from "./payeeCheckRule.js";
 import { aaguidListProblem } from "./deviceBoundWords.js";
 import { STRUCTURING_HOURS_CHOICES, STRUCTURING_HOURS_DEFAULT, STRUCTURING_KEY } from "./structuringRule.js";
+import { COOLING_HOURS_CHOICES, COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY, SECOND_CHANNEL_KEY, SECURE_TIME_MAX_AGE, SECURE_TIME_MAX_AGE_CHOICES, SECURE_TIME_REQUIRED } from "./paymentControlsRule.js";
 
 /** The secure defaults of the first-payment and new-payee rules (30 Nov, security review finding 2). */
 export const FIRST_PAYMENT_EUR = "250.00";
@@ -30,7 +31,8 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | "approval.policy_sod_eur" | "treasury.fx_threshold_eur"
   | "approval.anomaly_multiple" | "approval.anomaly_history" | "approval.anomaly_first_eur" | "approval.anomaly_new_payee_eur" | `task_mandate.${string}`
   | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids"
-  | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY;
+  | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY
+  | typeof SECURE_TIME_REQUIRED | typeof SECURE_TIME_MAX_AGE | typeof SECOND_CHANNEL_KEY | typeof COOLING_HOURS_KEY | typeof COOLING_SMALL_KEY | typeof MICRO_VERIFY_KEY;
 
 export interface Rule {
   key: PolicyKey;
@@ -217,6 +219,19 @@ export const SOD_RULE: Rule = {
 };
 
 /**
+ * The payment controls of 4 Dec (docs/security/payment-controls.md): secure time, the second channel for large payments
+ * and the payee cooling-off. Each is shown once set, like the SoD rule, so a policy that never set one keeps its hash.
+ */
+export const PAYMENT_CONTROL_RULES: Rule[] = [
+  { key: SECURE_TIME_REQUIRED, label: "Nothing runs without a time a quorum of Roughtime servers agreed on (secure time)", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
+  { key: SECURE_TIME_MAX_AGE, label: "Secure time: a measurement counts for this many seconds", unit: "", kind: "choice", choices: [...SECURE_TIME_MAX_AGE_CHOICES], fallback: "600" },
+  { key: SECOND_CHANNEL_KEY, label: "Payments at or above this also need a confirmation on a second device or by a second approver", unit: "EUR", kind: "optional_money", min: 0, max: MAX_FLOOR, fallback: "" },
+  { key: COOLING_HOURS_KEY, label: "A new or changed payee account waits this many hours before a payment above the small amount", unit: "", kind: "choice", choices: [...COOLING_HOURS_CHOICES], fallback: "0" },
+  { key: COOLING_SMALL_KEY, label: "What a payee account still cooling off may be paid", unit: "EUR", kind: "money", min: 0, max: 1000, fallback: "0.00" },
+  { key: MICRO_VERIFY_KEY, label: "A new or changed payee account also needs the one-cent verification code confirmed", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
+];
+
+/**
  * The Treasury advisor's FX threshold (src/treasury/fxCore.ts): a forecast shortfall worth at least this in EUR gets a
  * suggested conversion, filed for the CFO's passkey. Empty: none is suggested. Shown once set, like the SoD rule.
  */
@@ -243,6 +258,8 @@ export function ruleFor(db: DB, key: string): Rule | undefined {
   if (key.startsWith("pay_from.")) return payFromRule(db, key) ?? undefined;
   if (key === SOD_RULE.key) return SOD_RULE;
   if (key === FX_THRESHOLD_RULE.key) return FX_THRESHOLD_RULE;
+  const control = PAYMENT_CONTROL_RULES.find((r) => r.key === key);
+  if (control) return control;
   return payoutRule(key) ?? rules(db).find((r) => r.key === key);
 }
 
@@ -274,7 +291,8 @@ export function rules(db: DB): Rule[] {
   // Which legal entity each agent may pay from: one rule per entity and agent, once the company holds entities.
   const sod = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(SOD_RULE.key) ? [SOD_RULE] : [];
   const fx = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(FX_THRESHOLD_RULE.key) ? [FX_THRESHOLD_RULE] : [];
-  return [...STATIC, ...payoutRules(db), ...pauseRules(db), ...outside, ...tasks, ...payees, ...airi, ...platform, ...alone, ...payFromRules(db), ...sod, ...fx];
+  const controls = PAYMENT_CONTROL_RULES.filter((r) => db.prepare("SELECT 1 FROM settings WHERE key = ?").get(r.key));
+  return [...STATIC, ...payoutRules(db), ...pauseRules(db), ...outside, ...tasks, ...payees, ...airi, ...platform, ...alone, ...payFromRules(db), ...sod, ...fx, ...controls];
 }
 
 /**

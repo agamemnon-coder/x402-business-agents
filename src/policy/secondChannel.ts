@@ -1,0 +1,390 @@
+// A second channel for large payments (4 Dec). The passkey approval proves the CFO's device signed the exact terms; it
+// does not prove the CFO saw those terms, because the page that asked for the signature ran a script the relay served.
+// A relay or Cloudflare account that serves a swapped script can show one payment and get the passkey to sign another.
+// Above a per-company threshold (approval.second_channel_eur; empty: off), the execution guard now also asks for a
+// confirmation over a channel that page does not control:
+//
+//   (a) device   a second registered device (Web Push today, the native app later) gets a signed notice of the same
+//                terms and their hash; the CFO confirms on that device with a second passkey assertion. Its credential
+//                is not the one that approved: a credential that signed the approval never confirms it.
+//   (b) person   a second approver (four eyes, where the company has one) confirms with their own passkey: another
+//                person than every approver named, and another credential.
+//
+// What the confirmation signs (scheme v1): challenge = base64url(SHA-256("purser/confirm/v1" || terms_sha256 || nonce)),
+// the 32 bytes of the terms hash and a fresh 32-byte nonce Purser issued for this proposal, used once and good for 15
+// minutes on the secure clock (src/time/secureClock.ts). Under its own tag, so no approval or sign-in assertion is ever a
+// confirmation, and no confirmation ever an approval. The execution guard (src/policy/approvals.ts beginExecution)
+// re-verifies the stored assertion against the challenge it recomputes from the terms hash and nonce, with the key as
+// pinned at registration, before any transfer: one cent changed after the confirmation, and it no longer matches.
+//
+// What this does not do: a person who holds both the CFO's phone and the second device unlocked can still confirm both.
+
+import { createHash, randomBytes } from "node:crypto";
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
+import { ed25519 } from "@noble/curves/ed25519.js";
+import { z } from "zod";
+import { audit, type Actor } from "../audit/log.js";
+import type { DB } from "../db/open.js";
+import { toCents } from "../lib/money.js";
+import { personName } from "../lib/personName.js";
+import { termsHash, type Terms } from "../lib/terms.js";
+import { passkeyById } from "../passkey/ledger.js";
+import { enrolmentSealKey, sealOf, sealRefusal } from "../passkey/seal.js";
+import { assertionSha256, verifyStoredSignature, type PinnedKey } from "../passkey/storedSignature.js";
+import { secureTimes } from "../time/secureClock.js";
+import { BATCH_KIND } from "./batchLines.js";
+import { signedBatchOf } from "./cooldown.js";
+import { fxConversionEur, supplierPaymentEur } from "./fourEyes.js";
+import { paymentOf, PAYMENT_KINDS } from "./paymentOf.js";
+import { SECOND_CHANNEL_KEY } from "./paymentControlsRule.js";
+
+export { SECOND_CHANNEL_KEY };
+export const CONFIRM_TAG = "purser/confirm/v1";
+export const CONFIRM_TTL_MS = 15 * 60_000;
+/** How every refusal for want of a second confirmation begins. */
+export const SECOND_CHANNEL_REFUSED = "second channel";
+
+export const SECOND_CHANNEL_TABLES = `
+CREATE TABLE IF NOT EXISTS second_channel_devices (
+  credential_id TEXT PRIMARY KEY,
+  person TEXT NOT NULL,
+  label TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  rp_id TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  push_json TEXT,
+  enrolled_at TEXT NOT NULL,
+  seal TEXT,
+  status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'REVOKED'))
+);
+CREATE TABLE IF NOT EXISTS second_channel_challenges (
+  nonce TEXT PRIMARY KEY,
+  proposal_id TEXT NOT NULL,
+  terms_sha256 TEXT NOT NULL,
+  channel TEXT NOT NULL CHECK (channel IN ('device', 'person')),
+  issued_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('OPEN', 'USED'))
+);
+CREATE TABLE IF NOT EXISTS second_channel_confirmations (
+  nonce TEXT PRIMARY KEY,
+  proposal_id TEXT NOT NULL,
+  terms_sha256 TEXT NOT NULL,
+  channel TEXT NOT NULL CHECK (channel IN ('device', 'person')),
+  credential_id TEXT NOT NULL,
+  person TEXT NOT NULL,
+  assertion_sha256 TEXT NOT NULL UNIQUE,
+  assertion_json TEXT NOT NULL,
+  verified_at TEXT NOT NULL
+);`;
+export function ensureSecondChannelTables(db: DB): void { db.exec(SECOND_CHANNEL_TABLES); }
+
+export type Channel = "device" | "person";
+
+const HEX64 = /^[0-9a-f]{64}$/;
+const setting = (db: DB, key: string): string => {
+  try { return (db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined)?.value ?? ""; } catch { return ""; }
+};
+
+/** What a second channel signs for these terms and this nonce (scheme v1). */
+export function confirmationChallenge(termsSha256: string, nonceHex: string): string {
+  if (!HEX64.test(termsSha256) || !HEX64.test(nonceHex)) throw new Error("a terms hash and a nonce are 64 lowercase hex characters each");
+  return createHash("sha256").update(CONFIRM_TAG).update(Buffer.from(termsSha256, "hex")).update(Buffer.from(nonceHex, "hex")).digest("base64url");
+}
+
+// --- which payments need it ----------------------------------------------------------------------------------------
+
+/** One payment's value in euro cents for the threshold, or null when its terms state none (which counts as over). */
+function eurCents(kind: string, t: Record<string, unknown>): number | null {
+  const money = (v: unknown) => (typeof v === "string" && /^\d+\.\d{2}$/.test(v) ? toCents(v) : null);
+  if (kind === "invoice_payment" || kind === "supplier_payment") {
+    const v = supplierPaymentEur(JSON.stringify(t));
+    return v === null ? null : toCents(v);
+  }
+  if (kind === "bank_file_payment") return money(t.amount);
+  if (kind === "mcp_firewall_call") return t.currency === "EUR" ? money(t.amount) : null;
+  if (kind === "fx_conversion") {
+    const v = fxConversionEur(JSON.stringify(t));
+    return v === null ? null : toCents(v);
+  }
+  return null;
+}
+
+/** The threshold in cents, or null when the company has none (off). */
+export function secondChannelThreshold(db: DB): number | null {
+  const v = setting(db, SECOND_CHANNEL_KEY);
+  return /^\d{1,12}\.\d{2}$/.test(v) ? toCents(v) : null;
+}
+
+/** Whether these signed terms need a second confirmation under the company's threshold (at or above it). */
+export function secondChannelNeeded(db: DB, p: { kind: string; terms_json: string }): boolean {
+  const threshold = secondChannelThreshold(db);
+  if (threshold === null) return false;
+  let t: Record<string, unknown>;
+  try { t = JSON.parse(p.terms_json) as Record<string, unknown>; } catch { return true; }
+  // The kind the hash covers, not the column beside it.
+  const kind = typeof t.kind === "string" ? t.kind : p.kind;
+  if (kind === BATCH_KIND) {
+    const lines = Array.isArray(t.lines) ? (t.lines as { kind?: unknown; terms?: Record<string, unknown> }[]) : [];
+    let sum = 0;
+    for (const l of lines) {
+      const c = eurCents(String(l.kind), l.terms ?? {});
+      if (c === null) return true;
+      sum += c;
+    }
+    return sum >= threshold;
+  }
+  if (kind === "mcp_firewall_call" && t.action !== "money_out") return false;
+  if (!PAYMENT_KINDS.has(kind) && kind !== "fx_conversion") return false;
+  const c = eurCents(kind, kind === "fx_conversion" ? t : (paymentOf(kind, t) ?? t));
+  return c === null || c >= threshold;
+}
+
+// --- the second device ---------------------------------------------------------------------------------------------
+
+const PushSchema = z.object({ endpoint: z.string().url().startsWith("https://").max(1024), keys: z.object({ p256dh: z.string().regex(/^[A-Za-z0-9_-]{80,100}$/), auth: z.string().regex(/^[A-Za-z0-9_-]{20,24}$/) }) });
+const DeviceSchema = z.object({
+  credentialId: z.string().regex(/^[A-Za-z0-9_-]{16,1024}$/),
+  person: z.string().min(1).max(120),
+  label: z.string().min(1).max(120),
+  publicKey: z.string().regex(/^[A-Za-z0-9_-]{40,4096}$/),
+  rpId: z.string().min(1).max(253),
+  origin: z.string().url().startsWith("https://"),
+  push: PushSchema.nullable(),
+});
+
+interface DeviceRow { credential_id: string; person: string; label: string; public_key: string; rp_id: string; origin: string; push_json: string | null; enrolled_at: string; seal: string | null; status: string }
+const sealFields = (d: Pick<DeviceRow, "credential_id" | "public_key" | "rp_id" | "origin" | "label" | "enrolled_at">) => ({ credential_id: d.credential_id, public_key: d.public_key, rp_id: d.rp_id, origin: d.origin, label: `second-channel:${d.label}`, enrolled_at: d.enrolled_at });
+
+/**
+ * Registers a second device's passkey (its credential, as its own enrolment ceremony pinned it) and its Web Push
+ * subscription. Only a person does this, and the credential is no passkey or security key the ledger already holds: a
+ * key that approves never also confirms. Sealed like a passkey (src/passkey/seal.ts) when a seal key is configured.
+ */
+export function registerSecondDevice(db: DB, input: unknown, actor: Actor, now = new Date()): DeviceRow {
+  if (actor !== "human") throw new Error("only a person registers a second device; an agent or a tool never does");
+  const d = DeviceSchema.parse(input);
+  ensureSecondChannelTables(db);
+  if (passkeyById(db, d.credentialId)) throw new Error("this credential is a passkey that approves payments; a second device confirms with a credential of its own");
+  try {
+    if (db.prepare("SELECT 1 FROM security_keys WHERE credential_id = ?").get(d.credentialId)) throw new Error("this credential is a security key that approves payments; a second device confirms with a credential of its own");
+  } catch (e) { if ((e as Error).message.startsWith("this credential")) throw e; }
+  const row: DeviceRow = { credential_id: d.credentialId, person: personName(d.person), label: d.label, public_key: d.publicKey, rp_id: d.rpId, origin: d.origin, push_json: d.push ? JSON.stringify(d.push) : null, enrolled_at: now.toISOString(), seal: null, status: "ACTIVE" };
+  const key = enrolmentSealKey();
+  if (key) row.seal = sealOf(key, sealFields(row));
+  db.transaction(() => {
+    db.prepare("INSERT INTO second_channel_devices (credential_id, person, label, public_key, rp_id, origin, push_json, enrolled_at, seal, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')")
+      .run(row.credential_id, row.person, row.label, row.public_key, row.rp_id, row.origin, row.push_json, row.enrolled_at, row.seal);
+    audit(db, "human", "second_channel.device_registered", row.credential_id.slice(0, 16), { person: row.person, label: row.label, push: row.push_json !== null }, now);
+  }).immediate();
+  return row;
+}
+
+export function revokeSecondDevice(db: DB, credentialId: string, actor: Actor, now = new Date()): void {
+  if (actor !== "human") throw new Error("only a person revokes a second device");
+  ensureSecondChannelTables(db);
+  db.transaction(() => {
+    db.prepare("UPDATE second_channel_devices SET status = 'REVOKED' WHERE credential_id = ?").run(credentialId);
+    audit(db, "human", "second_channel.device_revoked", credentialId.slice(0, 16), {}, now);
+  }).immediate();
+}
+
+/** A device row that may confirm: active (when `live`), and sealed when sealing is on. */
+function deviceKey(db: DB, credentialId: string, live: boolean): (PinnedKey & { person: string }) | string {
+  ensureSecondChannelTables(db);
+  const d = db.prepare("SELECT * FROM second_channel_devices WHERE credential_id = ?").get(credentialId) as DeviceRow | undefined;
+  if (!d) return "the confirming credential is not a registered second device";
+  if (live && d.status !== "ACTIVE") return "the second device that confirmed was revoked before the payment began";
+  const key = enrolmentSealKey();
+  if (key && d.seal !== sealOf(key, sealFields(d))) return "the second device's registration seal is missing or does not match";
+  return { credential_id: d.credential_id, public_key: d.public_key, rp_id: d.rp_id, origin: d.origin, person: d.person };
+}
+
+// --- who already signed --------------------------------------------------------------------------------------------
+
+/** Every credential that signed this proposal's approval (passkeys and security keys), and the people the approval names. */
+function approvalSigners(db: DB, proposalId: string): { credentials: Set<string>; people: Set<string> } {
+  const credentials = new Set<string>();
+  for (const table of ["passkey_assertions", "security_key_assertions", "second_factors"]) {
+    try {
+      for (const r of db.prepare(`SELECT credential_id FROM ${table} WHERE proposal_id = ?`).all(proposalId) as { credential_id: string }[]) credentials.add(r.credential_id);
+    } catch { /* no such table here */ }
+  }
+  const a = db.prepare("SELECT approver FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(proposalId) as { approver: string } | undefined;
+  const people = new Set((a?.approver ?? "").split(" + ").filter(Boolean).map((x) => personName(x)));
+  try {
+    for (const r of db.prepare("SELECT approver FROM cosignatures WHERE proposal_id = ?").all(proposalId) as { approver: string }[]) people.add(personName(r.approver));
+  } catch { /* no cosignatures here */ }
+  return { credentials, people };
+}
+
+/** The proposal whose confirmation counts for this one: a line of a signed batch is confirmed with its batch. */
+const confirmedAs = (db: DB, proposalId: string): string => signedBatchOf(db, proposalId) ?? proposalId;
+
+// --- opening a challenge and the signed notice ---------------------------------------------------------------------
+
+export interface OpenedChallenge { proposal_id: string; terms_sha256: string; nonce: string; challenge: string; channel: Channel; expires_at: string }
+
+/** A fresh nonce for an approved proposal that needs a second confirmation; each one is used once. */
+export function openSecondChannel(db: DB, proposalId: string, channel: Channel, now = new Date(), nonce: Buffer = randomBytes(32)): OpenedChallenge {
+  ensureSecondChannelTables(db);
+  const p = db.prepare("SELECT proposal_id, kind, terms_json, terms_sha256, status FROM proposals WHERE proposal_id = ?").get(proposalId) as { proposal_id: string; kind: string; terms_json: string; terms_sha256: string; status: string } | undefined;
+  if (!p) throw new Error(`no proposal ${proposalId}`);
+  if (p.status !== "APPROVED") throw new Error(`${proposalId} is ${p.status}; a second confirmation is asked for an approved payment`);
+  if (!secondChannelNeeded(db, p)) throw new Error(`${proposalId} is below the company's threshold for a second confirmation`);
+  const n = nonce.toString("hex");
+  const t = secureTimes(db, now);
+  const expires = new Date(t.expiry.getTime() + CONFIRM_TTL_MS).toISOString();
+  db.transaction(() => {
+    db.prepare("INSERT INTO second_channel_challenges (nonce, proposal_id, terms_sha256, channel, issued_at, expires_at, status) VALUES (?, ?, ?, ?, ?, ?, 'OPEN')")
+      .run(n, proposalId, p.terms_sha256, channel, t.expiry.toISOString(), expires);
+    audit(db, "system", "second_channel.opened", proposalId, { terms_sha256: p.terms_sha256, channel, expires_at: expires }, now);
+  }).immediate();
+  return { proposal_id: proposalId, terms_sha256: p.terms_sha256, nonce: n, challenge: confirmationChallenge(p.terms_sha256, n), channel, expires_at: expires };
+}
+
+export interface Notice { scheme: "purser/second-channel-notice/v1"; proposal_id: string; terms_sha256: string; nonce: string; expires_at: string; amount: string; currency: string; payee: string; account_last4: string | null }
+export interface SignedNotice { notice: Notice; key_id: string; signature: string }
+
+/** The notice the second device shows, from the signed terms: the same hash the CFO's passkey signed, and the nonce. */
+export function noticeOf(db: DB, c: OpenedChallenge): Notice {
+  const p = db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(c.proposal_id) as { terms_json: string };
+  const t = JSON.parse(p.terms_json) as Record<string, unknown>;
+  if (termsHash(t as Terms) !== c.terms_sha256) throw new Error(`${c.proposal_id}'s terms no longer hash to ${c.terms_sha256.slice(0, 16)}…; no notice is sent`);
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const acct = (str(t.iban_last4) || str(t.account)).replace(/[^A-Za-z0-9]/g, "");
+  const totals = t.kind === BATCH_KIND ? Object.entries((t.totals ?? {}) as Record<string, string>) : [];
+  return {
+    scheme: "purser/second-channel-notice/v1", proposal_id: c.proposal_id, terms_sha256: c.terms_sha256, nonce: c.nonce, expires_at: c.expires_at,
+    amount: totals.length ? totals.map(([cur, v]) => `${cur} ${v}`).join(" + ") : str(t.amount) || str(t.buy_amount),
+    currency: totals.length ? "" : str(t.currency) || str(t.buy_currency),
+    payee: (str(t.beneficiary_name) || str(t.vendor) || str(t.payee) || (totals.length ? "a batch" : "the payee")).slice(0, 120),
+    account_last4: acct.length >= 4 ? acct.slice(-4) : null,
+  };
+}
+
+const canonical = (n: Notice): Uint8Array => new TextEncoder().encode(JSON.stringify(n, Object.keys(n).sort()));
+
+/** Signs a notice with Purser's notice key (Ed25519, 32-byte seed); the device pins the public key and checks it. */
+export function signNotice(n: Notice, seed: Uint8Array): SignedNotice {
+  const pub = ed25519.getPublicKey(seed);
+  return { notice: n, key_id: createHash("sha256").update(pub).digest("hex").slice(0, 16), signature: Buffer.from(ed25519.sign(canonical(n), seed)).toString("base64url") };
+}
+
+/** The device's check of a notice: the pinned key signed exactly this notice. */
+export function verifyNotice(s: SignedNotice, publicKey: Uint8Array): boolean {
+  try { return ed25519.verify(Buffer.from(s.signature, "base64url"), canonical(s.notice), publicKey, { zip215: false }); } catch { return false; }
+}
+
+/** How a notice reaches a device: worker/src/webPush.ts pushSender has this shape (status 201: sent). */
+export type NoticeSend = (subscription: { endpoint: string; p256dh: string; auth: string }, payload: string) => Promise<number>;
+
+/** Opens a device challenge and sends the signed notice to every active second device with a push subscription. */
+export async function notifySecondDevices(db: DB, proposalId: string, deps: { send: NoticeSend; seed: Uint8Array; now?: Date }): Promise<{ challenge: OpenedChallenge; sent: number[] }> {
+  const now = deps.now ?? new Date();
+  const c = openSecondChannel(db, proposalId, "device", now);
+  const signed = signNotice(noticeOf(db, c), deps.seed);
+  const devices = db.prepare("SELECT push_json FROM second_channel_devices WHERE status = 'ACTIVE' AND push_json IS NOT NULL").all() as { push_json: string }[];
+  const sent: number[] = [];
+  for (const d of devices) {
+    const s = PushSchema.parse(JSON.parse(d.push_json));
+    sent.push(await deps.send({ endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth }, JSON.stringify(signed)));
+  }
+  return { challenge: c, sent };
+}
+
+// --- the confirmation ----------------------------------------------------------------------------------------------
+
+const AssertionSchema = z.object({
+  id: z.string().min(1).max(1024), rawId: z.string().min(1).max(1024), type: z.literal("public-key"),
+  response: z.object({ clientDataJSON: z.string().max(8192), authenticatorData: z.string().max(8192), signature: z.string().max(8192), userHandle: z.string().max(1024).optional() }),
+  clientExtensionResults: z.record(z.string(), z.unknown()).default({}),
+  authenticatorAttachment: z.string().optional(),
+});
+const ConfirmSchema = z.object({ nonce: z.string().regex(HEX64), response: AssertionSchema });
+
+/** Why this confirmation does not count for this proposal now, or null: the checks of the guard and of confirm alike. */
+function confirmationProblem(db: DB, c: { proposal_id: string; terms_sha256: string; nonce: string; channel: Channel; credential_id: string; response: AuthenticationResponseJSON }, live: boolean): { problem: string } | { person: string } {
+  const signers = approvalSigners(db, c.proposal_id);
+  if (signers.credentials.has(c.credential_id)) return { problem: "the credential that approved the payment cannot also confirm it: the second channel is another device or another person" };
+  let key: PinnedKey & { person: string };
+  if (c.channel === "device") {
+    const k = deviceKey(db, c.credential_id, live);
+    if (typeof k === "string") return { problem: k };
+    if (passkeyById(db, c.credential_id)) return { problem: "a passkey that approves payments is not a second device" };
+    key = k;
+  } else {
+    const pk = passkeyById(db, c.credential_id);
+    if (!pk) return { problem: "the confirming credential is not an enrolled passkey of a second approver" };
+    if (live && pk.status !== "ACTIVE") return { problem: "the second approver's passkey was revoked before the payment began" };
+    const sealed = sealRefusal(db, pk);
+    if (sealed) return { problem: sealed };
+    const person = personName(pk.label);
+    if (signers.people.has(person)) return { problem: `${person} approved this payment; a second approver is another person (four eyes)` };
+    key = { credential_id: pk.credential_id, public_key: pk.public_key, rp_id: pk.rp_id, origin: pk.origin, person };
+  }
+  const v = verifyStoredSignature(c.response, c.terms_sha256, key, { exact: confirmationChallenge(c.terms_sha256, c.nonce) });
+  return v.ok ? { person: key.person } : { problem: v.reason };
+}
+
+/**
+ * Records a second confirmation: the nonce is one Purser issued for this proposal, still open and not expired on the
+ * secure clock, for the terms as they stand now; the assertion verifies over the confirmation challenge with a
+ * registered second device or another approver's passkey, never a credential that approved. The nonce is then used.
+ */
+export function confirmSecondChannel(db: DB, input: unknown, now = new Date()): { proposal_id: string; channel: Channel; person: string } {
+  ensureSecondChannelTables(db);
+  const parsed = ConfirmSchema.parse(input);
+  const response = parsed.response as unknown as AuthenticationResponseJSON;
+  const out = db.transaction((): { proposal_id: string; channel: Channel; person: string } | { refused: string; proposal_id: string; terms_sha256: string; channel: Channel } => {
+    const ch = db.prepare("SELECT * FROM second_channel_challenges WHERE nonce = ?").get(parsed.nonce) as { nonce: string; proposal_id: string; terms_sha256: string; channel: Channel; expires_at: string; status: string } | undefined;
+    if (!ch) throw new Error("this confirmation answers no challenge Purser issued");
+    if (ch.status !== "OPEN") throw new Error("this challenge was already used: a confirmation is never replayed");
+    if (secureTimes(db, now).expiry.getTime() >= Date.parse(ch.expires_at)) throw new Error(`this challenge expired at ${ch.expires_at}; ask for a new one`);
+    const p = db.prepare("SELECT terms_json, terms_sha256, status FROM proposals WHERE proposal_id = ?").get(ch.proposal_id) as { terms_json: string; terms_sha256: string; status: string } | undefined;
+    if (!p || p.status !== "APPROVED") throw new Error(`${ch.proposal_id} is not an approved payment waiting to run`);
+    if (p.terms_sha256 !== ch.terms_sha256 || termsHash(JSON.parse(p.terms_json) as Terms) !== ch.terms_sha256) throw new Error(`${ch.proposal_id}'s terms changed since the challenge was issued; nothing is confirmed`);
+    const sha = assertionSha256(response);
+    if (db.prepare("SELECT 1 FROM second_channel_confirmations WHERE assertion_sha256 = ?").get(sha)) throw new Error("this assertion was already recorded: a confirmation is never replayed");
+    const r = confirmationProblem(db, { proposal_id: ch.proposal_id, terms_sha256: ch.terms_sha256, nonce: ch.nonce, channel: ch.channel, credential_id: response.id, response }, true);
+    if ("problem" in r) return { refused: r.problem, proposal_id: ch.proposal_id, terms_sha256: ch.terms_sha256, channel: ch.channel };
+    const used = db.prepare("UPDATE second_channel_challenges SET status = 'USED' WHERE nonce = ? AND status = 'OPEN'").run(ch.nonce);
+    if (used.changes !== 1) throw new Error("this challenge was already used: a confirmation is never replayed");
+    db.prepare("INSERT INTO second_channel_confirmations (nonce, proposal_id, terms_sha256, channel, credential_id, person, assertion_sha256, assertion_json, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(ch.nonce, ch.proposal_id, ch.terms_sha256, ch.channel, response.id, r.person, sha, JSON.stringify(response), now.toISOString());
+    audit(db, "human", "second_channel.confirmed", ch.proposal_id, { terms_sha256: ch.terms_sha256, channel: ch.channel, person: r.person, assertion_sha256: sha }, now);
+    return { proposal_id: ch.proposal_id, channel: ch.channel, person: r.person };
+  }).immediate();
+  if ("refused" in out) {
+    // Recorded in its own transaction, so the refusal survives the error thrown here; the challenge stays open.
+    audit(db, "system", "second_channel.refused", out.proposal_id, { terms_sha256: out.terms_sha256, channel: out.channel, reason: out.refused.slice(0, 300) }, now);
+    throw new Error(`second confirmation refused: ${out.refused}`);
+  }
+  return out;
+}
+
+/**
+ * The execution guard's check (src/policy/approvals.ts): why this proposal may not begin for want of a second
+ * confirmation, or null. Re-verifies the stored confirmation over the challenge recomputed from the terms hash and its
+ * nonce, with the key as registered, and the rules of confirm again (another credential, another person, still active).
+ */
+export function secondChannelRefusal(db: DB, proposalId: string, live = true): string | null {
+  const target = confirmedAs(db, proposalId);
+  const p = db.prepare("SELECT kind, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(target) as { kind: string; terms_json: string; terms_sha256: string } | undefined;
+  if (!p || !secondChannelNeeded(db, p)) return null;
+  const threshold = secondChannelThreshold(db)!;
+  let rows: { nonce: string; terms_sha256: string; channel: Channel; credential_id: string; assertion_sha256: string; assertion_json: string }[] = [];
+  try {
+    rows = db.prepare("SELECT nonce, terms_sha256, channel, credential_id, assertion_sha256, assertion_json FROM second_channel_confirmations WHERE proposal_id = ? AND terms_sha256 = ?").all(target, p.terms_sha256) as typeof rows;
+  } catch { rows = []; }
+  let problem: string | null = null;
+  for (const r of rows) {
+    let response: AuthenticationResponseJSON;
+    try { response = JSON.parse(r.assertion_json) as AuthenticationResponseJSON; } catch { problem ??= "the stored confirmation cannot be read"; continue; }
+    if (assertionSha256(response) !== r.assertion_sha256 || response.id !== r.credential_id) { problem ??= "the stored confirmation was changed"; continue; }
+    const v = confirmationProblem(db, { proposal_id: target, terms_sha256: p.terms_sha256, nonce: r.nonce, channel: r.channel, credential_id: r.credential_id, response }, live);
+    if ("person" in v) return null;
+    problem ??= v.problem;
+  }
+  return `${SECOND_CHANNEL_REFUSED}: ${target} is at or above the company's threshold for a second confirmation (EUR ${(threshold / 100).toFixed(2)}) and ${rows.length ? `no stored confirmation verifies over its exact terms (${problem})` : "has none"}: confirm it on the second device, or by a second approver; nothing is paid before then`;
+}

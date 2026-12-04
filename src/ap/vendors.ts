@@ -20,6 +20,7 @@ import { checkpoint } from "../policy/saga.js";
 import { canaryIn, documentOf, tripCanary } from "../policy/canary.js";
 import { abaOf, accountKey, chooseRoute, maskAccount, validateDetails, type BankDetails, type Method } from "../payouts/routes.js";
 import { apInvoice } from "./store.js";
+import { startCooling } from "../policy/payeeCooling.js";
 import { suppliersOnFile } from "./bank.js";
 import { freshCheck, nameCheckGate, payeeCheckOn, runNameCheck, type NameCheckRow, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 
@@ -369,6 +370,8 @@ export async function executePayeeAdd(db: DB, rail: PayoutRail, proposalId: stri
       .run(ben.id, t.vendor, key.replace(/[^A-Z0-9]/gi, "").slice(-4), ibanSha(key), bank.swiftCode ?? "", bank.currency, bank.method, JSON.stringify(details));
     db.prepare("UPDATE payee_adds SET status = 'APPLIED' WHERE add_id = ?").run(t.add_id);
     audit(db, "awx-executor", "payee.added", t.add_id, { vendor: t.vendor, account: details.account, currency: bank.currency, method: bank.method, beneficiary_id: ben.id, proposal_id: proposalId }, now);
+    // 4 Dec: a new payee account cools off before a payment above the small amount (src/policy/payeeCooling.ts).
+    startCooling(db, { vendor: t.vendor, beneficiaryId: ben.id, accountSha256: ibanSha(key), accountLast4: key.replace(/[^A-Z0-9]/gi, "").slice(-4), bic: bank.swiftCode ?? null, oldBeneficiaryId: replaces?.beneficiary_id ?? null, reason: replaces ? "account_change" : "new_payee", sourceProposalId: proposalId }, now);
     finishExecution(db, proposalId, "EXECUTED", { beneficiary_id: ben.id }, now);
   }).immediate();
   // A process may stop here: the supplier is on file, its invoices not yet checked again (the autopilot checks them).

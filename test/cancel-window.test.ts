@@ -181,7 +181,7 @@ describe("on the runner", () => {
   const SLACK = "https://hooks.slack.com/services/T000/B000/notareal0secret";
   const TEAMS = "https://acme.webhook.office.com/webhookb2/notareal1secret";
 
-  async function runner(minutes: number) {
+  async function runner(minutes: number, extra: { secureTime?: (db: DB) => Promise<unknown> } = {}) {
     const db = openDb(":memory:");
     const phone = await enrol(db, "max");
     if (minutes) setPolicy(db, COOLDOWN_KEY, String(minutes));
@@ -199,7 +199,7 @@ describe("on the runner", () => {
     const log: string[] = [];
     const notify = new ApprovalNotifier({ targets: [{ channel: "slack", url: SLACK }, { channel: "teams", url: TEAMS }], fetch: hooks, link: (x) => `${RELAY}/approve/${x}`, log: (l) => log.push(l), retryDelayMs: 0 });
     const r = new RelayRunner({ db, cfg: { url: RELAY, origin: RELAY, rpId: "kit11.example.workers.dev", token: "t".repeat(64) }, now: () => clock, fetch: relay,
-      execute: async (_db, x) => { ran.push(x); }, log: (l) => log.push(l), notify });
+      execute: async (_db, x) => { ran.push(x); }, log: (l) => log.push(l), notify, ...extra });
     return { db, id, hash, r, acks, posts, ran, log, tick: (m: number) => { clock = at(m); } };
   }
 
@@ -227,6 +227,29 @@ describe("on the runner", () => {
     await w.r.syncOnce();
     await w.r.idle();
     expect(w.posts.filter((p) => p.body.includes("You approved"))).toHaveLength(2);
+  });
+
+  // 4 Dec (payment controls, integration): the runner asks the Roughtime servers before the executor, and only after
+  // hashFirst, so terms changed after the approval reach no outside party at all, not even a time server.
+  it("asks for secure time only after hashFirst: changed terms never reach a time server", async () => {
+    const asked: string[] = [];
+    const secureTime = async () => { asked.push("roughtime"); };
+    const ok = await runner(0, { secureTime });
+    await ok.r.syncOnce();
+    await ok.r.idle();
+    expect([asked, ok.ran]).toEqual([["roughtime"], [ok.id]]);
+
+    asked.length = 0;
+    const bad = await runner(30, { secureTime });
+    await bad.r.syncOnce();
+    await bad.r.idle();
+    const terms = JSON.parse((bad.db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(bad.id) as { terms_json: string }).terms_json) as Record<string, unknown>;
+    bad.db.prepare("UPDATE proposals SET terms_json = ? WHERE proposal_id = ?").run(JSON.stringify({ ...terms, amount: "1850.01" }), bad.id);
+    bad.tick(31);
+    expect(await bad.r.runDueAfterWindow()).toEqual([bad.id]);
+    await bad.r.idle();
+    expect([asked, bad.ran]).toEqual([[], []]);
+    expect(bad.log.some((l) => /terms do not match the approved hash/.test(l))).toBe(true);
   });
 
   it("without a window (the default): it runs at once, and the confirmation still goes out", async () => {

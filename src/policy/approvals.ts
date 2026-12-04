@@ -37,6 +37,9 @@ import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldow
 import { CANARY_CHECKED_AT_CREATE, canaryHold, canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
 import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
 import { learnedRefusal } from "../learning/guard.js";
+import { secureTimeRefusal, secureTimes } from "../time/secureClock.js";
+import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
+import { coolingRefusal } from "./payeeCooling.js";
 
 export type ProposalStatus =
   | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "SUPERSEDED"
@@ -210,7 +213,8 @@ export function decide(db: DB, args: DecideArgs, now = new Date()): ProposalStat
       const expected = args.decision === "APPROVED" ? approvalHashOf(p) : rejectionSha256(p.terms_sha256);
       if (args.signedSha256 !== expected) throw new Error(`the passkey signed other terms than ${p.proposal_id}'s`);
     }
-    if (expireIfDue(db, p, now)) {
+    // 4 Dec (secure time, src/time/secureClock.ts): never earlier than a verified floor, so a clock set back revives nothing.
+    if (expireIfDue(db, p, secureTimes(db, now).expiry)) {
       // A decision that arrives after the terms ran out records who tried, and approves nothing.
       audit(db, "human", "approval.too_late", p.proposal_id,
         { terms_sha256: p.terms_sha256, approver: args.approver, method: args.method, expires_at: p.expires_at, ...(passkey ? { passkey } : {}) }, now);
@@ -484,15 +488,23 @@ export const resuming = {
 };
 
 export function beginExecution<T extends Terms>(db: DB, proposalId: string, preconditions: (terms: T) => void = () => {}, now = new Date()): T {
+  // 4 Dec (secure time, src/time/secureClock.ts): expiry is judged on the later of this clock and the verified floor, a
+  // wait (the cancel window, a payee's cooling-off) on the earlier of this clock and the verified ceiling, so a clock
+  // set back revives no expired approval and a clock set forward ends no wait early.
+  const clock = secureTimes(db, now);
   // Expiry is committed on its own, so the EXPIRED status survives the error thrown below.
   const expired = db.transaction(() => {
     const row = get(db, proposalId);
     // The expiry the CFO signed is the one inside the terms. The column is a copy the hash does not cover, so the
     // earlier of the two counts: pushing the column out buys no time (zero-trust matrix, 12 November).
     const p = { ...row, expires_at: signedExpiry(row) };
-    return (p.status === "APPROVED" || p.status === "FAILED") && Date.parse(p.expires_at) <= now.getTime() ? (expireIfDue(db, p, now), p.expires_at) : null;
+    return (p.status === "APPROVED" || p.status === "FAILED") && Date.parse(p.expires_at) <= clock.expiry.getTime() ? (expireIfDue(db, p, clock.expiry), p.expires_at) : null;
   }).immediate();
   if (expired) throw new Error(`${proposalId} expired at ${expired}; approval void`);
+  // With time.secure_required on, nothing begins without a fresh Roughtime quorum (fail closed). A wait, not a block: a
+  // restart's resume is not a new execution and goes on.
+  const untimed = get(db, proposalId).status === "EXECUTING" && resuming.has(db, proposalId) ? null : secureTimeRefusal(db);
+  if (untimed) throw new Error(`${proposalId}: ${untimed}`);
   // 19 Nov, fourth round (red team rewrite-history): nothing the CFO approved runs on an audit log that no longer
   // verifies, except a policy change (the emergency stop, a pause, a limit), which moves no money and must still work
   // in an incident. A restart's resume is not a new execution: it was checked when it began.
@@ -558,7 +570,7 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   // 30 Nov (layer 4): an approved payment in the CFO's cancel window (src/policy/cooldown.ts) does not run before it
   // ends. A wait, not a block: nothing is recorded, and the runner's tick or the engine runs it once the window is over.
   // Asked again inside the write lock below.
-  const waiting = get(db, proposalId).status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;
+  const waiting = get(db, proposalId).status === "APPROVED" ? cooldownRefusal(db, proposalId, clock.waiting) : null;
   if (waiting) throw new Error(waiting);
   // Outside audit 2.1: a refusal below of a proposal that is APPROVED (the hash, the signature, the executor's own
   // preconditions: the EUR floor, a hold, a changed payee) is recorded with its reason and time (src/policy/blocked.ts),
@@ -568,7 +580,8 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   try {
     run = guard();
   } catch (e) {
-    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
+    // A missing second confirmation is a wait too (it comes from the second device), not a block.
+    if (!(e as Error).message.startsWith("hub gate:") && !(e as Error).message.startsWith(`${CANCEL_WINDOW}:`) && !(e as Error).message.includes(`: ${SECOND_CHANNEL_REFUSED}:`)) recordBlocked(db, proposalId, (e as Error).message, now);
     throw e;
   }
   if ("unsigned" in run) {
@@ -604,12 +617,19 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
         // Again inside the write lock, so nothing can change between the gate and the transition.
         const why = hubGateRefusal(db, p, now);
         if (why) throw new Error(why);
-        const wait = p.status === "APPROVED" ? cooldownRefusal(db, proposalId, now) : null;
+        const wait = p.status === "APPROVED" ? cooldownRefusal(db, proposalId, clock.waiting) : null;
         if (wait) throw new Error(wait);
         // v1.7.0: terms v2 carry the payee check the CFO signed; a no_match, or one older than the policy allows, never
         // runs (src/policy/payeeCheck.ts). v1 terms carry none and run as before.
         const payee = payeeCheckRefusal(db, terms, now);
         if (payee) throw new Error(`${proposalId}: ${payee}`);
+        // 4 Dec (docs/security/payment-controls.md): at or above the company's threshold, a second confirmation over
+        // another channel, re-verified here over these exact terms (src/policy/secondChannel.ts); and no payment above
+        // the small amount to a payee account still cooling off after it was added or changed (src/policy/payeeCooling.ts).
+        const second = secondChannelRefusal(db, proposalId);
+        if (second) throw new Error(`${proposalId}: ${second}`);
+        const cooling = coolingRefusal(db, terms as unknown as Record<string, unknown>, clock.waiting);
+        if (cooling) throw new Error(`${proposalId}: ${cooling}`);
       }
       preconditions(terms);
       if (resume) return { terms };
@@ -735,7 +755,9 @@ export function signedTerms<T extends Terms>(db: DB, proposalId: string): { ok: 
 }
 
 /** Marks every proposal whose time ran out as EXPIRED, so no list shows it as still waiting. */
-export function expireDue(db: DB, now = new Date()): string[] {
+export function expireDue(db: DB, local = new Date()): string[] {
+  // 4 Dec: never earlier than the verified floor (src/time/secureClock.ts).
+  const now = secureTimes(db, local).expiry;
   // Timestamps are compared as instants, not strings: "…00Z" and "…00.000Z" are the same moment.
   const due = (db.prepare("SELECT * FROM proposals WHERE status IN ('PENDING_APPROVAL', 'APPROVED')").all() as ProposalRow[])
     .filter((p) => Date.parse(p.expires_at) <= now.getTime());
