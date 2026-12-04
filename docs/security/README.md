@@ -104,7 +104,9 @@ Also: what happens when the approval or the payment is interrupted (lost connect
 lost bank answer, a debit Purser missed), each case with its proof and what is still open
 ([approval-resilience.md](approval-resilience.md)); when the approver's passkey breaks or the approver is gone: a
 second passkey per approver instead of recovery codes, the continuity check, the 72-hour veto, and what a stopped key
-signed goes back ([approver-continuity.md](approver-continuity.md)); Claude reviews every pull request's diff for security flaws in
+signed goes back ([approver-continuity.md](approver-continuity.md)); approval notaries outside Cloudflare that must
+co-sign a payment above the CFO's solo limit, their threat model and their deployment on Windows and Linux
+([approval-notary.md](approval-notary.md)); Claude reviews every pull request's diff for security flaws in
 context, beside CodeQL and Semgrep ([ai-security-review.md](ai-security-review.md)), and all the AI around the code, `@claude` and the weekly AI security audit included, with their limits ([ai-engineering.md](../ai-engineering.md)); the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix
 ([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)).
 
