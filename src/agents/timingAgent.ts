@@ -26,7 +26,7 @@ export async function adviseTiming(db: DB, f: TimingFacts, client: Anthropic | n
   let advice: TimingAdviceValue | null = null;
   const tools = timingTools(f, (a) => { advice = a; }).map((t): AgentTool<z.ZodType> => ({ name: t.name, description: t.description, input: t.input, run: async (input) => t.run(input as never) }));
   const run = await runAgent(db, {
-    agent: "treasury", task: `licence.timing.${f.proposalId}`, model, system: TIMING_SYSTEM, maxTurns: TIMING_MAX_TURNS, effort: TIMING_EFFORT,
+    agent: "treasury", role: "timing", task: `licence.timing.${f.proposalId}`, model, system: TIMING_SYSTEM, maxTurns: TIMING_MAX_TURNS, effort: TIMING_EFFORT,
     unfinished: () => (advice ? null : TIMING_UNFINISHED),
     prompt: timingPrompt(f),
     tools,

@@ -13,6 +13,9 @@ import { agentEvalsDoc, apSectionOf, type AgentEvalsRecord } from "../evals/agen
 import { evalCommit } from "../evals/commit.js";
 import { recordEvalRun } from "../evals/manifest.js";
 import type { CoderEvalRecord } from "../evals/coderReport.js";
+import { measureModels } from "../agents/loop.js";
+// An eval measures agents on the models it is asked to (src/agents/loop.ts measureModels): any current, evaluated one.
+measureModels();
 
 const args = process.argv.slice(2);
 const runs = Number(args[args.indexOf("--runs") + 1] ?? 1) || 1;

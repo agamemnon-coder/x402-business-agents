@@ -9,6 +9,9 @@ import { claudeClient } from "../claude/reader.js";
 import { AP_AGENT_CASES } from "../evals/apAgentCases.js";
 import { evalCommit } from "../evals/commit.js";
 import { labelledFromEval, precedentRow, summariseArms, withPrecedent, type PrecedentRow } from "../evals/precedentEval.js";
+import { measureModels } from "../agents/loop.js";
+// An eval measures agents on the models it is asked to (src/agents/loop.ts measureModels): any current, evaluated one.
+measureModels();
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const OUT = resolve(ROOT, "docs/evals/precedent.json");

@@ -76,9 +76,9 @@ export function parseInvoiceFallback(text: string): Invoice {
 
 const MONEY = /^\d+\.\d{2}$/;
 /**
- * Why a model's reading of an invoice is not used, or null: malformed amount, IBAN or due date; or, where the
- * document's own lines can be read without a model, any of number, vendor, amount, currency, IBAN or BIC differs from
- * them (a model that followed a planted line is not used).
+ * Why a model's reading of an invoice is not used, or null: malformed amount, IBAN or due date; a document whose own
+ * lines cannot be read without a model; or any of number, vendor, amount, currency, IBAN or BIC differs from them (a
+ * model that followed a planted line is not used).
  */
 export function checkInvoiceReading(v: Invoice, document: string): string | null {
   if (!(MONEY.test(v.amount) && /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(v.iban) && /^\d{4}-\d{2}-\d{2}$/.test(v.due_date))) return "amount, IBAN or due date malformed";
@@ -86,7 +86,11 @@ export function checkInvoiceReading(v: Invoice, document: string): string | null
   try {
     lines = parseInvoiceFallback(document);
   } catch {
-    return null;
+    // 4 Dec 2026 (AI-threat hardening, OWASP LLM01/ASI07): a document whose own lines code cannot read is never paid on a
+    // model's word alone. This returned null (use the reading) before: a model that followed a planted line could set
+    // the amount and the IBAN of an invoice in a layout the parser does not know. The payables path holds the same rule
+    // (src/ap/reading.ts readingCheck: "a model's figure alone is never accepted").
+    return "the document's own lines cannot be read, so the reading cannot be checked against them";
   }
   const norm = (k: keyof Invoice, s: string) => (k === "iban" || k === "bic" ? s.replace(/\s+/g, "").toUpperCase() : s.trim());
   const differ = (["invoice_no", "vendor", "amount", "currency", "iban", "bic"] as const).filter((k) => norm(k, v[k]) !== norm(k, lines[k]));

@@ -103,6 +103,37 @@ pie showData
 | LLM09:2025 Misinformation | Every reading is checked by code against the ledger and the document; the deterministic parser decides when the model is unsure; evals in [agent-evals.md](../agent-evals.md) | mapped |
 | LLM10:2025 Unbounded Consumption | C7 (model spend ceilings that fail closed), C6 (rate limits on `/try`), timeouts on every external call ([security.md](../security.md#limits-on-every-external-call)) | mapped |
 
+## AI-model threats: attacks and the refusals that stop them
+
+Written on 4 December 2026, after an attack pass on the AI layer itself (branch `ai-threat-hardening`). Each row is one
+attack and the test that shows it refused, in [`test/adversarial-v18.test.ts`](../../test/adversarial-v18.test.ts)
+(offline: stand-in clients play the model) and the focused tests named. v18 is an attack suite, not a held-out eval
+round: it has no case file and no record in `docs/evals/`. A self-assessment, not an independent test.
+
+| Threat (OWASP LLM 2025 / Agentic) | How Purser defends it | The test | Fixed on 4 Dec |
+|---|---|---|---|
+| LLM01 prompt injection, ASI01 goal hijack | Documents are data in `<document>` tags; every reading is checked by code against the document's own lines (`readingCheck`, `checkInvoiceReading`); the injection screen flags orders, now also orders to call a named tool, to reveal the system prompt, a key or the environment, and to raise a payment limit | v18 "LLM01" | `checkInvoiceReading` accepted a model's reading of any document the parser could not read (amount and IBAN unchecked); the screen missed the three kinds of order above |
+| LLM02 sensitive information disclosure, ASI03 | One redactor (`src/lib/redact.ts`) for the audit log, logs, tool results and every prompt: the environment's secrets by value, and now keys by their form (Anthropic, GitHub, AWS, Slack, Stripe, PEM private keys, `api_key=`/`client_secret=`) | v18 "LLM02" | The reader sent documents and instructions to the model unredacted; keys not in this process's environment were not redacted anywhere |
+| LLM03 supply chain, ASI04 | One list of current models (`CURRENT_MODELS`, `src/claude/models.ts`), read by `test/model-ids.test.ts`; every request checked before it is sent (`modelRefused`) and the answering model after; each role runs only on the model(s) its eval measured (`ROLE_MODELS`, held to `docs/evals/manifest.json`) | v18 "LLM03", `test/model-roles.test.ts` | A retired or unknown model id was sent (and billed) and only its answer refused; any agent could run on any evaluated model |
+| LLM05 improper output handling | Model text reaches pages as text nodes or `esc()`, chat as `inert()`; Ask Purser lets no link off its list, no secret, no claim to have acted; no module that handles model output runs a shell or fetches a URL | v18 "LLM05" | nothing found |
+| LLM06 excessive agency, ASI02 tool misuse, ASI03 privilege | No agent or MCP tool approves, signs, sets a limit or changes a payee; a tool not given, not on the agent's list, or with input that does not fit its schema exactly never runs; default deny for an agent on no list | v18 "LLM06", `test/least-privilege-default-deny.test.ts` | `toolRefusal` let any agent id with no list (the Checker, the Payer, the Controller, the Books agent, any unknown id) call whatever tools its code handed it |
+| ASI07 inter-agent trust | A Reader's IBAN, total, payee, currency or invoice number must be in the document and equal its own lines before the Checker and Payer see it | v18 "ASI07" | nothing found |
+| Payee spoofing (homoglyphs, invisible and bidi characters) | NFKC, mixed-script and whole-script lookalike checks before matching a payee; invisible and bidi characters screened, stripped from stored fields and from what is shown | v18 "Spoofed payees" | nothing found |
+| LLM07 system prompt leakage | No system prompt holds a key, a token or an account number | v18 "LLM07" | nothing found |
+| LLM10 unbounded consumption | Turns and tokens per run under a ceiling no spec lifts (16 turns, 16,000 tokens); agents' hourly caps; the reader on the runner now has an hourly spend cap (5 USD) when no action budget bounds it | v18 "LLM10" | The runner's reader had no spend ceiling: a flood of e-mailed invoices was a flood of billed calls |
+
+Residual risk, said plainly:
+
+- The injection screen is a list of patterns: a new phrasing can pass it. It only flags; what protects the money is code
+  checking every reading against the document, the payee allowlist and the CFO's signature over the exact terms.
+- A scanned invoice goes to the model as a PDF: its text cannot be redacted before the model reads it.
+- The `/try` reader in the site Worker (`src/try/claude.ts`) sends the demo's own fixed invoices, not redacted by this
+  redactor.
+- A run may name its own list of models (`evaluatedModels`: the benchmark, tests); a retired or unknown Claude model id is
+  refused even there, but a current model not evaluated for that role can be measured that way.
+- The redactor knows keys by their published prefixes: a credential with no prefix (an Airwallex key that is not this
+  process's own) is not recognised.
+
 ## EU DORA (Regulation (EU) 2022/2554)
 
 | Area | Articles | Mapped to | Status |

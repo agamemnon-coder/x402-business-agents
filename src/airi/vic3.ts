@@ -289,7 +289,7 @@ export async function chooseRail<T>(d: { db: DB; claude: Anthropic | null; model
   let done = false;
   let stop: Vic3Stop | null = null;
   const run = await runAgent(d.db, {
-    agent: "sourcing", task: "purchase.rail.vic3", model: d.model, system: SYSTEM, maxTurns: 2, effort: "low", retryDelayMs: d.mode === "dry" ? 0 : undefined,
+    agent: "sourcing", role: "rails", task: "purchase.rail.vic3", model: d.model, system: SYSTEM, maxTurns: 2, effort: "low", retryDelayMs: d.mode === "dry" ? 0 : undefined,
     prompt: `One purchase is due at ${MERCHANT.name}: ${item.item}, ${item.amount} ${AIRI_CURRENCY}. Its checkout is Airwallex's hosted checkout and accepts only ${AIRI_RAIL} (${AIRI_RAIL_WORDS}); the cardholder confirms it in Airi with a passkey. Purser: ${offer.why}. Your rails: ${MENU.map((m) => `${m.rail} (${m.words})`).join("; ")}. Pick the rail and pay it once.`,
     tools: [{
       name: "pay", description: "Pays this purchase once, on the rail you pick. Code refuses a rail the merchant does not accept, before anything is paid.",

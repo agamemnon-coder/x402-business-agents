@@ -14,7 +14,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { executeSupplierPayment, holdReason } from "../src/executors/supplierPayment.js";
 import { agentApiServer } from "../src/platform/mcpServer.js";
 import { agentId } from "../src/platform/externalAgents.js";
-import { AGENT_TOOLS, DEFAULT_CAPABILITIES, principal, TOOL_REFUSED, toolRefusal } from "../src/policy/principals.js";
+import { AGENT_TOOLS, DEFAULT_CAPABILITIES, HELPER_AGENT_TOOLS, principal, TOOL_REFUSED, toolRefusal } from "../src/policy/principals.js";
 import { FakeIssuing } from "../src/redteam/issuing.js";
 import { NL } from "./fakes/apInvoices.js";
 import { supplierWorld, type SupplierWorld } from "./support/supplierWorld.js";
@@ -69,9 +69,13 @@ describe("the agent loop runs only the tools on the agent's list", () => {
     expect(refusals(db)).toHaveLength(8);
   });
 
-  it("agents that hold no money keep the tools their code hands them (the payables agents, the controller, the evals)", () => {
-    for (const agent of ["checker", "payer", "controller", "books"]) expect(toolRefusal(db, agent, "anything", { via: "test" })).toBeNull();
+  // 4 Dec 2026 (AI-threat hardening): default deny. These agents kept any tool their code handed them (least privilege
+  // failed open); now each has its list (HELPER_AGENT_TOOLS), and anything else is refused and audited.
+  it("agents that hold no money may call their own tools only (the payables agents, the controller, the books agent)", () => {
+    for (const [agent, tools] of Object.entries(HELPER_AGENT_TOOLS)) for (const t of tools.split(" ")) expect(toolRefusal(db, agent, t, { via: "test" })).toBeNull();
     expect(refusals(db)).toEqual([]);
+    for (const agent of ["checker", "payer", "controller", "books", "an-agent-nobody-listed"]) expect(toolRefusal(db, agent, "anything", { via: "test" })).toMatch(/^tool_denied/);
+    expect(refusals(db)).toHaveLength(5);
   });
 });
 

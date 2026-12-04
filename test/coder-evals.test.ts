@@ -21,6 +21,8 @@ import { VAT_CODES } from "../src/ledger/vat.js";
 import { CODER_CASES, expectedLine, fileCoderCase, scoreCoding } from "../src/evals/coderCases.js";
 import { spendGuard, worstCallMicros } from "../src/evals/coderSpend.js";
 import { scriptedCoder } from "./fakes/coderClient.js";
+import { measuringModels } from "../src/agents/loop.js";
+import { EVALUATED_MODELS } from "../src/claude/models.js";
 
 const now = new Date("2026-11-08T10:00:00Z");
 let dir: string;
@@ -168,7 +170,7 @@ describe("the live run's spend guard (src/evals/coderSpend.ts): no call is made 
     const inner = scriptedCoder([[{ name: "code_invoice", input: { lines: [{ line_no: 1, account: "6900", vat_code: "P21", cost_centre: null }], reason: "x" } }]]);
     const guard = spendGuard(inner, () => 3_000_000 - 2_990_000);
     // One Sonnet call can write 16,000 tokens (0.16 USD at 10 USD per million): more than the 0.01 USD left.
-    const out = await codeInvoice(db, filed.inv, filed.text, { client: guard.client, model: "claude-sonnet-5-5", now: () => now });
+    const out = await measuringModels(EVALUATED_MODELS, () => codeInvoice(db, filed.inv, filed.text, { client: guard.client, model: "claude-sonnet-5-5", now: () => now }));
     expect(inner.asked).toBe(0);
     expect(guard.refused()).toMatch(/^the next call could cost up to \d+\.\d{4} USD and only 0\.0100 USD is left$/);
     expect(out.run?.status).toBe("unavailable");

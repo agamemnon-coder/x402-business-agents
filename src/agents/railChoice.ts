@@ -183,7 +183,7 @@ export async function chooseRails(db: DB, deps: RailDeps, client: Anthropic | nu
   const airiTerms = airiKey ? `${airiName}: ${airi!.item}, ${airi!.amount} ${airi!.currency}. Checkout: Airwallex's hosted checkout, paid with ${AIRI_RAIL_WORDS}; the cardholder confirms each purchase in Airi with a passkey. Accepts: ${AIRI_RAIL} (${AIRI_RAIL_WORDS}). Purser: ${offer!.why}.` : "";
   const system = airiKey ? [SYSTEM, `Today you have a third purchase, at ${airiName}, a merchant on the CFO's Airi allowlist: pay it with ${AIRI_RAIL} (${AIRI_RAIL_WORDS}). Purser checks it again before Airi is asked; above the CFO's limit it waits for the CFO's Face ID.`].join("\n") : SYSTEM;
   const run = await runAgent(db, {
-    agent: "sourcing", task: "purchase.rails", model, system, maxTurns: 6, effort: "low",
+    agent: "sourcing", role: "rails", task: "purchase.rails", model, system, maxTurns: 6, effort: "low",
     unfinished: () => {
       const left = keys.filter((s) => !done.has(s)).map(nameOf);
       return left.length ? `${left.join(" and ")} ${left.length === 1 ? "is" : "are"} not paid yet. Pay ${left.length === 1 ? "it" : "each"} with pay, on the rail ${left.length === 1 ? "it accepts" : "each accepts"}.` : null;
