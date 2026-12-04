@@ -5,7 +5,8 @@
 #
 #   purser-update-verify <staging dir>    every check below, in order; prints the new version on success
 #   purser-update-verify --raise-floor    after a boot is blessed (purser-version-floor.service): floor := max(floor,
-#                                         the running version). It never goes down.
+#                                         the running version). It never goes down. Also records the last verified
+#                                         boot (version and time) beside the floor.
 #   purser-update-verify --floor          print the floor (empty if none yet)
 #   purser-update-verify --metadata <dir> checks 1, 3, 4 and the channel on a release's signed files only (SHA256SUMS,
 #                                         its signature, the manifest): what purser-update-check fetches before an
@@ -58,6 +59,9 @@ case "${1:-}" in
     else
         echo "purser-update: version floor stays ${old} (running $cur)"
     fi
+    # The last verified boot, for the shell's Updates screen: this version passed every boot check and was blessed.
+    printf '%s %s\n' "$cur" "$(date -u +%FT%TZ)" >"$(dirname "$FLOOR")/last-verified-boot.part"
+    mv "$(dirname "$FLOOR")/last-verified-boot.part" "$(dirname "$FLOOR")/last-verified-boot"
     exit 0
     ;;
 --metadata)

@@ -7,12 +7,12 @@
 //
 //   npx tsx appliance/branding/render.ts --assets --screens
 import { mkdirSync, readFileSync } from "node:fs";
-import type { AddressInfo } from "node:net";
+import { createServer as createTcp, type AddressInfo, type Server } from "node:net";
 import { join } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { markSvg, PALETTE } from "../shell/src/brand.js";
 import { createShell } from "../shell/src/server.js";
-import { sampleBackend } from "./sample.js";
+import { sampleBackend, type Variant } from "./sample.js";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const THEME = join(ROOT, "appliance/mkosi.extra/usr/share/plymouth/themes/purser");
@@ -103,34 +103,46 @@ async function splash(browser: Browser, prompt: boolean): Promise<void> {
 }
 
 async function shell(browser: Browser): Promise<void> {
-  const server = createShell({ uiDir: join(ROOT, "appliance/shell/ui"), backend: sampleBackend(), port: 0 });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const port = (server.address() as AddressInfo).port;
-  // The shell checks its Host header against its own port: give it the real one.
-  const real = createShell({ uiDir: join(ROOT, "appliance/shell/ui"), backend: sampleBackend(), port });
-  server.removeAllListeners("request");
-  server.on("request", (req, res) => real.emit("request", req, res));
+  const servers: Server[] = [];
+  /** The real shell on a free port with a sample backend (the shell checks its Host header against its own port). */
+  const serve = async (variant: Variant) => {
+    const probe = createTcp(); await new Promise<void>((r) => probe.listen(0, "127.0.0.1", r));
+    const port = (probe.address() as AddressInfo).port; await new Promise<void>((r) => probe.close(() => r()));
+    const server = createShell({ uiDir: join(ROOT, "appliance/shell/ui"), backend: sampleBackend(Date.now(), variant), port });
+    await new Promise<void>((r) => server.listen(port, "127.0.0.1", r));
+    servers.push(server);
+    return port;
+  };
+  const ports = { healthy: await serve("healthy"), degraded: await serve("degraded"), offline: await serve("offline") };
   const ctx = await browser.newContext({ deviceScaleFactor: 1, viewport: { width: 1920, height: 1200 }, colorScheme: "dark", reducedMotion: "reduce" });
   const p = await ctx.newPage();
-  const shot = async (hash: string, file: string, lang = "en", then?: () => Promise<void>) => {
-    await p.goto(`http://127.0.0.1:${port}/?lang=${lang}${hash}`);
+  const shot = async (variant: Variant, hash: string, file: string, lang = "en", then?: () => Promise<void>) => {
+    await p.goto(`http://127.0.0.1:${ports[variant]}/?lang=${lang}${hash}`);
     await p.waitForSelector(`body[data-ready="${hash.split("/")[1]}"]`);
     await p.evaluate(() => document.fonts.ready);
     await p.waitForTimeout(600);
     if (then) await then();
     await p.screenshot({ path: join(SCREENS, file) });
   };
-  await shot("#/home", "home.png");
-  await shot("#/settings/lock", "settings.png", "nl");
-  await shot("#/settings/network", "settings-network.png");
-  await shot("#/settings/lock", "settings-confirm.png", "en", async () => {
+  await shot("healthy", "#/home", "home.png");
+  await shot("healthy", "#/home", "home-nl.png", "nl");
+  await shot("degraded", "#/home", "home-degraded.png");
+  await shot("offline", "#/home", "home-offline.png");
+  await shot("healthy", "#/settings/lock", "settings.png", "nl");
+  await shot("healthy", "#/settings/network", "settings-network.png");
+  await shot("degraded", "#/settings/selftest", "settings-selftest.png", "en", async () => {
+    await p.locator(".btn.primary", { hasText: "Run self-test" }).click();
+    await p.waitForSelector(".verdict");
+  });
+  await shot("healthy", "#/updates", "updates.png");
+  await shot("healthy", "#/settings/lock", "settings-confirm.png", "en", async () => {
     await p.locator(".seg button", { hasText: "15 min" }).click();
     await p.waitForSelector(".modal");
     await p.locator(".modal .pin").fill("12345678");
     await p.waitForTimeout(200);
   });
   await ctx.close();
-  server.close();
+  for (const s of servers) s.close();
 }
 
 const args = new Set(process.argv.slice(2));

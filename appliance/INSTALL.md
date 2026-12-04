@@ -187,15 +187,20 @@ unsigned image and this part shrinks to the signing.
    TPM-bound credential, the allowed countries, the validation runs) before any research run.
 11. Reboot once and enter the PIN in the Purser splash: the disk opens; without the PIN, or after tampering with the
    boot chain, it does not (the splash then asks for the recovery key instead, in red: report it).
-12. Log in as approver: the kiosk opens the Purser OS shell. Home should show **Boot integrity verified**, every tile
+12. The kiosk cannot switch to another console (Ctrl+Alt+Fn does nothing inside it: cage runs without VT switching). To
+   reach tty2 as operator, end the kiosk session first (pull the security key, close the window with Alt+F4, or let
+   it lock), then press Ctrl+Alt+F2 at the login screen.
+13. Log in as approver: the kiosk opens the Purser OS shell. Home should show **Boot integrity verified**, every tile
    green except those not set up yet, and the globe's arc to N1 green once N2's link is up
-   ([docs/security/purser-os.md](../docs/security/purser-os.md)).
+   ([docs/security/purser-os.md](../docs/security/purser-os.md)). Run **Settings, Security self-test** once: every
+   line should say PASS except what you have not set up yet (N2's key before step 4 is done, NTS before the tunnel).
 
 ## Part E. Checks
 
 ```sh
 run0 /usr/libexec/purser/purser-boot-check        # platform invariants: every line "ok"
 run0 /usr/libexec/purser/purser-health-check      # Purser's health: the key host runs, N2 unsealed its key and stays up
+run0 purser-status --self-test                    # PASS/FAIL per check with the fix (the shell: Settings, Security self-test)
 run0 purser-status                                # Secure Boot, the PCR 11 policy, the TPM, N2's key and link, and
                                                   # lockdown, cmdline, sysctl, USBGuard, SSH, audit, auto-lock, journal,
                                                   # time; last line "Boot integrity  verified: ..."

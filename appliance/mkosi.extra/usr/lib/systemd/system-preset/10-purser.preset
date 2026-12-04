@@ -20,7 +20,6 @@ enable purser-witness.service
 enable purser-security-checks.timer
 enable greetd.service
 enable usbguard.service
-enable bolt.service
 enable systemd-bless-boot.service
 enable systemd-boot-random-seed.service
 enable thermald.service
@@ -34,6 +33,7 @@ enable purser-egress.socket
 enable purser-egress-sets.timer
 enable purser-update-check.timer
 enable purser-boot-splash.service
+enable purser-lock-sleep.service
 # The research sandbox's units are enabled by its profile's preset (research-sandbox).
 disable sshd.service
 disable sshd.socket
@@ -45,6 +45,9 @@ disable cups.socket
 disable ModemManager.service
 disable NetworkManager.service
 disable auditd.service
+# No Thunderbolt authorisation daemon: with the firmware's "User Authorization" no Thunderbolt/USB4 PCIe device is
+# ever authorised, so no device gets PCIe (DMA) access through the port (USB and DisplayPort over USB-C still work).
+disable bolt.service
 # chrony keeps the time (NTS); fwupd's metadata refresh would reach the internet (firmware comes as offline cabinets).
 disable systemd-timesyncd.service
 disable fwupd-refresh.timer

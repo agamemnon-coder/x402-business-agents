@@ -13,6 +13,7 @@ at the end. The pictures below are rendered by `appliance/branding/render.ts`; t
 |---|---|
 | ![The boot splash](../../appliance/branding/screens/boot-splash.png) | ![The disk PIN prompt](../../appliance/branding/screens/pin-prompt.png) |
 | ![Home](../../appliance/branding/screens/home.png) | ![Settings](../../appliance/branding/screens/settings.png) |
+| ![Home with N1 down, no TPM answer, an update on trial](../../appliance/branding/screens/home-degraded.png) | ![The security self-test](../../appliance/branding/screens/settings-selftest.png) |
 
 ## The boot
 
@@ -75,9 +76,16 @@ again and decides; the shell decides nothing.
 | **Home** | The trust globe (`src/ui/globe.ts` `globeScript`, 2D canvas, no WebGL; still under `prefers-reduced-motion`): this ThinkPad (Purser OS and N2, the Netherlands) and N1 (France) on the sphere, the arc between them; Purser Cloud, Sigstore Rekor and OpenTimestamps beside it with curves from this machine. Eight status tiles: Secure Boot, the PCR 11 policy, the TPM, N2's sealed key, the link to N1, the update (version, blessed or on trial), the Sentinel score, the kernel's lockdown. The defences in a row. The boot-integrity line in the top bar | `purser-status --json` through settingsd; the Sentinel score from `/var/lib/purser/sentinel/score.json` if the Security agent wrote one ("not reachable" otherwise); Purser Cloud from the egress proxy's last connection |
 | **Approvals** | The configured Purser Cloud host and a button that opens it (a new window; Ctrl+W returns) | Settings, Network |
 | **Notary N2** | The service's state, the link (state, hub, hub key, answers), N2's public key id and seal binding, the last 8 co-signatures (time, company, request id, terms hash prefix) | `systemctl show`, `/run/purser-notary/link.json`, the seal record, `/var/lib/purser/notary/notarized.jsonl` (read-only; each line parsed with zod) |
-| **Updates** | Current and previous slot (from the UKIs on the ESP), the version floor, the channel, the last check and its verification, **Check now** | `/efi/EFI/Linux`, the floor, `purser-update-check`'s result |
+| **Updates** | Current and previous slot (from the UKIs on the ESP), the version floor, the channel, **the last verified boot** (written by `purser-update-verify --raise-floor` after a blessed boot), **the last update installed** (the newest UKI's time on the ESP), the last check and its verification, **Check now** | `/efi/EFI/Linux`, the floor, `purser-update-check`'s result |
 | **Keys** | The PQ key host (runs, configured, relying party, second factor), whether the operator's Settings key is enrolled, the enrolled USB devices, and Purser Key / Solo 2 / YubiKey as present or not | the key host, the settings, `/sys/bus/usb/devices` (vendor 303a, 1209:beee, 1050) |
+| **Settings, Security self-test** | `purser-status --self-test`: PASS or FAIL for Secure Boot, the PCR 11 policy, lockdown, the command line, the sysctl set, the firewall, USBGuard, the kiosk's policies, NTS, N2's sealed key, Thunderbolt, SSH, audit, the sealed journal, boot integrity; each failure with its fix. Read-only. The same list runs on the command line (`run0 purser-status --self-test`, exit 1 on any failure), and `check-components.sh` holds the image's configuration to the same checks | `purser-status` |
 | **Activity** | The security log: the Purser units, USBGuard, the firewall, chrony; whether the journal is sealed | `journalctl -o json` (read-only), the FSS key's presence |
+
+**Empty and error states.** When settingsd does not answer, Home says so in a banner and every tile and defence reads
+"No answer" in grey; nothing is shown as safe without an answer. A down link is red on its tile and on the globe; an
+unreadable TPM, an update on trial, no connection to Purser Cloud yet each have their own words and colours (pictures:
+`home-degraded.png`, `home-offline.png`). The defences show a verdict word in the chosen language; the device's exact
+words are in the tooltip and in the self-test.
 
 **Live state on the globe, and nothing green without a live check.** A node or arc is green only when the live answer
 says so: the ThinkPad when `purser-status`'s boot-integrity line says `verified`, N1 when N2's link is `authenticated`,
@@ -95,6 +103,7 @@ FIDO2 key, and is logged** (`PURSER_SETTINGS_EVENT=` in the journal, forwarded t
 | Setting | Stricter | Writes | Takes effect |
 |---|---|---|---|
 | Screen lock: lock after inactivity (1, 2, **5**, 10, 15, 30 min) | shorter | `/etc/chromium/policies/managed/zz-purser-settings.json` (`IdleTimeout`, `IdleTimeoutActions`: close the browser and clear its data, so cage exits and the login returns); `/etc/systemd/logind.conf.d/60-purser-settings.conf` (`StopIdleSessionSec`, the operator's tty) | Chromium re-reads its policy; logind at the next boot |
+| Screen lock: when the lid closes (**suspend**: the session ends first; power off) | power off | `/etc/systemd/logind.conf.d/60-purser-settings.conf` (`HandleLidSwitch`, `…ExternalPower`, `…Docked`) | next boot |
 | Screen lock: lock when the security key is removed (**on**) | on | Off writes an empty `/run/udev/rules.d/90-purser-key-removal.rules` that masks `/usr/lib/udev/rules.d/90-purser-key-removal.rules` (a FIDO key's hidraw `remove` starts `purser-lock.service`: `loginctl terminate-user approver`) | at once (`udevadm control --reload`) |
 | USB: enrolled devices | fewer | `/etc/usbguard/rules.d/50-purser-enrolled.conf` (0600): `allow id VVVV:PPPP serial "…" name "…" with-connect-type "hotplug"` | at once (USBGuard restarts) |
 | USB: allow a blocked device once (the install stick) | (an action; always loosens) | `usbguard allow-device <id>` without `-p`: blocked again when unplugged | at once |
@@ -217,25 +226,55 @@ can be built or tested here; a policy that has never run would be a claim, not a
 the shell and the proxy to 2.0 or less), settingsd 3.7 (root, writing root's configuration, but no network, no other
 devices, writes only to its listed files). SELinux enforcing for the whole image is a separate piece of work.
 
+## Threats, end to end
+
+Each threat: what stops it, where that is checked (the test in `test/purser-os-shell.test.ts` or `test/purser-os.test.ts`,
+or a config check in `check-components.sh` / `purser-status --self-test`), and what is left. The appliance's wider threat
+model is [appliance.md](appliance.md); this is the part the boot, the shell and the kiosk add or change.
+
+| Threat | What stops it | Checked by | Residual risk |
+|---|---|---|---|
+| **Evil maid** (physical access while it is off) | Secure Boot with the owner's own keys; signed UKIs whose command line cannot be edited (`editor no`, and systemd-stub ignores a passed command line for a UKI with one); a disk key sealed to the signed PCR 11 policy (+ PCR 7 dedicated) **and** a PIN; verity `/usr`; Supervisor password, Boot Order Lock, Bottom Cover Tamper Detection (firmware) | "the kiosk and the side doors are locked" (loader.conf); `purser-boot-check`; self-test `secure_boot`, `pcr11_policy`, `boot_integrity` | A firmware or flash implant below Secure Boot; a hardware keylogger; **an old UKI the owner once signed still unseals** (signed policies do not expire; the version floor narrows it, a `pcr` key rotation closes it, appliance.md "Known limits"); in dual-boot mode Microsoft's CA stays, so a Windows-signed loader could show a fake PIN prompt (it still cannot unseal) |
+| **A stolen laptop** | Off: LUKS2 (TPM2 + PIN; the TPM counts wrong PINs); no hibernation, zram only. Lid closed: the kiosk session ends before sleep (`purser-lock-sleep.service`), it wakes to the login; Settings can make the lid **power off** (stricter) | "closing the lid or suspending ends the kiosk session first"; the `lock.lid` setting's test | **Suspended, the disk key is in RAM**: a thief with cold-boot or memory-attack skills and a powered machine. The default is suspend for usability; power off is one click away and stricter |
+| **A malicious USB device** | USBGuard: new devices blocked, `AuthorizedDefault=none`; cameras, wireless, network adapters and keyboard-plus-storage or keyboard-plus-radio devices rejected even on internal ports; enrolment only by exact id and serial with the PIN and key; the install stick only "once"; Thunderbolt PCIe never authorised (no `bolt`) | "USBGuard: the default policy"; self-test `usbguard`, `thunderbolt` | A device that clones an enrolled device's vendor, product and serial (USBGuard cannot see more); before USBGuard starts (the initrd) USB devices are authorised by the kernel's default, so a keyboard works for the PIN: a malicious one could type there (it gains nothing without the PIN) |
+| **A hostile network** (home router, café Wi-Fi) | Nothing comes in (input policy drop; only replies and link-local neighbour discovery); out only DHCP and the tunnel outside `wg0`; the network's DNS, NTP and routes are not used for anything else; per-service allowlists; DNS over TLS with DNSSEC; NTS; random MAC per network | one test per firewall rule; `nft -c`; "no SSH server…; DNS…; MAC addresses random" | **Denial of service**: a network that blocks the tunnel leaves the kiosk with no Purser Cloud, no time sync and no DNS (fail closed, shown as such). A captive portal cannot be passed (nothing but the tunnel leaves) |
+| **A compromised update server** | Updates are checked against the SLH-DSA-SHA2-192s key inside the image (and the classical Secure Boot and verity signatures at boot); a version floor refuses rollback; the channel refuses candidates unless allowed; the update check only fetches signed metadata; installing is the operator's | `purser-update-verify` tests (signature, another key, a changed file, DEV, older, below the floor, `--metadata`, the channel) | It can **withhold** updates (a freeze): releases carry no expiry, so a stale "no update" looks the same as "none exists". HSS/LMS is checked only at install from a stick, not on the device (Fedora 45's OpenSSL has no LMS) |
+| **A compromised Purser Cloud** | It is the one host the kiosk reaches, and it can show anything there; it cannot approve: the CFO's passkey signs the exact terms, the PQ key host shows its **own** window with the hash it recomputed and asks its own PIN, the notaries co-sign, the execution guard re-checks (CLAUDE.md invariants 1, 2). It cannot reach the shell (Host check, the custom header, Origin check; nothing answers a preflight) or anything else through the proxy | "the shell's Content Security Policy and request checks"; the egress proxy tests | A convincing fake page inside Purser Cloud's own origin; the person must compare the key host's window, not the page |
+| **A kiosk escape** | cage shows Chromium alone (no desktop, no terminal); policies: no devtools (Ctrl+Shift+I), no downloads, no printing (Ctrl+P), no file chooser (Ctrl+O, uploads), no `chrome://` or any other URL but the shell and the one host (`URLBlocklist: *`), no popups but the shell's, incognito and guest off, only the Purser extension and its native host, no task-manager kills, an ephemeral profile; drag-and-drop has no source (no file manager); closing the window ends the session (cage exits: the login returns) | one test per Chromium policy; self-test `kiosk`; `check-components.sh` | A Chromium zero-day on an allowed origin. A new window (Ctrl+N) is still possible, but it can only open the same two origins |
+| **Local privilege escalation from the shell service** | The shell runs as its own user with no network, no writes, no capabilities, `SocketBindDeny=any`, a system-call filter, W^X (exposure 0.4); it can only ask settingsd, which parses every request (zod, strict), runs fixed argv commands (never a shell), writes only its listed paths, and asks the PIN and the key for anything that loosens | "the shell binds only locally"; "a loosening without the operator's PIN and security key is refused" (12 cases, and a mutation check: bypassing the key's touch fails all 12) | A bug in settingsd itself (root, exposure 3.7, not SELinux-confined: see "Confinement"); a Node.js runtime bug |
+| **Side doors** (TTY switching, emergency shell, boot menu editor, command line edit) | cage without `-s`: Ctrl+Alt+Fn does not leave the kiosk; tty2 needs the operator's password; `rd.shell=0 rd.emergency=reboot systemd.debug_shell=0`; root's password is locked, so emergency and rescue (sulogin) open no shell; `editor no`, and Secure Boot ignores a passed command line; SysRq off; Ctrl+Alt+Del masked | "the kiosk cannot switch VTs; Ctrl+Alt+Del does nothing; the boot menu has no editor; there is no shell without a credential" | The firmware's own setup (F1) and boot menu (F12), guarded only by the Supervisor password |
+| **Cold boot and DMA** (Thunderbolt) | IOMMU forced (`intel_iommu=on iommu=force iommu.strict=1`), `efi=disable_early_pci_dma`, Kernel DMA Protection and Thunderbolt "User Authorization" in the firmware, no Thunderbolt authorisation daemon; `init_on_free=1`; lockdown=confidentiality | self-test `thunderbolt` (security level and IOMMU DMA protection from sysfs); "the sysctl and kernel command line sets" | Cold boot of a **powered** machine (on or suspended): power off is the answer |
+| **Screen recording and clipboard leaks** | `ScreenCaptureAllowed: false`, no screen-capture portal in the image, only Chromium in the Wayland session; `DefaultClipboardSetting: 2` (no page may read the clipboard), no shared clipboard, an ephemeral profile; camera and microphone off | Chromium policy tests | A camera or a person looking at the screen; copy and paste by keyboard still works inside the kiosk |
+
+**Other residual risks, said plainly.** The PIN for Settings is typed into the shell (on loopback to settingsd), not into a
+trusted dialog of its own; a kiosk compromise could read it as it is typed, but would still need the operator's key in
+hand and touched. Chromium's idle lock depends on cage reporting idleness (`ext-idle-notify`): unverified until the
+ThinkPad; the key-removal lock and the lid lock do not depend on it. The egress address set is refreshed every 5
+minutes, so a CDN address change can refuse a connection until the next refresh (fail closed). SELinux is not active
+in this image.
+
 ## Checked here, and not
 
-Checked on 4 December 2026 in a container without KVM, TPM or the owner's keys (`test/purser-os-shell.test.ts`, 122
+Checked on 4 December 2026 in a container without KVM, TPM or the owner's keys (`test/purser-os-shell.test.ts`, 165
 tests, and two more in `test/purser-os.test.ts`): the shell binds only 127.0.0.1 (its socket units and `listenLocal`);
 the exact CSP on every response; the Host, header, origin and content-type refusals; each setting writes exactly its
-files with exactly this content; the defaults loosen nothing; **each of the 12 loosenings is refused with no PIN, a
+files with exactly this content; the defaults loosen nothing; **each of the 12 loosenings (and Wi-Fi back on, the lid back to suspend) is refused with no PIN, a
 wrong PIN or no touch, writes nothing, and is applied and logged (without the PIN) with both**; tightening is one
 click; the lockout; factory reset's typed name; the touch's wiring to libfido2 (fake `fido2-token`/`fido2-assert`);
 the USBGuard policy; the sysctl and command line sets in the image and the factory-reset profile; the Plymouth files,
 their references, and the renderer making exactly the images the script uses; `purser-boot-splash`'s states; one test
 per firewall rule, the view held to the file both ways, and `nft -c` on the ruleset in a private network namespace;
 the egress proxy (only the host on 443, rebinding refused) against a local server; `purser-egress-sets` with stub
-`getent` and `nft`; `purser-status`'s new lines with a stand-in `/proc` and `/sys`; `check-components.sh` naming each
+`getent` and `nft`; `purser-status`'s new lines and `--self-test` (PASS, FAIL and the fix) with a stand-in `/proc`, `/sys` and `nft`; one
+test per Chromium kiosk policy; the side doors (VT switching, Ctrl+Alt+Del, the boot editor, no shell without a
+credential); the lid and sleep lock; `check-components.sh` naming each
 new piece; `purser-update-verify --metadata` and the channel check with real SLH-DSA signatures; the bundled programs
 start under `node --jitless` (bundled as CommonJS: Node 22's ESM facade of `node:http` loads undici, which needs the
 WebAssembly that `--jitless` turns off); shellcheck on every changed script; `systemd-analyze security --offline` on the
 new units; the screenshots, looked at one by one.
 
-**Only on the ThinkPad:** that Plymouth runs in the initrd and the PIN prompt appears in the theme (the mkosi profile,
+**Only on the ThinkPad:** that cage without `-s` really ignores Ctrl+Alt+Fn on this panel's keyboard; that the
+Thunderbolt sysfs reads as the self-test expects with the firmware's settings; that Plymouth runs in the initrd and the PIN prompt appears in the theme (the mkosi profile,
 the agent, the label plugin's font), and how it scales on the panel; the systemd-boot entry names; that the console
 palette and tuigreet's colours look as intended; Chromium's `IdleTimeout` firing inside cage (it needs the compositor's
 idle notification); the key-removal lock with a real YubiKey, Solo 2 or Purser Key; `fido2-cred`/`fido2-assert` with a

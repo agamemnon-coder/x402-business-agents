@@ -555,7 +555,7 @@ describe("purser-status: measured boot, read-only", () => {
 
   it("contains no command that writes, enrols, unseals, starts or stops", () => {
     const code = readFileSync(STATUS, "utf8").split("\n").filter((l) => !/^\s*#/.test(l)).join("\n").replace(/"[^"\n]*"/g, '""');
-    for (const bad of [/\brm\s/, /\bmv\s/, /\binstall\s+-/, /\bsystemctl\s+(start|stop|restart|enable|disable|reboot)/, /systemd-creds\s+(decrypt|encrypt)/, /systemd-cryptenroll/, /\bnft\s/, /tpm2_(clear|unseal|create|load|evictcontrol|changeauth|dictionarylockout|nvwrite)/, /[^2]>\s*[^&/]/, />\s*\/(etc|sys|proc|var|run)\//]) {
+    for (const bad of [/\brm\s/, /\bmv\s/, /\binstall\s+-/, /\bsystemctl\s+(start|stop|restart|enable|disable|reboot)/, /systemd-creds\s+(decrypt|encrypt)/, /systemd-cryptenroll/, /\bnft\s+(add|delete|flush|insert|replace|create|destroy|reset|-f)\b/, /tpm2_(clear|unseal|create|load|evictcontrol|changeauth|dictionarylockout|nvwrite)/, /[^2]>\s*[^&/]/, />\s*\/(etc|sys|proc|var|run)\//]) {
       expect(code, String(bad)).not.toMatch(bad);
     }
   });

@@ -16,7 +16,9 @@
       cloudUp: "Reached through the egress proxy", cloudUnknown: "No connection in the last 15 minutes", logsNote: "Checked by Purser Cloud, not from this machine",
       secureBoot: "Secure Boot", pcr: "PCR 11 policy", tpm: "TPM", n2key: "N2 key", link: "Link to N1", update: "Update", sentinel: "Sentinel", lockdown: "Kernel",
       on: "On", off: "Off", setup: "Setup mode", signed: "Signed", notSigned: "Not signed", discrete: "Discrete chip", firmware: "Firmware TPM", sealed: "Sealed", notMade: "Not made yet", plain: "PLAIN TEXT",
-      authenticated: "Authenticated", blessed: "Blessed", trial: "On trial", notReachable: "Not reachable", score: "score",
+      verified: "verified", notVerified: "NOT verified", notCheckedUsb: "not checked: USB only",
+      unreadable: "Unreadable", authenticated: "Authenticated", v_ok: "holds", v_warn: "needs attention", v_bad: "FAILS", v_unknown: "not checked", v_info: "information",
+      defencesD: "Each from purser-status; the exact words, and what to do about a failure: Settings, Security self-test.", blessed: "Blessed", trial: "On trial", notReachable: "Not reachable", score: "score",
       confidentiality: "Confidentiality", hardened: "Hardened", defences: "Defences",
       appTitle: "Approvals", appLede: "Payments above the CFO's limit are approved in Purser Cloud with the CFO's passkey over the exact terms; this machine's PQ key host co-signs. The kiosk reaches that one host only.",
       openCloud: "Open Purser Cloud", noHost: "No Purser Cloud host is set (Settings, Network).", egressNote: "The kiosk's only way out is purser-egress: CONNECT to this host on 443, nothing else. Close the window (Ctrl+W) to come back here.",
@@ -34,6 +36,7 @@
       setLede: "Every setting writes real system configuration. Stricter is one click; looser needs the operator's PIN and a touch of the security key, and is logged.",
       ruleTight: "Stricter: one click", ruleLoose: "Looser: PIN + security key",
       idle: "Lock after inactivity", idleD: "The kiosk closes (Chromium's IdleTimeout) and text sessions end (logind); the login screen returns.", min: "min",
+      lid: "When the lid closes", lidD: "Suspend ends the kiosk session first and wakes to the login; power off also takes the disk key out of memory (stricter). From the next boot.", suspend: "Lock and suspend", poweroff: "Power off",
       keyRemoval: "Lock when the security key is removed", keyRemovalD: "Pulling a FIDO security key ends the approver's session at once (udev).",
       blocked: "Blocked devices", blockedD: "New USB devices are blocked (USBGuard). Allow one once for an update (it is blocked again when unplugged), or enrol a security key or keyboard by its exact id and serial.",
       allowOnce: "Allow once", enrol: "Enrol", remove: "Remove", enrolled: "Enrolled devices",
@@ -52,6 +55,10 @@
       authTitle: "Confirm with PIN and security key", authLede: "This change loosens Purser OS's security. It is logged.", pinLabel: "Operator PIN", touchStep: "Touch the security key", pinStep: "PIN", go: "Confirm", cancel: "Cancel",
       touchNow: "Touch your security key now", pinWrong: "Wrong PIN. Tries left before a lockout: ", locked: "Locked after too many wrong PINs, until ", notTouched: "The security key was not touched: ", notEnrolled: "No operator PIN and key are enrolled: loosening is refused.",
       applied: "Applied", effectNext: "from the next boot", failed: "Refused: ",
+      offline: "No answer from the device's status.", offlineD: "Every tile is grey until purser-settingsd answers; nothing is shown as safe without it.", noAnswer: "No answer", noAnswerD: "purser-status did not say",
+      lastVerified: "Last verified boot", lastVerifiedD: "every boot check passed, then blessed", lastVerifiedNone: "No blessed boot recorded yet", never: "Never", lastUpdate: "Last update installed", lastUpdateD: "the newest UKI written to the ESP",
+      sSelftest: "Security self-test", selftest: "Run the security self-test", selftestD: "Read-only: Secure Boot, the PCR 11 policy, lockdown, the command line, sysctls, the firewall, USBGuard, the kiosk's policies, NTS, N2's sealed key, Thunderbolt, SSH, audit, the sealed journal. Each with what to do if it fails.",
+      runSelftest: "Run self-test", running: "Running…", failedChecks: "checks failed", allPassed: "All checks passed", fix: "Fix",
     },
     nl: {
       home: "Start", approvals: "Goedkeuringen", notary: "Notaris N2", updates: "Updates", keys: "Sleutels", activity: "Activiteit", settings: "Instellingen",
@@ -61,7 +68,9 @@
       cloudUp: "Bereikt via de egress-proxy", cloudUnknown: "Geen verbinding in de laatste 15 minuten", logsNote: "Gecontroleerd door Purser Cloud, niet vanaf deze machine",
       secureBoot: "Secure Boot", pcr: "PCR 11-beleid", tpm: "TPM", n2key: "N2-sleutel", link: "Verbinding met N1", update: "Update", sentinel: "Sentinel", lockdown: "Kernel",
       on: "Aan", off: "Uit", setup: "Setup-modus", signed: "Ondertekend", notSigned: "Niet ondertekend", discrete: "Losse chip", firmware: "Firmware-TPM", sealed: "Verzegeld", notMade: "Nog niet gemaakt", plain: "ONVERSLEUTELD",
-      authenticated: "Geauthenticeerd", blessed: "Goedgekeurd", trial: "Op proef", notReachable: "Niet bereikbaar", score: "score",
+      verified: "geverifieerd", notVerified: "NIET geverifieerd", notCheckedUsb: "niet gecontroleerd: alleen USB",
+      unreadable: "Niet leesbaar", authenticated: "Geauthenticeerd", v_ok: "in orde", v_warn: "aandacht nodig", v_bad: "FAALT", v_unknown: "niet gecontroleerd", v_info: "informatie",
+      defencesD: "Elk uit purser-status; de exacte woorden, en wat te doen bij een fout: Instellingen, Beveiligingszelftest.", blessed: "Goedgekeurd", trial: "Op proef", notReachable: "Niet bereikbaar", score: "score",
       confidentiality: "Vertrouwelijkheid", hardened: "Gehard", defences: "Verdediging",
       appTitle: "Goedkeuringen", appLede: "Betalingen boven de limiet van de CFO worden in Purser Cloud goedgekeurd met de passkey van de CFO over de exacte voorwaarden; de PQ-sleutelhost van deze machine ondertekent mee. De kiosk bereikt alleen die ene host.",
       openCloud: "Purser Cloud openen", noHost: "Er is geen Purser Cloud-host ingesteld (Instellingen, Netwerk).", egressNote: "De enige weg naar buiten voor de kiosk is purser-egress: CONNECT naar deze host op 443, verder niets. Sluit het venster (Ctrl+W) om hier terug te komen.",
@@ -79,6 +88,7 @@
       setLede: "Elke instelling schrijft echte systeemconfiguratie. Strenger is één klik; soepeler vraagt de PIN van de operator en een aanraking van de beveiligingssleutel, en wordt gelogd.",
       ruleTight: "Strenger: één klik", ruleLoose: "Soepeler: PIN + beveiligingssleutel",
       idle: "Vergrendelen na inactiviteit", idleD: "De kiosk sluit (IdleTimeout van Chromium) en tekstsessies eindigen (logind); het inlogscherm komt terug.", min: "min",
+      lid: "Als het deksel dichtgaat", lidD: "Slaapstand beëindigt eerst de kiosksessie en ontwaakt bij het inlogscherm; uitschakelen haalt ook de schijfsleutel uit het geheugen (strenger). Vanaf de volgende start.", suspend: "Vergrendelen en slapen", poweroff: "Uitschakelen",
       keyRemoval: "Vergrendelen als de beveiligingssleutel eruit gaat", keyRemovalD: "Een FIDO-beveiligingssleutel uittrekken beëindigt de sessie van de approver meteen (udev).",
       blocked: "Geblokkeerde apparaten", blockedD: "Nieuwe USB-apparaten worden geblokkeerd (USBGuard). Sta er één eenmalig toe voor een update (na uittrekken weer geblokkeerd), of schrijf een beveiligingssleutel of toetsenbord in op exact id en serienummer.",
       allowOnce: "Eenmalig toestaan", enrol: "Inschrijven", remove: "Verwijderen", enrolled: "Ingeschreven apparaten",
@@ -97,6 +107,10 @@
       authTitle: "Bevestigen met PIN en beveiligingssleutel", authLede: "Deze wijziging maakt de beveiliging van Purser OS soepeler. Ze wordt gelogd.", pinLabel: "PIN van de operator", touchStep: "Raak de beveiligingssleutel aan", pinStep: "PIN", go: "Bevestigen", cancel: "Annuleren",
       touchNow: "Raak nu je beveiligingssleutel aan", pinWrong: "Verkeerde PIN. Pogingen tot blokkering: ", locked: "Geblokkeerd na te veel verkeerde PIN's, tot ", notTouched: "De beveiligingssleutel is niet aangeraakt: ", notEnrolled: "Er zijn geen PIN en sleutel van de operator ingeschreven: soepeler maken wordt geweigerd.",
       applied: "Toegepast", effectNext: "vanaf de volgende start", failed: "Geweigerd: ",
+      offline: "Geen antwoord van de status van het apparaat.", offlineD: "Elke tegel blijft grijs tot purser-settingsd antwoordt; zonder dat wordt niets als veilig getoond.", noAnswer: "Geen antwoord", noAnswerD: "purser-status zei niets",
+      lastVerified: "Laatste geverifieerde start", lastVerifiedD: "alle opstartcontroles geslaagd, daarna goedgekeurd", lastVerifiedNone: "Nog geen goedgekeurde start vastgelegd", never: "Nooit", lastUpdate: "Laatste update geïnstalleerd", lastUpdateD: "de nieuwste UKI op de ESP",
+      sSelftest: "Beveiligingszelftest", selftest: "De beveiligingszelftest uitvoeren", selftestD: "Alleen-lezen: Secure Boot, het PCR 11-beleid, lockdown, de opstartregel, sysctl's, de firewall, USBGuard, het kioskbeleid, NTS, de verzegelde sleutel van N2, Thunderbolt, SSH, audit, het verzegelde journaal. Elk met wat te doen als het faalt.",
+      runSelftest: "Zelftest uitvoeren", running: "Bezig…", failedChecks: "controles mislukt", allPassed: "Alle controles geslaagd", fix: "Oplossing",
     },
   };
   var lang = "en";
@@ -188,7 +202,10 @@
       case "journal_seal": return /^sealed/.test(v) ? "ok" : "bad";
       case "time": return /^synchronised/.test(v) ? "ok" : /^NOT/.test(v) ? "bad" : "unknown";
       case "autolock": return /on security-key removal: on/.test(v) && !/after 0 min/.test(v) ? "ok" : "warn";
-      case "egress": return "ok";
+      case "egress": return /last connection (none yet|no connection)|\(no connection yet\)/.test(v) ? "unknown" : / [1-9]\d* refused/.test(v) ? "warn" : /last connection \d/.test(v) ? "ok" : "unknown";
+      case "firewall": return /^loaded: default deny/.test(v) ? "ok" : /^unreadable|^unknown/.test(v) ? "unknown" : "bad";
+      case "kiosk": return /^locked down/.test(v) ? "ok" : "bad";
+      case "thunderbolt": return /^NOT/.test(v) ? "bad" : /IOMMU DMA protection on|^no Thunderbolt/.test(v) ? "ok" : "unknown";
       default: return "unknown";
     }
   }
@@ -197,7 +214,7 @@
     switch (key) {
       case "secure_boot": return c === "ok" ? t("on") : /^SETUP/.test(v) ? t("setup") : /^OFF/.test(v) ? t("off") : t("unknown");
       case "pcr11_policy": return c === "ok" ? t("signed") : t("notSigned");
-      case "tpm": return c === "ok" ? t("discrete") : c === "warn" ? t("firmware") : t("unknown");
+      case "tpm": return c === "ok" ? t("discrete") : c === "warn" ? t("firmware") : /^unreadable/.test(v) ? t("unreadable") : t("unknown");
       case "notary_key": return c === "ok" ? t("sealed") : /^PLAIN/.test(v) ? t("plain") : t("notMade");
       case "notary_link": return c === "ok" ? t("authenticated") : c === "bad" ? t("down") : t("unknown");
       case "boot_counting": return c === "ok" ? t("blessed") : t("trial");
@@ -242,8 +259,11 @@
   function tile(key, label, value, detail, c) {
     return h("div", { class: "card tile " + c }, h("div", { class: "k" }, h("span", { class: "dot " + c }), label), h("div", { class: "v", text: value }), h("div", { class: "d", text: detail || "" }));
   }
-  function statusTile(s, key, label) { var c = cls(key, s[key]); return tile(key, label, word(key, s[key], c), s[key], c); }
+  function statusTile(s, key, label) { var c = cls(key, s[key]); return tile(key, label, s[key] ? word(key, s[key], c) : t("noAnswer"), s[key] || t("noAnswerD"), c); }
 
+  function offline(st) {
+    return st && st.ok === false ? h("div", { class: "note warn", style: "margin:0 0 18px" }, icon("alert"), h("div", null, h("b", { text: t("offline") }), " " + t("offlineD") + " (" + (st.message || st.code) + ")")) : null;
+  }
   function viewHome(st) {
     var s = (st && st.status) || {};
     updateGlobe(st);
@@ -254,16 +274,17 @@
       statusTile(s, "secure_boot", t("secureBoot")), statusTile(s, "pcr11_policy", t("pcr")),
       statusTile(s, "tpm", t("tpm")), statusTile(s, "notary_key", t("n2key")),
       statusTile(s, "notary_link", t("link")),
-      tile("update", t("update"), (version ? version[1] : "—") + " · " + word("boot_counting", s.boot_counting, upd), s.boot_counting, s.boot_counting ? upd : "unknown"),
+      s.boot_counting ? tile("update", t("update"), word("boot_counting", s.boot_counting, upd), "Purser OS " + (version ? version[1] : "?") + " · " + s.boot_counting, upd) : tile("update", t("update"), t("noAnswer"), t("noAnswerD"), "unknown"),
       tile("sentinel", t("sentinel"), sent ? sent.score + " / 100" : t("notReachable"), sent ? t("score") + " · " + sent.at : "", sc),
       statusTile(s, "lockdown", t("lockdown")));
-    var def = [["usbguard", "USBGuard"], ["kernel_cmdline", "Kernel cmdline"], ["sysctl", "Sysctl"], ["ssh", "SSH"], ["audit", "Audit"], ["autolock", "Auto-lock"], ["journal_seal", "Journal"], ["time", "NTS"], ["egress", "Egress"]];
+    var def = [["firewall", "Firewall"], ["kiosk", "Kiosk"], ["usbguard", "USBGuard"], ["thunderbolt", "Thunderbolt"], ["kernel_cmdline", "Kernel cmdline"], ["sysctl", "Sysctl"], ["ssh", "SSH"], ["audit", "Audit"], ["autolock", "Auto-lock"], ["journal_seal", "Journal"], ["time", "NTS"], ["egress", "Egress"]];
     var globeCard = h("div", { class: "card globe-card" }, h("div", { class: "head" }, h("h2", { text: t("trustNet") }), h("span", { class: "faint small", text: t("liveFrom") })));
     globeCard.appendChild(globeWrap);
-    return h("div", null,
+    return h("div", null, offline(st),
       h("div", { class: "home" }, globeCard, tiles),
       h("div", { class: "card", style: "margin-top:20px" }, h("h2", { text: t("defences") }),
-        h("div", { class: "defences" }, def.map(function (d) { var c = cls(d[0], s[d[0]]); return h("span", { class: "pill " + c, title: s[d[0]] || "" }, h("span", { class: "dot" }), d[1] + ": " + (s[d[0]] || t("unknown"))); }))));
+        h("div", { class: "defences" }, def.map(function (d) { var c = cls(d[0], s[d[0]]); return h("span", { class: "pill " + c, title: s[d[0]] || t("noAnswerD") }, h("span", { class: "dot" }), h("b", { text: d[1] }), h("span", { class: "muted", text: " · " + (!s[d[0]] ? t("noAnswer") : t("v_" + c)) })); })),
+        h("div", { class: "faint small", style: "margin-top:12px", text: t("defencesD") })));
   }
 
   function viewApprovals(settings) {
@@ -301,6 +322,9 @@
         tile("prev", t("previous"), u.previous ? u.previous.version : "—", u.previous ? u.previous.tries : "", u.previous ? "info" : "unknown"),
         tile("floor", t("floor"), u.floor || "—", t("channel") + ": " + (u.channel || "stable"), "info")),
       h("div", { class: "two", style: "margin-top:18px" },
+        tile("lvb", t("lastVerified"), u.last_verified_boot ? u.last_verified_boot.at.replace("T", " ").replace("Z", " UTC") : t("never"), u.last_verified_boot ? "Purser OS " + u.last_verified_boot.version + " · " + t("lastVerifiedD") : t("lastVerifiedNone"), u.last_verified_boot ? "ok" : "unknown"),
+        tile("lu", t("lastUpdate"), u.last_update ? u.last_update.replace("T", " ").replace("Z", " UTC") : "—", t("lastUpdateD"), u.last_update ? "info" : "unknown")),
+      h("div", { class: "two", style: "margin-top:18px" },
         h("div", { class: "card" }, h("h2", { text: t("lastCheck") }),
           kvs([[t("lastCheck"), c ? c.checked_at : "—"], ["Source", c ? c.source : "—"], [t("available"), c && c.available ? c.available : "—"]]),
           h("div", { style: "margin-top:16px;display:flex;gap:10px;align-items:center" },
@@ -308,7 +332,7 @@
           h("div", { class: "note" }, icon("info"), h("div", { text: t("installNote") }))),
         h("div", { class: "card" }, h("h2", { text: t("verification") }),
           h("div", { class: "rows" },
-            h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: t("slh") }), h("div", { class: "desc", text: c ? c.detail : "—" })), h("span", { class: "tag " + (c && c.verified ? "ok" : c ? "bad" : ""), text: c && c.verified ? "verified" : c ? "not verified" : "—" })),
+            h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: t("slh") }), h("div", { class: "desc", text: c ? c.detail : "—" })), h("span", { class: "tag " + (c && c.verified ? "ok" : c && c.source !== "usb" ? "bad" : ""), text: c && c.verified ? t("verified") : c && c.source === "usb" ? t("notCheckedUsb") : c ? t("notVerified") : "—" })),
             h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: t("hss") }), h("div", { class: "desc", text: t("hssNote") })), h("span", { class: "tag", text: "install only" }))))));
   }
 
@@ -343,14 +367,14 @@
 
   // ---------------------------------------------------------------------------------------------------------------
   // Settings
-  var SUBS = [["lock", "sLock", "lock"], ["usb", "sUsb", "usb"], ["radios", "sRadios", "wifi"], ["network", "sNetwork", "globe"], ["time", "sTime", "clock"], ["updates", "sUpdates", "updates"], ["privacy", "sPrivacy", "eye"], ["recovery", "sRecovery", "lifebuoy"], ["danger", "sDanger", "alert"]];
+  var SUBS = [["selftest", "sSelftest", "approvals"], ["lock", "sLock", "lock"], ["usb", "sUsb", "usb"], ["radios", "sRadios", "wifi"], ["network", "sNetwork", "globe"], ["time", "sTime", "clock"], ["updates", "sUpdates", "updates"], ["privacy", "sPrivacy", "eye"], ["recovery", "sRecovery", "lifebuoy"], ["danger", "sDanger", "alert"]];
   function rules() { return h("div", null, h("span", { class: "rule" }, icon("lock"), t("ruleTight")), h("span", { class: "rule" }, icon("fp"), t("ruleLoose"))); }
   function srow(label, desc, control, writes) {
     return h("div", { class: "row" }, h("div", null, h("div", { class: "label", text: label }), h("div", { class: "desc", text: desc }),
       writes && writes.length ? h("div", { class: "writes" }, writes.map(function (w) { return h("span", { text: w }); })) : null), control);
   }
   function defWrites(st, key) { var d = (st.defs || []).filter(function (x) { return x.key === key; })[0]; return d ? d.writes : []; }
-  var SEGLABEL = { "lock.idle_minutes": "idle", "time.min_sources": "minSources", "updates.channel": "chan", "privacy.journal_days": "retention" };
+  var SEGLABEL = { "lock.lid": "lid", "lock.idle_minutes": "idle", "time.min_sources": "minSources", "updates.channel": "chan", "privacy.journal_days": "retention" };
   function seg(key, options, current, fmt) {
     return h("div", { class: "seg", role: "group" }, options.map(function (o) {
       return h("button", { "aria-pressed": String(o === current), on: { click: function () { if (o !== current) change(key, o, t(SEGLABEL[key] || key) + ": " + fmt(current) + " → " + fmt(o)); } } }, fmt(o));
@@ -362,7 +386,7 @@
   function viewSettings(sub, st) {
     st = st || {};
     var s = st.settings;
-    sub = SUBS.some(function (x) { return x[0] === sub; }) ? sub : "lock";
+    sub = SUBS.some(function (x) { return x[0] === sub; }) ? sub : "selftest";
     var nav = h("div", { class: "card subnav" }, SUBS.map(function (x) {
       return [x[0] === "danger" ? h("div", { class: "sep" }) : null, h("button", { class: x[0] === "danger" ? "danger" : "", "aria-current": String(x[0] === sub), on: { click: function () { location.hash = "#/settings/" + x[0]; } } }, icon(x[2]), t(x[1]))];
     }));
@@ -376,12 +400,19 @@
     var rows = h("div", { class: "rows" });
     var title = h("h2", { text: t(SUBS.filter(function (x) { return x[0] === sub; })[0][1]) });
     panel.appendChild(title);
-    if (sub !== "recovery" && sub !== "danger") panel.appendChild(rules());
+    if (sub !== "recovery" && sub !== "danger" && sub !== "selftest") panel.appendChild(rules());
     panel.appendChild(rows);
     function more(what, fn) { var box = h("div"); panel.appendChild(box); read(what).then(function (r) { fill(box, fn(r || {})); }); }
-    if (sub === "lock") {
+    if (sub === "selftest") {
+      var res = h("div");
+      var runBtn = h("button", { class: "btn primary", on: { click: function () { runBtn.disabled = true; fill(res, h("p", { class: "muted", text: t("running") })); read("selftest").then(function (r) { runBtn.disabled = false; fill(res, selftest(r)); }); } } }, icon("approvals"), t("runSelftest"));
+      rows.appendChild(srow(t("selftest"), t("selftestD"), runBtn, ["purser-status --self-test"]));
+      panel.appendChild(res);
+      if (cache.selftest) fill(res, selftest(cache.selftest));
+    } else if (sub === "lock") {
       rows.appendChild(srow(t("idle"), t("idleD"), seg("lock.idle_minutes", [1, 2, 5, 10, 15, 30], s.lock.idle_minutes, function (v) { return v + " " + t("min"); }), defWrites(st, "lock.idle_minutes")));
       rows.appendChild(srow(t("keyRemoval"), t("keyRemovalD"), sw("lock.on_key_removal", s.lock.on_key_removal, t("keyRemoval")), defWrites(st, "lock.on_key_removal")));
+      rows.appendChild(srow(t("lid"), t("lidD"), seg("lock.lid", ["suspend", "poweroff"], s.lock.lid, function (v) { return t(v); }), defWrites(st, "lock.lid")));
     } else if (sub === "usb") {
       rows.appendChild(srow(t("enrolled"), "", h("span"), defWrites(st, "usb.enrolled")));
       rows.appendChild(enrolledTable(s.usb.enrolled, true));
@@ -452,6 +483,18 @@
       name.addEventListener("input", function () { btn.disabled = name.value !== st.hostname; });
       rows.appendChild(srow(t("reset"), t("resetD"), h("div", { style: "display:flex;flex-direction:column;gap:10px;align-items:flex-end" }, h("label", { class: "small muted", text: t("typeName") + ": " + (st.hostname || "") }), name, btn), []));
     }
+  }
+
+  function selftest(r) {
+    if (!r || r.ok === false) return h("div", { class: "note warn" }, icon("alert"), h("div", { text: t("offline") + " " + ((r && r.message) || "") }));
+    var failed = r.checks.filter(function (c) { return !c.ok; }).length;
+    return h("div", { style: "margin-top:8px" },
+      h("span", { class: "pill " + (failed ? "bad" : "ok") }, h("span", { class: "dot" }), failed ? failed + " " + t("failedChecks") : t("allPassed") + " (" + r.checks.length + ")"), " ",
+      h("span", { class: "faint small", text: r.at.replace("T", " ").slice(0, 19) + " UTC" }),
+      h("table", { style: "margin-top:14px" }, h("tbody", null, r.checks.map(function (c) {
+        return h("tr", null, h("td", { style: "width:90px" }, h("span", { class: "verdict " + (c.ok ? "accept" : "drop"), text: c.ok ? "PASS" : "FAIL" })), h("td", { style: "width:210px", text: c.label }),
+          h("td", null, h("div", { class: c.ok ? "muted small" : "small", text: c.detail || t("noAnswer") }), c.ok ? null : h("div", { class: "small", style: "color:#fde68a;margin-top:4px", text: t("fix") + ": " + c.fix })));
+      }))));
   }
 
   // ---------------------------------------------------------------------------------------------------------------

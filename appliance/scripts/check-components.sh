@@ -76,6 +76,27 @@ if [ -f "$REPO_DIR/appliance/mkosi.conf" ]; then
     fi
 fi
 
+# The same checks as purser-status --self-test, on the image's configuration (so a build cannot drop one silently).
+need_line() { # need_line <file under the repo> <extended regex> <what>
+    if [ -f "$REPO_DIR/$1" ] && ! grep -Eq -- "$2" "$REPO_DIR/$1"; then
+        printf 'MISSING %-48s %s (appliance/CONTRACT.md §9)\n' "$1" "$3" >&2
+        missing=1
+    fi
+}
+P=appliance/chromium/purser-policy.json.in
+for kv in '"DeveloperToolsAvailability": 2' '"DownloadRestrictions": 3' '"PrintingEnabled": false' '"AllowFileSelectionDialogs": false' \
+    '"URLBlocklist": \["\*"\]' '"IncognitoModeAvailability": 1' '"ExtensionInstallBlocklist": \["\*"\]' '"DefaultPopupsSetting": 2' \
+    '"DefaultClipboardSetting": 2' '"ScreenCaptureAllowed": false' '"WebRtcIPHandling": "disable_non_proxied_udp"' '"ProxyServer": "127.0.0.1:8451"'; do
+    need_line "$P" "$kv" "kiosk policy ${kv%%:*}"
+done
+N=$E/usr/lib/purser/nftables.conf
+for c in input forward output; do need_line "$N" "type filter hook $c priority filter; policy drop;" "firewall: $c policy drop"; done
+need_line $E/usr/lib/purser/usbguard/usbguard-daemon.conf '^ImplicitPolicyTarget=block$' "USBGuard blocks what no rule names"
+need_line $E/usr/lib/sysctl.d/90-purser.conf '^kernel\.kptr_restrict = 2$' "the sysctl set (kptr_restrict)"
+need_line $E/usr/lib/purser/chrony.conf '^authselectmode require$' "time from authenticated (NTS) sources only"
+need_line $E/usr/lib/purser/greetd/config.toml 'cage -d --' "the kiosk without VT switching (cage without -s)"
+need_line $E/efi/loader/loader.conf '^editor no$' "no boot menu editor"
+
 for p in "$@"; do
     case "$p" in
         ai-reader) want node-linux/ai-reader "§5" "the optional local AI reader (Intel NPU)" ;;

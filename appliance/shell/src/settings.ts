@@ -30,7 +30,7 @@ const oneOf = <T extends readonly number[]>(xs: T) => z.number().int().refine((n
 
 export const Settings = z.object({
   v: z.literal(1),
-  lock: z.object({ idle_minutes: oneOf(IDLE_MINUTES), on_key_removal: z.boolean() }).strict(),
+  lock: z.object({ idle_minutes: oneOf(IDLE_MINUTES), on_key_removal: z.boolean(), lid: z.enum(["suspend", "poweroff"]) }).strict(),
   usb: z.object({ enrolled: z.array(Device).max(16) }).strict(),
   radios: z.object({ wifi: z.boolean(), microphone: z.boolean() }).strict(),
   network: z.object({ cloud_host: z.union([host, z.literal("")]) }).strict(),
@@ -44,7 +44,7 @@ export type Settings = z.infer<typeof Settings>;
 export function defaults(cloudHost = ""): Settings {
   return {
     v: 1,
-    lock: { idle_minutes: 5, on_key_removal: true },
+    lock: { idle_minutes: 5, on_key_removal: true, lid: "suspend" },
     usb: { enrolled: [] },
     radios: { wifi: true, microphone: false },
     network: { cloud_host: HOSTNAME.test(cloudHost) ? cloudHost : "" },
@@ -92,6 +92,8 @@ export const DEFS: readonly Def<unknown>[] = [
     direction: (a, b) => cmp(a, b, true), effect: "now", writes: [PATHS.chromium, PATHS.logind] }),
   def<boolean>({ key: "lock.on_key_removal", schema: z.boolean(), get: (s) => s.lock.on_key_removal, set: (s, v) => ({ ...s, lock: { ...s.lock, on_key_removal: v } }),
     direction: (a, b) => bool(a, b, true), effect: "now", writes: [PATHS.keyRemoval] }),
+  def<string>({ key: "lock.lid", schema: z.enum(["suspend", "poweroff"]), get: (s) => s.lock.lid, set: (s, v) => ({ ...s, lock: { ...s.lock, lid: v as "suspend" | "poweroff" } }),
+    direction: (a, b) => a === b ? "same" : b === "poweroff" ? "tighten" : "loosen", effect: "next boot", writes: [PATHS.logind] }),
   def<Device[]>({ key: "usb.enrolled", schema: z.array(Device).max(16), get: (s) => s.usb.enrolled, set: (s, v) => ({ ...s, usb: { enrolled: v } }),
     direction: (a, b) => {
       const added = b.some((d) => !a.some((x) => sameDevice(x, d)));
@@ -135,7 +137,7 @@ export function render(s: Settings): RenderedFile[] {
   };
   return [
     { path: PATHS.chromium, mode: 0o644, content: `${JSON.stringify(chromium, null, 2)}\n` },
-    { path: PATHS.logind, mode: 0o644, content: `# Purser OS Settings: Screen lock. Text sessions idle this long are ended.\n[Login]\nStopIdleSessionSec=${s.lock.idle_minutes * 60}\n` },
+    { path: PATHS.logind, mode: 0o644, content: `# Purser OS Settings: Screen lock. Text sessions idle this long are ended; closing the lid ${s.lock.lid === "poweroff" ? "powers off (the disk key leaves RAM)" : "suspends (the session ends first: purser-lock-sleep.service)"}.\n[Login]\nStopIdleSessionSec=${s.lock.idle_minutes * 60}\nHandleLidSwitch=${s.lock.lid}\nHandleLidSwitchExternalPower=${s.lock.lid}\nHandleLidSwitchDocked=${s.lock.lid}\n` },
     // On: the rule in /usr applies (no file here). Off: an empty file of the same name masks it (udev(7)).
     { path: PATHS.keyRemoval, mode: 0o644, content: s.lock.on_key_removal ? null : "# Purser OS Settings: lock on key removal is OFF (the operator's PIN and key allowed it).\n" },
     { path: PATHS.usbguard, mode: 0o600, content: `# Purser OS Settings: USB, the enrolled devices (exact id and serial). usbguard-daemon requires 0600.\n${s.usb.enrolled.map(usbguardRule).join("\n")}${s.usb.enrolled.length ? "\n" : ""}` },
@@ -154,6 +156,7 @@ export function commands(key: string, s: Settings): string[][] {
   switch (key) {
     case "lock.idle_minutes": return [];
     case "lock.on_key_removal": return [["udevadm", "control", "--reload"]];
+    case "lock.lid": return [];
     case "usb.enrolled": return [["systemctl", "restart", "usbguard.service"]];
     case "radios.wifi": return [["rfkill", s.radios.wifi ? "unblock" : "block", "wlan"]];
     case "radios.microphone": return [];

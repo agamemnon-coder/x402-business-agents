@@ -141,6 +141,7 @@ describe("every setting maps to the exact configuration it writes", () => {
   const EXPECT: Record<string, { value: unknown; lines: Record<string, RegExp> }> = {
     "lock.idle_minutes": { value: 15, lines: { [PATHS.chromium]: /"IdleTimeout": 15,/, [PATHS.logind]: /^StopIdleSessionSec=900$/m } },
     "lock.on_key_removal": { value: false, lines: { [PATHS.keyRemoval]: /lock on key removal is OFF/ } },
+    "lock.lid": { value: "poweroff", lines: { [PATHS.logind]: /^HandleLidSwitch=poweroff\nHandleLidSwitchExternalPower=poweroff\nHandleLidSwitchDocked=poweroff$/m } },
     "usb.enrolled": { value: [{ vendor: "1050", product: "0407", serial: "ABC123", name: "YubiKey 5C", kind: "security-key" }], lines: { [PATHS.usbguard]: /^allow id 1050:0407 serial "ABC123" name "YubiKey 5C" with-connect-type "hotplug"$/m } },
     "radios.wifi": { value: false, lines: { [PATHS.wifi]: /^block$/m } },
     "radios.microphone": { value: true, lines: { [PATHS.microphone]: /microphone is ON/ } },
@@ -223,9 +224,9 @@ const LOOSEN: [string, Record<string, unknown>][] = [
 ];
 
 describe("a loosening without the operator's PIN and security key is refused", () => {
-  it("lists one loosening per setting whose stricter direction exists, and Wi-Fi's only loosening is from off", () => {
+  it("lists one loosening per setting; Wi-Fi's and the lid's defaults are their looser value, so their loosening starts from the stricter", () => {
     const keys = LOOSEN.filter(([, r]) => r.op === "change").map(([, r]) => r.key);
-    expect(new Set(keys)).toEqual(new Set(DEFS.map((d) => d.key).filter((k) => k !== "radios.wifi")));
+    expect(new Set(keys)).toEqual(new Set(DEFS.map((d) => d.key).filter((k) => k !== "radios.wifi" && k !== "lock.lid")));
   });
 
   it.each(LOOSEN)("%s: refused with no PIN, a wrong PIN, or no touch; nothing is written; with both it is applied and logged", (_, req) => {
@@ -256,6 +257,16 @@ describe("a loosening without the operator's PIN and security key is refused", (
   it("without an enrolled PIN and key, every loosening is refused (and the PIN is never even checked)", () => {
     const m = machine({ enrolled: false });
     for (const [, req] of LOOSEN) expect(m.d.handle({ ...req, pin: "48151623" })).toMatchObject({ ok: false, code: "not_enrolled" });
+  });
+
+  it("Wi-Fi back on and the lid back to suspend loosen: refused without the PIN and key once they were tightened", () => {
+    const m = machine();
+    expect(m.d.handle({ op: "change", key: "radios.wifi", value: false }).ok).toBe(true);
+    expect(m.d.handle({ op: "change", key: "lock.lid", value: "poweroff" }).ok).toBe(true);
+    expect(m.d.handle({ op: "change", key: "radios.wifi", value: true })).toMatchObject({ ok: false, code: "pin_required" });
+    expect(m.d.handle({ op: "change", key: "lock.lid", value: "suspend", pin: "00000000" })).toMatchObject({ ok: false, code: "pin_wrong" });
+    expect(read(join(m.root, PATHS.logind.slice(1)))).toMatch(/^HandleLidSwitch=poweroff$/m);
+    expect(m.d.handle({ op: "change", key: "lock.lid", value: "suspend", pin: m.PIN })).toMatchObject({ ok: true, direction: "loosen" });
   });
 
   it("tightening is one click: no PIN, no key, applied and logged", () => {
@@ -488,6 +499,57 @@ describe("the Plymouth theme", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
+describe("the kiosk and the side doors are locked", () => {
+  const pol = JSON.parse(read(A("chromium/purser-policy.json.in")).replace(/@EXTENSION_ID@/g, "a".repeat(32))) as Record<string, unknown>;
+  const WANT: Record<string, unknown> = {
+    DeveloperToolsAvailability: 2, DownloadRestrictions: 3, PrintingEnabled: false, AllowFileSelectionDialogs: false, IncognitoModeAvailability: 1,
+    BrowserGuestModeEnabled: false, BrowserAddPersonEnabled: false, URLBlocklist: ["*"], ExtensionInstallBlocklist: ["*"], ExtensionInstallAllowlist: ["a".repeat(32)],
+    NativeMessagingBlocklist: ["*"], NativeMessagingAllowlist: ["com.purser.pq_key_host"], DefaultPopupsSetting: 2, PopupsAllowedForUrls: ["http://127.0.0.1:8450"],
+    DefaultClipboardSetting: 2, SharedClipboardEnabled: false, ScreenCaptureAllowed: false, VideoCaptureAllowed: false, AudioCaptureAllowed: false,
+    DefaultWebUsbGuardSetting: 2, DefaultWebHidGuardSetting: 2, DefaultSerialGuardSetting: 2, DefaultWebBluetoothGuardSetting: 2, DefaultFileSystemReadGuardSetting: 2, DefaultFileSystemWriteGuardSetting: 2,
+    WebRtcIPHandling: "disable_non_proxied_udp", QuicAllowed: false, DnsOverHttpsMode: "off", NetworkPredictionOptions: 2, ForceEphemeralProfiles: true, TaskManagerEndProcessEnabled: false,
+    RemoteDebuggingAllowed: false, PasswordManagerEnabled: false, SyncDisabled: true, MetricsReportingEnabled: false, BrowserSignin: 0,
+  };
+  it.each(Object.entries(WANT))("Chromium policy %s", (k, v) => expect(pol[k]).toEqual(v));
+
+  it("the kiosk cannot switch VTs; Ctrl+Alt+Del does nothing; the boot menu has no editor; there is no shell without a credential", () => {
+    const greetd = read(X("usr/lib/purser/greetd/config.toml"));
+    expect(greetd).toMatch(/\/usr\/bin\/cage -d -- \/usr\/bin\/chromium-browser/);
+    expect(/^command = .*$/m.exec(greetd)![0]).not.toMatch(/cage[^']*\s-s\b/);
+    expect(spawnSync("readlink", [X("usr/lib/systemd/system/ctrl-alt-del.target")], { encoding: "utf8" }).stdout.trim()).toBe("/dev/null");
+    expect(read(X("usr/lib/systemd/system.conf.d/50-purser.conf"))).toMatch(/^CtrlAltDelBurstAction=none$/m);
+    const loader = read(X("efi/loader/loader.conf"));
+    for (const want of ["editor no", "timeout 0", "auto-entries no"]) expect(loader.split("\n")).toContain(want);
+    const conf = read(A("mkosi.conf"));
+    expect(conf).toMatch(/^RootPassword=hashed:!$/m); // sulogin in emergency/rescue then refuses: no root shell without a credential
+    for (const want of ["rd.shell=0", "rd.emergency=reboot", "systemd.debug_shell=0"]) expect(conf).toMatch(new RegExp(`^\\s+${want.replace(".", "\\.")}$`, "m"));
+    for (const f of [A("mkosi.conf"), A("mkosi.uki-profiles/90-factory-reset.conf")]) expect(read(f)).not.toMatch(/SYSTEMD_SULOGIN_FORCE|systemd\.debug_shell=1|rd\.shell=1|rd\.break/);
+  });
+
+  it("closing the lid or suspending ends the kiosk session first; Thunderbolt has no authorisation daemon", () => {
+    const logind = read(X("usr/lib/systemd/logind.conf.d/50-purser.conf"));
+    for (const want of ["HandleLidSwitch=suspend", "HandleLidSwitchExternalPower=suspend", "HandleLidSwitchDocked=suspend", "HandleHibernateKey=ignore", "StopIdleSessionSec=300"]) expect(logind.split("\n"), want).toContain(want);
+    const sleep = read(X("usr/lib/systemd/system/purser-lock-sleep.service"));
+    expect(sleep).toMatch(/^Before=sleep\.target$/m);
+    expect(sleep).toMatch(/^WantedBy=sleep\.target$/m);
+    expect(sleep).toMatch(/^ExecStart=-\/usr\/bin\/loginctl terminate-user approver$/m);
+    const preset = read(X("usr/lib/systemd/system-preset/10-purser.preset"));
+    expect(preset).toMatch(/^enable purser-lock-sleep\.service$/m);
+    expect(preset).toMatch(/^disable bolt\.service$/m);
+    expect(preset).not.toMatch(/^enable bolt/m);
+    expect(/^Packages=\n((?:[ \t]+.*\n)+)/m.exec(read(A("mkosi.conf")))![1]).not.toMatch(/^\s+bolt$/m);
+  });
+
+  it("--raise-floor records the last verified boot for the Updates screen", () => {
+    const d = temp();
+    writeFileSync(join(d, "os-release"), "IMAGE_VERSION=2026.12.18.1\n");
+    const r = run("bash", [X("usr/libexec/purser/purser-update-verify"), "--raise-floor"], { PURSER_OS_RELEASE: join(d, "os-release"), PURSER_VERSION_FLOOR: join(d, "floor") });
+    expect(r.status, r.stderr).toBe(0);
+    expect(read(join(d, "last-verified-boot"))).toMatch(/^2026\.12\.18\.1 \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
 describe("the firewall: one test per rule of Settings, Network's read-only view", () => {
   const nft = read(X("usr/lib/purser/nftables.conf"));
   const chain = (name: string) => { const at = nft.indexOf(`chain ${name} {`); return nft.slice(at, nft.indexOf("\n    }\n", at)); };
@@ -586,7 +648,7 @@ describe("the kiosk's egress proxy: the Purser Cloud host on 443, nothing else",
 // ---------------------------------------------------------------------------------------------------------------------
 describe("purser-status: the new defences and one boot-integrity line", () => {
   const STATUS = X("usr/bin/purser-status");
-  function box(o: { cmdline?: string; lockdown?: string; sysctlWrong?: boolean } = {}) {
+  function box(o: { cmdline?: string; lockdown?: string; sysctlWrong?: boolean; devtools?: number; tbSecurity?: string } = {}, args = ["--json"], extraEnv: Record<string, string> = {}) {
     const d = temp();
     for (const s of ["bin", "efi", "proc/sys/kernel", "sys/kernel/security", "root/usr/lib/purser/usbguard", "root/var/log/journal/abc"]) mkdirSync(join(d, s), { recursive: true });
     const efi = (n: string, v: number) => writeFileSync(join(d, "efi", `${n}-8be4df61-93ca-11d2-aa0d-00e098032b8c`), Buffer.from([7, 0, 0, 0, v]));
@@ -606,15 +668,53 @@ describe("purser-status: the new defences and one boot-integrity line", () => {
     writeFileSync(join(d, "root/usr/lib/purser/usbguard/usbguard-daemon.conf"), "ImplicitPolicyTarget=block\n");
     writeFileSync(join(d, "root/var/log/journal/abc/fss"), "");
     exe(join(d, "bin/systemctl"), "#!/bin/sh\necho active\n");
+    exe(join(d, "bin/nft"), `#!/bin/sh\n[ "$1 $2 $3 $4" = "list chain inet purser" ] || exit 2\necho "chain $5 { type filter hook $5 priority filter; policy \${NFT_POLICY:-drop}; }"\n`);
+    mkdirSync(join(d, "root/usr/lib/purser/chromium/policies/managed"), { recursive: true });
+    mkdirSync(join(d, "root/etc/chromium/policies/managed"), { recursive: true });
+    const pol = JSON.parse(read(A("chromium/purser-policy.json.in")).replace(/@EXTENSION_ID@/g, "a".repeat(32))) as Record<string, unknown>;
+    if (o.devtools !== undefined) pol.DeveloperToolsAvailability = o.devtools;
+    writeFileSync(join(d, "root/usr/lib/purser/chromium/policies/managed/purser.json"), JSON.stringify(pol));
+    writeFileSync(join(d, "root/etc/chromium/policies/managed/zz-purser-settings.json"), render(defaults("cloud.purser.example")).find((f) => f.path === PATHS.chromium)!.content!);
+    mkdirSync(join(d, "sys/bus/thunderbolt/devices/domain0"), { recursive: true });
+    writeFileSync(join(d, "sys/bus/thunderbolt/devices/domain0/security"), `${o.tbSecurity ?? "user"}\n`);
+    writeFileSync(join(d, "sys/bus/thunderbolt/devices/domain0/iommu_dma_protection"), "1\n");
     exe(join(d, "bin/auditctl"), "#!/bin/sh\necho 'enabled 2'\n");
     exe(join(d, "bin/chronyc"), "#!/bin/sh\necho '50A2C8B1,time.cloudflare.com,2,1764849000.0,0.000012,0.0,0.0,0.0,0.0,0.0,0.0,64.0,Normal'\n");
     exe(join(d, "bin/tpm2_getcap"), "#!/bin/sh\nexit 1\n");
     exe(join(d, "bin/tpm2_pcrread"), "#!/bin/sh\nexit 1\n");
     const env = { PATH: `${join(d, "bin")}:${process.env.PATH}`, PURSER_OS_RELEASE: join(d, "os-release"), PURSER_EFIVARS: join(d, "efi"), PURSER_PCR_PUBLIC_KEY: join(d, "pcr.pem"), PURSER_PCR_SIGNATURE: join(d, "sig.json"), PURSER_CREDSTORE: join(d, "cred"), PURSER_N2_SEALED: join(d, "sealed.json"), PURSER_N2_STATE: join(d, "state"), PURSER_RUN: join(d, "run"), PURSER_VERSION_FLOOR: join(d, "floor"), PURSER_ETC: join(d, "etc"), PURSER_PROC: join(d, "proc"), PURSER_SYS: join(d, "sys"), PURSER_SYSCTL_CONF: join(d, "sysctl.conf"), PURSER_ROOT: join(d, "root") };
-    const r = run("bash", [STATUS, "--json"], env);
+    const r = run("bash", [STATUS, ...args], { ...env, ...extraEnv });
+    if (args.includes("--self-test")) return { status: r.status, out: r.stdout } as unknown as Record<string, string>;
     expect(r.status, r.stderr).toBe(0);
     return JSON.parse(r.stdout) as Record<string, string>;
   }
+  const NEED = spawnSync("sh", ["-c", "command -v jq && command -v openssl"]).status !== 0;
+
+  it.skipIf(NEED)("the firewall, the kiosk's policies and Thunderbolt: each line says what holds", () => {
+    const s = box();
+    expect(s.firewall).toBe("loaded: default deny in, out and forward");
+    expect(s.kiosk).toBe("locked down: no devtools, downloads, printing, file dialogs, popups or clipboard reads; one host");
+    expect(s.thunderbolt).toBe("domain0 user, IOMMU DMA protection on, 0 device(s) authorised");
+    expect(box({ devtools: 1 }).kiosk).toBe("NOT locked down: .DeveloperToolsAvailability");
+    expect(box({ tbSecurity: "none" }).thunderbolt).toBe("NOT protected: domain0 security none");
+    expect(box({}, ["--json"], { NFT_POLICY: "accept" }).firewall).toBe("NOT default deny: input forward output");
+  }, 60_000);
+
+  it.skipIf(NEED)("--self-test: PASS or FAIL per check, the fix for each failure, exit 1 if any fails; the shell reads the same", () => {
+    const ok = box({}, ["--self-test", "--json"]) as unknown as { status: number; out: string };
+    const checks = JSON.parse(ok.out) as { id: string; ok: boolean; fix: string }[];
+    expect(checks.map((c) => c.id)).toEqual(["secure_boot", "pcr11_policy", "lockdown", "kernel_cmdline", "sysctl", "firewall", "usbguard", "kiosk", "time", "notary_key", "thunderbolt", "ssh", "audit", "journal_seal", "boot_integrity"]);
+    expect(checks.filter((c) => !c.ok).map((c) => c.id)).toEqual(["notary_key"]); // the stand-in has no sealed N2 key
+    expect(ok.status).toBe(1);
+    const bad = box({ devtools: 1, tbSecurity: "none" }, ["--self-test"]) as unknown as { status: number; out: string };
+    expect(bad.out).toMatch(/^FAIL {2}Kiosk policies +NOT locked down: \.DeveloperToolsAvailability\n {6}fix: The managed Chromium policy is missing or changed/m);
+    expect(bad.out).toMatch(/^FAIL {2}Thunderbolt DMA .*\n {6}fix: Firmware: Thunderbolt Security Level User Authorization/m);
+    expect(bad.out).toMatch(/^PASS {2}Firewall +loaded: default deny/m);
+    // The sample the screenshots use carries exactly these checks, with these fixes (it must not drift from the real list).
+    const sample = read(A("branding/sample.ts"));
+    for (const c of checks) expect(sample, c.id).toContain(`"${c.id}"`);
+    for (const c of checks) expect(sample, c.id).toContain(c.fix.replace(/\\/g, ""));
+  }, 60_000);
 
   it.skipIf(spawnSync("sh", ["-c", "command -v jq && command -v openssl"]).status !== 0)("a hardened, verified boot: every line says so", () => {
     const s = box();

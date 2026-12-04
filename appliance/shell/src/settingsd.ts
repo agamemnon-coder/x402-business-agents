@@ -12,7 +12,7 @@
 // `purser-settingsd --apply` (purser-settings-apply.service, every boot) renders every file from the settings again, so
 // an edit by hand in /etc does not survive a reboot and a missing settings file means the strict defaults.
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -29,7 +29,7 @@ export const FILES = {
   keyHost: "/etc/purser/pq-key-host.json",
 } as const;
 
-const READS = ["status", "notary", "updates", "keys", "activity", "firewall", "time", "usb", "wifi", "recovery", "settings"] as const;
+const READS = ["status", "notary", "updates", "keys", "activity", "firewall", "time", "usb", "wifi", "recovery", "settings", "selftest"] as const;
 const ActionRequest = z.discriminatedUnion("action", [
   z.object({ op: z.literal("action"), action: z.literal("usb.allow_once"), device: z.number().int().min(1).max(1_000_000), pin: z.string().max(64).optional() }).strict(),
   z.object({ op: z.literal("action"), action: z.literal("wifi.forget"), network: z.string().regex(/^[A-Za-z0-9=._ -]{1,96}\.(psk|open|8021x)$/) }).strict(),
@@ -190,16 +190,17 @@ export function settingsd(env: Env) {
       case "updates": {
         const osr = readText(p("/usr/lib/os-release")) ?? "";
         const current = /^IMAGE_VERSION=(.*)$/m.exec(osr)?.[1]?.replace(/"/g, "") ?? "";
-        let ukis: { version: string; tries: string }[] = [];
+        let ukis: { version: string; tries: string; installed: string }[] = [];
         try {
           ukis = readdirSync(p("/efi/EFI/Linux")).map((f) => /^purser-appliance_([0-9.]+?)(?:\+(\d+)(?:-(\d+))?)?\.efi$/.exec(f)).filter((m): m is RegExpExecArray => !!m)
-            .map((m) => ({ version: m[1]!, tries: m[2] === undefined ? "blessed" : `on trial: ${m[2]} left${m[3] ? `, ${m[3]} failed` : ""}` }));
+            .map((m) => ({ version: m[1]!, tries: m[2] === undefined ? "blessed" : `on trial: ${m[2]} left${m[3] ? `, ${m[3]} failed` : ""}`, installed: statSync(p(join("/efi/EFI/Linux", m[0]))).mtime.toISOString().replace(/\.\d+Z$/, "Z") }));
         } catch { /* no ESP here */ }
+        const lv = /^([0-9.]+) (\S+)$/.exec((readText(p("/var/lib/purser/update/last-verified-boot")) ?? "").trim());
         ukis.sort((a, b) => b.version.localeCompare(a.version, "en", { numeric: true }));
         const previous = ukis.find((u) => u.version !== current) ?? null;
         const conf = readText(p("/etc/purser/update.conf")) ?? "";
         const check = z.object({ checked_at: z.string(), source: z.string(), available: z.string(), verified: z.boolean(), detail: z.string() }).strict().safeParse(json("/var/lib/purser/update-check/check.json"));
-        return { ok: true, current, previous, slots: ukis, floor: (readText(p("/var/lib/purser/update/version-floor")) ?? "").trim(), channel: /^CHANNEL=(.*)$/m.exec(conf)?.[1] ?? "stable", check: check.success ? check.data : null };
+        return { ok: true, current, previous, slots: ukis, last_verified_boot: lv ? { version: lv[1], at: lv[2] } : null, last_update: ukis.map((u) => u.installed).sort().pop() ?? "", floor: (readText(p("/var/lib/purser/update/version-floor")) ?? "").trim(), channel: /^CHANNEL=(.*)$/m.exec(conf)?.[1] ?? "stable", check: check.success ? check.data : null };
       }
       case "keys": {
         const hostVersion = sh(["/usr/libexec/purser/pq-key-host", "--version"]);
@@ -250,6 +251,12 @@ export function settingsd(env: Env) {
         const r = sh(["systemd-cryptenroll", "/dev/disk/by-partlabel/purser-appliance-root"]);
         const slots = r.stdout.split("\n").map((l) => /^\s*(\d+)\s+([a-z0-9-]+)\s*$/.exec(l)).filter((m): m is RegExpExecArray => !!m).map((m) => ({ slot: Number(m[1]), type: m[2] }));
         return { ok: true, slots, recovery: slots.some((s) => s.type === "recovery") };
+      }
+      case "selftest": {
+        // purser-status --self-test --json: the same checks the CLI runs, read-only, one verdict and fix each.
+        const r = sh(["/usr/bin/purser-status", "--self-test", "--json"]);
+        const Check = z.object({ id: z.string().max(40), label: z.string().max(80), ok: z.boolean(), detail: z.string().max(400), fix: z.string().max(300) }).strict();
+        try { return { ok: true, at: new Date(env.now()).toISOString(), checks: z.array(Check).max(40).parse(JSON.parse(r.stdout)) }; } catch { return fail("failed", "purser-status --self-test gave no answer."); }
       }
       case "settings": {
         return { ok: true, settings: load(), enrolled: enrolled(), lockout: lockout(), hostname: env.hostname(), defs: DEFS.map((d) => ({ key: d.key, effect: d.effect, writes: d.writes })) };

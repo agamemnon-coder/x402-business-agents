@@ -46,7 +46,11 @@ and the CVP research sandbox. Test money only: no live key, no production endpoi
   own) with Home (the trust globe with live link state, the measured-boot tiles), Approvals, Notary N2, Updates, Keys,
   Activity and **Settings**: screen lock, USB, radios, network, time, updates, privacy, recovery, factory reset. Each
   setting writes real configuration; tightening is one click, **loosening needs the operator's PIN and a touch of their
-  security key** and is logged ([purser-os.md](../docs/security/purser-os.md)).
+  security key** and is logged, and a **security self-test** (the same checks as `purser-status --self-test`)
+  ([purser-os.md](../docs/security/purser-os.md), with an end-to-end threat model and its residual risks).
+- **A locked kiosk**: no devtools, downloads, printing, file dialogs, popups, clipboard reads or screen capture, two
+  origins only, no VT switching, Ctrl+Alt+Del masked; the session ends on idle, when the security key is pulled, and
+  before every sleep; no Thunderbolt authorisation daemon.
 - **`purser-status`** shows, read-only: Secure Boot, the PCR 11 policy, the TPM type, N2's sealed key and link, the
   version floor and boot counting, lockdown, the hardened command line and sysctl set, USBGuard, SSH, audit, auto-lock,
   the sealed journal, NTS time, the kiosk's egress, and one boot-integrity line.
