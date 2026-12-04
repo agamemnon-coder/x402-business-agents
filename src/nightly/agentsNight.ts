@@ -27,6 +27,7 @@ import { apInvoices, type ApInvoiceRow } from "../ap/store.js";
 import { checkpointSigner } from "../audit/checkpointer.js";
 import { verifyAuditChain } from "../audit/log.js";
 import { ClaudeReader } from "../claude/reader.js";
+import { ensurePqTls } from "../lib/pqTls.js";
 import { TRY_ALONE_LIMIT } from "../config/policy.js";
 import { SEEDED_SUPPLIERS, supplierKey, type InvoiceFields } from "../config/trySample.js";
 import { openDb, type DB } from "../db/open.js";
@@ -182,6 +183,7 @@ export function nightAccess(client: Anthropic, meter: Meter, cap: RunCap, live: 
 
 /** The live client: the Anthropic API itself (never another base URL from the environment), no SDK retries. */
 export function liveClient(apiKey: string): Anthropic {
+  ensurePqTls(); // X25519MLKEM768 offered first (src/lib/pqTls.ts)
   return new Anthropic({ apiKey, baseURL: "https://api.anthropic.com", timeout: 60_000, maxRetries: 0 });
 }
 

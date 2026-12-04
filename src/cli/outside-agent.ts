@@ -8,6 +8,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { mcpTools, type MCPCallToolResultLike, type MCPClientLike } from "@anthropic-ai/sdk/helpers/beta/mcp";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { ensurePqTls } from "../lib/pqTls.js";
 import { redactSecrets } from "../lib/redact.js";
 import { agentId } from "../platform/externalAgents.js";
 import { IDENTITY_META, signAgentRequest } from "../policy/agentIdentity.js";
@@ -56,6 +57,7 @@ const logged = mcpTools(tools, caller).map((t) => ({
   },
 }));
 
+ensurePqTls();
 const client = new Anthropic({ apiKey, timeout: 180_000, maxRetries: 2 });
 const runner = client.beta.messages.toolRunner({
   model: "claude-sonnet-5-5",

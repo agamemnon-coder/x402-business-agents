@@ -15,6 +15,15 @@
 //
 // Exit 0 when every host passes; 1 when one does not; with --allow-unmeasured, a host that could not be measured
 // directly (a proxy in the way) does not fail the run, and is said so.
+//
+// Partners (4 December 2026): npm run pq-tls-partners [-- --json] [--out <file>] measures the hosts the runner talks
+// to (PARTNERS: Airwallex's sandbox, the Anthropic API, Alta's testnet facilitator and RPC host). They are not behind
+// our Cloudflare, so there is no trace: each gets two handshakes, nothing sent over either. One offers X25519MLKEM768
+// alone: completing it with a certificate that verifies against Node's root store means the host chose it (a TLS 1.3
+// server can only pick a group the client offered). The other, the control, offers classical X25519 and P-256 alone:
+// when the hybrid one is refused and the control completes, verified, the host is reachable end to end and offers no
+// ML-KEM. Anything else is "unmeasured", said with why. Informational: the run exits 0 whatever the partners offer
+// (their TLS is theirs), 1 only on a broken invocation.
 
 import { connect as netConnect } from "node:net";
 import { pathToFileURL } from "node:url";
@@ -22,6 +31,17 @@ import { connect as tlsConnect, rootCertificates, type TLSSocket } from "node:tl
 
 export const PQ_GROUP = "X25519MLKEM768";
 export const HOSTS = ["kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev"] as const;
+/** The control handshake's groups: classical only. */
+export const CLASSICAL_GROUPS = "X25519:P-256";
+
+/** The partner hosts the runner's code calls, and where in the code. */
+export const PARTNERS = [
+  { host: "api.sandbox.airwallex.com", partner: "Airwallex", what: "sandbox API (src/airwallex/client.ts SANDBOX_BASE)" },
+  { host: "files.sandbox.airwallex.com", partner: "Airwallex", what: "sandbox file uploads (src/airwallex/client.ts SANDBOX_FILES_BASE)" },
+  { host: "api.anthropic.com", partner: "Anthropic", what: "Claude API (@anthropic-ai/sdk default; src/nightly/agentsNight.ts)" },
+  { host: "x402-testnet.metalntwx.com", partner: "Alta (formerly Metal)", what: "testnet x402 facilitator (src/metal/network.ts FACILITATOR_ROOT)" },
+  { host: "rpc-testnet.metalntwx.com", partner: "Alta (formerly Metal)", what: "testnet RPC host (METAL_RPC_URL is a credential and not in the repository; this is the host of its shape in the tests, the path and key are never sent)" },
+] as const;
 
 export interface HostProbe {
   host: string;
@@ -126,7 +146,117 @@ export async function probe(host: string, timeoutMs = 15_000): Promise<HostProbe
   });
 }
 
+/** One handshake offering `groups` and nothing else; nothing is sent over it. */
+export interface Handshake {
+  groups: string;
+  handshake: "ok" | "refused" | "error";
+  /** Whether the certificate verified against Node's own root store. */
+  verified: boolean;
+  issuer: string | null;
+  protocol: string | null;
+  /** The group Node reports (classical groups only: it reports nothing for X25519MLKEM768). */
+  group: string | null;
+  error: string | null;
+}
+
+export interface PartnerProbe {
+  host: string;
+  partner: string;
+  what: string;
+  direct: boolean;
+  pq: Handshake;
+  control: Handshake;
+}
+
+/** Why a handshake failed: a refusal of the groups offered, or anything else. */
+export function refusal(message: string): boolean {
+  return /handshake failure|no shared|NO_SUITABLE|unsupported|wrong curve|bad key share|illegal parameter/i.test(message);
+}
+
+/** What a partner's two handshakes show. Never a pass without a verified certificate. */
+export function partnerVerdict(p: Pick<PartnerProbe, "pq" | "control" | "direct">): { result: Result; why: string } {
+  const via = p.direct ? "" : " (through an HTTPS proxy's CONNECT tunnel, end to end)";
+  if (p.pq.handshake === "ok") {
+    if (!p.pq.verified) return { result: "unmeasured", why: `the certificate (${p.pq.issuer ?? "no issuer"}) did not verify against Node's root store${p.direct ? "" : ": a proxy re-terminates TLS"}, so the handshake measured is not the host's` };
+    return { result: "pq-hybrid", why: `${p.pq.protocol ?? "TLS"} completed offering ${PQ_GROUP} alone, certificate by ${p.pq.issuer ?? "?"} verified against Node's root store${via}` };
+  }
+  if (p.pq.handshake === "error") return { result: "unmeasured", why: `the connection failed: ${p.pq.error ?? "unknown"}` };
+  // Refused: classical only if the same host, end to end, completes a classical handshake.
+  if (p.control.handshake === "ok" && p.control.verified) {
+    return { result: "classical", why: `refused a handshake offering ${PQ_GROUP} alone (${p.pq.error ?? "no shared group"}); offering ${CLASSICAL_GROUPS} it completed with ${p.control.group ?? "a classical group"}, certificate by ${p.control.issuer ?? "?"} verified${via}` };
+  }
+  return { result: "unmeasured", why: `refused ${PQ_GROUP} alone, but the classical control did not verify end to end either (${p.control.error ?? p.control.handshake}), so the refusal may not be the host's` };
+}
+
+/** One handshake to host:443 offering `groups` only, through the HTTPS proxy's CONNECT when one is set. */
+export async function handshake(host: string, groups: string, timeoutMs = 15_000): Promise<{ direct: boolean; h: Handshake }> {
+  const base: Handshake = { groups, handshake: "error", verified: false, issuer: null, protocol: null, group: null, error: null };
+  let raw;
+  try { raw = await tcp(host, timeoutMs); } catch (e) { return { direct: proxyUrl() === null, h: { ...base, error: (e as Error).message } }; }
+  const direct = raw.direct;
+  return new Promise((resolve) => {
+    let sock: TLSSocket | undefined;
+    const done = (h: Handshake) => { clearTimeout(timer); sock?.destroy(); raw.socket.destroy(); resolve({ direct, h }); };
+    const timer = setTimeout(() => done({ ...base, error: "timed out" }), timeoutMs);
+    try {
+      // Verified against the public roots only, never an extra CA; nothing is written over the connection.
+      sock = tlsConnect({ socket: raw.socket, servername: host, ecdhCurve: groups, minVersion: "TLSv1.3", maxVersion: "TLSv1.3", ca: [...rootCertificates], rejectUnauthorized: true, ALPNProtocols: ["http/1.1"] });
+    } catch (e) {
+      done({ ...base, error: `this Node cannot offer ${groups} (${(e as Error).message}; Node ${process.versions.node}, OpenSSL ${process.versions.openssl})` });
+      return;
+    }
+    const s = sock;
+    s.once("error", (e: Error & { code?: string }) => {
+      const msg = `${e.code ?? ""} ${e.message}`.trim();
+      done({ ...base, handshake: refusal(msg) ? "refused" : "error", error: msg });
+    });
+    s.once("secureConnect", () => {
+      const cert = s.getPeerCertificate();
+      const issuer = cert && cert.issuer ? `${String(cert.issuer.O ?? "")} / ${String(cert.issuer.CN ?? "")}` : null;
+      const info = s.getEphemeralKeyInfo() as { name?: string } | null;
+      done({ ...base, handshake: "ok", verified: s.authorized, issuer, protocol: s.getProtocol(), group: info?.name ?? null, error: s.authorized ? null : String(s.authorizationError) });
+    });
+  });
+}
+
+/** A partner host: the hybrid handshake, then the classical control. */
+export async function probePartner(p: { host: string; partner: string; what: string }): Promise<PartnerProbe> {
+  const pq = await handshake(p.host, PQ_GROUP);
+  const control = await handshake(p.host, CLASSICAL_GROUPS);
+  return { host: p.host, partner: p.partner, what: p.what, direct: pq.direct, pq: pq.h, control: control.h };
+}
+
+async function partners(argv: string[]): Promise<void> {
+  const json = argv.includes("--json");
+  const outAt = argv.indexOf("--out");
+  const out = outAt >= 0 ? argv[outAt + 1] : undefined;
+  if (outAt >= 0 && !out) { console.error("--out needs a file"); process.exit(1); }
+  const at = new Date().toISOString();
+  const results = [];
+  for (const p of PARTNERS) {
+    const probe = await probePartner(p);
+    const v = partnerVerdict(probe);
+    results.push({ ...probe, ...v });
+    if (json) console.log(JSON.stringify({ at, ...probe, ...v }));
+    else console.log(`${v.result.padEnd(10)} ${p.host} (${p.partner}): ${v.why}`);
+  }
+  if (!json) console.log(`[${at}; Node ${process.versions.node}, OpenSSL ${process.versions.openssl}${results[0]?.direct === false ? "; via an HTTPS proxy's CONNECT tunnel" : ""}; informational: a partner without ML-KEM does not fail the run]`);
+  if (out) {
+    const { writeFileSync } = await import("node:fs");
+    const record = {
+      what: "Post-quantum key exchange offered by the partner hosts Purser's runner calls (npm run pq-tls-partners, scripts/pq-tls-check.ts)",
+      at, node: process.versions.node, openssl: process.versions.openssl,
+      method: `two TLS 1.3 handshakes per host, nothing sent over either: one offering ${PQ_GROUP} alone, one (the control) offering ${CLASSICAL_GROUPS} alone; certificates verified against Node's root store only`,
+      via: results[0]?.direct === false ? "an HTTPS proxy's CONNECT tunnel (a byte pipe: a certificate that verifies against the public roots shows the handshake is the host's own)" : "direct",
+      results,
+    };
+    writeFileSync(out, `${JSON.stringify(record, null, 2)}\n`);
+  }
+  process.exit(0);
+}
+
 async function main(argv: string[]): Promise<void> {
+  if (argv.includes("--partners")) return partners(argv);
   const hosts = argv.filter((a) => !a.startsWith("--"));
   const json = argv.includes("--json");
   const allowUnmeasured = argv.includes("--allow-unmeasured");

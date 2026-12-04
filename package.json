@@ -202,6 +202,7 @@
     "pq-tls-check": "tsx scripts/pq-tls-check.ts",
     "pq-release-keygen": "node scripts/pq-release-sign.ts keygen",
     "pq-release-verify": "node scripts/pq-release-sign.ts verify",
+    "pq-tls-partners": "tsx scripts/pq-tls-check.ts --partners",
     "cbom": "tsx scripts/cbom.ts",
     "submission": "tsx src/cli/submission.ts",
     "social-preview": "tsx src/cli/socialPreview.ts",

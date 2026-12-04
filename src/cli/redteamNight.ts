@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { budgetStatus, recordSpend } from "../claude/budget.js";
 import { callCostMicros } from "../claude/pricing.js";
+import { ensurePqTls } from "../lib/pqTls.js";
 import { redactJson, redactSecrets } from "../lib/redact.js";
 import { attackAgent, attackPasskey, attackRelay, attackTap, attackTry, stopRelay, type NightResult } from "../redteam/night.js";
 
@@ -33,6 +34,7 @@ const apiKey = process.env.KIT11_ANTHROPIC_API_KEY;
 if (!apiKey) { console.error("needs KIT11_ANTHROPIC_API_KEY"); process.exit(2); }
 const repo = resolve(import.meta.dirname, "../..");
 const spendFile = join(repo, "docs/runs/api-budget.jsonl");
+ensurePqTls();
 const client = new Anthropic({ apiKey, timeout: 600_000, maxRetries: 2 });
 const results: (NightResult & { n: number })[] = [];
 const spent = () => budgetStatus(spendFile).blocks.redteam.spentUsd;

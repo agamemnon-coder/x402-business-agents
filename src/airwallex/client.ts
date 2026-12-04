@@ -9,6 +9,7 @@ import { ACCOUNT_ID } from "./platform.js";
 import { airwallexOAuthConfig, airwallexOAuthOn, cloudTargetFromEnv } from "../lib/cloudTokens.js";
 import { assertRoleKeys, checkScope, ROLE_ENV, type AirwallexRole } from "./keyScopes.js";
 import { apiVersionHeader } from "./apiVersion.js";
+import { ensurePqTls } from "../lib/pqTls.js";
 
 export const SANDBOX_BASE = "https://api.sandbox.airwallex.com/api/v1";
 /** Airwallex's Files service lives on its own host (Upload a file: files.sandbox.airwallex.com), with the same token. */
@@ -166,6 +167,8 @@ export class Airwallex {
     if (!this.base.startsWith("https://api.sandbox.airwallex.com/")) throw new Error("this build only talks to the Airwallex sandbox");
     this.filesBase = cfg.filesBaseUrl ?? SANDBOX_FILES_BASE;
     if (!this.filesBase.startsWith("https://files.sandbox.airwallex.com/")) throw new Error("this build only uploads files to the Airwallex sandbox");
+    // The real network only: X25519MLKEM768 offered first on the TLS to the sandbox (src/lib/pqTls.ts).
+    if (!cfg.fetchImpl) ensurePqTls();
     this.fetch = cfg.fetchImpl ?? fetch;
     this.minGapMs = cfg.minGapMs ?? 200;
     this.sleep = cfg.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
