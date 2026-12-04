@@ -1,11 +1,11 @@
-// Four eyes by account (money path, src/policy/samePeople.ts): where Purser Cloud's ledger records the account each
-// passkey belongs to (engine_passkey_people), "two different people" are two accounts, not two labels. Everywhere it
-// is counted: decide() (the second signature), the execution guard (src/policy/signedApproval.ts) and the second
-// approver of a large payment (src/policy/secondChannel.ts). Where either key has no account, the name rule stands.
-// decide() keeps one co-signature per name (cosignatures UNIQUE (proposal_id, person)): two accounts with one name are
-// refused there with the reason, and counted as two by the guard and the second channel.
-// Breaks if one account's two differently labelled keys ever count as two people; if two accounts with one name are
-// not two; if a key with an account and one without, under one name, are ever two; or if a count ever splits a group.
+// Four eyes by account AND by name (money path, src/policy/samePeople.ts): two keys are one person when they share an
+// account (Purser Cloud's engine_passkey_people) OR a name as four eyes reads it. Accounts only ever add merges, so the
+// count is never more than the name rule alone gave. Everywhere it is counted: decide() (the second signature), the
+// execution guard (src/policy/signedApproval.ts), the re-verification (src/passkey/webauthn.ts) and the second approver
+// of a large payment (src/policy/secondChannel.ts).
+// Breaks if one account's two differently labelled keys ever count as two people; if two accounts under one name ever
+// count as two (an owner's second account under their own name is not a second pair of eyes); if a key with an account
+// and one without, under one name, are ever two; or if a count ever splits a group.
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
@@ -68,9 +68,11 @@ const run = (db: DB, id: string) => { try { beginExecution(db, id, () => {}, at(
 const sign = (auth: FakeAuthenticator, challenge: string) => auth.sign({ challenge, origin: TEST_ORIGIN, rpId: TEST_RP, counter: ++counter });
 
 describe("who is one person (the rule, as src/passkey/pqLegRecovery.ts sameWho)", () => {
-  it("one account is one person whatever its keys' names; two accounts are two even with one name; mixed falls back to the name", () => {
+  it("one account is one person whatever its keys' names; one name is one person whatever its accounts; mixed by the name", () => {
     expect(sameSigner({ name: "carla", account: "u-1" }, { name: "ferreira", account: "u-1" })).toBe(true);
-    expect(sameSigner({ name: "carla", account: "u-1" }, { name: "carla", account: "u-2" })).toBe(false);
+    expect(sameSigner({ name: "carla", account: "u-1" }, { name: "carla", account: "u-2" })).toBe(true);
+    expect(sameSigner({ name: "carla", account: "u-1" }, { name: "Carla (finance)", account: "u-2" })).toBe(true);
+    expect(sameSigner({ name: "carla", account: "u-1" }, { name: "anna", account: "u-2" })).toBe(false);
     expect(sameSigner({ name: "carla", account: "u-1" }, { name: "Carla", account: null })).toBe(true);
     expect(sameSigner({ name: "carla", account: null }, { name: "anna", account: null })).toBe(false);
     expect(sameSigner({ name: "carla", account: null }, { name: " CARLA ", account: null })).toBe(true);
@@ -78,9 +80,10 @@ describe("who is one person (the rule, as src/passkey/pqLegRecovery.ts sameWho)"
 
   it("counts by merging, never splitting: a chain through a key without an account is one person", () => {
     expect(countPeople([{ name: "carla", account: "u-1" }, { name: "ferreira", account: "u-1" }])).toBe(1);
-    expect(countPeople([{ name: "carla", account: "u-1" }, { name: "carla", account: "u-2" }])).toBe(2);
-    // u-1 and u-2 alone would be two; the key without an account under the same name joins them: one.
+    expect(countPeople([{ name: "carla", account: "u-1" }, { name: "carla", account: "u-2" }])).toBe(1);
     expect(countPeople([{ name: "carla", account: "u-1" }, { name: "carla", account: null }, { name: "carla", account: "u-2" }])).toBe(1);
+    // Transitive: anna shares carla's account, u-3 shares anna's name: those three are one; bob is another.
+    expect(countPeople([{ name: "carla", account: "u-1" }, { name: "anna", account: "u-1" }, { name: "anna", account: "u-3" }, { name: "bob", account: "u-4" }])).toBe(2);
     // Case-folded names are one (before, the guard's label set told "carla" from "Carla").
     expect(countPeople([{ name: "carla", account: null }, { name: "Carla", account: null }])).toBe(1);
     expect(countPeople([])).toBe(0);
@@ -121,17 +124,25 @@ describe("decide() and the execution guard count people by account", () => {
     db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(id);
   }
 
-  it("two accounts with the same name count twice at the guard; decide() refuses to record them under one name, with the reason", () => {
+  it("refuses: two accounts with the same display name are one person, at the guard and at decide()", () => {
     const db = company();
     const carla = key(db, "carla", "u-1");
     const namesake = key(db, "carla (finance)", "u-2");
     const id = payment(db);
+    // Both keys' genuine signatures stored as a two-person approval: the guard counts one person and the payment never runs.
     approvedByBoth(db, id, ["carla", carla], ["carla (finance)", namesake]);
-    expect(run(db, id)).toBe("runs");
-    // decide(): the approval record keeps one signature per name, so the second is refused (never recorded), saying why.
+    expect(run(db, id)).toMatch(/needs the passkey signatures of 2 different people, and 1 verifies/);
+    expect(status(db, id)).toBe("APPROVED");
+    // decide(): the second account under the same name is the person who already approved; never recorded.
     const id2 = payment(db);
-    expect(signAll(db, id2, [["carla", carla], ["carla (finance)", namesake]])).toEqual(["PENDING_APPROVAL", expect.stringMatching(/carla is also the name of the person who already approved .*another account.*another display name/)]);
+    expect(signAll(db, id2, [["carla", carla], ["carla (finance)", namesake]])).toEqual(["PENDING_APPROVAL", expect.stringMatching(/^carla already approved .*a second person must approve it/)]);
     expect(status(db, id2)).toBe("PENDING_APPROVAL");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM cosignatures WHERE proposal_id = ?").get(id2)).toEqual({ n: 1 });
+    // Two accounts with two names are two people: the payment runs.
+    const anna = key(db, "anna", "u-3");
+    const id3 = payment(db);
+    expect(signAll(db, id3, [["carla", carla], ["anna", anna]])).toEqual(["PENDING_APPROVAL", "APPROVED"]);
+    expect(run(db, id3)).toBe("runs");
   });
 
   it("the mixed case refuses: one key with an account and one without, under one name, are one person (decide and the guard)", () => {
@@ -158,7 +169,7 @@ describe("decide() and the execution guard count people by account", () => {
 });
 
 describe("the second approver of a large payment is another account", () => {
-  it("another key of the approver's account is refused; another account with the same name confirms", () => {
+  it("another key of the approver's account is refused; so is another account with the same name; another person confirms", () => {
     const db = company();
     db.prepare("DELETE FROM settings WHERE key = 'approval.four_eyes_eur'").run();
     db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, '5000.00', ?)").run(SECOND_CHANNEL_KEY, T0.toISOString());
@@ -169,8 +180,13 @@ describe("the second approver of a large payment is another account", () => {
     expect(approveSignedWith(db, id, "cfo", cfo)).toBe("APPROVED");
     const c = openSecondChannel(db, id, "person", at(1));
     expect(() => confirmSecondChannel(db, { nonce: c.nonce, response: sign(mine, c.challenge) }, at(2))).toThrow(/ferreira approved this payment \(with another key of the same account\); a second approver is another person/);
+    // Refused: another account under the approver's own display name is the same person (four eyes reads the name too).
     const c2 = openSecondChannel(db, id, "person", at(2));
-    expect(confirmSecondChannel(db, { nonce: c2.nonce, response: sign(namesake, c2.challenge) }, at(3))).toMatchObject({ channel: "person", person: "cfo" });
+    expect(() => confirmSecondChannel(db, { nonce: c2.nonce, response: sign(namesake, c2.challenge) }, at(3))).toThrow(/cfo approved this payment; a second approver is another person/);
+    // Another account with another name is another person: it confirms.
+    const anna = key(db, "anna", "u-3");
+    const c4 = openSecondChannel(db, id, "person", at(3));
+    expect(confirmSecondChannel(db, { nonce: c4.nonce, response: sign(anna, c4.challenge) }, at(4))).toMatchObject({ channel: "person", person: "anna" });
     // Mixed: a key of the same name without an account is not a second person.
     const db2 = company();
     db2.prepare("DELETE FROM settings WHERE key = 'approval.four_eyes_eur'").run();

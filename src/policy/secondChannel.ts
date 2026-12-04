@@ -491,7 +491,7 @@ function confirmationProblem(db: DB, c: { proposal_id: string; terms_sha256: str
     const sealed = sealRefusal(db, pk);
     if (sealed) return { problem: sealed };
     const person = personName(pk.label);
-    // Another person: by account where both keys have one, else by name (./samePeople.ts).
+    // Another person: neither the same account nor the same name as an approver (./samePeople.ts).
     const me = signerOf(db, pk.credential_id, pk.label);
     if (signers.people.some((x) => sameSigner(x, me))) return { problem: `${person} approved this payment${me.account !== null && signers.people.some((x) => x.account === me.account && !samePerson(x.name, person)) ? " (with another key of the same account)" : ""}; a second approver is another person (four eyes)` };
     key = { credential_id: pk.credential_id, public_key: pk.public_key, rp_id: pk.rp_id, origin: pk.origin, person };

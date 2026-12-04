@@ -85,14 +85,11 @@ export function recoveryPersonOf(db: DB, pk: { credential_id: string; label: str
   return { who: account ? `account:${account}` : `name:${name}`, name };
 }
 /**
- * Whether two confirmations are one person: the same account where both keys have one; otherwise (either side without
- * an account, or an older row) also the same name as four eyes reads it. Two accounts with the same name are two people.
+ * Whether two confirmations are one person: the same account, or the same name as four eyes reads it. Either is enough
+ * (src/policy/samePeople.ts sameSigner): two accounts under one display name are one person, never two.
  */
-const sameWho = (a: { who?: string; person: string }, b: { who: string; name: string }): boolean => {
-  if (a.who !== undefined && a.who === b.who) return true;
-  const bothAccounts = a.who !== undefined && a.who.startsWith("account:") && b.who.startsWith("account:");
-  return !bothAccounts && samePerson(a.person, b.name);
-};
+const sameWho = (a: { who?: string; person: string }, b: { who: string; name: string }): boolean =>
+  (a.who !== undefined && a.who === b.who) || samePerson(a.person, b.name);
 
 const rowOf = (db: DB, id: string): LegRecoveryRow | undefined => db.prepare("SELECT * FROM pq_leg_recoveries WHERE recovery_id = ?").get(id) as LegRecoveryRow | undefined;
 

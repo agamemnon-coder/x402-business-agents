@@ -151,10 +151,11 @@ stateDiagram-v2
 The rules:
 
 - The first approval is kept, and the proposal waits. The phone shows "1 of 2" and who has signed so far.
-- The same person approving twice does not count. In Purser Cloud a person is their account: two passkeys of one
-  account are one person, however they are labelled, and two accounts are two people even with the same name (the
-  approval record keeps one signature per name, so such a pair is asked to use different display names). Where a key
-  has no account (a runner, an older key), the name decides, as before (`src/policy/samePeople.ts`).
+- The same person approving twice does not count. Two keys are one person on either signal: the same account (in
+  Purser Cloud, two passkeys of one account are one person, however they are labelled) or the same name, as four eyes
+  reads a name. Two accounts under the same display name are one person too, so a second account an owner invites
+  under their own name is never a second pair of eyes; give two real people different display names
+  (`src/policy/samePeople.ts`).
 - Whoever proposed it can never approve it.
 - One person's rejection stops it.
 - A typed hash prefix can never meet the rule.

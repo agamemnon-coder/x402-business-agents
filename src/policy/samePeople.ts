@@ -1,9 +1,10 @@
-// Four eyes by account (money path): who signed, for "two different people". Where the ledger records the account a
-// passkey belongs to (Purser Cloud's engine_passkey_people: the signed-in user's id, stronger than any label), two
-// signers are one person when their accounts are the same, whatever their keys are labelled. Where either side has no
-// account (a runner, an older key, a name on an approval row), they are one person when their names are the same as
-// four eyes reads a name (src/lib/personName.ts samePerson), as before. Two accounts with the same name are two people.
-// The same rule as src/passkey/pqLegRecovery.ts sameWho.
+// Four eyes by account and by name (money path): who signed, for "two different people". Two signers are one person on
+// EITHER signal: the same account (Purser Cloud's engine_passkey_people: the signed-in user's id, so one person's keys
+// are one person whatever they are labelled), OR the same name as four eyes reads a name (src/lib/personName.ts
+// samePerson, the rule before accounts were recorded). Accounts only ever add merges: two accounts under one display name
+// are one person here (an owner can invite a second account under their own name; it must not count as a second pair
+// of eyes), so four eyes never counts more people than the name rule alone did. The same rule as
+// src/passkey/pqLegRecovery.ts sameWho.
 //
 // Counting only ever merges: signers are grouped by "one person" transitively (if A is B and B is C, all three are one,
 // even when A and C alone would be two), so the count is never more than the number of people the rule can tell apart.
@@ -27,9 +28,9 @@ export function accountOf(db: DB, credentialId: string): string | null {
 /** The signer of a passkey: its label's name and its account. */
 export const signerOf = (db: DB, credentialId: string, label: string): Signer => ({ name: personName(label), account: accountOf(db, credentialId) });
 
-/** Whether two signers are one person: the same account where both have one; otherwise the same name. */
+/** Whether two signers are one person: the same account (where both have one), or the same name. Either is enough. */
 export function sameSigner(a: Signer, b: Signer): boolean {
-  if (a.account !== null && b.account !== null) return a.account === b.account;
+  if (a.account !== null && a.account === b.account) return true;
   return samePerson(a.name, b.name);
 }
 

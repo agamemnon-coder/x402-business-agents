@@ -296,7 +296,7 @@ export async function reverifyPasskeyApprovals(db: DB): Promise<Check[]> {
       if (typeof r === "string") { failed = r; break; }
       signers.push(r);
     }
-    // Different people as the execution guard counts them (src/policy/samePeople.ts): by account, else by name.
+    // Different people as the execution guard counts them (src/policy/samePeople.ts): the same account or the same name is one person.
     const people = countPeople(signers.map((x) => signerOf(db, x.id, x.label)));
     if (!failed && people < needs) failed = `needs ${needs} different people's signatures, has ${people}`;
     if (failed) { checks.push({ ok: false, what, detail: failed }); continue; }

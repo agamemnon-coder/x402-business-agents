@@ -107,7 +107,7 @@ function verifiedSigners(db: DB, table: "passkey_assertions" | "security_key_ass
         if (why === null && browserConfirmed && !isSpcAssertion(response)) why = `signed by ${s.credential_id.slice(0, 8)} without the browser's own payment confirmation (Secure Payment Confirmation), which the company requires above its amount (${BROWSER_CONFIRMED_KEY})`;
       }
     }
-    // Whose key: its account where the ledger records one, else its name as four eyes reads it (./samePeople.ts). A
+    // Whose key: its account where the ledger records one, and its name as four eyes reads it (./samePeople.ts). A
     // person's added key in Purser Cloud is labelled on their name ("Carla CFO (key 2)", 2 Dec), and is on their
     // account: two keys of one person are one person here, however they are labelled.
     if (why === null && key && typeof key !== "string") { labels.add(personName(key.label)); signers.push(signerOf(db, key.credential_id, key.label)); }
@@ -150,7 +150,7 @@ function passkeyRefusal(db: DB, filed: Proposal, a: Approval, live: boolean, dep
     if (viaBatch !== "not in a batch") return viaBatch;
   }
   if (own.labels.size === 0) return `${id}: approved as a passkey approval, but ${own.rows === 0 ? "no passkey signature is stored for its terms" : `no stored passkey signature verifies over its exact terms (${own.problem})`}`;
-  // Different people by account where the keys have one, else by name; one person's keys count once (./samePeople.ts).
+  // Different people: the same account or the same name is one person; one person's keys count once (./samePeople.ts).
   const distinct = countPeople(own.signers);
   if (distinct < needs) return `${id}: needs the passkey signatures of ${needs} different people, and ${distinct} verif${distinct === 1 ? "ies" : "y"}${distinct < own.labels.size ? " (keys of one account count as one person)" : ""}${own.problem ? ` (${own.problem})` : ""}`;
   if (securityKey) {
