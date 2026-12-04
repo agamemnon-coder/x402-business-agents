@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# The owner's first boot on tty1: TPM2+PIN, recovery key, people, on-device keys (/usr/libexec/purser/purser-firstboot).
+[Unit]
+Description=Purser appliance first boot (TPM2+PIN enrolment, on-device keys)
+ConditionPathExists=!/var/lib/purser/firstboot.done
+After=local-fs.target systemd-tmpfiles-setup.service tpm2.target
+Before=greetd.service purser-notary-n2.service purser-witness.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/purser/purser-firstboot
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+
+[Install]
+WantedBy=multi-user.target

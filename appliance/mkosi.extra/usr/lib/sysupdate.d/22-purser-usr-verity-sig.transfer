@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# The new /usr's verity signature (PKCS#7 over the root hash, the verity key) into the inactive slot.
+[Transfer]
+ProtectVersion=%A
+Verify=no
+
+[Source]
+Type=regular-file
+Path=/run/purser-update/staging
+MatchPattern=purser-appliance_@v.usr-%a-verity-sig.@u.raw.zst
+
+[Target]
+Type=partition
+Path=auto
+MatchPattern=purser-appliance_@v_verity_sig
+MatchPartitionType=usr-verity-sig
+PartitionFlags=0
+ReadOnly=1

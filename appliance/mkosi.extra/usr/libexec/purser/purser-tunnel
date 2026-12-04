@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# The tunnel to notary N1 (the VPS): WireGuard with a post-quantum pre-shared key that Rosenpass renews.
+#
+#   purser-tunnel firewall   put N1's endpoint into the firewall's @tunnel_endpoints set (purser-network.service)
+#   purser-tunnel up         run rp exchange in the foreground (purser-tunnel.service)
+#   purser-tunnel address    give wg0 its tunnel address once rp has made it (ExecStartPost)
+#
+# /etc/purser/network/tunnel.conf is read as data, never sourced: KEY=VALUE lines, each value checked by its pattern.
+set -euo pipefail
+
+conf=/etc/purser/network/tunnel.conf
+die() { printf 'purser-tunnel: REFUSED: %s\n' "$*" >&2; exit 1; }
+[ -f "$conf" ] || die "$conf is missing (appliance/INSTALL.md, step D6): no tunnel, and nothing leaves the machine"
+
+get() { # get KEY PATTERN
+    local v
+    v="$(sed -n "s/^$1=//p" "$conf" | tail -1)"
+    [[ "$v" =~ ^$2$ ]] || die "$1 in $conf is missing or malformed"
+    printf '%s' "$v"
+}
+ipv4='([0-9]{1,3}\.){3}[0-9]{1,3}'
+port='[0-9]{1,5}'
+
+endpoint="$(get N1_ENDPOINT "$ipv4")"
+wg_port="$(get WG_PORT "$port")"
+rp_port="$(get RP_PORT "$port")"
+address="$(get TUNNEL_ADDRESS "$ipv4/[0-9]{1,2}")"
+allowed="$(get ALLOWED_IPS "($ipv4/[0-9]{1,2},?)+")"
+peer_dir="$(get N1_PUBLIC_DIR '/etc/purser/rosenpass/[a-z0-9-]+')"
+
+case "${1:-}" in
+firewall)
+    nft add element inet purser tunnel_endpoints "{ $endpoint . $wg_port, $endpoint . $rp_port }"
+    echo "purser-tunnel: the firewall lets WireGuard and Rosenpass reach $endpoint only"
+    ;;
+up)
+    [ -d "$peer_dir" ] || die "$peer_dir (N1's public keys) is missing"
+    # Client side: no listen; rp creates wg0, runs the Rosenpass exchange with N1 and keeps WireGuard's PSK fresh.
+    exec rp exchange /etc/purser/rosenpass/secret dev wg0 \
+        peer "$peer_dir" endpoint "$endpoint:$rp_port" persistent-keepalive 25 allowed-ips "$allowed"
+    ;;
+address)
+    # rp does not set addresses (rp(1)): wait for wg0, then add ours.
+    for _ in $(seq 50); do ip link show wg0 >/dev/null 2>&1 && break; sleep 0.2; done
+    ip link show wg0 >/dev/null 2>&1 || die "wg0 did not appear"
+    ip address replace "$address" dev wg0
+    ;;
+*) die "usage: purser-tunnel firewall|up|address" ;;
+esac

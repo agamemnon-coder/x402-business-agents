@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# The platform invariants, before boot-complete.target: a version that breaks one is never blessed, and systemd-boot
+# falls back to the previous version (automatic boot assessment: systemd-bless-boot, TriesLeft in the UKI's name).
+[Unit]
+Description=Purser appliance platform invariants
+DefaultDependencies=no
+Requires=sysinit.target
+After=sysinit.target local-fs.target nftables.service
+Before=boot-complete.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/purser/purser-boot-check
+
+[Install]
+RequiredBy=boot-complete.target

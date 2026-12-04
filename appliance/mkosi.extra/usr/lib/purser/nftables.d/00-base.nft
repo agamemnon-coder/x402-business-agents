@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+# Kept so the include above always matches (nft refuses an include glob with no file only in some versions).
+# Profiles add their rules here: research-sandbox (sandbox-proxy.nft), remote-admin (sshd.nft).
+table inet purser {}

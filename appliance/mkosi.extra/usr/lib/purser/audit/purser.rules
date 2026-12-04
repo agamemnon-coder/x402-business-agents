@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Kernel audit rules, loaded by purser-audit-rules.service with auditctl (no auditd daemon: journald reads the audit
+# records, Audit=yes, and journal-upload forwards them to the Purser Security agent).
+-D
+-b 8192
+-f 1
+# Keys and configuration on the state partition.
+-w /etc/purser/ -p wa -k purser-config
+-w /etc/credstore.encrypted/ -p wa -k purser-credentials
+-w /var/lib/purser/ -p wa -k purser-state
+# Who changes the disk's key slots, the users, the time.
+-w /usr/bin/systemd-cryptenroll -p x -k purser-cryptenroll
+-w /usr/bin/cryptsetup -p x -k purser-cryptsetup
+-w /etc/passwd -p wa -k purser-identity
+-w /etc/shadow -p wa -k purser-identity
+-w /etc/group -p wa -k purser-identity
+-a always,exit -F arch=b64 -S clock_settime,settimeofday,adjtimex -k purser-time
+# Kernel modules and kexec (lockdown refuses unsigned ones; this records the attempt).
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module,kexec_load,kexec_file_load -k purser-kernel
+# Privilege: every run0/su and every execution by uid 0 that did not come from systemd itself.
+-w /usr/bin/run0 -p x -k purser-privilege
+-a always,exit -F arch=b64 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k purser-root-exec
+# The research sandbox: its CLI, the kill switch, the transcripts.
+-w /usr/bin/purser-sandbox -p x -k purser-sandbox
+-w /var/lib/purser-sandbox/ -p wa -k purser-sandbox-logs
+# Lock the rules until the next boot.
+-e 2

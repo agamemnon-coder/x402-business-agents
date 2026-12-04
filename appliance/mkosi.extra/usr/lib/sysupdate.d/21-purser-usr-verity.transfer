@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# The new /usr's dm-verity hash tree into the inactive slot's verity partition.
+[Transfer]
+ProtectVersion=%A
+Verify=no
+
+[Source]
+Type=regular-file
+Path=/run/purser-update/staging
+MatchPattern=purser-appliance_@v.usr-%a-verity.@u.raw.zst
+
+[Target]
+Type=partition
+Path=auto
+MatchPattern=purser-appliance_@v_verity
+MatchPartitionType=usr-verity
+PartitionFlags=0
+ReadOnly=1

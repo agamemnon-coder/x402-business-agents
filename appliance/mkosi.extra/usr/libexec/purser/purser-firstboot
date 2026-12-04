@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# First boot of the Purser Security appliance, on tty1, with the owner at the keyboard (appliance/INSTALL.md, part D).
+# Runs once (purser-firstboot.service, ConditionPathExists=!/var/lib/purser/firstboot.done) before the login screen.
+#
+#   1. Show the TPM (discrete chip or firmware TPM) and the Secure Boot state; refuse to go on without Secure Boot.
+#   2. Re-bind the state partition: TPM2 + PIN (signed PCR 11 policy; + PCR 7 in dedicated mode), optional FIDO2 key,
+#      a recovery key shown once (the owner splits it: npm run key-split, appliance/KEYS.md), and remove the PIN-less
+#      TPM slot that systemd-repart made.
+#   3. Create the two people: "approver" (the browser session) and "operator" (administration with run0).
+#   4. Generate the on-device keys: the PQ key host's TPM-sealed ML-DSA-65 seed, the notary N2 key, WireGuard and
+#      Rosenpass keys. Their PUBLIC halves are printed for registration; no secret leaves the machine.
+#   5. Run the security checks.
+set -euo pipefail
+
+say() { printf '\n== %s\n' "$*"; }
+die() { printf '\npurser-firstboot: STOPPED: %s\n' "$*" >&2; printf 'Nothing more was changed. Fix it, then: systemctl start purser-firstboot\n' >&2; exit 1; }
+ask_yes() { local a; read -r -p "$1 [type yes] " a; [ "$a" = yes ]; }
+
+# The state partition's LUKS2 device, and the disk it is on.
+root_dev="$(cryptsetup status "$(findmnt -no SOURCE /)" 2>/dev/null | awk '/device:/{print $2}')"
+[ -b "${root_dev:-}" ] || die "the root file system is not on a LUKS2 device (the image policy should have refused this boot)"
+disk="/dev/$(lsblk -no PKNAME "$root_dev" | head -1)"
+# Dual-boot if the disk also holds a Windows partition (Microsoft basic data or reserved), dedicated otherwise.
+if lsblk -no PARTTYPE "$disk" | grep -Eqi "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7|e3c9e316-0b5c-4db8-817d-f92df00215ae"; then
+    mode=dual-boot
+else
+    mode=dedicated
+fi
+install -d /etc/purser
+echo "$mode" >/etc/purser/install-mode
+
+say "1. Platform"
+sb="$(bootctl status 2>/dev/null | sed -n 's/^ *Secure Boot: //p' | head -1)"
+echo "Secure Boot: ${sb:-unknown}"
+case "$sb" in enabled*) ;; *) die "Secure Boot is not enabled: enrol the owner's keys first (appliance/KEYS.md, part 3)" ;; esac
+manu="$(tpm2_getcap properties-fixed 2>/dev/null | awk '/TPM2_PT_MANUFACTURER/{getline; print $2; exit}')"
+echo "TPM manufacturer: ${manu:-unknown} (INTC = Intel PTT firmware TPM in the CSME; NTC/IFX/STM = a discrete chip)"
+echo "Install mode: $mode"
+
+say "2. Disk encryption: TPM2 + PIN"
+pcrs=()
+if [ "$mode" = dedicated ]; then
+    # Dedicated: also PCR 7 (Secure Boot on, with the owner's keys). A dbx or key change then needs the recovery key
+    # once and a re-enrolment, which the owner does deliberately (appliance/INSTALL.md, "Firmware and dbx updates").
+    pcrs=(--tpm2-pcrs=7)
+fi
+echo "The PIN is asked at every boot, before anything else. 6 or more characters; the TPM locks out after repeated failures."
+systemd-cryptenroll "$root_dev" --unlock-tpm2-device=auto --wipe-slot=tpm2 \
+    --tpm2-device=auto --tpm2-with-pin=yes \
+    --tpm2-public-key=/usr/lib/purser/tpm2-pcr-public-key.pem --tpm2-public-key-pcrs=11 "${pcrs[@]}" ||
+    die "could not enrol TPM2+PIN"
+if ask_yes "Enrol a FIDO2 security key (YubiKey) as a second way to unlock?"; then
+    systemd-cryptenroll "$root_dev" --unlock-tpm2-device=auto --fido2-device=auto \
+        --fido2-with-client-pin=yes --fido2-with-user-presence=yes || die "could not enrol the FIDO2 key"
+fi
+echo "A recovery key follows. It is shown ONCE. Write it down for the key ceremony (split it 2 of 3 with"
+echo "npm run key-split on the offline machine, appliance/KEYS.md part 5); never photograph it, never type it here again."
+ask_yes "Ready to see the recovery key?" || die "the recovery key was not enrolled"
+systemd-cryptenroll "$root_dev" --unlock-tpm2-device=auto --recovery-key || die "could not enrol a recovery key"
+ask_yes "Have you written it down?" || die "write the recovery key down before going on"
+
+say "3. People"
+id approver >/dev/null 2>&1 || useradd --create-home --shell /usr/sbin/nologin --comment "Purser approver" approver
+id operator >/dev/null 2>&1 || useradd --create-home --groups wheel --comment "Purser operator" operator
+echo "Password for 'approver' (the browser session at the login screen):"
+passwd approver
+echo "Password for 'operator' (administration on tty2 with run0; different from the approver's):"
+passwd operator
+
+say "4. Keys made on this machine"
+if [ -e /usr/lib/purser/PLACEHOLDER ]; then
+    cat /usr/lib/purser/PLACEHOLDER
+    die "this is a placeholder image: the key host and the notary are not in it (appliance/CONTRACT.md)"
+fi
+install -d -m 0700 /etc/purser/network /etc/purser/rosenpass
+# The PQ key host enrols its ML-DSA-65 seed sealed by the TPM (contract §2) and prints its public key.
+/usr/libexec/purser/pq-key-host --enroll --user approver
+# Notary N2 makes its signing key (contract §3) and prints its public key for the quorum's configuration.
+/usr/libexec/purser/notary-n2 --init
+# The tunnel to N1: rp genkey makes the WireGuard key and the Rosenpass (Classic McEliece + ML-KEM) keypair in one
+# directory on the encrypted state partition; rp exchange then refreshes WireGuard's PSK every two minutes.
+umask 077
+[ -d /etc/purser/rosenpass/secret ] || rp genkey /etc/purser/rosenpass/secret
+[ -d /etc/purser/rosenpass/public ] || rp pubkey /etc/purser/rosenpass/secret /etc/purser/rosenpass/public
+echo "Public keys for N1 (public, copy them with the USB stick): /etc/purser/rosenpass/public"
+echo "Then write N1's endpoint into /etc/purser/network/tunnel.conf (appliance/INSTALL.md, step D6)."
+
+say "5. Security checks"
+/usr/libexec/purser/purser-boot-check || die "the boot check failed (above)"
+/usr/libexec/purser/check.sh || die "node-linux/check.sh failed (above)"
+
+install -d /var/lib/purser
+date -u +%FT%TZ >/var/lib/purser/firstboot.done
+say "Done. The login screen follows. Reboot once now to test the PIN: systemctl reboot"
