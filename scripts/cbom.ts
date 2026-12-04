@@ -304,6 +304,15 @@ export const ASSETS: Asset[] = [
     implementation: "src/crypto/frost/ (in this repository, RFC 9591 Appendix E.1 test vectors matched byte for byte) over @noble/curves 1.9.7's edwards25519 (pinned exactly; MIT); not independently audited",
   },
   {
+    // 4 Dec: the FHE prototype (src/fhe/, docs/security/fhe.md). Off by default; never approves or pays.
+    name: "BFV (homomorphic encryption, N=16384, log q=410, t=65537)", ref: "crypto/algorithm/bfv-n16384-q410",
+    algorithm: { primitive: "pke", parameterSetIdentifier: "N=16384, log2 q=410 (7 x 50 + 60 bits), t=65537 (batching), ternary secret, error s.d. 3.2", cryptoFunctions: ["keygen", "encrypt", "decrypt", "other"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    uses: has(/"node-seal"/),
+    usedFor: "the FHE prototype, off by default (PURSER_FHE_PROTOTYPE=1 and the crypto-agility switch's fhe-scheme): an evaluator (a partner's fraud service or notary) checks amount <= limit and running total + amount <= limit on ciphertexts it cannot read; the client (Purser) holds the only secret key and decrypts one bit. Every message is signed (Ed25519 and ML-DSA-65): FHE gives no integrity",
+    quantum: "Lattice-based (Ring-LWE): no known quantum attack beyond lattice reduction. log2 q = 410 is within the HomomorphicEncryption.org Security Standard's 128-bit post-quantum bound for N = 16384 (Table 2, BKZ.qsieve, ternary secret: 411); category 1 here is that 128-bit estimate, not a NIST evaluation (BFV is not a NIST standard). IND-CPA only: not CPA-D secure in its basic form (Checri et al., CRYPTO 2024), so decrypted results are never shown to the evaluator.",
+    implementation: "node-seal 7.0.0 (MIT; pinned exactly, a dev dependency), which bundles Microsoft SEAL 4.1.2 (MIT) as WebAssembly. SEAL 4.4.0 (critical security update) hardened untrusted deserialization, which this build lacks: nothing reaches SEAL's loader before its signatures and digest verify. Not independently audited",
+  },
+  {
     name: "TLS 1.3 (Cloudflare edge)", ref: "crypto/protocol/tls-1.3",
     protocol: {
       type: "tls", version: "1.3",

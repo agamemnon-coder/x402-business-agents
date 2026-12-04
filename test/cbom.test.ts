@@ -49,6 +49,8 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string | null][] = [
   [/\bkeccak256\b/g, () => "Keccak-256"],
   [/\b(?:privateKeyToAccount|signTypedData|recoverTypedDataAddress|secp256k1)\b/g, () => "ECDSA secp256k1"],
   [/\b(?:randomBytes|getRandomValues|randomUUID)\b/g, () => "CSPRNG"],
+  // Homomorphic encryption (4 Dec; src/fhe/): Microsoft SEAL's BFV through node-seal, the FHE prototype's only scheme.
+  [/"node-seal(?:\/[a-z]+)?"/g, () => "BFV (homomorphic encryption, N=16384, log q=410, t=65537)"],
 ];
 
 const root = new URL("..", import.meta.url).pathname;
