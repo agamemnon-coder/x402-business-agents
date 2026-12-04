@@ -30,6 +30,7 @@ import { download, EXPORT_LINK_HEADER, ExportRefused, exportStatus, purgeEndedEx
 import { consoleResponse } from "./console.js";
 import { qrSvg } from "./qr.js";
 import { logEvent } from "./log.js";
+import type { IntegrityKeys } from "./integrityKeys.js";
 import { auditRequest, TRY_SESSION_NO_ALARM, type Audit } from "./securityAudit.js";
 import { platformAdmin } from "./adminKeys.js";
 import { readSecurityLog, recordSecurityEvent, securityAlarms } from "./securityLog.js";
@@ -170,6 +171,8 @@ export interface CloudEnv {
   engineJurisdiction?: Placement;
   /** The deployed Worker (cloud/src/worker.ts): the cooling-off's floor of 24 hours holds. Absent (tests, local runs): it does not. */
   production?: boolean;
+  /** Which integrity keys are unset where the engine runs (./integrityKeys.ts; never a value). Absent (tests, local runs): not known. */
+  integrity?: IntegrityKeys;
   /** Whether the daily counters behind GET /v1/stats are on (cloud/src/edge/stats.ts). Absent: /v1/stats answers 404. */
   edge?: { stats?: boolean };
   /**
@@ -485,16 +488,18 @@ async function stopRefusesCard(c: Ctx, kind: string | undefined): Promise<string
 }
 
 export const ROUTES: Route[] = [
-  { method: "GET", path: "/v1/health", summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and whether any security alarm was raised in the last 24 hours (security.ok: false when one was, or when the database does not answer; how many and which rule only in the platform operator's security log); 503 when something is down.", need: "public", run: async (c) => {
+  { method: "GET", path: "/v1/health", summary: "For an uptime monitor: whether the database and the document store answer, the version, the mail waiting in all, and whether any security alarm was raised in the last 24 hours (security.ok: false when one was, or when the database does not answer; how many and which rule only in the platform operator's security log), and whether every integrity key is set where the engine runs (integrity.ok; which one is unset only in GET /v1/status); 503 when something is down.", need: "public", run: async (c) => {
     const h = await cloudHealth(c.env.sql, c.env.blobs, c.env.version ?? "dev");
     // The security log's alarms of the last 24 hours (./securityLog.ts), as one boolean (v1.7.0): counts per rule told
     // anyone how near a threshold their own attempts were. The rows stay behind the platform admin's key.
     let security = { ok: false };
     try { security = { ok: (await securityAlarms(c.env.sql, c.now)).last_24h === 0 }; } catch { /* the database is down: d1 says so */ }
     // Which commit runs here and when it was built (scripts/deploy.ts stamps them; ASVS V1.14.4).
-    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security });
+    // Posture review (4 Dec): whether every integrity key is set where the engine runs, as one boolean (null: not known
+    // here); which one is unset only in GET /v1/status, for the company's owners.
+    return json(h.status, { ...h.body, build: { sha: c.env.build?.sha ?? null, built_at: c.env.build?.built_at ?? null }, security, integrity: { ok: c.env.integrity?.ok ?? null } });
   } },
-  { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes and the webhook (never its secret).", need: "admin", run: async (c) => json(200, await companyStatus(c.env.sql, c.caller!.tenantId, c.now)) },
+  { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value).", need: "admin", run: async (c) => json(200, { ...(await companyStatus(c.env.sql, c.caller!.tenantId, c.now)), integrity: c.env.integrity ?? null }) },
   { method: "POST", path: "/v1/health/report", summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook.", need: "sync", run: async (c) => {
     const r = await body(c, HealthReport, 64_000);
     const out = await receiveReport(c.env.sql, c.caller!.tenantId, r, c.now, c.env.outbound, c.env.retryDelayMs);

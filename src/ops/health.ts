@@ -15,6 +15,7 @@ import { termsHash, type Terms } from "../lib/terms.js";
 import { BLOCKED_ALERT, blockedApprovals } from "../policy/blocked.js";
 import { checkpointAlerts } from "../audit/checkpointer.js";
 import { canaryTrips } from "../policy/canary.js";
+import { CRYPTO_POSTURE_DEGRADED, cryptoPosture } from "./cryptoPosture.js";
 
 /** /health's alert for a canary account found (src/policy/canary.ts). */
 export const CANARY_ALERT = "canary_tripped";
@@ -144,7 +145,13 @@ export function health(db: DB, now = new Date()): Health {
   const unsealed = has(db, "passkeys") ? unsealedPasskeys(db) : [];
   if (unsealed.length) alerts.push({ code: "passkey_unsealed", severity: "critical", since: null, words: `${unsealed.length} active passkey(s) (${unsealed.map((k) => `${k.label}, ${k.credential_id.slice(0, 8)}`).join("; ")}) carry no enrolment seal from this runner, so they approve nothing. If one was enrolled before the seal existed, compare its fingerprint with the phone and run npm run passkey -- seal; otherwise someone wrote it into the ledger: pull the emergency stop and run npm run verify.` });
 
+  // Integrity keys unset (posture review, 4 Dec; ./cryptoPosture.ts): an allowed state, so not an alarm that turns
+  // /health red, but never silent: a field and two metrics a scraper can alarm on.
+  const posture = cryptoPosture(db);
+
   const metrics: Record<string, number> = {
+    crypto_keys_unset: posture.unset.length,
+    [CRYPTO_POSTURE_DEGRADED]: posture.state === "degraded" ? 1 : 0,
     approvals_waiting: n(db, "SELECT COUNT(*) AS n FROM proposals WHERE status = 'PENDING_APPROVAL' AND expires_at > ?", now.toISOString()),
     actions_executing: n(db, "SELECT COUNT(*) AS n FROM proposals WHERE status = 'EXECUTING'"),
     approvals_blocked: blockedApprovals(db, now).length,
@@ -163,7 +170,7 @@ export function health(db: DB, now = new Date()): Health {
     ...Object.fromEntries(Object.entries(pkFail.byCode).map(([c, k]) => [`passkey_failures_24h_${c}`, k])),
     alerts: alerts.length,
   };
-  return { status: alerts.length ? "alert" : "ok", at: now.toISOString(), alerts, metrics };
+  return { status: alerts.length ? "alert" : "ok", at: now.toISOString(), alerts, metrics, crypto_posture: { state: posture.state, unset: posture.unset.map((u) => u.key) } };
 }
 
 /** The same numbers in the Prometheus text format, for a scraper. */

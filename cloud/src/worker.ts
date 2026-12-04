@@ -34,6 +34,7 @@ import type { AwxReadPort } from "./claude/awxCodemode.js";
 import type { CardsPort } from "./agentCards.js";
 import { passConfigFrom } from "./walletPass.js";
 import { httpsRedirect } from "../../src/lib/httpsRedirect.js";
+import { integrityKeys, type IntegrityKeys } from "./integrityKeys.js";
 
 export interface Bindings {
   DB: D1Like;
@@ -63,6 +64,13 @@ export interface Bindings {
   /** The company engines' Durable Object (cloud/src/engine/object.ts), and the switch that turns the /v1/engine routes on: "test_money". */
   ENGINE?: EngineNamespace;
   ENGINE_MODE?: string;
+  /**
+   * The integrity keys (posture review, 4 Dec; ./integrityKeys.ts): the engine's audit checkpoint secret
+   * (./engine/checkpoints.ts) and the passkey enrolment seal key (src/passkey/seal.ts, read in the engine's
+   * process.env). Here only whether each is set is read, for GET /v1/health and GET /v1/status.
+   */
+  PURSER_CLOUD_CHECKPOINT_KEY?: string;
+  PURSER_ENROLMENT_SEAL_KEY?: string;
   /** "off": no nightly autopilot (cloud/src/edge/autopilot.ts). Unset: it runs with the daily job wherever the engine is on. */
   AUTOPILOT?: string;
   /** Cloudflare Queues: inbound e-mail filed into the company's engine (cloud/src/edge/inbox.ts). Unbound: mail waits for the runner. */
@@ -191,6 +199,18 @@ export function oidcOf(b: Bindings): OidcEnv | undefined {
 /** The part of the Workers runtime's ExecutionContext used here: work that may finish after the answer is sent. */
 interface Waits { waitUntil(p: Promise<unknown>): void }
 
+let integrityLogged = false;
+
+/** Which integrity keys are unset where the engine runs (never a value); logged once per isolate while one is. */
+export function integrityOf(b: Bindings): IntegrityKeys {
+  const k = integrityKeys(b, !!b.ENGINE && b.ENGINE_MODE === ENGINE_MODE);
+  if (!k.ok && !integrityLogged) {
+    integrityLogged = true;
+    logEvent("warn", "integrity_keys_unset", { unset: k.unset.map((u) => u.name).join(",") });
+  }
+  return k;
+}
+
 function envOf(b: Bindings): CloudEnv {
   if (!b.SESSION_SECRET || b.SESSION_SECRET.length < 32) throw new Error("SESSION_SECRET is not set (wrangler secret put SESSION_SECRET)");
   // The key that seals the webhook secret, alert targets and chat hooks at rest (./sealedFields.ts): the tokens' key.
@@ -214,7 +234,7 @@ function envOf(b: Bindings): CloudEnv {
     // caps decide at run time. The secrets are handed over only so no answer can ever contain them.
     ...(b.ENGINE_CLAUDE === "on" && b.KIT11_ANTHROPIC_API_KEY ? { askModel: claudeAskModel(b.KIT11_ANTHROPIC_API_KEY) } : {}),
     askSecrets: [b.SESSION_SECRET, ...(b.KIT11_ANTHROPIC_API_KEY ? [b.KIT11_ANTHROPIC_API_KEY] : [])],
-    edge: { stats: b.STATS !== "off" }, production: true, ...(b.APPROVAL_KEY_COOLING_HOURS && /^\d{1,4}$/.test(b.APPROVAL_KEY_COOLING_HOURS) ? { approvalKeyCoolingHours: Number(b.APPROVAL_KEY_COOLING_HOURS) } : {}), ...(b.ALERT_TARGET_DELAY_HOURS && /^\d{1,3}$/.test(b.ALERT_TARGET_DELAY_HOURS) ? { targetActivationHours: Number(b.ALERT_TARGET_DELAY_HOURS) } : {}), ...(connect ? { connect } : {}), ...(oidc ? { oidc } : {}), alerts: alertsOf(b), ...(b.AWX_READ ? { awxRead: b.AWX_READ } : {}), ...(b.AWX_CARDS ? { awxCards: b.AWX_CARDS } : {}), ...(b.AWX_GATEWAY ? { awxGateway: b.AWX_GATEWAY } : {}) };
+    edge: { stats: b.STATS !== "off" }, production: true, integrity: integrityOf(b), ...(b.APPROVAL_KEY_COOLING_HOURS && /^\d{1,4}$/.test(b.APPROVAL_KEY_COOLING_HOURS) ? { approvalKeyCoolingHours: Number(b.APPROVAL_KEY_COOLING_HOURS) } : {}), ...(b.ALERT_TARGET_DELAY_HOURS && /^\d{1,3}$/.test(b.ALERT_TARGET_DELAY_HOURS) ? { targetActivationHours: Number(b.ALERT_TARGET_DELAY_HOURS) } : {}), ...(connect ? { connect } : {}), ...(oidc ? { oidc } : {}), alerts: alertsOf(b), ...(b.AWX_READ ? { awxRead: b.AWX_READ } : {}), ...(b.AWX_CARDS ? { awxCards: b.AWX_CARDS } : {}), ...(b.AWX_GATEWAY ? { awxGateway: b.AWX_GATEWAY } : {}) };
 }
 
 export default {
