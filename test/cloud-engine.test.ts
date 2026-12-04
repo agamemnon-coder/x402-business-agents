@@ -31,7 +31,7 @@ const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 const EN_COPY = EN.replace(/BTX-2026-21/g, "BTX-2026-21A");
 // The engine's own block; the hands-on demo's engine routes are a block of their own (test/engine-try-world.test.ts).
 const ENGINE_ROUTES = ROUTES.filter((r) => (r.path === "/v1/engine" || r.path.startsWith("/v1/engine/")) && !(TRY_ENGINE_ROUTES as readonly string[]).includes(`${r.method} ${r.path}`));
-const at = (path: string) => path.replace("{id}", "AP-0001").replace("{credential}", "AAAAAAAAAAAAAAAAAAAAAA");
+const at = (path: string) => path.replace("{id}", "AP-0001").replace("{credential}", "AAAAAAAAAAAAAAAAAAAAAA").replace("{device}", "purser-n2-thinkpad");
 
 interface Proposal { id: string; kind: string; status: string; terms_sha256: string; challenge: string; facts: [string, string][]; warnings: string[] }
 interface Invoice { id: string; status: string; payable: boolean; vendor: string; total: string; findings: { code: string }[]; doc_sha256: string; proposal: Proposal | null }
@@ -82,6 +82,9 @@ describe("the route table", () => {
       "POST /v1/engine/passkey/pq/finish approve",
       "GET /v1/engine/passkey/pq/wraps read",
       "POST /v1/engine/passkey/pq/{credential}/revoke approve",
+      "POST /v1/engine/notary/devices admin",
+      "POST /v1/engine/notary/devices/{device}/nonce admin",
+      "POST /v1/engine/notary/devices/{device}/attest admin",
       "POST /v1/engine/passkey/pq/recovery admin",
       "POST /v1/engine/passkey/pq/recovery/{id}/confirm admin",
       "POST /v1/engine/passkey/pq/recovery/{id}/cancel admin",
@@ -362,7 +365,7 @@ describe("the cloud's own gates", () => {
   const reads = ENGINE_ROUTES.filter((r) => r.method === "GET" && r.path !== "/v1/engine/vault/file" && r.path !== "/v1/engine/proposals/{id}/bank-file");
 
   it("lets a viewer and a read-only key read, and do nothing else", async () => {
-    expect(posts).toHaveLength(28); // 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the post-quantum leg (start, finish, revoke). 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
+    expect(posts).toHaveLength(31); // 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the post-quantum leg (start, finish, revoke). 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's work; 2 Dec: stopping a key; camt.053: importing a bank statement
     for (const key of [viewer, reader]) {
       for (const r of posts) {
         const res = await c.req("POST", at(r.path), { key, body: {} });
@@ -577,7 +580,7 @@ describe("a cloud with no engine wired", () => {
     const off = testCloud();
     try {
       const t = await off.tenant("plain");
-      expect(ENGINE_ROUTES).toHaveLength(41); // 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
+      expect(ENGINE_ROUTES).toHaveLength(44); // 4 Dec: the attestation feed (a laptop pinned, a nonce, a quote). 4 Dec: a lost leg's recovery (request, confirm, cancel). 4 Dec: the approver-key log (read). 4 Dec: the post-quantum leg (start, finish, revoke, and the worker leg's wraps). camt.053: importing a bank statement. v1.7.0: the bank file's read; the payment dossier and shadow mode, both read only. 30 Nov: cancel and the cancel window; release, the confirmation's hold; the clerk's queue and work
       for (const key of [t.session, t.key]) {
         for (const r of ENGINE_ROUTES) {
           const res = await off.req(r.method, at(r.path), { key, ...(r.method === "POST" ? { body: {} } : {}) });

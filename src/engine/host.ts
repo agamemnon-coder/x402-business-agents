@@ -1180,6 +1180,41 @@ export class EngineHost {
   }
 
   /**
+   * The attestation feed (src/notary/deviceFeed.ts): pin a Purser OS laptop's device policy and the N2 notary key on it
+   * (only tightens: from then on that key's co-signatures count only while the laptop attests), hand out a one-time
+   * nonce for its next TPM quote, and check that quote here against the pinned policy, recording the verdict the payment
+   * guard reads (src/notary/guard.ts countedQuorum). Loaded on use (the TPM quote parser is the engine's only user).
+   */
+  notaryDevice(a: { key_id: string; policy: unknown }): Promise<{ ok: true; device: string; key_id: string; policy_id: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { registerNotaryDevice } = await import("../notary/deviceFeed.js");
+      try {
+        const out = registerNotaryDevice(this.deps.db, a, this.now());
+        audit(this.deps.db, "human", "notary.device_registered", out.device, { key_id: out.key_id, policy_id: out.policy_id }, this.now());
+        return { ok: true as const, ...out };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  notaryAttestNonce(device: string): Promise<{ ok: true; nonce: string; expires_at: string } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { attestationNonce } = await import("../notary/deviceFeed.js");
+      try { return { ok: true as const, ...attestationNonce(this.deps.db, device, this.now()) }; } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  notaryAttest(a: { device: string; nonce: string; evidence: unknown }): Promise<{ ok: true; device: string; at: string; max_age_seconds: number } | { ok: false; reason: string }> {
+    return this.act(async () => {
+      const { feedAttestation } = await import("../notary/deviceFeed.js");
+      try {
+        const v = feedAttestation(this.deps.db, a.device, { nonce: a.nonce, evidence: a.evidence }, this.now());
+        audit(this.deps.db, "system", v.ok ? "notary.device_attested" : "notary.device_attestation_failed", v.device, v.ok ? { at: v.at, max_age_seconds: v.max_age_seconds } : { reason: v.reason }, this.now());
+        return v.ok ? v : { ok: false as const, reason: v.reason };
+      } catch (e) { return { ok: false as const, reason: message(e) }; }
+    });
+  }
+
+  /**
    * A person the cloud erased (POST /v1/users/{id}/erase): every passkey enrolled for that person (passkeyFinish's
    * person, never the name: another person may have the same one) is revoked and labelled "[erased]". Asking again
    * changes nothing. The approvals they signed keep their name: those are bookkeeping records, kept seven years.

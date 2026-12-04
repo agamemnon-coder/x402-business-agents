@@ -115,7 +115,22 @@ the EK, whose certificate must chain to a pinned manufacturer root. The policy p
 and PCR 11 by the **signed PCR policy digests of the blessed releases** (systemd-measure's `.pcrs`), plus an optional IMA
 allowlist (replayed into PCR 10). `mayCoSign` is N1's rule: a passing attestation younger than `max_age_seconds`, from a
 laptop not reported lost. **Tests:** a quote recorded from swtpm (fixtures) and every refusal; with swtpm installed, live
-credential activation for the right AK and not for another. **Follow-up:** N1's link handshake calling it.
+credential activation for the right AK and not for another. N1's link hub calls it on every link
+(`notary/src/linkAttestConfig.ts`).
+
+**The engine's own feed** (`src/notary/deviceFeed.ts`; routes `POST /v1/engine/notary/devices`, `.../{device}/nonce`,
+`.../{device}/attest`). The payment guard (`src/notary/guard.ts countedQuorum`) counts a laptop's N2 co-signature only
+while that laptop's latest attestation, checked by the engine itself, passed within the policy's max age, and never
+after a lost report. The owner pins the laptop's device policy and its N2 key in the engine (a signed-in owner with a
+fresh passkey; only tightens: until then the key counts as before). The engine hands out a one-time nonce, the laptop
+quotes over it, and the engine checks the quote against the pinned policy (`attestDevice`). No verdict is taken on
+anyone's word; a failing quote is recorded too. **Owner steps (on the device):** enrol the laptop's TPM
+(`purser-attest enrol` and `activate`, as for N1) and write its `purser.device-attestation-policy/v1`; pin it with N2's
+key id (`notary-n2 --public`) through `POST /v1/engine/notary/devices`; then, on the laptop, at least every
+`max_age_seconds` (a systemd timer; until a narrower scope exists it needs an admin API key of the company, sealed with
+`systemd-creds`): fetch a nonce, convert it to hex (append one `=`, then `basenc --base64url -d | xxd -p -c 64`),
+run `purser-attest quote <nonce hex>` and post its JSON as `evidence` with the nonce to `.../attest`. Until the first passing quote the laptop's N2 co-signatures do not count, so pin a laptop only
+when the timer runs. Tested: test/notary-attestation-feed.test.ts.
 
 ## 8. The local model
 
@@ -202,8 +217,10 @@ and the key; the override is Flatpak's own keyfile in `/var/lib/flatpak/override
 
 ## Follow-ups (not done on this branch)
 
-- Wire N1's link handshake and Purser Cloud to `attestDevice`/`mayCoSign`, and the lost-report page and key-log
-  endpoints to `acceptLostReport`; N1 forwarding the report to the laptop.
+- The lost-report page in Purser Cloud's console, and N3's key-log endpoint calling `acceptLostReport` (the Cloud's
+  routes, N1's link attestation and forwarding, and the engine's attestation feed are done).
+- The laptop's attestation timer (fetch a nonce, `purser-attest quote`, post the evidence) as a unit in the image: the
+  steps are in 7, run by hand or by the owner's own timer until then.
 - Install the DispVM PDF reader with `usePdfReader` in whichever appliance process reads invoices (the workstation's
   apps); a `dispvmPdfReader` adapter around `convert`.
 - Run every image-level item on the ThinkPad: the DispVM boot, the initrd agent and TOTP panel, hardened_malloc

@@ -1,0 +1,137 @@
+// The attestation feed (src/notary/deviceFeed.ts, the engine's notaryDevice, notaryAttestNonce and notaryAttest; the
+// routes under /v1/engine/notary/devices): a Purser OS laptop's N2 notary key is pinned in the engine with its device
+// policy, the engine hands out a one-time nonce, checks the laptop's TPM quote over it itself, and records the verdict
+// the payment guard reads (src/notary/guard.ts countedQuorum), so the guard's attestation rule fires in production.
+// Breaks if a registered laptop key counts before a passing attestation, after a failing or stale one, or after a
+// lost report; if a nonce is taken twice, after it expired, or for another device; if a device's pinned policy can be
+// replaced, or a key moved to another device; or if anyone but a signed-in owner with a fresh passkey pins one.
+// The quote is the one recorded from swtpm (test/fixtures/tpm2/), so its nonce is put on record as the engine's.
+import { mkdtempSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { policyPcrDigest, parsePublic } from "../src/attest/tpm2.js";
+import type { DevicePolicy } from "../src/attest/deviceAttestation.js";
+import { openDb } from "../src/db/open.js";
+import { useDocStore } from "../src/ap/docStore.js";
+import { EngineHost, parserOnly } from "../src/engine/host.js";
+import { standInBank } from "../src/engine/standInBank.js";
+import { countedQuorum, recordNotaryRevocations, type NotarySetting } from "../src/notary/guard.js";
+import { cosign } from "../notary/src/cosign.js";
+import { loadOrCreateKeys, type NotaryKeys } from "../notary/src/keys.js";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pinOf } from "./support/notaryWorld.js";
+import { testCloud } from "./support/cloud.js";
+
+const fx = (f: string) => readFileSync(new URL(`fixtures/tpm2/${f}`, import.meta.url));
+const NONCE = Buffer.from(fx("nonce.hex").toString().trim(), "hex").toString("base64url");
+const ZERO = Buffer.alloc(32).toString("hex");
+const NOW = new Date("2026-12-04T12:00:00Z");
+const DEVICE = "purser-n2-thinkpad";
+const policy = (over: Partial<DevicePolicy> = {}): DevicePolicy => ({
+  schema: "purser.device-attestation-policy/v1", device: DEVICE, ak_name: parsePublic(fx("ak.pub")).name.toString("hex"),
+  pcrs: { 0: [ZERO], 2: [ZERO], 7: [ZERO] }, pcr11_policies: [policyPcrDigest([11], new Map([[11, Buffer.alloc(32)]])).toString("hex")], max_age_seconds: 900, ...over,
+});
+const evidence = () => ({
+  ak_public: fx("ak.pub").toString("base64"), attest: fx("attest.bin").toString("base64"), signature: fx("sig.bin").toString("base64"),
+  pcrs: Object.fromEntries([0, 2, 7, 11].map((p, i) => [String(p), fx("pcrs.bin").subarray(i * 32, (i + 1) * 32).toString("hex")])),
+});
+const tmp = () => mkdtempSync(join(tmpdir(), "purser-feed-"));
+
+/** A company's engine on an in-memory ledger, its clock in the test's hands; N1 and N2's keys and their co-signatures. */
+function engine() {
+  const db = openDb(":memory:");
+  const kept = new Map<string, Buffer>();
+  useDocStore(db, { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (path) => kept.get(path)! });
+  const bank = standInBank({ load: () => null, save: () => {} });
+  const clock = { now: NOW };
+  const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Cloud Co", lang: "en" }, vault: null, feed: null, now: () => clock.now, notaryLinkEnv: {} });
+  const n1 = loadOrCreateKeys(tmp()).keys, n2 = loadOrCreateKeys(tmp()).keys;
+  const pin = (name: string, k: NotaryKeys) => ({ name, ...pinOf(k), online: "yes" as const });
+  const s = { company: "northwind", policySha256: "cd".repeat(32), doc: { policy: { currency: "EUR" }, quorum: { notaries: [pin("N1", n1), pin("N2", n2)], tiers: [] } } } as unknown as NotarySetting;
+  const tier = { above: "0.00", k: "2" as const, from: ["N1", "N2"] };
+  const expected = { terms_sha256: "ef".repeat(32), request_id: "req-1", expires_at: "2026-12-05T00:00:00Z" };
+  const stored = [n1, n2].map((k) => JSON.stringify(cosign(k, expected.terms_sha256, s.policySha256, expected.request_id, "2026-12-04T11:30:00Z")));
+  const counted = (at = clock.now) => countedQuorum(db, s, stored, tier, expected, at);
+  /** The recorded quote's nonce, on record as if this engine had issued it for the device (its own nonces are random). */
+  const issueFixtureNonce = () => db.prepare("INSERT INTO notary_attest_nonces (nonce, device, expires_at) VALUES (?, ?, ?)").run(NONCE, DEVICE, new Date(clock.now.getTime() + 300_000).toISOString());
+  return { db, host, clock, n2key: pinOf(n2).key_id, counted, issueFixtureNonce };
+}
+
+describe("the attestation feed: the engine's own record the payment guard reads", () => {
+  it("a registered laptop key counts only after the engine checked a passing quote over its own nonce, until the max age", async () => {
+    const e = engine();
+    expect([...e.counted().names].sort()).toEqual(["N1", "N2"]); // not registered: as before
+    expect(await e.host.notaryDevice({ key_id: e.n2key, policy: policy() })).toMatchObject({ ok: true, device: DEVICE, key_id: e.n2key });
+    expect(e.counted()).toMatchObject({ names: new Set(["N1"]), problem: expect.stringContaining("has not attested") });
+    // The engine's own nonce, with a quote made over another: refused, and the failure recorded.
+    const n = await e.host.notaryAttestNonce(DEVICE);
+    if (!n.ok) throw new Error(n.reason);
+    expect(await e.host.notaryAttest({ device: DEVICE, nonce: n.nonce, evidence: evidence() })).toMatchObject({ ok: false });
+    expect(e.counted().problem).toMatch(/attestation failed/);
+    // The quote over the nonce on record: passes, and N2 counts.
+    e.issueFixtureNonce();
+    expect(await e.host.notaryAttest({ device: DEVICE, nonce: NONCE, evidence: evidence() })).toMatchObject({ ok: true, device: DEVICE, max_age_seconds: 900 });
+    expect([...e.counted().names].sort()).toEqual(["N1", "N2"]);
+    // Past the policy's max age it stops counting until the laptop attests again.
+    expect(e.counted(new Date(NOW.getTime() + 901_000)).problem).toMatch(/s old, over 900/);
+    // A lost report: never again, attested or not.
+    recordNotaryRevocations(e.db, [{ key_id: e.n2key, kind: "notary", device: DEVICE, revoked_at: NOW.toISOString(), report_sha256: "c".repeat(64) }]);
+    expect(e.counted()).toMatchObject({ names: new Set(["N1"]), problem: expect.stringContaining("was revoked") });
+    expect(e.db.prepare("SELECT event FROM audit_log WHERE event LIKE 'notary.device%' ORDER BY seq").all()).toEqual([{ event: "notary.device_registered" }, { event: "notary.device_attestation_failed" }, { event: "notary.device_attested" }]);
+  });
+
+  it("a nonce is used once, never after it expired, never for another device; a failing quote replaces a passing verdict", async () => {
+    const e = engine();
+    await e.host.notaryDevice({ key_id: e.n2key, policy: policy() });
+    expect(await e.host.notaryAttestNonce("purser-n9-unknown")).toMatchObject({ ok: false, reason: expect.stringMatching(/no attestation policy/) });
+    e.issueFixtureNonce();
+    expect(await e.host.notaryAttest({ device: DEVICE, nonce: NONCE, evidence: evidence() })).toMatchObject({ ok: true });
+    expect(await e.host.notaryAttest({ device: DEVICE, nonce: NONCE, evidence: evidence() })).toMatchObject({ ok: false, reason: expect.stringMatching(/no open nonce/) });
+    // Expired.
+    e.db.prepare("DELETE FROM notary_attest_nonces").run();
+    e.issueFixtureNonce();
+    e.clock.now = new Date(NOW.getTime() + 301_000);
+    expect(await e.host.notaryAttest({ device: DEVICE, nonce: NONCE, evidence: evidence() })).toMatchObject({ ok: false, reason: expect.stringMatching(/no open nonce/) });
+    // Another device's nonce (a second registered laptop).
+    e.clock.now = NOW;
+    await e.host.notaryDevice({ key_id: "ab".repeat(8), policy: policy({ device: "purser-n4-thinkpad" }) });
+    const other = await e.host.notaryAttestNonce("purser-n4-thinkpad");
+    if (!other.ok) throw new Error(other.reason);
+    expect(await e.host.notaryAttest({ device: DEVICE, nonce: other.nonce, evidence: evidence() })).toMatchObject({ ok: false, reason: expect.stringMatching(/no open nonce/) });
+    // At most eight open at once.
+    for (let i = 0; i < 7; i++) expect(await e.host.notaryAttestNonce("purser-n4-thinkpad")).toMatchObject({ ok: true });
+    expect(await e.host.notaryAttestNonce("purser-n4-thinkpad")).toMatchObject({ ok: false, reason: expect.stringMatching(/nonces open/) });
+    // Evidence that is not a laptop's: refused, and it takes trust away (the latest verdict is the failure).
+    const n = await e.host.notaryAttestNonce(DEVICE);
+    if (!n.ok) throw new Error(n.reason);
+    expect(await e.host.notaryAttest({ device: DEVICE, nonce: n.nonce, evidence: { not: "a quote" } })).toMatchObject({ ok: false, reason: expect.stringMatching(/not what a Purser OS laptop sends/) });
+    expect(e.counted().problem).toMatch(/attestation failed/);
+  });
+
+  it("a device's policy is pinned once; a key is never moved to another device; a malformed policy is refused", async () => {
+    const e = engine();
+    expect(await e.host.notaryDevice({ key_id: e.n2key, policy: policy() })).toMatchObject({ ok: true });
+    expect(await e.host.notaryDevice({ key_id: e.n2key, policy: policy() })).toMatchObject({ ok: true }); // the same again changes nothing
+    expect(await e.host.notaryDevice({ key_id: e.n2key, policy: policy({ max_age_seconds: 86_400 }) })).toMatchObject({ ok: false, reason: expect.stringMatching(/already has another attestation policy pinned/) });
+    expect(await e.host.notaryDevice({ key_id: e.n2key, policy: policy({ device: "purser-n5-thinkpad" }) })).toMatchObject({ ok: false, reason: expect.stringMatching(/already pinned to purser-n2-thinkpad/) });
+    expect(await e.host.notaryDevice({ key_id: e.n2key, policy: { ...policy(), extra: true } })).toMatchObject({ ok: false });
+    expect(await e.host.notaryDevice({ key_id: "not-hex", policy: policy() })).toMatchObject({ ok: false });
+  });
+});
+
+describe("the routes: an owner with a fresh passkey pins a laptop; a key cannot", () => {
+  it("refuses a key and a session without a fresh passkey assertion; a nonce for an unknown laptop is 409", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      c.clock.now = new Date(NOW);
+      const north = await c.tenant("north");
+      const body = { key_id: "ab".repeat(8), policy: policy() };
+      expect((await c.req("POST", "/v1/engine/notary/devices", { key: north.key, body })).status).toBe(403);
+      const plain = await c.req("POST", "/v1/engine/notary/devices", { key: north.session, body });
+      expect(plain.status, JSON.stringify(plain.json)).not.toBe(200);
+      expect(JSON.stringify(plain.json)).toMatch(/step/i);
+      expect((await c.req("POST", "/v1/engine/notary/devices/purser-n9-unknown/nonce", { key: north.session })).status).toBe(409);
+      expect((await c.req("POST", "/v1/engine/notary/devices/Not_A_Device/nonce", { key: north.session })).status).toBe(404);
+    } finally { c.close(); }
+  });
+});

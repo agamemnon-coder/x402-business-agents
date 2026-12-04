@@ -4450,6 +4450,87 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/notary/devices":
+    post:
+      operationId: registerNotaryDevice
+      tags:
+        - Engine (payments)
+      summary: "Pin a Purser OS laptop's attestation policy and the notary key (N2) that lives on it (src/notary/deviceFeed.ts; a signed-in owner after a fresh passkey assertion, x-purser-step-up; never a key): { key_id, policy } where policy is the laptop's purser.device-attestation-policy/v1 from its enrolment. Only tightens: from then on that key's co-signatures count toward a payment only while the laptop's latest attestation, checked by the engine, passed within the policy's max age, and never after it was reported lost. A device's policy is pinned once. Every owner is told. Answers { device, key_id, policy_id }; 403 for a caller who is not an owner, 409 with the reason."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/notary/devices/{device}/nonce":
+    post:
+      operationId: notaryDeviceAttestationNonce
+      tags:
+        - Engine (payments)
+      summary: "A one-time nonce for a registered laptop's next TPM quote (src/notary/deviceFeed.ts): 32 bytes, base64url, valid five minutes, at most eight open. The laptop's purser-attest quotes over it and hands the evidence to POST .../attest. Answers { nonce, expires_at }; 409 for a device with no policy pinned."
+      parameters:
+        - name: device
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/notary/devices/{device}/attest":
+    post:
+      operationId: attestNotaryDevice
+      tags:
+        - Engine (payments)
+      summary: "A registered laptop's TPM quote over the engine's nonce: { nonce, evidence } (purser-attest's evidence: AK public area, the quote, its signature, the PCR values, optionally the IMA list). The engine checks it against the pinned policy (attestDevice) and records the verdict the payment guard reads: passing, the laptop's notary key counts until the policy's max age; failing, it does not count. The nonce is used once, whatever the quote says. Answers { ok: true, at, max_age_seconds } or { ok: false, reason }; 409 for a used, expired or unknown nonce."
+      parameters:
+        - name: device
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/passkey/pq/recovery":
     post:
       operationId: requestPostQuantumLegRecovery

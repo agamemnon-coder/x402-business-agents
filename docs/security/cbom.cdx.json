@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:913ab0cb-51f4-5d15-b679-c8f379c21bf7",
+  "serialNumber": "urn:uuid:9d47cce5-5a0e-56b8-a2cc-7651bd6e2398",
   "version": 1,
   "metadata": {
     "component": {
@@ -3591,6 +3591,9 @@
           },
           {
             "location": "src/notary/conformance.ts"
+          },
+          {
+            "location": "src/notary/deviceFeed.ts"
           },
           {
             "location": "src/notary/link.ts"
