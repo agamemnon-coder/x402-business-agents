@@ -161,6 +161,8 @@ describe("every workflow parses", () => {
 describe("egress blocked where the release, the packages and the deploys are made", () => {
   const GITHUB = ["github.com:443", "api.github.com:443"];
   const ARTIFACTS = ["pipelines.actions.githubusercontent.com:443", "results-receiver.actions.githubusercontent.com:443"];
+  // Where gh attestation verify downloads each attestation bundle (the API's bundle_url): #555's deploy failed without it.
+  const ATTESTATION_BUNDLES = "tmaproduction.blob.core.windows.net:443";
   const NODE = ["objects.githubusercontent.com:443", "release-assets.githubusercontent.com:443", "nodejs.org:443"];
   const SIGSTORE = ["fulcio.sigstore.dev:443", "rekor.sigstore.dev:443", "tuf-repo-cdn.sigstore.dev:443", "timestamp.sigstore.dev:443", "token.actions.githubusercontent.com:443"];
   const EXPECTED: Record<string, Record<string, string[]>> = {
@@ -176,9 +178,9 @@ describe("egress blocked where the release, the packages and the deploys are mad
     "mcp-publish.yml": { publish: [...GITHUB, "objects.githubusercontent.com:443", "release-assets.githubusercontent.com:443", "token.actions.githubusercontent.com:443", "registry.modelcontextprotocol.io:443"] },
     "deploy.yml": {
       build: [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, ...SIGSTORE],
-      "code-manifest": [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", "rekor.sigstore.dev:443"],
-      "purser-try": [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", "api.cloudflare.com:443", "purser-try.max-31b.workers.dev:443"],
-      kit11: [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", "api.cloudflare.com:443", "kit11.max-31b.workers.dev:443"],
+      "code-manifest": [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", ATTESTATION_BUNDLES, "rekor.sigstore.dev:443"],
+      "purser-try": [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", ATTESTATION_BUNDLES, "api.cloudflare.com:443", "purser-try.max-31b.workers.dev:443"],
+      kit11: [...GITHUB, ...NODE, "registry.npmjs.org:443", ...ARTIFACTS, "tuf-repo-cdn.sigstore.dev:443", ATTESTATION_BUNDLES, "api.cloudflare.com:443", "kit11.max-31b.workers.dev:443"],
     },
   };
   const harden = (j: Job) => j.steps?.[0];

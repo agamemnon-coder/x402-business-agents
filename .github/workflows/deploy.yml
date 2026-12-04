@@ -147,6 +147,9 @@ jobs:
           egress-policy: block
           # GitHub (checkout, the artifacts, the attestations), the trust roots gh attestation verify reads, npm, and
           # Sigstore's Rekor, where the manifests are published.
+          # tmaproduction.blob.core.windows.net: gh attestation verify downloads each attestation bundle from the URL
+          # the attestations API answers with (bundle_url, GitHub's blob storage); refused, #555's deploy failed at
+          # "Verify every file of the bundle". It verifies offline against the TUF roots: no Fulcio or Rekor call.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -161,6 +164,7 @@ jobs:
             tuf-repo-cdn.sigstore.dev:443
             tuf-repo.github.com:443
             rekor.sigstore.dev:443
+            tmaproduction.blob.core.windows.net:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -226,6 +230,9 @@ jobs:
           # GitHub (checkout, git fetch, the artifact, the attestations and the deployment record), the trust roots
           # gh attestation verify reads (Sigstore's and GitHub's TUF repositories), npm, Cloudflare's API, and the Worker's
           # own address for the live check.
+          # tmaproduction.blob.core.windows.net: gh attestation verify downloads each attestation bundle from the URL
+          # the attestations API answers with (bundle_url, GitHub's blob storage); refused, #555's deploy failed at
+          # "Verify every file of the bundle". It verifies offline against the TUF roots: no Fulcio or Rekor call.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -239,6 +246,7 @@ jobs:
             results-receiver.actions.githubusercontent.com:443
             tuf-repo-cdn.sigstore.dev:443
             tuf-repo.github.com:443
+            tmaproduction.blob.core.windows.net:443
             api.cloudflare.com:443
             purser-try.max-31b.workers.dev:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -305,6 +313,9 @@ jobs:
         with:
           egress-policy: block
           # As purser-try's job, with kit11's own address for the live check.
+          # tmaproduction.blob.core.windows.net: gh attestation verify downloads each attestation bundle from the URL
+          # the attestations API answers with (bundle_url, GitHub's blob storage); refused, #555's deploy failed at
+          # "Verify every file of the bundle". It verifies offline against the TUF roots: no Fulcio or Rekor call.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -318,6 +329,7 @@ jobs:
             results-receiver.actions.githubusercontent.com:443
             tuf-repo-cdn.sigstore.dev:443
             tuf-repo.github.com:443
+            tmaproduction.blob.core.windows.net:443
             api.cloudflare.com:443
             kit11.max-31b.workers.dev:443
       # Without KIT11_RELAY_TOKEN the relay token would be derived from this environment's Cloudflare token, and the
