@@ -104,6 +104,15 @@ install -m 0644 "$shell/three.json" "$DESTDIR/usr/lib/purser/shell/three.json"
 # Sigstore's pinned trust for the Updates centre's offline attestation check (appliance/pins/sigstore.json).
 install -m 0644 "$shell/sigstore.json" "$DESTDIR/usr/lib/purser/sigstore.json"
 
+# --- The secure browser's blocklist (fetch-inputs.sh checked it; its SHA-256 goes into the image, under the signatures)
+if [ -s "$inputs/web-blocklist.txt" ] && [ -s "$inputs/web-blocklist.source" ]; then
+    install -d "$DESTDIR/usr/lib/purser/web-blocklist"
+    install -m 0644 "$inputs/web-blocklist.txt" "$DESTDIR/usr/lib/purser/web-blocklist/domains.txt"
+    install -m 0644 "$inputs/web-blocklist.source" "$DESTDIR/usr/lib/purser/web-blocklist/SOURCE"
+else
+    echo "purser-appliance: no web blocklist (fetch-inputs.sh): the secure browser's proxy will refuse every host" >&2
+fi
+
 # --- The research sandbox (profile research-sandbox only; appliance/research-sandbox/README.md) ---------------------
 case ",${PROFILES:-}," in
 *,research-sandbox,*)

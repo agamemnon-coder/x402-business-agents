@@ -107,7 +107,7 @@ export function sampleBackend(now = Date.now(), variant: Variant = "healthy"): B
   replies.health = { ok: true, sample: true, battery: { status: "Discharging", capacity: 82, health: 94, cycles: 61 }, disk: { size: 1_000_000_000_000, used: 212_000_000_000, wear: 1, warning: 0 },
     keys: [{ name: "N2 notary key (sealed)", since: "2026-12-04T10:00:00Z", age_days: 0, rotate_days: 365 }, { name: "Claude API key (sealed)", since: days(12), age_days: 12, rotate_days: 90 }, { name: "GitHub token (sealed)", since: days(80), age_days: 80, rotate_days: 90 }],
     certs: [{ host: HOST, valid_to: days(-63), days_left: 63 }], link: { state: "authenticated", up_since: ago(42), rtt_ms: 23 }, key_backup: days(40) };
-  replies.browser = { ok: true, sample: true, enabled: false, blocklist: { entries: 0, ok: false, reason: "Sample: the list is fetched by the image build (fetch-inputs.sh --browser)" }, running: false };
+  replies.browser = { ok: true, sample: true, enabled: false, blocklist: { entries: 0, ok: false, reason: "Sample: the list is fetched by the image build (fetch-inputs.sh)" }, running: false };
   replies.claude = { ok: true, sample: true, defense: true, assistant: true, browser: false, model: MODEL, sealed: { anthropic: true, github: true, cloud: true }, sealed_at: {}, integrations: settings.integrations, siem: settings.siem };
   const upd = replies.updates as unknown as Record<string, unknown>;
   upd.github_on = true;

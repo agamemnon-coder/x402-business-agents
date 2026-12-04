@@ -43,6 +43,15 @@ git -C rosenpass checkout -q --detach "$ROSENPASS_COMMIT"
 (cd rosenpass && cargo vendor --locked --versioned-dirs vendor >cargo-vendor.toml)
 note "rosenpass $ROSENPASS_TAG ($ROSENPASS_COMMIT) and its crates are in $INPUTS_DIR/rosenpass"
 
+# --- The secure browser's blocklist (Purser OS v2; pins/inputs.env explains why it is checked, not pinned by hash) ----
+fetch "$WEB_BLOCKLIST_URL" web-blocklist.txt
+bad="$(grep -Evc '^(#.*|[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+|)$' web-blocklist.txt || true)"
+entries="$(grep -Ec '^[a-z0-9]' web-blocklist.txt || true)"
+[ "$bad" = 0 ] || { rm -f web-blocklist.txt; die "the web blocklist has $bad lines that are neither a comment nor a host name: refused"; }
+[ "$entries" -ge "$WEB_BLOCKLIST_MIN_ENTRIES" ] || { rm -f web-blocklist.txt; die "the web blocklist has $entries entries, under $WEB_BLOCKLIST_MIN_ENTRIES: refused"; }
+printf 'source=%s\nsha256=%s\nentries=%s\nfetched=%s\n' "$WEB_BLOCKLIST_URL" "$(sha256_of web-blocklist.txt)" "$entries" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > web-blocklist.source
+note "web blocklist: $entries entries, sha256 $(sha256_of web-blocklist.txt)"
+
 [ "$sandbox" = 1 ] || exit 0
 
 # --- Firecracker ----------------------------------------------------------------------------------------------------

@@ -210,8 +210,9 @@ into a quarantine tmpfs that is gone on close); `DevicePolicy=closed` with the d
 security key** (no hidraw); the settings daemon's socket, the notary's state, every credential, the PQ key host's
 manifest and `/usr/libexec/purser` are inaccessible to it; out only through `purser-egress --web` (127.0.0.1:8460),
 which allows HTTPS to public host names only, refuses addresses, local names, private answers and any name on the
-pinned malware and phishing list (Phishing Army's domain feed, fetched by the image build, its SHA-256 recorded in the
-release's SBOM; updated only by a signed update; no list in the image: every host refused). The firewall refuses its
+pinned malware and phishing list (Phishing Army's domain feed, fetched and format-checked by the image build, its
+SHA-256 written into the image's `/usr/lib/purser/web-blocklist/SOURCE` under the release's signatures; updated only
+by a signed update; no list in the image: every host refused). The firewall refuses its
 user every other local port: the shell (8450), the kiosk's proxy (8451), the fetch proxy (8452).
 
 **Why**: a general browser renders anything from anyone. Notary N2 and the PQ key host sign payment approvals: the

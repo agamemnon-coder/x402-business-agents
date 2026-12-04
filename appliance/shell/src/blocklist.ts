@@ -1,7 +1,8 @@
 // The secure browser's malware and phishing blocklist (purser-web-proxy, egress.ts web mode). One domain per line,
 // "#" comments, the "domains" format of Phishing Army's community feed (https://phishing.army, aggregating PhishTank,
-// OpenPhish, CERT.PL and others). The list is fetched by the image build (fetch-inputs.sh --browser), checked for its
-// format and size, and its SHA-256 recorded in the release's SBOM: each signed release carries one pinned snapshot, and
+// OpenPhish, CERT.PL and others). The list is fetched by the image build (fetch-inputs.sh), checked for its format and
+// size, and its SHA-256 written into the image (/usr/lib/purser/web-blocklist/SOURCE, under the release's signatures):
+// each signed release carries one pinned snapshot, and
 // the device never downloads a list by itself (a new list arrives only inside a signed update).
 //
 // Fail closed: no list, or one that does not parse, blocks every host (the browser shows the proxy's refusal).
