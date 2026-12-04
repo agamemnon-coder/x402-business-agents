@@ -1,0 +1,149 @@
+{
+  "schema": "purser.fhe-cost/v1",
+  "measured_at": "2026-12-04T11:03:50.234Z",
+  "command": "npm run fhe:demo -- --out <this file>",
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cores": 4,
+    "memory_gib": 16,
+    "load_average_1m": 9.98,
+    "node": "v22.23.5",
+    "note": "a shared machine, other work running: times are this run's, not a benchmark"
+  },
+  "library": {
+    "node-seal": "7.0.0",
+    "seal": "4.1.2 (bundled by node-seal 7.0.0, its README: \"Currently aligned with Microsoft SEAL 4.1.2\")",
+    "runtime": "WebAssembly, one thread"
+  },
+  "scheme": "purser.fhe/bfv-n16384-q410-t65537/v1",
+  "params": {
+    "n": 16384,
+    "coeff_bits": [
+      50,
+      50,
+      50,
+      50,
+      50,
+      50,
+      50,
+      60
+    ],
+    "log_q": 410,
+    "plain_modulus": "65537",
+    "slots": 16384,
+    "he_standard_pq_max_log_q": 411
+  },
+  "sizes_bytes": {
+    "secret_key_uncompressed_client_only": 1048664,
+    "relin_keys_seeded_zstd": 6690809,
+    "galois_keys_seeded_zstd_7_steps": 46868791,
+    "key_envelope": 53567315
+  },
+  "times_ms": {
+    "context": 3064,
+    "client_keygen": 75,
+    "evaluation_keys": 1803,
+    "evaluator_register": 765
+  },
+  "cases": [
+    {
+      "check": "amount_le_limit",
+      "rule": "fraud.single-payment",
+      "limit_cents": 1000000,
+      "amount_cents": 999999,
+      "at": "limit-1",
+      "verdict": "within_limit",
+      "expected": "within_limit",
+      "noise_budget_bits": 25,
+      "request_bytes": 829896,
+      "response_bytes": 243353,
+      "encrypt_ms": 73,
+      "evaluate_ms": 3087,
+      "decrypt_ms": 20
+    },
+    {
+      "check": "amount_le_limit",
+      "rule": "fraud.single-payment",
+      "limit_cents": 1000000,
+      "amount_cents": 1000000,
+      "at": "limit",
+      "verdict": "within_limit",
+      "expected": "within_limit",
+      "noise_budget_bits": 26,
+      "request_bytes": 829758,
+      "response_bytes": 243296,
+      "encrypt_ms": 29,
+      "evaluate_ms": 2873,
+      "decrypt_ms": 9
+    },
+    {
+      "check": "amount_le_limit",
+      "rule": "fraud.single-payment",
+      "limit_cents": 1000000,
+      "amount_cents": 1000001,
+      "at": "limit+1",
+      "verdict": "over_limit",
+      "expected": "over_limit",
+      "noise_budget_bits": 26,
+      "request_bytes": 829796,
+      "response_bytes": 243324,
+      "encrypt_ms": 30,
+      "evaluate_ms": 3179,
+      "decrypt_ms": 8
+    },
+    {
+      "check": "total_plus_amount_le_limit",
+      "rule": "notary.daily-spend",
+      "limit_cents": 5000000,
+      "total_cents": 4250000,
+      "amount_cents": 749999,
+      "at": "limit-1",
+      "verdict": "within_limit",
+      "expected": "within_limit",
+      "noise_budget_bits": 26,
+      "request_bytes": 1654554,
+      "response_bytes": 243267,
+      "encrypt_ms": 72,
+      "evaluate_ms": 3405,
+      "decrypt_ms": 12
+    },
+    {
+      "check": "total_plus_amount_le_limit",
+      "rule": "notary.daily-spend",
+      "limit_cents": 5000000,
+      "total_cents": 4250000,
+      "amount_cents": 750000,
+      "at": "limit",
+      "verdict": "within_limit",
+      "expected": "within_limit",
+      "noise_budget_bits": 25,
+      "request_bytes": 1654627,
+      "response_bytes": 243307,
+      "encrypt_ms": 141,
+      "evaluate_ms": 3877,
+      "decrypt_ms": 32
+    },
+    {
+      "check": "total_plus_amount_le_limit",
+      "rule": "notary.daily-spend",
+      "limit_cents": 5000000,
+      "total_cents": 4250000,
+      "amount_cents": 750001,
+      "at": "limit+1",
+      "verdict": "over_limit",
+      "expected": "over_limit",
+      "noise_budget_bits": 25,
+      "request_bytes": 1654436,
+      "response_bytes": 243374,
+      "encrypt_ms": 60,
+      "evaluate_ms": 4388,
+      "decrypt_ms": 11
+    }
+  ],
+  "tamper": {
+    "flipped_bit": "refused",
+    "replay": "refused"
+  },
+  "peak_rss_bytes": 767090688,
+  "all_right": true
+}
