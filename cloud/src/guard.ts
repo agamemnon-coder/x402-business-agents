@@ -20,7 +20,7 @@ import { securityEventEvent, securityLogEvent, auditRowEvent } from "../../src/g
 import { guardPass, type ActionRecord, type GuardLogEntry, type GuardPort, type PassReport } from "../../src/guard/guard.js";
 import { guardModel, type TriageAsk } from "../../src/guard/triage.js";
 import { undo, type PasskeyProof, type UndoResult } from "../../src/guard/undo.js";
-import { GUARD_TRIAGE_PER_HOUR, payeeKey, toGuardEvent, type GuardAction, type GuardEvent, type GuardFinding } from "../../src/guard/types.js";
+import { GUARD_TRIAGE_PER_HOUR, payeeKey, type GuardAction, type GuardEvent, type GuardFinding } from "../../src/guard/types.js";
 import type { Alarm } from "../../src/sentinel/alarms.js";
 import { dispatchGuardAlert, type AlertProviders } from "./alerts.js";
 import type { AskModel } from "./ask/model.js";
@@ -332,5 +332,3 @@ export async function undoGuard(env: GuardCloudEnv, tenantId: string, id: string
   }, cloudPort(env, () => now), { tenant: tenantId, id, proof, now });
 }
 
-/** A guard event for a test or a drill, through the same parse as the rows (invariant 6). */
-export const guardEvent = (x: Record<string, unknown>): GuardEvent | null => toGuardEvent(x);

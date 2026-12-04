@@ -264,8 +264,6 @@ export async function quorumAccessToken(held: HeldBankKey, login: BankKeyLogin, 
   };
 }
 
-/** Whether `e` is a wait for the notaries (nothing sent), not a failure. */
-export const isBankKeyWaiting = (e: unknown): e is BankKeyWaiting => e instanceof BankKeyWaiting;
 
 /**
  * This host's executor identity from its environment: PURSER_BANK_KEY_EXECUTOR (its name in the manifest) and

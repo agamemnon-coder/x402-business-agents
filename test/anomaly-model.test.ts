@@ -4,6 +4,9 @@
 // reasons shown; a tampered model file, a model swapped back to an older version, and another tenant's model are refused
 // (and, with the model on, hold, never pass); off again loosens. And: the fit is deterministic, and normal payments pass.
 import { createHash, generateKeyPairSync } from "node:crypto";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
@@ -12,7 +15,7 @@ import { approveWithinLimit, createProposal, nextProposalId } from "../src/polic
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { ANOMALY_MODEL_KEY } from "../src/policy/fraudDefenseRule.js";
 import { loosens } from "../src/policy/loosens.js";
-import { fileBytes, signModel, verifyModelFile } from "../src/fraudmodel/file.js";
+import { fileBytes, readModelFile, signModel, verifyModelFile, writeModelFile } from "../src/fraudmodel/file.js";
 import { activeModel, anomalyModelHold, fitAndActivate, historyOf, ledgerTenant } from "../src/fraudmodel/gate.js";
 import { fitModel, MIN_THRESHOLD_BITS, scorePayment, type PaymentEvent } from "../src/fraudmodel/model.js";
 import { normalPayment, plantAnomaly, syntheticHistory } from "../src/fraudmodel/synthetic.js";
@@ -86,6 +89,18 @@ describe("the signed model file", () => {
     const v = verifyModelFile(fileBytes(file), expect3);
     expect(v.ok).toBe(true);
     expect(file.model.sig_scheme).toBe("ed25519+ml-dsa-65");
+  });
+
+  it("is written owner-only and read back byte for byte: the same file verifies, with the hash writeModelFile returned", () => {
+    const dir = mkdtempSync(join(tmpdir(), "purser-model-"));
+    try {
+      const path = join(dir, "anomaly-model.v3.json");
+      const sha = writeModelFile(path, file);
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+      const text = readModelFile(path);
+      expect(text).toBe(fileBytes(file));
+      expect(verifyModelFile(text, expect3)).toMatchObject({ ok: true, sha256: sha });
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   it("a tampered file is refused: a higher threshold, one supplier's median, or a signature from another key", () => {

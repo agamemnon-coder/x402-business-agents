@@ -15,7 +15,7 @@ import {
 } from "../src/crypto/pqenc/envelope.js";
 import { AEAD_AES_256_GCM, AEAD_CHACHA20_POLY1305, hpkeSuiteId, KDF_HKDF_SHA256, KEM_X_WING, keySchedule } from "../src/crypto/pqenc/hpke.js";
 import { generateRecipient, parseLocalKey, parsePublicKeyFile, parseSecretKeyFile, publicKeyFile, secretKeyFile } from "../src/crypto/pqenc/keys.js";
-import { combineFamilies, SECOND_FAMILY_KEMS, UNAVAILABLE, X_WING, type Kem } from "../src/crypto/pqenc/kems.js";
+import { combineFamilies, loadXWing, SECOND_FAMILY_KEMS, UNAVAILABLE, X_WING, type Kem } from "../src/crypto/pqenc/kems.js";
 import { PqEncError, resolveSuite, SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, SUITES, type SuiteOptions } from "../src/crypto/pqenc/suites.js";
 
 const h = (s: string) => new Uint8Array(Buffer.from(s, "hex"));
@@ -33,6 +33,13 @@ const code = (f: () => unknown): string => {
 };
 
 describe("X-Wing: draft-connolly-cfrg-xwing-kem-11, appendix C, byte for byte", () => {
+  // The library is a dynamic import (test/passkey-pq.test.ts): where a synchronous load is not possible (a Worker), the
+  // caller awaits loadXWing() first. It loads here, and loading twice is the same answer.
+  it("loads X-Wing's code on demand", async () => {
+    expect(await loadXWing()).toBe(true);
+    expect(await loadXWing()).toBe(true);
+  });
+
   it("has the draft's three vectors, from the draft named", () => {
     expect(XW.source).toBe("https://www.ietf.org/archive/id/draft-connolly-cfrg-xwing-kem-11.txt");
     expect(XW.vectors).toHaveLength(3);
