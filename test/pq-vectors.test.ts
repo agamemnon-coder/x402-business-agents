@@ -77,7 +77,8 @@ describe("the committed vectors are the ones provenance.json names", () => {
       const v = cases(load(`wycheproof-mldsa-${p}-verify`));
       const flags = new Set(v.flatMap(({ t }) => (t.flags as string[] | undefined) ?? []));
       for (const f of ["InvalidHintsEncoding", "InfinityNormViolation", "ModifiedSignature", "IncorrectSignatureLength", "IncorrectPublicKeyLength", "InvalidContext", "BoundaryCondition"]) expect(flags.has(f), `ML-DSA-${p} ${f}`).toBe(true);
-      expect(v.filter(({ t }) => t.result === "invalid").length, `every invalid ML-DSA-${p} verify case`).toBe(provenance.sources.find((s) => s.id === `wycheproof-mldsa-${p}-verify`)!.cases_selected - v.filter(({ t }) => t.result === "valid").length);
+      // Every invalid case of the source at its pinned commit (103, 131 and 170 of 180, 210 and 241).
+      expect(v.filter(({ t }) => t.result === "invalid").length, `every invalid ML-DSA-${p} verify case`).toBe({ "44": 103, "65": 131, "87": 170 }[p]);
     }
   });
 });
