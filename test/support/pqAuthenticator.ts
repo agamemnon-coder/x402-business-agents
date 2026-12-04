@@ -4,7 +4,7 @@
 // @noble/post-quantum; its SPKI (the fingerprint the phone shows) is written out by hand from RFC 9881, independently
 // of src/passkey/mlDsa.ts. `cose` rewrites the COSE key before it is sent, to play a key that is not what it says.
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, sign as cryptoSign, type KeyObject } from "node:crypto";
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from "@noble/post-quantum/ml-dsa.js";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
@@ -30,7 +30,11 @@ export class PqAuthenticator {
   readonly spkiSha256: string;
   readonly deviceBound: boolean;
 
-  constructor(readonly alg: PqAlg = -49, private readonly o: { deviceBound?: boolean; cose?: (m: Map<number, unknown>) => Map<number, unknown>; fmt?: string } = {}) {
+  constructor(readonly alg: PqAlg = -49, private readonly o: {
+    deviceBound?: boolean; cose?: (m: Map<number, unknown>) => Map<number, unknown>; fmt?: string;
+    /** A hardware security key: its AAGUID, reported as cross-platform, and packed attestation with this chain and key (ES256). */
+    aaguid?: string; attest?: { x5c: Buffer[]; key: KeyObject; alg?: number; selfAttest?: boolean };
+  } = {}) {
     const { publicKey, secretKey } = PQ[alg].lib.keygen(randomBytes(32));
     this.publicKey = publicKey;
     this.secretKey = secretKey;
@@ -53,13 +57,20 @@ export class PqAuthenticator {
     const credId = Buffer.from(this.credentialId, "base64url");
     const idLen = Buffer.alloc(2);
     idLen.writeUInt16BE(credId.length);
-    const authData = Buffer.concat([sha256(c.rpId), Buffer.from([this.flags(c, 0x40)]), u32(c.counter ?? 0), Buffer.alloc(16), idLen, credId, Buffer.from(this.coseKey())]);
-    const attestationObject = isoCBOR.encode(new Map<string, unknown>([["fmt", this.o.fmt ?? "none"], ["attStmt", new Map()], ["authData", authData]]) as never);
+    const aaguid = this.o.aaguid ? Buffer.from(this.o.aaguid.replace(/-/g, ""), "hex") : Buffer.alloc(16);
+    const authData = Buffer.concat([sha256(c.rpId), Buffer.from([this.flags(c, 0x40)]), u32(c.counter ?? 0), aaguid, idLen, credId, Buffer.from(this.coseKey())]);
     const clientDataJSON = Buffer.from(JSON.stringify({ type: "webauthn.create", challenge: c.challenge, origin: c.origin, crossOrigin: false }));
+    let attStmt = new Map<string, unknown>();
+    if (this.o.attest) {
+      const sig = cryptoSign("sha256", Buffer.concat([authData, sha256(clientDataJSON)]), this.o.attest.key);
+      attStmt = new Map<string, unknown>([["alg", this.o.attest.alg ?? -7], ["sig", new Uint8Array(sig)], ...(this.o.attest.selfAttest ? [] : [["x5c", this.o.attest.x5c.map((b) => new Uint8Array(b))] as [string, unknown]])]);
+    }
+    const attestationObject = isoCBOR.encode(new Map<string, unknown>([["fmt", this.o.fmt ?? (this.o.attest ? "packed" : "none")], ["attStmt", attStmt], ["authData", authData]]) as never);
+    const external = this.o.aaguid !== undefined;
     return {
       id: this.credentialId, rawId: this.credentialId, type: "public-key",
-      response: { clientDataJSON: b64url(clientDataJSON), attestationObject: b64url(attestationObject), transports: ["internal", "hybrid"] },
-      clientExtensionResults: {}, authenticatorAttachment: "platform",
+      response: { clientDataJSON: b64url(clientDataJSON), attestationObject: b64url(attestationObject), transports: external ? ["usb", "nfc"] : ["internal", "hybrid"] },
+      clientExtensionResults: {}, authenticatorAttachment: external ? "cross-platform" : "platform",
     };
   }
 

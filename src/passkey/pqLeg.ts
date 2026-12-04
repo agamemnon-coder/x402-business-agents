@@ -32,6 +32,8 @@ import { pqLegWithBrowserConfirmedRefusal } from "../policy/browserConfirmed.js"
 import { appEnclaveRefusal } from "./appEnclaveCheck.js";
 import { APP_ENCLAVE_AAGUID, carriesPrfOutput, pqRequired, PQ_PRF_WORKER_AAGUID, PRF_OUTPUT_SENT, PURSER_PQ_AAGUIDS, uvMethodOf, uvRefusal, type PqLegRow } from "./pqLegGuard.js";
 import { assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
+import type { MdsBlob } from "./mds.js";
+import { attestationCheck, legAttestationRequired, recordAttestation, securityKeyLegLabel } from "./pqSecurityKeyLeg.js";
 
 /** The Purser PQ Authenticator's AAGUID (pq-authenticator/src/core/webauthn.ts; test/pq-authenticator-core.test.ts holds them equal). */
 export const PQ_AUTHENTICATOR_AAGUID = PURSER_PQ_AAGUIDS[0]!;
@@ -181,7 +183,7 @@ export type PqLegFinished = { ok: true; credential_id: string; partner_credentia
  * alone cannot swap in a post-quantum key of its own. A leg the same hardware key had is replaced only when that very
  * leg vouches (its own signature removes it).
  */
-export async function finishPqLeg(db: DB, a: { partner: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; wrap?: unknown }, now = new Date()): Promise<PqLegFinished> {
+export async function finishPqLeg(db: DB, a: { partner: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; wrap?: unknown; attestation?: { mds: MdsBlob } }, now = new Date()): Promise<PqLegFinished> {
   ensurePqLegTables(db);
   const w = openLegWindow(db, a.partner, now);
   if (!w) return { ok: false, reason: "no post-quantum key binding is open; start again" };
@@ -190,9 +192,16 @@ export async function finishPqLeg(db: DB, a: { partner: string; credential: unkn
   const r = a.credential as RegistrationResponseJSON;
   if (!r || typeof r !== "object" || typeof r.id !== "string") return { ok: false, reason: "malformed credential" };
   if ([a.credential, a.partner_binding, a.pq_binding, a.vouch].some(carriesPrfOutput)) return { ok: false, reason: PRF_OUTPUT_SENT };
-  const v = await verifyEnrolmentResponse(r, { ...w, code_sha256: "", status: "OPEN" });
+  // A hardware security key (leg kind "security-key", ./pqSecurityKeyLeg.ts): its attestation checked against the FIDO
+  // Metadata Service. Where the company requires attestation, a leg without one is refused.
+  const attested = a.attestation ? attestationCheck(a.attestation.mds, now) : null;
+  if (!attested && legAttestationRequired(db)) return { ok: false, reason: "this company binds only an attested post-quantum security key (FIDO Metadata Service): a key with no verified attestation is refused" };
+  if (attested && r.authenticatorAttachment !== "cross-platform") return { ok: false, reason: "a post-quantum security key is one you plug in or hold to the phone (USB or NFC), not a platform authenticator" };
+  const v = await verifyEnrolmentResponse(r, { ...w, code_sha256: "", status: "OPEN" }, attested ? { attestation: attested.check } : {});
   if (!v.ok) return { ok: false, reason: `the post-quantum key did not verify (${v.reason})` };
   if (!isAkpKeyB64(v.publicKey)) return { ok: false, reason: "the second leg must be a post-quantum (ML-DSA) key: this one is not" };
+  const proved = attested?.proved() ?? null;
+  if (attested && !proved) return { ok: false, reason: "the security key's attestation was not checked" };
   // The console's worker leg (PQ_PRF_WORKER_AAGUID) is on every device of its passkey by design: its seed is wrapped
   // under the passkey's PRF output and kept here, so it can be no more synced than the passkey itself. It must come
   // with that wrapped seed, for this passkey and this company, and say it unlocked with the PRF. Any other leg must
@@ -213,11 +222,14 @@ export async function finishPqLeg(db: DB, a: { partner: string; credential: unkn
   const leg: PqLegRow = { credential_id: v.credentialId, partner_credential_id: a.partner, public_key: v.publicKey, spki_sha256: spki, alg: algOf(v.publicKey), aaguid: v.aaguid, counter: v.counter,
     rp_id: w.rp_id, origin: w.origin, label: partner.label, binding_json: "{}", enrolled_at: now.toISOString(), status: "ACTIVE", revoked_at: null };
   // The worker leg's wrapped seed is stored with it, in the same transaction (completeLegBinding's alsoStore).
-  const alsoStore = wrap && typeof wrap !== "string" ? () => {
+  // A security key's verified attestation is recorded with it, in the same transaction.
+  const storeWrap = wrap && typeof wrap !== "string" ? () => {
     db.prepare("INSERT INTO pq_leg_wraps (credential_id, partner_credential_id, company_id, alg, version, wrapped_seed, iv) VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(leg.credential_id, a.partner, wrap.company_id, leg.alg, wrap.version, wrap.wrapped_seed, wrap.iv);
-  } : undefined;
-  return completeLegBinding(db, { window: w, partner, leg, partner_binding: a.partner_binding, pq_binding: a.pq_binding, vouch: a.vouch, ...(alsoStore ? { alsoStore } : {}) }, now);
+  } : null;
+  const alsoStore = storeWrap || proved ? () => { storeWrap?.(); if (proved) recordAttestation(db, leg.credential_id, proved, now); } : undefined;
+  const keyed = proved ? { label: securityKeyLegLabel(coseAlgName(leg.alg), proved), auditExtra: { kind: "security-key", mds_no: proved.mdsNo, attestation_root_sha256: proved.rootSha256 } } : {};
+  return completeLegBinding(db, { window: w, partner, leg, partner_binding: a.partner_binding, pq_binding: a.pq_binding, vouch: a.vouch, ...(alsoStore ? { alsoStore } : {}), ...keyed }, now);
 }
 
 /** The newest open binding window of `partner`, while it lasts. */
@@ -235,7 +247,7 @@ export function openLegWindow(db: DB, partner: string, now: Date): (EnrolmentWin
  */
 export async function completeLegBinding(
   db: DB,
-  a: { window: { window_id: string }; partner: PasskeyRow; leg: PqLegRow; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; alsoStore?: () => void; auditExtra?: Record<string, unknown> },
+  a: { window: { window_id: string }; partner: PasskeyRow; leg: PqLegRow; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; alsoStore?: () => void; auditExtra?: Record<string, unknown>; label?: string },
   now: Date,
 ): Promise<PqLegFinished> {
   const { leg, partner } = a;
@@ -252,7 +264,9 @@ export async function completeLegBinding(
   if (uv) return { ok: false, reason: uv };
   // While a leg is active, a new one needs an active leg's signature over the same binding (or, for a replacement, the
   // replaced leg's own).
-  const active = db.prepare("SELECT * FROM pq_legs WHERE status = 'ACTIVE'").all() as PqLegRow[];
+  // A leg rotated out but still in its overlap window (src/passkey/pqLegRotation.ts) is not a current leg: it vouches
+  // for nothing and is replaced by nothing; only each passkey's newest active leg counts here.
+  const active = (db.prepare("SELECT * FROM pq_legs WHERE status = 'ACTIVE'").all() as PqLegRow[]).filter((l) => activeLegOf(db, l.partner_credential_id)?.credential_id === l.credential_id);
   const own = active.find((l) => l.partner_credential_id === partner.credential_id) ?? null;
   let vouchedBy: string | null = null;
   if (active.length) {
@@ -277,9 +291,9 @@ export async function completeLegBinding(
     a.alsoStore?.();
     db.prepare("INSERT OR IGNORE INTO pq_policy (key, value, at) VALUES ('required_since', ?, ?)").run(now.toISOString(), now.toISOString());
     db.prepare("UPDATE pq_leg_windows SET status = 'USED' WHERE window_id = ?").run(a.window.window_id);
-    audit(db, "human", "pq_leg.enrolled", leg.credential_id, { partner: partner.credential_id, alg: coseAlgName(leg.alg), aaguid: leg.aaguid, spki_sha256: leg.spki_sha256, bind_sha256: bind, label: legLabel(leg), vouched_by: vouchedBy, replaced: own?.credential_id ?? null, ...(a.auditExtra ?? {}) }, now);
+    audit(db, "human", "pq_leg.enrolled", leg.credential_id, { partner: partner.credential_id, alg: coseAlgName(leg.alg), aaguid: leg.aaguid, spki_sha256: leg.spki_sha256, bind_sha256: bind, label: a.label ?? legLabel(leg), vouched_by: vouchedBy, replaced: own?.credential_id ?? null, ...(a.auditExtra ?? {}) }, now);
   })();
-  return { ok: true, credential_id: leg.credential_id, partner_credential_id: partner.credential_id, label: legLabel(leg), replaced: own?.credential_id ?? null };
+  return { ok: true, credential_id: leg.credential_id, partner_credential_id: partner.credential_id, label: a.label ?? legLabel(leg), replaced: own?.credential_id ?? null };
 }
 
 /** The company's id in every wrapping (made once, at random, the first time it is asked for). */

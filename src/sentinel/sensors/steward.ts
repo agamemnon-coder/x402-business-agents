@@ -16,6 +16,10 @@ const APPROVER: Record<ProposalAction, string> = {
   "remeasure-tls": APPROVED_BY.ownerCommand, "review-experimental": APPROVED_BY.pr,
   // A certificate chain with a P-256 CA key (pq-hardening-2's TLS check): the host's provider or CA changes it, at the owner's ask.
   "replace-certificate": APPROVED_BY.ownerPartner,
+  // Crypto Steward policy v3 (pq-phase3): the release key is made by the maintainer and its public half committed; the
+  // rotation sweep and a rotation's witnessing are the owner's commands; closing a harvest-now exposure is a code change.
+  "set-release-key": APPROVED_BY.ownerCommand, "sweep-rotations": APPROVED_BY.ownerCommand, "witness-rotation": APPROVED_BY.ownerRotates,
+  "close-hndl": APPROVED_BY.pr,
 };
 
 /** Which sensor and layer a steward finding belongs to. Passkeys (ES256) are the approvals layer's; libraries the supply chain's. */

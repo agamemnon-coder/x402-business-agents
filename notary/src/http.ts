@@ -20,8 +20,16 @@ import { HEX64, REQUEST_ID } from "./canonical.js";
 import { publicKeys } from "./keys.js";
 import { enrolUpdate, notarize, type NotaryDeps } from "./notarize.js";
 import { partnerCosign, partnerEnrolUpdate, type PartnerStore } from "./partner.js";
+import { linkPublicKey, openLinkRequest, sealLinkResponse, type LinkKem, type PurserPin } from "./link.js";
 
 export type NotaryRole = "owner" | "partner";
+
+
+/**
+ * The post-quantum link (./link.ts): POST /v1/link carries a sealed, signed /v1/notarize or /v1/enrol, answered sealed.
+ * `required`: the plaintext routes are refused (403 link_required), so this notary answers Purser only over the link.
+ */
+export interface LinkConfig { kem: LinkKem; purser: PurserPin; required: boolean }
 
 export const MAX_BODY = 256 * 1024;
 
@@ -49,17 +57,28 @@ export function rateLimiter(limits: Limits, now: () => Date) {
 const str = (v: unknown, re: RegExp) => (typeof v === "string" && re.test(v) ? v : undefined);
 
 /** Answers one request. `body` is the raw body text (or null for GET). */
-export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: NotaryRole; partners?: PartnerStore }) {
+export function handler(d: NotaryDeps, o: { log: Log; limits?: Limits; role?: NotaryRole; partners?: PartnerStore; link?: LinkConfig }) {
   const allow = rateLimiter(o.limits ?? DEFAULT_LIMITS, d.now);
   const role: NotaryRole = o.role ?? "owner";
   if (role === "partner" && !o.partners) throw new Error("a partner notary needs its partner store");
-  return function handle(method: string, path: string, body: string | null, client: string): Answer {
+  const seen = new Map<string, number>();
+  return function handle(method: string, path: string, body: string | null, client: string, viaLink = false): Answer {
     const started = Date.now();
     const done = (route: string, a: Answer, extra: Record<string, unknown> = {}): Answer => {
       o.log({ ts: d.now().toISOString(), level: a.status >= 500 ? "error" : a.status >= 400 ? "warn" : "info", route, status: a.status, client, ms: Date.now() - started, ...extra });
       return a;
     };
-    if (!allow(client)) return done(path, { status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
+    if (!viaLink && !allow(client)) return done(path, { status: 429, body: { ok: false, code: "rate_limited", reason: "too many requests; try again in a minute" } });
+    if (method === "GET" && path === "/v1/link-key") return o.link ? done(path, { status: 200, body: { ok: true, key_id: d.keys.keyId, ...linkPublicKey(o.link.kem) } }) : done(path, { status: 404, body: { ok: false, code: "no_link" } });
+    if (method === "POST" && path === "/v1/link") {
+      if (!o.link) return done(path, { status: 404, body: { ok: false, code: "no_link", reason: "this notary has no link key configured" } });
+      const r = openLinkRequest(body ?? "", { kem: o.link.kem, purser: o.link.purser, seen, now: d.now() });
+      if (!r.ok) return done(path, { status: r.code === "replay" || r.code === "stale" ? 409 : 400, body: { ok: false, code: `link_${r.code}`, reason: r.reason } }, { outcome: "link_refused", code: r.code });
+      if (r.req.path !== "/v1/notarize" && r.req.path !== "/v1/enrol") return done(path, { status: 400, body: { ok: false, code: "link_route", reason: "the link carries /v1/notarize and /v1/enrol only" } });
+      const inner = handle("POST", r.req.path, r.req.body, client, true);
+      return done(path, { status: 200, body: JSON.parse(sealLinkResponse(d.keys, r.req, inner.status, JSON.stringify(inner.body), d.now())) as Record<string, unknown> }, { outcome: "link", inner_status: inner.status });
+    }
+    if (o.link?.required && !viaLink && method === "POST" && (path === "/v1/notarize" || path === "/v1/enrol")) return done(path, { status: 403, body: { ok: false, code: "link_required", reason: "this notary answers only over the post-quantum link (POST /v1/link)" } });
     if (method === "GET" && path === "/healthz") return { status: 200, body: { ok: true, key_id: d.keys.keyId, scheme: "ed25519+ml-dsa-65", role } };
     if (method === "GET" && path === "/v1/keys") return done(path, { status: 200, body: { ok: true, ...publicKeys(d.keys) } });
     const routes = role === "partner" ? ["/v1/partner/cosign", "/v1/partner/enrol"] : ["/v1/notarize", "/v1/enrol"];
@@ -123,7 +142,7 @@ function readBody(req: IncomingMessage): Promise<string | null> {
 export type Relay = (peer: string, method: string, path: string, body: string | null, client: string) => Promise<Answer>;
 export const PEER_PATH = /^\/peer\/([a-z0-9][a-z0-9-]{0,15})(\/healthz|\/v1\/keys|\/v1\/notarize|\/v1\/enrol|\/v1\/link|\/v1\/link-key)$/;
 
-export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trustProxy: boolean; role?: NotaryRole; partners?: PartnerStore; relay?: Relay }): Server {
+export function notaryServer(d: NotaryDeps, o: { log: Log; limits?: Limits; trustProxy: boolean; role?: NotaryRole; partners?: PartnerStore; relay?: Relay; link?: LinkConfig }): Server {
   const handle = handler(d, o);
   // Relayed requests count against this server's own rate limit first (then against the linked notary's).
   const allowRelay = rateLimiter(o.limits ?? DEFAULT_LIMITS, d.now);

@@ -10,7 +10,8 @@
 //   --as-of YYYY-MM-DD                             compute for another day (policy dates, key ages, staleness)
 //   --checkpoints <file>                           a checkpoint chain (PURSER_CHECKPOINT_FILE): key ids and dates
 //   --checkpoint-keys <file>                       a saved GET /v1/audit/checkpoint-keys answer (public keys)
-//   --ledger <file>                                the runner's ledger, opened read-only: agent identity key ids and dates
+//   --ledger <file>                                the runner's ledger, opened read-only: agent identity key ids and dates,
+//                                                  and the rotation engine's keys (rotation_keys: class, id, status, dates)
 //   --osv <file>                                   an OSV-Scanner JSON output: advisories for the crypto libraries
 //   --propose                                      records each new or resolved proposal in the ledger (KIT11_DB) as
 //                                                  crypto.steward_proposal
@@ -59,6 +60,15 @@ function identityKeys(path: string): { rows: IdentityKeyRow[]; source: string } 
   } finally { db.close(); }
 }
 
+/** The rotation engine's keys in the ledger: class, id, algorithm, status and dates only (never descriptor_json). */
+function rotationKeys(path: string): { rows: unknown[]; source: string } {
+  const db = new Database(path, { readonly: true, fileMustExist: true });
+  try {
+    const has = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rotation_keys'").get();
+    return { rows: has ? db.prepare("SELECT key_class, key_id, algorithm, created_at, status, overlap_until FROM rotation_keys ORDER BY key_class, created_at, key_id").all() : [], source: "the ledger's rotation_keys" };
+  } finally { db.close(); }
+}
+
 export function stewardReport(argv: string[], now = new Date()): StewardReport {
   const ledger = opt(argv, "--ledger");
   const facts = gatherFacts({
@@ -66,7 +76,7 @@ export function stewardReport(argv: string[], now = new Date()): StewardReport {
     ...(opt(argv, "--checkpoints") ? { checkpoints: opt(argv, "--checkpoints")! } : {}),
     ...(opt(argv, "--checkpoint-keys") ? { checkpointKeys: opt(argv, "--checkpoint-keys")! } : {}),
     ...(opt(argv, "--osv") ? { osv: opt(argv, "--osv")! } : {}),
-    ...(ledger ? { identityKeys: identityKeys(ledger) } : {}),
+    ...(ledger ? { identityKeys: identityKeys(ledger), rotationKeys: rotationKeys(ledger) } : {}),
   });
   return buildReport(facts, asOf(opt(argv, "--as-of"), now));
 }

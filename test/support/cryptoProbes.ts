@@ -41,6 +41,7 @@ import { checkProposal, contributeCase } from "../../src/fraudintel/ledger.js";
 import { addPayee, confirmedFraud, FRAUD_IBAN, fraudIntelWorld, NOW as PSI_NOW, pendingPayment } from "../fakes/fraudIntel.js";
 import { dealerKeygen, THRESHOLD_SCHEME_IDS, type Level } from "../../src/crypto/threshold/mlDsa.js";
 import { accept, CHANNEL_SUITE, channelServerKey, initiate, open as channelOpen, seal as channelSeal } from "../../src/approve/pqchannel/ratchet.js";
+import { LINK_SCHEME, linkIdentityFromSeed, openRequest, openResponse, pinOf, sealRequest, sealResponse } from "../../src/notary/link.js";
 
 /** What a verifier said: accepted, or refused with its reason. */
 export interface ProbeResult { ok: boolean; reason: string }
@@ -264,6 +265,19 @@ const pqChannel = async (): Promise<ProbeResult> => {
   }
 };
 
+/** The notary link (src/notary/link.ts): a request sealed and signed by Purser, opened by the notary, answered, opened. */
+const notaryLink = async (): Promise<ProbeResult> => {
+  try {
+    const purser = linkIdentityFromSeed(new Uint8Array(randomBytes(32))), notary = linkIdentityFromSeed(new Uint8Array(randomBytes(32)));
+    const { wire, pending } = sealRequest(purser, pinOf(notary), "/v1/notarize", "{}");
+    const req = openRequest(notary, pinOf(purser), wire, new Map());
+    const a = openResponse(purser, pinOf(notary), sealResponse(notary, req, 200, "{\"ok\":true}"), pending, new Map());
+    return { ok: a.status === 200, reason: "opened" };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+};
+
 export const PROBES: Probe[] = [
   ...([-50, -49, -48] as const).flatMap((alg): Probe[] => [
     { scheme: `passkey-alg:${alg}`, where: "src/passkey/storedSignature.ts (the execution guard's re-check)", genuine: true, needs: ["challenge-version:v1"], run: stored(() => mlDsa(alg), challengeFor) },
@@ -305,6 +319,7 @@ export const PROBES: Probe[] = [
   // The FHE prototype's gate (src/fhe/gate.ts), which every client and evaluator entry asks first; opted in here, so the
   // switch is what decides. Off by default otherwise (PURSER_FHE_PROTOTYPE): test/fhe.test.ts.
   { scheme: `fhe-scheme:${FHE_SCHEME}`, where: "src/fhe/gate.ts (the FHE prototype, client and evaluator)", genuine: true, run: async () => { const r = fheRefusal({ [FHE_PROTOTYPE_ENV]: "1" }); return { ok: r === null, reason: r ?? "" }; } },
+  { scheme: `notary-link:${LINK_SCHEME}`, where: "src/notary/link.ts (a notary request and its answer, end to end)", genuine: true, needs: ["pq-encryption-suite:purser.pqenc/x-wing-aes256gcm/v1"], run: notaryLink },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */

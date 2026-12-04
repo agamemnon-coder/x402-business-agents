@@ -74,8 +74,12 @@ export function uvMethodOf(authenticatorData: string): string | null {
  * The AAGUIDs of Purser's own post-quantum legs, by kind; each says how it unlocked (purser-uv):
  *   pq-authenticator  the Purser PQ Authenticator browser extension (pq-authenticator/), "prf" (or "pin" where allowed)
  *   pq-key-host       its native key host, the key sealed in the TPM, "tpm"
+ *   console-worker    Purser Cloud's console, the key in a Web Worker wrapped under the passkey's PRF output, "prf"
  *   app-enclave       Purser's iOS app, the key in the Secure Enclave behind biometry, "secure-enclave"; bound only
  *                     through Apple App Attest (src/passkey/appEnclave.ts), never through a WebAuthn registration
+ * One more kind has no AAGUID of Purser's: `security-key` (src/passkey/pqSecurityKeyLeg.ts), a hardware key whose AAGUID
+ * is its maker's, recognised by its verified attestation against the FIDO Metadata Service (pq_leg_attestations), not
+ * by this list. legKindOf answers null for it, as for any other authenticator.
  */
 export const PQ_LEG_KINDS = [
   { kind: "pq-authenticator", aaguid: "8f5c3a61-4d2e-4b7a-9c3e-2a6d5f1b0e47" },

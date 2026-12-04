@@ -17,7 +17,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { LIBRARY_RULES, type KeyKind } from "./policy.js";
+import { LIBRARY_RULES, RELEASE_KEY, ROTATION_RULES, type KeyKind } from "./policy.js";
 
 export interface CbomAsset {
   ref: string;
@@ -69,6 +69,17 @@ export interface LibraryFact {
   advisories: string[] | null;
 }
 
+/** A key of the rotation engine (src/crypto/rotation/), as its inventory lists it: never a key, only its id and dates. */
+export interface RotationKeyFact { keyClass: "approver-pq-leg" | "notary" | "checkpoint" | "byok-data-key"; keyId: string; algorithm: string; createdAt: string; status: "PENDING" | "ACTIVE" | "OVERLAP" | "REVOKED"; overlapUntil: string | null }
+
+/** What the v3 readiness rules read (absent: those rules are not run, as for a hand-made set of facts). */
+export interface TransitionFacts {
+  /** The release's post-quantum public key file: present, and in its one-line format. */
+  releaseKey: { path: string; present: boolean; wellFormed: boolean };
+  /** The rotation engine's keys, when an inventory was given (--ledger); null: not measured. */
+  rotation: { source: string; keys: RotationKeyFact[] } | null;
+}
+
 export interface StewardFacts {
   cbom: { source: string; assets: CbomAsset[] };
   keys: KeyFact[];
@@ -78,6 +89,8 @@ export interface StewardFacts {
   libraries: LibraryFact[];
   /** Where the advisories came from; null: none available offline. */
   advisorySource: string | null;
+  /** v3: the release key and the rotation inventory (gatherFacts reads them). */
+  transition?: TransitionFacts;
 }
 
 const rel = (root: string, p: string) => relative(root, p).split("\\").join("/") || p;
@@ -334,6 +347,26 @@ export interface GatherOptions {
   identityKeys?: { rows: IdentityKeyRow[]; source: string };
   /** An OSV-Scanner JSON output. */
   osv?: string;
+  /** The rotation engine's key inventory, already read (src/cli/cryptoSteward.ts, from the ledger's rotation_keys). */
+  rotationKeys?: { rows: unknown[]; source: string };
+}
+
+/** The release key file: whether it is there and in its format (a public key; its bytes are not kept). */
+export function readReleaseKey(root: string): TransitionFacts["releaseKey"] {
+  const p = join(root, RELEASE_KEY.path);
+  if (!existsSync(p)) return { path: RELEASE_KEY.path, present: false, wellFormed: false };
+  return { path: RELEASE_KEY.path, present: true, wellFormed: RELEASE_KEY.line.test(readFileSync(p, "utf8").trim()) };
+}
+
+const RotationRow = z.object({
+  key_class: z.enum(Object.keys(ROTATION_RULES) as [keyof typeof ROTATION_RULES, ...(keyof typeof ROTATION_RULES)[]]),
+  key_id: z.string().min(1).max(400), algorithm: z.string().max(40), created_at: z.string().max(40),
+  status: z.enum(["PENDING", "ACTIVE", "OVERLAP", "REVOKED"]), overlap_until: z.string().max(40).nullable(),
+});
+
+/** The rotation engine's inventory rows (src/crypto/rotation/engine.ts keyInventory, or the ledger's rotation_keys), parsed. */
+export function rotationKeyFacts(rows: unknown[]): RotationKeyFact[] {
+  return rows.map((r) => RotationRow.parse(r)).map((r) => ({ keyClass: r.key_class, keyId: r.key_id.slice(0, 16), algorithm: r.algorithm, createdAt: r.created_at, status: r.status, overlapUntil: r.overlap_until }));
 }
 
 export function gatherFacts(o: GatherOptions = {}): StewardFacts {
@@ -351,5 +384,6 @@ export function gatherFacts(o: GatherOptions = {}): StewardFacts {
   const osv = o.osv ? readOsv(resolve(o.osv)) : null;
   const vexPath = join(root, "docs/security/vex/purser.openvex.json");
   const libraries = readLibraries(root, osv, readVexAffected(vexPath));
-  return { cbom, keys, keySources, tls: readTlsEvidence(root), libraries, advisorySource: o.osv ? rel(root, resolve(o.osv)) : null };
+  const transition: TransitionFacts = { releaseKey: readReleaseKey(root), rotation: o.rotationKeys ? { source: o.rotationKeys.source, keys: rotationKeyFacts(o.rotationKeys.rows) } : null };
+  return { cbom, keys, keySources, tls: readTlsEvidence(root), libraries, advisorySource: o.osv ? rel(root, resolve(o.osv)) : null, transition };
 }

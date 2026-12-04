@@ -81,6 +81,12 @@ export const PQ_CONTEXT = {
   codeManifest: "purser.code-manifest/v1",
   /** The measured engine's image manifest (4 Dec; src/attest/engineManifest.ts, docs/security/confidential-engine.md). */
   engineImage: "purser.engine-image-manifest/v1",
+  /** A key rotation: the old key and the new key each sign the rotation's hash (4 Dec; src/crypto/rotation/). */
+  keyRotation: "purser.key-rotation/v1",
+  /** A signed tree head of a company's key-rotation log (4 Dec; src/crypto/rotation/log.ts). */
+  keyRotationHead: "purser.key-rotation.head/v1",
+  /** A message between Purser and an approval notary, end to end (4 Dec; src/notary/link.ts). */
+  notaryLink: "purser.notary-link/v1",
 } as const;
 export type PqContext = keyof typeof PQ_CONTEXT;
 

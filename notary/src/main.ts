@@ -11,6 +11,9 @@
 //   NOTARY_DIALOUT_LISTEN         host:port: also be the hub of the notary link (notary/src/dialoutHub.ts), e.g. 0.0.0.0:7443,
 //                              for notaries that dial out (N2 on the ThinkPad); their routes appear under /peer/<name>/
 //   NOTARY_DIALOUT_PEERS          name=<SHA-256 of that notary's public keys>, comma-separated (required with the above)
+//   NOTARY_LINK_PURSER_KEYS    Purser's public link keys, {ed25519, ml_dsa_65, key_id} (JSON; public): switches the
+//                              post-quantum link on (POST /v1/link; ./link.ts), with an X-Wing link key in the data volume
+//   NOTARY_LINK_REQUIRED       "1": the plaintext routes are refused; the notary answers Purser only over the link
 //
 // At every start it prints its public keys (one JSON line, event "notary.public_keys"): the owner compares them and pins
 // them in Purser. The first start makes the key pair (event "notary.keys_created"). Logs are JSON lines on stdout.
@@ -22,6 +25,7 @@ import { PartnerStore } from "./partner.js";
 import { keySha256 } from "./dialout.js";
 import { parsePeers, startLinkHub, type LinkHub } from "./dialoutHub.js";
 import { NotaryStore } from "./store.js";
+import { linkPublicKey, loadOrCreateLinkKey, parsePurserPin } from "./link.js";
 
 const env = process.env;
 const log: Log = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
@@ -37,6 +41,9 @@ log({ ts: new Date().toISOString(), level: "info", event: "notary.public_keys", 
 
 const role = env.NOTARY_ROLE === "partner" ? "partner" : "owner";
 if (env.NOTARY_ROLE !== undefined && env.NOTARY_ROLE !== role) throw new Error(`NOTARY_ROLE is "owner" or "partner", not ${env.NOTARY_ROLE.slice(0, 20)}`);
+const link = env.NOTARY_LINK_PURSER_KEYS ? { kem: loadOrCreateLinkKey(dir), purser: parsePurserPin(env.NOTARY_LINK_PURSER_KEYS), required: env.NOTARY_LINK_REQUIRED === "1" } : undefined;
+if (link) log({ ts: new Date().toISOString(), level: "info", event: "notary.link_key", key_id: keys.keyId, ...linkPublicKey(link.kem), purser_key_id: link.purser.key_id, required: link.required });
+
 const store = new NotaryStore(dir);
 const partners = role === "partner" ? new PartnerStore(dir) : undefined;
 const deps = { keys, store, now: () => new Date(), enrolDelayMs: num(env.NOTARY_ENROL_DELAY_HOURS, 24) * 3_600_000 };
@@ -52,6 +59,7 @@ const server = notaryServer(deps, {
   role,
   ...(partners ? { partners } : {}),
   trustProxy: env.NOTARY_TRUST_PROXY === "1",
+  ...(link ? { link } : {}),
   limits: { perClientPerMinute: num(env.NOTARY_RATE_PER_CLIENT, 30), totalPerMinute: num(env.NOTARY_RATE_TOTAL, 300) },
   relay,
 });

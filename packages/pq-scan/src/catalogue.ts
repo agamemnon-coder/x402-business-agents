@@ -241,7 +241,7 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     algorithm: { primitive: "signature", parameterSetIdentifier: "192s", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
     quantum: "Post-quantum (FIPS 205, stateless hash-based): rests only on its hash function.",
     detect: {
-      js: any(/@noble\/post-quantum\/slh-dsa(?:\.js)?["']/, /\bslh_dsa_sha2_192s\b/),
+      js: any(/@noble\/post-quantum\/slh-dsa(?:\.js)?["']/, /(?<!["'`])\bslh_dsa_sha2_192s\b(?!["'`])/),
       python: any(/["']SLH-DSA-SHA2-192s["']/i),
       java: any(/"SLH-DSA-SHA2-192S"/i),
     },
