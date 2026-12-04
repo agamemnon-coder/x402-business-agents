@@ -30,6 +30,7 @@ import { openWithLocalKey, openWithRecipient, sealToRecipient, sealWithLocalKey 
 import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, resolveSuite } from "../../src/crypto/pqenc/suites.js";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { PqAuthenticator, type PqAlg } from "./pqAuthenticator.js";
+import { LINK_SCHEME, linkIdentityFromSeed, openRequest, openResponse, pinOf, sealRequest, sealResponse } from "../../src/notary/link.js";
 
 /** What a verifier said: accepted, or refused with its reason. */
 export interface ProbeResult { ok: boolean; reason: string }
@@ -186,7 +187,7 @@ const v3 = async (): Promise<ProbeResult> => {
   }
 };
 const pqenc = (suite: string) => async (): Promise<ProbeResult> => {
-  const input = { plaintext: new TextEncoder().encode("drill"), tenant: "co_probe", purpose: "audit-pack", contentType: "text/plain", now: new Date("2026-12-04T09:00:00.000Z") };
+  const input = { plaintext: new TextEncoder().encode("drill"), tenant: "co_probe", purpose: "audit-pack" as const, contentType: "text/plain", now: new Date("2026-12-04T09:00:00.000Z") };
   const want = { tenant: "co_probe", purpose: "audit-pack" } as const;
   try {
     if (suite === SUITE_LOCAL) {
@@ -199,6 +200,19 @@ const pqenc = (suite: string) => async (): Promise<ProbeResult> => {
     }
     resolveSuite(suite);
     return { ok: true, reason: "resolved" };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+};
+
+/** The notary link (src/notary/link.ts): a request sealed and signed by Purser, opened by the notary, answered, opened. */
+const notaryLink = async (): Promise<ProbeResult> => {
+  try {
+    const purser = linkIdentityFromSeed(new Uint8Array(randomBytes(32))), notary = linkIdentityFromSeed(new Uint8Array(randomBytes(32)));
+    const { wire, pending } = sealRequest(purser, pinOf(notary), "/v1/notarize", "{}");
+    const req = openRequest(notary, pinOf(purser), wire, new Map());
+    const a = openResponse(purser, pinOf(notary), sealResponse(notary, req, 200, "{\"ok\":true}"), pending, new Map());
+    return { ok: a.status === 200, reason: "opened" };
   } catch (e) {
     return { ok: false, reason: (e as Error).message };
   }
@@ -233,6 +247,7 @@ export const PROBES: Probe[] = [
   { scheme: `pq-encryption-suite:${SUITE_X_WING}`, where: "src/crypto/pqenc/ (a sealed export, sealed and opened)", genuine: true, run: pqenc(SUITE_X_WING) },
   { scheme: `pq-encryption-suite:${SUITE_LOCAL}`, where: "src/crypto/pqenc/ (a ledger backup under the owner's key)", genuine: true, run: pqenc(SUITE_LOCAL) },
   { scheme: `pq-encryption-suite:${SUITE_TWO_FAMILY}`, where: "src/crypto/pqenc/ (the two-family archive suite)", genuine: false, committedOff: true, run: pqenc(SUITE_TWO_FAMILY) },
+  { scheme: `notary-link:${LINK_SCHEME}`, where: "src/notary/link.ts (a notary request and its answer, end to end)", genuine: true, needs: ["pq-encryption-suite:purser.pqenc/x-wing-aes256gcm/v1"], run: notaryLink },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */
