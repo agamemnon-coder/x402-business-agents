@@ -157,14 +157,31 @@ existing company with notaries but no manifest pays as before until it migrates:
 
 Rotating the key is the same ceremony with a new key (regenerated at Airwallex) and `--replace` on each console.
 
+## The notary link in production
+
+Since 4 December 2026 (`src/notary/linkSetup.ts`, `src/notary/client.ts useNotaryLinkFromEnv`) the runner
+(`npm run relay`), `npm run approve` and the engine (`EngineHost`, wherever it is an executor:
+`PURSER_BANK_KEY_EXECUTOR`) install the link transport at start when the host configures it:
+`PURSER_NOTARY_LINK_SEED` (a 0600 file holding Purser's 32-byte link seed as 64 hex characters) and
+`PURSER_NOTARY_LINK_PINS` (a JSON file `{ "<notary base URL>": { ed25519, ml_dsa_65, key_id, kem_public_key } }`,
+each notary's co-signing keys and key id from its `notary.public_keys` line and its `kem_public_key` from its
+`notary.link_key` line). Then every request to a notary, the
+co-signature asks and the release alike, goes sealed and signed to `<base>/v1/link`, never in plaintext; a notary
+base without a pin gets nothing, unless `PURSER_NOTARY_LINK_PLAINTEXT` names it (a notary not moved to the link yet).
+**Fail closed:** one of the two without the other, a seed readable by others or not 32 bytes of hex, pins that do not
+parse or whose `key_id` is not their keys': every notary call is refused and recorded as unreachable, and the payment
+waits (`BankKeyWaiting`); nothing goes in plaintext instead. Neither set: the notaries are reached over HTTPS, as
+before. The runner prints which at start (`notaries over the post-quantum link` or `over HTTPS`).
+**Owner steps:** make the seed (`openssl rand -hex 32 > notary-link.seed && chmod 600 notary-link.seed`) on each
+executor; `npm run notary -- link-keys` prints `NOTARY_LINK_PURSER_KEYS` for each notary (public keys only); set it on
+each notary, restart it, copy its keys into the pins file; restart the runner; once a payment has
+gone over the link, set `NOTARY_LINK_REQUIRED=1` on each notary. Tests (test/bank-key-quorum.test.ts, "in
+production"): with a link configured, the co-signature ask and the releases go to `/v1/link` only, to notaries that
+require it, and it pays; without one, the release goes in plaintext as before; each misconfiguration sends nothing and
+the payment waits; an unpinned base gets nothing unless named; the engine installs it from its environment.
+
 ## What stays open
 
-- **Production Purser does not yet send releases over the notary link.** The notary carries
-  `/v1/bank-key/release` over the link and, with `link.required`, refuses it in plaintext; Purser's link transport
-  (`src/notary/link.ts linkTransport`) can send it, but nothing in production installs that transport yet
-  (`useNotaryTransport` has no production caller; the tests set it). So a notary with `link.required` refuses every
-  release from production Purser, and its payouts under the quorum wait: this fails closed, never open. Follow-up:
-  wire the link transport into the runner (and the engine, where it is an executor), then switch `link.required` on.
 - **A legacy vault** (installed before executors had an ML-DSA-65 key) still releases on a v2 request, signed with the
   executor's Ed25519 key alone; the notary logs a warning (`released_legacy_executor_key`) at every such release
   until the owner seals the bank key again with both keys.

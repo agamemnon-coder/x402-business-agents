@@ -39,6 +39,32 @@ export function useNotaryTransport(db: DB, t: NotaryTransport): void {
 /** The transport this ledger's notary calls go through: the one set for it, else HTTPS (the bank-key release uses it too). */
 export const notaryTransportOf = (db: DB): NotaryTransport => transports.get(db) ?? fetchTransport();
 
+/** Whether the environment configures the post-quantum notary link (./linkSetup.ts): its names only, nothing is read. */
+export const notaryLinkConfigured = (env: NodeJS.ProcessEnv = process.env): boolean => Boolean(env.PURSER_NOTARY_LINK_SEED || env.PURSER_NOTARY_LINK_PINS);
+
+/**
+ * The runner's and the engine's notary transport (docs/security/bank-key-quorum.md): when the environment configures
+ * the link, this ledger's co-signature asks and bank-key releases go over it (`link`); otherwise nothing is installed
+ * and the notaries are reached over HTTPS as before (`plaintext`). The link's code (X-Wing, ML-DSA-65) is loaded on the
+ * first call, so a host without the link, and the engine's bundle, never load it. Fail closed: a half or malformed
+ * configuration refuses every notary call (each is recorded as unreachable and the payment waits), never plaintext.
+ */
+export function useNotaryLinkFromEnv(db: DB, env: NodeJS.ProcessEnv = process.env, inner: NotaryTransport = fetchTransport()): "link" | "plaintext" {
+  if (!notaryLinkConfigured(env)) return "plaintext";
+  let made: Promise<NotaryTransport> | null = null;
+  useNotaryTransport(db, async (url, body) => {
+    made ??= import("./linkSetup.js").then((m) => {
+      const s = m.notaryLinkFromEnv(env);
+      if (!s) throw new Error("the notary link is not configured");
+      return s.wrap(inner);
+    });
+    let send: NotaryTransport;
+    try { send = await made; } catch (e) { throw new Error(`the notary link is misconfigured, nothing is sent: ${(e as Error).message.slice(0, 200)}`, { cause: e }); }
+    return send(url, body);
+  });
+  return "link";
+}
+
 const answerSchema = z.union([
   z.object({
     ok: z.literal(true),

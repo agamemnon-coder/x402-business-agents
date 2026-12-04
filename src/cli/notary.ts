@@ -25,6 +25,9 @@
 //                                    adopt it with the owner notaries' receipts and each active partner's receipt
 //   keylog [key id]                  the notary-key log (RFC 9162) of the chain: its root and entries, or one key's
 //                                    inclusion proof (hand it to that key's operator)
+//   link-keys                        Purser's public link keys from PURSER_NOTARY_LINK_SEED (each notary's
+//                                    NOTARY_LINK_PURSER_KEYS) and the notaries PURSER_NOTARY_LINK_PINS pins
+//                                    (src/notary/linkSetup.ts); no secret is printed
 
 import { readFileSync } from "node:fs";
 import { openDb } from "../db/open.js";
@@ -96,6 +99,11 @@ if (cmd === "enrol" && rest[0]) {
     if (!proof) fail(`${rest[0]} is not registered in the notary-key log`);
     console.log(JSON.stringify({ log: log.log, ...proof }, null, 2));
   } else console.log(JSON.stringify(log, null, 2));
+} else if (cmd === "link-keys") {
+  const { notaryLinkFromEnv } = await import("../notary/linkSetup.js");
+  const link = notaryLinkFromEnv();
+  if (!link) fail("no notary link is configured: set PURSER_NOTARY_LINK_SEED (a 0600 file of 64 hex characters) and PURSER_NOTARY_LINK_PINS");
+  console.log(JSON.stringify({ NOTARY_LINK_PURSER_KEYS: link!.purser, pinned: link!.bases }, null, 2));
 } else {
-  fail("usage: npm run notary -- enrol <settings.json> | bundle <proposal id> | adopt <bundle.json> <receipt.json>... [--url N1=https://host] | url <name> <https://host|off> | show | partner-enrol <partner.json> | partner-bundle <proposal id> | keylog [key id]");
+  fail("usage: npm run notary -- enrol <settings.json> | bundle <proposal id> | adopt <bundle.json> <receipt.json>... [--url N1=https://host] | url <name> <https://host|off> | show | partner-enrol <partner.json> | partner-bundle <proposal id> | keylog [key id] | link-keys");
 }

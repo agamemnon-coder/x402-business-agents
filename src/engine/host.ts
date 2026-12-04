@@ -93,6 +93,7 @@ import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { useNotaryGenesis } from "../notary/policyChain.js";
 import { recordNotaryRevocations } from "../notary/guard.js";
+import { useNotaryLinkFromEnv } from "../notary/client.js";
 
 /** The reader that always takes the parser: no model is asked, and the invoice says it was read by the parser. */
 export const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no model is asked: the parser reads" }) } as Asker;
@@ -177,6 +178,14 @@ export interface EngineDeps {
    * process's environment, which every company in the isolate shares.
    */
   notaryGenesis?: string[] | null;
+  /**
+   * Where the post-quantum notary link is configured (src/notary/linkSetup.ts: PURSER_NOTARY_LINK_SEED and _PINS):
+   * this host's environment unless given. Configured, the engine's co-signature asks and, where it is an executor
+   * (PURSER_BANK_KEY_EXECUTOR), its bank-key releases go over the link (src/notary/client.ts useNotaryLinkFromEnv); a
+   * half or malformed configuration refuses every notary call (the payment waits). Not configured: HTTPS, as before.
+   * The link is Purser's own identity, the same for every company of the host, like the executor's identity.
+   */
+  notaryLinkEnv?: NodeJS.ProcessEnv;
 }
 
 /**
@@ -451,6 +460,7 @@ export class EngineHost {
     markSecureTimeUnavailable(deps.db, SECURE_TIME_UNAVAILABLE_IN_ENGINE);
     // Note on finding 1 (4 Dec review): this company's notary genesis pins, or none; never PURSER_NOTARY_GENESIS.
     useNotaryGenesis(deps.db, deps.notaryGenesis ?? null);
+    useNotaryLinkFromEnv(deps.db, deps.notaryLinkEnv ?? (typeof process === "undefined" ? {} : process.env));
     this.deps = deps;
   }
 
