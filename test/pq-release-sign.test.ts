@@ -29,7 +29,9 @@ describe("the signature over SHA256SUMS", () => {
     key = generateKeyPair(seed(1));
     other = generateKeyPair(seed(2));
     sig = signSums(SUMS, key.secretKey);
-  }, 120_000);
+    // Two SLH-DSA-SHA2-192s keygens and one signature in pure JS: about a minute alone, and more than 120 s on a
+    // loaded CI shard (4 Dec 2026, shard 3 of 9faa249b). The budget is for CPU time, not for a wait on anything.
+  }, 360_000);
 
   it("is SLH-DSA-SHA2-192s: a 48-byte public key, a 96-byte secret key, a 16,224-byte signature", () => {
     expect(ALGORITHM).toBe("slh-dsa-sha2-192s");
