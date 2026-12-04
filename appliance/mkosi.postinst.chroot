@@ -46,15 +46,6 @@ for f in /usr/bin/su /usr/bin/pkexec /usr/bin/chfn /usr/bin/chsh /usr/bin/newgrp
     [ -e "$f" ] && chmod u-s,g-s "$f"
 done
 
-# 5. Identity: the underlying Fedora stays visible (ID, VERSION_ID) for tools; the variant says what this is.
-(
-    . /usr/lib/os-release
-    {
-        grep -v -E '^(VARIANT|VARIANT_ID|PRETTY_NAME|IMAGE_VERSION)=' /usr/lib/os-release
-        echo "VARIANT=\"Purser Security appliance\""
-        echo "VARIANT_ID=purser-appliance"
-        echo "PRETTY_NAME=\"Purser Security appliance $IMAGE_VERSION ($NAME $VERSION_ID)\""
-        echo "IMAGE_VERSION=$IMAGE_VERSION"
-    } >/usr/lib/os-release.new
-    mv /usr/lib/os-release.new /usr/lib/os-release
-)
+# 5. Identity: "Purser OS" in os-release (and so in the UKI's .osrel: the boot menu entry), the base distribution
+#    still visible to tools (ID, VERSION_ID), the paths and partition labels unchanged (IMAGE_ID, IMAGE_VERSION).
+"$SRCDIR/purser/appliance/scripts/brand-os-release.sh" /usr/lib/os-release
