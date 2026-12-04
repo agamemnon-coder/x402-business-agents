@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:300d73c6-9413-55d5-9cf3-7bef58ef72aa",
+  "serialNumber": "urn:uuid:bf816301-bf63-5288-943b-590064bd402f",
   "version": 1,
   "metadata": {
     "component": {
@@ -132,6 +132,15 @@
           },
           {
             "location": "src/crypto/shamir.ts"
+          },
+          {
+            "location": "src/crypto/signer/awsKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/gcpKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
           },
           {
             "location": "src/dashboard/health.ts"
@@ -513,6 +522,50 @@
     },
     {
       "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/shake256",
+      "name": "SHAKE256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "parameterSetIdentifier": "512 (64-byte output)",
+          "cryptoFunctions": [
+            "digest"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        },
+        "oid": "2.16.840.1.101.3.4.2.12"
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/signer/signer.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Not broken by a known quantum attack (FIPS 202 XOF, 256-bit security strength). Kept."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "ML-DSA's message representative mu (FIPS 204 Algorithm 7, external mu), computed locally so a KMS signs Purser's FIPS 204 context strings: AWS KMS MessageType EXTERNAL_MU, Cloud KMS Digest.externalMu (src/crypto/signer/)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "node:crypto (OpenSSL)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "bom-ref": "crypto/algorithm/sha-1",
       "name": "SHA-1",
       "cryptoProperties": {
@@ -596,6 +649,9 @@
             "location": "src/chaos/money.ts"
           },
           {
+            "location": "src/crypto/signer/awsKms.ts"
+          },
+          {
             "location": "src/e2e/cardDrill.ts"
           },
           {
@@ -646,7 +702,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "webhook signatures (ours and the partners'), session and API-key digests, the relay's tokens"
+          "value": "webhook signatures (ours and the partners'), session and API-key digests, the relay's tokens, AWS Signature Version 4 on the KMS signer's requests (src/crypto/signer/awsKms.ts; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -860,6 +916,21 @@
             "location": "src/crypto/frost/files.ts"
           },
           {
+            "location": "src/crypto/signer/awsKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/gcpKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/local.ts"
+          },
+          {
+            "location": "src/crypto/signer/pkcs11.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
+          },
+          {
             "location": "src/e2e/checkpointDrill.ts"
           },
           {
@@ -945,6 +1016,12 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/crypto/signer/local.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           }
         ]
@@ -956,7 +1033,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the post-quantum half of hybrid audit checkpoints and signed manifests (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256. And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts)"
+          "value": "the post-quantum half of hybrid audit checkpoints and signed manifests (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256. And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -989,6 +1066,12 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/crypto/signer/local.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           }
         ]
@@ -1000,7 +1083,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "post-quantum passkeys (COSE alg -48, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 and ML-DSA-87 (src/passkey/mlDsa.ts)"
+          "value": "post-quantum passkeys (COSE alg -48, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 and ML-DSA-87 (src/passkey/mlDsa.ts); the pluggable signer checks a KMS's or an HSM's ML_DSA_44 signature before returning it (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -1033,6 +1116,12 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/crypto/signer/local.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           }
         ]
@@ -1044,7 +1133,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 (src/passkey/mlDsa.ts)"
+          "value": "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 (src/passkey/mlDsa.ts); the pluggable signer checks a KMS's or an HSM's ML_DSA_87 signature before returning it (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -1080,6 +1169,21 @@
         "occurrences": [
           {
             "location": "src/approve/client.ts"
+          },
+          {
+            "location": "src/crypto/signer/awsKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/gcpKms.ts"
+          },
+          {
+            "location": "src/crypto/signer/local.ts"
+          },
+          {
+            "location": "src/crypto/signer/pkcs11.ts"
+          },
+          {
+            "location": "src/crypto/signer/signer.ts"
           },
           {
             "location": "src/dossier/dossier.ts"
@@ -1153,7 +1257,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens"
+          "value": "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens; a key in a KMS or HSM behind the pluggable signer (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -1999,6 +2103,7 @@
         "crypto/algorithm/sha-256",
         "crypto/algorithm/sha-384",
         "crypto/algorithm/sha-512",
+        "crypto/algorithm/shake256",
         "crypto/algorithm/sha-1",
         "crypto/algorithm/hmac-sha-256",
         "crypto/algorithm/hkdf-sha-256",

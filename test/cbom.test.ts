@@ -20,7 +20,8 @@ function files(dir: string): string[] {
 
 /** Token (regex over the source) → the asset it means, or a function of the match. Independent of scripts/cbom.ts. */
 const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/createHash\("([a-z0-9-]+)"/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!] ?? `unknown hash ${m[1]}`],
+  [/createHash\("([a-z0-9-]+)"/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512", shake256: "SHAKE256" })[m[1]!] ?? `unknown hash ${m[1]}`],
+  [/"ecdsa-p256-sha256"/g, () => "ECDSA P-256"],
   [/createHmac\("([a-z0-9-]+)"/g, (m) => (m[1] === "sha256" ? "HMAC-SHA-256" : `unknown HMAC ${m[1]}`)],
   [/create(?:Cipheriv|Decipheriv)\("([a-z0-9-]+)"/g, (m) => (m[1] === "aes-256-gcm" ? "AES-256-GCM" : `unknown cipher ${m[1]}`)],
   [/hkdf(?:Sync)?\("([a-z0-9]+)"/g, (m) => (m[1] === "sha256" ? "HKDF-SHA-256" : `unknown HKDF ${m[1]}`)],

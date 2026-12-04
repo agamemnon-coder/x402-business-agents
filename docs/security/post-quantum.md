@@ -397,8 +397,9 @@ drafts (draft-prabel-jose-pq-composite-sigs).
   possible secret, so no computer, quantum or not, gets anything from them. Each share's SHA-256 commitment to the
   secret is the one computational part (a preimage search; Grover's leaves about 128 bits). What is split: the runner's
   checkpoint key file, whose Ed25519 seed the hybrid Ed25519 + ML-DSA-65 keys come from, and, by the owner, the Purser
-  Cloud Worker master secrets. Not done yet: online threshold signing and multi-party computation, so the key is still
-  whole where it is used.
+  Cloud Worker master secrets ([key-custody.md](key-custody.md): FROST threshold signing for the Ed25519 key, offline, and
+  a KMS or an HSM for ML-DSA-65, since no threshold ML-DSA is standardized). Not done yet: online threshold signing and
+  multi-party computation, so the key is still whole where it is used.
 - **In transit**, TLS to our public hosts uses the hybrid X25519MLKEM768 for clients that offer it (above), and the
   runner offers it first to every partner (all seven partner hosts accepted it on 4 Dec 2026), so traffic
   recorded today cannot be opened by breaking X25519 later.
