@@ -141,6 +141,12 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     },
   },
   {
+    name: "scrypt", ref: "crypto/algorithm/scrypt",
+    algorithm: { primitive: "kdf", parameterSetIdentifier: "N=131072,r=8,p=1", cryptoFunctions: ["keyderive"], classicalSecurityLevel: 0, nistQuantumSecurityLevel: 0 },
+    quantum: "A memory-hard password key derivation (RFC 7914), not a public-key algorithm: Grover's search speeds up guessing the password, so the password's own strength is what holds. (Level 0 means no level claimed.)",
+    detect: { js: any(/@noble\/hashes\/scrypt(?:\.js)?["']/, new RegExp(`scrypt(?:Sync)?\\(`)), python: any(/hashlib\.scrypt\(/), go: any(/scrypt\.Key\(/) },
+  },
+  {
     name: "PBKDF2", ref: "crypto/algorithm/pbkdf2",
     algorithm: { primitive: "kdf", cryptoFunctions: ["keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
     quantum: "Symmetric: a quantum computer at most halves the search; its strength is the password's and the iteration count's.",

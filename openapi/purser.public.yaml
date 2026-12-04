@@ -4008,6 +4008,128 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/start":
+    post:
+      operationId: startPostQuantumLeg
+      tags:
+        - Engine (payments)
+      summary: "Start binding a post-quantum key (ML-DSA-65, made by the Purser PQ Authenticator browser extension) to the signed-in person's own approval passkey (a session only): the challenge of a ten-minute window, the relying party, the person, the passkey it binds to (partner), the credentials to exclude, and the active post-quantum keys that must vouch for a new one (vouch_keys). Once a company has bound one, every approval needs both signatures over the same terms. 409 with the reason when there is no passkey to bind to."
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/finish":
+    post:
+      operationId: finishPostQuantumLeg
+      tags:
+        - Engine (payments)
+      summary: "Finish binding the post-quantum key (a session only): { credential, partner_binding, pq_binding, vouch? }: the new ML-DSA credential (attestation none) and the signatures of the approval passkey and of the new key over SHA-256(\"purser/approve/v1\" || pqBindHash(passkey id, new key id, SHA-256 of its SPKI)); while another post-quantum key is active, vouch is that key's signature over the same. Answers { credential_id, partner_credential_id, label, replaced }. From then on an approval without both signatures is refused, and the post-quantum key alone approves nothing. 409 with the reason when it is refused."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                credential:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                partner_binding:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                pq_binding:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                vouch:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+              required:
+                - credential
+                - partner_binding
+                - pq_binding
+              additionalProperties: false
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/passkey/pq/{credential}/revoke":
+    post:
+      operationId: revokePostQuantumLeg
+      tags:
+        - Engine (payments)
+      summary: "Remove a post-quantum key (a session only): { assertion } is that very key's signature over SHA-256(\"purser/approve/v1\" || pqRevokeHash(its id)); nothing else removes it. The company keeps requiring a post-quantum signature beside the passkey: its passkey approves nothing until a new one is bound. Answers { revoked }; 409 with the reason when it is refused."
+      parameters:
+        - name: credential
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                assertion:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+              required:
+                - assertion
+              additionalProperties: false
+      security:
+        - bearer:
+            - approve
+      x-purser-needs: approve
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/passkeys/{credential}/revoke":
     post:
       operationId: revokeApprovalKey
@@ -4166,6 +4288,11 @@ paths:
                   type: string
                   pattern: "^[0-9a-f]{64}$"
                 credential:
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
+                pq:
                   type: object
                   propertyNames:
                     type: string
@@ -4920,7 +5047,7 @@ paths:
       operationId: payProposal
       tags:
         - Engine (payments)
-      summary: "Pay with your signature (a test company of the hands-on demo only; at most 8 KB, 30 a company): { terms, credential } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval. Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit."
+      summary: "Pay with your signature (a test company of the hands-on demo only; at most 16 KB, 30 a company): { terms, credential, pq? } with the terms to pay (only amount, currency, beneficiary_name, iban_last4, bic and invoice_no may differ from the signed ones) and the passkey's signature this browser made at the approval. Two layers answer, always both: the product's verifier on that signature over the sent terms, and the executor's own gate asked with the sent terms (inside a transaction that is always rolled back). Only when both say yes is the held payment run, from the stored terms, on the simulated bank (test money). Answers { outcome (paid, refused, paid_once, not_signed, expired, failed), layers, signed_sha256, sent_sha256, changed, transfers_before, transfers_after, sandbox_calls, settled, request_id, airwallex_payout? (when paid: the Airwallex sandbox transfer of the signed payment, or why the simulated bank alone paid) }; 400 when the terms' shape does not fit."
       parameters:
         - name: id
           in: path

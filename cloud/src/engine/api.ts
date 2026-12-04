@@ -91,7 +91,7 @@ export interface EngineApi {
    * 30 Nov (layer 4): a payment's answer carries `confirmation`, what was signed as the engine holds it, for the cloud to
    * send to the company's alert targets; in the CFO's cancel window it is not paid yet and `cooldown_until` says until when.
    */
-  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }>;
+  approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; code?: "cooling_off"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }>;
   /** The CFO's cancel window (approval.cooldown_minutes) as a policy change to approve with the passkey; `by` as for proposeSecondKey. */
   proposeCooldown(minutes: number, by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }>;
   /** The CFO cancels an approved payment before it is paid (a batch with its lines); closed for good and audited. */
@@ -124,6 +124,10 @@ export interface EngineApi {
    * An approval key stops (2 Dec, docs/security/approver-continuity.md): `veto`, a key in its cooling-off stopped by
    * another person; `own`, its own person drops it while keeping a trusted key. What it signed that has not run goes back.
    */
+  /** 4 Dec: a post-quantum leg (src/passkey/pqLeg.ts) bound to the person's own approval key, removed only by its own signature. */
+  pqLegStart(a: { person: string; rp?: { rpId: string; origin: string } }): Promise<{ ok: true; challenge: string; user_id: string; partner: string; exclude: string[]; vouch_keys: string[] } | { ok: false; reason: string }>;
+  pqLegFinish(a: { person: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown }): Promise<{ ok: true; credential_id: string; partner_credential_id: string; label: string; replaced: string | null } | { ok: false; reason: string }>;
+  pqLegRevoke(a: { credential_id: string; assertion: unknown }): Promise<{ ok: true; revoked: string } | { ok: false; reason: string }>;
   revokeKey(a: { credential_id: string; by: string; mode: "veto" | "own" }): Promise<{ ok: true; credential_id: string; person: string | null; how: string; voided: string[] } | { ok: false; reason: string }>;
   /** Forgets everything this company's engine holds (its ledger, its documents, its stand-in bank). */
   wipe(): Promise<void>;
@@ -154,7 +158,7 @@ export interface EngineApi {
    */
   terms(proposalId: string): Promise<(TermsView & { fx_quote?: FxQuoteNote }) | null>;
   /** The one pay route: the sent terms with the browser's own signature, through the verifier and the executor's gate; pays only the signed terms. */
-  paySigned(proposalId: string, sent: Record<string, unknown>, credential: unknown): Promise<(PaySignedResult & { airwallex_payout?: PayoutNote }) | { bad: string } | null>;
+  paySigned(proposalId: string, sent: Record<string, unknown>, credential: unknown, pq?: unknown): Promise<(PaySignedResult & { airwallex_payout?: PayoutNote }) | { bad: string } | null>;
   /**
    * purser-try's "Sandbox: move to PAID" (./livePayout.ts): the proposal's Airwallex sandbox transfer moved by the
    * sandbox's own simulation; the note as it now stands, or why it was not moved. Elsewhere: { ok: false, no_binding }.
@@ -215,4 +219,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke"] as const);

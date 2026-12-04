@@ -102,7 +102,10 @@ const Assertion = z.object({ authenticatorData: z.string().max(4000), clientData
  */
 const PasskeyFinish = z.object({ code: z.string().min(1).max(32), credential: Credential, endorsement: Credential.optional(),
   cosign: z.object({ credential_id: z.string().min(8).max(400), assertion: Assertion }).strict().optional() }).strict();
-const Approve = z.object({ terms_sha256: z.string().regex(/^[0-9a-f]{64}$/, "the SHA-256 of the terms, in hex"), credential: Credential }).strict();
+const Approve = z.object({ terms_sha256: z.string().regex(/^[0-9a-f]{64}$/, "the SHA-256 of the terms, in hex"), credential: Credential, pq: Credential.optional() }).strict();
+/** 4 Dec: a post-quantum leg (src/passkey/pqLeg.ts): the new ML-DSA credential and both keys' signatures binding them. */
+const PqLegFinish = z.object({ credential: Credential, partner_binding: Credential, pq_binding: Credential, vouch: Credential.optional() }).strict();
+const PqLegRevoke = z.object({ assertion: Credential }).strict();
 /** `add` (2 Dec): one more approval key beside the person's own (a security key for the company safe, a second device). */
 const PasskeyStart = z.object({ add: z.boolean().optional() }).strict();
 
@@ -121,7 +124,7 @@ const Cooldown = z.object({ minutes: z.union([z.literal(0), z.literal(5), z.lite
 
 /** The request bodies of the engine's routes, as the OpenAPI document shows them (cloud/src/app.ts openApi). */
 export const ENGINE_BODIES: Record<string, z.ZodType> = {
-  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve,
+  "POST /v1/engine/documents": Upload, "POST /v1/engine/passkey/start": PasskeyStart, "POST /v1/engine/passkey/finish": PasskeyFinish, "POST /v1/engine/proposals/{id}/approve": Approve, "POST /v1/engine/passkey/pq/finish": PqLegFinish, "POST /v1/engine/passkey/pq/{credential}/revoke": PqLegRevoke,
   "POST /v1/engine/invoices/{id}/supplier": Supplier, "POST /v1/engine/batch": Batch, "POST /v1/engine/deposit": DepositIn,
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/policy/cooldown": Cooldown,
 };
@@ -342,6 +345,29 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       if (out.voided?.length) await tell("approval.voided", { person: user, reason: "replaced", proposals: out.voided.join(" ") });
       return json(200, { credential_id: out.credential_id, how: out.how, cooling_until: out.cooling_until, ...(out.how !== "first" && ms === 0 ? { cooling_note: TRY_COOLING_NOTE } : {}) });
     }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/start", summary: "Start binding a post-quantum key (ML-DSA-65, made by the Purser PQ Authenticator browser extension) to the signed-in person's own approval passkey (a session only): the challenge of a ten-minute window, the relying party, the person, the passkey it binds to (partner), the credentials to exclude, and the active post-quantum keys that must vouch for a new one (vouch_keys). Once a company has bound one, every approval needs both signatures over the same terms. 409 with the reason when there is no passkey to bind to.", need: "approve", run: on(async (c, e) => {
+      const user = signedIn(c);
+      const name = await displayName(c, user);
+      const s = await e.pqLegStart({ person: user, rp: { rpId: c.env.rpId, origin: c.env.origin } });
+      if (!s.ok) return err(409, s.reason);
+      return json(200, { challenge: s.challenge, rp: { id: c.env.rpId, name: "Purser" }, user: { id: s.user_id, name, displayName: name }, partner: s.partner, exclude: s.exclude, vouch_keys: s.vouch_keys });
+    }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/finish", summary: "Finish binding the post-quantum key (a session only): { credential, partner_binding, pq_binding, vouch? }: the new ML-DSA credential (attestation none) and the signatures of the approval passkey and of the new key over SHA-256(\"purser/approve/v1\" || pqBindHash(passkey id, new key id, SHA-256 of its SPKI)); while another post-quantum key is active, vouch is that key's signature over the same. Answers { credential_id, partner_credential_id, label, replaced }. From then on an approval without both signatures is refused, and the post-quantum key alone approves nothing. 409 with the reason when it is refused.", need: "approve", run: on(async (c, e) => {
+      const user = signedIn(c);
+      const b = await kit.body(c, PqLegFinish, 64_000);
+      const out = await e.pqLegFinish({ person: user, credential: b.credential, partner_binding: b.partner_binding, pq_binding: b.pq_binding, ...(b.vouch !== undefined ? { vouch: b.vouch } : {}) });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "approval_key.pq_bound", { person: user, credential: out.credential_id.slice(0, 12), partner: out.partner_credential_id.slice(0, 12), label: out.label, replaced: out.replaced ? out.replaced.slice(0, 12) : null });
+      return json(200, out);
+    }) },
+    { method: "POST", path: "/v1/engine/passkey/pq/{credential}/revoke", summary: "Remove a post-quantum key (a session only): { assertion } is that very key's signature over SHA-256(\"purser/approve/v1\" || pqRevokeHash(its id)); nothing else removes it. The company keeps requiring a post-quantum signature beside the passkey: its passkey approves nothing until a new one is bound. Answers { revoked }; 409 with the reason when it is refused.", need: "approve", run: on(async (c, e) => {
+      const user = signedIn(c);
+      const b = await kit.body(c, PqLegRevoke, 16_000);
+      const out = await e.pqLegRevoke({ credential_id: c.params[0]!, assertion: b.assertion });
+      if (!out.ok) return err(409, out.reason);
+      await kit.tellOwners?.(c, "approval_key.pq_removed", { person: user, credential: out.revoked.slice(0, 12) });
+      return json(200, out);
+    }) },
     { method: "POST", path: "/v1/engine/passkeys/{credential}/revoke", summary: "Stop an approval key (a person signed in with their passkey, after a fresh passkey assertion: x-purser-step-up). Another person's key only while it is in its cooling-off (new, added or recovered): the veto, by an owner or by an approver whose own key is past its cooling-off, never by the key's own person; it also cancels that person's recovery that can still be stopped. One's own key (a lost phone) only while keeping another key past its cooling-off. What the key signed that has not run goes back for a new signature (voided). Every owner and the webhook are told. Answers { revoked, person, mode (veto or own), how, voided, recoveries_cancelled }; 403 for a caller who may not, 404 for no such active key, 409 with the reason when the key may not be stopped so.", need: "read", run: on(async (c, e) => {
       const user = signedIn(c);
       if (c.caller!.via) throw new AuthError(403, "a Google, Microsoft or Apple sign-in reads only: sign in with your passkey to stop a key");
@@ -397,7 +423,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C>): EngineRout
       // A policy change may pull or lift the emergency stop: what it stood at before, to tell every owner when it moves.
       const stopBefore = p.kind === "policy_change" ? (await e.status()).emergency_stop?.on ?? null : null;
       // A visitor's test company (hands-on demo): the approval is stored and the payment held for the one pay route.
-      const out = await e.approve({ proposal_id: c.params[0]!, terms_sha256: b.terms_sha256, credential: b.credential, ...(c.caller!.tenantId.startsWith("t_try_") ? { hold: true } : {}) });
+      const out = await e.approve({ proposal_id: c.params[0]!, terms_sha256: b.terms_sha256, credential: b.credential, ...(b.pq !== undefined ? { pq: b.pq } : {}), ...(c.caller!.tenantId.startsWith("t_try_") ? { hold: true } : {}) });
       // A key in its cooling-off (review finding 2): refused with its reason, in the security log (a 403) and told to the owners.
       if (out.code === "cooling_off") {
         await kit.tellOwners?.(c, "approval.refused_cooling_off", { person: c.caller!.user, proposal: c.params[0]!, cooling_until: out.cooling_until ?? null });
