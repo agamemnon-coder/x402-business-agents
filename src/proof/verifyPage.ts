@@ -2,15 +2,21 @@
 // on this device. The checks are src/proof/bundle.ts's PROOF_VERIFY_JS, the very text `npm run verify-bundle` runs in
 // Node. The page makes no server call at all (its CSP says connect-src 'none'); the sample bundles are in the page
 // itself (docs/proof/, from a /try run). Every check is one line: pass or fail, with the values it compared.
+// 4 Dec: Purser's signature on a bundle (Ed25519 + ML-DSA-65). This browser checks its Ed25519 half with WebCrypto; it
+// has no ML-DSA-65, so that half is shown NOT CHECKED (never a pass), and npm run verify-bundle checks both.
 
 import { esc, icon, iconSet, page } from "../redesign/ui.js";
 import { REPO_URL } from "../submission/deck.js";
-import { PROOF_FORMAT, PROOF_MEANS, PROOF_REFUSAL_MEANS, PROOF_SAMPLES, PROOF_VERIFY_JS, proofSamplePath } from "./bundle.js";
+import { PROOF_FORMAT, PROOF_MEANS, PROOF_REFUSAL_MEANS, PROOF_SAMPLES, PROOF_SIGNED_MEANS, PROOF_VERIFY_JS, proofSamplePath } from "./bundle.js";
 
 /** The line under the heading, word for word. */
 export const VERIFY_BUNDLE_LEAD = "Don't trust our server: check the payment yourself.";
 /** The verdicts, word for word. */
-export const VERIFY_BUNDLE_VERDICT = { valid: "VALID", validRefused: "Proof valid · payment refused", invalid: "NOT VALID", count: "every check passes ({n} of {n})" } as const;
+export const VERIFY_BUNDLE_VERDICT = {
+  valid: "VALID", validRefused: "Proof valid · payment refused", invalid: "NOT VALID", count: "every check passes ({n} of {n})",
+  /** 4 Dec: a bundle with Purser's signature, whose ML-DSA-65 half this browser cannot check. */
+  partial: "{p} of {n} checks pass; Purser's ML-DSA-65 signature is NOT checked in this browser (npm run verify-bundle checks it)",
+} as const;
 
 /**
  * 19 Nov 2026 (live review: a big green "VALID 11 of 11" over a refused payment): the headline. A bundle whose decision
@@ -52,6 +58,8 @@ ol.checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; fo
 ol.checks li { display: grid; grid-template-columns: 20px 52px minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px 10px; border-radius: 10px; background: var(--sunken); }
 ol.checks li .i { margin-top: 2px; } ol.checks li.ok .i, ol.checks li.ok b { color: var(--ok); } ol.checks li.bad .i, ol.checks li.bad b { color: var(--bad); }
 ol.checks li.bad { background: var(--bad-soft); }
+ol.checks li.unk .i, ol.checks li.unk b { color: var(--muted); } ol.checks li.unk { border: 1px dashed var(--border); }
+.purser { margin: 0; font-size: 14.5px; color: var(--muted); } .purser:empty { display: none; }
 ol.checks li span { overflow-wrap: anywhere; min-width: 0; } ol.checks li em { font-style: normal; font-weight: 700; }
 ol.checks:empty { display: none; }
 details.more { font-size: 14.5px; color: var(--muted); }
@@ -76,14 +84,18 @@ const JS = `
   function row(label, val) { return val === undefined || val === null || val === "" ? [] : [el("dt", "", [label]), el("dd", "", [String(val)])]; }
   function show(b, name) {
     return verifyProofBundle(b).then(function (v) {
-      var box = $("v-verdict"), bad = v.checks.filter(function (c) { return !c.ok; });
+      var box = $("v-verdict"), bad = v.checks.filter(function (c) { return !c.ok && !c.unchecked; }), unk = v.checks.filter(function (c) { return c.unchecked; });
+      var passed = v.checks.length - bad.length - unk.length;
       box.className = "vv " + (v.ok ? "ok" : "bad");
-      box.replaceChildren(ic(v.ok ? "circle-check" : "octagon-x"), el("span", "", [el("b", "", [verdictWords(v.ok, b, D.verdict)]), " ", el("small", "", [v.ok ? D.verdict.count.split("{n}").join(String(v.checks.length)) : "failed: " + bad.map(function (c) { return c.check; }).join(", ")])]));
-      box.hidden = false; box.dataset.ok = String(v.ok); box.dataset.failed = bad.map(function (c) { return c.check; }).join(",");
+      box.replaceChildren(ic(v.ok ? "circle-check" : "octagon-x"), el("span", "", [el("b", "", [verdictWords(v.ok, b, D.verdict)]), " ", el("small", "", [!v.ok ? "failed: " + bad.map(function (c) { return c.check; }).join(", ")
+        : unk.length ? D.verdict.partial.split("{p}").join(String(passed)).split("{n}").join(String(v.checks.length)) : D.verdict.count.split("{n}").join(String(v.checks.length))])]));
+      box.hidden = false; box.dataset.ok = String(v.ok); box.dataset.failed = bad.map(function (c) { return c.check; }).join(","); box.dataset.unchecked = unk.map(function (c) { return c.check; }).join(",");
       $("v-checks").replaceChildren.apply($("v-checks"), v.checks.map(function (c) {
-        var li = el("li", c.ok ? "ok" : "bad", [ic(c.ok ? "check" : "octagon-x"), el("b", "", [c.ok ? "pass" : "FAIL"]), el("span", "", [el("em", "", [c.check + ": "]), c.detail])]);
+        var li = el("li", c.unchecked ? "unk" : c.ok ? "ok" : "bad", [ic(c.unchecked ? "triangle-alert" : c.ok ? "check" : "octagon-x"), el("b", "", [c.unchecked ? "NOT CHECKED" : c.ok ? "pass" : "FAIL"]), el("span", "", [el("em", "", [c.check + ": "]), c.detail])]);
         li.dataset.check = c.check; return li;
       }));
+      // A bundle without Purser's signature says so (4 Dec): made before hybrid bundles, or made or left without one.
+      $("v-purser").textContent = v.purser && v.purser.state === "none" && v.checks.length > 1 ? v.purser.words.charAt(0).toUpperCase() + v.purser.words.slice(1) + "." : "";
       var t = b && typeof b.terms === "object" && b.terms ? b.terms : {}, d = b && b.decision ? b.decision : {};
       $("v-terms").replaceChildren.apply($("v-terms"), [].concat(row("Decision", d.outcome), row("Payee", t.beneficiary_name || t.vendor), row("Amount", eur(t.currency, t.amount)),
         row("Account", t.iban_last4 ? "···· " + t.iban_last4 : null), row("Proposal", b && b.proposal_id), row("Site (rpId)", b && b.rp_id),
@@ -95,6 +107,7 @@ const JS = `
       $("v-terms").hidden = false;
       // The refusal's line of "What this proves" only for a refusal's bundle (one with the asked terms).
       $("v-means-refusal").hidden = !(b && b.asked);
+      $("v-means-signed").hidden = !(b && b.purser_signature);
       status(name ? "Checked " + name + " in this browser; nothing was sent anywhere." : "");
     });
   }
@@ -140,14 +153,15 @@ export function verifyBundlePage(samples: ProofSamples): string {
   <div class="vv" id="v-verdict" hidden></div>
   <dl class="terms" id="v-terms" hidden></dl>
   <ol class="checks" id="v-checks"></ol>
-  <details class="more"><summary>What this proves</summary><ul>${PROOF_MEANS.map((l) => (l === PROOF_REFUSAL_MEANS ? `<li id="v-means-refusal" hidden>${esc(l)}</li>` : `<li>${esc(l)}</li>`)).join("")}<li>The same checks, the same code, offline: <code>npm run verify-bundle -- purser-proof.json</code> in the repository, ${esc(REPO_URL.replace(/^https:\/\//, ""))}. The samples are <code>docs/proof/</code> there.</li></ul></details>
+  <p class="purser" id="v-purser"></p>
+  <details class="more"><summary>What this proves</summary><ul>${PROOF_MEANS.map((l) => (l === PROOF_REFUSAL_MEANS ? `<li id="v-means-refusal" hidden>${esc(l)}</li>` : `<li>${esc(l)}</li>`)).join("")}<li id="v-means-signed" hidden>${esc(PROOF_SIGNED_MEANS)} This browser checks its Ed25519 half; <code>npm run verify-bundle</code> checks both halves.</li><li>The same checks, the same code, offline: <code>npm run verify-bundle -- purser-proof.json</code> in the repository, ${esc(REPO_URL.replace(/^https:\/\//, ""))}. The samples are <code>docs/proof/</code> there.</li></ul></details>
 </section>
 <p class="small muted"><a href="/try">${icon("arrow-right", 16)}Make a payment on /try, then download its proof</a> · <a href="/proof">${icon("arrow-right", 16)}Proof</a></p>
 </div></main>`;
   const html = page({
     title: "Verify a payment", description: "Drop a /try proof bundle and your browser checks the passkey signature, the terms hash, the rpId, user verification and the ledger with WebCrypto. No server call.",
     tab: "proof", css: CSS, body, js: JS, stage: false,
-    data: { icons: iconSet(["circle-check", "octagon-x", "check"]), verdict: VERIFY_BUNDLE_VERDICT, samples, max: VERIFY_BUNDLE_MAX, file: "purser-proof.json", format: PROOF_FORMAT },
+    data: { icons: iconSet(["circle-check", "octagon-x", "check", "triangle-alert"]), verdict: VERIFY_BUNDLE_VERDICT, samples, max: VERIFY_BUNDLE_MAX, file: "purser-proof.json", format: PROOF_FORMAT },
     source: "Source: src/proof/verifyPage.ts (the checks of src/proof/bundle.ts, in the browser).",
     real: ["Real: the checks run in your browser with WebCrypto, on the file you give; nothing is sent to any server. A /try test company: test money only."],
   });

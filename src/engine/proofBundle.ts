@@ -1,6 +1,8 @@
 // The proof bundle of one /try payment (src/proof/bundle.ts says what it holds and what checks it), made by the engine
 // from what it already has at the pay route: the stored terms, the credential the browser sent, the company's
 // passkey (its public key and rpId), the decision, and the ledger. Only a test company's (the hands-on demo's).
+// 4 Dec: countersigned by the engine with the company's audit checkpoint key pair, Ed25519 and ML-DSA-65
+// (src/proof/bundleSignature.ts), when its checkpoints are on; else it goes unsigned, labelled so by the checks.
 
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import type { DB } from "../db/open.js";
@@ -9,6 +11,8 @@ import { canonicalTerms, termsHash, type Terms } from "../lib/terms.js";
 import type { PasskeyRow } from "../passkey/ledger.js";
 import { CHALLENGE_SCHEME } from "../lib/challengeDomain.js";
 import { PROOF_FORMAT, type ProofBundle, type ProofLedgerEntry } from "../proof/bundle.js";
+import { signProofBundle } from "../proof/bundleSignature.js";
+import { checkpointSigner, type CheckpointSigner } from "../audit/checkpointer.js";
 
 const B64U = /^[A-Za-z0-9_-]{1,8192}$/;
 /** At most this many of the invoice's entries travel in the file. */
@@ -78,7 +82,7 @@ export function proofBundle(db: DB, p: ProofInput): ProofBundle | null {
     : { terms: p.sent, canonical: canonicalTerms(p.sent as unknown as Terms), sha256: termsHash(p.sent as unknown as Terms) };
   const negotiated = invoice ? db.prepare("SELECT payload_json FROM audit_log WHERE event = 'ap.negotiated' AND subject = ? ORDER BY seq DESC LIMIT 1").get(invoice.id) as { payload_json: string } | undefined : undefined;
   const negotiation = negotiated ? JSON.parse(negotiated.payload_json) as NonNullable<ProofBundle["negotiation"]> : undefined;
-  return {
+  const bundle: ProofBundle = {
     format: PROOF_FORMAT, note: PROOF_NOTE, made_at: p.now.toISOString(), proposal_id: p.proposalId, challenge_scheme: CHALLENGE_SCHEME,
     terms: p.stored, canonical, terms_sha256: sha, rp_id: p.passkey.rp_id, origin: p.passkey.origin, assertion,
     public_key: { format: "cose", cose: p.passkey.public_key, alg: coseAlg(p.passkey.public_key) },
@@ -87,4 +91,8 @@ export function proofBundle(db: DB, p: ProofInput): ProofBundle | null {
     ...(negotiation ? { negotiation } : {}),
     ledger: { entries: paymentEntries(rows, { invoiceId: invoice?.id ?? null, transferRequestId, conversionId }), head: rows.length ? rows[rows.length - 1]!.entry_hash : null, count: rows.length },
   };
+  // This company's key (its host's, in Purser Cloud): a broken or absent one signs nothing, and the bundle says so.
+  let signer: CheckpointSigner | null;
+  try { signer = checkpointSigner(db); } catch { signer = null; }
+  return signer ? signProofBundle(bundle, signer) : bundle;
 }
