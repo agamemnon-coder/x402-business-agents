@@ -115,13 +115,16 @@ Purser itself is not published to a package registry: it is run from a checkout 
 release (a release published with `GITHUB_TOKEN` starts no other workflow, so its `release: published` trigger alone
 never fired: the registry stayed at v1.3.0 until this call was added).
 
-Three client packages are made to be published, by [publish.yml](../.github/workflows/publish.yml):
+Three client packages and Purser Security's two open libraries are made to be published, by
+[publish.yml](../.github/workflows/publish.yml):
 
 | Package | Registry | From | Import |
 |---|---|---|---|
 | `purser-client` | npm | `sdk/typescript` (ESM with type declarations, built with `tsc`) | `import { Purser } from "purser-client"` |
 | `n8n-nodes-purser` | npm | `integrations/n8n` (the n8n community node, built with `tsc`) | n8n: Settings, Community Nodes |
 | `purser-client` | PyPI | `sdk/python` (standard library only) | `from purser_client import Purser` |
+| `purser-pq-webauthn` | npm | `packages/pq-webauthn` (ESM with type declarations; one dependency, `@noble/post-quantum`, pinned) | `import { verifyAssertion } from "purser-pq-webauthn"` |
+| `purser-pq-scan` | npm | `packages/pq-scan` (ESM with type declarations and the bin `purser-pq-scan`; no dependencies) | `npx purser-pq-scan .` or `import { analyse } from "purser-pq-scan"` |
 
 **On npm since 1 December 2026:** `purser-client` 1.6.0 and `n8n-nodes-purser` 0.2.0, published by the owner by hand to
 reserve the names (step 3 below), so these two versions carry no provenance; later versions come from publish.yml, with
@@ -131,7 +134,15 @@ the Python wheel and imports it from a fresh virtual environment; `test/n8n-node
 unrelated project, and so is `purser` on PyPI, which installs its own top-level `purser` package: hence the
 distribution name `purser-client` on both and the import name `purser_client` in Python. The two clients carry one
 version, the release's (`sdk/typescript/package.json` and `__version__` in `sdk/python/purser_client/__init__.py`); the
-n8n node has its own.
+n8n node has its own, and so does each of the two libraries (its `package.json` and its `CHANGELOG.md`).
+
+**The two libraries are not on npm yet** (4 December 2026; both names answered 404 that day). They were developed as
+`@purser/pq-webauthn` and `@purser/pq-scan`; the `@purser` scope on npm is not the owner's and plain `pq-webauthn` is
+taken, hence the unscoped `purser-` names. What is tested: `npm run check-pack` in each (`packages/check-pack.mjs`,
+run by each package's tests and by publish.yml) packs it, checks the tarball (only `dist/`, README, CHANGELOG, LICENSE
+and package.json; types, `sideEffects: false`, engines, exact pins, no install script, nothing that looks like a
+secret, a size budget) and runs the README's example from the tarball in an empty folder outside the checkout, and
+`purser-pq-scan`'s bin through the link npm makes for it.
 
 ### How publish.yml works
 
@@ -182,6 +193,53 @@ Do these once, in this order, signed in as the maintainer with two-factor authen
    answers 404).
 6. **Publish:** push the release tag as before, then Actions, publish, Run workflow on that tag with `dry_run` off, and
    approve the `npm` and `pypi` jobs when GitHub asks.
+
+### Purser Security's two libraries: purser-pq-webauthn and purser-pq-scan
+
+Once, signed in on npmjs.com as `purseragent` with two-factor authentication on, after steps 1 and 2 above (the `npm`
+environment exists, and a dry run of publish.yml has built and checked both tarballs):
+
+1. **Check both names are still free.** Each answers `npm error 404` while it is:
+
+   ```sh
+   npm view purser-pq-webauthn
+   npm view purser-pq-scan
+   ```
+
+2. **Publish 0.1.0 of each by hand, from the dry run's tarballs.** On your own computer, with npm 10.9 or later
+   (`npm --version`; publish.yml uses npm 11):
+
+   ```sh
+   gh workflow run publish.yml -R agamemnon-coder/x402-business-agents --ref main -f dry_run=true     # once this branch is merged
+   gh run list -R agamemnon-coder/x402-business-agents -w publish.yml -L 1                           # its run id, once it is green
+   gh run download <run-id> -R agamemnon-coder/x402-business-agents -n packages -D purser-packages   # the dry run's artifact
+   cd purser-packages/npm
+   tar -tzf purser-pq-webauthn-0.1.0.tgz && tar -tzf purser-pq-scan-0.1.0.tgz                      # look before you publish
+   npm login                                                                                         # as purseragent
+   npm whoami                                                                                        # must print purseragent
+   npm publish purser-pq-webauthn-0.1.0.tgz --access public --provenance=false
+   npm publish purser-pq-scan-0.1.0.tgz --access public --provenance=false
+   ```
+
+   npm asks for your second factor at each publish. `--provenance=false` is needed for this hand publish only: the
+   packages' `publishConfig` asks for provenance, which npm can generate only inside a CI run such as publish.yml's
+   (npm 10.9 and later let the command-line flag override `publishConfig`). So 0.1.0 of each carries no provenance;
+   every later version comes from publish.yml, with it. Check each page: `https://www.npmjs.com/package/purser-pq-webauthn`
+   and `https://www.npmjs.com/package/purser-pq-scan`.
+
+3. **Add the trusted publisher**, on npmjs.com, for each of the two packages: the package, Settings, Trusted
+   publisher, GitHub Actions: organization or user `agamemnon-coder`, repository `x402-business-agents`, workflow
+   filename `publish.yml`, environment `npm`; allow **npm publish**. (Add a second one with `release.yml` once
+   release.yml calls publish.yml, as for the other two packages.)
+
+4. **Lock publishing to the workflow and your second factor**: for each package, Settings, Publishing access,
+   **Require two-factor authentication and disallow tokens**, then Update package settings.
+
+5. **Later versions:** raise the version in the package's `package.json` (and `TOOL.version` in
+   `packages/pq-scan/src/cbom.ts` for the scanner), add its section to the package's `CHANGELOG.md`, merge, push the
+   release tag, and run publish.yml on that tag with `dry_run` off. publish.yml publishes every npm tarball whose
+   version is not on npm yet and skips the rest, so a release that leaves a library's version unchanged leaves it
+   alone.
 
 To have each release publish them: add a job to release.yml that calls `./.github/workflows/publish.yml` with
 `dry_run: false` and `ref: <the tag>`, with `id-token: write` and `contents: read` granted to the calling job (npm

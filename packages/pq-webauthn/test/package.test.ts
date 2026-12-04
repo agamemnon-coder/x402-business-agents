@@ -1,5 +1,5 @@
-// @purser/pq-webauthn as a package (not published): `npm pack` builds it (ESM with declarations) and packs only dist,
-// README.md, LICENSE and package.json; the built JavaScript runs under plain `node`, with no TypeScript loader, and
+// purser-pq-webauthn as a package: `npm pack` builds it (ESM with declarations) and packs only dist, README.md,
+// CHANGELOG.md, LICENSE and package.json; the built JavaScript runs under plain `node`, with no TypeScript loader, and
 // loads @noble/post-quantum only when a post-quantum key is checked (an ES256-only relying party never evaluates it).
 import { execFile } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -17,11 +17,11 @@ const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 const temps: string[] = [];
 afterAll(() => { for (const d of temps) rmSync(d, { recursive: true, force: true }); });
 
-describe("@purser/pq-webauthn as a package", () => {
+describe("purser-pq-webauthn as a package", () => {
   it("packs its build and runs under plain node; @noble/post-quantum loads only for an ML-DSA key", { timeout: 240_000 }, async () => {
     const pkg = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8")) as Record<string, unknown>;
     const root = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { engines: unknown; dependencies: Record<string, string> };
-    expect(pkg).toMatchObject({ name: "@purser/pq-webauthn", version: "0.1.0", type: "module", license: "MIT", engines: root.engines, sideEffects: false });
+    expect(pkg).toMatchObject({ name: "purser-pq-webauthn", version: "0.1.0", type: "module", license: "MIT", engines: root.engines, sideEffects: false });
     // One runtime dependency, pinned exactly, the same version Purser itself runs.
     expect(pkg.dependencies).toEqual({ "@noble/post-quantum": root.dependencies["@noble/post-quantum"] });
 
@@ -29,7 +29,7 @@ describe("@purser/pq-webauthn as a package", () => {
     temps.push(out);
     const packed = JSON.parse((await exec(NPM, ["pack", "--json", "--pack-destination", out, "--no-audit", "--no-fund", "--no-update-notifier"], { cwd: PKG, encoding: "utf8", shell: process.platform === "win32", timeout: 180_000 })).stdout.replace(/^[^[]*/, "")) as { files: { path: string }[] }[];
     const files = packed[0]!.files.map((f) => f.path).sort();
-    expect(files.filter((f) => !f.startsWith("dist/"))).toEqual(["LICENSE", "README.md", "package.json"]);
+    expect(files.filter((f) => !f.startsWith("dist/"))).toEqual(["CHANGELOG.md", "LICENSE", "README.md", "package.json"]);
     expect(files).toContain("dist/index.js");
     expect(files).toContain("dist/index.d.ts");
     expect(files.filter((f) => /\.test\.|\/test\//.test(f))).toEqual([]);
@@ -50,5 +50,11 @@ console.log(JSON.stringify({ es: m.algName(es.alg), pq: pq.params.name, fp: (awa
     const sig = readFileSync(join(PKG, "dist/signature.js"), "utf8");
     expect(sig).toMatch(/await import\("@noble\/post-quantum\/ml-dsa\.js"\)/);
     expect(sig).not.toMatch(/^import .*@noble/m);
+  });
+  it("check-pack: the tarball ships only what it should, and the README's example runs from it outside the repository", { timeout: 240_000 }, async () => {
+    const run = await exec(process.execPath, [join(PKG, "../check-pack.mjs")], { cwd: PKG, encoding: "utf8", timeout: 220_000 });
+    const r = JSON.parse(run.stdout.trim().split("\n").pop()!) as { name: string; problems: string[]; example: string };
+    expect(r).toMatchObject({ name: "purser-pq-webauthn", problems: [] });
+    expect(r.example).toMatch(/ran$/);
   });
 });

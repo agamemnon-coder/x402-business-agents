@@ -3,12 +3,13 @@
 Purser Security is what Purser built to protect its own money path, offered to other teams: open tools first, then
 the agent and its command centre, then the pieces a company runs itself. This page says what each item is and where it
 stands today, with nothing claimed that the repository does not show. No item below has outside users on record, none
-has been independently audited, and none is published to a registry yet.
+has been independently audited, and none is published to a registry yet (the two open tools are ready to publish to
+npm: [releasing.md](../releasing.md#purser-securitys-two-libraries-purser-pq-webauthn-and-purser-pq-scan)).
 
 | Item | What it is | Status (4 Dec 2026) |
 |---|---|---|
-| [`@purser/pq-webauthn`](../../packages/pq-webauthn/README.md) | A library for relying parties: verify post-quantum (ML-DSA, RFC 9964) and hybrid WebAuthn passkeys | Experimental, 0.1.0, in this repository, not published, not independently audited |
-| [`@purser/pq-scan`](../../packages/pq-scan/README.md) | A scanner and GitHub Action: a CycloneDX CBOM, a post-quantum readiness report with NIST IR 8547 deadlines and a score, and SARIF | Experimental, 0.1.0, in this repository, not published; JavaScript/TypeScript supported, Python/Go/Java partial |
+| [`purser-pq-webauthn`](../../packages/pq-webauthn/README.md) | A library for relying parties: verify post-quantum (ML-DSA, RFC 9964) and hybrid WebAuthn passkeys | Experimental, 0.1.0, ready for npm, not published yet, not independently audited |
+| [`purser-pq-scan`](../../packages/pq-scan/README.md) | A scanner and GitHub Action: a CycloneDX CBOM, a post-quantum readiness report with NIST IR 8547 deadlines and a score, and SARIF | Experimental, 0.1.0, ready for npm, not published yet; JavaScript/TypeScript supported, Python/Go/Java partial |
 | The Purser Security agent and command centre | The Crypto Steward's findings and proposals, and Purser's other security checks, for a person to act on | The steward exists inside Purser; the agent and the command centre as a product are not built on this branch |
 | The notary, witness and node for self-hosters | What a company runs itself so its records do not rest on Purser's or Cloudflare's word alone | Pieces exist inside Purser; a self-hosted package is not built on this branch |
 
@@ -17,7 +18,7 @@ has been independently audited, and none is published to a registry yet.
 Both are extracted from code Purser runs and tests, without Purser's coupling, with their own tests (run from the
 repository root, no network) and a test each that holds them to Purser's own implementation.
 
-### `@purser/pq-webauthn`
+### `purser-pq-webauthn`
 
 Verifies registrations (attestation `"none"`) and assertions for ES256 and ML-DSA-44/65/87 passkeys: COSE AKP keys
 exactly as RFC 9964 defines them, the clientDataJSON type, challenge and origin, the rpIdHash, the user-present and
@@ -31,7 +32,7 @@ SHA-256 of the key's SPKI as RFC 9881 encodes it, checked against the RFC's own 
 - Limits: no platform ships ML-DSA passkeys today, so the post-quantum paths are tested against software
   authenticators only. The ML-DSA arithmetic is `@noble/post-quantum` 0.7.1, not independently audited either.
 
-### `@purser/pq-scan`
+### `purser-pq-scan`
 
 Scans any repository given as a path and writes a CycloneDX 1.6 CBOM (every asset, file and line), a readiness
 report (each asset classical, hybrid, post-quantum or not affected; NIST IR 8547's 2031 and 2036 dates; findings with
@@ -69,11 +70,12 @@ branch; that work is on separate branches and is not described here until it is 
 
 ## Before any of this is published
 
-The owner's steps, none taken yet:
+The two libraries are ready to publish under unscoped names (the `@purser` scope on npm is not the owner's, and plain
+`pq-webauthn` is taken): `purser-pq-webauthn` and `purser-pq-scan`, from publish.yml beside `purser-client` and
+`n8n-nodes-purser`, with npm provenance. Each `npm run check-pack` runs its README's example from the packed tarball
+outside the repository. The owner's steps, none taken yet:
 
-1. Create the npm organisation `@purser` (or choose another scope; the package names follow it).
-2. Set up npm trusted publishing (OIDC from GitHub Actions) for `@purser/pq-webauthn` and `@purser/pq-scan`, as
-   `purser-client` has it (`.github/workflows/publish.yml`, docs/releasing.md "Packages"), with provenance; a
-   publish job for the two packages is a change to the workflows, reviewed by a person.
-3. Decide each version's status in its README: both stay "experimental" until an outside review.
-4. For the Action: tag a release whose `packages/pq-scan/action.yml` users pin by SHA.
+1. Publish 0.1.0 of each by hand from publish.yml's dry-run artifact, then add the trusted publisher and require
+   two-factor authentication ([releasing.md](../releasing.md#purser-securitys-two-libraries-purser-pq-webauthn-and-purser-pq-scan)).
+2. Keep each README's status "experimental" until an outside review.
+3. For the Action: tag a release whose `packages/pq-scan/action.yml` users pin by SHA.

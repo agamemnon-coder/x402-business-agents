@@ -56,21 +56,27 @@ describe("purser-pq-scan, the command", () => {
   });
 });
 
-describe("@purser/pq-scan as a package", () => {
+describe("purser-pq-scan as a package", () => {
   it("packs its build with the bin, and the bin runs under plain node", { timeout: 240_000 }, async () => {
     const pkg = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8")) as Record<string, unknown>;
     const root = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { engines: unknown };
-    expect(pkg).toMatchObject({ name: "@purser/pq-scan", version: "0.1.0", type: "module", license: "MIT", engines: root.engines, bin: { "purser-pq-scan": "dist/cli.js" } });
+    expect(pkg).toMatchObject({ name: "purser-pq-scan", version: "0.1.0", type: "module", license: "MIT", engines: root.engines, bin: { "purser-pq-scan": "dist/cli.js" } });
     expect(pkg.dependencies).toBeUndefined();
     const out = temp();
     const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
     const packed = JSON.parse((await exec(NPM, ["pack", "--json", "--pack-destination", out, "--no-audit", "--no-fund", "--no-update-notifier"], { cwd: PKG, encoding: "utf8", shell: process.platform === "win32", timeout: 180_000 })).stdout.replace(/^[^[]*/, "")) as { files: { path: string }[] }[];
     const files = packed[0]!.files.map((f) => f.path).sort();
-    expect(files.filter((f) => !f.startsWith("dist/"))).toEqual(["LICENSE", "README.md", "package.json"]);
+    expect(files.filter((f) => !f.startsWith("dist/"))).toEqual(["CHANGELOG.md", "LICENSE", "README.md", "package.json"]);
     expect(files).toEqual(expect.arrayContaining(["dist/cli.js", "dist/index.js", "dist/index.d.ts"]));
     expect(readFileSync(join(PKG, "dist/cli.js"), "utf8").startsWith("#!/usr/bin/env node\n")).toBe(true);
     const res = join(out, "res");
     const run = await exec(process.execPath, [join(PKG, "dist/cli.js"), join(FIX, "classical-repo"), "--out", res, "--json", "--as-of", "2026-12-04"], { cwd: out, env: bareEnv(), encoding: "utf8" });
     expect(JSON.parse(run.stdout)).toMatchObject({ score: { score: 0, grade: "F" }, counts: { classical: 3 } });
+  });
+  it("check-pack: the tarball ships only what it should, and the README's example runs from it outside the repository", { timeout: 240_000 }, async () => {
+    const run = await exec(process.execPath, [join(PKG, "../check-pack.mjs")], { cwd: PKG, encoding: "utf8", timeout: 220_000 });
+    const r = JSON.parse(run.stdout.trim().split("\n").pop()!) as { name: string; problems: string[]; example: string };
+    expect(r).toMatchObject({ name: "purser-pq-scan", problems: [] });
+    expect(r.example).toMatch(/ran$/);
   });
 });

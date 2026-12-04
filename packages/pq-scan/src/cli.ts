@@ -7,7 +7,7 @@
 // prints the report. Exit 0, or 1 when the score is under --fail-under, 2 on a usage or configuration error.
 // Offline: it reads files and writes the three outputs, nothing else.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { analyse, formatReport } from "./report.js";
@@ -79,4 +79,15 @@ export function main(argv: readonly string[], today = new Date()): number {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));
+// Run when this file is the program. npm installs the bin as a symbolic link (node_modules/.bin/purser-pq-scan), and
+// node gives the module its real path, so the link is resolved before comparing: without it, `npx purser-pq-scan`
+// did nothing and exited 0.
+const isMain = (argv1: string | undefined): boolean => {
+  if (!argv1) return false;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(argv1)).href;
+  } catch {
+    return import.meta.url === pathToFileURL(resolve(argv1)).href;
+  }
+};
+if (isMain(process.argv[1])) process.exitCode = main(process.argv.slice(2));

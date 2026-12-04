@@ -1,4 +1,4 @@
-// @purser/pq-webauthn: registration and assertion round trips with a software authenticator (ES256, ML-DSA-44, -65,
+// purser-pq-webauthn: registration and assertion round trips with a software authenticator (ES256, ML-DSA-44, -65,
 // -87), and every refusal a relying party needs: another RP id, another origin, no user verification, a signature over
 // another challenge, a counter going back, a changed byte, a key that is not what its COSE says, an attestation other
 // than "none", and ML-DSA with its library missing (refused, never passed; ES256 untouched).

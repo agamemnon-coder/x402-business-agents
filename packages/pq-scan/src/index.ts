@@ -1,4 +1,4 @@
-// @purser/pq-scan: a repository's cryptography as a CycloneDX CBOM, a PQ-readiness report with NIST IR 8547
+// purser-pq-scan: a repository's cryptography as a CycloneDX CBOM, a PQ-readiness report with NIST IR 8547
 // deadlines and a score, and SARIF for GitHub code scanning. Status: experimental (README.md).
 
 export { CATALOGUE, LANGUAGE_SUPPORT, type CatalogueAsset, type Language, type Pattern } from "./catalogue.js";

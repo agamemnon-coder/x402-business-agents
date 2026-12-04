@@ -1,4 +1,4 @@
-// @purser/pq-scan on fixture repositories: a classical-only toy (RSA, ECDSA, ECDH) and a hybrid one (Ed25519 with
+// purser-pq-scan on fixture repositories: a classical-only toy (RSA, ECDSA, ECDH) and a hybrid one (Ed25519 with
 // ML-DSA-65, X25519 with ML-KEM-768, TLS offering X25519MLKEM768): what it finds, file by file and line by line, each
 // asset's status and NIST IR 8547 dates, the findings, the score and its rule, the CycloneDX CBOM and the SARIF.
 // Plus the partial Python/Go/Java stubs, weak algorithms, dates past 2030 and 2035, and what the walk refuses.

@@ -1,4 +1,4 @@
-// @purser/pq-webauthn: verify post-quantum (ML-DSA, RFC 9964) and hybrid WebAuthn credentials as a relying party.
+// purser-pq-webauthn: verify post-quantum (ML-DSA, RFC 9964) and hybrid WebAuthn credentials as a relying party.
 // Status: experimental, not independently audited (README.md).
 
 export { fromBase64url, toBase64url, type BytesLike } from "./bytes.js";
