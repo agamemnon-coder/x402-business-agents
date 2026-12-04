@@ -120,6 +120,9 @@ describe("what the pictures and badges state is the code's and the records'", ()
     expect(FACTS.audit).toBe("Mondays 05:23 UTC");
     expect(read(".github/workflows/claude-security-review.yml")).toContain("if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'");
     expect(read(".github/workflows/claude-security-review.yml")).toContain("HAS_KEY: ${{ secrets.KIT11_ANTHROPIC_API_KEY != '' }}");
+    // Since 4 Dec through claude-code-action with claude-opus-5-5 alone (the old action pinged a retired model).
+    expect(read(".github/workflows/claude-security-review.yml")).toMatch(/uses: anthropics\/claude-code-action@[0-9a-f]{40} /);
+    expect(read(".github/workflows/claude-security-review.yml")).toContain("--model claude-opus-5-5\n");
     expect(read(".claude/agents/money-path-reviewer.md")).toMatch(/refuses to approve anything that weakens them/);
     for (const s of ["`@claude` in issues and pull requests", "weekly AI security audit", "AI security review"]) expect(flat(read("CLAUDE.md"))).toContain(s);
     expect(read("AGENTS.md")).toContain(".claude/agents/money-path-reviewer.md");

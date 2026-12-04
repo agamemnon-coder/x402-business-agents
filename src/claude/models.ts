@@ -8,7 +8,7 @@
 /** The models an eval in docs/evals/ has measured on Purser's own cases, and that the product may ask for. */
 export const EVALUATED_MODELS: readonly string[] = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
 
-/** Whether `served` is `asked` itself or a dated alias of it (`claude-haiku-5-5-20261001` for `claude-haiku-5-5`). */
+/** Whether `served` is `asked` itself or a dated alias of it (`asked`, a hyphen and an eight-digit date, YYYYMMDD). */
 export function sameModel(asked: string, served: string): boolean {
   return served === asked || (served.startsWith(`${asked}-`) && /^\d{8}$/.test(served.slice(asked.length + 1)));
 }

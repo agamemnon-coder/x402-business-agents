@@ -23,8 +23,10 @@ export const FACTS = {
   mention: { workflow: ".github/workflows/claude.yml", action: "anthropics/claude-code-action", associations: ["OWNER", "MEMBER", "COLLABORATOR"], turns: 40, minutes: 30, app: "https://github.com/apps/claude" },
   /** .github/workflows/claude-security-audit.yml: when it runs, its code scanning category, its turns and minutes, its tools. */
   audit: { workflow: ".github/workflows/claude-security-audit.yml", action: "anthropics/claude-code-action", cron: "23 5 * * 1", category: "claude-security-audit", turns: 50, minutes: 40, tools: ["Read", "Grep", "Glob"] },
-  /** .github/workflows/claude-security-review.yml. */
-  review: { workflow: ".github/workflows/claude-security-review.yml", action: "anthropics/claude-code-security-review" },
+  /** .github/workflows/claude-security-review.yml: since 4 December 2026 the same action as @claude and the audit (the
+   *  third-party claude-code-security-review it replaced pinged a retired model and dropped its false-positive filter),
+   *  its turns and minutes, its tools. */
+  review: { workflow: ".github/workflows/claude-security-review.yml", action: "anthropics/claude-code-action", turns: 30, minutes: 30, tools: ["Read", "Grep", "Glob", "git diff", "git log"] },
   /** .github/workflows/redteam-weekly.yml: the weekly red team's day. */
   redteam: { workflow: ".github/workflows/redteam-weekly.yml", cron: "41 3 * * 6" },
 } as const;
@@ -38,7 +40,7 @@ export const PRODUCT: Card[] = [
   { n: "4", ic: "bolt", title: "Red team and held-out evals", code: "Opus attacks weekly · each kept as a test" },
 ];
 export const AROUND: Card[] = [
-  { n: "5", ic: "api", title: "Security review on every PR", code: "claude-code-security-review · own branches" },
+  { n: "5", ic: "api", title: "Security review on every PR", code: "claude-code-action · read-only · own branches" },
   { n: "6", ic: "chat", title: "@claude in issues and PRs", code: `${FACTS.mention.associations.join(" · ")} only` },
   { n: "7", ic: "log", title: "A weekly AI security audit", code: "read-only · to code scanning, not public" },
   { n: "8", ic: "shield", title: "CodeQL, Semgrep, OSV, gitleaks", code: "the pattern scanners beside the model" },
@@ -98,7 +100,7 @@ ${cards(c, AROUND, top2)}
   return frame(c, 640, end2 + 58, ALT, body);
 }
 
-export const ALT = `Claude in the product and around the code. In the product: 1, agents propose and code checks (${FACTS.payablesAgents.join(", ")}, under src/ap); 2, the MCP server reads the books for any MCP client and cannot approve or pay; 3, a hostile model, a script in Claude's place, on every change, and code refuses its calls; 4, the red team, Claude Opus attacking weekly with each attack kept as a test, and held-out evals. In the middle, people decide: the CFO signs the money and a maintainer merges the code; the AI advises. Around the code: 5, Claude's security review on every pull request from the repository's own branches; 6, @claude in issues and pull requests, for ${FACTS.mention.associations.join(", ")} only; 7, a weekly read-only AI security audit whose findings go to code scanning (category ${FACTS.audit.category}), for people with write access only; 8, CodeQL, Semgrep, OSV-Scanner and gitleaks beside the model. Forks never reach a model, the key is a repository secret, test money only.`;
+export const ALT = `Claude in the product and around the code. In the product: 1, agents propose and code checks (${FACTS.payablesAgents.join(", ")}, under src/ap); 2, the MCP server reads the books for any MCP client and cannot approve or pay; 3, a hostile model, a script in Claude's place, on every change, and code refuses its calls; 4, the red team, Claude Opus attacking weekly with each attack kept as a test, and held-out evals. In the middle, people decide: the CFO signs the money and a maintainer merges the code; the AI advises. Around the code: 5, Claude's security review on every pull request from the repository's own branches, read-only, through ${FACTS.review.action}; 6, @claude in issues and pull requests, for ${FACTS.mention.associations.join(", ")} only; 7, a weekly read-only AI security audit whose findings go to code scanning (category ${FACTS.audit.category}), for people with write access only; 8, CodeQL, Semgrep, OSV-Scanner and gitleaks beside the model. Forks never reach a model, the key is a repository secret, test money only.`;
 
 /** The pictures this script draws: the page's dark and light SVG. */
 export const aiSvgs = (): Record<string, string> => ({ [pageFile(SLUG, "dark")]: aiSvg("dark"), [pageFile(SLUG, "light")]: aiSvg("light") });

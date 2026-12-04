@@ -1,7 +1,7 @@
 # AI security review on every pull request
 
-**Claude reads each pull request's diff in context and comments on the lines it judges vulnerable, beside CodeQL,
-Semgrep, OSV-Scanner and gitleaks.**
+**Claude reads each pull request's diff in context and says what it judges vulnerable in one comment on the pull
+request, beside CodeQL, Semgrep, OSV-Scanner and gitleaks.**
 
 Added on 2 December 2026. The owner put it this way: AI finds vulnerabilities a human eye misses, so integrate it fully.
 Pattern scanners match known shapes. A model can follow a change through the code and ask what money or data it
@@ -10,13 +10,14 @@ reaches. Both run on every change.
 ## What runs
 
 - **The workflow:** [`.github/workflows/claude-security-review.yml`](../../.github/workflows/claude-security-review.yml).
-  - It uses Anthropic's own action, `anthropics/claude-code-security-review`, pinned by commit like every action here.
-  - The model is `claude-opus-5-5`.
+  - It uses Anthropic's own action, `anthropics/claude-code-action`, pinned to the same commit as `@claude` and the
+    weekly AI security audit.
+  - The model is `claude-opus-5-5`, and no other.
 - **When:** on every pull request from this repository's own branches (opened, pushed to, reopened), except
   Dependabot's; never on a fork's.
-- **What it looks at:** the diff, read with the surrounding code. It leaves review comments on the lines it flags;
-  since v1.7.0 it keeps no run artefact of its findings (`upload-results: false`), which anyone who can read the
-  repository could download.
+- **What it looks at:** the diff (`git diff HEAD^1 HEAD` on GitHub's merge of the pull request), read with the
+  surrounding code. It leaves out `docs/assets`, `docs/evidence`, `docs/runs`, `node_modules` and `fuzz/corpus`:
+  generated pictures, records and corpora.
 - **What it is told to look for first:** [`.github/claude-security/scan-instructions.txt`](../../.github/claude-security/scan-instructions.txt).
   1. Paying without a valid signature over the exact terms.
   2. Paying twice.
@@ -26,16 +27,56 @@ reaches. Both run on every change.
   6. Trusting a webhook body.
   7. Leaking a secret.
 - **What it is told not to report:** [`.github/claude-security/false-positives.txt`](../../.github/claude-security/false-positives.txt),
-  for example the stated test-money scope, and denial of service with no path to money.
+  for example the stated test-money scope, and denial of service with no path to money. Claude applies these rules
+  itself and the comment says how many candidate findings it dropped under them.
+- **What it writes:** one comment on the pull request, replaced on each push: each finding with its file and line,
+  what triggers it, what money or data it reaches and a proposed fix, or that it found none.
+  [`scripts/ai-review-comment.ts`](../../scripts/ai-review-comment.ts) writes it from Claude's structured output,
+  checks each file and line against the checkout, breaks every `@mention` so that it notifies nobody, and keeps no
+  HTML comment in Claude's text.
+
+## Why it changed on 4 December 2026
+
+Anthropic told the owner that this repository's key had sent requests to a retired model, the Claude 3.5 Haiku
+snapshot of 22 October 2024. The cause was the action this review used until then, `anthropics/claude-code-security-review`
+(pinned at commit `0c6a49f1`). Its API check (`validate_api_access` in `claudecode/claude_api_client.py`) pings that
+model, its id written into the action's code, whatever model the workflow names; it is so on the action's main branch
+too. When that ping failed, its `findings_filter.py` turned the Claude false-positive filter off without a word, so
+`false-positives.txt` was never applied, while the review itself ran on `claude-opus-5-5`.
+
+The owner's rule: no old or small model in security review or red-team work, ever. So the review now runs through
+`anthropics/claude-code-action`, the action `@claude` and the weekly audit already use, which sends only the model it
+is given, and Claude applies the false-positive rules itself. A test,
+[`test/model-ids.test.ts`](../../test/model-ids.test.ts), reads every workflow and all of `src/` and `cloud/src/` and
+fails on any Claude model id that is not current (a `claude-3` id, a `claude-<family>-4` id, a dated snapshot), and on
+any workflow that uses `anthropics/claude-code-security-review` again.
+
+## What it may do, with what
+
+Two jobs, so the job that holds the model key cannot write anywhere:
+
+| Job | Token | Key | Can |
+|---|---|---|---|
+| `review` | `contents: read` | `KIT11_ANTHROPIC_API_KEY` | read the checkout; Claude has `Read`, `Grep`, `Glob`, `git diff` and `git log`, nothing else (`--permission-mode default`, so a call outside that list is refused): no other command, no edits, no web. At most 30 turns and 30 minutes. |
+| `comment` | `pull-requests: write` | none | post the comment, or update the one it posted before. No checkout, no model. |
+
+Both run Harden-Runner with `egress-policy: block`: the review job reaches only the action's own hosts (GitHub, npm for
+the action's packages, Claude Code's installer and download, the Anthropic API) and the artifact service; the comment
+job reaches GitHub alone. The script that writes the comment is copied out of the checkout before Claude runs, and
+that copy runs, so nothing Claude does in the checkout changes the script. The comment travels between the two jobs as
+a run artifact kept for a day; it holds what the pull request then shows.
 
 ## Its limits, said plainly
 
-- **Forks.** The action is not hardened against prompt injection; its own README says so. So it never runs on a pull
-  request from a fork: a fork's diff never reaches the model, and never reaches the key.
+- **Forks.** The diff is text a model reads, so a pull request could try prompt injection. The review never runs on a
+  pull request from a fork: a fork's diff never reaches the model, and never reaches the key. Same-repository branches
+  are pushed by people who can push here anyway.
 - **Advisory.** It is not a required check, and nothing merges or deploys on its say-so. Every finding is a claim to
   verify, as with any reviewer, human or not.
 - **The key.** It uses the repository secret `KIT11_ANTHROPIC_API_KEY`, the same key as the weekly red team. If that
   secret is missing, the job says so and passes, so it never turns CI red.
+- **Public, like any review.** The comment is on the pull request, as any reviewer's is. What the weekly audit finds
+  stays private, in code scanning.
 - **The Scorecard.** OpenSSF Scorecard's Code-Review check counts approvals on merged pull requests. An AI's comments
   do not raise it.
 
