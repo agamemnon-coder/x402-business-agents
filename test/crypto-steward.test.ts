@@ -110,6 +110,20 @@ describe("findings from facts (deterministic, no model)", () => {
     expect(stale).toHaveLength(TLS_RULES.ownHosts.length + TLS_RULES.partnerHosts.length);
   });
 
+  it("an ECDSA P-256 CA key in our own host's chain (policy v2): high until 15 March 2027, critical from then; a partner's is not ours", () => {
+    const p256 = { result: "p256-ca" as const, keys: ["leaf example: EC P-256", "CA Test Intermediate P-256: EC P-256"] };
+    const tls = freshTls().map((t) => (t.host === TLS_RULES.ownHosts[0] || t.host === TLS_RULES.partnerHosts[0]!.host ? { ...t, ca: p256 } : { ...t, ca: { result: "ok" as const, keys: [] } }));
+    const f = computeFindings(facts({ tls }), NOW).filter((x) => x.kind === "tls-p256-ca");
+    expect(f).toHaveLength(1);
+    expect(f[0]).toMatchObject({ id: `tls-p256-ca:${TLS_RULES.ownHosts[0]}`, severity: "high", title: expect.stringContaining("2027-03-15 (101 day(s))"), proposal: { action: "replace-certificate" } });
+    expect(f[0]!.evidence.join(" ")).toContain("CA Test Intermediate P-256: EC P-256");
+    const after = new Date("2027-03-15T00:00:00.000Z");
+    expect(computeFindings(facts({ tls: tls.map((t) => ({ ...t, at: ago(1, after) })) }, after), after).find((x) => x.kind === "tls-p256-ca")).toMatchObject({ severity: "critical" });
+    // A chain without a P-256 CA key, or none recorded, gives no such finding.
+    expect(computeFindings(facts(), NOW).some((x) => x.kind === "tls-p256-ca")).toBe(false);
+    expect(POLICY_VERSION).toMatch(/^purser\.crypto-policy\/v2 /);
+  });
+
   it("the policy's dates: 112-bit RSA acceptable to the end of 2030, deprecated from 2031 (high), disallowed from 2036 (critical)", () => {
     const rsa = asset({ ref: "crypto/algorithm/rsa", name: "RSA", classicalBits: 112 });
     const p256 = asset({ ref: "crypto/algorithm/ecdsa-p256", name: "ECDSA P-256", classicalBits: 128 });

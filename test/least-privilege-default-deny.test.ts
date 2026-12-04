@@ -49,6 +49,8 @@ describe("toolRefusal: default deny", () => {
     expect(HELPER_AGENT_TOOLS.payer.split(" ").sort()).toEqual(keys(payerInputs));
     expect(HELPER_AGENT_TOOLS.controller.split(" ").sort()).toEqual(keys(controllerInputs));
     expect(HELPER_AGENT_TOOLS.books.split(" ").sort()).toEqual(keys(booksInputs));
+    // The two advisory briefings hand their answer over with one tool, and nothing else.
+    expect([HELPER_AGENT_TOOLS["crypto-steward"], HELPER_AGENT_TOOLS["purser-sentinel"]]).toEqual(["submit_briefing", "submit_briefing"]);
   });
 
   it("in the agent loop: an unknown agent handed a payment tool by code gets nothing run", async () => {

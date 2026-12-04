@@ -1,5 +1,5 @@
-// The Cryptography Bill of Materials (docs/security/cbom.cdx.json, CycloneDX 1.6; npm run cbom, scripts/cbom.ts) cannot
-// go stale: this test greps the product code (src, cloud/src, worker/src, notary/src; generated *.gen.ts copies aside) for every
+// The Cryptography Bill of Materials (docs/security/cbom.cdx.json, CycloneDX 1.7; npm run cbom, scripts/cbom.ts) cannot
+// go stale: this test greps the product code (src, cloud/src, worker/src, notary/src, pq-authenticator/src; generated *.gen.ts copies aside) for every
 // cryptographic primitive it imports or calls (node:crypto, WebCrypto algorithm names, the noble and viem imports), with
 // its own list of what each token means, and holds the CBOM to it: every primitive found is an asset there, and every
 // file that uses it is among that asset's occurrences. A token this test does not know fails it, so a new algorithm
@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCbom, CBOM_PATH, SCAN_ROOTS } from "../scripts/cbom.js";
 
-interface Component { name: string; "bom-ref": string; cryptoProperties: { assetType: string; algorithmProperties?: { nistQuantumSecurityLevel?: number } }; evidence?: { occurrences?: { location: string }[] }; properties?: { name: string; value: string }[] }
+interface Component { name: string; "bom-ref": string; cryptoProperties: { assetType: string; algorithmProperties?: { nistQuantumSecurityLevel?: number; curve?: string; ellipticCurve?: string; algorithmFamily?: string }; protocolProperties?: { cipherSuites?: { tlsGroups?: string[] }[] } }; evidence?: { occurrences?: { location: string }[] }; properties?: { name: string; value: string }[] }
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {
@@ -69,9 +69,25 @@ for (const dir of SCAN_ROOTS) {
 describe("the Cryptography Bill of Materials", () => {
   const committed = JSON.parse(readFileSync(join(root, CBOM_PATH), "utf8")) as { bomFormat: string; specVersion: string; components: Component[] };
 
-  it("is CycloneDX 1.6, and the committed file is what npm run cbom generates now", () => {
-    expect(committed).toMatchObject({ bomFormat: "CycloneDX", specVersion: "1.6" });
+  it("is CycloneDX 1.7, and the committed file is what npm run cbom generates now", () => {
+    expect(committed).toMatchObject({ bomFormat: "CycloneDX", specVersion: "1.7" });
     expect(`${JSON.stringify(buildCbom(), null, 2)}\n`).toBe(readFileSync(join(root, CBOM_PATH), "utf8"));
+  });
+
+  it("uses CycloneDX 1.7's crypto fields: ellipticCurve and algorithmFamily from its enums, never the deprecated curve", () => {
+    // Copied from https://cyclonedx.org/schema/cryptography-defs.schema.json (1.7): the values this file may use.
+    const curves = ["nist/P-256", "nist/P-384", "other/Ed25519", "other/Curve25519", "secg/secp256k1", "x962/prime256v1"];
+    const families = ["AES", "ECDH", "ECDSA", "EdDSA", "HKDF", "HMAC", "ML-DSA", "ML-KEM", "RSAES-OAEP", "RSASSA-PKCS1", "SHA-1", "SHA-2", "SHA-3", "SLH-DSA"];
+    for (const c of committed.components) {
+      const a = c.cryptoProperties.algorithmProperties;
+      expect({ c: c.name, curve: a?.curve }).toEqual({ c: c.name, curve: undefined });
+      if (a?.ellipticCurve !== undefined) expect({ c: c.name, ok: curves.includes(a.ellipticCurve) }).toEqual({ c: c.name, ok: true });
+      if (a?.algorithmFamily !== undefined) expect({ c: c.name, ok: families.includes(a.algorithmFamily) }).toEqual({ c: c.name, ok: true });
+    }
+    const by = (n: string) => committed.components.find((c) => c.name === n)!.cryptoProperties.algorithmProperties!;
+    expect([by("Ed25519").ellipticCurve, by("ECDSA P-256").ellipticCurve, by("ML-DSA-87").algorithmFamily]).toEqual(["other/Ed25519", "nist/P-256", "ML-DSA"]);
+    const tls = committed.components.find((c) => c.name === "TLS 1.3 (Cloudflare edge)")!;
+    expect(tls.cryptoProperties.protocolProperties!.cipherSuites!.every((s) => s.tlsGroups?.includes("X25519MLKEM768"))).toBe(true);
   });
 
   it("knows every cryptographic token the code uses (none unknown)", () => {

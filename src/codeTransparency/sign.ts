@@ -43,7 +43,7 @@ export async function codeKeyFromPem(pem: string, from = "the key"): Promise<Cod
   let ed: KeyObject;
   try { ed = createPrivateKey(pem); } catch { throw new CodeKeyError(`${from} holds no private key`); }
   if (ed.asymmetricKeyType !== "ed25519") throw new CodeKeyError(`${from} is not an Ed25519 key`);
-  const pq = mlDsaFromSeed(ed25519Seed(ed), ML_DSA_CODE_INFO);
+  const pq = mlDsaFromSeed(ed25519Seed(ed), 65, ML_DSA_CODE_INFO);
   const raw = edRaw(ed);
   return { ed, pq, edPublic: toB64u(raw), edKeyId: await rawKeyId(raw) };
 }

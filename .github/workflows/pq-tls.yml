@@ -8,6 +8,11 @@
 # files.sandbox.airwallex.com, api.anthropic.com, x402-testnet.metalntwx.com, testnet.metalntwx.com, rpc-testnet.metalntwx.com,
 # rekor.sigstore.dev): two
 # handshakes each, nothing sent. A partner without ML-KEM never fails the job; only our own hosts above do.
+# 4 December: the same handshakes read the certificate chain Node verified. Chrome distrusts ECDSA P-256 CA keys from
+# 15 March 2027 (https://blog.google/security/keeping-https-connections-safe-in-chrome/), so a CA certificate with a
+# P-256 key in our own hosts' chain fails this job too (a P-256 leaf alone passes, with a note); partners' chains are
+# recorded, informational. The script reads the crypto-agility switch (src/config/cryptoAgility.ts) from the checkout:
+# still no npm install, no dependency.
 name: pq-tls
 on:
   schedule:
@@ -19,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   check:
-    name: X25519MLKEM768 on our public hosts
+    name: X25519MLKEM768 and no P-256 CA key on our public hosts
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -35,7 +40,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - name: Check the key exchange (Node's OpenSSL must have ML-KEM)
+      - name: Check the key exchange (Node's OpenSSL must have ML-KEM) and the chain's CA keys
         run: |
           node -e 'console.log(`Node ${process.versions.node}, OpenSSL ${process.versions.openssl}`)'
           node scripts/pq-tls-check.ts | tee pq-tls.txt

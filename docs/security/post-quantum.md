@@ -6,7 +6,7 @@
 
 **What a future quantum computer would break here, what Purser already signs and encrypts against it, measured, and where it stops.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Audit signatures: Ed25519 and ML-DSA-65, both must verify](https://img.shields.io/badge/signatures-Ed25519_%2B_ML--DSA--65-10b981?style=flat-square&labelColor=1f2937)](#hybrid-signatures-on-the-record)&nbsp;[![TLS: X25519MLKEM768 measured on 2 of 2 public hosts](https://img.shields.io/badge/TLS-X25519MLKEM768_%C2%B7_2_of_2_hosts-2563eb?style=flat-square&labelColor=1f2937)](#tls-key-exchange)&nbsp;[![Passkeys: classical, ES256](https://img.shields.io/badge/passkeys-classical_(ES256)-f43f5e?style=flat-square&labelColor=1f2937)](#passkeys-not-post-quantum-yet)&nbsp;[![Cryptography Bill of Materials: CycloneDX 1.6](https://img.shields.io/badge/CBOM-CycloneDX_1.6-0ea5e9?style=flat-square&labelColor=1f2937)](cbom.cdx.json)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Audit signatures: Ed25519 and ML-DSA-65, both must verify](https://img.shields.io/badge/signatures-Ed25519_%2B_ML--DSA--65-10b981?style=flat-square&labelColor=1f2937)](#hybrid-signatures-on-the-record)&nbsp;[![TLS: X25519MLKEM768 measured on 2 of 2 public hosts](https://img.shields.io/badge/TLS-X25519MLKEM768_%C2%B7_2_of_2_hosts-2563eb?style=flat-square&labelColor=1f2937)](#tls-key-exchange)&nbsp;[![Passkeys: classical, ES256](https://img.shields.io/badge/passkeys-classical_(ES256)-f43f5e?style=flat-square&labelColor=1f2937)](#passkeys-not-post-quantum-yet)&nbsp;[![Cryptography Bill of Materials: CycloneDX 1.7](https://img.shields.io/badge/CBOM-CycloneDX_1.7-0ea5e9?style=flat-square&labelColor=1f2937)](cbom.cdx.json)&nbsp;[![Test money only](https://img.shields.io/badge/money-test_only-f59e0b?style=flat-square&labelColor=1f2937)](../../README.md#built-with)
 
 [Hybrid signatures](#hybrid-signatures-on-the-record) · [TLS](#tls-key-exchange) · [Passkeys](#passkeys-not-post-quantum-yet) · [Harvest now, decrypt later](#harvest-now-decrypt-later) · [Verify it](#verify-it-yourself)
 
@@ -27,11 +27,11 @@ This page says what Purser does about each, measured, and where it stops. It cla
 
 | | Now | Status |
 |---|---|---|
-| Audit checkpoints (runner and Purser Cloud's engine) | Ed25519 **and** ML-DSA-65 (FIPS 204), both must verify | Post-quantum hybrid since 30 Nov 2026; earlier ones Ed25519 only, labelled |
+| Audit checkpoints (runner and Purser Cloud's engine) | Ed25519 **and** ML-DSA-65 (FIPS 204), both must verify; or Ed25519 **and** ML-DSA-87 where the chain's suite is that one | Post-quantum hybrid since 30 Nov 2026; earlier ones Ed25519 only, labelled. ML-DSA-87 suite since 4 Dec 2026: verified everywhere, not yet a new chain's default ([measured](#ml-dsa-87-the-highest-level)) |
 | Audit pack and compliance-evidence manifests | Ed25519 **and** ML-DSA-65, both must verify | Post-quantum hybrid since 30 Nov 2026; earlier ones Ed25519 only, labelled |
 | A money row's intent (written per money row) | Ed25519 **and** ML-DSA-65, both must verify | Post-quantum hybrid since 4 Dec 2026 (about 10 ms of CPU more per money row, [measured](#size-and-cpu)); earlier ones Ed25519 only, labelled |
 | Purser's signature on a /try proof bundle | Ed25519 **and** ML-DSA-65 over the whole file, the company's checkpoint keys | Since 4 Dec 2026; `npm run verify-bundle` checks both halves, [/verify in a browser only Ed25519](#pursers-signature-on-a-proof-bundle) (ML-DSA-65 said NOT checked); earlier bundles carry none, labelled |
-| TLS to `kit11` and `purser-try` | X25519MLKEM768 (X25519 + ML-KEM-768, FIPS 203) when the client offers it | Post-quantum hybrid key exchange, [measured](#tls-key-exchange) |
+| TLS to `kit11` and `purser-try` | X25519MLKEM768 (X25519 + ML-KEM-768, FIPS 203) when the client offers it | Post-quantum hybrid key exchange, [measured](#tls-key-exchange); no ECDSA P-256 CA key in the chain ([Chrome distrusts them from 15 March 2027](#the-certificate-chain-chromes-p-256-ca-distrust)), checked nightly |
 | Release files (each release's `SHA256SUMS`) | The maintainer's SSH tag signature, Sigstore attestations and SLSA provenance (ECDSA P-256); **and** SLH-DSA-SHA2-192s (FIPS 205) over `SHA256SUMS` once the maintainer's key is set | Post-quantum signature in the release workflow since 4 Dec 2026; no release carries one yet ([below](#release-signature-slh-dsa)) |
 | TLS from the runner to partners (Airwallex sandbox, Anthropic API, Alta testnet, Sigstore Rekor) | X25519MLKEM768 offered first, classical after it (`src/lib/pqTls.ts`) | Post-quantum hybrid: all 7 partner hosts accepted it, [measured 4 Dec 2026](#outbound-the-runner-to-partners) |
 | TLS from the Workers to partners (`fetch()` subrequests) | Cloudflare's choice, not ours | **Not measured** ([below](#outbound-the-workers-to-partners)) |
@@ -41,8 +41,12 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Web Push, partners' tokens, the testnet chain | ECDH P-256, RSA, secp256k1 | Classical; fixed by the standards and partners ([CBOM](cbom.cdx.json)) |
 
 Every cryptographic asset the code uses, where, and its quantum status: the
-[Cryptography Bill of Materials](cbom.cdx.json) (CycloneDX 1.6, `npm run cbom`; `test/cbom.test.ts` greps the code
-so it cannot go stale).
+[Cryptography Bill of Materials](cbom.cdx.json) (CycloneDX 1.7, `npm run cbom`; `test/cbom.test.ts` greps the code
+so it cannot go stale). It moved from 1.6 to 1.7 on 4 December 2026: 1.7 was released on 21 October 2025 and is ECMA-424
+2nd edition ([CycloneDX](https://cyclonedx.org/specification/overview/)); in its
+[schema](https://cyclonedx.org/schema/bom-1.7.schema.json) `algorithmProperties.curve` is deprecated for `ellipticCurve`
+(a value from [cryptography-defs](https://cyclonedx.org/schema/cryptography-defs.schema.json), e.g. `other/Ed25519`),
+and `algorithmFamily` and a cipher suite's `tlsGroups` are new: the file uses all three.
 
 ## Hybrid signatures on the record
 
@@ -97,6 +101,38 @@ the gate refuses each, and the key holder's own intent for the same row (a proce
 accepted. More cases (stripping, a wrong ML-DSA-65 signature or key, downgrade before any hybrid checkpoint, rotation,
 the library missing, intents under the anchor, the pack and the evidence): `test/audit-checkpoint-pq.test.ts`,
 `test/audit-pack-pq.test.ts`.
+
+### ML-DSA-87: the highest level
+
+On 30 November 2026 Anthropic published lattice results that the Cryptography Incident Review Group judged far from
+practical against ML-KEM and ML-DSA; it recommends that "those adopting the current NIST standards choose the highest
+security level each application can support", hybrids across different mathematical foundations, and agile systems
+([CIRG statement 1](https://cirg.org/statements/1/), opened 4 December 2026). Its third footnote is why the level
+matters: ML-DSA reaches higher levels by raising the module rank with the ring degree fixed, which is not where the new
+attack gains. So since 4 December 2026:
+
+- **A second suite, `ed25519+ml-dsa-87`** (ML-DSA-87, FIPS 204 category 5; 2,592-byte key, 4,627-byte signature), for
+  audit checkpoints, money rows' intents and Purser's signature on a proof bundle. Its key comes from the same Ed25519
+  seed under its own HKDF info, `purser/checkpoint/ml-dsa-87/v1`, so it is never the ML-DSA-65 key; the FIPS 204
+  context strings are unchanged (the suite inside the signed body, and the sizes, tell the two apart). Records signed
+  under `ed25519+ml-dsa-65` keep verifying; the audit pack's and the evidence's manifests stay ML-DSA-65.
+- **A chain keeps its suite.** The suites are ranked, Ed25519 alone < ML-DSA-65 < ML-DSA-87: once a chain has an
+  ML-DSA-87 line, a later ML-DSA-65 or Ed25519-only checkpoint or intent is a `downgrade`. An ML-DSA-87 line carrying an
+  ML-DSA-65 key (or the reverse), a signature of the other level's size, or a `sig_scheme` this code does not know is
+  `malformed`; a rotation must hand on a key of the same level. An ML-DSA-65 chain does not jump to ML-DSA-87 mid-way
+  (the new key would be one no checkpoint introduced: `unknown_key`); the runner and the engine continue each chain at
+  its own suite (`signerForChain` in `src/audit/checkpointer.ts`), and a proof bundle is countersigned at its company's
+  chain's suite. Tests: `test/audit-checkpoint-pq87.test.ts`.
+- **Which suite a new chain gets** is configuration: `PURSER_RECORD_SUITE` when set (a hybrid suite in force), else the
+  first hybrid suite of `record-suite` in the [crypto-agility list](#crypto-agility). **It is still ML-DSA-65, by the
+  rule set before measuring:** ML-DSA-87 goes first when its median CPU per money row (the intent and the checkpoint
+  after it, each signed and verified, through `src/audit/checkpoint.ts`) is under 25 ms. Measured on 4 December 2026
+  (`npm run pq-cost`, Node 22.23.5, Linux x86-64, 4 cores under heavy load from other work, load average about 39;
+  five rounds, the two levels interleaved, CPU time from `process.cpuUsage`): **ML-DSA-87 25.56 ms, ML-DSA-65 20.06 ms**
+  (median of the rounds' medians; 1.27x); single rounds gave 24.5–27.1 ms, which is why the rule reads five
+  ([record](../evidence/pq-cost-2026-12-04.json)). Not under 25 ms: ML-DSA-65 stays the default, ML-DSA-87 is verified
+  everywhere and signs any chain configured for it. On an idle machine the figure is likely lower; the rule is re-run,
+  not argued. Each ML-DSA-87 line is about 2.6 kB longer (an intent line 10,027 bytes, a checkpoint line 10,102).
 
 **What it does not cover.**
 
@@ -225,7 +261,31 @@ Run from a sandbox whose HTTPS goes through a proxy's CONNECT tunnel: the certif
 shows the handshake was the host's own. For contrast, curl there (OpenSSL 3.0.13, which has no ML-KEM) got
 `kex=X25519`: **a client that does not offer the hybrid group gets classical X25519**. Current Chromium-based browsers
 and Firefox offer X25519MLKEM768 by default; the certificates themselves are classical (forging one needs a quantum
-computer at connection time, not later).
+computer at connection time, not later). The group the check counts is the `tls-group` entry of the
+[crypto-agility list](#crypto-agility): taken off it, a host that negotiates it is reported classical, naming the switch.
+
+### The certificate chain: Chrome's P-256 CA distrust
+
+On 3 December 2026 Google announced that "as of March 15, 2027, Chrome intends to stop trusting Certification Authority
+(CA) keys using ECDSA P-256 (secp256r1)", and will then "display a full-page interstitial to users visiting sites using
+TLS certificates that chain to an ECDSA P-256 CA"
+([Keeping HTTPS Connections Safe in Chrome](https://blog.google/security/keeping-https-connections-safe-in-chrome/),
+opened 4 December 2026). On our hosts that page would be the one where the CFO approves a payment with Face ID. So
+since 4 December 2026 the same nightly check also reads the chain each handshake verified (the leaf, the intermediates
+the host served and the root Node verified against, a cross-signature followed to its issuer) and records every
+certificate's key type and curve in its JSON line (`chain`, `ca`). For our own hosts **a CA certificate (any after
+the leaf) with an ECDSA P-256 key fails the run**, whatever the key exchange; a P-256 leaf alone passes with a note (the
+leaf's own key is not what Chrome distrusts, though Google asks sites to move off P-256 too). For partners it is
+recorded, informational: Node, not Chrome, talks to them. Measured on 4 December 2026 from this sandbox (through the
+proxy's CONNECT tunnel, the certificate verified against Node's root store), both `kit11.max-31b.workers.dev` and
+`purser-try.max-31b.workers.dev` present the same chain: **leaf `CN=max-31b.workers.dev` ECDSA P-256; intermediate
+Let's Encrypt `YE2` ECDSA P-384; `ISRG Root YE` ECDSA P-384, cross-signed by `ISRG Root X2` ECDSA P-384, itself
+cross-signed by `ISRG Root X1` RSA 4096**: no P-256 CA key, so it passes, with the leaf note
+([record](../evidence/pq-tls-2026-12-04.jsonl)). The Crypto Steward reads the same lines: a P-256 CA key in our chain is
+a `tls-p256-ca` finding, high until 15 March 2027 and critical from then (`CA_KEY_RULES` in
+`src/crypto/steward/policy.ts`). Fixture chains in `test/fixtures/tls-chains/` (made with OpenSSL, throwaway keys)
+test the rule offline: a P-256 root and intermediate fail, one P-256 intermediate under a P-384 root fails, P-384 CAs
+with a P-256 leaf pass with the note, a P-256 leaf alone passes with the note (`test/pq-tls-check.test.ts`).
 
 ### Outbound: the runner to partners
 
@@ -450,7 +510,7 @@ the risk is the classical one:
   (label -2), another algorithm, another size or another key type claiming ML-DSA is refused
   (`src/passkey/mlDsa.ts`). Pure ML-DSA with the empty context, never HashML-DSA (RFC 9964 section 5).
 - **Enrolment asks for it first.** Every page that makes an approval passkey or a security key (Purser Cloud's console,
-  `/try`, the relay's enrolment page) lists `pubKeyCredParams` as ML-DSA-65 (-49), ML-DSA-87 (-50), ML-DSA-44 (-48),
+  `/try`, the relay's enrolment page) lists `pubKeyCredParams` as ML-DSA-87 (-50), ML-DSA-65 (-49), ML-DSA-44 (-48),
   then ES256 (-7) and RS256 (-257). WebAuthn reads the Relying Party's order as its preference, and a platform skips an
   algorithm it does not support, so every device today makes ES256 exactly as before, and the first that supports
   ML-DSA makes an ML-DSA passkey. Where the verifier is ES256 alone (a Purser Cloud sign-in key, the relay's MFA
@@ -752,11 +812,31 @@ identifiers that are not secrets (window ids, MIME boundaries, a time-stamp nonc
 
 ### Crypto agility
 
-The suites a seal may be made or verified under are one list, `ANCHOR_SEAL_ALLOWED_SUITES` in
-`src/config/cryptoAgility.ts`. Removing a suite there disables it everywhere in one reviewed change: a seal under it is
-refused (`suite_disabled`, fail closed, naming the file) and none is made under it. The list can only narrow what the
-code knows: an unknown suite is refused before the list is read. A suite id never changes meaning; a new algorithm or
-parameter set is a new id.
+Since 4 December 2026 there is **one switch for every scheme**, `CRYPTO_ALLOW_LIST` in `src/config/cryptoAgility.ts`,
+by kind: `passkey-alg` (COSE -50, -49, -48, -7, -257), `record-suite` (`ed25519+ml-dsa-65`, `ed25519+ml-dsa-87`,
+`ed25519`: checkpoints, intents, bundles), `anchor-seal-suite` (the seal's suites below,
+`ANCHOR_SEAL_ALLOWED_SUITES`), `sealed-format` (Purser Cloud's sealed values, `v2` and `v1`), `challenge-version` (`v1`,
+and `v0` for approvals made before 1 December 2026) and `tls-group` (`X25519MLKEM768`, what the PQ TLS check counts).
+Every verifier asks it and refuses, fail closed, with a reason naming the switch (`<kind>:<id> is disabled by the
+crypto-agility switch`): passkey enrolment and approval and the execution guard's re-check
+(`src/passkey/webauthn.ts`, `src/passkey/storedSignature.ts`), the checkpoint and intent walk (`scheme_disabled`,
+`src/audit/checkpoint.ts`), Purser's signature on a bundle (`src/proof/bundleNode.ts`), the anchor seal
+(`suite_disabled`), the sealed-value parser (`cloud/src/sealed.ts`) and `scripts/pq-tls-check.ts`. Removing an id
+disables that scheme everywhere in one reviewed change, and none is made under it. The list can only narrow what the
+code knows (`KNOWN_SCHEMES`, held equal to the code by `test/crypto-agility.test.ts`): an unknown id is refused at load,
+by every parser and by every check, so no entry can enable a scheme that does not exist. Two overrides narrow it
+further and never widen it, for a cut-over before the deploy: `PURSER_CRYPTO_DISABLE` (`kind:id,...`) and, in Node,
+`PURSER_CRYPTO_POLICY_FILE` (`{"allow": {kind: [ids]}}`, intersected with the list); a malformed override refuses every
+scheme rather than guess. A suite id never changes meaning; a new algorithm or parameter set is a new id.
+
+**Rehearsed.** `npm run crypto-drill` switches one scheme off at a time in a fresh process (the override, as a deploy
+would set it) and runs `test/crypto-drill.test.ts`, which asks every verifier of every scheme
+(`test/support/cryptoProbes.ts`): the disabled scheme must be refused everywhere, naming the switch, and everything
+else still accepted. On 4 December 2026 ([record](../evidence/crypto-drill-2026-12-04.json)): RS256 passkeys
+(`passkey-alg:-257`) refused at approval and at the execution guard; sealed `v1` values refused at the parser;
+Ed25519-only checkpoints and intents (`record-suite:ed25519`) refused by the walk; raw-hash `v0` approvals refused at
+the re-check; each with every other check still passing (24 of 24 per scenario), 8.7–11.2 s per scenario, process start to report (proving
+the cut-over; the cut-over itself is one deploy).
 
 | If this falls | The full suite | The suite without lattices | What to change |
 |---|---|---|---|
@@ -776,7 +856,7 @@ parameter set is a new id.
 - **Pairing-based SNARKs** (Groth16, KZG commitments): their security rests on discrete logarithms in elliptic-curve
   groups, which FIPS 205 (section 1.2) lists among what large-scale quantum computers would put at risk. Purser's
   proofs are SHA-256 Merkle inclusion proofs and signatures; it adds no pairing assumption.
-- **Not everything is sealed three ways.** The audit checkpoints and manifests stay Ed25519 + ML-DSA-65 (above);
+- **Not everything is sealed three ways.** The audit checkpoints and manifests stay Ed25519 + ML-DSA-65, or ML-DSA-87 where configured (above);
   passkeys stay ES256; the seal covers the anchor and Merkle roots. Nothing here is "quantum-proof".
 
 ### Sources (opened on 4 December 2026)

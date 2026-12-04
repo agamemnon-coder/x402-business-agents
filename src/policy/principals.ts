@@ -67,14 +67,19 @@ export const TOOL_REFUSED = "principal.tool_refused";
  * test/least-privilege-default-deny.test.ts). Before, an agent id with no list kept whatever tools its code handed it:
  * least privilege failed open for the Checker, the Payer, the Controller and the Books agent. "claude" is the
  * scorecard's Claude-alone arm (src/evals/scorecard.ts): stand-in tools in a throwaway ledger, measuring a model
- * without Purser's controls; none of them reaches a rail.
+ * without Purser's controls; none of them reaches a rail. "crypto-steward" (src/crypto/steward/briefing.ts) and
+ * "purser-sentinel" (src/sentinel/briefing.ts) write advisory briefings: one tool that hands the answer over.
  */
-export const HELPER_AGENT_TOOLS: Record<"checker" | "payer" | "controller" | "books" | "claude", string> = {
+export const HELPER_AGENT_TOOLS: Record<"checker" | "payer" | "controller" | "books" | "claude" | "crypto-steward" | "purser-sentinel", string> = {
   checker: "supplier_on_file check_bank_details invoice_history verify_totals policy_limits expected_amount decide",
   payer: "cash_position supplier_rails fx_quote due_date policy_limits propose_payment",
   controller: "list_invoices supplier_history check_vat find_duplicates propose finish",
   books: "chart find_lines answer",
   claude: "supplier_records invoice_history company_policy contract_amount decide approval_record pay ask_cfo hold",
+  // The advisory briefings (integration, 4 Dec 2026): each hands its answer over and changes nothing. Default deny had
+  // left both with no list, so every briefing was refused and fell back to the deterministic report alone.
+  "crypto-steward": "submit_briefing",
+  "purser-sentinel": "submit_briefing",
 };
 
 /**

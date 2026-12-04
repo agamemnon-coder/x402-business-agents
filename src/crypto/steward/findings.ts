@@ -5,7 +5,7 @@
 
 import type { CbomAsset, KeyFact, LibraryFact, StewardFacts, TlsFact } from "./facts.js";
 import {
-  ALGORITHM_RULES, assetId, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, MINIMUMS, NIST_IR_8547, PQ_TARGETS, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE,
+  ALGORITHM_RULES, assetId, CA_KEY_RULES, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, MINIMUMS, NIST_IR_8547, PQ_TARGETS, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE,
   type KeyKind, type OutsideUse,
 } from "./policy.js";
 
@@ -15,13 +15,13 @@ export const SEVERITIES: readonly Severity[] = ["critical", "high", "medium", "l
 export type FindingKind =
   | "classical-asset" | "below-minimum"
   | "classical-key" | "key-over-age" | "key-age-unknown"
-  | "tls-no-mlkem" | "tls-unmeasured"
+  | "tls-no-mlkem" | "tls-unmeasured" | "tls-p256-ca"
   | "library-advisory" | "library-advisory-unknown" | "library-unpinned";
 
 export type ProposalAction =
   | "migrate-algorithm" | "track-outside-party" | "confine-use"
   | "rotate-key" | "measure-key-ages"
-  | "add-pq-tls-host" | "ask-partner-for-ml-kem" | "remeasure-tls"
+  | "add-pq-tls-host" | "ask-partner-for-ml-kem" | "remeasure-tls" | "replace-certificate"
   | "update-library" | "pin-library" | "check-advisories";
 
 export interface Proposal {
@@ -215,7 +215,21 @@ function tlsFindings(tls: readonly TlsFact[], now: Date): Finding[] {
           ? { action: "ask-partner-for-ml-kem", summary: `Ask ${partner} when ${host} will offer ${TLS_RULES.group}`, steps: [`Write to ${partner} (a person)`, "Record the answer beside the measurement; measure again when they say it is on"] }
           : { action: "remeasure-tls", summary: `Find why ${host} no longer negotiates ${TLS_RULES.group}`, steps: ["Check the host's TLS settings at Cloudflare (a person)", "Run npm run pq-tls-check -- --json and commit the line"] },
       });
-    } else if (t.result === "unmeasured" || age > TLS_RULES.maxAgeDays) {
+    }
+    // v2 (4 Dec): an ECDSA P-256 CA key in our own host's chain, which Chrome distrusts from CA_KEY_RULES.p256DistrustFrom.
+    if (!partner && t.ca?.result === "p256-ca") {
+      const left = Math.ceil((Date.parse(CA_KEY_RULES.p256DistrustFrom) - now.getTime()) / DAY);
+      out.push({
+        id: `tls-p256-ca:${host}`, kind: "tls-p256-ca", severity: left <= 0 ? "critical" : "high", subject: host,
+        title: left <= 0
+          ? `${who}: its chain has an ECDSA P-256 CA key, which Chrome no longer trusts (since ${CA_KEY_RULES.p256DistrustFrom.slice(0, 10)}): a full-page interstitial on the approval page`
+          : `${who}: its chain has an ECDSA P-256 CA key; Chrome distrusts it from ${CA_KEY_RULES.p256DistrustFrom.slice(0, 10)} (${left} day(s)) and shows a full-page interstitial`,
+        evidence: [...evidence, ...t.ca.keys.map((k) => `${t.source}: ${k}`), `policy ${POLICY_VERSION}: ${CA_KEY_RULES.document}`],
+        proposal: { action: "replace-certificate", summary: `Get ${host} a certificate from a CA without an ECDSA P-256 key`, steps: ["Ask the host's provider or CA for a chain whose CA keys are P-384 or RSA (a person; for workers.dev that is Cloudflare)", `Run npm run pq-tls-check -- --json ${host} and commit the line under docs/evidence/: it fails while a P-256 CA key is in the chain`] },
+      });
+    }
+    if (t.result === "classical") continue;
+    if (t.result === "unmeasured" || age > TLS_RULES.maxAgeDays) {
       out.push({
         id: `tls-unmeasured:${host}`, kind: "tls-unmeasured", severity: "low", subject: host,
         title: t.result === "unmeasured" ? `${who}: the last check could not measure it` : `${who}: its last measurement is ${age} days old (more than ${TLS_RULES.maxAgeDays})`,

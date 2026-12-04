@@ -341,7 +341,7 @@ describe("enrolment from the phone", () => {
     expect(await json(ok)).toMatchObject({
       challenge: state.enrolment!.challenge, rp: { id: RP }, user: { id: state.enrolment!.user_id, name: "max" },
       authenticatorSelection: { userVerification: "required" }, attestation: "none",
-      // Post-quantum first (ML-DSA-65, -87, -44), then ES256 and RS256: the order is the preference (src/passkey/mlDsa.ts).
+      // Post-quantum first (ML-DSA-87, -65, -44), then ES256 and RS256: the order is the preference (src/passkey/mlDsa.ts).
       pubKeyCredParams: PASSKEY_ALGORITHMS.map((alg) => ({ type: "public-key", alg })), excludeCredentials: [],
     });
     const reg = await post(r, "/api/enrol", { code, credential: { id: "new", rawId: "new", type: "public-key", response: { clientDataJSON: "e30", attestationObject: "AA" }, clientExtensionResults: {} } });

@@ -135,7 +135,8 @@ export async function sealForTenant(tenantId: string, purpose: SealPurpose, plai
     return out;
   } catch (e) {
     if (!(e instanceof EnvelopeError)) throw e;
-    await noteKeyState(tenantId, row, e);
+    // v3 switched off (the crypto-agility switch): nothing is stored, and the company's key is not to blame.
+    if (e.code !== "format_disabled") await noteKeyState(tenantId, row, e);
     throw new CustomerKeyUnavailable(`nothing was stored: ${e.message}`);
   }
 }

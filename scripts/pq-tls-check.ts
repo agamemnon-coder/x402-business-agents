@@ -24,10 +24,27 @@
 // when the hybrid one is refused and the control completes, verified, the host is reachable end to end and offers no
 // ML-KEM. Anything else is "unmeasured", said with why. Informational: the run exits 0 whatever the partners offer
 // (their TLS is theirs), 1 only on a broken invocation.
+//
+// The certificate chain (4 December 2026): Chrome will stop trusting CA keys that are ECDSA P-256 from 15 March 2027 and
+// show a full-page interstitial for a site whose chain has one (https://blog.google/security/keeping-https-connections-safe-in-chrome/,
+// 3 Dec 2026): on our hosts that is the page where the CFO approves with Face ID. Each handshake now reads the chain
+// Node built and verified (the leaf, the intermediates the host served and the root it verified against; a
+// cross-signature is followed to its own issuer) and records every certificate's key type and curve. Own hosts: a CA
+// certificate (any after the leaf) with an ECDSA P-256 key FAILS the run, whatever the key exchange; a P-256 leaf alone
+// passes, with a note (the leaf's own key is not what Chrome distrusts). Partners: recorded, informational.
+//
+// The crypto-agility switch (src/config/cryptoAgility.ts, kind tls-group) says which group counts as post-quantum: a
+// group taken off it is never a pass, and the reason names the switch.
 
+import { X509Certificate } from "node:crypto";
 import { connect as netConnect } from "node:net";
 import { pathToFileURL } from "node:url";
-import { connect as tlsConnect, rootCertificates, type TLSSocket } from "node:tls";
+import { connect as tlsConnect, rootCertificates, type PeerCertificate, type TLSSocket } from "node:tls";
+import type * as Agility from "../src/config/cryptoAgility.js";
+
+// The switch, loaded by its file name: this script also runs under plain node (type stripping, no build), which does not
+// map a ".js" import to its ".ts" file. A type-only import above for its shape.
+const agility = (await import(new URL("../src/config/cryptoAgility.ts", import.meta.url).href)) as typeof Agility;
 
 export const PQ_GROUP = "X25519MLKEM768";
 export const HOSTS = ["kit11.max-31b.workers.dev", "purser-try.max-31b.workers.dev"] as const;
@@ -45,6 +62,71 @@ export const PARTNERS = [
   { host: "rpc-testnet.metalntwx.com", partner: "Alta (formerly Metal)", what: "testnet RPC host (METAL_RPC_URL is a credential and not in the repository; this is the host of its shape in the tests, the path and key are never sent)" },
 ] as const;
 
+/** One certificate of the chain a handshake verified: where it stands, whose it is, and its key. */
+export interface ChainCert {
+  /** 0 is the leaf; every one after it is a CA certificate. */
+  position: number;
+  subject: string;
+  issuer: string;
+  /** "ec", "rsa", "ed25519"... */
+  key: string;
+  /** An EC key's named curve as OpenSSL names it (prime256v1 is P-256, secp384r1 P-384); null otherwise. */
+  curve: string | null;
+  /** An RSA key's modulus length; null otherwise. */
+  bits: number | null;
+}
+
+/** The date from which Chrome distrusts ECDSA P-256 CA keys (Google, 3 Dec 2026). */
+export const P256_CA_DISTRUST = "2027-03-15";
+
+const dn = (s: string) => s.split("\n").filter(Boolean).join(", ");
+
+/** A certificate (DER or PEM) as the chain record names it. */
+export function describeCert(raw: Buffer | string, position: number): ChainCert {
+  const x = new X509Certificate(raw);
+  const d = x.publicKey.asymmetricKeyDetails ?? {};
+  return { position, subject: dn(x.subject), issuer: dn(x.issuer), key: x.publicKey.asymmetricKeyType ?? "unknown", curve: d.namedCurve ?? null, bits: d.modulusLength ?? null };
+}
+
+/** The certificates of a PEM file, in order (a chain as a server sends it, leaf first). */
+export function pemChain(text: string): ChainCert[] {
+  return (text.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? []).map((pem, i) => describeCert(pem, i));
+}
+
+/** The chain Node verified for this connection, leaf first, each certificate once. */
+export function chainOf(sock: TLSSocket): ChainCert[] {
+  const out: ChainCert[] = [];
+  const seen = new Set<string>();
+  let c: PeerCertificate | undefined = sock.getPeerCertificate(true);
+  while (c && c.raw && !seen.has(c.fingerprint256)) {
+    seen.add(c.fingerprint256);
+    try { out.push(describeCert(c.raw, out.length)); } catch { break; }
+    c = (c as PeerCertificate & { issuerCertificate?: PeerCertificate }).issuerCertificate;
+  }
+  return out;
+}
+
+export const isP256 = (c: Pick<ChainCert, "key" | "curve">): boolean => c.key === "ec" && (c.curve === "prime256v1" || c.curve === "secp256r1" || c.curve === "P-256");
+const keyWords = (c: ChainCert) => (c.key === "ec" ? `EC ${c.curve === "prime256v1" ? "P-256" : c.curve === "secp384r1" ? "P-384" : c.curve === "secp521r1" ? "P-521" : c.curve ?? "?"}` : c.key === "rsa" ? `RSA ${c.bits ?? "?"}` : c.key);
+
+export type CaResult = "ok" | "p256-ca" | "unmeasured";
+
+/**
+ * Whether a chain has an ECDSA P-256 CA key (any certificate after the leaf): Chrome distrusts them from 15 March 2027.
+ * A P-256 leaf alone passes, with a note.
+ */
+export function caVerdict(chain: ChainCert[]): { result: CaResult; why: string; note: string | null; keys: string[] } {
+  const keys = chain.map((c) => `${c.position === 0 ? "leaf" : "CA"} ${c.subject.replace(/^.*CN=/, "")}: ${keyWords(c)}`);
+  if (!chain.length) return { result: "unmeasured", why: "no certificate chain was read", note: null, keys };
+  const leaf = chain[0]!;
+  const note = isP256(leaf) ? `the leaf's own key is ECDSA P-256: Chrome's distrust from ${P256_CA_DISTRUST} is of CA keys, so this passes (Google also asks sites to move their own keys off P-256)` : null;
+  const bad = chain.slice(1).filter(isP256);
+  if (bad.length) {
+    return { result: "p256-ca", note, keys, why: `CA key(s) ECDSA P-256 in the chain: ${bad.map((c) => c.subject).join("; ")}. Chrome distrusts P-256 CA keys from ${P256_CA_DISTRUST} and shows a full-page interstitial: get a certificate from a CA without one` };
+  }
+  return { result: "ok", note, keys, why: chain.length > 1 ? `no ECDSA P-256 CA key: ${keys.slice(1).join("; ")}` : "only the leaf was seen: no CA key to judge" };
+}
+
 export interface HostProbe {
   host: string;
   /** Whether the TLS connection went to the host itself (false: through an HTTPS proxy's CONNECT tunnel). */
@@ -59,6 +141,8 @@ export interface HostProbe {
   /** Cloudflare's /cdn-cgi/trace over the same connection, key by key. */
   trace: Record<string, string>;
   error: string | null;
+  /** The chain the handshake verified, leaf first (empty when none was read). */
+  chain?: ChainCert[];
 }
 
 export type Result = "pq-hybrid" | "classical" | "unmeasured";
@@ -81,6 +165,8 @@ export function verdict(p: HostProbe): { result: Result; why: string } {
   }
   if (p.handshake === "refused") return { result: "classical", why: `the host refused a handshake offering ${PQ_GROUP} alone (${p.error ?? "no shared group"})` };
   if (p.trace.kex !== PQ_GROUP) return { result: "classical", why: `the handshake completed, but Cloudflare's trace says kex=${p.trace.kex ?? "(none)"}` };
+  const off = agility.cryptoRefusal("tls-group", PQ_GROUP);
+  if (off) return { result: "classical", why: `${PQ_GROUP} was negotiated, but ${off}` };
   return { result: "pq-hybrid", why: `${p.protocol ?? "TLS"} with ${PQ_GROUP} offered alone, certificate by ${p.issuer ?? "?"} verified against Node's root store${p.direct ? "" : " (through an HTTPS proxy's CONNECT tunnel, end to end)"}, and Cloudflare's trace says kex=${PQ_GROUP}` };
 }
 
@@ -139,7 +225,7 @@ export async function probe(host: string, timeoutMs = 15_000): Promise<HostProbe
     sock.once("secureConnect", () => {
       const cert = sock.getPeerCertificate();
       const issuer = cert && cert.issuer ? `${String(cert.issuer.O ?? "")} / ${String(cert.issuer.CN ?? "")}` : null;
-      const at = { ...base, handshake: "ok" as const, verified: sock.authorized, issuer, protocol: sock.getProtocol(), error: sock.authorized ? null : String(sock.authorizationError) };
+      const at = { ...base, handshake: "ok" as const, verified: sock.authorized, issuer, protocol: sock.getProtocol(), error: sock.authorized ? null : String(sock.authorizationError), chain: chainOf(sock) };
       let body = "";
       sock.on("data", (d: Buffer) => { body += d.toString("utf8"); });
       sock.once("end", () => done({ ...at, trace: parseTrace(body.split("\r\n\r\n").slice(1).join("\r\n\r\n")) }));
@@ -159,6 +245,8 @@ export interface Handshake {
   /** The group Node reports (classical groups only: it reports nothing for X25519MLKEM768). */
   group: string | null;
   error: string | null;
+  /** The chain the handshake verified, leaf first (informational for a partner). */
+  chain?: ChainCert[];
 }
 
 export interface PartnerProbe {
@@ -180,6 +268,8 @@ export function partnerVerdict(p: Pick<PartnerProbe, "pq" | "control" | "direct"
   const via = p.direct ? "" : " (through an HTTPS proxy's CONNECT tunnel, end to end)";
   if (p.pq.handshake === "ok") {
     if (!p.pq.verified) return { result: "unmeasured", why: `the certificate (${p.pq.issuer ?? "no issuer"}) did not verify against Node's root store${p.direct ? "" : ": a proxy re-terminates TLS"}, so the handshake measured is not the host's` };
+    const off = agility.cryptoRefusal("tls-group", PQ_GROUP);
+    if (off) return { result: "classical", why: `completed offering ${PQ_GROUP} alone, but ${off}` };
     return { result: "pq-hybrid", why: `${p.pq.protocol ?? "TLS"} completed offering ${PQ_GROUP} alone, certificate by ${p.pq.issuer ?? "?"} verified against Node's root store${via}` };
   }
   if (p.pq.handshake === "error") return { result: "unmeasured", why: `the connection failed: ${p.pq.error ?? "unknown"}` };
@@ -216,7 +306,7 @@ export async function handshake(host: string, groups: string, timeoutMs = 15_000
       const cert = s.getPeerCertificate();
       const issuer = cert && cert.issuer ? `${String(cert.issuer.O ?? "")} / ${String(cert.issuer.CN ?? "")}` : null;
       const info = s.getEphemeralKeyInfo() as { name?: string } | null;
-      done({ ...base, handshake: "ok", verified: s.authorized, issuer, protocol: s.getProtocol(), group: info?.name ?? null, error: s.authorized ? null : String(s.authorizationError) });
+      done({ ...base, handshake: "ok", verified: s.authorized, issuer, protocol: s.getProtocol(), group: info?.name ?? null, error: s.authorized ? null : String(s.authorizationError), chain: chainOf(s) });
     });
   });
 }
@@ -238,9 +328,11 @@ async function partners(argv: string[]): Promise<void> {
   for (const p of PARTNERS) {
     const probe = await probePartner(p);
     const v = partnerVerdict(probe);
-    results.push({ ...probe, ...v });
-    if (json) console.log(JSON.stringify({ at, ...probe, ...v }));
-    else console.log(`${v.result.padEnd(10)} ${p.host} (${p.partner}): ${v.why}`);
+    // The chain's CA keys, informational for a partner (Node, not Chrome, talks to them; their certificates are theirs).
+    const ca = caVerdict(probe.pq.chain?.length ? probe.pq.chain : probe.control.chain ?? []);
+    results.push({ ...probe, ...v, ca });
+    if (json) console.log(JSON.stringify({ at, ...probe, ...v, ca }));
+    else console.log(`${v.result.padEnd(10)} ${p.host} (${p.partner}): ${v.why}; chain ${ca.keys.join(", ") || "not read"}`);
   }
   if (!json) console.log(`[${at}; Node ${process.versions.node}, OpenSSL ${process.versions.openssl}${results[0]?.direct === false ? "; via an HTTPS proxy's CONNECT tunnel" : ""}; informational: a partner without ML-KEM does not fail the run]`);
   if (out) {
@@ -248,7 +340,7 @@ async function partners(argv: string[]): Promise<void> {
     const record = {
       what: "Post-quantum key exchange offered by the partner hosts Purser's runner calls (npm run pq-tls-partners, scripts/pq-tls-check.ts)",
       at, node: process.versions.node, openssl: process.versions.openssl,
-      method: `two TLS 1.3 handshakes per host, nothing sent over either: one offering ${PQ_GROUP} alone, one (the control) offering ${CLASSICAL_GROUPS} alone; certificates verified against Node's root store only`,
+      method: `two TLS 1.3 handshakes per host, nothing sent over either: one offering ${PQ_GROUP} alone, one (the control) offering ${CLASSICAL_GROUPS} alone; certificates verified against Node's root store only; each chain's key types recorded (ca), informational`,
       via: results[0]?.direct === false ? "an HTTPS proxy's CONNECT tunnel (a byte pipe: a certificate that verifies against the public roots shows the handshake is the host's own)" : "direct",
       results,
     };
@@ -267,9 +359,16 @@ async function main(argv: string[]): Promise<void> {
   for (const host of hosts.length ? hosts : HOSTS) {
     const p = await probe(host);
     const v = verdict(p);
-    if (v.result === "classical" || (v.result === "unmeasured" && !allowUnmeasured)) failed = true;
-    if (json) console.log(JSON.stringify({ at, ...p, ...v, node: process.versions.node, openssl: process.versions.openssl }));
-    else console.log(`${v.result.padEnd(10)} ${host}: ${v.why}  [${at}; Node ${process.versions.node}, OpenSSL ${process.versions.openssl}${p.direct ? "" : "; via an HTTPS proxy's CONNECT tunnel"}${p.trace.colo ? `; Cloudflare colo ${p.trace.colo}` : ""}]`);
+    // The chain (4 Dec): a P-256 CA key fails our host whatever its key exchange; a chain not read follows the verdict.
+    const ca = p.handshake === "ok" && p.verified ? caVerdict(p.chain ?? []) : { result: "unmeasured" as const, why: "no verified handshake, so no chain", note: null, keys: [] };
+    if (v.result === "classical" || (v.result === "unmeasured" && !allowUnmeasured) || ca.result === "p256-ca" || (ca.result === "unmeasured" && v.result === "pq-hybrid")) failed = true;
+    // The record leaves out the trace's ip (this client's own address, as Cloudflare saw it): nothing about the host.
+    const trace = Object.fromEntries(Object.entries(p.trace).filter(([k]) => k !== "ip"));
+    if (json) console.log(JSON.stringify({ at, ...p, trace, ...v, ca, node: process.versions.node, openssl: process.versions.openssl }));
+    else {
+      console.log(`${v.result.padEnd(10)} ${host}: ${v.why}  [${at}; Node ${process.versions.node}, OpenSSL ${process.versions.openssl}${p.direct ? "" : "; via an HTTPS proxy's CONNECT tunnel"}${p.trace.colo ? `; Cloudflare colo ${p.trace.colo}` : ""}]`);
+      console.log(`${(ca.result === "ok" ? "ca-ok" : ca.result).padEnd(10)} ${host}: ${ca.why}${ca.note ? ` (note: ${ca.note})` : ""}`);
+    }
   }
   process.exit(failed ? 1 : 0);
 }

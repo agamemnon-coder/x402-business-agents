@@ -1,0 +1,184 @@
+{
+  "what": "ML-DSA CPU per money row (its intent and the checkpoint after it, each signed and verified) at ML-DSA-65 and ML-DSA-87, through src/audit/checkpoint.ts (npm run pq-cost, scripts/pq-cost.ts)",
+  "at": "2026-12-04T08:42:43.124Z",
+  "node": "22.23.5",
+  "platform": "linux x64",
+  "method": "interleaved batches, CPU time from process.cpuUsage per batch divided by the rows in it (wall time beside it); each row a distinct message",
+  "rule": "ML-DSA-87 is the default for new chains when the median of the rounds' median CPU per money row is under 25 ms",
+  "cores": 4,
+  "loadAverage": [
+    39.12,
+    39.82,
+    32.67
+  ],
+  "rounds": [
+    [
+      {
+        "level": 65,
+        "cpuMsPerRow": {
+          "median": 20.88,
+          "min": 17.15,
+          "max": 27.21
+        },
+        "wallMsPerRow": {
+          "median": 80.91,
+          "min": 52.08,
+          "max": 95.68
+        },
+        "intentLineBytes": 7416,
+        "checkpointLineBytes": 7491
+      },
+      {
+        "level": 87,
+        "cpuMsPerRow": {
+          "median": 24.96,
+          "min": 21.02,
+          "max": 31.33
+        },
+        "wallMsPerRow": {
+          "median": 90.38,
+          "min": 68.69,
+          "max": 121.77
+        },
+        "intentLineBytes": 10027,
+        "checkpointLineBytes": 10102
+      }
+    ],
+    [
+      {
+        "level": 65,
+        "cpuMsPerRow": {
+          "median": 21.02,
+          "min": 17.89,
+          "max": 24.97
+        },
+        "wallMsPerRow": {
+          "median": 64.64,
+          "min": 53.21,
+          "max": 90.91
+        },
+        "intentLineBytes": 7416,
+        "checkpointLineBytes": 7491
+      },
+      {
+        "level": 87,
+        "cpuMsPerRow": {
+          "median": 25.74,
+          "min": 21.78,
+          "max": 35.27
+        },
+        "wallMsPerRow": {
+          "median": 81.62,
+          "min": 62.66,
+          "max": 135.63
+        },
+        "intentLineBytes": 10027,
+        "checkpointLineBytes": 10102
+      }
+    ],
+    [
+      {
+        "level": 65,
+        "cpuMsPerRow": {
+          "median": 20.06,
+          "min": 14.34,
+          "max": 23.81
+        },
+        "wallMsPerRow": {
+          "median": 63.91,
+          "min": 42.34,
+          "max": 79.86
+        },
+        "intentLineBytes": 7416,
+        "checkpointLineBytes": 7491
+      },
+      {
+        "level": 87,
+        "cpuMsPerRow": {
+          "median": 24.52,
+          "min": 22.21,
+          "max": 30.04
+        },
+        "wallMsPerRow": {
+          "median": 82.33,
+          "min": 70.49,
+          "max": 92.75
+        },
+        "intentLineBytes": 10027,
+        "checkpointLineBytes": 10102
+      }
+    ],
+    [
+      {
+        "level": 65,
+        "cpuMsPerRow": {
+          "median": 18.36,
+          "min": 16.64,
+          "max": 22.77
+        },
+        "wallMsPerRow": {
+          "median": 55.49,
+          "min": 40.74,
+          "max": 73.58
+        },
+        "intentLineBytes": 7416,
+        "checkpointLineBytes": 7491
+      },
+      {
+        "level": 87,
+        "cpuMsPerRow": {
+          "median": 26.17,
+          "min": 21,
+          "max": 30.33
+        },
+        "wallMsPerRow": {
+          "median": 83.49,
+          "min": 58.11,
+          "max": 97.21
+        },
+        "intentLineBytes": 10027,
+        "checkpointLineBytes": 10102
+      }
+    ],
+    [
+      {
+        "level": 65,
+        "cpuMsPerRow": {
+          "median": 18.96,
+          "min": 16.12,
+          "max": 22.27
+        },
+        "wallMsPerRow": {
+          "median": 58.77,
+          "min": 47.59,
+          "max": 75.46
+        },
+        "intentLineBytes": 7416,
+        "checkpointLineBytes": 7491
+      },
+      {
+        "level": 87,
+        "cpuMsPerRow": {
+          "median": 25.56,
+          "min": 22.19,
+          "max": 31.69
+        },
+        "wallMsPerRow": {
+          "median": 85.97,
+          "min": 70.87,
+          "max": 95.08
+        },
+        "intentLineBytes": 10027,
+        "checkpointLineBytes": 10102
+      }
+    ]
+  ],
+  "decision": {
+    "cpuMsPerRow": {
+      "65": 20.06,
+      "87": 25.56
+    },
+    "default87": false,
+    "why": "ML-DSA-87 costs 25.56 ms of CPU per money row (median of 5 rounds' medians; ML-DSA-65 20.06 ms, 1.27x), not under the 25 ms budget: ML-DSA-65 stays the default"
+  }
+}

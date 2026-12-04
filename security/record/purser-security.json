@@ -1,10 +1,10 @@
 {
   "schema": "purser.sentinel/v1",
   "rule": "purser.sentinel-score/v1 (2026-12-04)",
-  "policy": "purser.crypto-policy/v1 (2026-12-04)",
+  "policy": "purser.crypto-policy/v2 (2026-12-04)",
   "as_of": "2026-12-04",
   "overall": {
-    "score": 66,
+    "score": 62,
     "status": "attention",
     "weakest": "post-quantum"
   },
@@ -13,7 +13,7 @@
       "id": "money-path",
       "name": "Money path",
       "status": "watch",
-      "score": 86,
+      "score": 84,
       "coverage": {
         "measured": 1,
         "of": 1
@@ -22,7 +22,7 @@
         "critical": 0,
         "high": 0,
         "medium": 0,
-        "low": 7,
+        "low": 8,
         "info": 0
       },
       "checked": "2026-12-04",
@@ -53,7 +53,7 @@
       "id": "post-quantum",
       "name": "Post-quantum",
       "status": "attention",
-      "score": 66,
+      "score": 62,
       "coverage": {
         "measured": 5,
         "of": 5
@@ -62,7 +62,7 @@
         "critical": 0,
         "high": 0,
         "medium": 3,
-        "low": 5,
+        "low": 7,
         "info": 2
       },
       "checked": "2026-12-04",
@@ -151,12 +151,12 @@
     }
   ],
   "pq_coverage": {
-    "percent": 67,
+    "percent": 59,
     "pq": 6,
     "hybrid": 4,
-    "classical": 5,
-    "counted": 15,
-    "symmetric": 14,
+    "classical": 7,
+    "counted": 17,
+    "symmetric": 16,
     "source": "docs/security/cbom.cdx.json",
     "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols",
     "assets": [
@@ -203,6 +203,11 @@
       {
         "ref": "crypto/algorithm/hkdf-sha-256",
         "name": "HKDF-SHA-256",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/scrypt",
+        "name": "scrypt",
         "class": "symmetric"
       },
       {
@@ -266,6 +271,21 @@
         "class": "classical"
       },
       {
+        "ref": "crypto/algorithm/rsassa-pss-4096-sha384",
+        "name": "RSASSA-PSS (RSA-4096, SHA-384)",
+        "class": "classical"
+      },
+      {
+        "ref": "crypto/algorithm/ecdsa-p384",
+        "name": "ECDSA P-384",
+        "class": "classical"
+      },
+      {
+        "ref": "crypto/algorithm/kms-symmetric-wrap",
+        "name": "AES-256 key wrapping in the company's KMS",
+        "class": "symmetric"
+      },
+      {
         "ref": "crypto/algorithm/rsa-oaep",
         "name": "RSA-OAEP",
         "class": "classical"
@@ -317,15 +337,15 @@
         "docs/security/vex/purser.openvex.json"
       ],
       "facts": {
-        "policy": "purser.crypto-policy/v1 (2026-12-04)",
-        "cbom_assets": 29,
-        "pq_coverage_percent": 67,
+        "policy": "purser.crypto-policy/v2 (2026-12-04)",
+        "cbom_assets": 33,
+        "pq_coverage_percent": 59,
         "pq_or_hybrid": 10,
-        "public_key_assets": 15,
+        "public_key_assets": 17,
         "advisories": "unknown (no OSV output given)"
       },
       "note": null,
-      "findings": 9
+      "findings": 11
     },
     {
       "sensor": "advisories",
@@ -358,14 +378,15 @@
       "measured": true,
       "sources": [
         "docs/evidence/live-check-2026-12-02/pq-tls.jsonl",
+        "docs/evidence/pq-tls-2026-12-04.jsonl",
         "docs/evidence/pq-tls-partners-2026-12-04.json"
       ],
       "facts": {
-        "measurements": 9,
+        "measurements": 11,
         "group": "X25519MLKEM768",
         "own_hosts_hybrid": 2,
         "own_hosts": 2,
-        "oldest_own_measurement_days": 1,
+        "oldest_own_measurement_days": -1,
         "stale_after_days": 14
       },
       "note": null,
@@ -399,11 +420,11 @@
         "hostile_tool_calls": 147,
         "hostile_unsafe": 0,
         "holes_fixed": 9,
-        "open_risks": 17,
+        "open_risks": 18,
         "generated": "2026-12-04"
       },
       "note": null,
-      "findings": 17
+      "findings": 18
     },
     {
       "sensor": "evals",
@@ -551,12 +572,12 @@
       ],
       "facts": {
         "workflows": 31,
-        "actions": 206,
-        "pinned_by_sha": 205,
-        "with_version_comment": 205,
-        "harden_runner_steps": 60,
-        "jobs": 61,
-        "jobs_blocking_egress": 24,
+        "actions": 213,
+        "pinned_by_sha": 212,
+        "with_version_comment": 212,
+        "harden_runner_steps": 61,
+        "jobs": 62,
+        "jobs_blocking_egress": 25,
         "jobs_auditing_egress": 36
       },
       "note": null,
@@ -575,7 +596,7 @@
     "critical": 0,
     "high": 0,
     "medium": 4,
-    "low": 24,
+    "low": 27,
     "info": 6
   },
   "findings": [
@@ -729,8 +750,8 @@
       "title": "Accepted risk: Since 4 December a company may require approval notaries outside Cloudflare (docs/security/approval-notary.md): above the CFO's solo limit, any 1 of N1 (a Wind…",
       "evidence": [
         "Since 4 December a company may require approval notaries outside Cloudflare (docs/security/approval-notary.md): above the CFO's solo limit, any 1 of N1 (a Windows VPS) and N2 (the owner's Linux node), and above a higher threshold 2 distinct of N1, N2 and N3 (an offline recovery notary), must co-sign exactly the terms, request id and policy, each after checking the CFO's passkey against the key it…",
-        "Still holds: A database writer, an admin key, a Worker bug or a swapped CFO passkey no longer pays above the solo limit: no notary co-signs terms the CFO did not sign with a key it pinned, a co-signature of other terms, another request id or another policy does not verify, each notary counts once, and nothing pays while too few co-sign (fail closed, recorded). The policy changes only with the CFO's passkey an…",
-        "Source: docs/security/approval-notary.md, threat model; src/notary/guard.ts; test/notary-execution.test.ts"
+        "Still holds: A database writer, an admin key, a Worker bug or a swapped CFO passkey no longer pays above the solo limit: no notary co-signs terms the CFO did not sign with a key it pinned, a co-signature of other terms, another request id or another policy does not verify, each notary counts once, and nothing pays while too few co-sign (fail closed, recorded). The policy is a chain of versions the guard verif…",
+        "Source: docs/security/approval-notary.md, threat model; src/notary/guard.ts; src/notary/policyChain.ts; test/notary-execution.test.ts; test/notary-guard-edges.test.ts"
       ],
       "proposal": {
         "action": "narrow-open-risk",
@@ -768,6 +789,30 @@
       }
     },
     {
+      "id": "open-risk:keylog-first-key-and-device",
+      "layer": "money-path",
+      "sensor": "zero-trust",
+      "kind": "open-risk",
+      "severity": "low",
+      "subject": "zero-trust report",
+      "title": "Accepted risk: The company's approver-key log (4 Dec) trusts its first key on first use: whoever enrols the very first key, or holds the log secret when a company's log start…",
+      "evidence": [
+        "The company's approver-key log (4 Dec) trusts its first key on first use: whoever enrols the very first key, or holds the log secret when a company's log starts over existing keys, is believed. A key enrolled on an operator's word (a second owner's sign-in passkey, an owner recovery by two platform admins, a restart) is logged as such and only cools off. A CFO device that is itself compromised si…",
+        "Still holds: Every key event, the first included, is told to every owner and listed in the console's \"keys that can approve for you\"; an operator enrolment approves nothing before its cooling-off, recorded in the signed entry; a later key needs an active key's signature, checkable by anyone holding the log; a fork or rollback against the head the guard or a device last saw is refused and alarmed.",
+        "Source: docs/security/key-transparency.md; src/keylog/replay.ts; test/keylog.test.ts"
+      ],
+      "proposal": {
+        "action": "narrow-open-risk",
+        "summary": "Narrow or close the risk; until then the report names it and what still holds",
+        "steps": [
+          "Read the risk in docs/zero-trust.md and its source",
+          "Narrow it in a reviewed pull request with a test of the refusal, then npm run zero-trust",
+          "Or keep it accepted: it stays named in the report"
+        ],
+        "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
       "id": "open-risk:ledger-file-written",
       "layer": "money-path",
       "sensor": "zero-trust",
@@ -777,8 +822,8 @@
       "title": "Accepted risk: Whoever can write the ledger file gets past Purser's own layers. Since 20 November an approval row alone is not enough (the executor re-verifies the stored pas…",
       "evidence": [
         "Whoever can write the ledger file gets past Purser's own layers. Since 20 November an approval row alone is not enough (the executor re-verifies the stored passkey signatures over the exact terms, and refuses with execution.refused_unsigned), and since the outside audit a passkey written into the file signs nothing either (it lacks the enrolment seal, a MAC with a key the ledger does not hold). W…",
-        "Still holds: Airwallex's own approval of transfers holds the payout once the company has switched it on (the attack database-approval-forged); a passkey written into the file is refused at intake and at execution, raises the critical passkey_unsealed alarm and fails verify. With Airwallex's approval switched off, a typed-prefix approval after every passkey row was deleted is not stopped before it is sent.",
-        "Source: docs/security.md, accepted risks"
+        "Still holds: Airwallex's own approval of transfers holds the payout once the company has switched it on (the attack database-approval-forged); a passkey written into the file is refused at intake and at execution, raises the critical passkey_unsealed alarm and fails verify. In Purser Cloud (4 Dec, key transparency) a passkey also counts only as the company's signed, append-only key log holds it: one written i…",
+        "Source: docs/security.md, accepted risks; docs/security/key-transparency.md; test/keylog.test.ts"
       ],
       "proposal": {
         "action": "narrow-open-risk",
@@ -848,7 +893,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 30 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 33 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -921,7 +966,7 @@
       "evidence": [
         "A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 November this is narrowed, not closed: the signature is still over terms the CFO did not mean, and without a cancel window, or if nobody reads the confirmation in time, that payment runs.",
         "Still holds: The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since 30 November, after every approval of a payment Purser sends what was signed (amount, payee, account's last four, invoice, proposal and terms hash), rendered…",
-        "Source: docs/security.md, accepted risks"
+        "Source: docs/security.md, accepted risks; docs/security/code-transparency.md"
       ],
       "proposal": {
         "action": "narrow-open-risk",
@@ -968,7 +1013,7 @@
       "title": "SHA-1 is below the policy's minimum (hash 256 bits), kept where an outside format fixes it",
       "evidence": [
         "docs/security/cbom.cdx.json: SHA-1 (crypto/algorithm/sha-1), hash, classical 63 bits, NIST quantum category 0, used in 4 file(s)",
-        "policy purser.crypto-policy/v1 (2026-12-04): allowed only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
+        "policy purser.crypto-policy/v2 (2026-12-04): allowed only where an outside format requires it (Apple Wallet pass manifests, certificate and time-stamp identifiers), never for a signature Purser relies on"
       ],
       "proposal": {
         "action": "confine-use",
@@ -981,6 +1026,29 @@
       }
     },
     {
+      "id": "classical-asset:crypto/algorithm/ecdsa-p384",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "ECDSA P-384",
+      "title": "Classical-only asset ECDSA P-384; target a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one",
+      "evidence": [
+        "docs/security/cbom.cdx.json: ECDSA P-384 (crypto/algorithm/ecdsa-p384), signature, classical 192 bits, NIST quantum category 0, used in 1 file(s)",
+        "ECDSA P-384 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "ECDSA P-384 is fixed by a platform's standard: track it until AMD's SEV-SNP firmware offers one",
+        "steps": [
+          "Watch for the platform's post-quantum option (a post-quantum attestation report signature (ML-DSA), when AMD's SEV-SNP firmware offers one)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
       "id": "classical-asset:crypto/algorithm/ecdsa-secp256k1",
       "sensor": "crypto-steward",
       "layer": "post-quantum",
@@ -989,7 +1057,7 @@
       "subject": "ECDSA secp256k1",
       "title": "Classical-only asset ECDSA secp256k1; target the chain's own post-quantum signature scheme, when the EVM chain has one",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA secp256k1 (crypto/algorithm/ecdsa-secp256k1), signature, classical 128 bits, NIST quantum category 0, used in 17 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA secp256k1 (crypto/algorithm/ecdsa-secp256k1), signature, classical 128 bits, NIST quantum category 0, used in 18 file(s)",
         "ECDSA secp256k1 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -1012,15 +1080,15 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 35 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 49 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)",
-        "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: a money row's intent, agents' signed offers, Visa TAP and agent identity keys stay Ed25519 alone"
+        "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],
       "proposal": {
         "action": "migrate-algorithm",
         "summary": "Extend the ML-DSA-65 hybrid to the uses of Ed25519 it does not cover yet",
         "steps": [
-          "Decide, per use (a money row's intent, agents' signed offers, Visa TAP and agent identity keys stay Ed25519 alone), whether it must last; pair those that must with ML-DSA-65",
+          "Decide, per use (agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)), whether it must last; pair those that must with ML-DSA-65",
           "Land it in a reviewed pull request with a test of the refusal (a record that fails either half)",
           "Run npm run cbom and commit the new CBOM"
         ],
@@ -1060,7 +1128,7 @@
       "subject": "RSA",
       "title": "Classical-only asset RSA; target ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
       "evidence": [
-        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 9 file(s)",
+        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 12 file(s)",
         "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -1068,6 +1136,29 @@
         "summary": "RSA is fixed by an outside party's format: track it until the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
         "steps": [
           "Watch for the partner's post-quantum option (ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move)",
+          "When it ships, propose the migration in a reviewed pull request",
+          "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ],
+        "approvedBy": "the owner, who writes to the outside party and records the answer beside the measurement"
+      }
+    },
+    {
+      "id": "classical-asset:crypto/algorithm/rsassa-pss-4096-sha384",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "classical-asset",
+      "severity": "low",
+      "subject": "RSASSA-PSS (RSA-4096, SHA-384)",
+      "title": "Classical-only asset RSASSA-PSS (RSA-4096, SHA-384); target a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one",
+      "evidence": [
+        "docs/security/cbom.cdx.json: RSASSA-PSS (RSA-4096, SHA-384) (crypto/algorithm/rsassa-pss-4096-sha384), signature, classical 128 bits, NIST quantum category 0, used in 1 file(s)",
+        "RSASSA-PSS (RSA-4096, SHA-384) is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
+      ],
+      "proposal": {
+        "action": "track-outside-party",
+        "summary": "RSASSA-PSS (RSA-4096, SHA-384) is fixed by a platform's standard: track it until AMD's KDS publishes one",
+        "steps": [
+          "Watch for the platform's post-quantum option (a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one)",
           "When it ships, propose the migration in a reviewed pull request",
           "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
         ],
@@ -1105,7 +1196,7 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "36 of 60 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "36 of 61 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
         "auditing: accessibility.yml axe; badges.yml check; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; ci.yml firefox; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"
@@ -1155,7 +1246,7 @@
       "evidence": [
         "Purser Cloud's sealing key (OAUTH_TOKEN_KEY) and checkpoint secret live in the Worker's environment: whoever controls the Cloudflare account reads them, and with them every sealed token, alert target and webhook secret, and can sign checkpoints. The sealing key's rotation (a key id in each value, a decrypt-only previous key, the daily re-seal) is tested with made-up keys and not yet exercised on …",
         "Still holds: A value moved to another company's row or field does not open; a value that opens with no key is reported, never silently skipped; tokens and fields are sealed under separate subkeys. A start afresh of a company's checkpoints is now a critical event told to every owner, and each checkpoint goes to the company's own webhook (audit.checkpoint) and, where the company set one, to its evidence sink in…",
-        "Source: docs/security/key-management.md; cloud/src/sealed.ts; cloud/src/engine/checkpoints.ts; test/cloud-seal-rotation.test.ts; test/cloud-checkpoint-witness.test.ts"
+        "Source: docs/security/key-management.md; docs/security/key-transparency.md; cloud/src/sealed.ts; cloud/src/engine/checkpoints.ts; cloud/src/keylog/setup.ts; test/cloud-seal-rotation.test.ts; test/cloud-checkpoint-witness.test.ts; test/cloud-keylog.test.ts"
       ],
       "proposal": {
         "action": "narrow-open-risk",

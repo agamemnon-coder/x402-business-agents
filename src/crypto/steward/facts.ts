@@ -50,6 +50,8 @@ export interface TlsFact {
   at: string;
   result: "pq-hybrid" | "classical" | "unmeasured";
   source: string;
+  /** The chain's CA keys as npm run pq-tls-check recorded them (since 4 Dec), when it did. */
+  ca?: { result: "ok" | "p256-ca" | "unmeasured"; keys: string[] };
 }
 
 export interface LibraryFact {
@@ -115,7 +117,8 @@ export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom
 
 // --- TLS measurements ------------------------------------------------------------------------------------------------
 
-const TlsLine = z.object({ at: z.iso.datetime(), host: z.string().regex(/^[a-z0-9.-]+$/), result: z.enum(["pq-hybrid", "classical", "unmeasured"]) });
+const TlsCa = z.object({ result: z.enum(["ok", "p256-ca", "unmeasured"]), keys: z.array(z.string().max(300)).max(16) });
+const TlsLine = z.object({ at: z.iso.datetime(), host: z.string().regex(/^[a-z0-9.-]+$/), result: z.enum(["pq-hybrid", "classical", "unmeasured"]), ca: TlsCa.optional() });
 const TlsPartnerRecord = z.object({
   at: z.iso.datetime(),
   results: z.array(z.object({ host: z.string().regex(/^[a-z0-9.-]+$/), result: z.enum(["pq-hybrid", "classical", "unmeasured"]) })),
@@ -138,7 +141,7 @@ export function readTlsEvidence(root: string): TlsFact[] {
       let raw: unknown;
       try { raw = JSON.parse(line); } catch { continue; }
       const p = TlsLine.safeParse(raw);
-      if (p.success) out.push({ host: p.data.host, at: p.data.at, result: p.data.result, source: rel(root, f) });
+      if (p.success) out.push({ host: p.data.host, at: p.data.at, result: p.data.result, source: rel(root, f), ...(p.data.ca ? { ca: { result: p.data.ca.result, keys: p.data.ca.keys } } : {}) });
     }
   }
   // The partner check's record (npm run pq-tls-partners): one file, its time at the top and one result per host.

@@ -1,0 +1,75 @@
+{
+  "what": "The crypto-agility switch rehearsed: each scheme switched off in a fresh process (PURSER_CRYPTO_DISABLE), every verifier asked (npm run crypto-drill, scripts/crypto-drill.ts, test/crypto-drill.test.ts)",
+  "at": "2026-12-04T08:56:48.695Z",
+  "node": "22.23.5",
+  "switch": "src/config/cryptoAgility.ts",
+  "method": "for each scenario, test/crypto-drill.test.ts run by vitest with PURSER_CRYPTO_DISABLE=<scheme>; elapsed is the whole run, process start to report (what proving the cut-over takes, not what the cut-over itself takes: that is one deploy of the changed list)",
+  "scenarios": [
+    {
+      "disable": "passkey-alg:-257",
+      "why": "RS256 passkeys (some Windows Hello keys): the weakest classical passkey algorithm Purser accepts",
+      "elapsedMs": 10501,
+      "passed": true,
+      "tests": {
+        "total": 24,
+        "passed": 24,
+        "failed": 0
+      },
+      "refused": [
+        "passkey-alg:-257 at src/passkey/storedSignature.ts (the execution guard's re-check), naming the switch",
+        "passkey-alg:-257 at src/passkey/webauthn.ts (approval), naming the switch"
+      ],
+      "stillAccepted": 22,
+      "failures": []
+    },
+    {
+      "disable": "sealed-format:v1",
+      "why": "sealed values in the v1 format (the raw Worker secret as the AES key, no key id), written before 30 Nov 2026",
+      "elapsedMs": 10852,
+      "passed": true,
+      "tests": {
+        "total": 24,
+        "passed": 24,
+        "failed": 0
+      },
+      "refused": [
+        "sealed-format:v1 at cloud/src/sealed.ts (a value sealed before 30 Nov), naming the switch"
+      ],
+      "stillAccepted": 23,
+      "failures": []
+    },
+    {
+      "disable": "record-suite:ed25519",
+      "why": "Ed25519-only audit checkpoints and money rows' intents (no post-quantum half), written before 30 Nov and 4 Dec 2026",
+      "elapsedMs": 11249,
+      "passed": true,
+      "tests": {
+        "total": 24,
+        "passed": 24,
+        "failed": 0
+      },
+      "refused": [
+        "record-suite:ed25519 at src/audit/checkpoint.ts (audit checkpoints), naming the switch",
+        "record-suite:ed25519 at src/audit/checkpoint.ts (money rows' intents), naming the switch"
+      ],
+      "stillAccepted": 22,
+      "failures": []
+    },
+    {
+      "disable": "challenge-version:v0",
+      "why": "approvals over the raw terms hash (challenge scheme v0), made before 1 Dec 2026",
+      "elapsedMs": 8735,
+      "passed": true,
+      "tests": {
+        "total": 24,
+        "passed": 24,
+        "failed": 0
+      },
+      "refused": [
+        "challenge-version:v0 at src/passkey/storedSignature.ts (an approval signed before 1 Dec 2026), naming the switch"
+      ],
+      "stillAccepted": 23,
+      "failures": []
+    }
+  ]
+}

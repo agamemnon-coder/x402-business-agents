@@ -30,6 +30,13 @@
 // the ML-DSA-65 code the configuration is broken (CheckpointConfigError): a hybrid chain is never continued with
 // Ed25519 alone.
 //
+// 4 Dec: the suite (src/audit/pq.ts). A chain keeps the suite its hybrid lines have (ML-DSA-65 or ML-DSA-87, read from
+// its store: signerForChain); a chain with no hybrid line yet is signed with the first hybrid suite of the
+// crypto-agility list, or PURSER_RECORD_SUITE (src/config/cryptoAgility.ts recordSuiteForNewChains): ML-DSA-65 today,
+// by the measured rule there. An existing chain keeps its own suite whatever a new one gets (the verifier refuses a step
+// down, and a jump up would need a key no checkpoint introduced). With no hybrid suite on the list the configuration is
+// broken (CheckpointConfigError), fail closed.
+//
 // 30 Nov: a ledger's host can set its checkpoints up itself (useHostedCheckpoints): Purser Cloud's engine, in a Durable
 // Object whose process.env holds the Worker's bindings. Its key, its store, the keys it trusts and its copy of the latest
 // checkpoint (kept outside the ledger) are the host's; this process's environment counts for nothing for that ledger.
@@ -41,7 +48,8 @@ import type { DB } from "../db/open.js";
 import type { Alert } from "../ops/publicHealth.js";
 import { MONEY_EVENTS } from "../provenance/origin.js";
 import { auditChainRefusal } from "./intact.js";
-import { HYBRID_SCHEME, pqSignerFor, type PqSigner } from "./pq.js";
+import { recordSuiteForNewChains } from "../config/cryptoAgility.js";
+import { ED25519_ONLY, HYBRID_SCHEMES, levelOf, levelOfScheme, pqSignerFor, type HybridScheme, type PqLevel, type PqSigner } from "./pq.js";
 import { audit, GENESIS, type AuditRowStored } from "./log.js";
 import {
   CHECKPOINT_SCHEMA, EMPTY_CHAIN, INTENT_SCHEMA, checkKnown, checkLedger, checkpointId, intentKey, keyIdOf, normalisePublicKey, parseCheckpoint, pqNotChecked,
@@ -64,13 +72,44 @@ export class CheckpointConfigError extends Error {}
 
 export interface CheckpointSigner {
   key: KeyObject; publicKey: string; keyId: string;
-  /** The ML-DSA-65 key pair derived from the Ed25519 key: every checkpoint it signs is hybrid. */
+  /** The ML-DSA key pair derived from the Ed25519 key (ML-DSA-65 or ML-DSA-87): every checkpoint it signs is hybrid. */
   pq?: PqSigner;
 }
 
-/** The ML-DSA-65 half of a signer, derived from its Ed25519 key; a broken configuration when the code is not here. */
-export function withPq(s: Omit<CheckpointSigner, "pq">): CheckpointSigner {
-  try { return { ...s, pq: pqSignerFor(s.key) }; } catch (e) { throw new CheckpointConfigError(`checkpoints are signed hybrid (Ed25519 + ML-DSA-65) and ${(e as Error).message}`); }
+/** The ML-DSA level a new chain is signed at: the first hybrid suite on the crypto-agility list; none is a broken configuration. */
+export function newChainLevel(): PqLevel {
+  const suite = recordSuiteForNewChains();
+  if (!suite) throw new CheckpointConfigError("checkpoints are signed hybrid, and the crypto-agility switch (src/config/cryptoAgility.ts) allows no hybrid record suite");
+  return levelOfScheme(suite)!;
+}
+
+/**
+ * The ML-DSA half of a signer, derived from its Ed25519 key, at `level` (by default a new chain's); a broken
+ * configuration when the code is not here.
+ */
+export function withPq(s: Omit<CheckpointSigner, "pq">, level?: PqLevel): CheckpointSigner {
+  const at = level ?? newChainLevel();
+  try { return { ...s, pq: pqSignerFor(s.key, at) }; } catch (e) { throw new CheckpointConfigError(`checkpoints are signed hybrid (Ed25519 + ML-DSA-${at}) and ${(e as Error).message}`); }
+}
+
+/** The suite of a checkpoint file's last hybrid line, or null when it has none (a new chain, as far as ML-DSA goes). */
+export function chainSuite(text: string): HybridScheme | null {
+  const tag = "\"sig_scheme\":\"";
+  const at = text.lastIndexOf(`${tag}ed25519+ml-dsa-`);
+  if (at < 0) return null;
+  const s = text.slice(at + tag.length, at + tag.length + HYBRID_SCHEMES[65].length);
+  return levelOfScheme(s) === null ? null : (s as HybridScheme);
+}
+
+/**
+ * The signer as it signs this chain: its ML-DSA half at the chain's level (the suite of its last hybrid line: a chain
+ * keeps its suite), or a new chain's level when it has no hybrid line. Throws CheckpointConfigError as withPq does.
+ */
+export function signerForChain(s: CheckpointSigner, storeText: string): CheckpointSigner {
+  if (!s.pq) return s;
+  const suite = chainSuite(storeText);
+  const level = suite ? levelOfScheme(suite)! : newChainLevel();
+  return levelOf(s.pq) === level ? s : withPq(s, level);
 }
 
 const env = (name: string): string | undefined => (typeof process !== "undefined" ? process.env[name] : undefined) || undefined;
@@ -295,9 +334,10 @@ export function writeCheckpoint(db: DB, o: WriteOptions = {}): WriteResult {
     pending.add(db);
     return { ok: true, checkpoints: [], deferred: true };
   }
-  const s = signer;
   const r = db.transaction((): WriteResult => {
     const store = checkpointStore(db);
+    let s: CheckpointSigner;
+    try { s = signerForChain(signer, store.read()); } catch (e) { return { ok: false, reason: (e as Error).message, problems: [] }; }
     const chain = auditChainRefusal(db);
     if (chain) return { ok: false, reason: chain, problems: [{ code: "chain_broken", detail: chain }] };
     const ev = evaluate(db, store, s);
@@ -318,8 +358,9 @@ export function writeCheckpoint(db: DB, o: WriteOptions = {}): WriteResult {
     if (o.ifMoved && latest && !o.rotateTo && end === latest.entries) return { ok: true, checkpoints: [] };
     const head = end === 0 ? GENESIS : view.rowHash(end)!;
     const ts = (o.now ?? new Date()).toISOString();
-    // The new key's ML-DSA-65 half, derived from it as this one's is: the chain stays hybrid across the rotation.
-    const next = o.rotateTo ? withPq({ key: o.rotateTo, publicKey: rawPublicKey(o.rotateTo), keyId: keyIdOf(rawPublicKey(o.rotateTo)) }) : null;
+    // The new key's ML-DSA half, derived from it as this one's is and at the chain's level: the chain stays hybrid, at
+    // the same suite, across the rotation.
+    const next = o.rotateTo ? withPq({ key: o.rotateTo, publicKey: rawPublicKey(o.rotateTo), keyId: keyIdOf(rawPublicKey(o.rotateTo)) }, s.pq ? levelOf(s.pq) : undefined) : null;
     const first = signCheckpoint({
       v: CHECKPOINT_SCHEMA, n: ev.state.count + 1, entries: end, head, ts, key_id: s.keyId, public_key: s.publicKey, prev: ev.state.prevId,
       ...(next ? { rotate_to: { key_id: next.keyId, public_key: next.publicKey, ...(s.pq ? { pq_public_key: next.pq!.publicKey } : {}) } } : {}),
@@ -349,12 +390,14 @@ export function writeCheckpoint(db: DB, o: WriteOptions = {}): WriteResult {
 export function beforeAuditCommit(db: DB, row: { seq: number; row_hash: string; event: string }): void {
   if (!MONEY_EVENTS.has(row.event)) return;
   try {
-    const signer = checkpointSigner(db);
-    if (!signer) return;
-    // Hybrid (4 Dec): Ed25519 and ML-DSA-65, as the checkpoints; a signer without its ML-DSA-65 half is a broken
-    // configuration (withPq), so a hybrid chain never gets an Ed25519-only intent from here.
+    const configured = checkpointSigner(db);
+    if (!configured) return;
+    const store = checkpointStore(db);
+    // Hybrid (4 Dec): Ed25519 and ML-DSA, as the checkpoints, at the chain's suite; a signer without its ML-DSA half is
+    // a broken configuration (withPq), so a hybrid chain never gets an Ed25519-only intent from here.
+    const signer = signerForChain(configured, store.read());
     const intent = signIntent({ v: INTENT_SCHEMA, seq: row.seq, row_hash: row.row_hash, ts: new Date().toISOString(), key_id: signer.keyId, public_key: signer.publicKey }, signer.key, signer.pq);
-    checkpointStore(db).append(`${JSON.stringify(intent)}\n`);
+    store.append(`${JSON.stringify(intent)}\n`);
   } catch { /* no intent: the row stands, uncovered until a checkpoint this process writes covers it */ }
 }
 
@@ -452,8 +495,8 @@ export interface CheckpointHealth {
   /** The signing key's id and public key (base64url): what npm run verify-audit is to trust (PURSER_CHECKPOINT_TRUST). */
   key_id: string | null;
   public_key: string | null;
-  /** How new checkpoints are signed, and the ML-DSA-65 public key (base64url) to pin beside the Ed25519 one. */
-  sig_scheme: typeof HYBRID_SCHEME | "ed25519" | null;
+  /** How new checkpoints are signed, and the ML-DSA public key (base64url) to pin beside the Ed25519 one. */
+  sig_scheme: HybridScheme | typeof ED25519_ONLY | null;
   pq_key_id: string | null;
   pq_public_key: string | null;
   latest: { n: number; entries: number; ts: string } | null;
@@ -462,7 +505,10 @@ export interface CheckpointHealth {
 
 export function checkpointHealth(db: DB, now = new Date()): CheckpointHealth {
   let signer: CheckpointSigner | null;
-  try { signer = checkpointSigner(db); } catch (e) {
+  try {
+    signer = checkpointSigner(db);
+    if (signer) signer = signerForChain(signer, checkpointStore(db).read());
+  } catch (e) {
     return { state: "broken", words: `broken: ${(e as Error).message}`, key_id: null, public_key: null, sig_scheme: null, pq_key_id: null, pq_public_key: null, latest: null, alerts: assess(db, now).alerts };
   }
   if (!signer) return { state: "off", words: hosted.get(db)?.off ?? checkpointStatus(db), key_id: null, public_key: null, sig_scheme: null, pq_key_id: null, pq_public_key: null, latest: null, alerts: [] };
@@ -472,8 +518,8 @@ export function checkpointHealth(db: DB, now = new Date()): CheckpointHealth {
   const mismatch = a.alerts.find((x) => x.code === "audit_checkpoint_mismatch");
   return {
     state: broken ? "broken" : mismatch ? "mismatch" : "ok",
-    words: mismatch ? mismatch.words : `signed with key ${signer.keyId}${signer.pq ? ` and ML-DSA-65 key ${signer.pq.keyId} (hybrid)` : ""}${latest ? `; checkpoint ${latest.n} covers ${latest.entries} rows and the ledger matches it` : ""}`,
-    key_id: signer.keyId, public_key: signer.publicKey, sig_scheme: signer.pq ? HYBRID_SCHEME : "ed25519", pq_key_id: signer.pq?.keyId ?? null, pq_public_key: signer.pq?.publicKey ?? null, latest, alerts: a.alerts,
+    words: mismatch ? mismatch.words : `signed with key ${signer.keyId}${signer.pq ? ` and ML-DSA-${levelOf(signer.pq)} key ${signer.pq.keyId} (hybrid)` : ""}${latest ? `; checkpoint ${latest.n} covers ${latest.entries} rows and the ledger matches it` : ""}`,
+    key_id: signer.keyId, public_key: signer.publicKey, sig_scheme: signer.pq ? HYBRID_SCHEMES[levelOf(signer.pq)] : ED25519_ONLY, pq_key_id: signer.pq?.keyId ?? null, pq_public_key: signer.pq?.publicKey ?? null, latest, alerts: a.alerts,
   };
 }
 
@@ -506,10 +552,11 @@ function assess(db: DB, now: Date): { alerts: Alert[]; latest: Checkpoint | null
 /** What the runner says at its start, and its scheduled checkpoint (relay.ts calls checkpointTick every loop). */
 export function checkpointStatus(db: DB): string {
   try {
-    const signer = checkpointSigner(db);
-    if (!signer) return `off (no ${CHECKPOINT_ENV.keyFile}): the audit log is hash-chained but not checkpointed`;
+    const configured = checkpointSigner(db);
+    if (!configured) return `off (no ${CHECKPOINT_ENV.keyFile}): the audit log is hash-chained but not checkpointed`;
     const store = checkpointStore(db);
-    return `signed with key ${signer.keyId}${signer.pq ? ` and ML-DSA-65 key ${signer.pq.keyId} (hybrid)` : ""} to ${store.path ?? "memory"}, after every money action and every ${Math.round(checkpointEveryMs() / 1000)} s`;
+    const signer = signerForChain(configured, store.read());
+    return `signed with key ${signer.keyId}${signer.pq ? ` and ML-DSA-${levelOf(signer.pq)} key ${signer.pq.keyId} (hybrid)` : ""} to ${store.path ?? "memory"}, after every money action and every ${Math.round(checkpointEveryMs() / 1000)} s`;
   } catch (e) {
     return `BROKEN: ${(e as Error).message}`;
   }

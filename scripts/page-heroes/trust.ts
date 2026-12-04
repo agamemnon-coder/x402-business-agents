@@ -19,7 +19,7 @@ export const FACTS = {
   },
   postQuantum: {
     scheme: "ed25519+ml-dsa-65", noble: "0.7.1", sigBytes: 3309, pubKeyBytes: 1952, tlsGroup: "X25519MLKEM768",
-    tlsHosts: ["kit11", "purser-try"], contexts: ["purser.checkpoint/v1", "purser.signed-manifest/v1", "purser.checkpoint-intent/v1", "purser.proof-bundle/v2"], cbom: "CycloneDX 1.6",
+    tlsHosts: ["kit11", "purser-try"], contexts: ["purser.checkpoint/v1", "purser.signed-manifest/v1", "purser.checkpoint-intent/v1", "purser.proof-bundle/v2"], cbom: "CycloneDX 1.7",
   },
   governance: { principles: 7, held: 5, partly: 2, frameworks: 9, requirements: 125, agents: ["Reader", "Checker", "Sourcing", "Support", "Treasury"] },
   diagrams: {

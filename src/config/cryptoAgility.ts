@@ -1,22 +1,77 @@
-// The crypto-agility switch of the anchor seal (src/anchor/rootSeal.ts; docs/security/post-quantum.md, "Beyond
-// post-quantum"): the one list of signature suites a seal over an anchor head or a Merkle root may be made or verified
-// under. To disable an algorithm family, remove every suite that would be left resting on it alone, in this one change:
-// a seal under a suite not listed here is refused when it is verified (`suite_disabled`, fail closed, with the reason)
-// and is never made. The list can only narrow what src/anchor/rootSeal.ts knows (an unknown suite is refused before
-// this list is read), so adding a name here cannot invent a suite.
+// The crypto-agility switch (docs/security/post-quantum.md, "Crypto agility"): ONE allow-list of every cryptographic
+// scheme Purser verifies or makes, by kind. Each verifier asks it (cryptoRefusal) before it accepts a record, and refuses,
+// fail closed, with a reason that names the switch (`<kind>:<id>`), when the scheme is not on it. To disable a scheme
+// (a broken algorithm, a weak parameter set, an old format), remove it here, in one reviewed change; every verifier
+// refuses it from the next deploy. Since 4 Dec 2026 (CIRG statement 1, https://cirg.org/statements/1/: "designing agile
+// systems so that individual schemes can be replaced quickly"), the switch covers:
 //
-// Each suite needs ALL its legs to verify (AND, never OR), so a suite falls only when every family in it falls:
+//   passkey-alg        COSE algorithms of approval passkeys: -50/-49/-48 ML-DSA-87/65/44 (RFC 9964), -7 ES256, -257 RS256
+//                      (src/passkey/webauthn.ts at enrolment and approval, src/passkey/storedSignature.ts at the
+//                      execution guard's re-check)
+//   record-suite       signatures on Purser's own records: audit checkpoints, money rows' intents and the engine's
+//                      countersignature of a proof bundle (src/audit/checkpoint.ts, src/proof/bundleSignature.ts). A NEW
+//                      chain is signed with PURSER_RECORD_SUITE when set, else the first hybrid suite listed
+//                      (recordSuiteForNewChains); a chain that has records keeps its own suite
+//   anchor-seal-suite  the anchor seal over anchor heads and Merkle roots (src/anchor/rootSeal.ts); the first a sealer's
+//                      keys can sign is what a new seal uses
+//   sealed-format      Purser Cloud's sealed values at rest: v1 and v2 under Purser's key (cloud/src/sealed.ts, where a
+//                      value is parsed), v3 under a company's own key (cloud/src/envelope.ts, BYOK/HYOK, made and opened)
+//   challenge-version  what an approval passkey signs: v1 SHA-256("purser/approve/v1" || terms_sha256), v0 the raw hash
+//                      (approvals made before 1 Dec 2026; src/passkey/storedSignature.ts)
+//   tls-group          the key exchange the PQ TLS check counts as post-quantum (scripts/pq-tls-check.ts)
+//   pq-encryption-suite  what a sealed export, archive or ledger backup is sealed or opened under (src/crypto/pqenc/
+//                      suites.ts resolveSuite, before any key is touched)
+//
+// The list can only narrow what the code knows (KNOWN_SCHEMES, each held equal to the code that implements it by
+// test/crypto-agility.test.ts): an id the code does not know is refused here, at load, and by every parser, so no
+// entry can enable a scheme that does not exist. Two operational overrides narrow it further and never widen it:
+// PURSER_CRYPTO_DISABLE ("kind:id,kind:id", e.g. "passkey-alg:-257,sealed-format:v1") and, in Node,
+// PURSER_CRYPTO_POLICY_FILE (a JSON file {"allow": {kind: [ids]}}, intersected with this list): npm run crypto-drill
+// uses them to rehearse a cut-over (docs/evidence/crypto-drill-*.json). A malformed override refuses EVERY scheme of
+// every kind, with the reason, rather than guess.
+//
+// Each anchor seal suite needs ALL its legs to verify (AND, never OR), so a suite falls only when every family in it falls:
 //   ed25519+ml-dsa-65+slh-dsa-sha2-192s  elliptic curve + module lattice + hash-based: stands while lattices OR hashes hold
 //   ed25519+slh-dsa-sha2-192s            elliptic curve + hash-based: stands while SHA-2 holds (no lattice assumption)
 // Shor's algorithm takes the Ed25519 leg from both; then the first stands on ML-DSA-65 and SLH-DSA, the second on
 // SLH-DSA alone. Were SHA-2 (or SLH-DSA-SHA2) to fall as well, remove the second line; were it to fall while lattices
 // stand, the first still holds through ML-DSA-65.
 
+export type SchemeKind = "passkey-alg" | "record-suite" | "anchor-seal-suite" | "sealed-format" | "challenge-version" | "tls-group" | "pq-encryption-suite";
+
+/** Every scheme the code implements, by kind: the ceiling of the allow-list. A versioned id never changes meaning. */
+export const KNOWN_SCHEMES: Readonly<Record<SchemeKind, readonly string[]>> = {
+  "passkey-alg": ["-50", "-49", "-48", "-7", "-257"],
+  "record-suite": ["ed25519+ml-dsa-87", "ed25519+ml-dsa-65", "ed25519"],
+  "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1"],
+  "sealed-format": ["v3", "v2", "v1"],
+  "challenge-version": ["v1", "v0"],
+  "tls-group": ["X25519MLKEM768"],
+  "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1", "purser.pqenc/x-wing+hqc-256-aes256gcm/v1"],
+};
+
+/**
+ * The allow-list, in order of preference within each kind. Removing an id disables that scheme everywhere.
+ * record-suite: ML-DSA-65 stays first for new chains on 4 Dec 2026. The rule, set before measuring: ML-DSA-87 goes
+ * first when its median CPU per money row (the intent and the checkpoint after it, each signed and verified) is under
+ * 25 ms; measured 25.56 ms against ML-DSA-65's 20.06 ms (the median of five rounds' medians, single rounds 24.5-27.1 ms;
+ * npm run pq-cost, docs/evidence/pq-cost-2026-12-04.json; docs/security/post-quantum.md, "ML-DSA-87: the highest
+ * level"), so not yet. ML-DSA-87 is verified everywhere and signs a new chain
+ * where PURSER_RECORD_SUITE=ed25519+ml-dsa-87 says so; to make it every new chain's, put it first here.
+ */
+export const CRYPTO_ALLOW_LIST: Readonly<Record<SchemeKind, readonly string[]>> = {
+  "passkey-alg": ["-50", "-49", "-48", "-7", "-257"],
+  "record-suite": ["ed25519+ml-dsa-65", "ed25519+ml-dsa-87", "ed25519"],
+  "anchor-seal-suite": ["purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1", "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1"],
+  "sealed-format": ["v3", "v2", "v1"],
+  "challenge-version": ["v1", "v0"],
+  "tls-group": ["X25519MLKEM768"],
+  // Not purser.pqenc/x-wing+hqc-256-aes256gcm/v1: known, disabled (see below).
+  "pq-encryption-suite": ["purser.pqenc/x-wing-aes256gcm/v1", "purser.pqenc/local-aes256gcm/v1"],
+};
+
 /** The suites a seal may be made or verified under, in order of preference (the first is what a new seal uses when it can). */
-export const ANCHOR_SEAL_ALLOWED_SUITES: readonly string[] = [
-  "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1",
-  "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1",
-];
+export const ANCHOR_SEAL_ALLOWED_SUITES: readonly string[] = CRYPTO_ALLOW_LIST["anchor-seal-suite"];
 
 // Post-quantum encryption (src/crypto/pqenc/; docs/security/pq-encryption.md): the one list of suites a sealed export,
 // archive or ledger backup may be sealed or opened under. Self-contained: nothing above reads it. Same rules as the
@@ -28,8 +83,128 @@ export const ANCHOR_SEAL_ALLOWED_SUITES: readonly string[] = [
 // HQC-256, code-based), because no HQC implementation for JavaScript can be trusted yet (src/crypto/pqenc/kems.ts,
 // UNAVAILABLE). Were ML-KEM to fall, remove the first line; X25519 alone would not keep a recorded archive secret.
 
-/** The suites a sealed envelope may be made or opened under, in order of preference. */
-export const PQ_ENCRYPTION_ALLOWED_SUITES: readonly string[] = [
-  "purser.pqenc/x-wing-aes256gcm/v1",
-  "purser.pqenc/local-aes256gcm/v1",
-];
+/**
+ * The suites a sealed envelope may be made or opened under, as committed, in order of preference. The kill switch in
+ * force (with its overrides) is cryptoAllowList("pq-encryption-suite"), which src/crypto/pqenc/suites.ts asks.
+ */
+export const PQ_ENCRYPTION_ALLOWED_SUITES: readonly string[] = CRYPTO_ALLOW_LIST["pq-encryption-suite"];
+
+export const SCHEME_KINDS = Object.keys(KNOWN_SCHEMES) as SchemeKind[];
+export const CRYPTO_DISABLE_ENV = "PURSER_CRYPTO_DISABLE";
+export const CRYPTO_POLICY_FILE_ENV = "PURSER_CRYPTO_POLICY_FILE";
+/** The suite a new record chain is signed with, when set (it must be a hybrid suite in force). */
+export const RECORD_SUITE_ENV = "PURSER_RECORD_SUITE";
+const WHERE = "src/config/cryptoAgility.ts";
+
+const isKind = (k: string): k is SchemeKind => Object.hasOwn(KNOWN_SCHEMES, k);
+
+/** Why an allow-list (by kind) is not a subset of what the code knows, or null. */
+export function unknownSchemes(list: Readonly<Record<string, readonly string[]>>): string | null {
+  for (const [kind, ids] of Object.entries(list)) {
+    if (!isKind(kind)) return `unknown scheme kind ${JSON.stringify(kind.slice(0, 40))}`;
+    const bad = ids.find((id) => !KNOWN_SCHEMES[kind].includes(id));
+    if (bad !== undefined) return `${kind}:${String(bad).slice(0, 80)} is not a scheme this code knows (${KNOWN_SCHEMES[kind].join(", ")})`;
+  }
+  return null;
+}
+
+// At load: the committed list can name only what the code knows.
+{
+  const bad = unknownSchemes(CRYPTO_ALLOW_LIST);
+  if (bad) throw new Error(`${WHERE}: ${bad}`);
+}
+
+/** "kind:id,kind:id" as the disable override writes it; throws on an unknown kind or id. */
+export function parseDisable(text: string): { kind: SchemeKind; id: string }[] {
+  return text.split(",").map((s) => s.trim()).filter(Boolean).map((entry) => {
+    const at = entry.indexOf(":");
+    const kind = at > 0 ? entry.slice(0, at) : "";
+    const id = entry.slice(at + 1);
+    if (!isKind(kind)) throw new Error(`${CRYPTO_DISABLE_ENV}: ${JSON.stringify(entry.slice(0, 80))} is not kind:id with a known kind (${SCHEME_KINDS.join(", ")})`);
+    if (!KNOWN_SCHEMES[kind].includes(id)) throw new Error(`${CRYPTO_DISABLE_ENV}: ${kind}:${id.slice(0, 80)} is not a scheme this code knows`);
+    return { kind, id };
+  });
+}
+
+/** A policy file's body, {"allow": {kind: [ids]}}: data, parsed strictly; an unknown kind or id throws. */
+export function parsePolicyFile(raw: unknown): Partial<Record<SchemeKind, string[]>> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("the crypto policy file is not a JSON object");
+  const keys = Object.keys(raw);
+  if (keys.length !== 1 || keys[0] !== "allow") throw new Error(`the crypto policy file has one field, "allow" (it has ${keys.join(", ") || "none"})`);
+  const allow = (raw as { allow: unknown }).allow;
+  if (!allow || typeof allow !== "object" || Array.isArray(allow)) throw new Error("the crypto policy file's allow is not an object");
+  const out: Partial<Record<SchemeKind, string[]>> = {};
+  for (const [kind, ids] of Object.entries(allow as Record<string, unknown>)) {
+    if (!Array.isArray(ids) || !ids.every((x) => typeof x === "string")) throw new Error(`the crypto policy file's ${kind.slice(0, 40)} is not a list of ids`);
+    const bad = unknownSchemes({ [kind]: ids as string[] });
+    if (bad) throw new Error(`the crypto policy file: ${bad}`);
+    out[kind as SchemeKind] = ids as string[];
+  }
+  return out;
+}
+
+const env = (name: string): string | undefined => {
+  try { return (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[name] || undefined; } catch { return undefined; }
+};
+
+let fileCache: { path: string; allow: Partial<Record<SchemeKind, string[]>> | Error } | null = null;
+function policyFile(path: string): Partial<Record<SchemeKind, string[]>> {
+  if (fileCache?.path !== path) {
+    let allow: Partial<Record<SchemeKind, string[]>> | Error;
+    try {
+      const p = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
+      const fs = p?.getBuiltinModule?.("node:fs") as { readFileSync(path: string, enc: "utf8"): string } | undefined;
+      if (!fs) throw new Error("this runtime cannot read a file");
+      allow = parsePolicyFile(JSON.parse(fs.readFileSync(path, "utf8")));
+    } catch (e) {
+      allow = new Error(`${CRYPTO_POLICY_FILE_ENV}=${path}: ${(e as Error).message}`);
+    }
+    fileCache = { path, allow };
+  }
+  if (fileCache.allow instanceof Error) throw fileCache.allow;
+  return fileCache.allow;
+}
+
+/** Tests and the drill: an override in this process (null: back to the environment's). */
+let processOverride: { disable?: string; allow?: Partial<Record<SchemeKind, string[]>> } | null = null;
+export function setCryptoOverride(o: { disable?: string; allow?: Partial<Record<SchemeKind, string[]>> } | null): void {
+  if (o?.allow) { const bad = unknownSchemes(o.allow); if (bad) throw new Error(bad); }
+  if (o?.disable) parseDisable(o.disable);
+  processOverride = o;
+}
+
+/** The allow-list in force for one kind: the committed list, narrowed by the overrides. Throws on a malformed override. */
+export function cryptoAllowList(kind: SchemeKind): readonly string[] {
+  const disable = processOverride ? processOverride.disable : env(CRYPTO_DISABLE_ENV);
+  const file = env(CRYPTO_POLICY_FILE_ENV);
+  const allow = processOverride ? processOverride.allow?.[kind] : file ? policyFile(file)[kind] : undefined;
+  const off = new Set(disable ? parseDisable(disable).filter((d) => d.kind === kind).map((d) => d.id) : []);
+  return CRYPTO_ALLOW_LIST[kind].filter((id) => !off.has(id) && (allow === undefined || allow.includes(id)));
+}
+
+/** Why `kind:id` may not be used (fail closed, naming the switch), or null when it may. Never throws. */
+export function cryptoRefusal(kind: SchemeKind, id: string): string | null {
+  let allowed: readonly string[];
+  try { allowed = cryptoAllowList(kind); } catch (e) {
+    return `the crypto-agility switch (${WHERE}) is misconfigured, so every ${kind} is refused: ${(e as Error).message}`;
+  }
+  if (allowed.includes(id)) return null;
+  if (!KNOWN_SCHEMES[kind].includes(id)) return `${kind} ${JSON.stringify(id.slice(0, 80))} is not a scheme this code knows (crypto-agility switch, ${WHERE}): refused`;
+  return `${kind}:${id} is disabled by the crypto-agility switch (${WHERE}${CRYPTO_ALLOW_LIST[kind].includes(id) ? `, overridden by ${CRYPTO_DISABLE_ENV} or ${CRYPTO_POLICY_FILE_ENV}` : ""}): refused, fail closed`;
+}
+
+export const cryptoAllowed = (kind: SchemeKind, id: string): boolean => cryptoRefusal(kind, id) === null;
+
+/**
+ * The suite a NEW record chain is signed with: PURSER_RECORD_SUITE when it names a hybrid suite in force, else the first
+ * hybrid record suite in force. Null (a broken configuration, fail closed) when none is, or when PURSER_RECORD_SUITE
+ * names one that is not.
+ */
+export function recordSuiteForNewChains(): "ed25519+ml-dsa-87" | "ed25519+ml-dsa-65" | null {
+  let list: readonly string[];
+  try { list = cryptoAllowList("record-suite"); } catch { return null; }
+  const hybrid = list.filter((s) => s !== "ed25519") as ("ed25519+ml-dsa-87" | "ed25519+ml-dsa-65")[];
+  const chosen = env(RECORD_SUITE_ENV);
+  if (chosen !== undefined) return (hybrid as string[]).includes(chosen) ? (chosen as "ed25519+ml-dsa-87" | "ed25519+ml-dsa-65") : null;
+  return hybrid[0] ?? null;
+}

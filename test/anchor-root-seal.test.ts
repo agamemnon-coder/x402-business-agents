@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { slh_dsa_sha2_192s } from "@noble/post-quantum/slh-dsa.js";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ANCHOR_SEAL_ALLOWED_SUITES } from "../src/config/cryptoAgility.js";
+import { ANCHOR_SEAL_ALLOWED_SUITES, setCryptoOverride } from "../src/config/cryptoAgility.js";
 import { merkleTree } from "../src/anchor/merkle.js";
 import {
   LEGS, SEAL_CONTEXT, SEAL_ENV, SEAL_SCHEMA, SUITE_FULL, SUITE_NO_LATTICE, SUITES, sealKeyId, sealKeysFromEnv, sealKeysFromSeeds, sealMessage,
@@ -206,11 +206,13 @@ describe("the crypto-agility switch (src/config/cryptoAgility.ts)", () => {
   });
 
   it("is the one value the verifier reads by default: one change to it disables a suite everywhere", async () => {
-    vi.resetModules();
-    vi.doMock("../src/config/cryptoAgility.js", () => ({ ANCHOR_SEAL_ALLOWED_SUITES: [SUITE_FULL] }));
-    const fresh = await import("../src/anchor/rootSeal.js");
-    expect(await fresh.verifySeal(noLattice, S, trustNoMl)).toMatchObject({ ok: false, reason: "suite_disabled" });
-    expect(await fresh.verifySeal(full, S, trust)).toMatchObject({ ok: true });
+    // The one switch (4 Dec): the anchor-seal-suite kind of src/config/cryptoAgility.ts, narrowed as a deploy would.
+    setCryptoOverride({ disable: `anchor-seal-suite:${SUITE_NO_LATTICE}` });
+    try {
+      expect(await verifySeal(noLattice, S, trustNoMl)).toMatchObject({ ok: false, reason: "suite_disabled", detail: expect.stringContaining(`anchor-seal-suite:${SUITE_NO_LATTICE}`) });
+      expect(await verifySeal(full, S, trust)).toMatchObject({ ok: true });
+      await expect(sealRoot(S, edOnlyKeys)).rejects.toThrow(/no allowed seal suite/);
+    } finally { setCryptoOverride(null); }
   }, SLOW);
 
   it("without the post-quantum library, a seal is refused, never passed on its Ed25519 leg alone", async () => {

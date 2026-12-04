@@ -38,10 +38,12 @@ export const ML_DSA_COSE: Readonly<Record<number, MlDsaParams>> = {
 
 /**
  * The COSE algorithms a new passkey may have, in the order the browser is asked for them (WebAuthn: the Relying
- * Party's order is its preference): ML-DSA-65, ML-DSA-87, ML-DSA-44, then ES256 (-7, every platform today) and RS256
+ * Party's order is its preference): ML-DSA-87, ML-DSA-65, ML-DSA-44, then ES256 (-7, every platform today) and RS256
  * (-257, some Windows Hello keys). A platform skips an algorithm it does not support, so today's pick ES256 as before.
+ * ML-DSA-87 first since 4 Dec 2026: the highest security level an authenticator offers (CIRG statement 1,
+ * https://cirg.org/statements/1/: "choose the highest security level each application can support").
  */
-export const PASSKEY_ALGORITHMS = [-49, -50, -48, -7, -257] as const;
+export const PASSKEY_ALGORITHMS = [-50, -49, -48, -7, -257] as const;
 
 /** The name of a passkey's COSE algorithm, for what a check says. */
 export function coseAlgName(alg: number | null | undefined): string {

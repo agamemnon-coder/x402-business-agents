@@ -8,7 +8,9 @@
 //             signed, and stripping the ML-DSA-65 half breaks the Ed25519 one.
 //   Ed25519   over the message's UTF-8 bytes (the prefix keeps it apart from what the same key signs as a checkpoint or
 //             an intent: those are JSON objects).
-//   ML-DSA-65 over the same bytes, FIPS 204 context "purser.proof-bundle/v2" (PQ_CONTEXT.proofBundle), deterministic.
+//   ML-DSA-65 over the same bytes, FIPS 204 context "purser.proof-bundle/v2" (PQ_CONTEXT.proofBundle), deterministic;
+//             since 4 Dec ML-DSA-87 instead (sig_scheme "ed25519+ml-dsa-87") when the company's chain is ML-DSA-87
+//             (src/audit/checkpointer.ts signerForChain): the suite is in the signed header, so it cannot be relabelled.
 //   the keys  the company's: in Purser Cloud derived per company from the Worker secret (cloud/src/engine/checkpoints.ts),
 //             listed at GET /v1/audit/checkpoint-keys and in GET /v1/engine; one company's key never signs another's file.
 //
@@ -17,7 +19,7 @@
 // ML-DSA-65 code lazily (src/audit/pq.ts); the /verify page's code never imports it (test/verify-receipt-deps.test.ts).
 
 import { sign as edSign, type KeyObject } from "node:crypto";
-import { HYBRID_SCHEME, pqSign, pqVerify, type PqSigner } from "../audit/pq.js";
+import { HYBRID_SCHEMES, levelOf, levelOfScheme, pqSign, pqVerify, type PqSigner } from "../audit/pq.js";
 import { sha256Hex } from "../lib/terms.js";
 import { PROOF_SIGNATURE_V, type ProofBundle, type ProofSignature } from "./bundle.js";
 
@@ -53,14 +55,18 @@ export function signProofBundle(bundle: ProofBundle, s: ProofSigner): ProofBundl
   if (!s.pq) return bundle;
   // Through JSON first: what the reader gets is the JSON text, so undefined fields are gone, as they will be there.
   const plain = JSON.parse(JSON.stringify(bundle)) as ProofBundle;
-  const header = { v: PROOF_SIGNATURE_V, sig_scheme: HYBRID_SCHEME, key_id: s.keyId, public_key: s.publicKey, pq_key_id: s.pq.keyId, pq_public_key: s.pq.publicKey } as const;
+  const header = { v: PROOF_SIGNATURE_V, sig_scheme: HYBRID_SCHEMES[levelOf(s.pq)], key_id: s.keyId, public_key: s.publicKey, pq_key_id: s.pq.keyId, pq_public_key: s.pq.publicKey } as const;
   let msg: string;
   try { msg = proofSigningMessage(plain, header); } catch { return bundle; }
   return { ...plain, purser_signature: { ...header, sig: edSign(null, Buffer.from(msg, "utf8"), s.key).toString("base64url"), pq_sig: pqSign("proofBundle", msg, s.pq) } };
 }
 
-/** The ML-DSA-65 half for the plain-JavaScript checks (ProofVerifyOptions.pqVerify): "unavailable" without the library. */
-export function pqProofVerify(context: string, message: string, signature: string, publicKey: string): boolean | "unavailable" {
-  if (context !== PROOF_SIGNATURE_V) return false;
-  return pqVerify("proofBundle", message, signature, publicKey);
+/**
+ * The ML-DSA half for the plain-JavaScript checks (ProofVerifyOptions.pqVerify), at the level of the signature's suite
+ * (ML-DSA-65 when none is named, as before 4 Dec): "unavailable" without the library; an unknown suite is false.
+ */
+export function pqProofVerify(context: string, message: string, signature: string, publicKey: string, sigScheme = "ed25519+ml-dsa-65"): boolean | "unavailable" {
+  const level = levelOfScheme(sigScheme);
+  if (context !== PROOF_SIGNATURE_V || level === null) return false;
+  return pqVerify("proofBundle", message, signature, publicKey, level);
 }

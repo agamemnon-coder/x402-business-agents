@@ -19,18 +19,39 @@
 // A verifier without it still checks the Ed25519 half and says the ML-DSA-65 half was NOT checked (pqVerify answers
 // "unavailable"; callers never count that as verified). Signing is deterministic (FIPS 204 allows it; extraEntropy
 // false), so the same manifest signs to the same bytes, as Ed25519 does.
+//
+// 4 Dec: a second hybrid suite at the highest level, "ed25519+ml-dsa-87" (ML-DSA-87, FIPS 204 category 5), for the
+// audit checkpoints, the money rows' intents and the proof bundles' countersignature, after CIRG statement 1
+// (https://cirg.org/statements/1/: "choose the highest security level each application can support"). Its key is
+// derived from the same Ed25519 seed under its own HKDF info (ML_DSA_87_INFO), so it is never the ML-DSA-65 key, and a
+// record names its suite inside what both keys sign. The FIPS 204 context strings stay as they are: the suite inside
+// the signed body, and the key and signature sizes, already tell the two apart. A new chain is signed with the first
+// hybrid suite of the crypto-agility list (src/config/cryptoAgility.ts recordSuiteForNewChains); a chain keeps the
+// suite it has, and src/audit/checkpoint.ts refuses a step down. The signed manifests of the audit pack and the
+// compliance evidence stay ML-DSA-65.
 
 import { createHash, hkdfSync, type KeyObject } from "node:crypto";
-import type { ml_dsa65 as MlDsa65 } from "@noble/post-quantum/ml-dsa.js";
+import type { ml_dsa65 as MlDsa65, ml_dsa87 as MlDsa87 } from "@noble/post-quantum/ml-dsa.js";
 
-/** The scheme of a record signed with both keys. */
+/** The scheme of a record signed with both keys, ML-DSA-65. */
 export const HYBRID_SCHEME = "ed25519+ml-dsa-65" as const;
+/** The scheme of a record signed with both keys, ML-DSA-87 (4 Dec). */
+export const HYBRID_SCHEME_87 = "ed25519+ml-dsa-87" as const;
 /** What a record without a scheme marker is: signed with Ed25519 alone (every record made before 30 Nov). */
 export const ED25519_ONLY = "ed25519" as const;
-export type SigScheme = typeof HYBRID_SCHEME | typeof ED25519_ONLY;
+export type HybridScheme = typeof HYBRID_SCHEME | typeof HYBRID_SCHEME_87;
+export type SigScheme = HybridScheme | typeof ED25519_ONLY;
+/** The ML-DSA parameter set of a hybrid record (FIPS 204: 65 is category 3, 87 category 5). */
+export type PqLevel = 65 | 87;
+/** Each level's suite, and back. */
+export const HYBRID_SCHEMES: Readonly<Record<PqLevel, HybridScheme>> = { 65: HYBRID_SCHEME, 87: HYBRID_SCHEME_87 };
+export const levelOfScheme = (s: unknown): PqLevel | null => (s === HYBRID_SCHEME ? 65 : s === HYBRID_SCHEME_87 ? 87 : null);
+export const isHybridScheme = (s: unknown): s is HybridScheme => levelOfScheme(s) !== null;
 
 /** HKDF-SHA256 info for the ML-DSA-65 seed: domain separation from every other key derived from the same seed. */
 export const ML_DSA_INFO = "purser/checkpoint/ml-dsa-65/v1";
+/** HKDF-SHA256 info for the ML-DSA-87 seed (4 Dec): another key than the ML-DSA-65 one, from the same seed. */
+export const ML_DSA_87_INFO = "purser/checkpoint/ml-dsa-87/v1";
 const ML_DSA_SALT = "purser.hybrid-signature/v1";
 
 /** The library, pinned exactly in package.json (docs/security/post-quantum.md, docs/security/cbom.cdx.json). */
@@ -38,6 +59,9 @@ export const PQ_LIBRARY = "@noble/post-quantum";
 
 /** FIPS 204 sizes for ML-DSA-65, in bytes, and their base64url lengths (no padding). */
 export const ML_DSA_65 = { publicKey: 1952, signature: 3309, publicKeyB64: 2603, signatureB64: 4412 } as const;
+/** FIPS 204 sizes for ML-DSA-87, in bytes, and their base64url lengths (no padding). */
+export const ML_DSA_87 = { publicKey: 2592, signature: 4627, publicKeyB64: 3456, signatureB64: 6170 } as const;
+export const ML_DSA_SIZES: Readonly<Record<PqLevel, { publicKey: number; signature: number; publicKeyB64: number; signatureB64: number }>> = { 65: ML_DSA_65, 87: ML_DSA_87 };
 
 /**
  * The FIPS 204 context string each kind of record is signed under, so a signature over one kind is never valid as
@@ -58,23 +82,27 @@ export const PQ_CONTEXT = {
 export type PqContext = keyof typeof PQ_CONTEXT;
 
 export interface PqSigner {
+  /** The ML-DSA parameter set: 65 (also when absent: a signer made before 4 Dec) or 87. */
+  level?: PqLevel;
   secretKey: Uint8Array;
-  /** The raw ML-DSA-65 public key, base64url (1952 bytes). */
+  /** The raw ML-DSA public key, base64url (1952 bytes for ML-DSA-65, 2592 for ML-DSA-87). */
   publicKey: string;
   /** The first 16 hex of SHA-256 over the raw public key, as an Ed25519 key's id. */
   keyId: string;
 }
 
 type Lib = typeof MlDsa65;
-let lib: Lib | null = null;
+interface Libs { 65: Lib; 87: typeof MlDsa87 }
+let lib: Libs | null = null;
 let blocked = false;
 
-/** Loads the ML-DSA-65 code (a dynamic import, so a Worker evaluates it only here). True when it is there. */
+/** Loads the ML-DSA code (a dynamic import, so a Worker evaluates it only here). True when it is there. */
 export async function loadPq(): Promise<boolean> {
   if (lib) return true;
   if (blocked) return false;
   try {
-    lib = (await import("@noble/post-quantum/ml-dsa.js")).ml_dsa65;
+    const m = await import("@noble/post-quantum/ml-dsa.js");
+    lib = { 65: m.ml_dsa65, 87: m.ml_dsa87 };
   } catch {
     return false;
   }
@@ -82,18 +110,22 @@ export async function loadPq(): Promise<boolean> {
 }
 
 /** The library when loaded; in Node, loaded now (synchronously) the first time it is needed; else null. */
-function ml(): Lib | null {
+function libs(): Libs | null {
   if (lib || blocked) return lib;
   try {
     const p = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
-    const mod = p?.getBuiltinModule?.("node:module") as { createRequire?: (from: string) => (id: string) => { ml_dsa65: Lib } } | undefined;
-    if (mod?.createRequire && typeof import.meta.url === "string") lib = mod.createRequire(import.meta.url)("@noble/post-quantum/ml-dsa.js").ml_dsa65;
+    const mod = p?.getBuiltinModule?.("node:module") as { createRequire?: (from: string) => (id: string) => { ml_dsa65: Lib; ml_dsa87: typeof MlDsa87 } } | undefined;
+    if (mod?.createRequire && typeof import.meta.url === "string") {
+      const m = mod.createRequire(import.meta.url)("@noble/post-quantum/ml-dsa.js");
+      lib = { 65: m.ml_dsa65, 87: m.ml_dsa87 };
+    }
   } catch { /* not installed, or no require here (a Worker): loadPq() is the way */ }
   return lib;
 }
+const ml = (level: PqLevel): Lib | null => libs()?.[level] ?? null;
 
-/** Whether ML-DSA-65 can be used here (loads it in Node when it can). */
-export const pqAvailable = (): boolean => ml() !== null;
+/** Whether ML-DSA can be used here (loads it in Node when it can). */
+export const pqAvailable = (): boolean => libs() !== null;
 
 /** Tests: as if the library were not installed (true), or back to normal (false). */
 export function simulatePqMissing(missing: boolean): void {
@@ -116,9 +148,9 @@ export function ed25519Seed(key: KeyObject): Uint8Array {
   return seed;
 }
 
-function need(): Lib {
-  const l = ml();
-  if (!l) throw new Error(`ML-DSA-65 is not available: ${PQ_LIBRARY} is not installed or not loaded (loadPq)`);
+function need(level: PqLevel): Lib {
+  const l = ml(level);
+  if (!l) throw new Error(`ML-DSA-${level} is not available: ${PQ_LIBRARY} is not installed or not loaded (loadPq)`);
   return l;
 }
 
@@ -128,40 +160,47 @@ function need(): Lib {
  */
 export const ML_DSA_CODE_INFO = "purser/code-manifest/ml-dsa-65/v1";
 
-/** The ML-DSA-65 key pair derived from an Ed25519 seed (32 bytes): HKDF-SHA256 (salt, info: ML_DSA_INFO unless named), then KeyGen. */
-export function mlDsaFromSeed(edSeed: Uint8Array, info: string = ML_DSA_INFO): PqSigner {
+/** The level of a signer (one made before 4 Dec names none: ML-DSA-65). */
+export const levelOf = (s: PqSigner): PqLevel => s.level ?? 65;
+
+/**
+ * The ML-DSA key pair derived from an Ed25519 seed (32 bytes): HKDF-SHA256 (salt, and the info `info` names, else
+ * ML_DSA_INFO for ML-DSA-65 or ML_DSA_87_INFO for ML-DSA-87), then KeyGen.
+ */
+export function mlDsaFromSeed(edSeed: Uint8Array, level: PqLevel = 65, info: string = level === 87 ? ML_DSA_87_INFO : ML_DSA_INFO): PqSigner {
   if (edSeed.length !== 32) throw new Error(`an Ed25519 seed is 32 bytes, not ${edSeed.length}`);
   const seed = new Uint8Array(hkdfSync("sha256", edSeed, ML_DSA_SALT, info, 32));
-  const { secretKey, publicKey } = need().keygen(seed);
+  const { secretKey, publicKey } = need(level).keygen(seed);
   const pub = b64u(publicKey);
-  return { secretKey, publicKey: pub, keyId: pqKeyIdOf(pub) };
+  return { level, secretKey, publicKey: pub, keyId: pqKeyIdOf(pub) };
 }
 
-// Key generation costs a few milliseconds: once per key object.
-const derived = new WeakMap<KeyObject, PqSigner>();
+// Key generation costs a few milliseconds: once per key object and level.
+const derived = new WeakMap<KeyObject, Partial<Record<PqLevel, PqSigner>>>();
 
-/** The ML-DSA-65 key pair that goes with an Ed25519 private key. Throws when the library is not available. */
-export function pqSignerFor(key: KeyObject): PqSigner {
-  let s = derived.get(key);
-  if (!s) derived.set(key, (s = mlDsaFromSeed(ed25519Seed(key))));
-  return s;
+/** The ML-DSA key pair (ML-DSA-65 unless `level` is 87) that goes with an Ed25519 private key. Throws without the library. */
+export function pqSignerFor(key: KeyObject, level: PqLevel = 65): PqSigner {
+  let m = derived.get(key);
+  if (!m) derived.set(key, (m = {}));
+  return (m[level] ??= mlDsaFromSeed(ed25519Seed(key), level));
 }
 
-/** ML-DSA-65 over the message (deterministic), under the context of its kind of record; base64url. */
+/** ML-DSA at the signer's level over the message (deterministic), under the context of its kind of record; base64url. */
 export function pqSign(ctx: PqContext, message: string, s: PqSigner): string {
-  return b64u(need().sign(enc.encode(message), s.secretKey, { context: enc.encode(PQ_CONTEXT[ctx]), extraEntropy: false }));
+  return b64u(need(levelOf(s)).sign(enc.encode(message), s.secretKey, { context: enc.encode(PQ_CONTEXT[ctx]), extraEntropy: false }));
 }
 
 /**
- * Whether an ML-DSA-65 signature (base64url) verifies over the message with the public key (base64url): true, false,
- * or "unavailable" when the library is not there (the ML-DSA-65 half was not checked: never to be read as verified).
+ * Whether an ML-DSA signature (base64url) at `level` (65 unless said) verifies over the message with the public key
+ * (base64url): true, false (a key or a signature of another level's size included), or "unavailable" when the library
+ * is not there (the ML-DSA half was not checked: never to be read as verified).
  */
-export function pqVerify(ctx: PqContext, message: string, signature: string, publicKey: string): boolean | "unavailable" {
-  const l = ml();
+export function pqVerify(ctx: PqContext, message: string, signature: string, publicKey: string, level: PqLevel = 65): boolean | "unavailable" {
+  const l = ml(level);
   if (!l) return "unavailable";
   try {
     const sig = Buffer.from(signature, "base64url"), pub = Buffer.from(publicKey, "base64url");
-    if (sig.length !== ML_DSA_65.signature || pub.length !== ML_DSA_65.publicKey) return false;
+    if (sig.length !== ML_DSA_SIZES[level].signature || pub.length !== ML_DSA_SIZES[level].publicKey) return false;
     return l.verify(sig, enc.encode(message), pub, { context: enc.encode(PQ_CONTEXT[ctx]) });
   } catch {
     return false;
@@ -169,12 +208,16 @@ export function pqVerify(ctx: PqContext, message: string, signature: string, pub
 }
 
 const B64URL = /^[A-Za-z0-9_-]+$/;
-/** A raw ML-DSA-65 public key, base64url. */
-export const isMlDsaPublicKey = (s: unknown): s is string => typeof s === "string" && s.length === ML_DSA_65.publicKeyB64 && B64URL.test(s);
-/** An ML-DSA-65 signature, base64url. */
-export const isMlDsaSignature = (s: unknown): s is string => typeof s === "string" && s.length === ML_DSA_65.signatureB64 && B64URL.test(s);
+/** A raw ML-DSA public key at `level` (65 unless said), base64url. */
+export const isMlDsaPublicKey = (s: unknown, level: PqLevel = 65): s is string => typeof s === "string" && s.length === ML_DSA_SIZES[level].publicKeyB64 && B64URL.test(s);
+/** An ML-DSA signature at `level` (65 unless said), base64url. */
+export const isMlDsaSignature = (s: unknown, level: PqLevel = 65): s is string => typeof s === "string" && s.length === ML_DSA_SIZES[level].signatureB64 && B64URL.test(s);
+/** The level of a raw ML-DSA public key by its size, or null when it is neither. */
+export const mlDsaKeyLevel = (s: unknown): PqLevel | null => (isMlDsaPublicKey(s, 65) ? 65 : isMlDsaPublicKey(s, 87) ? 87 : null);
 
 /** How a record's scheme is said to a reader. */
 export function schemeWords(scheme: SigScheme): string {
-  return scheme === HYBRID_SCHEME ? "Ed25519 + ML-DSA-65 (hybrid post-quantum)" : "Ed25519 only (signed before hybrid signatures)";
+  return scheme === HYBRID_SCHEME ? "Ed25519 + ML-DSA-65 (hybrid post-quantum)"
+    : scheme === HYBRID_SCHEME_87 ? "Ed25519 + ML-DSA-87 (hybrid post-quantum, the highest level)"
+      : "Ed25519 only (signed before hybrid signatures)";
 }

@@ -19,6 +19,13 @@
 import { secureRandomBytes } from "../../src/crypto/random.js";
 import { KekError, UNAVAILABLE, type Kek, type KekContext, type KekErrorCode } from "../../src/crypto/kek/kek.js";
 import { fromB64, toB64u } from "./crypto.js";
+import { cryptoRefusal } from "../../src/config/cryptoAgility.js";
+
+/** The crypto-agility switch (kind sealed-format): v3 off the list seals and opens nothing (fail closed). */
+function v3Allowed(): void {
+  const off = cryptoRefusal("sealed-format", "v3");
+  if (off) throw new EnvelopeError("format_disabled", `a customer-key (v3) sealed value: ${off}`);
+}
 
 const enc = new TextEncoder();
 export const V3 = "v3";
@@ -32,6 +39,8 @@ export type EnvelopeErrorCode =
   /** It does not open: another company's, another purpose's or field's, tampered. */
   | "does_not_open"
   | "not_envelope"
+  /** v3 is off the crypto-agility switch (src/config/cryptoAgility.ts, sealed-format:v3): nothing sealed or opened. */
+  | "format_disabled"
   /** The KMS misbehaved or failed (wrong data key length, another key, no answer). */
   | "kms_error";
 
@@ -114,6 +123,7 @@ async function importDek(raw: Uint8Array): Promise<CryptoKey> {
 
 /** Seals `plain` under a fresh data key from the company's KMS: v3.<kref>.<wrapped>.<iv>.<ct>. */
 export async function sealEnvelope(k: TenantKek, plain: string, aad: string): Promise<string> {
+  v3Allowed();
   let dk: { plaintext: Uint8Array; wrapped: Uint8Array };
   try { dk = await k.kek.generateDataKey(k.ctx); } catch (e) { throw kmsFailed(e, "making a data key"); }
   const key = await importDek(dk.plaintext);
@@ -125,6 +135,7 @@ export async function sealEnvelope(k: TenantKek, plain: string, aad: string): Pr
 /** Opens a v3 value of this company with its KMS (or a data key kept from a moment ago, byok only). */
 export async function openEnvelope(k: TenantKek, sealed: string, aad: string): Promise<string> {
   if (!isEnvelope(sealed)) throw new EnvelopeError("not_envelope", "not a customer-key (v3) sealed value");
+  v3Allowed();
   const [, kref, wrapped, iv, ct] = sealed.split(".") as [string, string, string, string, string];
   if (kref !== k.kref) throw new EnvelopeError("other_key", "this value was sealed under another of the company's keys than the one configured now");
   // The cache key names the company and the purpose as well as the wrapping: a data key unwrapped for one company or

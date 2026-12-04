@@ -200,9 +200,11 @@ describe("the Crypto Steward as sensors", () => {
     expect(placeOf({ kind: "tls-no-mlkem", id: "x" })).toEqual({ sensor: "pq-tls", layer: "post-quantum" });
   });
 
-  it("post-quantum coverage of the repository's CBOM: 4 post-quantum and 3 hybrid of 12 public-key assets (58%)", () => {
+  // The integrated CBOM (4 Dec 2026): ML-DSA-44, ML-DSA-87, X-Wing and HQC-256 are post-quantum too, FROST is hybrid
+  // with ML-DSA-65 (its steward rule), and the SEV-SNP verifier's ECDSA P-384 and RSASSA-PSS are classical.
+  it("post-quantum coverage of the repository's CBOM: 6 post-quantum and 4 hybrid of 17 public-key assets (59%)", () => {
     const cov = JSON.parse(readFileSync(RECORD, "utf8")).pq_coverage as ReturnType<typeof pqCoverage>;
-    expect(cov).toMatchObject({ percent: 58, pq: 4, hybrid: 3, classical: 5, counted: 12, symmetric: 11 });
+    expect(cov).toMatchObject({ percent: 59, pq: 6, hybrid: 4, classical: 7, counted: 17, symmetric: 16 });
     const cls = Object.fromEntries(cov.assets.map((a) => [a.name, a.class]));
     expect(cls).toMatchObject({ "ML-DSA-65": "pq", "SLH-DSA-SHA2-192s": "pq", Ed25519: "hybrid", "ECDSA P-256": "classical", "SHA-256": "symmetric" });
     const ed = { ref: "crypto/algorithm/ed25519", name: "Ed25519", assetType: "algorithm" as const, primitive: "signature", classicalBits: 128, quantumCategory: 0, kexGroups: [], occurrences: 3 };
@@ -362,7 +364,7 @@ const tsFiles = (dir: string): string[] => readdirSync(dir).flatMap((n) => { con
 describe("the sentinel cannot approve, pay, sign, rotate or touch money", () => {
   const files = tsFiles("src/sentinel");
 
-  it("everything under src/sentinel/ reaches only itself, the Crypto Steward, the model list, the crypto-agility switch, zod, yaml, node:fs and node:path", () => {
+  it("everything under src/sentinel/ reaches only itself, the Crypto Steward, the model list (with its retirement dates), the crypto-agility switch, zod, yaml, node:fs and node:path", () => {
     const seen = new Set<string>(), outside = new Set<string>();
     const queue = files.map((f) => resolve(f));
     while (queue.length) {
@@ -377,7 +379,9 @@ describe("the sentinel cannot approve, pay, sign, rotate or touch money", () => 
       }
     }
     const reached = [...seen].map((f) => f.slice(resolve(".").length + 1)).filter((f) => !f.startsWith("src/sentinel/") && !f.startsWith("src/crypto/steward/")).sort();
-    expect(reached).toEqual(["src/claude/models.ts", "src/config/cryptoAgility.ts"]);
+    // 4 Dec (AI-threat hardening): the model list reads the recorded retirement dates (src/claude/deprecations.ts, data
+    // and no import of its own).
+    expect(reached).toEqual(["src/claude/deprecations.ts", "src/claude/models.ts", "src/config/cryptoAgility.ts"]);
     expect([...outside].sort()).toEqual(["node:fs", "node:path", "yaml", "zod"]);
   });
 

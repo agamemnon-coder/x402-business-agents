@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
-  "specVersion": "1.6",
-  "serialNumber": "urn:uuid:050c2fa3-be6f-5e7e-9722-bbcf84b4857b",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:2d77b706-0b3d-5ba0-a249-4ec290aac48a",
   "version": 1,
   "metadata": {
     "component": {
@@ -42,6 +42,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "hash",
+          "algorithmFamily": "SHA-2",
           "parameterSetIdentifier": "256",
           "cryptoFunctions": [
             "digest"
@@ -539,6 +540,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "hash",
+          "algorithmFamily": "SHA-2",
           "parameterSetIdentifier": "384",
           "cryptoFunctions": [
             "digest"
@@ -598,6 +600,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "hash",
+          "algorithmFamily": "SHA-2",
           "parameterSetIdentifier": "512",
           "cryptoFunctions": [
             "digest"
@@ -651,6 +654,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "hash",
+          "algorithmFamily": "SHA-3",
           "parameterSetIdentifier": "512 (64-byte output)",
           "cryptoFunctions": [
             "digest"
@@ -695,6 +699,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "hash",
+          "algorithmFamily": "SHA-3",
           "parameterSetIdentifier": "256",
           "cryptoFunctions": [
             "digest"
@@ -739,6 +744,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "hash",
+          "algorithmFamily": "SHA-3",
           "parameterSetIdentifier": "512",
           "cryptoFunctions": [
             "digest"
@@ -783,6 +789,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "hash",
+          "algorithmFamily": "SHA-1",
           "parameterSetIdentifier": "160",
           "cryptoFunctions": [
             "digest"
@@ -836,6 +843,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "mac",
+          "algorithmFamily": "HMAC",
           "parameterSetIdentifier": "256",
           "cryptoFunctions": [
             "tag",
@@ -938,6 +946,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "kdf",
+          "algorithmFamily": "HKDF",
           "parameterSetIdentifier": "256",
           "cryptoFunctions": [
             "keyderive"
@@ -986,7 +995,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1; the code transparency key's under purser/code-manifest/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner"
+          "value": "each company's checkpoint key from the Worker secret; each company's approver-key log key and blinded log id from the same secret (salt purser.keylog/v1); the ML-DSA-65 and ML-DSA-87 seeds from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1, purser/checkpoint/ml-dsa-87/v1; the code transparency key's under purser/code-manifest/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291); the RFC 9180 HPKE key schedule of sealed exports and ledger backups (src/crypto/pqenc/hpke.ts), and the two-family KEM combiner"
         },
         {
           "name": "purser:implementation",
@@ -1045,6 +1054,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "ae",
+          "algorithmFamily": "AES",
           "parameterSetIdentifier": "256",
           "mode": "gcm",
           "cryptoFunctions": [
@@ -1106,6 +1116,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "ae",
+          "algorithmFamily": "AES",
           "parameterSetIdentifier": "128",
           "mode": "gcm",
           "cryptoFunctions": [
@@ -1151,7 +1162,8 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "signature",
-          "curve": "Edwards25519",
+          "algorithmFamily": "EdDSA",
+          "ellipticCurve": "other/Ed25519",
           "cryptoFunctions": [
             "keygen",
             "sign",
@@ -1204,6 +1216,9 @@
           },
           {
             "location": "src/codeTransparency/verify.ts"
+          },
+          {
+            "location": "src/config/cryptoAgility.ts"
           },
           {
             "location": "src/crypto/frost/dkg.ts"
@@ -1338,6 +1353,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "signature",
+          "algorithmFamily": "ML-DSA",
           "parameterSetIdentifier": "65",
           "cryptoFunctions": [
             "keygen",
@@ -1404,7 +1420,7 @@
         },
         {
           "name": "purser:used-for",
-          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle, the approver-key log's tree heads (context purser.keylog.head/v1) and each deploy's code manifest (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2) and key rotations (purser.agent-key-rotation/v1), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)"
+          "value": "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests, Purser's signature on a /try proof bundle, the approver-key log's tree heads (context purser.keylog.head/v1) and each deploy's code manifest (sig_scheme ed25519+ml-dsa-65; still the suite a new chain is signed with, by the measured rule in docs/evidence/pq-cost-2026-12-04.json); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). The post-quantum half of agent identity keys, agents' signed requests (context purser.agent-request/v2), signed offers (purser.agent-offer/v2) and key rotations (purser.agent-key-rotation/v1), with its own random seed, never derived from the Ed25519 key (src/crypto/agentIdentitySuite.ts). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts). And, behind the pluggable signer, a key held by AWS KMS, Cloud KMS or an HSM (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -1420,6 +1436,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "signature",
+          "algorithmFamily": "SLH-DSA",
           "parameterSetIdentifier": "192s",
           "cryptoFunctions": [
             "keygen",
@@ -1472,6 +1489,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "signature",
+          "algorithmFamily": "ML-DSA",
           "parameterSetIdentifier": "44",
           "cryptoFunctions": [
             "verify"
@@ -1528,6 +1546,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "signature",
+          "algorithmFamily": "ML-DSA",
           "parameterSetIdentifier": "87",
           "cryptoFunctions": [
             "keygen",
@@ -1546,6 +1565,9 @@
       },
       "evidence": {
         "occurrences": [
+          {
+            "location": "src/audit/pq.ts"
+          },
           {
             "location": "src/crypto/agentIdentitySuite.ts"
           },
@@ -1569,11 +1591,11 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "Post-quantum (FIPS 204, module-lattice), NIST category 5. As the passkey's leg it signs beside the ES256 passkey, never alone: both must verify. For agent keys paired with Ed25519, both must verify."
+          "value": "Post-quantum (FIPS 204, module-lattice), NIST category 5: the highest level, as CIRG statement 1 advises. On the audit record paired with Ed25519, never alone; a chain at ML-DSA-87 refuses a later ML-DSA-65 or Ed25519-only line. As the passkey's PQ leg it signs beside the ES256 passkey, never alone: both must verify; a passkey is one key, as its platform makes it. For agent keys paired with Ed25519, both must verify."
         },
         {
           "name": "purser:used-for",
-          "value": "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964): verified at enrolment and approval (src/passkey/mlDsa.ts); made and signed by the Purser PQ Authenticator extension as the post-quantum leg beside the hardware passkey, the highest level a page offers (pq-authenticator/src/core/webauthn.ts, src/passkey/pqLeg.ts). The post-quantum half of an agent identity or offer key of suite purser.agent-id/ed25519+ml-dsa-87/v1, when its owner chooses that level (the default is ML-DSA-65). The pluggable signer checks a KMS's or an HSM's ML_DSA_87 signature before returning it (src/crypto/signer/; not wired in)"
+          "value": "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964): asked for first at enrolment since 4 Dec 2026 (the highest level), verified at approval and by the execution guard (src/passkey/mlDsa.ts); made and signed by the Purser PQ Authenticator extension as the post-quantum leg beside the hardware passkey, the highest level a page offers (pq-authenticator/src/core/webauthn.ts, src/passkey/pqLeg.ts). And the hybrid record suite ed25519+ml-dsa-87 (4 Dec 2026): audit checkpoints, money rows' intents and Purser's signature on a proof bundle, verified everywhere and signed for a chain whose suite it is (PURSER_RECORD_SUITE, or first on the crypto-agility list); key derived from the Ed25519 seed by HKDF-SHA-256 (info purser/checkpoint/ml-dsa-87/v1). The post-quantum half of an agent identity or offer key of suite purser.agent-id/ed25519+ml-dsa-87/v1, when its owner chooses that level (the default is ML-DSA-65). The pluggable signer checks a KMS's or an HSM's ML_DSA_87 signature before returning it (src/crypto/signer/; not wired in)"
         },
         {
           "name": "purser:implementation",
@@ -1673,7 +1695,8 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "signature",
-          "curve": "nist/P-256",
+          "algorithmFamily": "ECDSA",
+          "ellipticCurve": "nist/P-256",
           "cryptoFunctions": [
             "keygen",
             "sign",
@@ -1795,7 +1818,7 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "Broken by Shor's algorithm. WebAuthn platforms offer no post-quantum passkey yet; an approval expires in minutes, so the residual risk is the long-term forgery of old approvals, which the hybrid checkpoints over the audit log answer. Migration ready: enrolment asks for ML-DSA (COSE -49, -50, -48, RFC 9964) before ES256, and the verifiers check it, so a platform that ships one is used at once."
+          "value": "Broken by Shor's algorithm. WebAuthn platforms offer no post-quantum passkey yet; an approval expires in minutes, so the residual risk is the long-term forgery of old approvals, which the hybrid checkpoints over the audit log answer. Migration ready: enrolment asks for ML-DSA (COSE -50, -49, -48, RFC 9964; the highest level first) before ES256, and the verifiers check it, so a platform that ships one is used at once."
         },
         {
           "name": "purser:used-for",
@@ -1815,7 +1838,8 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "key-agree",
-          "curve": "nist/P-256",
+          "algorithmFamily": "ECDH",
+          "ellipticCurve": "nist/P-256",
           "cryptoFunctions": [
             "keygen",
             "keyderive"
@@ -1860,6 +1884,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "signature",
+          "algorithmFamily": "RSASSA-PKCS1",
           "parameterSetIdentifier": "2048+",
           "cryptoFunctions": [
             "verify",
@@ -1982,7 +2007,8 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "signature",
-          "curve": "nist/P-384",
+          "algorithmFamily": "ECDSA",
+          "ellipticCurve": "nist/P-384",
           "cryptoFunctions": [
             "verify"
           ],
@@ -2026,6 +2052,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "ae",
+          "algorithmFamily": "AES",
           "parameterSetIdentifier": "256",
           "mode": "gcm",
           "cryptoFunctions": [
@@ -2074,6 +2101,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "pke",
+          "algorithmFamily": "RSAES-OAEP",
           "parameterSetIdentifier": "2048+",
           "cryptoFunctions": [
             "encrypt",
@@ -2119,7 +2147,8 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "signature",
-          "curve": "secg/secp256k1",
+          "algorithmFamily": "ECDSA",
+          "ellipticCurve": "secg/secp256k1",
           "cryptoFunctions": [
             "sign",
             "verify"
@@ -2676,7 +2705,7 @@
         "assetType": "algorithm",
         "algorithmProperties": {
           "primitive": "signature",
-          "curve": "Edwards25519",
+          "ellipticCurve": "other/Ed25519",
           "parameterSetIdentifier": "t-of-n, n <= 255 (2 of 3 by default); RFC 9591 section 6.1",
           "cryptoFunctions": [
             "keygen",
@@ -2742,6 +2771,9 @@
               "identifiers": [
                 "0x13,0x01",
                 "group 0x11EC"
+              ],
+              "tlsGroups": [
+                "X25519MLKEM768"
               ]
             },
             {
@@ -2753,6 +2785,9 @@
               "identifiers": [
                 "0x13,0x02",
                 "group 0x11EC"
+              ],
+              "tlsGroups": [
+                "X25519MLKEM768"
               ]
             }
           ]
@@ -2761,7 +2796,7 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) when the client offers it: recorded on 2026-11-30 for both hosts (scripts/pq-tls-check.ts, nightly). A client that offers only X25519 gets X25519 (classical). Certificates are classical (ECDSA/RSA): forgery needs a quantum computer at connection time, not later."
+          "value": "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) when the client offers it: recorded on 2026-11-30 for both hosts (scripts/pq-tls-check.ts, nightly). A client that offers only X25519 gets X25519 (classical). Certificates are classical (ECDSA/RSA): forgery needs a quantum computer at connection time, not later. The chain (4 Dec 2026, recorded nightly): leaf ECDSA P-256, CAs ECDSA P-384 (Let's Encrypt YE2, ISRG Root YE, ISRG Root X2) and RSA 4096 (ISRG Root X1): no P-256 CA key, which Chrome distrusts from 15 March 2027; the nightly check fails on one."
         },
         {
           "name": "purser:used-for",
@@ -2795,6 +2830,16 @@
                 "group 0x0019",
                 "group 0x0100",
                 "group 0x0101"
+              ],
+              "tlsGroups": [
+                "X25519MLKEM768",
+                "x25519",
+                "secp256r1",
+                "x448",
+                "secp384r1",
+                "secp521r1",
+                "ffdhe2048",
+                "ffdhe3072"
               ]
             }
           ]

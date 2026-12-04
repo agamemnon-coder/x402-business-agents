@@ -14,8 +14,8 @@
 //   their FIPS 204/205 context string. The suite and every leg's key id are inside what each leg signs, so a leg cannot
 //   be stripped and the record relabelled under a smaller suite.
 // - Trust is pinned by the verifier (SealTrust: the public keys it already holds), never read from the record.
-// - Crypto agility: the suites a seal may use are one list, src/config/cryptoAgility.ts; a seal under a suite not in it
-//   is refused with the reason (fail closed).
+// - Crypto agility: the suites a seal may use are one list, src/config/cryptoAgility.ts (the anchor-seal-suite kind of
+//   the one switch, with its overrides); a seal under a suite not in it is refused with the reason (fail closed).
 // - Why SLH-DSA-SHA2-192s: NIST category 3, the same as ML-DSA-65; the "s" (small) set because a seal is made rarely
 //   (one per anchor, seconds of CPU) and kept for years, so its size (16,224 bytes; 29,792 for the 256-bit "s" set) and
 //   its fast verification matter more than signing time; SHA-2 because the roots it seals are SHA-256 already, so the
@@ -30,7 +30,7 @@ import { jcs, type Json } from "@metalntwx/metal-pay/mandates";
 import type { ml_dsa65 as MlDsa65 } from "@noble/post-quantum/ml-dsa.js";
 import type { slh_dsa_sha2_192s as SlhDsa192s } from "@noble/post-quantum/slh-dsa.js";
 import { z } from "zod";
-import { ANCHOR_SEAL_ALLOWED_SUITES } from "../config/cryptoAgility.js";
+import { cryptoAllowList } from "../config/cryptoAgility.js";
 import { ANCHOR_SCHEMA } from "./head.js";
 import { MERKLE_SCHEMA } from "./merkle.js";
 
@@ -177,7 +177,7 @@ export interface SealOptions { now?: Date; suite?: SealSuite; allowedSuites?: re
  */
 export async function sealRoot(subject: SealSubject, keys: SealKeys, o: SealOptions = {}): Promise<SealRecord> {
   checkSubject(subject);
-  const allowed = o.allowedSuites ?? ANCHOR_SEAL_ALLOWED_SUITES;
+  const allowed = o.allowedSuites ?? allowedNow();
   const canSign = (s: SealSuite) => SUITES[s].every((a) => a !== "ml-dsa-65" || keys.mlDsa65);
   const suite = o.suite ?? allowed.filter(isSuite).find(canSign);
   if (!suite) throw new Error("no allowed seal suite these keys can sign (src/config/cryptoAgility.ts)");
@@ -197,6 +197,11 @@ export async function sealRoot(subject: SealSubject, keys: SealKeys, o: SealOpti
     return slh.sign(msg, keys.slhDsa.secretKey, { context: ctx });
   };
   return { ...head, legs: legs.map((l) => ({ ...l, sig: b64u(sigOf(l.alg)) })) };
+}
+
+/** The suites in force (src/config/cryptoAgility.ts, overrides included); a malformed override allows none (fail closed). */
+function allowedNow(): readonly string[] {
+  try { return cryptoAllowList("anchor-seal-suite"); } catch { return []; }
 }
 
 export type SealRefusal =
@@ -240,8 +245,8 @@ export async function verifySeal(record: unknown, expected: SealSubject, trust: 
   if (!p.success) return no("malformed", `not a ${SEAL_SCHEMA} record: ${p.error.issues[0]?.path.join(".") || "(root)"}: ${p.error.issues[0]?.message ?? "invalid"}`);
   const r = p.data;
   if (!isSuite(r.suite)) return no("unknown_suite", `unknown seal suite ${JSON.stringify(r.suite.slice(0, 80))}`);
-  const allowed = o.allowedSuites ?? ANCHOR_SEAL_ALLOWED_SUITES;
-  if (!allowed.includes(r.suite)) return no("suite_disabled", `the seal suite ${r.suite} is disabled (src/config/cryptoAgility.ts lists ${allowed.length ? allowed.join(", ") : "none"}): refused, fail closed`);
+  const allowed = o.allowedSuites ?? allowedNow();
+  if (!allowed.includes(r.suite)) return no("suite_disabled", `the seal suite ${r.suite} is disabled by the crypto-agility switch, anchor-seal-suite:${r.suite} (src/config/cryptoAgility.ts lists ${allowed.length ? allowed.join(", ") : "none"}): refused, fail closed`);
   if (r.context !== SEAL_CONTEXT) return no("wrong_context", `context ${JSON.stringify(r.context.slice(0, 80))}, not ${SEAL_CONTEXT}`);
   if (r.subject.schema !== expected.schema || r.subject.root !== expected.root || r.subject.count !== expected.count) {
     return no("root_mismatch", `sealed ${r.subject.schema} ${r.subject.root} (${r.subject.count}); expected ${expected.schema} ${expected.root} (${expected.count})`);

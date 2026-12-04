@@ -1,6 +1,6 @@
 // The suites of Purser's post-quantum encryption (docs/security/pq-encryption.md), by id, and the one way to get one:
 // resolveSuite, which refuses an unknown suite, a suite the kill switch does not list (src/config/cryptoAgility.ts,
-// PQ_ENCRYPTION_ALLOWED_SUITES) and a suite whose KEM is not available here, in that order, each with its reason.
+// kind pq-encryption-suite) and a suite whose KEM is not available here, in that order, each with its reason.
 //
 //   x-wing-aes256gcm      RFC 9180 HPKE, base mode: KEM X-Wing (0x647a), KDF HKDF-SHA256 (0x0001), AEAD AES-256-GCM
 //                         (0x0002). For exports and audit packs sent to someone, and ledger backups sealed to the owner.
@@ -12,7 +12,7 @@
 //                         the schedule over HKDF-Extract(salt, key) with a fresh 32-byte salt per envelope. Symmetric
 //                         only: Grover leaves about 128 bits.
 
-import { PQ_ENCRYPTION_ALLOWED_SUITES } from "../../config/cryptoAgility.js";
+import { cryptoRefusal } from "../../config/cryptoAgility.js";
 import { AEAD_AES_256_GCM, hpkeSuiteId, KDF_HKDF_SHA256, KEM_X_WING } from "./hpke.js";
 import { combineFamilies, SECOND_FAMILY_KEMS, UNAVAILABLE, X_WING, type Kem } from "./kems.js";
 
@@ -62,10 +62,20 @@ export interface SuiteOptions {
 export function resolveSuite(id: string, o: SuiteOptions = {}): ResolvedSuite {
   const def = Object.hasOwn(SUITES, id) ? SUITES[id] : undefined;
   if (!def) throw new PqEncError("suite_unknown", `${JSON.stringify(id).slice(0, 120)} is not a suite Purser knows (${Object.keys(SUITES).join(", ")})`);
-  const allowed = o.allowedSuites ?? PQ_ENCRYPTION_ALLOWED_SUITES;
-  if (!allowed.includes(id)) {
-    const why = def.kems.filter((k) => k !== "x-wing" && !(o.secondFamily ?? SECOND_FAMILY_KEMS)[k]).map((k) => `${k}: ${UNAVAILABLE[k] ?? "not available"}`);
-    throw new PqEncError("suite_disabled", `the suite ${id} is disabled (src/config/cryptoAgility.ts lists ${allowed.length ? allowed.join(", ") : "none"}): refused, fail closed${why.length ? `. ${why.join("; ")}` : ""}`);
+  // The one kill switch (src/config/cryptoAgility.ts, kind pq-encryption-suite), with its overrides, asked at each use;
+  // a misconfigured override allows nothing (fail closed). A test or a drill may name its own list instead.
+  const why = () => def.kems.filter((k) => k !== "x-wing" && !(o.secondFamily ?? SECOND_FAMILY_KEMS)[k]).map((k) => `${k}: ${UNAVAILABLE[k] ?? "not available"}`);
+  if (o.allowedSuites) {
+    if (!o.allowedSuites.includes(id)) {
+      const w = why();
+      throw new PqEncError("suite_disabled", `the suite ${id} is disabled (the list given: ${o.allowedSuites.length ? o.allowedSuites.join(", ") : "none"}): refused, fail closed${w.length ? `. ${w.join("; ")}` : ""}`);
+    }
+  } else {
+    const off = cryptoRefusal("pq-encryption-suite", id);
+    if (off) {
+      const w = why();
+      throw new PqEncError("suite_disabled", `the suite ${id}: ${off}${w.length ? `. ${w.join("; ")}` : ""}`);
+    }
   }
   if (def.kems.length === 0) return { id, kind: "local", kems: [], suiteId: def.suiteId, restsOn: def.rests_on };
   const second = o.secondFamily ?? SECOND_FAMILY_KEMS;

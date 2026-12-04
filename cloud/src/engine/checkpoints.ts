@@ -30,7 +30,7 @@
 // that is also why the cloud's secret has a name of its own).
 import { createPrivateKey, hkdfSync, randomUUID } from "node:crypto";
 import { checkpointId, keyIdOf, parseCheckpoint, rawPublicKey, splitCheckpointFile, walkCheckpoints, type Checkpoint } from "../../../src/audit/checkpoint.js";
-import { CheckpointConfigError, checkpointRefusal, useHostedCheckpoints, withPq, writeCheckpoint, type CheckpointSigner, type CheckpointStore } from "../../../src/audit/checkpointer.js";
+import { CheckpointConfigError, checkpointRefusal, signerForChain, useHostedCheckpoints, withPq, writeCheckpoint, type CheckpointSigner, type CheckpointStore } from "../../../src/audit/checkpointer.js";
 import { loadPq } from "../../../src/audit/pq.js";
 import type { DB } from "../../../src/db/open.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
@@ -183,6 +183,16 @@ export async function companyCheckpoints(a: { db: DB; sql: Sql; tenantId: string
   const known = kept && kept.n > 0 ? { n: kept.n, id: kept.checkpoint_id } : null;
   const use = (s: CheckpointSigner, trusted: string[]) => useHostedCheckpoints(db, { signer: s, store, trusted, known, onWrite: (w) => { latest = w[w.length - 1] ?? latest; unpublished.push(...w); } });
   const notice = a.notice ?? {};
+  // 4 Dec: the ML-DSA half at the chain's suite (a chain keeps its own; a new or reset one takes the crypto-agility
+  // list's: src/audit/checkpointer.ts signerForChain), so the keys listed are the ones that sign.
+  try {
+    const chainText = kept && kept.n === 0 ? "" : store.read();
+    signer = signerForChain(signer, chainText);
+    if (previous) previous = signerForChain(previous, chainText);
+  } catch (e) {
+    useHostedCheckpoints(db, { signer: null, error: (e as Error).message });
+    return OFF;
+  }
   await listKey(sql, tenantId, signer, now());
   if (previous) await listKey(sql, tenantId, previous, now());
 

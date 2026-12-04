@@ -16,7 +16,7 @@ import type { DB } from "../db/open.js";
 import { rejectionSha256 } from "../lib/terms.js";
 import { passkeyById, type EnrolmentWindow, type PasskeyRow } from "./ledger.js";
 import { COSE_KTY_AKP, isAkpKey, loadPasskeyMlDsa, mlDsaKeyOf } from "./mlDsa.js";
-import { acceptedChallenges, approvalRule, assertionSha256, challengeFor, rawChallengeFor, signInChallengeFor, V0_AFTER_SWITCH, verifyStoredSignature, type ChallengeRule } from "./storedSignature.js";
+import { acceptedChallenges, approvalRule, assertionSha256, challengeFor, passkeyAlgRefusal, rawChallengeFor, signInChallengeFor, v0Refusal, verifyStoredSignature, type ChallengeRule } from "./storedSignature.js";
 import { sealRefusal } from "./seal.js";
 import { policyApprovalCheck, POLICY_METHOD, sourceWords } from "../policy/signedApproval.js";
 
@@ -69,11 +69,14 @@ export async function verifyApprovalSignature(
   response: AuthenticationResponseJSON, termsSha256: string, pk: PasskeyRow, counter = pk.counter, rule: ChallengeRule = {},
 ): Promise<Verified<{ newCounter: number; backupEligible: boolean }>> {
   if (framed(response.response.clientDataJSON)) return { ok: false, reason: FRAMED };
+  // The crypto-agility switch (src/config/cryptoAgility.ts): a passkey whose algorithm is off the list signs nothing.
+  const algOff = passkeyAlgRefusal(pk.public_key);
+  if (algOff) return { ok: false, reason: `the passkey's algorithm: ${algOff}` };
   let expected: string;
   try {
     const accepted = acceptedChallenges(termsSha256, rule);
     const signed = signedChallenge(response.response.clientDataJSON);
-    if (!rule.raw && signed !== null && signed === rawChallengeFor(termsSha256) && !accepted.includes(signed)) return { ok: false, reason: V0_AFTER_SWITCH };
+    if (!rule.raw && signed !== null && signed === rawChallengeFor(termsSha256) && !accepted.includes(signed)) return { ok: false, reason: v0Refusal(rule) };
     expected = signed !== null && accepted.includes(signed) ? signed : accepted[0]!;
   } catch (e) {
     return { ok: false, reason: reasonOf(e) };
@@ -101,6 +104,15 @@ export async function verifyApprovalSignature(
 
 /** Verifies a new passkey against the enrolment window's challenge, origin and rpId (attestation "none"). */
 export async function verifyEnrolmentResponse(
+  response: RegistrationResponseJSON, w: EnrolmentWindow,
+): Promise<Verified<{ credentialId: string; publicKey: string; counter: number; aaguid: string; transports: string[] | null; backupEligible: boolean }>> {
+  const v = await verifyEnrolmentChecks(response, w);
+  // The crypto-agility switch: a new passkey of an algorithm off the list is not enrolled.
+  const off = v.ok ? passkeyAlgRefusal(v.publicKey) : null;
+  return off ? { ok: false, reason: `the new passkey's algorithm: ${off}` } : v;
+}
+
+async function verifyEnrolmentChecks(
   response: RegistrationResponseJSON, w: EnrolmentWindow,
 ): Promise<Verified<{ credentialId: string; publicKey: string; counter: number; aaguid: string; transports: string[] | null; backupEligible: boolean }>> {
   if (framed(response.response.clientDataJSON)) return { ok: false, reason: FRAMED };
