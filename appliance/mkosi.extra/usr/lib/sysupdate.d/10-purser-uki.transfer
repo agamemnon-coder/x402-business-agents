@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+# The signed UKI of a new version, from the staging copy purser-update verified (SLH-DSA + SHA256SUMS) into the ESP,
+# with boot counting: 3 tries, then systemd-boot falls back to the other version. At most two versions are kept.
+[Transfer]
+ProtectVersion=%A
+Verify=no
+
+[Source]
+Type=regular-file
+Path=/run/purser-update/staging
+MatchPattern=purser-appliance_@v.efi
+
+[Target]
+Type=regular-file
+Path=/EFI/Linux
+PathRelativeTo=esp
+MatchPattern=purser-appliance_@v+@l-@d.efi \
+             purser-appliance_@v+@l.efi \
+             purser-appliance_@v.efi
+Mode=0444
+TriesLeft=3
+TriesDone=0
+InstancesMax=2

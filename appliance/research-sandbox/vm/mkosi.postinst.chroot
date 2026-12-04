@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Inside the VM image's chroot, no network: Claude Code from its pinned npm tarballs, the staging copy of Purser (with
+# its dependencies installed on the build machine from the lock file), the hook and the policy.
+set -euo pipefail
+inputs="$SRCDIR/purser/appliance/.inputs"
+# shellcheck source=../../pins/inputs.env
+. "$SRCDIR/purser/appliance/pins/inputs.env"
+
+# Claude Code, offline, from the two tarballs fetch-inputs.sh checked against their npm integrity.
+npm install --global --offline --no-audit --no-fund --ignore-scripts \
+    "$inputs/claude-code-linux-x64-$CLAUDE_CODE_VERSION.tgz" "$inputs/claude-code-$CLAUDE_CODE_VERSION.tgz"
+claude --version | grep -q "$CLAUDE_CODE_VERSION"
+
+# The staging Purser: a copy of this repository at the recorded commit, dependencies included (contract §7).
+install -d /opt/purser-staging
+cp -a "$inputs/staging/." /opt/purser-staging/
+test -d /opt/purser-staging/node_modules
+
+# The hook, its policy, the managed settings (auto mode and its environment), the tooling list.
+install -D -m 0644 "$inputs/sandbox-tools/purser-sandbox-hook.mjs" /usr/lib/purser-vm/purser-sandbox-hook.mjs
+install -D -m 0644 "$SRCDIR/purser/appliance/research-sandbox/policy.json" /usr/lib/purser-vm/policy.json
+install -D -m 0644 "$SRCDIR/purser/appliance/research-sandbox/vm/managed-settings.json" /etc/claude-code/managed-settings.json
+install -D -m 0644 "$SRCDIR/purser/appliance/research-sandbox/vm/tools.json" /usr/lib/purser-vm/tools.json
+for f in init check-tools static-probes.sh; do
+    install -D -m 0755 "$SRCDIR/purser/appliance/research-sandbox/vm/$f" "/usr/lib/purser-vm/$f"
+done
+
+# The one person in the VM: the model's shell runs as this user, never as root.
+useradd --create-home --home-dir /home/researcher --shell /bin/bash --uid 1000 researcher
+chown -R researcher:researcher /opt/purser-staging

@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# The new /usr (erofs) into the inactive usr slot. Verify=no here because purser-update has already verified the
+# staging copy (SLH-DSA over SHA256SUMS, then SHA256SUMS); the initrd verifies the verity signature at every boot.
+[Transfer]
+ProtectVersion=%A
+Verify=no
+
+[Source]
+Type=regular-file
+Path=/run/purser-update/staging
+MatchPattern=purser-appliance_@v.usr-%a.@u.raw.zst
+
+[Target]
+Type=partition
+Path=auto
+MatchPattern=purser-appliance_@v
+MatchPartitionType=usr
+PartitionFlags=0
+ReadOnly=1

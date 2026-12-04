@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# What runs on the appliance. Fedora's own 99-default-disable.preset disables every service not enabled by a preset,
+# so a package that brings a service does not bring a listening socket with it.
+enable nftables.service
+enable systemd-networkd.service
+enable systemd-resolved.service
+enable systemd-timesyncd.service
+enable iwd.service
+enable systemd-journal-upload.service
+enable purser-audit-rules.service
+enable purser-boot-check.service
+enable purser-firstboot.service
+enable purser-network.service
+enable purser-tunnel.service
+enable purser-notary-n2.service
+enable purser-witness.service
+enable purser-security-checks.timer
+enable greetd.service
+enable usbguard.service
+enable bolt.service
+enable fwupd-refresh.timer
+enable systemd-bless-boot.service
+enable systemd-boot-random-seed.service
+enable thermald.service
+enable pcscd.socket
+# The research sandbox's units are enabled by its profile's preset (research-sandbox).
+disable sshd.service
+disable sshd.socket
+disable bluetooth.service
+disable avahi-daemon.service
+disable avahi-daemon.socket
+disable cups.service
+disable cups.socket
+disable ModemManager.service
+disable NetworkManager.service
+disable auditd.service

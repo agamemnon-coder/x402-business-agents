@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Install a new appliance version from a release directory (normally the owner's USB stick), A/B, verified first.
+#
+#   run0 purser-update /run/media/operator/PURSER/purser-appliance_2026.12.18.1
+#
+# Before anything is written, every check must pass, in this order:
+#   1. the post-quantum signature: SLH-DSA-SHA2-192s (FIPS 205) over SHA256SUMS, context purser.appliance-image/v1,
+#      by the release key whose public key is inside this verity-protected image (/usr/lib/purser/appliance-release-key.pem);
+#   2. every file's SHA-256 as SHA256SUMS lists it;
+#   3. the new version is newer than the running one (no downgrade through this tool).
+# Then systemd-sysupdate writes the inactive slot (UKI + /usr + verity + verity signature) from a read-only staging
+# copy in RAM. At the next boot the firmware checks the UKI's Secure Boot signature and the initrd checks the /usr
+# verity signature (classical, RSA): an image must carry both kinds to boot. A new version that fails
+# purser-boot-check is not blessed and systemd-boot falls back (3 tries).
+set -euo pipefail
+
+die() { printf 'purser-update: REFUSED: %s\n' "$*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "run as root (run0 purser-update <dir>)"
+src="${1:?usage: purser-update <release directory>}"
+[ -f "$src/SHA256SUMS" ] || die "$src/SHA256SUMS is missing"
+[ -f "$src/SHA256SUMS.slh-dsa.sig" ] || die "$src/SHA256SUMS.slh-dsa.sig is missing (made by appliance/scripts/sign-release.sh)"
+
+KEY=/usr/lib/purser/appliance-release-key.pem
+CONTEXT=purser.appliance-image/v1
+[ -f "$KEY" ] || die "no release key in this image ($KEY)"
+
+stage=/run/purser-update/staging
+umount /run/purser-update 2>/dev/null || true
+rm -rf /run/purser-update
+install -d -m 0700 /run/purser-update
+mount -t tmpfs -o mode=0700,size=16G tmpfs /run/purser-update
+install -d -m 0700 "$stage"
+
+# Copy first, verify the copy: what is verified is what is installed (the stick cannot change it in between).
+cp --no-preserve=all -- "$src/SHA256SUMS" "$src/SHA256SUMS.slh-dsa.sig" "$stage/"
+awk '{print $2}' "$stage/SHA256SUMS" | while read -r f; do
+    case "$f" in */*|.*|"") die "SHA256SUMS names '$f': only plain file names are allowed" ;; esac
+    cp --no-preserve=all -- "$src/$f" "$stage/$f"
+done
+
+# 1. The post-quantum signature. The signature file is the text format of scripts/pq-release-sign.ts (tag line,
+# "field: value" lines); only the base64 signature is taken from it, and the decision is OpenSSL's verification.
+sigfile="$stage/SHA256SUMS.slh-dsa.sig"
+[ "$(head -1 "$sigfile")" = "purser-appliance-signature-v1" ] || die "not a Purser appliance signature file"
+grep -qx "algorithm: slh-dsa-sha2-192s" "$sigfile" || die "the signature is not SLH-DSA-SHA2-192s"
+grep -qx "context: $CONTEXT" "$sigfile" || die "the signature is not for $CONTEXT"
+sed -n 's/^signature: //p' "$sigfile" | base64 -d >"$stage/sig.bin" || die "the signature is not base64"
+[ "$(stat -c %s "$stage/sig.bin")" = 16224 ] || die "the signature is not 16,224 bytes"
+openssl pkeyutl -verify -pubin -inkey "$KEY" -rawin -in "$stage/SHA256SUMS" -sigfile "$stage/sig.bin" \
+    -pkeyopt "context-string:$CONTEXT" >/dev/null 2>&1 ||
+    die "the SLH-DSA signature over SHA256SUMS does not verify with this image's release key"
+echo "ok    SLH-DSA-SHA2-192s signature over SHA256SUMS (release key $(openssl pkey -pubin -in "$KEY" -outform DER | sha256sum | cut -c1-16)…)"
+
+# 2. The files.
+(cd "$stage" && sha256sum --strict --check --quiet SHA256SUMS) || die "a file does not match SHA256SUMS"
+echo "ok    every file matches SHA256SUMS"
+
+# 3. Newer only.
+new="$(sed -n 's/.*purser-appliance_\([0-9][0-9.]*\)\.image\.json$/\1/p' "$stage/SHA256SUMS" | head -1)"
+cur="$(. /usr/lib/os-release && echo "${IMAGE_VERSION:-}")"
+[ -n "$new" ] || die "SHA256SUMS names no image manifest"
+if [ "$new" = "$cur" ] || [ "$(printf '%s\n%s\n' "$cur" "$new" | sort -V | tail -1)" != "$new" ]; then
+    die "version $new is not newer than the running $cur"
+fi
+jq -e --arg v "$new" '.schema == "purser.appliance-image/v1" and .version == $v and (.placeholders | not)' \
+    "$stage/purser-appliance_$new.image.json" >/dev/null || die "the image manifest is not a release image of $new"
+echo "ok    $cur -> $new"
+
+chmod -R a-w "$stage"
+systemd-sysupdate --definitions=/usr/lib/sysupdate.d update "$new"
+echo "purser-update: $new is installed in the inactive slot. Reboot to use it (systemctl reboot); if it fails its"
+echo "boot checks three times, systemd-boot returns to $cur by itself."

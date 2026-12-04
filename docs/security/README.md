@@ -121,7 +121,13 @@ context, beside CodeQL and Semgrep ([ai-security-review.md](ai-security-review.m
 ([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)). The owner's Linux
 security node (a dedicated ThinkPad: the CFO's ML-DSA-65 passkey sealed by its TPM 2.0, notary N2 and a witness in
 systemd sandboxes, read-only checks) is in [linux-node.md](linux-node.md) and [pq-key-host.md](pq-key-host.md); its
-TPM tests run on a software TPM, not yet on the ThinkPad.
+TPM tests run on a software TPM, not yet on the ThinkPad. Written down
+and tested as code, not yet built or booted (4 December 2026): the Purser Security appliance, an immutable signed OS
+for the owner's dedicated laptop (verity-protected `/usr`, signed UKIs and PCR policy, TPM2+PIN disk, SLH-DSA-signed
+A/B updates), with its threat model and the honest cost of dual-boot ([appliance.md](appliance.md),
+[appliance/](../../appliance/README.md)); and the CVP research sandbox in which Claude does security work on Purser's
+own code only, in a microVM without a network device, through a key-injecting, scope-monitoring proxy
+([research-sandbox.md](research-sandbox.md)).
 
 The security programme around them (4 December 2026): the vulnerability disclosure policy with its safe harbour and a
 bug-bounty readiness list ([disclosure-policy.md](disclosure-policy.md)); Purser's controls mapped to SOC 2, ISO/IEC

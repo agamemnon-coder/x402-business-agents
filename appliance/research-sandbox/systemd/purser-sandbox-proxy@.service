@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# The research sandbox's egress proxy for run %i (host/proxy.ts): the VM's only way out, to the Anthropic API only.
+# The API key comes from a TPM-bound credential and never enters the VM. Exit code 3 = the scope monitor terminated
+# the run; purser-sandbox-vm@%i.service is BindsTo= this unit, so the VM stops with it.
+[Unit]
+Description=Purser research sandbox: API proxy for run %i
+After=network-online.target purser-tunnel.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=purser-sbx-proxy
+Group=purser-sbx
+Environment=PURSER_SANDBOX_RUN=%i
+EnvironmentFile=/run/purser-sandbox/env/%i.env
+LoadCredentialEncrypted=anthropic-api-key:/etc/credstore.encrypted/purser-sandbox.anthropic-api-key
+ExecStart=/usr/bin/node /usr/lib/purser/sandbox/tools/purser-sandbox-proxy.mjs
+SuccessExitStatus=3
+Restart=no
+UMask=0007
+
+# Reach: Anthropic's published API addresses (platform.claude.com/docs/en/api/ip-addresses) and the local DNS stub.
+IPAddressDeny=any
+IPAddressAllow=160.79.104.0/23 153.61.224.0/22 2607:6bc0::/48 127.0.0.53/32
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+# Writes only its run's transcript, the socket directory and the hand-off file.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/purser-sandbox/runs/%i /run/purser-sandbox/jail/firecracker/%i/root/run /var/lib/purser-sandbox/handoff
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources @mount
+MemoryMax=2G

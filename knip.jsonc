@@ -16,9 +16,11 @@
     "test/browser/**/*.ts",
     "test/support/**/*.ts",
     "test/fixtures/world-runner.ts",
-    "examples/**/*.ts"
+    "examples/**/*.ts",
+    // The appliance's research sandbox tools (appliance/research-sandbox/host/): bundled by esbuild, each file a program.
+    "appliance/research-sandbox/host/{cli,proxy,hook,killswitch}.ts"
   ],
-  "project": ["src/**/*.ts", "scripts/**/*.ts", "cloud/src/**/*.ts", "cloud/scripts/**/*.ts", "worker/src/**/*.ts", "test/**/*.ts", "examples/**/*.ts"],
+  "project": ["appliance/**/*.ts", "src/**/*.ts", "scripts/**/*.ts", "cloud/src/**/*.ts", "cloud/scripts/**/*.ts", "worker/src/**/*.ts", "test/**/*.ts", "examples/**/*.ts"],
   // The formal model's generated Dafny output (npm run formal) is not TypeScript of this project.
   "ignore": ["formal/**"],
   "ignoreExportsUsedInFile": true,

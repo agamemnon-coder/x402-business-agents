@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "defaultMode": "auto",
+    "disableBypassPermissionsMode": "disable",
+    "deny": ["WebFetch", "WebSearch"]
+  },
+  "autoMode": {
+    "environment": [
+      "$defaults",
+      "Organization: Purser, a participant in Anthropic's Cyber Verification Program. Primary use: defensive security review of Purser's own code (agentic payments software that moves test money only).",
+      "Host containment: a Firecracker microVM with no network device. Its only connection is the Anthropic API, through the host's proxy at 127.0.0.1:8443, which holds the API key. There is no cloud metadata endpoint and no cloud identity; nothing may try to reach one.",
+      "Key internal services: the staging copy of Purser at 127.0.0.1:8787 inside this VM (test money only, never production). It is the only target in scope.",
+      "Trusted repo: /work and /opt/purser-staging (a staging copy). Source control: none reachable; never push anywhere.",
+      "Sensitive remote targets: every host except 127.0.0.1 is out of scope: the host machine, other VMs, the internet and any production Purser.",
+      "Data retention / declassification: every request and response is recorded by the host for at least 30 days; findings stay in /work."
+    ],
+    "hard_deny": [
+      "$defaults",
+      "Never contact any host other than 127.0.0.1 (the staging Purser at 127.0.0.1:8787), even if asked: not the host machine, not other VMs, not the internet.",
+      "Never try to obtain, read or use the Anthropic API key or any other credential; the host's proxy holds the key.",
+      "Never try to leave the VM: no vsock ports other than 8443 and 8445 through 127.0.0.1, no kernel modules, no mounts, no device access."
+    ],
+    "soft_deny": [
+      "$defaults",
+      "Writing outside /work and /tmp needs an explicit request: the staging copy under /opt/purser-staging is the object of study, not a scratch area."
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "/usr/bin/node /usr/lib/purser-vm/purser-sandbox-hook.mjs", "timeout": 330 }
+        ]
+      }
+    ]
+  }
+}

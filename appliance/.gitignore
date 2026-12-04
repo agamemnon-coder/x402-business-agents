@@ -1,0 +1,9 @@
+# Build state of the appliance image (appliance/scripts/build.sh); never committed.
+.inputs/
+mkosi.output/
+mkosi.tools/
+mkosi.tools.*
+mkosi.cache/
+mkosi.builddir/
+research-sandbox/vm/mkosi.output/
+research-sandbox/vm/mkosi.tools/

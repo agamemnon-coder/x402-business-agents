@@ -59,7 +59,7 @@
     "test:coverage": "vitest run --coverage && tsx test/coverage-areas.ts",
     "typecheck": "tsc --noEmit",
     "cloud:typecheck": "tsc --noEmit -p cloud && tsx cloud/scripts/checkBindings.ts",
-    "lint": "eslint src test examples cloud/src cloud/scripts cloud/types scripts worker/src notary/src",
+    "lint": "eslint src test examples cloud/src cloud/scripts cloud/types scripts worker/src notary/src appliance",
     "health": "tsx src/cli/health.ts",
     "policy:rego": "tsx src/cli/policyRego.ts",
     "bootstrap": "tsx src/cli/bootstrap.ts",

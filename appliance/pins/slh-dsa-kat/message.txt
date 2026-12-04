@@ -1,0 +1,1 @@
+Purser appliance SLH-DSA known answer (test key only; never a release key). Test money only.

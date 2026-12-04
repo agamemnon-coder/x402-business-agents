@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+# remote-admin profile: sshd, from inside the tunnel only.
+table inet purser {
+    chain input {
+        iifname "wg0" tcp dport 22 accept comment "sshd (remote-admin profile), tunnel only"
+    }
+}

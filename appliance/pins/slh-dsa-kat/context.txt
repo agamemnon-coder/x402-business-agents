@@ -1,0 +1,1 @@
+purser.appliance-image/v1
