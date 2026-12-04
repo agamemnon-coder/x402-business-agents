@@ -36,7 +36,8 @@ const notarizedLine = z.object({
 export type EnrolmentRecord = z.infer<typeof enrolmentLine> & { enrolment: Enrolment };
 type NotarizedRecord = z.infer<typeof notarizedLine>;
 
-function readLines(path: string): unknown[] {
+/** The records of an append-only JSON-lines file (partner.ts keeps its own two files the same way). */
+export function readLines(path: string): unknown[] {
   if (!existsSync(path)) return [];
   const text = readFileSync(path, "utf8");
   const lines = text.split("\n");
@@ -53,7 +54,8 @@ function readLines(path: string): unknown[] {
   });
 }
 
-function append(path: string, record: unknown): void {
+/** Appends one record and fsyncs it before returning. */
+export function append(path: string, record: unknown): void {
   const fd = openSync(path, "a", 0o600);
   try {
     writeSync(fd, `${JSON.stringify(record)}\n`);
