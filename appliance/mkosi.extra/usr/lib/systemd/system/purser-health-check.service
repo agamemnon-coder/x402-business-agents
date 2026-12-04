@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# Purser's own health, before boot-complete.target: a version whose notary cannot unseal its key, whose key host does
+# not run, or that is older than the version floor is never blessed; on trial it reboots, and boot counting (TriesLeft=3
+# in the UKI's file name) then returns to the previous version (/usr/libexec/purser/purser-health-check).
+[Unit]
+Description=Purser OS health check (gates boot counting)
+After=purser-boot-check.service purser-notary-n2.service purser-firstboot.service
+Before=boot-complete.target
+Requires=purser-boot-check.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/purser/purser-health-check
+TimeoutStartSec=120
+
+[Install]
+RequiredBy=boot-complete.target

@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Purser OS update checks, without root (purser-update runs them on its read-only staging copy before anything is
+# written; the tests run them on files).
+#
+#   purser-update-verify <staging dir>    every check below, in order; prints the new version on success
+#   purser-update-verify --raise-floor    after a boot is blessed (purser-version-floor.service): floor := max(floor,
+#                                         the running version). It never goes down.
+#   purser-update-verify --floor          print the floor (empty if none yet)
+#
+# The checks on a release:
+#   1. the post-quantum signature: SLH-DSA-SHA2-192s (FIPS 205) over SHA256SUMS, context purser.appliance-image/v1, by
+#      the release key inside this verity-protected image (/usr/lib/purser/appliance-release-key.pem);
+#   2. every file's SHA-256 as SHA256SUMS lists it;
+#   3. an image manifest for that version, not DEV, dirty or placeholder;
+#   4. no rollback: the new version is newer than the running one AND not older than the floor, the highest version
+#      this machine ever blessed (/var/lib/purser/update/version-floor, on the encrypted state partition). Booting an
+#      older slot by hand does not lower the floor, so it cannot be used to walk the machine back to an old release.
+#
+# Paths can be pointed elsewhere for the tests: PURSER_RELEASE_KEY, PURSER_OS_RELEASE, PURSER_VERSION_FLOOR.
+set -euo pipefail
+
+KEY="${PURSER_RELEASE_KEY:-/usr/lib/purser/appliance-release-key.pem}"
+OS_RELEASE="${PURSER_OS_RELEASE:-/usr/lib/os-release}"
+FLOOR="${PURSER_VERSION_FLOOR:-/var/lib/purser/update/version-floor}"
+CONTEXT=purser.appliance-image/v1
+VERSION_RE='[0-9]+(\.[0-9]+){1,5}'
+
+die() { printf 'purser-update: REFUSED: %s\n' "$*" >&2; exit 1; }
+running() { sed -n 's/^IMAGE_VERSION=//p' "$OS_RELEASE" | tr -d '"' | tail -1; }
+floor() { if [ -f "$FLOOR" ]; then head -1 "$FLOOR"; fi; }
+# newer A B: A > B in version order (sort -V); an empty B is older than anything.
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -1)" = "$1" ]; }
+
+case "${1:-}" in
+--floor)
+    floor
+    exit 0
+    ;;
+--raise-floor)
+    cur="$(running)"
+    [[ "$cur" =~ ^$VERSION_RE$ ]] || die "the running image has no IMAGE_VERSION"
+    old="$(floor)"
+    if [ -z "$old" ] || newer "$cur" "$old"; then
+        install -d -m 0755 "$(dirname "$FLOOR")"
+        printf '%s\n' "$cur" >"$FLOOR.part"
+        sync "$FLOOR.part" 2>/dev/null || true
+        mv "$FLOOR.part" "$FLOOR"
+        echo "purser-update: version floor is now $cur (was ${old:-none})"
+    else
+        echo "purser-update: version floor stays ${old} (running $cur)"
+    fi
+    exit 0
+    ;;
+"" | -*)
+    echo "usage: purser-update-verify <staging dir> | --raise-floor | --floor" >&2
+    exit 2
+    ;;
+esac
+
+stage="$1"
+[ -f "$KEY" ] || die "no release key in this image ($KEY)"
+[ -f "$stage/SHA256SUMS" ] || die "$stage/SHA256SUMS is missing"
+sigfile="$stage/SHA256SUMS.slh-dsa.sig"
+[ -f "$sigfile" ] || die "SHA256SUMS.slh-dsa.sig is missing (made by appliance/scripts/sign-release.sh)"
+
+# 1. The signature. The file is the text format of scripts/appliance-pq-sign.ts; only the base64 signature is taken
+# from it, and the decision is OpenSSL's verification under this image's key.
+[ "$(head -1 "$sigfile")" = "purser-appliance-signature-v1" ] || die "not a Purser appliance signature file"
+grep -qx "algorithm: slh-dsa-sha2-192s" "$sigfile" || die "the signature is not SLH-DSA-SHA2-192s"
+grep -qx "context: $CONTEXT" "$sigfile" || die "the signature is not for $CONTEXT"
+sig="$(mktemp)"
+trap 'rm -f "$sig"' EXIT
+sed -n 's/^signature: //p' "$sigfile" | head -1 | base64 -d >"$sig" 2>/dev/null || die "the signature is not base64"
+[ "$(stat -c %s "$sig")" = 16224 ] || die "the signature is not 16,224 bytes"
+openssl pkeyutl -verify -pubin -inkey "$KEY" -rawin -in "$stage/SHA256SUMS" -sigfile "$sig" \
+    -pkeyopt "context-string:$CONTEXT" >/dev/null 2>&1 ||
+    die "the SLH-DSA signature over SHA256SUMS does not verify with this image's release key"
+echo "ok    SLH-DSA-SHA2-192s signature over SHA256SUMS (release key $(openssl pkey -pubin -in "$KEY" -outform DER | sha256sum | cut -c1-16)…)" >&2
+
+# 2. The files: plain names only, each as listed.
+while read -r _ f; do
+    case "$f" in */* | .* | "") die "SHA256SUMS names '$f': only plain file names are allowed" ;; esac
+done <"$stage/SHA256SUMS"
+(cd "$stage" && sha256sum --strict --check --quiet SHA256SUMS) || die "a file does not match SHA256SUMS"
+echo "ok    every file matches SHA256SUMS" >&2
+
+# 3. The manifest.
+new="$(sed -n 's/^[0-9a-f]\{64\}  purser-appliance_\([0-9][0-9.]*\)\.image\.json$/\1/p' "$stage/SHA256SUMS" | head -1)"
+[[ "$new" =~ ^$VERSION_RE$ ]] || die "SHA256SUMS names no image manifest"
+jq -e --arg v "$new" '.schema == "purser.appliance-image/v1" and .version == $v and (.placeholders | not)
+    and (.source_commit | test("-(dirty|DEV)") | not)' "$stage/purser-appliance_$new.image.json" >/dev/null ||
+    die "the image manifest is not a release image of $new"
+
+# 4. No rollback.
+cur="$(running)"
+fl="$(floor)"
+newer "$new" "$cur" || die "version $new is not newer than the running $cur"
+if [ -n "$fl" ] && newer "$fl" "$new"; then
+    die "version $new is older than $fl, which this machine already ran and blessed (rollback refused)"
+fi
+echo "ok    $cur -> $new (floor ${fl:-none})" >&2
+printf '%s\n' "$new"

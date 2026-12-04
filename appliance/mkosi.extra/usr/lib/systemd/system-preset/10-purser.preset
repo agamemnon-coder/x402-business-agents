@@ -9,6 +9,8 @@ enable iwd.service
 enable systemd-journal-upload.service
 enable purser-audit-rules.service
 enable purser-boot-check.service
+enable purser-health-check.service
+enable purser-version-floor.service
 enable purser-firstboot.service
 enable purser-network.service
 enable purser-tunnel.service
