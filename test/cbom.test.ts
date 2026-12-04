@@ -18,22 +18,23 @@ function files(dir: string): string[] {
   });
 }
 
-/** Token (regex over the source) → the asset it means, or a function of the match. Independent of scripts/cbom.ts. */
+/** Token (regex over the source) → the asset it means, or a function of the match. Independent of scripts/cbom.ts.
+ *  String literals in any quote style ("x", 'x', `x`): browser code embedded in template strings uses single quotes. */
 const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/createHash\("([a-z0-9-]+)"/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!] ?? `unknown hash ${m[1]}`],
-  [/createHmac\("([a-z0-9-]+)"/g, (m) => (m[1] === "sha256" ? "HMAC-SHA-256" : `unknown HMAC ${m[1]}`)],
-  [/create(?:Cipheriv|Decipheriv)\("([a-z0-9-]+)"/g, (m) => (m[1] === "aes-256-gcm" ? "AES-256-GCM" : `unknown cipher ${m[1]}`)],
-  [/hkdf(?:Sync)?\("([a-z0-9]+)"/g, (m) => (m[1] === "sha256" ? "HKDF-SHA-256" : `unknown HKDF ${m[1]}`)],
-  [/generateKeyPair(?:Sync)?\("([a-z0-9-]+)"/g, (m) => ({ ed25519: "Ed25519", ec: "ECDSA P-256", rsa: "RSA" })[m[1]!] ?? `unknown key type ${m[1]}`],
-  [/digest\("(SHA-[0-9]+)"/g, (m) => m[1]!],
-  [/"(sha1|sha384|sha512)"/g, (m) => ({ sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!]!],
-  [/"(ECDSA|ECDH|HMAC|HKDF|AES-GCM|AES-CBC|AES-CTR|AES-KW|RSA-OAEP|RSA-PSS|RSASSA-PKCS1-v1_5|PBKDF2|X25519)"/g, (m) => ({ ECDSA: "ECDSA P-256", ECDH: "ECDH P-256", HMAC: "HMAC-SHA-256", HKDF: "HKDF-SHA-256", "AES-GCM": "AES-GCM", "RSASSA-PKCS1-v1_5": "RSA", "RSA-OAEP": "RSA-OAEP" })[m[1]!] ?? `unknown WebCrypto ${m[1]}`],
-  [/"(ES256|RS256|PS256|EdDSA|ES384)"/g, (m) => ({ ES256: "ECDSA P-256", RS256: "RSA", EdDSA: "Ed25519" })[m[1]!] ?? `unknown JOSE ${m[1]}`],
-  [/namedCurve: "([A-Za-z0-9-]+)"/g, (m) => (m[1] === "P-256" || m[1] === "prime256v1" ? "ECDSA P-256" : `unknown curve ${m[1]}`)],
-  [/"(?:Ed25519|ed25519)"/g, () => "Ed25519"],
-  [/"rsa"/g, () => "RSA"],
-  [/from "@noble\/post-quantum\/ml-dsa\.js"|import\("@noble\/post-quantum\/ml-dsa\.js"\)/g, () => "ML-DSA-65"],
-  [/from "@noble\/([a-z-]+)[^"]*"/g, (m) => (m[1] === "post-quantum" ? "ML-DSA-65" : `unknown noble ${m[1]}`)],
+  [/createHash\(["'`]([a-z0-9-]+)["'`]/g, (m) => ({ sha256: "SHA-256", sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!] ?? `unknown hash ${m[1]}`],
+  [/createHmac\(["'`]([a-z0-9-]+)["'`]/g, (m) => (m[1] === "sha256" ? "HMAC-SHA-256" : `unknown HMAC ${m[1]}`)],
+  [/create(?:Cipheriv|Decipheriv)\(["'`]([a-z0-9-]+)["'`]/g, (m) => (m[1] === "aes-256-gcm" ? "AES-256-GCM" : `unknown cipher ${m[1]}`)],
+  [/hkdf(?:Sync)?\(["'`]([a-z0-9]+)["'`]/g, (m) => (m[1] === "sha256" ? "HKDF-SHA-256" : `unknown HKDF ${m[1]}`)],
+  [/generateKeyPair(?:Sync)?\(["'`]([a-z0-9-]+)["'`]/g, (m) => ({ ed25519: "Ed25519", ec: "ECDSA P-256", rsa: "RSA" })[m[1]!] ?? `unknown key type ${m[1]}`],
+  [/digest\(["'`](SHA-[0-9]+)["'`]/g, (m) => m[1]!],
+  [/["'`](sha1|sha384|sha512)["'`]/g, (m) => ({ sha1: "SHA-1", sha384: "SHA-384", sha512: "SHA-512" })[m[1]!]!],
+  [/["'`](ECDSA|ECDH|HMAC|HKDF|AES-GCM|AES-CBC|AES-CTR|AES-KW|RSA-OAEP|RSA-PSS|RSASSA-PKCS1-v1_5|PBKDF2|X25519)["'`]/g, (m) => ({ ECDSA: "ECDSA P-256", ECDH: "ECDH P-256", HMAC: "HMAC-SHA-256", HKDF: "HKDF-SHA-256", "AES-GCM": "AES-GCM", "RSASSA-PKCS1-v1_5": "RSA", "RSA-OAEP": "RSA-OAEP" })[m[1]!] ?? `unknown WebCrypto ${m[1]}`],
+  [/["'`](ES256|RS256|PS256|EdDSA|ES384)["'`]/g, (m) => ({ ES256: "ECDSA P-256", RS256: "RSA", EdDSA: "Ed25519" })[m[1]!] ?? `unknown JOSE ${m[1]}`],
+  [/namedCurve: ["'`]([A-Za-z0-9-]+)["'`]/g, (m) => (m[1] === "P-256" || m[1] === "prime256v1" ? "ECDSA P-256" : `unknown curve ${m[1]}`)],
+  [/["'`](?:Ed25519|ed25519)["'`]/g, () => "Ed25519"],
+  [/["'`]rsa["'`]/g, () => "RSA"],
+  [/from ["'`]@noble\/post-quantum\/ml-dsa\.js["'`]|import\(["'`]@noble\/post-quantum\/ml-dsa\.js["'`]\)/g, () => "ML-DSA-65"],
+  [/from ["'`]@noble\/([a-z-]+)[^"'`]*["'`]/g, (m) => (m[1] === "post-quantum" ? "ML-DSA-65" : `unknown noble ${m[1]}`)],
   [/\bkeccak256\b/g, () => "Keccak-256"],
   [/\b(?:privateKeyToAccount|signTypedData|recoverTypedDataAddress|secp256k1)\b/g, () => "ECDSA secp256k1"],
   [/\b(?:randomBytes|getRandomValues|randomUUID)\b/g, () => "CSPRNG"],

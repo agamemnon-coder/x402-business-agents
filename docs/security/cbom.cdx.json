@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:f0036661-828c-59e1-9c40-44aa2a902cd5",
+  "serialNumber": "urn:uuid:06b978ec-9993-5c32-862e-de69867bb270",
   "version": 1,
   "metadata": {
     "component": {
@@ -338,6 +338,9 @@
             "location": "cloud/src/connect.ts"
           },
           {
+            "location": "cloud/src/console.ts"
+          },
+          {
             "location": "cloud/src/crypto.ts"
           },
           {
@@ -363,6 +366,9 @@
           },
           {
             "location": "cloud/src/try/botCheck.ts"
+          },
+          {
+            "location": "cloud/src/vaultView.ts"
           },
           {
             "location": "cloud/src/walletPass.ts"

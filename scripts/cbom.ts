@@ -36,13 +36,18 @@ interface Asset {
 }
 
 const has = (...res: RegExp[]) => (text: string) => res.some((r) => r.test(text));
-const ed25519Re = /"(?:Ed25519|ed25519)"/;
+/** A string literal in any of JavaScript's three quote styles ("x", 'x', `x`), the same quote at both ends; `body` is a
+ *  regex source. Browser code embedded in template strings (cloud/src/console.ts, vaultView.ts) uses single quotes. */
+const lit = (body: string) => `(?:"(?:${body})"|'(?:${body})'|\`(?:${body})\`)`;
+const re = (...parts: string[]) => new RegExp(parts.join(""));
+const ed25519Re = re(lit("Ed25519|ed25519"));
+const aesGcmRe = re(lit("AES-GCM"));
 
 export const ASSETS: Asset[] = [
   {
     name: "SHA-256", ref: "crypto/algorithm/sha-256", oid: "2.16.840.1.101.3.4.2.1",
     algorithm: { primitive: "hash", parameterSetIdentifier: "256", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
-    uses: has(/createHash\("sha256"/, /digest\("SHA-256"/, /hash: "SHA-256"/),
+    uses: has(re("createHash\\(", lit("sha256")), re("digest\\(", lit("SHA-256")), re("hash: ", lit("SHA-256"))),
     usedFor: "the audit log's and the ledger's hash chains, terms hashes (the passkey's challenge), checkpoint and key ids, manifests' row digests, content hashes",
     quantum: "Not broken by a known quantum attack: Grover's search leaves about 128 bits against preimages; collisions stay out of reach (NIST category 2). Kept.",
     implementation: "node:crypto and WebCrypto (the platform's)",
@@ -50,7 +55,7 @@ export const ASSETS: Asset[] = [
   {
     name: "SHA-384", ref: "crypto/algorithm/sha-384", oid: "2.16.840.1.101.3.4.2.2",
     algorithm: { primitive: "hash", parameterSetIdentifier: "384", cryptoFunctions: ["digest"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 4 },
-    uses: has(/"sha384"/, /digest\("SHA-384"/),
+    uses: has(re(lit("sha384")), re("digest\\(", lit("SHA-384"))),
     usedFor: "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it",
     quantum: "Not broken by a known quantum attack (NIST category 4).",
     implementation: "node:crypto",
@@ -58,7 +63,7 @@ export const ASSETS: Asset[] = [
   {
     name: "SHA-512", ref: "crypto/algorithm/sha-512", oid: "2.16.840.1.101.3.4.2.3",
     algorithm: { primitive: "hash", parameterSetIdentifier: "512", cryptoFunctions: ["digest"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
-    uses: has(/"sha512"/, /digest\("SHA-512"/),
+    uses: has(re(lit("sha512")), re("digest\\(", lit("SHA-512"))),
     usedFor: "eIDAS time-stamp tokens (RFC 3161), where the authority's token names it; inside Ed25519",
     quantum: "Not broken by a known quantum attack (NIST category 5).",
     implementation: "node:crypto",
@@ -66,7 +71,7 @@ export const ASSETS: Asset[] = [
   {
     name: "SHA-1", ref: "crypto/algorithm/sha-1", oid: "1.3.14.3.2.26",
     algorithm: { primitive: "hash", parameterSetIdentifier: "160", cryptoFunctions: ["digest"], classicalSecurityLevel: 63, nistQuantumSecurityLevel: 0 },
-    uses: has(/"sha1"/, /digest\("SHA-1"/),
+    uses: has(re(lit("sha1")), re("digest\\(", lit("SHA-1"))),
     usedFor: "only where an outside format requires it: Apple Wallet pass manifests, and certificate or time-stamp identifiers that name it; never for a signature Purser relies on",
     quantum: "Already weak against collisions without a quantum computer; used only as the outside formats require, never to sign or to pin anything here.",
     implementation: "node:crypto and WebCrypto",
@@ -74,7 +79,7 @@ export const ASSETS: Asset[] = [
   {
     name: "HMAC-SHA-256", ref: "crypto/algorithm/hmac-sha-256", oid: "1.2.840.113549.2.9",
     algorithm: { primitive: "mac", parameterSetIdentifier: "256", cryptoFunctions: ["tag", "verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 2 },
-    uses: has(/createHmac\("sha256"/, /"HMAC"/),
+    uses: has(re("createHmac\\(", lit("sha256")), re(lit("HMAC"))),
     usedFor: "webhook signatures (ours and the partners'), session and API-key digests, the relay's tokens",
     quantum: "Symmetric: Grover's search at most halves the key's strength; a 256-bit key keeps about 128 bits. Kept.",
     implementation: "node:crypto and WebCrypto",
@@ -82,7 +87,7 @@ export const ASSETS: Asset[] = [
   {
     name: "HKDF-SHA-256", ref: "crypto/algorithm/hkdf-sha-256",
     algorithm: { primitive: "kdf", parameterSetIdentifier: "256", cryptoFunctions: ["keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
-    uses: has(/hkdf(?:Sync)?\("sha256"/, /"HKDF"/),
+    uses: has(re("hkdf(?:Sync)?\\(", lit("sha256")), re(lit("HKDF"))),
     usedFor: "each company's checkpoint key from the Worker secret; the ML-DSA-65 seed from the Ed25519 seed (info purser/checkpoint/ml-dsa-65/v1); the sealing subkeys; Web Push content keys (RFC 8291)",
     quantum: "Symmetric (HMAC-SHA-256 inside): not broken by a known quantum attack. Kept.",
     implementation: "node:crypto and WebCrypto",
@@ -90,7 +95,7 @@ export const ASSETS: Asset[] = [
   {
     name: "AES-256-GCM", ref: "crypto/algorithm/aes-256-gcm", oid: "2.16.840.1.101.3.4.1.46",
     algorithm: { primitive: "ae", parameterSetIdentifier: "256", mode: "gcm", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
-    uses: (t) => /createCipheriv\("aes-256-gcm"|createDecipheriv\("aes-256-gcm"/.test(t) || (/"AES-GCM"/.test(t) && !/aes128gcm/.test(t)),
+    uses: (t) => re("create(?:Cipheriv|Decipheriv)\\(", lit("aes-256-gcm")).test(t) || (aesGcmRe.test(t) && !/aes128gcm/.test(t)),
     usedFor: "sealed data at rest in Purser Cloud (tokens, alert targets, webhook secrets: OAUTH_TOKEN_KEY's subkeys), and the ICC exchange's content keys",
     quantum: "Grover's search leaves about 128 bits: fine against harvest-now-decrypt-later for what is sealed at rest. Kept.",
     implementation: "node:crypto and WebCrypto",
@@ -98,7 +103,7 @@ export const ASSETS: Asset[] = [
   {
     name: "AES-128-GCM", ref: "crypto/algorithm/aes-128-gcm", oid: "2.16.840.1.101.3.4.1.6",
     algorithm: { primitive: "ae", parameterSetIdentifier: "128", mode: "gcm", cryptoFunctions: ["encrypt"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
-    uses: (t) => /"AES-GCM"/.test(t) && /aes128gcm/.test(t),
+    uses: (t) => aesGcmRe.test(t) && /aes128gcm/.test(t),
     usedFor: "Web Push messages (RFC 8188 aes128gcm, as the push standard fixes it), a short notice to the CFO's phone",
     quantum: "Grover's search leaves about 64 bits in theory; the standard fixes it, and the message is a short-lived notice. The ECDH P-256 key agreement in front of it is the weaker part (below).",
     implementation: "WebCrypto",
@@ -122,7 +127,7 @@ export const ASSETS: Asset[] = [
   {
     name: "ECDSA P-256", ref: "crypto/algorithm/ecdsa-p256", oid: "1.2.840.10045.4.3.2",
     algorithm: { primitive: "signature", curve: "nist/P-256", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
-    uses: has(/"ECDSA"/, /"ES256"/, /namedCurve: "(?:P-256|prime256v1)"/, /generateKeyPair(?:Sync)?\("ec"/),
+    uses: has(re(lit("ECDSA")), re(lit("ES256")), re("namedCurve: ", lit("P-256|prime256v1")), re("generateKeyPair(?:Sync)?\\(", lit("ec"))),
     usedFor: "WebAuthn passkeys (ES256: every payment approval, four eyes, enrolments), the receipts' and the proof bundle's checks, VAPID for Web Push, OIDC and eIDAS tokens",
     quantum: "Broken by Shor's algorithm. WebAuthn platforms offer no post-quantum algorithm yet; an approval expires in minutes, so the residual risk is the long-term forgery of old approvals, which the hybrid checkpoints over the audit log answer. Migration: COSE ML-DSA (draft) when FIDO platforms ship it.",
     implementation: "WebCrypto, node:crypto, @simplewebauthn/server; the authenticator on the device",
@@ -130,7 +135,7 @@ export const ASSETS: Asset[] = [
   {
     name: "ECDH P-256", ref: "crypto/algorithm/ecdh-p256", oid: "1.2.840.10045.2.1",
     algorithm: { primitive: "key-agree", curve: "nist/P-256", cryptoFunctions: ["keygen", "keyderive"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
-    uses: has(/"ECDH"/),
+    uses: has(re(lit("ECDH"))),
     usedFor: "Web Push message encryption (RFC 8291), as the push standard fixes it",
     quantum: "Broken by Shor's algorithm: a recorded push could be decrypted later. A push carries a short notice, never terms, keys or money data.",
     implementation: "WebCrypto",
@@ -138,7 +143,7 @@ export const ASSETS: Asset[] = [
   {
     name: "RSA", ref: "crypto/algorithm/rsa", oid: "1.2.840.113549.1.1.11",
     algorithm: { primitive: "signature", parameterSetIdentifier: "2048+", cryptoFunctions: ["verify", "sign"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
-    uses: has(/"RSASSA-PKCS1-v1_5"/, /"RS256"/, /"rsa"/, /generateKeyPair(?:Sync)?\("rsa"/),
+    uses: has(re(lit("RSASSA-PKCS1-v1_5")), re(lit("RS256")), re(lit("rsa")), re("generateKeyPair(?:Sync)?\\(", lit("rsa"))),
     usedFor: "verifying others' signatures where they use it: Google sign-in and OIDC ID tokens (RS256), WebAuthn RS256 passkeys, eIDAS and time-stamp certificates, Apple Wallet pass signing",
     quantum: "Broken by Shor's algorithm. Used only where an outside party chose it; nothing of Purser's own is signed with it to last.",
     implementation: "WebCrypto and node:crypto",
@@ -146,7 +151,7 @@ export const ASSETS: Asset[] = [
   {
     name: "RSA-OAEP", ref: "crypto/algorithm/rsa-oaep", oid: "1.2.840.113549.1.1.7",
     algorithm: { primitive: "pke", parameterSetIdentifier: "2048+", cryptoFunctions: ["encrypt", "decrypt"], classicalSecurityLevel: 112, nistQuantumSecurityLevel: 0 },
-    uses: has(/"RSA-OAEP(?:-256)?"/),
+    uses: has(re(lit("RSA-OAEP(?:-256)?"))),
     usedFor: "the ICC exchange's JWE key transport (RSA-OAEP / RSA-OAEP-256 with A256GCM), as that partner's format fixes it",
     quantum: "Broken by Shor's algorithm: a recorded exchange could be opened later (harvest now, decrypt later). The partner's format fixes it; what it carries is a short-lived token over TLS, which is itself hybrid post-quantum at our edge.",
     implementation: "node:crypto",
