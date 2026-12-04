@@ -27,6 +27,8 @@ import { passkeyById, spkiSha256OfCose, type EnrolmentWindow } from "./ledger.js
 import { coseAlgName, isAkpKey } from "./mlDsa.js";
 import { ensurePqLegTables, legById, startPqLeg } from "./pqLeg.js";
 import { uvRefusal, type PqLegRow } from "./pqLegGuard.js";
+import type { MdsBlob } from "./mds.js";
+import { attestationCheck, legAttestationRequired, recordAttestation } from "./pqSecurityKeyLeg.js";
 import { verifyEnrolmentResponse } from "./webauthn.js";
 
 const ALG: Record<number, string> = { [-48]: "ml-dsa-44", [-49]: "ml-dsa-65", [-50]: "ml-dsa-87" };
@@ -84,7 +86,7 @@ export function startLegRotation(db: DB, a: { oldLeg: string; rpId: string; orig
 }
 
 /** The new leg's credential checked against the open window, and the rotation prepared. */
-export async function prepareLegRotation(db: DB, c: RotationContext, a: { oldLeg: string; credential: unknown; reason?: "schedule" | "on_demand" | "compromise" }, now = new Date()): Promise<RotationResult | { status: "REFUSED"; detail: string }> {
+export async function prepareLegRotation(db: DB, c: RotationContext, a: { oldLeg: string; credential: unknown; reason?: "schedule" | "on_demand" | "compromise"; attestation?: { mds: MdsBlob } }, now = new Date()): Promise<RotationResult | { status: "REFUSED"; detail: string }> {
   ensurePqLegTables(db);
   const old = legById(db, a.oldLeg);
   if (!old || old.status !== "ACTIVE") return { status: "REFUSED", detail: "no such active post-quantum key" };
@@ -92,7 +94,10 @@ export async function prepareLegRotation(db: DB, c: RotationContext, a: { oldLeg
   if (!w || Date.parse(w.expires_at) <= now.getTime()) return { status: "REFUSED", detail: "no window is open for the new post-quantum key; start again" };
   const r = a.credential as RegistrationResponseJSON;
   if (!r || typeof r !== "object" || typeof r.id !== "string") return { status: "REFUSED", detail: "malformed credential" };
-  const v = await verifyEnrolmentResponse(r, { ...w, code_sha256: "", status: "OPEN" });
+  // Where the company binds only attested security keys, the new leg is attested too (./pqSecurityKeyLeg.ts).
+  const attested = a.attestation ? attestationCheck(a.attestation.mds, now) : null;
+  if (!attested && legAttestationRequired(db)) return { status: "REFUSED", detail: "this company binds only an attested post-quantum security key (FIDO Metadata Service): a key with no verified attestation is refused" };
+  const v = await verifyEnrolmentResponse(r, { ...w, code_sha256: "", status: "OPEN" }, attested ? { attestation: attested.check } : {});
   if (!v.ok) return { status: "REFUSED", detail: `the new key did not verify (${v.reason})` };
   // The floor, said plainly before the engine says it again: a classical key never replaces a post-quantum leg.
   const newAlg = algorithmOfCose(v.publicKey);
@@ -103,7 +108,11 @@ export async function prepareLegRotation(db: DB, c: RotationContext, a: { oldLeg
   if (!reg.ok) return { status: "REFUSED", detail: reg.reason };
   const res = await prepareRotation(c, { cls: "approver-pq-leg", keyId: old.credential_id, reason: a.reason ?? "on_demand", now,
     newKey: { key_id: v.credentialId, algorithm: newAlg, public_key: v.publicKey, rp_id: w.rp_id, origin: w.origin } });
-  if (res.status === "PREPARED") db.prepare("UPDATE pq_leg_windows SET status = 'USED' WHERE window_id = ?").run(w.window_id);
+  if (res.status === "PREPARED") {
+    db.prepare("UPDATE pq_leg_windows SET status = 'USED' WHERE window_id = ?").run(w.window_id);
+    const proved = attested?.proved();
+    if (proved) recordAttestation(db, v.credentialId, proved, now);
+  }
   return res;
 }
 

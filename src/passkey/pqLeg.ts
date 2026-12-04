@@ -30,6 +30,8 @@ import { passkeyById, spkiSha256OfCose, type EnrolmentWindow, type PasskeyRow } 
 import { coseAlgName, isAkpKey } from "./mlDsa.js";
 import { pqRequired, PURSER_PQ_AAGUIDS, uvMethodOf, uvRefusal, type PqLegRow } from "./pqLegGuard.js";
 import { assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
+import type { MdsBlob } from "./mds.js";
+import { attestationCheck, legAttestationRequired, recordAttestation, securityKeyLegLabel } from "./pqSecurityKeyLeg.js";
 
 /** The Purser PQ Authenticator's AAGUID (pq-authenticator/src/core/webauthn.ts; test/pq-authenticator-core.test.ts holds them equal). */
 export const PQ_AUTHENTICATOR_AAGUID = PURSER_PQ_AAGUIDS[0]!;
@@ -158,7 +160,7 @@ export type PqLegFinished = { ok: true; credential_id: string; partner_credentia
  * alone cannot swap in a post-quantum key of its own. A leg the same hardware key had is replaced only when that very
  * leg vouches (its own signature removes it).
  */
-export async function finishPqLeg(db: DB, a: { partner: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown }, now = new Date()): Promise<PqLegFinished> {
+export async function finishPqLeg(db: DB, a: { partner: string; credential: unknown; partner_binding: unknown; pq_binding: unknown; vouch?: unknown; attestation?: { mds: MdsBlob } }, now = new Date()): Promise<PqLegFinished> {
   ensurePqLegTables(db);
   const w = db.prepare("SELECT * FROM pq_leg_windows WHERE partner_credential_id = ? AND status = 'OPEN' ORDER BY opened_at DESC LIMIT 1").get(a.partner) as (EnrolmentWindow & { partner_credential_id: string }) | undefined;
   if (!w || Date.parse(w.expires_at) <= now.getTime()) return { ok: false, reason: "no post-quantum key binding is open; start again" };
@@ -166,9 +168,16 @@ export async function finishPqLeg(db: DB, a: { partner: string; credential: unkn
   if (!partner || partner.status !== "ACTIVE") return { ok: false, reason: "the approval passkey to bind to is not active" };
   const r = a.credential as RegistrationResponseJSON;
   if (!r || typeof r !== "object" || typeof r.id !== "string") return { ok: false, reason: "malformed credential" };
-  const v = await verifyEnrolmentResponse(r, { ...w, code_sha256: "", status: "OPEN" });
+  // A hardware security key (leg kind "security-key", ./pqSecurityKeyLeg.ts): its attestation checked against the FIDO
+  // Metadata Service. Where the company requires attestation, a leg without one is refused.
+  const attested = a.attestation ? attestationCheck(a.attestation.mds, now) : null;
+  if (!attested && legAttestationRequired(db)) return { ok: false, reason: "this company binds only an attested post-quantum security key (FIDO Metadata Service): a key with no verified attestation is refused" };
+  if (attested && r.authenticatorAttachment !== "cross-platform") return { ok: false, reason: "a post-quantum security key is one you plug in or hold to the phone (USB or NFC), not a platform authenticator" };
+  const v = await verifyEnrolmentResponse(r, { ...w, code_sha256: "", status: "OPEN" }, attested ? { attestation: attested.check } : {});
   if (!v.ok) return { ok: false, reason: `the post-quantum key did not verify (${v.reason})` };
   if (!isAkpKeyB64(v.publicKey)) return { ok: false, reason: "the second leg must be a post-quantum (ML-DSA) key: this one is not" };
+  const proved = attested?.proved() ?? null;
+  if (attested && !proved) return { ok: false, reason: "the security key's attestation was not checked" };
   if (v.backupEligible) return { ok: false, reason: "the post-quantum leg must stay on this device (it says it can be synced)" };
   if (passkeyById(db, v.credentialId) || legById(db, v.credentialId)) return { ok: false, reason: "this credential is already registered" };
   const spki = spkiSha256OfCose(v.publicKey);
@@ -211,9 +220,12 @@ export async function finishPqLeg(db: DB, a: { partner: string; credential: unkn
       VALUES (@credential_id, @partner_credential_id, @public_key, @spki_sha256, @alg, @aaguid, @counter, @rp_id, @origin, @label, @binding_json, @enrolled_at, 'ACTIVE')`).run(leg);
     db.prepare("INSERT OR IGNORE INTO pq_policy (key, value, at) VALUES ('required_since', ?, ?)").run(now.toISOString(), now.toISOString());
     db.prepare("UPDATE pq_leg_windows SET status = 'USED' WHERE window_id = ?").run(w.window_id);
-    audit(db, "human", "pq_leg.enrolled", leg.credential_id, { partner: a.partner, alg: coseAlgName(leg.alg), aaguid: leg.aaguid, spki_sha256: spki, bind_sha256: bind, label: legLabel(leg), vouched_by: vouchedBy, replaced: own?.credential_id ?? null }, now);
+    if (proved) recordAttestation(db, leg.credential_id, proved, now);
+    const label = proved ? securityKeyLegLabel(coseAlgName(leg.alg), proved) : legLabel(leg);
+    audit(db, "human", "pq_leg.enrolled", leg.credential_id, { partner: a.partner, alg: coseAlgName(leg.alg), aaguid: leg.aaguid, spki_sha256: spki, bind_sha256: bind, label, vouched_by: vouchedBy, replaced: own?.credential_id ?? null,
+      ...(proved ? { kind: "security-key", mds_no: proved.mdsNo, attestation_root_sha256: proved.rootSha256 } : {}) }, now);
   })();
-  return { ok: true, credential_id: leg.credential_id, partner_credential_id: a.partner, label: legLabel(leg), replaced: own?.credential_id ?? null };
+  return { ok: true, credential_id: leg.credential_id, partner_credential_id: a.partner, label: proved ? securityKeyLegLabel(coseAlgName(leg.alg), proved) : legLabel(leg), replaced: own?.credential_id ?? null };
 }
 
 function algOf(publicKey: string): number {
