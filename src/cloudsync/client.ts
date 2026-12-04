@@ -21,7 +21,7 @@ import { storeBinding } from "../airwallex/binding.js";
 import type { AuthorityMap } from "../policy/authorityMap.js";
 import type { ComplianceSnapshot } from "../compliance/evidence.js";
 import type { MoneyLoopSnapshot } from "../treasury/cloudSnapshot.js";
-import { signRequest, REQUEST_HEADER, type ChannelSigner } from "../crypto/pqChannelRequest.js";
+import { REQUEST_HEADER, signerFromSeedLazy, signRequest, type ChannelSigner } from "../crypto/pqChannelRequest.js";
 
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -31,17 +31,32 @@ export interface CloudTarget {
   fetch?: Fetch;
   /** The runner's hybrid key (PURSER_CLOUD_CHANNEL_SEED): signs each sync request (cloud/src/syncChannel.ts). */
   channel?: ChannelSigner;
+  /** Or its seed (64 hex, src/lib/cloudTokens.ts cloudTargetFromEnv): the key is derived from it on first use. */
+  channelSeed?: string;
 }
 
-/** The routes whose requests carry the runner's post-quantum proof (cloud/src/syncChannel.ts PQ_SYNC_ROUTES). */
-const SIGNED = new Set(["POST /v1/sync", "GET /v1/sync/state"]);
+const derived = new WeakMap<CloudTarget, ChannelSigner>();
+/**
+ * The runner's proof header for one request, or none without a runner key. Framed and signed by ../crypto/pqChannelRequest.ts,
+ * which holds no ML-DSA code; a key from the seed loads the library on first use: the engine's Worker bundle reaches this
+ * module and carries no static post-quantum import (test/passkey-pq.test.ts).
+ */
+async function proofOf(t: CloudTarget, method: string, path: string, body: string | null): Promise<Record<string, string>> {
+  if (!t.channel && !t.channelSeed) return {};
+  let signer = t.channel ?? derived.get(t);
+  if (!signer) { signer = await signerFromSeedLazy(new Uint8Array(Buffer.from(t.channelSeed!, "hex"))); derived.set(t, signer); }
+  return { [REQUEST_HEADER]: signRequest({ channel: "cloud-sync", role: "runner", signer, request: { method, path, body } }) };
+}
+
 
 export interface CloudState { audit: { seq: number; hash: string | null }; ledger: { entry_id: number; hash: string | null }; documents: string[] }
 
 async function call(t: CloudTarget, method: string, path: string, body?: unknown): Promise<Response> {
   const f = t.fetch ?? ((i, init) => fetch(i, init));
   const text = body !== undefined ? JSON.stringify(body) : null;
-  const proof: Record<string, string> = t.channel && SIGNED.has(`${method} ${path}`) ? { [REQUEST_HEADER]: signRequest({ channel: "cloud-sync", role: "runner", signer: t.channel, request: { method, path, body: text } }) } : {};
+  // Every route this client calls is a sync route (cloud/src/syncChannel.ts PQ_SYNC_ROUTES: the push, the state, the
+  // health report, the binding and the mail), so each request carries the runner's proof over its path and query.
+  const proof = await proofOf(t, method, path, text);
   const headers: Record<string, string> = { authorization: `Bearer ${t.key}`, ...(text !== null ? { "content-type": "application/json" } : {}), ...proof };
   const res = await f(`${t.url.replace(/\/$/, "")}${path}`, {
     method,
@@ -164,7 +179,10 @@ export async function pullMail(db: DB, deps: InboxDeps, t: CloudTarget): Promise
   // Every page of the queue (the list is paginated): mail filed here leaves the queue, so the next run starts afresh.
   const items: { id: string }[] = [];
   for (let cursor: string | null = null, pages = 0; pages < 50; pages++) {
-    const page = (await ok(await call(t, "GET", `/v1/mail?limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`), "the mail list")) as { items: { id: string }[]; next_cursor?: string | null };
+    // URLSearchParams encodes the query as the WHATWG URL parser leaves it (a ' as %27, where encodeURIComponent keeps it),
+    // so the path and query the runner signs are the bytes Purser Cloud reads (4 Dec review, d).
+    const query = new URLSearchParams({ limit: "200", ...(cursor ? { cursor } : {}) });
+    const page = (await ok(await call(t, "GET", `/v1/mail?${query.toString()}`), "the mail list")) as { items: { id: string }[]; next_cursor?: string | null };
     items.push(...page.items);
     cursor = page.next_cursor ?? null;
     if (!cursor) break;

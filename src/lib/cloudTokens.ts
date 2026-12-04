@@ -14,6 +14,7 @@ import type { OAuthProviderName } from "./oauth.js";
 import type { AirwallexConfig } from "../airwallex/client.js";
 import type { TokenProvider } from "../erp/auth.js";
 import type { CloudTarget } from "../cloudsync/client.js";
+import type { ChannelSigner } from "../crypto/pqChannelRequest.js";
 import { ACCOUNT_ID } from "./platformFee.js";
 import { budgetFromEnv } from "../airwallex/callBudget.js";
 
@@ -44,12 +45,23 @@ export interface CloudTokens extends TokenProvider {
 export function cloudTokens(t: CloudTarget, provider: OAuthProviderName, o: { now?: () => number; expectAccount?: string } = {}): CloudTokens {
   const now = o.now ?? Date.now;
   let held: { token: string; until: number; account: string | null } | null = null;
+  let signer: ChannelSigner | undefined;
   return {
     async token() {
       if (held && held.until - EARLY_MS > now()) return held.token;
       held = null;
       const f = t.fetch ?? ((i, init) => fetch(i, init));
-      const res = await f(`${t.url.replace(/\/$/, "")}/v1/connect/${provider}/token`, { method: "GET", headers: { authorization: `Bearer ${t.key}` } });
+      // The runner's post-quantum proof (cloud/src/syncChannel.ts), as on every sync route. The ML-DSA library loads on
+      // first use, never statically: the Airwallex client imports this module, and the engine's Worker bundle carries
+      // no static post-quantum import (test/passkey-pq.test.ts).
+      const path = `/v1/connect/${provider}/token`;
+      const proof: Record<string, string> = {};
+      if (t.channel || t.channelSeed) {
+        const { signRequest, signerFromSeedLazy, REQUEST_HEADER } = await import("../crypto/pqChannelRequest.js");
+        signer ??= t.channel ?? (await signerFromSeedLazy(new Uint8Array(Buffer.from(t.channelSeed!, "hex"))));
+        proof[REQUEST_HEADER] = signRequest({ channel: "cloud-sync", role: "runner", signer, request: { method: "GET", path, body: null } });
+      }
+      const res = await f(`${t.url.replace(/\/$/, "")}${path}`, { method: "GET", headers: { authorization: `Bearer ${t.key}`, ...proof } });
       const j = (await res.json().catch(() => ({}))) as { access_token?: unknown; expires_at?: unknown; account?: unknown; error?: unknown };
       if (!res.ok) throw new ConnectionUnavailable(res.status, `Purser Cloud gave no ${provider} token (${res.status}): ${typeof j.error === "string" ? j.error.slice(0, 200) : "no reason given"}`);
       if (typeof j.access_token !== "string" || !j.access_token) throw new ConnectionUnavailable(502, `Purser Cloud answered without a ${provider} token`);
@@ -81,5 +93,11 @@ export function airwallexOAuthConfig(t: CloudTarget | null, env: Env = process.e
 
 /** The cloud target from the environment (PURSER_CLOUD_URL, PURSER_CLOUD_KEY), or null. */
 export function cloudTargetFromEnv(env: Env = process.env): CloudTarget | null {
-  return env.PURSER_CLOUD_URL && env.PURSER_CLOUD_KEY ? { url: env.PURSER_CLOUD_URL, key: env.PURSER_CLOUD_KEY } : null;
+  if (!env.PURSER_CLOUD_URL || !env.PURSER_CLOUD_KEY) return null;
+  // The runner's hybrid key's seed (PURSER_CLOUD_CHANNEL_SEED): its token requests carry the post-quantum proof. A seed
+  // that is set and malformed is refused, never ignored (the runner would call unsigned and be refused less clearly).
+  const seed = env.PURSER_CLOUD_CHANNEL_SEED;
+  if (seed !== undefined && seed !== "" && !/^[0-9a-f]{64}$/.test(seed)) throw new ConnectionUnavailable(400, "PURSER_CLOUD_CHANNEL_SEED is 32 bytes of lowercase hex");
+  return { url: env.PURSER_CLOUD_URL, key: env.PURSER_CLOUD_KEY, ...(seed ? { channelSeed: seed } : {}) };
 }
+

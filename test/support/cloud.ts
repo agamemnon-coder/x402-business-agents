@@ -11,7 +11,7 @@ import type { NodeEngineEnv } from "../../cloud/src/engine/node.js";
 import { dirBlobs, sqliteSql } from "../../cloud/src/node.js";
 import { d1Sql, type Sql } from "../../cloud/src/store.js";
 import { useTenantKeys } from "../../cloud/src/tenantKeys.js";
-import { pinRunnerKey, PQ_SYNC_ROUTES } from "../../cloud/src/syncChannel.js";
+import { isPqSyncRequest, pinRunnerKey } from "../../cloud/src/syncChannel.js";
 import { REQUEST_HEADER, signerFromSeed, signRequest, type ChannelSigner } from "../../src/crypto/pqChannelAuth.js";
 import { softPasskey } from "../../src/metal/softPasskey.js";
 import { signInChallengeFor } from "../../src/passkey/storedSignature.js";
@@ -99,23 +99,32 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
   // on first use. A test of the proof itself sends its own x-purser-pq-channel header (an empty one: none), and is left
   // as it is; runnerKey() gives the key a test pinned for an API key.
   const runners = new Map<string, ChannelSigner>();
+  const pinning = new Map<string, Promise<ChannelSigner | null>>();
   const signSync = async (input: string, init: RequestInit = {}): Promise<RequestInit> => {
     const url = new URL(input);
     const method = (init.method ?? "GET").toUpperCase();
-    if (!PQ_SYNC_ROUTES.has(`${method} ${url.pathname}`)) return init;
+    if (!isPqSyncRequest(method, url.pathname)) return init;
     const headers = new Headers(init.headers);
     const token = /^Bearer (pck_(k[A-Za-z0-9]{12})_\S+)$/.exec(headers.get("authorization") ?? "");
     if (!token || headers.has(REQUEST_HEADER)) return init;
-    let signer = runners.get(token[1]!);
-    if (!signer) {
-      const row = await sql.first<{ tenant_id: string; scopes: string }>("SELECT tenant_id, scopes FROM api_keys WHERE id = ?", [token[2]!]);
-      if (!row || !row.scopes.split(" ").includes("sync")) return init;
-      signer = signerFromSeed(crypto.getRandomValues(new Uint8Array(32)));
-      try { await pinRunnerKey(sql, row.tenant_id, token[2]!, signer, "test-helper", clock.now); } catch { return init; }
-      runners.set(token[1]!, signer);
+    // One pin per API key, also when two requests with it start at once (two runs pulling mail together): the second
+    // waits for the first's pin instead of failing its own and going unsigned.
+    let pin = pinning.get(token[1]!);
+    if (!pin) {
+      pin = (async () => {
+        const row = await sql.first<{ tenant_id: string; scopes: string }>("SELECT tenant_id, scopes FROM api_keys WHERE id = ?", [token[2]!]);
+        if (!row || !row.scopes.split(" ").includes("sync")) return null;
+        const s = signerFromSeed(crypto.getRandomValues(new Uint8Array(32)));
+        try { await pinRunnerKey(sql, row.tenant_id, token[2]!, s, "test-helper", clock.now); } catch { return null; }
+        runners.set(token[1]!, s);
+        return s;
+      })();
+      pinning.set(token[1]!, pin);
     }
+    const signer = await pin;
+    if (!signer) return init;
     const body = typeof init.body === "string" ? init.body : null;
-    headers.set(REQUEST_HEADER, signRequest({ channel: "cloud-sync", role: "runner", signer, request: { method, path: url.pathname, body }, now: clock.now }));
+    headers.set(REQUEST_HEADER, signRequest({ channel: "cloud-sync", role: "runner", signer, request: { method, path: url.pathname + url.search, body }, now: clock.now }));
     return { ...init, headers };
   };
   const fetchFn = async (input: string, init?: RequestInit) => handle(new Request(input, await signSync(input, init)), env);

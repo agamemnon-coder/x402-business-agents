@@ -228,6 +228,30 @@ fn a_stop_runs_under_a_stale_clock_and_a_payment_does_not() {
     assert_eq!(run(&u), Err(Refusal::Legs));
 }
 
+/// B1 (docs/security/verified-core.md, "Where the core and the kept rule differ"): the TypeScript guard also lets the
+/// CFO's passkey switch secure time off alone without a quorum (secureTimeExempt); the core does not model that
+/// exemption and refuses it. The core is stricter there, never weaker: every loosening policy change, whatever the
+/// approval method, waits for a fresh quorum here.
+#[test]
+fn b1_the_core_refuses_switching_secure_time_off_without_a_quorum() {
+    let off = "{\"changes\":[{\"from\":\"on\",\"key\":\"time.secure_required\",\"to\":\"off\"}],\"expires_at\":\"2026-12-04T11:00:00Z\",\"kind\":\"policy_change\",\"proposal_id\":\"P-0003\",\"schema\":\"kit11.approval-terms/v1\"}";
+    let stale = Clock { now_ms: T0, floor_ms: None, ceiling_ms: None, fresh: false };
+    let mut c = signed(off);
+    c.secure_required = true;
+    c.clock = stale;
+    c.notary = true;
+    // The caller states that switching secure time off loosens (src/policy/loosens.ts): refused without a quorum.
+    c.loosens = true;
+    assert_eq!(run(&c), Err(Refusal::SecureTime));
+    // With a fresh quorum it runs, on the CFO's signature over exactly its terms.
+    c.clock = Clock { now_ms: T0, floor_ms: None, ceiling_ms: None, fresh: true };
+    assert_eq!(run(&c), BEGIN);
+    // As the exemption it would be (a change that only tightens), it runs without one: the one difference is B1's.
+    c.clock = stale;
+    c.loosens = false;
+    assert_eq!(run(&c), BEGIN);
+}
+
 #[test]
 fn the_cancel_window_and_expiry() {
     let text = terms("12.00", "invoice_payment");

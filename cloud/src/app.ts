@@ -9,7 +9,7 @@ import { SECURITY_TXT } from "../../src/lib/securityTxt.js";
 import { CODE_MANIFEST_PATH } from "../../src/codeTransparency/manifest.js";
 import { approveRecovery, cancelRecovery, companyRecoveries, namedAdmin, RecoveryRefused, RECOVERY_CHECKS, requestRecovery } from "./recovery.js";
 import { vetoRefusal } from "./continuity.js";
-import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
+import { AuthError, DEMO_API_PER_MINUTE, DEMO_API_PURPOSE, POSTURE_KEY_MAX_DAYS, POSTURE_KEY_PURPOSE, POSTURE_KEY_ROUTES, callerOf, oidcSession, isConnector, endSessions, enrolPasskey, failedAuthBlocked, KEY_MAX_DAYS, keyIdOf, need, newApiKey, newChallenge, noteFailedAuth, passkeyLogin, decoyChallenge, decoyEnrol, decoyLogin, SIGN_IN_FAILED, ROLES, SCOPES, startEnrolment, withinRate, type Caller, type Role, type Scope, firstApiKey, descendantKeys, inviteInfo, STARTER_KEY_DAYS, RECOVERY_KEY_DAYS } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { fingerprintOf, IDEMPOTENCY_HOURS, idempotencyKeyOf, idempotent, IdempotencyRefused, IDEMPOTENT_ROUTES } from "./idempotency.js";
 import { tellEveryOwner } from "./ownerNotice.js";
@@ -307,7 +307,8 @@ async function body<T>(c: Ctx, schema: z.ZodType<T>, maxBytes = 1_000_000, text?
 /** The runner's post-quantum proof on a sync route (./syncChannel.ts): null when it passes, else the refusal. */
 async function pqSyncGate(c: Ctx, text: string | null): Promise<Response | null> {
   try {
-    await checkSyncChannel({ sql: c.env.sql, tenantId: c.caller!.tenantId, caller: c.caller!, method: c.req.method, path: c.url.pathname, header: c.req.headers.get(PQ_SYNC_HEADER), body: text, now: wallClock(c) });
+    // The path signed is the path and the query as sent (a mail page's limit and cursor are signed too).
+    await checkSyncChannel({ sql: c.env.sql, tenantId: c.caller!.tenantId, caller: c.caller!, method: c.req.method, path: c.url.pathname + c.url.search, header: c.req.headers.get(PQ_SYNC_HEADER), body: text, now: wallClock(c) });
     return null;
   } catch (e) {
     if (e instanceof ChannelRefusal) return json(401, { error: `post-quantum sync proof refused (${e.code}): ${e.message}`, code: "unauthorized" });
@@ -541,7 +542,10 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/status", summary: "Where the company stands, for its owners: the last push from the runner, the mail queue, today's mail quota, the runner's alert codes, the webhook (never its secret), and which integrity keys (the audit checkpoint secret, the passkey enrolment seal key) are unset where the engine runs and what is off for each (never a value).", need: "admin", run: async (c) => json(200, { ...(await companyStatus(c.env.sql, c.caller!.tenantId, c.now)), integrity: c.env.integrity ?? null }) },
   { method: "POST", path: "/v1/health/report", summary: "The runner reports its health: alert codes and severities (their words are dropped). Alerts raised or cleared since the last report go to the company's webhook.", need: "sync", run: async (c) => {
-    const r = await body(c, HealthReport, 64_000);
+    const text = await rawJson(c, 64_000);
+    const refused = await pqSyncGate(c, text);
+    if (refused) return refused;
+    const r = await body(c, HealthReport, 64_000, text);
     const out = await receiveReport(c.env.sql, c.caller!.tenantId, r, c.now, c.env.outbound, c.env.retryDelayMs);
     // The runner newly reports tampered terms or a broken chain: a tamper alarm in the security log (once, when raised).
     const tampered = out.raised.filter((code) => /tamper|chain_broken|chain_invalid/.test(code));
@@ -642,6 +646,8 @@ export const ROUTES: Route[] = [
     return json(201, { account: await openAccount(c.env.sql, c.caller!.tenantId, p, b, c.caller!.principal, c.now) });
   } },
   { method: "GET", path: "/v1/airwallex/binding", summary: "The company's binding to its own Airwallex account, signed by Purser's platform key for an hour: the runner pays only from the account in it, only while it is active. 404 while there is none.", need: "sync", run: async (c) => {
+    const refused = await pqSyncGate(c, null);
+    if (refused) return refused;
     const b = await bindingOf(c.env.sql, c.caller!.tenantId, platformOf(c), c.now);
     return b ? json(200, b) : notFound("Airwallex account through Purser for this company yet");
   } },
@@ -694,6 +700,8 @@ export const ROUTES: Route[] = [
     return json(201, { connection: await finishConnect(c.env.sql, c.caller!.tenantId, c.caller!.principal, providerOf(c), env, { code: b.code, state: b.state, ...(b.realm_id ? { realmId: b.realm_id } : {}) }, c.now) });
   } },
   { method: "GET", path: "/v1/connect/{provider}/token", summary: "For the company's own runner (a sync key): a short-lived access token for the company's connected account, refreshed when needed. Every call for this company then uses it; it is never for another company.", need: "sync", run: async (c) => {
+    const refused = await pqSyncGate(c, null);
+    if (refused) return refused;
     const env = connectOf(c);
     return json(200, await accessToken(c.env.sql, c.caller!.tenantId, providerOf(c), env, c.now));
   } },
@@ -1128,14 +1136,19 @@ export const ROUTES: Route[] = [
   } },
   { method: "GET", path: "/v1/sync/state", summary: "Where the cloud's copy stands: the heads of the audit and ledger chains, and the documents it holds.", need: "sync", run: async (c) => (await pqSyncGate(c, null)) ?? json(200, await syncState(db(c))) },
   { method: "GET", path: "/v1/mail/forwarding-confirmations", summary: "Gmail's forwarding confirmation codes that reached the company's Purser address in the last seven days (code and Gmail address only), for the owner who is setting up forwarding from Gmail.", need: "admin", run: async (c) => json(200, { items: await forwardingConfirmations(db(c), c.now) }) },
-  { method: "GET", path: "/v1/mail", summary: "Inbound e-mail waiting for the runner; paginated (limit, cursor).", need: "sync", run: async (c) => json(200, await paged<Record<string, unknown>>(db(c), "inbound_mail", "id", { status: "queued" }, c.url.searchParams, (r) => r)) },
+  { method: "GET", path: "/v1/mail", summary: "Inbound e-mail waiting for the runner; paginated (limit, cursor).", need: "sync", run: async (c) => (await pqSyncGate(c, null)) ?? json(200, await paged<Record<string, unknown>>(db(c), "inbound_mail", "id", { status: "queued" }, c.url.searchParams, (r) => r)) },
   { method: "GET", path: "/v1/mail/{id}/raw", summary: "One inbound e-mail, raw (RFC 822).", need: "sync", run: async (c) => {
+    const refused = await pqSyncGate(c, null);
+    if (refused) return refused;
     const m = await db(c).one<{ blob_key: string }>("inbound_mail", { id: c.params[0]! });
     const bytes = m && (await c.env.blobs.get(m.blob_key));
     return m && bytes ? new Response(new Uint8Array(bytes), { status: 200, headers: { "content-type": "message/rfc822", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-disposition": `attachment; filename="${c.params[0]!.replace(/[^A-Za-z0-9_-]/g, "")}.eml"` } }) : notFound("mail");
   } },
   { method: "POST", path: "/v1/mail/{id}/done", summary: "The runner filed (done) or refused an inbound e-mail.", need: "sync", run: async (c) => {
-    const b = await body(c, z.object({ status: z.enum(["done", "refused"]), note: z.string().max(500).optional() }).strict());
+    const text = await rawJson(c, 1_000_000);
+    const refused = await pqSyncGate(c, text);
+    if (refused) return refused;
+    const b = await body(c, z.object({ status: z.enum(["done", "refused"]), note: z.string().max(500).optional() }).strict(), 1_000_000, text);
     const t = db(c);
     const m = await t.one<{ status: string }>("inbound_mail", { id: c.params[0]! });
     if (!m) return notFound("mail");
@@ -1165,6 +1178,18 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/security/posture", summary: "Purser Security's command centre: Purser Sentinel's design score (built and tested) and operation score (switched on and verified live), each security layer's status as its evidence gives it, the drift alarms and the advisor's advice (security/record/sentinel.json, advice only); each defence layer's score and status under one rule (src/sentinel/layers.ts), the open findings with their evidence and the person who approves each proposal, the post-quantum coverage of the CBOM and Purser Sentinel's latest briefing, as recorded in the repository (security/record/), with this company's runtime layer scored now from its own signals (?hours=, 24 by default, at most 168). A signed-in owner only; never another company's signals; it changes nothing.", need: "admin", run: async (c) => {
     securityOwner(c);
     return json(200, centrePosture(await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c))));
+  } },
+  { method: "GET", path: "/v1/security/posture/device", summary: "Purser Sentinel's posture for the workstation's Purser Cloud app: what GET /v1/security/posture answers, read with a Sentinel posture key (POST /v1/security/posture-keys), which reads this and nothing else, for its own company only; or by a signed-in owner. It changes nothing.", need: "read", run: async (c) => {
+    if (c.caller!.purpose !== POSTURE_KEY_PURPOSE) securityOwner(c);
+    return json(200, centrePosture(await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c))));
+  } },
+  { method: "POST", path: "/v1/security/posture-keys", summary: "Make a Sentinel posture key for the workstation's Purser Cloud app: { name, expires_in_days? (at most 90) }. The key has the read scope and reads GET /v1/security/posture/device only, for this company only; it never writes, pays, approves or reads anything else. A signed-in owner after a fresh passkey assertion (x-purser-step-up), never a key; every owner is told. Returned once; revoked with DELETE /v1/keys/{id}.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    const b = await body(c, z.object({ name: z.string().min(1).max(80), expires_in_days: z.number().int().min(1).max(POSTURE_KEY_MAX_DAYS).optional() }).strict(), 2_000);
+    const k = await newApiKey(db(c), { name: b.name, scopes: ["read"], caller: c.caller!, expiresInDays: b.expires_in_days ?? POSTURE_KEY_MAX_DAYS, purpose: POSTURE_KEY_PURPOSE, now: c.now });
+    // In the security events and told to every owner (the event's detail: the key's id, name and end; never its secret).
+    await tellWhoHears(c, "security.posture_key_made", { key_id: k.id, name: b.name.slice(0, 80), expires_at: k.expires_at }, true);
+    return json(201, { id: k.id, api_key: k.key, scopes: ["read"], purpose: POSTURE_KEY_PURPOSE, expires_at: k.expires_at, note: "shown once" });
   } },
   { method: "GET", path: "/v1/security/guard", summary: "Sentinel Guard for this company (docs/security/sentinel-guard.md): its open incidents, the actions it took (hold a payment, pause an agent, freeze a payee, require a step-up, alert the owners, open an incident; each with the detector finding behind it and whether it still stands), the proposals waiting for an owner (an emergency stop is only ever proposed: an owner pulls it with the passkey), its daily canary and drift alarm, and whether its log chains. A signed-in owner only; read only.", need: "admin", run: async (c) => {
     securityOwner(c);
@@ -1571,6 +1596,9 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
         if (req.method !== "GET" || !isReadRoute(hit.r)) return err(403, "the demo company's public, read-only key reads the /v1 read API only (GET): it never writes, proposes or pays; make your own key in Purser Cloud");
         if (!(await withinRate(env.sql, `demo-api:${ip}`, now, { windowSec: 60, max: DEMO_API_PER_MINUTE }))) return err(429, "the demo company's public key: too many requests from this address; wait a minute");
       }
+      // A Sentinel posture key (./auth.ts POSTURE_KEY_PURPOSE) reads Sentinel's posture and nothing else: refused every
+      // other route before the route's own scope check.
+      if (caller.purpose === POSTURE_KEY_PURPOSE && !POSTURE_KEY_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "a Sentinel posture key reads Purser Sentinel's posture only (GET /v1/security/posture/device): it never writes or reads anything else");
       need(caller, hit.r.need);
       // The starter key makes the first owner's passkey and nothing else (red team round 5): who it is, the company's
       // name, and an enrolment for its own owner.

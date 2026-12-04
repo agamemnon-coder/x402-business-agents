@@ -23,34 +23,18 @@
 // every request proof is refused, never accepted classically instead. A peer that offers no ML-DSA key (classical-only)
 // is refused unless the caller explicitly allows classical peers; Purser's own channels never do.
 
-import { hkdfSync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { z } from "zod";
-import {
-  b64u, CHANNELS, ChannelRefusal, ED_PUB, ED_SIG, enc, fromB64u, gate, keySha256, MAX_SKEW_MS, ML_PUB, ML_SIG, NONCE, PQ_CHANNEL_SCHEME, REQUEST_HEADER,
-  requestMessage, RequestProof, toB64u, type ChannelName, type ChannelSigner, type PublicKeys, type RequestFacts,
-} from "./pqChannelRequest.js";
+import { b64u, ChannelRefusal, CHANNELS, ED_PUB, ED_SIG, enc, fromB64u, gate, keySha256, ML_PUB, ML_SIG, MAX_SKEW_MS, NONCE, REQUEST_HEADER, RequestProof, requestMessage, signerWith, type ChannelName, type ChannelSigner, type PublicKeys, type RequestFacts } from "./pqChannelRequest.js";
 
-// The shared names and the request form's signing half live in ./pqChannelRequest.ts (no ML-DSA code there); this module
-// adds the key from a seed, the checks and the handshake, and gives the whole scheme under one name.
-export { CHANNELS, ChannelRefusal, keySha256, MAX_SKEW_MS, PQ_CHANNEL_SCHEME, REQUEST_HEADER, signRequest } from "./pqChannelRequest.js";
-export type { ChannelName, ChannelSigner, PublicKeys, RequestFacts } from "./pqChannelRequest.js";
-
-// --- keys -------------------------------------------------------------------------------------------------------------
+// The scheme, the channels, the keys and the request form's framing live in ./pqChannelRequest.ts (no ML-DSA code), so
+// the runner's clients can sign without this module's static import of the library; re-exported here unchanged.
+export { ChannelRefusal, CHANNELS, keySha256, MAX_SKEW_MS, PQ_CHANNEL_SCHEME, REQUEST_HEADER, signRequest, type ChannelName, type ChannelSigner, type PublicKeys, type RequestFacts } from "./pqChannelRequest.js";
 
 /** An end's hybrid key from one 32-byte seed: Ed25519 and ML-DSA-65 seeds derived apart with HKDF-SHA256. */
-export function signerFromSeed(seed: Uint8Array): ChannelSigner {
-  if (seed.length !== 32) throw new Error("a channel key seed is 32 bytes");
-  const edSeed = new Uint8Array(hkdfSync("sha256", seed, PQ_CHANNEL_SCHEME, "ed25519", 32));
-  const ml = ml_dsa65.keygen(new Uint8Array(hkdfSync("sha256", seed, PQ_CHANNEL_SCHEME, "ml-dsa-65", 32)));
-  return {
-    ed25519: toB64u(ed25519.getPublicKey(edSeed)),
-    ml_dsa_65: toB64u(ml.publicKey),
-    sign: (m, context) => ({ ed25519: toB64u(ed25519.sign(m, edSeed)), ml_dsa_65: toB64u(ml_dsa65.sign(m, ml.secretKey, { context: enc.encode(context), extraEntropy: false })) }),
-  };
-}
-
+export const signerFromSeed = (seed: Uint8Array): ChannelSigner => signerWith(ml_dsa65, seed);
 
 /** Both legs must verify: one is never enough. Never throws. */
 export function hybridVerifies(sig: { ed25519: string; ml_dsa_65: string }, m: Uint8Array, pub: PublicKeys, context: string): boolean {

@@ -281,6 +281,14 @@ export function taskMandateRule(key: string): Rule | null {
 
 /** The rule for a key: a payout rule for any payable currency (shown or not yet), else one from the policy. */
 export function ruleFor(db: DB, key: string): Rule | undefined {
+  return ruleIn(db, key, null);
+}
+
+/**
+ * ruleFor, given the rule set when the caller has just read it (`all`: rules(db) of the same call). Only currentPolicy
+ * passes one, read in the same call, so no caller can hand in a stale set (4 Dec review, b).
+ */
+function ruleIn(db: DB, key: string, all: readonly Rule[] | null): Rule | undefined {
   if (key === "platform.fee_bps") return PLATFORM_FEE_RULE;
   const mandate = taskMandateRule(key);
   if (mandate) return mandate;
@@ -293,8 +301,13 @@ export function ruleFor(db: DB, key: string): Rule | undefined {
   if (key === FX_THRESHOLD_RULE.key) return FX_THRESHOLD_RULE;
   const control = PAYMENT_CONTROL_RULES.find((r) => r.key === key);
   if (control) return control;
-  return payoutRule(key) ?? rules(db).find((r) => r.key === key);
+  // A fixed rule is the first of rules(db) with its key (rules(db) starts with STATIC), so it is found without reading
+  // the whole rule set from the ledger (perf, 4 Dec: currentPolicy read it once per rule). `all`: currentPolicy's rules(db).
+  return payoutRule(key) ?? STATIC_FIRST.get(key) ?? (all ?? rules(db)).find((r) => r.key === key);
 }
+
+/** The first STATIC rule with each key: what rules(db).find returns for that key, whatever the ledger holds. */
+const STATIC_FIRST: ReadonlyMap<string, Rule> = new Map([...STATIC].reverse().map((r) => [r.key, r]));
 
 /** Every rule, the allowed counterparties (Airwallex beneficiaries) and outside agents' cards (P1) included. */
 export function rules(db: DB): Rule[] {
@@ -369,8 +382,12 @@ function display(r: Rule, value: string): string {
 }
 
 export function currentPolicy(db: DB): PolicyEntry[] {
-  return rules(db).map((r) => {
-    const value = policyValue(db, r.key);
+  // Within this one call (it writes nothing): the rule set and the settings are read once, not once per rule; each
+  // value is policyValue's (the setting, else the fallback of ruleFor's rule for the key), as before.
+  const all = rules(db);
+  const set = new Map((db.prepare("SELECT key, value FROM settings").all() as { key: string; value: string }[]).map((r) => [r.key, r.value]));
+  return all.map((r) => {
+    const value = set.get(r.key) ?? ruleIn(db, r.key, all)?.fallback ?? "";
     return { ...r, value, display: display(r, value) };
   });
 }

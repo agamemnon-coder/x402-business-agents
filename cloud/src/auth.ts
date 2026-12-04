@@ -26,6 +26,17 @@ export type Scope = "read" | "sync" | "admin" | "propose" | "approve" | "ap";
  * give. 'claude-demo' is the demo company's public token (no key row).
  */
 export type ConnectorPurpose = "claude" | "claude-propose";
+/**
+ * A Sentinel posture key (4 Dec): the workstation's Purser Cloud app shows Purser Sentinel's scores with it. An API key
+ * with the read scope that reads GET /v1/security/posture/device and nothing else (POSTURE_KEY_ROUTES; cloud/src/app.ts
+ * refuses it every other route before the route's own check), for its own company only. Made only by a signed-in owner
+ * after a fresh passkey assertion; revoked like any key (DELETE /v1/keys/{id}).
+ */
+export const POSTURE_KEY_PURPOSE = "sentinel-posture";
+/** The only routes a Sentinel posture key may call ("METHOD path" as in the route table). */
+export const POSTURE_KEY_ROUTES: ReadonlySet<string> = new Set(["GET /v1/security/posture/device"]);
+/** A posture key lives at most this long: the device asks its owner for a new one. */
+export const POSTURE_KEY_MAX_DAYS = 90;
 export const isConnector = (purpose: string | null | undefined): boolean => purpose === "claude" || purpose === "claude-propose" || purpose === "claude-demo";
 /** The demo company's connector token: public on purpose (read only, made-up data); kept apart from guest.ts so auth needs no seed. */
 export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
@@ -99,8 +110,10 @@ export const KEY_MAX_DAYS = 365;
  * key made a year-long read+sync+admin key that outlived its revoke). The insert commits only while the caller is still
  * live (a key minted while its person was being erased outlived the erasure).
  */
-export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose; now: Date }): Promise<{ id: string; key: string; expires_at: string }> {
+export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE; now: Date }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
+  // A posture key reads and nothing else, and only a signed-in owner makes one (never a key, never a key's key).
+  if (a.purpose === POSTURE_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via)) throw new AuthError(403, "a Sentinel posture key has the read scope only, and only a signed-in owner makes one");
   const days = a.expiresInDays ?? KEY_DEFAULT_DAYS;
   let expires_at = new Date(a.now.getTime() + days * 86_400_000).toISOString();
   let parent: string | null = null;

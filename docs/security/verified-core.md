@@ -129,6 +129,24 @@ does not model: the passkey-approved switch-off of secure time alone, which the 
 loosening. The core is therefore stricter there (it refuses that change without a quorum), never weaker; matching it
 needs a second input to the core and a rebuilt, re-proven WASM, which is not done in this merge.
 
+**Why they stay different (B1 follow-up, 4 December 2026).** Either direction was open; neither is taken, on purpose:
+
+- *The TypeScript is not tightened to the core.* Refusing the passkey switch-off without a quorum would lock a CFO
+  whose Roughtime servers are unreachable into secure time for good: every payment refused, and the one change that
+  ends it refused too. That is a legitimate flow, the reason the exemption exists, and it is tested
+  (`test/secure-clock.test.ts`, "with no quorum, switching secure time off runs on the CFO's passkey"; and its
+  refusals: bundled with another loosening, or on a code approval, it waits for a quorum).
+- *The core is not loosened to the TypeScript.* It would need a second input (the approval method, and that the only
+  loosening is `time.secure_required` on to off), a new exemption in `decide_facts`, re-run Kani harnesses, a rebuilt
+  and re-pinned WASM (`GUARD_CORE_WASM_SHA256`) and, since the zkVM guest compiles this crate, a new guest image id
+  (`ZK_GUARD_IMAGE_ID`) and receipts. The zkVM toolchain is not on the machine this was decided on, and a core that is
+  stricter than the money path can only refuse more, never pay more.
+
+So the one difference is pinned by tests on both sides: the core refuses the switch-off without a quorum
+(`b1_the_core_refuses_switching_secure_time_off_without_a_quorum`, `verified/guard-core/tests/decide.rs`, and through
+the pinned WASM in `test/verified-guard-core.test.ts`), runs it with a fresh quorum, and runs a change that only
+tightens without one, as the TypeScript does.
+
 ## The differential test: model, TypeScript and core
 
 `test/verified-guard-core.test.ts` (in the normal suite; no Rust needed: the core runs as

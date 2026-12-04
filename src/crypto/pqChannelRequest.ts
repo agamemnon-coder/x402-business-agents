@@ -1,10 +1,11 @@
-// The request form of Purser's own channels' hybrid proof, its signing half (src/crypto/pqChannelAuth.ts has the whole
-// scheme and the checks): the names both ends share, the request's bytes, and signRequest, which signs with a signer the
-// caller holds. Nothing here loads ML-DSA code: the runner's sync client (src/cloudsync/client.ts) imports this, and
-// Purser Cloud's engine reaches that client, so the engine loads @noble/post-quantum only where a check needs it
-// (test/passkey-pq.test.ts holds the engine bundle to dynamic imports of the library).
+// The request form of Purser's post-quantum channel proof (./pqChannelAuth.ts, "the request form"), apart from the
+// verifier: framing a request and signing it with a ChannelSigner needs no ML-DSA code of its own, so the runner's
+// clients (src/cloudsync/client.ts, src/lib/cloudTokens.ts), which the engine's Worker bundle reaches, import this and
+// load @noble/post-quantum only on first use (signerFromSeedLazy; test/passkey-pq.test.ts holds the bundle to it).
+// pqChannelAuth.ts re-exports all of it: its importers are unchanged.
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, hkdfSync, randomBytes } from "node:crypto";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { z } from "zod";
 import { cryptoRefusal } from "../config/cryptoAgility.js";
 
@@ -27,7 +28,7 @@ export const NONCE = 32, ED_PUB = 32, ML_PUB = 1952, ED_SIG = 64, ML_SIG = 3309;
 export const b64u = (n: number) => z.string().length(Math.ceil((n * 4) / 3)).regex(/^[A-Za-z0-9_-]+$/);
 export const toB64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
 export const fromB64u = (s: string) => new Uint8Array(Buffer.from(s, "base64url"));
-const sha256 = (...parts: Uint8Array[]) => { const h = createHash("sha256"); for (const p of parts) h.update(p); return new Uint8Array(h.digest()); };
+export const sha256 = (...parts: Uint8Array[]) => { const h = createHash("sha256"); for (const p of parts) h.update(p); return new Uint8Array(h.digest()); };
 
 /** Why a channel refused. The connection (or request) is refused after every one. */
 export class ChannelRefusal extends Error {
@@ -38,11 +39,31 @@ export class ChannelRefusal extends Error {
 export const channelRefusal = (): string | null => cryptoRefusal("pq-channel-auth", PQ_CHANNEL_SCHEME);
 export const gate = () => { const r = channelRefusal(); if (r) throw new ChannelRefusal("switched_off", r); };
 
-// --- keys ---------------------------------------------------------------------------------------------------------------
+// --- keys -------------------------------------------------------------------------------------------------------------
 
 export interface PublicKeys { ed25519: string; ml_dsa_65: string }
 /** Who signs for one end: its public keys and a hybrid signature over a message under a context. */
 export interface ChannelSigner extends PublicKeys { sign(message: Uint8Array, context: string): { ed25519: string; ml_dsa_65: string } }
+
+/** ML-DSA-65 as @noble/post-quantum gives it: the one part of a signer that needs the library. */
+export interface MlDsa65 { keygen(seed: Uint8Array): { publicKey: Uint8Array; secretKey: Uint8Array }; sign(m: Uint8Array, sk: Uint8Array, o: { context: Uint8Array; extraEntropy: false }): Uint8Array }
+
+/** An end's hybrid key from one 32-byte seed: Ed25519 and ML-DSA-65 seeds derived apart with HKDF-SHA256, given the library. */
+export function signerWith(ml_dsa65: MlDsa65, seed: Uint8Array): ChannelSigner {
+  if (seed.length !== 32) throw new Error("a channel key seed is 32 bytes");
+  const edSeed = new Uint8Array(hkdfSync("sha256", seed, PQ_CHANNEL_SCHEME, "ed25519", 32));
+  const ml = ml_dsa65.keygen(new Uint8Array(hkdfSync("sha256", seed, PQ_CHANNEL_SCHEME, "ml-dsa-65", 32)));
+  return {
+    ed25519: toB64u(ed25519.getPublicKey(edSeed)),
+    ml_dsa_65: toB64u(ml.publicKey),
+    sign: (m, context) => ({ ed25519: toB64u(ed25519.sign(m, edSeed)), ml_dsa_65: toB64u(ml_dsa65.sign(m, ml.secretKey, { context: enc.encode(context), extraEntropy: false })) }),
+  };
+}
+
+/** signerFromSeed (./pqChannelAuth.ts), with the library loaded on first use: for code the engine's Worker reaches. */
+export async function signerFromSeedLazy(seed: Uint8Array): Promise<ChannelSigner> {
+  return signerWith((await import("@noble/post-quantum/ml-dsa.js")).ml_dsa65, seed);
+}
 
 /** SHA-256(raw Ed25519 public ‖ raw ML-DSA-65 public), hex: what each end pins of the other (the dial-out's keySha256). */
 export const keySha256 = (p: PublicKeys): string => Buffer.from(sha256(fromB64u(p.ed25519), fromB64u(p.ml_dsa_65))).toString("hex");
@@ -77,3 +98,4 @@ export function signRequest(o: { channel: ChannelName; role: string; signer: Cha
   const proof: RequestProof = { v: 1, scheme: PQ_CHANNEL_SCHEME, role: o.role, key, at, nonce: toB64u(nonce), ...(o.binding ? { binding: toB64u(o.binding) } : {}), ...sig };
   return Buffer.from(JSON.stringify(proof)).toString("base64url");
 }
+

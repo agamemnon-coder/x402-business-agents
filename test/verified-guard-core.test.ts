@@ -129,6 +129,26 @@ describe("refusals first: the core refuses what the guard refuses", () => {
     expect(core.decide({ ...p, keys: p.keys!.map((k) => ({ ...k, sealed: false })) })).toMatchObject({ ok: false, refusal: "Key" });
   });
 
+  // B1 (docs/security/verified-core.md, "Why they stay different"): the TypeScript also lets the CFO's passkey switch
+  // secure time off alone without a quorum (test/secure-clock.test.ts); the core does not, so it is stricter there and
+  // never weaker. A change that only tightens runs without a quorum in both.
+  it("B1: without a quorum the core refuses switching secure time off, and runs a stop that only tightens", async () => {
+    const core = await loadGuardCore();
+    const p = passing();
+    const policy = (key: string, from: string, to: string, loosens: boolean): GuardIn => {
+      const t = { schema: "kit11.approval-terms/v1", kind: "policy_change", proposal_id: "P-0003", expires_at: new Date(T0 + 60 * MIN).toISOString().replace(/\.\d{3}Z$/, "Z"), changes: [{ key, from, to }] } as unknown as Terms;
+      const h = termsHash(t);
+      return { ...p, terms: canonicalTerms(t), loosens, column_sha256: h, approval: { ...p.approval!, approved_sha256: h }, sigs: p.sigs!.map((x) => ({ ...x, message: challenge(h) })),
+        clock: { ...p.clock, fresh: false }, policy: { ...p.policy, secure_time_required: true } };
+    };
+    const off = policy("time.secure_required", "on", "off", true);
+    expect(core.decide(off)).toMatchObject({ ok: false, refusal: "SecureTime" });
+    expect(core.decide({ ...off, clock: { ...off.clock, fresh: true } })).toMatchObject({ ok: true, mode: "begin" });
+    expect(core.decide(policy("payments.stopped", "off", "on", false))).toMatchObject({ ok: true, mode: "begin" });
+    // The stop still needs the CFO's signature over exactly its terms.
+    expect(core.decide({ ...policy("payments.stopped", "off", "on", false), sigs: [] })).toMatchObject({ ok: false });
+  });
+
   it("a second payout for the same bill, and a proposal already begun", async () => {
     const core = await loadGuardCore();
     const p = passing();
