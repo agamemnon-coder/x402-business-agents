@@ -69,6 +69,7 @@ const ALLOWED: Allowed[] = [
   { file: "scripts/cbom.ts", rule: "sha1", line: /name: "SHA-1"/, reason: "the CBOM's catalogue entry that describes the SHA-1 use above; it computes nothing" },
   { file: "scripts/cbom.ts", rule: "sha1", line: /uses: has\(\/"sha1"\//, reason: "the CBOM's pattern that finds SHA-1 uses; it computes nothing" },
   { file: "scripts/cbom.ts", rule: "sha1", line: /algorithmFamily: "SHA-1"|export type AlgorithmFamily = "SHA-1"/, reason: "CycloneDX 1.7's algorithmFamily name for the SHA-1 entry above (4 Dec), and the type that lists it; it computes nothing" },
+  { file: "scripts/pq-tls-check.ts", rule: "sha1", line: /"1\.2\.840\.113549\.1\.1\.5": \{ name: "sha1WithRSAEncryption"/, reason: "the TLS check's table of certificate signature algorithms (4 Dec): it names a SHA-1 signature it reads in a certificate, to report it; it computes nothing" },
   // AES-128-GCM fixed by the Web Push standard.
   { file: "worker/src/webPush.ts", rule: "aes-128", line: /Content-Encoding: aes128gcm/, reason: "Web Push content encoding is aes128gcm by RFC 8188/8291; the browser's push service accepts nothing else. It carries a short notice to the CFO's phone, never money data" },
   { file: "worker/src/webPush.ts", rule: "aes-128", line: /"content-encoding": "aes128gcm"/, reason: "the same RFC 8291 header" },
