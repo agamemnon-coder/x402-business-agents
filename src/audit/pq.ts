@@ -22,6 +22,7 @@
 
 import { createHash, hkdfSync, type KeyObject } from "node:crypto";
 import type { ml_dsa65 as MlDsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { mlDsaVerifyDual } from "../crypto/pqVerify.js";
 
 /** The scheme of a record signed with both keys. */
 export const HYBRID_SCHEME = "ed25519+ml-dsa-65" as const;
@@ -152,7 +153,8 @@ export function pqVerify(ctx: PqContext, message: string, signature: string, pub
   try {
     const sig = Buffer.from(signature, "base64url"), pub = Buffer.from(publicKey, "base64url");
     if (sig.length !== ML_DSA_65.signature || pub.length !== ML_DSA_65.publicKey) return false;
-    return l.verify(sig, enc.encode(message), pub, { context: enc.encode(PQ_CONTEXT[ctx]) });
+    // noble and, where it passes its self-test and honours the context, the platform's own ML-DSA (src/crypto/pqVerify.ts).
+    return mlDsaVerifyDual({ level: 65, publicKey: pub, message: enc.encode(message), signature: sig, context: enc.encode(PQ_CONTEXT[ctx]), noble: l, where: ctx });
   } catch {
     return false;
   }

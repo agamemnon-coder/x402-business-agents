@@ -114,10 +114,10 @@ export const ASSETS: Asset[] = [
   {
     name: "ML-DSA-65", ref: "crypto/algorithm/ml-dsa-65", oid: "2.16.840.1.101.3.4.3.18",
     algorithm: { primitive: "signature", parameterSetIdentifier: "65", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
-    uses: has(/@noble\/post-quantum\/ml-dsa\.js/),
+    uses: has(/@noble\/post-quantum\/ml-dsa\.js/, /"2\.16\.840\.1\.101\.3\.4\.3\.18"/),
     usedFor: "the post-quantum half of hybrid audit checkpoints, money rows' intents, signed manifests and Purser's signature on a /try proof bundle (sig_scheme ed25519+ml-dsa-65); key derived from the Ed25519 seed by HKDF-SHA-256; not checked in a browser (/verify: WebCrypto has no ML-DSA-65). And post-quantum passkeys (COSE alg -49, key type AKP, RFC 9964): asked for first at enrolment, verified at approval and by the execution guard (src/passkey/mlDsa.ts)",
     quantum: "Post-quantum (FIPS 204, module-lattice). On the audit record paired with Ed25519, never alone: a flaw in either is not enough to forge. A passkey is one key, as its platform makes it.",
-    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily",
+    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)",
   },
   {
     name: "SLH-DSA-SHA2-192s", ref: "crypto/algorithm/slh-dsa-sha2-192s", oid: "2.16.840.1.101.3.4.3.22",
@@ -130,18 +130,18 @@ export const ASSETS: Asset[] = [
   {
     name: "ML-DSA-44", ref: "crypto/algorithm/ml-dsa-44", oid: "2.16.840.1.101.3.4.3.17",
     algorithm: { primitive: "signature", parameterSetIdentifier: "44", cryptoFunctions: ["verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
-    uses: has(/\bml_dsa44\b/),
+    uses: has(/\bml_dsa44\b/, /"2\.16\.840\.1\.101\.3\.4\.3\.17"/),
     usedFor: "post-quantum passkeys (COSE alg -48, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 and ML-DSA-87 (src/passkey/mlDsa.ts)",
     quantum: "Post-quantum (FIPS 204, module-lattice), NIST category 2. Verify only: no passkey platform ships it yet; a passkey is one key, as its platform makes it.",
-    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily",
+    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)",
   },
   {
     name: "ML-DSA-87", ref: "crypto/algorithm/ml-dsa-87", oid: "2.16.840.1.101.3.4.3.19",
     algorithm: { primitive: "signature", parameterSetIdentifier: "87", cryptoFunctions: ["verify"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
-    uses: has(/\bml_dsa87\b/),
+    uses: has(/\bml_dsa87\b/, /"2\.16\.840\.1\.101\.3\.4\.3\.19"/),
     usedFor: "post-quantum passkeys (COSE alg -50, key type AKP, RFC 9964), verified only: accepted at enrolment after ML-DSA-65 (src/passkey/mlDsa.ts)",
     quantum: "Post-quantum (FIPS 204, module-lattice), NIST category 5. Verify only: no passkey platform ships it yet; a passkey is one key, as its platform makes it.",
-    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily",
+    implementation: "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)",
   },
   {
     name: "ECDSA P-256", ref: "crypto/algorithm/ecdsa-p256", oid: "1.2.840.10045.4.3.2",

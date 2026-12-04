@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:363d20c8-dbbc-58cb-a68b-aacfe80a963b",
+  "serialNumber": "urn:uuid:0f9bcc03-ab5a-51e9-bc5f-c01e7f133757",
   "version": 1,
   "metadata": {
     "component": {
@@ -942,6 +942,9 @@
             "location": "src/audit/pq.ts"
           },
           {
+            "location": "src/crypto/pqVerify.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           }
         ]
@@ -957,7 +960,7 @@
         },
         {
           "name": "purser:implementation",
-          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily"
+          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; self-audited at 0.6.1 in April 2026, not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)"
         }
       ]
     },
@@ -1032,6 +1035,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/crypto/pqVerify.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           }
         ]
@@ -1047,7 +1053,7 @@
         },
         {
           "name": "purser:implementation",
-          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily"
+          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)"
         }
       ]
     },
@@ -1076,6 +1082,9 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "src/crypto/pqVerify.ts"
+          },
+          {
             "location": "src/passkey/mlDsa.ts"
           }
         ]
@@ -1091,7 +1100,7 @@
         },
         {
           "name": "purser:implementation",
-          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily"
+          "value": "@noble/post-quantum 0.7.1 (pinned exactly; MIT; pure JavaScript; not independently audited), loaded lazily; checked a second time by the platform's own ML-DSA where it passes a self-test (OpenSSL 3.5 through node:crypto in Node; BoringSSL in workerd builds from December 2026), both must accept (src/crypto/pqVerify.ts; docs/security/pq-assurance.md)"
         }
       ]
     },

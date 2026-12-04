@@ -34,6 +34,9 @@ const TOKENS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/"rsa"/g, () => "RSA"],
   [/from "@noble\/post-quantum\/ml-dsa\.js"|import\("@noble\/post-quantum\/ml-dsa\.js"\)/g, () => "ML-DSA-65"],
   [/@noble\/post-quantum\/slh-dsa\.js/g, () => "SLH-DSA-SHA2-192s"],
+  // An ML-DSA key's OID (RFC 9881) in quotes: where a raw key becomes an SPKI, to fingerprint it or to hand it to the
+  // platform's own ML-DSA as the second verifier (src/crypto/pqVerify.ts).
+  [/"2\.16\.840\.1\.101\.3\.4\.3\.(17|18|19)"/g, (m) => ({ "17": "ML-DSA-44", "18": "ML-DSA-65", "19": "ML-DSA-87" })[m[1]!]!],
   [/from "@noble\/([a-z-]+)([^"]*)"/g, (m) => (m[1] === "post-quantum" ? ({ "/ml-dsa.js": "ML-DSA-65", "/slh-dsa.js": "SLH-DSA-SHA2-192s" })[m[2]!] ?? `unknown post-quantum ${m[2]}` : `unknown noble ${m[1]}`)],
   [/\bkeccak256\b/g, () => "Keccak-256"],
   [/\b(?:privateKeyToAccount|signTypedData|recoverTypedDataAddress|secp256k1)\b/g, () => "ECDSA secp256k1"],

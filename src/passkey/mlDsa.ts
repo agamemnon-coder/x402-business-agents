@@ -21,6 +21,7 @@
 // post-quantum signature is refused, never passed.
 
 import type * as MlDsa from "@noble/post-quantum/ml-dsa.js";
+import { mlDsaVerifyDual, type MlDsaLevel } from "../crypto/pqVerify.js";
 
 /** COSE key type AKP (RFC 9964 section 8.1.2). */
 export const COSE_KTY_AKP = 7;
@@ -110,11 +111,8 @@ export function mlDsaVerifies(key: MlDsaKey, data: Uint8Array, signature: Uint8A
   const l = ml();
   if (!l) throw new Error(`${key.params.name} cannot be checked here: @noble/post-quantum is not installed or not loaded`);
   if (signature.length !== key.params.signature) return false;
-  try {
-    return l[key.params.lib].verify(signature, data, key.pub) === true;
-  } catch {
-    return false;
-  }
+  // Both noble and, where it passes its self-test, the platform's own ML-DSA must accept (src/crypto/pqVerify.ts).
+  return mlDsaVerifyDual({ level: Number(key.params.name.slice(7)) as MlDsaLevel, publicKey: key.pub, message: data, signature, noble: l[key.params.lib], where: "passkey" });
 }
 
 /** DER: a tag, its length and its contents. */
