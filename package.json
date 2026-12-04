@@ -206,6 +206,7 @@
     "pq-tls-partners": "tsx scripts/pq-tls-check.ts --partners",
     "cbom": "tsx scripts/cbom.ts",
     "key-split": "tsx src/cli/keySplit.ts",
+    "recovery-drill": "tsx src/cli/recoveryDrill.ts",
     "domain-check": "tsx src/cli/domainCheck.ts",
     "frost": "tsx src/cli/frost.ts",
     "crypto-steward": "tsx src/cli/cryptoSteward.ts",
