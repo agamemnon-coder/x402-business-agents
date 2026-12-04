@@ -27,6 +27,8 @@ describe("what is not finished", () => {
     // 4 Dec 2026 (owner: "remove the visual Contents navigation"), the text contents counted here.
     // + the Purser Security block under the badges since 4 Dec 2026 (owner: a first screen that shows Purser Security and
     // post-quantum), its lines and the blank line above it, counted as the contents' are; the cap of 50 is unchanged.
+    // 4 Dec 2026, later (owner, screenshots of GitHub on a phone): the block lost its two-column table, the shield full
+    // width and the text under it (14 lines, was 9); counted the same way, so the cap follows it.
     expect(README.slice(0, at).split("\n").length).toBeLessThan(50 + navTextMarkdown().split("\n").length + 1 + readmeSecurityBlock(README).length + 1);
     expect(JUDGES).toContain(notFinishedMarkdown());
     const link = README.indexOf("**For judges:** [JUDGES.md](JUDGES.md)");

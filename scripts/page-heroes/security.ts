@@ -96,19 +96,22 @@ export const picture = (page: string) => {
   return page === "README.md" ? `<a href="${SITE}">${pic}</a>` : pic;
 };
 /** Where the picture goes: two lines under the line `after` (after a blank line). On the README, since 4 Dec 2026
- * (owner: Purser Security and post-quantum on the first screen), the left cell of the Purser Security block under the
- * badges; the section "## Security and post-quantum" below keeps the trust globe and the architecture. */
-export const README_SECURITY_CELL = '<table><tr><td width="36%">';
-/** The Purser Security block's last line on the README. */
-export const README_SECURITY_END = "</td></tr></table>";
-/** The Purser Security block's lines on the README, its first (README_SECURITY_CELL) to its last line. */
+ * (owner: Purser Security and post-quantum on the first screen), the Purser Security block under the badges; the
+ * section "## Security and post-quantum" below keeps the trust globe and the architecture. Since 4 Dec 2026, later
+ * (owner, screenshots of GitHub on a phone: the table's left column a narrow strip with a tiny shield, the text column
+ * long and cramped), no table: the shield card full width, then the title line and the five points as Markdown, left
+ * aligned in the centred top. The block starts at this comment, which GitHub does not show. */
+export const README_SECURITY_START = "<!-- Purser Security: the shield card full width, then what is new (scripts/page-heroes/security.ts) -->";
+/** The Purser Security block's last line on the README: the end of the left-aligned text under the shield. */
+export const README_SECURITY_END = "</div>";
+/** The Purser Security block's lines on the README, its first (README_SECURITY_START) to its last line. */
 export function readmeSecurityBlock(md: string): string[] {
-  const lines = md.split("\n"), start = lines.indexOf(README_SECURITY_CELL), end = lines.indexOf(README_SECURITY_END, start);
+  const lines = md.split("\n"), start = lines.indexOf(README_SECURITY_START), end = lines.indexOf(README_SECURITY_END, start);
   if (start < 0 || end < 0) throw new Error("README.md has no Purser Security block");
   return lines.slice(start, end + 1);
 }
 export const PLACES: readonly { page: string; after: string }[] = [
-  { page: "README.md", after: README_SECURITY_CELL },
+  { page: "README.md", after: README_SECURITY_START },
   { page: "docs/security/README.md", after: "</div>" },
 ];
 

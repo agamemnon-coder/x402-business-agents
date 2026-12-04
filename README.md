@@ -10,10 +10,11 @@
 
 **AI agents pay your suppliers. Above their limit, you sign the exact terms with your passkey: one changed cent and the approval no longer matches the terms.**
 
-<table><tr><td width="36%">
+<!-- Purser Security: the shield card full width, then what is new (scripts/page-heroes/security.ts) -->
 
 <a href="https://kit11.max-31b.workers.dev/security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/pages/security-shield-dark.svg"><img src="docs/assets/pages/security-shield-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys still classical (animated)" width="100%"></picture></a>
-</td><td align="left">
+
+<div align="left">
 
 **Purser Security · new in [v1.8.0](docs/releases/v1.8.0.md)** · 3,001 of 3,001 post-quantum test vectors pass · a CBOM of 49 assets · 55 of 55 attacks on the payment path stopped (test money only)
 - **Hybrid post-quantum passkeys (experimental):** an ML-DSA leg signs beside the passkey; once bound, both must verify ([pq-passkey.md](docs/security/pq-passkey.md)).
@@ -21,7 +22,8 @@
 - **AI defence:** Sentinel Guard only tightens, never approves; a model that read untrusted text never acts ([sentinel-guard.md](docs/security/sentinel-guard.md), [agent-separation.md](docs/security/agent-separation.md)).
 - **Formal proofs:** Dafny, a TLA+ model with a quantum attacker, Kani on the guard's decision ([formal-proofs.md](docs/evidence/formal-proofs.md), [formal-model.md](docs/evidence/formal-model.md#the-approval-model-4-december-2026), [verified-core.md](docs/security/verified-core.md)).
 - **Purser OS:** the approval laptop's image, with a verified boot; not booted yet ([purser-os.md](docs/security/purser-os.md)).
-</td></tr></table>
+
+</div>
 
 <a href="https://kit11.max-31b.workers.dev/try"><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/demo-narrow-dark.svg"><source media="(max-width: 600px)" srcset="docs/assets/readme/demo-narrow-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/demo-dark.svg"><img src="docs/assets/readme/demo-light.svg" alt="Animated, one recorded walk through /try (21 Nov, test money): invoice BTX-2026-21 from Bergtex Textil GmbH, EUR 1,850.00, comes in; Claude (claude-haiku-5-5) reads “Total due EUR 1,850.00”; Purser's checks pass (not paid before, bank on file, known supplier) and flag the amount as over 2× the usual EUR 870.00; above the agent's EUR 500.00 limit the CFO signs the SHA-256 of the exact terms with a passkey; paid, the Airwallex sandbox transfer PAID (settlement simulated). Then the same approval with one cent changed (EUR 1,850.01): refused, nothing paid. Over all the /try walks of 19 to 21 Nov: 66 attempted one-cent changes refused." width="100%"></picture></a>
 

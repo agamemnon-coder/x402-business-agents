@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { svgRules } from "../scripts/page-kit.js";
-import { ALT, BRAND, PLACES, README_SECURITY_CELL, SITE, SLUG, alt, classicalLine, picture, place, readmeSecurityBlock, securitySvgs } from "../scripts/page-heroes/security.js";
+import { ALT, BRAND, PLACES, README_SECURITY_END, README_SECURITY_START, SITE, SLUG, alt, classicalLine, picture, place, readmeSecurityBlock, securitySvgs } from "../scripts/page-heroes/security.js";
 import { stripFigures } from "../scripts/readme-proof-strip.js";
 import { FACTS as TRUST } from "../scripts/page-heroes/trust.js";
 import { HYBRID_SCHEME } from "../src/audit/pq.js";
@@ -160,12 +160,21 @@ describe("where the picture is shown", () => {
   });
 
   // 4 Dec 2026 (owner: a first screen that shows Purser Security and post-quantum): a block under the badges, the shield
-  // in its left cell (PLACES), what is new in v1.8.0 in its right cell, one line each with its doc. The figures in its
-  // title are their records': the full vector run's log, the CBOM's assets, the zero-trust harness (the proof strip's).
+  // (PLACES) and what is new in v1.8.0, one line each with its doc. The figures in its title are their records': the
+  // full vector run's log, the CBOM's assets, the zero-trust harness (the proof strip's).
+  // 4 Dec 2026, later (owner, screenshots of GitHub on a phone: the two-column table left a narrow strip with a tiny
+  // shield beside a long, cramped text column): no table; the shield card full width, then the title line and the five
+  // points as Markdown under it, left aligned.
   it("the README's Purser Security block: v1.8.0's five points, each linking its doc, and figures from their records", () => {
     const readme = read("README.md"), block = readmeSecurityBlock(readme), text = block.join("\n");
-    expect(block[0]).toBe(README_SECURITY_CELL);
-    expect(block).toContain(picture("README.md"));
+    expect(block[0]).toBe(README_SECURITY_START);
+    expect(block.slice(1, 7)).toEqual(["", picture("README.md"), "", '<div align="left">', "", block[6]]);
+    expect(block[6]).toMatch(/^\*\*Purser Security · new in \[v1\.8\.0\]\(docs\/releases\/v1\.8\.0\.md\)\*\* · /);
+    expect(block.slice(7, 12).every((l) => l.startsWith("- **"))).toBe(true);
+    expect(block.slice(12)).toEqual(["", README_SECURITY_END]);
+    // No table and no cell widths: on a phone a column would shrink the shield to a strip.
+    expect(text).not.toMatch(/<\/?(?:table|tr|td)\b/);
+    expect(picture("README.md")).toContain('width="100%"');
     const points = block.filter((l) => l.startsWith("- **")).map((l) => /^- \*\*([^:*]+):?\*\*/.exec(l)?.[1]);
     expect(points).toEqual(["Hybrid post-quantum passkeys (experimental)", "Post-quantum on every channel Purser owns", "AI defence", "Formal proofs", "Purser OS"]);
     for (const doc of ["docs/security/pq-passkey.md", "docs/security/post-quantum.md", "docs/security/sentinel-guard.md", "docs/security/agent-separation.md", "docs/evidence/formal-proofs.md", "docs/security/verified-core.md", "docs/security/purser-os.md", "docs/releases/v1.8.0.md"]) expect(text).toContain(`](${doc}`);
