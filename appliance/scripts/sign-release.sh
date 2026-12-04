@@ -10,10 +10,13 @@
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
-need node jq sha256sum
+need jq sha256sum
 
-out="${1:?usage: sign-release.sh <output dir> <secret key file>}"
-secret="${2:?usage: sign-release.sh <output dir> <secret key file>}"
+# Absolute paths: the signing runs from the repository (cd below), and KEYS.md part 6 names the key file relative to the
+# ceremony's working folder.
+out="$(abspath "${1:?usage: sign-release.sh <output dir> <secret key file>}")"
+secret="$(abspath "${2:?usage: sign-release.sh <output dir> <secret key file>}")"
+node="$(node_bin)"
 pub="$APPLIANCE_DIR/pins/appliance-release-key.pub"
 [ -f "$pub" ] || die "no committed release public key ($pub)"
 check_secret_file "$secret"
@@ -24,11 +27,12 @@ manifest="$(find "$out" -maxdepth 1 -name 'purser-appliance_*.image.json' | head
 [ -n "$manifest" ] || die "no image manifest in $out"
 jq -e '(.placeholders | not) and (.source_commit | test("-(dirty|DEV)") | not)' "$manifest" >/dev/null ||
     die "$(basename "$manifest") is a DEV, dirty or placeholder build: never signed as a release"
+grep -qx "[0-9a-f]\{64\}  $(basename "$manifest")" "$out/SHA256SUMS" || die "$(basename "$manifest") is not listed in SHA256SUMS"
 (cd "$out" && sha256sum --strict --check --quiet SHA256SUMS) || die "a file in $out does not match SHA256SUMS"
 
 cd "$REPO_DIR"
-node scripts/appliance-pq-sign.ts sign "$out/SHA256SUMS" --expect-key "$pub" --secret-key-file "$secret" \
+"$node" scripts/appliance-pq-sign.ts sign "$out/SHA256SUMS" --expect-key "$pub" --secret-key-file "$secret" \
     >"$out/SHA256SUMS.slh-dsa.sig.part"
 mv "$out/SHA256SUMS.slh-dsa.sig.part" "$out/SHA256SUMS.slh-dsa.sig"
-node scripts/appliance-pq-sign.ts verify "$out/SHA256SUMS" "$out/SHA256SUMS.slh-dsa.sig" --key "$pub"
+"$node" scripts/appliance-pq-sign.ts verify "$out/SHA256SUMS" "$out/SHA256SUMS.slh-dsa.sig" --key "$pub"
 note "signed: $out/SHA256SUMS.slh-dsa.sig"

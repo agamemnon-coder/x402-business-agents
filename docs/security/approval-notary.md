@@ -214,6 +214,9 @@ idempotent (run it again to update) and reviewed line by line; it was not run in
 5. Back the key files up now ([Key backup](#key-backup)).
 6. Check from outside: `https://notary1.<your domain>/healthz` answers `{"ok":true,"key_id":"..."}`.
 
+In one command from a release tarball pinned by its SHA-256 (it runs this same installer and prints what to pin):
+[ops/go-live/n1-windows.ps1](../../ops/go-live/n1-windows.ps1), step 3 of [ops/go-live/README.md](../../ops/go-live/README.md).
+
 To update: pull the reviewed commit and run the script again. To move the VPS: restore the key files into the new data
 folder before the first start (the notary refuses half a pair), so the pinned key stays the same.
 

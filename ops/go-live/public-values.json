@@ -1,0 +1,10 @@
+{
+  "schema": "purser.go-live-public-values/v1",
+  "note": "Public values only, filled by the owner by pull request as each layer is turned on (ops/go-live/README.md). Read by npm run go-live:status, never by the money path: the notaries Purser trusts are those of the CFO-signed notary policy, not this file.",
+  "repo": "agamemnon-coder/x402-business-agents",
+  "notaries": {
+    "N1": { "url": null, "key_id": null },
+    "N2": { "url": null, "key_id": null },
+    "N3": { "key_id": null }
+  }
+}

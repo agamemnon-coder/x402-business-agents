@@ -6,9 +6,11 @@ The owner's steps, in order. Two modes:
 - **Dual-boot** (a transition): Windows stays for daily use; the appliance gets its own ESP and partitions in space
   freed from Windows. What it costs in security and availability: [docs/security/appliance.md, "Dual-boot"](../docs/security/appliance.md#dual-boot-what-it-costs).
 
-You need: the ThinkPad; a **build machine** running Fedora 45 with internet and 100 GB free; an **offline machine**
-for the keys (KEYS.md, part 1); a Fedora 45 Workstation **live USB**; an external drive for the Windows backup; USB
-sticks (`PURSER-INSTALL`, `KEYS-BUILD`, the custodians' share media). Firmware menu names below are those of the X1
+You need: the ThinkPad; a place to **build** (a separate Fedora 45 machine is optional: part B says how to build on the
+ThinkPad itself, from the live USB); an **offline machine** for the keys (KEYS.md, part 1); a Fedora 45 Workstation
+**live USB**; an external drive for the Windows backup (and, when building on the ThinkPad, 100 GB on an external SSD);
+USB sticks (`PURSER-INSTALL`, `KEYS-BUILD`, the custodians' share media). The whole path in one list, each step with its
+check: [ops/go-live/README.md, "The ThinkPad, end to end"](../ops/go-live/README.md#5-the-thinkpad-end-to-end-the-appliance-image-and-n2). Firmware menu names below are those of the X1
 Carbon Gen 12's setup (F1 at power-on); a BIOS version may word them slightly differently.
 
 ## Part A. Before anything is changed
@@ -21,6 +23,25 @@ Carbon Gen 12's setup (F1 at power-on); a BIOS version may word them slightly di
 3. Choose the mode. If in doubt, dual-boot now and dedicated later (part G).
 
 ## Part B. The build machine
+
+**A build machine is optional.** Any x86-64 machine booted from the Fedora 45 Workstation live USB can build, the
+ThinkPad itself included, with an external SSD (100 GB, ext4 or XFS) for the work: mount it, put the clone there, and
+run every command below from it (the live system's own RAM disk is too small). mkosi builds its own Fedora 45 tools
+tree from the pinned composes (`ToolsTree=default` in `mkosi.conf`), so the host only needs the packages of step 1 for
+the session. `KEYS-BUILD` is mounted for step 6 only and unplugged afterwards.
+
+**Why not a GitHub workflow.** mkosi itself runs on GitHub's hosted Ubuntu runners (its own CI does), so the runner is
+not the obstacle. The signing is: this image's Secure Boot signature (UKI and systemd-boot, the `db` key), its dm-verity
+signature (the `verity` key) and its signed PCR 11 policy (the `pcr` key) are made **inside** the mkosi build
+(`SecureBoot=yes`, `Verity=signed`, `SignExpectedPcr=yes`), and these keys never go to CI (KEYS.md). mkosi v27.1 has no
+pass that applies detached signatures to an image built without them (upstream issue
+[systemd/mkosi#1759](https://github.com/systemd/mkosi/issues/1759), "Support offline signing", open); its
+`Verity=defer` only reserves the verity signature partition. An unsigned CI build would therefore need a second,
+hand-written pass (sign the root hash, write the signature partition, add `.pcrsig` with `systemd-measure`, `sbsign`
+the UKI and systemd-boot, rewrite the ESP, recompute SHA256SUMS) that no one has run against this image: code on the
+boot chain that is not tested is not committed. The offline signature that **is** separate, SLH-DSA over SHA256SUMS,
+stays offline (part B8, `sign-release.sh`). When mkosi gains offline signing, a manual-dispatch workflow can build the
+unsigned image and this part shrinks to the signing.
 
 1. Packages:
    ```sh
@@ -49,7 +70,20 @@ Carbon Gen 12's setup (F1 at power-on); a BIOS version may word them slightly di
 7. Optional: `sudo appliance/scripts/repro-check.sh --keys … [--profile …]` (two builds, compared; SUPPLY-CHAIN.md).
 8. Sign the release offline: KEYS.md part 6.
 9. Copy to `PURSER-INSTALL`: `appliance/mkosi.output/` (with `SHA256SUMS.slh-dsa.sig`), the `sb-auth/` directory
-   (KEYS.md part 3) and the repository with `node_modules`.
+   (KEYS.md part 3) and the repository with `node_modules`. Then check the stick where it sits, as the installer will:
+   ```sh
+   cd /run/media/$USER/PURSER-INSTALL && repo/appliance/scripts/verify-release.sh mkosi.output
+   # release ok: purser-appliance_<version> (signature, <n> files, release build) in …
+   ```
+10. The Fedora live USB: download the Fedora 45 Workstation live ISO and its `CHECKSUM` file, check them
+    (`gpg --verify` the CHECKSUM against Fedora's key from <https://fedoraproject.org/security/>, then
+    `sha256sum -c --ignore-missing Fedora-Workstation-*-CHECKSUM`), and write it with Fedora Media Writer ("Select .iso
+    file"), or with `dd`, then read it back:
+    ```sh
+    lsblk -d -o NAME,SIZE,MODEL,TRAN                     # the stick: TRAN usb; never the internal nvme0n1
+    sudo dd if=Fedora-Workstation-Live-45-<n>.x86_64.iso of=/dev/sdX bs=4M conv=fsync oflag=direct status=progress
+    sudo head -c "$(stat -c %s Fedora-Workstation-Live-45-<n>.x86_64.iso)" /dev/sdX | sha256sum   # = the ISO's sha256
+    ```
 
 ## Part C. Install
 
@@ -73,7 +107,8 @@ Carbon Gen 12's setup (F1 at power-on); a BIOS version may word them slightly di
    sandbox); turn off Fast Startup (Control Panel → Power Options); suspend BitLocker for three reboots:
    `manage-bde -protectors -disable C: -RebootCount 3`.
 3. Boot the Fedora live USB (F12). Connect to the network (the live session only), then:
-   `sudo dnf install -y nodejs24 efitools gdisk systemd-repart zstd jq`, and mount `PURSER-INSTALL`.
+   `sudo dnf install -y nodejs24 efitools efibootmgr gdisk systemd-repart zstd jq`, and mount `PURSER-INSTALL`.
+   Check: `repo/appliance/scripts/verify-release.sh mkosi.output` again, from the stick, says `release ok`.
 4. Install (`/dev/nvme0n1` is the X1's disk; check with `lsblk`):
    ```sh
    cd <stick>/repo
@@ -83,13 +118,18 @@ Carbon Gen 12's setup (F1 at power-on); a BIOS version may word them slightly di
    sudo appliance/scripts/install.sh --mode dual-boot --disk /dev/nvme0n1 --release <stick>/mkosi.output --sb-auth <stick>/sb-auth \
         --gpt-backup <stick>/gpt-backup-$(date +%F).bin
    ```
-   It verifies the release first (SLH-DSA signature, every SHA-256, a release build), shows the partition plan, and
-   writes only after you type yes. The encrypted state partition is not made here: the installed system makes it at its
+   It verifies the release first (SLH-DSA signature, every SHA-256, a release build), refuses when the free space
+   would not also hold the 16 GB state partition the first boot makes, shows the partition plan, and writes only after
+   you type yes. Check: `lsblk -o NAME,SIZE,PARTLABEL /dev/nvme0n1` lists `purser-esp`, the slot A partitions
+   (`purser-appliance_<version>`, `…_verity`, `…_verity_sig`) and three `_empty` ones; Windows's partitions unchanged. The encrypted state partition is not made here: the installed system makes it at its
    first boot, sealed to its own boot chain.
 5. **Enrol your Secure Boot keys.** Reboot, F1 → Security → Secure Boot:
    - dedicated: "Clear All Secure Boot Keys" (or "Reset to Setup Mode" if you keep Microsoft's UEFI CA, KEYS.md part 3);
    - dual-boot: "Reset to Setup Mode" (keeps dbx and Microsoft's Windows entries, which are also in your new lists).
-   Save, F12 → "Purser appliance". systemd-boot offers "Enroll Secure Boot keys: purser": choose it; the firmware
+   Save, F12 → "Purser appliance", and **hold the space bar** as it starts: the loader has no menu timeout
+   (`loader.conf`, `timeout 0`), so without a key press it boots the image straight away, in Setup Mode, and the first
+   boot would make the state partition on the wrong boot chain (if that happens: power off and install again). In the
+   menu, systemd-boot offers "Enroll Secure Boot keys: purser": choose it; the firmware
    takes PK, KEK and db and restarts. F1 again: Secure Boot status is On, User Mode. Dual-boot: "Allow Microsoft 3rd
    Party UEFI CA" Off (unless an option ROM needs it). Startup: Purser appliance first (dedicated: the only entry);
    **"Boot Order Lock" On**.
@@ -107,7 +147,8 @@ Carbon Gen 12's setup (F1 at power-on); a BIOS version may word them slightly di
    and shows the **recovery key once**: write it down, then split it on the offline machine (KEYS.md part 5).
 3. It asks the passwords of `approver` (the browser) and `operator` (administration, tty2, `run0`).
 4. It makes the on-device keys (the key host's TPM-sealed ML-DSA-65 seed, notary N2's key, the WireGuard/Rosenpass
-   keys) and prints the **public** halves. Copy `/etc/purser/rosenpass/public` to N1 (a stick:
+   keys) and prints the **public** halves. N2's printed `key_id` (and its two public keys) go into the notary policy's
+   settings file and `ops/go-live/public-values.json` (`notaries.N2`): ops/go-live/README.md, step 5. Copy `/etc/purser/rosenpass/public` to N1 (a stick:
    `run0 usbguard allow-device <id>` first; `usbguard list-devices` shows the id).
 5. Wi-Fi, as operator on tty2: `run0 iwctl station wlan0 connect "<network>"`.
 6. The tunnel to N1: write `/etc/purser/network/tunnel.conf` (`run0 nano` is not installed: use `run0 tee`):
