@@ -22,10 +22,10 @@ mut_no_policy_exempt = []
 
 [dependencies]
 # SHA-256 of the canonical terms and of the approval challenge; no_std, pinned exactly.
-sha2 = { version = "=0.10.9", default-features = false }
+sha2 = { version = "=0.11.1", default-features = false }
 
 [dev-dependencies]
-serde_json = { version = "=1.0.145" }
+serde_json = { version = "=1.0.154" }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
