@@ -8,6 +8,7 @@ import { verifyMandateChain } from "../ap2/mandates.js";
 import { cryptoRefusal } from "../config/cryptoAgility.js";
 import { loadPasskeyMlDsa, ML_DSA_COSE, mlDsaVerifies } from "../passkey/mlDsa.js";
 import { verifyProofBundle, type ProofBundle, type ProofResult, type ProofVerifyOptions } from "./bundle.js";
+import { starkBundleVerify } from "./starkNode.js";
 
 /** An ML-DSA signature, checked with @noble/post-quantum: what /verify's text calls pvMlDsaVerify. */
 export async function mlDsaWithNoble(name: string, pub: Uint8Array, sig: Uint8Array, data: Uint8Array): Promise<boolean> {
@@ -38,11 +39,11 @@ function withMandates(bundle: unknown, r: ProofResult, o: ProofVerifyOptions): P
 }
 
 /**
- * verifyProofBundle with the ML-DSA passkey check and the crypto-agility switch (a suite of Purser's signature taken off
+ * verifyProofBundle with the ML-DSA passkey check, the STARK proof's verifier (src/proof/starkNode.ts) and the crypto-agility switch (a suite of Purser's signature taken off
  * src/config/cryptoAgility.ts is refused, naming it) handed in, and the AP2 mandate chain when the bundle carries one:
  * what npm run verify-bundle and the tests use.
  */
 export async function verifyProofBundleNode(bundle: unknown, o: ProofVerifyOptions = {}): Promise<ProofResult> {
-  const r = await verifyProofBundle(bundle, { ...o, mlDsaVerify: o.mlDsaVerify ?? mlDsaWithNoble, suiteRefusal: o.suiteRefusal ?? ((s) => cryptoRefusal("record-suite", s)) });
+  const r = await verifyProofBundle(bundle, { ...o, mlDsaVerify: o.mlDsaVerify ?? mlDsaWithNoble, starkVerify: o.starkVerify ?? starkBundleVerify, suiteRefusal: o.suiteRefusal ?? ((s) => cryptoRefusal("record-suite", s)) });
   return withMandates(bundle, r, o);
 }

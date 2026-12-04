@@ -385,6 +385,18 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     detect: { js: any(/\bristretto255\b/) },
   },
   {
+    name: "Rescue-Prime (Rp64_256, Rescue-XLIX)", ref: "crypto/algorithm/rescue-rp64-256",
+    algorithm: { primitive: "hash", parameterSetIdentifier: "Goldilocks field (p = 2^64 - 2^32 + 1), state 12, rate 8, capacity 4, 7 rounds, 4-element (256-bit) digest", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    quantum: "An algebraic hash over the Goldilocks field with a 256-bit capacity: Grover leaves about 128 bits for a preimage. Not NIST-standardised.",
+    detect: { js: any(/\bRp64_256\b/, /\bRescue-?Prime\b/) },
+  },
+  {
+    name: "STARK (Winterfell 0.13.1: FRI, DEEP-ALI)", ref: "crypto/algorithm/stark-winterfell",
+    algorithm: { primitive: "other", parameterSetIdentifier: "AIR purser.payment-policy/v1, 512 x 40 trace; 64 queries, blowup 16, 20 grinding bits, cubic extension of Goldilocks, FRI folding 8; SHA3-256 Merkle commitments and Fiat-Shamir", cryptoFunctions: ["verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 0 },
+    quantum: "Hash-based proofs: soundness rests on the hash's collision resistance and Fiat-Shamir, no lattice or elliptic-curve assumption.",
+    detect: { js: any(/\bwinterfell\b/i) },
+  },
+  {
     name: "X-Wing (ML-KEM-768 + X25519)", ref: "crypto/algorithm/x-wing", oid: "1.3.6.1.4.1.62253.25722",
     algorithm: { primitive: "kem", parameterSetIdentifier: "ML-KEM-768+X25519", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 3 },
     quantum: "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem): a recorded ciphertext stays secret while ML-KEM-768 (FIPS 203) or X25519 holds.",

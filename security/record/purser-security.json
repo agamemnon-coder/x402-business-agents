@@ -156,7 +156,7 @@
     "hybrid": 4,
     "classical": 7,
     "counted": 17,
-    "symmetric": 18,
+    "symmetric": 20,
     "source": "docs/security/cbom.cdx.json",
     "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental algorithm the kill switch keeps off is not counted",
     "assets": [
@@ -316,6 +316,16 @@
         "class": "symmetric"
       },
       {
+        "ref": "crypto/algorithm/rescue-rp64-256",
+        "name": "Rescue-Prime (Rp64_256, Rescue-XLIX)",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/stark-winterfell",
+        "name": "STARK (Winterfell 0.13.1: FRI, DEEP-ALI)",
+        "class": "symmetric"
+      },
+      {
         "ref": "crypto/algorithm/shamir-gf256",
         "name": "Shamir's Secret Sharing over GF(2^8)",
         "class": "symmetric"
@@ -348,7 +358,7 @@
       ],
       "facts": {
         "policy": "purser.crypto-policy/v2 (2026-12-04)",
-        "cbom_assets": 36,
+        "cbom_assets": 38,
         "pq_coverage_percent": 59,
         "pq_or_hybrid": 10,
         "public_key_assets": 17,

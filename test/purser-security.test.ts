@@ -206,7 +206,8 @@ describe("the Crypto Steward as sensors", () => {
     const cov = JSON.parse(readFileSync(RECORD, "utf8")).pq_coverage as ReturnType<typeof pqCoverage>;
     // 4 Dec: SHAKE128 (FrodoKEM's matrix A) is a 17th symmetric asset; FrodoKEM itself, experimental and off, is not counted.
     // and psi-fraud-intel's VOPRF(ristretto255, SHA-512), CycloneDX primitive "other", is outside the public-key count too.
-    expect(cov).toMatchObject({ percent: 59, pq: 6, hybrid: 4, classical: 7, counted: 17, symmetric: 18 });
+    // stark-proofs' Rescue-Prime hash and STARK proofs (hash-based, primitive hash and "other") are outside it as well.
+    expect(cov).toMatchObject({ percent: 59, pq: 6, hybrid: 4, classical: 7, counted: 17, symmetric: 20 });
     expect(cov.assets.map((a) => a.name)).not.toContain("FrodoKEM-976-SHAKE");
     const cls = Object.fromEntries(cov.assets.map((a) => [a.name, a.class]));
     expect(cls).toMatchObject({ "ML-DSA-65": "pq", "SLH-DSA-SHA2-192s": "pq", Ed25519: "hybrid", "ECDSA P-256": "classical", "SHA-256": "symmetric" });
