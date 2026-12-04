@@ -102,6 +102,11 @@ async function executeApproved(db: DB, proposalId: string, rails?: Rails): Promi
     executeNotaryEnrolment(db, proposalId);
     return;
   }
+  if (row.kind === "partner_notary_enrolment") {
+    const { executePartnerEnrolment } = await import("../notary/enrolment.js");
+    executePartnerEnrolment(db, proposalId);
+    return;
+  }
   if (row.kind === "quarantine_release") {
     await executeQuarantineRelease(db, new LiveReceivePolicy(), keyPath("sweep.key.json"), proposalId);
     return;

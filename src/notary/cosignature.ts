@@ -80,8 +80,8 @@ export function pinnedProblem(k: PinnedNotary): string | null {
   return null;
 }
 
-/** Both halves over `m` with `pinned`: null, or which half fails. */
-function hybridProblem(m: Uint8Array, sigs: { ed25519: string; ml_dsa_65: string }, pinned: PinnedNotary, context: string, what: string): string | null {
+/** Both halves over `m` with `pinned`: null, or which half fails (partners.ts checks a partner's records with it too). */
+export function hybridProblem(m: Uint8Array, sigs: { ed25519: string; ml_dsa_65: string }, pinned: PinnedNotary, context: string, what: string): string | null {
   if (!B64URL.test(sigs.ed25519) || !B64URL.test(sigs.ml_dsa_65)) return `the ${what} is not base64url`;
   const ed = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: pinned.ed25519 }, format: "jwk" });
   if (!verify(null, m, ed, Buffer.from(sigs.ed25519, "base64url"))) return `the Ed25519 half of the ${what} does not verify with the pinned notary key`;
@@ -92,7 +92,7 @@ function hybridProblem(m: Uint8Array, sigs: { ed25519: string; ml_dsa_65: string
   return pq ? null : `the ML-DSA-65 half of the ${what} does not verify with the pinned notary key`;
 }
 
-type Verdict = { ok: true } | { ok: false; reason: string };
+export type Verdict = { ok: true } | { ok: false; reason: string };
 
 /**
  * Whether `c` is the pinned notary's co-signature over exactly `expected` (these terms, this request id, under this

@@ -36,11 +36,12 @@ import type { DB } from "../db/open.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { verifyCosignature, type Cosignature, type PolicyReceipt } from "./cosignature.js";
 import { cents, genesisPins, readPolicyDoc, verifyChain, type NotaryPolicyDoc, type PolicyLink, type QuorumTier } from "./policyChain.js";
+import { bandOf, countedPartnerOperators, notaryKeyLog, partnerTierOf, PARTNER_ENROLMENT_KIND, type NotaryKeyLog, type PartnerReceipt, type PartnerStanding, type PartnerTier } from "./partners.js";
 
 export { readPolicyDoc, type NotaryPolicyDoc, type QuorumTier };
 
 export const NOTARIZED_KINDS: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment"]);
-export const NO_MONEY_OUT_KINDS: ReadonlySet<string> = new Set(["policy_change", "payee_change", "payee_add", "agent_onboard", "mandate_replace", "mcp_firewall_call", "notary_enrolment", "fx_conversion"]);
+export const NO_MONEY_OUT_KINDS: ReadonlySet<string> = new Set(["policy_change", "payee_change", "payee_add", "agent_onboard", "mandate_replace", "mcp_firewall_call", "notary_enrolment", PARTNER_ENROLMENT_KIND, "fx_conversion"]);
 
 export const NOTARY_TABLES = `
 CREATE TABLE IF NOT EXISTS notary_policy_links (
@@ -49,6 +50,10 @@ CREATE TABLE IF NOT EXISTS notary_policy_links (
 );
 CREATE TABLE IF NOT EXISTS notary_urls (name TEXT PRIMARY KEY, url TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS notary_cosignatures (
+  cosignature_sha256 TEXT PRIMARY KEY, proposal_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, request_id TEXT NOT NULL,
+  key_id TEXT NOT NULL, cosignature_json TEXT NOT NULL, received_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notary_partner_cosignatures (
   cosignature_sha256 TEXT PRIMARY KEY, proposal_id TEXT NOT NULL, terms_sha256 TEXT NOT NULL, request_id TEXT NOT NULL,
   key_id TEXT NOT NULL, cosignature_json TEXT NOT NULL, received_at TEXT NOT NULL
 );`;
@@ -67,6 +72,10 @@ export interface NotarySetting {
   activeFrom: string;
   /** Why the chain does not stand (no pin, a link that does not verify); null when it does. */
   problem: string | null;
+  /** The active partner notaries of the version in force, each with when it counts (./partners.ts). */
+  partners: PartnerStanding[];
+  /** The notary-key log of the chain (RFC 9162; every notary key registered or revoked); null when it does not stand. */
+  keyLog: NotaryKeyLog | null;
 }
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -101,8 +110,8 @@ export function notaryRequirement(db: DB): NotarySetting | null {
 }
 
 function settingOf(c: ReturnType<typeof verifyChain>, urls: Record<string, string>): NotarySetting {
-  if (!c.ok) return { company: "?", policyTerms: "", policySha256: "", doc: brokenDoc(), receipts: [], urls, activeFrom: "1970-01-01T00:00:00.000Z", problem: c.reason };
-  return { company: c.doc.company, policyTerms: c.terms, policySha256: c.sha256, doc: c.doc, receipts: c.receipts, urls, activeFrom: c.activeFrom, problem: null };
+  if (!c.ok) return { company: "?", policyTerms: "", policySha256: "", doc: brokenDoc(), receipts: [], urls, activeFrom: "1970-01-01T00:00:00.000Z", problem: c.reason, partners: [], keyLog: null };
+  return { company: c.doc.company, policyTerms: c.terms, policySha256: c.sha256, doc: c.doc, receipts: c.receipts, urls, activeFrom: c.activeFrom, problem: null, partners: c.partners, keyLog: notaryKeyLog(c.genesis, c.keyEvents) };
 }
 
 /** Why the policy in force does not stand at `now`, or null: its chain verifies from the genesis pin, and it counts by now. */
@@ -198,9 +207,43 @@ export function notaryRefusal(db: DB, proposalId: string, now = new Date(), o: {
   const tier = tierOf(s, terms)!;
   const stored = storedCosignatures(db, proposalId, sha, rid);
   const { names, problem } = countedNotaries(s, stored, tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now);
-  if (names.size >= Number(tier.k)) return null;
-  const did = names.size === 0 ? "none did" : `only ${[...names].sort().join(" and ")} did`;
-  return `${proposalId}: ${need}, where ${tier.k} distinct notar${tier.k === "1" ? "y" : "ies"} of ${tier.from.join(", ")} must co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}`;
+  if (names.size < Number(tier.k)) {
+    const did = names.size === 0 ? "none did" : `only ${[...names].sort().join(" and ")} did`;
+    return `${proposalId}: ${need}, where ${tier.k} distinct notar${tier.k === "1" ? "y" : "ies"} of ${tier.from.join(", ")} must co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}`;
+  }
+  return partnerRefusal(db, s, proposalId, terms, sha, rid, now);
+}
+
+/** The partner tier and band these terms need under `s`, or null (no partner tier, or at or below its first threshold). */
+export function partnerNeed(s: NotarySetting, terms: { amount?: unknown; currency?: unknown }): { tier: PartnerTier; band: string } | null {
+  const t = partnerTierOf(s.doc.quorum.partners, s.doc.policy.currency, terms);
+  return t ? { tier: t, band: bandOf(s.doc.policy.currency, t) } : null;
+}
+
+/** The partner co-signatures on record for these terms and request id. */
+export function storedPartnerCosignatures(db: DB, proposalId: string, sha: string, rid: string): string[] {
+  try {
+    return (db.prepare("SELECT cosignature_json FROM notary_partner_cosignatures WHERE proposal_id = ? AND terms_sha256 = ? AND request_id = ? ORDER BY received_at").all(proposalId, sha, rid) as { cosignature_json: string }[]).map((r) => r.cosignature_json);
+  } catch {
+    return [];
+  }
+}
+
+/** The words the guard, the CLI and the console show when partners are short: the payment waits, never falls back. */
+export const PARTNER_LIVENESS = "the payment waits until enough partner notaries co-sign: the policy never falls back to fewer signers";
+
+/**
+ * Above a partner tier's threshold, on top of the owner notaries: k distinct OPERATORS among the tier's partners must
+ * have co-signed exactly these terms (./partners.ts countedPartnerOperators). Why not, or null.
+ */
+function partnerRefusal(db: DB, s: NotarySetting, proposalId: string, terms: { amount?: unknown; currency?: unknown; expires_at: string }, sha: string, rid: string, now: Date): string | null {
+  const need = partnerNeed(s, terms);
+  if (!need) return null;
+  const stored = storedPartnerCosignatures(db, proposalId, sha, rid);
+  const { operators, problem } = countedPartnerOperators(s.partners, stored, need.tier, { terms_sha256: sha, request_id: rid, band: need.band, expires_at: terms.expires_at }, now);
+  if (operators.size >= Number(need.tier.k)) return null;
+  const did = operators.size === 0 ? "none did" : `only ${[...operators].sort().join(" and ")} did`;
+  return `${proposalId}: above the partner threshold (${need.band}), ${need.tier.k} distinct partner operator${need.tier.k === "1" ? "" : "s"} of ${need.tier.from.join(", ")} must also co-sign these exact terms (request ${rid}), and ${did}${stored.length === 0 ? " (none is on record: they were not asked, refused, or could not be reached)" : problem ? ` (${problem})` : ""}; ${PARTNER_LIVENESS}`;
 }
 
 /**
@@ -210,10 +253,10 @@ export function notaryRefusal(db: DB, proposalId: string, now = new Date(), o: {
  * notaries both of the version before it and its own; and it counts by `now`. `urls`: where Purser reaches each notary
  * by name (not a trust anchor: a notary is its pinned key).
  */
-export function adoptNotaryPolicy(db: DB, a: { terms: string; assertions: unknown[]; receipts: PolicyReceipt[]; urls: Record<string, string> }, by: Actor, now = new Date()): void {
+export function adoptNotaryPolicy(db: DB, a: { terms: string; assertions: unknown[]; receipts: (PolicyReceipt | PartnerReceipt)[]; urls: Record<string, string> }, by: Actor, now = new Date()): void {
   const doc = readPolicyDoc(a.terms);
   for (const [name, url] of Object.entries(a.urls)) {
-    if (!doc.quorum.notaries.some((n) => n.name === name)) throw new Error(`a URL is given for ${name}, which the policy does not pin`);
+    if (!pinnedNames(doc).includes(name)) throw new Error(`a URL is given for ${name}, which the policy does not pin`);
     if (!/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(url)) throw new Error(`${name}'s URL is https://host[:port], with no path`);
   }
   const link: PolicyLink = { version: Number(doc.version), policy_terms: a.terms, policy_sha256: sha256(a.terms), assertions_json: JSON.stringify(a.assertions), receipts_json: JSON.stringify(a.receipts) };
@@ -231,6 +274,11 @@ export function adoptNotaryPolicy(db: DB, a: { terms: string; assertions: unknow
       policy_sha256: link.policy_sha256, version: doc.version,
       notaries: doc.quorum.notaries.map((n) => `${n.name} ${n.key_id}${n.online === "no" ? " (offline)" : ""}`),
       tiers: doc.quorum.tiers.map((t) => `above ${doc.policy.currency} ${t.above}: ${t.k} of ${t.from.join(", ")}`),
+      ...(doc.quorum.partners ? {
+        partners: doc.quorum.partners.notaries.map((n) => `${n.name} ${n.key_id} (${n.operator}, ${n.status})`),
+        partner_tiers: doc.quorum.partners.tiers.map((t) => `above ${doc.policy.currency} ${t.above}: ${t.k} distinct operators of ${t.from.join(", ")}`),
+        notary_key_log_root: chain.ok ? notaryKeyLog(chain.genesis, chain.keyEvents).root : null,
+      } : {}),
     }, now);
   })();
 }
@@ -239,12 +287,15 @@ export function adoptNotaryPolicy(db: DB, a: { terms: string; assertions: unknow
 export function setNotaryUrl(db: DB, name: string, url: string | null, by: Actor, now = new Date()): void {
   const s = notaryRequirement(db);
   if (!s || s.problem) throw new Error(`no notary policy stands: ${s?.problem ?? "none is in force"}`);
-  if (!s.doc.quorum.notaries.some((n) => n.name === name)) throw new Error(`${name} is not pinned in the notary policy`);
+  if (!pinnedNames(s.doc).includes(name)) throw new Error(`${name} is not pinned in the notary policy`);
   if (url !== null && !/^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(url)) throw new Error("a notary's URL is https://host[:port], with no path");
   if (url === null) db.prepare("DELETE FROM notary_urls WHERE name = ?").run(name);
   else db.prepare("INSERT INTO notary_urls (name, url) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET url = excluded.url").run(name, url);
   audit(db, by, "notary.url_set", name, { url }, now);
 }
+
+/** Every notary name the policy pins: the owner's and the partners'. */
+const pinnedNames = (doc: NotaryPolicyDoc): string[] => [...doc.quorum.notaries.map((n) => n.name), ...(doc.quorum.partners?.notaries ?? []).map((n) => n.name)];
 
 /** The stored co-signature's own hash: its row id. */
 export const cosignatureSha256 = (json: string): string => sha256(json);

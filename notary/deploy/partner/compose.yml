@@ -1,0 +1,28 @@
+# A partner's approval notary (docs/security/partner-notaries.md): the same notary code as N1 and N2, built with
+# NOTARY_ROLE=partner, so it serves only /v1/partner/cosign, /v1/partner/enrol, /v1/keys and /healthz and never takes a
+# payment's terms. From the repository root:
+#   docker compose -f notary/deploy/partner/compose.yml up -d
+#   docker compose -f notary/deploy/partner/compose.yml exec notary node dist/cli.js keys
+# It listens on 127.0.0.1:8787 only: put your own TLS front (your ingress, Caddy as in notary/deploy/docker) before it.
+# Its root filesystem is read-only, it runs as uid 1000 with no capabilities; its keys and stores are on the volume.
+services:
+  notary:
+    build:
+      context: ../..
+      args:
+        NOTARY_ROLE: partner
+    image: purser-partner-notary:local
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      NOTARY_ROLE: partner
+      NOTARY_TRUST_PROXY: "1"
+    ports: ["127.0.0.1:8787:8787"]
+    volumes:
+      - partner-notary-data:/data
+volumes:
+  partner-notary-data: {}

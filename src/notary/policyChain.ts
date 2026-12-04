@@ -30,6 +30,7 @@ import { z } from "zod";
 import type { DB } from "../db/open.js";
 import { verifyStoredSignature } from "../passkey/storedSignature.js";
 import { pinnedProblem, verifyReceipt, type PolicyReceipt } from "./cosignature.js";
+import { NotaryKeyHistory, partnersDocSchema, partnersProblem, type NotaryKeyEvent, type PartnerStanding } from "./partners.js";
 
 const MONEY = /^(0|[1-9]\d{0,14})\.\d{2}$/;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,15}$/;
@@ -50,6 +51,8 @@ const policyDoc = z.object({
   quorum: z.object({
     notaries: z.array(z.object({ name: z.string().regex(NAME), key_id: z.string(), ed25519: z.string(), ml_dsa_65: z.string(), online: z.enum(["yes", "no"]) }).strict()).min(1).max(5),
     tiers: z.array(z.object({ above: z.string().regex(MONEY), k: z.enum(["1", "2", "3", "4", "5"]), from: z.array(z.string().regex(NAME)).min(1).max(5) }).strict()).min(1).max(4),
+    /** Partner notaries, run by independent organisations (./partners.ts; docs/security/partner-notaries.md). */
+    partners: partnersDocSchema.optional(),
   }).strict(),
 }).passthrough();
 export type NotaryPolicyDoc = z.infer<typeof policyDoc>;
@@ -76,7 +79,7 @@ export function quorumProblem(q: NotaryPolicyDoc["quorum"]): string | null {
     if (t.from.some((n) => !names.has(n))) return "a tier names a notary that is not pinned";
     if (Number(t.k) > t.from.length) return "a tier asks for more notaries than it names";
   }
-  return null;
+  return q.partners ? partnersProblem(q.partners, q.notaries, q.tiers[0]?.above) : null;
 }
 
 /** Reads a policy document strictly; throws saying why it is not one. */
@@ -141,7 +144,15 @@ export interface PolicyLink { version: number; policy_terms: string; policy_sha2
 
 /** The verified policy in force, or why the chain does not stand. */
 export type ChainResult =
-  | { ok: true; doc: NotaryPolicyDoc; terms: string; sha256: string; receipts: PolicyReceipt[]; activeFrom: string }
+  | {
+    ok: true; doc: NotaryPolicyDoc; terms: string; sha256: string; receipts: PolicyReceipt[]; activeFrom: string;
+    /** The partner notaries of the last version that are active, each with when it counts (./partners.ts). */
+    partners: PartnerStanding[];
+    /** Every notary key registered or revoked along the chain, for the notary-key log (./partners.ts notaryKeyLog). */
+    keyEvents: Omit<NotaryKeyEvent, "log" | "seq" | "v">[];
+    /** The genesis pin the chain starts from. */
+    genesis: string;
+  }
   | { ok: false; reason: string };
 
 /** The receipts of `notaries` (their online ones) over (`company`, `sha`): the latest active_from, or why one is missing. */
@@ -177,6 +188,8 @@ function verifyChainOnce(links: PolicyLink[], genesis: string[]): ChainResult {
   if (links.length === 0) return no("a genesis pin is set, and no notary policy is in the database");
   let prev: NotaryPolicyDoc | null = null;
   let last: ChainResult | null = null;
+  let first = "";
+  const history = new NotaryKeyHistory();
   for (const l of [...links].sort((a, b) => a.version - b.version)) {
     const at = `version ${l.version}`;
     let doc: NotaryPolicyDoc;
@@ -189,6 +202,7 @@ function verifyChainOnce(links: PolicyLink[], genesis: string[]): ChainResult {
     if (!Array.isArray(receipts)) return no(`${at}'s receipts cannot be read`);
     if (prev === null) {
       if (!genesis.includes(sha)) return no(`${at} is not the genesis policy pinned outside the database`);
+      first = sha;
     } else {
       if (doc.company !== prev.company) return no(`${at} is another company's`);
       if (Number(doc.version) <= Number(prev.version)) return no(`${at} is not above the version before it`);
@@ -201,7 +215,10 @@ function verifyChainOnce(links: PolicyLink[], genesis: string[]): ChainResult {
     const own = receiptsOf(doc.quorum.notaries, receipts, doc.company, sha, at);
     if ("problem" in own) return no(`${at}: ${own.problem}`);
     const from = Date.parse(before.from) > Date.parse(own.from) ? before.from : own.from;
-    last = { ok: true, doc, terms: l.policy_terms, sha256: sha, receipts, activeFrom: from };
+    // Partners: each active one's receipt of its own enrolment, its cooling-off from first registration, no revoked key back.
+    const partnerProblem = history.step(doc, sha, from, receipts);
+    if (partnerProblem) return no(partnerProblem);
+    last = { ok: true, doc, terms: l.policy_terms, sha256: sha, receipts, activeFrom: from, partners: history.standing, keyEvents: history.events, genesis: first };
     prev = doc;
   }
   return last!;

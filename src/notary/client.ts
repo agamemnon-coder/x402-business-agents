@@ -15,7 +15,8 @@ import { canonicalTerms, termsHash, type Terms } from "../lib/terms.js";
 import { signedHashRefusal } from "../policy/hashFirst.js";
 import { approvalSignatureRefusal } from "../policy/signedApproval.js";
 import { loadNotaryPq, verifyCosignature } from "./cosignature.js";
-import { cosignatureSha256, countedNotaries, NOTARIZED_KINDS, NOTARY_TABLES, notaryNeed, notaryRefusal, notaryRequirement, policyRefusal, tierOf } from "./guard.js";
+import { cosignatureSha256, countedNotaries, NOTARIZED_KINDS, NOTARY_TABLES, notaryNeed, notaryRefusal, notaryRequirement, partnerNeed, policyRefusal, storedPartnerCosignatures, tierOf, type NotarySetting } from "./guard.js";
+import { countedPartnerOperators, partnerRequest, verifyPartnerCosignature } from "./partners.js";
 
 /** POSTs `body` (JSON) to `url`; the notary's status and body text. A fake in tests (no network). */
 export type NotaryTransport = (url: string, body: string) => Promise<{ status: number; text: string }>;
@@ -39,6 +40,18 @@ const answerSchema = z.union([
     cosignature: z.object({
       scheme: z.string().max(40), key_id: z.string().max(40), terms_sha256: z.string().max(64), policy_sha256: z.string().max(64),
       request_id: z.string().max(128), notarized_at: z.string().max(40), ed25519: z.string().max(200), ml_dsa_65: z.string().max(6000),
+    }).strict(),
+  }),
+  z.object({ ok: z.literal(false), code: z.string().max(60), reason: z.string().max(400).optional() }),
+]);
+
+const partnerAnswerSchema = z.union([
+  z.object({
+    ok: z.literal(true),
+    again: z.boolean(),
+    cosignature: z.object({
+      scheme: z.string().max(40), key_id: z.string().max(40), tenant: z.string().max(64), terms_sha256: z.string().max(64), enrolment_sha256: z.string().max(64),
+      band: z.string().max(40), request_id: z.string().max(128), expires_at: z.string().max(40), notarized_at: z.string().max(40), ed25519: z.string().max(200), ml_dsa_65: z.string().max(6000),
     }).strict(),
   }),
   z.object({ ok: z.literal(false), code: z.string().max(60), reason: z.string().max(400).optional() }),
@@ -125,5 +138,64 @@ export async function askNotaries(db: DB, proposalId: string, o: { transport?: N
     record("notary.cosigned", { key_id: answer.cosignature.key_id, notarized_at: answer.cosignature.notarized_at });
     said.push(`${name} co-signed`);
   }
+  // The partners, only once the owner's notaries of this tier co-signed (a partner is asked on top of them, never instead).
+  if (countedNotaries(s, stored(), tier, { terms_sha256: sha, request_id: rid, expires_at: terms.expires_at }, now()).names.size >= Number(tier.k)) {
+    await askPartners(db, s, proposalId, { terms, sha, rid, assertions }, send, now, said);
+  }
   return notaryRefusal(db, proposalId, now()) === null ? { outcome: "cosigned", detail: said.join("; ") } : { outcome: "short", detail: said.join("; ") };
+}
+
+/**
+ * Asks the partner notaries of the payment's partner tier, in the policy's order, until k distinct operators co-signed.
+ * Each is sent only partnerRequest's fields (./partners.ts): never the terms, the payee or the amount. Its answer is
+ * verified against its pinned key, tenant reference, enrolment, band, request id and expiry before it is stored.
+ */
+async function askPartners(db: DB, s: NotarySetting, proposalId: string, p: { terms: { amount?: unknown; currency?: unknown; expires_at: string }; sha: string; rid: string; assertions: unknown[] }, send: NotaryTransport, now: () => Date, said: string[]): Promise<void> {
+  const need = partnerNeed(s, p.terms);
+  if (!need) return;
+  const expected = { terms_sha256: p.sha, request_id: p.rid, band: need.band, expires_at: p.terms.expires_at };
+  for (const name of need.tier.from) {
+    const counted = countedPartnerOperators(s.partners, storedPartnerCosignatures(db, proposalId, p.sha, p.rid), need.tier, expected, now()).operators;
+    if (counted.size >= Number(need.tier.k)) break;
+    const partner = s.partners.find((x) => x.name === name);
+    if (!partner) { said.push(`${name}: revoked, not asked`); continue; }
+    if (counted.has(partner.operator)) continue; // its operator already counts: another of its keys adds nothing
+    if (now().getTime() < Date.parse(partner.counts_from)) { said.push(`${name}: in its cooling-off until ${partner.counts_from}, not asked`); continue; }
+    const url = s.urls[name];
+    if (!url) { said.push(`${name}: no URL`); continue; }
+    const record = (event: string, payload: Record<string, string>) => audit(db, "system", event, proposalId, { notary: name, operator: partner.operator, terms_sha256: p.sha, request_id: p.rid, ...payload }, now());
+    const body = partnerRequest({ tenant: partner.tenant, terms_sha256: p.sha, request_id: p.rid, band: need.band, expires_at: p.terms.expires_at, sent_at: now().toISOString(), assertions: p.assertions });
+    let res: { status: number; text: string };
+    try {
+      res = await send(`${url}/v1/partner/cosign`, body);
+    } catch (e) {
+      const detail = `could not be reached: ${(e as Error).message.slice(0, 160)}`;
+      record("notary.partner_unreachable", { detail });
+      said.push(`${name}: ${detail}`);
+      continue;
+    }
+    let answer: z.infer<typeof partnerAnswerSchema>;
+    try { answer = partnerAnswerSchema.parse(JSON.parse(res.text)); } catch {
+      record("notary.partner_bad_answer", { detail: `HTTP ${res.status}, unreadable` });
+      said.push(`${name}: an answer that cannot be read (HTTP ${res.status})`);
+      continue;
+    }
+    if (!answer.ok) {
+      const detail = `${answer.code}: ${(answer.reason ?? "").slice(0, 300)}`;
+      record("notary.partner_refused", { code: answer.code, detail });
+      said.push(`${name} refused (${detail})`);
+      continue;
+    }
+    const v = verifyPartnerCosignature(answer.cosignature, partner, { ...expected, tenant: partner.tenant, enrolment_sha256: partner.enrolment_sha256 });
+    if (!v.ok) {
+      record("notary.partner_bad_answer", { detail: v.reason });
+      said.push(`${name}: ${v.reason}`);
+      continue;
+    }
+    const json = JSON.stringify(answer.cosignature);
+    db.prepare("INSERT OR IGNORE INTO notary_partner_cosignatures (cosignature_sha256, proposal_id, terms_sha256, request_id, key_id, cosignature_json, received_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(cosignatureSha256(json), proposalId, p.sha, p.rid, answer.cosignature.key_id, json, now().toISOString());
+    record("notary.partner_cosigned", { key_id: answer.cosignature.key_id, notarized_at: answer.cosignature.notarized_at });
+    said.push(`${name} (${partner.operator}) co-signed`);
+  }
 }

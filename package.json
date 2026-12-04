@@ -224,6 +224,7 @@
     "compliance-map": "tsx src/cli/complianceMap.ts",
     "frost": "tsx src/cli/frost.ts",
     "notary": "tsx src/cli/notary.ts",
+    "notary:conformance": "tsx src/cli/notaryConformance.ts",
     "export-sealed": "tsx src/cli/exportSealed.ts",
     "ledger-backup": "tsx src/cli/ledgerBackup.ts",
     "linux-node:ai-reader": "tsx src/cli/linuxNodeAiReader.ts",
