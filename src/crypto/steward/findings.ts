@@ -3,10 +3,10 @@
 // no key: the same facts on the same date give the same findings, byte for byte. Each finding carries its evidence and
 // a proposed action; a proposal is something a person decides on, never something this code does.
 
-import type { CbomAsset, KeyFact, LibraryFact, StewardFacts, TlsFact } from "./facts.js";
+import type { CbomAsset, KeyFact, LibraryFact, StewardFacts, TlsFact, TransitionFacts } from "./facts.js";
 import {
-  ALGORITHM_RULES, assetId, CA_KEY_RULES, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, MINIMUMS, NIST_IR_8547, PQ_TARGETS, POLICY_VERSION, TLS_RULES, WAITING_ON_OUTSIDE,
-  type KeyKind, type OutsideUse,
+  ALGORITHM_RULES, assetId, CA_KEY_RULES, DATA_CLASSES, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, LONG_LIVED, MINIMUMS, NIST_IR_8547, PQ_TARGETS, POLICY_VERSION,
+  ROTATION_RULES, TLS_RULES, WAITING_ON_OUTSIDE, type DataClass, type KeyKind, type OutsideUse,
 } from "./policy.js";
 
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
@@ -16,13 +16,16 @@ export type FindingKind =
   | "classical-asset" | "below-minimum"
   | "classical-key" | "key-over-age" | "key-age-unknown"
   | "tls-no-mlkem" | "tls-unmeasured" | "tls-p256-ca"
-  | "library-advisory" | "library-advisory-unknown" | "library-unpinned";
+  | "library-advisory" | "library-advisory-unknown" | "library-unpinned"
+  // v3 (4 Dec 2026): post-quantum readiness.
+  | "classical-long-lived" | "rotation-over-age" | "rotation-overlap-ended" | "rotation-unwitnessed" | "rotation-age-unknown" | "release-key-absent" | "hndl-exposure";
 
 export type ProposalAction =
   | "migrate-algorithm" | "track-outside-party" | "confine-use"
   | "rotate-key" | "measure-key-ages"
   | "add-pq-tls-host" | "ask-partner-for-ml-kem" | "remeasure-tls" | "replace-certificate"
-  | "update-library" | "pin-library" | "check-advisories";
+  | "update-library" | "pin-library" | "check-advisories"
+  | "set-release-key" | "sweep-rotations" | "witness-rotation" | "close-hndl";
 
 export interface Proposal {
   action: ProposalAction;
@@ -276,6 +279,120 @@ function libraryFindings(libs: readonly LibraryFact[], advisorySource: string | 
   return out;
 }
 
+// --- v3: post-quantum readiness ------------------------------------------------------------------------------------------
+
+/** Whether a CBOM asset is post-quantum: a quantum category, or a protocol whose groups name ML-KEM. */
+const pqInUse = (a: CbomAsset | undefined): boolean => !!a && (a.quantumCategory >= MINIMUMS.quantumCategory || a.kexGroups.some((g) => /MLKEM/i.test(g)));
+
+function longLivedFindings(assets: readonly CbomAsset[], cbomSource: string): Finding[] {
+  const byId = new Map(assets.map((a) => [assetId(a.ref), a]));
+  const out: Finding[] = [];
+  for (const u of LONG_LIVED) {
+    const found = u.protectedBy.map((id) => byId.get(id)).filter((a): a is CbomAsset => !!a);
+    if (!found.length || found.some(pqInUse)) continue;
+    const covered = !!u.coveredBy || u.owner !== "purser";
+    out.push({
+      id: `classical-long-lived:${u.id}`, kind: "classical-long-lived", severity: covered ? "low" : "medium", subject: u.what,
+      title: `${u.what}: kept for years, protected by classical-only ${found.map((a) => a.name).join(" and ")}`,
+      evidence: [`${cbomSource}: ${found.map((a) => `${a.name} (category ${a.quantumCategory})`).join(", ")}`, "a classical signature on a record meant to last can be forged once the algorithm breaks (forgery later)", ...(u.coveredBy ? [`covered meanwhile: ${u.coveredBy}`] : [])],
+      proposal: u.owner === "purser"
+        ? { action: "migrate-algorithm", summary: `Add a post-quantum signature to ${u.what}`, steps: [`Design the hybrid (${PQ_TARGETS.longLivedSignature})`, "Land it in a reviewed pull request with a test of the refusal", "Run npm run cbom and commit the new CBOM"] }
+        : { action: "track-outside-party", summary: `Track the ${u.owner}'s post-quantum option for ${u.what}`, steps: ["Watch for it; propose the migration in a reviewed pull request when it ships"] },
+    });
+  }
+  return out;
+}
+
+function rotationFindings(t: TransitionFacts, now: Date): Finding[] {
+  if (!t.rotation) {
+    return [{
+      id: "rotation-age-unknown:keys", kind: "rotation-age-unknown", severity: "info", subject: "rotated keys",
+      title: "No key-rotation inventory was given: the rotated keys' ages are not measured",
+      evidence: ["the rotation engine's keys live in a ledger (rotation_keys); none was read"],
+      proposal: { action: "measure-key-ages", summary: "Give the steward the rotation inventory", steps: ["Run npm run crypto-steward -- --ledger <the runner's KIT11_DB>: it reads key ids, classes, status and dates, never a key"] },
+    }];
+  }
+  const out: Finding[] = [];
+  for (const k of t.rotation.keys) {
+    const rule = ROTATION_RULES[k.keyClass];
+    const age = days(k.createdAt, now);
+    const subject = `${k.keyClass} key ${k.keyId}`;
+    const evidence = [`${t.rotation.source}: ${subject}, ${k.algorithm}, ${k.status}, created ${k.createdAt.slice(0, 10)} (${age} day(s)); rotation policy ${rule.maxAgeDays} days, overlap ${rule.overlapDays} (src/crypto/rotation/policy.ts)`];
+    if (k.status === "ACTIVE" && age > rule.maxAgeDays - rule.leadDays) {
+      const over = age > rule.maxAgeDays;
+      out.push({
+        id: `rotation-over-age:${k.keyClass}:${k.keyId}`, kind: "rotation-over-age", severity: over ? "high" : "medium", subject,
+        title: over ? `${subject} is older than its rotation policy (${age} > ${rule.maxAgeDays} days): the schedule did not rotate it` : `${subject} is due for rotation (${rule.maxAgeDays - age} day(s) left)`,
+        evidence,
+        proposal: { action: "rotate-key", summary: `Rotate the ${k.keyClass} key ${k.keyId}`, steps: ["The scheduled rotation (src/crypto/rotation/engine.ts runSchedule) rotates it; a leg or a notary key waits for the CFO's passkey", "Run npm run crypto-steward again: the finding goes when the new key is active"] },
+      });
+    }
+    if (k.status === "OVERLAP" && k.overlapUntil && now.getTime() > Date.parse(k.overlapUntil)) {
+      out.push({
+        id: `rotation-overlap-ended:${k.keyClass}:${k.keyId}`, kind: "rotation-overlap-ended", severity: "medium", subject,
+        title: `${subject}'s overlap window ended ${k.overlapUntil.slice(0, 10)}, and it is not revoked yet (the sweep has not run)`,
+        evidence: [...evidence, "keyRefusal already refuses what it signs after its window; the row should say REVOKED"],
+        proposal: { action: "sweep-rotations", summary: "Run the rotation sweep", steps: ["The schedule's runSchedule sweeps ended windows; run it, or find why it did not run"] },
+      });
+    }
+    if (k.status === "PENDING" && age >= 1) {
+      out.push({
+        id: `rotation-unwitnessed:${k.keyClass}:${k.keyId}`, kind: "rotation-unwitnessed", severity: "medium", subject,
+        title: `${subject} was logged ${age} day(s) ago and no witness has cosigned it: it signs nothing, and the old key stays in use`,
+        evidence,
+        proposal: { action: "witness-rotation", summary: "Bring a witness back, then resume the rotation", steps: ["Check the witnesses (docs/security/long-term-evidence.md)", "resumeRotations witnesses the logged rotation again"] },
+      });
+    }
+  }
+  return out;
+}
+
+function releaseKeyFindings(t: TransitionFacts): Finding[] {
+  const k = t.releaseKey;
+  if (k.present && k.wellFormed) return [];
+  return [{
+    id: "release-key-absent:slh-dsa", kind: "release-key-absent", severity: k.present ? "high" : "medium", subject: "the release's post-quantum signing key",
+    title: k.present ? `${k.path} is not a release key line (purser-release-key-v1 slh-dsa-sha2-192s <base64>): releases cannot be signed against it` : `No release signing key (${k.path}): releases carry no post-quantum signature, only classical ones`,
+    evidence: [`${k.path}: ${k.present ? "present, malformed" : "absent"}; the release workflow signs SHA256SUMS with SLH-DSA-SHA2-192s only for a tag that holds it (docs/security/post-quantum.md, Release signature)`],
+    proposal: { action: "set-release-key", summary: "The maintainer makes the release key and commits its public half", steps: ["npm run pq-release-keygen -- --out ~/purser-release-slh-dsa.key --pub docs/security/pq-release-key.pub (on the maintainer's own computer)", "Set the secret PQ_RELEASE_SIGNING_KEY in the release environment; commit the .pub file in a reviewed pull request"] },
+  }];
+}
+
+export type Exposure = "none" | "exposed" | "unknown";
+export interface HndlRow { id: string; what: string; confidential_years: number; exposure: Exposure; paths: { hop: string; protection: string; exposure: Exposure }[] }
+
+/** Harvest now, decrypt later, per data class: each path's protection from the CBOM. */
+export function hndlTable(assets: readonly CbomAsset[]): HndlRow[] {
+  const byId = new Map(assets.map((a) => [assetId(a.ref), a]));
+  return DATA_CLASSES.map((c: DataClass) => {
+    const paths = c.paths.map((p) => {
+      const found = p.assets.map((id) => byId.get(id)).filter((a): a is CbomAsset => !!a);
+      // Post-quantum, or symmetric / information-theoretic (no public-key step for Shor to break): safe against a recording.
+      const pq = found.find((a) => pqInUse(a) || (a.assetType === "algorithm" && !PUBLIC_KEY_PRIMITIVES.has(a.primitive ?? "")));
+      const exposure: Exposure = pq ? "none" : p.unmeasured || !found.length ? "unknown" : "exposed";
+      const protection = pq ? `${pq.name} (${pqInUse(pq) ? "post-quantum" : "symmetric or information-theoretic"})` : found.length ? `${found.map((a) => a.name).join(" + ")} (classical)${p.unmeasured ? `; ${p.unmeasured}` : ""}` : p.unmeasured ?? "not in the CBOM";
+      return { hop: p.hop, protection, exposure };
+    });
+    const exposure: Exposure = paths.some((p) => p.exposure === "exposed") ? "exposed" : paths.some((p) => p.exposure === "unknown") ? "unknown" : "none";
+    return { id: c.id, what: c.what, confidential_years: c.confidentialYears, exposure, paths };
+  });
+}
+
+function hndlFindings(rows: readonly HndlRow[]): Finding[] {
+  return rows.filter((r) => r.exposure !== "none").map((r): Finding => {
+    const long = r.confidential_years >= 5;
+    const severity: Severity = r.exposure === "exposed" ? (long ? "high" : "low") : long ? "medium" : "low";
+    return {
+      id: `hndl-exposure:${r.id}`, kind: "hndl-exposure", severity, subject: r.what,
+      title: r.exposure === "exposed"
+        ? `Harvest now, decrypt later: ${r.what}: every layer that carries it is classical key agreement (to stay secret ${r.confidential_years} year(s))`
+        : `Harvest now, decrypt later: ${r.what}: not established whether a recording could be opened later (to stay secret ${r.confidential_years} year(s))`,
+      evidence: r.paths.filter((p) => p.exposure !== "none").map((p) => `${p.hop}: ${p.protection}`),
+      proposal: { action: "close-hndl", summary: `Put a post-quantum layer on ${r.what}`, steps: r.exposure === "unknown" ? ["Measure the path (a person; docs/security/post-quantum.md says how)", "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"] : ["Add an end-to-end X-Wing layer, or wait for the standard's post-quantum option, whichever comes first", "Until then keep what it carries short-lived"] },
+    };
+  });
+}
+
 // --- The report ------------------------------------------------------------------------------------------------------
 
 export interface StewardReport {
@@ -288,6 +405,8 @@ export interface StewardReport {
   findings: Finding[];
   /** The "waiting on outside party" list (policy WAITING_ON_OUTSIDE): uses an outside standard keeps classical, tracked. */
   waiting_on_outside: OutsideUse[];
+  /** v3: harvest now, decrypt later, per data class (when the repository's facts were read). */
+  hndl?: HndlRow[];
 }
 
 export function computeFindings(facts: StewardFacts, now: Date): Finding[] {
@@ -296,6 +415,12 @@ export function computeFindings(facts: StewardFacts, now: Date): Finding[] {
     ...keyFindings(facts.keys, facts.keySources, now),
     ...tlsFindings(facts.tls, now),
     ...libraryFindings(facts.libraries, facts.advisorySource),
+    ...(facts.transition ? [
+      ...longLivedFindings(facts.cbom.assets, facts.cbom.source),
+      ...rotationFindings(facts.transition, now),
+      ...releaseKeyFindings(facts.transition),
+      ...hndlFindings(hndlTable(facts.cbom.assets)),
+    ] : []),
   ];
   return all.sort((a, b) => RANK[a.severity] - RANK[b.severity] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
@@ -308,6 +433,7 @@ export function buildReport(facts: StewardFacts, now: Date): StewardReport {
     schema: "purser.crypto-steward/v1", policy: POLICY_VERSION, as_of: now.toISOString().slice(0, 10),
     sources: { cbom: facts.cbom.source, tls: [...new Set(facts.tls.map((t) => t.source))].sort(), keys: facts.keySources, advisories: facts.advisorySource },
     counts, findings, waiting_on_outside: WAITING_ON_OUTSIDE.map((u) => ({ ...u })),
+    ...(facts.transition ? { hndl: hndlTable(facts.cbom.assets) } : {}),
   };
 }
 
@@ -323,6 +449,10 @@ export function formatReport(r: StewardReport): string {
   }
   L.push("Waiting on an outside party (the standard fixes the algorithm; Purser invents no format):");
   for (const u of r.waiting_on_outside ?? []) L.push(`  - ${u.use}: ${u.algorithm}, fixed by ${u.fixedBy}. Waiting on ${u.who}, until ${u.target}`);
+  if (r.hndl) {
+    L.push("", "Harvest now, decrypt later, per data class:");
+    for (const h of r.hndl) L.push(`  - ${h.what} (${h.confidential_years} year(s)): ${h.exposure}; ${h.paths.map((p) => `${p.hop}: ${p.protection}`).join("; ")}`);
+  }
   L.push("");
   L.push("Proposals only: the steward changes nothing, holds no key and rotates nothing. A person approves each proposal through the step it names.");
   return L.join("\n");

@@ -142,8 +142,7 @@ export function verifyMdsBlob(jws: string, o: { roots?: readonly string[]; now: 
   try {
     if (header.alg === "RS256") ok = cryptoVerify("sha256", data, key, sig);
     else if (header.alg === "ES256") ok = cryptoVerify("sha256", data, { key, dsaEncoding: "ieee-p1363" }, sig);
-    else if (header.alg === "ES384") ok = cryptoVerify("sha384", data, { key, dsaEncoding: "ieee-p1363" }, sig);
-    else throw new MdsError(`the MDS BLOB is signed with ${String(header.alg).slice(0, 20)}, which this verifier does not take (RS256, ES256, ES384)`);
+    else throw new MdsError(`the MDS BLOB is signed with ${String(header.alg).slice(0, 20)}, which this verifier does not take (RS256, as FIDO signs it; ES256)`);
   } catch (e) {
     if (e instanceof MdsError) throw e;
     ok = false;

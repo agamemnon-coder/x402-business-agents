@@ -121,7 +121,7 @@ describe("findings from facts (deterministic, no model)", () => {
     expect(computeFindings(facts({ tls: tls.map((t) => ({ ...t, at: ago(1, after) })) }, after), after).find((x) => x.kind === "tls-p256-ca")).toMatchObject({ severity: "critical" });
     // A chain without a P-256 CA key, or none recorded, gives no such finding.
     expect(computeFindings(facts(), NOW).some((x) => x.kind === "tls-p256-ca")).toBe(false);
-    expect(POLICY_VERSION).toMatch(/^purser\.crypto-policy\/v2 /);
+    expect(POLICY_VERSION).toMatch(/^purser\.crypto-policy\/v3 /);
   });
 
   it("the policy's dates: 112-bit RSA acceptable to the end of 2030, deprecated from 2031 (high), disallowed from 2036 (critical)", () => {
