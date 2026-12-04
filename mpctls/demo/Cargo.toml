@@ -10,13 +10,13 @@ description = "One MPC-TLS session: the Purser prover and a notary jointly run T
 tlsn = { workspace = true }
 tlsn-formats = { workspace = true }
 anyhow = "1.0"
-bincode = "1.3"
+bincode = "3.0"
 futures = "0.3"
 hex = "0.4"
 http-body-util = "0.1"
 hyper = { version = "1.1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["full"] }
-p256 = { version = "0.13", features = ["ecdsa"] }
+p256 = { version = "0.14", features = ["ecdsa"] }
 serde_json = "1.0"
 tokio = { version = "1.38", features = ["rt", "rt-multi-thread", "macros", "net", "io-util", "fs", "time"] }
 tokio-util = { version = "0.7", features = ["compat"] }
