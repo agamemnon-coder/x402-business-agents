@@ -30,6 +30,7 @@ import { openWithLocalKey, openWithRecipient, sealToRecipient, sealWithLocalKey 
 import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, resolveSuite } from "../../src/crypto/pqenc/suites.js";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { PqAuthenticator, type PqAlg } from "./pqAuthenticator.js";
+import { accept, CHANNEL_SUITE, channelServerKey, initiate, open as channelOpen, seal as channelSeal } from "../../src/approve/pqchannel/ratchet.js";
 
 /** What a verifier said: accepted, or refused with its reason. */
 export interface ProbeResult { ok: boolean; reason: string }
@@ -204,6 +205,19 @@ const pqenc = (suite: string) => async (): Promise<ProbeResult> => {
   }
 };
 
+/** The approval channel (src/approve/pqchannel/ratchet.ts): opened, a message to the app and its answer. */
+const pqChannel = async (): Promise<ProbeResult> => {
+  try {
+    const server = channelServerKey(new Uint8Array(randomBytes(32)));
+    const app = initiate(server.publicKey, "leg-probe", () => new TextEncoder().encode("hello"));
+    const purser = accept(server, app.wire);
+    const out = channelSeal(purser.state, new TextEncoder().encode("drill"));
+    return { ok: new TextDecoder().decode(channelOpen(app.state, out.wire).plaintext) === "drill", reason: "opened" };
+  } catch (e) {
+    return { ok: false, reason: (e as Error).message };
+  }
+};
+
 export const PROBES: Probe[] = [
   ...([-50, -49, -48] as const).flatMap((alg): Probe[] => [
     { scheme: `passkey-alg:${alg}`, where: "src/passkey/storedSignature.ts (the execution guard's re-check)", genuine: true, needs: ["challenge-version:v1"], run: stored(() => mlDsa(alg), challengeFor) },
@@ -233,6 +247,7 @@ export const PROBES: Probe[] = [
   { scheme: `pq-encryption-suite:${SUITE_X_WING}`, where: "src/crypto/pqenc/ (a sealed export, sealed and opened)", genuine: true, run: pqenc(SUITE_X_WING) },
   { scheme: `pq-encryption-suite:${SUITE_LOCAL}`, where: "src/crypto/pqenc/ (a ledger backup under the owner's key)", genuine: true, run: pqenc(SUITE_LOCAL) },
   { scheme: `pq-encryption-suite:${SUITE_TWO_FAMILY}`, where: "src/crypto/pqenc/ (the two-family archive suite)", genuine: false, committedOff: true, run: pqenc(SUITE_TWO_FAMILY) },
+  { scheme: `pq-channel-suite:${CHANNEL_SUITE}`, where: "src/approve/pqchannel/ratchet.ts (the approval channel to the app, opened and used)", genuine: true, run: pqChannel },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */
