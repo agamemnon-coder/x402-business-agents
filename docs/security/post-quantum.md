@@ -230,17 +230,49 @@ computer at connection time, not later).
 ### Outbound: the runner to partners
 
 **What the runner offers (4 December 2026).** Every HTTPS connection the runner (Node) opens offers X25519MLKEM768
-first, then X25519, P-256 and P-384 for a server without it: `src/lib/pqTls.ts` sets Node's `tls.DEFAULT_ECDH_CURVE`
-to `X25519MLKEM768:X25519:P-256:P-384` once per process, which every TLS context made without its own list uses, the
-client side included: Node's `fetch` (undici), so the Anthropic SDK, viem's HTTP transport to Alta's RPC and the
-Airwallex client. Each partner client calls `ensurePqTls()` before its first request (the Airwallex client, the
-Anthropic clients, `rpcUrl()` and the facilitator calls in `src/metal/`). Certificate verification, the roots, TLS
-versions and ciphers are untouched. On a Node whose OpenSSL has no ML-KEM (before 3.5) the list is refused, the
-process keeps its classical default without failing, and the one line said at first use says so:
-`outbound TLS: post-quantum hybrid X25519MLKEM768 offered first, classical fallback (...)` or
-`outbound TLS: classical key exchange only, ...`. Tests (offline): `test/pq-tls-outbound.test.ts`, including a
-loopback server that accepts X25519MLKEM768 alone, which the runner's list completes and a classical-only client
-does not, and an untrusted certificate still refused.
+first, with key shares for X25519MLKEM768 **and** X25519, so a server without ML-KEM picks X25519 at once, with no
+HelloRetryRequest. `src/lib/pqTls.ts` sets Node's `tls.DEFAULT_ECDH_CURVE` once per process to OpenSSL 3.5's own
+built-in default list with one change, X25519MLKEM768 required rather than optional:
+
+```
+*X25519MLKEM768/?*X25519:?secp256r1/?X448:?secp384r1:?secp521r1/?ffdhe2048:?ffdhe3072
+```
+
+OpenSSL 3.5's default is `?*X25519MLKEM768 / ?*X25519:?secp256r1 / ?X448:?secp384r1:?secp521r1 / ?ffdhe2048:?ffdhe3072`
+(`TLS_DEFAULT_GROUP_LIST`,
+[ssl/t1_lib.c](https://github.com/openssl/openssl/blob/openssl-3.5/ssl/t1_lib.c)); in the group syntax new in 3.5,
+`*` sends a key share, `?` skips a group the build lacks and `/` separates tuples, which only servers use
+([SSL_CTX_set1_groups_list(3)](https://github.com/openssl/openssl/blob/openssl-3.5/doc/man3/SSL_CTX_set1_curves.pod)).
+That page also says why a plain list is worse: "the first group listed will in this case be used as the sole
+predicted key_share". Where it applies: every TLS context made without its own list, so Node's `fetch` (undici), the
+Anthropic SDK, viem's HTTP transport to Alta's RPC, the Airwallex client and the facilitator calls inside
+`@metalntwx/metal-pay`, and also any TLS server in the process. It is process-wide on purpose. Scoping it per client
+would need the undici npm package as a new dependency (Node's `fetch` takes an undici dispatcher and Node exposes
+none), and the facilitator calls run inside a library on the global `fetch`, out of reach. So the list is chosen so that
+nothing else changes. On OpenSSL 3.5 it is what `auto` already gives, for clients and servers alike: measured by
+reading the ClientHello (the same eight supported groups, X25519MLKEM768, X25519, P-256, X448, P-384, P-521, ffdhe2048,
+ffdhe3072, and the same two key shares), and a server in the process still accepts a client offering any one of those
+groups alone. What setting it adds is that the choice is ours, not an OpenSSL build's or an `openssl.cnf`'s, and a build
+without ML-KEM is said so rather than going classical silently.
+
+Each partner client calls `ensurePqTls()` before its first request (the Airwallex client, the Anthropic clients,
+`rpcUrl()` and the facilitator calls in `src/metal/`). Certificate verification, the roots, TLS versions and ciphers
+are untouched. On a Node whose OpenSSL cannot take the list (before 3.5: no ML-KEM, no tuple syntax), the list is
+refused, the process keeps `auto` (classical there) without failing, and the one line said at first use says so:
+`outbound TLS: post-quantum hybrid X25519MLKEM768 offered first, key shares for it and X25519, classical fallback (...)`
+or `outbound TLS: classical key exchange only, ...`.
+
+Tests, all offline, in `test/pq-tls-outbound.test.ts`:
+
+- The ClientHello read off a loopback socket: X25519MLKEM768 first, key shares for X25519MLKEM768 and X25519, the
+  same as `auto`.
+- Handshakes with loopback servers: one that accepts X25519MLKEM768 alone completes, and a classical-only client is
+  refused there. Classical-only servers (X25519, P-256, P-384, P-521, ffdhe2048) all complete.
+- A server in the process with the list set still takes every group alone.
+- An untrusted certificate is still refused.
+
+The first version of this module set the plain list `X25519MLKEM768:X25519:P-256:P-384`. A review on 4 Dec caught it,
+and the test above shows it: one key share only, and X448, P-521 and FFDHE dropped for servers in the process too.
 
 Honestly said: on Node 22.23.5 with OpenSSL 3.5.9 (`.nvmrc`), `fetch` already offered X25519MLKEM768 before this
 change (OpenSSL 3.5's own default groups; measured: Cloudflare's trace said `kex=X25519MLKEM768` with
