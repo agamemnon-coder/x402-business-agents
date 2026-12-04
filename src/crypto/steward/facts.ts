@@ -32,6 +32,11 @@ export interface CbomAsset {
   kexGroups: string[];
   /** How many files use it. */
   occurrences: number;
+  /**
+   * For an algorithm the CBOM marks experimental (purser:status): why, the kill-switch entry that keeps it off, and
+   * whether the committed list has it on (as the CBOM records it; an override can only narrow that further).
+   */
+  experimental?: { why: string; killSwitch: string; enabled: boolean };
 }
 
 export interface KeyFact {
@@ -94,11 +99,26 @@ const CbomComponent = z.object({
     protocolProperties: z.object({ cipherSuites: z.array(z.object({ identifiers: z.array(z.string()) })).optional() }).optional(),
   }),
   evidence: z.object({ occurrences: z.array(z.object({ location: z.string() })) }).optional(),
+  properties: z.array(z.object({ name: z.string(), value: z.string() })).optional(),
 });
 const Cbom = z.object({ bomFormat: z.literal("CycloneDX"), components: z.array(CbomComponent) });
 
 /** TLS group code points the CBOM may name (IANA TLS Supported Groups); another is kept as its code point. */
 const GROUPS: Record<string, string> = { "0x11EC": "X25519MLKEM768" };
+
+/**
+ * An experimental asset's status from its CBOM properties (purser:status "experimental: ...", purser:kill-switch
+ * "kind:id (listed: on | not listed: off; ...)", which npm run cbom writes from src/config/cryptoAgility.ts and its
+ * --check holds to it). Nothing when the asset is not experimental. A kill-switch line that does not say "not listed:
+ * off" counts as on: the steward warns rather than assume.
+ */
+function experimentalOf(props: readonly { name: string; value: string }[]): Pick<CbomAsset, "experimental"> {
+  const status = props.find((p) => p.name === "purser:status")?.value;
+  if (!status?.startsWith("experimental: ")) return {};
+  const line = props.find((p) => p.name === "purser:kill-switch")?.value ?? "";
+  const entry = /^([a-z-]+:\S+)/.exec(line)?.[1];
+  return { experimental: { why: status.slice("experimental: ".length), killSwitch: entry ?? "(none named)", enabled: !/\(not listed: off;/.test(line) } };
+}
 
 export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom"] {
   const bom = Cbom.parse(JSON.parse(readFileSync(path, "utf8")));
@@ -110,6 +130,7 @@ export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom
       ref: c["bom-ref"], name: c.name, assetType: c.cryptoProperties.assetType, primitive: alg?.primitive ?? null,
       classicalBits: alg?.classicalSecurityLevel ?? null, quantumCategory: alg?.nistQuantumSecurityLevel ?? 0, kexGroups,
       occurrences: c.evidence?.occurrences.length ?? 0,
+      ...experimentalOf(c.properties ?? []),
     };
   });
   return { source: rel(root, path), assets };

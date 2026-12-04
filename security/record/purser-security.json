@@ -63,7 +63,7 @@
         "high": 0,
         "medium": 3,
         "low": 7,
-        "info": 2
+        "info": 3
       },
       "checked": "2026-12-04",
       "evidence": "docs/evidence/crypto-steward.json",
@@ -156,9 +156,9 @@
     "hybrid": 4,
     "classical": 7,
     "counted": 17,
-    "symmetric": 16,
+    "symmetric": 17,
     "source": "docs/security/cbom.cdx.json",
-    "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols",
+    "rule": "public-key algorithms and protocols in the CBOM that are post-quantum (NIST category 1 or more) or hybrid (paired with one in use, or TLS offering ML-KEM), of all public-key algorithms and protocols; an experimental algorithm the kill switch keeps off is not counted",
     "assets": [
       {
         "ref": "crypto/algorithm/sha-256",
@@ -178,6 +178,11 @@
       {
         "ref": "crypto/algorithm/shake256",
         "name": "SHAKE256",
+        "class": "symmetric"
+      },
+      {
+        "ref": "crypto/algorithm/shake128",
+        "name": "SHAKE128",
         "class": "symmetric"
       },
       {
@@ -338,14 +343,14 @@
       ],
       "facts": {
         "policy": "purser.crypto-policy/v2 (2026-12-04)",
-        "cbom_assets": 33,
+        "cbom_assets": 35,
         "pq_coverage_percent": 59,
         "pq_or_hybrid": 10,
         "public_key_assets": 17,
         "advisories": "unknown (no OSV output given)"
       },
       "note": null,
-      "findings": 11
+      "findings": 12
     },
     {
       "sensor": "advisories",
@@ -597,7 +602,7 @@
     "high": 0,
     "medium": 4,
     "low": 27,
-    "info": 6
+    "info": 7
   },
   "findings": [
     {
@@ -964,8 +969,8 @@
       "subject": "zero-trust report",
       "title": "Accepted risk: A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 Nov…",
       "evidence": [
-        "A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 November this is narrowed, not closed: the signature is still over terms the CFO did not mean, and without a cancel window, or if nobody reads the confirmation in time, that payment runs.",
-        "Still holds: The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since 30 November, after every approval of a payment Purser sends what was signed (amount, payee, account's last four, invoice, proposal and terms hash), rendered…",
+        "A relay or Cloudflare account that serves a different script to the phone can show one waiting proposal and ask the CFO's passkey to sign another. Since 30 November this is narrowed, not closed: the signature is still over terms the CFO did not mean, and without a cancel window, or if nobody reads the confirmation in time, that payment runs. Since 4 December it is closed for a payment approved th…",
+        "Still holds: The runner runs only waiting proposals' exact terms, with payees from the allowlist and amounts built by code; the phone can only tighten the policy; four eyes and the rails' own controls still apply; every approval is in the audit log. Since 4 December, where the browser has Secure Payment Confirmation (W3C SPC), a payment is approved through it: the browser itself, outside the page's script, sh…",
         "Source: docs/security.md, accepted risks; docs/security/code-transparency.md"
       ],
       "proposal": {
@@ -1329,6 +1334,28 @@
           "Or keep it accepted: it stays named in the report"
         ],
         "approvedBy": "the owner, who decides in a reviewed pull request whether to narrow the risk or keep accepting it"
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/frodokem-976-shake",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "FrodoKEM-976-SHAKE",
+      "title": "Experimental FrodoKEM-976-SHAKE is shipped and off (pq-encryption-suite:purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: FrodoKEM-976-SHAKE (crypto/algorithm/frodokem-976-shake) is experimental: an ISO standard, not a NIST one, and Purser's own unaudited port: kept off by the kill switch until a person enables it",
+        "kill switch pq-encryption-suite:purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep FrodoKEM-976-SHAKE off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
       }
     },
     {

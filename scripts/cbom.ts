@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CRYPTO_ALLOW_LIST, type SchemeKind } from "../src/config/cryptoAgility.js";
 
 export const CBOM_PATH = "docs/security/cbom.cdx.json";
 // 4 Dec: and the Purser PQ Authenticator browser extension (pq-authenticator/src, docs/security/pq-passkey.md).
@@ -44,6 +45,8 @@ interface Asset {
   quantum: string;
   /** Who implements it here. */
   implementation: string;
+  /** Set for an algorithm Purser ships but keeps off: why it is experimental, and the kill-switch entry that keeps it off. */
+  experimental?: { why: string; killSwitch: { kind: SchemeKind; id: string } };
 }
 
 // A pattern names a string literal with double quotes; it matches any quote style (single quotes and backticks too: a
@@ -83,8 +86,16 @@ export const ASSETS: Asset[] = [
     name: "SHAKE256", ref: "crypto/algorithm/shake256", oid: "2.16.840.1.101.3.4.2.12",
     algorithm: { primitive: "hash", algorithmFamily: "SHA-3", parameterSetIdentifier: "512 (64-byte output)", cryptoFunctions: ["digest"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     uses: has(/createHash\("shake256"/),
-    usedFor: "ML-DSA's message representative mu (FIPS 204 Algorithm 7, external mu), computed locally so a KMS signs Purser's FIPS 204 context strings: AWS KMS MessageType EXTERNAL_MU, Cloud KMS Digest.externalMu (src/crypto/signer/)",
+    usedFor: "ML-DSA's message representative mu (FIPS 204 Algorithm 7, external mu), computed locally so a KMS signs Purser's FIPS 204 context strings: AWS KMS MessageType EXTERNAL_MU, Cloud KMS Digest.externalMu (src/crypto/signer/); FrodoKEM's hashes and noise (G, H, F and the samples' seed expansion; src/crypto/pqenc/frodokem.ts, experimental)",
     quantum: "Not broken by a known quantum attack (FIPS 202 XOF, 256-bit security strength). Kept.",
+    implementation: "node:crypto (OpenSSL)",
+  },
+  {
+    name: "SHAKE128", ref: "crypto/algorithm/shake128", oid: "2.16.840.1.101.3.4.2.11",
+    algorithm: { primitive: "hash", algorithmFamily: "SHA-3", parameterSetIdentifier: "256 (variable output)", cryptoFunctions: ["digest"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 2 },
+    uses: has(/createHash\("shake128"/),
+    usedFor: "FrodoKEM's public matrix A, generated row by row from SHAKE128(row || seedA) (the SHAKE variants; src/crypto/pqenc/frodokem.ts, experimental and off by default)",
+    quantum: "Not broken by a known quantum attack (FIPS 202 XOF, 128-bit security strength): here a public pseudorandom expansion, not a secret.",
     implementation: "node:crypto (OpenSSL)",
   },
   {
@@ -206,6 +217,18 @@ export const ASSETS: Asset[] = [
     usedFor: "nothing yet: the second family of the two-family archive suite (purser.pqenc/x-wing+hqc-256-aes256gcm/v1), whose slot, combiner and refusals exist and are tested with a stand-in; the suite is not in the kill switch's list (src/config/cryptoAgility.ts)",
     quantum: "Post-quantum, code-based (quasi-cyclic codes), selected by NIST on 11 March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published (not even as an initial public draft, 4 December 2026). Disabled here: no JavaScript implementation Purser can trust (src/crypto/pqenc/kems.ts, UNAVAILABLE).",
     implementation: "none shipped (candidates refused: @oqs/liboqs-js 0.15.1, @webpqc/hqc 0.1.0, @lib-q/hqc 0.0.12, hqc 1.0.5; reasons in docs/security/pq-encryption.md)",
+  },
+  {
+    name: "FrodoKEM-976-SHAKE", ref: "crypto/algorithm/frodokem-976-shake",
+    algorithm: { primitive: "kem", parameterSetIdentifier: "FrodoKEM-976-SHAKE (standard, salted)", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 192, nistQuantumSecurityLevel: 3 },
+    uses: has(/\bFRODOKEM_976_SHAKE\b/),
+    usedFor: "nothing by default: the second lattice family of the experimental archive suite purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1 (X-Wing AND FrodoKEM-976, the two-family combiner of src/crypto/pqenc/kems.ts), for archives meant to last 10+ years; FrodoKEM-1344-SHAKE is implemented and KAT-tested beside it, in no suite",
+    quantum: "Post-quantum, plain (unstructured) LWE: ISO/IEC 18033-2:2006/Amd 2:2026 (5 June 2026), recommended at 976 and 1344 by BSI TR-02102-1 (2026-01) and named by ANSSI (2023) as a conservative option; not a NIST standard. Beside ML-KEM-768, never instead: an attack on ML-KEM's module structure does not reach it, a general LWE break reaches both (docs/security/pq-families-research.md).",
+    implementation: "src/crypto/pqenc/frodokem.ts (in this repository: a port of the reference C at PQCrypto-LWEKE e1edeb3a, all 100 counts of the official FrodoKEM-976-SHAKE and -1344-SHAKE KAT files matched; not independently audited)",
+    experimental: {
+      why: "an ISO standard, not a NIST one, and Purser's own unaudited port: kept off by the kill switch until a person enables it",
+      killSwitch: { kind: "pq-encryption-suite", id: "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1" },
+    },
   },
   {
     name: "ECDSA P-256", ref: "crypto/algorithm/ecdsa-p256", oid: "1.2.840.10045.4.3.2",
@@ -369,6 +392,12 @@ export function buildCbom(): Record<string, unknown> {
       { name: "purser:quantum-status", value: a.quantum },
       { name: "purser:used-for", value: a.usedFor },
       { name: "purser:implementation", value: a.implementation },
+      ...(a.experimental
+        ? [
+          { name: "purser:status", value: `experimental: ${a.experimental.why}` },
+          { name: "purser:kill-switch", value: `${a.experimental.killSwitch.kind}:${a.experimental.killSwitch.id} (${CRYPTO_ALLOW_LIST[a.experimental.killSwitch.kind].includes(a.experimental.killSwitch.id) ? "listed: on" : "not listed: off"}; src/config/cryptoAgility.ts)` },
+        ]
+        : []),
     ],
   }));
   const body = {

@@ -21,7 +21,7 @@
     "high": 0,
     "medium": 3,
     "low": 8,
-    "info": 3
+    "info": 4
   },
   "findings": [
     {
@@ -242,6 +242,25 @@
           "Watch for the platform's post-quantum option (a post-quantum AMD endorsement chain (ML-DSA or SLH-DSA ARK and ASK), when AMD's KDS publishes one)",
           "When it ships, propose the migration in a reviewed pull request",
           "Until then, keep what it protects short-lived (docs/security/post-quantum.md)"
+        ]
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/frodokem-976-shake",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "FrodoKEM-976-SHAKE",
+      "title": "Experimental FrodoKEM-976-SHAKE is shipped and off (pq-encryption-suite:purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: FrodoKEM-976-SHAKE (crypto/algorithm/frodokem-976-shake) is experimental: an ISO standard, not a NIST one, and Purser's own unaudited port: kept off by the kill switch until a person enables it",
+        "kill switch pq-encryption-suite:purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep FrodoKEM-976-SHAKE off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
         ]
       }
     },
