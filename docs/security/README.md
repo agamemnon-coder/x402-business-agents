@@ -106,7 +106,10 @@ lost bank answer, a debit Purser missed), each case with its proof and what is s
 second passkey per approver instead of recovery codes, the continuity check, the 72-hour veto, and what a stopped key
 signed goes back ([approver-continuity.md](approver-continuity.md)); Claude reviews every pull request's diff for security flaws in
 context, beside CodeQL and Semgrep ([ai-security-review.md](ai-security-review.md)), and all the AI around the code, `@claude` and the weekly AI security audit included, with their limits ([ai-engineering.md](../ai-engineering.md)); the hardening of 19 November ([2026-11-19-hardening.md](2026-11-19-hardening.md)), the controls matrix
-([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)).
+([controls-matrix.md](../controls-matrix.md)) and the assurance case ([assurance.md](../assurance.md)). The owner's Linux
+security node (a dedicated ThinkPad: the CFO's ML-DSA-65 passkey sealed by its TPM 2.0, notary N2 and a witness in
+systemd sandboxes, read-only checks) is in [linux-node.md](linux-node.md) and [pq-key-host.md](pq-key-host.md); its
+TPM tests run on a software TPM, not yet on the ThinkPad.
 
 ## How to verify
 

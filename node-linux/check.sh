@@ -182,9 +182,33 @@ else
   report listeners SKIP "ss not found"
 fi
 if have wg && [ $ROOT -eq 1 ]; then
-  wg show wg-purser >/dev/null 2>&1 && report wireguard PASS "wg-purser up" || report wireguard WARN "wg-purser not up"
+  if wg show wg-purser >/dev/null 2>&1; then
+    report wireguard PASS "wg-purser up"
+    psk=$(wg show wg-purser preshared-keys 2>/dev/null | awk '{print $2}' | sort -u)
+    case "$psk" in ""|"(none)") report wireguard-psk WARN "no PresharedKey: the tunnel's own keys rest on X25519 alone (mTLS inside stays post-quantum)" ;; *) report wireguard-psk PASS "PresharedKey set on every peer" ;; esac
+  else
+    report wireguard WARN "wg-purser not up"
+  fi
 else
   report wireguard SKIP "needs root and wg"
+fi
+
+# --- Post-quantum links: Caddy's mutual TLS and the SSH client --------------------------------------------------------------
+if [ -x /usr/local/bin/caddy-2.11.9 ]; then
+  report caddy-version PASS "$(/usr/local/bin/caddy-2.11.9 version 2>/dev/null | cut -d' ' -f1)"
+  cf=/etc/purser/caddy/Caddyfile
+  if [ -r "$cf" ]; then
+    grep -Eq '^[[:space:]]*curves[[:space:]]+x25519mlkem768' "$cf" && report caddy-pq-kex PASS "curves start with x25519mlkem768" || report caddy-pq-kex FAIL "$cf does not put x25519mlkem768 first"
+    grep -Eq 'mode[[:space:]]+require_and_verify' "$cf" && report caddy-mtls PASS "client certificates required and verified" || report caddy-mtls FAIL "client_auth require_and_verify missing"
+  else
+    report caddy-config SKIP "$cf not readable"
+  fi
+else
+  report caddy-version SKIP "Caddy 2.11.9 not installed at /usr/local/bin/caddy-2.11.9"
+fi
+if have ssh; then
+  ckex=$(ssh -G 10.77.0.1 2>/dev/null | sed -n 's/^kexalgorithms //p')
+  case "$ckex" in mlkem768x25519-sha256*|sntrup761x25519-sha512*) report ssh-client-pq-kex PASS "client offers ${ckex%%,*} first" ;; *) report ssh-client-pq-kex WARN "the SSH client's first key exchange is ${ckex%%,*}" ;; esac
 fi
 
 # --- Services: sandboxed -----------------------------------------------------------------------------------------------------------------
