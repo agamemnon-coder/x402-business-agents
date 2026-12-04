@@ -13,6 +13,7 @@ import { autonomyOn } from "../config/agents.js";
 import { publish, type AgentName } from "../autonomy/bus.js";
 import { personName } from "../lib/personName.js";
 import { approvalMethod, learnedRefusal, type LearnedTerms } from "../learning/guard.js";
+import { SECURE_TIME_REQUIRED, secureTimeUnavailable } from "../time/secureClock.js";
 
 export type PolicyChange = {
   key: string;
@@ -60,6 +61,9 @@ export function checkChanges(db: DB, changes: PolicyChange[]): void {
     if (label !== undefined && c.label !== label) throw new Error(`${c.key} is labelled ${JSON.stringify(c.label)}, not ${JSON.stringify(label)}`);
     const problem = validateChange(db, c);
     if (problem) throw new Error(problem);
+    // 4 Dec review (B1): where nothing measures the time (Purser Cloud's engine), secure time is never switched on.
+    const never = c.key === SECURE_TIME_REQUIRED && c.to === "on" ? secureTimeUnavailable(db) : null;
+    if (never) throw new Error(`${c.label} cannot be switched on here: ${never}`);
   }
 }
 

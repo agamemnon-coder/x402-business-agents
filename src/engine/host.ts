@@ -87,6 +87,7 @@ import { checkThenProposePayeeAdd, recordPayeeAddVerification, requestPayeeAddFo
 import { payApInvoices } from "../ap/batchPay.js";
 import { FakePayeeNames, STAND_IN_LABEL, type PayeeNameVerifier } from "../airwallex/payeeName.js";
 import { matchReceipt } from "../agents/receivables.js";
+import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 
 /** The reader that always takes the parser: no model is asked, and the invoice says it was read by the parser. */
 export const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no model is asked: the parser reads" }) } as Asker;
@@ -429,6 +430,8 @@ export class EngineHost {
 
   constructor(deps: EngineDeps) {
     if (!docStoreOf(deps.db)) throw new Error("the engine host needs the ledger's own document store (useDocStore): it has no payables folder to write to");
+    // 4 Dec review (B1): nothing here measures Roughtime, so time.secure_required is refused rather than left to stop every payment.
+    markSecureTimeUnavailable(deps.db, SECURE_TIME_UNAVAILABLE_IN_ENGINE);
     this.deps = deps;
   }
 

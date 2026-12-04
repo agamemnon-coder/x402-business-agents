@@ -69,7 +69,10 @@ At the guard ([`secureClock.ts`](../../src/time/secureClock.ts)):
 The floor of every verified measurement is stored (`secure_time_readings`) and survives a restart: true time only moves
 forward, so an old floor is still a floor. The ceiling is only carried with this process's monotonic clock and never
 read back from the database. With `time.secure_required` on, nothing begins unless this process holds a measurement
-younger than `time.secure_max_age_seconds` that a quorum agreed on: no quorum, no payment. Audit timestamps: a row
+younger than `time.secure_max_age_seconds` that a quorum agreed on: no quorum, no payment. A policy change that only
+tightens (the emergency stop, a pause, a lower limit) still runs without one, as it does on a broken audit chain, and so
+does switching secure time off when the CFO approves it with the passkey; any other loosening waits for a quorum
+(`secureTimeExempt` in [`src/policy/approvals.ts`](../../src/policy/approvals.ts)). Audit timestamps: a row
 stamped before a verified floor recorded earlier in the chain is listed by `auditTimeAnomalies`.
 
 **RFC detail worth knowing.** The RFC's prose spells the signature context strings "Roughtime v1 …"; its own Appendix B
@@ -82,7 +85,9 @@ refused; with fake servers a liar is outvoted, a bad signature and another nonce
 time, fewer than three operators is refused, a bundle with an unpinned key or a broken chain is refused.
 [secure-clock.test.ts](../../test/secure-clock.test.ts): a clock set back cannot revive an expired approval (at the
 guard, at `decide`, in `expireDue`, and after a restart); a clock set forward cannot end the cancel window; with
-`time.secure_required` on, no measurement or no quorum refuses and a quorum lets it run.
+`time.secure_required` on, no measurement or no quorum refuses and a quorum lets it run; without a quorum the emergency
+stop, a pause and switching secure time off on the passkey still run, while a payment, a resume, any other loosening and
+switching it off without a passkey are refused; Purser Cloud's engine refuses to switch it on.
 
 ### Where the time is measured
 
@@ -100,8 +105,10 @@ runner does. What is in place:
   [`recordProofBundle`](../../src/time/secureClock.ts), which verifies it again against the pinned keys first. It
   gives a floor only.
 
-So in Purser Cloud the floor applies whenever a bundle was recorded, and `time.secure_required` must stay off until a
-TCP measurement from a Worker is seen to work: switched on there today it would refuse every payment (fail closed). Not
+So in Purser Cloud the floor applies whenever a bundle was recorded, and `time.secure_required` stays off until a TCP
+measurement from a Worker is seen to work: switched on there today it would refuse every payment (fail closed), so the
+engine refuses the change that would switch it on, with the reason (`markSecureTimeUnavailable`, checked in
+`checkChanges` of [`src/executors/policyChange.ts`](../../src/executors/policyChange.ts)). Not
 measured live here either: this build's sandbox has no UDP and no TCP route to the servers.
 
 ## 2. A second channel for large payments

@@ -37,7 +37,7 @@ import { CANCEL_WINDOW, CANCELLED_EVENT, cancelWindowOf, COOLDOWN_KINDS, cooldow
 import { CANARY_CHECKED_AT_CREATE, canaryHold, canaryIn, canaryOfTerms, canaryTrippedFor, documentOf, recordCanaryTrip, tripCanary } from "./canary.js";
 import { STRUCTURING_HELD, structuringRefusal } from "./structuring.js";
 import { learnedRefusal } from "../learning/guard.js";
-import { secureTimeRefusal, secureTimes } from "../time/secureClock.js";
+import { SECURE_TIME_REQUIRED, secureTimeRefusal, secureTimes } from "../time/secureClock.js";
 import { SECOND_CHANNEL_REFUSED, secondChannelRefusal } from "./secondChannel.js";
 import { coolingRefusal } from "./payeeCooling.js";
 
@@ -502,8 +502,10 @@ export function beginExecution<T extends Terms>(db: DB, proposalId: string, prec
   }).immediate();
   if (expired) throw new Error(`${proposalId} expired at ${expired}; approval void`);
   // With time.secure_required on, nothing begins without a fresh Roughtime quorum (fail closed). A wait, not a block: a
-  // restart's resume is not a new execution and goes on.
-  const untimed = get(db, proposalId).status === "EXECUTING" && resuming.has(db, proposalId) ? null : secureTimeRefusal(db);
+  // restart's resume is not a new execution and goes on. 4 Dec review (B1): a policy change that only tightens (the
+  // emergency stop, a pause, a lower limit) moves no money and must still work in an incident, as at the audit-chain and
+  // checkpoint gates below; and the CFO's passkey may switch secure time off when no quorum can be had (secureTimeExempt).
+  const untimed = (get(db, proposalId).status === "EXECUTING" && resuming.has(db, proposalId)) || secureTimeExempt(db, get(db, proposalId)) ? null : secureTimeRefusal(db);
   if (untimed) throw new Error(`${proposalId}: ${untimed}`);
   // 19 Nov, fourth round (red team rewrite-history): nothing the CFO approved runs on an audit log that no longer
   // verifies, except a policy change (the emergency stop, a pause, a limit), which moves no money and must still work
@@ -646,6 +648,25 @@ export const REFUSED_UNSIGNED = "execution.refused_unsigned";
 export const unsignedRefusal = (reason: string) => `execution_refused_unsigned: ${reason}; no money moves on it`;
 
 /** When a proposal runs out: the expiry in its terms (the one the hash covers), or the column's when that is earlier or the terms cannot be read. */
+/**
+ * Whether a proposal may begin without a verified time though time.secure_required is on (4 Dec review, B1): a policy
+ * change, by the kind the CFO signed, none of whose changes loosens the policy (the emergency stop, a pause, a lower
+ * limit); or one whose only loosening is switching secure time itself off, approved with a passkey, whose signature over
+ * these exact terms the guard below verifies like any other (a typed approval never qualifies). Anything else loosening,
+ * a resume among them, and every payment, still waits for a quorum.
+ */
+function secureTimeExempt(db: DB, p: ProposalRow): boolean {
+  let t: { kind?: unknown; changes?: unknown };
+  try { t = JSON.parse(p.terms_json) as typeof t; } catch { return false; }
+  if (t.kind !== "policy_change" || !Array.isArray(t.changes) || t.changes.length === 0) return false;
+  const changes = (t.changes as { key?: unknown; from?: unknown; to?: unknown }[]).map((c) => ({ key: String(c?.key ?? ""), from: String(c?.from ?? ""), to: String(c?.to ?? "") }));
+  const looser = changes.filter((c) => loosens(c));
+  if (looser.length === 0) return true;
+  if (!looser.every((c) => c.key === SECURE_TIME_REQUIRED && c.from === "on" && c.to === "off")) return false;
+  const a = db.prepare("SELECT method FROM approvals WHERE proposal_id = ? AND decision = 'APPROVED'").get(p.proposal_id) as { method: string } | undefined;
+  return a?.method === "passkey";
+}
+
 function signedExpiry(p: Pick<ProposalRow, "terms_json" | "expires_at">): string {
   let inTerms: unknown;
   try { inTerms = (JSON.parse(p.terms_json) as { expires_at?: unknown }).expires_at; } catch { return p.expires_at; }

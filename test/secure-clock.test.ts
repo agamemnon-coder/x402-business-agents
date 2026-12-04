@@ -10,10 +10,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
-import { beginExecution, createProposal, expireDue, nextProposalId } from "../src/policy/approvals.js";
+import { beginExecution, createProposal, decide, expireDue, nextProposalId } from "../src/policy/approvals.js";
+import { useDocStore } from "../src/ap/docStore.js";
+import { EngineHost, parserOnly } from "../src/engine/host.js";
+import { standInBank } from "../src/engine/standInBank.js";
+import { executePolicyChange, proposePolicyChange } from "../src/executors/policyChange.js";
+import { STOP_KEY } from "../src/policy/emergencyStop.js";
+import { executePauseChange, paused, type PauseChain } from "../src/policy/pause.js";
+import { frozen } from "../src/policy/rules.js";
 import { COOLDOWN_KEY } from "../src/policy/cooldown.js";
 import { loosens } from "../src/policy/loosens.js";
-import { auditTimeAnomalies, forgetSecureTimeAnchor, recordProofBundle, refreshSecureTime, SECURE_TIME_REQUIRED, secureTimes } from "../src/time/secureClock.js";
+import { auditTimeAnomalies, forgetSecureTimeAnchor, recordProofBundle, refreshSecureTime, SECURE_TIME_REQUIRED, SECURE_TIME_UNAVAILABLE_IN_ENGINE, secureTimes, secureTimeUnavailable } from "../src/time/secureClock.js";
 import { measure, proofBundleOf } from "../src/time/roughtime.js";
 import { FakeRoughtimeServer, fakeTransport } from "./fakes/roughtime.js";
 import { approveSigned } from "./support/signedApproval.js";
@@ -145,6 +152,93 @@ describe("time.secure_required: no quorum, nothing begins", () => {
     expect(loosens({ key: SECURE_TIME_REQUIRED, from: "off", to: "on" })).toBe(false);
     expect(loosens({ key: "time.secure_max_age_seconds", from: "600", to: "1800" })).toBe(true);
     expect(loosens({ key: "time.secure_max_age_seconds", from: "600", to: "60" })).toBe(false);
+  });
+});
+
+describe("time.secure_required never blocks the emergency stop or a pause (4 Dec review, B1)", () => {
+  const required = (db: DB) => db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, 'on', ?)").run(SECURE_TIME_REQUIRED, T0.toISOString());
+  const settingOf = (db: DB, key: string) => (db.prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined)?.value;
+  const change = (db: DB, changes: { key: string; to: string }[]) => proposePolicyChange(db, { changes, reason: "incident" }, "human", T0).proposal_id;
+
+  it("with no quorum, the CFO's emergency stop runs, and a payment is still refused", () => {
+    const db = openDb(":memory:");
+    required(db);
+    const pay = payment(db, at(60), T0);
+    approveSigned(db, pay, T0);
+    const stop = change(db, [{ key: STOP_KEY, to: "on" }]);
+    approveSigned(db, stop, T0);
+    executePolicyChange(db, stop, at(1));
+    expect(frozen(db)).toBe(true);
+    expect(() => beginExecution(db, pay, () => {}, at(2))).toThrow("secure time");
+    expect(status(db, pay)).toBe("APPROVED");
+  });
+
+  it("with no quorum, a pause runs with its chain", async () => {
+    process.env.KIT11_AGENTS = "on";
+    try {
+      const db = openDb(":memory:");
+      required(db);
+      const calls: string[] = [];
+      const chain: PauseChain = {
+        revoke: async (agent) => { calls.push(`revoke ${agent}`); return { tx: "0xtx", credential_hash: "0xold" }; },
+        resume: async (agent) => { calls.push(`resume ${agent}`); return { tx: "0xtx", credential_hash: "0xnew" }; },
+      };
+      const p = change(db, [{ key: "pause.support", to: "on" }]);
+      approveSigned(db, p, T0);
+      await executePauseChange(db, p, chain, at(1));
+      expect(paused(db, "support")).toBe(true);
+      expect(calls).toEqual(["revoke support"]);
+      // Resuming loosens: it waits for a quorum like a payment.
+      const r = change(db, [{ key: "pause.support", to: "off" }]);
+      approveSigned(db, r, T0);
+      await expect(executePauseChange(db, r, chain, at(2))).rejects.toThrow("secure time");
+      expect(paused(db, "support")).toBe(true);
+    } finally {
+      delete process.env.KIT11_AGENTS;
+    }
+  });
+
+  it("with no quorum, switching secure time off runs on the CFO's passkey", () => {
+    const db = openDb(":memory:");
+    required(db);
+    const off = change(db, [{ key: SECURE_TIME_REQUIRED, to: "off" }]);
+    approveSigned(db, off, T0);
+    executePolicyChange(db, off, at(1));
+    expect(settingOf(db, SECURE_TIME_REQUIRED)).toBe("off");
+  });
+
+  it("refused: switching secure time off without a passkey, or together with another loosening", () => {
+    const db = openDb(":memory:");
+    required(db);
+    // No passkey enrolled, so a typed approval is accepted by decide(): it is still no passkey, and it waits.
+    const typed = change(db, [{ key: SECURE_TIME_REQUIRED, to: "off" }]);
+    const row = db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(typed) as { terms_sha256: string };
+    decide(db, { proposalId: typed, decision: "APPROVED", typedPrefix: row.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, T0);
+    expect(() => executePolicyChange(db, typed, at(1))).toThrow("secure time");
+    expect(settingOf(db, SECURE_TIME_REQUIRED)).toBe("on");
+    // A passkey, but riding a second loosening along with it: refused, nothing applied.
+    const both = change(db, [{ key: SECURE_TIME_REQUIRED, to: "off" }, { key: "ap.alone_eur", to: "500.00" }]);
+    approveSigned(db, both, T0);
+    expect(() => executePolicyChange(db, both, at(1))).toThrow("secure time");
+    expect(settingOf(db, SECURE_TIME_REQUIRED)).toBe("on");
+    // Any other loosening on its own waits too.
+    const raise = change(db, [{ key: "ap.alone_eur", to: "500.00" }]);
+    approveSigned(db, raise, T0);
+    expect(() => executePolicyChange(db, raise, at(1))).toThrow("secure time");
+  });
+
+  it("Purser Cloud's engine measures no Roughtime, so it refuses to switch secure time on, and says why", () => {
+    const db = openDb(":memory:");
+    const kept = new Map<string, Buffer>();
+    useDocStore(db, { put: (sha, bytes) => { kept.set(`mem:${sha}`, Buffer.from(bytes)); return `mem:${sha}`; }, get: (path) => kept.get(path)! });
+    const bank = standInBank({ load: () => null, save: () => {} });
+    new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Cloud Co", lang: "en" }, vault: null, feed: null });
+    expect(secureTimeUnavailable(db)).toBe(SECURE_TIME_UNAVAILABLE_IN_ENGINE);
+    expect(() => change(db, [{ key: SECURE_TIME_REQUIRED, to: "on" }])).toThrow(`cannot be switched on here: ${SECURE_TIME_UNAVAILABLE_IN_ENGINE}`);
+    // A runner's ledger can.
+    const runner = openDb(":memory:");
+    expect(secureTimeUnavailable(runner)).toBeNull();
+    expect(change(runner, [{ key: SECURE_TIME_REQUIRED, to: "on" }])).toMatch(/^P-/);
   });
 });
 
