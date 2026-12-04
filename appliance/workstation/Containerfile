@@ -39,7 +39,7 @@ RUN --mount=type=secret,id=build-ca,required=false \
     ca=""; if [ -s /run/secrets/build-ca ]; then ca="--cacert /run/secrets/build-ca"; fi; \
     curl $ca -fsSL -o /tmp/fc.tgz "https://github.com/firecracker-microvm/firecracker/releases/download/${FIRECRACKER_VERSION}/firecracker-${FIRECRACKER_VERSION}-x86_64.tgz"; \
     echo "${FIRECRACKER_TGZ_SHA256}  /tmp/fc.tgz" | sha256sum -c -; \
-    mkdir -p /tmp/fc /usr/lib/purser/sandbox/bin; tar -xzf /tmp/fc.tgz -C /tmp/fc; \
+    mkdir -p /tmp/fc /usr/lib/purser/sandbox/bin; tar --no-same-owner -xzf /tmp/fc.tgz -C /tmp/fc; \
     install -m 0755 "/tmp/fc/release-${FIRECRACKER_VERSION}-x86_64/firecracker-${FIRECRACKER_VERSION}-x86_64" /usr/lib/purser/sandbox/bin/firecracker; \
     install -m 0755 "/tmp/fc/release-${FIRECRACKER_VERSION}-x86_64/jailer-${FIRECRACKER_VERSION}-x86_64" /usr/lib/purser/sandbox/bin/jailer; \
     echo "${FIRECRACKER_BIN_SHA256}  /usr/lib/purser/sandbox/bin/firecracker" | sha256sum -c -; \
