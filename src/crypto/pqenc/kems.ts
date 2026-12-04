@@ -17,8 +17,30 @@
 // A KEM here is the RFC 9180 interface over fixed-length byte strings, derandomised: the caller passes the randomness
 // (from src/crypto/random.ts), so known-answer tests can pin every byte.
 
-import { ml_kem768_x25519 } from "@noble/post-quantum/hybrid.js";
+import type { ml_kem768_x25519 as XWingLib } from "@noble/post-quantum/hybrid.js";
 import { concatBytes, labeledExtract } from "./hpke.js";
+
+// @noble/post-quantum is loaded on first use, never by a static import (4 Dec 2026, integration): the execution guard's
+// bundle reaches this file through the bank-key quorum, and the passkey code and Purser Cloud's engine load the library
+// only lazily (test/passkey-pq.test.ts). In Node (the runner, the notary, scripts) the first use loads it synchronously;
+// elsewhere, await loadXWing() first.
+let xwingLib: typeof XWingLib | null = null;
+/** Loads X-Wing's code (a dynamic import); false where it cannot be loaded. */
+export async function loadXWing(): Promise<boolean> {
+  if (xwingLib) return true;
+  try { xwingLib = (await import("@noble/post-quantum/hybrid.js")).ml_kem768_x25519; } catch { return false; }
+  return true;
+}
+function xwing(): typeof XWingLib {
+  if (xwingLib) return xwingLib;
+  try {
+    const p = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
+    const mod = p?.getBuiltinModule?.("node:module") as { createRequire?: (from: string) => (id: string) => { ml_kem768_x25519: typeof XWingLib } } | undefined;
+    if (mod?.createRequire && typeof import.meta.url === "string") xwingLib = mod.createRequire(import.meta.url)("@noble/post-quantum/hybrid.js").ml_kem768_x25519;
+  } catch { /* not here: loadXWing() is the way */ }
+  if (!xwingLib) throw new Error("X-Wing is not loaded here: await loadXWing() before using it");
+  return xwingLib;
+}
 
 export interface Kem {
   /** Purser's name for it, as it appears in an envelope's header. */
@@ -70,13 +92,13 @@ export const X_WING: Kem = {
   encapRandomBytes: 64,
   keygen(seed) {
     need("an X-Wing seed", seed, 32);
-    const { publicKey, secretKey } = ml_kem768_x25519.keygen(seed);
+    const { publicKey, secretKey } = xwing().keygen(seed);
     return { publicKey, secretKey };
   },
   encap(publicKey, randomness) {
     need("an X-Wing public key", publicKey, 1216);
     need("X-Wing encapsulation randomness", randomness, 64);
-    const { cipherText, sharedSecret } = ml_kem768_x25519.encapsulate(publicKey, randomness);
+    const { cipherText, sharedSecret } = xwing().encapsulate(publicKey, randomness);
     return { enc: cipherText, sharedSecret };
   },
   decap(enc, secretKey, publicKey) {
@@ -84,7 +106,7 @@ export const X_WING: Kem = {
     need("an X-Wing secret key", secretKey, 32);
     need("an X-Wing public key", publicKey, 1216);
     // X-Wing's decapsulation derives pk_X from the secret key itself (draft section 5.5); publicKey is not used.
-    return ml_kem768_x25519.decapsulate(enc, secretKey);
+    return xwing().decapsulate(enc, secretKey);
   },
 };
 
@@ -108,7 +130,8 @@ export const UNAVAILABLE: Readonly<Record<string, string>> = {
     "refused for the slot: in JavaScript only stale WebAssembly builds (mceliece 5.0.4, 2023) or the unaudited @oqs/liboqs-js exist; "
     + "although ISO/IEC 18033-2:2006/Amd 2:2026 standardises it, BSI advised on 1 October 2026 against new deployments after key-recovery "
     + "cryptanalysis of Goppa codes (no real parameter set is broken, but the estimates fall below the claimed levels), and liboqs is "
-    + "dropping it (off by default in 0.17.0, removed in 0.18.0); its 0.26 MB to 1.36 MB public keys would also be carried in every recipient file",
+    + "dropping it (off by default in 0.17.0, removed in 0.18.0); its 0.26 MB to 1.36 MB public keys would also be carried in every recipient file. "
+    + "(Since 4 Dec 2026 it has its own experimental suite instead, by the owner's decision: ./mceliece.ts, off by default)",
 };
 
 /** The second-family KEMs Purser can run, by id: none today (UNAVAILABLE says why). */

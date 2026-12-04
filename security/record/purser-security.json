@@ -63,7 +63,7 @@
         "high": 0,
         "medium": 5,
         "low": 10,
-        "info": 7
+        "info": 12
       },
       "checked": "2026-12-04",
       "evidence": "docs/evidence/crypto-steward.json",
@@ -363,14 +363,14 @@
       ],
       "facts": {
         "policy": "purser.crypto-policy/v4 (2026-12-04)",
-        "cbom_assets": 43,
+        "cbom_assets": 48,
         "pq_coverage_percent": 61,
         "pq_or_hybrid": 11,
         "public_key_assets": 18,
         "advisories": "unknown (no OSV output given)"
       },
       "note": null,
-      "findings": 20
+      "findings": 25
     },
     {
       "sensor": "advisories",
@@ -627,7 +627,7 @@
     "high": 0,
     "medium": 6,
     "low": 30,
-    "info": 11
+    "info": 16
   },
   "findings": [
     {
@@ -965,7 +965,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 36 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 37 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -1152,7 +1152,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 59 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 63 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],
@@ -1469,6 +1469,50 @@
       }
     },
     {
+      "id": "experimental-asset:crypto/algorithm/classic-mceliece-6688128f",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "Classic McEliece mceliece6688128f",
+      "title": "Experimental Classic McEliece mceliece6688128f is shipped and off (pq-encryption-suite:purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: Classic McEliece mceliece6688128f (crypto/algorithm/classic-mceliece-6688128f) is experimental: an ISO standard the BSI now advises against for new developments, run by a liboqs release candidate (liboqs removes it in 0.18.0): kept off by the kill switch until a person enables it",
+        "kill switch pq-encryption-suite:purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep Classic McEliece mceliece6688128f off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/faest-128s-r3",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "FAEST-128s (round 3)",
+      "title": "Experimental FAEST-128s (round 3) is shipped and off (artifact-signature:faest-128s-r3 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: FAEST-128s (round 3) (crypto/algorithm/faest-128s-r3) is experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:faest-128s-r3 and its anchor-seal suite) until a person enables it",
+        "kill switch artifact-signature:faest-128s-r3: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep FAEST-128s (round 3) off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
       "id": "experimental-asset:crypto/algorithm/frodokem-976-shake",
       "sensor": "crypto-steward",
       "layer": "post-quantum",
@@ -1483,6 +1527,72 @@
       "proposal": {
         "action": "review-experimental",
         "summary": "Keep FrodoKEM-976-SHAKE off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/mayo-1-r3",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "MAYO-1 (round 3)",
+      "title": "Experimental MAYO-1 (round 3) is shipped and off (artifact-signature:mayo-1-r3 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: MAYO-1 (round 3) (crypto/algorithm/mayo-1-r3) is experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:mayo-1-r3 and its anchor-seal suite) until a person enables it",
+        "kill switch artifact-signature:mayo-1-r3: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep MAYO-1 (round 3) off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/sqisign-p324-3-r3",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "SQIsign p324_3 (round 3)",
+      "title": "Experimental SQIsign p324_3 (round 3) is shipped and off (artifact-signature:sqisign-p324-3-r3 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: SQIsign p324_3 (round 3) (crypto/algorithm/sqisign-p324-3-r3) is experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:sqisign-p324-3-r3 and its anchor-seal suite) until a person enables it",
+        "kill switch artifact-signature:sqisign-p324-3-r3: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep SQIsign p324_3 (round 3) off until its standing changes; re-read it then",
+        "steps": [
+          "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ],
+        "approvedBy": "a reviewed pull request, merged by a person (never an AI: GOVERNANCE.md)"
+      }
+    },
+    {
+      "id": "experimental-asset:crypto/algorithm/uov-is-pkc-skc-r3",
+      "sensor": "crypto-steward",
+      "layer": "post-quantum",
+      "kind": "experimental-asset",
+      "severity": "info",
+      "subject": "UOV Is-pkc-skc (round 3)",
+      "title": "Experimental UOV Is-pkc-skc (round 3) is shipped and off (artifact-signature:uov-Is-pkc-skc-r3 is not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: UOV Is-pkc-skc (round 3) (crypto/algorithm/uov-is-pkc-skc-r3) is experimental: a NIST round-3 candidate, not a standard, run by a liboqs release candidate: kept off by the kill switch (artifact-signature:uov-Is-pkc-skc-r3 and its anchor-seal suite) until a person enables it",
+        "kill switch artifact-signature:uov-Is-pkc-skc-r3: not listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-experimental",
+        "summary": "Keep UOV Is-pkc-skc (round 3) off until its standing changes; re-read it then",
         "steps": [
           "Re-read its standing (NIST, ISO, BSI TR-02102-1, ANSSI) and its cryptanalysis (docs/security/pq-families-research.md)",
           "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"

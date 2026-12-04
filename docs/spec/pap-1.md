@@ -752,11 +752,12 @@ Status: **allowed** (on `CRYPTO_ALLOW_LIST`), or **known, off** (implemented, re
 | `record-suite` | `ed25519+ml-dsa-65` (first for new chains), `ed25519+ml-dsa-87`, `ed25519` | allowed |
 | `anchor-seal-suite` | `purser.anchor-seal/ed25519+ml-dsa-87+slh-dsa-sha2-192s/v1` (first since 4 Dec 2026), `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1`, `purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1` | allowed |
 | `anchor-seal-suite` | `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1`, `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1` (pre-standard) | known, off |
+| `anchor-seal-suite` | `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+mayo-1-r3/v1`, `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+uov-Is-pkc-skc-r3/v1`, `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+sqisign-p324-3-r3/v1`, `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+faest-128s-r3/v1` | known, off (experimental) |
 | `sealed-format` | `v3`, `v2`, `v1` | allowed |
 | `challenge-version` | `v1` (Section 6), `v0` (before 1 Dec 2026 only) | allowed |
 | `tls-group` | `X25519MLKEM768` | allowed |
 | `pq-encryption-suite` | `purser.pqenc/x-wing-aes256gcm/v1`, `purser.pqenc/local-aes256gcm/v1` | allowed |
-| `pq-encryption-suite` | `purser.pqenc/x-wing+hqc-256-aes256gcm/v1`, `purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1` (pre-standard), `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1` | known, off |
+| `pq-encryption-suite` | `purser.pqenc/x-wing+hqc-256-aes256gcm/v1`, `purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1` (pre-standard), `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1`, `purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1` (experimental) | known, off |
 | `psi-suite` | `purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1` | allowed |
 | `agent-suite` | `purser.agent-id/ed25519+ml-dsa-65/v1`, `purser.agent-id/ed25519+ml-dsa-87/v1`, `purser.agent-id/ed25519/v1` | allowed |
 | `threshold-signature` | `purser.thmldsa/ml-dsa-44/v0`, `purser.thmldsa/ml-dsa-65/v0`, `purser.thmldsa/ml-dsa-87/v0` | known, off (research prototype) |
@@ -764,7 +765,7 @@ Status: **allowed** (on `CRYPTO_ALLOW_LIST`), or **known, off** (implemented, re
 | `fhe-scheme` | `purser.fhe/bfv-n16384-q410-t65537/v1` | allowed, and off unless `FHE_PROTOTYPE_ENV=1` |
 | `notary-link` | `purser.notary-link/x-wing+ed25519+ml-dsa-65/v1` | allowed |
 | `artifact-signature` | `hss-lms-sha256` | allowed |
-| `artifact-signature` | `fn-dsa-512`, `falcon-512-round3` (pre-standard) | known, off |
+| `artifact-signature` | `fn-dsa-512`, `falcon-512-round3` (pre-standard), `mayo-1-r3`, `uov-Is-pkc-skc-r3`, `sqisign-p324-3-r3`, `faest-128s-r3` (experimental) | known, off |
 | `icc-mle` | `purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1` (preferred), `purser.icc-mle/rsa-oaep-jwe/v1` | allowed |
 
 The notary co-signature scheme `ed25519+ml-dsa-65` is fixed in PAP-1 version 1 and is not on the switch. A change to it

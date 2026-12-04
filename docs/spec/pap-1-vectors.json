@@ -76,7 +76,11 @@
         "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s/v1",
         "purser.anchor-seal/ed25519+slh-dsa-sha2-192s/v1",
         "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1",
-        "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1"
+        "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1",
+        "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+mayo-1-r3/v1",
+        "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+uov-Is-pkc-skc-r3/v1",
+        "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+sqisign-p324-3-r3/v1",
+        "purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+faest-128s-r3/v1"
       ],
       "sealed-format": [
         "v3",
@@ -95,7 +99,8 @@
         "purser.pqenc/local-aes256gcm/v1",
         "purser.pqenc/x-wing+hqc-256-aes256gcm/v1",
         "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1",
-        "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1"
+        "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1",
+        "purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1"
       ],
       "psi-suite": [
         "purser.fraudintel/voprf-ristretto255-sha512+x-wing-hpke/v1"
@@ -122,7 +127,11 @@
       "artifact-signature": [
         "hss-lms-sha256",
         "fn-dsa-512",
-        "falcon-512-round3"
+        "falcon-512-round3",
+        "mayo-1-r3",
+        "uov-Is-pkc-skc-r3",
+        "sqisign-p324-3-r3",
+        "faest-128s-r3"
       ],
       "icc-mle": [
         "purser.icc-mle/rsa-oaep-jwe+tls-x25519mlkem768/v1",

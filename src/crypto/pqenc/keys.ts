@@ -12,7 +12,9 @@ import { PqEncError, resolveSuite, SUITE_X_WING, type SuiteOptions } from "./sui
 export const PUBLIC_KEY_FORMAT = "purser.pqenc.recipient/v1";
 export const SECRET_KEY_FORMAT = "purser.pqenc.secret-key/v1";
 
-const b64u = z.string().regex(/^[A-Za-z0-9_-]+$/).max(64 * 1024);
+// The largest key is X-Wing + Classic McEliece mceliece6688128f: 1,046,208 bytes, 1,394,944 base64url characters. The
+// bound stops a key file from being read as anything larger; each key's exact length is checked against its suite.
+const b64u = z.string().regex(/^[A-Za-z0-9_-]+$/).max(1_500_000);
 const PublicFile = z.strictObject({
   format: z.literal(PUBLIC_KEY_FORMAT),
   suite: z.string().min(1).max(200),

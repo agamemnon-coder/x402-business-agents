@@ -24,7 +24,7 @@ import { hubPushEnabled } from "../hub/config.js";
 import { t0SinkFor } from "../accounting/t0Sink.js";
 import { askNotaries } from "../notary/client.js";
 import { bankKeyApplies } from "../bankkey/vault.js";
-import { BankKeyWaiting, airwallexLogin, bankKeyExecutorFromEnv, quorumAccessToken, releaseBankKey, type BankKeyExecutor, type BankKeyLogin } from "../bankkey/release.js";
+import type { BankKeyExecutor, BankKeyLogin } from "../bankkey/release.js";
 import type { AirwallexAccessToken } from "../airwallex/client.js";
 import type { NotaryTransport } from "../notary/client.js";
 
@@ -95,6 +95,9 @@ export async function execute(db: DB, proposalId: string, read?: DecisionsRead, 
   // The host's own rails (`rails`) and environment key are never used for such a payout.
   let forget: (() => void) | null = null;
   if (bankKeyApplies(db, proposalId)) {
+    // Loaded only here: the release seals to the notaries with X-Wing, which a host that never pays with a bank key, and
+    // the engine's bundle, must not load (test/passkey-pq.test.ts: @noble/post-quantum is a dynamic import).
+    const { BankKeyWaiting, airwallexLogin, bankKeyExecutorFromEnv, quorumAccessToken, releaseBankKey } = await import("../bankkey/release.js");
     const kind = (db.prepare("SELECT kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string } | undefined)?.kind;
     if (kind === "payment_batch") throw new BankKeyWaiting("a batch is not released a bank key; pay its lines as single payments");
     // The runner's identity from its environment when the host passed none (PURSER_BANK_KEY_EXECUTOR, _IDENTITY).

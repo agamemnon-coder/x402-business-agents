@@ -14,13 +14,19 @@
 //                      further leg beside SLH-DSA, never instead of it; off by default. Not FN-DSA, and never relabelled
 //                      as it: when FIPS 206 lands, fn-dsa-512 is implemented beside it and files under this id keep
 //                      verifying under this id.
+//   mayo-1-r3, uov-Is-pkc-skc-r3, sqisign-p324-3-r3, faest-128s-r3
+//                      the experimental families (src/crypto/pqzoo/families.ts): extra legs beside SLH-DSA on a release
+//                      or an image (src/crypto/pqzoo/artifactLeg.ts). Implemented (liboqs 0.17.0-rc1 in WebAssembly,
+//                      held to the round-3 KATs) and OFF by default: the switch does not list them.
 
 import { cryptoRefusal } from "../config/cryptoAgility.js";
 
-export type ArtifactSignatureId = "hss-lms-sha256" | "fn-dsa-512" | "falcon-512-round3";
+export type ArtifactSignatureId = "hss-lms-sha256" | "fn-dsa-512" | "falcon-512-round3" | "mayo-1-r3" | "uov-Is-pkc-skc-r3" | "sqisign-p324-3-r3" | "faest-128s-r3";
 
 export interface ArtifactSignatureDef {
-  family: "hash-based (stateful)" | "NTRU lattice";
+  family: "hash-based (stateful)" | "NTRU lattice" | "multivariate (MAYO)" | "multivariate (UOV)" | "isogeny (SQIsign)" | "symmetric, VOLE-in-the-head over AES (FAEST)";
+  /** Set for a family Purser ships but keeps off by default: not standardised by NIST yet. */
+  experimental?: true;
   standard: string;
   /** Whether this code makes and checks it; false: every use is refused with UNAVAILABLE[id]. */
   implemented: boolean;
@@ -36,6 +42,10 @@ export const ARTIFACT_SIGNATURES: Readonly<Record<ArtifactSignatureId, ArtifactS
     family: "NTRU lattice", standard: "Falcon round 3 specification v1.2 (1 October 2020), NIST PQC round 3 submission", implemented: true,
     preStandard: "Falcon round 3, not FIPS 206 (FN-DSA), which will change its encoding: off by default, only ever beside SLH-DSA, verified against the official round 3 KATs (src/crypto/falcon.ts)",
   },
+  "mayo-1-r3": { family: "multivariate (MAYO)", standard: "none: NIST additional signatures round 3 candidate (MAYO round-3 specification, September 2026)", implemented: true, experimental: true },
+  "uov-Is-pkc-skc-r3": { family: "multivariate (UOV)", standard: "none: NIST additional signatures round 3 candidate (UOV specification 3.0, 30 August 2026)", implemented: true, experimental: true },
+  "sqisign-p324-3-r3": { family: "isogeny (SQIsign)", standard: "none: NIST additional signatures round 3 candidate (SQIsign round-3 package, September 2026)", implemented: true, experimental: true },
+  "faest-128s-r3": { family: "symmetric, VOLE-in-the-head over AES (FAEST)", standard: "none: NIST additional signatures round 3 candidate (FAEST specification 3.0)", implemented: true, experimental: true },
 };
 
 /**

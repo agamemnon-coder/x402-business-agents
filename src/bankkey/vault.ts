@@ -2,7 +2,7 @@
 // sealed to one approval notary, so that no single party (Purser Cloud's Cloudflare account, the runner, one notary)
 // holds a usable credential at rest. This file is Purser's side of it:
 //
-//   - the ceremony (sealBankKey): where the owner holds the credential (offline), split it with Shamir over GF(2^8) and
+//   - the ceremony (./ceremony.ts sealBankKey): where the owner holds the credential (offline), split it with Shamir over GF(2^8) and
 //     seal share x to notary x's X-Wing key (./wire.ts); out come a manifest (public: who holds which share, the set's
 //     commitment, who may receive a release, the window) and one sealed share per notary, which the owner installs on
 //     that notary's console (notary/src/bankKey.ts installBankKey) together with the manifest. The credential is wiped;
@@ -20,7 +20,7 @@ import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { notaryRequirement, NO_MONEY_OUT_KINDS } from "../notary/guard.js";
 import { BANK_KEY_QUORUM_DEFAULT, BANK_KEY_QUORUM_KEY } from "./rule.js";
-import { BANK_KEY_FORMAT, canonicalJson, kemKid, sealBound, sha256Hex, splitCredential, storeBinding, wipe, type Sealed } from "./wire.js";
+import { BANK_KEY_FORMAT, canonicalJson, sha256Hex } from "./format.js";
 
 export { BANK_KEY_QUORUM_KEY };
 
@@ -64,39 +64,6 @@ export type BankKeyManifest = z.infer<typeof manifestSchema>;
 export const manifestText = (m: BankKeyManifest): string => canonicalJson(m);
 export const manifestSha256 = (m: BankKeyManifest): string => sha256Hex(manifestText(m));
 
-/** A share as it leaves the ceremony for one notary's console: sealed to that notary's key, bound to the manifest. */
-export interface SealedShareFile { format: typeof BANK_KEY_FORMAT; company: string; manifest_sha256: string; notary: string; key_id: string; kem_kid: string; sealed: Sealed }
-
-export interface CeremonyNotary { name: string; key_id: string; kemPublic: Uint8Array }
-
-/**
- * The ceremony. `credential` is wiped before this returns, whatever happens; so is every share. What comes out holds
- * nothing that opens without k notaries' own secret keys.
- */
-export function sealBankKey(credential: Uint8Array, o: {
-  company: string; currency: string; k: number; notaries: readonly CeremonyNotary[];
-  executors: readonly { name: string; ed25519: string }[]; windowSeconds?: "60" | "120" | "300"; aloneDayMax?: string; now?: Date;
-}): { manifest: BankKeyManifest; manifest_sha256: string; shares: SealedShareFile[] } {
-  let split: ReturnType<typeof splitCredential> | null = null;
-  try {
-    split = splitCredential(credential, o.k, o.notaries.length);
-    const manifest = manifestSchema.parse({
-      format: BANK_KEY_FORMAT, company: o.company, rail: "airwallex", credential: "airwallex-scoped-api-key", currency: o.currency,
-      set_id: split.setId, commitment: split.commitment, k: String(o.k), n: String(o.notaries.length),
-      notaries: o.notaries.map((n, i) => ({ name: n.name, key_id: n.key_id, kem_kid: kemKid(n.kemPublic), x: String(i + 1) })),
-      executors: o.executors.map((e) => ({ name: e.name, ed25519: e.ed25519 })), window_seconds: o.windowSeconds ?? "120",
-      alone_day_max: o.aloneDayMax ?? "0.00", created_at: (o.now ?? new Date()).toISOString(),
-    });
-    const sha = manifestSha256(manifest);
-    const shares = o.notaries.map((n, i): SealedShareFile => {
-      const kid = kemKid(n.kemPublic);
-      return { format: BANK_KEY_FORMAT, company: o.company, manifest_sha256: sha, notary: n.name, key_id: n.key_id, kem_kid: kid, sealed: sealBound(n.kemPublic, split!.shares[i]!, storeBinding({ company: o.company, manifest_sha256: sha, notary_key_id: n.key_id, kem_kid: kid })) };
-    });
-    return { manifest, manifest_sha256: sha, shares };
-  } finally {
-    wipe(credential, ...(split?.shares ?? []));
-  }
-}
 
 // --- The ledger's side --------------------------------------------------------------------------------------------------
 

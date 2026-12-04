@@ -21,7 +21,8 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, wri
 import { generateKeyPairSync } from "node:crypto";
 import { join } from "node:path";
 import { openDb } from "../db/open.js";
-import { adoptBankKeyManifest, bankKeyManifest, bankKeyQuorumOn, manifestText, sealBankKey } from "../bankkey/vault.js";
+import { adoptBankKeyManifest, bankKeyManifest, bankKeyQuorumOn, manifestText } from "../bankkey/vault.js";
+import { sealBankKey } from "../bankkey/ceremony.js";
 import { bankKeyReleaseLog } from "../bankkey/release.js";
 import { encodeAirwallexCredential, unb64u, wipe } from "../bankkey/wire.js";
 

@@ -16,13 +16,15 @@
 // commitment is src/crypto/shamir.ts's (SHA-256, domain-separated, salted with the set id), so a reconstruction from
 // the wrong shares is refused, never returned.
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
+import { BANK_KEY_FORMAT, canonicalJson, sha256Hex, wipe } from "./format.js";
 import { commitmentOf, gfInv, gfMul, splitSecret } from "../crypto/shamir.js";
 import { X_WING } from "../crypto/pqenc/kems.js";
 import { AEAD_AES_256_GCM, aeadOpen, aeadSeal, hpkeSuiteId, KDF_HKDF_SHA256, KEM_X_WING, keySchedule } from "../crypto/pqenc/hpke.js";
 import { secureRandomBytes } from "../crypto/random.js";
 
-export const BANK_KEY_FORMAT = "purser.bank-key/v1";
+export { BANK_KEY_FORMAT, canonicalJson, sha256Hex, wipe };
+
 export const RELEASE_CONTEXT = "purser.bank-key/release/v1";
 const SUITE = hpkeSuiteId(KEM_X_WING, KDF_HKDF_SHA256, AEAD_AES_256_GCM);
 const enc = new TextEncoder();
@@ -31,12 +33,7 @@ const HEADER = 4 + 1 + 16 + 3 + 32;
 
 export const b64u = (b: Uint8Array): string => Buffer.from(b).toString("base64url");
 export const unb64u = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, "base64url"));
-export const sha256Hex = (b: Uint8Array | string): string => createHash("sha256").update(b).digest("hex");
 
-/** Zeroes every buffer given: the share and credential copies Purser holds, once used. */
-export function wipe(...bufs: (Uint8Array | null | undefined)[]): void {
-  for (const b of bufs) b?.fill(0);
-}
 
 function u32(n: number): Uint8Array {
   const b = new Uint8Array(4);
@@ -187,15 +184,3 @@ export function decodeAirwallexCredential(b: Uint8Array): { clientId: string; ap
   return { clientId: m[1]!, apiKey: m[2]! };
 }
 
-/** Canonical JSON of strings, arrays and plain objects (RFC 8785 for JSON without numbers), as the notary's canonical.ts. */
-export function canonicalJson(v: unknown): string {
-  if (v === null) return "null";
-  if (typeof v === "boolean") return v ? "true" : "false";
-  if (typeof v === "string") return JSON.stringify(v);
-  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(",")}]`;
-  if (typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype) {
-    const o = v as Record<string, unknown>;
-    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`).join(",")}}`;
-  }
-  throw new Error("no numbers or other values in a bank-key document");
-}

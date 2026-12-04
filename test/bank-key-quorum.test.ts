@@ -21,7 +21,8 @@ import { useNotaryTransport, type NotaryTransport } from "../src/notary/client.j
 import { canonicalTerms, termsHash, type Terms } from "../src/lib/terms.js";
 import { frozen, loosens, paused, PAYMENT_CONTROL_RULES } from "../src/policy/rules.js";
 import { BANK_KEY_QUORUM_KEY } from "../src/bankkey/rule.js";
-import { adoptBankKeyManifest, AIRWALLEX_PAYOUT_KINDS, bankKeyQuorumOn, bankKeyRefusal, manifestText, sealBankKey, useBankKeyPin, type SealedShareFile } from "../src/bankkey/vault.js";
+import { adoptBankKeyManifest, AIRWALLEX_PAYOUT_KINDS, bankKeyQuorumOn, bankKeyRefusal, manifestText, useBankKeyPin } from "../src/bankkey/vault.js";
+import { sealBankKey, type SealedShareFile } from "../src/bankkey/ceremony.js";
 import { airwallexLogin, BankKeyWaiting, bankKeyReleaseLog, quorumAccessToken, releaseBankKey } from "../src/bankkey/release.js";
 import * as wire from "../src/bankkey/wire.js";
 import { handler } from "../notary/src/http.js";
