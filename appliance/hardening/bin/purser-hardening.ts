@@ -175,11 +175,11 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     case "lost-check": {
       // A device-lost report that reached this laptop over its N2 link (src/notary/revocation.ts): verified with the
       // owner's pinned passkeys; if it is genuine and about this laptop, the sealed vault keys are wiped.
-      const notice = (() => { try { return JSON.parse(text("/run/purser-notary/lost.json") ?? "") as { report?: unknown; assertion?: unknown }; } catch { return null; } })();
+      const notice = (() => { try { return JSON.parse(text("/run/purser-notary/lost.json") ?? "") as { report?: unknown; assertion?: unknown; nonce?: unknown }; } catch { return null; } })();
       if (!notice) return 0;
       const owners = (() => { try { return JSON.parse(text("/etc/purser/owner-passkeys.json") ?? "[]") as PasskeyRow[]; } catch { return []; } })();
       const device = (text("/etc/hostname") ?? "").trim();
-      const v = verifyLostNotice(notice.report, notice.assertion as never, owners, device);
+      const v = verifyLostNotice(notice.report, notice.assertion as never, owners, device, notice.nonce);
       log({ event: "lost.notice", verified: v.ok, ...(v.ok ? { report_sha256: v.report_sha256 } : { reason: v.reason }) });
       if (!v.ok) return 1;
       writeAtomic("/var/lib/purser/lost.json", `${JSON.stringify({ at: new Date().toISOString(), report_sha256: v.report_sha256 })}\n`, 0o600);

@@ -27,8 +27,8 @@ export interface LinkHubOptions {
   /** The TLS certificate and key to serve (selfCert.ts linkCert, which N2 pins); absent: an ephemeral one. */
   tls?: { key: string; cert: string };
   /**
-   * Remote attestation of the notaries' machines (docs/security/purser-os-hardening.md, 7). When set, EVERY peer must
-   * attest after the handshake and again every `everyMs`: until a passing answer nothing is relayed to it, a failing
+   * Remote attestation of the notaries' machines (docs/security/purser-os-hardening.md, 7). When set, every peer it
+   * requires (each with a device policy) must attest after the handshake and again every `everyMs`: until a passing answer nothing is relayed to it, a failing
    * answer ends its link, and a request that can make it co-sign (any POST) is relayed only while `mayCoSign` says so.
    * The verifier is injected (the notary imports nothing from Purser): src/attest/linkAttestation.ts.
    */
@@ -40,6 +40,8 @@ export interface LinkHubOptions {
 
 /** What the hub asks of an attestation verifier: structural, so Purser's adapter needs no import from here. */
 export interface PeerAttestation {
+  /** Whether this peer must attest (it has a device policy). */
+  required(peer: string): boolean;
   check(peer: string, evidence: unknown, nonce: Uint8Array): { ok: true } | { ok: false; reason: string };
   mayCoSign(peer: string): { ok: true } | { ok: false; reason: string };
   everyMs?: number;
@@ -68,6 +70,8 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
     if (!PEER_NAME.test(name) || !/^[0-9a-f]{64}$/.test(sha)) throw new Error(`link peer ${name}: a name of a-z0-9- and a 64-hex key hash`);
   }
   const byKey = new Map(Object.entries(o.peers).map(([n, sha]) => [sha, n]));
+  /** Whether this peer must attest: it has a device policy (a laptop); a server notary (N3) is not asked. */
+  const must = (peer: string) => o.attestation !== undefined && o.attestation.required(peer);
   const live = new Map<string, Live>();
   let unauthenticated = 0;
   const log = (level: string, event: string, extra: Record<string, unknown>) => o.log({ ts: now().toISOString(), level, event, ...extra });
@@ -87,7 +91,7 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
     };
     const timer = setTimeout(() => {
       if (!peer) fail("handshake_timeout", "no authenticated hello in time");
-      else if (o.attestation && live.get(peer)?.socket === s && !live.get(peer)!.attested) fail("not_attested", "no passing attestation in time");
+      else if (must(peer) && live.get(peer)?.socket === s && !live.get(peer)!.attested) fail("not_attested", "no passing attestation in time");
     }, handshakeMs);
     const askAttest = (l: Live) => { l.nonce = randomBytes(32); s.write(frame({ t: "attest-req", nonce: l.nonce.toString("base64url") })); };
     const bump = () => { clearTimeout(idle); idle = setTimeout(() => fail("idle", `nothing for ${idleMs} ms`), idleMs); };
@@ -105,15 +109,15 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
             if (!hello) { s.write(frame(hs.onHello(f))); hello = true; continue; }
             const who = hs.onAuth(f);
             peer = who.name;
-            if (!o.attestation) clearTimeout(timer);
+            if (!must(peer)) clearTimeout(timer);
             uncount();
             const old = live.get(peer);
-            const l: Live = { socket: s, next: 1, pending: new Map(), attested: !o.attestation, nonce: null };
+            const l: Live = { socket: s, next: 1, pending: new Map(), attested: !must(peer), nonce: null };
             live.set(peer, l);
             old?.socket.destroy();
             log("info", "link.authenticated", { remote, peer, key_id: who.keyId });
             for (const notice of o.lostNotices?.(peer) ?? []) { s.write(frame({ t: "lost", notice })); log("warn", "link.lost_forwarded", { peer }); }
-            if (o.attestation) {
+            if (o.attestation && must(peer)) {
               askAttest(l);
               l.again = setInterval(() => { if (live.get(peer!) === l) askAttest(l); }, o.attestation.everyMs ?? 300_000);
             }
@@ -123,7 +127,7 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
           if (t === "attest") {
             const a = parseFrame(attestSchema, f, "attest");
             const l = live.get(peer);
-            if (!o.attestation || !l || l.socket !== s || !l.nonce || a.nonce !== l.nonce.toString("base64url")) throw new LinkRefusal("unexpected_frame", "an attestation nobody asked for, or for another nonce");
+            if (!o.attestation || !must(peer) || !l || l.socket !== s || !l.nonce || a.nonce !== l.nonce.toString("base64url")) throw new LinkRefusal("unexpected_frame", "an attestation nobody asked for, or for another nonce");
             const nonce = l.nonce;
             l.nonce = null;
             const v = o.attestation.check(peer, a.evidence, nonce);
@@ -181,8 +185,8 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
       if (!(RELAY_PATHS as readonly string[]).includes(path) || (method !== "GET" && method !== "POST")) return Promise.resolve({ status: 404, body: { ok: false, code: "not_found" } });
       if (!l) return Promise.resolve({ status: 503, body: { ok: false, code: "peer_unreachable", reason: `notary ${p} is not connected (expected while its machine is off)` } });
       // Fail closed: an unattested machine is relayed nothing; a co-signature request only while mayCoSign holds.
-      if (o.attestation && !l.attested) return Promise.resolve({ status: 503, body: { ok: false, code: "not_attested", reason: `notary ${p}'s machine has not attested on this link` } });
-      if (o.attestation && method === "POST") {
+      if (must(p) && !l.attested) return Promise.resolve({ status: 503, body: { ok: false, code: "not_attested", reason: `notary ${p}'s machine has not attested on this link` } });
+      if (o.attestation && must(p) && method === "POST") {
         const m = o.attestation.mayCoSign(p);
         if (!m.ok) return Promise.resolve({ status: 403, body: { ok: false, code: "not_attested", reason: m.reason.slice(0, 200) } });
       }

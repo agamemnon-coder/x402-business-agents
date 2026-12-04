@@ -4,7 +4,7 @@
 // background and the agents hub's side panel. Every item with its refusals. Test money only; no network but loopback.
 import { createHash, generateKeyPairSync, sign as cryptoSign, type KeyObject } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
@@ -19,14 +19,20 @@ import { keySha256 } from "../notary/src/dialout.js";
 import { startLinkClient } from "../notary/src/dialoutClient.js";
 import { startLinkHub, type PeerAttestation } from "../notary/src/dialoutHub.js";
 import { linkCert } from "../notary/src/selfCert.js";
-import { countsTowardQuorum, devicePosture, linkAttestation } from "../src/attest/linkAttestation.js";
+import { linkAttestation } from "../src/attest/linkAttestation.js";
+import { linkAttestationFrom } from "../notary/src/linkAttestConfig.js";
+import { cosign } from "../notary/src/cosign.js";
+import { countedQuorum, recordDeviceAttestation, recordNotaryRevocations, registerDeviceKey, type NotarySetting } from "../src/notary/guard.js";
+import { openDb } from "../src/db/open.js";
+import { pinOf } from "./support/notaryWorld.js";
+import { cloudAssertion, testCloud } from "./support/cloud.js";
+import { termsHash, type Terms } from "../src/lib/terms.js";
 import { parsePublic, policyPcrDigest } from "../src/attest/tpm2.js";
 import type { DevicePolicy } from "../src/attest/deviceAttestation.js";
-import { lostReportHash, type LostReport, type Revocation } from "../src/notary/revocation.js";
-import { approvalChallengeOf } from "../src/lib/challengeDomain.js";
+import { lostChallengeOf, lostReportHash, type LostReport, type Revocation } from "../src/notary/revocation.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { sqliteSql } from "../cloud/src/node.js";
-import { deviceRevocations, lostChallenge, recordLostReport, type OwnerCredential } from "../cloud/src/deviceLost.js";
+import { deviceRevocations, LOST_REPORT_MAX_AGE_MS, recordLostReport, startLostReport, type OwnerCredential } from "../cloud/src/deviceLost.js";
 import { dispvmPdfReader } from "../appliance/hardening/src/dispvmPdfReader.js";
 import { pdfText, usePdfReader } from "../src/ap/pdfText.js";
 import { LIMITS } from "../appliance/hardening/src/dispvm.js";
@@ -101,6 +107,25 @@ describe("1. the vault's passkey is enrolled in Purser Cloud through the vault",
     expect(parseRequest(JSON.stringify({ ...req, secret: true })).ok).toBe(false);
     expect([...API_OPS]).toContain("enrol.request");
   });
+  it("an approval can never look like an enrolment: its kind is refused, and neither touch confirms the other", async () => {
+    const t = { schema: "kit11.approval-terms/v1", kind: "passkey_enrolment", proposal_id: "P-9", expires_at: "2026-12-04T15:00:00Z", payee: "x", amount: "1.00", currency: "EUR" };
+    expect(parseRequest(JSON.stringify({ op: "approval.request", id: "a-00000009", terms: t, expect_terms_sha256: termsHash(t as unknown as Terms) }))).toMatchObject({ ok: false, code: "bad_terms" });
+    // An enrolment's touch handed to an approval, and an approval's to an enrolment: each is over its own challenge.
+    let saved: unknown = null;
+    const record = vaultWith((r, f) => { saved = confirm(r, f); return { request: r.request, decision: "refuse" }; });
+    await ask(record.vault, { op: "enrol.request", id: "e-00000009", rp_id: RP, user_name: "Ada" }); await flush();
+    const pay = { ...t, kind: "supplier_payment" };
+    const replay = vaultWith(() => ({ ...(saved as object), request: "a-00000009" }));
+    await ask(replay.vault, { op: "approval.request", id: "a-00000009", terms: pay, expect_terms_sha256: termsHash(pay as unknown as Terms) }); await flush();
+    expect((await ask(replay.vault, { op: "approval.result", id: "r-00000009", request: "a-00000009" })).approval).toMatchObject({ state: "refused" });
+    let approvalTouch: unknown = null;
+    const a = vaultWith((r, f) => { approvalTouch = confirm(r, f); return { request: r.request, decision: "refuse" }; });
+    await ask(a.vault, { op: "approval.request", id: "a-0000000a", terms: pay, expect_terms_sha256: termsHash(pay as unknown as Terms) }); await flush();
+    const e = vaultWith(() => ({ ...(approvalTouch as object), request: "e-0000000a" }));
+    await ask(e.vault, { op: "enrol.request", id: "e-0000000a", rp_id: RP, user_name: "Ada" }); await flush();
+    const r = await ask(e.vault, { op: "enrol.result", id: "r-0000000a", request: "e-0000000a" });
+    expect(r.enrolment?.state).toBe("refused");
+  });
   it("purser-vault-nm answers the extension's create with the vault's public key; refuses a malformed create", async () => {
     const { vault } = vaultWith(confirm);
     const bridge = async (m: unknown) => JSON.parse(await vault.handle(JSON.stringify(m))) as unknown;
@@ -168,10 +193,12 @@ const POLICY: DevicePolicy = { schema: "purser.device-attestation-policy/v1", de
 const ATT_NOW = new Date("2026-12-04T12:00:00Z");
 const lostRow = (o: Partial<Revocation> = {}): Revocation => ({ key_id: "ab".repeat(8), kind: "notary", device: "purser-n2-thinkpad", company: "t-north", revoked_at: "2026-12-04T11:00:00.000Z", report_sha256: "c".repeat(64), ...o });
 
-describe("4. attestation: N1's link and Purser Cloud's posture refuse a revoked or unattested N2", () => {
-  it("passes the recorded quote; refuses no evidence, another nonce, an unknown peer and a device reported lost", () => {
+describe("4. attestation: N1's link and the payment guard refuse a revoked or unattested N2", () => {
+  it("passes the recorded quote; refuses no evidence, another nonce, an unknown peer and a device reported lost (this company's only)", () => {
     let log: Revocation[] = [];
-    const a = linkAttestation({ policies: { n2: POLICY }, revocations: () => log, now: () => ATT_NOW });
+    const a = linkAttestation({ policies: { n2: POLICY }, company: "t-north", revocations: () => log, now: () => ATT_NOW });
+    expect(a.required("n2")).toBe(true);
+    expect(a.required("n3")).toBe(false);
     expect(a.mayCoSign("n2")).toMatchObject({ ok: false });
     expect(a.check("n2", evidence(), NONCE)).toEqual({ ok: true });
     expect(a.mayCoSign("n2")).toEqual({ ok: true });
@@ -181,18 +208,61 @@ describe("4. attestation: N1's link and Purser Cloud's posture refuse a revoked 
     expect(a.check("n3", evidence(), NONCE)).toMatchObject({ ok: false, reason: expect.stringContaining("no attestation policy") });
     expect(a.mayCoSign("constructor")).toMatchObject({ ok: false });
     expect(a.check("n2", evidence(), NONCE)).toEqual({ ok: true });
+    log = [lostRow({ company: "t-south" })];
+    expect(a.mayCoSign("n2")).toEqual({ ok: true });
     log = [lostRow()];
     expect(a.mayCoSign("n2")).toMatchObject({ ok: false, reason: expect.stringContaining("reported lost") });
     expect(a.check("n2", evidence(), NONCE)).toMatchObject({ ok: false });
-    expect(devicePosture(a, { n2: POLICY }, log)).toEqual([expect.objectContaining({ device: "purser-n2-thinkpad", may_cosign: false, reported_lost: true })]);
+    expect(() => linkAttestation({ policies: { n2: { ...POLICY, max_age_seconds: 1 } }, company: "t-north", revocations: () => [] })).toThrow();
   });
-  it("the quorum: a revoked key never counts; an attested device's key counts only while it may co-sign; a server notary's is not refused here", () => {
-    const a = linkAttestation({ policies: { n2: POLICY }, revocations: () => [], now: () => ATT_NOW });
-    expect(countsTowardQuorum("n2key0000000000a", { n2key0000000000a: "n2" }, a, [])).toMatchObject({ ok: false });
-    a.check("n2", evidence(), NONCE);
-    expect(countsTowardQuorum("n2key0000000000a", { n2key0000000000a: "n2" }, a, [])).toEqual({ ok: true });
-    expect(countsTowardQuorum("n2key0000000000a", { n2key0000000000a: "n2" }, a, [lostRow({ key_id: "n2key0000000000a" })])).toMatchObject({ ok: false });
-    expect(countsTowardQuorum("n1key0000000000b", { n2key0000000000a: "n2" }, a, [])).toEqual({ ok: true });
+
+  it("the payment guard: a quorum counting a revoked or unattested N2 key is refused", () => {
+    const db = openDb(join(tmp(), "ledger.db"));
+    const n1 = loadOrCreateKeys(tmp()).keys, n2 = loadOrCreateKeys(tmp()).keys;
+    const pin = (name: string, k: NotaryKeys) => ({ name, ...pinOf(k), online: "yes" as const });
+    const s = { company: "northwind", policySha256: "cd".repeat(32), doc: { policy: { currency: "EUR" }, quorum: { notaries: [pin("N1", n1), pin("N2", n2)], tiers: [] } } } as unknown as NotarySetting;
+    const tier = { above: "0.00", k: "2" as const, from: ["N1", "N2"] };
+    const expected = { terms_sha256: "ef".repeat(32), request_id: "req-1", expires_at: "2026-12-05T00:00:00Z" };
+    const stored = [n1, n2].map((k) => JSON.stringify(cosign(k, expected.terms_sha256, s.policySha256, expected.request_id, "2026-12-04T11:30:00Z")));
+    const count = () => countedQuorum(db, s, stored, tier, expected, ATT_NOW);
+    recordNotaryRevocations(db, []);
+    expect([...count().names].sort()).toEqual(["N1", "N2"]);
+    // N2's key lives on the laptop: it counts only while the laptop's latest attestation passed, recently.
+    registerDeviceKey(db, pinOf(n2).key_id, "purser-n2-thinkpad", ATT_NOW);
+    expect(count()).toMatchObject({ names: new Set(["N1"]), problem: expect.stringContaining("has not attested") });
+    recordDeviceAttestation(db, { device: "purser-n2-thinkpad", ok: false, at: ATT_NOW.toISOString(), max_age_seconds: 900, reason: "pcr_not_allowed" });
+    expect(count().problem).toMatch(/attestation failed/);
+    recordDeviceAttestation(db, { device: "purser-n2-thinkpad", ok: true, at: new Date(ATT_NOW.getTime() - 901_000).toISOString(), max_age_seconds: 900 });
+    expect(count().problem).toMatch(/s old, over 900/);
+    recordDeviceAttestation(db, { device: "purser-n2-thinkpad", ok: true, at: ATT_NOW.toISOString(), max_age_seconds: 900 });
+    expect([...count().names].sort()).toEqual(["N1", "N2"]);
+    // A lost-laptop report revokes the key: never counted again, attested or not.
+    expect(recordNotaryRevocations(db, [{ key_id: pinOf(n2).key_id, kind: "notary", device: "purser-n2-thinkpad", revoked_at: ATT_NOW.toISOString(), report_sha256: "c".repeat(64) }, { key_id: "ab".repeat(8), kind: "vault", device: "purser-n2-thinkpad", revoked_at: ATT_NOW.toISOString(), report_sha256: "c".repeat(64) }])).toBe(1);
+    expect(count()).toMatchObject({ names: new Set(["N1"]), problem: expect.stringContaining("was revoked") });
+    db.close();
+  });
+
+  it("N1 refuses to start a hub with a laptop peer and no policy, policies without a verifier, or a malformed revocation list", async () => {
+    const d = tmp();
+    const policies = join(d, "policies.json"), revs = join(d, "revocations.json"), verifier = join(d, "verifier.mjs");
+    writeFileSync(policies, JSON.stringify({ n2: POLICY })); writeFileSync(revs, "[]"); writeFileSync(verifier, "export {}");
+    const load = async () => import("../src/attest/linkAttestation.js");
+    const peers = { n2: "a".repeat(64), n3: "b".repeat(64) };
+    const base = { NOTARY_DIALOUT_DEVICE_PEERS: "n2", NOTARY_DIALOUT_DEVICE_POLICIES: policies, NOTARY_ATTEST_VERIFIER: verifier, NOTARY_COMPANY: "t-north", NOTARY_REVOCATIONS_FILE: revs };
+    const quiet = () => undefined;
+    await expect(linkAttestationFrom({ NOTARY_DIALOUT_DEVICE_PEERS: "n2" }, peers, quiet, load)).rejects.toThrow(/no NOTARY_DIALOUT_DEVICE_POLICIES/);
+    await expect(linkAttestationFrom({ ...base, NOTARY_DIALOUT_DEVICE_PEERS: "n2,n3" }, peers, quiet, load)).rejects.toThrow(/n3 has no attestation policy/);
+    await expect(linkAttestationFrom({ ...base, NOTARY_ATTEST_VERIFIER: join(d, "missing.mjs") }, peers, quiet, load)).rejects.toThrow(/no verifier, no start/);
+    await expect(linkAttestationFrom({ ...base, NOTARY_COMPANY: "" }, peers, quiet, load)).rejects.toThrow(/NOTARY_COMPANY/);
+    await expect(linkAttestationFrom(base, { n3: "b".repeat(64) }, quiet, load)).rejects.toThrow(/not a link peer/);
+    await expect(linkAttestationFrom(base, peers, quiet, async () => ({}))).rejects.toThrow(/does not export linkAttestation/);
+    const ok = await linkAttestationFrom(base, peers, quiet, load);
+    expect(ok.attestation?.required("n2")).toBe(true);
+    expect(ok.attestation?.required("n3")).toBe(false);
+    // A revocation list that stops parsing revokes every laptop, rather than trusting one.
+    writeFileSync(revs, "{not json"); const t = new Date(Date.now() + 5000); utimesSync(revs, t, t);
+    expect(ok.attestation?.mayCoSign("n2")).toMatchObject({ ok: false, reason: expect.stringContaining("reported lost") });
+    expect(await linkAttestationFrom({}, peers, quiet, load)).toEqual({});
   });
 
   const keysOf = (): NotaryKeys => loadOrCreateKeys(tmp()).keys;
@@ -206,10 +276,16 @@ describe("4. attestation: N1's link and Purser Cloud's posture refuse a revoked 
     closers.push(() => c.stop());
     return { h, c, served };
   }
+  it("on the link: a peer without a device policy (a server notary) is not asked to attest", async () => {
+    const att: PeerAttestation = { required: () => false, check: () => ({ ok: false, reason: "never asked" }), mayCoSign: () => ({ ok: false, reason: "never asked" }) };
+    const { h } = await link(att, {});
+    await until(() => h.connected("n2"));
+    expect((await h.relay("n2", "POST", "/v1/notarize", "{}", "1.2.3.4")).status).toBe(200);
+  });
   it("on the link: an attested N2 is relayed to; a co-signature request waits for mayCoSign", async () => {
     const nonces: Buffer[] = [];
     let may = true;
-    const att: PeerAttestation = { check: (_p, ev, n) => (nonces.push(Buffer.from(n)), ev && (ev as { quote?: string }).quote === "good" ? { ok: true } : { ok: false, reason: "bad quote" }), mayCoSign: () => (may ? { ok: true } : { ok: false, reason: "attestation too old" }) };
+    const att: PeerAttestation = { required: () => true, check: (_p, ev, n) => (nonces.push(Buffer.from(n)), ev && (ev as { quote?: string }).quote === "good" ? { ok: true } : { ok: false, reason: "bad quote" }), mayCoSign: () => (may ? { ok: true } : { ok: false, reason: "attestation too old" }) };
     const { h, served } = await link(att, { attest: async () => ({ quote: "good" }) });
     await until(() => h.connected("n2"));
     expect(nonces[0]).toHaveLength(32);
@@ -219,7 +295,7 @@ describe("4. attestation: N1's link and Purser Cloud's posture refuse a revoked 
     expect(served).toEqual(["POST /v1/notarize"]);
   });
   it("on the link: an N2 without evidence, or with failing evidence, is never connected and relayed nothing", async () => {
-    const att: PeerAttestation = { check: (_p, ev) => (ev ? { ok: false, reason: "PCR 7 changed" } : { ok: false, reason: "no evidence" }), mayCoSign: () => ({ ok: true }) };
+    const att: PeerAttestation = { required: () => true, check: (_p, ev) => (ev ? { ok: false, reason: "PCR 7 changed" } : { ok: false, reason: "no evidence" }), mayCoSign: () => ({ ok: true }) };
     for (const client of [{}, { attest: async () => ({ quote: "tampered" }) }]) {
       const { h, c, served } = await link(att, client);
       await until(() => c.status().last_error !== undefined || c.status().state === "down");
@@ -231,7 +307,7 @@ describe("4. attestation: N1's link and Purser Cloud's posture refuse a revoked 
   it("N1 forwards a lost-laptop report to the laptop, before attestation (a tampered laptop still receives it)", async () => {
     const got: Record<string, unknown>[] = [];
     const notice = { report: { schema: "purser/device-lost/v1", device: "purser-n2-thinkpad" }, assertion: { id: "x" } };
-    const att: PeerAttestation = { check: () => ({ ok: false, reason: "tampered" }), mayCoSign: () => ({ ok: false, reason: "lost" }) };
+    const att: PeerAttestation = { required: () => true, check: () => ({ ok: false, reason: "tampered" }), mayCoSign: () => ({ ok: false, reason: "lost" }) };
     await link(att, { onLost: (n) => got.push(n) }, (p) => (p === "n2" ? [notice] : []));
     await until(() => got.length === 1);
     expect(got[0]).toEqual(notice);
@@ -243,41 +319,82 @@ describe("4. attestation: N1's link and Purser Cloud's posture refuse a revoked 
   });
 });
 
-describe("3. the lost-laptop report in Purser Cloud's key log: the owner's passkey, this company only", () => {
+describe("3. the lost-laptop report in Purser Cloud's key log: one time, the owner's passkey, this company only", () => {
   const ORIGIN = "https://cloud.purser.test";
-  const report = (o: Partial<LostReport> = {}): LostReport => ({ schema: "purser/device-lost/v1", company: "t-north", device: "purser-n2-thinkpad", reported_at: "2026-12-04T11:00:00Z", revoke: { notary_key_ids: ["ab".repeat(8)], vault_key_ids: ["cd".repeat(8)] }, wipe: true, ...o });
-  const owner = new FakeAuthenticator();
+  const AT = new Date(NOW);
+  const report = (o: Partial<LostReport> = {}): LostReport => ({ schema: "purser/device-lost/v1", company: "t-north", device: "purser-n2-thinkpad", reported_at: "2026-12-04T14:00:00Z", revoke: { notary_key_ids: ["ab".repeat(8)], vault_key_ids: ["cd".repeat(8)] }, wipe: true, ...o });
+  const owner = new FakeAuthenticator("platform", { deviceBound: true });
   const cred = (o: Partial<OwnerCredential> = {}): OwnerCredential => ({ user_id: "u-owner", x: owner.publicJwk.x, y: owner.publicJwk.y, counter: 0, role: "owner", erased_at: null, ...o });
-  const signOver = async (r: LostReport, a = owner) => { const s = a.sign({ challenge: await approvalChallengeOf(lostReportHash(r)), origin: ORIGIN, rpId: "cloud.purser.test" }); return { authenticatorData: s.response.authenticatorData, clientDataJSON: s.response.clientDataJSON, signature: s.response.signature }; };
-  const record = async (sql: ReturnType<typeof sqliteSql>, o: { tenantId?: string; user?: string; report?: unknown; credential?: OwnerCredential | null; assertion: Awaited<ReturnType<typeof signOver>> }) =>
-    recordLostReport(sql, { tenantId: o.tenantId ?? "t-north", user: o.user ?? "u-owner", report: o.report ?? report(), assertion: o.assertion, credential: o.credential === undefined ? cred() : o.credential, bump: async () => undefined, origin: ORIGIN, rpId: "cloud.purser.test", now: new Date(NOW) });
+  const signWith = (challenge: string, a = owner) => { const s = a.sign({ challenge, origin: ORIGIN, rpId: "cloud.purser.test" }); return { authenticatorData: s.response.authenticatorData, clientDataJSON: s.response.clientDataJSON, signature: s.response.signature }; };
+  async function begin(sql: ReturnType<typeof sqliteSql>, r: LostReport = report(), user = "u-owner") {
+    const ch = await startLostReport(sql, { tenantId: "t-north", user, report: r, now: AT });
+    if (!ch.ok) throw new Error(ch.reason);
+    return ch;
+  }
+  const record = (sql: ReturnType<typeof sqliteSql>, o: { challengeId: string; assertion: ReturnType<typeof signWith>; report?: unknown; user?: string; credential?: OwnerCredential | null; now?: Date }) =>
+    recordLostReport(sql, { tenantId: "t-north", user: o.user ?? "u-owner", challengeId: o.challengeId, report: o.report ?? report(), assertion: o.assertion, credential: o.credential === undefined ? cred() : o.credential, bump: async () => undefined, origin: ORIGIN, rpId: "cloud.purser.test", now: o.now ?? AT });
+  const freshSql = async () => { const sql = sqliteSql(); await sql.exec("CREATE TABLE IF NOT EXISTS challenges (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, challenge TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT)"); return sql; };
 
-  it("records the revocations after the owner's passkey over the exact report; the other company sees none", async () => {
-    const sql = sqliteSql();
-    const ch = await lostChallenge(report(), "t-north");
-    expect(ch).toMatchObject({ ok: true, report_sha256: lostReportHash(report()) });
-    const out = await record(sql, { assertion: await signOver(report()) });
+  it("records the revocations after the owner's passkey over the report's one-time challenge; a replay is refused; the other company sees none", async () => {
+    const sql = await freshSql();
+    const ch = await begin(sql);
+    expect(ch).not.toHaveProperty("challenge");
+    expect(ch.report_sha256).toBe(lostReportHash(report()));
+    const a = signWith(lostChallengeOf(ch.report_sha256, ch.nonce));
+    const out = await record(sql, { challengeId: ch.challenge_id, assertion: a });
     expect(out).toMatchObject({ ok: true, revocations: [{ key_id: "ab".repeat(8), kind: "notary", company: "t-north" }, { key_id: "cd".repeat(8), kind: "vault" }] });
+    expect(await record(sql, { challengeId: ch.challenge_id, assertion: a })).toMatchObject({ ok: false, status: 403, reason: expect.stringContaining("unknown, used or expired") });
     expect(await deviceRevocations(sql, "t-north")).toHaveLength(2);
     expect(await deviceRevocations(sql, "t-south")).toEqual([]);
   });
-  it("refuses another company's report, a changed report, a stranger's passkey, another person, an erased or non-owner signer, junk", async () => {
-    const sql = sqliteSql();
-    expect(await lostChallenge(report({ company: "t-south" }), "t-north")).toMatchObject({ ok: false, status: 403 });
-    expect(await record(sql, { report: report({ company: "t-south" }), assertion: await signOver(report({ company: "t-south" })) })).toMatchObject({ ok: false, status: 403 });
-    expect(await record(sql, { report: report({ wipe: false }), assertion: await signOver(report()) })).toMatchObject({ ok: false, status: 403 });
-    expect(await record(sql, { assertion: await signOver(report(), new FakeAuthenticator()) })).toMatchObject({ ok: false, status: 403 });
-    expect(await record(sql, { user: "u-other", assertion: await signOver(report()) })).toMatchObject({ ok: false, status: 403 });
-    expect(await record(sql, { credential: cred({ erased_at: "2026-12-01T00:00:00Z" }), assertion: await signOver(report()) })).toMatchObject({ ok: false, status: 403 });
-    expect(await record(sql, { credential: cred({ role: "member" }), assertion: await signOver(report()) })).toMatchObject({ ok: false, status: 403 });
-    expect(await record(sql, { credential: null, assertion: await signOver(report()) })).toMatchObject({ ok: false, status: 403 });
-    expect(await record(sql, { report: { ...report(), approve: true }, assertion: await signOver(report()) })).toMatchObject({ ok: false, status: 400 });
+  it("refuses a stale or future report, an expired challenge, another company's report, another report or person on the challenge, a stranger's passkey, a synced passkey, an approval-domain signature", async () => {
+    const sql = await freshSql();
+    const st = (r: LostReport) => startLostReport(sql, { tenantId: "t-north", user: "u-owner", report: r, now: AT });
+    expect(await st(report({ reported_at: new Date(NOW - LOST_REPORT_MAX_AGE_MS - 60_000).toISOString() }))).toMatchObject({ ok: false, status: 403, reason: expect.stringContaining("too old") });
+    expect(await st(report({ reported_at: new Date(NOW + 3_600_000).toISOString() }))).toMatchObject({ ok: false, status: 403 });
+    expect(await st(report({ company: "t-south" }))).toMatchObject({ ok: false, status: 403 });
+    expect(await st({ ...report(), approve: true } as unknown as LostReport)).toMatchObject({ ok: false, status: 400 });
+    const ch = await begin(sql);
+    const good = signWith(lostChallengeOf(ch.report_sha256, ch.nonce));
+    expect(await record(sql, { challengeId: ch.challenge_id, assertion: good, now: new Date(NOW + 6 * 60_000) })).toMatchObject({ ok: false, status: 403, reason: expect.stringContaining("expired") });
+    expect(await record(sql, { challengeId: ch.challenge_id, assertion: good, report: report({ wipe: false }) })).toMatchObject({ ok: false, status: 403, reason: expect.stringContaining("another report") });
+    expect(await record(sql, { challengeId: ch.challenge_id, assertion: good, user: "u-other", credential: cred({ user_id: "u-other" }) })).toMatchObject({ ok: false, status: 403 });
+    expect(await record(sql, { challengeId: ch.challenge_id, assertion: signWith(lostChallengeOf(ch.report_sha256, ch.nonce), new FakeAuthenticator("platform", { deviceBound: true })) })).toMatchObject({ ok: false, status: 403 });
+    expect(await record(sql, { challengeId: ch.challenge_id, assertion: good, credential: cred({ erased_at: "2026-12-01T00:00:00Z" }) })).toMatchObject({ ok: false, status: 403 });
+    expect(await record(sql, { challengeId: ch.challenge_id, assertion: good, credential: cred({ role: "member" }) })).toMatchObject({ ok: false, status: 403 });
+    expect(await record(sql, { challengeId: ch.challenge_id, assertion: good, credential: null })).toMatchObject({ ok: false, status: 403 });
+    // Cross-domain: the approval's challenge over the report's hash is no report.
+    expect(await record(sql, { challengeId: ch.challenge_id, assertion: signWith(createHash("sha256").update("purser/approve/v1").update(Buffer.from(ch.report_sha256, "hex")).digest("base64url")) })).toMatchObject({ ok: false, status: 403 });
+    // A synced (backup-eligible) passkey is not taken for a revocation.
+    const synced = new FakeAuthenticator();
+    const syncedSig = synced.sign({ challenge: lostChallengeOf(ch.report_sha256, ch.nonce), origin: ORIGIN, rpId: "cloud.purser.test" });
+    expect(Buffer.from(syncedSig.response.authenticatorData, "base64url")[32]! & 0x08).toBe(0x08);
+    expect(await record(sql, { challengeId: ch.challenge_id, assertion: { authenticatorData: syncedSig.response.authenticatorData, clientDataJSON: syncedSig.response.clientDataJSON, signature: syncedSig.response.signature }, credential: cred({ x: synced.publicJwk.x, y: synced.publicJwk.y }) })).toMatchObject({ ok: false, status: 403 });
     expect(await deviceRevocations(sql, "t-north")).toEqual([]);
+    // Still unused after every refusal: the owner's own signature takes it.
+    expect(await record(sql, { challengeId: ch.challenge_id, assertion: good })).toMatchObject({ ok: true });
   });
-  it("the routes are in the Cloud's table, for owners (admin), on a session", () => {
-    const app = readFileSync(join(ROOT, "cloud/src/app.ts"), "utf8");
-    for (const p of ["/v1/security/devices/lost/challenge", "/v1/security/devices/lost\"", "/v1/security/devices/revocations"]) expect(app).toContain(`path: "${p.replace(/"$/, "")}"`);
-    expect(app).toContain("only a signed-in owner reports a lost laptop");
+  it("the routes: a key is refused; another company's passkey is not found; the engine's guard gets the revocations", async () => {
+    const c = testCloud({ engine: true });
+    try {
+      c.clock.now = new Date(NOW);
+      const north = await c.tenant("north"), south = await c.tenant("south");
+      const r = report({ company: north.id, reported_at: c.clock.now.toISOString() });
+      expect((await c.req("POST", "/v1/security/devices/lost/challenge", { key: north.key, body: { report: r } })).status).toBe(403);
+      const ch = await c.req("POST", "/v1/security/devices/lost/challenge", { key: north.session, body: { report: r } });
+      expect(ch.status).toBe(200);
+      expect(ch.json).not.toHaveProperty("challenge");
+      const challenge = lostChallengeOf(ch.json.report_sha256 as string, ch.json.nonce as string);
+      const body = (p: typeof north.ownerPasskey) => ({ challenge_id: ch.json.challenge_id, report: r, credential_id: p.credential_id, assertion: cloudAssertion(p, challenge) });
+      expect((await c.req("POST", "/v1/security/devices/lost", { key: north.key, body: body(north.ownerPasskey) })).status).toBe(403);
+      expect(await c.req("POST", "/v1/security/devices/lost", { key: north.session, body: body(south.ownerPasskey) })).toMatchObject({ status: 403 });
+      const ok = await c.req("POST", "/v1/security/devices/lost", { key: north.session, body: body(north.ownerPasskey) });
+      expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+      expect(ok.json).toMatchObject({ engine: "revoked" });
+      expect((await c.req("POST", "/v1/security/devices/lost", { key: north.session, body: body(north.ownerPasskey) })).status).toBe(403);
+      expect((await c.req("GET", "/v1/security/devices/revocations", { key: north.session })).json.revocations).toHaveLength(2);
+      expect((await c.req("GET", "/v1/security/devices/revocations", { key: south.session })).json.revocations).toEqual([]);
+    } finally { c.close(); }
   });
 });
 

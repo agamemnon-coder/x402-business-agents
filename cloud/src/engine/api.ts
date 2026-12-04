@@ -125,6 +125,8 @@ export interface EngineApi {
    * safe to repeat. `voided`: what they signed that had not run, sent back for a new signature (src/engine/host.ts).
    */
   forgetPasskey(person: string): Promise<{ revoked: number; voided?: string[] }>;
+  /** Notary keys revoked by a lost-laptop report the cloud verified (../deviceLost.ts): the guard stops counting them. */
+  notaryRevoke(revocations: { key_id: string; kind: string; device: string; revoked_at: string; report_sha256: string }[]): Promise<{ recorded: number }>;
   /**
    * An approval key stops (2 Dec, docs/security/approver-continuity.md): `veto`, a key in its cooling-off stopped by
    * another person; `own`, its own person drops it while keeping a trusted key. What it signed that has not run goes back.
@@ -226,4 +228,4 @@ export const EVENTS_PER_SECOND = 2;
 const everyMethod = <T extends readonly (keyof EngineApi)[]>(names: keyof EngineApi extends T[number] ? T : never): T => names;
 
 /** What a caller across a boundary may ask a company's engine for (the Worker's stub of its Durable Object passes the name on). */
-export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps"] as const);
+export const ENGINE_METHODS = everyMethod(["status", "seed", "upload", "invoices", "invoice", "propose", "proposal", "passkeyStart", "passkeyFinish", "securityKeyStart", "securityKeyFinish", "proposeSecondKey", "emergencyStop", "approve", "proposeCooldown", "cancel", "retry", "confirmation", "releaseHold", "guardHold", "sync", "events", "vaultFiles", "vaultFile", "forgetPasskey", "notaryRevoke", "revokeKey", "wipe", "samples", "uploadSample", "suppliers", "compose", "terms", "paySigned", "clearHold", "rejectHold", "negotiated", "agreed", "payoutSimulate", "exportBatch", "exportPdf", "bankFile", "addSupplier", "proposeBatch", "depositIn", "airwallex", "dossier", "dossierPdf", "shadow", "importBankStatement", "keyLog", "pqLegStart", "pqLegFinish", "pqLegRevoke", "pqLegWraps"] as const);

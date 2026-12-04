@@ -25,6 +25,8 @@ export const MAX_FRAME = 16 * 1024;
 /** At most this many approvals wait for the person at once; more are refused (a flood cannot queue prompts). */
 export const MAX_PENDING = 4;
 
+/** The kind the trusted prompt shows the vault's passkey enrolment under; no approval may carry it. */
+export const ENROL_KIND = "passkey_enrolment";
 export const RequestId = z.string().regex(/^[a-z0-9][a-z0-9-]{7,39}$/);
 const Hex64 = z.string().regex(/^[0-9a-f]{64}$/);
 // eslint-disable-next-line no-control-regex -- refusing control characters is the point
@@ -46,7 +48,9 @@ export const ApiTerms = z
     expires_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/),
   })
   .catchall(termValue(1))
-  .refine((t) => Object.keys(t).length <= 40, "too many members");
+  .refine((t) => Object.keys(t).length <= 40, "too many members")
+  // The prompt's enrolment screen is the vault's own (enrol.request): terms can never borrow its kind or its title.
+  .refine((t) => t.kind !== ENROL_KIND, "the enrolment's kind is the vault's own, never an approval's");
 export type ApiTerms = z.infer<typeof ApiTerms>;
 
 export const ApiRequest = z.discriminatedUnion("op", [

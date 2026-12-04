@@ -91,7 +91,7 @@ import { forwardingConfirmations } from "./mail.js";
 import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
 import { billsCsv, connectionsCatalogue, CSV_FORMATS, type CsvFormat, eventsOf, journalsCsv, statusesBefore } from "./connections.js";
 import { centrePosture } from "./securityCentre.js";
-import { deviceRevocations, LostBody, LostChallengeBody, lostChallenge, recordLostReport } from "./deviceLost.js";
+import { deviceRevocations, LostBody, LostChallengeBody, recordLostReport, startLostReport } from "./deviceLost.js";
 import { guardGate, guardView, undoGuard } from "./guard.js";
 import { runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySignals.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
@@ -583,27 +583,32 @@ export const ROUTES: Route[] = [
     await tellWhoHears(c, b.step_up ? "security.step_up_on" : "security.step_up_off", { setting: "Ask again before sensitive changes" }, false);
     return json(200, out);
   } },
-  // A lost or stolen Purser OS laptop (./deviceLost.ts, docs/security/purser-os-hardening.md 10): the owner's passkey
-  // over the exact report revokes the notary and vault keys it names, for this company only.
-  { method: "POST", path: "/v1/security/devices/lost/challenge", summary: "Check a lost-laptop report (purser/device-lost/v1: company, device, reported_at, revoke { notary_key_ids, vault_key_ids }, wipe) for this company and answer what the owner's passkey signs: { report_sha256, challenge } (SHA-256(\"purser/approve/v1\" || report_sha256)). Nothing is recorded.", need: "admin", run: async (c) => {
+  // A lost or stolen Purser OS laptop (./deviceLost.ts, docs/security/purser-os-hardening.md 10): the owner's
+  // device-bound passkey over the exact report, on a one-time challenge, revokes the notary and vault keys it names, for
+  // this company only, and the company's engine stops counting the revoked notary keys' co-signatures.
+  { method: "POST", path: "/v1/security/devices/lost/challenge", summary: "Start a lost-laptop report (purser/device-lost/v1: company, device, reported_at within the last 24 hours, revoke { notary_key_ids, vault_key_ids }, wipe) for this company: a one-time challenge for the signed-in owner and this exact report, valid five minutes: { challenge_id, report_sha256, nonce }. The page derives what the passkey signs (the report's own domain, src/notary/revocation.ts lostChallengeOf); nothing is recorded.", need: "admin", run: async (c) => {
+    const who = c.caller!;
+    if (who.kind !== "session" || !who.user) return err(403, "only a signed-in owner reports a lost laptop, with their own passkey; a key cannot");
     const b = await body(c, LostChallengeBody, 8_000);
-    const r = await lostChallenge(b.report, c.caller!.tenantId);
-    return r.ok ? json(200, { report_sha256: r.report_sha256, challenge: r.challenge }) : err(r.status, r.reason);
+    const r = await startLostReport(c.env.sql, { tenantId: who.tenantId, user: who.user, report: b.report, now: c.now });
+    return r.ok ? json(200, { challenge_id: r.challenge_id, report_sha256: r.report_sha256, nonce: r.nonce }) : err(r.status, r.reason);
   } },
-  { method: "POST", path: "/v1/security/devices/lost", summary: "Report a lost or stolen Purser OS laptop: { report, credential_id, assertion }, the signed-in owner's own passkey over the report's challenge. Records the revocation of the notary and vault keys the report names, for this company only (a revoked key stays revoked); from then on the device's attestation is refused and its keys' co-signatures do not count. Answers { report_sha256, revocations }. 403 for another company's report, another person's passkey or a signature that does not verify.", need: "admin", run: async (c) => {
+  { method: "POST", path: "/v1/security/devices/lost", summary: "Report a lost or stolen Purser OS laptop: { challenge_id, report, credential_id, assertion }, the signed-in owner's own device-bound passkey over the report's one-time challenge. Records the revocation of the notary and vault keys the report names, for this company only (a revoked key stays revoked; the challenge is used once), and the company's engine no longer counts the revoked notary keys' co-signatures. Answers { report_sha256, revocations }. 403 for a used or expired challenge, another company's or a stale report, another person's passkey or a signature that does not verify.", need: "admin", run: async (c) => {
     const who = c.caller!;
     if (who.kind !== "session" || !who.user) return err(403, "only a signed-in owner reports a lost laptop, with their own passkey; a key cannot");
     const b = await body(c, LostBody, 16_000);
     const cred = await c.db!.one<{ user_id: string; x: string; y: string; counter: number }>("credentials", { credential_id: b.credential_id });
     const person = cred ? await c.db!.one<{ role: string; erased_at: string | null }>("users", { id: cred.user_id }) : null;
     const out = await recordLostReport(c.env.sql, {
-      tenantId: who.tenantId, user: who.user, report: b.report, assertion: b.assertion, origin: c.env.origin, rpId: c.env.rpId, now: c.now,
+      tenantId: who.tenantId, user: who.user, challengeId: b.challenge_id, report: b.report, assertion: b.assertion, origin: c.env.origin, rpId: c.env.rpId, now: c.now,
       credential: cred && person ? { ...cred, role: person.role, erased_at: person.erased_at } : null,
       bump: async (counter) => { await c.db!.apply([c.db!.update("credentials", { credential_id: b.credential_id, counter: { op: "<=", v: counter } }, { counter })]); },
     });
     if (!out.ok) return err(out.status, out.reason);
+    // The engine's guard reads its own copy (src/notary/guard.ts countedQuorum); the D1 rows stay the record.
+    if (c.env.engine) await c.env.engine(who.tenantId).notaryRevoke(out.revocations);
     await tellWhoHears(c, "security.device_lost", { device: out.revocations[0]?.device ?? "", keys: String(out.revocations.length) }, false);
-    return json(200, { report_sha256: out.report_sha256, revocations: out.revocations });
+    return json(200, { report_sha256: out.report_sha256, revocations: out.revocations, engine: c.env.engine ? "revoked" : "no engine" });
   } },
   { method: "GET", path: "/v1/security/devices/revocations", summary: "The company's revoked device keys from lost-laptop reports: { revocations: [{ key_id, kind (notary or vault), device, company, revoked_at, report_sha256 }] }, oldest first. This company's only.", need: "admin", run: async (c) =>
     json(200, { revocations: await deviceRevocations(c.env.sql, c.caller!.tenantId) }) },

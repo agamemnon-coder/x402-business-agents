@@ -6,10 +6,11 @@
 // latest result; `mayCoSign` is asked before every request that can make the notary co-sign. Fail closed everywhere: a
 // peer without a policy, a device reported lost, no attestation yet, a failed one or an old one is refused.
 //
-// Purser Cloud's device posture (`devicePosture`) reads the same state: whether each notary device may co-sign now, and
-// why not. `countsTowardQuorum` drops an unattested or revoked N2's key from the quorum's count, as
-// countedWithRevocations drops a revoked key.
-import { attestDevice, mayCoSign, policyId, type Attestation, type DevicePolicy } from "./deviceAttestation.js";
+// N1 loads this module at start (notary/src/linkAttestConfig.ts, NOTARY_ATTEST_VERIFIER) for every link peer that has
+// a device policy; only the company's own revocations are read. The payment guard applies the same two rules to the
+// co-signatures it counts (src/notary/guard.ts countedQuorum: revoked keys, and laptop keys without a recent passing
+// attestation).
+import { attestDevice, DevicePolicy, mayCoSign, policyId, type Attestation } from "./deviceAttestation.js";
 import { refusedDevice, type Revocation } from "../notary/revocation.js";
 
 export type Verdict = { ok: true } | { ok: false; reason: string };
@@ -17,7 +18,9 @@ export type Verdict = { ok: true } | { ok: false; reason: string };
 export interface LinkAttestationOptions {
   /** Peer name on the link (the hub's NOTARY_DIALOUT_PEERS name) -> the device policy pinned at enrolment. */
   policies: Readonly<Record<string, DevicePolicy>>;
-  /** The company's lost-laptop log (the key log's revocations): read on every decision. */
+  /** The company these notaries serve: only its revocations are read (another company's log never refuses a device). */
+  company: string;
+  /** The lost-laptop log (the key log's revocations): read on every decision, filtered to `company`. */
   revocations: () => readonly Revocation[];
   now?: () => Date;
   everyMs?: number;
@@ -25,6 +28,8 @@ export interface LinkAttestationOptions {
 }
 
 export interface LinkAttestation {
+  /** A peer with a device policy must attest; one without is a server notary, not asked. */
+  required(peer: string): boolean;
   check(peer: string, evidence: unknown, nonce: Uint8Array): Verdict;
   mayCoSign(peer: string): Verdict;
   everyMs: number;
@@ -36,14 +41,18 @@ export function linkAttestation(o: LinkAttestationOptions): LinkAttestation {
   const now = o.now ?? (() => new Date());
   const latest = new Map<string, Attestation>();
   const log = o.log ?? (() => undefined);
-  const policyOf = (peer: string): DevicePolicy | null => (Object.hasOwn(o.policies, peer) ? o.policies[peer]! : null);
+  // Every policy parsed at start (N1 hands them over as JSON): a malformed one stops the notary from starting.
+  const policies: Record<string, DevicePolicy> = Object.fromEntries(Object.entries(o.policies).map(([k, v]) => [k, DevicePolicy.parse(v)]));
+  const policyOf = (peer: string): DevicePolicy | null => (Object.hasOwn(policies, peer) ? policies[peer]! : null);
+  const ours = () => o.revocations().filter((r) => r.company === o.company);
   return {
     everyMs: o.everyMs ?? 300_000,
     latest: (peer) => latest.get(peer) ?? null,
+    required: (peer) => policyOf(peer) !== null,
     check(peer, evidence, nonce) {
       const policy = policyOf(peer);
       if (!policy) return { ok: false, reason: `no attestation policy is pinned for ${peer.slice(0, 32)}: refused` };
-      if (refusedDevice(policy.device, o.revocations())) { latest.delete(peer); return { ok: false, reason: `${policy.device} was reported lost: refused for good` }; }
+      if (refusedDevice(policy.device, ours())) { latest.delete(peer); return { ok: false, reason: `${policy.device} was reported lost: refused for good` }; }
       if (nonce.length !== 32) return { ok: false, reason: "the nonce is 32 bytes" };
       const a = evidence === null || evidence === undefined
         ? { ok: false as const, code: "bad_evidence" as const, reason: "no attestation evidence (the machine has no quote to give)" }
@@ -55,28 +64,7 @@ export function linkAttestation(o: LinkAttestationOptions): LinkAttestation {
     mayCoSign(peer) {
       const policy = policyOf(peer);
       if (!policy) return { ok: false, reason: `no attestation policy is pinned for ${peer.slice(0, 32)}: refused` };
-      return mayCoSign(latest.get(peer) ?? null, policy, now(), { reportedLost: refusedDevice(policy.device, o.revocations()) });
+      return mayCoSign(latest.get(peer) ?? null, policy, now(), { reportedLost: refusedDevice(policy.device, ours()) });
     },
   };
-}
-
-/** One device's row on Purser Cloud's security page: may it co-sign now, and why not. */
-export interface DevicePostureRow { device: string; peer: string; attested_at: string | null; may_cosign: boolean; reason: string | null; reported_lost: boolean }
-
-export function devicePosture(a: LinkAttestation, policies: Readonly<Record<string, DevicePolicy>>, revocations: readonly Revocation[]): DevicePostureRow[] {
-  return Object.entries(policies).sort(([x], [y]) => x.localeCompare(y)).map(([peer, p]) => {
-    const l = a.latest(peer), v = a.mayCoSign(peer);
-    return { device: p.device, peer, attested_at: l && l.ok ? l.at : null, may_cosign: v.ok, reason: v.ok ? null : v.reason, reported_lost: refusedDevice(p.device, revocations) };
-  });
-}
-
-/**
- * Whether a notary key's co-signature may count toward a quorum: a key that belongs to an attested device counts only
- * while that device may co-sign; a revoked key never. Keys of notaries without a device policy (N1, N3 on servers)
- * are not this function's to refuse.
- */
-export function countsTowardQuorum(keyId: string, deviceKeys: Readonly<Record<string, string>>, a: LinkAttestation, revocations: readonly Revocation[]): Verdict {
-  if (revocations.some((r) => r.key_id === keyId)) return { ok: false, reason: `key ${keyId} was revoked in a lost-laptop report` };
-  const peer = Object.hasOwn(deviceKeys, keyId) ? deviceKeys[keyId]! : null;
-  return peer === null ? { ok: true } : a.mayCoSign(peer);
 }

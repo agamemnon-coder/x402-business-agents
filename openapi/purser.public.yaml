@@ -602,7 +602,7 @@ paths:
       operationId: lostDeviceChallenge
       tags:
         - Access
-      summary: "Check a lost-laptop report (purser/device-lost/v1: company, device, reported_at, revoke { notary_key_ids, vault_key_ids }, wipe) for this company and answer what the owner's passkey signs: { report_sha256, challenge } (SHA-256(\"purser/approve/v1\" || report_sha256)). Nothing is recorded."
+      summary: "Start a lost-laptop report (purser/device-lost/v1: company, device, reported_at within the last 24 hours, revoke { notary_key_ids, vault_key_ids }, wipe) for this company: a one-time challenge for the signed-in owner and this exact report, valid five minutes: { challenge_id, report_sha256, nonce }. The page derives what the passkey signs (the report's own domain, src/notary/revocation.ts lostChallengeOf); nothing is recorded."
       security:
         - bearer:
             - admin
@@ -626,7 +626,7 @@ paths:
       operationId: reportLostDevice
       tags:
         - Access
-      summary: "Report a lost or stolen Purser OS laptop: { report, credential_id, assertion }, the signed-in owner's own passkey over the report's challenge. Records the revocation of the notary and vault keys the report names, for this company only (a revoked key stays revoked); from then on the device's attestation is refused and its keys' co-signatures do not count. Answers { report_sha256, revocations }. 403 for another company's report, another person's passkey or a signature that does not verify."
+      summary: "Report a lost or stolen Purser OS laptop: { challenge_id, report, credential_id, assertion }, the signed-in owner's own device-bound passkey over the report's one-time challenge. Records the revocation of the notary and vault keys the report names, for this company only (a revoked key stays revoked; the challenge is used once), and the company's engine no longer counts the revoked notary keys' co-signatures. Answers { report_sha256, revocations }. 403 for a used or expired challenge, another company's or a stale report, another person's passkey or a signature that does not verify."
       security:
         - bearer:
             - admin

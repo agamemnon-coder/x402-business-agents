@@ -10,7 +10,7 @@ import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { approvalChallengeOf } from "../../../src/lib/challengeDomain.js";
 import { termsHash, type Terms } from "../../../src/lib/terms.js";
 import { confirmChallenge, EnrolledKey, printable, PromptAnswer, type PromptRequest, verifyTouch } from "./prompt.js";
-import { type ApiReply, type ApiRequest, type ApprovalState, type EnrolState, MAX_PENDING, parseRequest, refusal, type VaultStatus } from "./vaultApi.js";
+import { type ApiReply, type ApiRequest, type ApprovalState, ENROL_KIND, type EnrolState, MAX_PENDING, parseRequest, refusal, type VaultStatus } from "./vaultApi.js";
 
 export interface VaultConfig {
   /** Purser Cloud's relying party and origin, fixed at enrolment (never from a request). */
@@ -114,7 +114,7 @@ export function createVault(d: VaultDeps): { handle: (line: string) => Promise<s
     const expected = confirmChallenge(h.toString("base64url"));
     let raw: unknown;
     try {
-      raw = await d.prompt({ request: requestId, kind: "passkey_enrolment", proposal_id: `enrol-${d.config.credential_id.slice(0, 24)}`, expires_at: new Date(p.expires).toISOString(), fields: [["relying_party", printable(o.rp_id)], ["account", printable(o.user_name)], ["credential", printable(d.config.credential_id)], ["key_sha256", o.spki]], terms_sha256: h.toString("hex"), phrase: d.config.phrase, credential_id: d.touchKey!.credential_id, confirm_challenge: expected.toString("base64") });
+      raw = await d.prompt({ request: requestId, kind: ENROL_KIND, proposal_id: `enrol-${d.config.credential_id.slice(0, 24)}`, expires_at: new Date(p.expires).toISOString(), fields: [["relying_party", printable(o.rp_id)], ["account", printable(o.user_name)], ["credential", printable(d.config.credential_id)], ["key_sha256", o.spki]], terms_sha256: h.toString("hex"), phrase: d.config.phrase, credential_id: d.touchKey!.credential_id, confirm_challenge: expected.toString("base64") });
     } catch {
       raw = null;
     }
@@ -139,7 +139,8 @@ export function createVault(d: VaultDeps): { handle: (line: string) => Promise<s
       case "approval.request": {
         if (!d.secretKey) return out(refusal(r.id, "sealed", "the vault's key is sealed: nothing can be approved"));
         if (!d.touchKey) return out(refusal(r.id, "sealed", "no security key is enrolled in the vault: nothing can be confirmed"));
-        if (book.has(r.id)) return out(refusal(r.id, "duplicate", "that request id was used already"));
+        if (book.has(r.id) || enrols.has(r.id)) return out(refusal(r.id, "duplicate", "that request id was used already"));
+        if (r.terms.kind === ENROL_KIND) return out(refusal(r.id, "bad_terms", "an approval never carries the enrolment's kind"));
         let sha: string;
         try { sha = termsHash(r.terms as unknown as Terms); } catch (e) { return out(refusal(r.id, "bad_terms", `the terms do not canonicalise: ${(e as Error).message}`)); }
         if (sha !== r.expect_terms_sha256) return out(refusal(r.id, "hash_mismatch", "the terms do not hash to what the desktop said: nothing is shown or signed"));
