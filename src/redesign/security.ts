@@ -14,6 +14,8 @@ import { ARCH_CSS, archHtml } from "./securityArch.js";
 import { EV_TAG_WORDS, evidenceItems, itemHref, securityEvidence, type EvGroup } from "./securityEvidence.js";
 import { CATEGORIES_CSS, categoriesHtml, categoryNavHtml, securityCategories, type SecCategory } from "./securityCategories.js";
 import { NOT_FINISHED_CSS, notFinishedHtml } from "./notFinished.js";
+import { SITE_HERO_CSS, siteFigureHtml } from "./securityHero.js";
+import { DEFENCES_CSS, classicalHtml, defencesHtml, reportHtml } from "./securityDefences.js";
 import { picon } from "./proofIcons.js";
 import { waveScript } from "../ui/wave.js";
 
@@ -100,9 +102,13 @@ export function heroHtml(lead: string, cs: SecCategory[]): string {
   return `<section class="sxh" aria-labelledby="sxh-h">
 <canvas class="sx-wave" aria-hidden="true"></canvas>
 <div class="wrap">
+<div class="sxh-t">
 <p class="sxh-pill"><span class="pill note">${icon("info", 14)}${esc("Sandbox and testnet only")}</span>${outLink(repoHref(CONTROLS_MATRIX), "Every risk, its control and its test")}</p>
 <h1 id="sxh-h">${esc(SECURITY_H1)}</h1>
 <p class="lead"><b class="sx-strong">${esc(lead.slice(0, cut))}</b> <span>${esc(lead.slice(cut + 1))}</span></p>
+<p class="sxh-go"><a href="#defences">${esc("Four layers of defence")}</a><a href="#classical">${esc("What is still classical")}</a><a href="#report">${esc("Report a vulnerability")}</a></p>
+</div>
+${siteFigureHtml(icon, esc)}
 <ul class="sxstats" aria-label="${esc("Four figures from the records")}">${stats.map(li).join("")}</ul>
 </div>
 </section>`;
@@ -126,7 +132,16 @@ canvas.sx-wave { position: absolute; inset: 0; z-index: -1; width: 100%; height:
 .sxh-pill { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; }
 .sxh-pill a.pf { min-height: 44px; }
 .sxh h1 { font-size: clamp(38px, 4.4vw, 60px); font-weight: 780; letter-spacing: -.03em; line-height: 1.02; margin: 6px 0 10px; }
-.sxh .lead { margin: 0 0 22px; max-width: 44em; font-size: clamp(16px, 1.4vw, 18.5px); line-height: 1.5; color: var(--muted); }
+.sxh .lead { margin: 0 0 16px; max-width: 44em; font-size: clamp(16px, 1.4vw, 18.5px); line-height: 1.5; color: var(--muted); }
+/* 4 Dec (owner): the mark turns into a shield beside the heading; on a phone, under it. */
+.secp > section.sxh > .wrap { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "t" "m" "s"; column-gap: 48px; }
+.sxh-t { grid-area: t; min-width: 0; }
+.sxh figure.sxm { grid-area: m; margin: 0 0 22px; }
+.sxh ul.sxstats { grid-area: s; }
+@media (min-width: 1000px) { .secp > section.sxh > .wrap { grid-template-columns: minmax(0, 1fr) 440px; grid-template-areas: "t m" "s s"; align-items: center; } }
+.sxh-go { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 22px; }
+.sxh-go a { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 16px; border-radius: 999px; border: 1px solid var(--glass-line, var(--border)); background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text); font-size: 14.5px; font-weight: 650; text-decoration: none; }
+.sxh-go a:hover, .sxh-go a:focus-visible { border-color: var(--accent); color: var(--accent); }
 .sxh .lead .sx-strong { display: block; margin-bottom: 4px; font-size: clamp(20px, 2vw, 26px); font-weight: 720; letter-spacing: -.015em; line-height: 1.25; color: var(--text); }
 ul.sxstats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 ul.sxstats a { display: flex; align-items: center; gap: 16px; min-height: 44px; height: 100%; box-sizing: border-box; padding: 18px 20px; border: 1px solid var(--glass-line, var(--border)); border-radius: 18px;
@@ -142,7 +157,10 @@ ul.sxstats a:hover, ul.sxstats a:focus-visible { border-color: color-mix(in srgb
 @media (max-width: 560px) {
   .secp > section.sxh { padding: 16px 0 14px; }
   .sxh h1 { margin: 2px 0 8px; }
-  .sxh .lead { margin-bottom: 16px; }
+  .sxh .lead { margin-bottom: 12px; }
+  .sxh-go { gap: 6px; margin-bottom: 14px; } .sxh-go a { padding: 0 12px; font-size: 14px; }
+  .sxh figure.sxm { margin-bottom: 16px; gap: 10px; }
+  .sxh .sxm-art { display: flex; justify-content: center; align-items: center; gap: 14px; } .sxh .sxm-art svg { width: 116px; flex: none; }
   ul.sxstats { gap: 8px; }
   ul.sxstats a { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; border-radius: 14px; }
   .sxs-ic { width: 38px; height: 38px; border-radius: 11px; } .sxs-ic svg { width: 18px; height: 18px; }
@@ -183,16 +201,19 @@ export function securityPage(): string {
   const body = `<main class="secp">
 ${heroHtml(securityLead(groups), cats)}
 <div class="wrap">
+  ${defencesHtml()}
+  ${classicalHtml()}
   ${archHtml()}
   ${categoryNavHtml(cats)}
   <p class="sc-legend">${esc(LEGEND)}</p>
   ${categoriesHtml(cats)}
   ${limitsHtml()}
+  ${reportHtml()}
 </div></main>`;
   return page({
     title: "Security and trust", path: "/security", tab: "security",
     description: "How Purser guards company money: the trust boundaries a payment passes, then approval, limits, agents and keys, money movement, testing and data, each figure linked to its record; and what is not in place yet. Sandbox and testnet only.",
-    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}`,
+    css: `${PRODUCT_CSS}\n${ARCH_CSS}\n${CATEGORIES_CSS}\n${SECURITY_CSS}\n${NOT_FINISHED_CSS}\n${SITE_HERO_CSS}\n${DEFENCES_CSS}`,
     body, js: SECURITY_WAVE_JS, stage: false,
     source: "Source: docs/evidence/evidence-wall.json and the records each figure links, docs/zero-trust/report.json, docs/policy-opa.md, and the docs each fold names.",
     real: [

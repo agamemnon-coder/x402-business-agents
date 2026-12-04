@@ -12,6 +12,8 @@
 
 </div>
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="../assets/pages/security-shield-dark.svg"><img src="../assets/pages/security-shield-light.svg" alt="Purser Security: Purser's mark turns into a shield around the feather; then four layers: the passkey over the exact terms, hybrid ML-DSA signatures on the audit record, ML-KEM TLS on both public hosts, and the crypto inventory; passkeys and a money row's intent still classical (animated)" width="100%"></picture>
+
 | At a glance | Record |
 |---|---|
 | **128** attacks on the /try API held (red team v2), **894** tampered proof copies refused, **0** money invariants broken in 317 chaos scenarios | [redteam-api.md](../evidence/redteam-api.md) · [tamper-matrix.md](../evidence/tamper-matrix.md) · [chaos-money.md](../evidence/chaos-money.md) |

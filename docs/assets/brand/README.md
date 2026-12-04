@@ -4,11 +4,11 @@
 
 # Brand assets
 
-**Purser's mark and the "Built on Airwallex" badge: what each file is, where it is used, and what checks it.**
+**Purser's mark, the Purser Security mark and the "Built on Airwallex" badge: what each file is, where it is used, and what checks it.**
 
 [![One mark: the site header's own](https://img.shields.io/badge/mark-one_%C2%B7_the_site_header%27s_own-5996f9?style=flat-square&labelColor=1f2937)](#pursers-mark)&nbsp;[![The mark for the light and the dark theme](https://img.shields.io/badge/themes-light_%C2%B7_dark-0ea5e9?style=flat-square&labelColor=1f2937)](#pursers-mark)&nbsp;[![Checked by test/brand-mark.test.ts](https://img.shields.io/badge/checked_by-test%2Fbrand--mark.test.ts-10b981?style=flat-square&labelColor=1f2937)](../../../test/brand-mark.test.ts)&nbsp;[![Built on Airwallex: the official logo, unaltered](https://img.shields.io/badge/Built_on-Airwallex_%C2%B7_logo_unaltered-ff6b35?style=flat-square&labelColor=1f2937)](#built-on-airwallex-14-nov-2026)&nbsp;[![No partnership or endorsement implied](https://img.shields.io/badge/partnership-none_implied-f59e0b?style=flat-square&labelColor=1f2937)](../logos/SOURCES.md)
 
-[Purser's mark](#pursers-mark) · [Built on Airwallex](#built-on-airwallex-14-nov-2026) · [Logo sources](../logos/SOURCES.md) · [Back to the README](../../../README.md)
+[Purser's mark](#pursers-mark) · [Purser Security](#purser-security-4-dec-2026) · [Built on Airwallex](#built-on-airwallex-14-nov-2026) · [Logo sources](../logos/SOURCES.md) · [Back to the README](../../../README.md)
 
 </div>
 
@@ -16,6 +16,7 @@
 |---|---|
 | **One mark**, the site header's own: a white feather on a dark rounded square | [purser-mark.svg](purser-mark.svg) · `test/brand-mark.test.ts` |
 | **"Built on Airwallex"**, the official logo unaltered; no partnership or endorsement implied | [SOURCES.md](../logos/SOURCES.md) · `src/ui/builtOn.ts` |
+| **Purser Security**, the security department's mark: the same tile and feather inside a gradient shield | [purser-security-mark.svg](purser-security-mark.svg) · `test/page-heroes-security.test.ts` |
 
 ## Purser's mark
 
@@ -28,6 +29,24 @@ feather), for the dark theme of the READMEs' headers.
 | `purser-mark.svg` (light theme) | `purser-mark-dark.svg` (dark theme) |
 |:---:|:---:|
 | <img src="purser-mark.svg" alt="Purser's mark: a white feather on a dark rounded square" width="96" height="96"> | <img src="purser-mark-dark.svg" alt="Purser's mark in reverse: a dark feather on a light rounded square" width="96" height="96"> |
+
+## Purser Security (4 Dec 2026)
+
+The security department's mark: Purser's tile and the same feather (the paths of `purser-mark.svg`), scaled to 0.48 and
+placed inside Lucide's shield, which is drawn in a gradient from `#a8c6ff` through `#6ea0ff` to `#34d399` (in a
+translate(3 3) group of the 30-unit box; shield stroke 1.6, feather stroke 3.1). The tile is `#0b1220` for a light page
+and `#121a2e`, a step lighter and outlined, for a dark one, so it stands off GitHub's dark background. The lockup sets
+the mark beside "Purser", a rule and "SECURITY" in spaced capitals. All four files, and the animated picture in which
+Purser's mark turns into the shield (`../pages/security-shield-light.svg`, `-dark.svg`: the README's Security section,
+the top of [docs/security/README.md](../../security/README.md), and the hero of
+[/security](https://kit11.max-31b.workers.dev/security)), are drawn by `scripts/page-heroes/security.ts` from
+`src/redesign/securityHero.ts`; `test/page-heroes-security.test.ts` checks each file against what the script draws and
+the geometry against the header's feather.
+
+| File | What | Light | Dark |
+|---|---|:---:|:---:|
+| `purser-security-mark.svg`, `purser-security-mark-dark.svg` | The mark, for the light and the dark theme | <img src="purser-security-mark.svg" alt="Purser Security's mark: a white feather inside a blue-to-green shield on a dark rounded square" width="72" height="72"> | <img src="purser-security-mark-dark.svg" alt="Purser Security's mark for a dark page: the same on a navy, outlined square" width="72" height="72"> |
+| `purser-security-lockup.svg`, `purser-security-lockup-dark.svg` | The lockup: "Purser \| SECURITY" | <img src="purser-security-lockup.svg" alt="The lockup: the mark, Purser, a rule, SECURITY" width="198" height="34"> | <img src="purser-security-lockup-dark.svg" alt="The lockup for a dark page" width="198" height="34"> |
 
 ## Built on Airwallex (14 Nov 2026)
 
