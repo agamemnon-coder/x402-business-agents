@@ -1,0 +1,2 @@
+The vault image (rootfs.erofs and vmlinux) is built by appliance/workstation/vault/build-vault.sh on a machine with KVM.
+An image built without it has no vault: purser-vault-measure refuses and the Security Center says so.
