@@ -1,0 +1,18 @@
+[package]
+name = "purser-key-stack-probe"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Runs the core's ML-DSA signing, and check + render, on an emulated Cortex-M33 (QEMU mps2-an505) and reports the peak stack each takes, by painting the stack. Not firmware."
+[dependencies]
+purser-key-core = { path = "../purser-key-core", features = ["ml-dsa", "ml-dsa-87"] }
+cortex-m = { version = "=0.7.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "=0.7.5"
+cortex-m-semihosting = "=0.5.0"
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+[workspace]

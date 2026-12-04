@@ -36,7 +36,7 @@ import { passkeyById, spkiSha256OfCose, type EnrolmentWindow, type PasskeyRow } 
 import { coseAlgName, isAkpKey } from "./mlDsa.js";
 import { pqLegWithBrowserConfirmedRefusal } from "../policy/browserConfirmed.js";
 import { appEnclaveRefusal } from "./appEnclaveCheck.js";
-import { APP_ENCLAVE_AAGUID, carriesPrfOutput, PURSER_KEY_EMULATOR_AAGUID, pqRequired, PQ_PRF_WORKER_AAGUID, PRF_OUTPUT_SENT, PURSER_PQ_AAGUIDS, uvMethodOf, uvRefusal, type PqLegRow } from "./pqLegGuard.js";
+import { APP_ENCLAVE_AAGUID, carriesPrfOutput, PURSER_KEY_CARDPUTER_AAGUID, PURSER_KEY_EMULATOR_AAGUID, PURSER_KEY_SOLO2_AAGUID, pqRequired, PQ_PRF_WORKER_AAGUID, PRF_OUTPUT_SENT, PURSER_PQ_AAGUIDS, uvMethodOf, uvRefusal, type PqLegRow } from "./pqLegGuard.js";
 import { assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
 import type { MdsBlob } from "./mds.js";
 import { attestationCheck, legAttestationRequired, recordAttestation, securityKeyLegLabel } from "./pqSecurityKeyLeg.js";
@@ -60,7 +60,12 @@ export const PQ_PRF_LEG_LABEL = "hybrid post-quantum approval (passkey + ML-DSA-
 export const CLASSICAL_LABEL = "classical (no post-quantum leg)";
 /** A key Purser's iOS app made in the Secure Enclave behind biometry, bound through Apple App Attest (src/passkey/appEnclave.ts). */
 export const APP_ENCLAVE_LABEL = "post-quantum passkey (ML-DSA-65, Secure Enclave, Purser app attested by Apple App Attest)";
-export { APP_ENCLAVE_AAGUID, PURSER_KEY_EMULATOR_AAGUID } from "./pqLegGuard.js";
+export { APP_ENCLAVE_AAGUID, PURSER_KEY_CARDPUTER_AAGUID, PURSER_KEY_EMULATOR_AAGUID, PURSER_KEY_SOLO2_AAGUID } from "./pqLegGuard.js";
+/** The Purser Key firmware on its development devices, and what the console calls them (self-asserted). */
+export const PURSER_KEY_DEV_LABELS: Readonly<Record<string, string>> = {
+  [PURSER_KEY_CARDPUTER_AAGUID]: "Purser Key (Cardputer, dev kit)",
+  [PURSER_KEY_SOLO2_AAGUID]: "Purser Key (Solo 2 Hacker, dev)",
+};
 const WINDOW_MS = 10 * 60 * 1000;
 
 /** What both keys sign to bind them: the hardware key's id, the leg's id and the SHA-256 of the leg's SPKI. */
@@ -157,6 +162,8 @@ export function legLabel(r: { alg: number; aaguid: string | null }): string {
   if (r.aaguid === PQ_AUTHENTICATOR_AAGUID && (r.alg === -49 || r.alg === -50)) return PQ_LEG_LABEL.replace("ML-DSA-65", coseAlgName(r.alg));
   if (r.aaguid === PQ_PRF_WORKER_AAGUID && (r.alg === -49 || r.alg === -50)) return PQ_PRF_LEG_LABEL.replace("ML-DSA-87", coseAlgName(r.alg));
   if (r.aaguid === PURSER_KEY_EMULATOR_AAGUID && (r.alg === -49 || r.alg === -50)) return `post-quantum passkey (${coseAlgName(r.alg)}, Purser Key emulator: software)`;
+  const dev = PURSER_KEY_DEV_LABELS[r.aaguid ?? ""];
+  if (dev && (r.alg === -49 || r.alg === -50)) return `post-quantum passkey (${coseAlgName(r.alg)}, ${dev})`;
   return `post-quantum passkey (${coseAlgName(r.alg)})`;
 }
 

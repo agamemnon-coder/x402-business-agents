@@ -161,6 +161,16 @@ updates:
       purser-key-size-probe:
         patterns: ["*"]
   - package-ecosystem: cargo
+    directory: /hardware/purser-key/firmware/stack-probe
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      purser-key-stack-probe:
+        patterns: ["*"]
+  - package-ecosystem: cargo
     directory: /node-linux/pq-key-host
     schedule:
       interval: weekly

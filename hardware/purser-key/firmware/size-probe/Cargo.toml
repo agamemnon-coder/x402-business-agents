@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 description = "Links the core's check, render and ML-DSA signing into a bare Cortex-M33 binary, to measure its flash size. Never run."
 [dependencies]
-purser-key-core = { path = "../purser-key-core", features = ["ml-dsa"] }
+purser-key-core = { path = "../purser-key-core", features = ["ml-dsa", "ml-dsa-87"] }
 [profile.release]
 opt-level = "s"
 lto = true

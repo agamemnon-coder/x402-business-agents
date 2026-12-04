@@ -128,7 +128,7 @@ describe("binding an app-enclave leg: App Attest vouches for the app, both keys 
     expect(activeLegs(c.db)).toEqual([expect.objectContaining({ credential_id: app.id, alg: "ML-DSA-65", aaguid: APP_ENCLAVE_AAGUID, label: APP_ENCLAVE_LABEL })]);
     expect(legKindOf(APP_ENCLAVE_AAGUID)).toBe("app-enclave");
     // One list of every kind (integration, 4 Dec 2026): pq-hybrid-passkey's console worker beside the app enclave.
-    expect(PQ_LEG_KINDS.map((k) => k.kind)).toEqual(["pq-authenticator", "pq-key-host", "console-worker", "app-enclave", "purser-key-emulator"]);
+    expect(PQ_LEG_KINDS.map((k) => k.kind)).toEqual(["pq-authenticator", "pq-key-host", "console-worker", "app-enclave", "purser-key-emulator", "purser-key-cardputer", "purser-key-solo2"]);
     const leg = legById(c.db, app.id)!;
     expect(leg).toMatchObject({ origin: `ios:app-id:${APP_ID}`, rp_id: RP, spki_sha256: legSpki(app.publicKey), alg: -49, counter: 0 });
     expect(appEnclaveOf(c.db, app.id)).toMatchObject({ app_id: APP_ID, environment: "production", attest_key_id: app.keyId });

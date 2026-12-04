@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::mpsc;
 
 use p256::ecdsa::signature::Verifier;
-use purser_key_app::authenticator::{Authenticator, Config, MAX_MSG};
+use purser_key_app::authenticator::{Authenticator, Config, ALL_ALGORITHMS, MAX_MSG};
 use purser_key_app::ctap::*;
 use purser_key_core::approval::{approval_challenge, b64url_32, bind_sha256, terms_sha256};
 use purser_key_core::cbor::{Item, Reader, Writer};
@@ -37,6 +37,11 @@ type Dev<'a> = Authenticator<'static, purser_key_emulator::Client<'a>, EmuPanel<
 
 /// Runs `f` with a fresh device: no credentials, no PIN, counter 0.
 fn device(f: impl FnOnce(&mut Dev<'_>, &Rc<RefCell<World>>)) {
+    device_with(ALL_ALGORITHMS, f)
+}
+
+/// [`device`], making keys only for `algorithms` (a board's subset).
+fn device_with(algorithms: &'static [i32], f: impl FnOnce(&mut Dev<'_>, &Rc<RefCell<World>>)) {
     with_client(None, |client| {
         let world = Rc::new(RefCell::new(World::default()));
         let (tx, rx) = mpsc::channel();
@@ -51,7 +56,7 @@ fn device(f: impl FnOnce(&mut Dev<'_>, &Rc<RefCell<World>>)) {
                 }
             }
         });
-        let cfg = Config { aaguid: AAGUID, rp_id: RP, origins: &[ORIGIN], press_timeout_ms: 200 };
+        let cfg = Config { algorithms, aaguid: AAGUID, rp_id: RP, origins: &[ORIGIN], press_timeout_ms: 200 };
         let mut dev = Authenticator::new(client, EmuPanel::new(EPAPER_213, rx, sink), cfg);
         f(&mut dev, &world);
     });
@@ -551,6 +556,51 @@ fn signs_in_with_a_login_credential_on_the_standard_path() {
 }
 
 /// The rendered screen of the sample terms, byte for byte (`PURSER_KEY_UPDATE_SNAPSHOTS=1` rewrites them).
+#[test]
+fn a_board_without_ml_dsa_87_neither_offers_nor_makes_it() {
+    // The Solo 2 runner's set: its RAM holds ML-DSA-65 signing, not -87 (measurements.json, cortex_m33_qemu).
+    device_with(&[ML_DSA_65, ES256], |dev, world| {
+        let (s, info) = call(dev, GET_INFO, |_| {});
+        assert_eq!(s, OK);
+        let mut algs = Vec::new();
+        map(&info)
+            .get_int(10)
+            .unwrap()
+            .unwrap()
+            .each(|p| {
+                algs.push(p.get_text("alg")?.unwrap().as_int()?);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(algs, vec![-49, -7], "getInfo offers only what the board signs");
+        set_pin(dev);
+        // An RP asking only for ML-DSA-87 is refused before any press, and no key is made.
+        let cdh = [0x33u8; 32];
+        let auth = pin_auth(dev, &cdh);
+        let screens = world.borrow().screens.len();
+        let (s, a) = call(dev, MAKE_CREDENTIAL, |w| {
+            w.map(6).int(1).bytes(&cdh);
+            w.int(2).map(1).text("id").text(RP);
+            w.int(3).map(1).text("id").bytes(b"cfo");
+            w.int(4).array(1).map(2).text("alg").int(ML_DSA_87.into()).text("type").text("public-key");
+            w.int(6).map(1).text("purser-approval").bool(true);
+            w.int(8).bytes(&auth);
+        });
+        assert_eq!((s, a.len()), (ERR_UNSUPPORTED_ALGORITHM, 0));
+        assert_eq!(world.borrow().screens.len(), screens, "nothing asked of the person");
+        // ML-DSA-65 is made and signs both legs as on any target.
+        let (hw, pq) = (make(dev, world, ES256), make(dev, world, ML_DSA_65));
+        let cdj = client_data(&approval_challenge(&terms_sha256(TERMS.as_bytes())));
+        press(world, READ);
+        let (s, a) = approve(dev, &hw, &pq, What::Terms(TERMS), &cdj, true);
+        assert_eq!(s, OK);
+        let (_, (ad2, sig2)) = legs(&a);
+        let mut m = ad2.clone();
+        m.extend_from_slice(&Sha256::digest(cdj.as_bytes()));
+        assert!(mldsa::verify(ML_DSA_65, &pq.pk, &m, &sig2).is_ok());
+    });
+}
+
 #[test]
 fn display_snapshots() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/snapshots");

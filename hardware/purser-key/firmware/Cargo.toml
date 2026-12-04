@@ -3,6 +3,8 @@
 [workspace]
 resolver = "2"
 members = ["purser-key-core", "purser-key-app", "purser-key-emulator"]
+# Built inside other workspaces (the Solo 2 runner) or alone (the probes).
+exclude = ["targets", "size-probe", "stack-probe"]
 
 [workspace.package]
 edition = "2021"
@@ -21,9 +23,11 @@ zeroize = { version = "=1.9.2", default-features = false }
 libcrux-ml-dsa = { version = "=0.0.12", default-features = false, features = ["mldsa65", "mldsa87"] }
 embedded-graphics = { version = "=0.8.2", default-features = false }
 # Trussed: only the mechanisms the Purser Key uses (P-256, SHA-256, the TRNG), so no client call can wrap or export
-# a key (no chacha8-poly1305, no AES, no HMAC mechanisms).
-trussed-core = { version = "=0.2.3", default-features = false, features = ["crypto-client", "counter-client", "filesystem-client", "p256", "sha256", "trng", "serde-extensions"] }
-trussed = { version = "=0.2.1", default-features = false, features = ["crypto-client", "counter-client", "filesystem-client", "p256", "sha256", "trng", "serde-extensions"] }
+# a key (no chacha8-poly1305, no AES, no HMAC mechanisms). The one exception to exact pins: any 0.2, because the
+# Solo 2 runner (targets/solo2) builds the app against SoloKeys' Trussed fork (trussed 0.2.0, trussed-core 0.2.2);
+# Cargo.lock still fixes 0.2.1 and 0.2.3 here.
+trussed-core = { version = "0.2", default-features = false, features = ["crypto-client", "counter-client", "filesystem-client", "p256", "sha256", "trng", "serde-extensions"] }
+trussed = { version = "0.2", default-features = false, features = ["crypto-client", "counter-client", "filesystem-client", "p256", "sha256", "trng", "serde-extensions"] }
 serde = { version = "1", default-features = false, features = ["derive"] }
 
 [profile.release]

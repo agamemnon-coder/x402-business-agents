@@ -127,6 +127,8 @@ and the core's unit tests. TypeScript: [test/purser-key-emulator.test.ts](../../
 | Both legs verify, independently | `signs_both_legs_over_exactly_the_terms_it_shows` (ES256 with RustCrypto p256, ML-DSA-65 and -87 with libcrux; flags UP, UV, ED; `purser-uv: "pin"`) | the bind and approve go through Purser's own verifiers and the execution guard |
 | The device binds only its own two keys | `binds_its_own_two_keys_as_purser_expects` | `finishPqLeg` accepts the binding |
 | What the screen shows | `display_snapshots`: three PNGs compared byte for byte | - |
+| A board that cannot hold ML-DSA-87 neither offers nor makes it | `a_board_without_ml_dsa_87_neither_offers_nor_makes_it` (getInfo lists -49 and -7; asking only for -50 is refused before any press; ML-DSA-65 signs both legs); core `without_the_feature_ml_dsa_87_signs_nothing` | `labels the Purser Key's development devices` (their AAGUIDs held to purser-uv) |
+| The low-stack signer signs the same bytes and keeps no secret | core `the_low_stack_path_signs_the_same_bytes_and_keeps_no_secret` (same signature as `sign`, from a dirty output buffer; the expanded key wiped; one bit changed refused) | - |
 
 The ML-DSA-87 leg was also cross-checked against `@noble/post-quantum`, Purser's verifier (`cross-check.mjs`).
 
@@ -140,9 +142,71 @@ Recorded in [measurements.json](../../hardware/purser-key/firmware/measurements.
 | ML-DSA-87 sign | 344 KiB of stack (352,256 bytes), 0 heap | as above |
 | Check the terms and draw the screen | 8 KiB of stack (the measurement's floor), 0 heap | as above |
 | Flash of check, render, both messages and ML-DSA-65/87 signing | **206,064** bytes of `.text`, 15,128 of `.rodata` (fonts) | Cortex-M33 (`thumbv8m.main-none-eabihf`), opt-level s, LTO: `size-probe/` |
-| The emulator binary | 1,250,160 bytes (text 1,007,166) | Host x86_64, release, with std, Trussed and littlefs |
+| ML-DSA-65 sign on a Cortex-M33 | 245,212 bytes of stack; 220,516 through libcrux's `_mut` variants (`mldsa::sign_with`); **112,780** with libcrux built at opt-level 3 | QEMU `mps2-an505`, stack painted: `stack-probe/` |
+| ML-DSA-87 sign on a Cortex-M33 | 255,340 (`sign_with`); 164,076 at opt-level 3 | as above |
+| Check the terms and draw the TFT screen on a Cortex-M33 | 11,728 bytes of stack | as above |
+| The emulator binary | 1,265,248 bytes (text 1,022,086) | Host x86_64, release, with std, Trussed and littlefs |
 
-Stack on the host is not stack on an Xtensa or a Cortex-M core: the next step measures on the board.
+Stack on the host is not stack on a Cortex-M core, and an emulated core is not a board: QEMU paints the stack
+faithfully but gives no time or power. libcrux's locals are what LLVM overlaps or not, so the optimisation level of
+that one crate halves the signer's stack (and adds about 90 KB of flash). Nothing here is from an Xtensa core.
+
+## Two development devices
+
+The firmware is ported to two devices the owner has or is buying. Each reports its own AAGUID, labelled by Purser
+(src/passkey/pqLeg.ts) and listed in `PURSER_PQ_AAGUIDS`, so its legs must say how they verified and count only where
+the company allows a PIN; each is self-asserted (attestation "none"). Neither is a product: both are for test money.
+
+| | M5Stack Cardputer (ESP32-S3) | SoloKeys Solo 2 Hacker (LPC55S69) |
+|---|---|---|
+| AAGUID, label | `6b025f82-4b65-42c3-9780-775578eaf1e6`, "Purser Key (Cardputer, dev kit)" | `b7e32be4-9f7b-4120-affa-7eb8bafd3f2a`, "Purser Key (Solo 2 Hacker, dev)" |
+| Screen | 240 × 135 TFT: what you see is what you sign | **none**: the host shows the terms |
+| Confirm | a key held 1.5 s, PIN on the keyboard | the touch button, ≥ 1.5 s after the request |
+| Keys at rest | encrypted flash, no secure element | Trussed keystore in PRINCE-encrypted internal flash, no secure element |
+| Status, 4 December 2026 | **not built**: the toolchain download was blocked | **builds** (470,448-byte image), not run on a key |
+
+### Solo 2 Hacker
+
+The Purser authenticator as one more app of the Solo 2 firmware, on CTAPHID vendor command `0x50` beside the admin
+app, with the Purser ML-DSA backend in Solo's Trussed dispatch: [targets/solo2](../../hardware/purser-key/firmware/targets/solo2/README.md)
+(a patch against solokeys/solo2 `45311f0`, a build script, the owner's flash steps and test checklist).
+
+**What it protects against**: everything the device checks before it signs holds as on the emulator (canonical and
+showable terms, the challenge of exactly these terms, origin, RP, PIN with 8 tries, counters stored before use, no
+signing blind, a real touch: a Purser build with `no-buttons` does not compile); its keys are made and kept by
+Trussed in the LPC55S69's PRINCE-encrypted flash, and never leave it; malware on the computer cannot sign without the
+touch, nor have Purser accept a signature for a proposal it is not.
+
+**What it does not**: it has no screen, so **"what you see is what you sign" is lost**: malware on the computer can
+show the expected payee and have the key sign another pending proposal's terms. No secure element, no attestation,
+libcrux not masked against side channels, and a Hacker is unlocked: whoever holds it can flash firmware that reads
+its storage unless it is sealed (irreversible). A development key, never a CFO's.
+
+**RAM**: ML-DSA-65 fits the 272 KiB only after two changes, with a thin margin: libcrux at opt-level 3 (signing
+220,516 → 112,780 bytes of stack on a Cortex-M33) and a build of only the admin and Purser apps (static RAM 86,484
+bytes, leaving 192,044). The approval's worst chain by static analysis of the image is 180,608 bytes, 11,436 to
+spare before interrupts; a USB interrupt fits, a whole CTAPHID message or the NFC interrupt arriving during the
+signature would not (a HardFault: no signature, no corruption, as the image links with flip-link). ML-DSA-87 (164 KB
+to sign) does not fit, so this build makes ES256 and ML-DSA-65 keys only (`Config::algorithms`). To be measured on
+the EVK before the Hacker is flashed (checklist step 3). Flash: 470,448 of 524,288 bytes.
+
+### M5Stack Cardputer
+
+**Not built.** `espup` (0.19.0, from crates.io) could not install the Xtensa Rust toolchain: its version query,
+`GET https://api.github.com/repos/esp-rs/rust-build/releases?page=1&per_page=100`, was refused by this environment's
+proxy with 403 ("GitHub access to this repository is not enabled for this session"), which espup reports as a GitHub
+rate limit. The port stops there until that host is reachable (or the toolchain is installed on the owner's machine).
+What is ready for it: the core's 240 × 135 TFT layout and snapshot, the low-stack signer (`mldsa::sign_with`), the
+algorithm list per board, the AAGUID, and the Cortex-M33 figures above, which suggest ML-DSA-65 fits the ESP32-S3's
+SRAM; an Xtensa core (windowed registers) will differ and must be measured on the board.
+
+Its security setup, for when it is built (**each eFuse step is irreversible**; on a board you will keep): ESP32-S3
+secure boot v2 (RSA-PSS, the key digest burned into eFuse) and flash encryption in **release** mode (a key generated
+on the chip, readable by nothing; ROM download mode then disabled or secure), with JTAG disabled. That protects the
+keys at rest against someone who reads or swaps the flash chip and against unsigned firmware; it does **not**
+protect against fault injection or side channels on the ESP32-S3 itself (published glitch attacks recover the flash
+encryption key from earlier ESP32 parts), against a compromised signing key, or the way a secure element would (no
+PIN counter in hardware, no attestation key). Until then, a Cardputer is a development kit for test money.
 
 ## Toward the first hardware prototype (M5Stack Cardputer)
 
@@ -155,16 +219,15 @@ the emulator. Nothing is built for it yet; the choices above are made not to blo
   240 × 135 TFT is already a target, with its own snapshot (`approval-tft.png`). On the TFT, a colour-converting
   adapter maps ink to black and paper to white.
 - **RAM**: the ESP32-S3 has 512 KB of SRAM and no PSRAM on this budget. ML-DSA-65 signing measured 292 KiB of stack on
-  the host, so it fits with little to spare; ML-DSA-87 (344 KiB) is tighter. If the board's measurement is too high,
-  libcrux's `generate_key_pair_mut` and the `_mut` signing variants write into caller buffers, and the expanded key can
-  live in a static buffer instead of the stack.
+  the host and 220,516 bytes on an emulated Cortex-M33 through `mldsa::sign_with` (libcrux's `_mut` variants, the
+  expanded keys in a static `Scratch`), 112,780 with libcrux at opt-level 3; an Xtensa core is still to be measured.
 - **libcrux-ml-dsa features**: the crate is `no_std` itself. Its `std` feature only adds `tls_codec` serialisation with
   `std::io` (with `codec`); `simd128` (NEON) and `simd256` (AVX2) are CPU-specific, not std, and do not apply to
   Xtensa. The firmware uses `default-features = false` with `mldsa65` and `mldsa87`: the portable code.
 - **What is not portable as is**: Trussed's P-256 mechanism goes through `p256-cortex-m4` (Cortex-M assembly, with a
   RustCrypto fallback elsewhere), and littlefs2 compiles C. The core is unaffected; the app crate builds for Cortex-M
-  (checked for `thumbv8m.main-none-eabihf` and `thumbv7em-none-eabihf`); the backend needs `arm-none-eabi-gcc`, which
-  is not installed here, so its cross-build is not checked.
+  (checked for `thumbv8m.main-none-eabihf` and `thumbv7em-none-eabihf`); the backend, with Trussed and littlefs, is
+  built for a Cortex-M33 inside the Solo 2 firmware (`thumbv8m.main-none-eabi`, targets/solo2).
 
 ## What only hardware can give
 
