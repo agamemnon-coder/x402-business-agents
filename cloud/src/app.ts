@@ -84,6 +84,8 @@ import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
 import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
 import { billsCsv, connectionsCatalogue, CSV_FORMATS, type CsvFormat, eventsOf, journalsCsv, statusesBefore } from "./connections.js";
+import { centrePosture } from "./securityCentre.js";
+import { runtimeSignals, SIGNAL_HOURS_MAX } from "./securitySignals.js";
 /** Anonymous discovery calls to /mcp (tools/list, ping, server/discover) per address per minute. */
 const MCP_PUBLIC_PER_MINUTE = 60;
 
@@ -341,6 +343,17 @@ function providerOf(c: Ctx): OAuthProviderName {
 /** A signed-in owner, for connecting or disconnecting an account (never a key: a key cannot consent for the company). */
 function ownerSession(c: Ctx): void {
   if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner connects or disconnects the company's accounts");
+}
+/** Purser Security's command centre and its signals (./securityCentre.ts): a signed-in owner of this company only. */
+function securityOwner(c: Ctx): void {
+  if (c.caller!.kind !== "session" || c.caller!.role !== "owner" || c.caller!.via) throw new AuthError(403, "only a signed-in owner opens Purser Security's command centre");
+}
+/** The signals' window in hours (?hours=, 1 to a week; 24 by default). */
+function signalHours(c: Ctx): number {
+  const v = c.url.searchParams.get("hours");
+  if (v === null) return 24;
+  if (!/^\d{1,3}$/.test(v) || Number(v) < 1 || Number(v) > SIGNAL_HOURS_MAX) throw new BadRequest(`hours must be a whole number from 1 to ${SIGNAL_HOURS_MAX}`);
+  return Number(v);
 }
 /** A signed-in owner only: not a key, not another role. */
 function ownerOnly(c: Ctx): void {
@@ -1093,6 +1106,14 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/security/events", summary: "What happened to the company's access: owner recoveries, staged exports and their downloads (newest last).", need: "admin", run: async (c) => {
     const rows = await db(c).select<{ id: string; at: string; kind: string; actor: string; detail_json: string }>("security_events", {}, { order: ["at", "id"] });
     return json(200, { items: rows.map((r) => ({ id: r.id, at: r.at, kind: r.kind, actor: r.actor, detail: JSON.parse(r.detail_json) as unknown })) });
+  } },
+  { method: "GET", path: "/v1/security/posture", summary: "Purser Security's command centre: each defence layer's score and status under one rule (src/sentinel/layers.ts), the open findings with their evidence and the person who approves each proposal, the post-quantum coverage of the CBOM and Purser Sentinel's latest briefing, as recorded in the repository (security/record/), with this company's runtime layer scored now from its own signals (?hours=, 24 by default, at most 168). A signed-in owner only; never another company's signals; it changes nothing.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    return json(200, centrePosture(await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c))));
+  } },
+  { method: "GET", path: "/v1/security/signals", summary: "This company's runtime signals for Purser Security, as purser.runtime-signals/v1 (src/sentinel/runtime.ts): failed passkey attempts, canary trips, structuring holds, webhook signatures that failed, rate-limit hits and integrity alarms in the window (?hours=, 24 by default, at most 168): counts, the busiest hour, the last time, the newest events by kind and time. An aggregate: no address, person or detail. A signed-in owner only; npm run purser-security -- --signals <file> reads it.", need: "admin", run: async (c) => {
+    securityOwner(c);
+    return json(200, await runtimeSignals(c.env.sql, db(c), c.caller!.tenantId, c.now, signalHours(c)));
   } },
   { method: "GET", path: "/v1/keys", summary: "The company's API keys (never their secrets); paginated (limit, cursor).", need: "admin", run: async (c) => json(200, await paged<Record<string, unknown>>(db(c), "api_keys", "id", {}, c.url.searchParams, withoutSecret)) },
   { method: "POST", path: "/v1/keys", summary: "A new API key; returned once.", need: "admin", run: async (c) => {

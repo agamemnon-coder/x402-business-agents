@@ -1,0 +1,24 @@
+{
+  "results": [
+    {
+      "source": { "path": "package-lock.json", "type": "lockfile" },
+      "packages": [
+        {
+          "package": { "name": "left-pad-fixture", "version": "1.0.0", "ecosystem": "npm" },
+          "vulnerabilities": [{ "id": "GHSA-fixt-ure0-0001" }],
+          "groups": [{ "ids": ["GHSA-fixt-ure0-0001"], "max_severity": "9.8" }]
+        },
+        {
+          "package": { "name": "waived-fixture", "version": "2.0.0", "ecosystem": "npm" },
+          "vulnerabilities": [{ "id": "GHSA-fixt-ure0-0002" }]
+        },
+        {
+          "package": { "name": "medium-fixture", "version": "3.1.0", "ecosystem": "npm" },
+          "vulnerabilities": [{ "id": "GHSA-fixt-ure0-0003" }],
+          "groups": [{ "ids": ["GHSA-fixt-ure0-0003"], "max_severity": "5.3" }]
+        },
+        { "package": { "name": "clean-fixture", "version": "4.0.0", "ecosystem": "npm" } }
+      ]
+    }
+  ]
+}

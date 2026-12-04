@@ -200,6 +200,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/mail/{id}/done": "markMailDone",
   "GET /v1/audit/checkpoint-keys": "listCheckpointKeys",
   "GET /v1/security/events": "listSecurityEvents",
+  "GET /v1/security/posture": "getSecurityPosture",
+  "GET /v1/security/signals": "getSecuritySignals",
   "GET /v1/keys": "listApiKeys",
   "POST /v1/keys": "createApiKey",
   "DELETE /v1/keys/{id}": "revokeApiKey",

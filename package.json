@@ -211,6 +211,7 @@
     "frost": "tsx src/cli/frost.ts",
     "notary": "tsx src/cli/notary.ts",
     "crypto-steward": "tsx src/cli/cryptoSteward.ts",
+    "purser-security": "tsx src/cli/purserSecurity.ts",
     "submission": "tsx src/cli/submission.ts",
     "social-preview": "tsx src/cli/socialPreview.ts",
     "visuals": "tsx src/cli/visuals.ts",

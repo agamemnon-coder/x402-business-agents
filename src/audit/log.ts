@@ -18,7 +18,9 @@ export type Actor =
   // The runner's command line, run by a person on the company's own machine (npm run camt053).
   | "cli"
   // The Crypto Steward (src/crypto/steward/): its proposals and its optional briefing; it holds no key and changes nothing.
-  | "crypto-steward";
+  | "crypto-steward"
+  // Purser Sentinel's analyst (src/sentinel/briefing.ts): its optional briefing only; it holds no key and changes nothing.
+  | "purser-sentinel";
 export const GENESIS = "0".repeat(64);
 
 /** A stored row, as in the table and in audit.jsonl. */

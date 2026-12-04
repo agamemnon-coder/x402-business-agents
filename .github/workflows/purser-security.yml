@@ -1,0 +1,121 @@
+# Purser Security's scheduled run (4 December 2026; security/README.md, "Scheduled runs"). Purser Sentinel
+# (npm run purser-security, src/sentinel/) reads the repository's committed records, places every finding in its
+# defence layer and scores each layer by one rule. It holds no key, approves, pays and changes nothing.
+#   sensors: every night, deterministic, no key. Runs the quantum-margin and randomness guards (their vitest report is
+#            one of the sensors' inputs), computes the report for today, sends its findings to GitHub code scanning as
+#            SARIF (category purser-security), which only people with write access read, and then fails loudly on a
+#            critical finding the committed record (security/record/purser-security.json) does not have. The log and
+#            the summary carry counts only: never a finding's words. The findings come from the commit's own public
+#            records (anyone with the repository computes the same), no company's runtime signal and no transcript.
+#            This job alone writes security events, and it holds no secret (as ci.yml's Semgrep job).
+#   brief:   Mondays (and by hand), the analyst: claude-opus-5-5 through the repository's agent loop, over the same
+#            findings stripped of anything key-shaped, with one tool that changes nothing, at most 0.50 USD a run. Its
+#            job holds the model key (KIT11_ANTHROPIC_API_KEY, the one secret this workflow uses, in that step alone)
+#            and only read access. With no sealing key allowed here, its briefing's words leave the job nowhere: an
+#            artifact is readable by anyone who can read the repository, so the log shows counts only. The owner reads
+#            the briefing with npm run purser-security -- --brief (or --record --brief, for the command centre).
+#            Without the key it says so and passes, and nothing is spent.
+# Egress is blocked in both jobs but for the hosts each lists (GitHub, Node's download, npm; the Anthropic API for the
+# brief alone). GitHub Actions' results storage is allowed by Harden-Runner itself.
+name: purser-security
+on:
+  schedule:
+    - cron: "17 2 * * *" # nightly, 02:17 UTC: the deterministic sensors
+    - cron: "47 5 * * 1" # Mondays, 05:47 UTC: the sensors and the analyst's briefing
+  workflow_dispatch:
+    inputs:
+      brief:
+        description: "Also ask the analyst for a briefing (spends at most 0.50 USD)"
+        required: false
+        default: false
+        type: boolean
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  sensors:
+    name: sensors, findings to code scanning
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # upload the SARIF to code scanning (people with write access read it; nothing public)
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout, setup-node's download, the SARIF upload), Node's download and npm (npm ci).
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci
+      - name: The quantum-margin and randomness guards (their report is a sensor's input; a failure is its finding)
+        run: |
+          mkdir -p "$RUNNER_TEMP/ps"
+          npx vitest run test/quantum-margin.test.ts test/randomness.test.ts --reporter=json --outputFile="$RUNNER_TEMP/ps/guards.json" > /dev/null || true
+      - name: Purser Sentinel, today's report as SARIF (counts only in the log)
+        run: npm run --silent purser-security -- --quiet --guards "$RUNNER_TEMP/ps/guards.json" --sarif "$RUNNER_TEMP/ps/purser-security.sarif" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload to code scanning (people with write access read it; nothing public)
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/ps/purser-security.sarif
+          category: purser-security
+      - name: Fail loudly on a critical finding the committed record does not have (a count; the finding is in code scanning)
+        run: npm run --silent purser-security -- --quiet --guards "$RUNNER_TEMP/ps/guards.json" --fail-on-new-critical > /dev/null
+
+  brief:
+    name: the analyst's briefing
+    if: github.event.schedule == '47 5 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.brief)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      HAS_KEY: ${{ secrets.KIT11_ANTHROPIC_API_KEY != '' }}
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout, setup-node's download), Node's download, npm (npm ci), the Anthropic API (the briefing).
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+            api.anthropic.com:443
+      - name: No key yet
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::KIT11_ANTHROPIC_API_KEY is not set as a repository secret, so the analyst's briefing is skipped and nothing is spent; the nightly sensors run without it (security/README.md)."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_KEY == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: env.HAS_KEY == 'true'
+        with:
+          node-version-file: .nvmrc
+      - if: env.HAS_KEY == 'true'
+        run: npm ci
+      - name: The briefing (its words stay in the job; the summary gets its counts)
+        if: env.HAS_KEY == 'true'
+        env:
+          KIT11_ANTHROPIC_API_KEY: ${{ secrets.KIT11_ANTHROPIC_API_KEY }}
+          KIT11_DB: ${{ runner.temp }}/purser-security-brief.db
+        run: npm run --silent purser-security -- --quiet --brief >> "$GITHUB_STEP_SUMMARY"
