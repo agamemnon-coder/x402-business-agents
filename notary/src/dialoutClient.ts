@@ -3,16 +3,18 @@
 // the same decision code the HTTP server runs). It opens no listening socket. After a drop it dials again, with a
 // growing pause (1 s doubling to 60 s, with jitter), and the pause starts over after a link that authenticated.
 
-import { connect, type TLSSocket } from "node:tls";
+import { connect, type PeerCertificate, type TLSSocket } from "node:tls";
 import type { Answer, Log } from "./http.js";
 import type { NotaryKeys } from "./keys.js";
 import { frame, FrameReader, Handshake, EXPORTER_LABEL, LinkRefusal, parseFrame, pingSchema, reqSchema, RequestIds, TLS_OPTIONS } from "./dialout.js";
+import { certDer, certPem, certSha256 } from "./selfCert.js";
 
 export interface LinkStatus { state: "connecting" | "authenticated" | "down"; since: string; hub_key_id: string; last_error?: string; served: number }
 
 export interface LinkClientOptions {
   keys: NotaryKeys;
-  hub: { host: string; port: number; keySha256: string };
+  /** keySha256: the hub's hybrid key (dialout.ts keySha256); cert: the hub's TLS certificate (PEM), pinned. */
+  hub: { host: string; port: number; keySha256: string; cert: string };
   /** The notary's own request handler (http.ts `handler`). */
   handle: (method: string, path: string, body: string | null, client: string) => Answer;
   log: Log;
@@ -32,6 +34,9 @@ export function startLinkClient(o: LinkClientOptions): LinkClient {
   const { minMs, maxMs } = o.backoff ?? { minMs: 1_000, maxMs: 60_000 };
   const pingMs = o.pingMs ?? 25_000, idleMs = o.idleMs ?? 75_000, handshakeMs = o.handshakeMs ?? 15_000;
   const hubKeyId = o.hub.keySha256.slice(0, 16);
+  const pinnedDer = certDer(o.hub.cert);
+  if (pinnedDer.length < 64) throw new Error("the hub's pinned TLS certificate is not a certificate");
+  const pinnedPem = certPem(pinnedDer), pinnedSha = certSha256(pinnedDer);
   let status: LinkStatus = { state: "connecting", since: now().toISOString(), hub_key_id: hubKeyId, served: 0 };
   const set = (s: Partial<LinkStatus>) => { status = { ...status, ...s }; o.onStatus?.(status); };
   let stopped = false;
@@ -45,7 +50,13 @@ export function startLinkClient(o: LinkClientOptions): LinkClient {
     let authed = false;
     let pinger: NodeJS.Timeout | undefined;
     let idle: NodeJS.Timeout | undefined;
-    const s = connect({ host: o.hub.host, port: o.hub.port, ...TLS_OPTIONS, rejectUnauthorized: false, checkServerIdentity: () => undefined });
+    // Certificate validation stays on: the pinned certificate is the only trust anchor (ca), and the one presented must
+    // be exactly it (its SHA-256). The hub's address is an IP literal its certificate does not name, so the name check
+    // is this comparison. A man in the middle with another certificate fails the TLS handshake, before any frame.
+    const s = connect({
+      host: o.hub.host, port: o.hub.port, ...TLS_OPTIONS, rejectUnauthorized: true, ca: [pinnedPem],
+      checkServerIdentity: (_host: string, cert: PeerCertificate) => (cert.raw && certSha256(cert.raw) === pinnedSha ? undefined : new Error("not the pinned hub certificate")),
+    });
     socket = s;
     const fail = (code: string, why: string) => {
       o.log({ ts: now().toISOString(), level: "warn", event: "link.closed", code, reason: why.slice(0, 200), hub_key_id: hubKeyId });

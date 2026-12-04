@@ -23,6 +23,8 @@ export interface LinkHubOptions {
   handshakeMs?: number;
   requestMs?: number;
   idleMs?: number;
+  /** The TLS certificate and key to serve (selfCert.ts linkCert, which N2 pins); absent: an ephemeral one. */
+  tls?: { key: string; cert: string };
 }
 
 interface Live { socket: TLSSocket; next: number; pending: Map<number, { resolve: (a: Answer) => void; timer: NodeJS.Timeout }> }
@@ -31,6 +33,8 @@ export interface LinkHub {
   relay(peer: string, method: string, path: string, body: string | null, client: string): Promise<Answer>;
   connected(peer: string): boolean;
   port(): number;
+  /** The TLS certificate this hub serves (PEM): what a notary pins (HUB_CERT). */
+  cert(): string;
   close(): Promise<void>;
 }
 
@@ -46,7 +50,7 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
   const live = new Map<string, Live>();
   let unauthenticated = 0;
   const log = (level: string, event: string, extra: Record<string, unknown>) => o.log({ ts: now().toISOString(), level, event, ...extra });
-  const { key, cert } = ephemeralCert("purser-notary-link-hub");
+  const { key, cert } = o.tls ?? ephemeralCert("purser-notary-link-hub");
 
   const server = createServer({ key, cert, ...TLS_OPTIONS, requestCert: false }, (s) => {
     if (unauthenticated >= 8) { s.destroy(); return; }
@@ -114,6 +118,7 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
 
   const hub: LinkHub = {
     connected: (p) => live.has(p),
+    cert: () => cert,
     port: () => {
       const a = server.address();
       return typeof a === "object" && a ? a.port : 0;

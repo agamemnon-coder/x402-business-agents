@@ -6,10 +6,12 @@
 // Layers, from the bottom:
 //   1. TLS 1.3 only, with X25519MLKEM768 as the ONLY key exchange group both ends offer (a classical-only peer fails
 //      the handshake): the confidentiality of everything on the link is hybrid post-quantum.
-//   2. TLS certificates are ephemeral and NOT trusted. Each end proves who it is with its pinned hybrid notary key
-//      (Ed25519 + ML-DSA-65, the keys of notary/src/keys.ts) by signing the transcript below, which binds the TLS
-//      session's exporter value (RFC 8446 7.5): a man in the middle has two TLS sessions with two exporter values, and
-//      cannot sign for either end. A forger must break Ed25519 AND ML-DSA-65.
+//   2. The hub's TLS certificate is pinned (since 4 Dec): the hub keeps one (selfCert.ts linkCert) and the notary trusts
+//      only it (HUB_CERT in notary-link.conf), with certificate validation on, so another certificate fails the TLS
+//      handshake. Above that, each end proves who it is with its pinned hybrid notary key (Ed25519 + ML-DSA-65, the keys
+//      of notary/src/keys.ts) by signing the transcript below, which binds the TLS session's exporter value (RFC 8446
+//      7.5): a man in the middle has two TLS sessions with two exporter values, and cannot sign for either end. A forger
+//      must break Ed25519 AND ML-DSA-65.
 //   3. Frames: a 4-byte big-endian length, then UTF-8 JSON, at most MAX_FRAME bytes, parsed with zod (strict) before
 //      anything reads them: what comes over the link is data, never an instruction to run anything.
 //

@@ -3,7 +3,7 @@
 // the refusals: a wrong peer key (both directions), a classical-only TLS peer, a replayed handshake and a replayed
 // request id, frames before the handshake; and that a reconnect after a drop works and that N2 binds no socket.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ import { startLinkClient, type LinkStatus } from "../notary/src/dialoutClient.js
 import { parsePeers, startLinkHub, type LinkHub } from "../notary/src/dialoutHub.js";
 import { parseLinkConf } from "../notary/src/n2.js";
 import { NotaryStore } from "../notary/src/store.js";
-import { ephemeralCert } from "../notary/src/selfCert.js";
+import { certDer, certSha256, ephemeralCert, linkCert, LINK_CERT_FILE, LINK_KEY_FILE } from "../notary/src/selfCert.js";
 
 const ROOT = process.cwd();
 const dirs: string[] = [];
@@ -35,14 +35,17 @@ const until = async (cond: () => boolean, ms = 10_000) => {
   while (!cond()) { if (Date.now() > end) throw new Error("timed out"); await new Promise((r) => setTimeout(r, 20)); }
 };
 
+/** TLS options that trust only this certificate, and check the one presented is exactly it (as N2's client does). */
+const pinnedTo = (pem: string) => ({ rejectUnauthorized: true, ca: [pem], checkServerIdentity: (_h: string, c: { raw?: Buffer }) => (c.raw && certSha256(c.raw) === certSha256(certDer(pem)) ? undefined : new Error("not the pinned certificate")) });
+
 /** N2: its own key pair and store, the real handler, dialing the hub. */
-function n2(k: NotaryKeys, hubPort: number, hubKey: string, o: { minMs?: number } = {}) {
+function n2(k: NotaryKeys, hubPort: number, hubKey: string, hubCert: string, o: { minMs?: number } = {}) {
   const dir = tmp();
   const handle = handler({ keys: k, store: new NotaryStore(dir), now: () => new Date(), enrolDelayMs: 0 }, { log: quiet });
   const seen: LinkStatus[] = [];
   const served: string[] = [];
   const c = startLinkClient({
-    keys: k, hub: { host: "127.0.0.1", port: hubPort, keySha256: hubKey }, log: quiet,
+    keys: k, hub: { host: "127.0.0.1", port: hubPort, keySha256: hubKey, cert: hubCert }, log: quiet,
     handle: (m, p, b, cl) => { served.push(`${m} ${p}`); return handle(m, p, b, cl); },
     backoff: { minMs: o.minMs ?? 50, maxMs: 200 }, onStatus: (s) => seen.push(s),
   });
@@ -51,7 +54,7 @@ function n2(k: NotaryKeys, hubPort: number, hubKey: string, o: { minMs?: number 
 }
 
 async function hub(k: NotaryKeys, peers: Record<string, string>): Promise<LinkHub> {
-  const h = await startLinkHub({ keys: k, listen: { host: "127.0.0.1", port: 0 }, peers, log: quiet });
+  const h = await startLinkHub({ keys: k, listen: { host: "127.0.0.1", port: 0 }, peers, log: quiet, tls: linkCert(tmp()) });
   closers.push(() => h.close());
   return h;
 }
@@ -60,7 +63,7 @@ describe("notary link: the happy path", () => {
   it("N2 dials, both ends authenticate, and N1's HTTP server relays /peer/n2/... to N2's own handler", async () => {
     const [kHub, kN2] = [keys(), keys()];
     const h = await hub(kHub, { n2: sha(kN2) });
-    const { c } = n2(kN2, h.port(), sha(kHub));
+    const { c } = n2(kN2, h.port(), sha(kHub), h.cert());
     await until(() => h.connected("n2") && c.status().state === "authenticated");
 
     // Through N1's HTTP face, as Purser's runner and the go-live status check call it.
@@ -96,7 +99,7 @@ describe("notary link: refusals", () => {
   it("N2 refuses a hub whose key is not the pinned one, and answers nothing there", async () => {
     const [kHub, kOther, kN2] = [keys(), keys(), keys()];
     const h = await hub(kOther, { n2: sha(kN2) });
-    const { seen, served } = n2(kN2, h.port(), sha(kHub));
+    const { seen, served } = n2(kN2, h.port(), sha(kHub), h.cert());
     await until(() => seen.some((s) => /wrong_peer_key/.test(s.last_error ?? "")));
     expect(seen.some((s) => s.state === "authenticated")).toBe(false);
     expect(h.connected("n2")).toBe(false);
@@ -104,10 +107,49 @@ describe("notary link: refusals", () => {
     expect((await h.relay("n2", "GET", "/healthz", null, "t")).status).toBe(503);
   }, 30_000);
 
+  // Code review of 4 Dec (code scanning on #555): N2 no longer turns certificate validation off. It trusts only the
+  // hub's pinned certificate, so a man in the middle with any other certificate is refused at TLS, before any frame.
+  it("N2 refuses a hub that presents another TLS certificate than the pinned one, even with the right hub key", async () => {
+    const [kHub, kN2] = [keys(), keys()];
+    const h = await hub(kHub, { n2: sha(kN2) });
+    const other = ephemeralCert("purser-notary-link-hub").cert;
+    expect(certSha256(certDer(other))).not.toBe(certSha256(certDer(h.cert())));
+    const { seen, served } = n2(kN2, h.port(), sha(kHub), other);
+    await until(() => seen.filter((s) => s.state === "down").length >= 2);
+    expect(seen.some((s) => s.state === "authenticated")).toBe(false);
+    expect(seen.some((s) => /^tls: /.test(s.last_error ?? ""))).toBe(true);
+    expect(h.connected("n2")).toBe(false);
+    expect(served).toEqual([]);
+    // And a client pinned to the hub's own certificate gets through TLS (the hybrid handshake then decides).
+    const ok = await new Promise<string>((resolve) => {
+      const t = connect({ host: "127.0.0.1", port: h.port(), ...TLS_OPTIONS, ...pinnedTo(h.cert()) });
+      t.on("secureConnect", () => { t.destroy(); resolve("tls ok"); });
+      t.on("error", (e) => resolve(e.message));
+    });
+    expect(ok).toBe("tls ok");
+    const refused = await new Promise<string>((resolve) => {
+      const t = connect({ host: "127.0.0.1", port: h.port(), ...TLS_OPTIONS, ...pinnedTo(other) });
+      t.on("secureConnect", () => { t.destroy(); resolve("tls ok"); });
+      t.on("error", (e) => resolve(e.message));
+    });
+    expect(refused).not.toBe("tls ok");
+  }, 30_000);
+
+  it("the hub keeps its TLS certificate across starts (what N2 pins), and never half a pair", () => {
+    const d = tmp();
+    const a = linkCert(d), b = linkCert(d);
+    expect(b).toEqual(a);
+    expect(statSync(join(d, LINK_KEY_FILE)).mode & 0o777).toBe(0o600);
+    rmSync(join(d, LINK_KEY_FILE));
+    expect(() => linkCert(d)).toThrow(/only one of/);
+    rmSync(join(d, LINK_CERT_FILE));
+    expect(certSha256(certDer(linkCert(d).cert))).not.toBe(certSha256(certDer(a.cert)));
+  });
+
   it("the hub refuses a notary that is not one of its pinned peers", async () => {
     const [kHub, kN2, kStranger] = [keys(), keys(), keys()];
     const h = await hub(kHub, { n2: sha(kN2) });
-    const { seen } = n2(kStranger, h.port(), sha(kHub));
+    const { seen } = n2(kStranger, h.port(), sha(kHub), h.cert());
     await until(() => seen.filter((s) => s.state === "down").length >= 2);
     expect(h.connected("n2")).toBe(false);
     expect(seen.some((s) => s.state === "authenticated")).toBe(false);
@@ -117,7 +159,7 @@ describe("notary link: refusals", () => {
     const [kHub, kN2] = [keys(), keys()];
     const h = await hub(kHub, { n2: sha(kN2) });
     const err = await new Promise<string>((resolve) => {
-      const s = connect({ host: "127.0.0.1", port: h.port(), minVersion: "TLSv1.3", ecdhCurve: "X25519", rejectUnauthorized: false });
+      const s = connect({ host: "127.0.0.1", port: h.port(), minVersion: "TLSv1.3", ecdhCurve: "X25519", ...pinnedTo(h.cert()) });
       s.on("secureConnect", () => { s.destroy(); resolve("connected"); });
       s.on("error", (e: NodeJS.ErrnoException) => resolve(e.code ?? e.message));
     });
@@ -194,13 +236,13 @@ describe("notary link: refusals", () => {
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     closers.push(() => new Promise<void>((r) => server.close(() => r())));
-    return { port: (server.address() as { port: number }).port, got, finished };
+    return { port: (server.address() as { port: number }).port, got, finished, cert };
   }
 
   it("N2 answers nothing that came before the handshake: a request sent instead of a hello ends the connection", async () => {
     const [kHub, kN2] = [keys(), keys()];
     const raw = await rawHub(kHub, kN2, async (s) => { s.write(frame({ t: "req", id: 1, method: "GET", path: "/healthz", body: null, client: "x" })); });
-    const { served, seen } = n2(kN2, raw.port, sha(kHub), { minMs: 60_000 });
+    const { served, seen } = n2(kN2, raw.port, sha(kHub), raw.cert, { minMs: 60_000 });
     await raw.finished;
     expect(served).toEqual([]);
     expect(raw.got.some((f) => (f as { t?: string }).t === "res")).toBe(false);
@@ -215,7 +257,7 @@ describe("notary link: refusals", () => {
       s.write(req);
       s.write(req);
     });
-    const { served, seen } = n2(kN2, raw.port, sha(kHub), { minMs: 60_000 });
+    const { served, seen } = n2(kN2, raw.port, sha(kHub), raw.cert, { minMs: 60_000 });
     await raw.finished;
     expect(served).toEqual(["GET /healthz"]);
     expect(raw.got.filter((f) => (f as { t?: string }).t === "res")).toHaveLength(1);
@@ -228,7 +270,7 @@ describe("notary link: refusals", () => {
       await authenticate();
       s.write(frame({ t: "req", id: 1, method: "GET", path: "/../../etc/shadow", body: null, client: "x" }));
     });
-    const { served } = n2(kN2, raw.port, sha(kHub), { minMs: 60_000 });
+    const { served } = n2(kN2, raw.port, sha(kHub), raw.cert, { minMs: 60_000 });
     await raw.finished;
     expect(served).toEqual([]);
   }, 30_000);
@@ -239,14 +281,15 @@ describe("notary link: a drop and a reconnect", () => {
     const [kHub, kN2] = [keys(), keys()];
     // A hub whose live connection the test can cut: the same hub, its socket destroyed through a second authenticated
     // link from the same key replacing it is not what a drop is, so close and restart the hub on the same port.
-    const first = await startLinkHub({ keys: kHub, listen: { host: "127.0.0.1", port: 0 }, peers: { n2: sha(kN2) }, log: quiet });
+    const tls = linkCert(tmp()); // the hub keeps its certificate across restarts, as N1 does (main.ts)
+    const first = await startLinkHub({ keys: kHub, listen: { host: "127.0.0.1", port: 0 }, peers: { n2: sha(kN2) }, log: quiet, tls });
     const port = first.port();
-    const { c, seen } = n2(kN2, port, sha(kHub));
+    const { c, seen } = n2(kN2, port, sha(kHub), first.cert());
     await until(() => first.connected("n2"));
     expect((await first.relay("n2", "GET", "/healthz", null, "t")).body.key_id).toBe(kN2.keyId);
     await first.close();
     await until(() => c.status().state !== "authenticated");
-    const second = await startLinkHub({ keys: kHub, listen: { host: "127.0.0.1", port }, peers: { n2: sha(kN2) }, log: quiet });
+    const second = await startLinkHub({ keys: kHub, listen: { host: "127.0.0.1", port }, peers: { n2: sha(kN2) }, log: quiet, tls });
     closers.push(() => second.close());
     await until(() => second.connected("n2"));
     expect((await second.relay("n2", "GET", "/healthz", null, "t")).body.key_id).toBe(kN2.keyId);
@@ -256,8 +299,13 @@ describe("notary link: a drop and a reconnect", () => {
 
 describe("N2's process and configuration", () => {
   it("reads notary-link.conf as data: an IP literal, a port, a 64-hex key hash, nothing else", () => {
-    const good = "# N1\nHUB_ADDRESS=203.0.113.10\nHUB_PORT=7443\nHUB_KEY_SHA256=" + "ab".repeat(32) + "\n";
-    expect(parseLinkConf(good)).toEqual({ host: "203.0.113.10", port: 7443, keySha256: "ab".repeat(32) });
+    const cert = ephemeralCert().cert, b64 = certDer(cert).toString("base64");
+    const good = "# N1\nHUB_ADDRESS=203.0.113.10\nHUB_PORT=7443\nHUB_KEY_SHA256=" + "ab".repeat(32) + "\nHUB_CERT=" + b64 + "\n";
+    expect(parseLinkConf(good)).toEqual({ host: "203.0.113.10", port: 7443, keySha256: "ab".repeat(32), cert });
+    // The hub's TLS certificate is required (pinned: the link never connects with certificate validation off).
+    expect(() => parseLinkConf(good.replace(/HUB_CERT=.*\n/, ""))).toThrow(/HUB_CERT must be/);
+    expect(() => parseLinkConf(good.replace(b64, b64.slice(0, 60)))).toThrow(/HUB_CERT/);
+    expect(() => parseLinkConf(good.replace(b64, "A".repeat(200)))).toThrow(/not a certificate/);
     expect(parseLinkConf(good.replace("203.0.113.10", "2001:db8::1")).host).toBe("2001:db8::1");
     expect(() => parseLinkConf(good.replace("203.0.113.10", "notary1.example"))).toThrow(/IPv4 or IPv6/);
     expect(() => parseLinkConf(`${good}HUB_ADDRESS=198.51.100.1\n`)).toThrow(/twice/);
@@ -279,7 +327,7 @@ describe("N2's process and configuration", () => {
     expect(spawnSync(process.execPath, ["--import", "tsx", join(ROOT, "notary/src/n2.ts"), "keys", keysDir], { encoding: "utf8" }).status).toBe(1);
     const h = await hub(kHub, { n2: pub.key_sha256 });
     const conf = join(tmp(), "notary-link.conf");
-    writeFileSync(conf, `HUB_ADDRESS=127.0.0.1\nHUB_PORT=${h.port()}\nHUB_KEY_SHA256=${sha(kHub)}\n`);
+    writeFileSync(conf, `HUB_ADDRESS=127.0.0.1\nHUB_PORT=${h.port()}\nHUB_KEY_SHA256=${sha(kHub)}\nHUB_CERT=${certDer(h.cert()).toString("base64")}\n`);
     const child = spawn(process.execPath, ["--import", "tsx", join(ROOT, "notary/src/n2.ts"), "run"], { env: { ...process.env, NOTARY_KEYS_DIR: keysDir, NOTARY_DATA_DIR: dataDir, NOTARY_DIALOUT_CONF: conf }, stdio: "ignore" });
     closers.push(() => { child.kill("SIGKILL"); });
     await until(() => h.connected("n2"), 20_000);

@@ -10,7 +10,9 @@
 //   NOTARY_KEYS_DIR            where the two key files are, if not in NOTARY_DATA_DIR
 //   NOTARY_DIALOUT_LISTEN         host:port: also be the hub of the notary link (notary/src/dialoutHub.ts), e.g. 0.0.0.0:7443,
 //                              for notaries that dial out (N2 on the ThinkPad); their routes appear under /peer/<name>/
-//   NOTARY_DIALOUT_PEERS          name=<SHA-256 of that notary's public keys>, comma-separated (required with the above)
+//   NOTARY_DIALOUT_PEERS          name=<SHA-256 of that notary's public keys>, comma-separated (required with the above);
+//                              the hub's TLS certificate is made once beside the keys (link-tls-*.pem) and printed at each
+//                              start (event "notary.link_tls_cert"): its hub_cert goes into each dialing notary's HUB_CERT
 //   NOTARY_LINK_PURSER_KEYS    Purser's public link keys, {ed25519, ml_dsa_65, key_id} (JSON; public): switches the
 //                              post-quantum link on (POST /v1/link; ./link.ts), with an X-Wing link key in the data volume
 //   NOTARY_LINK_REQUIRED       "1": the plaintext routes are refused; the notary answers Purser only over the link
@@ -24,6 +26,7 @@ import { defaultDataDir, loadOrCreateKeys, publicKeys } from "./keys.js";
 import { PartnerStore } from "./partner.js";
 import { keySha256 } from "./dialout.js";
 import { parsePeers, startLinkHub, type LinkHub } from "./dialoutHub.js";
+import { certDer, certSha256, linkCert } from "./selfCert.js";
 import { NotaryStore } from "./store.js";
 import { linkPublicKey, loadOrCreateLinkKey, parsePurserPin } from "./link.js";
 
@@ -51,7 +54,11 @@ let hub: LinkHub | undefined;
 if (env.NOTARY_DIALOUT_LISTEN) {
   const m = /^(.+):(\d{1,5})$/.exec(env.NOTARY_DIALOUT_LISTEN);
   if (!m) throw new Error("NOTARY_DIALOUT_LISTEN is host:port");
-  hub = await startLinkHub({ keys, listen: { host: m[1]!.replace(/^\[|\]$/g, ""), port: Number(m[2]) }, peers: parsePeers(env.NOTARY_DIALOUT_PEERS ?? ""), log });
+  // The hub's TLS certificate, kept beside the keys (made at the first start): each dialing notary pins it (HUB_CERT).
+  const tls = linkCert(env.NOTARY_KEYS_DIR ?? dir);
+  const der = certDer(tls.cert);
+  log({ ts: new Date().toISOString(), level: "info", event: "notary.link_tls_cert", cert_sha256: certSha256(der), hub_cert: der.toString("base64"), note: "HUB_CERT= in each dialing notary's notary-link.conf" });
+  hub = await startLinkHub({ keys, listen: { host: m[1]!.replace(/^\[|\]$/g, ""), port: Number(m[2]) }, peers: parsePeers(env.NOTARY_DIALOUT_PEERS ?? ""), log, tls });
 }
 const relay: Relay | undefined = hub?.relay;
 const server = notaryServer(deps, {

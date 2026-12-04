@@ -74,7 +74,7 @@ node-linux/install.sh --destdir <DESTDIR> --builddir <dir> --cargo-config <file>
   host key under the signed PCR 11 policy (+ PCR 7 in dedicated mode) into
   `/etc/credstore.encrypted/purser-notary-n2-{ed25519.pem,ml-dsa-65.seed}.cred`, and prints the public keys (the same
   JSON as N1's `cli.js keys`) and, on stderr, `key_sha256` for N1's hub. Run again, it prints them and makes nothing.
-- `notary-n2 --configure-link <hub IP> <port> <hub key_sha256>` writes `/etc/purser/notary-link.conf` and the unit's
+- `notary-n2 --configure-link <hub IP> <port> <hub key_sha256> <hub cert>` (the hub's TLS certificate, base64 DER, pinned) writes `/etc/purser/notary-link.conf` and the unit's
   `IPAddressAllow=` drop-in; `--public` and `--console <enrol|show|keys …>` use the sealed keys.
 - `purser-notary-n2.service` (User=`purser-notary`; **listens nowhere**: `SocketBindDeny=any`; dials its hub,
   notary/src/dialout.ts) and `purser-witness.service` (User=`purser-witness`, 127.0.0.1:8441 only, starts once

@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "esbuild";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { certDer, ephemeralCert } from "../notary/src/selfCert.js";
 
 const ROOT = process.cwd();
 const made: string[] = [];
@@ -251,15 +252,17 @@ esac
   it("--configure-link writes the hub, its key and the unit's one allowed address; --firewall fills N2's set; bad values refused", () => {
     const m = machine("dedicated");
     const key = "ab".repeat(32);
-    expect(m.n2("--configure-link", "203.0.113.10", "7443", key).status).toBe(0);
-    expect(readFileSync(join(m.root, "etc/notary-link.conf"), "utf8")).toContain(`HUB_ADDRESS=203.0.113.10\nHUB_PORT=7443\nHUB_KEY_SHA256=${key}\n`);
+    const cert = certDer(ephemeralCert().cert).toString("base64"); // the hub's TLS certificate, pinned (since 4 Dec)
+    expect(m.n2("--configure-link", "203.0.113.10", "7443", key, cert).status).toBe(0);
+    expect(readFileSync(join(m.root, "etc/notary-link.conf"), "utf8")).toContain(`HUB_ADDRESS=203.0.113.10\nHUB_PORT=7443\nHUB_KEY_SHA256=${key}\nHUB_CERT=${cert}\n`);
     expect(readFileSync(join(m.root, "dropin/50-link.conf"), "utf8")).toMatch(/^\[Service\]\nIPAddressAllow=203\.0\.113\.10$/m);
     expect(m.n2("--firewall").status).toBe(0);
     expect(readFileSync(m.log, "utf8")).toContain("nft add element inet purser notary_link { 203.0.113.10 . 7443 }");
-    expect(m.n2("--configure-link", "2001:db8::7", "7443", key).status).toBe(0);
+    expect(m.n2("--configure-link", "2001:db8::7", "7443", key, cert).status).toBe(0);
     m.n2("--firewall");
     expect(readFileSync(m.log, "utf8")).toContain("nft add element inet purser notary_link6 { 2001:db8::7 . 7443 }");
-    for (const bad of [["notary1.example", "7443", key], ["203.0.113.10", "70000", key], ["203.0.113.10", "7443", key.slice(2)], ["203.0.113.10; rm -rf /", "7443", key]]) {
+    for (const bad of [["notary1.example", "7443", key, cert], ["203.0.113.10", "70000", key, cert], ["203.0.113.10", "7443", key.slice(2), cert], ["203.0.113.10; rm -rf /", "7443", key, cert],
+      ["203.0.113.10", "7443", key], ["203.0.113.10", "7443", key, "not;a$(cert)"], ["203.0.113.10", "7443", key, cert.slice(0, 40)]]) {
       expect(m.n2("--configure-link", ...bad).status, bad.join(" ")).toBe(1);
     }
     writeFileSync(join(m.root, "etc/notary-link.conf"), "HUB_ADDRESS=$(reboot)\nHUB_PORT=7443\n");

@@ -9,8 +9,10 @@
 #                                     TPM 2.0 and host key and to the owner's signed PCR 11 policy (+ PCR 7 in
 #                                     dedicated mode), shred the plaintext, print the PUBLIC keys. Later: print them.
 #   notary-n2 --public                (root) the public keys of the sealed pair (unsealed on a tmpfs for a moment)
-#   notary-n2 --configure-link <hub IP> <port> <hub key_sha256>
-#                                     (root) where N2 dials: /etc/purser/notary-link.conf and the unit's IP allow-list
+#   notary-n2 --configure-link <hub IP> <port> <hub key_sha256> <hub cert>
+#                                     (root) where N2 dials: /etc/purser/notary-link.conf and the unit's IP allow-list;
+#                                     <hub cert> is the hub's TLS certificate, base64 DER (N1's notary.link_tls_cert
+#                                     hub_cert), pinned: N2 never connects with certificate validation off
 #   notary-n2 --firewall              (root; purser-notary-link-firewall.service) let N2's user reach the hub, only it
 #   notary-n2 --console <cli args>    (root) the notary's console (enrol <bundle.json> | show <company> | keys), with
 #                                     the sealed keys, as user purser-notary; restart purser-notary-n2 after an enrol
@@ -63,7 +65,7 @@ unseal() { # into $work, as the notary reads them
 # Reads KEY=VALUE from notary-link.conf: the last value, which must match the pattern.
 conf_get() { # KEY PATTERN
     local v
-    [ -f "$CONF" ] || die "$CONF is missing: notary-n2 --configure-link <hub IP> <port> <hub key_sha256>"
+    [ -f "$CONF" ] || die "$CONF is missing: notary-n2 --configure-link <hub IP> <port> <hub key_sha256> <hub cert>"
     v="$(sed -n "s/^$1=//p" "$CONF" | tail -1)"
     [[ "$v" =~ ^$2$ ]] || die "$1 in $CONF is missing or malformed"
     printf '%s' "$v"
@@ -72,6 +74,7 @@ IPV4='([0-9]{1,3}\.){3}[0-9]{1,3}'
 IPV6='[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4}){2,7}'
 PORT='[0-9]{1,5}'
 HEX64='[0-9a-f]{64}'
+CERT64='[A-Za-z0-9+/]{100,4000}={0,2}'
 valid_port() { [[ "$1" =~ ^$PORT$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]; }
 
 case "${1:-}" in
@@ -119,13 +122,14 @@ case "${1:-}" in
     "$NODE" "$LIB/notary-n2.mjs" public "$work"
     ;;
 --configure-link)
-    addr="${2:-}" port="${3:-}" key="${4:-}"
+    addr="${2:-}" port="${3:-}" key="${4:-}" cert="${5:-}"
     [[ "$addr" =~ ^($IPV4|$IPV6)$ ]] || die "the hub's address must be an IPv4 or IPv6 literal (the firewall allows that address only; no DNS outside a tunnel)"
     valid_port "$port" || die "the port must be 1-65535"
     [[ "$key" =~ ^$HEX64$ ]] || die "the hub's key_sha256 is 64 lowercase hex (N1 prints it: event notary.public_keys)"
+    [[ "$cert" =~ ^$CERT64$ ]] || die "the hub's TLS certificate is base64 of its DER (N1 prints it: event notary.link_tls_cert, hub_cert)"
     install -d -m 0755 "$ETC" "$DROPIN_DIR"
-    printf '# Where notary N2 dials out to (notary-n2 --configure-link). Read as data, never sourced.\nHUB_ADDRESS=%s\nHUB_PORT=%s\nHUB_KEY_SHA256=%s\n' \
-        "$addr" "$port" "$key" >"$CONF.part"
+    printf '# Where notary N2 dials out to (notary-n2 --configure-link). Read as data, never sourced.\nHUB_ADDRESS=%s\nHUB_PORT=%s\nHUB_KEY_SHA256=%s\nHUB_CERT=%s\n' \
+        "$addr" "$port" "$key" "$cert" >"$CONF.part"
     chmod 0644 "$CONF.part" && mv "$CONF.part" "$CONF"
     printf '# Written by notary-n2 --configure-link: N2 may reach its hub and nothing else.\n[Service]\nIPAddressAllow=%s\n' "$addr" >"$DROPIN_DIR/50-link.conf.part"
     chmod 0644 "$DROPIN_DIR/50-link.conf.part" && mv "$DROPIN_DIR/50-link.conf.part" "$DROPIN_DIR/50-link.conf"
@@ -156,7 +160,7 @@ case "${1:-}" in
     exec "$NODE" --jitless "$LIB/notary-n2.mjs" run
     ;;
 *)
-    echo "usage: notary-n2 --init | --public | --configure-link <hub IP> <port> <hub key_sha256> | --firewall | --console <args> | --run" >&2
+    echo "usage: notary-n2 --init | --public | --configure-link <hub IP> <port> <hub key_sha256> <hub cert> | --firewall | --console <args> | --run" >&2
     exit 2
     ;;
 esac
