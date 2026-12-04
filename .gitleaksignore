@@ -564,3 +564,7 @@ f72f655aa0b9bec4cb6ce79977493cebf1d99f98:src/evals/adversarialHypotheses.ts:gene
 f72f655aa0b9bec4cb6ce79977493cebf1d99f98:src/evals/adversarialHypotheses.ts:generic-api-key:112
 # docs/runs/README.md in 1ba0f37 (regenerated index): public Alta testnet account addresses and transaction hashes of the 12 Nov run, not keys.
 1ba0f37619f9078784043f73523987c541858113:docs/runs/README.md:generic-api-key:52
+# test/frost.test.ts in f0283bb: groupSecretKey is RFC 9591 Appendix E.1's published test vector, copied from the RFC.
+f0283bbfb398506b95b30cf9fe6680e6c71187d3:test/frost.test.ts:generic-api-key:17
+# test/signer.test.ts in 2ecbbd3: "AKIAWRONGWRONGWRONG0" is a made-up access key id for a refusal test against a fake KMS.
+2ecbbd31e241693011a62382cf52d95837a0d39d:test/signer.test.ts:aws-access-token:129
