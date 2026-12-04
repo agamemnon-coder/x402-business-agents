@@ -663,3 +663,13 @@ CREATE TABLE IF NOT EXISTS evidence_cursors (tenant_id TEXT NOT NULL, dest TEXT 
 -- enforced_at: from then on no value under Purser's own key opens for the company. There is no row to go back to
 -- Purser's key: the setting refuses it.
 CREATE TABLE IF NOT EXISTS tenant_keys (tenant_id TEXT NOT NULL, id TEXT NOT NULL, mode TEXT NOT NULL CHECK (mode IN ('byok', 'hyok')), provider TEXT NOT NULL CHECK (provider IN ('aws-kms', 'gcp-kms')), key_ref TEXT NOT NULL, kref TEXT NOT NULL, enabled_at TEXT NOT NULL, enabled_by TEXT NOT NULL, enforced_at TEXT, checked_at TEXT, unavailable_since TEXT, last_error TEXT, PRIMARY KEY (tenant_id, id));
+
+-- The runner's sync, authenticated post-quantum (cloud/src/syncChannel.ts; cloud/migrations/0020_sync_channel.sql adds it; docs/security/post-quantum.md, "Our own
+-- channels"). sync_channel_keys: a runner's hybrid public key (Ed25519 and ML-DSA-65, base64url, and the SHA-256 of
+-- both) pinned to one sync API key, once. sync_channel_nonces: each proof's single-use nonce, until it would have expired
+-- anyway. sync_channel_settings: required 1, every sync request needs a proof (every company made from 4 Dec 2026);
+-- 0 or no row, a company made before, a key with a pinned runner key must still prove it.
+CREATE TABLE IF NOT EXISTS sync_channel_keys (tenant_id TEXT NOT NULL, key_id TEXT NOT NULL, pub_sha256 TEXT NOT NULL, ed25519 TEXT NOT NULL, ml_dsa_65 TEXT NOT NULL, pinned_at TEXT NOT NULL, pinned_by TEXT NOT NULL, PRIMARY KEY (tenant_id, key_id));
+CREATE TABLE IF NOT EXISTS sync_channel_nonces (tenant_id TEXT NOT NULL, pub_sha256 TEXT NOT NULL, nonce TEXT NOT NULL, expires_at TEXT NOT NULL, PRIMARY KEY (tenant_id, pub_sha256, nonce));
+CREATE INDEX IF NOT EXISTS sync_channel_nonces_by_expiry ON sync_channel_nonces (tenant_id, expires_at);
+CREATE TABLE IF NOT EXISTS sync_channel_settings (tenant_id TEXT NOT NULL, id TEXT NOT NULL, required INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, id));

@@ -6,14 +6,14 @@
     "design": 100,
     "operation": 52,
     "findings": {
-      "score": 32,
+      "score": 40,
       "status": "attention",
       "weakest": "post-quantum",
       "rule": "purser.sentinel-score/v1 (2026-12-04)",
       "counts": {
         "critical": 0,
         "high": 0,
-        "medium": 7,
+        "medium": 6,
         "low": 30,
         "info": 11
       }

@@ -21,7 +21,7 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 6,
+    "medium": 5,
     "low": 11,
     "info": 11
   },
@@ -101,25 +101,6 @@
         "steps": [
           "Measure the path (a person; docs/security/post-quantum.md says how)",
           "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
-        ]
-      }
-    },
-    {
-      "id": "own-channel-classical-auth:cloud-sync",
-      "kind": "own-channel-classical-auth",
-      "severity": "medium",
-      "subject": "the runner's sync with Purser Cloud (/v1/sync)",
-      "title": "the runner's sync with Purser Cloud (/v1/sync): both ends are Purser's, yet only classical keys authenticate it",
-      "evidence": [
-        "Cloudflare's classical TLS certificate and the runner's bearer API key: a quantum attacker who forges the certificate at connection time could read the key and replay it",
-        "post-quantum on Purser's own channels: notary-dial-out, notary-link, admin-ssh-kex, release-tags (src/crypto/steward/policy.ts OWN_CHANNELS)"
-      ],
-      "proposal": {
-        "action": "bind-pq-channel",
-        "summary": "Bind cloud-sync to a hybrid Ed25519 + ML-DSA-65 proof",
-        "steps": [
-          "Bind each sync request to the runner's pinned hybrid key with the request form of src/crypto/pqChannelAuth.ts (signRequest / verifyRequest): a per-key pin in Purser Cloud and a single-use nonce store (D1), then require it for sync keys",
-          "A reviewed pull request with the refusal tests (a wrong ML-DSA key, a classical-only peer, a replay, the kill switch); then move the channel to pq-hybrid in OWN_CHANNELS"
         ]
       }
     },
@@ -227,7 +208,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 64 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 65 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],

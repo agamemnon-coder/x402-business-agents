@@ -112,6 +112,8 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/invoices/{id}/callback-request": "requestSupplierCallback",
   "POST /v1/engine/invoices/{id}/callback-confirmed": "confirmSupplierCallback",
   "GET /v1/security/settings": "getSecuritySettings",
+  "GET /v1/security/sync-pq": "getSyncPqSetting",
+  "POST /v1/security/sync-pq": "setSyncPqSetting",
   "POST /v1/security/settings": "setSecuritySettings",
   // The company's own key (cloud/src/tenantKeys.ts, 4 Dec).
   "GET /v1/security/customer-key": "getCustomerKey",
@@ -215,6 +217,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/security/guard/{id}/undo": "undoSecurityGuardAction",
   "GET /v1/keys": "listApiKeys",
   "POST /v1/keys": "createApiKey",
+  "POST /v1/keys/{id}/pq-channel": "pinRunnerChannelKey",
   "DELETE /v1/keys/{id}": "revokeApiKey",
   "GET /v1/users": "listUsers",
   "POST /v1/users/{id}/enrolment": "startPasskeyEnrolment",

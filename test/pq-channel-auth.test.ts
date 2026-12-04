@@ -298,9 +298,10 @@ describe("npm run pq-ca", () => {
 });
 
 describe("the Crypto Steward's own-channel rule (src/crypto/steward/policy.ts OWN_CHANNELS)", () => {
-  it("only the runner's sync with Purser Cloud is still classical, and the recorded report says so", () => {
-    expect(OWN_CHANNELS.filter((c) => c.auth === "classical").map((c) => c.id)).toEqual(["cloud-sync"]);
+  it("no own channel is left on classical authentication alone, and the recorded report says so", () => {
+    expect(OWN_CHANNELS.map((c) => c.id)).toContain("cloud-sync");
+    expect(OWN_CHANNELS.filter((c) => c.auth === "classical").map((c) => c.id)).toEqual([]);
     const rec = JSON.parse(readFileSync(join(process.cwd(), "docs/evidence/crypto-steward.json"), "utf8")) as { findings: { id: string; severity: string }[] };
-    expect(rec.findings.filter((f) => f.id.startsWith("own-channel-classical-auth:"))).toEqual([expect.objectContaining({ id: "own-channel-classical-auth:cloud-sync", severity: "medium" })]);
+    expect(rec.findings.filter((f) => f.id.startsWith("own-channel-classical-auth:"))).toEqual([]);
   });
 });

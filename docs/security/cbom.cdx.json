@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:12665ca5-bc17-5e4b-9265-464fb6f72cfd",
+  "serialNumber": "urn:uuid:f54a37d9-3747-57a1-9f44-f7fc314970b8",
   "version": 1,
   "metadata": {
     "component": {
@@ -1597,6 +1597,9 @@
           },
           {
             "location": "cloud/src/cardSignature.ts"
+          },
+          {
+            "location": "cloud/src/tenant.ts"
           },
           {
             "location": "notary/src/bankKey.ts"
