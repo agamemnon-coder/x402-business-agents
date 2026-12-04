@@ -46,6 +46,7 @@ import { AWX_VISITOR_PER_MINUTE, awxEventsView, awxLiveView, isAwxLiveView, type
 import { NewSink, removeSink, setSink, SinkRefused, sinkOf, forwardEvidence } from "./evidenceSink.js";
 import { cloudHealth, companyStatus, HealthReport, MonitorRefused, notify, receiveReport, removeWebhook, setWebhook, webhookOf, type Outbound } from "./monitor.js";
 import type { EngineApi } from "./engine/api.js";
+import { probeWorkerTls } from "./tlsProbe.js";
 import { ENGINE_BODIES, engineRoutes } from "./engine/routes.js";
 import { API_SCHEMAS, INTERNAL_TAGS, isInternal, operationIdOf, SDK_OPERATIONS, TAG_DESCRIPTIONS, tagOf } from "./apiSpec.js";
 import { mcpPublicAnswer, SERVER_VERSION } from "./claude/mcp.js";
@@ -725,6 +726,10 @@ export const ROUTES: Route[] = [
     const since = c.url.searchParams.get("since");
     if (since && Number.isNaN(Date.parse(since))) throw new BadRequest("since must be a time like 2026-11-19T00:00:00Z");
     return json(200, await readSecurityLog(c.env.sql, { kind: c.url.searchParams.get("kind"), since, limit: Number(c.url.searchParams.get("limit") ?? 100) || 100 }));
+  } },
+  { method: "GET", path: "/v1/admin/tls-probe", summary: "For the platform operator: the key exchange this Worker's fetch() negotiates with each partner host, as each Cloudflare-fronted host's /cdn-cgi/trace reports it (kex=). A fixed list of hosts, a GET without credentials; never an address from the request.", need: "platform", run: async (c) => {
+    if (!c.env.outbound) return json(502, { error: "no outbound fetch in this deployment", code: "upstream" });
+    return json(200, await probeWorkerTls(c.env.outbound));
   } },
   { method: "POST", path: "/v1/admin/tenants", summary: "Create a company and its first owner; returns the owner's API key once.", need: "platform", run: async (c) => {
     const b = await body(c, z.object({ slug: NEW_SLUG, name: z.string().min(1).max(200), owner: z.object({ display_name: z.string().min(1).max(120), email: z.string().email().max(200).optional() }).strict() }).strict());

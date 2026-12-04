@@ -5,7 +5,7 @@
 
 import type { CbomAsset, FamilyFact, KeyFact, LibraryFact, StewardFacts, TlsFact, TransitionFacts } from "./facts.js";
 import {
-  ALGORITHM_RULES, assetId, CA_KEY_RULES, DATA_CLASSES, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, LONG_LIVED, MINIMUMS, NIST_IR_8547, PQ_TARGETS, POLICY_VERSION,
+  ALGORITHM_RULES, assetId, CA_KEY_RULES, DATA_CLASSES, KEY_RULES, KEY_WARN_DAYS, LEGACY_ALLOWED, LIBRARY_RULES, LONG_LIVED, MINIMUMS, NIST_IR_8547, OWN_CHANNELS, PQ_TARGETS, POLICY_VERSION,
   ROTATION_RULES, TLS_RULES, WAITING_ON_OUTSIDE, type DataClass, type KeyKind, type OutsideUse,
 } from "./policy.js";
 
@@ -20,7 +20,9 @@ export type FindingKind =
   | "experimental-asset" | "pre-standard-asset"
   // v3 (4 Dec 2026): post-quantum readiness.
   | "classical-long-lived" | "rotation-over-age" | "rotation-overlap-ended" | "rotation-unwitnessed" | "rotation-age-unknown" | "release-key-absent" | "hndl-exposure"
-  | "pq-family-disabled" | "tls-classical-auth";
+  | "pq-family-disabled" | "tls-classical-auth"
+  // 4 Dec 2026: Purser's own channels (OWN_CHANNELS).
+  | "own-channel-classical-auth";
 
 export type ProposalAction =
   | "migrate-algorithm" | "track-outside-party" | "confine-use"
@@ -29,7 +31,7 @@ export type ProposalAction =
   | "update-library" | "pin-library" | "check-advisories"
   | "review-experimental" | "review-pre-standard"
   | "set-release-key" | "sweep-rotations" | "witness-rotation" | "close-hndl"
-  | "recheck-pq-family" | "plan-pq-certificates";
+  | "recheck-pq-family" | "plan-pq-certificates" | "bind-pq-channel";
 
 export interface Proposal {
   action: ProposalAction;
@@ -473,6 +475,16 @@ function releaseKeyFindings(t: TransitionFacts): Finding[] {
   }];
 }
 
+/** A channel where Purser runs both ends that still rests on classical authentication alone. */
+function ownChannelFindings(): Finding[] {
+  return OWN_CHANNELS.filter((c) => c.auth === "classical").map((c): Finding => ({
+    id: `own-channel-classical-auth:${c.id}`, kind: "own-channel-classical-auth", severity: "medium", subject: c.what,
+    title: `${c.what}: both ends are Purser's, yet only classical keys authenticate it`,
+    evidence: [c.how, `post-quantum on Purser's own channels: ${OWN_CHANNELS.filter((x) => x.auth === "pq-hybrid").map((x) => x.id).join(", ")} (src/crypto/steward/policy.ts OWN_CHANNELS)`],
+    proposal: { action: "bind-pq-channel", summary: `Bind ${c.id} to a hybrid Ed25519 + ML-DSA-65 proof`, steps: [c.next ?? "Bind it with src/crypto/pqChannelAuth.ts", "A reviewed pull request with the refusal tests (a wrong ML-DSA key, a classical-only peer, a replay, the kill switch); then move the channel to pq-hybrid in OWN_CHANNELS"] },
+  }));
+}
+
 export type Exposure = "none" | "exposed" | "unknown";
 export interface HndlRow { id: string; what: string; confidential_years: number; exposure: Exposure; paths: { hop: string; protection: string; exposure: Exposure }[] }
 
@@ -539,6 +551,7 @@ export function computeFindings(facts: StewardFacts, now: Date): Finding[] {
       ...rotationFindings(facts.transition, now),
       ...releaseKeyFindings(facts.transition),
       ...hndlFindings(hndlTable(facts.cbom.assets)),
+      ...ownChannelFindings(),
     ] : []),
   ];
   return all.sort((a, b) => RANK[a.severity] - RANK[b.severity] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

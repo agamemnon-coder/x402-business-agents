@@ -1405,6 +1405,29 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/admin/tls-probe":
+    get:
+      operationId: getV1AdminTlsProbe
+      tags:
+        - Platform
+      summary: "For the platform operator: the key exchange this Worker's fetch() negotiates with each partner host, as each Cloudflare-fronted host's /cdn-cgi/trace reports it (kex=). A fixed list of hosts, a GET without credentials; never an address from the request."
+      security:
+        - platformAdmin: []
+      x-purser-needs: platform
+      x-internal: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/admin/tenants":
     post:
       operationId: postV1AdminTenants

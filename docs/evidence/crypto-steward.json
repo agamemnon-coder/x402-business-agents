@@ -21,7 +21,7 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 5,
+    "medium": 6,
     "low": 11,
     "info": 11
   },
@@ -93,7 +93,7 @@
       "subject": "bank and model API traffic from Purser Cloud's Workers",
       "title": "Harvest now, decrypt later: bank and model API traffic from Purser Cloud's Workers: not established whether a recording could be opened later (to stay secret 7 year(s))",
       "evidence": [
-        "Workers to partners (Cloudflare's fetch): Cloudflare's client for workers.dev subrequests to third-party hosts is not measured (docs/security/post-quantum.md, Outbound: the Workers to partners)"
+        "Workers to partners (Cloudflare's fetch): Cloudflare's client for workers.dev subrequests to third-party hosts is not measured: no Worker was deployed to measure it; the probe is GET /v1/admin/tls-probe (cloud/src/tlsProbe.ts), run once deployed (docs/security/post-quantum.md, Outbound: the Workers to partners)"
       ],
       "proposal": {
         "action": "close-hndl",
@@ -101,6 +101,25 @@
         "steps": [
           "Measure the path (a person; docs/security/post-quantum.md says how)",
           "Or add an end-to-end layer Purser controls (X-Wing, as the notary link has it)"
+        ]
+      }
+    },
+    {
+      "id": "own-channel-classical-auth:cloud-sync",
+      "kind": "own-channel-classical-auth",
+      "severity": "medium",
+      "subject": "the runner's sync with Purser Cloud (/v1/sync)",
+      "title": "the runner's sync with Purser Cloud (/v1/sync): both ends are Purser's, yet only classical keys authenticate it",
+      "evidence": [
+        "Cloudflare's classical TLS certificate and the runner's bearer API key: a quantum attacker who forges the certificate at connection time could read the key and replay it",
+        "post-quantum on Purser's own channels: notary-dial-out, notary-link, admin-ssh-kex, release-tags (src/crypto/steward/policy.ts OWN_CHANNELS)"
+      ],
+      "proposal": {
+        "action": "bind-pq-channel",
+        "summary": "Bind cloud-sync to a hybrid Ed25519 + ML-DSA-65 proof",
+        "steps": [
+          "Bind each sync request to the runner's pinned hybrid key with the request form of src/crypto/pqChannelAuth.ts (signRequest / verifyRequest): a per-key pin in Purser Cloud and a single-use nonce store (D1), then require it for sync keys",
+          "A reviewed pull request with the refusal tests (a wrong ML-DSA key, a classical-only peer, a replay, the kill switch); then move the channel to pq-hybrid in OWN_CHANNELS"
         ]
       }
     },
@@ -148,7 +167,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 36 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 37 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -208,7 +227,7 @@
       "subject": "Ed25519",
       "title": "Partly classical asset Ed25519; target ML-DSA-65 (FIPS 204), hybrid with the classical signature (both must verify)",
       "evidence": [
-        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 59 file(s)",
+        "docs/security/cbom.cdx.json: Ed25519 (crypto/algorithm/ed25519), signature, classical 128 bits, NIST quantum category 0, used in 64 file(s)",
         "Ed25519 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)",
         "already paired with ML-DSA-65 (category 3) where Purser signs to last; not covered: agent keys made before 4 December 2026, until their next rotation; Visa TAP, RFC 9421 message signatures and the A2A card's JWS, which outside formats fix (WAITING_ON_OUTSIDE)"
       ],
@@ -592,6 +611,24 @@
       "owner": "chain",
       "who": "Alta and the chain",
       "target": "post-quantum ERC-7913 signers on the smart account"
+    },
+    {
+      "id": "ssh-signatures",
+      "use": "admin SSH: the host keys (ssh-ed25519) and the owner's FIDO key (sk-ssh-ed25519) that authenticate a session whose key exchange is post-quantum",
+      "algorithm": "Ed25519",
+      "fixedBy": "OpenSSH (no post-quantum signature algorithm in any release through 10.6)",
+      "owner": "partner",
+      "who": "the OpenSSH project; FIDO authenticators",
+      "target": "a post-quantum or hybrid SSH signature algorithm in OpenSSH, with FIDO keys that make one"
+    },
+    {
+      "id": "git-signatures",
+      "use": "git's own tag and commit signatures (the maintainer's SSH key)",
+      "algorithm": "Ed25519 (SSH signatures)",
+      "fixedBy": "git (gpg.format: openpgp, x509 or ssh)",
+      "owner": "partner",
+      "who": "git, OpenSSH and OpenPGP implementations",
+      "target": "a post-quantum git signature format; until then Purser's hybrid release attestation (scripts/release-attest.ts) stands beside it"
     }
   ],
   "hndl": [
@@ -642,7 +679,7 @@
       "paths": [
         {
           "hop": "Workers to partners (Cloudflare's fetch)",
-          "protection": "Cloudflare's client for workers.dev subrequests to third-party hosts is not measured (docs/security/post-quantum.md, Outbound: the Workers to partners)",
+          "protection": "Cloudflare's client for workers.dev subrequests to third-party hosts is not measured: no Worker was deployed to measure it; the probe is GET /v1/admin/tls-probe (cloud/src/tlsProbe.ts), run once deployed (docs/security/post-quantum.md, Outbound: the Workers to partners)",
           "exposure": "unknown"
         }
       ]

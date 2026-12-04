@@ -431,6 +431,19 @@ export const ASSETS: Asset[] = [
     quantum: "Key exchange hybrid post-quantum (X25519MLKEM768: X25519 + ML-KEM-768, FIPS 203) offered first; all five partner hosts accepted it alone on 2026-12-04 (npm run pq-tls-partners, docs/evidence/pq-tls-partners-2026-12-04.json). A server without it gets classical X25519 from its key share at once (no HelloRetryRequest), or P-256, X448, P-384, P-521, ffdhe2048/3072; a Node without OpenSSL 3.5 offers classical only, and says so. The Workers' own fetch() is Cloudflare's TLS client: not measured. Certificates are classical, verified as before.",
     implementation: "Node's OpenSSL 3.5 (node:tls, used by fetch/undici)",
   },
+  {
+    name: "TLS 1.3 with ML-DSA-65 certificates (Purser's own channels)", ref: "crypto/protocol/tls-1.3-pq-mtls-own-channels",
+    protocol: {
+      type: "tls", version: "1.3",
+      cipherSuites: [
+        { name: "Node's default TLS 1.3 suites; key exchange X25519MLKEM768 only; signature scheme mldsa65 only (ML-DSA-65 certificates from Purser's private CA, both ends)", algorithms: ["crypto/algorithm/ml-dsa-65"], identifiers: ["group 0x11EC", "signature scheme 0x0905"], tlsGroups: ["X25519MLKEM768"] },
+      ],
+    },
+    uses: has(/\bsigalgs:\s*PQ_TLS_SIGALG\b/, /sigalgs:\s*"mldsa65"/),
+    usedFor: "the channels where Purser runs both ends (4 Dec 2026): the notary dial-out (N2 to N1's hub) when the hub's certificate is from Purser's private CA (notary/src/dialoutClient.ts asks for an ML-DSA-65 CertificateVerify then), and mutual TLS between Purser's own Node endpoints (src/crypto/pqCa.ts, npm run pq-ca). On top of either, each end signs the TLS exporter with Ed25519 AND ML-DSA-65 under a pinned key (src/crypto/pqChannelAuth.ts; the dial-out speaks the same bytes)",
+    quantum: "Post-quantum end to end: key exchange hybrid (X25519MLKEM768, FIPS 203) and authentication ML-DSA-65 (FIPS 204) in the handshake, plus the hybrid Ed25519 + ML-DSA-65 exporter proof above it. Measured on Node 22.23.5 with OpenSSL 3.5.9 (test/pq-channel-auth.test.ts: a real loopback handshake, shared signature scheme id-ml-dsa-65). Not for public hosts or Purser Cloud: no browser trusts a post-quantum WebPKI chain, and a Worker can neither present nor check such a certificate",
+    implementation: "Node's OpenSSL 3.5 (node:tls); certificates made by src/crypto/pqCa.ts (DER by hand, ML-DSA-65 by @noble/post-quantum 0.7.1, RFC 9881 identifiers)",
+  },
 ];
 
 function files(dir: string): string[] {

@@ -21,7 +21,7 @@ const APPROVER: Record<ProposalAction, string> = {
   "set-release-key": APPROVED_BY.ownerCommand, "sweep-rotations": APPROVED_BY.ownerCommand, "witness-rotation": APPROVED_BY.ownerRotates,
   "close-hndl": APPROVED_BY.pr,
   // 4 Dec: a family known and off (FN-DSA, HQC) is enabled only by a reviewed change; a certificate move is the owner's with the CA.
-  "recheck-pq-family": APPROVED_BY.pr, "plan-pq-certificates": APPROVED_BY.ownerPartner,
+  "recheck-pq-family": APPROVED_BY.pr, "plan-pq-certificates": APPROVED_BY.ownerPartner, "bind-pq-channel": APPROVED_BY.pr,
 };
 
 /** Which sensor and layer a steward finding belongs to. Passkeys (ES256) are the approvals layer's; libraries the supply chain's. */

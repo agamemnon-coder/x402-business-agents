@@ -178,7 +178,7 @@ describe("findings from facts (deterministic, no model)", () => {
 
   it("lists what waits on an outside party (the standard fixes the algorithm), and agent keys by their suite", () => {
     const r = buildReport(facts(), NOW);
-    expect(r.waiting_on_outside.map((u) => u.id)).toEqual(["visa-tap", "http-message-signatures", "a2a-agent-card", "x402-onchain", "four-eyes-onchain"]);
+    expect(r.waiting_on_outside.map((u) => u.id)).toEqual(["visa-tap", "http-message-signatures", "a2a-agent-card", "x402-onchain", "four-eyes-onchain", "ssh-signatures", "git-signatures"]);
     expect(r.waiting_on_outside).toEqual(WAITING_ON_OUTSIDE);
     for (const u of r.waiting_on_outside) expect(u.owner).not.toBe("purser");
     expect(formatReport(r)).toMatch(/Waiting on an outside party[\s\S]*Visa TAP[\s\S]*secp256k1/);

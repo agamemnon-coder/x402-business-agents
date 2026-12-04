@@ -194,6 +194,23 @@ which N2 pins. The WireGuard + Rosenpass tunnel (`purser-tunnel`) is still not s
 peer): the approver's browser on the appliance has no way out until it is, or until the firewall allows it directly
 (see "Still open" in step 5).
 
+### Admin SSH, post-quantum only (N1)
+
+**Who, where:** the owner, on the VPS over Remote Desktop. SSH to N1 is optional; when it is on, it uses post-quantum
+key exchange only ([post-quantum.md, Admin SSH](../../docs/security/post-quantum.md#admin-ssh)).
+
+1. Install Win32-OpenSSH **10.0.0.0p2-Preview or later** from [PowerShell/Win32-OpenSSH releases](https://github.com/PowerShell/Win32-OpenSSH/releases)
+   (the optional feature Windows ships is older and lacks `mlkem768x25519-sha256`). Check it with `sshd -V`.
+2. Copy [`ssh/n1-sshd_config`](ssh/n1-sshd_config) to `C:\ProgramData\ssh\sshd_config`. Put the public half of your
+   FIDO2 key (`ssh-keygen -t ed25519-sk -O verify-required`) in `C:\ProgramData\ssh\administrators_authorized_keys`.
+3. Run `sshd -t` (it must print nothing), then `Restart-Service sshd`, and `sshd -T | findstr kexalgorithms` (it must
+   print only `mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com`).
+4. On your own computer, `Include` [`ssh/admin-ssh_config`](ssh/admin-ssh_config) from `~/.ssh/config` and connect with
+   `ssh purser-n1`.
+
+**Check:** `npm run go-live:status` shows `ssh-pq` as `staged` while the committed files are post-quantum only (`wrong`
+if one regresses). **Off again:** `Stop-Service sshd; Set-Service sshd -StartupType Disabled`.
+
 ## 4. The appliance's keys: the offline ceremony
 
 **Who, where:** the owner, on an offline machine booted from a checked Fedora 45 live USB (not the ThinkPad), with the
