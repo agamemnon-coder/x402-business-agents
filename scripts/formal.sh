@@ -10,7 +10,7 @@
 #     5. The conformance vectors TLC prints for formal/ApprovalVectors.tla must be the committed
 #        formal/vectors/approval-guard.json (test/formal-approval-conformance.test.ts replays them against the code).
 #     6. With --approval-bounds: the safety bounds (formal/Approval.cfg, ApprovalExec, ApprovalQuantum,
-#        ApprovalQuantumUpgrade) must hold. They take long (docs/evidence/formal-approval-model.json has the times).
+#        ApprovalQuantumUpgrade, ApprovalUnwatched) must hold. They take long (docs/evidence/formal-approval-model.json has the times).
 # tla2tools.jar comes from the official tlaplus GitHub release, pinned by version and SHA-256. It is cached outside the
 # repo (TLA_CACHE, default ~/.cache/purser-tla) and never committed. Needs Java 11+ (CI uses Java 21).
 # Memory and time are bounded: TLC_HEAP (default 1500m) and TLC_TIMEOUT seconds per run (default 3600).
@@ -99,7 +99,7 @@ APPROVAL_CAUGHT=(
 )
 
 if [ "$MODE" = "--approval-bounds" ]; then
-  for c in Approval ApprovalExec ApprovalQuantum ApprovalQuantumUpgrade; do holds "$c.cfg" PurserApproval.tla; done
+  for c in Approval ApprovalExec ApprovalQuantum ApprovalQuantumUpgrade ApprovalUnwatched; do holds "$c.cfg" PurserApproval.tla; done
   exit $fail
 fi
 
