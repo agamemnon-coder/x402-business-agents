@@ -4,7 +4,9 @@
 // answers asynchronously. So the guard re-verifies here, with node:crypto (as the receipt check in src/try/receipt.ts
 // does), making the checks verifyApprovalSignature (src/passkey/webauthn.ts) makes at counter 0, as `npm run verify`
 // does: a passkey assertion (webauthn.get), the challenge equal to the signed hash, the enrolled origin and not inside a
-// frame, the enrolled RP id, user present and user verified, and the signature over the authenticator data and the
+// frame (for a payment the browser confirmed through SPC, type payment.get, also its payee and total equal to the
+// signed terms': src/passkey/spc.ts), the enrolled RP id, user present and user verified, and the signature over the
+// authenticator data and the
 // client data's SHA-256 with the enrolled public key (ES256 or RS256; or ML-DSA-44, -65 or -87, a post-quantum passkey
 // as RFC 9964 puts it in COSE, checked with @noble/post-quantum by src/passkey/mlDsa.ts).
 // test/stored-signature.test.ts holds the two verifiers to the same answer on the same inputs. For an ML-DSA passkey,
@@ -19,6 +21,7 @@ import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { cryptoRefusal, KNOWN_SCHEMES } from "../config/cryptoAgility.js";
 import { APPROVE_TAG, legacyChallengeAllowed, SIGNIN_TAG } from "../lib/challengeDomain.js";
 import { isAkpKey, mlDsaKeyOf, mlDsaVerifies } from "./mlDsa.js";
+import { checkSpcClientData, SPC_TYPE, spcTermsOf, type SpcTerms } from "./spc.js";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const B64URL = /^[A-Za-z0-9_-]*$/;
@@ -58,6 +61,12 @@ export function signInChallengeFor(nonceB64u: string): string {
 export interface ChallengeRule {
   raw?: boolean;
   signedAt?: string | null;
+  /**
+   * What the browser had to show if the passkey signed through Secure Payment Confirmation (src/passkey/spc.ts): the
+   * signed terms' payee and amount. Absent (no terms given) or null (terms the browser cannot show as one payment): a
+   * browser-confirmed ("payment.get") signature is refused; a plain passkey one ("webauthn.get") is checked as before.
+   */
+  spc?: SpcTerms | null;
   /** This exact challenge and no other (4 Dec: a second-channel confirmation, under its own tag, src/policy/secondChannel.ts). */
   exact?: string;
 }
@@ -94,9 +103,14 @@ function switchedOff(alg: unknown): string | null {
   return KNOWN_SCHEMES["passkey-alg"].includes(String(alg)) ? cryptoRefusal("passkey-alg", String(alg)) : null;
 }
 
-/** The rule for an approval of `kind` recorded at `signedAt` (an owners_execute signs its on-chain digest raw). */
-export function approvalRule(kind: string | null | undefined, signedAt?: string | null): ChallengeRule {
-  return kind === "owners_execute" ? { raw: true } : { signedAt: signedAt ?? null };
+/**
+ * The rule for an approval of `kind` recorded at `signedAt` (an owners_execute signs its on-chain digest raw). Given
+ * the signed `terms`, a browser-confirmed (SPC) signature is checked against their payee and amount (src/passkey/spc.ts);
+ * without them it is refused.
+ */
+export function approvalRule(kind: string | null | undefined, signedAt?: string | null, terms?: unknown): ChallengeRule {
+  if (kind === "owners_execute") return { raw: true };
+  return terms === undefined ? { signedAt: signedAt ?? null } : { signedAt: signedAt ?? null, spc: spcTermsOf(String(kind ?? ""), terms) };
 }
 
 /** The scheme of a challenge a signature over `hashHex` carries: "v1", "v0" (raw) or null (neither). */
@@ -159,13 +173,19 @@ export function verifyStoredSignature(response: AuthenticationResponseJSON, sign
     if (![r.clientDataJSON, r.authenticatorData, r.signature].every((s) => B64URL.test(s))) return no("the stored signature is not base64url");
     const clientBytes = Buffer.from(r.clientDataJSON, "base64url");
     const client = JSON.parse(clientBytes.toString("utf8")) as { type?: unknown; challenge?: unknown; origin?: unknown; crossOrigin?: unknown; topOrigin?: unknown; tokenBinding?: unknown };
-    if (client.type !== "webauthn.get") return no(`the stored signature is not a passkey assertion (${String(client.type)})`);
+    // A passkey assertion, or one the browser confirmed through SPC, whose payment must then be the signed terms' (below).
+    const spc = client.type === SPC_TYPE;
+    if (client.type !== "webauthn.get" && !spc) return no(`the stored signature is not a passkey assertion (${String(client.type)})`);
     if (!acceptedChallenges(signedSha256, rule).includes(String(client.challenge))) {
       return no(!rule.raw && client.challenge === rawChallengeFor(signedSha256) ? v0Refusal(rule) : "the passkey signed other terms");
     }
     if (client.crossOrigin === true) return no("the passkey was used inside a frame on another site (cross-origin)");
     if (client.topOrigin) return no("the stored signature names a top origin outside a frame");
     if (client.origin !== key.origin) return no(`the passkey signed on ${String(client.origin)}, not ${key.origin}`);
+    if (spc) {
+      const shown = checkSpcClientData(r.clientDataJSON, { terms: rule.spc, rpId: key.rp_id, origin: key.origin });
+      if (!shown.ok) return shown;
+    }
     if (client.tokenBinding !== undefined) {
       const status = (client.tokenBinding as { status?: unknown } | null)?.status;
       if (typeof client.tokenBinding !== "object" || !["present", "supported", "notSupported"].includes(String(status))) return no("the stored signature's token binding is malformed");

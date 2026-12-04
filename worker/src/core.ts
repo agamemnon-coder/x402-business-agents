@@ -194,11 +194,23 @@ export const COMMON_HEADERS: Record<string, string> = {
 
 /** What a browser may do on our pages: passkeys for this site only; no camera, microphone, location, payment sheet or USB. */
 export const PERMISSIONS_POLICY = "publickey-credentials-get=(self), publickey-credentials-create=(self), camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+/**
+ * The approval and enrolment pages only: the same, with the Payment Request API for this site (payment=(self)), which
+ * Secure Payment Confirmation needs (src/passkey/spc.ts): the browser's own dialog shows the payee and amount the passkey
+ * signs. Never for a frame from elsewhere (every page is frame-ancestors 'none').
+ */
+export const APPROVAL_PERMISSIONS_POLICY = PERMISSIONS_POLICY.replace("payment=()", "payment=(self)");
 
 /** Every HTML document (each page and the 404): the common headers, the permissions policy and its own window. Its CSP is the page's own. */
 export const PAGE_HEADERS: Record<string, string> = {
   ...COMMON_HEADERS, "content-type": "text/html; charset=utf-8", "permissions-policy": PERMISSIONS_POLICY, "cross-origin-opener-policy": "same-origin",
 };
+
+/** A page that may ask the browser for Secure Payment Confirmation: the approval permissions policy in place of the common one. */
+function spcPage(res: Response): Response {
+  res.headers.set("permissions-policy", APPROVAL_PERMISSIONS_POLICY);
+  return res;
+}
 
 /** Every JSON answer is data, never a page (ASVS V14.4.2): a browser that opens one saves it. */
 /** Whether any proposal the relay hands the phone carries text a model wrote: a review or an agent's advice with a model. */
@@ -294,8 +306,9 @@ function routePage(req: Request, pages: Pages, sha: string | null): Response | n
   if (path === "/t0" && pages.t0 && pages.csp.t0) return page(pages.t0, pages.csp.t0);
   if (path === "/books" && pages.books && pages.csp.books) return page(pages.books, pages.csp.books);
   if (path === "/metal/report" && pages.metalReport) return page(pages.metalReport, pages.csp.metalReport);
-  if (path.startsWith("/approve/") && PROPOSAL_ID.test(path.slice("/approve/".length))) return page(pages.approve, pages.csp.approve);
-  if (path === "/enrol") return page(pages.enrol, pages.csp.enrol);
+  // The approval and enrolment pages may use Secure Payment Confirmation (APPROVAL_PERMISSIONS_POLICY); their CSP is unchanged.
+  if (path.startsWith("/approve/") && PROPOSAL_ID.test(path.slice("/approve/".length))) return spcPage(page(pages.approve, pages.csp.approve));
+  if (path === "/enrol") return spcPage(page(pages.enrol, pages.csp.enrol));
   if (path === "/policy") return page(pages.policy, pages.csp.policy);
   if (path === "/llms.txt" && pages.llms) return new Response(pages.llms, { headers: { ...COMMON_HEADERS, "content-type": "text/plain; charset=utf-8" } });
   if (path === "/proof.json" && pages.proofJson) return new Response(pages.proofJson, { headers: { ...COMMON_HEADERS, "content-type": "application/json; charset=utf-8" } });
@@ -439,15 +452,17 @@ function hexToB64url(hex: string): string {
 /**
  * Whether the browser said it signed exactly this challenge on this site (WebAuthn clientDataJSON): the approval
  * challenge of a hash (SHA-256("purser/approve/v1" ‖ hash), 30 Nov), or an owners_execute's raw on-chain digest. Not a
- * signature check (the runner does that); it keeps junk made from public data out of the queue.
+ * signature check (the runner does that); it keeps junk made from public data out of the queue. `payment`: an approval may
+ * also be one the browser confirmed through Secure Payment Confirmation (type "payment.get"; the runner checks that the
+ * browser showed the signed terms' payee and amount, src/passkey/spc.ts); a rejection, a removal or a policy change never.
  */
-function signedFor(clientDataJSON: unknown, challenge: string, origin: string): boolean {
+function signedFor(clientDataJSON: unknown, challenge: string, origin: string, payment = false): boolean {
   if (typeof clientDataJSON !== "string") return false;
   const text = b64urlToText(clientDataJSON);
   if (text === null) return false;
   try {
     const c = JSON.parse(text) as Record<string, unknown>;
-    return c.type === "webauthn.get" && c.challenge === challenge && c.origin === origin && c.crossOrigin !== true;
+    return (c.type === "webauthn.get" || (payment && c.type === "payment.get")) && c.challenge === challenge && c.origin === origin && c.crossOrigin !== true;
   } catch {
     return false;
   }
@@ -994,7 +1009,7 @@ export class Relay {
     const challenge = removing ? await approvalChallengeOf(await sha256Hex(`kit11 batch-remove v1 ${p.terms_sha256} ${removing}`))
       : rejecting ? await approvalChallengeOf(await sha256Hex(`kit11 reject v1 ${p.terms_sha256}`)) : await approvalChallenge(p);
     if (challenge === null) return error(400, "these terms carry no valid on-chain digest");
-    if (!signedFor((v.credential.response as Record<string, unknown>).clientDataJSON, challenge, new URL(req.url).origin)) {
+    if (!signedFor((v.credential.response as Record<string, unknown>).clientDataJSON, challenge, new URL(req.url).origin, !removing && !rejecting)) {
       return error(400, `this signature is not ${removing ? "a removal from" : rejecting ? "a rejection of" : "for"} these terms on this site`);
     }
     if (this.queued("proposal_id = ?", p.proposal_id) >= MAX_QUEUED_PER_PROPOSAL || this.queued("1 = 1") >= MAX_QUEUED) {

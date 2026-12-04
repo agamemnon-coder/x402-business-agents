@@ -765,10 +765,46 @@ Said here so nobody has to find it out:
   - the phone can only tighten the CFO policy, and the runner enforces that (any loosening is proposed on the
     runner);
   - every approval is in the audit report;
-  - since 30 November (layer 4, "what you see is what you sign"), the confirmation and the cancel window below.
+  - since 30 November (layer 4, "what you see is what you sign"), the confirmation and the cancel window below;
+  - since 4 December, where the browser has it, the browser's own payment confirmation (below).
+
+  **The browser's own payment confirmation (Secure Payment Confirmation, 4 December).** W3C SPC
+  ([Candidate Recommendation Draft](https://www.w3.org/TR/secure-payment-confirmation/)) lets the page ask the browser,
+  through the Payment Request API (method `secure-payment-confirmation`), to show a payment in the browser's own dialog,
+  outside the page's script: the payee's name, the amount and its currency, and an instrument (a name and an icon, both
+  required). When the CFO confirms, the passkey signs a clientDataJSON of type `payment.get` that carries what was shown
+  (`payment.rpId`, `topOrigin`, `payeeName`, `total` {`value`, `currency`}, `instrument` {`icon`, `displayName`}).
+  Where the browser has it, the approval page and Purser Cloud's console approve a payment that way, and a new approval
+  passkey is made with the `payment` extension (`isPayment`, on the device's own authenticator, discoverable, user
+  verified) so it can. The runner and the engine accept such a signature only after every check a passkey signature gets
+  (the challenge is still SHA-256("purser/approve/v1" ‖ terms_sha256), the signature, RP id, origin, user verification)
+  and these: the type is `payment.get`; `payment.payeeName` is the signed terms' payee (the account holder) code point
+  for code point (a homoglyph, a decomposed accent or one character more is another payee); `payment.total.currency` and
+  `payment.total.value` are the signed currency and the amount as integer cents written with two decimals ("1850.00";
+  "1850.01" or "1850.0" is refused, no float is ever parsed); `payment.rpId` and `payment.topOrigin` are Purser's own;
+  the instrument is "Purser" and the proposal's id with Purser's own icon (`/assets/app-icon-192.png` on the same
+  origin); no payee website and no logos. The execution guard makes the same check again before money moves
+  (`src/passkey/spc.ts`, `src/passkey/storedSignature.ts`). A batch in one currency shows its total and its payees ("A
+  + 2 more (batch of 3)"). The CFO can require it: `approval.browser_confirmed_eur` (off by default): above that
+  amount, counted in euros as the four-eyes threshold counts it, a plain passkey signature (`webauthn.get`) does not approve a payment, at the
+  approval and again in the execution guard (`src/policy/browserConfirmed.ts`); turning it off or raising it is a
+  loosening the CFO signs. The pages allow the Payment Request API for their own origin only (`payment=(self)` on the
+  approval, enrolment and console pages; every other page keeps `payment=()`); their CSP is unchanged.
+  What it does not do: SPC is in Chrome and Edge on a computer and on Android (MDN's browser-compat data: from Chrome 95;
+  `securePaymentConfirmationAvailability()` from 139); Safari, Firefox and every browser on iOS do not implement it, so
+  on the CFO's iPhone the passkey signs as before and the page says so. It shows the payee's name and the amount, not
+  the account, so two waiting payments to the same name for the same amount are told apart only by the proposal's id in
+  the instrument. A policy change, an FX conversion between the company's balances, a rejection and a batch in two
+  currencies are not shown by the browser (the last cannot be approved above the required amount at all). A passkey made
+  before 4 December, or on a phone or security key across devices, cannot do SPC: the page falls back to it, labelled,
+  unless the company requires SPC. A browser or device the attacker controls is out of scope. Tested offline with the
+  software authenticator playing the browser (`test/passkey-spc.test.ts`), and in Chrome for Testing 158 headless with
+  its virtual authenticator and CDP's `Page.setSPCTransactionMode` (`npx tsx test/browser/spc.check.ts`; headless Chrome on
+  Linux offers SPC only with the flags that check names).
 
   **The confirmation and the cancel window (30 November).** A browser-rendered confirmation of amount and payee (Secure
-  Payment Confirmation) does not work on iPhone, so the owner chose a mitigation outside the page's script. After every
+  Payment Confirmation, above since 4 December) does not work on iPhone, so the owner chose a mitigation outside the
+  page's script as well. After every
   approval of a payment (an invoice payment, a supplier payment, a signed batch of them), Purser sends what was signed,
   rendered on the server from the signed terms: amount and currency, payee, the account's last four, the invoice number,
   the proposal and the first characters of its terms hash, when it runs and how to cancel. Purser Cloud sends it to the

@@ -63,6 +63,19 @@ describe("approvals the relay refuses", () => {
     expect(await errorOf(await post(r, "/api/assertions", approval(cd(removal), { decision: "REMOVE_LINE", line: "all" })))).toBe("400 malformed submission");
   });
 
+  // Secure Payment Confirmation (src/passkey/spc.ts): an approval may be one the browser confirmed (payment.get); the
+  // runner checks what the browser showed. A rejection or a line's removal never is, and nothing else but webauthn.get is.
+  it("a browser-confirmed approval (payment.get) is queued; a browser-confirmed rejection or removal, or any other type, is not", async () => {
+    const r = relay();
+    await sync(r, state());
+    expect((await post(r, "/api/assertions", approval(cd(HASH, { type: "payment.get", payment: { payeeName: "x" } })))).status).toBe(202);
+    const rejection = await sha256Hex(`kit11 reject v1 ${HASH}`);
+    expect(await errorOf(await post(r, "/api/assertions", approval(cd(rejection, { type: "payment.get" }), { decision: "REJECTED" })))).toBe("400 this signature is not a rejection of these terms on this site");
+    const removal = await sha256Hex(`kit11 batch-remove v1 ${HASH} P-0002`);
+    expect(await errorOf(await post(r, "/api/assertions", approval(cd(removal, { type: "payment.get" }), { decision: "REMOVE_LINE", line: "P-0002" })))).toBe("400 this signature is not a removal from these terms on this site");
+    for (const type of ["payment.create", "webauthn.create", "Payment.get"]) expect(await errorOf(await post(r, "/api/assertions", approval(cd(HASH, { type }))))).toBe("400 this signature is not for these terms on this site");
+  });
+
   it("an on-chain approval whose terms carry no digest to sign", async () => {
     const r = relay();
     const s = state();

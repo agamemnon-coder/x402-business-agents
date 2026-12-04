@@ -16,6 +16,20 @@ const FLAG_BE = 0x08;
 const FLAG_BS = 0x10;
 const FLAG_AT = 0x40;
 
+/**
+ * What a browser writes into clientDataJSON when the passkey signs through Secure Payment Confirmation (SPC, W3C;
+ * src/passkey/spc.ts): the `payment` member, in the order Chromium writes it (content/browser/webauth/client_data_json.cc).
+ */
+export interface SpcClientPayment {
+  rpId: string;
+  topOrigin: string;
+  payeeName?: string;
+  payeeOrigin?: string;
+  total: { value: string; currency: string };
+  instrument: { icon: string; displayName: string; details?: string };
+  [more: string]: unknown;
+}
+
 export interface Ceremony {
   /** base64url, exactly as the page passes it in the options. */
   challenge: string;
@@ -77,10 +91,15 @@ export class FakeAuthenticator {
     };
   }
 
-  /** What navigator.credentials.get() returns, serialised as the page sends it. */
-  sign(c: Ceremony & { userHandle?: string }): AuthenticationResponseJSON {
+  /**
+   * What navigator.credentials.get() returns, serialised as the page sends it. With `payment`, what a browser's Secure
+   * Payment Confirmation dialog returns instead (PaymentResponse.details): clientDataJSON of type "payment.get" with the
+   * payee, total and instrument the browser showed. `type` sets any other type, to test a refusal.
+   */
+  sign(c: Ceremony & { userHandle?: string; payment?: SpcClientPayment; type?: string }): AuthenticationResponseJSON {
     const authData = Buffer.concat([sha256(c.rpId), Buffer.from([this.flags(c)]), u32(c.counter ?? 0)]);
-    const clientDataJSON = Buffer.from(JSON.stringify({ type: "webauthn.get", challenge: c.challenge, origin: c.origin, crossOrigin: false }));
+    const type = c.type ?? (c.payment ? "payment.get" : "webauthn.get");
+    const clientDataJSON = Buffer.from(JSON.stringify({ type, challenge: c.challenge, origin: c.origin, crossOrigin: false, ...(c.payment ? { payment: c.payment } : {}) }));
     const signature = sign("sha256", Buffer.concat([authData, sha256(clientDataJSON)]), this.privateKey);
     return {
       id: this.credentialId, rawId: this.credentialId, type: "public-key",

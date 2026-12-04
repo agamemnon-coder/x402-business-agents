@@ -1,0 +1,77 @@
+// Browser-confirmed approvals (Secure Payment Confirmation, src/passkey/spc.ts): the CFO's rule "payments above this
+// amount must be approved in the browser's own payment confirmation". Above it, a passkey signature counts for a payment
+// only when the browser itself showed the payee and the amount (clientDataJSON type "payment.get", its payee and total
+// equal to the signed terms'); a plain passkey signature ("webauthn.get"), which a modified page could have asked for
+// while showing another proposal, is refused: when it arrives (src/passkey/process.ts) and again by the execution guard
+// before any money moves (src/policy/signedApproval.ts).
+//
+//   approval.browser_confirmed_eur  an amount in EUR; empty (the default): off. Off by default because Safari and Firefox
+//                                   do not implement SPC (nor any browser on iOS): a CFO who sets it approves large
+//                                   payments in Chrome or Edge, on a computer or an Android phone.
+//
+// Which proposals it covers: a payment to one payee (invoice, supplier, bank file, a payment the MCP approval firewall
+// holds) and a batch of them, by what leaves in euros as four eyes reads it (src/policy/fourEyes.ts); an amount the terms
+// state in no euro value counts as above. A batch in more than one currency cannot be shown as one total, so above the
+// amount it cannot be approved at all (split it). Anything else (a policy change, an FX conversion between the company's
+// own balances, a card's limit) pays no outside payee and is not covered. CFO policy: lower or on tightens; higher or off
+// loosens (src/policy/loosens.ts).
+
+import type { DB } from "../db/open.js";
+import { toCents } from "../lib/money.js";
+import { supplierPaymentEur } from "./fourEyes.js";
+import { policyValue } from "./rules.js";
+
+export const BROWSER_CONFIRMED_KEY = "approval.browser_confirmed_eur";
+
+const MONEY = /^\d+\.\d{2}$/;
+
+/** One payment's outflow in euro cents as the threshold reads it; null when its terms state no euro value. */
+function paymentEurCents(kind: string, terms: Record<string, unknown>): number | null {
+  if (kind === "invoice_payment" || kind === "supplier_payment") {
+    const eur = supplierPaymentEur(JSON.stringify(terms));
+    if (eur !== null) return toCents(eur);
+    return kind === "invoice_payment" && typeof terms.amount === "string" && MONEY.test(terms.amount) ? toCents(terms.amount) : null;
+  }
+  if (kind === "bank_file_payment") return terms.currency === "EUR" && typeof terms.amount === "string" && MONEY.test(terms.amount) ? toCents(terms.amount) : null;
+  if (kind === "mcp_firewall_call") return terms.action === "money_out" && terms.currency === "EUR" && typeof terms.amount === "string" && MONEY.test(terms.amount) ? toCents(terms.amount) : null;
+  return null;
+}
+
+const PAYMENT = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", "mcp_firewall_call"]);
+
+/**
+ * Whether a passkey approval of this proposal must be browser-confirmed (SPC) under the company's rule. Read from the
+ * signed terms (the kind inside them, not the column beside them). `value`: the policy to read the amount from.
+ */
+export function browserConfirmRequired(db: DB, p: { kind: string; terms_json: string }, value: (key: string) => string = (key) => policyValue(db, key)): boolean {
+  const v = value(BROWSER_CONFIRMED_KEY);
+  if (v === "" || !MONEY.test(v)) return false;
+  const threshold = toCents(v);
+  let t: Record<string, unknown>;
+  try {
+    t = JSON.parse(p.terms_json) as Record<string, unknown>;
+  } catch {
+    return true; // unreadable terms: as if above (nothing approves them anyway)
+  }
+  const kind = typeof t.kind === "string" ? t.kind : p.kind;
+  if (kind === "mcp_firewall_call" && t.action !== "money_out") return false;
+  if (PAYMENT.has(kind)) {
+    const c = paymentEurCents(kind, t);
+    return c === null || c > threshold;
+  }
+  if (kind === "payment_batch") {
+    let sum = 0;
+    for (const l of Array.isArray(t.lines) ? (t.lines as { kind?: unknown; terms?: unknown }[]) : []) {
+      const c = typeof l?.kind === "string" && l.terms && typeof l.terms === "object" ? paymentEurCents(l.kind, l.terms as Record<string, unknown>) : null;
+      if (c === null) return true;
+      sum += c;
+    }
+    return sum > threshold;
+  }
+  return false;
+}
+
+/** The words of a refusal of a passkey approval the browser did not confirm, above the company's amount. */
+export function notBrowserConfirmed(db: DB): string {
+  return `the company requires payments above EUR ${policyValue(db, BROWSER_CONFIRMED_KEY)} to be approved in the browser's own payment confirmation (Secure Payment Confirmation, ${BROWSER_CONFIRMED_KEY}), and this passkey signature was not: approve it in Chrome or Edge, on a computer or an Android phone`;
+}
