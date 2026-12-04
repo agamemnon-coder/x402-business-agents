@@ -24,6 +24,10 @@ yet](../controls.md#not-in-place-summary)). The same figures, by category and wi
 [/security](https://kit11.max-31b.workers.dev/security#categories); `test/security-page.test.ts` holds the figures here to
 the page, and the page to the records.
 
+Two of these measures are now open tools other teams can use, as Purser Security's first products, both experimental
+and not yet published: a verifier for post-quantum and hybrid passkeys and a post-quantum readiness scanner
+([products.md](products.md)).
+
 ## How a payment is guarded
 
 | Layer | Trust boundary after it | Controls that sit there |
