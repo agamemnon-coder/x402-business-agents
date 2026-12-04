@@ -23,7 +23,7 @@
     "high": 0,
     "medium": 5,
     "low": 12,
-    "info": 9
+    "info": 11
   },
   "findings": [
     {
@@ -437,7 +437,7 @@
       "title": "NTRU lattice (an FN-DSA leg beside the seal's three): known to the code, off on the crypto-agility switch, no implementation to trust yet",
       "evidence": [
         "src/config/cryptoAgility.ts: anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1 is in KNOWN_SCHEMES and not in CRYPTO_ALLOW_LIST",
-        "why: no FN-DSA implementation Purser can hold to a standard: FIPS 206 is not published, not even as an initial public draft (NIST's post-quantum project page, updated 2 December 2026: Falcon's standardization \"is underway\"), so there are no FN-DSA known answers and no ACVP vectors; @noble/post-quantum 0.7.1 (the library Purser pins) implements Falcon round 3 and passes round 3's known answers, and says itself it \"will change in backwards-incompatible way once FIPS-206 gets finalized\": a signature made with it today would not verify under FN-DSA. Falcon signing also needs constant-time floating-point (or emulated) Gaussian sampling, which JavaScript cannot promise"
+        "why: no FN-DSA implementation Purser can hold to a standard: FIPS 206 is not published, not even as an initial public draft (NIST's post-quantum project page, updated 2 December 2026: Falcon's standardization \"is underway\"), so there are no FN-DSA known answers and no ACVP vectors; @noble/post-quantum 0.7.1 (the library Purser pins) implements Falcon round 3 and passes round 3's known answers, and says itself it \"will change in backwards-incompatible way once FIPS-206 gets finalized\": a signature made with it today would not verify under FN-DSA (that is why it is shipped under its own id, falcon-512-round3, pre-standard and off by default). Falcon signing also needs constant-time floating-point (or emulated) Gaussian sampling, which JavaScript cannot promise"
       ],
       "proposal": {
         "action": "recheck-pq-family",
@@ -457,7 +457,7 @@
       "title": "NTRU lattice: known to the code, off on the crypto-agility switch, no implementation to trust yet",
       "evidence": [
         "src/config/cryptoAgility.ts: artifact-signature:fn-dsa-512 is in KNOWN_SCHEMES and not in CRYPTO_ALLOW_LIST",
-        "why: no FN-DSA implementation Purser can hold to a standard: FIPS 206 is not published, not even as an initial public draft (NIST's post-quantum project page, updated 2 December 2026: Falcon's standardization \"is underway\"), so there are no FN-DSA known answers and no ACVP vectors; @noble/post-quantum 0.7.1 (the library Purser pins) implements Falcon round 3 and passes round 3's known answers, and says itself it \"will change in backwards-incompatible way once FIPS-206 gets finalized\": a signature made with it today would not verify under FN-DSA. Falcon signing also needs constant-time floating-point (or emulated) Gaussian sampling, which JavaScript cannot promise"
+        "why: no FN-DSA implementation Purser can hold to a standard: FIPS 206 is not published, not even as an initial public draft (NIST's post-quantum project page, updated 2 December 2026: Falcon's standardization \"is underway\"), so there are no FN-DSA known answers and no ACVP vectors; @noble/post-quantum 0.7.1 (the library Purser pins) implements Falcon round 3 and passes round 3's known answers, and says itself it \"will change in backwards-incompatible way once FIPS-206 gets finalized\": a signature made with it today would not verify under FN-DSA (that is why it is shipped under its own id, falcon-512-round3, pre-standard and off by default). Falcon signing also needs constant-time floating-point (or emulated) Gaussian sampling, which JavaScript cannot promise"
       ],
       "proposal": {
         "action": "recheck-pq-family",
@@ -477,7 +477,7 @@
       "title": "quasi-cyclic codes (HQC-256 beside X-Wing): known to the code, off on the crypto-agility switch, no implementation to trust yet",
       "evidence": [
         "src/config/cryptoAgility.ts: pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1 is in KNOWN_SCHEMES and not in CRYPTO_ALLOW_LIST",
-        "why: no HQC implementation for JavaScript that Purser can trust: FIPS 207 is not published (not even as an initial public draft) and the HQC specification changed again on 2025-08-22, 2026-10-12 and 2026-11-09 (v5.1), with a new sampling algorithm announced for the FIPS 207 draft's comment period, so there is no final standard to hold one to and an archive sealed now could need that exact pre-standard code to open; @webpqc/hqc 0.1.0 (3 December 2026; 0.0.1 on 28 November) implements v5.1 and says it passes the HQC team's known answers, but is days old, unaudited and warns its outputs will change with FIPS 207; @oqs/liboqs-js 0.15.1 bundles liboqs 0.15.1, whose HQC predates the 2025-08-22 specification that answered CVE-2025-48946 (liboqs took it in 0.16.0, 9 July 2026; no JavaScript build of that has been published), and the Open Quantum Safe project itself advises against production use; @lib-q/hqc 0.0.12 is a 0.0.x release without an outside review; the old WebAssembly hqc 1.0.5 (2023) implements a superseded round-4 specification"
+        "why: this id is kept for HQC as FIPS 207 will standardise it, and nothing implements that yet; the pre-standard HQC of specification v5.1 has its own id, hqc-256-v5.1 (./hqc.ts, off by default), so that an archive sealed under it is never read as the standard's. On 4 December 2026: no HQC implementation for JavaScript that Purser can hold to a standard: FIPS 207 is not published (not even as an initial public draft) and the HQC specification changed again on 2025-08-22, 2026-10-12 and 2026-11-09 (v5.1), with a new sampling algorithm announced for the FIPS 207 draft's comment period, so there is no final standard to hold one to and an archive sealed now could need that exact pre-standard code to open; @webpqc/hqc 0.1.0 (3 December 2026; 0.0.1 on 28 November) implements v5.1 and passes the HQC team's v5.1.0 known answers (run here, test/hqc.test.ts), but is days old, unaudited and its outputs will change with FIPS 207; @oqs/liboqs-js 0.15.1 bundles liboqs 0.15.1, whose HQC predates the 2025-08-22 specification that answered CVE-2025-48946 (liboqs took it in 0.16.0, 9 July 2026; no JavaScript build of that has been published), and the Open Quantum Safe project itself advises against production use; @lib-q/hqc 0.0.12 is a 0.0.x release without an outside review; the old WebAssembly hqc 1.0.5 (2023) implements a superseded round-4 specification"
       ],
       "proposal": {
         "action": "recheck-pq-family",
@@ -486,6 +486,44 @@
           "Read NIST's post-quantum news for the FIPS (206 for FN-DSA, 207 for HQC)",
           "When it is final: pin an implementation, hold it to the standard's known answers in the tests, then list the scheme in src/config/cryptoAgility.ts in a reviewed pull request",
           "Run npm run cbom and npm run crypto-steward -- --record"
+        ]
+      }
+    },
+    {
+      "id": "pre-standard-asset:crypto/algorithm/falcon-512-round3",
+      "kind": "pre-standard-asset",
+      "severity": "info",
+      "subject": "Falcon-512 (round 3)",
+      "title": "Pre-standard Falcon-512 (round 3) is shipped and off (artifact-signature:falcon-512-round3, anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1 not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: Falcon-512 (round 3) (crypto/algorithm/falcon-512-round3) is pre-standard: Falcon round 3, not FIPS 206 (unpublished): kept off by the kill switch until a person enables it, and named with its round so FN-DSA gets its own id",
+        "kill switch artifact-signature:falcon-512-round3, anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1: none listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-pre-standard",
+        "summary": "Keep Falcon-512 (round 3) off unless an extra leg is wanted before its standard; re-check when the standard is published",
+        "steps": [
+          "Re-read the standard's status (NIST CSRC: FIPS 206, FIPS 207) and the library's audit status",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
+        ]
+      }
+    },
+    {
+      "id": "pre-standard-asset:crypto/algorithm/hqc-256-v5.1",
+      "kind": "pre-standard-asset",
+      "severity": "info",
+      "subject": "HQC-256 (specification v5.1)",
+      "title": "Pre-standard HQC-256 (specification v5.1) is shipped and off (pq-encryption-suite:purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1 not listed)",
+      "evidence": [
+        "docs/security/cbom.cdx.json: HQC-256 (specification v5.1) (crypto/algorithm/hqc-256-v5.1) is pre-standard: HQC specification v5.1, not FIPS 207 (unpublished): kept off by the kill switch until a person enables it, and named with its version so the standard gets its own id",
+        "kill switch pq-encryption-suite:purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1: none listed, so off (fail closed) (src/config/cryptoAgility.ts, as the CBOM records it)"
+      ],
+      "proposal": {
+        "action": "review-pre-standard",
+        "summary": "Keep HQC-256 (specification v5.1) off unless an extra leg is wanted before its standard; re-check when the standard is published",
+        "steps": [
+          "Re-read the standard's status (NIST CSRC: FIPS 206, FIPS 207) and the library's audit status",
+          "Turning it on is a reviewed change to src/config/cryptoAgility.ts, never an override: the overrides only narrow"
         ]
       }
     },

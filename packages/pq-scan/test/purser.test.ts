@@ -57,7 +57,9 @@ describe("purser-pq-scan on Purser agrees with docs/security/cbom.cdx.json", () 
     expect(committed.filter((c) => !c.evidence?.occurrences.length).map((c) => c.cryptoProperties.assetType)).toEqual(expect.arrayContaining(["protocol"]));
     // An algorithm with no occurrence is one the CBOM says no implementation of is shipped (HQC-256, 4 Dec 2026: its slot
     // exists, no implementation Purser trusts); the scanner finds none either.
-    const notShipped = (c: Component) => (c.properties ?? []).some((p) => p.name === "purser:implementation" && p.value.startsWith("none shipped"));
+    // pq-prestandard (4 Dec): the standard's id ships nothing ("none under this id") while a pre-standard version ships
+    // under its own id (hqc-256-v5.1, falcon-512-round3), which the scanner finds as that asset.
+    const notShipped = (c: Component) => (c.properties ?? []).some((p) => p.name === "purser:implementation" && /^none (shipped|under this id)/.test(p.value));
     for (const c of committed.filter((x) => !x.evidence?.occurrences.length)) expect({ asset: c.name, ok: c.cryptoProperties.assetType === "protocol" || notShipped(c) }).toEqual({ asset: c.name, ok: true });
     for (const c of committed.filter((x) => x.cryptoProperties.algorithmProperties && x.evidence?.occurrences.length)) {
       const mine = CATALOGUE.find((a) => a.ref === c["bom-ref"])!;

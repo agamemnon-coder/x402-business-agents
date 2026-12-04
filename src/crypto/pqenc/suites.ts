@@ -7,7 +7,14 @@
 //   x-wing+hqc-256-...    two families for archives meant to last 10+ years: X-Wing AND HQC-256 (combineFamilies in
 //                         ./kems.ts), so a recorded archive stays secret while lattices hold OR codes hold (and X25519
 //                         until a quantum computer). Purser's own construction (no HPKE codepoint exists for it), on the
-//                         same schedule under its own suite_id. Disabled: no HQC implementation (./kems.ts, UNAVAILABLE).
+//                         same schedule under its own suite_id. The slot of the FINAL HQC standard (FIPS 207): unavailable
+//                         until it is published (./kems.ts, UNAVAILABLE).
+//   x-wing+hqc-256-v5.1-...  PRE-STANDARD, off by default: the same construction with HQC-5 of the HQC specification v5.1
+//                         (./hqc.ts, @webpqc/hqc 0.1.0, held to the HQC team's v5.1.0 KATs). A recorded archive stays
+//                         secret while ML-KEM-768 (module lattice) OR HQC (quasi-cyclic codes) OR X25519 holds: a second
+//                         mathematical family. X-Wing is always its first leg, so it is never weaker than X-Wing alone; the
+//                         risk it adds is availability (the archive needs this v5.1 code to open), never secrecy. Its
+//                         KEM is asynchronous: sealToRecipientAsync / openWithRecipientAsync (./envelope.ts).
 //   x-wing+frodokem-976-shake-...  EXPERIMENTAL, off by default: X-Wing AND FrodoKEM-976-SHAKE (./frodokem.ts; ISO/IEC
 //                         18033-2:2006/Amd 2:2026, recommended by BSI TR-02102-1 and ANSSI), combined as the two-family
 //                         suite is (combineFamilies). A recorded archive stays secret while module LWE (ML-KEM-768) OR
@@ -22,13 +29,16 @@
 import { cryptoRefusal } from "../../config/cryptoAgility.js";
 import { AEAD_AES_256_GCM, hpkeSuiteId, KDF_HKDF_SHA256, KEM_X_WING } from "./hpke.js";
 import { FRODOKEM_976_SHAKE } from "./frodokem.js";
-import { combineFamilies, SECOND_FAMILY_KEMS, UNAVAILABLE, X_WING, type Kem } from "./kems.js";
+import { HQC_256_V5_1 } from "./hqc.js";
+import { combineFamilies, SECOND_FAMILY_KEMS, UNAVAILABLE, X_WING, type AnyKem } from "./kems.js";
 
 export const SUITE_X_WING = "purser.pqenc/x-wing-aes256gcm/v1";
 export const SUITE_TWO_FAMILY = "purser.pqenc/x-wing+hqc-256-aes256gcm/v1";
 export const SUITE_LOCAL = "purser.pqenc/local-aes256gcm/v1";
 /** Experimental, off by default (src/config/cryptoAgility.ts): X-Wing AND FrodoKEM-976-SHAKE. */
 export const SUITE_X_WING_FRODO = "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1";
+/** Pre-standard, off by default (src/config/cryptoAgility.ts): X-Wing AND HQC-5 of the HQC specification v5.1. */
+export const SUITE_X_WING_HQC_V51 = "purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1";
 
 export type PqEncErrorCode =
   | "malformed" | "suite_unknown" | "suite_disabled" | "suite_unavailable" | "suite_mismatch" | "downgrade"
@@ -48,6 +58,8 @@ interface SuiteDef {
   suiteId: Uint8Array;
   /** Why the suite is experimental (no NIST standard for one of its KEMs), when it is: off by default in the kill switch. */
   experimental?: string;
+  /** What the suite implements before its standard exists, when it does: off by default in the kill switch. */
+  preStandard?: string;
 }
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -62,22 +74,28 @@ export const SUITES: Readonly<Record<string, SuiteDef>> = {
     suiteId: utf8(SUITE_X_WING_FRODO),
     experimental: "FrodoKEM is an ISO standard (ISO/IEC 18033-2:2006/Amd 2:2026), not a NIST one; Purser's FrodoKEM is its own TypeScript port, held to the reference KATs, not independently audited",
   },
+  [SUITE_X_WING_HQC_V51]: {
+    kems: ["x-wing", HQC_256_V5_1.id],
+    rests_on: "ML-KEM-768 (module lattice) OR HQC-5 (quasi-cyclic codes, specification v5.1) OR X25519 (elliptic curve)",
+    suiteId: utf8(SUITE_X_WING_HQC_V51),
+    preStandard: "HQC specification v5.1 (2026-11-09), not FIPS 207, which will change its outputs: an archive sealed under it needs this v5.1 code (@webpqc/hqc 0.1.0, unaudited) to open; FIPS 207's HQC will get its own id beside it",
+  },
   [SUITE_LOCAL]: { kems: [], rests_on: "the owner's 256-bit key (symmetric: AES-256-GCM, HKDF-SHA256)", suiteId: utf8(SUITE_LOCAL) },
 };
 
 export type ResolvedSuite =
-  | { id: string; kind: "kem"; kems: readonly string[]; kem: Kem; parts: readonly Kem[]; suiteId: Uint8Array; restsOn: string; experimental?: string }
+  | { id: string; kind: "kem"; kems: readonly string[]; kem: AnyKem; parts: readonly AnyKem[]; suiteId: Uint8Array; restsOn: string; experimental?: string; preStandard?: string }
   | { id: string; kind: "local"; kems: readonly []; suiteId: Uint8Array; restsOn: string };
 
 export interface SuiteOptions {
   /** The kill switch: src/config/cryptoAgility.ts unless a test or a drill narrows it. */
   allowedSuites?: readonly string[];
   /** The second-family KEMs that can run: ./kems.ts SECOND_FAMILY_KEMS (none) unless a test gives one. */
-  secondFamily?: Readonly<Record<string, Kem>>;
+  secondFamily?: Readonly<Record<string, AnyKem>>;
 }
 
-/** The KEMs this code ships, by id: X-Wing, and FrodoKEM-976-SHAKE for the experimental suite. */
-const BUILT_IN_KEMS: Readonly<Record<string, Kem>> = { [X_WING.id]: X_WING, [FRODOKEM_976_SHAKE.id]: FRODOKEM_976_SHAKE };
+/** The KEMs this code ships, by id: X-Wing, FrodoKEM-976-SHAKE (experimental) and HQC-5 v5.1 (pre-standard). */
+const BUILT_IN_KEMS: Readonly<Record<string, AnyKem>> = { [X_WING.id]: X_WING, [FRODOKEM_976_SHAKE.id]: FRODOKEM_976_SHAKE, [HQC_256_V5_1.id]: HQC_256_V5_1 };
 
 /** The suite by id, or a refusal: unknown, disabled by the kill switch, or a KEM that is not available. */
 export function resolveSuite(id: string, o: SuiteOptions = {}): ResolvedSuite {
@@ -107,5 +125,5 @@ export function resolveSuite(id: string, o: SuiteOptions = {}): ResolvedSuite {
     return kem;
   });
   const kem = parts.length === 1 ? parts[0]! : combineFamilies(parts[0]!, parts[1]!);
-  return { id, kind: "kem", kems: def.kems, kem, parts, suiteId: def.suiteId, restsOn: def.rests_on, ...(def.experimental ? { experimental: def.experimental } : {}) };
+  return { id, kind: "kem", kems: def.kems, kem, parts, suiteId: def.suiteId, restsOn: def.rests_on, ...(def.experimental ? { experimental: def.experimental } : {}), ...(def.preStandard ? { preStandard: def.preStandard } : {}) };
 }

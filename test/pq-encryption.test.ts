@@ -366,7 +366,7 @@ describe("the kill switch (src/config/cryptoAgility.ts) and what is not availabl
 
   it("refuses the two-family suite today, saying why HQC is not available", () => {
     expect(SECOND_FAMILY_KEMS).toEqual({});
-    expect(() => generateRecipient(SUITE_TWO_FAMILY)).toThrow(/suite_disabled.*hqc-256: no HQC implementation for JavaScript that Purser can trust/);
+    expect(() => generateRecipient(SUITE_TWO_FAMILY)).toThrow(/suite_disabled.*hqc-256: this id is kept for HQC as FIPS 207 will standardise it.*no HQC implementation for JavaScript that Purser can hold to a standard/);
     const r = generateRecipient(SUITE_TWO_FAMILY, TWO);
     expect(code(() => sealToRecipient(input(), r))).toBe("suite_disabled");
     const sealed = sealToRecipient(input(), r, TWO);

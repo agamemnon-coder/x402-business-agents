@@ -39,6 +39,11 @@ export interface CbomAsset {
    * whether the committed list has it on (as the CBOM records it; an override can only narrow that further).
    */
   experimental?: { why: string; killSwitch: string; enabled: boolean };
+  /**
+   * For an algorithm the CBOM marks pre-standard (purser:status "pre-standard: ..."; 4 Dec 2026: Falcon round 3, HQC
+   * v5.1): why, every kill-switch entry that uses it, and whether any of them is on (as the CBOM records it).
+   */
+  preStandard?: { why: string; killSwitches: string[]; enabled: boolean };
 }
 
 export interface KeyFact {
@@ -71,6 +76,8 @@ export interface FamilyFact {
   enabled: boolean;
   /** Why the code cannot run it (no trustworthy implementation), when that is why it is off. */
   unavailable: string | null;
+  /** Set when it is implemented before its standard (Falcon round 3, HQC v5.1): what it is instead. */
+  preStandard?: string;
 }
 
 export interface LibraryFact {
@@ -149,6 +156,18 @@ function experimentalOf(props: readonly { name: string; value: string }[]): Pick
   return { experimental: { why: status.slice("experimental: ".length), killSwitch: entry ?? "(none named)", enabled: !/\(not listed: off;/.test(line) } };
 }
 
+/**
+ * A pre-standard asset's status from its CBOM properties (purser:status "pre-standard: ...", one purser:kill-switch per
+ * entry that uses it). On when any entry does not say "not listed: off": the steward warns rather than assume.
+ */
+function preStandardOf(props: readonly { name: string; value: string }[]): Pick<CbomAsset, "preStandard"> {
+  const status = props.find((p) => p.name === "purser:status")?.value;
+  if (!status?.startsWith("pre-standard: ")) return {};
+  const lines = props.filter((p) => p.name === "purser:kill-switch").map((p) => p.value);
+  const killSwitches = lines.map((l) => /^([a-z-]+:\S+)/.exec(l)?.[1] ?? "(none named)");
+  return { preStandard: { why: status.slice("pre-standard: ".length), killSwitches: killSwitches.length ? killSwitches : ["(none named)"], enabled: !lines.length || lines.some((l) => !/\(not listed: off;/.test(l)) } };
+}
+
 export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom"] {
   const bom = Cbom.parse(JSON.parse(readFileSync(path, "utf8")));
   const assets = bom.components.map((c): CbomAsset => {
@@ -160,6 +179,7 @@ export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom
       classicalBits: alg?.classicalSecurityLevel ?? null, quantumCategory: alg?.nistQuantumSecurityLevel ?? 0, kexGroups,
       occurrences: c.evidence?.occurrences.length ?? 0,
       ...experimentalOf(c.properties ?? []),
+      ...preStandardOf(c.properties ?? []),
     };
   });
   return { source: rel(root, path), assets };

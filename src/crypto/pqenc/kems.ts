@@ -7,10 +7,12 @@
 //             X25519 itself. Not modified here: the draft says its combiner is only known secure exactly as written.
 //   hqc-256   HQC (code-based, quasi-cyclic), NIST's second KEM family (selected 11 March 2025; FIPS 207 not published,
 //             not even as an initial public draft, on 4 December 2026; re-checked that day: NIST's post-quantum
-//             project page, updated 2 December 2026, still says its standardization "is underway"). The slot exists so
-//             that the two-family suite has its shape, its refusals and its tests; no implementation is shipped,
-//             because none for JavaScript is one Purser can trust yet (UNAVAILABLE below says exactly why). Classic McEliece was considered and refused for
-//             the same slot (ibid.).
+//             project page, updated 2 December 2026, still says its standardization "is underway"). This id is the slot
+//             of the FINAL standard: no implementation fills it until FIPS 207 is published (UNAVAILABLE below). Classic
+//             McEliece was considered and refused for the same slot (ibid.).
+//   hqc-256-v5.1  HQC-5 of the HQC team's specification v5.1 (2026-11-09), PRE-STANDARD (./hqc.ts): @webpqc/hqc 0.1.0,
+//             held to the HQC team's own known answers (reference implementation v5.1.0). Asynchronous (AsyncKem), so it
+//             runs through the asynchronous envelope API. Only ever the second KEM beside X-Wing.
 //
 // A KEM here is the RFC 9180 interface over fixed-length byte strings, derandomised: the caller passes the randomness
 // (from src/crypto/random.ts), so known-answer tests can pin every byte.
@@ -36,8 +38,21 @@ export interface Kem {
   decap(enc: Uint8Array, secretKey: Uint8Array, publicKey: Uint8Array): Uint8Array;
 }
 
+/**
+ * The same KEM, where the implementation's operations are asynchronous (a library whose API returns promises, loaded
+ * on first use): the envelope's asynchronous functions take either kind; the synchronous ones refuse this one.
+ */
+export interface AsyncKem extends Omit<Kem, "keygen" | "encap" | "decap"> {
+  readonly async: true;
+  keygen(seed: Uint8Array): Promise<{ publicKey: Uint8Array; secretKey: Uint8Array }>;
+  encap(publicKey: Uint8Array, randomness: Uint8Array): Promise<{ enc: Uint8Array; sharedSecret: Uint8Array }>;
+  decap(enc: Uint8Array, secretKey: Uint8Array, publicKey: Uint8Array): Promise<Uint8Array>;
+}
+export type AnyKem = Kem | AsyncKem;
+export const isAsyncKem = (k: AnyKem): k is AsyncKem => (k as Partial<AsyncKem>).async === true;
+
 export class KemError extends Error {
-  constructor(readonly code: "bad_length", message: string) { super(message); }
+  constructor(readonly code: "bad_length" | "bad_key", message: string) { super(message); }
 }
 
 function need(what: string, got: Uint8Array, len: number): void {
@@ -79,11 +94,13 @@ export const X_WING: Kem = {
  */
 export const UNAVAILABLE: Readonly<Record<string, string>> = {
   "hqc-256":
-    "no HQC implementation for JavaScript that Purser can trust: FIPS 207 is not published (not even as an initial public draft) and the HQC "
+    "this id is kept for HQC as FIPS 207 will standardise it, and nothing implements that yet; the pre-standard HQC of specification v5.1 "
+    + "has its own id, hqc-256-v5.1 (./hqc.ts, off by default), so that an archive sealed under it is never read as the standard's. "
+    + "On 4 December 2026: no HQC implementation for JavaScript that Purser can hold to a standard: FIPS 207 is not published (not even as an initial public draft) and the HQC "
     + "specification changed again on 2025-08-22, 2026-10-12 and 2026-11-09 (v5.1), with a new sampling algorithm announced for the FIPS 207 "
     + "draft's comment period, so there is no final standard to hold one to and an archive sealed now could need that exact pre-standard "
-    + "code to open; @webpqc/hqc 0.1.0 (3 December 2026; 0.0.1 on 28 November) implements v5.1 and says it passes the HQC team's known "
-    + "answers, but is days old, unaudited and warns its outputs will change with FIPS 207; @oqs/liboqs-js 0.15.1 bundles liboqs 0.15.1, "
+    + "code to open; @webpqc/hqc 0.1.0 (3 December 2026; 0.0.1 on 28 November) implements v5.1 and passes the HQC team's v5.1.0 known "
+    + "answers (run here, test/hqc.test.ts), but is days old, unaudited and its outputs will change with FIPS 207; @oqs/liboqs-js 0.15.1 bundles liboqs 0.15.1, "
     + "whose HQC predates the 2025-08-22 specification that answered CVE-2025-48946 (liboqs took it in 0.16.0, 9 July 2026; no JavaScript "
     + "build of that has been published), and the Open Quantum Safe project itself advises against production use; @lib-q/hqc 0.0.12 is a "
     + "0.0.x release without an outside review; the old WebAssembly hqc 1.0.5 (2023) implements a superseded round-4 specification",
@@ -97,6 +114,12 @@ export const UNAVAILABLE: Readonly<Record<string, string>> = {
 /** The second-family KEMs Purser can run, by id: none today (UNAVAILABLE says why). */
 export const SECOND_FAMILY_KEMS: Readonly<Record<string, Kem>> = {};
 
+function combineSecrets(first: AnyKem, second: AnyKem) {
+  const label = new TextEncoder().encode(`purser.pqenc/kem/${first.id}+${second.id}/v1`);
+  return (ss1: Uint8Array, ss2: Uint8Array, enc1: Uint8Array, enc2: Uint8Array, pk1: Uint8Array, pk2: Uint8Array) =>
+    labeledExtract(label, new Uint8Array(0), "two_family_shared_secret", concatBytes(ss1, ss2, enc1, enc2, pk1, pk2));
+}
+
 /**
  * Two KEMs from different families as one: both encapsulate, and the shared secret is HKDF-SHA256 (RFC 9180
  * LabeledExtract under this composite's own label) over BOTH shared secrets, both ciphertexts and both public keys,
@@ -104,10 +127,12 @@ export const SECOND_FAMILY_KEMS: Readonly<Record<string, Kem>> = {};
  * either KEM, and binds every ciphertext and key, as draft-connolly-cfrg-xwing-kem-11 section 6 warns a general
  * combiner must). Public key, secret key and ciphertext are the two concatenated, first then second.
  */
-export function combineFamilies(first: Kem, second: Kem): Kem {
-  const label = new TextEncoder().encode(`purser.pqenc/kem/${first.id}+${second.id}/v1`);
-  const combine = (ss1: Uint8Array, ss2: Uint8Array, enc1: Uint8Array, enc2: Uint8Array, pk1: Uint8Array, pk2: Uint8Array) =>
-    labeledExtract(label, new Uint8Array(0), "two_family_shared_secret", concatBytes(ss1, ss2, enc1, enc2, pk1, pk2));
+export function combineFamilies(first: Kem, second: Kem): Kem;
+/** With an asynchronous KEM on either side, the composite is asynchronous: the same bytes, the same combiner. */
+export function combineFamilies(first: AnyKem, second: AnyKem): AnyKem;
+export function combineFamilies(first: AnyKem, second: AnyKem): AnyKem {
+  if (isAsyncKem(first) || isAsyncKem(second)) return combineFamiliesAsync(first, second);
+  const combine = combineSecrets(first, second);
   const split = (b: Uint8Array, at: number) => [b.subarray(0, at), b.subarray(at)] as const;
   return {
     id: `${first.id}+${second.id}`,
@@ -139,6 +164,45 @@ export function combineFamilies(first: Kem, second: Kem): Kem {
       const [sk1, sk2] = split(secretKey, first.secretKeyBytes);
       const [pk1, pk2] = split(publicKey, first.publicKeyBytes);
       return combine(first.decap(e1, sk1, pk1), second.decap(e2, sk2, pk2), e1, e2, pk1, pk2);
+    },
+  };
+}
+
+/** combineFamilies when either KEM is asynchronous: the same sizes, splits, checks and combiner, awaited. */
+function combineFamiliesAsync(first: AnyKem, second: AnyKem): AsyncKem {
+  const combine = combineSecrets(first, second);
+  const split = (b: Uint8Array, at: number) => [b.subarray(0, at), b.subarray(at)] as const;
+  return {
+    async: true,
+    id: `${first.id}+${second.id}`,
+    families: [...first.families, ...second.families],
+    publicKeyBytes: first.publicKeyBytes + second.publicKeyBytes,
+    secretKeyBytes: first.secretKeyBytes + second.secretKeyBytes,
+    encBytes: first.encBytes + second.encBytes,
+    seedBytes: first.seedBytes + second.seedBytes,
+    encapRandomBytes: first.encapRandomBytes + second.encapRandomBytes,
+    async keygen(seed) {
+      need("a two-family seed", seed, first.seedBytes + second.seedBytes);
+      const [s1, s2] = split(seed, first.seedBytes);
+      const a = await first.keygen(s1), b = await second.keygen(s2);
+      return { publicKey: concatBytes(a.publicKey, b.publicKey), secretKey: concatBytes(a.secretKey, b.secretKey) };
+    },
+    async encap(publicKey, randomness) {
+      need("a two-family public key", publicKey, first.publicKeyBytes + second.publicKeyBytes);
+      need("two-family encapsulation randomness", randomness, first.encapRandomBytes + second.encapRandomBytes);
+      const [pk1, pk2] = split(publicKey, first.publicKeyBytes);
+      const [r1, r2] = split(randomness, first.encapRandomBytes);
+      const a = await first.encap(pk1, r1), b = await second.encap(pk2, r2);
+      return { enc: concatBytes(a.enc, b.enc), sharedSecret: combine(a.sharedSecret, b.sharedSecret, a.enc, b.enc, pk1, pk2) };
+    },
+    async decap(enc, secretKey, publicKey) {
+      need("a two-family ciphertext", enc, first.encBytes + second.encBytes);
+      need("a two-family secret key", secretKey, first.secretKeyBytes + second.secretKeyBytes);
+      need("a two-family public key", publicKey, first.publicKeyBytes + second.publicKeyBytes);
+      const [e1, e2] = split(enc, first.encBytes);
+      const [sk1, sk2] = split(secretKey, first.secretKeyBytes);
+      const [pk1, pk2] = split(publicKey, first.publicKeyBytes);
+      return combine(await first.decap(e1, sk1, pk1), await second.decap(e2, sk2, pk2), e1, e2, pk1, pk2);
     },
   };
 }

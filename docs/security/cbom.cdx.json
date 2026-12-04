@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:d18d217a-851b-53be-ab3f-fb69eed06082",
+  "serialNumber": "urn:uuid:26038fdf-a23a-55f6-8436-e46a788b0f31",
   "version": 1,
   "metadata": {
     "component": {
@@ -169,6 +169,9 @@
           },
           {
             "location": "src/crypto/agentIdentitySuite.ts"
+          },
+          {
+            "location": "src/crypto/falcon.ts"
           },
           {
             "location": "src/crypto/frost/frost.ts"
@@ -1907,7 +1910,7 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem-11; HPKE codepoint 0x647a, draft-ietf-hpke-pq-05): a recorded envelope stays secret while ML-KEM-768 (FIPS 203, module lattice) OR X25519 holds, so against harvest-now-decrypt-later while lattices hold. Held to the draft's vectors byte for byte. A second, code-based family (HQC-256) for 10-year archives is designed and disabled: no implementation Purser trusts yet (docs/security/pq-encryption.md)."
+          "value": "Post-quantum hybrid KEM (draft-connolly-cfrg-xwing-kem-11; HPKE codepoint 0x647a, draft-ietf-hpke-pq-05): a recorded envelope stays secret while ML-KEM-768 (FIPS 203, module lattice) OR X25519 holds, so against harvest-now-decrypt-later while lattices hold. Held to the draft's vectors byte for byte. A second, code-based family for 10-year archives exists pre-standard and off (HQC-256 v5.1, beside X-Wing, never instead); its FIPS 207 slot waits for the standard (docs/security/pq-encryption.md)."
         },
         {
           "name": "purser:used-for",
@@ -2007,15 +2010,71 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "Post-quantum, code-based (quasi-cyclic codes), selected by NIST on 11 March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published (not even as an initial public draft, 4 December 2026). Disabled here: no JavaScript implementation Purser can trust (src/crypto/pqenc/kems.ts, UNAVAILABLE)."
+          "value": "Post-quantum, code-based (quasi-cyclic codes), selected by NIST on 11 March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published (not even as an initial public draft, 4 December 2026). Unavailable under this id until the standard exists (src/crypto/pqenc/kems.ts, UNAVAILABLE)."
         },
         {
           "name": "purser:used-for",
-          "value": "nothing yet: the second family of the two-family archive suite (purser.pqenc/x-wing+hqc-256-aes256gcm/v1), whose slot, combiner and refusals exist and are tested with a stand-in; the suite is not in the kill switch's list (src/config/cryptoAgility.ts)"
+          "value": "nothing yet: the slot of HQC as FIPS 207 will standardise it, in the two-family archive suite (purser.pqenc/x-wing+hqc-256-aes256gcm/v1), whose combiner and refusals exist and are tested with a stand-in; the suite is not in the kill switch's list (src/config/cryptoAgility.ts). The pre-standard HQC of specification v5.1 is its own entry, under its own id (hqc-256-v5.1)"
         },
         {
           "name": "purser:implementation",
-          "value": "none shipped (candidates refused: @oqs/liboqs-js 0.15.1, @webpqc/hqc 0.1.0, @lib-q/hqc 0.0.12, hqc 1.0.5; reasons in docs/security/pq-encryption.md)"
+          "value": "none under this id (FIPS 207 not published); the v5.1 specification's HQC-5 is shipped pre-standard as hqc-256-v5.1 (the next entry)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/hqc-256-v5.1",
+      "name": "HQC-256 (specification v5.1)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "kem",
+          "parameterSetIdentifier": "HQC-5 (HQC specification v5.1, 2026-11-09)",
+          "cryptoFunctions": [
+            "keygen",
+            "encapsulate",
+            "decapsulate"
+          ],
+          "classicalSecurityLevel": 256,
+          "nistQuantumSecurityLevel": 5,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/crypto/pqenc/hqc.ts"
+          },
+          {
+            "location": "src/crypto/pqenc/suites.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, code-based (quasi-cyclic codes): the HQC team's specification v5.1, which FIPS 207 (not published, 4 December 2026) will change. Only ever beside X-Wing, so an archive under it stays secret while ML-KEM-768 OR HQC OR X25519 holds: it cannot weaken X-Wing; what it risks is availability (the archive needs this v5.1 code to open). FIPS 207's HQC gets its own id (hqc-256) beside it."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing by default: the second, code-based family of the pre-standard archive suite purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1 (X-Wing AND HQC-5 v5.1, the two-family combiner of src/crypto/pqenc/kems.ts), for archives meant to last 10+ years; through the asynchronous envelope API (sealToRecipientAsync, openWithRecipientAsync)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "@webpqc/hqc 0.1.0 (pinned exactly; MIT; TypeScript, no dependencies; npm provenance from github.com/dajiaji/webpqc e303bd06; not audited), held here to all 100 counts of the HQC team's v5.1.0 KAT files for HQC-1, HQC-3 and HQC-5 (src/crypto/pqenc/hqc.ts, test/hqc.test.ts)"
+        },
+        {
+          "name": "purser:status",
+          "value": "pre-standard: HQC specification v5.1, not FIPS 207 (unpublished): kept off by the kill switch until a person enables it, and named with its version so the standard gets its own id"
+        },
+        {
+          "name": "purser:kill-switch",
+          "value": "pq-encryption-suite:purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1 (not listed: off; src/config/cryptoAgility.ts)"
         }
       ]
     },
@@ -2152,15 +2211,75 @@
       "properties": [
         {
           "name": "purser:quantum-status",
-          "value": "Post-quantum, NTRU lattice (FIPS 206 when published; not even an initial public draft on 4 December 2026). Disabled here: no implementation can be held to FN-DSA's known answers before the standard exists; @noble/post-quantum 0.7.1 implements Falcon round 3, which FIPS 206 will change. Its signing needs constant-time floating-point Gaussian sampling (docs/security/post-quantum.md, FN-DSA (Falcon))."
+          "value": "Post-quantum, NTRU lattice (FIPS 206 when published; not even an initial public draft on 4 December 2026). Unavailable under this id: no implementation can be held to FN-DSA's known answers before the standard exists; @noble/post-quantum 0.7.1 implements Falcon round 3, which FIPS 206 will change, so it is shipped pre-standard under falcon-512-round3 instead (docs/security/post-quantum.md)."
         },
         {
           "name": "purser:used-for",
-          "value": "nothing yet: the optional third leg of the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1) and of a release's signatures (artifact-signature:fn-dsa-512), whose slots and refusals exist and are tested; neither is in the kill switch's list (src/config/cryptoAgility.ts)"
+          "value": "nothing yet: the slot of FN-DSA as FIPS 206 will standardise it, an optional leg of the anchor seal (purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+fn-dsa-512/v1) and of a release's signatures (artifact-signature:fn-dsa-512), whose slots and refusals exist and are tested; neither is in the kill switch's list (src/config/cryptoAgility.ts). Falcon round 3 is its own entry, under its own id (falcon-512-round3)"
         },
         {
           "name": "purser:implementation",
-          "value": "none shipped (src/crypto/artifactSignature.ts, UNAVAILABLE)"
+          "value": "none under this id (src/crypto/artifactSignature.ts, UNAVAILABLE)"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/algorithm/falcon-512-round3",
+      "name": "Falcon-512 (round 3)",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "signature",
+          "parameterSetIdentifier": "Falcon-512 (round 3 specification v1.2, detached, variable length)",
+          "cryptoFunctions": [
+            "keygen",
+            "sign",
+            "verify"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 1,
+          "executionEnvironment": "software-plain-ram",
+          "implementationPlatform": "generic",
+          "certificationLevel": [
+            "none"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/anchor/rootSeal.ts"
+          },
+          {
+            "location": "src/crypto/falcon.ts"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "purser:quantum-status",
+          "value": "Post-quantum, NTRU lattice: Falcon as submitted to NIST's round 3, not FIPS 206 (unpublished, 4 December 2026), which will change its encoding. Only ever beside legs that stand on their own (AND), so it cannot weaken a seal or a release; what it risks is availability (verifying needs round 3 code). Its signing uses floating-point Gaussian sampling that leaks through timing and power, and JavaScript is not constant-time: never on a request path. FIPS 206's FN-DSA gets its own id (fn-dsa-512) beside it."
+        },
+        {
+          "name": "purser:used-for",
+          "value": "nothing by default: an ADDITIONAL leg, verify-first, on the anchor seal (suite purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1, all four legs required) and on a release's or an image's signatures (artifact-signature:falcon-512-round3, beside SLH-DSA); signed only on the owner's machine (npm run anchor:seal, src/crypto/falcon.ts)"
+        },
+        {
+          "name": "purser:implementation",
+          "value": "@noble/post-quantum 0.7.1 falcon512 (pinned exactly; MIT; self-audited at 0.6.1 in April 2026, not independently audited), held here to all 100 counts of the official round 3 falcon512-KAT.rsp: verification (attached and detached), key generation and signing byte for byte (test/falcon.test.ts)"
+        },
+        {
+          "name": "purser:status",
+          "value": "pre-standard: Falcon round 3, not FIPS 206 (unpublished): kept off by the kill switch until a person enables it, and named with its round so FN-DSA gets its own id"
+        },
+        {
+          "name": "purser:kill-switch",
+          "value": "artifact-signature:falcon-512-round3 (not listed: off; src/config/cryptoAgility.ts)"
+        },
+        {
+          "name": "purser:kill-switch",
+          "value": "anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1 (not listed: off; src/config/cryptoAgility.ts)"
         }
       ]
     },
@@ -3631,9 +3750,11 @@
         "crypto/algorithm/x-wing",
         "crypto/algorithm/voprf-ristretto255-sha512",
         "crypto/algorithm/hqc-256",
+        "crypto/algorithm/hqc-256-v5.1",
         "crypto/algorithm/frodokem-976-shake",
         "crypto/algorithm/hss-lms-sha256",
         "crypto/algorithm/fn-dsa-512",
+        "crypto/algorithm/falcon-512-round3",
         "crypto/algorithm/ecdsa-p256",
         "crypto/algorithm/ecdh-p256",
         "crypto/algorithm/rsa",

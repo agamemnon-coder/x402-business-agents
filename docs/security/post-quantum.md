@@ -35,7 +35,7 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Release files (each release's `SHA256SUMS`) | The maintainer's SSH tag signature, Sigstore attestations and SLSA provenance (ECDSA P-256); **and** SLH-DSA-SHA2-192s (FIPS 205) over `SHA256SUMS` once the maintainer's key is set | Post-quantum signature in the release workflow since 4 Dec 2026; no release carries one yet ([below](#release-signature-slh-dsa)) |
 | TLS server authentication (the certificate) on our hosts and partners | ECDSA P-256 or RSA leaf keys, leaves signed with ECDSA or RSA, measured per host (`auth` in the TLS check's record) | **Classical**, [measured 4 Dec 2026](pq-certificates.md#measured-4-december-2026): no browser trusts a post-quantum WebPKI chain yet; Merkle Tree Certificates are the route ([pq-certificates.md](pq-certificates.md)) |
 | Appliance images and Purser Key firmware | SLH-DSA-SHA2-192s; **and** HSS/LMS (RFC 8554, SP 800-208) beside it once its key is pinned | Code since 4 Dec 2026 ([below](#lmshss-for-firmware-and-images)); stateful, so its signer reserves each index on disk first; no HSS key pinned yet |
-| A third family for the seal and releases: FN-DSA (Falcon, FIPS 206) | Not used | **Disabled**: FIPS 206 is not published ([below](#fn-dsa-falcon)); its slots exist, known to the switch and off |
+| A further family for the seal and releases: Falcon-512 **round 3** (NTRU lattice), an extra leg | Not used by default | **Pre-standard, off** ([below](#pre-standard-families-falcon-512-round-3-and-hqc-v51)): `falcon-512-round3` implemented and held to the round 3 KATs, known to the switch and off; FN-DSA's own slots (FIPS 206, not published) wait for the standard ([below](#fn-dsa-falcon)) |
 | TLS from the runner to partners (Airwallex sandbox, Anthropic API, Alta testnet, Sigstore Rekor) | X25519MLKEM768 offered first, classical after it (`src/lib/pqTls.ts`) | Post-quantum hybrid: all 7 partner hosts accepted it, [measured 4 Dec 2026](#outbound-the-runner-to-partners) |
 | TLS from the Workers to partners (`fetch()` subrequests) | Cloudflare's choice, not ours | **Not measured** ([below](#outbound-the-workers-to-partners)) |
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
@@ -899,14 +899,19 @@ The keys that sign money-path records rotate on a schedule and on demand
 | SLH-DSA (stateless hash-based) | FIPS 205, final (August 2024) | `@noble/post-quantum` 0.7.1; OpenSSL on the appliance | the seal, releases, appliance images | on |
 | **HSS/LMS** (stateful hash-based) | **Final**: NIST SP 800-208 (October 2020, no revision listed), RFC 8554 (April 2019); NIST IR 8547 (final, October 2026) lists LMS/HSS with SHA-256 as category 5 | `src/crypto/lms/` (this repository, no dependency), held to RFC 8554's test vectors | a second signature beside SLH-DSA on appliance images and Purser Key firmware | `artifact-signature:hss-lms-sha256` on |
 | XMSS / XMSS^MT (stateful hash-based) | Final: SP 800-208, RFC 8391 (May 2018) | none | not used: HSS/LMS does the same job, and has OpenSSL's (verify-only) and the secure-element makers' support | not known |
-| **FN-DSA** (Falcon, NTRU lattice) | **Not published**: no FIPS 206, not even an initial public draft (NIST's post-quantum news, last item 27 October 2026; project page, updated 2 December 2026: Falcon's standardization "is underway"; IR 8547 final lists no FN-DSA in its Table 3) | **none**: no FN-DSA known answers exist to hold one to | slots only: a fourth seal leg, a release's third leg | known, **off** (`anchor-seal-suite:…+fn-dsa-512/v1`, `artifact-signature:fn-dsa-512`) |
-| **HQC** (quasi-cyclic codes) | **Not published**: no FIPS 207 draft (same sources); the HQC specification changed again on 2026-11-09 | **none** trusted ([pq-encryption.md](pq-encryption.md#family-diversity-for-kems)) | the slot of the two-family archive suite | known, **off** (`pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1`) |
+| **FN-DSA** (Falcon, NTRU lattice) | **Not published**: no FIPS 206, not even an initial public draft (NIST's post-quantum news, last item 27 October 2026; project page, updated 2 December 2026: Falcon's standardization "is underway"; IR 8547 final lists no FN-DSA in its Table 3) | **none**: no FN-DSA known answers exist to hold one to | slots only, kept for the standard: a fourth seal leg, a release's further leg | known, **unavailable** (`anchor-seal-suite:…+fn-dsa-512/v1`, `artifact-signature:fn-dsa-512`) |
+| **Falcon-512 round 3** (NTRU lattice), **pre-standard** | Round 3 specification v1.2 (2020), NIST's round 3 submission; FIPS 206 will change it | `@noble/post-quantum` 0.7.1 `falcon512`, all 100 official round 3 KATs passed here | an extra leg: the seal's four-leg suite, a release's signature file | known, **off** (`anchor-seal-suite:…+falcon-512-round3/v1`, `artifact-signature:falcon-512-round3`) |
+| **HQC** (quasi-cyclic codes) | **Not published**: no FIPS 207 draft (same sources); the HQC specification changed again on 2026-11-09 | **none** under the standard's id | the slot of the two-family archive suite, kept for FIPS 207 | known, **unavailable** (`pq-encryption-suite:purser.pqenc/x-wing+hqc-256-aes256gcm/v1`) |
+| **HQC v5.1** (quasi-cyclic codes), **pre-standard** | The HQC team's specification v5.1 (2026-11-09); FIPS 207 will change it | `@webpqc/hqc` 0.1.0, all 100 of the HQC team's v5.1.0 KATs per parameter set passed here | X-Wing **and** HQC-5 v5.1 for archives | known, **off** (`pq-encryption-suite:purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1`) |
 | Merkle Tree Certificates (server authentication) | **Internet-Draft**: draft-ietf-plants-merkle-tree-certs-09 (2 December 2026, PLANTS working group document); Chrome's Quantum-resistant Root Program is a draft (policy 0.4.0) | not ours to implement (a CA's) | measured: our certificates are classical | n/a ([pq-certificates.md](pq-certificates.md)) |
 
-Each one is on the one switch, in the [CBOM](cbom.cdx.json) (`npm run cbom`: `HSS/LMS`, `FN-DSA-512`, `HQC-256`) and in
-the [Crypto Steward](#crypto-steward)'s facts (`readFamilies` in `src/crypto/steward/facts.ts`): a family the code knows
-and the switch leaves off is an info finding (`pq-family-disabled`) with the reason it is off, so it is re-checked, not
-forgotten; our hosts' classical server authentication is one too (`tls-classical-auth`).
+Each one is on the one switch, in the [CBOM](cbom.cdx.json) (`npm run cbom`: `HSS/LMS`, `FN-DSA-512`, `HQC-256`, and
+the pre-standard `Falcon-512 (round 3)` and `HQC-256 (specification v5.1)` with `purser:status` `pre-standard: …`) and in
+the [Crypto Steward](#crypto-steward)'s facts (`readFamilies` in `src/crypto/familyStatus.ts`): a family the code knows
+and cannot run is an info finding (`pq-family-disabled`) with the reason, so it is re-checked, not forgotten; a
+pre-standard one is `pre-standard-asset`, **info while off, medium once switched on**; our hosts' classical server
+authentication is one too (`tls-classical-auth`). Sentinel's post-quantum coverage counts only algorithms in use: a
+pre-standard or experimental one the switch keeps off is not counted (`pqCoverage`, `src/sentinel/sensors/steward.ts`).
 
 ### LMS/HSS for firmware and images
 
@@ -969,7 +974,8 @@ npx tsx scripts/lms-sign.ts status --key hss.pub --state /media/HSS-STATE/hss.st
 
 ### FN-DSA (Falcon)
 
-**Not shipped, and why.** FN-DSA would add a third lattice family that shares no assumption with ML-DSA's module
+**Not shipped under its own name, and why.** (Falcon **round 3** is shipped, pre-standard and off, under its own id:
+[below](#pre-standard-families-falcon-512-round-3-and-hqc-v51).) FN-DSA would add a third lattice family that shares no assumption with ML-DSA's module
 lattices (NTRU lattices), with the smallest signatures of the post-quantum standards (666 bytes for Falcon-512's padded
 form). On 4 December 2026 its standard, FIPS 206, **has not been published, not even as an initial public draft**:
 NIST's post-quantum news lists none (its last item is NIST IR 8547's final version, 27 October 2026), its project page
@@ -984,7 +990,8 @@ and off**, as HQC is: the anchor seal's four-leg suite
 never substituted) and the release's third leg `artifact-signature:fn-dsa-512` exist, are refused by the switch as
 committed, and are refused as unavailable even if listed (`suite_unavailable`; `UNAVAILABLE` in
 `src/crypto/artifactSignature.ts` gives the reason). A verifier that pinned an FN-DSA key would refuse every seal
-without that leg, so pinning one early fails closed. The default suites are unchanged.
+without that leg, so pinning one early fails closed. The default suites are unchanged. These `fn-dsa-512` ids are kept
+for the final standard: a pre-standard implementation never fills them.
 
 **Falcon's signing pitfalls, written down for the day it is enabled.**
 
@@ -1012,13 +1019,83 @@ without that leg, so pinning one early fails closed. The default suites are unch
 
 ### HQC
 
-Unchanged in substance, re-checked: FIPS 207 has no initial public draft either (same sources), the HQC specification
-moved again on 2026-11-09 (v5.1), and the HQC team plans "an improved and unified sampling algorithm" for the draft's
-comment period. The closest JavaScript candidate, `@webpqc/hqc` 0.1.0, implements v5.1 and says it passes the HQC
-team's known answers, but it was published on 3 December 2026, is unaudited and warns its outputs will change with
-FIPS 207. An archive sealed under a pre-standard HQC could need that exact code to open in ten years. The two-family
-suite stays known and off; the reasons, candidate by candidate, are in [pq-encryption.md](pq-encryption.md) and in
-`UNAVAILABLE` (`src/crypto/pqenc/kems.ts`).
+FIPS 207 has no initial public draft either (same sources), the HQC specification moved again on 2026-11-09 (v5.1),
+and the HQC team plans "an improved and unified sampling algorithm" for the draft's comment period. So the standard's
+slot (`purser.pqenc/x-wing+hqc-256-aes256gcm/v1`, KEM `hqc-256`) stays unavailable until FIPS 207 exists; the
+specification v5.1 is shipped beside it, **pre-standard and off**, under its own versioned id
+([below](#pre-standard-families-falcon-512-round-3-and-hqc-v51); [pq-encryption.md](pq-encryption.md#hqc-v51-pre-standard)).
+
+### Pre-standard families: Falcon-512 round 3 and HQC v5.1
+
+*4 December 2026.* Two families whose NIST standards are not published are implemented as they stand today, each
+named with its exact version, each **known to the [switch](#crypto-agility) and off by default**:
+
+| Scheme | What it implements | Where it can be used | Kill-switch entries (off) |
+|---|---|---|---|
+| `falcon-512-round3` | Falcon-512, round 3 specification v1.2 (NIST's round 3 submission), **not** FIPS 206 | an extra leg on the anchor seal and on a release's (or image's) signatures | `artifact-signature:falcon-512-round3`, `anchor-seal-suite:purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1` |
+| `hqc-256-v5.1` | HQC-5 of the HQC team's specification v5.1 (2026-11-09), **not** FIPS 207 | the second KEM beside X-Wing for archives | `pq-encryption-suite:purser.pqenc/x-wing+hqc-256-v5.1-aes256gcm/v1` |
+
+**Why it is safe as an extra leg.** Each is only ever AND-combined with legs that stand on their own: the seal's
+four-leg suite needs Ed25519 **and** ML-DSA-65 **and** SLH-DSA-SHA2-192s **and** Falcon to verify, and its first three
+legs are exactly the default suite's; the archive suite's key is HKDF over **both** X-Wing's and HQC's shared secrets
+(`combineFamilies`, `src/crypto/pqenc/kems.ts`), with X-Wing always first. A forger must break every leg of the seal; a
+reader of a recorded archive must break ML-KEM-768 **and** HQC (**and** X25519). So a flaw in a pre-standard scheme, or
+in its unaudited JavaScript, cannot make a seal forgeable or an archive readable that the standard legs protect. What
+it can do is **availability**: a record made under it needs that exact scheme to verify or open. That is the real risk,
+and it is designed for:
+
+- **The version is in the record.** A seal's `suite` and its leg's `alg` say `falcon-512-round3`; a release file's
+  `algorithm:` line says it; an envelope's header names `hqc-256-v5.1` in `recipient.kems` and in each `enc[].kem`, and
+  its `suite`. Each id is inside what is signed or bound (the seal's signed message; the envelope's HPKE info and AEAD
+  data), so a record is never relabelled from the pre-standard id to the standard's.
+- **When the standard lands**, it gets its own id beside this one (`fn-dsa-512`, `hqc-256`: the slots exist and are
+  refused as unavailable today), listed first for new records; the pre-standard id stays known, so old seals keep
+  verifying and old archives keep opening under it. Tested: `test/falcon.test.ts` ("an archive sealed under
+  falcon-512-round3 still verifies once the standard's id (fn-dsa-512) is added beside it") and `test/hqc.test.ts`
+  ("an archive sealed under hqc-256-v5.1 opens after the standard's suite is enabled"). A verifier keeps the trust file
+  of each era: one that pins a newer leg's key refuses an older seal without it, by design (`downgrade`).
+- **The code is pinned exactly**: `@noble/post-quantum` 0.7.1 (unchanged; still the latest on npm) and `@webpqc/hqc`
+  0.1.0 (`package-lock.json`, one package, no dependencies). An upgrade that changed a byte fails the known answers.
+- **Off by default, fail closed.** Not listed in `CRYPTO_ALLOW_LIST`, so every use is refused naming the switch; the
+  overrides only narrow, so nothing outside `src/config/cryptoAgility.ts` turns one on; a malformed override refuses
+  everything. Removing a family is refused as a downgrade (`missing_leg`, `downgrade`). The default suites are
+  unchanged (`test/pre-standard.test.ts`). Enabling one is a reviewed change; for the seal, list the four-leg suite
+  first so new seals use it, and set `PURSER_SEAL_FALCON_512_ROUND3_KEY` where the seal is made.
+
+**Known answers, run here** (4 December 2026):
+
+| | Source (pinned) | Result |
+|---|---|---|
+| Falcon-512 round 3 | `falcon512-KAT.rsp` (SHA-256 `dd75c946…`) from NIST's round 3 submission package `Falcon-Round3.zip` (SHA-256 `fd58f045…`), `scripts/falcon-kat.ts` → `test/fixtures/falcon/kat-512-round3.json` | 100 of 100: every message and signed message rebuilt and matched, every signature verifies (attached, and in the detached form Purser carries), one bit off refused; key generation and signing reproduce the file **byte for byte** |
+| HQC-1, HQC-3, HQC-5 (v5.1) | the HQC team's `kats/ref/hqc-{1,3,5}/PQCkemKAT_32.rsp` at tag v5.1.0 (`06567ccb`), each SHA-256 pinned, `scripts/hqc-kat.ts` → `test/fixtures/hqc/kat-v5.1.json`; the reference C built at that tag regenerates the three files byte for byte | 100 of 100 per set: key generation, encapsulation and decapsulation **byte for byte** through Purser's adapter |
+
+**Falcon: verify-first, and signing only on the owner's machine.** Everywhere Purser reads a Falcon leg it only
+verifies. Signing (`signFalconOffline`, `src/crypto/falcon.ts`) is called from the owner's machine only: `npm run
+anchor:seal -- seal`, and `signFalconArtifact` for a release file (no release script or workflow calls it yet). **Falcon's signing has side-channel risk**: its Gaussian sampler uses
+floating-point (here 64-bit emulated) arithmetic, data-dependent rejection loops and `bigint` paths, published attacks
+have recovered Falcon keys from such leaks, and JavaScript promises no constant time
+([pitfalls above](#fn-dsa-falcon)). So never on a Worker, a request path or a shared host; randomness is always fresh
+(no way to pass it in); the key is stored whole (1,281 bytes), never as a seed, because round 3 key generation is
+implementation-specific. Signatures are the variable-length detached form (at most 752 bytes), the reference's own.
+
+**HQC: the asynchronous API.** `@webpqc/hqc`'s operations return promises, so the archive suite runs through
+`sealToRecipientAsync`, `openWithRecipientAsync`, `generateRecipientAsync` and `parseSecretKeyFileAsync`
+(`src/crypto/pqenc/`); the synchronous functions refuse it by name. The library is loaded only when the suite is used.
+
+**What changes when the standards land.** FIPS 206: FN-DSA's encoding (and likely its hashing) differs from round 3;
+implement `fn-dsa-512` beside `falcon-512-round3`, hold it to FIPS 206's KATs and ACVP vectors, list its suite first.
+FIPS 207: HQC's sampling and possibly its encodings change; implement `hqc-256` (the existing slot) beside
+`hqc-256-v5.1`, hold it to the standard's KATs, list it first. In both cases the pre-standard id stays for reading old
+records, and the Crypto Steward's `pre-standard-asset` finding says so while it is on.
+
+**Sources.** Falcon: NIST PQC round 3 submissions, <https://csrc.nist.gov/projects/post-quantum-cryptography/post-quantum-cryptography-standardization/round-3-submissions>
+(the package: <https://csrc.nist.gov/CSRC/media/Projects/post-quantum-cryptography/documents/round-3/submissions/Falcon-Round3.zip>);
+the Falcon specification v1.2, <https://falcon-sign.info/>; `@noble/post-quantum` 0.7.1 README and `falcon.js`
+("This is Falcon Round 3, not FN-DSA"; "Constant-timeness"; self-audited at 0.6.1, not independently audited),
+<https://github.com/paulmillr/noble-post-quantum>. HQC: the HQC team's reference implementation, tag v5.1.0,
+<https://gitlab.com/pqc-hqc/hqc>; specifications, <https://pqc-hqc.org/resources.html>; `@webpqc/hqc` 0.1.0,
+<https://www.npmjs.com/package/@webpqc/hqc>, source <https://github.com/dajiaji/webpqc> (npm provenance: commit
+`e303bd06`, tag `webpqc-hqc-0.1.0`).
 
 ### Sources for the families (opened on 4 December 2026)
 
@@ -1073,8 +1150,8 @@ required.
 | A hardware security key as the post-quantum leg | None | An attested ML-DSA security key, checked against the FIDO Metadata Service | Code: **done** (4 Dec 2026), ready for when keys ship. Keys: **waiting on platform** (Yubico's is a beta, "not production use"; [above](#hardware-security-keys-a-post-quantum-leg-kind)) | Purser (verifier); security-key makers |
 | TLS into `kit11` and `purser-try` | X25519MLKEM768 when the client offers it; certificates ECDSA/RSA (leaf ECDSA P-256 signed with ecdsa-with-SHA384, measured 4 Dec 2026) | Hybrid key exchange; post-quantum certificates: Merkle Tree Certificates ([pq-certificates.md](pq-certificates.md)) | Key exchange **done** (measured 30 Nov 2026, nightly). Certificates: **waiting on platform** (Chrome's public MTC bootstrapping targeted for Q1 2027, its Quantum-resistant Root Store for Q3 2027; Cloudflare's MTC CA targeted for early 2027). The record says classical (`auth`) until then | Cloudflare (edge, CA), Chrome; Purser measures it |
 | Appliance images and Purser Key firmware | SLH-DSA-SHA2-192s over the image's `SHA256SUMS` | SLH-DSA **and** HSS/LMS (SP 800-208), both required | Code **done** (4 Dec 2026: `src/crypto/lms/`, `scripts/lms-sign.ts`, `install.sh`); **waiting on the owner's HSS key** (offline ceremony, [KEYS.md](../../appliance/KEYS.md)); on the appliance itself, **waiting on platform** (Fedora's OpenSSL without LMS); on the Purser Key, the device does not exist yet | Purser (owner's key); Fedora (OpenSSL build) |
-| A third, non-module-lattice family on the seal and releases | none | FN-DSA-512 (FIPS 206) beside the existing legs | Slots, refusals and tests **done**, family **off**: **waiting on the standard** (FIPS 206 not published, 4 Dec 2026) | NIST; then Purser |
-| A second KEM family for 10-year archives | X-Wing (ML-KEM-768 + X25519) | X-Wing **and** HQC-256 | Slot **done**, family **off**: **waiting on the standard** (FIPS 207 not published) and a trustworthy implementation | NIST; then Purser |
+| A third, non-module-lattice family on the seal and releases | none | FN-DSA-512 (FIPS 206) beside the existing legs | Slots, refusals and tests **done**, family **off**: **waiting on the standard** (FIPS 206 not published, 4 Dec 2026). Meanwhile Falcon-512 round 3 is **implemented, pre-standard, off** ([above](#pre-standard-families-falcon-512-round-3-and-hqc-v51)) | NIST; then Purser |
+| A second KEM family for 10-year archives | X-Wing (ML-KEM-768 + X25519) | X-Wing **and** HQC-256 | Slot **done**, standard family **off**: **waiting on the standard** (FIPS 207 not published). Meanwhile X-Wing **and** HQC-5 v5.1 is **implemented, pre-standard, off** ([above](#pre-standard-families-falcon-512-round-3-and-hqc-v51)) | NIST; then Purser |
 | TLS out of the runner (Airwallex, Alta, Anthropic, Rekor) | X25519MLKEM768 offered first (`src/lib/pqTls.ts`) | X25519MLKEM768 offered by our side | **Done** (4 Dec 2026): all 7 partner hosts accepted it ([measured](#outbound-the-runner-to-partners)) | Purser (client); partners (servers) |
 | TLS out of the Workers (`fetch()` subrequests) | Cloudflare's client | X25519MLKEM768 | **Not measured** (no deployed Worker reports `kex=`; the steward's `hndl-exposure:partner-api-workers`) | Cloudflare; Purser measures it |
 | Requests to the approval notaries and their answers | TLS (and WireGuard for N2), each as negotiated | End to end: X-Wing HPKE, Ed25519 + ML-DSA-65 inside | Code: **done** (4 Dec 2026, [above](#the-link-to-the-approval-notaries)). On N1 and N2: **waiting on the owner** (link keys pinned both ways) | Purser |
@@ -1286,6 +1363,13 @@ three keys of three families:
   adds FN-DSA-512 (NTRU lattice) beside the three legs. It is not in `ANCHOR_SEAL_ALLOWED_SUITES`, so a seal under it
   is refused (`suite_disabled`), and even listed it is refused as `suite_unavailable`: FIPS 206 is not published and
   nothing here implements FN-DSA ([FN-DSA (Falcon)](#fn-dsa-falcon)). Tested in `test/anchor-root-seal.test.ts`.
+- **A pre-standard fourth leg, off.** The suite
+  `purser.anchor-seal/ed25519+ml-dsa-65+slh-dsa-sha2-192s+falcon-512-round3/v1` adds Falcon-512 **round 3** beside the
+  three legs ([pre-standard families](#pre-standard-families-falcon-512-round-3-and-hqc-v51)). Implemented and held to
+  the round 3 known answers, but not in `ANCHOR_SEAL_ALLOWED_SUITES`, so a seal under it is refused (`suite_disabled`)
+  until a reviewed change lists it. Its key is a whole Falcon secret key from `PURSER_SEAL_FALCON_512_ROUND3_KEY`
+  (base64url), used only when that suite is listed; the Falcon leg's signature is 42 to 752 bytes; a verifier that pins
+  a Falcon key refuses any seal without that leg (`downgrade`). Tested in `test/falcon.test.ts`.
 - **How.** `npm run anchor:seal -- seal <record.json>` recomputes the record's root from the repository (offline) and
   refuses when it differs, then seals it; `npm run anchor:seal -- verify <record.json> <seal.json> --trust <trust.json>`
   recomputes it again and checks every leg against the pinned keys (`npm run anchor:seal -- public` prints them). No
@@ -1347,7 +1431,7 @@ since the same day also `pq-encryption-suite` (sealed exports and backups, [pq-e
 [fraud-intel.md](fraud-intel.md)); and `fhe-scheme`, the FHE prototype's one parameter set, listed so the switch can
 take it out but off by default all the same ([fhe.md](fhe.md)); and `notary-link`
 (`purser.notary-link/x-wing+ed25519+ml-dsa-65/v1`, [the notary link](#the-link-to-the-approval-notaries)); and
-`artifact-signature` (`hss-lms-sha256` on; `fn-dsa-512` known and off).
+`artifact-signature` (`hss-lms-sha256` on; `fn-dsa-512` known and unavailable; `falcon-512-round3` pre-standard and off).
 Every verifier asks it and refuses, fail closed, with a reason naming the switch (`<kind>:<id> is disabled by the
 crypto-agility switch`): the notary link, passkey enrolment and approval and the execution guard's re-check
 (`src/passkey/webauthn.ts`, `src/passkey/storedSignature.ts`), the checkpoint and intent walk (`scheme_disabled`,

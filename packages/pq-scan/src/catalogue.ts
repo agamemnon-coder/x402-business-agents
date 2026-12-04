@@ -424,13 +424,25 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
     name: "FN-DSA-512 (Falcon)", ref: "crypto/algorithm/fn-dsa-512",
     algorithm: { primitive: "signature", parameterSetIdentifier: "FN-DSA-512", cryptoFunctions: ["sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
     quantum: "Post-quantum, NTRU lattice (FIPS 206, not yet published).",
-    detect: { js: any(/@noble\/post-quantum\/falcon(?:\.js)?["']/, /\bfalcon(?:512|1024)\b/) },
+    detect: { js: any(/@noble\/post-quantum\/fn-dsa(?:\.js)?["']/, /\bfn_dsa(?:512|1024)\b/) },
+  },
+  {
+    name: "Falcon-512 (round 3)", ref: "crypto/algorithm/falcon-512-round3",
+    algorithm: { primitive: "signature", parameterSetIdentifier: "Falcon-512 (round 3 specification v1.2, detached, variable length)", cryptoFunctions: ["keygen", "sign", "verify"], classicalSecurityLevel: 128, nistQuantumSecurityLevel: 1 },
+    quantum: "Post-quantum, NTRU lattice: Falcon's round 3 specification, before FIPS 206; not the standard's FN-DSA.",
+    detect: { js: any(/@noble\/post-quantum\/falcon(?:\.js)?["']/, /\bFALCON_512_ROUND3\b/) },
   },
   {
     name: "HQC-256", ref: "crypto/algorithm/hqc-256",
     algorithm: { primitive: "kem", parameterSetIdentifier: "HQC-5", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
     quantum: "Post-quantum, code-based (quasi-cyclic codes), selected by NIST in March 2025 as a backup to ML-KEM on different mathematics; FIPS 207 not yet published.",
     detect: { js: any(/@noble\/post-quantum\/hqc(?:\.js)?["']/, /\bhqc256\b/) },
+  },
+  {
+    name: "HQC-256 (specification v5.1)", ref: "crypto/algorithm/hqc-256-v5.1",
+    algorithm: { primitive: "kem", parameterSetIdentifier: "HQC-5 (HQC specification v5.1, 2026-11-09)", cryptoFunctions: ["keygen", "encapsulate", "decapsulate"], classicalSecurityLevel: 256, nistQuantumSecurityLevel: 5 },
+    quantum: "Post-quantum, code-based (quasi-cyclic codes): the HQC specification v5.1, before FIPS 207.",
+    detect: { js: any(/["']@webpqc\/hqc["']/, /\bHQC_256_V5_1\b/) },
   },
   {
     name: "FROST(Ed25519, SHA-512)", ref: "crypto/algorithm/frost-ed25519-sha512",
@@ -450,5 +462,5 @@ export const CATALOGUE: readonly CatalogueAsset[] = [
   },
 ];
 
-export const PQ_SIGNATURES = new Set(["crypto/algorithm/ml-dsa-44", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/hss-lms-sha256", "crypto/algorithm/fn-dsa-512"]);
-export const PQ_KEMS = new Set(["crypto/algorithm/ml-kem-768", "crypto/algorithm/x-wing", "crypto/algorithm/hqc-256", "crypto/algorithm/frodokem-976-shake"]);
+export const PQ_SIGNATURES = new Set(["crypto/algorithm/ml-dsa-44", "crypto/algorithm/ml-dsa-65", "crypto/algorithm/ml-dsa-87", "crypto/algorithm/slh-dsa-sha2-192s", "crypto/algorithm/hss-lms-sha256", "crypto/algorithm/fn-dsa-512", "crypto/algorithm/falcon-512-round3"]);
+export const PQ_KEMS = new Set(["crypto/algorithm/ml-kem-768", "crypto/algorithm/x-wing", "crypto/algorithm/hqc-256", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/hqc-256-v5.1"]);

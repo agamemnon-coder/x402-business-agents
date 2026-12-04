@@ -8,24 +8,34 @@
 //
 //   hss-lms-sha256     RFC 8554 HSS / SP 800-208 LMS, stateful hash-based (SHA-256): the second signature on appliance
 //                      images and Purser Key firmware, beside SLH-DSA, never instead of it (src/crypto/lms/).
-//   fn-dsa-512         FIPS 206 (Falcon), NTRU lattice: the optional third leg. NOT AVAILABLE (UNAVAILABLE says why);
-//                      known so that its refusal, its slot in the switch and its tests exist before its standard does.
+//   fn-dsa-512         FIPS 206 (FN-DSA), NTRU lattice: the slot for the FINAL standard. NOT AVAILABLE (UNAVAILABLE
+//                      says why); known so that its refusal, its slot in the switch and its tests exist before it does.
+//   falcon-512-round3  Falcon-512 as submitted to NIST's round 3, PRE-STANDARD (src/crypto/falcon.ts): an optional
+//                      further leg beside SLH-DSA, never instead of it; off by default. Not FN-DSA, and never relabelled
+//                      as it: when FIPS 206 lands, fn-dsa-512 is implemented beside it and files under this id keep
+//                      verifying under this id.
 
 import { cryptoRefusal } from "../config/cryptoAgility.js";
 
-export type ArtifactSignatureId = "hss-lms-sha256" | "fn-dsa-512";
+export type ArtifactSignatureId = "hss-lms-sha256" | "fn-dsa-512" | "falcon-512-round3";
 
 export interface ArtifactSignatureDef {
   family: "hash-based (stateful)" | "NTRU lattice";
   standard: string;
   /** Whether this code makes and checks it; false: every use is refused with UNAVAILABLE[id]. */
   implemented: boolean;
+  /** Set when its standard is not published: what it implements instead, and that it is off by default. */
+  preStandard?: string;
 }
 
 /** Every artifact signature this code knows. The kill switch can only narrow it. */
 export const ARTIFACT_SIGNATURES: Readonly<Record<ArtifactSignatureId, ArtifactSignatureDef>> = {
   "hss-lms-sha256": { family: "hash-based (stateful)", standard: "RFC 8554 (April 2019); NIST SP 800-208 (October 2020)", implemented: true },
   "fn-dsa-512": { family: "NTRU lattice", standard: "FIPS 206, not published (no initial public draft on 4 December 2026)", implemented: false },
+  "falcon-512-round3": {
+    family: "NTRU lattice", standard: "Falcon round 3 specification v1.2 (1 October 2020), NIST PQC round 3 submission", implemented: true,
+    preStandard: "Falcon round 3, not FIPS 206 (FN-DSA), which will change its encoding: off by default, only ever beside SLH-DSA, verified against the official round 3 KATs (src/crypto/falcon.ts)",
+  },
 };
 
 /**
@@ -38,8 +48,8 @@ export const UNAVAILABLE: Readonly<Partial<Record<ArtifactSignatureId, string>>>
     + "post-quantum project page, updated 2 December 2026: Falcon's standardization \"is underway\"), so there are no FN-DSA known answers "
     + "and no ACVP vectors; @noble/post-quantum 0.7.1 (the library Purser pins) implements Falcon round 3 and passes round 3's known "
     + "answers, and says itself it \"will change in backwards-incompatible way once FIPS-206 gets finalized\": a signature made with it "
-    + "today would not verify under FN-DSA. Falcon signing also needs constant-time floating-point (or emulated) Gaussian sampling, "
-    + "which JavaScript cannot promise",
+    + "today would not verify under FN-DSA (that is why it is shipped under its own id, falcon-512-round3, pre-standard and off by "
+    + "default). Falcon signing also needs constant-time floating-point (or emulated) Gaussian sampling, which JavaScript cannot promise",
 };
 
 /** Why a signature under `id` may not be made or accepted here (the switch first, then the implementation), or null. */
