@@ -210,6 +210,7 @@
     "pq-release-verify": "node scripts/pq-release-sign.ts verify",
     "pq-tls-partners": "tsx scripts/pq-tls-check.ts --partners",
     "cbom": "tsx scripts/cbom.ts",
+    "fraudintel:demo": "tsx scripts/fraudintel-demo.ts",
     "key-split": "tsx src/cli/keySplit.ts",
     "recovery-drill": "tsx src/cli/recoveryDrill.ts",
     "domain-check": "tsx src/cli/domainCheck.ts",
