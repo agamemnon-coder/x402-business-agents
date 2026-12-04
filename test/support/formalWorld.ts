@@ -1,19 +1,25 @@
 // The conformance vectors of the approval model (formal/vectors/approval-guard.json) and a test ledger built to a vector:
 // worldOf for a base vector, shared by test/formal-approval-conformance.test.ts (the model against the TypeScript guard)
 // and test/verified-guard-core.test.ts (the model, the TypeScript guard and the verified Rust core, all three); and one
-// builder per group whose code is in the tree (notary, payee, hybrid), used by the conformance test.
+// builder per group whose code is in the tree (notary, payee, hybrid, keylog), used by the conformance test.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { expect } from "vitest";
 import { cosign } from "../../notary/src/cosign.js";
 import { ibanSha } from "../../src/agents/invoice.js";
+import { audit } from "../../src/audit/log.js";
 import { checkThenProposePayeeAdd, executePayeeAdd, recordPayeeAddVerification, requestPayeeAdd } from "../../src/ap/vendors.js";
 import { openDb, type DB } from "../../src/db/open.js";
+import { keyLogSignerFromSeed } from "../../src/keylog/head.js";
+import { logEnrolment, logLegEnrolment, logRevocation } from "../../src/keylog/hooks.js";
+import { adoptActiveKeys, useKeyLog } from "../../src/keylog/log.js";
 import { TERMS_SCHEMA, termsHash, type Terms } from "../../src/lib/terms.js";
 import { cosignatureSha256, NOTARY_TABLES, notaryRequirement } from "../../src/notary/guard.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../../src/passkey/ledger.js";
 import { processAssertion, processRegistration, type InboxItem } from "../../src/passkey/process.js";
-import { finishPqLeg, legById, pqBindHash, recordPqAssertion, startPqLeg } from "../../src/passkey/pqLeg.js";
+import { ensurePqLegTables, finishPqLeg, legById, pqBindHash, PQ_AUTHENTICATOR_AAGUID, recordPqAssertion, startPqLeg } from "../../src/passkey/pqLeg.js";
 import { assertionSha256, challengeFor } from "../../src/passkey/webauthn.js";
 import { createProposal, nextProposalId } from "../../src/policy/approvals.js";
 import { COOLING_HOURS_KEY } from "../../src/policy/payeeCooling.js";
@@ -241,3 +247,61 @@ export async function hybridWorldOf(v: View): Promise<{ db: DB; id: string; term
   return { db, id, terms };
 }
 
+
+/**
+ * A leg bound to `hw` before operator keys were refused a leg: its row, its pq_leg.enrolled audit row and its key-log
+ * entry (logLegEnrolment, a pq_approval_key on the engine's pq_bound word), as completeLegBinding wrote them then.
+ */
+export function legacyLeg(db: DB, hw: FakeAuthenticator, leg: SoftLeg, at: Date): void {
+  ensurePqLegTables(db);
+  const cose = Buffer.from(isoCBOR.encode(new Map<number, number | Uint8Array>([[1, 7], [3, -49], [-1, leg.publicKey]]))).toString("base64url");
+  db.transaction(() => {
+    db.prepare(`INSERT INTO pq_legs (credential_id, partner_credential_id, public_key, spki_sha256, alg, aaguid, counter, rp_id, origin, label, binding_json, enrolled_at, status)
+      VALUES (?, ?, ?, ?, -49, ?, 0, ?, ?, 'anna', '{}', ?, 'ACTIVE')`).run(leg.id, hw.credentialId, cose, leg.spkiSha256, PQ_AUTHENTICATOR_AAGUID, RP, ORIGIN, at.toISOString());
+    audit(db, "human", "pq_leg.enrolled", leg.id, { partner: hw.credentialId, alg: "ML-DSA-65", aaguid: PQ_AUTHENTICATOR_AAGUID, spki_sha256: leg.spkiSha256, requirement: "on" }, at);
+    logLegEnrolment(db, { credential_id: leg.id, public_key: cose, rp_id: RP, origin: ORIGIN, partner: hw.credentialId }, at);
+  })();
+}
+
+// --- keylog: the approver-key log (src/keylog/log.ts) ------------------------------------------------------------------
+
+/**
+ * A ledger built to a keylog vector, with the company's key log on (useKeyLog, a log key from a fixed test seed): the
+ * CFO's key kC enrolled and logged as the log's first key; kA enrolled through the ceremony as another person and logged
+ * on an operator's word (logEnrolment, "cosigned") with its 72-hour cooling-off, 73 hours ago when the vector has it
+ * cooled, an hour ago when not. A hybrid kA: binding a leg to it is refused (an operator's key binds no leg), so it is
+ * one bound before that rule (legacyLeg: the leg, its audit row and its key-log entry as the binding wrote them then).
+ * A revoked kA is revoked in the log alone (logRevocation,
+ * "veto"), its database row left ACTIVE, so only the log refuses it. A log that is not consistent (logOk false): Purser
+ * last saw a head of another log of the same size (a fork). The payment t0 is approved by the vector's key with its legs.
+ */
+export async function keylogWorldOf(v: View): Promise<{ db: DB; id: string; terms: Record<string, Terms> }> {
+  const db = openDb(":memory:");
+  const signer = keyLogSignerFromSeed(Buffer.alloc(32, 7), "0f".repeat(16));
+  const on = (lastSeen: { size: number; root: string } | null) => useKeyLog(db, { tenantId: "t_formal", logId: signer.logId, pinned: signer, signer, lastSeen });
+  on(null);
+  const hour = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
+  const kC = await enrolKey(db, { label: "max" }, hour(100));
+  expect(adoptActiveKeys(db, hour(100))).toBe(1);
+  const cooled = v.cooled.includes("kA");
+  const enrolled = cooled ? hour(73) : hour(1);
+  const kA = await enrolKey(db, { label: "anna", addPerson: "anna" }, enrolled);
+  db.transaction(() => logEnrolment(db, { credential_id: kA.credentialId, replaces: null, how: "cosigned", by: "an operator", notBefore: new Date(enrolled.getTime() + 72 * 3_600_000).toISOString() }, enrolled))();
+  let leg: SoftLeg | null = null;
+  if (v.log.some((e) => e.ev === "enrol" && e.k === "kA" && e.ty === "hybrid")) {
+    // Binding a leg to an operator's key is refused, cooled off or not; the hybrid kA is one bound before that rule.
+    await expect(bindLeg(db, kA, hour(0.5))).rejects.toThrow(/does not hold as the CFO's and active: approval key .* (was enrolled on an operator's word and approves nothing before|was enrolled on an operator's word \(cosigned\), not by the CFO)/);
+    leg = new SoftLeg(-49);
+    legacyLeg(db, kA, leg, hour(0.5));
+  }
+  if (v.log.some((e) => e.ev === "revoke" && e.k === "kA")) db.transaction(() => logRevocation(db, { credential_id: kA.credentialId, how: "veto", by: "max" }, new Date(enrolled.getTime() + 60_000)))();
+  const entries = (db.prepare("SELECT COUNT(*) AS n FROM keylog_entries").get() as { n: number }).n;
+  // Purser's last seen head: none (this log, consistent), or one of another log of the same size (a fork).
+  on(v.logOk ? null : { size: entries, root: createHash("sha256").update("another log").digest("hex") });
+  const id = nextProposalId(db);
+  const terms = termsOf(id);
+  createProposal(db, { terms: terms.t0!, createdBy: "treasury" as never }, NOW);
+  db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(id);
+  await fileApproval(db, id, terms, v, v.appr.k === "kA" ? kA : kC, v.appr.k === "kA" ? leg : null, NOW);
+  return { db, id, terms };
+}

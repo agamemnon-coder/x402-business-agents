@@ -36,7 +36,7 @@ const ENTRIES_TABLE = "CREATE TABLE IF NOT EXISTS keylog_entries (tenant_id TEXT
 const HEADS_TABLE = "CREATE TABLE IF NOT EXISTS keylog_heads (tenant_id TEXT NOT NULL, size INTEGER NOT NULL, head_json TEXT NOT NULL, PRIMARY KEY (tenant_id, size))";
 
 /** What went wrong with a log, for the owners' alarm (cloud/src/keylog/setup.ts tells every owner). */
-export type KeyLogAlarmKind = "fork" | "rollback" | "bad_head" | "tampered" | "unlogged_key" | "refused_entry";
+export type KeyLogAlarmKind = "fork" | "rollback" | "bad_head" | "tampered" | "unlogged_key" | "refused_entry" | "hybrid_not_on";
 export interface KeyLogAlarm { kind: KeyLogAlarmKind; detail: string }
 
 export interface KeyLogConfig {
@@ -53,7 +53,7 @@ export interface KeyLogConfig {
   onAlarm?: (a: KeyLogAlarm) => void;
 }
 
-interface Live extends KeyLogConfig { verified: Set<string>; alarmed: Set<string> }
+interface Live extends KeyLogConfig { verified: Set<string>; alarmed: Set<string>; replayed?: { root: string; replay: Replay } }
 const logs = new WeakMap<DB, Live>();
 
 /** Switches the key log on for this ledger (the host, before the engine acts). */
@@ -158,8 +158,21 @@ function verify(db: DB, l: Live): Verification {
     return no("fork", `its tree head of ${size} entries is not consistent with the one of ${seen.size} last seen: the log was rewritten`);
   }
   l.lastSeen = { size, root: head?.root ?? EMPTY_ROOT };
-  return { ok: true, log: { head, entries, leaves, replay: replayKeyLog(entries, replayChecks(l.logId)) } };
+  // The replay is a pure function of the entries, and the entries hash to this root (checked above, on every call): the
+  // last replay is reused while the root is the same, and made again on any write (a new head, a new root).
+  if (l.replayed?.root !== root) l.replayed = { root, replay: frozen(replayKeyLog(entries, replayChecks(l.logId))) };
+  return { ok: true, log: { head, entries, leaves, replay: copyOf(l.replayed.replay) } };
 }
+
+/** The cached replay, frozen to its leaves: no caller can change what the next call is handed. */
+function frozen(r: Replay): Replay {
+  for (const k of r.keys.values()) { if (k.key) Object.freeze(k.key); Object.freeze(k); }
+  for (const p of r.problems) Object.freeze(p);
+  Object.freeze(r.problems);
+  return r;
+}
+/** What each call hands out: its own map and its own key records (their frozen logged keys shared). */
+const copyOf = (r: Replay): Replay => ({ keys: new Map([...r.keys].map(([id, k]) => [id, { ...k }])), problems: r.problems.map((p) => ({ ...p })) });
 
 /** The log as its signed head covers it, verified, or why not (null: the log is off for this ledger). */
 export function verifiedKeyLog(db: DB): Verification | null {
@@ -194,6 +207,72 @@ export function keyLogRefusal(db: DB, key: { credential_id: string; public_key: 
     return `approval key ${id}: its enrolment is not included at the signed tree head`;
   }
   return null;
+}
+
+/**
+ * Whether a key's enrolment in the log is one the CFO stands behind: the log's first key, a key endorsed by an active
+ * approval key's signature, or a key adopted when the log was switched on (the keys the company already had); its
+ * enrolment valid. A key enrolled on an operator's word (cosigned, recovery, restart, a post-quantum leg's own binding)
+ * never is, cooled off or not.
+ */
+function cfoEnrolled(k: KeyState): boolean {
+  return !k.problem && (k.authorised === "first_key" || k.authorised === "approver_key" || (k.authorised === "operator" && k.how === "adopted"));
+}
+
+/**
+ * Why `key` may not have a post-quantum leg bound to it now by the company's key log, or null (also when the log is off
+ * for this ledger): the log must hold it active now (keyLogRefusal: enrolled at a verified head, past its cooling-off,
+ * not revoked, the database's key the one it logged) and as a key the CFO stands behind (cfoEnrolled).
+ */
+export function keyLogLegBindRefusal(db: DB, key: { credential_id: string; public_key: string }, at: string): string | null {
+  const why = keyLogRefusal(db, key, { live: true, at });
+  if (why) return why;
+  const l = logs.get(db);
+  if (!l) return null;
+  const v = verify(db, l);
+  if (!v.ok) return `approval key ${key.credential_id.slice(0, 8)}: the company's key log does not verify (${v.reason})`;
+  const k = v.log.replay.keys.get(key.credential_id);
+  return k && cfoEnrolled(k) ? null : `approval key ${key.credential_id.slice(0, 8)} was enrolled on an operator's word${k?.how ? ` (${k.how})` : ""}, not by the CFO: only a key the CFO stands behind binds a post-quantum leg`;
+}
+
+/**
+ * A test of one post-quantum leg record against the verified log: true only when the log POSITIVELY shows that the leg
+ * `legId`, bound to `partner`, was bound to a key the CFO did not stand behind as active: the log holds the leg's own
+ * entry (a pq_approval_key, logged when it was bound: hooks.ts logLegEnrolment) naming exactly one key the log holds,
+ * that key is `partner`, and it is either a key enrolled on an operator's word (cosigned, recovery, restart: not one
+ * adopted) or a CFO key that, at the leg's place in the log, was not yet enrolled, already revoked (by log order, not by
+ * the times entries carry) or still cooling off. Anything the log does not show for sure (a leg or a partner it lacks,
+ * a log behind the ledger, a prefix naming no key or two, a partner whose enrolment the replay finds a problem with) is
+ * false. Null when the log is off for this ledger or does not verify.
+ */
+export function keyLogLegNotCfos(db: DB): ((legId: string, partner: string) => boolean) | null {
+  const l = logs.get(db);
+  if (!l) return null;
+  const v = verify(db, l);
+  if (!v.ok) return null;
+  const keys = v.log.replay.keys;
+  return (legId, partner) => {
+    const leg = keys.get(legId);
+    const m = leg?.key_type === "pq_approval_key" && leg.authorised === "operator" && leg.how === "pq_bound" ? /^bound to passkey (.{16})$/.exec(leg.by ?? "") : null;
+    if (!leg || !m) return false;
+    const named = [...keys.values()].filter((k) => k.key_type !== "pq_approval_key" && k.credential_id.startsWith(m[1]!));
+    if (named.length !== 1 || named[0]!.credential_id !== partner) return false;
+    const k = named[0]!;
+    // An enrolment the replay finds a problem with says nothing for sure (a verifier that drifted, a library missing
+    // here): the log cannot tell, so the leg counts. Only a key positively enrolled on an operator's word, or a CFO key
+    // outside its window at the leg's place (enrolled after it, revoked before it, still cooling off), uncounts it.
+    if (k.problem) return false;
+    if (k.authorised === "operator" && k.how !== "adopted") return true;
+    const stood = k.enrolled_seq < leg.enrolled_seq && (k.revoked_seq === null || k.revoked_seq > leg.enrolled_seq)
+      && (!k.not_before || Date.parse(k.not_before) <= Date.parse(leg.enrolled_at));
+    return !stood;
+  };
+}
+
+/** Tells the owners of something the key log's host should know (an alarm, once per process); a no-op with the log off. */
+export function keyLogAlarm(db: DB, a: KeyLogAlarm): void {
+  const l = logs.get(db);
+  if (l) alarm(l, a);
 }
 
 /** A key event to append; the log adds its id, its place, the time, and the key's fingerprint, algorithm and SPKI. */

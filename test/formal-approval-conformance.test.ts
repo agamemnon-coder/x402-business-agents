@@ -10,8 +10,9 @@
 // notary quorum (a notary policy adopted from its genesis pin, the notaries' co-signature rows), the new-payee cooling-off
 // (a payee added with the CFO's passkey, its cooling-off running or over, or blocked by the CFO; the invoice executor's
 // own payee checks run inside the lock), and the hybrid passkey's two legs (a hybrid key replacing the classical one, its
-// post-quantum leg bound). A group whose code is in the tree and that is not bound (the approver-key log) fails the
-// tripwire: a binding is written when the code lands, or the disagreement is settled, not forgotten.
+// post-quantum leg bound), and the approver-key log (the key log on, an operator-enrolled key cooling off or cooled off,
+// classical or hybrid, revoked in the log, a forked log). A group whose code is in the tree and that is not bound fails
+// the tripwire: a binding is written when the code lands, not forgotten.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -20,7 +21,7 @@ import type { DB } from "../src/db/open.js";
 import { holdReason, payeeReason } from "../src/executors/invoicePayment.js";
 import { beginExecution } from "../src/policy/approvals.js";
 import { hashFirst } from "../src/policy/hashFirst.js";
-import { hybridWorldOf, NOW, notaryRows, notaryTierWorld, outcome, payeeWorldOf, ROOT, vectorsFile, worldOf, type Vector } from "./support/formalWorld.js";
+import { hybridWorldOf, keylogWorldOf, NOW, notaryRows, notaryTierWorld, outcome, payeeWorldOf, ROOT, vectorsFile, worldOf, type Vector } from "./support/formalWorld.js";
 
 const file = vectorsFile();
 
@@ -31,9 +32,7 @@ const GROUPS: Record<string, { code: string[]; bound: boolean; what: string }> =
   // worker kind (src/passkey/pqLeg.ts, its guard src/passkey/pqLegGuard.ts); key-transparency's src/keylog/log.ts;
   // approval-notary and notary-fixes' src/notary/guard.ts; payment-controls-2's src/policy/payeeCooling.ts.
   hybrid: { code: ["src/passkey/pqLeg.ts", "src/passkey/pqLegGuard.ts"], bound: true, what: "the hybrid passkey's ES256 and ML-DSA legs, no downgrade" },
-  // Not bound: 2 of its 24 vectors disagree (an operator-enrolled hybrid key makes the code require the post-quantum leg of
-  // the CFO's classical key; the model makes a tenant hybrid only with a hybrid key the CFO endorsed). Settled first.
-  keylog: { code: ["src/keylog/log.ts"], bound: false, what: "the approver-key log: active at a consistent head, operator keys cool off" },
+  keylog: { code: ["src/keylog/log.ts"], bound: true, what: "the approver-key log: active at a consistent head, operator keys cool off" },
   notary: { code: ["src/notary/guard.ts"], bound: true, what: "the notary quorum: distinct pinned notaries per tier" },
   payee: { code: ["src/policy/payeeCooling.ts"], bound: true, what: "the new-payee cooling-off" },
 };
@@ -140,6 +139,22 @@ describe("the model's guard and the real guard decide alike (formal/vectors/appr
       db.close();
     }
     expect(passed).toBe(file.groups.hybrid!.pass);
+  }, 120_000);
+
+  const keylog = file.vectors.filter((v) => v.group === "keylog");
+  it(`replays the ${keylog.length} keylog vectors against keyLogRefusal and pqRequired, with the key log on`, async () => {
+    let passed = 0;
+    for (const v of keylog) {
+      expect([v.view.t, v.view.sha, v.view.appr.t, v.view.log[0]]).toEqual(["t0", "t0", "t0", { ev: "enrol", k: "kC", ty: "classical", how: "endorsed" }]);
+      const { db, id } = await keylogWorldOf(v.view);
+      // key: a forked log refuses every key; kA approves nothing before its cooling-off ends (checked first), nor once the
+      // log revoked it.
+      const because = !v.view.logOk ? /the company's key log does not verify \(its tree head of \d+ entries is not consistent/
+        : v.view.cooled.length === 0 ? /was enrolled on an operator's word and approves nothing before/ : /was revoked in the key log/;
+      if (replay(v, db, id, NOW, because)) passed++;
+      db.close();
+    }
+    expect(passed).toBe(file.groups.keylog!.pass);
   }, 120_000);
 
   it("tripwire: a group's code in the tree is bound to its vectors", () => {

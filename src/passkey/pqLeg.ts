@@ -41,6 +41,7 @@ import { assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } fro
 import type { MdsBlob } from "./mds.js";
 import { attestationCheck, legAttestationRequired, recordAttestation, securityKeyLegLabel } from "./pqSecurityKeyLeg.js";
 import { logLegEnrolment } from "../keylog/hooks.js";
+import { keyLogLegBindRefusal, keyLogLegNotCfos } from "../keylog/log.js";
 import { secureTimes } from "../time/secureClock.js";
 import { pqPolicyOn } from "./pqLegGuard.js";
 import { usableLegRecovery, useLegRecovery } from "./pqLegRecovery.js";
@@ -170,11 +171,24 @@ export function legLabel(r: { alg: number; aaguid: string | null }): string {
 /** A leg as the passkey verifiers take it. */
 const pinned = (l: PqLegRow): PasskeyRow => ({ credential_id: l.credential_id, public_key: l.public_key, counter: l.counter, transports: null, rp_id: l.rp_id, origin: l.origin, label: l.label, aaguid: l.aaguid, registration_json: "{}", enrolled_at: l.enrolled_at, status: l.status });
 
+/**
+ * Why no post-quantum leg may be bound to `partner` now by the company's key log (src/keylog/log.ts), or null (also with
+ * the log off): where the log is on, the passkey must be one it holds active now and as a key the CFO stands behind
+ * (keyLogLegBindRefusal). A key enrolled on an operator's word (cosigned, recovery, restart) binds no leg, cooled off or
+ * not: so it neither turns hybrid approvals on nor holds the vouch every later leg needs.
+ */
+function legPartnerRefusal(db: DB, partner: PasskeyRow, now: Date): string | null {
+  const why = keyLogLegBindRefusal(db, partner, now.toISOString());
+  return why ? `no post-quantum key is bound to a passkey the company's key log does not hold as the CFO's and active: ${why}` : null;
+}
+
 /** Opens a window to bind a leg to the hardware passkey `partner` (an active approval key). */
 export function startPqLeg(db: DB, a: { partner: string; rpId: string; origin: string }, now = new Date()): { challenge: string; user_id: string; exclude: string[]; vouch_keys: string[] } {
   ensurePqLegTables(db);
   const pk = passkeyById(db, a.partner);
   if (!pk || pk.status !== "ACTIVE") throw new Error("bind the post-quantum key to an active approval passkey of yours (add your passkey first)");
+  const logged = legPartnerRefusal(db, pk, now);
+  if (logged) throw new Error(logged);
   if (isAkpKeyB64(pk.public_key)) throw new Error("this approval key is already post-quantum (ML-DSA): it needs no second leg");
   db.prepare("UPDATE pq_leg_windows SET status = 'CLOSED' WHERE status = 'OPEN' AND partner_credential_id = ?").run(a.partner);
   // On the secure clock, as every other window (4 Dec review): a clock set back does not keep a window open longer.
@@ -183,7 +197,9 @@ export function startPqLeg(db: DB, a: { partner: string; rpId: string; origin: s
   db.prepare("INSERT INTO pq_leg_windows (window_id, challenge, user_id, partner_credential_id, rp_id, origin, opened_at, expires_at, status) VALUES (@window_id, @challenge, @user_id, @partner_credential_id, @rp_id, @origin, @opened_at, @expires_at, 'OPEN')").run(w);
   // Only the legs: an authenticator that also holds the passkey (a security key with both algorithms) may make the leg.
   const exclude = (db.prepare("SELECT credential_id FROM pq_legs WHERE status = 'ACTIVE'").all() as { credential_id: string }[]).map((r) => r.credential_id);
-  const vouch = (db.prepare("SELECT credential_id FROM pq_legs WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string }[]).map((r) => r.credential_id);
+  const notCfos = keyLogLegNotCfos(db);
+  const vouch = (db.prepare("SELECT credential_id, partner_credential_id FROM pq_legs WHERE status = 'ACTIVE' ORDER BY enrolled_at").all() as { credential_id: string; partner_credential_id: string }[])
+    .filter((r) => !notCfos?.(r.credential_id, r.partner_credential_id)).map((r) => r.credential_id);
   return { challenge: w.challenge, user_id: w.user_id, exclude, vouch_keys: vouch };
 }
 
@@ -272,6 +288,9 @@ export async function completeLegBinding(
   now: Date,
 ): Promise<PqLegFinished> {
   const { leg, partner } = a;
+  // Every kind of leg (a WebAuthn registration, Apple App Attest): the passkey must be active in the key log now.
+  const logged = legPartnerRefusal(db, partner, now);
+  if (logged) return { ok: false, reason: logged };
   const bind = pqBindHash(partner.credential_id, leg.credential_id, leg.spki_sha256);
   // The hardware key signs the binding (its counter moves forward).
   const hw = await verified(a.partner_binding as AuthenticationResponseJSON, bind, partner);
@@ -287,7 +306,11 @@ export async function completeLegBinding(
   // replaced leg's own).
   // A leg rotated out but still in its overlap window (src/passkey/pqLegRotation.ts) is not a current leg: it vouches
   // for nothing and is replaced by nothing; only each passkey's newest active leg counts here.
-  const active = (db.prepare("SELECT * FROM pq_legs WHERE status = 'ACTIVE'").all() as PqLegRow[]).filter((l) => activeLegOf(db, l.partner_credential_id)?.credential_id === l.credential_id);
+  // A leg the key log positively shows bound to a key enrolled on an operator's word (one bound before such keys were
+  // refused a leg) is no current leg here either: it vouches for nothing and gates no one's leg (keyLogLegNotCfos).
+  const notCfos = keyLogLegNotCfos(db);
+  const active = (db.prepare("SELECT * FROM pq_legs WHERE status = 'ACTIVE'").all() as PqLegRow[])
+    .filter((l) => activeLegOf(db, l.partner_credential_id)?.credential_id === l.credential_id && !notCfos?.(l.credential_id, l.partner_credential_id));
   const own = active.find((l) => l.partner_credential_id === partner.credential_id) ?? null;
   let vouchedBy: string | null = null;
   let recovered: string | null = null;
@@ -316,7 +339,12 @@ export async function completeLegBinding(
   }
   leg.counter = pq.newCounter;
   leg.binding_json = JSON.stringify({ bind_sha256: bind, partner: a.partner_binding, pq: a.pq_binding, ...(a.vouch ? { vouch: a.vouch } : {}) });
+  // Asked again at the commit, inside the write transaction: the key log may have revoked the passkey (or moved on)
+  // while the signatures above were checked.
+  const late = { why: null as string | null };
   db.transaction(() => {
+    late.why = legPartnerRefusal(db, partner, now);
+    if (late.why) return;
     db.prepare("UPDATE passkeys SET counter = ? WHERE credential_id = ? AND counter <= ?").run(hw.newCounter, partner.credential_id, hw.newCounter);
     // The replaced leg stops, with its key-log entry; after a recovery, every leg this passkey still had (the lost one).
     if (recovered) revokeLegsOfPasskey(db, partner.credential_id, "veto", now);
@@ -331,6 +359,7 @@ export async function completeLegBinding(
     // The company's key log (where it is on): the leg as bound, so its revocation is logged too.
     logLegEnrolment(db, { credential_id: leg.credential_id, public_key: leg.public_key, rp_id: leg.rp_id, origin: leg.origin, partner: partner.credential_id, replaces: recovered ? null : own?.credential_id ?? null }, now);
   })();
+  if (late.why) return { ok: false, reason: late.why };
   return { ok: true, credential_id: leg.credential_id, partner_credential_id: partner.credential_id, label: a.label ?? legLabel(leg), replaced: own?.credential_id ?? null };
 }
 

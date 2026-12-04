@@ -295,10 +295,15 @@ committed file differs from what TLC prints. [`test/formal-approval-conformance.
 - **hybrid, 16 vectors, replayed**: the CFO's classical key replaced by a hybrid one (revoked when the new one is
   confirmed) and its post-quantum leg bound; each leg's stored signature over the approved terms or over other terms.
   Last run: 16 of 16 agree (2 pass, 14 refuse).
-- **keylog, 24 vectors: not bound.** Replayed with the key log on, 22 agree and 2 do not: with the operator-enrolled key
-  hybrid, the CFO's classical key approves in the model (the tenant goes hybrid only with a hybrid key the CFO endorsed)
-  and is refused by the code (a new company requires the post-quantum leg from its first bound leg, whoever's). The
-  tripwire fails until that is settled.
+- **keylog, 24 vectors, replayed**: the company's key log on, the CFO's key its first key, another key enrolled on an
+  operator's word with its cooling-off (over or not), classical or hybrid, revoked in the log alone, and a forked log.
+  Last run: 24 of 24 agree (8 pass, 16 refuse). The first replay found 2 that did not: an operator-enrolled key's leg
+  made the code require the post-quantum leg of the CFO's classical key, where the model makes a tenant hybrid only
+  with a hybrid key the CFO endorsed. Fixed in the code: with the key log on, a leg the verified log shows bound to a
+  key enrolled on an operator's word does not turn hybrid on (`countingLegs`, `keyLogLegNotCfos`; fail closed: any leg
+  the log does not positively show so counts), and only a key the log holds as the CFO's, active, binds a leg
+  (`legPartnerRefusal`, `keyLogLegBindRefusal`); refusals in
+  [`test/pq-leg-keylog.test.ts`](../../test/pq-leg-keylog.test.ts).
 
 The executor half (invariant 3) is not replayed from the model: the chaos tests ([chaos-money.md](chaos-money.md)) run
 the real executor through crashes, lost answers and timeouts against the same invariants.
