@@ -202,6 +202,7 @@ These run through the same agent loop (one model, no server-side fallback, the a
 - the scorecard's Claude alone and Claude with Purser (`src/evals/scorecard.ts`): an eval harness itself, not a product path.
 - the Crypto Steward's briefing (`src/cli/cryptoSteward.ts`): advisory only (npm run crypto-steward -- --brief): it reads code's findings about Purser's cryptography, stripped of anything key-shaped, and writes a plain-words briefing through one tool that changes nothing; no eval record in docs/evals/ yet.
 - Purser Sentinel's analyst (Purser Security) (`src/cli/purserSecurity.ts`): advisory only (npm run purser-security -- --brief): it reads code's scored findings across Purser's defence layers (a research run's flags, never its transcript), stripped of anything key-shaped, and writes a plain-words briefing through one tool that changes nothing; it cannot add, drop or re-grade a finding; no eval record in docs/evals/ yet.
+- Purser Sentinel's advisor (`src/cli/sentinel.ts`): advisory only (npm run sentinel -- --advise): it reads the finished posture record's layers, scores and drift alarms and recent change subject lines, stripped of anything key-shaped, and explains the weakest layers through one tool that changes nothing; no status or score is computed from its answer; no eval record in docs/evals/ yet.
 
 ## Known failure modes
 

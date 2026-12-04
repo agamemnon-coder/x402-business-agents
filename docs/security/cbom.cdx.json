@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:5e7ad5ee-c84d-5303-8392-7e70bfaae3d6",
+  "serialNumber": "urn:uuid:d18d217a-851b-53be-ab3f-fb69eed06082",
   "version": 1,
   "metadata": {
     "component": {
@@ -1960,6 +1960,9 @@
           },
           {
             "location": "src/fraudintel/voprf.ts"
+          },
+          {
+            "location": "src/sentinel/alarms.ts"
           }
         ]
       },

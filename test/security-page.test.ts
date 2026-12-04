@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { committedWall } from "../src/redesign/evidenceWall.js";
 import { evidenceWall } from "../src/redesign/evidenceWallData.js";
 import { ARCH_BOUNDARIES, ARCH_CSS, ARCH_LAYERS, archFiles, archHtml } from "../src/redesign/securityArch.js";
-import { EVIDENCE_CSS, evidenceItems, formalModel, itemHref, mutation, securityEvidence, wallTile } from "../src/redesign/securityEvidence.js";
+import { EVIDENCE_CSS, evidenceItems, formalModel, itemHref, mutation, securityEvidence, vex as vexFigures, wallTile } from "../src/redesign/securityEvidence.js";
 import { securityPage } from "../src/redesign/security.js";
 import { MARK_ART_CSS, SITE_HERO_CSS, pqFacts, securityLayers, siteFigureHtml } from "../src/redesign/securityHero.js";
 import { ADVISORY_NEW, DEFENCES_CSS, otherClassical, quoteOk, reportTimeline, securityDefences, stillClassical } from "../src/redesign/securityDefences.js";
@@ -181,8 +181,13 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     const broken = structuredClone(rec) as unknown as NonNullable<Parameters<typeof mutation>[0]>;
     broken.groups!.terms!.left_after = [];
     expect(() => mutation(broken)).toThrow(/group terms left 1 mutants but classes 0/);
-    const vex = json<{ statements: { status: string }[] }>("docs/security/vex/purser.openvex.json").statements.filter((s) => s.status !== "fixed").length;
-    expect(byId["e-scan"]!.note).toContain(`its ${vex} findings are in CI tooling and test fixtures`);
+    const open = json<{ statements: { status: string; justification?: string }[] }>("docs/security/vex/purser.openvex.json").statements.filter((s) => s.status !== "fixed");
+    // Since 4 December one open statement is an informational notice on a compile-time macro under a product lockfile
+    // (RUSTSEC-2026-0173, vulnerable_code_not_present): the note says so, and how many of the rest are tooling.
+    const buildOnly = open.filter((s) => s.justification === "vulnerable_code_not_present").length;
+    expect(buildOnly).toBe(1);
+    expect(byId["e-scan"]!.note).toContain(`of its ${open.length} findings, ${open.length - 1} are in CI tooling and test fixtures and one is an informational notice on a compile-time macro, not in the built code; none is in what runs`);
+    expect(vexFigures({ statements: [{ status: "not_affected", justification: "vulnerable_code_not_in_execute_path" }] }).notInProduct).toBe(false);
     const wf = readdirSync(new URL("../.github/workflows", import.meta.url)).map((f) => read(`.github/workflows/${f}`)).join("\n");
     const uses = [...wf.matchAll(/^\s*(?:-\s+)?uses:\s*([^\s#]+)/gm)].map((m) => m[1]!).filter((u) => !u.startsWith("./"));
     // Every Action pinned to a full commit SHA, with one exception (the owner's decision, 19 November 2026): the SLSA
