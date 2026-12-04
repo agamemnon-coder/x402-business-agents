@@ -12,7 +12,7 @@
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/ai-engineering-dark.svg"><img src="assets/pages/ai-engineering-light.svg" alt="Claude in the product and around the code. In the product: 1, agents propose and code checks (Reader, Checker, Coder, Payer, under src/ap); 2, the MCP server reads the books for any MCP client and cannot approve or pay; 3, a hostile model, a script in Claude's place, on every change, and code refuses its calls; 4, the red team, Claude Opus attacking weekly with each attack kept as a test, and held-out evals. In the middle, people decide: the CFO signs the money and a maintainer merges the code; the AI advises. Around the code: 5, Claude's security review on every pull request from the repository's own branches; 6, @claude in issues and pull requests, for OWNER, MEMBER, COLLABORATOR only; 7, a weekly read-only AI security audit whose findings go to code scanning (category claude-security-audit), for people with write access only; 8, CodeQL, Semgrep, OSV-Scanner and gitleaks beside the model. Forks never reach a model, the key is a repository secret, test money only." width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/pages/ai-engineering-dark.svg"><img src="assets/pages/ai-engineering-light.svg" alt="Claude in the product and around the code. In the product: 1, agents propose and code checks (Reader, Checker, Coder, Payer, under src/ap); 2, the MCP server reads the books for any MCP client and cannot approve or pay; 3, a hostile model, a script in Claude's place, on every change, and code refuses its calls; 4, the red team, Claude Opus attacking weekly with each attack kept as a test, and held-out evals. In the middle, people decide: the CFO signs the money and a maintainer merges the code; the AI advises. Around the code: 5, Claude's security review on every pull request from the repository's own branches, read-only, through anthropics/claude-code-action; 6, @claude in issues and pull requests, for OWNER, MEMBER, COLLABORATOR only; 7, a weekly read-only AI security audit whose findings go to code scanning (category claude-security-audit), for people with write access only; 8, CodeQL, Semgrep, OSV-Scanner and gitleaks beside the model. Forks never reach a model, the key is a repository secret, test money only." width="100%"></picture>
 
 Claude works in two places here. **In the product**, Claude agents read invoices and propose payments, and Purser's
 code and the CFO decide. **Around the code**, Claude reviews the pull requests from this repository's own branches
@@ -36,22 +36,34 @@ model ([assurance.md](assurance.md)). The worst a model can do, measured: [worst
 
 ## The AI around the code
 
-Three workflows, each with Anthropic's own action pinned by commit, the model `claude-opus-5-5`, the repository secret
-`KIT11_ANTHROPIC_API_KEY`, no permissions at the top and the least each job needs, Harden-Runner as the first step,
-and credentials never kept by the checkout. Without the key each one says so in a notice and passes. `@claude` and the
-weekly audit run Harden-Runner with `egress-policy: block` and the hosts the action needs, read in its source at the
-pinned commit (Bun's release on GitHub, npm, Claude Code's installer and download, the Anthropic API, GitHub); the
-security review still audits, because its action installs packages with `apt-get` from the runner image's mirrors,
-and says so in its workflow.
+Three workflows, each with Anthropic's own action, `anthropics/claude-code-action`, pinned to one commit, the model
+`claude-opus-5-5` and no other, the repository secret `KIT11_ANTHROPIC_API_KEY`, no permissions at the top and the
+least each job needs, Harden-Runner as the first step, and credentials never kept by the checkout. Without the key
+each one says so in a notice and passes. Each runs Harden-Runner with `egress-policy: block` and the hosts the action
+needs, read in its source at the pinned commit (Bun's release on GitHub, npm, Claude Code's installer and download,
+the Anthropic API, GitHub). No old or small model does security review or red-team work: a test,
+[test/model-ids.test.ts](../test/model-ids.test.ts), fails on any Claude model id in the workflows or the code that is
+not current.
 
 ### Security review on every pull request
 
 [`.github/workflows/claude-security-review.yml`](../.github/workflows/claude-security-review.yml) runs
-`anthropics/claude-code-security-review` on every pull request from this repository's own branches except
-Dependabot's (without the key it passes without running): Claude reads the
-diff in context and comments on the lines it judges vulnerable, with Purser's own
-[scan instructions](../.github/claude-security/scan-instructions.txt) (the money path first). The whole story, and
-its limits: [security/ai-security-review.md](security/ai-security-review.md).
+`anthropics/claude-code-action` on every pull request from this repository's own branches except Dependabot's
+(without the key it passes without running): Claude reads the diff in context with Purser's own
+[scan instructions](../.github/claude-security/scan-instructions.txt) (the money path first), applies the
+[false-positive rules](../.github/claude-security/false-positives.txt) itself, and says what it judges vulnerable in
+one comment on the pull request, replaced on each push.
+
+- **Read-only:** Claude's job reads contents and nothing else, and Claude has `Read`, `Grep`, `Glob`, `git diff` and
+  `git log` only. A second job, with no model key and no checkout, alone may write to the pull request: it posts the
+  comment that [`scripts/ai-review-comment.ts`](../scripts/ai-review-comment.ts) wrote from Claude's structured output.
+- **Why this action (4 December 2026):** until then the review used `anthropics/claude-code-security-review`, whose
+  API check pinged a retired model, the Claude 3.5 Haiku snapshot of October 2024, written into its code, with this
+  repository's key whatever model it was told to use; when that ping failed, it turned its false-positive filter off
+  without a word, so the false-positive rules were never applied. Anthropic told the owner about the requests.
+- **Bounded:** at most 30 turns and 30 minutes a run.
+
+The whole story, and its limits: [security/ai-security-review.md](security/ai-security-review.md).
 
 ### @claude in issues and pull requests
 
@@ -126,12 +138,13 @@ reaches. Neither replaces the other.
 
 - **Advisory.** No AI check is a required check, and nothing merges, deploys or pays on its say-so. Every finding and
   every change Claude proposes is a claim to verify, as from any reviewer, human or not.
-- **Forks never.** None of these runs on a fork's pull request, so a fork's text never reaches a model or the key. The
-  security review action is not hardened against prompt injection; its own README says so.
+- **Forks never.** None of these runs on a fork's pull request, so a fork's text never reaches a model or the key. A
+  pull request's diff is still text a model reads (prompt injection), so the security review's Claude has read-only
+  tools and a read-only token, and the job that writes its comment holds no key.
 - **Findings stay private.** What the weekly audit finds, and every attack of the weekly red team that got through,
   goes to code scanning for people with write access, never to an issue, a comment, a log or an artifact anyone could
   read; a red-team success is held back until fixed ([redteam/learning-loop.md](redteam/learning-loop.md)). The
-  security review's comments on a pull request are the exception: they are on the pull request, as any reviewer's.
+  security review's comment on a pull request is the exception: it is on the pull request, as any reviewer's.
 - **The key is a repository secret.** `KIT11_ANTHROPIC_API_KEY`, the same key the weekly red team uses. If it is
   missing, each job says so and passes.
 - **People sign the money.** Above the limit only the CFO's passkey over the exact terms pays; no agent, tool or
@@ -155,5 +168,6 @@ reaches. Neither replaces the other.
 
 Each workflow is held by a test: [test/claude-mention.test.ts](../test/claude-mention.test.ts),
 [test/claude-security-audit.test.ts](../test/claude-security-audit.test.ts),
-[test/claude-security-review.test.ts](../test/claude-security-review.test.ts), and this page by
+[test/claude-security-review.test.ts](../test/claude-security-review.test.ts), the models they and the code name by
+[test/model-ids.test.ts](../test/model-ids.test.ts), and this page by
 [test/ai-engineering.test.ts](../test/ai-engineering.test.ts).

@@ -62,6 +62,17 @@ describe("its facts are the workflows'", () => {
     expect(md).toContain(FACTS.mention.app);
   });
 
+  it("the review: claude-code-action since 4 Dec (the old action pinged a retired model), read-only tools, its turns and minutes", () => {
+    const t = read(FACTS.review.workflow), w = wf(FACTS.review.workflow);
+    expect(t).not.toMatch(/uses:\s*anthropics\/claude-code-security-review/);
+    expect(t).toContain(`--allowedTools "${FACTS.review.tools.map((x) => (x.startsWith("git ") ? `Bash(${x}:*)` : x)).join(",")}"\n`);
+    expect(turns(FACTS.review.workflow)).toBe(FACTS.review.turns);
+    expect(w.jobs.review!["timeout-minutes"]).toBe(FACTS.review.minutes);
+    expect(md).toContain(`at most ${FACTS.review.turns} turns and ${FACTS.review.minutes} minutes a run`);
+    expect(md).toContain("pinged a retired model");
+    expect(ALT).toContain(FACTS.review.action);
+  });
+
   it("the audit: when, its code scanning category, its tools, its turns and minutes", () => {
     const w = wf(FACTS.audit.workflow);
     expect((w.on.schedule as { cron: string }[])[0]!.cron).toBe(FACTS.audit.cron);
