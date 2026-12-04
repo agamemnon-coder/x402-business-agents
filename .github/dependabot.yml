@@ -24,7 +24,8 @@
 # three): a release pulled for being malicious is usually pulled within days. Security updates do not wait.
 #
 # Since 4 December also the approval notary (notary/), the ledger witness (witness-server/) and the post-quantum
-# scanner (packages/pq-scan/), each its own package with its own lockfile.
+# scanner (packages/pq-scan/), each its own package with its own lockfile; and the Purser Key's concept firmware crate
+# (Cargo, hardware/purser-key/firmware/purser-key-core/) and the Linux node's passkey host (Cargo, node-linux/pq-key-host/).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -128,4 +129,24 @@ updates:
     open-pull-requests-limit: 3
     groups:
       pq-scan:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /hardware/purser-key/firmware/purser-key-core
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      purser-key-firmware:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /node-linux/pq-key-host
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    open-pull-requests-limit: 3
+    groups:
+      pq-key-host:
         patterns: ["*"]

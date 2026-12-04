@@ -14,7 +14,7 @@ function lockfiles(dir = ".", out: string[] = []): string[] {
     if (SKIP.has(name)) continue;
     const p = dir === "." ? name : join(dir, name);
     if (statSync(p).isDirectory()) lockfiles(p, out);
-    else if (/(^|[-.])package-lock\.json$|requirements\.txt$/.test(name)) out.push(p);
+    else if (/(^|[-.])package-lock\.json$|requirements\.txt$|^Cargo\.lock$/.test(name)) out.push(p);
   }
   return out.sort();
 }
@@ -36,6 +36,7 @@ describe("OSV-Scanner scans every lockfile", () => {
     const on = (parse(osv) as { on: { pull_request: { paths: string[] } } }).on.pull_request.paths;
     for (const f of lockfiles().filter((x) => x.endsWith(".txt"))) expect({ f, on: on.includes(f) }).toEqual({ f, on: true });
     expect(on).toContain("**/package-lock.json");
+    if (lockfiles().some((x) => x.endsWith("Cargo.lock"))) expect(on).toContain("**/Cargo.lock");
   });
 });
 

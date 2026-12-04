@@ -2,13 +2,15 @@
 # every pull request that changes a lockfile, and on demand. Results go to GitHub code scanning as SARIF.
 #   Product: package-lock.json and worker/package-lock.json, the code that runs and moves (test) money, and since
 #            4 December notary/package-lock.json, the approval notary that co-signs payments above the CFO's solo
-#            limit. Any known vulnerability fails the job.
+#            limit, and node-linux/pq-key-host/Cargo.lock, the Linux node's host of the CFO's ML-DSA-65 passkey. Any
+#            known vulnerability fails the job.
 #   Tooling: the CI-only Semgrep install (.semgrep/requirements.txt), the TAP interop test's copy of a third-party
 #            reference (test/interop/), and since v1.7.0 the fuzzer (fuzz/package-lock.json), the n8n node
 #            (integrations/n8n/package-lock.json, its own package) and the Python client's build tools
 #            (sdk/python/build-requirements.txt); since 4 December the ledger witness on the owner's server
 #            (witness-server/package-lock.json) and the post-quantum scanner's build tool
-#            (packages/pq-scan/package-lock.json). Reported to code scanning, never blocking: none of it ships or runs in
+#            (packages/pq-scan/package-lock.json), and the Purser Key's concept firmware crate
+#            (hardware/purser-key/firmware/purser-key-core/Cargo.lock). Reported to code scanning, never blocking: none of it ships or runs in
 #            the payment path. Each such finding has an OpenVEX statement in docs/security/vex/ (see its README).
 # test/dependency-scanning.test.ts finds the lockfiles on disk and holds this list to all of them.
 # The scanner action is google/osv-scanner-action pinned by commit, with osv-scanner 2.7.1 inside its image.
@@ -23,12 +25,14 @@ on:
       - ".semgrep/requirements.txt"
       - "test/interop/tap-ref-requirements.txt"
       - "sdk/python/build-requirements.txt"
+      - "**/Cargo.lock"
       - ".github/workflows/osv-scanner.yml"
   push:
     branches: [main]
     paths:
       - "**/package-lock.json"
       - "**/*package-lock.json"
+      - "**/Cargo.lock"
       - ".github/workflows/osv-scanner.yml"
   workflow_dispatch:
 permissions: {}
@@ -63,6 +67,7 @@ jobs:
             --lockfile=package-lock.json
             --lockfile=worker/package-lock.json
             --lockfile=notary/package-lock.json
+            --lockfile=node-linux/pq-key-host/Cargo.lock
       - name: Scan the CI tooling and test lockfiles (report only)
         id: tooling
         uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
@@ -79,6 +84,7 @@ jobs:
             --lockfile=requirements.txt:sdk/python/build-requirements.txt
             --lockfile=witness-server/package-lock.json
             --lockfile=packages/pq-scan/package-lock.json
+            --lockfile=hardware/purser-key/firmware/purser-key-core/Cargo.lock
       # osv-scanner exits non-zero both on findings and on a failed scan; a failed scan writes no SARIF.
       - name: Both scans completed
         run: |
