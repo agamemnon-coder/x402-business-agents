@@ -52,6 +52,10 @@ openssl pkeyutl -verify -pubin -inkey "$KEY" -rawin -in "$stage/SHA256SUMS" -sig
     die "the SLH-DSA signature over SHA256SUMS does not verify with this image's release key"
 echo "ok    SLH-DSA-SHA2-192s signature over SHA256SUMS (release key $(openssl pkey -pubin -in "$KEY" -outform DER | sha256sum | cut -c1-16)…)"
 
+# The HSS/LMS signature (SHA256SUMS.hss.sig, when the release has one) is NOT checked here: Fedora 45's OpenSSL 4.0.3
+# is built without enable-lms (its openssl.spec, 4 Dec 2026), and OpenSSL verifies LMS only with it; install.sh checks
+# it before the first install (appliance/scripts/install.sh). Here the post-quantum check is SLH-DSA's, as before.
+
 # 2. The files.
 (cd "$stage" && sha256sum --strict --check --quiet SHA256SUMS) || die "a file does not match SHA256SUMS"
 echo "ok    every file matches SHA256SUMS"

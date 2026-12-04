@@ -12,7 +12,8 @@
 #               no existing partition is moved, resized or formatted. Shrink Windows from Windows first (Disk
 #               Management), suspend BitLocker, back the GPT up (--gpt-backup, refused inside the disk being changed).
 #
-# Before anything is written, the release is verified: SLH-DSA over SHA256SUMS (the committed public key), then every
+# Before anything is written, the release is verified: SLH-DSA over SHA256SUMS (the committed public key), HSS/LMS too
+# once its key is pinned (appliance/pins/appliance-hss-key.pub), then every
 # file's SHA-256, and the manifest must not be DEV, dirty or placeholder. The state partition is NOT made here: the
 # initrd makes it at the first boot of the installed system, so it is sealed to the TPM in the installed boot chain,
 # not the live USB's.
@@ -42,6 +43,12 @@ findmnt -rno SOURCE | grep -q "^$disk" && die "$disk has mounted partitions: boo
 # 1. The release is the owner's, unchanged, and a release build.
 (cd "$REPO_DIR" && node scripts/appliance-pq-sign.ts verify "$release/SHA256SUMS" "$release/SHA256SUMS.slh-dsa.sig" \
     --key "$APPLIANCE_DIR/pins/appliance-release-key.pub") || die "the release's post-quantum signature does not verify"
+# The second post-quantum signature (HSS/LMS, RFC 8554, SP 800-208), required once its key is pinned: both must verify.
+if [ -f "$APPLIANCE_DIR/pins/appliance-hss-key.pub" ]; then
+    [ -f "$release/SHA256SUMS.hss.sig" ] || die "an HSS key is pinned: the release needs SHA256SUMS.hss.sig too"
+    (cd "$REPO_DIR" && npx --no-install tsx scripts/lms-sign.ts verify "$release/SHA256SUMS" "$release/SHA256SUMS.hss.sig" \
+        --key "$APPLIANCE_DIR/pins/appliance-hss-key.pub" --context appliance-image) || die "the release's HSS/LMS signature does not verify"
+fi
 (cd "$release" && sha256sum --strict --check --quiet SHA256SUMS) || die "a release file does not match SHA256SUMS"
 manifest="$(find "$release" -maxdepth 1 -name 'purser-appliance_*.image.json' | head -1)"
 jq -e '(.placeholders | not) and (.source_commit | test("-(dirty|DEV)") | not)' "$manifest" >/dev/null ||
