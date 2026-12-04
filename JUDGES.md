@@ -78,7 +78,7 @@ figure below is from the records at that tag or on `main`; nothing after the tag
 | The thesis | Change one cent after the CFO signs: refused, nothing paid | The same, unchanged |
 | Zero-trust attacks ([then](https://github.com/agamemnon-coder/x402-business-agents/blob/v1.1-submission/docs/zero-trust.md), [now](docs/zero-trust.md)) | 53 run, 53 stopped, money moved in 0 | 55 run, 55 stopped (adds `quantum-forged-checkpoint`) |
 | Tests, last full run | 7,044 passing, 634 files | 15,663 passing, 1,393 files (4 Dec) |
-| Files in `docs/runs/` (run records) | 143 | 223 |
+| Files in `docs/runs/` (run records) | 143 | 224 |
 | Rails | Airwallex sandbox, Alta testnet, Visa via Airi sandbox, T:0 sandbox ledger | The same rails; test money throughout |
 
 **After the tag**, by release (each with its notes): v1.2 and v1.3, live soaks and 50 visitor walks on `/try`
