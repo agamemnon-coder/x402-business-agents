@@ -186,7 +186,7 @@ describe("What we did, with evidence: every figure from the wall or its own reco
     // (RUSTSEC-2026-0173, vulnerable_code_not_present): the note says so, and how many of the rest are tooling.
     const buildOnly = open.filter((s) => s.justification === "vulnerable_code_not_present").length;
     expect(buildOnly).toBe(1);
-    expect(byId["e-scan"]!.note).toContain(`of its ${open.length} findings, ${open.length - 1} are in CI tooling and test fixtures and one is an informational notice on a compile-time macro, not in the built code; none is in what runs`);
+    expect(byId["e-scan"]!.note).toContain(`its ${open.length} findings: ${open.length - 1} in CI tooling and test fixtures, 1 a build-time macro's notice; none in what runs, each with an OpenVEX statement.`);
     expect(vexFigures({ statements: [{ status: "not_affected", justification: "vulnerable_code_not_in_execute_path" }] }).notInProduct).toBe(false);
     const wf = readdirSync(new URL("../.github/workflows", import.meta.url)).map((f) => read(`.github/workflows/${f}`)).join("\n");
     const uses = [...wf.matchAll(/^\s*(?:-\s+)?uses:\s*([^\s#]+)/gm)].map((m) => m[1]!).filter((u) => !u.startsWith("./"));
@@ -317,7 +317,7 @@ describe("/security's visuals: the globe, the seven layers, the six cards, the P
   const main = /<main[\s\S]*<\/main>/.exec(html)?.[0] ?? "";
 
   it("puts the globe first, then the hero, then the layers, the cards and the PDF before the defences", () => {
-    const order = ['class="sxv sxv-globe"', 'class="sxh"', 'id="layers"', 'class="sxv-cards"', "Download the six layers (PDF)", 'id="defences"'].map((s) => main.indexOf(s));
+    const order = ['class="sxv sxv-globe"', 'class="sxh"', 'id="trust-layers"', 'class="sxv-cards"', "Download the six layers (PDF)", 'id="defences"'].map((s) => main.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(main).toContain('<source media="(max-width: 640px)" srcset="/assets/security-trust-globe-1080x1080.webp" width="1080" height="1080">');
