@@ -23,7 +23,8 @@ beforeEach(async () => {
   other = await c.tenant("southwind");
   const credentials = testCredentials();
   kms = fakeAwsKms({ region: "eu-central-1", credentials, now: () => c.clock.now });
-  key = fakeSymmetricKey();
+  // The company's key policy allows Purser only under its own tenant id, as docs/security/byok.md requires.
+  key = { ...fakeSymmetricKey(), tenant: t.id };
   kms.symmetric.set(ARN, key);
   useTenantKeys(c.env.sql, { aws: { credentials: async () => credentials }, fetch: kms.fetch, now: () => c.clock.now });
 });
@@ -49,6 +50,29 @@ describe("setting the company's own key is an owner's act", () => {
     expect(JSON.parse(ev!.detail_json)).toMatchObject({ mode: "byok", provider: "aws-kms" });
     // Purser proved it could use the key under this company's context first.
     expect(kms.requests.some((q) => q.target === "TrentService.Decrypt" && (q.body.EncryptionContext as Record<string, string>)["purser:tenant"] === t.id)).toBe(true);
+  });
+
+  it("refuses an AWS key whose policy does not name this company's tenant id: it would serve any company (nothing saved)", async () => {
+    delete key.tenant; // a policy with no kms:EncryptionContext:purser:tenant condition
+    const r = await setKey();
+    expect([r.status, r.json.code]).toEqual([409, "customer_key_context_not_enforced"]);
+    expect(r.json.message ?? r.json.error ?? JSON.stringify(r.json)).toContain(`kms:EncryptionContext:purser:tenant`);
+    expect((await c.req("GET", "/v1/security/customer-key", { key: t.key })).json.state).toBe("platform");
+    // Purser asked under a made-up tenant id, and the key let it through: that is how it knew.
+    expect(kms.requests.some((q) => q.target === "TrentService.GenerateDataKey" && String((q.body.EncryptionContext as Record<string, string>)["purser:tenant"]).startsWith("purser-probe:"))).toBe(true);
+    // A policy that conditions GenerateDataKey but leaves Decrypt open: its decrypt does not enforce the tenant, refused.
+    key.tenant = t.id;
+    key.tenantOn = ["GenerateDataKey"];
+    const open = await setKey();
+    expect([open.status, open.json.code]).toEqual([409, "customer_key_context_not_enforced"]);
+    expect(JSON.stringify(open.json)).toContain("decrypt under another company's tenant id");
+    delete key.tenantOn;
+    // A policy naming another company is refused too (it cannot even make this company's data key).
+    key.tenant = other.id;
+    expect((await setKey()).json.code).toBe("customer_key_unusable");
+    // Named for this company: accepted, and the probe was refused as AccessDenied at the policy.
+    key.tenant = t.id;
+    expect((await setKey()).json).toMatchObject({ mode: "byok", state: "enforced" });
   });
 
   it("refuses a key Purser cannot use (nothing saved), an alias, and a provider this cloud does not reach", async () => {
@@ -101,7 +125,7 @@ describe("no way back to Purser's key", () => {
     await setKey();
     const down = await setKey({ mode: "platform" });
     expect([down.status, down.json.code]).toEqual([409, "byok_downgrade_refused"]);
-    kms.symmetric.set(OTHER_ARN, fakeSymmetricKey());
+    kms.symmetric.set(OTHER_ARN, { ...fakeSymmetricKey(), tenant: t.id });
     expect((await setKey({ mode: "byok", provider: "aws-kms", key: OTHER_ARN })).json.code).toBe("customer_key_change_refused");
     expect((await setKey({ mode: "hyok", provider: "aws-kms", key: ARN })).json).toMatchObject({ mode: "hyok", state: "enforced" });
     // Someone with write access to the database puts back a value sealed under Purser's own key (or plain): refused.

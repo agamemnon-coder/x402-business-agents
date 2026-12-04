@@ -22,6 +22,7 @@ import { z } from "zod";
 import { awsKmsKek, AWS_KEY_ARN } from "../../src/crypto/kek/awsKmsKek.js";
 import { gcpKmsKek, GCP_KEY_NAME } from "../../src/crypto/kek/gcpKmsKek.js";
 import { KekError, type Kek } from "../../src/crypto/kek/kek.js";
+import { secureRandomHex } from "../../src/crypto/random.js";
 import type { AwsCredentials, Fetch } from "../../src/crypto/signer/awsKms.js";
 import { dekCache, EnvelopeError, isEnvelope, kekRefId, openEnvelope, sealEnvelope, type TenantKek } from "./envelope.js";
 import { logEvent } from "./log.js";
@@ -218,6 +219,41 @@ async function roundTrip(kek: Kek, tenantId: string): Promise<void> {
   }
 }
 
+/**
+ * 4 Dec review (BYOK): an AWS KMS key whose policy lets Purser's principal use it under ANOTHER company's tenant id is
+ * refused. Purser's principal is one for every company, so without the condition kms:EncryptionContext:purser:tenant
+ * naming this company, the key would also serve whichever company named it, and its owner could not tell their own
+ * use from another's. Checked by asking, as KMS checks a key policy before any cryptography: GenerateDataKey and
+ * Decrypt under a made-up tenant id must both be refused as AccessDenied. A Decrypt that gets as far as the ciphertext
+ * (InvalidCiphertext: the context did not match the wrapping) means the policy let the call through. Anything else
+ * cannot be told apart, and is refused too. Cloud KMS cannot be checked this way: its IAM conditions cannot name the
+ * additional authenticated data, so there the binding is the AAD alone (docs/security/byok.md).
+ */
+async function tenantContextEnforced(kek: Kek, tenantId: string): Promise<void> {
+  const probe = { tenantId: `purser-probe:${secureRandomHex(12)}`, purpose: "check" };
+  const notEnforced = (what: string) => new CustomerKeyRefused(409, "customer_key_context_not_enforced", `the key's policy lets Purser's principal ${what} under another company's tenant id; add the condition "kms:EncryptionContext:purser:tenant": "${tenantId}" to the statement that allows Purser (see docs/security/byok.md), then try again. Nothing changed.`);
+  const unclear = (e: unknown) => new CustomerKeyRefused(409, "customer_key_unusable", `Purser could not confirm that the key's policy names this company's tenant id (${e instanceof KekError ? `${e.code}: ${e.message}` : "the KMS did not answer"}); nothing changed.`);
+  let generated: { plaintext: Uint8Array; wrapped: Uint8Array } | null = null;
+  try {
+    generated = await kek.generateDataKey(probe);
+  } catch (e) {
+    if (!(e instanceof KekError && e.code === "denied")) throw unclear(e);
+  }
+  if (generated) { generated.plaintext.fill(0); throw notEnforced("make data keys"); }
+  const own = await kek.generateDataKey({ tenantId, purpose: "check" });
+  own.plaintext.fill(0);
+  let opened: Uint8Array;
+  try {
+    opened = await kek.unwrap(own.wrapped, probe);
+  } catch (e) {
+    if (e instanceof KekError && e.code === "denied") return;
+    if (e instanceof KekError && e.code === "context_mismatch") throw notEnforced("decrypt");
+    throw unclear(e);
+  }
+  opened.fill(0);
+  throw notEnforced("decrypt");
+}
+
 /** Moves the company's existing secrets under its key: what is left under Purser's key, and what does not open. */
 export type MigrateTenant = (tenantId: string, now: Date) => Promise<{ moved: number; left: number; unopenable: number }>;
 
@@ -244,6 +280,8 @@ export async function setCustomerKey(sql: Sql, tenantId: string, b: z.infer<type
   const kek = kekOf(store!.access, b.provider, b.key);
   if (!kek) throw new CustomerKeyRefused(409, "provider_not_offered", `this cloud does not reach ${b.provider === "aws-kms" ? "AWS KMS" : "Google Cloud KMS"} yet (Purser's credentials for it are not configured)`);
   await roundTrip(kek, tenantId);
+  // AWS KMS only: the key policy must name this company's tenant id (the code cannot check this for Cloud KMS).
+  if (b.provider === "aws-kms" && !row) await tenantContextEnforced(kek, tenantId);
   const iso = now.toISOString();
   const kref = await kekRefId(b.provider, b.key);
   if (!row) await db.apply([db.insert("tenant_keys", { id: "main", mode: b.mode, provider: b.provider, key_ref: b.key, kref, enabled_at: iso, enabled_by: by, enforced_at: null, checked_at: iso, unavailable_since: null, last_error: null })]);

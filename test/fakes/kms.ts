@@ -20,7 +20,16 @@ export type Misbehaviour = null | "wrong-key-id" | "wrong-algorithm" | "bad-sign
  * Cloud KMS: a disabled or destroyed primary version); `allowed` false is a key policy or IAM binding that no longer
  * names Purser. Wrappings are AES-256-GCM under the key, bound to the context, as KMS binds them.
  */
-export interface FakeSymmetricKey { key: Buffer; state: "Enabled" | "Disabled" | "PendingDeletion"; allowed: boolean }
+export interface FakeSymmetricKey {
+  key: Buffer; state: "Enabled" | "Disabled" | "PendingDeletion"; allowed: boolean;
+  /**
+   * AWS only: the key policy's condition "kms:EncryptionContext:purser:tenant" (docs/security/byok.md). Set, a request
+   * whose context names another tenant is refused as AccessDenied before any cryptography, as KMS evaluates a policy.
+   */
+  tenant?: string;
+  /** Which calls that condition covers (default both): a policy can condition GenerateDataKey and leave Decrypt open. */
+  tenantOn?: ("GenerateDataKey" | "Decrypt")[];
+}
 export const fakeSymmetricKey = (): FakeSymmetricKey => ({ key: randomBytes(32), state: "Enabled", allowed: true });
 
 function wrapUnder(k: FakeSymmetricKey, plain: Buffer, aad: Buffer): Buffer {
@@ -150,6 +159,8 @@ export function fakeAwsKms(o: { region: string; credentials: AwsCredentials; now
         const k = self.symmetric.get(arn);
         if (!k) return reply(400, { __type: "com.amazonaws.kms#NotFoundException" });
         if (!k.allowed) return reply(400, { __type: "com.amazonaws.kms#AccessDeniedException" });
+        const conditioned = (k.tenantOn ?? ["GenerateDataKey", "Decrypt"]).some((a) => target === `TrentService.${a}`);
+        if (k.tenant !== undefined && conditioned && (body.EncryptionContext as Record<string, unknown> | undefined)?.["purser:tenant"] !== k.tenant) return reply(400, { __type: "com.amazonaws.kms#AccessDeniedException" });
         if (k.state === "Disabled") return reply(400, { __type: "com.amazonaws.kms#DisabledException" });
         if (k.state === "PendingDeletion") return reply(400, { __type: "com.amazonaws.kms#KMSInvalidStateException" });
         const aad = contextAad(arn, body.EncryptionContext);
