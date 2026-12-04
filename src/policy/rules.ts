@@ -25,6 +25,7 @@ import { MANDATE_CHAIN_CHOICES, MANDATE_CHAIN_KEY } from "../ap2/setting.js";
 import { MEASURED_ENGINE_KEY } from "./measuredEngineRule.js";
 import { PQ_PIN_FALLBACK_KEY, PQ_REQUIRED_KEY } from "./pqPolicyRule.js";
 import { BANK_KEY_QUORUM_CHOICES, BANK_KEY_QUORUM_DEFAULT, BANK_KEY_QUORUM_KEY } from "../bankkey/rule.js";
+import { ANOMALY_MODEL_KEY, CALLBACK_KEY, ON_OFF, VOP_KEY, VOP_NOT_POSSIBLE_CHOICES, VOP_NOT_POSSIBLE_KEY } from "./fraudDefenseRule.js";
 import { COOLING_HOURS_CHOICES, COOLING_HOURS_KEY, COOLING_SMALL_KEY, MICRO_VERIFY_KEY, SECOND_CHANNEL_KEY, SECURE_TIME_MAX_AGE, SECURE_TIME_MAX_AGE_CHOICES, SECURE_TIME_REQUIRED } from "./paymentControlsRule.js";
 
 /** The secure defaults of the first-payment and new-payee rules (30 Nov, security review finding 2). */
@@ -38,7 +39,8 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | "approval.two_people_multiple" | typeof COOLDOWN_KEY | "approval.confirmation" | "approval.device_bound" | "approval.aaguids" | "approval.browser_confirmed_eur"
   | "ap.alone_hour_eur" | "ap.alone_day_eur" | "ap.alone_hour_count" | typeof PAYEE_CHECK_AGE_KEY | typeof STRUCTURING_KEY
   | typeof SECURE_TIME_REQUIRED | typeof SECURE_TIME_MAX_AGE | typeof SECOND_CHANNEL_KEY | typeof COOLING_HOURS_KEY | typeof COOLING_SMALL_KEY | typeof MICRO_VERIFY_KEY | typeof FRAUD_INTEL_KEY
-  | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY | typeof PQ_REQUIRED_KEY | typeof PQ_PIN_FALLBACK_KEY | typeof BANK_KEY_QUORUM_KEY;
+  | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY | typeof PQ_REQUIRED_KEY | typeof PQ_PIN_FALLBACK_KEY | typeof BANK_KEY_QUORUM_KEY
+  | typeof CALLBACK_KEY | typeof VOP_KEY | typeof VOP_NOT_POSSIBLE_KEY | typeof ANOMALY_MODEL_KEY;
 
 export interface Rule {
   key: PolicyKey;
@@ -250,6 +252,12 @@ export const PAYMENT_CONTROL_RULES: Rule[] = [
   { key: MEASURED_ENGINE_KEY, label: "Payments run only on an engine in a confidential VM that attested the reviewed image for them (measured engine)", unit: "", kind: "choice", choices: ["off", "on"], fallback: "off" },
   // The bank-key quorum (docs/security/bank-key-quorum.md): the Airwallex payout key is released per payment by the notaries.
   { key: BANK_KEY_QUORUM_KEY, label: "Airwallex payouts run only on a bank key the approval notaries released for exactly that payment (bank-key quorum; auto: on once notaries and the sealed key exist)", unit: "", kind: "choice", choices: [...BANK_KEY_QUORUM_CHOICES], fallback: BANK_KEY_QUORUM_DEFAULT },
+  // The fraud defences (docs/security/fraud-defense.md): each only holds; off by default, so a policy that never set one
+  // keeps its hash.
+  { key: CALLBACK_KEY, label: "A new or changed payee account is paid nothing until a person called the supplier back on a contact from before the change and recorded it with their passkey", unit: "", kind: "choice", choices: [...ON_OFF], fallback: "off" },
+  { key: VOP_KEY, label: "Verification of Payee before a first payment to an account or after a change: a close match or no match goes to the CFO", unit: "", kind: "choice", choices: [...ON_OFF], fallback: "off" },
+  { key: VOP_NOT_POSSIBLE_KEY, label: "Verification of Payee: a \"verification not possible\" answer goes to the CFO too (hold) or not (allow)", unit: "", kind: "choice", choices: [...VOP_NOT_POSSIBLE_CHOICES], fallback: "hold" },
+  { key: ANOMALY_MODEL_KEY, label: "A payment the company's own anomaly model scores above its threshold goes to the CFO", unit: "", kind: "choice", choices: [...ON_OFF], fallback: "off" },
 ];
 
 /**

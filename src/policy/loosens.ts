@@ -12,6 +12,7 @@ import { MANDATE_CHAIN_KEY, mandateChainLoosens } from "../ap2/setting.js";
 import { measuredEngineLoosens } from "./measuredEngineRule.js";
 import { pqPolicyLoosens } from "./pqPolicyRule.js";
 import { bankKeyQuorumLoosens } from "../bankkey/rule.js";
+import { fraudDefenseLoosens } from "./fraudDefenseRule.js";
 
 /**
  * Whether a change makes the policy less strict: a higher or removed agent limit, a higher approval threshold, a
@@ -56,6 +57,10 @@ export function loosens(c: { key: string; from: string; to: string }): boolean {
   // fallback on, loosens; the requirement on, or the fallback off, tightens.
   const pq = pqPolicyLoosens(c.key, c.from, c.to);
   if (pq !== null) return pq;
+  // The fraud defences (docs/security/fraud-defense.md): the call-back, Verification of Payee, its "not possible" hold
+  // and the anomaly model. Off, "allow", or anything unreadable loosens; checked before the generic "approval." rule.
+  const fraud = fraudDefenseLoosens(c.key, c.from, c.to);
+  if (fraud !== null) return fraud;
   // AP2 mandate chains (src/ap2/setting.ts): required ("on") to anything else loosens; to "on" tightens.
   if (c.key === MANDATE_CHAIN_KEY) return mandateChainLoosens(c.from, c.to);
   // The measured engine (src/policy/measuredEngine.ts): off, or anything but "on", loosens; on tightens.
