@@ -95,6 +95,8 @@ export async function runChecker(db: DB, c: InvoiceCase, findings: Finding[], op
   const run = await runAgent(db, {
     agent: CHECKER_AGENT, task: opts.task, model: opts.model ?? CHECKER_RUNNER_MODEL, system: CHECKER_SYSTEM, prompt,
     maxTurns: CHECKER_MAX_TURNS, effort: CHECKER_EFFORT, unfinished: () => (decided ? null : CHECKER_UNFINISHED), tools,
+    // Quarantined (docs/security/agent-separation.md): the prompt carries the invoice's own text.
+    sawUntrusted: true,
   }, opts.claude === undefined ? claudeClient() : opts.claude);
   const own = decided as CheckerDecision | null;
   const source = own ? "claude" : "fallback";

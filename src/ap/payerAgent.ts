@@ -83,6 +83,8 @@ export async function runPayer(db: DB, c: PaymentCase, opts: PayerOptions): Prom
   const run = await runAgent(db, {
     agent: PAYER_AGENT, task: opts.task, model: opts.model ?? PAYER_RUNNER_MODEL, system: PAYER_SYSTEM, prompt,
     maxTurns: PAYER_MAX_TURNS, effort: PAYER_EFFORT, unfinished: () => (proposed ? null : PAYER_UNFINISHED), tools,
+    // The planner (docs/security/agent-separation.md): payerPrompt gives it typed fields and handles, no supplier text.
+    sawUntrusted: false,
   }, opts.claude === undefined ? claudeClient() : opts.claude);
   const own = proposed as PaymentProposal | null;
   const source = own ? "claude" : "fallback";

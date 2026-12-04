@@ -567,6 +567,7 @@
       "sources": [
         ".github/workflows/accessibility.yml",
         ".github/workflows/agents-nightly.yml",
+        ".github/workflows/aidefense-weekly.yml",
         ".github/workflows/badges.yml",
         ".github/workflows/ci.yml",
         ".github/workflows/claude-security-audit.yml",
@@ -599,13 +600,13 @@
         ".github/workflows/windows.yml"
       ],
       "facts": {
-        "workflows": 32,
-        "actions": 218,
-        "pinned_by_sha": 217,
-        "with_version_comment": 217,
-        "harden_runner_steps": 63,
-        "jobs": 64,
-        "jobs_blocking_egress": 27,
+        "workflows": 33,
+        "actions": 222,
+        "pinned_by_sha": 221,
+        "with_version_comment": 221,
+        "harden_runner_steps": 64,
+        "jobs": 65,
+        "jobs_blocking_egress": 28,
         "jobs_auditing_egress": 36
       },
       "note": null,
@@ -1352,7 +1353,7 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "36 of 63 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "36 of 64 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
         "auditing: accessibility.yml axe; badges.yml check; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; ci.yml firefox; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"

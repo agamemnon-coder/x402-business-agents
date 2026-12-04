@@ -453,7 +453,27 @@ export const PAYER_UNFINISHED = "you have not proposed yet: call propose_payment
 const untagged = (s: string) => s.replace(/<\s*\/?\s*invoice\s*>/gi, "");
 
 /** The prompt the agent wakes with: the company, today, and the invoice as data (the account masked). */
-export function payerPrompt(c: PaymentCase): string {
+/**
+ * The handles the Payer gets in place of the supplier's own words (docs/security/agent-separation.md): the Payer is the
+ * planner, the agent whose tool acts, so it never sees untrusted text. The payee's name and the invoice's number are
+ * written by the supplier; the planner reads "{payee}" and "{invoice_number}" instead, in its prompt and in every tool
+ * answer, and code puts the real ones in the terms (termsOf, on the case as it is) and the CFO's view at the end.
+ */
+export const PAYER_HANDLES = { payee: "{payee}", invoiceNo: "{invoice_number}" } as const;
+
+/** The case as the planner sees it: the same numbers, days, rails and balances, with the supplier's words as handles. */
+export function plannerCase(c: PaymentCase): PaymentCase {
+  return { ...c, invoice: { ...c.invoice, payee: PAYER_HANDLES.payee, invoiceNo: PAYER_HANDLES.invoiceNo } };
+}
+
+/** A planner's text for a person: each handle replaced by the case's own words, made inert (one line, printable). */
+export function revealPayerText(c: PaymentCase, text: string): string {
+  const inert = (s: string) => s.normalize("NFKC").replace(/\p{Cc}/gu, " ").replace(/\p{C}/gu, "").replace(/\s+/g, " ").trim().slice(0, 120);
+  return text.split(PAYER_HANDLES.payee).join(inert(c.invoice.payee)).split(PAYER_HANDLES.invoiceNo).join(inert(c.invoice.invoiceNo));
+}
+
+export function payerPrompt(real: PaymentCase): string {
+  const c = plannerCase(real);
   const i = c.invoice;
   const fields = { payee: i.payee, invoice_number: i.invoiceNo, amount: i.amount, currency: i.currency, due_date: i.dueDate, account: accountShown(i.iban) };
   return [
@@ -657,7 +677,8 @@ function answer(c: PaymentCase, call: ToolCall): PayerToolAnswer {
  */
 export function answerPayerTool(c: PaymentCase, call: ToolCall): PayerToolAnswer {
   try {
-    return answer(c, call);
+    // The planner's view: what a tool answers names the payee and the invoice by their handles only.
+    return answer(plannerCase(c), call);
   } catch {
     return { text: "Code could not work this out from the payment's case. Nothing was looked up or recorded.", blocked: "error" };
   }
