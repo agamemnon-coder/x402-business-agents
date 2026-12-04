@@ -18,7 +18,8 @@ dev=$(fido2-token -L | sed -n 's/^\(\/dev\/hidraw[0-9]*\):.*/\1/p' | head -n1)
 [ -n "$dev" ] || { echo "plug in the vault's security key" >&2; exit 1; }
 printf '%s\npurser-vault.local\nvault\n%s\n' "$(head -c32 /dev/urandom | base64)" "$(head -c16 /dev/urandom | base64)" | fido2-cred -M "$dev" es256 > "$work/cred"
 fido2-cred -V -o "$work/key.pem" es256 < "$work/cred"
-cred_id=$(sed -n 5p "$work/cred")
+# fido2-cred writes the credential id in base64; the vault and its prompt take WebAuthn's base64url only.
+cred_id=$(sed -n 5p "$work/cred" | tr '+/' '-_' | tr -d '=')
 seed=$(head -c32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 pub=$(printf '%s' "$seed" | /usr/bin/purser vault-pubkey)
 mkdir -p "$work/conf"

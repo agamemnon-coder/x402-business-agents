@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: MIT
+# Purser OS: an enforcing SELinux module for Purser's own services, on Fedora's targeted policy
+# (docs/security/purser-os-hardening.md, "SELinux"; purser-os-next.md #9). Each service gets its own domain, entered
+# only from systemd (init_daemon_domain), with the files it owns typed by purser.fc. No domain here is permissive or
+# unconfined, and none is allowed to create a user namespace: that replaces, by type, the systemd-only userns policy
+# (service.d/50-purser-userns.conf), which stays in place as the second layer.
+policy_module(purser, 1.0.0)
+
+require {
+	type bin_t;
+}
+
+########################################
+# Types
+
+# settingsd: root, applies the owner's settings; the only Purser domain that writes the settings state.
+type purser_settingsd_t;
+type purser_settingsd_exec_t;
+init_daemon_domain(purser_settingsd_t, purser_settingsd_exec_t)
+
+# The kiosk shell's server (loopback only).
+type purser_shell_t;
+type purser_shell_exec_t;
+init_daemon_domain(purser_shell_t, purser_shell_exec_t)
+
+# fetchd and the egress proxies: the only Purser domains that reach the network.
+type purser_fetchd_t;
+type purser_fetchd_exec_t;
+init_daemon_domain(purser_fetchd_t, purser_fetchd_exec_t)
+
+# Notary N2: its sealed keys and its state; it dials out, never binds.
+type purser_notary_t;
+type purser_notary_exec_t;
+init_daemon_domain(purser_notary_t, purser_notary_exec_t)
+
+# State and runtime files.
+type purser_settings_var_t;
+files_type(purser_settings_var_t)
+type purser_notary_var_t;
+files_type(purser_notary_var_t)
+type purser_fetch_var_t;
+files_type(purser_fetch_var_t)
+type purser_vault_var_t;
+files_type(purser_vault_var_t)
+type purser_run_t;
+files_pid_file(purser_run_t)
+
+########################################
+# settingsd
+
+allow purser_settingsd_t self:capability { chown dac_override fowner setgid setuid };
+allow purser_settingsd_t self:unix_stream_socket create_stream_socket_perms;
+manage_dirs_pattern(purser_settingsd_t, purser_settings_var_t, purser_settings_var_t)
+manage_files_pattern(purser_settingsd_t, purser_settings_var_t, purser_settings_var_t)
+manage_files_pattern(purser_settingsd_t, purser_run_t, purser_run_t)
+manage_sock_files_pattern(purser_settingsd_t, purser_run_t, purser_run_t)
+files_pid_filetrans(purser_settingsd_t, purser_run_t, { dir file sock_file })
+corecmd_exec_bin(purser_settingsd_t)
+kernel_read_system_state(purser_settingsd_t)
+logging_send_syslog_msg(purser_settingsd_t)
+sysnet_dns_name_resolve(purser_settingsd_t)
+
+########################################
+# The shell
+
+allow purser_shell_t self:tcp_socket create_stream_socket_perms;
+corenet_tcp_bind_generic_node(purser_shell_t)
+corenet_tcp_bind_generic_port(purser_shell_t)
+stream_connect_pattern(purser_shell_t, purser_run_t, purser_run_t, purser_settingsd_t)
+read_files_pattern(purser_shell_t, purser_run_t, purser_run_t)
+corecmd_exec_bin(purser_shell_t)
+kernel_read_system_state(purser_shell_t)
+logging_send_syslog_msg(purser_shell_t)
+
+########################################
+# fetchd
+
+allow purser_fetchd_t self:tcp_socket create_stream_socket_perms;
+allow purser_fetchd_t self:udp_socket create_socket_perms;
+corenet_tcp_connect_http_port(purser_fetchd_t)
+corenet_tcp_bind_generic_node(purser_fetchd_t)
+corenet_tcp_bind_generic_port(purser_fetchd_t)
+sysnet_dns_name_resolve(purser_fetchd_t)
+miscfiles_read_generic_certs(purser_fetchd_t)
+manage_dirs_pattern(purser_fetchd_t, purser_fetch_var_t, purser_fetch_var_t)
+manage_files_pattern(purser_fetchd_t, purser_fetch_var_t, purser_fetch_var_t)
+corecmd_exec_bin(purser_fetchd_t)
+kernel_read_system_state(purser_fetchd_t)
+logging_send_syslog_msg(purser_fetchd_t)
+
+########################################
+# Notary N2
+
+allow purser_notary_t self:tcp_socket { create connect read write getattr setopt getopt shutdown };
+corenet_tcp_connect_generic_port(purser_notary_t)
+manage_dirs_pattern(purser_notary_t, purser_notary_var_t, purser_notary_var_t)
+manage_files_pattern(purser_notary_t, purser_notary_var_t, purser_notary_var_t)
+manage_files_pattern(purser_notary_t, purser_run_t, purser_run_t)
+corecmd_exec_bin(purser_notary_t)
+kernel_read_system_state(purser_notary_t)
+logging_send_syslog_msg(purser_notary_t)
+
+########################################
+# What no Purser domain gets: user namespaces (secureblue's userns policy, by type), the vault's state, each
+# other's state. Checked by test/purser-os-followups.test.ts (no allow names them).

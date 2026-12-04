@@ -20,6 +20,10 @@ export async function bundle(out = join(HERE, "dist")): Promise<string[]> {
     await build({ entryPoints: [join(HERE, "bin", `${p}.ts`)], outfile: file, bundle: true, platform: "node", format: "esm", target: "node24", legalComments: "eof", minify: false, sourcemap: false, logLevel: "warning", banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" } });
     files.push(file);
   }
+  // Notary N2 for the vault's image (vault/build-vault.sh): the notary's own code (notary/src/n2.ts), no key.
+  const n2 = join(out, "notary-n2.mjs");
+  await build({ entryPoints: [join(HERE, "..", "..", "notary", "src", "n2.ts")], outfile: n2, bundle: true, platform: "node", format: "esm", target: "node24", legalComments: "eof", minify: false, sourcemap: false, logLevel: "warning", banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" } });
+  files.push(n2);
   // The egress rules' template: the desktop user and N1's address are filled in on the machine (first boot, vault setup).
   const nft = renderNft({ ...defaults(), n1: { host: "@N1_HOST@", port: 7443 } } as unknown as Settings).replace("tcp dport 7443", "tcp dport @N1_PORT@");
   writeFileSync(join(out, "workstation.nft"), nft);

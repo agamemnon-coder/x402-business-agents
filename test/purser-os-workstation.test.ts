@@ -51,7 +51,7 @@ const terms = (over: Record<string, unknown> = {}): Terms => ({ schema: "kit11.a
 interface Fido { pem: string; priv: KeyObject; credential_id: string }
 function fidoKey(): Fido {
   const k = generateKeyPairSync("ec", { namedCurve: "P-256" });
-  return { pem: k.publicKey.export({ type: "spki", format: "pem" }).toString(), priv: k.privateKey, credential_id: Buffer.from("test-credential-0001").toString("base64") };
+  return { pem: k.publicKey.export({ type: "spki", format: "pem" }).toString(), priv: k.privateKey, credential_id: Buffer.from("test-credential-0001").toString("base64url") };
 }
 /** What fido2-assert -G returns for a touch: authData (rpIdHash, flags, counter) and an ES256 signature over authData || cdh. */
 function touchOf(f: Fido, cdhB64: string, o: { rp?: string; up?: boolean } = {}) {
@@ -88,8 +88,8 @@ describe("the vault's vsock API: typed with zod on both sides", () => {
     expect(rd("rootfs/usr/libexec/purser/purser-vault-config")).toContain(`"vsock":{"guest_cid":${VAULT_CID},`);
   });
 
-  it("accepts exactly the four operations, with strict shapes", () => {
-    expect([...API_OPS]).toEqual(["status", "approval.request", "approval.result", "approval.cancel"]);
+  it("accepts exactly its operations (approvals, and the enrolment of its passkey), with strict shapes", () => {
+    expect([...API_OPS]).toEqual(["status", "approval.request", "approval.result", "approval.cancel", "enrol.request", "enrol.result"]);
     const t = terms();
     expect(parseRequest(JSON.stringify({ op: "status", id: "s-00000001" })).ok).toBe(true);
     expect(parseRequest(JSON.stringify({ op: "approval.request", id: "a-00000001", terms: t, expect_terms_sha256: termsHash(t) })).ok).toBe(true);

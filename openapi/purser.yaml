@@ -602,6 +602,77 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/security/devices/lost/challenge":
+    post:
+      operationId: lostDeviceChallenge
+      tags:
+        - Access
+      summary: "Check a lost-laptop report (purser/device-lost/v1: company, device, reported_at, revoke { notary_key_ids, vault_key_ids }, wipe) for this company and answer what the owner's passkey signs: { report_sha256, challenge } (SHA-256(\"purser/approve/v1\" || report_sha256)). Nothing is recorded."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/devices/lost":
+    post:
+      operationId: reportLostDevice
+      tags:
+        - Access
+      summary: "Report a lost or stolen Purser OS laptop: { report, credential_id, assertion }, the signed-in owner's own passkey over the report's challenge. Records the revocation of the notary and vault keys the report names, for this company only (a revoked key stays revoked); from then on the device's attestation is refused and its keys' co-signatures do not count. Answers { report_sha256, revocations }. 403 for another company's report, another person's passkey or a signature that does not verify."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      x-purser-step-up: "when the company asks again before sensitive changes: a session's passkey checked in the last five minutes"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/security/devices/revocations":
+    get:
+      operationId: listDeviceRevocations
+      tags:
+        - Access
+      summary: "The company's revoked device keys from lost-laptop reports: { revocations: [{ key_id, kind (notary or vault), device, company, revoked_at, report_sha256 }] }, oldest first. This company's only."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/security/customer-key":
     get:
       operationId: getCustomerKey

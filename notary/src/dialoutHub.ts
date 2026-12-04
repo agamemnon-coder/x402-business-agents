@@ -7,10 +7,11 @@
 // Bounds: at most 8 connections still in the handshake, 15 s to finish it, one live link per peer (a new authenticated
 // link replaces the old one: the reconnect after a drop), at most 32 requests waiting per link, 20 s per request.
 
+import { randomBytes } from "node:crypto";
 import { createServer, type TLSSocket } from "node:tls";
 import type { Answer, Log } from "./http.js";
 import type { NotaryKeys } from "./keys.js";
-import { EXPORTER_LABEL, frame, FrameReader, Handshake, LinkRefusal, parseFrame, pingSchema, RELAY_PATHS, resSchema, TLS_OPTIONS } from "./dialout.js";
+import { attestSchema, EXPORTER_LABEL, frame, FrameReader, Handshake, LinkRefusal, parseFrame, pingSchema, RELAY_PATHS, resSchema, TLS_OPTIONS } from "./dialout.js";
 import { ephemeralCert } from "./selfCert.js";
 
 export interface LinkHubOptions {
@@ -25,13 +26,33 @@ export interface LinkHubOptions {
   idleMs?: number;
   /** The TLS certificate and key to serve (selfCert.ts linkCert, which N2 pins); absent: an ephemeral one. */
   tls?: { key: string; cert: string };
+  /**
+   * Remote attestation of the notaries' machines (docs/security/purser-os-hardening.md, 7). When set, EVERY peer must
+   * attest after the handshake and again every `everyMs`: until a passing answer nothing is relayed to it, a failing
+   * answer ends its link, and a request that can make it co-sign (any POST) is relayed only while `mayCoSign` says so.
+   * The verifier is injected (the notary imports nothing from Purser): src/attest/linkAttestation.ts.
+   */
+  attestation?: PeerAttestation;
+  /** Lost-laptop reports waiting for a peer (src/notary/revocation.ts): sent to it right after its handshake, before
+   *  it attests (a tampered laptop fails attestation but must still receive the report that wipes it). */
+  lostNotices?: (peer: string) => readonly Record<string, unknown>[];
 }
 
-interface Live { socket: TLSSocket; next: number; pending: Map<number, { resolve: (a: Answer) => void; timer: NodeJS.Timeout }> }
+/** What the hub asks of an attestation verifier: structural, so Purser's adapter needs no import from here. */
+export interface PeerAttestation {
+  check(peer: string, evidence: unknown, nonce: Uint8Array): { ok: true } | { ok: false; reason: string };
+  mayCoSign(peer: string): { ok: true } | { ok: false; reason: string };
+  everyMs?: number;
+}
+
+interface Live { socket: TLSSocket; next: number; pending: Map<number, { resolve: (a: Answer) => void; timer: NodeJS.Timeout }>; attested: boolean; nonce: Buffer | null; again?: NodeJS.Timeout }
 
 export interface LinkHub {
   relay(peer: string, method: string, path: string, body: string | null, client: string): Promise<Answer>;
+  /** Authenticated (and, with attestation, attested). */
   connected(peer: string): boolean;
+  /** Forward a lost-laptop report to a peer's machine over its live link; false while it is not connected. */
+  forwardLost(peer: string, notice: Record<string, unknown>): boolean;
   port(): number;
   /** The TLS certificate this hub serves (PEM): what a notary pins (HUB_CERT). */
   cert(): string;
@@ -64,7 +85,11 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
       log("warn", "link.refused", { remote, peer, code, reason: why.slice(0, 200) });
       s.destroy();
     };
-    const timer = setTimeout(() => { if (!peer) fail("handshake_timeout", "no authenticated hello in time"); }, handshakeMs);
+    const timer = setTimeout(() => {
+      if (!peer) fail("handshake_timeout", "no authenticated hello in time");
+      else if (o.attestation && live.get(peer)?.socket === s && !live.get(peer)!.attested) fail("not_attested", "no passing attestation in time");
+    }, handshakeMs);
+    const askAttest = (l: Live) => { l.nonce = randomBytes(32); s.write(frame({ t: "attest-req", nonce: l.nonce.toString("base64url") })); };
     const bump = () => { clearTimeout(idle); idle = setTimeout(() => fail("idle", `nothing for ${idleMs} ms`), idleMs); };
     const hs = new Handshake({ role: "hub", keys: o.keys, exporter: s.exportKeyingMaterial(32, EXPORTER_LABEL, Buffer.alloc(0)), pinned: (sha) => byKey.get(sha) });
     const reader = new FrameReader();
@@ -80,15 +105,34 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
             if (!hello) { s.write(frame(hs.onHello(f))); hello = true; continue; }
             const who = hs.onAuth(f);
             peer = who.name;
-            clearTimeout(timer);
+            if (!o.attestation) clearTimeout(timer);
             uncount();
             const old = live.get(peer);
-            live.set(peer, { socket: s, next: 1, pending: new Map() });
+            const l: Live = { socket: s, next: 1, pending: new Map(), attested: !o.attestation, nonce: null };
+            live.set(peer, l);
             old?.socket.destroy();
             log("info", "link.authenticated", { remote, peer, key_id: who.keyId });
+            for (const notice of o.lostNotices?.(peer) ?? []) { s.write(frame({ t: "lost", notice })); log("warn", "link.lost_forwarded", { peer }); }
+            if (o.attestation) {
+              askAttest(l);
+              l.again = setInterval(() => { if (live.get(peer!) === l) askAttest(l); }, o.attestation.everyMs ?? 300_000);
+            }
             continue;
           }
           const t = (f as { t?: unknown } | null)?.t;
+          if (t === "attest") {
+            const a = parseFrame(attestSchema, f, "attest");
+            const l = live.get(peer);
+            if (!o.attestation || !l || l.socket !== s || !l.nonce || a.nonce !== l.nonce.toString("base64url")) throw new LinkRefusal("unexpected_frame", "an attestation nobody asked for, or for another nonce");
+            const nonce = l.nonce;
+            l.nonce = null;
+            const v = o.attestation.check(peer, a.evidence, nonce);
+            if (!v.ok) { l.attested = false; throw new LinkRefusal("not_attested", v.reason); }
+            if (!l.attested) clearTimeout(timer);
+            l.attested = true;
+            log("info", "link.attested", { peer });
+            continue;
+          }
           if (t === "ping") { const p = parseFrame(pingSchema, f, "ping"); s.write(frame({ t: "pong", id: p.id })); continue; }
           if (t === "pong") { parseFrame(pingSchema, f, "pong"); continue; }
           const r = parseFrame(resSchema, f, "answer");
@@ -109,6 +153,7 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
       if (!peer) return;
       const l = live.get(peer);
       if (l?.socket !== s) return;
+      clearInterval(l.again);
       live.delete(peer);
       for (const [, p] of l.pending) { clearTimeout(p.timer); p.resolve({ status: 503, body: { ok: false, code: "peer_unreachable", reason: `notary ${peer}'s link dropped; nothing was decided there that this answer reports` } }); }
       log("warn", "link.down", { peer });
@@ -117,7 +162,14 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
   server.on("tlsClientError", () => undefined);
 
   const hub: LinkHub = {
-    connected: (p) => live.has(p),
+    connected: (p) => live.get(p)?.attested === true,
+    forwardLost(p, notice) {
+      const l = live.get(p);
+      if (!l) return false;
+      l.socket.write(frame({ t: "lost", notice }));
+      log("warn", "link.lost_forwarded", { peer: p });
+      return true;
+    },
     cert: () => cert,
     port: () => {
       const a = server.address();
@@ -128,6 +180,12 @@ export function startLinkHub(o: LinkHubOptions): Promise<LinkHub> {
       if (!o.peers[p]) return Promise.resolve({ status: 404, body: { ok: false, code: "not_found" } });
       if (!(RELAY_PATHS as readonly string[]).includes(path) || (method !== "GET" && method !== "POST")) return Promise.resolve({ status: 404, body: { ok: false, code: "not_found" } });
       if (!l) return Promise.resolve({ status: 503, body: { ok: false, code: "peer_unreachable", reason: `notary ${p} is not connected (expected while its machine is off)` } });
+      // Fail closed: an unattested machine is relayed nothing; a co-signature request only while mayCoSign holds.
+      if (o.attestation && !l.attested) return Promise.resolve({ status: 503, body: { ok: false, code: "not_attested", reason: `notary ${p}'s machine has not attested on this link` } });
+      if (o.attestation && method === "POST") {
+        const m = o.attestation.mayCoSign(p);
+        if (!m.ok) return Promise.resolve({ status: 403, body: { ok: false, code: "not_attested", reason: m.reason.slice(0, 200) } });
+      }
       if (l.pending.size >= 32) return Promise.resolve({ status: 429, body: { ok: false, code: "peer_busy", reason: `too many requests waiting for notary ${p}` } });
       const id = l.next++;
       return new Promise<Answer>((resolve) => {
