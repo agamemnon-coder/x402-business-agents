@@ -48,7 +48,7 @@ export const summaryJson = (s: Summary) => `${JSON.stringify(s, null, 2)}\n`;
 
 /** The README's words for the count: "**N tests passing**, S skipped, in F files". */
 export const readmeLine = (s: Summary) => `**${s.passed} tests passing**, ${s.skipped} skipped, in ${s.files} files (the last full run, on commit \`${s.commit}\`${dayWords(s.date)}: [summary](docs/assets/test-summary.json))`;
-export const claimsValue = (s: Summary) => `${s.passed} passing, ${s.skipped} skipped (they run only on local D1, \`npm run test:d1\`), in ${s.files} files, on commit \`${s.commit}\` (${SUMMARY})`;
+export const claimsValue = (s: Summary) => `${s.passed} passing, ${s.skipped} skipped (each skips itself where the machine lacks what it needs: local D1 or workerd, OPA, an OpenSSL that signs ML-DSA, a software TPM, downloaded examples or a package build tool), in ${s.files} files, on commit \`${s.commit}\` (${SUMMARY})`;
 
 const RE = {
   line: /\*\*\d+ tests (?:passing\*\*, \d+ skipped, in \d+ files \(the last full run, on commit `[0-9a-f]+`(?:, \d{1,2} [A-Z][a-z]{2} \d{4})?: \[summary\]\(docs\/assets\/test-summary\.json\)\)|in \d+ files, all passing\*\*)/,
