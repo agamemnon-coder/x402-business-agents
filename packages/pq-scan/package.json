@@ -1,0 +1,39 @@
+{
+  "name": "@purser/pq-scan",
+  "version": "0.1.0",
+  "description": "Scan a repository's cryptography: a CycloneDX 1.6 CBOM, a post-quantum readiness report with NIST IR 8547 deadlines and a score, and SARIF for GitHub code scanning. JavaScript/TypeScript supported; Python, Go and Java partial. Experimental.",
+  "keywords": ["cbom", "cyclonedx", "post-quantum", "pqc", "nist-ir-8547", "sarif", "code-scanning", "cryptography", "inventory"],
+  "license": "MIT",
+  "homepage": "https://github.com/agamemnon-coder/x402-business-agents/tree/main/packages/pq-scan#readme",
+  "bugs": "https://github.com/agamemnon-coder/x402-business-agents/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/agamemnon-coder/x402-business-agents.git",
+    "directory": "packages/pq-scan"
+  },
+  "private": false,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": { "purser-pq-scan": "dist/cli.js" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "engines": { "node": "^22.13.0 || >=24" },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "6.0.3"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepack": "npm run build"
+  },
+  "publishConfig": { "access": "public", "provenance": true }
+}
