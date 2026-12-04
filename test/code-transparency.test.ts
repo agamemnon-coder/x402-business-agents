@@ -1,7 +1,7 @@
 // Code transparency (docs/security/code-transparency.md): the signed code manifest, its log entry, the client's check
 // (verifyPageAgainstManifest), the deploy gate and the post-deploy check. Offline: the log is a fake Rekor built the way
 // Rekor builds its answers, the live site a fake fetch.
-import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { createHash, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ import { codeGateRefusals, githubSignature, type GateFacts } from "../src/codeTr
 import { liveCodeCheck } from "../src/codeTransparency/live.js";
 import { canonicalJson, CODE_MANIFEST_PATH, CODE_PQ_CONTEXT, scriptsOfHtml, sriOf, type CodeLogRecord, type CodeManifest, type ManifestPage } from "../src/codeTransparency/manifest.js";
 import { CODE_KEY_ENV, CODE_PUB_FILE, codeKeyFromPem, CodeKeyError, generateCodeKey, loadCodeKey, publishToLog, signManifest, type CodeKey } from "../src/codeTransparency/sign.js";
-import { assertSafeToSign, CodeMismatchError, verifyPageAgainstManifest, verifyRecord, type CodeTrust, type Verdict, type WitnessPort } from "../src/codeTransparency/verify.js";
+import { assertSafeToSign, CodeMismatchError, derToP1363, verifyPageAgainstManifest, verifyRecord, type CodeTrust, type Verdict, type WitnessPort } from "../src/codeTransparency/verify.js";
 import { keyId, leafHash, setPayload, type HashedRekordBody, type LogTrust, type RekorClient, type RekorEntry } from "../src/transparency/rekor.js";
 import { deploySteps, stageServed, TARGETS, type Target } from "../scripts/deploy.js";
 
@@ -112,6 +112,22 @@ describe("the manifest", () => {
   it("is signed as canonical JSON (keys sorted), which refuses a float", () => {
     expect(canonicalJson({ b: 1, a: [true, null, "x"] })).toBe('{"a":[true,null,"x"],"b":1}');
     expect(() => canonicalJson({ a: 1.5 })).toThrow(/safe integers/);
+  });
+
+  it("reads an ECDSA signature's strict DER as WebCrypto's r || s, and refuses anything else", () => {
+    const k = ecKey();
+    // Twenty signatures (high and low s, short r and s among them): each converted one verifies as r || s.
+    for (let i = 0; i < 20; i++) {
+      const der = sign("sha256", Buffer.from(`m${i}`), k.privateKey);
+      const raw = derToP1363(der);
+      expect(raw?.length).toBe(64);
+      expect(verify("sha256", Buffer.from(`m${i}`), { key: k.publicKey, dsaEncoding: "ieee-p1363" }, raw!)).toBe(true);
+    }
+    const der = sign("sha256", Buffer.from("x"), k.privateKey);
+    expect(derToP1363(Buffer.concat([der, Buffer.from([0])]))).toBeNull();
+    expect(derToP1363(Buffer.from([0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x81]))).toBeNull(); // a negative s
+    expect(derToP1363(Buffer.from([0x30, 0x07, 0x02, 0x02, 0x00, 0x01, 0x02, 0x01, 0x01]))).toBeNull(); // r not minimal
+    expect(derToP1363(Buffer.from([0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01]))).toEqual(new Uint8Array([...new Array(31).fill(0), 1, ...new Array(31).fill(0), 1]));
   });
 
   it("its ML-DSA-65 context is the one src/audit/pq.ts signs under", () => {

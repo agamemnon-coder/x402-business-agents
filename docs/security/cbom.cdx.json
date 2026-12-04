@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:5c867c36-82f2-5cae-9627-765d4f30b941",
+  "serialNumber": "urn:uuid:9064e04e-1635-5f17-a5fc-e5677eece528",
   "version": 1,
   "metadata": {
     "component": {
@@ -943,6 +943,9 @@
             "location": "src/codeTransparency/sign.ts"
           },
           {
+            "location": "src/codeTransparency/verify.ts"
+          },
+          {
             "location": "src/crypto/frost/files.ts"
           },
           {
@@ -1254,6 +1257,9 @@
         "occurrences": [
           {
             "location": "src/approve/client.ts"
+          },
+          {
+            "location": "src/codeTransparency/verify.ts"
           },
           {
             "location": "src/crypto/signer/awsKms.ts"

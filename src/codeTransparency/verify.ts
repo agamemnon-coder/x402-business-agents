@@ -3,9 +3,9 @@
 // manifest, that the manifest is in the public log, and that it is not an older one than the log's newest. On any
 // mismatch it refuses to sign (assertSafeToSign).
 //
-// Used by the Purser PQ Authenticator extension and by the TPM key host; no Node import (WebCrypto for SHA-256 and
-// SHA-384, @noble/curves for Ed25519 and ECDSA P-256, @noble/post-quantum for ML-DSA-65: pure JavaScript, the same in
-// a browser, an extension, a Worker and Node). Everything is a pure function of its inputs and the pinned keys: the
+// Used by the Purser PQ Authenticator extension and by the TPM key host; no Node import: WebCrypto for SHA-256, SHA-384,
+// Ed25519 and ECDSA P-256 (a browser since Chrome 137, Firefox 129 and Safari 17 for Ed25519; Workers; Node 22), and
+// @noble/post-quantum for ML-DSA-65 (pure JavaScript), the same in a browser, an extension, a Worker and Node. Everything is a pure function of its inputs and the pinned keys: the
 // caller fetches the record (the site's /.well-known/purser-code-manifest.json, or the log), the newer records it knows
 // of, and the page's scripts; this module never fetches.
 //
@@ -22,8 +22,6 @@
 // 7. script_mismatch: every script the page loaded is listed: an inline one by the SHA-384 of its text, one from a
 //    URL by its path and the SHA-384 of its bytes; a script from another origin is never listed.
 
-import { ed25519 } from "@noble/curves/ed25519.js";
-import { p256 } from "@noble/curves/nist.js";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import {
   canonicalJson, CODE_PQ_CONTEXT, CODE_SIG_SCHEME, fromB64, fromB64u, fromHex, isSha384B64, LOG_RECORD_SCHEMA, MANIFEST_SCHEMA, manifestMessage,
@@ -137,8 +135,41 @@ export function p256FromPem(pem: string): Uint8Array {
 /** SHA-256 (hex) of a PEM key's DER: Rekor's log id and Purser's key id for a P-256 key (src/transparency/rekor.ts keyId). */
 const pemKeyId = async (pem: string) => sha256Hex(fromB64(pem.replace(/-----(BEGIN|END) PUBLIC KEY-----/g, "").replace(/\s+/g, "")));
 
+/** An ECDSA signature in DER (what Rekor and X.509 write) as WebCrypto's r || s (32 bytes each); null when not strict DER. */
+export function derToP1363(der: Uint8Array): Uint8Array | null {
+  if (der.length < 8 || der[0] !== 0x30 || der[1] !== der.length - 2) return null;
+  const out = new Uint8Array(64);
+  let i = 2;
+  for (const at of [0, 32]) {
+    if (der[i] !== 0x02) return null;
+    const len = der[i + 1]!;
+    if (len < 1 || len > 33 || i + 2 + len > der.length) return null;
+    let v = der.subarray(i + 2, i + 2 + len);
+    if (v.length > 1 && v[0] === 0 && (v[1]! & 0x80) === 0) return null; // not minimal
+    if ((v[0]! & 0x80) !== 0) return null; // negative
+    if (v[0] === 0) v = v.subarray(1);
+    if (v.length > 32) return null;
+    out.set(v, at + 32 - v.length);
+    i += 2 + len;
+  }
+  return i === der.length ? out : null;
+}
+
 const ecdsaOk = async (pub: Uint8Array, data: Uint8Array, derSig: Uint8Array): Promise<boolean> => {
-  try { return p256.verify(derSig, await digest("SHA-256", data), pub, { prehash: false, lowS: false, format: "der" }); } catch { return false; }
+  const raw = derToP1363(derSig);
+  if (!raw) return false;
+  try {
+    const key = await subtle().importKey("raw", pub as BufferSource, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    return await subtle().verify({ name: "ECDSA", hash: "SHA-256" }, key, raw as BufferSource, data as BufferSource);
+  } catch { return false; }
+};
+
+const ed25519Ok = async (pub: Uint8Array, msg: Uint8Array, sig: Uint8Array): Promise<boolean> => {
+  if (sig.length !== 64) return false;
+  try {
+    const key = await subtle().importKey("raw", pub as BufferSource, { name: "Ed25519" }, false, ["verify"]);
+    return await subtle().verify({ name: "Ed25519" }, key, sig as BufferSource, msg as BufferSource);
+  } catch { return false; }
 };
 
 /** The signature checks of a signed manifest: both halves under the pinned keys. Problems, or []. */
@@ -151,7 +182,7 @@ export async function signatureProblems(s: { manifest: CodeManifest; signature: 
   if (s.signature.ed25519.key_id !== (await rawKeyId(edPub))) p.push("the Ed25519 signature names another key than the pinned one");
   if (s.signature.ml_dsa_65.key_id !== (await rawKeyId(pqPub))) p.push("the ML-DSA-65 signature names another key than the pinned one");
   let edOk = false, pqOk = false;
-  try { edOk = ed25519.verify(fromB64u(s.signature.ed25519.sig), msg, edPub); } catch { /* malformed */ }
+  try { edOk = await ed25519Ok(edPub, msg, fromB64u(s.signature.ed25519.sig)); } catch { /* malformed */ }
   try { pqOk = ml_dsa65.verify(fromB64u(s.signature.ml_dsa_65.sig), msg, pqPub, { context: utf8(CODE_PQ_CONTEXT) }); } catch { /* malformed */ }
   if (!edOk) p.push("the Ed25519 signature does not verify over the manifest");
   if (!pqOk) p.push("the ML-DSA-65 signature does not verify over the manifest");

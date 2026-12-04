@@ -199,8 +199,9 @@ phone another is what the client's check is for.
 
 ## The verifier's contract
 
-`src/codeTransparency/verify.ts`: no Node import (WebCrypto for SHA-256 and SHA-384, `@noble/curves` for Ed25519 and
-ECDSA P-256, `@noble/post-quantum` for ML-DSA-65), so the same module runs in the PQ Authenticator extension
+`src/codeTransparency/verify.ts`: no Node import (WebCrypto for SHA-256, SHA-384, Ed25519 and ECDSA P-256; Ed25519 in
+WebCrypto needs Chrome 137, Firefox 129 or Safari 17 and later; `@noble/post-quantum` for ML-DSA-65, pure JavaScript),
+so the same module runs in the PQ Authenticator extension
 (branch `pq-native-passkey`), on the TPM key host (`linux-security-node`), in a Worker and in Node. It never fetches:
 the caller hands it everything.
 
