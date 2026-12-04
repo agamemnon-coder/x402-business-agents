@@ -5,7 +5,8 @@
 # both say X25519MLKEM768. Node runs the script as it is (type stripping): no npm install, no dependency. Read-only:
 # nothing is sent but a GET of the public trace page. What it means and the recorded result: docs/security/post-quantum.md.
 # 4 December: an informational step after it measures the partner hosts the runner calls (api.sandbox.airwallex.com,
-# files.sandbox.airwallex.com, api.anthropic.com, x402-testnet.metalntwx.com, rpc-testnet.metalntwx.com): two
+# files.sandbox.airwallex.com, api.anthropic.com, x402-testnet.metalntwx.com, testnet.metalntwx.com, rpc-testnet.metalntwx.com,
+# rekor.sigstore.dev): two
 # handshakes each, nothing sent. A partner without ML-KEM never fails the job; only our own hosts above do.
 name: pq-tls
 on:

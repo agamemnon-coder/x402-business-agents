@@ -5,7 +5,8 @@
   "sources": {
     "cbom": "docs/security/cbom.cdx.json",
     "tls": [
-      "docs/evidence/live-check-2026-12-02/pq-tls.jsonl"
+      "docs/evidence/live-check-2026-12-02/pq-tls.jsonl",
+      "docs/evidence/pq-tls-partners-2026-12-04.json"
     ],
     "keys": {
       "transparency": [
@@ -17,7 +18,7 @@
   "counts": {
     "critical": 0,
     "high": 0,
-    "medium": 7,
+    "medium": 3,
     "low": 5,
     "info": 3
   },
@@ -83,82 +84,6 @@
       }
     },
     {
-      "id": "tls-unmeasured:api.anthropic.com",
-      "kind": "tls-unmeasured",
-      "severity": "medium",
-      "subject": "api.anthropic.com",
-      "title": "partner host api.anthropic.com (Anthropic): its key exchange has never been measured for X25519MLKEM768",
-      "evidence": [
-        "no line for it in docs/evidence/**/pq-tls*.jsonl"
-      ],
-      "proposal": {
-        "action": "add-pq-tls-host",
-        "summary": "Add api.anthropic.com to the PQ TLS check",
-        "steps": [
-          "Run npm run pq-tls-check -- --json api.anthropic.com and commit its line under docs/evidence/",
-          "If it should be watched nightly, add it in a reviewed pull request (scripts/pq-tls-check.ts; .github/workflows/pq-tls.yml)",
-          "No secret is needed: the check sends one GET of a public page"
-        ]
-      }
-    },
-    {
-      "id": "tls-unmeasured:api.sandbox.airwallex.com",
-      "kind": "tls-unmeasured",
-      "severity": "medium",
-      "subject": "api.sandbox.airwallex.com",
-      "title": "partner host api.sandbox.airwallex.com (Airwallex (sandbox)): its key exchange has never been measured for X25519MLKEM768",
-      "evidence": [
-        "no line for it in docs/evidence/**/pq-tls*.jsonl"
-      ],
-      "proposal": {
-        "action": "add-pq-tls-host",
-        "summary": "Add api.sandbox.airwallex.com to the PQ TLS check",
-        "steps": [
-          "Run npm run pq-tls-check -- --json api.sandbox.airwallex.com and commit its line under docs/evidence/",
-          "If it should be watched nightly, add it in a reviewed pull request (scripts/pq-tls-check.ts; .github/workflows/pq-tls.yml)",
-          "No secret is needed: the check sends one GET of a public page"
-        ]
-      }
-    },
-    {
-      "id": "tls-unmeasured:rekor.sigstore.dev",
-      "kind": "tls-unmeasured",
-      "severity": "medium",
-      "subject": "rekor.sigstore.dev",
-      "title": "partner host rekor.sigstore.dev (Sigstore Rekor): its key exchange has never been measured for X25519MLKEM768",
-      "evidence": [
-        "no line for it in docs/evidence/**/pq-tls*.jsonl"
-      ],
-      "proposal": {
-        "action": "add-pq-tls-host",
-        "summary": "Add rekor.sigstore.dev to the PQ TLS check",
-        "steps": [
-          "Run npm run pq-tls-check -- --json rekor.sigstore.dev and commit its line under docs/evidence/",
-          "If it should be watched nightly, add it in a reviewed pull request (scripts/pq-tls-check.ts; .github/workflows/pq-tls.yml)",
-          "No secret is needed: the check sends one GET of a public page"
-        ]
-      }
-    },
-    {
-      "id": "tls-unmeasured:testnet.metalntwx.com",
-      "kind": "tls-unmeasured",
-      "severity": "medium",
-      "subject": "testnet.metalntwx.com",
-      "title": "partner host testnet.metalntwx.com (Alta (testnet)): its key exchange has never been measured for X25519MLKEM768",
-      "evidence": [
-        "no line for it in docs/evidence/**/pq-tls*.jsonl"
-      ],
-      "proposal": {
-        "action": "add-pq-tls-host",
-        "summary": "Add testnet.metalntwx.com to the PQ TLS check",
-        "steps": [
-          "Run npm run pq-tls-check -- --json testnet.metalntwx.com and commit its line under docs/evidence/",
-          "If it should be watched nightly, add it in a reviewed pull request (scripts/pq-tls-check.ts; .github/workflows/pq-tls.yml)",
-          "No secret is needed: the check sends one GET of a public page"
-        ]
-      }
-    },
-    {
       "id": "below-minimum:crypto/algorithm/sha-1",
       "kind": "below-minimum",
       "severity": "low",
@@ -184,7 +109,7 @@
       "subject": "ECDSA P-256",
       "title": "Classical-only asset ECDSA P-256; target ML-DSA-65 passkeys (COSE -49, RFC 9964) beside ES256, when WebAuthn platforms offer them",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 21 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA P-256 (crypto/algorithm/ecdsa-p256), signature, classical 128 bits, NIST quantum category 0, used in 22 file(s)",
         "ECDSA P-256 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -245,7 +170,7 @@
       "subject": "RSA",
       "title": "Classical-only asset RSA; target ML-DSA (FIPS 204), when the outside parties that chose RSA (OIDC, eIDAS, Apple) move",
       "evidence": [
-        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 8 file(s)",
+        "docs/security/cbom.cdx.json: RSA (crypto/algorithm/rsa), signature, classical 112 bits, NIST quantum category 0, used in 9 file(s)",
         "RSA is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 ipd (12 Nov 2024) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {

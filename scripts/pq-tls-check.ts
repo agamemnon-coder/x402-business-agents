@@ -17,7 +17,7 @@
 // directly (a proxy in the way) does not fail the run, and is said so.
 //
 // Partners (4 December 2026): npm run pq-tls-partners [-- --json] [--out <file>] measures the hosts the runner talks
-// to (PARTNERS: Airwallex's sandbox, the Anthropic API, Alta's testnet facilitator and RPC host). They are not behind
+// to (PARTNERS: Airwallex's sandbox, the Anthropic API, Alta's testnet API, facilitator and RPC host, Sigstore's Rekor). They are not behind
 // our Cloudflare, so there is no trace: each gets two handshakes, nothing sent over either. One offers X25519MLKEM768
 // alone: completing it with a certificate that verifies against Node's root store means the host chose it (a TLS 1.3
 // server can only pick a group the client offered). The other, the control, offers classical X25519 and P-256 alone:
@@ -40,6 +40,8 @@ export const PARTNERS = [
   { host: "files.sandbox.airwallex.com", partner: "Airwallex", what: "sandbox file uploads (src/airwallex/client.ts SANDBOX_FILES_BASE)" },
   { host: "api.anthropic.com", partner: "Anthropic", what: "Claude API (@anthropic-ai/sdk default; src/nightly/agentsNight.ts)" },
   { host: "x402-testnet.metalntwx.com", partner: "Alta (formerly Metal)", what: "testnet x402 facilitator (src/metal/network.ts FACILITATOR_ROOT)" },
+  { host: "testnet.metalntwx.com", partner: "Alta (formerly Metal)", what: "testnet API and explorer host (src/metal/*: https://testnet.metalntwx.com)" },
+  { host: "rekor.sigstore.dev", partner: "Sigstore", what: "Rekor transparency log (docs/transparency: each published statement's entry)" },
   { host: "rpc-testnet.metalntwx.com", partner: "Alta (formerly Metal)", what: "testnet RPC host (METAL_RPC_URL is a credential and not in the repository; this is the host of its shape in the tests, the path and key are never sent)" },
 ] as const;
 

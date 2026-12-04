@@ -5,7 +5,8 @@
 //
 // Sources, all read-only:
 // - the CBOM, docs/security/cbom.cdx.json (npm run cbom);
-// - the TLS measurements, docs/evidence/**/pq-tls*.jsonl (npm run pq-tls-check -- --json);
+// - the TLS measurements, docs/evidence/**/pq-tls*.jsonl (npm run pq-tls-check -- --json) and the partner check's
+//   record, docs/evidence/**/pq-tls-partners*.json (npm run pq-tls-partners);
 // - key metadata: the transparency entries' signer (docs/transparency/entries/), and when given, a checkpoint chain
 //   file (PURSER_CHECKPOINT_FILE), a saved GET /v1/audit/checkpoint-keys answer, and the ledger's agent identity keys
 //   (their ids, status and dates, read by the CLI);
@@ -115,6 +116,10 @@ export function readCbom(path: string, root = process.cwd()): StewardFacts["cbom
 // --- TLS measurements ------------------------------------------------------------------------------------------------
 
 const TlsLine = z.object({ at: z.iso.datetime(), host: z.string().regex(/^[a-z0-9.-]+$/), result: z.enum(["pq-hybrid", "classical", "unmeasured"]) });
+const TlsPartnerRecord = z.object({
+  at: z.iso.datetime(),
+  results: z.array(z.object({ host: z.string().regex(/^[a-z0-9.-]+$/), result: z.enum(["pq-hybrid", "classical", "unmeasured"]) })),
+});
 
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return [];
@@ -135,6 +140,14 @@ export function readTlsEvidence(root: string): TlsFact[] {
       const p = TlsLine.safeParse(raw);
       if (p.success) out.push({ host: p.data.host, at: p.data.at, result: p.data.result, source: rel(root, f) });
     }
+  }
+  // The partner check's record (npm run pq-tls-partners): one file, its time at the top and one result per host.
+  for (const f of walk(join(root, "docs/evidence")).filter((p) => /pq-tls-partners[^/\\]*\.json$/.test(p))) {
+    let raw: unknown;
+    try { raw = JSON.parse(readFileSync(f, "utf8")); } catch { continue; }
+    const p = TlsPartnerRecord.safeParse(raw);
+    if (!p.success) continue;
+    for (const r of p.data.results) out.push({ host: r.host, at: p.data.at, result: r.result, source: rel(root, f) });
   }
   return out;
 }
