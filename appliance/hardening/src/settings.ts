@@ -106,7 +106,7 @@ export function propose(cur: Hardening, key: string, value: unknown, base?: Perm
       const dir = permDirection(base, cur0, c);
       return { key, from: { app: c.app, kind: c.kind, name: c.name }, to: c, direction: dir, next: { ...cur, apps: { ...cur.apps, perms: { ...cur.apps.perms, [c.app]: applyPerm(cur0, c) } } } };
     }
-    default: throw new Error(`no hardening setting ${key}`);
+    default: throw new Error(`no hardening setting ${key} (the settings are ${KEYS.join(", ")})`);
   }
 }
 

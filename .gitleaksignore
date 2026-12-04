@@ -667,3 +667,5 @@ a088ef50d97a8b0498952c1740efd44acdf269fc:src/passkey/pqLegGuard.ts:generic-api-k
 a088ef50d97a8b0498952c1740efd44acdf269fc:hardware/purser-key/firmware/stack-probe/Cargo.lock:generic-api-key:459
 # appliance/branding/sample.ts in e33005f: made-up key ids in the shell's labelled sample data for its screenshots.
 e33005ff19fba07e968a61e5fe3bf5b68ac9977c:appliance/branding/sample.ts:generic-api-key:105
+# appliance/hardening/pins.env in 13586f5: PASSKEYD_COMMIT is the public upstream git commit the build pins, not a key.
+13586f51be5fadfce902afb5d6c53e1ff5621266:appliance/hardening/pins.env:generic-api-key:10

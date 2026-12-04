@@ -21,10 +21,11 @@
     "examples/**/*.ts",
     // The appliance's research sandbox tools (appliance/research-sandbox/host/): bundled by esbuild, each file a program.
     "appliance/research-sandbox/host/{cli,proxy,hook,killswitch,defense-run}.ts",
-    // Purser OS's programs (each bundled by appliance/scripts/prepare-artifacts.sh into a binary of the image) and its
-    // picture scripts (npx tsx appliance/branding/render.ts); a pattern, so a new program is an entry when it lands.
-    "appliance/shell/bin/*.ts",
-    "appliance/branding/*.ts",
+    // Purser OS's programs (each part's bin/, bundled by appliance/scripts/prepare-artifacts.sh into a binary of the image:
+    // the shell, hardening, the workstation) and its picture scripts (npx tsx appliance/**/branding/render.ts); patterns,
+    // so a new program or part is an entry when it lands.
+    "appliance/*/bin/*.ts",
+    "appliance/**/branding/*.ts",
     // Purser Security's packages: each one's public entry (its package.json exports and bin) and its tests.
     "packages/*/src/index.ts",
     "packages/*/src/cli.ts",
@@ -39,8 +40,10 @@
   // also ImageMagick's convert (scripts/security-visuals/web.ts), journalctl (the Linux node's AI reader),
   // systemd-repart and systemd-analyze (the appliance and Purser OS tests, skipped where absent) and swtpm (the
   // software TPM of the pq-key-host test rig), and libfido2's fido2-token, fido2-assert and fido2-cred (the Purser OS
-  // shell's security-key sign-in, appliance/shell/src/auth.ts).
-  "ignoreBinaries": ["ffmpeg", "ffprobe", "openssl", "xmllint", "convert", "journalctl", "systemd-repart", "systemd-analyze", "swtpm", "fido2-token", "fido2-assert", "fido2-cred"],
+  // shell's security-key sign-in, appliance/shell/src/auth.ts); rpm-ostree (the workstation's live update), tpm2-tools'
+  // tpm2_flushcontext (the TPM attestation test), poppler's pdftoppm (the hardening test's PDF render) and nft (the
+  // workstation test's firewall check), systemd-creds (the workstation's sealed secrets, appliance/workstation/bin/purser-gated.ts).
+  "ignoreBinaries": ["ffmpeg", "ffprobe", "openssl", "xmllint", "convert", "journalctl", "systemd-repart", "systemd-analyze", "swtpm", "fido2-token", "fido2-assert", "fido2-cred", "rpm-ostree", "tpm2_flushcontext", "pdftoppm", "nft", "systemd-creds"],
   // Imported by tests from what other packages install (esbuild with tsx and vitest, wrangler for the D1 tests from
   // worker/); not listed in package.json. Listing them is a follow-up. (@noble/curves is listed since FROST uses it.)
   // solc is loaded through createRequire in src/lib/solc.ts (pinnedSolc), which knip does not follow.

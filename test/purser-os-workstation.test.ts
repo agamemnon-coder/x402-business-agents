@@ -31,12 +31,12 @@ import { TIGHTEN } from "../appliance/workstation/src/guardMap.js";
 import { CATALOGUE, runTask, Task, type Executors } from "../appliance/workstation/src/hub.js";
 import { buildIndex, loadVault, parseNote, search, wikilinks, writeNote } from "../appliance/workstation/src/kb.js";
 import { liveBackend } from "../appliance/workstation/src/live.js";
-import { bookmarksToHtml, findWindows, mountPlan, wifiToKeyfile } from "../appliance/workstation/src/migrate.js";
+import { bookmarksToHtml, copyPlan, findWindows, mountPlan, wifiToKeyfile } from "../appliance/workstation/src/migrate.js";
 import { confirmChallenge, VAULT_RP, verifyTouch, type PromptRequest } from "../appliance/workstation/src/prompt.js";
 import { dispatch, draftNotes, dryRun, DISPATCHES } from "../appliance/workstation/src/releases.js";
 import { confirm, draftHash, edit, LINKEDIN_SCOPE, newDraft, publish } from "../appliance/workstation/src/socials.js";
 import { authenticatorData, createVault } from "../appliance/workstation/src/vault.js";
-import { API_OPS, MAX_PENDING, parseRequest } from "../appliance/workstation/src/vaultApi.js";
+import { API_OPS, MAX_PENDING, parseRequest, SEED_PORT, VAULT_CID } from "../appliance/workstation/src/vaultApi.js";
 import { frame, handleMessage } from "../appliance/workstation/src/vaultNm.js";
 import { indicatorView, notifications, petView } from "../appliance/workstation/rootfs/usr/share/gnome-shell/extensions/purser@purser.os/state.js";
 import { sampleBackend, SAMPLE_KB } from "../appliance/workstation/branding/sample.js";
@@ -80,6 +80,14 @@ const ask = async (v: { handle: (l: string) => Promise<string> }, msg: unknown) 
 
 // ---------------------------------------------------------------------------------------------------------------
 describe("the vault's vsock API: typed with zod on both sides", () => {
+  // The TypeScript constants and the host's and guest's scripts agree: the seed's port and the vault's guest CID.
+  it("hands the seed over on SEED_PORT to the guest at VAULT_CID, as the scripts do", () => {
+    const rd = (p: string) => readFileSync(join(WS, p), "utf8");
+    expect(rd("rootfs/usr/libexec/purser/purser-vault-serve-seed")).toContain(`sock=/run/purser-vault/vsock.sock_${SEED_PORT}\n`);
+    expect(rd("vault/vault-init")).toContain(`VSOCK-CONNECT:2:${SEED_PORT} `);
+    expect(rd("rootfs/usr/libexec/purser/purser-vault-config")).toContain(`"vsock":{"guest_cid":${VAULT_CID},`);
+  });
+
   it("accepts exactly the four operations, with strict shapes", () => {
     expect([...API_OPS]).toEqual(["status", "approval.request", "approval.result", "approval.cancel"]);
     const t = terms();
@@ -627,6 +635,13 @@ describe("moving from Windows: read-only, BitLocker untouched", () => {
     expect(() => mountPlan(v[0]!, "/run/purser-migrate/win")).toThrow(/BitLocker/);
     expect(mountPlan(v[1]!, "/run/purser-migrate/win")).toEqual(["mount", "-t", "ntfs3", "-o", "ro,noexec,nosuid,nodev,iocharset=utf8", "/dev/sda1", "/run/purser-migrate/win"]);
     expect(() => mountPlan({ ...v[1]!, dev: "/dev/sda1;reboot" }, "/run/purser-migrate/win")).toThrow();
+  });
+  it("copies the profile's five folders into ~/Windows, never following a link, and refuses a user name that is a path", () => {
+    const plan = copyPlan("/run/purser-migrate/win", "Max", "/home/max");
+    expect(plan.map((p) => p.to)).toEqual(["Documents", "Pictures", "Desktop", "Music", "Videos"].map((f) => `/home/max/Windows/${f}/`));
+    expect(plan[0]).toMatchObject({ from: "/run/purser-migrate/win/Users/Max/Documents/" });
+    for (const p of plan) expect(p.argv.slice(0, 3)).toEqual(["rsync", "-rt", "--no-links"]);
+    for (const bad of ["..", ".", "../Max", "Max/../../etc", "a;reboot", ""]) expect(() => copyPlan("/w", bad, "/home/max"), bad).toThrow("not a Windows user name");
   });
   it("bookmarks: http(s) only, escaped; Wi-Fi: only clear-text exports, never a DPAPI-protected key", () => {
     const b = bookmarksToHtml(JSON.stringify({ roots: { bookmark_bar: { type: "folder", name: "Bar", children: [{ type: "url", name: "<b>Purser</b>", url: "https://github.com/agamemnon-coder" }, { type: "url", name: "x", url: "javascript:alert(1)" }] } } }));

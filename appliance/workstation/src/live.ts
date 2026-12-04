@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { NODES, EDGES, CATALOGUE, runTask, type Executors, type Task } from "./hub.js";
 import type { AuditLog } from "./audit.js";
-import { acceptModel, ask, listModels, sealSecret, type ModelList } from "./claude.js";
+import { acceptModel, ask, CREDENTIAL, listModels, sealSecret, type ModelList } from "./claude.js";
 import { defaults, egressRules, renderFetchConf, type Role, Settings } from "./config.js";
 import type { DeskBackend, Reply } from "./desk.js";
 import { askSocket, credential, proxiedHttp, readJson, writeAtomic } from "./io.js";
@@ -108,7 +108,7 @@ export function liveBackend(): DeskBackend {
   const saveDrafts = (d: Draft[]) => writeAtomic(P.drafts, JSON.stringify(d, null, 1));
   const index = () => buildIndex(loadVault(P.kb, existsSync(join(P.repo, "docs")) ? join(P.repo, "docs") : null));
   const ghRead = async (): Promise<ReleaseView> => { const t = credential("purser-github-read"); if (!t) throw new Error("no GitHub read token is sealed (Settings)"); return readReleases(proxiedHttp, settings().github.repo, t); };
-  const claudeKey = () => { const k = credential("purser-claude"); if (!k) throw new Error("no Claude key is sealed (Settings, Claude)"); return k; };
+  const claudeKey = () => { const k = credential(CREDENTIAL); if (!k) throw new Error("no Claude key is sealed (Settings, Claude)"); return k; };
   const model = () => { const m = settings().claude.model; if (!m) throw new Error("choose your model in Settings, Claude"); return m; };
   const gated = (action: unknown, content?: unknown) => askSocket(P.gate, { op: "authorize", action, ...(content ? { content } : {}) }) as Promise<{ ok: boolean; grant?: string; code?: string; reason?: string }>;
   const grants = new Map<string, string>();
@@ -157,7 +157,7 @@ export function liveBackend(): DeskBackend {
           defense: { targets: TARGETS.map((t) => [t, t]), findings: [] },
           updates: { ...dep, auto: true, last_check: readJson<{ at?: string } | null>(P.update, null)?.at ?? "never" },
           keys: [
-            { name: "Claude API key", where: "systemd-creds (user), TPM", state: credential("purser-claude") ? "Sealed" : "Not set", level: credential("purser-claude") ? "ok" : "off", rotation: "owner's choice", due: false },
+            { name: "Claude API key", where: "systemd-creds (user), TPM", state: credential(CREDENTIAL) ? "Sealed" : "Not set", level: credential(CREDENTIAL) ? "ok" : "off", rotation: "owner's choice", due: false },
             { name: "GitHub read token", where: "systemd-creds (user), TPM", state: credential("purser-github-read") ? "Sealed" : "Not set", level: credential("purser-github-read") ? "ok" : "off", rotation: "fine-grained, expiring", due: false },
             { name: "Purser Cloud connector", where: "systemd-creds (user), TPM", state: credential("purser-cloud") ? "Sealed" : "Not set", level: credential("purser-cloud") ? "ok" : "off", rotation: "revocable in the Cloud", due: false },
           ],
@@ -181,12 +181,12 @@ export function liveBackend(): DeskBackend {
       releases: async () => { const v = await ghRead(); const since = v.releases[0]?.tag ?? "v1.0-submission"; let log: string; try { log = gitMergeLog(P.repo, since); } catch { log = ""; } return { view: v, notes: draftNotes(log, since, settings().github.repo), dry_run: null }; },
       kb: async () => { const ix = index(); return { home: ix.notes.has("Home.md") ? "Home.md" : ([...ix.notes.keys()][0] ?? "Home.md"), graph: ix.graph() }; },
       socials: async () => ({ drafts: drafts(), linkedin: { connected: settings().linkedin.enabled, scope: "w_member_social" }, author: "You" }),
-      settings: async () => { const s = settings(); return { claude: { connected: !!credential("purser-claude") && !!s.claude.model, key_sealed: !!credential("purser-claude"), model: s.claude.model, models: models?.ok ? models.models : [] }, integrations: [{ key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: s.github.enabled, sealed: !!credential("purser-github-read") }, { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: s.linkedin.enabled, sealed: false }], egress: egressRules(s), companion: s.companion }; },
+      settings: async () => { const s = settings(); return { claude: { connected: !!credential(CREDENTIAL) && !!s.claude.model, key_sealed: !!credential(CREDENTIAL), model: s.claude.model, models: models?.ok ? models.models : [] }, integrations: [{ key: "github", name: "GitHub", detail: "Repository, CI, releases; dispatch only after PIN and key", host: "api.github.com", enabled: s.github.enabled, sealed: !!credential("purser-github-read") }, { key: "linkedin", name: "LinkedIn", detail: "Posting a confirmed draft (w_member_social)", host: "api.linkedin.com", enabled: s.linkedin.enabled, sealed: false }], egress: egressRules(s), companion: s.companion }; },
       welcome: async () => { const s = settings(); return { steps: [
         { title: "Connect Purser Cloud", detail: "Your Cloud's host, then sign in with your passkey in the confined profile", action: "open.cloud", done: !!s.cloud_host },
         { title: "Enrol your keys", detail: "The operator key with purser-gated; the CFO's security key in the vault", action: "open.security", done: (await vaultStatus())?.fido2 === "enrolled" },
         { title: "Set up the vault", detail: "Measure its image, seal its keys to the TPM, choose your three words", action: "open.approvals", done: (await vaultStatus())?.vault === "ready" },
-        { title: "Connect Claude", detail: "Seal your API key and pick your model", action: "open.settings", done: !!credential("purser-claude") && !!s.claude.model },
+        { title: "Connect Claude", detail: "Seal your API key and pick your model", action: "open.settings", done: !!credential(CREDENTIAL) && !!s.claude.model },
         { title: "Move from Windows", detail: "Documents, bookmarks and Wi-Fi, read-only; BitLocker untouched", action: "open.migrate", done: existsSync(join(HOME, "Windows")) },
       ] }; },
       migrate: async () => { const r = run("lsblk", ["-J", "-o", "NAME,FSTYPE,LABEL,SIZE,PARTTYPENAME,MOUNTPOINT"]); return { volumes: r.status === 0 ? findWindows(r.stdout) : [], items: [{ id: "documents", title: "Documents", detail: "Documents, Pictures, Desktop, Music, Videos into ~/Windows", state: existsSync(join(HOME, "Windows")) ? "copied" : "not yet", level: existsSync(join(HOME, "Windows")) ? "ok" : "off" }, { id: "bookmarks", title: "Bookmarks", detail: "Edge's or Chrome's Bookmarks as a file Firefox imports", state: "not yet", level: "off" }, { id: "wifi", title: "Wi-Fi", detail: "From netsh wlan export … key=clear on a stick", state: "not yet", level: "off" }] }; },
