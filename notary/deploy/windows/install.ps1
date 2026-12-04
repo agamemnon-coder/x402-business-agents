@@ -16,18 +16,26 @@
 #      allows Remote Desktop from that address alone;
 #   6. starts the services, checks the notary's health on 127.0.0.1, and prints its public keys (not secret) to pin.
 # It never asks for or writes a secret: the notary makes its own key pair on first start, inside the data folder.
+#
+# With -LinkPeerN2 <N2's key_sha256> (64 hex, printed by the ThinkPad's notary-n2 --init), the notary is also the hub
+# of the notary link (notary/src/link.ts): it accepts N2's outbound connection on TCP -LinkPort (default 7443; TLS 1.3,
+# X25519MLKEM768 only, N2 proven by that pinned key) and serves N2's routes at https://<Domain>/peer/n2/. The firewall
+# then also opens that port. N2's pin of this hub: node dist\cli.js link-key (printed at the end).
 
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)][ValidatePattern('^[A-Za-z0-9.-]+$')][string]$Domain,
   [ValidatePattern('^[0-9a-fA-F.:/]+$')][string]$AdminIp = "",
   [string]$InstallDir = "C:\Program Files\PurserNotary",
-  [string]$DataRoot = "C:\ProgramData\PurserNotary"
+  [string]$DataRoot = "C:\ProgramData\PurserNotary",
+  [ValidatePattern('^([0-9a-f]{64})?$')][string]$LinkPeerN2 = "",
+  [ValidateRange(1, 65535)][int]$LinkPort = 7443
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
+$LinkPeerN2 = $LinkPeerN2.ToLowerInvariant()
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 # ---- Pinned downloads: exact versions and their SHA-256 (checked 4 Dec 2026 against each publisher's own release:
@@ -146,6 +154,10 @@ try {
 } finally { Pop-Location }
 
 # 3. The services (WinSW 2: one executable per service, its XML beside it; logs rolled by size, 10 files of 10 MB).
+$linkEnv = ""
+if ($LinkPeerN2) {
+  $linkEnv = "<env name=""NOTARY_LINK_LISTEN"" value=""0.0.0.0:$LinkPort"" />`r`n  <env name=""NOTARY_LINK_PEERS"" value=""n2=$LinkPeerN2"" />"
+}
 $notaryXml = @"
 <service>
   <id>PurserNotary</id>
@@ -158,6 +170,7 @@ $notaryXml = @"
   <env name="NOTARY_HOST" value="127.0.0.1" />
   <env name="NOTARY_PORT" value="8787" />
   <env name="NOTARY_TRUST_PROXY" value="1" />
+  $linkEnv
   <startmode>Automatic</startmode>
   <stoptimeout>15 sec</stoptimeout>
   <onfailure action="restart" delay="10 sec" />
@@ -203,6 +216,11 @@ Set-PrivateAcl $CaddyLogs $CaddyAccount "M"
 Set-NetFirewallProfile -Profile Domain, Private, Public -Enabled True -DefaultInboundAction Block -DefaultOutboundAction Allow
 Get-NetFirewallRule -Group "Purser notary" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 New-NetFirewallRule -Group "Purser notary" -DisplayName "Purser notary HTTPS (TCP 443)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 443 -Profile Any | Out-Null
+if ($LinkPeerN2) {
+  # N2 dials from a home connection whose address changes: the port is open to all, and the notary accepts only N2's
+  # pinned hybrid key on it (anything else is dropped after the handshake).
+  New-NetFirewallRule -Group "Purser notary" -DisplayName "Purser notary link from N2 (TCP $LinkPort)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort $LinkPort -Profile Any | Out-Null
+}
 if ($AdminIp -ne "") {
   # Windows' own Remote Desktop rules, by their group's resource id (the display name is translated on a French system).
   Get-NetFirewallRule -Group "@FirewallAPI.dll,-28752" -ErrorAction SilentlyContinue | Disable-NetFirewallRule
@@ -223,4 +241,8 @@ Assert-PrivateAcl $DataDir $NotaryAccount
 Write-Host "The notary is running (key id $($health.key_id)). Its public keys, to pin in Purser (not secret):"
 $env:NOTARY_DATA_DIR = $DataDir
 & $Node (Join-Path $AppDir "dist\cli.js") keys
+if ($LinkPeerN2) {
+  Write-Host "Notary link hub on TCP $LinkPort for N2 ($($LinkPeerN2.Substring(0, 16))...). N2 pins this hub's key_sha256:"
+  & $Node (Join-Path $AppDir "dist\cli.js") link-key
+}
 Write-Host "Next: back the key files up (docs/security/approval-notary.md, key backup), then enrol the company on this console."

@@ -2,7 +2,7 @@
 #
 # Run in an elevated Windows PowerShell 5.1 on the VPS, with PUBLIC values only:
 #   powershell -ExecutionPolicy Bypass -File .\n1-windows.ps1 -Tag v1.2.3 -SourceSha256 <sha256 of the release tarball> `
-#       -Domain notary1.<domain> -AdminIp <your address> [-WhatIf]
+#       -Domain notary1.<domain> -AdminIp <your address> [-LinkPeerN2 <N2's key_sha256>] [-WhatIf]
 #
 # What it does, each step idempotent (run it again to update to a new -Tag; nothing is downloaded twice):
 #   1. downloads the release's source tarball (x402-business-agents-<tag>.tar.gz, made by .github/workflows/release.yml
@@ -34,7 +34,9 @@ param(
   [ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository = "agamemnon-coder/x402-business-agents",
   [string]$WorkRoot = "C:\ProgramData\PurserNotary\release",
   [string]$InstallDir = "C:\Program Files\PurserNotary",
-  [string]$DataRoot = "C:\ProgramData\PurserNotary"
+  [string]$DataRoot = "C:\ProgramData\PurserNotary",
+  # N2's key_sha256 (the ThinkPad's notary-n2 --init prints it): makes N1 the hub of N2's outbound link (TCP 7443).
+  [ValidatePattern('^([0-9a-fA-F]{64})?$')][string]$LinkPeerN2 = ""
 )
 
 Set-StrictMode -Version Latest
@@ -113,6 +115,7 @@ if ($caddy) {
 if ($PSCmdlet.ShouldProcess("notary N1 ($Domain)", "Run $Installer")) {
   $args4 = @{ Domain = $Domain; InstallDir = $InstallDir; DataRoot = $DataRoot }
   if ($AdminIp -ne "") { $args4.AdminIp = $AdminIp }
+  if ($LinkPeerN2 -ne "") { $args4.LinkPeerN2 = $LinkPeerN2.ToLowerInvariant() }
   & $Installer @args4
 }
 

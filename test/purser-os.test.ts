@@ -157,7 +157,7 @@ describe("node-linux/install.sh", () => {
     expect(readlinkSync(join(dest, "usr/libexec/purser/node"))).toBe("/usr/bin/node-24"); // a path inside the image
     const made2 = run(process.execPath, [join(dest, "usr/lib/purser/notary-n2/notary-n2.mjs"), "keys", join(k, "pair")]);
     expect(made2.status, made2.stderr).toBe(0);
-    expect(JSON.parse(made2.stdout)).toMatchObject({ notary: "N2", scheme: "ed25519+ml-dsa-65" });
+    expect(JSON.parse(made2.stdout)).toMatchObject({ scheme: "ed25519+ml-dsa-65" });
   }, 60_000);
 
   it("refuses without the bundles, an unknown or unbuilt profile, an image without Node, and --destdir /", () => {
@@ -205,8 +205,8 @@ esac
     const m = machine("dedicated");
     const r = m.n2("--init");
     expect(r.status, r.stderr).toBe(0);
-    const pub = JSON.parse(r.stdout) as { key_id: string; key_sha256: string; ed25519: string };
-    expect(pub.key_sha256.slice(0, 16)).toBe(pub.key_id);
+    const pub = JSON.parse(r.stdout) as { key_id: string; ed25519: string };
+    expect(/^key_sha256 ([0-9a-f]{64})/m.exec(r.stderr)?.[1]?.slice(0, 16)).toBe(pub.key_id);
     const calls = readFileSync(m.log, "utf8").split("\n").filter((l) => l.includes(" encrypt "));
     expect(calls).toHaveLength(2);
     for (const c of calls) {

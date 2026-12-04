@@ -1,5 +1,7 @@
 // The notary's console, run by the owner on the VPS (never over the network):
 //   node dist/cli.js keys                       the public keys to pin in Purser (the key pair must exist: start once)
+//   node dist/cli.js link-key                   the SHA-256 of those keys, which a linked notary pins for this hub
+//                                               (HUB_KEY_SHA256 in N2's notary-link.conf; notary/src/link.ts)
 //   node dist/cli.js enrol <bundle.json> [--replace] [--yes]
 //                                               a company's enrolment, from the bundle Purser exports
 //                                               (npm run notary -- bundle <proposal id>): shows each passkey's
@@ -13,6 +15,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { readEnrolment } from "./enrolment.js";
 import { defaultDataDir, ED25519_FILE, loadOrCreateKeys, publicKeys } from "./keys.js";
+import { keySha256 } from "./link.js";
 import { enrolOnConsole } from "./notarize.js";
 import { NotaryStore } from "./store.js";
 import { fingerprint } from "./webauthn.js";
@@ -30,6 +33,11 @@ function keys() {
 async function main(): Promise<void> {
   if (cmd === "keys") {
     out(JSON.stringify(publicKeys(keys()), null, 2));
+    return;
+  }
+  if (cmd === "link-key") {
+    const k = keys();
+    out(JSON.stringify({ key_id: k.keyId, key_sha256: keySha256({ ed25519: k.ed25519Public, ml_dsa_65: k.mlDsaPublic }) }, null, 2));
     return;
   }
   if (cmd === "show" && arg) {
@@ -64,7 +72,7 @@ async function main(): Promise<void> {
     out(JSON.stringify(r.receipt));
     return;
   }
-  out("usage: cli.js keys | enrol <bundle.json> [--replace] [--yes] | show <company>");
+  out("usage: cli.js keys | link-key | enrol <bundle.json> [--replace] [--yes] | show <company>");
   process.exitCode = 2;
 }
 

@@ -46,7 +46,13 @@ export function parseLinkConf(text: string): LinkConf {
   return { host, port, keySha256: v.HUB_KEY_SHA256! };
 }
 
-const printable = (k: NotaryKeys) => ({ notary: "N2", ...publicKeys(k), key_sha256: keySha256({ ed25519: k.ed25519Public, ml_dsa_65: k.mlDsaPublic }) });
+const sha = (k: NotaryKeys) => keySha256({ ed25519: k.ed25519Public, ml_dsa_65: k.mlDsaPublic });
+/** On stdout exactly what N1's console prints (cli.js keys), so it goes into the policy settings as it is (keys.N2);
+ * the key hash N1's hub pins (NOTARY_LINK_PEERS) on stderr. */
+function print(k: NotaryKeys): void {
+  process.stdout.write(`${JSON.stringify(publicKeys(k), null, 2)}\n`);
+  process.stderr.write(`key_sha256 ${sha(k)}  (for N1's NOTARY_LINK_PEERS=n2=<this>; its first 16 hex are the key_id)\n`);
+}
 
 function existing(dir: string): NotaryKeys {
   if (!existsSync(join(dir, ED25519_FILE)) || !existsSync(join(dir, ML_DSA_FILE))) throw new Error(`no key pair in ${dir}`);
@@ -62,7 +68,7 @@ function run(env: NodeJS.ProcessEnv): void {
   const probe = cosign(keys, "0".repeat(64), "0".repeat(64), "self-test", new Date().toISOString());
   if (!cosignatureVerifies(probe, publicKeys(keys))) throw new Error("the notary's key pair failed its self-test; nothing is served");
   const conf = parseLinkConf(readFileSync(env.NOTARY_LINK_CONF ?? "/etc/purser/notary-link.conf", "utf8"));
-  log({ ts: new Date().toISOString(), level: "info", event: "notary.public_keys", ...printable(keys) });
+  log({ ts: new Date().toISOString(), level: "info", event: "notary.public_keys", ...publicKeys(keys), key_sha256: sha(keys) });
   const store = new NotaryStore(dataDir);
   const handle = handler({ keys, store, now: () => new Date(), enrolDelayMs: num(env.NOTARY_ENROL_DELAY_HOURS, 24) * 3_600_000 }, {
     log,
@@ -86,11 +92,11 @@ function main(argv: string[]): void {
     if (existsSync(join(dir, ED25519_FILE)) || existsSync(join(dir, ML_DSA_FILE))) throw new Error(`a key file is already in ${dir}: N2's key pair is made once`);
     const { keys, created } = loadOrCreateKeys(dir);
     if (!created) throw new Error("the key pair was not made");
-    process.stdout.write(`${JSON.stringify(printable(keys), null, 2)}\n`);
+    print(keys);
     return;
   }
   if (cmd === "public" && dir) {
-    process.stdout.write(`${JSON.stringify(printable(existing(dir)), null, 2)}\n`);
+    print(existing(dir));
     return;
   }
   if (cmd === "run") return run(process.env);

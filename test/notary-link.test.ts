@@ -272,7 +272,8 @@ describe("N2's process and configuration", () => {
     const keysDir = tmp(), dataDir = tmp();
     const made = spawnSync(process.execPath, ["--import", "tsx", join(ROOT, "notary/src/n2.ts"), "keys", keysDir], { encoding: "utf8" });
     expect(made.status, made.stderr).toBe(0);
-    const pub = JSON.parse(made.stdout) as { key_id: string; key_sha256: string };
+    const pub = { ...(JSON.parse(made.stdout) as { key_id: string }), key_sha256: /^key_sha256 ([0-9a-f]{64})/m.exec(made.stderr)![1]! };
+    expect(Object.keys(JSON.parse(made.stdout) as object).sort()).toEqual(["ed25519", "key_id", "ml_dsa_65", "scheme"]); // as N1's cli.js keys
     expect(pub.key_sha256.slice(0, 16)).toBe(pub.key_id);
     // Made once: a second "keys" into the same folder is refused.
     expect(spawnSync(process.execPath, ["--import", "tsx", join(ROOT, "notary/src/n2.ts"), "keys", keysDir], { encoding: "utf8" }).status).toBe(1);
