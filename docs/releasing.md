@@ -220,6 +220,13 @@ Two independent signatures, each with a documented way to check it:
   agamemnon-coder/x402-business-agents` checks that a downloaded file is one of the release's files (with a GitHub CLI
   that has the commands, as 2.89.0 does; a release published before immutable releases were on has no release
   attestation).
+- **`SHA256SUMS`, post-quantum** (from 4 December 2026, once the maintainer's key is set; no release has it yet):
+  `SHA256SUMS.slh-dsa.sig`, an SLH-DSA-SHA2-192s (FIPS 205) signature by the maintainer's key, made by release.yml's
+  `release` job with the secret `PQ_RELEASE_SIGNING_KEY` (environment `release`); without the secret the release is
+  made without it. Check with `npm run pq-release-verify -- SHA256SUMS SHA256SUMS.slh-dsa.sig --key
+  docs/security/pq-release-key.pub`. The one-time key setup (key pair on the maintainer's own computer, the secret in
+  the `release` environment, the public key committed before the tag):
+  [post-quantum.md](security/post-quantum.md#release-signature-slh-dsa).
 - **The tag**: `v1.4.0` is the first signed tag, an annotated tag signed with the maintainer's SSH key. Check it with
   `git fetch --tags && git tag -v v1.4.0` and an allowed-signers file holding the maintainer's public SSH key
   (`git config gpg.ssh.allowedSignersFile <file>`; the key is the signing key on the maintainer's GitHub account). The

@@ -31,6 +31,7 @@ This page says what Purser does about each, measured, and where it stops. It cla
 | Audit pack and compliance-evidence manifests | Ed25519 **and** ML-DSA-65, both must verify | Post-quantum hybrid since 30 Nov 2026; earlier ones Ed25519 only, labelled |
 | A money row's intent (written per money row) | Ed25519 | Classical, by design (below) |
 | TLS to `kit11` and `purser-try` | X25519MLKEM768 (X25519 + ML-KEM-768, FIPS 203) when the client offers it | Post-quantum hybrid key exchange, [measured](#tls-key-exchange) |
+| Release files (each release's `SHA256SUMS`) | The maintainer's SSH tag signature, Sigstore attestations and SLSA provenance (ECDSA P-256); **and** SLH-DSA-SHA2-192s (FIPS 205) over `SHA256SUMS` once the maintainer's key is set | Post-quantum signature in the release workflow since 4 Dec 2026; no release carries one yet ([below](#release-signature-slh-dsa)) |
 | Sealed data at rest (Purser Cloud) | AES-256-GCM | Not threatened by known quantum attacks |
 | Passkeys (every approval) | WebAuthn ES256 (ECDSA P-256) | **Classical**: no platform offers a post-quantum passkey yet ([below](#passkeys-not-post-quantum-yet)) |
 | Web Push, partners' tokens, the testnet chain | ECDH P-256, RSA, secp256k1 | Classical; fixed by the standards and partners ([CBOM](cbom.cdx.json)) |
@@ -103,15 +104,17 @@ the evidence): `test/audit-checkpoint-pq.test.ts`, `test/audit-pack-pq.test.ts`.
 the lockfile, MIT licence.
 
 - **What it is:** pure JavaScript, no native code, the same in Node and in a Cloudflare Worker. It implements ML-DSA
-  from FIPS 204 (final, August 2024), checked against NIST's ACVP vectors and Wycheproof, as its README states.
+  from FIPS 204 (final, August 2024) and SLH-DSA from FIPS 205, checked against NIST's ACVP vectors and Wycheproof, as
+  its README states. Purser uses its ML-DSA in the product and its SLH-DSA only in the release script
+  ([below](#release-signature-slh-dsa)).
 - **Audit status, in its own words: "The library has not been independently audited yet"; version 0.6.1 was
   self-audited by its author in April 2026**, and 0.7.1 has changes since.
 - **Timing:** its README does not claim constant-time execution (JavaScript cannot promise it). Signing runs only in
   our own runner process and in our own Durable Object, never for an outside caller to time.
 - **Dependencies:** `@noble/hashes`, `@noble/curves` and `@noble/ciphers` 2.4.0, pinned by it.
 - **Loaded lazily:** a dynamic import where Purser Cloud sets a company's checkpoints up, and in Node a synchronous
-  load the first time a checkpoint is signed or a hybrid record verified; nothing else imports it
-  (`test/verify-receipt-deps.test.ts`).
+  load the first time a checkpoint is signed or a hybrid record verified; nothing else in the product imports it
+  (`test/verify-receipt-deps.test.ts`). Outside the product, `scripts/pq-release-sign.ts` imports its SLH-DSA module.
 
 ### Size and CPU
 
@@ -161,6 +164,104 @@ and Firefox offer X25519MLKEM768 by default; the certificates themselves are cla
 computer at connection time, not later). Connections from the Workers and the runner to partners (Airwallex, Alta,
 Anthropic) are not measured here.
 
+## Release signature (SLH-DSA)
+
+Every signature a release carried until now is classical: the maintainer's SSH tag signature, GitHub's Sigstore
+attestations and the SLSA provenance (ECDSA P-256, [release-verification.md](release-verification.md)). Someone who
+could one day break those keys could forge a release that verifies. From 4 December 2026 the release workflow can add a
+post-quantum signature beside them: **SLH-DSA** (FIPS 205) over the release's `SHA256SUMS`, which names every release
+file by its SHA-256, so one signature covers them all.
+
+- **Why SLH-DSA.** It is the stateless hash-based signature among NIST's post-quantum standards: its security rests on
+  the hash function (SHA-256 here), not on a lattice problem as ML-DSA's does, so it is the most conservative choice for
+  a key that signs rarely and must hold for years. It is slow to sign and its signatures are large, neither of which
+  matters once per release. The stateful hash-based schemes (LMS, XMSS) are also post-quantum, and NIST IR 8547 says
+  they "may be useful for applications like software and firmware signing", but each signature uses up a one-time key
+  that must never be used again, a counter to keep safe across machines and restores; SLH-DSA has no state to lose.
+- **Why SLH-DSA-SHA2-192s.** NIST security category 3, the category of the ML-DSA-65 that already signs the audit
+  record, rather than the minimum (category 1, `128s`): a release key is long-lived and a forgery under it would vouch
+  for any later `SHA256SUMS`, so it gets the margin. The "s" (small) variant: a 16,224-byte signature instead of 35,664
+  for "f", paid for in signing time, about 3.4 s on Node 22.23.5 (measured 4 Dec 2026, Linux x86-64; `128s` took
+  1.6 s), once per release; verifying takes about 5 ms. SHA2 rather than SHAKE: the hash the release already uses, and
+  several times faster in the library. The public key is 48 bytes.
+- **What is signed.** The exact bytes of `SHA256SUMS`, as pure SLH-DSA (not the pre-hash variant), under the FIPS 205
+  context string `purser.release-sha256sums/v1`, so a signature this key made for anything else is not a release
+  signature. Signing is hedged (fresh randomness mixed in, the library's default), so two signatures over one file
+  differ and both verify. The file `SHA256SUMS.slh-dsa.sig` holds the algorithm, the context, the key's SHA-256, the
+  signed file's SHA-256 and the signature (base64); those fields only explain a refusal, the SLH-DSA verification
+  decides.
+- **Where the key is.** The maintainer makes the key pair on their own computer; nothing in the repository or in CI
+  generates one. The public key is committed at `docs/security/pq-release-key.pub` (one line,
+  `purser-release-key-v1 slh-dsa-sha2-192s <base64>`); the secret key goes in one GitHub secret,
+  `PQ_RELEASE_SIGNING_KEY`, in the `release` environment, which the release job names. **No key is committed yet**,
+  so no release carries this signature yet.
+- **In the release workflow** ([release.yml](../../.github/workflows/release.yml), job `release`): one step, right
+  after `SHA256SUMS` is written, gets the secret through its own `env` (never in a `run:` line, never printed, unset
+  before the check that follows), signs with `scripts/pq-release-sign.ts`, refuses a secret key whose public key is
+  not the tag's `docs/security/pq-release-key.pub`, verifies the signature and writes the result to the run's summary;
+  `SHA256SUMS.slh-dsa.sig` is then published with the other files. Without the secret, or for a tag without the
+  script or the public key, it writes a notice and the release is made as before. Signing needs no network, so
+  Harden-Runner's list is unchanged. `test/pq-release-sign.test.ts` holds the step to that.
+
+**Verify a release's post-quantum signature**, in the folder with the release's files, with a clone of this repository
+(Node 22.18 or later, `npm ci` once in the clone):
+
+```sh
+sha256sum -c SHA256SUMS                                       # the files are the ones SHA256SUMS names
+npm --prefix <your clone> run pq-release-verify -- SHA256SUMS SHA256SUMS.slh-dsa.sig --key <your clone>/docs/security/pq-release-key.pub
+```
+
+It prints `OK: SHA256SUMS (sha256 …) is signed with slh-dsa-sha2-192s (FIPS 205) by the key …` and exits 0, or
+`REFUSED: …` and exits 1. Without `--key` it uses the clone's `docs/security/pq-release-key.pub`. For a release signed
+before a key rotation, take the key the release's own tag committed: `git -C <your clone> show
+vX.Y.Z:docs/security/pq-release-key.pub > key.pub` and pass `--key key.pub`. A key read from the repository is only as
+trustworthy as the repository: compare its SHA-256 (the `key` the check prints) with the one in the release notes.
+
+**The maintainer's steps, once** (on your own computer, signed in to GitHub as the maintainer):
+
+1. In an up-to-date clone of `main`, after `npm ci`, make the key pair. The secret key goes outside the repository; the
+   command refuses to overwrite an existing file and never prints the secret:
+
+   ```sh
+   npm run pq-release-keygen -- --out ~/purser-release-slh-dsa.key --pub docs/security/pq-release-key.pub
+   ```
+
+2. Keep a copy of `~/purser-release-slh-dsa.key` offline (a password manager or an encrypted drive). It is the only
+   copy: lose it and the next release needs a new key.
+3. Put the secret key in GitHub. Settings, Environments: open `release` (create it if no release has run since this
+   change; the release job names it), under Deployment branches and tags choose Selected and add the tag rule `v*`,
+   then Add environment secret: name `PQ_RELEASE_SIGNING_KEY`, value the one line of the secret key file. Or with the
+   GitHub CLI, which reads the value from the file without showing it:
+
+   ```sh
+   gh secret set PQ_RELEASE_SIGNING_KEY --env release -R agamemnon-coder/x402-business-agents < ~/purser-release-slh-dsa.key
+   ```
+
+   A repository secret of the same name works too (leave out `--env release`), but then a workflow on any branch could
+   read it; the environment limited to `v*` tags keeps it to release runs.
+4. Commit `docs/security/pq-release-key.pub` on a branch and merge it as a pull request, before the next release is
+   tagged: the release job signs only for a tag that holds the public key. Put the key's SHA-256 (the `key-sha256`
+   line of the first `SHA256SUMS.slh-dsa.sig`, or the one keygen printed) in that release's notes.
+5. Tag the next release as before ([releasing.md](../releasing.md#making-a-release)). In the run's summary, the step
+   "Post-quantum signature over SHA256SUMS" prints `SHA256SUMS.slh-dsa.sig: OK: …`, and the release lists
+   `SHA256SUMS.slh-dsa.sig`. Check it once from a download, as above.
+
+To rotate the key: the same steps with a new file name, replacing the secret and the committed public key together;
+releases signed before stay verifiable with the public key their tag holds.
+
+**What it does not cover.**
+
+- It does not replace the other signatures; it sits beside them. Sigstore and SLSA say which workflow built the files;
+  this signature says the maintainer's key vouched for `SHA256SUMS`. The SSH tag signature and the Sigstore and SLSA
+  certificates stay classical until OpenSSH, Sigstore and GitHub offer post-quantum ones.
+- The secret key is a GitHub secret: whoever can run code in the release job with that environment (GitHub itself, or
+  code the signing step loads, which is `@noble/post-quantum` and its `@noble` dependencies from the tag's lockfile)
+  could sign. Our code never sends it anywhere or writes it out.
+- Each file is bound to `SHA256SUMS` by SHA-256, which the [CBOM](cbom.cdx.json) puts at NIST category 2; the
+  signature is category 3. The library is not independently audited ([above](#the-library)).
+- Releases made before the key is set carry no post-quantum signature, and the nightly
+  [release-verify.yml](../../.github/workflows/release-verify.yml) does not check this one yet.
+
 ## Passkeys: not post-quantum yet
 
 Every approval is a WebAuthn passkey signature, ES256 (ECDSA P-256), over the hash of the exact terms. WebAuthn and
@@ -201,6 +302,8 @@ npm run verify-audit -- --trust <ed25519 key>,<ml-dsa-65 key>   # each checkpoin
 npm run verify-audit-pack -- <pack.json> --trust <ed25519 key>,<ml-dsa-65 key>
 npm run pq-tls-check                                             # needs Node with OpenSSL 3.5 (Node 22.20+, 24)
 npm run cbom -- --check                                          # the CBOM is the code's
+npm --prefix <your clone> run pq-release-verify                  # in a release's folder: its SLH-DSA signature, once a key is set
 npx vitest run test/audit-checkpoint-pq.test.ts test/audit-pack-pq.test.ts test/cbom.test.ts test/verify-receipt-deps.test.ts
+npx vitest run test/pq-release-sign.test.ts                      # sign, verify, one byte flipped, another key; release.yml's step
 npx vitest run test/zero-trust.test.ts -t quantum-forged-checkpoint
 ```

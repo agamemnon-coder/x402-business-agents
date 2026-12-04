@@ -193,6 +193,14 @@ folder:
    slsa-verifier verify-artifact x402-business-agents-<tag>.sbom.cdx.json --provenance-path x402-business-agents-<tag>.slsa3.intoto.jsonl --source-uri github.com/agamemnon-coder/x402-business-agents --source-tag <tag>
    ```
 
+7. A post-quantum signature over `SHA256SUMS` (SLH-DSA-SHA2-192s, FIPS 205), for releases that have
+   `SHA256SUMS.slh-dsa.sig`: none yet, every release once the maintainer's key is set
+   ([post-quantum.md](post-quantum.md#release-signature-slh-dsa)). With a clone of this repository (`npm ci` once there):
+
+   ```sh
+   npm --prefix <your clone> run pq-release-verify -- SHA256SUMS SHA256SUMS.slh-dsa.sig --key <your clone>/docs/security/pq-release-key.pub
+   ```
+
 To check the tarball against the code itself (the build is reproducible): `git archive --format=tar.gz
 --prefix=x402-business-agents-<tag>/ <tag>` in a clone gives the same bytes. On 19 November 2026, with git 2.43.0 on
 Linux, two runs for `v1.2.0` (commit `8d5b51d`) both gave SHA-256

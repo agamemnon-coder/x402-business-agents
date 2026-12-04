@@ -16,8 +16,9 @@
 
 What a release is: `.github/workflows/release.yml` turns a version tag into a GitHub release with the source tarball
 (`git archive` of the tag), its CycloneDX bill of materials, `SHA256SUMS`, GitHub's Sigstore attestations and, from the
-SLSA project's generic generator, SLSA Build Level 3 provenance (`x402-business-agents-<tag>.slsa3.intoto.jsonl`). This
-page is what was checked on 30 November 2026, on a Linux machine outside CI, and what
+SLSA project's generic generator, SLSA Build Level 3 provenance (`x402-business-agents-<tag>.slsa3.intoto.jsonl`); once
+the maintainer's key is set, also a post-quantum signature over `SHA256SUMS`, `SHA256SUMS.slh-dsa.sig`
+([below](#post-quantum-signature-slh-dsa)). This page is what was checked on 30 November 2026, on a Linux machine outside CI, and what
 [release-verify.yml](../../.github/workflows/release-verify.yml) checks again every night and after every release run.
 
 ```mermaid
@@ -183,6 +184,29 @@ node scripts/sbom-reproducible.mjs normalise "$RUNNER_TEMP/sbom.raw.json" \
 The script must be in the tagged commit (it is, from the first tag after this page is merged). The nightly check then
 compares the bill of materials byte for byte too (replace `compare` with a `normalise` of the rebuild and `cmp`).
 
+## Post-quantum signature (SLH-DSA)
+
+Every signature above is classical (ECDSA P-256 for Sigstore and SLSA, the maintainer's SSH key for the tag). From 4
+December 2026 release.yml's `release` job can also sign `SHA256SUMS` with **SLH-DSA-SHA2-192s** (FIPS 205, hash-based,
+NIST security category 3) and publish `SHA256SUMS.slh-dsa.sig` with the other files: one step, right after
+`SHA256SUMS` is written, with the maintainer's secret key from the `release` environment's secret
+`PQ_RELEASE_SIGNING_KEY` in that step's `env` alone. Without the secret it writes a notice and the release is made as
+before. **No key is set yet, so no release carries it yet.** Why this parameter set, the maintainer's steps and what it
+does not cover: [post-quantum.md](post-quantum.md#release-signature-slh-dsa).
+
+To check it, in the folder with the release's files and with a clone of this repository (`npm ci` once there):
+
+```sh
+sha256sum -c SHA256SUMS
+npm --prefix <your clone> run pq-release-verify -- SHA256SUMS SHA256SUMS.slh-dsa.sig --key <your clone>/docs/security/pq-release-key.pub
+```
+
+It prints `OK: SHA256SUMS (sha256 …) is signed with slh-dsa-sha2-192s (FIPS 205) by the key …` and exits 0, or
+`REFUSED:` with the reason and exits 1: a changed `SHA256SUMS`, another key, a changed signature
+(`test/pq-release-sign.test.ts`). Compare the key's SHA-256 it prints with the one in the release notes; for a release
+signed before a key rotation, use the key its own tag holds (`git show <tag>:docs/security/pq-release-key.pub`). The
+nightly checks below do not check this signature yet.
+
 ## Every night
 
 [release-verify.yml](../../.github/workflows/release-verify.yml), at 02:41 UTC, after every run of release.yml that
@@ -206,5 +230,8 @@ slsa-verifier verify-artifact x402-business-agents-v1.5.4.tar.gz --provenance-pa
 git clone https://github.com/agamemnon-coder/x402-business-agents && cd x402-business-agents
 scripts/release-reproduce.sh v1.5.4
 ```
+
+For a release that has `SHA256SUMS.slh-dsa.sig` (none yet), the post-quantum signature too:
+[above](#post-quantum-signature-slh-dsa).
 
 The full steps, with `gh attestation verify` for GitHub's own attestations: [Verify a release](README.md#verify-a-release).
