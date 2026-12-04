@@ -16,6 +16,7 @@ import { checkChanges, type PolicyChangeTerms } from "../executors/policyChange.
 import { approvedAlternative, createProposal, decide, expireDue, type ProposalRow } from "../policy/approvals.js";
 import { codeSha256, openWindow, passkeyById, pendPasskey } from "./ledger.js";
 import { sealRefusal } from "./seal.js";
+import { ML_DSA_COSE } from "./mlDsa.js";
 import { approvalRule, assertionSha256, verifyApprovalSignature, verifyEnrolmentResponse } from "./webauthn.js";
 import { securityKeyById } from "./securityKey.js";
 import { ensureSecondKeyTables, factorsOf, secondKeyMessage, secondKeyReasons } from "../policy/secondKey.js";
@@ -32,6 +33,8 @@ export interface InboxItem {
 }
 
 const B64URL = z.string().regex(/^[A-Za-z0-9_-]+$/);
+/** The longest passkey signature, base64url: ML-DSA-87's 4627 bytes (src/passkey/mlDsa.ts). */
+const SIGNATURE_B64_MAX = Math.ceil((ML_DSA_COSE[-50]!.signature * 4) / 3);
 const CREDENTIAL = {
   id: B64URL.max(1024),
   rawId: B64URL.max(1024),
@@ -51,7 +54,8 @@ const AssertionBody = z.object({
   credential: z.object({
     ...CREDENTIAL,
     response: z.object({
-      clientDataJSON: B64URL.max(8192), authenticatorData: B64URL.max(8192), signature: B64URL.max(2048), userHandle: B64URL.max(512).optional(),
+      // A signature is at most ML-DSA-87's, 4627 bytes: 6170 base64url characters (an ES256 one is about 96).
+      clientDataJSON: B64URL.max(8192), authenticatorData: B64URL.max(8192), signature: B64URL.max(SIGNATURE_B64_MAX), userHandle: B64URL.max(512).optional(),
     }),
   }),
 });

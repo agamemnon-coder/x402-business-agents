@@ -7,6 +7,11 @@
 // The checks are one piece of plain JavaScript (PROOF_VERIFY_JS) that uses only WebCrypto, TextEncoder and atob/btoa,
 // which a browser and Node 22 both have. The /verify page places that text in its script; `npm run verify-bundle`
 // runs the very same text in Node (verifyProofBundle below). So the page and the command line are one code path.
+// One primitive differs (4 Dec): a post-quantum passkey's ML-DSA signature (COSE AKP, RFC 9964) is checked with
+// WebCrypto ML-DSA where the browser has it, and in Node with @noble/post-quantum, handed to the same text as
+// pvMlDsaVerify (src/passkey/mlDsa.ts). Where neither is there, the signature check fails and says why: never passes.
+
+import { loadPasskeyMlDsa, ML_DSA_COSE, mlDsaVerifies } from "../passkey/mlDsa.js";
 
 /** The bundle's format name. */
 export const PROOF_FORMAT = "purser.proof-bundle/v1";
@@ -62,7 +67,10 @@ export interface ProofBundle {
   rp_id: string;
   origin: string;
   assertion: ProofAssertion;
-  /** The passkey's public key as stored at enrolment: COSE, base64url. alg -7 is ES256 (P-256), -257 is RS256. */
+  /**
+   * The passkey's public key as stored at enrolment: COSE, base64url. alg -7 is ES256 (P-256), -257 is RS256; -48, -49
+   * and -50 are ML-DSA-44, -65 and -87 (a post-quantum passkey, COSE key type AKP, RFC 9964).
+   */
   public_key: { format: "cose"; cose: string; alg: number | null };
   /** What the engine decided, in its own words. */
   decision: {
@@ -136,11 +144,32 @@ function pvCbor(u) {
   }
   return item();
 }
-// COSE to WebCrypto: EC2 P-256 (alg -7) or RSA (alg -257).
+// COSE AKP (kty 7, RFC 9964): ML-DSA-44 (alg -48), ML-DSA-65 (-49), ML-DSA-87 (-50): name, public key and signature bytes.
+var PV_ML_DSA = { "-48": ["ML-DSA-44", 1312, 2420], "-49": ["ML-DSA-65", 1952, 3309], "-50": ["ML-DSA-87", 2592, 4627] };
+// An ML-DSA signature (pure ML-DSA, the empty context): true or false; null when nothing here can check ML-DSA.
+// pvMlDsaVerify(name, publicKey, signature, data) is what the command line hands in; a browser uses WebCrypto ML-DSA.
+function pvMlDsa(k, sig, data) {
+  if (sig.length !== k.sigLen) return Promise.resolve(false);
+  var given = typeof pvMlDsaVerify === "function" ? pvMlDsaVerify : null;
+  if (given) return Promise.resolve().then(function () { return given(k.name, k.pub, sig, data); }).then(function (ok) { return ok === true; }, function () { return null; });
+  try {
+    return crypto.subtle.importKey("raw-public", k.pub, { name: k.name }, false, ["verify"])
+      .then(function (key) { return crypto.subtle.verify({ name: k.name }, key, sig, data); })
+      .then(function (ok) { return ok === true; }, function () { return null; });
+  } catch (e) { return Promise.resolve(null); }
+}
+// COSE to WebCrypto: EC2 P-256 (alg -7) or RSA (alg -257); or an ML-DSA key (AKP, kty 7), checked by pvMlDsa.
 function pvKey(cose) {
   var m = pvCbor(cose);
   if (!(m instanceof Map)) return Promise.reject(new Error("the public key is not a COSE map"));
   var kty = m.get(1), alg = m.get(3);
+  if (kty === 7) {
+    var p = typeof alg === "number" ? PV_ML_DSA[String(alg)] : undefined, pub = m.get(-1);
+    if (!p) return Promise.reject(new Error("an AKP key whose algorithm " + alg + " is not ML-DSA-44 (-48), ML-DSA-65 (-49) or ML-DSA-87 (-50)"));
+    if (m.has(-2)) return Promise.reject(new Error("the public key carries a private key (AKP priv)"));
+    if (!(pub instanceof Uint8Array) || pub.length !== p[1]) return Promise.reject(new Error("an " + p[0] + " public key is " + p[1] + " bytes, not " + (pub instanceof Uint8Array ? pub.length : "missing")));
+    return Promise.resolve({ alg: p[0], mlDsa: { name: p[0], pub: pub, sigLen: p[2] } });
+  }
   if (kty === 2 && m.get(-1) === 1 && (alg === -7 || alg === undefined)) {
     var jwk = { kty: "EC", crv: "P-256", x: pvToB64u(m.get(-2)), y: pvToB64u(m.get(-3)), ext: true };
     return crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]).then(function (k) { return { key: k, alg: "ES256", params: { name: "ECDSA", hash: "SHA-256" } }; });
@@ -231,6 +260,13 @@ function pvVerify(b) {
     return pvSha(cdj).then(function (cdh) {
       var signed = new Uint8Array(ad.length + 32); signed.set(ad, 0); signed.set(cdh, ad.length);
       return pvKey(cose).then(function (k) {
+        if (k.mlDsa) {
+          return pvMlDsa(k.mlDsa, sig, signed).then(function (ok) {
+            add("signature", ok === true, ok === null ? k.alg + " cannot be checked here: this browser has no ML-DSA (WebCrypto); npm run verify-bundle checks it"
+              : k.alg + " " + (ok ? "verifies" : "does not verify") + " over authenticatorData + SHA-256(clientDataJSON) (" + pvShort(pvHex(cdh)) + ") with the public key");
+            return h;
+          });
+        }
         var s = k.alg === "ES256" ? pvDerToRaw(sig) : sig;
         if (!s) { add("signature", false, "the " + k.alg + " signature is not DER"); return h; }
         return crypto.subtle.verify(k.params, k.key, s, signed).then(function (ok) {
@@ -347,8 +383,15 @@ function pvVerify(b) {
 }
 `;
 
+/** An ML-DSA signature, checked with @noble/post-quantum (Node 22 has no WebCrypto ML-DSA): pvMlDsaVerify. */
+async function mlDsaWithNoble(name: string, pub: Uint8Array, sig: Uint8Array, data: Uint8Array): Promise<boolean> {
+  const entry = Object.entries(ML_DSA_COSE).find(([, p]) => p.name === name);
+  if (!entry || !(await loadPasskeyMlDsa())) throw new Error(`${name} cannot be checked here`);
+  return mlDsaVerifies({ alg: Number(entry[0]), params: entry[1], pub }, data, sig);
+}
+
 /** The same text as /verify runs, run here: Node 22 has WebCrypto, TextEncoder and atob as a browser does. */
 export function verifyProofBundle(bundle: unknown): Promise<ProofResult> {
-  const fn = new Function(`${PROOF_VERIFY_JS}\nreturn verifyProofBundle;`)() as (b: unknown) => Promise<ProofResult>;
+  const fn = new Function("pvMlDsaVerify", `${PROOF_VERIFY_JS}\nreturn verifyProofBundle;`)(mlDsaWithNoble) as (b: unknown) => Promise<ProofResult>;
   return fn(bundle);
 }

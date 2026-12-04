@@ -25,7 +25,7 @@ function assertionOf(credential: unknown): ProofBundle["assertion"] | null {
   return { credential_id: f[0] as string, authenticatorData: f[1] as string, clientDataJSON: f[2] as string, signature: f[3] as string };
 }
 
-/** COSE's alg (key 3) of the stored key: -7 is ES256, -257 RS256. */
+/** COSE's alg (key 3) of the stored key: -7 is ES256, -257 RS256, -48/-49/-50 ML-DSA-44/65/87 (RFC 9964). */
 function coseAlg(cose: string): number | null {
   try {
     const m = isoCBOR.decodeFirst<Map<number, unknown>>(new Uint8Array(Buffer.from(cose, "base64url")));
