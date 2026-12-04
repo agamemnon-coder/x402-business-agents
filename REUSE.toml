@@ -49,3 +49,12 @@ path = "CODE_OF_CONDUCT.md"
 precedence = "override"
 SPDX-FileCopyrightText = ["Organization for Ethical Source (Contributor Covenant, https://www.contributor-covenant.org)", "2026 Max Geurtsen"]
 SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# The per-payment STARK's verifier compiled to WebAssembly (npm run stark:wasm, docs/security/stark-proofs.md): Purser's
+# code linked with Winterfell 0.13.1 (MIT) and Rust's standard library, serde, serde_json and sha2 (each MIT OR
+# Apache-2.0, taken under MIT here).
+[[annotations]]
+path = "stark/wasm/purser_stark_verify.wasm"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Max Geurtsen", "Facebook, Inc. and its affiliates (Winterfell)", "The Rust Project Developers", "Erick Tryzelaar and David Tolnay (serde, serde_json)", "The RustCrypto Project Developers (sha2)"]
+SPDX-License-Identifier = "MIT"
