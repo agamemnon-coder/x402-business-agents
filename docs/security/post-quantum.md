@@ -628,7 +628,11 @@ operating system's CSPRNG through WebCrypto's `crypto.getRandomValues`, the same
 the browser. `src/crypto/random.ts` is the one source the code draws them from (`cloud/src/crypto.ts`'s `randomToken`
 goes through it too). Before it issues its first bytes it tests the generator once: two 32-byte draws that are all
 zero, one byte repeated, or equal to each other mean a broken or stubbed source, and it refuses to issue anything
-(once, on first use, not at import: a Worker may not draw random values in its global scope).
+(once, on first use, not at import: a Worker may not draw random values in its global scope). After that, every draw
+is tested as it is made, in the spirit of NIST SP 800-90B's continuous health tests (not a conformance claim: those test
+an entropy source's raw samples, this checks the OS DRBG's output): a block equal to the previous block of the same size
+(from 4 bytes), or a block of 16 bytes or more that is all zero or one byte repeated, is refused and never issued. One
+comparison of at most 64 bytes per draw.
 
 - **No quantum RNG.** A seeded OS CSPRNG is already unpredictable to any attacker, classical or quantum; a quantum
   source would change nothing an attacker can do. What breaks randomness in practice is how it is used: `Math.random`,
@@ -643,7 +647,8 @@ zero, one byte repeated, or equal to each other mean a broken or stubbed source,
   allow list (four files: retry jitter, sampled housekeeping, made-up lab nonces; each with its reason and its count),
   when one of the call sites above stops drawing from the secure source or calls another one, and when two challenges
   are not different and 32 bytes each, or a value sealed twice gets the same IV. It also checks that the self-test
-  refuses a zero, repeating or replaying source.
+  refuses a zero, repeating or replaying source, and that a source that sticks after its first draw is refused on the
+  second.
 
 ## Crypto Steward
 
