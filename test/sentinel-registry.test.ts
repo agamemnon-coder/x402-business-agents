@@ -142,8 +142,9 @@ describe("drift alarms", () => {
       for (const ref of SCHEME_ASSETS[kind][id]!) expect({ ref, inCbom: refs.has(ref) }).toEqual({ ref, inCbom: true });
     }
     // Today (after the 4 Dec rounds): FN-DSA-512 and HQC-256 are disabled and nothing uses them; FrodoKEM-976 is disabled
-    // and its code is there, kept off on purpose: the CBOM marks it experimental, so it is no drift.
-    expect([...disabledAssets().keys()].sort()).toEqual(["crypto/algorithm/fn-dsa-512", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/hqc-256"]);
+    // and its code is there, kept off on purpose: the CBOM marks it experimental, so it is no drift. The experimental
+    // families (4 Dec, src/crypto/pqzoo/) likewise: implemented, off, marked experimental, no drift.
+    expect([...disabledAssets().keys()].sort()).toEqual(["crypto/algorithm/classic-mceliece-6688128f", "crypto/algorithm/faest-128s-r3", "crypto/algorithm/fn-dsa-512", "crypto/algorithm/frodokem-976-shake", "crypto/algorithm/hqc-256", "crypto/algorithm/mayo-1-r3", "crypto/algorithm/sqisign-p324-3-r3", "crypto/algorithm/uov-is-pkc-skc-r3"]);
     expect(killSwitchDrift(fsTree("."))).toEqual([]);
     const frodo = (props: { name: string; value: string }[]) => memTree({ "docs/security/cbom.cdx.json": JSON.stringify({ components: [{ "bom-ref": "crypto/algorithm/frodokem-976-shake", name: "FrodoKEM-976-SHAKE", properties: props, evidence: { occurrences: [{ location: "src/crypto/pqenc/frodokem.ts" }] } }] }), "src/crypto/pqenc/frodokem.ts": "frodo" });
     expect(killSwitchDrift(frodo([{ name: "purser:status", value: "experimental: off" }, { name: "purser:kill-switch", value: "pq-encryption-suite:x" }]))).toEqual([]);

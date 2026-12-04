@@ -19,6 +19,7 @@ import { loadPq, pqSignerFor } from "../audit/pq.js";
 import { ANCHOR_SCHEMA } from "../anchor/head.js";
 import { LEGS, SEAL_CONTEXT, SUITES, SUITE_FULL, SUITE_NO_LATTICE, sealKeysFromSeeds, sealMessage, sealRoot, sealTrustOf, verifySeal, type SealKeys, type SealRecord, type SealSubject, type SealSuite, type SealTrust } from "../anchor/rootSeal.js";
 import { ANCHOR_SEAL_ALLOWED_SUITES } from "../config/cryptoAgility.js";
+import { zooModule } from "../crypto/pqzoo/wasm.js";
 import type { BrokenFamily, CryptoBreakDrill, CryptoBreakResult, Drill, GamedayDeps, Scenario } from "./drill.js";
 
 /** Whether a suite falls when these families are broken: every one of its legs rests on a broken family. */
@@ -55,6 +56,8 @@ async function forge(keys: SealKeys, suite: SealSuite, target: SealSubject, brok
       if (l.alg === "ml-dsa-65") return { ...l, sig: b64u(ml_dsa65.sign(msg, keys.mlDsa65!.secretKey, { context: ctx })) };
       // FN-DSA has no implementation here (src/crypto/artifactSignature.ts): a suite with its leg cannot seal, so cannot be forged.
       if (l.alg === "fn-dsa-512") throw new Error("no FN-DSA-512 implementation: a suite with an FN-DSA leg seals nothing to forge");
+      // An experimental family's leg (src/crypto/pqzoo/): the drill plays its break with the real key, as for the others.
+      if (l.alg !== "slh-dsa-sha2-192s") return { ...l, sig: b64u(zooModule(l.alg).sign(msg, keys.zoo![l.alg]!.secretKey)) };
       return { ...l, sig: b64u(slh_dsa_sha2_192s.sign(msg, keys.slhDsa.secretKey, { context: ctx })) };
     }),
   };

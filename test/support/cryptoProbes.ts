@@ -9,7 +9,9 @@ import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { isoCBOR } from "@simplewebauthn/server/helpers";
 import { CHECKPOINT_SCHEMA, checkpointId, INTENT_SCHEMA, keyIdOf, rawPublicKey, signCheckpoint, signIntent, verifyCheckpointedLedger } from "../../src/audit/checkpoint.js";
 import { pqSignerFor, type PqLevel } from "../../src/audit/pq.js";
-import { SEAL_CONTEXT, SEAL_SCHEMA, SUITE_FN_DSA, SUITE_FULL, SUITE_NO_LATTICE, verifySeal } from "../../src/anchor/rootSeal.js";
+import { SEAL_CONTEXT, SEAL_SCHEMA, SUITE_FN_DSA, SUITE_FULL, SUITE_NO_LATTICE, verifySeal, ZOO_SEAL_SUITES } from "../../src/anchor/rootSeal.js";
+import { extraLegKeyFromSeed, signExtraLeg, verifyExtraLegs } from "../../src/crypto/pqzoo/artifactLeg.js";
+import { ZOO_SIG_IDS, type ZooSigId } from "../../src/crypto/pqzoo/families.js";
 import { artifactSignatureRefusal } from "../../src/crypto/artifactSignature.js";
 import { formatSignatureFile, generateHssKey, HSS_CONTEXTS, signAtReservedIndex, verifySignatureFile } from "../../src/crypto/lms/signer.js";
 import { ANCHOR_SCHEMA } from "../../src/anchor/head.js";
@@ -31,7 +33,7 @@ import { kekRefId, openEnvelope, sealEnvelope, type TenantKek } from "../../clou
 import type { Kek, KekContext } from "../../src/crypto/kek/kek.js";
 import { generateRecipient } from "../../src/crypto/pqenc/keys.js";
 import { openWithLocalKey, openWithRecipient, sealToRecipient, sealWithLocalKey } from "../../src/crypto/pqenc/envelope.js";
-import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, SUITE_X_WING_FRODO, resolveSuite } from "../../src/crypto/pqenc/suites.js";
+import { SUITE_LOCAL, SUITE_TWO_FAMILY, SUITE_X_WING, SUITE_X_WING_FRODO, SUITE_X_WING_MCELIECE, resolveSuite } from "../../src/crypto/pqenc/suites.js";
 import { issueAttestation, verifyAttestation } from "../../src/ap2/attestation.js";
 import { publicKeyOf } from "../../src/ap2/sign.js";
 import { newHybridKeyText } from "../../src/policy/agentIdentity.js";
@@ -292,6 +294,18 @@ const hss = async (): Promise<ProbeResult> => {
   const v = verifySignatureFile(hssMade.message, hssMade.file, hssMade.publicKey, HSS_CONTEXTS.applianceImage);
   return v.ok ? { ok: true, reason: v.summary } : { ok: false, reason: v.reason };
 };
+/** An experimental family's genuine extra leg on a release (made once with the family named for the test), then asked as committed. */
+const zooMade = new Map<ZooSigId, { file: string; publicKey: Uint8Array }>();
+const zooMessage = new TextEncoder().encode("drill release SHA256SUMS\n");
+const zooLeg = (id: ZooSigId) => async (): Promise<ProbeResult> => {
+  if (!zooMade.has(id)) {
+    const seed = new Uint8Array(48).fill(ZOO_SIG_IDS.indexOf(id) + 11);
+    zooMade.set(id, { file: signExtraLeg(id, seed, "purser.release-sha256sums/v1", zooMessage, { allowed: [id] }), publicKey: extraLegKeyFromSeed(id, seed).publicKey });
+  }
+  const m = zooMade.get(id)!;
+  const v = verifyExtraLegs(zooMessage, [m.file], { [id]: m.publicKey }, "purser.release-sha256sums/v1");
+  return v.ok ? { ok: true, reason: "verified" } : { ok: false, reason: v.detail };
+};
 const artifact = (id: string) => async (): Promise<ProbeResult> => {
   const off = artifactSignatureRefusal(id);
   return off ? { ok: false, reason: off } : { ok: true, reason: "available" };
@@ -342,6 +356,13 @@ export const PROBES: Probe[] = [
   { scheme: `notary-link:${LINK_SCHEME}`, where: "src/notary/link.ts (a notary request and its answer, end to end)", genuine: true, needs: ["pq-encryption-suite:purser.pqenc/x-wing-aes256gcm/v1"], run: notaryLink },
   { scheme: "artifact-signature:hss-lms-sha256", where: "src/crypto/lms/signer.ts (an appliance image's or firmware's HSS/LMS signature)", genuine: true, run: hss },
   { scheme: "artifact-signature:fn-dsa-512", where: "src/crypto/artifactSignature.ts (a release's FN-DSA third leg)", genuine: false, committedOff: true, run: artifact("fn-dsa-512") },
+  // The experimental families (src/crypto/pqzoo/): known, off as committed, refused naming the switch. The artifact leg
+  // is a genuine signature (made with the family named for the probe); the seal reaches the suite check.
+  ...ZOO_SIG_IDS.flatMap((id): Probe[] => [
+    { scheme: `anchor-seal-suite:${ZOO_SEAL_SUITES[id]}`, where: `src/anchor/rootSeal.ts (the anchor seal with a ${id} leg)`, genuine: false, committedOff: true, run: sealRecord(ZOO_SEAL_SUITES[id]) },
+    { scheme: `artifact-signature:${id}`, where: `src/crypto/pqzoo/artifactLeg.ts (a release's ${id} extra leg)`, genuine: false, committedOff: true, run: zooLeg(id) },
+  ]),
+  { scheme: `pq-encryption-suite:${SUITE_X_WING_MCELIECE}`, where: "src/crypto/pqenc/ (the experimental X-Wing + Classic McEliece suite)", genuine: false, committedOff: true, run: pqenc(SUITE_X_WING_MCELIECE) },
 ];
 
 /** Whether a refusal names the switch and this scheme (`kind:id`). */

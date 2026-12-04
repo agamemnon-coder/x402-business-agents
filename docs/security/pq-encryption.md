@@ -46,7 +46,7 @@ The two-family suite closes it.
 | Elliptic curve | X25519 (inside X-Wing) | Shor's algorithm | in use, in X-Wing |
 | Module lattice | ML-KEM-768 (inside X-Wing) | an advance on Module-LWE | in use, in X-Wing |
 | Quasi-cyclic codes | HQC-256 (NIST category 5) | an advance on quasi-cyclic syndrome decoding | **slot designed, disabled** |
-| Binary Goppa codes | Classic McEliece | an advance on Goppa codes (2026: see below) | **refused** |
+| Binary Goppa codes | Classic McEliece mceliece6688128f | an advance on Goppa codes (2026: see below) | refused for the HQC slot; **built, experimental, off** as its own suite (4 Dec 2026, the owner's decision) |
 | Unstructured lattice | FrodoKEM-976-SHAKE (ISO/IEC 18033-2:2006/Amd 2:2026) | an advance on plain LWE (a general LWE break takes ML-KEM too) | **built, experimental, off** |
 
 **How the two families combine** (`combineFamilies`, `src/crypto/pqenc/kems.ts`): both KEMs encapsulate, and the
@@ -89,6 +89,14 @@ and the BSI names ML-KEM, FrodoKEM and HQC as not affected. liboqs turns it off 
 0.18.0. In JavaScript only a 2023 WebAssembly build and the unaudited liboqs-js exist, and its public keys (0.26 MB to
 1.36 MB) would sit in every recipient file.
 
+**Classic McEliece after all, as an experimental leg** (later on 4 December 2026). The owner decided to have every
+family; the BSI's note is advice, not a rule for this company, and the BSI itself keeps Classic McEliece for hybrid
+use. `purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1` joins X-Wing AND Classic McEliece mceliece6688128f
+(`src/crypto/pqenc/mceliece.ts`, liboqs 0.17.0-rc1 in WebAssembly, all 10 counts of the official KAT file matched)
+through the same combiner, never alone; known to the kill switch and not listed. Its 1,044,992-byte public key lives
+only in the recipient's key files; an envelope carries a 208-byte ciphertext. Why this set, and the risks:
+[post-quantum.md](post-quantum.md#classic-mceliece) and [pq-families-research.md](pq-families-research.md#the-experimental-families).
+
 **FrodoKEM: built, experimental, off** (4 December 2026; [pq-families-research.md](pq-families-research.md)). A
 second lattice family with no algebraic structure, standardised by ISO in June 2026 and recommended by the BSI
 (TR-02102-1, at 976 and 1344) and ANSSI, but not by NIST. `src/crypto/pqenc/frodokem.ts` is Purser's own port of the
@@ -110,6 +118,7 @@ list can only narrow what `src/crypto/pqenc/suites.ts` knows (`suite_unknown` fi
 | `purser.pqenc/local-aes256gcm/v1` | the same key schedule under its own `suite_id`, over HKDF-Extract(fresh 32-byte salt, the owner's 256-bit key) | yes |
 | `purser.pqenc/x-wing+hqc-256-aes256gcm/v1` | the same, over the two-family KEM above | **no** (no HQC) |
 | `purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1` | the same, over X-Wing AND FrodoKEM-976-SHAKE (public key 16,848 bytes, ciphertexts 1,120 + 15,792) | **no** (experimental) |
+| `purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1` | the same, over X-Wing AND Classic McEliece mceliece6688128f (public key 1,046,208 bytes, ciphertexts 1,120 + 208) | **no** (experimental) |
 
 Were ML-KEM to fall, removing the first line stops every new seal to a recipient (X25519 alone would not keep a
 recording secret) until the two-family suite can take its place.

@@ -91,7 +91,8 @@ export const UNAVAILABLE: Readonly<Record<string, string>> = {
     "refused for the slot: in JavaScript only stale WebAssembly builds (mceliece 5.0.4, 2023) or the unaudited @oqs/liboqs-js exist; "
     + "although ISO/IEC 18033-2:2006/Amd 2:2026 standardises it, BSI advised on 1 October 2026 against new deployments after key-recovery "
     + "cryptanalysis of Goppa codes (no real parameter set is broken, but the estimates fall below the claimed levels), and liboqs is "
-    + "dropping it (off by default in 0.17.0, removed in 0.18.0); its 0.26 MB to 1.36 MB public keys would also be carried in every recipient file",
+    + "dropping it (off by default in 0.17.0, removed in 0.18.0); its 0.26 MB to 1.36 MB public keys would also be carried in every recipient file. "
+    + "(Since 4 Dec 2026 it has its own experimental suite instead, by the owner's decision: ./mceliece.ts, off by default)",
 };
 
 /** The second-family KEMs Purser can run, by id: none today (UNAVAILABLE says why). */

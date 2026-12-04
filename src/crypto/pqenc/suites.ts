@@ -15,6 +15,11 @@
 //                         attack on ML-KEM's algebraic structure, not a general break of LWE (HQC's code-based slot is
 //                         the one for that). Never instead of ML-KEM: X-Wing is always its first leg.
 //                         docs/security/pq-families-research.md says why FrodoKEM, and why not Classic McEliece.
+//   x-wing+classic-mceliece-6688128f-iso-...  EXPERIMENTAL, off by default: X-Wing AND Classic McEliece mceliece6688128f
+//                         (./mceliece.ts; ISO/IEC 18033-2:2006/Amd 2:2026), combined the same way. A recorded archive stays
+//                         secret while ML-KEM-768 OR binary Goppa codes OR X25519 holds: the code-based hedge HQC's slot
+//                         waits for, today. The BSI advises against Classic McEliece in new developments; the owner keeps
+//                         it as a hedge leg only (docs/security/post-quantum.md, "Classic McEliece"). 1 MB public keys.
 //   local-aes256gcm       a 256-bit key the owner keeps (PURSER_LEDGER_KEY_FILE, e.g. a TPM-sealed systemd credential):
 //                         the schedule over HKDF-Extract(salt, key) with a fresh 32-byte salt per envelope. Symmetric
 //                         only: Grover leaves about 128 bits.
@@ -23,12 +28,15 @@ import { cryptoRefusal } from "../../config/cryptoAgility.js";
 import { AEAD_AES_256_GCM, hpkeSuiteId, KDF_HKDF_SHA256, KEM_X_WING } from "./hpke.js";
 import { FRODOKEM_976_SHAKE } from "./frodokem.js";
 import { combineFamilies, SECOND_FAMILY_KEMS, UNAVAILABLE, X_WING, type Kem } from "./kems.js";
+import { CLASSIC_MCELIECE_6688128F } from "./mceliece.js";
 
 export const SUITE_X_WING = "purser.pqenc/x-wing-aes256gcm/v1";
 export const SUITE_TWO_FAMILY = "purser.pqenc/x-wing+hqc-256-aes256gcm/v1";
 export const SUITE_LOCAL = "purser.pqenc/local-aes256gcm/v1";
 /** Experimental, off by default (src/config/cryptoAgility.ts): X-Wing AND FrodoKEM-976-SHAKE. */
 export const SUITE_X_WING_FRODO = "purser.pqenc/x-wing+frodokem-976-shake-aes256gcm/v1";
+/** Experimental, off by default (src/config/cryptoAgility.ts): X-Wing AND Classic McEliece mceliece6688128f. */
+export const SUITE_X_WING_MCELIECE = "purser.pqenc/x-wing+classic-mceliece-6688128f-iso-aes256gcm/v1";
 
 export type PqEncErrorCode =
   | "malformed" | "suite_unknown" | "suite_disabled" | "suite_unavailable" | "suite_mismatch" | "downgrade"
@@ -62,6 +70,12 @@ export const SUITES: Readonly<Record<string, SuiteDef>> = {
     suiteId: utf8(SUITE_X_WING_FRODO),
     experimental: "FrodoKEM is an ISO standard (ISO/IEC 18033-2:2006/Amd 2:2026), not a NIST one; Purser's FrodoKEM is its own TypeScript port, held to the reference KATs, not independently audited",
   },
+  [SUITE_X_WING_MCELIECE]: {
+    kems: ["x-wing", CLASSIC_MCELIECE_6688128F.id],
+    rests_on: "ML-KEM-768 (module lattice) OR Classic McEliece mceliece6688128f (binary Goppa codes) OR X25519 (elliptic curve)",
+    suiteId: utf8(SUITE_X_WING_MCELIECE),
+    experimental: "Classic McEliece is an ISO standard (ISO/IEC 18033-2:2006/Amd 2:2026), not a NIST one; the BSI advises against it in new developments (29 September 2026) after structural cryptanalysis of Goppa codes; liboqs 0.17.0-rc1 in WebAssembly, held to the official KATs, not independently audited",
+  },
   [SUITE_LOCAL]: { kems: [], rests_on: "the owner's 256-bit key (symmetric: AES-256-GCM, HKDF-SHA256)", suiteId: utf8(SUITE_LOCAL) },
 };
 
@@ -76,8 +90,8 @@ export interface SuiteOptions {
   secondFamily?: Readonly<Record<string, Kem>>;
 }
 
-/** The KEMs this code ships, by id: X-Wing, and FrodoKEM-976-SHAKE for the experimental suite. */
-const BUILT_IN_KEMS: Readonly<Record<string, Kem>> = { [X_WING.id]: X_WING, [FRODOKEM_976_SHAKE.id]: FRODOKEM_976_SHAKE };
+/** The KEMs this code ships, by id: X-Wing, and FrodoKEM-976-SHAKE and Classic McEliece for the experimental suites. */
+const BUILT_IN_KEMS: Readonly<Record<string, Kem>> = { [X_WING.id]: X_WING, [FRODOKEM_976_SHAKE.id]: FRODOKEM_976_SHAKE, [CLASSIC_MCELIECE_6688128F.id]: CLASSIC_MCELIECE_6688128F };
 
 /** The suite by id, or a refusal: unknown, disabled by the kill switch, or a KEM that is not available. */
 export function resolveSuite(id: string, o: SuiteOptions = {}): ResolvedSuite {
